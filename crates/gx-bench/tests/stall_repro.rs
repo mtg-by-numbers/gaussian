@@ -152,7 +152,7 @@ enum Expect {
     /// It stops on a capacity stall with this store pool exhausted, named as
     /// [`pools`] names it: the measured demand is real for the board.
     Full(&'static str),
-    /// It stops on a capacity stall of this kind (`Staging` or `Record`)
+    /// It stops on a capacity stall of this kind (a `Capacity` variant)
     /// while every store pool has a free row: the buffer that ran out is one
     /// this test cannot read — a `Scratch` staging buffer, or a store pool
     /// holding rows the transition has staged but not yet flushed.
@@ -234,7 +234,7 @@ const FOUND: [Case; 9] = [
         policy: Policy::Uniform,
         order: "2301",
         seed: 2404,
-        expect: Expect::Unseen("Record"),
+        expect: Expect::Unseen("Lki"),
     },
     Case {
         policy: Policy::Uniform,
@@ -282,8 +282,8 @@ const FOUND: [Case; 9] = [
 const BLOBS: [(&str, &[u8], Expect); 4] = [
     blob!("uniform-3012-1052-2b2903a4", Expect::Full("slots")),
     blob!("uniform-2301-2404-2b2903a4", Expect::Full("combatants")),
-    blob!("uniform-2301-2404-c6d40652", Expect::Unseen("Record")),
-    blob!("uniform-3012-1025-2b2903a4", Expect::Unseen("Staging")),
+    blob!("uniform-2301-2404-c6d40652", Expect::Unseen("Lki")),
+    blob!("uniform-3012-1025-2b2903a4", Expect::Unseen("ExecStaging")),
 ];
 
 /// A case's repro file name, less `.blob`.

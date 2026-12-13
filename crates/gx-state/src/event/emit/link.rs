@@ -135,7 +135,7 @@ impl<B: MarkOps> Regions<'_, B> {
             }
         }
         let full = EmitError::Capacity(CapacityExceeded {
-            what: Capacity::Record,
+            what: Capacity::Links,
             need: 1,
             free: 0,
         });

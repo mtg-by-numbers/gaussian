@@ -56,12 +56,12 @@ impl<B: MarkOps> Regions<'_, B> {
         fresh: bool,
         ev: u16,
     ) -> Result<(), EmitError> {
-        let prior = self.lki.get(row).map(lki_to_bytes).ok_or(full(1))?;
+        let prior = self.lki.get(row).map(lki_to_bytes).ok_or(lki_full(1))?;
         if fresh {
             self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * row, &prior, ev)?;
             self.free_word::<{ region::LKI }>(target::LKI_FREE, row / 32, ev)?;
         } else {
-            let refs = prior.get(REFS_AT..REFS_AT + 1).ok_or(full(1))?;
+            let refs = prior.get(REFS_AT..REFS_AT + 1).ok_or(lki_full(1))?;
             let off = Lki::SIZE * row + REFS_AT;
             self.save_row::<{ region::LKI }>(target::LKI_REFS, off, refs, ev)?;
         }
@@ -179,7 +179,7 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         let b = lki_to_bytes(&prior);
         if prior.refs > n {
-            let refs = b.get(REFS_AT..REFS_AT + 1).ok_or(full(1))?;
+            let refs = b.get(REFS_AT..REFS_AT + 1).ok_or(lki_full(1))?;
             let off = Lki::SIZE * k + REFS_AT;
             self.save_row::<{ region::LKI }>(target::LKI_REFS, off, refs, ev)?;
         } else {
@@ -295,7 +295,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if p.source_lki != NO_LKI {
             return Ok((ObjRef::NONE, Touched::default()));
         }
-        let (lki_row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
+        let (lki_row, fresh) = self.lki_find(&img, None).ok_or(lki_full(1))?;
         // Journal everything first (all or nothing).
         let mut spills = Spills::EMPTY;
         if fresh {

@@ -64,6 +64,7 @@ pub mod record;
 pub mod search_arm;
 mod seats;
 mod seq;
+pub mod stall;
 pub mod stats;
 #[cfg(test)]
 mod tests;
@@ -389,11 +390,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
         .iter()
         .filter(|r| r.played.as_ref().is_some_and(|p| p.capped))
         .count() as u64;
-    let decisions: u64 = rows
-        .iter()
-        .filter_map(|r| r.played.as_ref())
-        .map(|p| p.decisions)
-        .sum();
+    let decisions = par::decisions(&rows);
     let decks = match &t.source {
         game::Source::Fixed => Decks::Fixed(&t.standins),
         game::Source::Lists(stems) => Decks::Lists(stems, &t.standins),
@@ -442,6 +439,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
         path.display()
     );
     println!("{}", detail(win_share, seq));
+    stall::print(rows.iter().filter_map(|r| r.stalled.as_deref()));
     if let Some(cost) = search_arm::report() {
         println!("{cost}");
     }

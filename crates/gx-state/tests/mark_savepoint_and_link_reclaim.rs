@@ -165,7 +165,7 @@ fn link_set_reclaims_dead_cr607_card_links_past_pool_capacity() {
 /// #1994 (CR 607.2a, 610.3): a card link whose owner (a hideaway source) has
 /// left but whose tag still names the card it exiled is kept: an ability of
 /// that departed source still on the stack reads it. A full pool of them
-/// still fails with `Capacity::Record`.
+/// still fails with `Capacity::Links`.
 #[test]
 fn link_set_keeps_dead_owner_card_links_whose_card_is_still_exiled() {
     let mut g = Box::new(St::EMPTY);
@@ -201,10 +201,10 @@ fn link_set_keeps_dead_owner_card_links_whose_card_is_still_exiled() {
     assert_eq!(
         err,
         Err(EmitError::Capacity(CapacityExceeded {
-            what: Capacity::Record,
+            what: Capacity::Links,
             need: 1,
             free: 0,
         })),
-        "a full pool of card links that still name an exiled card fails with Capacity::Record"
+        "a full pool of card links that still name an exiled card fails with Capacity::Links"
     );
 }

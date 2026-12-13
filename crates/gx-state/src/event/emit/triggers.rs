@@ -367,13 +367,8 @@ fn lowest_free_but(words: &[u32], rows: usize, skip: Option<usize>) -> Option<us
 /// A trigger mark to write: its row, and whether it takes a free row.
 pub(super) type MarkPlan = Option<(usize, bool)>;
 
-fn full(need: u32) -> EmitError {
-    EmitError::Capacity(CapacityExceeded {
-        what: Capacity::Record,
-        need,
-        free: 0,
-    })
-}
+mod full;
+use full::{delayed_full, hold_full, lki_full, pend_full, trig_full, word_full};
 
 mod bytes;
 mod group;
@@ -427,11 +422,7 @@ impl<B: MarkOps> Regions<'_, B> {
             (_, target::DELAYED_FREE) => self.delayed_free.get(word),
             _ => self.trig_free.get(word),
         };
-        let w = *w.ok_or(EmitError::Capacity(CapacityExceeded {
-            what: Capacity::Record,
-            need: 1,
-            free: 0,
-        }))?;
+        let w = *w.ok_or(word_full())?;
         self.save_row::<REG>(t, 4 * word, &w.to_le_bytes(), ev)
     }
 
@@ -503,11 +494,11 @@ impl<B: MarkOps> Regions<'_, B> {
             Some(r) => (r, false),
             None if !on => return Ok(None),
             None => (
-                lowest_free(self.trig_free, self.trig_records.len()).ok_or(full(1))?,
+                lowest_free(self.trig_free, self.trig_records.len()).ok_or(trig_full())?,
                 true,
             ),
         };
-        let prior = self.trig_records.get(row).copied().ok_or(full(1))?;
+        let prior = self.trig_records.get(row).copied().ok_or(trig_full())?;
         let take = take || (!on && prior.last_turn() == 0);
         if on {
             self.mark_src_save(source, ev)?;
@@ -562,7 +553,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let words = payload.get(at..).ok_or(bad)?;
         let b = words_to_bytes::<{ Pending::SIZE }>(words).ok_or(bad)?;
         let mut p = pending_from_bytes(&b);
-        let row = lowest_free(self.pending_free, self.pending.len()).ok_or(full(1))?;
+        let row = lowest_free(self.pending_free, self.pending.len()).ok_or(pend_full())?;
         if ev.cause & pend::GROUP != 0 {
             return self.fold_trigger_pend_group(ev, words, p, row);
         }
@@ -592,14 +583,14 @@ impl<B: MarkOps> Regions<'_, B> {
         let source = if both { subject } else { source };
         let need_lki = u32::from(subject.is_some()) + u32::from(source.is_some());
         let sub_plan = match &subject {
-            Some(img) => Some(self.lki_find(img, None).ok_or(full(need_lki))?),
+            Some(img) => Some(self.lki_find(img, None).ok_or(lki_full(need_lki))?),
             None => None,
         };
         let src_plan = match &source {
             Some(img) if subject.as_ref().is_some_and(|s| same_lki(s, img)) => sub_plan,
             Some(img) => {
                 let skip = sub_plan.and_then(|(r, fresh)| fresh.then_some(r));
-                Some(self.lki_find(img, skip).ok_or(full(need_lki))?)
+                Some(self.lki_find(img, skip).ok_or(lki_full(need_lki))?)
             }
             None => None,
         };
@@ -623,7 +614,11 @@ impl<B: MarkOps> Regions<'_, B> {
         if let (Some((r, fresh)), false) = (src_plan, one_row) {
             self.lki_save(r, fresh, ev.batch)?;
         }
-        let prior = self.pending.get(row).map(pending_to_bytes).ok_or(full(1))?;
+        let prior = self
+            .pending
+            .get(row)
+            .map(pending_to_bytes)
+            .ok_or(pend_full())?;
         self.save_row::<{ region::PENDING }>(
             target::PENDING,
             Pending::SIZE * row,
@@ -664,8 +659,12 @@ impl<B: MarkOps> Regions<'_, B> {
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
         let b = words_to_bytes::<{ Delayed::SIZE }>(words).ok_or(bad)?;
         let rec = delayed_from_bytes(&b);
-        let row = lowest_free(self.delayed_free, self.delayed.len()).ok_or(full(1))?;
-        let prior = self.delayed.get(row).map(delayed_to_bytes).ok_or(full(1))?;
+        let row = lowest_free(self.delayed_free, self.delayed.len()).ok_or(delayed_full())?;
+        let prior = self
+            .delayed
+            .get(row)
+            .map(delayed_to_bytes)
+            .ok_or(delayed_full())?;
         // The record holds one reference to the LKI row it names, which
         // `DelayedEnd` releases (D17): a live row with room.
         let named = match rec.named_lki {
@@ -679,7 +678,7 @@ impl<B: MarkOps> Regions<'_, B> {
                     .filter(|_| !is_free(self.lki_free, k));
                 let l = held.ok_or(bad)?;
                 if l.refs >= u8::MAX - 1 {
-                    return Err(full(1));
+                    return Err(lki_full(1));
                 }
                 Some((k, l))
             }

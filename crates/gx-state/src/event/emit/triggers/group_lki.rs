@@ -108,7 +108,7 @@ impl<B: MarkOps> Regions<'_, B> {
             Some((r, true)) => Ok((r, true)),
             _ => lowest_free_but(self.lki_free, self.lki.len(), None)
                 .map(|r| (r, true))
-                .ok_or(full(1)),
+                .ok_or(lki_full(1)),
         }
     }
 

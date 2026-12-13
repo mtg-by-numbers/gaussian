@@ -228,7 +228,7 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return drop_row(cx, row);
     }
     let slot = slot.ok_or(StepError::Stall(gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::Record,
+        what: gx_state::journal::Capacity::TrigSlot,
         need: 1,
         free: 0,
     }))?;
@@ -479,7 +479,7 @@ pub(super) fn expire_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
                     crate::trigger::held::end_rows(r.links, r.links_free, row as u16, |ev| {
                         let slot = cx.env.staged.get_mut(n).ok_or_else(|| {
                             StepError::Stall(gx_state::journal::CapacityExceeded {
-                                what: gx_state::journal::Capacity::Record,
+                                what: gx_state::journal::Capacity::StagedRows,
                                 need: n as u32 + 1,
                                 free: n as u32,
                             })

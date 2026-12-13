@@ -402,7 +402,7 @@ pub fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 fn full(n: usize) -> StepError {
     StepError::Stall(gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::Record,
+        what: gx_state::journal::Capacity::StagedRows,
         need: n as u32 + 1,
         free: n as u32,
     })

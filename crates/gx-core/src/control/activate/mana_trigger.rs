@@ -116,7 +116,7 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 #[cold]
 fn too_many(need: usize) -> StepError {
     StepError::Stall(gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::Staging,
+        what: gx_state::journal::Capacity::ManaRun,
         need: need as u32,
         free: MAX_RUN as u32,
     })

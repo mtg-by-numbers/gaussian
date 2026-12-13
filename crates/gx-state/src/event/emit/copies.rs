@@ -293,7 +293,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 .ok_or(EmitError::BadOperand(K::CopyStack))?;
             if u16::from(l.refs) + u16::from(n) > u16::from(u8::MAX - 1) {
                 return Err(EmitError::Capacity(CapacityExceeded {
-                    what: Capacity::Record,
+                    what: Capacity::CopyRefs,
                     need: u32::from(n),
                     free: 0,
                 }));

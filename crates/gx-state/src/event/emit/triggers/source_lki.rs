@@ -49,7 +49,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if slot.cast_flags & LKI_MASK != 0 {
             return Ok((ObjRef::NONE, Touched::default()));
         }
-        let (row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
+        let (row, fresh) = self.lki_find(&img, None).ok_or(lki_full(1))?;
         // `Lki` rows are far below the mask's 8191, but a row that did not fit
         // is refused rather than truncated (D17).
         if lki_ref(row as u16) > LKI_MASK {

@@ -229,7 +229,7 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 /// The merged listing's capacity stall.
 fn full() -> StepError {
     StepError::Stall(gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::Staging,
+        what: gx_state::journal::Capacity::Listing,
         need: HELD as u32 + 1,
         free: HELD as u32,
     })

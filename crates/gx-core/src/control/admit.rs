@@ -305,7 +305,7 @@ pub fn typed_bits(
     let ranks = subs.iter().map(|&id| prog.creature_rank(id));
     crate::mana::typed::bits(ranks, all, ability).ok_or_else(|| {
         StepError::Stall(gx_state::journal::CapacityExceeded {
-            what: gx_state::journal::Capacity::Record,
+            what: gx_state::journal::Capacity::TypedMana,
             need: crate::mana::typed::PLACES as u32 + 1,
             free: crate::mana::typed::PLACES as u32,
         })
