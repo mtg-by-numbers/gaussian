@@ -78,7 +78,7 @@ Every key below is built unless marked reserved. Defaults and ranges are in
 | Worlds and reuse | `worlds`, `node_cache` (resume a simulation from a held world's snapshot), `tt` (a position cache), `edge_state`, `diverge_siblings` |
 | Leaf | `leaf`, `leaf_weights`, `leaf_mana`, `leaf_settle` (`none`, `stack`, `turns<N>` in arm names), `settle_cap`, `urgency` |
 | Evaluator | `[seat.eval]` `signals`, `weights`, `mixer`, `normalise`, `net`, `prior`, `prior_temp`, `prior_mix`, `base_prior_own`, `base_prior_opp` |
-| Walk shortcuts | `skip_pass`, `land_first`, `payment_plans` (1 to 3) |
+| Walk shortcuts | `skip_pass`, `land_first`, `drop_in_force`, `payment_plans` (1 to 3) |
 | Self-play | `temp` (visit-proportional draw), `noise` (root Dirichlet noise), `noise_alpha` (its concentration), `sims_pool` |
 | Reserved | `rollout_random`, `dedupe_rollouts`, `tt_entries`, `name_keys`, `discount`, `belief`, `base`, `fallback`, `settle_policy` |
 

@@ -85,6 +85,7 @@
 //! point keeps that many candidates; one is no node at all).
 
 pub mod follow;
+pub mod in_force;
 pub mod key;
 pub mod macros;
 pub mod node;

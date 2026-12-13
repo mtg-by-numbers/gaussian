@@ -332,6 +332,14 @@ fn turns_suffix_is_the_turn_horizon() {
         assert_eq!((c, w), (want, walk));
         assert_eq!(c.settle_budget(48), 160 * u32::from(n));
     }
+    // `drop_in_force` (#4870) is a block key only, off unless written.
+    assert!(!hb("search-tree-100").unwrap().0.drop_in_force);
+    assert!(
+        hb("search-tree-100[drop_in_force=true]")
+            .unwrap()
+            .0
+            .drop_in_force
+    );
     let (c, w) = hb("search-tree-100-skip-turns2-heuristic-held4").unwrap();
     assert_eq!(
         (c.leaf_settle, c.skip_pass, c.worlds, w),
