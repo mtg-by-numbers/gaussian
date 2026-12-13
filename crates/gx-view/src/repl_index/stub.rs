@@ -75,6 +75,17 @@ const DIE_TO_EXILE_DEF: ReplDef = ReplDef {
     )
 };
 
+/// A mandatory redirect of an entering permanent to its owner's graveyard
+/// (exec zone code 3), in the other class: the base of the entering-class stubs.
+const ENTER_REDIRECT_DEF: ReplDef = ReplDef {
+    zq: 1 << ZoneClass::Enter as u16,
+    ..def(
+        K::ZoneMove,
+        routine::code(routine::REDIRECT, 3),
+        filter::ANY,
+    )
+};
+
 const MAY_ENTER_DEF: ReplDef = ReplDef {
     zq: 1 << ZoneClass::Enter as u16,
     flags: flags::OPTIONAL,
@@ -397,6 +408,34 @@ stubs! {
     ];
     /// [`DIE_TO_EXILE`] printed on another card: the two are still ordered (CR 616.1).
     DIE_TO_EXILE_TOO = 0xF60A, "Stub Die To Exile Too" => [DIE_TO_EXILE_DEF];
+    /// "If a permanent would enter the battlefield, put it into its owner's
+    /// graveyard instead", in the control class (CR 616.1b; test card set
+    /// only: the stand-in for an effect that changes who controls an entering
+    /// permanent, which has no compiled card yet).
+    ENTER_CONTROL_TO_GRAVEYARD = 0xF610, "Stub Enter Control To Graveyard" => [ReplDef {
+        class: class::CONTROL,
+        ..ENTER_REDIRECT_DEF
+    }];
+    /// "If a permanent would enter the battlefield, exile it instead", in the
+    /// copy class (CR 616.1c; test card set only).
+    ENTER_COPY_TO_EXILE = 0xF611, "Stub Enter Copy To Exile" => [ReplDef {
+        class: class::COPY,
+        routine: routine::code(routine::REDIRECT, 5),
+        ..ENTER_REDIRECT_DEF
+    }];
+    /// "If a permanent would enter the battlefield, return it to its owner's
+    /// hand instead", in the back-face class (CR 616.1d; test card set only).
+    ENTER_BACK_FACE_TO_HAND = 0xF612, "Stub Enter Back Face To Hand" => [ReplDef {
+        class: class::BACK_FACE,
+        routine: routine::code(routine::REDIRECT, 1),
+        ..ENTER_REDIRECT_DEF
+    }];
+    /// "If a permanent would enter the battlefield, put it into its owner's
+    /// library instead", in the other class (CR 616.1e; test card set only).
+    ENTER_OTHER_TO_LIBRARY = 0xF613, "Stub Enter Other To Library" => [ReplDef {
+        routine: routine::code(routine::REDIRECT, 0),
+        ..ENTER_REDIRECT_DEF
+    }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [
