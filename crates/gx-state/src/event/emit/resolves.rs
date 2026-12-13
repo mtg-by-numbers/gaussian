@@ -82,7 +82,7 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             K::DeclareBlocker => live(ev.a) && live(ev.b),
             K::CombatSnap => ev.a == 0 || live(ev.a),
-            K::CopyStack => live(ev.b),
+            K::CopyStack => self.copy_resolves(ev),
             K::CeEnd => used_row(self.ce.len(), self.ce_free, ev),
             K::ShieldAdd => free_row(self.shields.len(), self.shields_free, ev),
             K::ShieldUse | K::ShieldEnd => used_row(self.shields.len(), self.shields_free, ev),

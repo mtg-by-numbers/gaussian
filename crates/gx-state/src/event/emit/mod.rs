@@ -40,7 +40,7 @@ mod facts;
 mod fold_hot;
 mod history;
 pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
-mod copies;
+pub mod copies;
 mod derived;
 mod game;
 mod known;

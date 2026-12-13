@@ -340,6 +340,9 @@ macro_rules! forward_program {
         fn has_mana_spent(&$s) -> bool {
             $inner.has_mana_spent()
         }
+        fn has_spell_copy(&$s) -> bool {
+            $inner.has_spell_copy()
+        }
         fn player_rules(&$s, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
             $inner.player_rules(card, face)
         }

@@ -36,6 +36,7 @@ mod arith;
 mod attach;
 pub(crate) mod choice;
 mod codes;
+mod copy_original;
 pub(crate) mod counters;
 mod damage;
 mod discard;
