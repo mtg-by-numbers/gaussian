@@ -624,7 +624,7 @@ fn compile_tried(
 ) -> Result<Compiled, Refusal> {
     let first = compile_at(b, st, (trigger, became, held_once), None);
     match (&first, word::plan(b)) {
-        (Err(e), Some(p)) if e == "compile:registers" => {
+        (Err(e), Some(p)) if word::wants(e) => {
             compile_at(b, st, (trigger, became, held_once), Some(&p)).or(first)
         }
         _ => first,

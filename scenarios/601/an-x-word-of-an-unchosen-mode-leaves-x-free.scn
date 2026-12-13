@@ -1,0 +1,49 @@
+# Four seats. The same real "choose one" instant (Oracle id
+# e7564d66-767c-4cd9-a5f0-0f2488a4a74b) with its second mode chosen, "target
+# player gains twice X life", while no artifact or enchantment is on the
+# battlefield: the destroy mode's "X target" word is not in the choice, so X
+# is not held to that mode's legal targets (CR 700.2c, 601.2b, 601.2c). With
+# five mana, X = 3 is offered (not 4) and the spell gains six.
+scenario an-x-word-of-an-unchosen-mode-leaves-x-free
+cites 601.2c 700.2c
+source cr-rule 700.2c
+seats 4
+format commander
+tag modes target x oracle
+def "Sundering Rite" oracle e7564d66-767c-4cd9-a5f0-0f2488a4a74b
+
+[setup]
+card p1 hand "Sundering Rite" as @rite
+mana p1 {3}{W}{W}
+life p1 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite mode 1
+
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered choose p1
+
+[actions]
+p1 choose target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 26
