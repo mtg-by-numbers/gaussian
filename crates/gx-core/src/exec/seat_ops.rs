@@ -176,7 +176,13 @@ impl Exec<'_> {
         // nothing (CR 106.5).
         let rank = if mana::attr(mana::key_of(w)) & mana::OF_TYPE != 0 {
             let ty = crate::chosen::marks(g, self.ctx_of(Ctx::Source)).ty;
-            self.work.derive.prog.creature_rank(ty)
+            let rank = self.work.derive.prog.creature_rank(ty);
+            // A chosen type the program gave no rank (more named types than
+            // ranks) is a capacity stall, never mana lost without a word.
+            if rank == 0 && ty != 0 {
+                return Err(ExecError::Staging(pc));
+            }
+            rank
         } else {
             0
         };

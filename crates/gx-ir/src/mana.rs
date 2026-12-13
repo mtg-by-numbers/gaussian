@@ -99,6 +99,23 @@ pub struct ManaMore {
     /// False, the default, is a spending restriction ("only"). Appended at
     /// IR 2366 (D-LABEL append).
     pub prohibition: bool,
+    /// The mana pays only creature spells of the creature type its source chose
+    /// as it entered (CR 607.2d, 106.6, 205.3m), and with
+    /// [`ChosenUse::SpellOrAbility`] abilities of creatures of that type too.
+    /// With it `spell` is [`Use::Creature`] and `ability` is [`Use::None`], or
+    /// [`Use::Creature`] for the second; no subtype, zone or prohibition flag
+    /// is set (the compile refuses `compile:mana chosen type` otherwise). None,
+    /// the default, is no such limit. Appended at IR 2366 (D-LABEL append).
+    pub of_chosen: Option<ChosenUse>,
+}
+
+/// What mana limited to the creature type its source chose may pay (CR 106.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ChosenUse {
+    /// Creature spells of the chosen type.
+    Spell,
+    /// Creature spells of the chosen type, and abilities of creatures of it.
+    SpellOrAbility,
 }
 
 impl ManaMore {
@@ -186,6 +203,7 @@ mod tests {
             ability_subtype: None,
             ability_any_zone: false,
             prohibition: false,
+            of_chosen: None,
         };
         assert_eq!(m(Use::Creature, Use::None).class(), 0b010_000);
         assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);

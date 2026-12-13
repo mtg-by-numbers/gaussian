@@ -257,7 +257,7 @@ gx_tests(
     # never lowers the whole release, which a bundle with any other card test would.
     solo = ["play_standin_stock"],
     deps = DEPS + DEV_DEPS,
-    compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["src/*.rs"], exclude = ["src/lib.rs"]) + ["src/real/modal.rs", "src/real/rows.rs", "src/real/rule.rs"] + [
+    compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["src/*.rs"], exclude = ["src/lib.rs"]) + ["src/real/mana.rs", "src/real/modal.rs", "src/real/rows.rs", "src/real/rule.rs"] + [
         "//crates/gx-view:src/ce/part.rs",
         "//crates/gx-view:src/ce/part/program/counters.rs",
         "//crates/gx-view:src/ce/part/program/dungeon.rs",

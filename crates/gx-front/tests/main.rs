@@ -181,6 +181,7 @@ files! {
     main_phase_begins = "main_phase_begins.rs",
     mana_any_zone = "mana_any_zone.rs",
     mana_bundles = "mana_bundles.rs",
+    mana_chosen_type = "mana_chosen_type.rs",
     mana_counted = "mana_counted.rs",
     mana_prohibition = "mana_prohibition.rs",
     mana_spent = "mana_spent.rs",

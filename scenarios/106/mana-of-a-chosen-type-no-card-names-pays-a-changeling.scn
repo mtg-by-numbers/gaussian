@@ -1,0 +1,44 @@
+# A real land (Oracle id 584b15f2-6ae9-413a-8b8d-9244dbea4878): one mana of any
+# colour that pays only a creature spell of the creature type it chose as it
+# entered. Any creature type may be chosen (CR 205.3m), also one that no card of
+# the game has. The mana is made all the same, stays in the pool (CR 106.6) and
+# pays a creature spell with changeling, which has every creature type
+# (CR 702.73a), but no other creature spell.
+scenario mana-of-a-chosen-type-no-card-names-pays-a-changeling
+cites 106.6 702.73a
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana oracle
+def "Open Claim" oracle 584b15f2-6ae9-413a-8b8d-9244dbea4878
+def "Many-Faced Kin" oracle a61ef0cc-1da9-49f9-b0dc-01cf9f6205be
+def "Plain Rat" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+
+[setup]
+card p1 hand "Open Claim" as @claim
+card p1 hand "Many-Faced Kin" as @kin
+card p1 hand "Plain Rat" as @rat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @claim
+p1 choose Homarid
+p1 activate @claim ability 3
+
+[expect]
+tapped @claim
+pool p1 1
+castable @kin
+not-castable @rat
+
+[actions]
+p1 cast @kin
+
+[expect]
+zone @kin stack
+pool p1 0

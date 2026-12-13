@@ -28,6 +28,57 @@ use gx_ir::value::Value;
 /// The unit key's attribute nibble: the unit may pay generic pips
 /// (`gx_state::event::mana::GENERIC`).
 const GENERIC: u16 = 2;
+/// The attribute nibble's `gx_state::event::mana::OF_TYPE` bit: the class byte is
+/// the rank of the creature type the source chose, which `ADD_MANA` fills in.
+const OF_TYPE: u16 = 4;
+/// `gx_state::event::mana::OF_TYPE_ABILITY`: the unit also pays an ability of a creature of that type.
+const OF_TYPE_ABILITY: u16 = 8;
+
+/// Whether a constant `word` is mana of the type its source chose (CR 106.6, 607.2d).
+pub(crate) fn of_chosen_type(word: u32) -> bool {
+    (word >> 12) as u16 & OF_TYPE != 0
+}
+
+/// Compiles mana limited to creature spells of the type its source chose (CR 106.6,
+/// 205.3m), and with `ChosenUse::SpellOrAbility` to abilities of creatures of it: one
+/// `ADD_MANA` per type whose word has the class byte 1 `ADD_MANA` replaces with the rank
+/// of the chosen type. Anything else beside the limit is refused by name.
+fn chosen_line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    use gx_ir::mana::{ChosenUse, Use};
+    let of = x.of_chosen.ok_or("compile:mana chosen type")?;
+    let ability = match of {
+        ChosenUse::Spell => Use::None,
+        ChosenUse::SpellOrAbility => Use::Creature,
+    };
+    if x.spell != Use::Creature
+        || x.ability != ability
+        || x.spell_subtype.is_some()
+        || x.ability_subtype.is_some()
+        || x.ability_any_zone
+        || x.prohibition
+        || x.mana
+            .iter()
+            .any(|&(m, n)| n == 0 || matches!(m, Mana::Any | Mana::Chosen))
+    {
+        return Err("compile:mana chosen type".into());
+    }
+    let attr = GENERIC
+        | OF_TYPE
+        | if of == ChosenUse::SpellOrAbility {
+            OF_TYPE_ABILITY
+        } else {
+            0
+        };
+    for &(m, n) in &x.mana {
+        let ty = m as u8;
+        let off = c.words.len();
+        c.words
+            .push(u32::from(1 | u16::from(ty) << 8 | attr << 12) | u32::from(n) << 16);
+        c.adds.push((ty, 0));
+        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+    }
+    Ok(())
+}
 
 /// Compiles a restricted production `x` into `t`: one `ADD_MANA` per type,
 /// each naming a raw word of the production's class (CR 106.6).
@@ -37,6 +88,9 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     // express both (CR 106.6a), so refuse instead of silently dropping either;
     // `None`/`None` with no subtype cannot compile to unrestricted class 0.
     use gx_ir::mana::Use;
+    if x.of_chosen.is_some() {
+        return chosen_line(x, c, t);
+    }
     if x.ability_subtype.is_some() && x.ability_subtype != x.spell_subtype {
         return Err("compile:mana ability subtype".into());
     }
