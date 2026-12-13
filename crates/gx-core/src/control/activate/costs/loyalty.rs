@@ -129,6 +129,14 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ev = Event::new(K::LinkSet, b)
         .with_a(src.to_u32())
         .with_b(u32::from(link) | (u32::from(value) << 16));
+    // An "only once" mark is one row for each ability (the value is its
+    // routine), so a second ability's use leaves the first one's spent
+    // (CR 602.5b, 702.177).
+    let ev = if link == ACT_ONCE {
+        ev.with_cause(gx_state::event::emit::LINK_BY_VALUE)
+    } else {
+        ev
+    };
     cx.emit_with(&ev, &[])?;
     Ok(())
 }
@@ -280,6 +288,11 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                     if r.links.get(i).is_some_and(|rec| {
                         crate::marks::link::is_per_turn(rec.link)
                             || (rec.link >= ACT_LIMIT_BIT && rec.value != turn)
+                            // Engine point `exhaust-mark-swept-each-turn` (CR
+                            // 702.177a): wrong, a spent "only once" mark is
+                            // freed when the next turn begins.
+                            || (rec.link == ACT_ONCE
+                                && gx_state::mutant::on("exhaust-mark-swept-each-turn"))
                             || ((OBJECT_MARKS.contains(&rec.link)
                                 || crate::chosen::is_mark_record(rec))
                                 && gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.owner))

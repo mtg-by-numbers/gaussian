@@ -23,10 +23,7 @@ impl ScenarioProgram {
         };
         let cost_colours = face::pips_colours(&cost);
         face::build(&mut face, &d.face, &cost);
-        if matches!(
-            mutation,
-            Mutation::ManaCostFree | Mutation::SpellCostDropped
-        ) {
+        if mutation == Mutation::SpellCostDropped {
             cost = [0; 8];
         }
         face.mana_value = cost.iter().sum::<u8>() + pips::flex_value(&flex);

@@ -236,7 +236,14 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         // without setting `cast_flags` kick bits (CR 702.33d).
         let all = modes::all_modes(spell);
         let first = modes::first_target(cx.env.derive.prog, spell, all);
-        cx.set(at_off + ADDL_AT, 2, u64::from(next))?;
+        // Engine point `entwine-unpaid` (CR 702.42a): wrong, the entwine cost
+        // is never charged.
+        let paid = if gx_state::mutant::on("entwine-unpaid") {
+            prev
+        } else {
+            next
+        };
+        cx.set(at_off + ADDL_AT, 2, u64::from(paid))?;
         cx.set(at_off + MODES, 4, u64::from(all))?;
         cx.set(at_off + PART, 1, 2)?;
         cx.set(at_off + CURSOR, 1, first as u64)?;

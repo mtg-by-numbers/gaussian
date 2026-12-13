@@ -30,9 +30,6 @@ group! {
     BlockedFlagCleared,
     /// A permanent that leaves the battlefield keeps its combat role (CR 506.4).
     LeaverStaysInCombat,
-    /// The combat check ignores a phased-out combatant until damage: it
-    /// keeps its combat role after it phases out (CR 506.4, 702.26b).
-    PhasedOutStaysInCombat,
     /// Combat damage to a seat changes no life total (CR 510.1a, 120.2a).
     UnblockedDealsNothing,
     /// A blocked attacker with no blocker left deals its damage to the seat
@@ -68,7 +65,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlockChoiceIgnored, &["509.1a"]),
     (M::BlockedFlagCleared, &["509.1h"]),
     (M::LeaverStaysInCombat, &["506.4"]),
-    (M::PhasedOutStaysInCombat, &["506.4"]),
     (M::UnblockedDealsNothing, &["510.1a", "120.2a"]),
     (M::NoBlockerHitsPlayer, &["510.1c"]),
     (M::BlockersDealNothing, &["510.1d", "120.2a"]),
@@ -184,7 +180,7 @@ impl<G: Layout> Game<G> {
             // place or one that phased out (any action) stays in combat
             // (506.4, 702.26b). The phasing mutant is the same wrong engine
             // seen from 702.26b: every 506.4 scenario must fail on both.
-            Mutation::LeaverStaysInCombat | Mutation::PhasedOutStaysInCombat => {
+            Mutation::LeaverStaysInCombat => {
                 let op = !b.decided;
                 self.restore_bits(
                     b,

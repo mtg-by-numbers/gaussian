@@ -335,7 +335,14 @@ impl Exec<'_> {
         }
         let o = ObjRef::from_u32(me);
         if op == Opcode::Mode {
-            crate::control::cast::mode_of(g, o)
+            let w = crate::control::cast::mode_of(g, o);
+            // Engine point `entwine-one-mode` (CR 702.42b): wrong, a spell
+            // with several chosen modes follows only the first written.
+            if gx_state::mutant::on("entwine-one-mode") {
+                w.isolate_lowest_one()
+            } else {
+                w
+            }
         } else {
             // Mutant `divided-shares-swapped`: the neighbour target's share.
             let i = if gx_state::mutant::on("divided-shares-swapped") {

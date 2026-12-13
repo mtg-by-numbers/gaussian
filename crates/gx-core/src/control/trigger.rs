@@ -174,6 +174,13 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !any_pending(cx) {
         return Ok(None);
     }
+    // Engine point (CR 509.2a): the triggers of a declaration of blockers are
+    // not put on the stack in that step; they wait for the next one.
+    if cx.g.regions().turn_plan.cursor == super::step::id::BLOCKERS
+        && gx_state::mutant::on("block-triggers-wait-for-damage")
+    {
+        return Ok(None);
+    }
     // The frame is its header: the order is read from the pending area
     // each time (D1; W4B-10).
     cx.push(FrameKind::TriggerOrder, 0, &[])?;

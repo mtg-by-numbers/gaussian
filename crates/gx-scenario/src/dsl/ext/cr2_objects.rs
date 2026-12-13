@@ -50,6 +50,14 @@ fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Handle(c.handle()?)])
 }
 
+fn seat_handles(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let mut out = vec![Arg::Seat(c.seat()?)];
+    while !c.done() {
+        out.push(Arg::Handle(c.handle()?));
+    }
+    Ok(out)
+}
+
 fn seat_count(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     let s = c.seat()?;
     Ok(vec![Arg::Seat(s), Arg::Int(i64::from(c.uint("a count")?))])
@@ -76,6 +84,11 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "not-playable",
         parse: playable_args,
         help: "not-playable @h [face N | up | suspend | foretell | plot]: the pending decision does not list playing that face, turning it up, or suspending, foretelling or plotting it",
+    },
+    ExtWord {
+        name: "graveyard-order",
+        parse: seat_handles,
+        help: "graveyard-order SEAT @a @b...: the seat's graveyard, top card first, starts with these cards (CR 404.2)",
     },
     ExtWord {
         name: "lands-played",

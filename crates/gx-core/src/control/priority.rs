@@ -449,7 +449,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if super::turn_end::ending(cx) {
         return super::turn_end::finish_priority(cx);
     }
-    if u32::from(passes) >= live.count_ones() {
+    // Engine point (CR 405.5): with an empty stack the step ends once all but
+    // the last seat have passed.
+    let early = gx_state::mutant::on("empty-stack-ends-before-last-pass")
+        && passes > 0
+        && u32::from(passes) + 1 == live.count_ones()
+        && stack_top(cx.g).is_none();
+    if early || u32::from(passes) >= live.count_ones() {
         match stack_top(cx.g) {
             Some((top, ctl)) => resolve_top(cx, f, top, ctl)?,
             None => cx.pop()?,

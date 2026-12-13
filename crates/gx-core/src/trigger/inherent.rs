@@ -699,7 +699,11 @@ fn warp_exile(
         );
         k += 1;
     }
-    if s.status & (zone::status::TOKEN | zone::status::COPY) == 0 {
+    // Engine point `warp-exile-unmarked` (CR 702.185): wrong, the exiled card
+    // carries no mark, so it is just an exiled card.
+    if s.status & (zone::status::TOKEN | zone::status::COPY) == 0
+        && !gx_state::mutant::on("warp-exile-unmarked")
+    {
         let after = ObjRef {
             slot: r.slot,
             incarnation: zone::next_incarnation(r.incarnation),

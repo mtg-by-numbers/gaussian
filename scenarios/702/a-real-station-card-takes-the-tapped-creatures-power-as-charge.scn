@@ -1,0 +1,61 @@
+# Station (CR 702.184): a sorcery-speed ability that taps one other creature
+# of yours as its cost and charges the permanent by that creature's power. A
+# real Spacecraft with a 4+ band (Oracle id 320ed2ec-ef06-41fb-ac8a-72579f11544c)
+# and two real creatures whose power and toughness differ: a 3/2
+# (e11591ee-7074-488e-8d2f-f8c89e385a55) gives three counters, not one or two,
+# and leaves the band off; a 2/3 (8cadf9c0-9a63-4cde-a6be-0ae86890c831) then
+# makes five and turns the flying band on. The tap is a cost, so a creature
+# that came under control this turn may pay it. Four seats.
+scenario a-real-station-card-takes-the-tapped-creatures-power-as-charge
+cites 702.184
+source cr-rule 702.184a
+seats 4
+format commander
+tag keyword activate cost counters oracle multiplayer
+def "Wurm Rampart" oracle 320ed2ec-ef06-41fb-ac8a-72579f11544c
+def "Tusk Rider" oracle e11591ee-7074-488e-8d2f-f8c89e385a55
+def "Reef Raider" oracle 8cadf9c0-9a63-4cde-a6be-0ae86890c831
+
+[setup]
+card p1 battlefield "Wurm Rampart" as @craft
+card p1 battlefield "Tusk Rider" sick as @rider
+card p1 battlefield "Reef Raider" sick as @raider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @craft
+counter @craft charge 0
+not-keyword @craft flying
+
+# The 3/2 puts three, its power.
+[actions]
+p1 activate @craft
+p1 choose @rider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @craft charge 3
+tapped @rider
+not-keyword @craft flying
+
+# The 2/3 adds two: five in all, past the band's 4.
+[actions]
+p1 activate @craft
+p1 choose @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @craft charge 5
+tapped @raider
+has-keyword @craft flying

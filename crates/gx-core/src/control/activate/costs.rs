@@ -136,6 +136,11 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// (CR 602.5b, 605.1a); a single row keeps its routine id.
 #[inline]
 fn once_ever_key(n: u16, routine: u16) -> u16 {
+    // Engine point `exhaust-key-shared` (CR 702.177): wrong, every once-only
+    // ability of one object reads and writes one shared mark.
+    if gx_state::mutant::on("exhaust-key-shared") {
+        return 0;
+    }
     if n > 1 { n } else { routine }
 }
 
