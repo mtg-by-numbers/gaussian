@@ -150,6 +150,7 @@ impl super::Mutation {
             Self::EngDefendingPlayer(m) => Some(super::eng_defending_player::toggle(m)),
             Self::PayByDoing(m) => Some(super::pay_by_doing::toggle(m)),
             Self::ChooseWhenYouDo(m) => Some(super::choose_when_you_do::toggle(m)),
+            Self::RevealTop(m) => Some(super::reveal_top::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

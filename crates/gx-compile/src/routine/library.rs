@@ -226,6 +226,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             rest,
         } => split_found(*take, (*to, *tapped, controller), *rest, c, t)?,
         Library::ExileTop { player, n } => exile_top(player, n, c, t)?,
+        Library::RevealTop { player, n } => super::reveal_top::line(player, *n, c, t)?,
     }
     Ok(())
 }

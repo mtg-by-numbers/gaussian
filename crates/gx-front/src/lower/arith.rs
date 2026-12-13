@@ -79,7 +79,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/16";
+pub const VERSION: &str = "arith/17";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -360,14 +360,15 @@ fn player_counters(a: &Value) -> Result<Expr, Refusal> {
 }
 
 /// `Moved(i)` when `v` is `Query { index: 0, objects: Transition }` whose
-/// `Transition` the `m1_thisway` lane resolved to effect `i`; `None` for any
+/// `Transition` the `m1_thisway` lane resolved to effect `i` (or an `Observed`
+/// the `reveal_top` lane marked); `None` for any
 /// other object or an unresolved reference (its kind keeps the refusal).
 fn moved_one(v: &Value) -> Option<ObjSet> {
     let a = args(v);
     let objects = a.get("objects")?;
     if kind(v) != Some("Query")
         || a.get("index").and_then(Value::int) != Some(0)
-        || kind(objects) != Some("Transition")
+        || !matches!(kind(objects), Some("Transition" | "Observed"))
     {
         return None;
     }
