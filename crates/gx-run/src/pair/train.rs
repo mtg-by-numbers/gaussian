@@ -35,6 +35,11 @@
 //! end's shares are the leaf's own split (CR 104.2a, 104.4a): `POT / k` to
 //! each of the `k` seats with a share, 0 to a seat that left.
 //!
+//! **A search that saw the cards** (`clair-` arms, `pair/clair_arm.rs`) records
+//! the same samples: the answering seat's own view, never a hidden card (an
+//! encoder that reads one stays refused). The header says how it saw them
+//! (`gxtrain/1.2`, `gx_log::train::header_sighted`): `masked`, `hands` or `peek`.
+//!
 //! A decision the encoder refuses (a block past its bound) or whose option
 //! rows are not one per code is not written and is counted.
 //!
@@ -110,6 +115,16 @@ fn marks_random(label: &str) -> bool {
     label
         .split([';', '[', ']'])
         .any(|p| p == "cand_random=true")
+}
+
+/// How the recorded arm's search saw the cards: `masked`, `hands` or `peek`
+/// when `label` is a `clair-` arm (its sight token ends the label, after any
+/// `[...]` block), else `None`.
+fn sight_of(label: &str) -> Option<&'static str> {
+    let rest = label.strip_prefix("clair-")?;
+    let tail = rest.rsplit_once(']').map_or(rest, |(_, t)| t);
+    tail.split('-')
+        .find_map(|t| ["masked", "hands", "peek"].into_iter().find(|s| *s == t))
 }
 
 /// The seat encoder `name` of `reg`, or why not.
@@ -214,8 +229,11 @@ impl Trainer {
         }
         let mut file = File::create(path).map_err(at)?;
         let mut b = Vec::new();
-        let marks = marks_random(label);
-        if marks {
+        let sight = sight_of(label);
+        let marks = sight.is_some() || marks_random(label);
+        if let Some(sight) = sight {
+            rec::header_sighted(&h, sight, &mut b);
+        } else if marks {
             rec::header_marked(&h, &mut b);
         } else {
             rec::header(&h, &mut b);
