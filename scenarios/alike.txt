@@ -69,6 +69,7 @@ PrototypeNotCopiable TokenCopyFaceDropped PrototypeNotCopiable: prototype token 
 RealGoadByTargetController RealGoadIsMustAttack RealGoadByTargetController: goader set to the goaded creature controller; RealGoadIsMustAttack: goad lowered to a plain must-attack
 ReduceIfIgnored ReduceIfPooled ReduceIfIgnored: opponent test skipped, reduction always applies; ReduceIfPooled: opponents permanents counted together
 ReplAnotherForgotten ReplProgramFilterIgnored ReplAnotherForgotten: compile drops another, own damage changed too; ReplProgramFilterIgnored: engine skips the row filter test
+RiotAlwaysCounter RiotEntryEmpty RiotAlwaysCounter: the counter is given without asking; RiotEntryEmpty: neither choice is offered nor given
 RuleKeepsAll RuleKeepsOldest RuleKeepsAll: no world permanent ever leaves; RuleKeepsOldest: newest world permanent goes, older stay
 RuleKeepsAll SupertypeIgnored RuleKeepsAll: no world permanent ever leaves; SupertypeIgnored: world supertype is not read
 RuleKeepsOldest SupertypeIgnored RuleKeepsOldest: newest world permanent goes, older stay; SupertypeIgnored: world supertype is not read

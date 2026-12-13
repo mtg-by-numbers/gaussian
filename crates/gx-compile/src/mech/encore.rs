@@ -116,11 +116,14 @@ pub(crate) fn keyword(
         })
         .collect::<Vec<_>>();
     // The card is exiled as a cost (CR 702.141a, 602.2b).
-    legs.push(spell::Leg {
-        kind: gx_prog::spell_legs::MOVE_SELF_EXILE,
-        n: 1,
-        filter: gx_prog::filter::Filter::ANY,
-    });
+    // Scoped wrong compile (CR 702.141): the card stays in the graveyard.
+    if !toggle::on("encore-keeps-card") {
+        legs.push(spell::Leg {
+            kind: gx_prog::spell_legs::MOVE_SELF_EXILE,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     if legs.len() > crate::layout::MAX_FLEX + 1 {
         return Err("engine:flex pip in ability cost".into());
     }

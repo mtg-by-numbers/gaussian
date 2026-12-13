@@ -32,7 +32,10 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
 
 /// CR 702.136a: the entry with the riot choice.
 fn riot() -> Ability {
-    let entry = if toggle::on("riot-always-counter") {
+    let entry = if toggle::on("riot-entry-empty") {
+        // Scoped wrong lowering (CR 702.136): riot adds no entry choice.
+        Entry::default()
+    } else if toggle::on("riot-always-counter") {
         Entry {
             counters: vec![(Counter::PlusOne, Num::Fixed(1))],
             ..Entry::default()

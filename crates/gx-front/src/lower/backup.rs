@@ -107,6 +107,12 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
             if crate::toggle::on("backup-grant-dropped") {
                 then.clear();
             }
+            // Scoped wrong lowering (CR 702.165): the grant has no end.
+            if crate::toggle::on("backup-grant-lasts")
+                && let Some(Effect::Continuous(c)) = then.first_mut()
+            {
+                c.duration = Duration::Indefinite;
+            }
             // Scoped wrong lowering (CR 702.165d): the grant is decided on
             // resolution and needs the backup creature still there.
             if crate::toggle::on("backup-grant-needs-source") {

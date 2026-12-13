@@ -155,6 +155,7 @@ impl super::Mutation {
             Self::CrReal5(m) => super::cr_real_5::toggle(m),
             Self::EngDefendingPlayer(m) => Some(super::eng_defending_player::toggle(m)),
             Self::PayByDoing(m) => Some(super::pay_by_doing::toggle(m)),
+            Self::CrRealKwSix(m) => super::cr_real_kw_six::toggle(m),
             Self::ChooseWhenYouDo(m) => Some(super::choose_when_you_do::toggle(m)),
             Self::RevealTop(m) => Some(super::reveal_top::toggle(m)),
             Self::Cr1xxA(m) => super::cr_1xx_a::toggle(m),

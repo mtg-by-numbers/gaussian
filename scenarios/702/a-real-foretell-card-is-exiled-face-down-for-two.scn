@@ -9,7 +9,7 @@
 # other seats and known to p1 ("may look at that card"), the {2} is paid,
 # nothing goes on the stack and p1 keeps priority.
 scenario a-real-foretell-card-is-exiled-face-down-for-two
-cites 702.143a 702.143b 116.2h
+cites 702.143 702.143a 702.143b 116.2h
 source cr-rule 702.143a
 seats 4
 format commander
