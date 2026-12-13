@@ -51,6 +51,18 @@ pub(crate) fn filter_ref_regs(
     f: &Filter,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    filter_ref_regs_with(c, f, t, None)
+}
+
+/// [`filter_ref_regs`] with one number already in register `shared.1`: a
+/// compare against `shared.0` names that register, so the filter and the
+/// op that computed it read one number (CR 608.2h).
+pub(crate) fn filter_ref_regs_with(
+    c: &mut Compiled,
+    f: &Filter,
+    t: &mut Text<'_>,
+    shared: Option<(&Value, u8)>,
+) -> Result<String, Refusal> {
     let mut values = Vec::new();
     dynamic(f, &mut values);
     if values.len() > MAX_OPERANDS {
@@ -58,7 +70,10 @@ pub(crate) fn filter_ref_regs(
     }
     let mut regs = Vec::with_capacity(values.len());
     for v in values {
-        let r = register(&amount(&v, c, t)?)?;
+        let r = match shared {
+            Some((s, r)) if *s == v => r,
+            _ => register(&amount(&v, c, t)?)?,
+        };
         regs.push((v, r));
     }
     let pf = filter::compile_regs(f, t.st, &regs)?;

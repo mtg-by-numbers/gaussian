@@ -9,6 +9,7 @@
 //! | `RevealUntilRest { to: graveyard, rest: Graveyard, .. }` | the found card stays in `s1`: the whole set, found card included, goes in one `MOVE_SET s1, #3, #0` | 701.20a |
 //! | `RevealUntilRest { to: hand, cast_free: Some(v), .. }` (discover) | the loop takes the top card each time, and each card goes to exile as it is taken: `TEST rT, #filter, r`; `MOVE r, #5, #0`; `SET_ADD s1, r, #0` (the move left the old object, CR 400.7: `r` follows it to the new one); the found card: `SET_ADD s1, r, #1`; `GET rT, r, #MANA_VALUE`; `SET_ADD s0, r, #0`; `CAST s0, #(CAST_FREE | CAST_MAY), #v` (its mana value at most `v`, asking only when a face is legally castable); `MOVE r, #1, #0` (not cast, `r` is still live in exile and goes to the hand; a cast one became a new object, CR 400.7); the rest from exile: `MOVE_SET s1, #1024, #0` | 701.57a, 118.9, 601.2, 608.2g, 401.4 |
 //! | `RevealUntilRest { to: LibraryBottom, rest: Bottom, cast_free: Some(Expr), .. }` (cascade) | the discover loop, the cap computed into a register before it (`SUB d, rMV, #1`, `MAX d, d, #0` from `GET rMV, ctx.self, #MANA_VALUE`) and named by `CAST s0, #(CAST_FREE | CAST_MAY), r{cap}`; the found card stays in `s1`, so a card not cast goes to the bottom with the rest (a cast one has left every set) | 702.85a, 608.2g, 608.2h, 401.4 |
+//! | `RevealUntilRest { to: hand, cast_free: Some(Expr), .. }` (discover of a computed number) | the number computed once before the loop: `ADD r, <number>, #0`, `MAX r, r, #0` (below 0 is 0, CR 107.1b); `CAST` and the filter's compare both name `r` (CR 608.2h) | 701.57a, 107.1b, 608.2h |
 //! | `rest: Exile` with a cast leg | the same loop; the rest stay in exile (no last move) | 701.20a, 406.3 |
 //! | `ObjSet::Found(0)` as a mana value (`Sum` or `Most`) | `rT`, the test's register: `LOAD rT, #0` at the head (a failed test leaves 0), the `GET` when found | 608.2h, 701.57a |
 //!
@@ -39,7 +40,8 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::library::look::{ALL, ONE_ROOT, guard, random_bottom};
-use super::super::{Compiled, Text, amount, filter_ref_regs, player};
+use super::super::operand::filter_ref_regs_with;
+use super::super::{Compiled, Text, amount, player};
 use crate::effects::{CAST_FREE, CAST_MAY};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
@@ -103,11 +105,11 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     // The checks every look makes; the library's owner is read below.
     guard(&PlayerRef::You, c, t)?;
     let seat = player(who, t)?;
-    let cap = cast_cap(cast_free.as_ref(), c, t)?;
+    let (cap, shared) = cast_cap(cast_free.as_ref(), c, t)?;
     // CR 401.4: the random bottom leaves `s1`'s bits as they were, so a second
     // run of this routine in the same frame starts from an empty set here.
     t.lines.push("SET_OP s1, s1, #0".into());
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref_regs_with(c, filter, t, shared.as_ref().map(|(v, r)| (*v, *r)))?;
     c.library = true;
     // CR 701.57a: a discover (a cast leg) exiles every card as it goes; so
     // does a rest that stays in exile. The top card is then always the next.
@@ -174,18 +176,46 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     Ok(())
 }
 
+/// The cast cap's operand, and the register holding a computed number with its
+/// value, for the filter to share.
+type Cap<'a> = (Option<String>, Option<(&'a Value, u8)>);
+
 /// The cast leg's mana value cap operand: a constant of 0 to 65535, or a
 /// number computed once before the loop (CR 702.85a: one less than the
-/// spell's own mana value, CR 608.2h).
-fn cast_cap(
-    v: Option<&Value>,
+/// spell's own mana value, CR 608.2h). A computed number is copied into its
+/// own register and clamped at 0 (CR 107.1b: a creature's toughness below 0
+/// is 0, else no card passes and the library is exiled); the register is also
+/// returned with the value, for the search's filter to name (CR 608.2h: one
+/// number, read once).
+fn cast_cap<'a>(
+    v: Option<&'a Value>,
     c: &mut Compiled,
     t: &mut Text<'_>,
-) -> Result<Option<String>, Refusal> {
+) -> Result<Cap<'a>, Refusal> {
     match v {
-        None => Ok(None),
-        Some(Value::Fixed(v)) if (0..=0xffff).contains(v) => Ok(Some(format!("#{v}"))),
-        Some(v @ Value::Expr(_)) => amount(v, c, t).map(Some),
+        None => Ok((None, None)),
+        Some(Value::Fixed(v)) if (0..=0xffff).contains(v) => Ok((Some(format!("#{v}")), None)),
+        // A cascade's `Sub` is clamped by its own ops (CR 107.1b).
+        Some(v @ Value::Expr(e)) if matches!(**e, gx_ir::arith::Expr::Sub(..)) => {
+            amount(v, c, t).map(|a| (Some(a), None))
+        }
+        Some(v @ Value::Expr(_)) => {
+            let a = amount(v, c, t)?;
+            let r = t.reg()?;
+            // Wrong compile (scenario mutant `DiscoverReadsTheNumberAsItTriggers`):
+            // the number is the stale one it had as the ability triggered.
+            let a = if crate::toggle::on("discover-reads-the-number-as-it-triggers") {
+                "#1".to_owned()
+            } else {
+                a
+            };
+            t.lines.push(format!("ADD r{r}, {a}, #0"));
+            // Wrong compile (`DiscoverNegativeTakesTheLibrary`): no clamp.
+            if !crate::toggle::on("discover-negative-takes-the-library") {
+                t.lines.push(format!("MAX r{r}, r{r}, #0"));
+            }
+            Ok((Some(format!("r{r}")), Some((v, r))))
+        }
         Some(_) => Err("engine:reveal until cast limit".into()),
     }
 }
