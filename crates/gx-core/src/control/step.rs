@@ -423,7 +423,14 @@ fn give_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let a = active(cx.g);
     let live = cx.live_mask();
     let n = cx.seats();
-    let holder = priority::first_live(a, live, n);
+    let mut holder = priority::first_live(a, live, n);
+    // Engine point (CR 507.2): the beginning of combat step starts priority
+    // with the next seat, not the active one.
+    if gx_state::mutant::on("begin-combat-priority-to-next")
+        && cx.g.regions().turn_plan.cursor == id::BEGIN_COMBAT
+    {
+        holder = priority::next_live(holder, live, n);
+    }
     priority::push(cx, holder)?;
     Ok(())
 }

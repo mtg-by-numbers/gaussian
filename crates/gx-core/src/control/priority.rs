@@ -150,7 +150,16 @@ pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if let Some(flow) = sba_hook(cx)? {
         return Ok(Some(flow));
     }
-    let flow = trigger_hook(cx)?;
+    // Engine point (CR 508.2b): the attackers' triggers wait until the active
+    // seat has had priority.
+    let flow = if gx_state::mutant::on("attack-triggers-after-priority")
+        && cx.g.regions().turn_plan.cursor == super::step::id::ATTACKERS
+        && holder(cx.g) == super::step::active(cx.g)
+    {
+        None
+    } else {
+        trigger_hook(cx)?
+    };
     if flow.is_some() {
         clear_quiet_below(cx)?;
     }
