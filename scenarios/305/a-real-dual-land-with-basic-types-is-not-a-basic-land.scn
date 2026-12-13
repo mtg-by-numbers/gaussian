@@ -1,7 +1,7 @@
 # Four seats. Only the supertype basic makes a basic land (CR 305.8): a real
 # land with two basic land types and no such supertype (Oracle id
 # 74b7fe23-5d3a-4092-8d78-7c0eba8f6f73) is nonbasic, so 99 copies of it are
-# refused by the singleton rule, where 99 real basic lands (Forest,
+# refused by the singleton rule, where 99 real basic lands (Oracle id
 # b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6) are legal.
 scenario a-real-dual-land-with-basic-types-is-not-a-basic-land
 cites 305.8
