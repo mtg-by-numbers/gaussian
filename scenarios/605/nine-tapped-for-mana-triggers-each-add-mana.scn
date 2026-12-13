@@ -1,0 +1,36 @@
+# Nine permanents that each hear "a permanent you control is tapped for {C}" all
+# fire for one tap (CR 106.12a): each is its own triggered mana ability and
+# resolves at once (CR 605.4a), so one tapped land leaves ten mana, its own and
+# one from each. No row is left out for being the ninth.
+scenario nine-tapped-for-mana-triggers-each-add-mana
+cites 605.4a 106.12a
+source cr-rule 106.12a
+seats 2
+format duel
+tag mana trigger
+def "Hollow Idol" artifact triggered-tapped-for-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Waste Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+
+[setup]
+card p1 battlefield "Hollow Idol" as @i1
+card p1 battlefield "Hollow Idol" as @i2
+card p1 battlefield "Hollow Idol" as @i3
+card p1 battlefield "Hollow Idol" as @i4
+card p1 battlefield "Hollow Idol" as @i5
+card p1 battlefield "Hollow Idol" as @i6
+card p1 battlefield "Hollow Idol" as @i7
+card p1 battlefield "Hollow Idol" as @i8
+card p1 battlefield "Hollow Idol" as @i9
+card p1 battlefield "Waste Land" as @waste
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @waste
+
+[expect]
+tapped @waste
+pool p1 10
+count p1 stack 0
