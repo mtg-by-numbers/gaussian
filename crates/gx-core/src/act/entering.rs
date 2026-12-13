@@ -231,7 +231,9 @@ fn is_stranded_slot(ev: &Event, s: &Slot, bf: u8) -> bool {
 #[inline]
 fn is_spell_entry(prog: &dyn Program, events: &[Event], ev: &Event, s: &Slot, n: usize) -> bool {
     let (card, face) = meld::face(events, ev).unwrap_or((s.card, enter_face_of(ev, s)));
-    prog.face(card, face).types & crate::exec::faces::SPELL_TYPES != 0
+    // Engine point: an instant or sorcery card enters like any other (CR 400.4a).
+    !gx_state::mutant::on("spell-enters-battlefield")
+        && prog.face(card, face).types & crate::exec::faces::SPELL_TYPES != 0
         && !(s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n))
         && !turned_face_down(events, ev)
 }

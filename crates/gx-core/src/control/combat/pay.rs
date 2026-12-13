@@ -28,6 +28,8 @@ pub(super) struct Layout {
     pub plan: usize,
     pub marked_bit: u8,
     pub pay_pc: u16,
+    /// Whether this is a block declaration (else an attack declaration).
+    pub block: bool,
 }
 
 /// Opens the frame's undo mark if not already open (CR 508.1a, 509.1a).
@@ -94,6 +96,14 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     lay: Layout,
 ) -> Result<Flow, StepError> {
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
+    // Engine points: the mana window never opens (CR 508.1i, 509.1e).
+    if gx_state::mutant::on(if lay.block {
+        "block-mana-window-skipped"
+    } else {
+        "attack-mana-window-skipped"
+    }) {
+        return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue);
+    }
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     if autopay::autopay_on(cx.g) {
         let t = load_plan(cx, f, lay);
@@ -184,7 +194,16 @@ pub(super) fn pay_or_rollback<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
     let admit = combat_tax(cx);
-    if mana::pay(cx, seat, &t, admit)? {
+    // Engine points: the locked cost is never taken from the pool
+    // (CR 508.1j, 509.1f).
+    let unpaid = gx_state::mutant::on(if lay.block {
+        "block-cost-unpaid"
+    } else {
+        "attack-cost-unpaid"
+    });
+    // Engine point: a block paid in full is still rolled back (CR 509.1f).
+    let paid = unpaid || mana::pay(cx, seat, &t, admit)?;
+    if paid && !(lay.block && gx_state::mutant::on("block-paid-rolled-back")) {
         close_if_marked(cx, f, lay)?;
         return Ok(true);
     }
