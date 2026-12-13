@@ -8,11 +8,13 @@ gx_alloc::install!();
 use core::mem::offset_of;
 
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Env, StoreRng};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, StoreRng, Topic};
+use gx_core::legal::operand::OBJECT_BASE;
+use gx_core::legal::{self, class};
 use gx_encode::rows::ROWS_2;
 use gx_infer::mlp::test_net;
 use gx_infer::{Model, Uniform};
-use gx_search::eval::{Evaluator, Net, Signal, Spec};
+use gx_search::eval::{Ask, Evaluator, Net, Prior, Signal, Spec};
 use gx_search::seat::keys::{self, Section, Settings, Value};
 use gx_search::sim::leaf::POT;
 use gx_simd::Level;
@@ -361,4 +363,99 @@ fn a_net_with_fewer_value_seats_than_the_game_is_refused_by_name() {
     set(&mut s, "net", word(&file("seats4", &test_net(6, 4, None)))).unwrap();
     set(&mut s, "signals", word("net:value")).unwrap();
     s.eval.check_seats(2).expect("a longer head");
+}
+
+/// A started two-seat game, and a target decision over twelve listed codes.
+fn wide_point() -> (Box<lay::Store>, Box<lay::Derived>, Box<Scratch>, Decision, Vec<u32>) {
+    let mut g = Box::new(lay::Store::EMPTY);
+    g.set_rng(&Xoshiro256::from_seed(19));
+    let mut d = Box::new(lay::Derived::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let deck = [1u16; 10];
+    let decks: [&[u16]; 2] = [&deck, &deck];
+    let setup = Setup { decks: &decks, life: 20, format: 0 };
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+    let mut log = ();
+    let mut cx =
+        Ctx::<NoJournal, (), lay::Store, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+    game::start(&mut cx, &setup).expect("two-seat start");
+    let dec = Decision {
+        seat: 0,
+        answerer: 0,
+        kind: DecisionKind::Choose,
+        topic: Topic::Target,
+        frame: 0,
+        count: 1,
+        tag: 0,
+    };
+    let codes = (0..12).map(|i| legal::code(class::CHOOSE, OBJECT_BASE + i)).collect();
+    (g, d, x, dec, codes)
+}
+
+/// A net prior, with the net's value listed at weight 1 when `value`.
+fn prior_eval(value: bool) -> Evaluator {
+    let mut s = Settings::DEFAULT;
+    set(&mut s, "leaf", word("mix")).unwrap();
+    set(&mut s, "net", word(&file(if value { "held-value" } else { "held-prior" }, &test_net(7, 4, None)))).unwrap();
+    if value {
+        set(&mut s, "signals", word("net:value")).unwrap();
+        set(&mut s, "weights", Value::Row(vec![64])).unwrap();
+    }
+    s.eval.set_prior(Prior::Net);
+    keys::check(&s).unwrap();
+    s.eval.resolve()
+}
+
+/// The candidates' shares from the logits one read held are the shares of a
+/// second read, bit for bit, and the second read is not made: one `eval` at
+/// a wide decision where the read for the order and the read for the prior
+/// were two.
+#[test]
+fn held_logits_give_the_prior_of_a_second_read() {
+    let (mut g, mut d, mut x, dec, codes) = wide_point();
+    // Two candidates play code 3: its share is split between them.
+    let cands: [u16; 6] = [0, 3, 3, 7, 9, 11];
+    let mut twice = prior_eval(false);
+    let mut want = [0u32; 6];
+    let ask = Ask { dec: &dec, codes: &codes, cands: &cands, out: &mut want };
+    twice.prior(&mut g, &mut d, &NoProgram, &mut x, ask).expect("a prior");
+    assert_eq!(twice.evals(), 1);
+
+    let mut once = prior_eval(false);
+    let at = (&mut *g, &mut *d, &mut *x);
+    let logits = once.logits(at, &NoProgram, &dec, &codes, None).expect("logits").to_vec();
+    assert_eq!(logits.len(), codes.len());
+    let score: Vec<i32> = cands.iter().map(|&c| logits[usize::from(c)]).collect();
+    let mut got = [0u32; 6];
+    once.prior_scored(&cands, &score, &mut got).expect("shares");
+    assert_eq!(got, want);
+    assert!(got.iter().all(|&p| p > 0));
+    assert_eq!(once.evals(), 1, "the shares cost no read");
+}
+
+/// The value heads of the read that scored the codes are the leaf's value,
+/// bit for bit, and `value_prior` is the same one `eval` as before.
+#[test]
+fn held_heads_give_the_leaf_value_of_a_second_read() {
+    let (mut g, mut d, mut x, dec, codes) = wide_point();
+    let cands: [u16; 4] = [0, 2, 5, 11];
+    let mut shared = prior_eval(true);
+    let mut want = [0u32; 4];
+    let ask = Ask { dec: &dec, codes: &codes, cands: &cands, out: &mut want };
+    let (v, r) = shared.value_prior(&mut g, &mut d, &NoProgram, &mut x, 0, ask);
+    r.expect("a prior");
+    assert_eq!(shared.evals(), 1);
+
+    let mut once = prior_eval(true);
+    let mut heads = [[0i64; 4]; 4];
+    let at = (&mut *g, &mut *d, &mut *x);
+    let logits = once.logits(at, &NoProgram, &dec, &codes, Some(&mut heads)).expect("read").to_vec();
+    let at = (&mut *g, &mut *d, &mut *x);
+    assert_eq!(once.value_held(at, &NoProgram, 0, &heads), v);
+    let score: Vec<i32> = cands.iter().map(|&c| logits[usize::from(c)]).collect();
+    let mut got = [0u32; 4];
+    once.prior_scored(&cands, &score, &mut got).expect("shares");
+    assert_eq!(got, want);
+    assert_eq!(once.evals(), 1, "value and prior from the one read");
 }

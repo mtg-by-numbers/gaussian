@@ -576,6 +576,7 @@ pub fn planned(
         c: rest.c,
         cut: rest.cut + u16::from(plans.n - k as u8),
         raw: rest.raw,
+        held: None,
     };
     for plan in plans.as_slice().iter().take(k) {
         let state = plan.state();

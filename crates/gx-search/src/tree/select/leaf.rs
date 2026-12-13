@@ -80,6 +80,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self.eval = eval.ready();
         self
     }
+
+    /// How many net `eval`s the evaluator has run (a count for tests and
+    /// cost reports).
+    pub fn evals(&self) -> u64 {
+        self.eval.evals()
+    }
 }
 
 /// Non-muting winning-line urgency bonus in Q16 of [`leaf::POT`].

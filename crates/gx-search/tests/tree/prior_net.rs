@@ -16,7 +16,7 @@ use gx_alloc::check;
 use gx_infer::mlp::test_net;
 use gx_search::eval::{Ask, Evaluator, Net, Prior, PriorError, Spec};
 use gx_search::sim::leaf::Leaf;
-use gx_search::sim::{Config, Never, Root, SearchCtx};
+use gx_search::sim::{CandOrder, Config, Never, Root, SearchCtx};
 use gx_search::tree::{Outcome, Searcher};
 use gx_simd::Level;
 use gx_state::scratch::n4::Scratch;
@@ -363,4 +363,38 @@ fn prior_cost_probe() {
     let o = outcomes(&fx, spec(net(level), false), &cfg(Leaf::Played));
     let priors: u32 = o.iter().map(|o| o.priors + o.prior_refused).sum();
     println!("N2 probe: level {}, {priors} prior reads", level.name());
+}
+
+/// (w) With `cand_order = net` the one net `eval` of a wide point orders its
+/// candidates and gives its prior: every prior is one `eval` at most, a prior
+/// taken from the ordering read costs none, and the key order reads for
+/// nothing else, as before.
+#[test]
+fn a_net_ordered_search_reads_the_net_once_per_prior() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let program = fx.program();
+    let level = Level::from_env().expect("GX_SIMD names a tier or is unset");
+    for order in [CandOrder::Key, CandOrder::Net] {
+        let c = Config {
+            cand_order: order,
+            ..cfg(Leaf::Played)
+        };
+        let (mut reads, mut held) = (0, 0);
+        for r in fx.all() {
+            let mut tree = Searcher::new(program).with_eval(spec(net(level), false));
+            let root = Root::new(&r.g, &r.d, program, r.dec, &r.codes);
+            let o = tree.run(&root, &SearchCtx { seed: SEED }, &c, &mut Never);
+            let priors = u64::from(o.searched) + u64::from(o.priors + o.prior_refused);
+            let want = u64::from(o.net_reads) + priors - u64::from(o.prior_held);
+            assert_eq!(tree.evals(), want, "{order:?} {}", r.label);
+            if order == CandOrder::Key {
+                assert_eq!((o.net_reads, o.prior_held), (0, 0), "{}", r.label);
+            }
+            (reads, held) = (reads + o.net_reads, held + o.prior_held);
+        }
+        println!("N2: {order:?}: {reads} reads to order candidates, {held} priors without a read");
+    }
 }

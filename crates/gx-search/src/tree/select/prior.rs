@@ -11,7 +11,7 @@ use gx_core::control::Decision;
 
 use gx_view::ce::part::Program;
 
-use crate::eval::{Ask, Evaluator};
+use crate::eval::{Ask, Evaluator, NETS};
 use crate::sim::walk::{self, At};
 use crate::sim::world::World;
 use crate::sim::{CandOrder, Config, Leaf, MAX_CANDIDATES, SEATS, Settle};
@@ -19,6 +19,7 @@ use crate::tree::key::Cands;
 use crate::tree::node::{ONE, Priors};
 use crate::tree::pay::{self, Ask as Point, Buf, Plans};
 use crate::tree::rank::Ranker;
+use crate::tree::scored::{Heads, Held, wider};
 
 /// Domain tag for deterministic root Dirichlet(1) prior exploration noise.
 const ROOT_NOISE_TAG: u64 = u64::from_be_bytes(*b"rootnois");
@@ -51,17 +52,22 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// The root's candidates and plans at `ask`, ordered by the net's policy
     /// score when `cfg.cand_order` is `net` and the list is wider than the cap.
     pub(super) fn root_planned(&mut self, ask: &Point<'_>, cfg: &Config) -> (Cands, Plans) {
-        let net = net_logits(
+        let read = net_read(
             &mut self.eval,
             &mut self.world,
             self.program,
-            (ask.dec, ask.codes, ask.cap),
+            ask,
             cfg,
-        )
-        .map(Ranker::scored);
+            false,
+        );
+        let net = read.map(|(l, _)| Ranker::scored(l));
         let World { g, d, x, .. } = &mut self.world;
         let mut buf = Buf { g, d, x };
-        pay::planned(&mut buf, self.program, ask, cfg, net.as_ref())
+        let (mut c, p) = pay::planned(&mut buf, self.program, ask, cfg, net.as_ref());
+        if let Some((l, h)) = read {
+            c.held = Held::of(c.as_slice(), l, h);
+        }
+        (c, p)
     }
 
     /// The net prior over `cands` at `dec` (legal list `codes`) where the
@@ -79,6 +85,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         }
         let (mut p, code) = priors_of(cands);
         let n = usize::from(p.n);
+        if let Some(l) = held_scores(cands) {
+            let r = self.eval.prior_scored(&code[..n], &l[..n], &mut p.p[..n]);
+            out.prior_held += 1;
+            return self.kept(r.is_ok(), p, out);
+        }
         let w = &mut self.world;
         let ask = Ask {
             dec,
@@ -138,6 +149,18 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let (mut p, code) = priors_of(cands);
         let n = usize::from(p.n);
         let w = &mut self.world;
+        if let (Some(l), Some(h)) = (held_scores(cands), cands.held.and_then(|h| h.heads)) {
+            let v = self.eval.value_held(
+                (&mut w.g, &mut w.d, &mut w.x),
+                self.program,
+                sim.searching,
+                &h,
+            );
+            let r = self.eval.prior_scored(&code[..n], &l[..n], &mut p.p[..n]);
+            out.prior_shared += 1;
+            out.prior_held += 1;
+            return (v, self.kept(r.is_ok(), p, out));
+        }
         let ask = Ask {
             dec: &dec,
             codes,
@@ -174,23 +197,45 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     }
 }
 
-/// The net's policy logits over `codes` at `dec`, read in the world `w`
-/// stands at, when `cfg.cand_order` is [`CandOrder::Net`], the evaluator reads
-/// a prior and the list is wider than `cap` (a list that fits in the limit
-/// keeps the key order and costs no read); `None` leaves the key order. This
-/// is one net eval beside the prior's own, one row per listed code.
-pub(super) fn net_logits<'e>(
+/// The net's policy logits over the list of `ask` at its decision, read in
+/// the world `w` stands at, when `cfg.cand_order` is [`CandOrder::Net`], the
+/// evaluator reads a prior and the list holds more distinct moves than the
+/// cap ([`wider`]: a list that fits keeps the key order and costs no read);
+/// `None` leaves the key order. This is the point's only net `eval`: the
+/// prior's shares come from these logits ([`held_scores`]) and, with `heads`,
+/// the leaf's value heads too.
+pub(super) fn net_read<'e>(
     eval: &'e mut Evaluator,
     w: &mut World,
     program: &dyn Program,
-    (dec, codes, cap): (&Decision, &[u32], usize),
+    ask: &Point<'_>,
     cfg: &Config,
-) -> Option<&'e [i32]> {
-    if cfg.cand_order != CandOrder::Net || codes.len() <= cap || !eval.prior_on() {
+    heads: bool,
+) -> Option<(&'e [i32], Option<Heads>)> {
+    if cfg.cand_order != CandOrder::Net
+        || ask.codes.len() <= ask.cap
+        || !eval.prior_on()
+        || !wider(&w.g, ask)
+    {
         return None;
     }
-    eval.logits((&mut w.g, &mut w.d, &mut w.x), program, dec, codes)
-        .ok()
+    let mut h = [[0; SEATS]; NETS];
+    let l = eval
+        .logits(
+            (&mut w.g, &mut w.d, &mut w.x),
+            program,
+            ask.dec,
+            ask.codes,
+            heads.then_some(&mut h),
+        )
+        .ok()?;
+    Some((l, heads.then_some(h)))
+}
+
+/// The held logit of each candidate of `cands`, when one net read scored them
+/// all.
+fn held_scores(cands: &Cands) -> Option<[i32; MAX_CANDIDATES]> {
+    cands.held?.scores(cands.as_slice())
 }
 
 /// The base answer (candidate 0) at `base` of 65,536, the rest evenly (each

@@ -534,7 +534,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 cap,
                 edge_state: cfg.edge_state,
             };
+            let reads = self.eval.evals();
             let (rc, p) = self.root_planned(&ask, cfg);
+            out.net_reads += (self.eval.evals() - reads) as u32;
             plans = p;
             rc
         };

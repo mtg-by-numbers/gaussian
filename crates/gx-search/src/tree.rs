@@ -91,6 +91,7 @@ pub mod node;
 pub mod pay;
 pub mod random;
 pub mod rank;
+pub mod scored;
 pub mod select;
 pub mod tt;
 
@@ -265,6 +266,13 @@ pub struct Outcome {
     pub prior_refused: u32,
     /// Leaves whose value and prior came from one net `eval`.
     pub prior_shared: u32,
+    /// Net `eval`s that ordered the candidates of a wide point
+    /// (`cand_order = "net"`); each also gave the point's prior and, where the
+    /// leaf is read there, its value, so no second read was made for them.
+    pub net_reads: u32,
+    /// Priors taken from such a read: nodes (the root included) given their
+    /// shares with no net `eval` of their own.
+    pub prior_held: u32,
     /// The root candidates' priors in shares of 65,536, in candidate order:
     /// the net's, or 0 under the uniform prior. Report-only (a training
     /// record's prior).
@@ -332,6 +340,8 @@ impl Default for Outcome {
             priors: 0,
             prior_refused: 0,
             prior_shared: 0,
+            net_reads: 0,
+            prior_held: 0,
             root_prior: [0; MAX_CANDIDATES],
         }
     }
