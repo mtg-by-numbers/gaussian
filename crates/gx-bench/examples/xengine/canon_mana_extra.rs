@@ -8,7 +8,7 @@
 //! adds now, read off a trial: the step is taken, the pool read, and the state
 //! put back.
 
-use gx_core::control::{Decision, Env, apply};
+use gx_core::control::{Decision, Env, Outcome, apply};
 use gx_state::event::mana as unit;
 use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
@@ -74,10 +74,36 @@ impl<P: Program> CanonSession<'_, P> {
                 all.push(unit::word(unit::key_of(c), more))?;
             }
         }
+        // A step that ends the payment (what it adds, a sacrifice trigger's too, pays the rest) leaves nothing in the
+        // pool to read: it added at least what the pool did not cover (`mana::owed`), which is what it counts for.
+        if let Ok(Outcome::Decision(next)) = done
+            && (next.kind, next.topic) != (d.kind, d.topic)
+            && let Some(rest) = self.paid_by(&d, &before, admit)
+            && rest.total > y.total
+        {
+            return Some(rest);
+        }
         Some(if done.is_ok() && all.total > y.total {
             all
         } else {
             y
         })
+    }
+
+    /// The mana the pool `before` left owed for the locked cost of `d`, as one yield; `None` for none, or for a snow
+    /// pip, whose units the trial does not name.
+    fn paid_by(&mut self, d: &Decision, before: &[u32], admit: u128) -> Option<LinearYield> {
+        let pips = self.locked_pips(d)?;
+        let cells = <&[u32; unit::CELLS]>::try_from(before).ok()?;
+        let owed = gx_core::mana::owed(cells, &pips, admit);
+        if owed.get(6).copied().unwrap_or(0) > 0 {
+            return None;
+        }
+        let mut all = LinearYield::EMPTY;
+        for (i, &n) in owed.iter().enumerate().filter(|&(_, &n)| n > 0) {
+            let ty = u8::try_from(i.min(5)).ok()?;
+            all.push(unit::word(unit::key(0, ty, unit::GENERIC), n))?;
+        }
+        (all.total > 0).then_some(all)
     }
 }

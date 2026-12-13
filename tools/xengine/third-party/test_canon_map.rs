@@ -1511,3 +1511,27 @@ fn more_mana_for_a_tap_is_read_from_the_text() {
     assert!(taps_add_more("Whenever you tap seven Goats for mana, add {U}{R}."));
     assert!(!taps_add_more("Whenever you tap seven Goats, gain 9 life."));
 }
+
+/// A permanent that adds mana whenever its controller sacrifices one of a kind (CR 605.1b), read from the text.
+#[test]
+fn more_mana_for_a_sacrifice_is_read_from_the_text() {
+    assert_eq!(sacrifice_adds("Whenever you sacrifice an artifact, add {C}."), [("artifact", false, vec![COLORLESS])]);
+    assert_eq!(sacrifice_adds("Goats get +5/-1.\nWhenever you sacrifice another creature, add {R}{G}."), [("creature", true, vec![color_bit(3), color_bit(4)])]);
+    assert!(sacrifice_adds("Whenever you sacrifice an artifact, draw a card.").is_empty());
+    assert!(sacrifice_adds("Whenever you sacrifice an artifact, add {C}. Goats gain 9 life.").is_empty());
+    assert!(sacrifice_adds("Whenever an opponent sacrifices a land, add {C}.").is_empty());
+}
+
+/// A source that sacrifices itself for one mana, with one listener that adds one more, pays a cost of two alone; the
+/// units the source counts are its own and its listener's (canon_mana_objects_tests, the same board).
+#[test]
+fn a_sacrifice_that_a_listener_adds_to_pays_alone() {
+    let way = |units: &[usize]| PayWay { units: units.to_vec(), taps: true, ..PayWay::default() };
+    let perm = |source, units: &[usize]| PayPermanent { source, creature: false, used: false, ways: vec![way(units)] };
+    let need = |n: usize| move |u: &[usize]| u.len() >= n;
+    let own = 1;
+    let listened: usize = sacrifice_adds("Whenever you sacrifice an artifact, add {C}.").iter().map(|l| l.2.len()).sum();
+    assert_eq!(best_units(&[perm(16, &[0])], &need(2)), None, "its own mana alone does not pay");
+    let units: Vec<usize> = (0..own + listened).collect();
+    assert_eq!(best_units(&[perm(16, &units)], &need(2)).unwrap(), [0, 1]);
+}

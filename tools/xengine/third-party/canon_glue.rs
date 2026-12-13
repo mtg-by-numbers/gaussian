@@ -518,9 +518,40 @@ fn uses_on_a_copy(game: &Game, me: PlayerId, o: &ActionOption, want: Option<usiz
     n.max(1)
 }
 
-/// Whether a permanent of `me` adds mana whenever another is tapped for some.
+/// Whether a permanent of `me` adds mana whenever another is tapped for some, or one is sacrificed (CR 605.1b).
 fn more_for_a_tap(game: &Game, me: PlayerId) -> bool {
-    game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| game.state.obj(c).controller == me && taps_add_more(game.cards.get(game.state.obj(c).card).text))
+    game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| {
+        let text = game.cards.get(game.state.obj(c).card).text;
+        game.state.obj(c).controller == me && (taps_add_more(text) || !sacrifice_adds(text).is_empty())
+    })
+}
+
+/// The units a source that sacrifices itself for its printed mana makes with the "sacrifice" listeners of `me` it sets
+/// off (CR 605.1b, 605.4a): its own mana, then each listener's (a copy cannot show them: the payment it ends is paid).
+/// `None` where no listener hears it, or its own mana is not printed.
+fn sacrificed_yield(game: &Game, me: PlayerId, source: ObjectId) -> Option<Vec<u8>> {
+    let text = |id: ObjectId| game.cards.get(game.state.obj(id).card).text;
+    let chars = game.chars(source);
+    let mut units = printed_yield(text(source))?;
+    let own = units.len();
+    for &c in game.state.zone(Zone::BATTLEFIELD) {
+        if game.state.obj(c).controller != me {
+            continue;
+        }
+        for (noun, another, made) in sacrifice_adds(text(c)) {
+            let hears = match noun {
+                "artifact" => chars.types.has(CardType::Artifact),
+                "creature" => chars.types.has(CardType::Creature),
+                "land" => chars.types.has(CardType::Land),
+                "permanent" => true,
+                _ => false,
+            };
+            if hears && !(another && c == source) {
+                units.extend(made);
+            }
+        }
+    }
+    (units.len() > own).then_some(units)
 }
 
 /// Whether mana ability `a` adds more mana than its cost spends.
@@ -1113,6 +1144,15 @@ impl Canon {
                         // the option lists the colours a tap can make.
                         let mut made = produces(a);
                         let card_text = o.source.map_or("", |s| game.cards.get(game.state.obj(s).card).text);
+                        if more && a.cost.sacrifice_self && mana_spent(a) == 0 && let Some(units) = o.source.and_then(|s| sacrificed_yield(game, me, s)) {
+                            let creature = o.source.is_some_and(|s| is_creature(game, s));
+                            for (i, produces) in units.into_iter().enumerate() {
+                                extra += u16::from(i > 0);
+                                srcs.push(PaySource { source: if i > 0 { EXTRA_REF + extra } else { source }, produces, opt: true, creature });
+                                opts.push(Some(o));
+                            }
+                            continue;
+                        }
                         let key = o.source.map(|s| (s, o.index as usize + TAPPED_FOR_MORE)).filter(|_| more && a.cost.tap && mana_spent(a) == 0);
                         let tapped = key.and_then(|k| self.yields.entry(k).or_insert_with(|| probed_yield(game, me, o)).clone());
                         if let Some(units) = tapped.filter(|u| u.len() as u32 > mana_added(a)) {
