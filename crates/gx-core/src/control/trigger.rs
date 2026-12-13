@@ -44,7 +44,10 @@ use crate::legal::{Sink, class, class_of, code};
 pub(crate) mod targets;
 mod until;
 
-pub(super) use until::{exile_spell as myriad_exile_spell, spell as until_return_spell};
+pub(super) use until::{
+    exile_spell as myriad_exile_spell, sacrifice_spell as encore_sac_spell,
+    spell as until_return_spell,
+};
 
 /// The used rows of the pending area, ascending: one step per used row,
 /// read from the free words (not one test per row).

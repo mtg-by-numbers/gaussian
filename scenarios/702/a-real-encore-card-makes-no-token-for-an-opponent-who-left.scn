@@ -1,0 +1,53 @@
+# Four seats. Encore (CR 702.141a) makes a token for each opponent counted as
+# the ability resolves: p3 has left, so a real red 1/1 card with encore {3}{R}
+# (Oracle id 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8) makes two tokens, for p2 and p4.
+scenario a-real-encore-card-makes-no-token-for-an-opponent-who-left
+cites 702.141a
+source cr-rule 702.141a
+seats 4
+format commander
+tag combat keyword oracle multiplayer token leave
+def "Stand-in Raider" oracle 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8
+
+[setup]
+card p1 graveyard "Stand-in Raider" as @enc
+await-copy @t2 @enc
+await-copy @t4 @enc
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p3 concede
+
+[actions]
+p1 activate @enc
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @t2 p2
+not-offered attack @t2 p4
+
+[actions]
+p1 attack @t2 p2
+
+[expect]
+offered attack @t4 p4
+not-offered attack @t4 p2
+decision p1 attackers attackers

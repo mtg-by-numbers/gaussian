@@ -28,7 +28,7 @@ fn yard_trigger(a: &Ability) -> bool {
 fn rows_of(a: &Ability) -> usize {
     match a {
         a if yard_trigger(a) => 0,
-        Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_) | Keyword::Unearth(_))
+        Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_) | Keyword::Unearth(_) | Keyword::Encore(_))
         | Ability::Scoped(_) => 1,
         Ability::Activated { cost, limits, body } => {
             gx_compile::layout::mana_split(cost, limits, body, &Subtypes::default())
@@ -70,6 +70,14 @@ fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
                 format!(
                     "{:?}",
                     gx_compile::cycling::unearth::table(st).expect("compiled")
+                ),
+            ),
+            // CR 702.141a: encore's row carries its haste grant and its attack part.
+            Ability::Keyword(Keyword::Encore(_)) => (
+                format!("{:?}", Vec::<()>::new()),
+                format!(
+                    "{:?}",
+                    gx_compile::mech::encore::table(st).expect("compiled")
                 ),
             ),
             _ => (

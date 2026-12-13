@@ -1,0 +1,42 @@
+# Four seats. Encore (CR 702.141a) activated in the second main phase: no combat
+# is left to attack in, and the sacrifice at the next end step comes all the same.
+# A real red 1/1 card with encore {3}{R} (Oracle id
+# 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8): three tokens, all sacrificed.
+scenario a-real-encore-card-activated-after-combat-makes-tokens-that-are-sacrificed
+cites 702.141a
+source cr-rule 702.141a
+seats 4
+format commander
+tag keyword oracle multiplayer token
+def "Stand-in Raider" oracle 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8
+
+[setup]
+card p1 graveyard "Stand-in Raider" as @enc
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{R}
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @enc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+decision p1 trigger-order

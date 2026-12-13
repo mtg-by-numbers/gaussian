@@ -118,6 +118,7 @@ files! {
     effect_durations = "effect_durations.rs",
     embalm = "embalm.rs",
     emblem = "emblem.rs",
+    encore = "encore.rs",
     enter_attached = "enter_attached.rs",
     entry_copy = "entry_copy.rs",
     entry_grant = "entry_grant.rs",

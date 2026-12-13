@@ -73,6 +73,7 @@ use crate::routine;
 
 pub(crate) mod annihilator;
 mod dethrone;
+pub mod encore;
 mod foretell;
 pub mod myriad;
 mod plot;
@@ -554,6 +555,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Plot(m) => return plot::keyword(m, row),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
+        Keyword::Encore(_) => return Err("engine:encore".into()),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),
         Keyword::Suspend(n, m) => return suspend::keyword(*n, m, row),
         Keyword::Bestow(m) => return crate::bestow::keyword(m, c, row),

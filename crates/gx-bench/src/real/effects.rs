@@ -24,29 +24,37 @@ const LEGENDARY: u64 = (gx_view::sba_cand::ty::LEGENDARY as u64) << 16;
 /// The part marker of a Ring-bearer.
 const RING_BEARER: i16 = gx_core::control::combat::require::RING_BEARER;
 
+/// The `(arg, p, t)` of a rule part an effect marks by `p`: a goad (CR 701.15b,
+/// the must-attack bit), "attacks that player if able" (CR 508.1d; `t` names
+/// the register holding the seat), or a "can't be blocked by" effect
+/// (CR 509.1b, no bit; the blocker filter is `Program::effect_block`'s).
+fn marked_rule(b: u16, blocked_by: bool) -> Option<(u64, i16, i16)> {
+    use gx_core::control::combat::require as req;
+    if b == gx_compile::rule::GOAD {
+        Some((u64::from(gx_compile::rule::MUST_ATTACK), req::GOAD, 0))
+    } else if b == gx_compile::rule::ATTACK_PLAYER {
+        Some((
+            u64::from(b),
+            req::ATTACK_PLAYER,
+            gx_compile::rule::ATTACK_PLAYER_REG,
+        ))
+    } else if b == 0 && blocked_by {
+        Some((0, req::BLOCKED_BY, 0))
+    } else {
+        None
+    }
+}
+
 fn part_of(e: &EffectPart, routine: u16) -> Part {
     let (layer, op, arg, p, t) = match e.op {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
-        // A goad (CR 701.15b): the must-attack bit, marked by `p`.
-        COp::Rule(b) if b == gx_compile::rule::GOAD => (
-            layer::RULES,
-            Op::Rule,
-            u64::from(gx_compile::rule::MUST_ATTACK),
-            gx_core::control::combat::require::GOAD,
-            0,
-        ),
-        // A "can't be blocked by" effect (CR 509.1b): no bit, marked by `p`;
-        // the blocker filter is read through `Program::effect_block`.
-        COp::Rule(0) if e.block.is_some() => (
-            layer::RULES,
-            Op::Rule,
-            0,
-            gx_core::control::combat::require::BLOCKED_BY,
-            0,
-        ),
+        COp::Rule(b) if marked_rule(b, e.block.is_some()).is_some() => {
+            let (arg, p, t) = marked_rule(b, e.block.is_some()).unwrap_or_default();
+            (layer::RULES, Op::Rule, arg, p, t)
+        }
         // A Ring-bearer's parts (CR 701.54a, 701.54c): legendary (the
         // supertype bit above the 16 type bits) and the rules mark, both
         // carrying the marker `replace_ring_bearer` and the combat checks read.
