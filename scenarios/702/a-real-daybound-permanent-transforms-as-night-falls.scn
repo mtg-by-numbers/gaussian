@@ -1,0 +1,30 @@
+# A real daybound permanent (Oracle id 52def237-0374-4ab0-8c01-d0d00aaa324f) on the battlefield turns to its back face as day becomes night (CR 702.145c, 732.2a): p4 cast no spell in its own turn, so at p1's untap step it becomes night and the permanent transforms at once.
+scenario a-real-daybound-permanent-transforms-as-night-falls
+cites 702.145a 702.145c 732.2a
+source cr-rule 702.145c
+seats 4
+format commander
+tag keyword designation faces oracle
+def "Dim Mariner" oracle 52def237-0374-4ab0-8c01-d0d00aaa324f
+
+[setup]
+day-night day
+card p2 battlefield "Dim Mariner" as @m
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 upkeep
+priority p4
+
+[expect]
+front-face-up @m
+power @m 4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+day-night night
+back-face-up @m
+power @m 6

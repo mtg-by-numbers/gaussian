@@ -177,9 +177,9 @@ pub(super) fn row(
             row.entry.sizes = [Some(a), Some(b)];
         }
     }
-    if w.enters_tapped && mutation != Mutation::Cr2Pwbattle(M::EnterTappedIgnored) {
-        row.entry.flags |= flags::TAPPED;
-    }
+    row.entry.bound = w.bound;
+    let tapped = w.enters_tapped && mutation != Mutation::Cr2Pwbattle(M::EnterTappedIgnored);
+    row.entry.flags |= flags::TAPPED * u8::from(tapped);
     // The wrong engine of `EnterConditionIgnored` drops the condition, so the
     // permanent always enters untapped (CR 614.1c broken).
     if let Some(n) = w.tapped_unless_opponents

@@ -242,6 +242,9 @@ pub(super) fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if let Some(flow) = super::ascend::hook(cx)? {
         return Ok(Some(flow));
     }
+    if let Some(flow) = super::daynight::hook(cx)? {
+        return Ok(Some(flow));
+    }
     if !sba::check(cx)? {
         return Ok(None);
     }

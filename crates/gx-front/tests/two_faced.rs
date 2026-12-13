@@ -18,8 +18,8 @@ const SIEGE: &str = "2d125ef5-074c-44eb-a1d0-c308d48bfbc2";
 /// A transforming card whose back face has two colours in its indicator.
 const TWO_COLOURS: &str = "a9855326-8958-4b03-b81b-1f9e4d1335b1";
 
-/// A transforming card that still refuses on day and night (CR 702.145), not
-/// on its layout.
+/// A transforming card with daybound and nightbound (CR 702.145), which lower
+/// as the face's entry row, and not refused on its layout.
 const DAYBOUND: &str = "10be1b27-bc9f-4c6e-ac85-f1fa8b2a34d6";
 /// A flip card (CR 710): still one layout refusal.
 const FLIP: &str = "1373fa8d-0a39-4451-a482-ce2071438dc8";
@@ -86,11 +86,13 @@ fn the_cache_round_trips_a_two_faced_card() {
 }
 
 #[test]
-fn a_transform_card_refuses_on_its_kinds_not_its_layout() {
+fn a_transform_card_with_day_and_night_lowers() {
     let Some(rel) = release() else { return };
     let v = lower::verdicts(&rel).expect("verdicts");
     let ks = &v[DAYBOUND];
-    assert!(ks.iter().any(|k| k == "engine:mechanic Daybound"), "{ks:?}");
+    // CR 702.145a: both keywords lower; the card refuses on neither them nor its layout.
+    assert!(ks.iter().all(|k| !k.contains("ybound")), "{ks:?}");
+    assert!(ks.iter().all(|k| !k.contains("ightbound")), "{ks:?}");
     assert!(ks.iter().all(|k| !k.starts_with("Layout::")), "{ks:?}");
 }
 
