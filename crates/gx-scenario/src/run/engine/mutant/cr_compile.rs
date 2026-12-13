@@ -120,6 +120,7 @@ impl super::Mutation {
             Self::GoadReal(m) => super::goad_real::toggle(m),
             Self::GoadSets(m) => super::goad_sets::toggle(m),
             Self::Mobilize(m) => super::mobilize::toggle(m),
+            Self::Encore(m) => super::encore::toggle(m),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),

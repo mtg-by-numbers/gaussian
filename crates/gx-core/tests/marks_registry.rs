@@ -70,6 +70,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          (gx-scenario tests/until_return_id.rs holds them equal)",
     ),
     (
+        "gx-compile/src/mech/encore.rs",
+        "0x7F4A",
+        "mirror of marks::routine::ENCORE_SAC: gx-compile is below gx-core \
+         (gx-scenario tests/until_return_id.rs holds them equal)",
+    ),
+    (
         "gx-compile/src/routine/until.rs",
         "0x7F3C",
         "mirror of marks::routine::UNTIL_RETURN: gx-compile is below gx-core \

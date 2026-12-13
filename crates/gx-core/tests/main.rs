@@ -38,6 +38,7 @@ files! {
     attached_to_filter = "attached_to_filter.rs",
     attack_cost_taps = "attack_cost_taps.rs",
     attack_every_candidate = "attack_every_candidate.rs",
+    attack_player = "attack_player.rs",
     attack_turn_count = "attack_turn_count.rs",
     attacked_by_damage = "attacked_by_damage.rs",
     autopay_assign_flex = "autopay_assign_flex.rs",

@@ -99,6 +99,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Ward(m)
             | Keyword::Mutate(m)
             | Keyword::Unearth(m)
+            | Keyword::Encore(m)
             | Keyword::Foretell(m)
             | Keyword::Plot(m)
             | Keyword::Madness(m)

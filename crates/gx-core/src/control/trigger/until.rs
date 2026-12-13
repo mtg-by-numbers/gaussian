@@ -33,7 +33,7 @@ use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore, StepError, used};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
-pub use crate::marks::routine::{MYRIAD_EXILE, UNTIL_RETURN};
+pub use crate::marks::routine::{ENCORE_SAC, MYRIAD_EXILE, UNTIL_RETURN};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Mode, Opcode};
 
@@ -113,6 +113,24 @@ pub fn exile_spell() -> gx_prog::spell::Spell<'static> {
         regs: 1,
         routine: MYRIAD_EXILE,
         ..spell()
+    }
+}
+
+/// [`ENCORE_SAC`] (CR 702.141a): `MYRIAD_EXILE_OPS` with `SACRIFICE` (CR 701.21a).
+pub const ENCORE_SAC_OPS: [Op; 6] = [
+    MYRIAD_EXILE_OPS[0],
+    MYRIAD_EXILE_OPS[1],
+    Op::new(Opcode::Sacrifice, Mode::Reg as u8, 0, 0, 0),
+    MYRIAD_EXILE_OPS[3],
+    MYRIAD_EXILE_OPS[4],
+    MYRIAD_EXILE_OPS[5],
+];
+
+pub fn sacrifice_spell() -> gx_prog::spell::Spell<'static> {
+    gx_prog::spell::Spell {
+        ops: &ENCORE_SAC_OPS,
+        routine: ENCORE_SAC,
+        ..exile_spell()
     }
 }
 

@@ -203,6 +203,9 @@ pub enum Keyword {
     /// 702.179a: start your engines! (if you have no speed, it becomes 1 as a
     /// state-based action while you control a permanent with this ability).
     StartYourEngines,
+    // #4773 Encore (append)
+    /// 702.141a: encore, the cost to exile the card from its graveyard.
+    Encore(ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

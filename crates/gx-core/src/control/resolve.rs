@@ -324,6 +324,8 @@ pub fn effect_of<'p>(
         Some(super::trigger::until_return_spell())
     } else if s.cast_flags & PROGRAM != 0 && r == crate::marks::routine::MYRIAD_EXILE {
         Some(super::trigger::myriad_exile_spell())
+    } else if s.cast_flags & PROGRAM != 0 && r == crate::marks::routine::ENCORE_SAC {
+        Some(super::trigger::encore_sac_spell())
     } else if s.cast_flags & PROGRAM != 0 && r & gx_view::trig_index::ABILITY_RECORD == 0 {
         prog.trigger_by_routine(r).map(|t| t.effect)
     } else {
