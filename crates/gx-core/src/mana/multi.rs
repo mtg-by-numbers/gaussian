@@ -531,7 +531,8 @@ pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
         return false;
     }
     match table::Table::new(&pips) {
-        Some(mut t) => t.pays(s, admit),
+        // A wide table is dear: one payment found at once spares it.
+        Some(mut t) => (t.wide() && t.greedy(s, admit)) || t.pays(s, admit),
         None => every_choice(s, &pips, admit),
     }
 }

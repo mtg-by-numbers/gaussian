@@ -78,7 +78,7 @@ impl Draw {
 #[test]
 fn the_table_answers_as_every_choice_does() {
     let mut d = Draw(0x4205);
-    let (mut yes, mut no) = (0u32, 0u32);
+    let (mut yes, mut no, mut found) = (0u32, 0u32, 0u32);
     while yes < 1000 || no < 1000 {
         let (s, p) = (d.supply(), d.cost());
         let admit = [0, 0, 0b10, 0b110][d.below(4) as usize];
@@ -88,9 +88,16 @@ fn the_table_answers_as_every_choice_does() {
             continue;
         }
         let mut t = Table::new(&p).expect("a small cost");
+        let quick = t.greedy(&s, admit);
+        assert!(
+            want || !quick,
+            "greedy pays what nothing does: {s:?} {p:?} {admit:b}"
+        );
+        found += u32::from(quick);
         assert_eq!(t.pays(&s, admit), want, "{s:?} {p:?} {admit:b}");
         *(if want { &mut yes } else { &mut no }) += 1;
     }
+    assert!(found * 4 > yes * 3, "greedy found {found} of {yes}");
 }
 
 const fn pips(typed: [u8; 7], generic: u16) -> WidePips {
@@ -183,4 +190,64 @@ fn idle_sources_do_not_hide_a_payment() {
     }
     // `{U}{U}`: the first two sources make white or red only.
     assert!(pays(&s, &pips([0, 2, 0, 0, 0, 0, 0], 0), 0));
+}
+
+/// CR 601.2g: two pips of each of five types (243 states) and wide sources
+/// are paid by the first look; the table is never read.
+#[test]
+fn five_colours_twice_are_found_without_the_table() {
+    let mut s = Supply::of([0; mana::CELLS]);
+    let key = mana::key(0, 0, mana::GENERIC);
+    for _ in 0..5 {
+        assert!(s.multi.push_with(&[key], &[2], &[0x1f | ONE_TYPE]));
+    }
+    let p = pips([2, 2, 2, 2, 2, 0, 0], 0);
+    let t = Table::new(&p).expect("243 states");
+    assert!(t.wide() && t.greedy(&s, 0));
+    assert_eq!(t.reads, 0);
+    assert!(pays(&s, &p, 0));
+}
+
+/// CR 106.6: a unit the cost does not admit pays nothing, so the first look
+/// does not take it.
+#[test]
+fn a_unit_the_cost_does_not_admit_is_not_taken() {
+    let mut s = Supply::of([0; mana::CELLS]);
+    let restricted = mana::key(40, 0, mana::GENERIC);
+    assert!(s.multi.push_with(&[restricted], &[2], &[0x1f | ONE_TYPE]));
+    let p = pips([1, 1, 0, 0, 0, 0, 0], 0);
+    let t = Table::new(&p).expect("small");
+    assert!(!t.greedy(&s, 0));
+    assert!(!every_choice(&s, &p, 0));
+}
+
+/// A source with several ways to pay is taken once: one source of two units
+/// cannot pay four pips whichever way the first look turns.
+#[test]
+fn a_source_is_taken_once() {
+    let mut s = Supply::of([0; mana::CELLS]);
+    let (a, b) = (
+        mana::key(0, 0, mana::GENERIC),
+        mana::key(0, 1, mana::GENERIC),
+    );
+    assert!(s.multi.push_with(&[a, b], &[2, 2], &[0, 0]));
+    let p = pips([1, 1, 0, 0, 0, 0, 0], 2);
+    let t = Table::new(&p).expect("small");
+    assert!(!t.greedy(&s, 0));
+    assert!(!every_choice(&s, &p, 0));
+}
+
+/// `ONE_TYPE`: all of a source's units are one type, so two units of one
+/// type cannot pay one pip each of two types.
+#[test]
+fn one_type_for_all_units() {
+    let mut s = Supply::of([0; mana::CELLS]);
+    let key = mana::key(0, 0, mana::GENERIC);
+    assert!(s.multi.push_with(&[key], &[2], &[0b11 | ONE_TYPE]));
+    let p = pips([1, 1, 0, 0, 0, 0, 0], 0);
+    let t = Table::new(&p).expect("small");
+    assert!(!t.greedy(&s, 0));
+    assert!(!pays(&s, &p, 0));
+    let p = pips([2, 0, 0, 0, 0, 0, 0], 0);
+    assert!(Table::new(&p).expect("small").greedy(&s, 0));
 }
