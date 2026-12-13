@@ -90,6 +90,9 @@ group! {
     /// for abilities only pays no mana ability's cost (wrong, CR 106.6,
     /// 601.2g, 605.1a).
     CoupledCostSkipsAbilityMana,
+    /// A source that costs mana and adds a count from the board is listed as
+    /// adding one (wrong, CR 605.3b, 608.2h).
+    CoupledCountedAddsOne,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
     /// A permanent tapped for another source's cost still pays its own mana
@@ -149,6 +152,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::CoupledCostSkipsAbilityMana,
         "coupled-cost-skips-ability-mana",
     ),
+    (M::CoupledCountedAddsOne, "coupled-counted-adds-one"),
     (
         M::CounterManaPotentialIgnored,
         "counter-mana-potential-ignored",
@@ -287,6 +291,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["mana-for-abilities-only-pays-a-mana-abilitys-cost"],
     ),
     (
+        M::CoupledCountedAddsOne,
+        &["605.3b", "601.2g"],
+        &["a-paid-source-that-adds-one-for-each-land-pays-a-cast"],
+    ),
+    (
         M::CounterManaPotentialIgnored,
         &["605.3a", "601.2g"],
         &["a-counter-removing-mana-ability-pays-per-counter"],
@@ -356,6 +365,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::mana::coupled",
     ),
     (
+        M::CoupledCountedAddsOne,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
         M::CounterManaPotentialIgnored,
         "gx-core::control::activate::potential::legs",
     ),
@@ -389,6 +402,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostSkipsMulti
         | M::CoupledCostSkipsAbilityMana
         | M::CoupledBundlesFirstOnly
+        | M::CoupledCountedAddsOne
         | M::CounterManaPotentialIgnored
         | M::TapCostSourceKeepsMana
         | M::AnyZoneFlagIgnored => None,
