@@ -517,11 +517,7 @@ impl Exec<'_> {
                 for &t in ts.iter().take(n) {
                     hits += usize::from(self.query_passes(g, d, &f, t));
                 }
-                let r = if op == Opcode::TargetsAny {
-                    hits > 0
-                } else {
-                    n > 0 && hits == n
-                };
+                let r = targets_pass(op == Opcode::TargetsAny, hits, n);
                 self.query_set(a, Some(r));
             }
             Opcode::Reveal | Opcode::LookAt | Opcode::Link => {
@@ -530,6 +526,24 @@ impl Exec<'_> {
             _ => return Err(ExecError::Unsupported(op)),
         }
         Ok(())
+    }
+}
+
+/// The answer of `TARGETS_ANY` (some of `n` chosen targets fit, `hits`) or
+/// `TARGETS_ONLY` (every one does; CR 115.9b, 115.9c). Engine points: "targets"
+/// wants every target to fit; "targets only" is content with one.
+fn targets_pass(any: bool, hits: usize, n: usize) -> bool {
+    let every = n > 0 && hits == n;
+    if any {
+        if gx_state::mutant::on("targets-any-needs-every-target") {
+            every
+        } else {
+            hits > 0
+        }
+    } else if gx_state::mutant::on("targets-only-needs-one-target") {
+        hits > 0
+    } else {
+        every
     }
 }
 

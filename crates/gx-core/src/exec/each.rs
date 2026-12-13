@@ -45,7 +45,7 @@ mod monarch;
 /// The wrong-engine switches of the loop and query ops (CR 608.2j, 608.2k).
 #[path = "each_mutants.rs"]
 mod mutants;
-use mutants::{group_recheck, lost_creature, related_colour_fails};
+use mutants::{fails, group_recheck, lost_creature};
 
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
@@ -166,7 +166,7 @@ impl Exec<'_> {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
                 c.turn_history = crate::facts::turn_history_of(&r, si);
             }
-            if pf::test(f, &c, &cx) && !related_colour_fails(f, &c) {
+            if pf::test(f, &c, &cx) && !fails(f, &c, &e) {
                 return Some(o);
             }
         }

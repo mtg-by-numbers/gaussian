@@ -50,6 +50,11 @@ pub(crate) const fn has_none(zone_b: u8, types: u16, cmdr: u8) -> bool {
 /// some, else the battlefield, or the command zone for an emblem's (CR 114.4).
 pub fn static_zones(zones: u8, slot: &Slot, prog: &dyn Program, n: usize) -> u8 {
     match zones {
+        // Engine point (CR 113.6p): an emblem's static ability works on the
+        // battlefield only, where an emblem never is.
+        0 if is_emblem(slot, prog, n) && gx_state::mutant::on("emblem-static-battlefield-only") => {
+            zone_bit::BATTLEFIELD
+        }
         0 if is_emblem(slot, prog, n) => zone_bit::COMMAND,
         0 => zone_bit::BATTLEFIELD,
         z => z,

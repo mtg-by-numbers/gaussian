@@ -19,6 +19,22 @@ pub(super) fn related_colour_fails(f: &pf::Filter, c: &pf::Candidate) -> bool {
             .any(|cl| cl.mask & (0x1fu128 << pf::sig::COLOURS) != 0)
 }
 
+/// Wrong engine (`for-each-spares-shroud`, CR 115.10a): an object a sweeper
+/// merely affects is skipped when it has shroud, as if the sweeper targeted it.
+fn shroud_spared(e: &gx_state::store::d06_layers::ChEntry) -> bool {
+    gx_state::mutant::on("for-each-spares-shroud")
+        && gx_view::chars::keywords(e) & gx_view::chars::kw::SHROUD != 0
+}
+
+/// Whether a wrong engine of the `each` loop rejects candidate `c` (entry `e`).
+pub(super) fn fails(
+    f: &pf::Filter,
+    c: &pf::Candidate,
+    e: &gx_state::store::d06_layers::ChEntry,
+) -> bool {
+    related_colour_fails(f, c) || shroud_spared(e)
+}
+
 /// Wrong engine (`group-member-rechecks-type`, CR 608.2k): an event-group
 /// member that is no longer a creature is skipped, as if the trigger's filter
 /// were tested again against its changed characteristics.

@@ -47,6 +47,7 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
             };
             set_field(&mut s, sig::COLOURS, 8, colour_byte(keep | p.arg));
         }
+        Op::AddKeywords if grant_lost(x) => {}
         // Protection's quality rides in `arg` bits 48 to 55 (702.16a).
         Op::AddKeywords => {
             set_field(&mut s, sig::KEYWORDS, 48, kw | p.arg);
@@ -70,7 +71,7 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
         }
         Op::RemoveAll => {
             x.protection = 0;
-            set_field(&mut s, sig::KEYWORDS, 48, 0);
+            set_field(&mut s, sig::KEYWORDS, 48, remove_all_left(kw));
             // CR 113.12: a set colour is not an ability; a mutant strips it too.
             if gx_state::mutant::on("remove-all-strips-set-colours") {
                 set_field(&mut s, sig::COLOURS, 8, 0);
@@ -97,6 +98,22 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
         _ => {}
     }
     x.signature = s.to_le_bytes();
+}
+
+/// Engine point (CR 113.10c): a grant that comes after an effect removed all
+/// abilities is lost, as if the earlier effect prevailed.
+fn grant_lost(x: &ChEntry) -> bool {
+    x.flags & ch_flag::LOST_ALL != 0 && gx_state::mutant::on("later-grant-lost")
+}
+
+/// The keywords left after an effect removes all abilities. Engine point (CR
+/// 113.10b): it removes one instance (the lowest keyword) and leaves the rest.
+fn remove_all_left(kw: u64) -> u64 {
+    if gx_state::mutant::on("remove-all-removes-one-instance") {
+        kw & kw.wrapping_sub(1)
+    } else {
+        0
+    }
 }
 
 impl Walk<'_, '_> {

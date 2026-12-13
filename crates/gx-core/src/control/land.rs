@@ -157,7 +157,10 @@ pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             r.turn_plan.cursor,
         )
     };
-    let main = cursor == step::id::MAIN1 || cursor == step::id::MAIN2;
+    // Engine point (CR 116.2a): a land is played in any step of the turn.
+    let main = cursor == step::id::MAIN1
+        || cursor == step::id::MAIN2
+        || gx_state::mutant::on("land-play-in-any-step");
     if active != Some(seat) || !main {
         return Ok(false);
     }
