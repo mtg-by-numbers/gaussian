@@ -1,0 +1,29 @@
+# A row that adds mana whenever its controller sacrifices an artifact hears an
+# artifact that sacrifices itself to pay a mana ability (CR 605.1b, 605.4a):
+# the object's filter is tested on the sacrificed object as it was (CR 603.10a),
+# and the mana is in the pool with the stack empty.
+scenario a-filtered-sacrifice-mana-trigger-hears-the-artifact-sacrificed-for-mana
+cites 605.1b 605.4a
+source cr-rule 605.4a
+seats 2
+format duel
+tag mana trigger sacrifice
+def "Stand-in Engine" enchantment triggered you-sacrifice-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET" filter "artifact"
+def "Spark Husk" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice this
+
+[setup]
+card p1 battlefield "Stand-in Engine"
+card p1 battlefield "Spark Husk" as @husk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @husk
+
+[expect]
+zone @husk graveyard
+pool p1 2
+count p1 stack 0
+decision p1 priority main1

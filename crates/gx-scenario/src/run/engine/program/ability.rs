@@ -173,6 +173,18 @@ fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
     })
 }
 
+/// The `FOR_MANA` marker of a mana-ability trigger word (CR 106.12a, 605.1b,
+/// 605.4a): without it a plain `Tap` or sacrifice trigger pends and resolves
+/// from the stack (`ForManaTriggerUsesStack`).
+fn mana_marker(word: &str, mutation: Mutation) -> u8 {
+    let marked = matches!(word, "tapped-for-mana" | "you-sacrifice-mana");
+    if marked && mutation != Mutation::ForManaTriggerUsesStack {
+        this::FOR_MANA
+    } else {
+        0
+    }
+}
+
 /// The discard rows read no object filter (CR 701.9a): refuse one by name.
 fn discard_filter_refused(t: &Triggered) -> Result<(), String> {
     if matches!(t.on.as_str(), "discard" | "opponent-discards" | "cycle") && t.filter.is_some() {
@@ -227,11 +239,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     } | if batch { this::BATCH } else { 0 }
         | if reads_group { this::GROUP } else { 0 }
         | super::cr2_combat::this_bits(&t.on, mutation);
-    // CR 106.12a, 605.4a: without the marker a plain `Tap` trigger pends it
-    // and it resolves from the stack (`ForManaTriggerUsesStack`).
-    if t.on == "tapped-for-mana" && mutation != Mutation::ForManaTriggerUsesStack {
-        this |= this::FOR_MANA;
-    }
+    this |= mana_marker(&t.on, mutation);
     this |= cycle_bit(&t.on);
     if t.on == "counters-put" {
         this |= counters::THIS;

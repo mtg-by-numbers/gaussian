@@ -80,6 +80,13 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "you-sacrifice",
         on: |_| (On::Sacrifice, seat::YOU),
     },
+    // "Whenever you sacrifice a permanent, add {C}": a triggered mana ability
+    // (CR 605.1b) the engine runs at once when the sacrifice pays a mana
+    // ability's cost (CR 605.4a); `trigger_row` carries its marker.
+    TriggerWord {
+        name: "you-sacrifice-mana",
+        on: |_| (On::Sacrifice, seat::YOU),
+    },
     // "Whenever a card leaves your graveyard" (CR 603.10a, 404.1).
     TriggerWord {
         name: "leaves-your-graveyard",

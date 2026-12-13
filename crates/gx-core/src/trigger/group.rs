@@ -18,6 +18,11 @@ use gx_view::trig_index::{self, ABILITY_RECORD, TrigIndex, flags};
 /// `Matches`).
 pub(super) const BATCH_CONT: u8 = 0x80;
 
+/// Bit 6 of `Match.ctl`: a sacrifice row marked as a mana ability matched while
+/// a mana ability's frame was on top (CR 605.1b), so its pending row is made
+/// `ONE_SHOT` and the activation runs it at once (CR 605.4a).
+pub(super) const MANA_NOW: u8 = 0x40;
+
 /// Maximum staged words for a grouped `TriggerPend`: record + subject/source
 /// LKI and their facts words + count + 32 member `ObjRef`s + 32 member LKI
 /// images and their facts words.

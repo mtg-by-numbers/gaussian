@@ -1,0 +1,27 @@
+# Nine permanents each add mana whenever their controller sacrifices a
+# permanent: one sacrifice for a mana ability runs all nine at once, in order
+# (CR 605.4a), and none is lost (CR 603.2).
+scenario nine-sacrifice-mana-triggers-all-add-their-mana
+cites 605.1b 605.4a 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag mana trigger sacrifice
+def "Stand-in Engine" enchantment triggered you-sacrifice-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Spark Husk" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice this
+
+[setup]
+card p1 battlefield "Stand-in Engine" x 9
+card p1 battlefield "Spark Husk" as @husk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @husk
+
+[expect]
+zone @husk graveyard
+pool p1 10
+count p1 stack 0
