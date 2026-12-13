@@ -202,6 +202,12 @@ pub(super) fn entries_for(facts: Option<u64>, ncells: u8, nspell: u8) -> usize {
 /// Most words a spell's image takes: 8 entries of three, X and the flags, the
 /// counts, then 22 words of choices and targets. More is a capacity stall.
 pub const MAX_SPELL_WORDS: usize = 24;
+
+/// The bits of a spell image's `cast_as` mode in the packed counts word.
+const CAST_AS_BITS: u32 = 6;
+const CAST_AS_MASK: u8 = (1 << CAST_AS_BITS) - 1;
+// The highest cast-as mode must fit the field, or a spell image drops it.
+const _: () = assert!((super::super::cast_as::MAX as u32) < 1 << CAST_AS_BITS);
 // Word 1 counts the choices and the targets in five bits each.
 const _: () = assert!(MAX_SPELL_WORDS - 2 <= 0x1f);
 
@@ -277,7 +283,7 @@ pub fn lki_row_spell(l: &Lki, spill: &[LkiSpill]) -> Option<SpellImage> {
     (n != 0 && w == 2 + usize::from(nt) + usize::from(nc)).then_some(SpellImage {
         cast_x: head as u16,
         cast_flags: (head >> 16) as u16,
-        cast_as: ((counts >> 16) & 0x3f) as u8,
+        cast_as: ((counts >> 16) & u32::from(CAST_AS_MASK)) as u8,
         routine: counts as u16,
         nt,
         nc,
@@ -414,7 +420,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let nt = stack_word::run(slot.targets_at).map_or(0, |(_, n)| n);
         let nc = stack_word::run(slot.choice_at).map_or(0, |(_, n)| n);
         let words = 2 + nt + nc;
-        if words > MAX_SPELL_WORDS || slot.cast_as > 0x3f {
+        if words > MAX_SPELL_WORDS || slot.cast_as > CAST_AS_MASK {
             return Err(pool_full());
         }
         s.spell = obj;
@@ -445,7 +451,7 @@ impl<B: MarkOps> Regions<'_, B> {
         put(
             1,
             u32::from(slot.stack_ability)
-                | u32::from(slot.cast_as & 0x3f) << 16
+                | u32::from(slot.cast_as & CAST_AS_MASK) << 16
                 | (nt as u32) << 22
                 | (nc as u32) << 27,
         );

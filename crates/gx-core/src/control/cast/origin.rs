@@ -136,6 +136,8 @@ pub(super) mod alt_cast;
 pub(crate) mod exile_permit;
 pub(crate) mod foretell;
 pub(super) mod madness;
+#[cfg(test)]
+mod modes;
 pub(in crate::control::cast) mod plot;
 pub(super) mod prepared;
 pub(in crate::control) mod rebound;

@@ -234,6 +234,12 @@ pub mod cast_as {
     /// resolved, which the slot's controller keeps, may cast it as the
     /// creature from there (CR 716.3d). Any later move clears it.
     pub const ON_ADVENTURE: u8 = 7;
+
+    /// The highest cast-as mode any crate defines (`gx-core`'s
+    /// `origin::modes::ALL` lists them all, and its test pins this to the
+    /// largest). A field that packs the mode in fewer than 8 bits asserts
+    /// `MAX` fits it at compile time.
+    pub const MAX: u8 = 23;
 }
 
 /// What a zone move carries past `reset_transient` for faces (11 "Built
