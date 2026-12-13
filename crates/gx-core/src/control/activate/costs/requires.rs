@@ -95,6 +95,15 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 702.178a, 702.179e, 602.5b: "Max speed — ..." activation gate.
     if l.n & leg::MAX_SPEED != 0 {
+        // Engine point (CR 702.178b): a max speed ability functions only from
+        // the battlefield, not from the zone its own text names.
+        if gx_state::mutant::on("max-speed-battlefield-only") {
+            let r = cx.g.regions();
+            let n = r.n;
+            if r.slots.get(usize::from(slot)).map(|s| s.zone) != Some(zone::battlefield(n)) {
+                return false;
+            }
+        }
         return cx
             .g
             .regions()

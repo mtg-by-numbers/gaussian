@@ -102,6 +102,11 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
         layout::PREPARE if gx_state::mutant::on("prepare-spell-cast-from-hand") => {
             [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None]
         }
+        // Engine point (CR 702.160a): a prototype card may be cast prototyped
+        // only; the choice of the normal face is lost.
+        layout::PROTOTYPE if gx_state::mutant::on("prototype-card-only-prototyped") => {
+            [Some((1, cast_as::PROTOTYPE)), None, None]
+        }
         layout::PROTOTYPE => [
             Some((0, cast_as::NORMAL)),
             Some((1, cast_as::PROTOTYPE)),

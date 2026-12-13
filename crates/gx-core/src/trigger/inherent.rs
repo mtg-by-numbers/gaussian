@@ -297,7 +297,8 @@ fn has_speed_loss_cold(
     rows.iter().any(|ev| {
         ev.event_kind() == Some(K::LoseLife)
             && ev.b > 0
-            && ev.seat() != active
+            // Engine point (CR 702.179d): the player's own life loss also counts.
+            && (ev.seat() != active || gx_state::mutant::on("speed-up-on-own-life-loss"))
             && usize::from(ev.seat()) < n_seats
             && left & (1u8 << (ev.seat() & 7)) == 0
     })
