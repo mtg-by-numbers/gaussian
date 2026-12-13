@@ -1,0 +1,66 @@
+# CR 702.116b, 113.2c: a real creature printed with myriad twice (Oracle id
+# 3beed054-a099-4887-b1bd-39cf9e514e94) attacks p2 in a four-seat game. Each
+# instance triggers on its own, so two triggers are put on the stack and each
+# other opponent faces two copies, not one: four tokens in all.
+scenario a-real-creature-printed-with-myriad-twice-makes-two-triggers
+cites 702.116b 113.2c
+source cr-rule 702.116b
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Twin Wing" oracle 3beed054-a099-4887-b1bd-39cf9e514e94
+
+[setup]
+card p1 battlefield "Twin Wing" as @wing
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p2
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 battlefield 3
+
+[actions]
+p1 choose yes
+p1 choose yes
+
+[expect]
+count p1 battlefield 5
+events DeclareAttacker 5
