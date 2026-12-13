@@ -10,7 +10,7 @@
 //!
 //! 1. A **filter** is a mana ability of the coupled shape (a mana cost,
 //!    optional `{T}`, a self sacrifice, counter removal or a limit) that is
-//!    ready, adds constant mana and, for a `{T}` one, whose source can pay it.
+//!    ready, adds constant mana (or one counted amount) and, for a `{T}` one, whose source can pay it.
 //! 2. A filter whose cost the pool pays now is activated when the pool the
 //!    payment leaves, its yield and what every other source could add still pay
 //!    the locked total.
