@@ -343,6 +343,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 717.2a: the level itself is the row's `trigger_min` (see
         // `class::compile_class`, which checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
+        // CR 732.1: any seat's game changes it; the row reads no object.
+        T::DayNightChanges => (On::DayNightChanges, seat::ANY, &ANY),
         // CR 603.8: no event; `statetrig::cond` makes the row's condition.
         T::State(_) | T::StateCount(..) => (On::State, seat::ANY, &ANY),
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana

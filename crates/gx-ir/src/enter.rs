@@ -10,7 +10,7 @@
 
 use crate::effect::Counter;
 use crate::filter::{Colour, Filter};
-use crate::flow::Cond;
+use crate::flow::{Cond, DayNight};
 use crate::value::Value;
 
 /// A permanent's replacement on how other objects its controller will control
@@ -105,4 +105,8 @@ pub struct Entry {
     /// It may enter as a copy of a permanent on the battlefield (CR 614.1c, 707.2); `None` when
     /// it may not.
     pub copy: Option<CopyEntry>,
+    /// "If it's neither day nor night, it becomes day (night) as this enters"
+    /// (CR 732.1, 614.1c): the game's designation named in the batch that
+    /// makes the permanent, when the game has neither.
+    pub neither_becomes: Option<DayNight>,
 }

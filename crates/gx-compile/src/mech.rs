@@ -539,10 +539,11 @@ fn enchant_where(
 /// face's entry row, which the day and night rules read
 /// (`gx_core::control::daynight`). A face carries one of the two.
 fn day_night(b: u8, row: &mut Row) -> Result<(), Refusal> {
-    if row.enter.bound != 0 && row.enter.bound != b {
+    use gx_prog::enter::bound::KEYWORDS;
+    if row.enter.bound & KEYWORDS != 0 && row.enter.bound & KEYWORDS != b {
         return Err("engine:daybound both".into());
     }
-    row.enter.bound = b;
+    row.enter.bound |= b;
     Ok(())
 }
 

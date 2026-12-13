@@ -239,6 +239,10 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::GainEnergy",
     "KeywordAction::Incubate",
     "KeywordAction::BecomeMonarch",
+    // Day and night (CR 732.1), `TriggerEvent::DayNightChanges`, `Cond::DayNight`.
+    "KeywordAction::BecomeDay",
+    "KeywordAction::BecomeNight",
+    "PlayerEvent::DayNightChanges",
     "KeywordAction::Venture",
     "KeywordAction::Explore",
     "KeywordAction::Connive",

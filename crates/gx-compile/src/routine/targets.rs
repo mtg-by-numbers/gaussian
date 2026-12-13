@@ -497,7 +497,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
-        Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
+        Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::DayNight(_) => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) => {}
@@ -673,6 +673,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::ExtraTurn(p) | gx_ir::effect::KeywordAct::RingTempts(p) => {
                 player_ref(*p, seen)
             }
+            gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

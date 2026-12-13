@@ -501,6 +501,7 @@ impl Exec<'_> {
                 | prop::MAX_SPEED
                 | prop::STEP
                 | prop::CMDR_CASTS
+                | prop::DAY_NIGHT
         ) {
             return None;
         }
@@ -514,6 +515,7 @@ impl Exec<'_> {
             prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
             prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)), // CR 500.1
             prop::CMDR_CASTS => s.map(|i| crate::control::commander::casts(g, i as u8)),
+            prop::DAY_NIGHT => s.map(|_| u32::from(g.regions().header.day_night)), // CR 732.1
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),
         })
     }

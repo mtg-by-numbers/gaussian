@@ -1,0 +1,28 @@
+# A real daybound permanent (Oracle id 52def237-0374-4ab0-8c01-d0d00aaa324f) enchanted by a real Aura that makes it lose all abilities (Oracle id 32249228-e300-4865-b977-5e1f285d02f2) has no daybound, so night falling does not turn it (CR 702.145c, 613.1f).
+scenario a-real-daybound-permanent-that-lost-its-abilities-is-not-turned-at-night
+cites 702.145c 732.2a
+source cr-rule 702.145c
+seats 4
+format commander
+tag keyword designation faces oracle
+def "Dim Mariner" oracle 52def237-0374-4ab0-8c01-d0d00aaa324f
+def "Pond Curse" oracle 32249228-e300-4865-b977-5e1f285d02f2
+
+[setup]
+day-night day
+card p2 battlefield "Dim Mariner" as @m
+card p1 battlefield "Pond Curse" attached @m
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 upkeep
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+day-night night
+front-face-up @m
+power @m 1

@@ -25,6 +25,14 @@ group! {
     DayboundStaysFrontAtNight,
     /// A nightbound permanent keeps its back face as day comes (CR 702.145f).
     NightboundStaysBackAtDay,
+    /// A permanent that lost all abilities, or copies another card, is read by its printed face (CR 702.145b, 702.145f, 613.1f, 707.2).
+    BoundReadsPrintedFace,
+    /// A daybound permanent already on the battlefield leaves the game neither (CR 702.145d).
+    NeitherScanSkipped,
+    /// Nightbound alone makes it day, not night (CR 702.145g).
+    NightboundAloneMakesDay,
+    /// The first day or night is heard as day becoming night or the reverse (CR 732.1, 603.2).
+    DayNightHearsTheFirst,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -38,6 +46,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DayboundTransformsFreely, "daybound-transforms-freely"),
     (M::DayboundStaysFrontAtNight, "daybound-stays-front-at-night"),
     (M::NightboundStaysBackAtDay, "nightbound-stays-back-at-day"),
+    (M::BoundReadsPrintedFace, "bound-reads-printed-face"),
+    (M::NeitherScanSkipped, "neither-scan-skipped"),
+    (M::NightboundAloneMakesDay, "nightbound-alone-makes-day"),
+    (M::DayNightHearsTheFirst, "day-night-hears-the-first"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -82,6 +94,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-transform-effect-leaves-a-daybound-permanent-alone"],
     ),
     (
+        M::DayboundTransformsFreely,
+        &["702.145e"],
+        &["a-transform-effect-leaves-a-nightbound-permanent-alone"],
+    ),
+    (
         M::DayboundStaysFrontAtNight,
         &["702.145c"],
         &["a-real-daybound-permanent-transforms-as-night-falls"],
@@ -90,6 +107,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::NightboundStaysBackAtDay,
         &["702.145f"],
         &["a-real-nightbound-permanent-transforms-as-day-comes"],
+    ),
+    (
+        M::BoundReadsPrintedFace,
+        &["702.145c"],
+        &["a-real-daybound-permanent-that-lost-its-abilities-is-not-turned-at-night"],
+    ),
+    (
+        M::NeitherScanSkipped,
+        &["702.145d"],
+        &["a-real-copy-of-a-daybound-permanent-makes-it-day"],
+    ),
+    (
+        M::NightboundAloneMakesDay,
+        &["702.145g"],
+        &["a-real-copy-of-a-nightbound-permanent-makes-it-night"],
+    ),
+    (
+        M::DayNightHearsTheFirst,
+        &["732.1"],
+        &["a-real-creature-entering-a-game-with-neither-hears-no-change"],
     ),
 ];
 
@@ -104,4 +141,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DayboundTransformsFreely, "gx-core::control::daynight"),
     (M::DayboundStaysFrontAtNight, "gx-core::control::daynight"),
     (M::NightboundStaysBackAtDay, "gx-core::control::daynight"),
+    (M::BoundReadsPrintedFace, "gx-core::control::daynight"),
+    (M::NeitherScanSkipped, "gx-core::control::daynight"),
+    (M::NightboundAloneMakesDay, "gx-core::control::daynight"),
+    (M::DayNightHearsTheFirst, "gx-core::trigger::program"),
 ];

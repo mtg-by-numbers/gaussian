@@ -323,6 +323,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Countered { .. } => Class::Other(17),
         // CR 707.10: a copy is never cast, so it is its own occurrence.
         T::Copies { .. } => Class::Other(26),
+        // CR 732.1: a change of the day and night designation is its own occurrence.
+        T::DayNightChanges => Class::Other(27),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
         // CR 603.9, 603.10b: each its own occurrence.

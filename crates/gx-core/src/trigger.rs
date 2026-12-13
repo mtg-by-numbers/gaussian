@@ -34,6 +34,7 @@ use gx_view::trig_index::{self, ABILITY_RECORD, Bits, condition, filter, flags};
 mod again;
 mod attack;
 pub(crate) mod becomes_target;
+mod daynight;
 pub use attack::observe_batch;
 mod carry;
 mod subject;

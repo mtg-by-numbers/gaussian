@@ -110,6 +110,7 @@ fn carries_group(on: On) -> bool {
         | On::Unblocked
         | On::BlockersDeclared
         | On::ClassLevel
+        | On::DayNightChanges
         | On::PlayerLoses
         | On::DamagePrevented
         | On::State

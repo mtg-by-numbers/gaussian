@@ -314,6 +314,11 @@ pub enum TriggerEvent {
     },
     /// [`Self::Cast`] of an ability a permanent gives to spells: the spell is its source.
     CastGiven { players: PlayerSet, spells: Filter },
+    // #2378 (D-LABEL, appended)
+    /// The game changes from day to night or from night to day (CR 732.1,
+    /// 603.2): "whenever day becomes night or night becomes day". Becoming day
+    /// or night from neither is no change of that kind, so it is not heard.
+    DayNightChanges,
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

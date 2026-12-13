@@ -85,6 +85,10 @@ pub mod prop {
     /// The times a seat cast a commander of its own from the command zone this
     /// game, both commanders added (CR 903.8, 601.2i); the operand is a seat.
     pub const CMDR_CASTS: u8 = 28;
+    /// The game's day and night designation (CR 732.1): 0 neither, 1 day, 2
+    /// night, as the header byte holds it. The operand is any seat and is
+    /// ignored.
+    pub const DAY_NIGHT: u8 = 29;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in

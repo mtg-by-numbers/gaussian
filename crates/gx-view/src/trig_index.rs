@@ -345,7 +345,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Damage => (EventKind::DamageDealt, 0),
             // CR 702.29c-d: a discard is a move to a graveyard (`zone_classes`).
             On::Discard => (EventKind::ZoneMove, 0),
-            On::Transforms | On::ClassLevel => (EventKind::SetFace, 0),
+            On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
             // CR 715.2b: a chapter ability waits for lore counters put on its
             // Saga; the qualifier drops every other counter kind.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),

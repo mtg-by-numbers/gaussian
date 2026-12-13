@@ -494,6 +494,8 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::AddCounters) if t.on == gx_prog::spell::On::Chapter => {
             return chapter::fires(g, d, prog, t, e, at);
         }
+        // CR 732.1: a looking-back row, so the store still holds the old one.
+        Some(K::SetFace) if t.on.hears_day_night() => return super::daynight::changed(g, ev),
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,

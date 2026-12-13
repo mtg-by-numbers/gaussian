@@ -145,17 +145,55 @@ impl Exec<'_> {
                 if op == Opcode::Designate && id as u8 == RING_TEMPT_STEP {
                     return self.ring_tempt_level::<J, L, G>(g, d, log, s, v as u16, pc);
                 }
-                if op == Opcode::Designate && id as u8 == RING_TEMPT_ACT {
-                    return self.stage(
-                        Event::new(K::Act, 0)
-                            .with_seat(s)
-                            .with_cause(act_kind::RING_TEMPTS),
-                        pc,
-                    );
+                if op == Opcode::Designate
+                    && let Some(r) = self.seat_act(g, (id as u8, s, v), pc)
+                {
+                    return r;
                 }
                 self.designate(g, s, id as u8, v, op == Opcode::Designate, pc)
             }
         }
+    }
+
+    /// The `DESIGNATE` ids of a seat that name an act, not a designation:
+    /// `RING_TEMPT_ACT` (CR 701.54d) and `DESIGNATE_DAY_NIGHT` (CR 732.1);
+    /// `None` for any other id.
+    fn seat_act<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        (id, seat, v): (u8, u8, u32),
+        pc: u16,
+    ) -> Option<Result<(), ExecError>> {
+        match id {
+            RING_TEMPT_ACT => {
+                let ev = Event::new(K::Act, 0)
+                    .with_seat(seat)
+                    .with_cause(act_kind::RING_TEMPTS);
+                Some(self.stage(ev, pc))
+            }
+            gx_prog::enter::DESIGNATE_DAY_NIGHT => Some(self.set_day_night(g, v as u8, pc)),
+            _ => None,
+        }
+    }
+
+    /// `DESIGNATE seat, DESIGNATE_DAY_NIGHT, v` (CR 732.1): one `SetFace` of
+    /// the day and night change when the game is not already so; the effect
+    /// of one that already is does nothing (so no trigger hears it).
+    fn set_day_night<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        to: u8,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        use gx_state::event::emit::face_change::{self, day_night};
+        if !(day_night::DAY..=day_night::NIGHT).contains(&to) || g.regions().header.day_night == to
+        {
+            return Ok(());
+        }
+        let ev = Event::new(K::SetFace, 0)
+            .with_c(u32::from(to))
+            .with_cause(face_change::DAY_NIGHT);
+        self.stage(ev, pc)
     }
 
     /// Whether the batch already holds an event of `kind` for `obj`.

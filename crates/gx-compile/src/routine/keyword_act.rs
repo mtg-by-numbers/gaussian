@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `KeywordAct::Connive(o, Fixed(n))`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `DRAW rW, #n`; `ADD rK, rW, #(n << 8)`; `CHOOSE_HAND rN, #any, rK`; `MOVE_SET sN, #GRAVEYARD, #DISCARD`; `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rY, #nonland, rO`; `ADD rA, rA, rY`; `NEXT`; `JUMP_IF_NOT rA, #done`; `ADD_COUNTERS o, #PLUS_ONE, rA` | 701.50a, 701.50e |
 //! | `KeywordAct::ExtraTurn(p)` | `ADD_TURN p` | 500.7 |
+//! | `KeywordAct::BecomeDayNight(d)` | `DESIGNATE ctx.controller, #DESIGNATE_DAY_NIGHT, #1` (day) or `#2` (night) | 732.1 |
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
@@ -32,6 +33,7 @@ use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::effect::{KeywordAct, ManifestKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
+use gx_ir::flow::DayNight;
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 
@@ -51,7 +53,28 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::PhaseOut(s) => phase_out(s, c, t),
         KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
         KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
+        KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
     }
+}
+
+/// It becomes day or night (CR 732.1): `DESIGNATE ctx.controller, DAY_NIGHT, #v`.
+/// The op leaves a game that already is so alone.
+fn become_day_night(d: DayNight, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let v = match d {
+        DayNight::Day => 1,
+        DayNight::Night => 2,
+        DayNight::Neither => return Err("engine:become neither day nor night".into()),
+    };
+    // Scoped wrong compile (CR 732.1): it always becomes day.
+    let v = if crate::toggle::on("become-night-is-day") {
+        1
+    } else {
+        v
+    };
+    let id = gx_prog::enter::DESIGNATE_DAY_NIGHT;
+    t.lines
+        .push(format!("DESIGNATE ctx.controller, #{id}, #{v}"));
+    Ok(())
 }
 
 /// `DESIGNATE seat, RING_TEMPT_STEP, emblem`: the seat's Ring level rises by
@@ -302,4 +325,20 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         }
     }
     Ok(())
+}
+
+/// The register holding 1 when the game's designation is `d` now (CR 732.1).
+pub(super) fn day_night_is(d: DayNight, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let seat = super::player(&PlayerRef::You, t)?;
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, {seat}, #{}", prop::DAY_NIGHT));
+    // Scoped wrong compile (CR 732.1): "night" is tested as day.
+    let want = if d == DayNight::Night && crate::toggle::on("night-reads-as-day") {
+        DayNight::Day
+    } else {
+        d
+    };
+    t.lines.push(format!("EQ r{r}, r{r}, #{}", want as u8));
+    Ok(format!("r{r}"))
 }
