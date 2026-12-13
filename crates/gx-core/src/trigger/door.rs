@@ -1,0 +1,164 @@
+//! Door triggers of a Room (CR 709.5h, 709.5i). Neither is heard from the
+//! event stream: a batch with a `SetFace` unlock, or a cast half moving onto the
+//! battlefield with its door, pends the Room's own rows as compiled triggered
+//! abilities, controlled by the Room's controller: each half's [`On::Unlock`]
+//! row for the door just opened, and every [`On::FullyUnlock`] row once both
+//! are open (once, however many doors the batch opened).
+//!
+//! Cost: a program with no Room pays one bit test of the rare-parts word per batch.
+
+use super::*;
+use gx_prog::spell::On;
+use gx_state::event::emit::face_change;
+use gx_state::facts::{self, DOOR_0, DOOR_1};
+
+/// The door (0 left, 1 right) bits of a facts word.
+fn doors(w: u64) -> [bool; 2] {
+    [facts::get(w, DOOR_0) != 0, facts::get(w, DOOR_1) != 0]
+}
+
+/// The live battlefield slot of the object `a` names and the doors this row
+/// opens: an unlock opens its door; a move onto the battlefield opens each door
+/// the object enters with.
+fn opened<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<(u16, [bool; 2])> {
+    let r = g.regions();
+    let slot = ObjRef::from_u32(ev.a).slot;
+    let s = r.slots.get(usize::from(slot))?;
+    if s.zone != zone::battlefield(r.n) {
+        return None;
+    }
+    let now = doors(r.facts.get(usize::from(slot)).copied().unwrap_or(0));
+    match ev.event_kind() {
+        Some(K::SetFace) if ev.cause == face_change::UNLOCK => {
+            let d = ev.c() as usize;
+            let mut o = [false; 2];
+            *o.get_mut(d)? = *now.get(d)?;
+            Some((slot, o))
+        }
+        Some(K::ZoneMove) if zone::unpack_dest(ev.c()).0 == zone::battlefield(r.n) => {
+            (now[0] || now[1]).then_some((slot, now))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `rows` opens a door, so the batch is never quiet. It reads the store
+/// before the rows are written: an unlock, or a Room spell cast as a half moving
+/// onto the battlefield.
+#[inline]
+pub fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, rows: &[Event]) -> bool {
+    prog.has_rooms()
+        && rows.iter().any(|ev| match ev.event_kind() {
+            Some(K::SetFace) => ev.cause == face_change::UNLOCK,
+            Some(K::ZoneMove) => {
+                let r = g.regions();
+                zone::unpack_dest(ev.c()).0 == zone::battlefield(r.n)
+                    && r.slots
+                        .get(usize::from(ObjRef::from_u32(ev.a).slot))
+                        .is_some_and(|s| {
+                            s.zone == zone::stack(r.n)
+                                && s.cast_as == gx_state::event::emit::cast_as::HALF
+                        })
+            }
+            _ => false,
+        })
+}
+
+/// Pends the triggered ability `routine` of the Room `source`, controlled by `ctl`.
+fn pend_row<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    (source, ctl, routine): (u32, u8, u16),
+    batch: u16,
+) -> Result<(), TrigError> {
+    let p = Pending {
+        source,
+        subject: 0,
+        ability: routine,
+        amount: 0,
+        batch,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        controller: ctl,
+        flags: pflag::PROGRAM,
+        group_at: 0,
+        reserve: 0,
+    };
+    let mut w = [0u16; TRIG_RECORD_WORDS];
+    bytes_to_words(&pending_to_bytes(&p), &mut w);
+    emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
+    Ok(())
+}
+
+/// Pends each half's rows of kind `on` that `want` accepts for the Room `src`
+/// (a controller `ctl`, card `card`).
+fn pend_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    (prog, card): (&dyn Program, u16),
+    (src, ctl, batch): (u32, u8, u16),
+    (on, door): (On, Option<u8>),
+) -> Result<(), TrigError> {
+    for face in 1..=2u8 {
+        for k in 0..gx_prog::spell::MAX_TRIGGERS {
+            let Some(t) = prog.trigger(card, face, k).filter(|t| t.on == on) else {
+                continue;
+            };
+            if door.is_none_or(|w| prog.trigger_door(card, face, k) == w) {
+                pend_row::<J, L, G>((g, d, log), (src, ctl, t.effect.routine), batch)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Phase 4: pends the door triggers of `rows` (module docs).
+#[cold]
+#[inline(never)]
+pub fn pend_opened<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    prog: &dyn Program,
+    (rows, batch): (&[Event], u16),
+) -> Result<(), TrigError> {
+    if !prog.has_rooms() {
+        return Ok(());
+    }
+    // Engine point (CR 709.5h): a Room that enters with its cast half's door
+    // unlocked triggers nothing for it.
+    let skip_entry = gx_state::mutant::on("unlock-trigger-skipped-on-entry");
+    // Engine point (CR 709.5i): a fully unlocked Room triggers nothing.
+    let never = gx_state::mutant::on("fully-unlock-never");
+    for (i, ev) in rows.iter().enumerate() {
+        let Some((slot, open)) = opened(g, ev) else {
+            continue;
+        };
+        if skip_entry && ev.event_kind() == Some(K::ZoneMove) {
+            continue;
+        }
+        let r = g.regions();
+        let Some(s) = r.slots.get(usize::from(slot)) else {
+            continue;
+        };
+        let src = ObjRef {
+            slot,
+            incarnation: s.incarnation,
+        };
+        let both = doors(r.facts.get(usize::from(slot)).copied().unwrap_or(0)) == [true; 2];
+        let (card, ctl) = (s.card, s.controller());
+        let at = (src.to_u32(), ctl, batch);
+        for door in (0..2u8).filter(|&k| open.get(usize::from(k)) == Some(&true)) {
+            let on = (On::Unlock, Some(door + 1));
+            pend_rows::<J, L, G>((g, d, log), (prog, card), at, on)?;
+        }
+        // Once for the Room: on the last row of this object that opened a door.
+        let later = rows
+            .get(i + 1..)
+            .unwrap_or_default()
+            .iter()
+            .any(|e| opened(g, e).is_some_and(|(s, _)| s == slot));
+        if both && !later && !never {
+            pend_rows::<J, L, G>((g, d, log), (prog, card), at, (On::FullyUnlock, None))?;
+        }
+    }
+    Ok(())
+}

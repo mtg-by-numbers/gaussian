@@ -1,0 +1,58 @@
+# Unlocking a door is allowed only when its controller could cast a sorcery:
+# in a main phase of their own turn, with the stack empty (CR 116.2m, 709.5e).
+# Four seats.
+scenario an-unlock-waits-for-its-controllers-main-phase-and-an-empty-stack
+cites 709.5e 116.2m
+source cr-rule 709.5e
+seats 4
+format commander
+tag faces layouts special multiplayer
+def "Gate Hall" enchantment cost {R}{U}{U} half "Gate Left" half "Gate Right" layout room
+def "Gate Left" enchantment cost {R}
+def "Gate Right" enchantment cost {U}{U}
+def "Ember Hearth" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Quiet Charm" instant cost {0} target permanent does "RET"
+
+[setup]
+card p1 battlefield "Gate Hall" as @room
+card p1 battlefield "Ember Hearth"
+card p2 hand "Quiet Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @room unlock-left
+
+[actions]
+p1 pass
+p2 cast @charm target @room
+p2 pass
+p3 pass
+p4 pass
+
+# p2's spell is on the stack: no unlock.
+[expect]
+decision p1 priority main1
+count p2 stack 1
+not-playable @room unlock-left
+
+[actions]
+p1 pass
+
+[expect]
+playable @room unlock-left
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+# A main phase, but p2's turn: no unlock for p1.
+[expect]
+decision p1 priority main1
+not-playable @room unlock-left

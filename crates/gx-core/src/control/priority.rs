@@ -533,6 +533,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 116.2k, 702.170b: plotting a card without the stack.
             return super::special::plot::act(cx, d.seat, slot);
         }
+        if (super::land::action::UNLOCK_LEFT..=super::land::action::UNLOCK_RIGHT)
+            .contains(&u32::from(kind))
+        {
+            // CR 116.2m, 709.5e: unlocking a Room's door without the stack.
+            return super::special::room::act(cx, d.seat, slot, kind);
+        }
         // CR 116.2a, 305.1: a land is played without the stack.
         return super::land::play(cx, f, d.seat, arg);
     }

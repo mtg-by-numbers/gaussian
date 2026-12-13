@@ -45,6 +45,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::RingTempts
         | On::CommitsCrime
         | On::Room
+        | On::Unlock
+        | On::FullyUnlock
         | On::Unblocked
         | On::ClassLevel
         | On::PlayerLoses

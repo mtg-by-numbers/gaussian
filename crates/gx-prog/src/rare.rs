@@ -23,6 +23,8 @@ pub const SIEGE: u32 = 1 << 5;
 pub const MADNESS: u32 = 1 << 6;
 /// Some card has suspend (CR 702.62).
 pub const SUSPEND: u32 = 1 << 7;
+/// Some card is a Room (CR 709.5): its door triggers and unlock action.
+pub const ROOM: u32 = 1 << 8;
 
 /// The bits whose rule reads the rows of a batch.
-pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND;
+pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM;

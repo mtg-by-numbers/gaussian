@@ -46,6 +46,7 @@ use crate::mana::{self, Supply};
 
 pub mod foretell;
 pub mod plot;
+pub mod room;
 pub mod suspend;
 
 /// Synthetic cost-ability key stored in `CastFrame::ability` for a
