@@ -391,8 +391,8 @@ pub(super) use restore::restore;
 pub use source_lki::source_lki_cause;
 pub(in crate::event::emit) use spill::Spills;
 pub use spill::{
-    MAX_SPELL_WORDS, SpellImage, chain_head, lki_row_counter, lki_row_facts, lki_row_spell,
-    lki_row_spell_retarget,
+    MAX_ATTACHED, MAX_SPELL_WORDS, SpellImage, chain_head, lki_row_attached, lki_row_counter,
+    lki_row_facts, lki_row_spell, lki_row_spell_retarget,
 };
 pub(super) use sweep::Sweep;
 

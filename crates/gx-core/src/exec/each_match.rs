@@ -1,0 +1,121 @@
+//! The scan of `FOR_EACH_OBJ` and `COUNT` for the first object that passes a
+//! filter (the loop and query ops of [`super`]), and what it reads of a source
+//! that is gone: the objects that were attached to it as it left (CR 113.7a,
+//! 608.2h; `lki_spill_kind::ATTACHED`, `layouts/06-lki-spill.toml`).
+
+use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::op::Ctx;
+use gx_state::event::EmitStore;
+use gx_state::store::ObjRef;
+use gx_view::ce::part::zone_bit;
+use gx_view::derive::{Buffer, Source};
+
+use super::mutants::{fails, unseen};
+use crate::exec::{Exec, SEAT_LIMIT};
+
+impl Exec<'_> {
+    /// The objects attached to `source` as it left, when it is gone and `f`
+    /// asks what is attached to it (CR 113.7a, 608.2h); `None` otherwise.
+    fn held_attached<G: EmitStore + ?Sized>(
+        g: &mut G,
+        f: &pf::Filter,
+        source: u32,
+    ) -> Option<([u32; gx_state::event::emit::MAX_ATTACHED], usize)> {
+        if !f.reads_attached()
+            || source < SEAT_LIMIT
+            // Mutant: the count reads the live board, where the source is gone.
+            || gx_state::mutant::on("count-attached-reads-live-board")
+            || gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source)).is_some()
+        {
+            return None;
+        }
+        crate::act::held_lki_attached(g, source).filter(|&(_, n)| n != 0)
+    }
+
+    /// The first slot from `from` whose object passes `f` for the
+    /// ability's controller, as an ObjRef. Caller pulled `ViewId::Chars`.
+    pub(super) fn first_match<G: EmitStore + Source + ?Sized>(
+        &self,
+        g: &mut G,
+        d: &G::Derived,
+        f: &pf::Filter,
+        from: usize,
+    ) -> Option<u32>
+    where
+        G::Derived: Buffer,
+    {
+        let source = self.ctx_of(Ctx::Source);
+        let mut cx = FilterCx {
+            controller: self.ctx_of(Ctx::Controller) as u8,
+            source,
+            attached: if f.reads_attached() {
+                crate::trigger::attached_of(g.regions().slots, source)
+            } else {
+                0
+            },
+            source_card: if f.reads_source_card() {
+                crate::act::lki::source_card_for_resolving(g, source)
+            } else {
+                0
+            },
+            // CR 107.3a: the X the spell or ability announced.
+            x: gx_prog::filter::x_i16(self.ctx_of(Ctx::X)),
+            protector: crate::chosen::protector_cx(g, f, source),
+            // CR 510.2: the source's damage seats, read only for the history atom.
+            mark: crate::target::mark_of(g, f, source),
+            ..FilterCx::default()
+        };
+        // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
+        // source's own, read only for an atom that asks for it.
+        crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
+        // CR 608.2h: the values the routine computed before this op.
+        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
+        // CR 608.2b, 115.3: the targets the resolving object holds.
+        crate::filter_cx::targets::fill_resolving(g, f, &mut cx, self.stack_obj);
+        // CR 113.7a, 608.2h: a source that is gone has the objects attached to
+        // it as it left, whichever zone they are in now.
+        let held = Self::held_attached(g, f, source);
+        let prog = self.work.derive.prog;
+        let v = d.view();
+        let r = g.regions();
+        let named = f.only_zone(zone_bit::BATTLEFIELD);
+        for (si, s) in r.slots.iter().enumerate().skip(from) {
+            if unseen(s, cx.controller) {
+                continue;
+            }
+            let was = held.as_ref().is_some_and(|(w, n)| {
+                s.zone != gx_state::zone::NONE && w.iter().take(*n).any(|&x| x as u16 == si as u16)
+            });
+            let e = if was {
+                gx_view::chars::get(&v, si).map(gx_view::chars::as_on_battlefield)
+            } else {
+                gx_view::chars::get_named(&v, named, si)
+            };
+            let Some(e) = e else {
+                continue;
+            };
+            let o = ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32();
+            let mut c = gx_view::chars::candidate(prog, &e, o, f, Some(s));
+            if was {
+                c.attached_to = source;
+            }
+            // CR 122.1: the count of counters on the object.
+            gx_view::chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
+            gx_view::chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
+            gx_view::chars::fill_face(&mut c, f, prog, Some(s), &e); // CR 702.29b, 702.51a
+            // CR 508.1b: whom the creature attacks, from the combat table.
+            if f.reads_defender() {
+                c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
+                c.turn_history = crate::facts::turn_history_of(&r, si);
+            }
+            if pf::test(f, &c, &cx) && !fails(f, &c, &e) {
+                return Some(o);
+            }
+        }
+        None
+    }
+}

@@ -509,3 +509,20 @@ pub(crate) fn held_lki_counters<G: EmitStore + ?Sized>(
     let r = g.regions();
     Some(gx_state::event::emit::lki_row_counter(&l, r.lki_spill, id))
 }
+
+/// The objects that were attached to a departed ability source as it left
+/// (CR 113.7a, 608.2h), as `ObjRef` words and how many, in the order
+/// [`held_lki`] reads the rows: its spill-pool entries of kind
+/// `lki_spill_kind::ATTACHED` (`layouts/06-lki-spill.toml`). `None` when no
+/// row is held for `obj`.
+pub(crate) fn held_lki_attached<G: EmitStore + ?Sized>(
+    g: &mut G,
+    obj: u32,
+) -> Option<([u32; gx_state::event::emit::MAX_ATTACHED], usize)> {
+    if obj == 0 {
+        return None;
+    }
+    let l = top_source_lki_row(g, obj)?;
+    let r = g.regions();
+    Some(gx_state::event::emit::lki_row_attached(&l, r.lki_spill))
+}
