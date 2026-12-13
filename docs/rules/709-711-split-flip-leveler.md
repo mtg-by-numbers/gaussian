@@ -35,7 +35,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 709.5j | A door is a half | none built: `gx-compile::filter` has no door word; Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `compile` | follows; gx unbuilt: Rooms are refused at lowering |
 | 710 | Group title | none | `definition` | none |
 | 710.1 | Flip cards: two-part frame, normal right side up | `gx-compile::layout` flip layout, main and flipped rows | `compile` | follows; gx follows |
-| 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row | `compile` | follows; gx follows: scenario `a-flip-card-uses-its-top-half-until-it-flips`, mutant `FlipShowsBottomHalf` (`cr2_layouts`) |
+| 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row; scenario: `a-flip-card-uses-its-top-half-until-it-flips`; mutant `FlipShowsBottomHalf` (`cr2_layouts`) | `compile` | follows; gx follows |
 | 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-view::chars` layer 0 keeps the front face's mana value | `compile` | follows; gx follows |
 | 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` `CHARS_BASE` read | `view` | follows; gx partial (710.2 partial) |
 | 710.3 | Physical clarity of flipped status | `gx-view::seat_view` flipped bit shown | `view` | n/a: physical |
