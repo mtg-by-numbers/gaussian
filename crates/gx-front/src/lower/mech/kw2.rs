@@ -25,6 +25,7 @@ pub mod kickcopy;
 pub mod offspring;
 pub mod spectacle;
 pub mod squad;
+pub mod surge;
 
 /// The abilities of an Afterlife Spirit token: flying (CR 702.135a); the
 /// wrong compile makes the token without it.

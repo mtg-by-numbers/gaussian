@@ -37,7 +37,14 @@ pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
     let holds = |n: &String| {
         matches!(
             n.as_str(),
-            "Kicker" | "Multikicker" | "Entwine" | "Buyback" | "Squad" | "Offspring" | "Casualty"
+            "Kicker"
+                | "Multikicker"
+                | "Entwine"
+                | "Buyback"
+                | "Squad"
+                | "Offspring"
+                | "Casualty"
+                | "Bargain"
         )
     };
     let own = names.iter().filter(|n| *n == "Casualty").count();

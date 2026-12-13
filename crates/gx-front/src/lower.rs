@@ -263,6 +263,7 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     mech::kw2::kickcopy::check_face(abs)?;
     mech::kw3::casualty::check_face(abs)?;
+    mech::kw3::bargain::check_face(abs)?;
     // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the
     // words of its own face's entry choice (CORE-3, `lanes::core_word`).
     let words = lanes::core_word::face_words(abs);
