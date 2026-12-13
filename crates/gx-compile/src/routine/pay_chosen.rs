@@ -5,6 +5,7 @@
 //! | `Pay` of one `Move { MovedWhere(i, f), 1, Hand }` after the controller's mill `i` | the pick of `ChooseCards { You, MovedWhere(i, f), 1, up to, Hand }` (`put_from_hand::cards`: one `CHOOSE_HAND` pick list with the milled cards that pass `f`, or none, then `MOVE_SET`); `COUNT_SET rK, sN, #0` after it, so `rK` is 1 when a card moved and 0 when none did | 118.12, 608.2c, 701.17a |
 //! | `Pay` of one `Discard { 1, f, random: false }` (CR 701.9a: "you may discard a card. If you do, ...") | one `CHOOSE_HAND` pick list of the controller's hand cards that pass `f`, a pick each, and a decline ("up to one"); `MOVE_SET sN, #3, #4` discards the pick; `COUNT_SET rK, sN, #0` | 118.12, 608.2d, 701.9a |
 //! | `Pay` of `OneOf` whose options are all the same single-object pick action in the same zone (CR 118.12, 608.2d: "unless you discard an X or Y card") | the same single pick list over `Filter::AnyOf` of every option's filter, with `DONE` and no `PAY_COST` | 118.12, 608.2d |
+//! | `Pay` of one `Move` from the battlefield to hand or exile whose set names no player (CR 118.12a: "unless you return an enchantment to its owner's hand") | `ADD rK, ctx.controller, #(1 << 8)`; `CHOOSE_OBJS rM, #f, rK` (a pick of a permanent of any seat that passes `f`, or none); `MOVE_SET s0, #zone, #cause`; `COUNT_SET rK, s0, #0`; refuses when `s0` is taken | 118.12a, 608.2d |
 //! | `Cond::Paid(n)`, `n` this payment's effect index | a copy of `rK` (`pay::cond`) | 608.2c |
 //!
 //! The payment has no `PAY_COST` ops: what is paid is the pick, which the
@@ -68,6 +69,9 @@ enum PickKind {
     Discard,
     Sacrifice,
     Move(&'static str, u32, (u16, u8)),
+    /// A battlefield move of a set that names no controller: the chooser may
+    /// pick a permanent of any seat (CR 118.12a).
+    MoveAny((u16, u8)),
 }
 
 /// Maps a single-object cost part to its [`PickKind`] and filter, or `None`
@@ -107,6 +111,16 @@ fn pick_spec(part: &CostPart) -> Option<(PickKind, &Filter)> {
                 },
             count: 1,
         } if you(players) => (PickKind::Sacrifice, filter),
+        CostPart::Move {
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter,
+                },
+            count: 1,
+            to: to @ (Destination::Hand | Destination::Exile),
+        } if !crate::toggle::on("pay-move-yours-only") => (PickKind::MoveAny(dst(*to)), filter),
         CostPart::Move {
             set:
                 ObjSet::Zone {
@@ -180,6 +194,7 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
             t,
         ),
         PickKind::Move(op, word, to) => move_one(&filter, op, word, to, "move", c, t),
+        PickKind::MoveAny(to) => move_any(&filter, to, c, t),
     })
 }
 
@@ -219,6 +234,40 @@ fn move_one(
     let (n, set, paid, _) = pick_one(filter, op, word, what, c, t)?;
     t.lines.push(format!("MOVE_SET s{set}, #{zone}, #{cause}"));
     t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
+    t.chosen_pays.push((n, paid));
+    Ok(())
+}
+
+/// Optional move of one permanent of any seat (`CHOOSE_OBJS` up to one, the
+/// pick in `s0`, then `MOVE_SET`; CR 118.12a, 608.2d).
+fn move_any(
+    filter: &Filter,
+    (zone, cause): (u16, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if sacrifice::free_set(t, "move")? != 0 {
+        return Err("engine:move beside a set register".into());
+    }
+    let n = super::pay::ordinal(t);
+    let paid = t.reg()?;
+    let mark = t.next;
+    // Test-only wrong compile (CR 118.12a): the text's own tests are dropped.
+    let any = Filter::AllOf(Vec::new());
+    let filter = if crate::toggle::on("pay-move-ignores-filter") {
+        &any
+    } else {
+        filter
+    };
+    let f = filter_ref_regs(c, filter, t)?;
+    let seat = player(&PlayerRef::You, t)?;
+    let k = t.reg()?;
+    let mask = t.reg()?;
+    t.lines.push(format!("ADD r{k}, {seat}, #{}", 1u32 << 8));
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
+    t.next = mark;
+    t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
+    t.lines.push(format!("COUNT_SET r{paid}, s0, #0"));
     t.chosen_pays.push((n, paid));
     Ok(())
 }

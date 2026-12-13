@@ -166,6 +166,8 @@ fn optional_single_object_picks_avoid_yes_no() {
         op("CHOOSE_MAY r0, ctx.controller"),
     );
     let (cobj, chand) = (op("CHOOSE_OBJ r0, #0, r0"), op("CHOOSE_HAND r0, #0, r0"));
+    // A move of a permanent of any seat (CR 118.12a).
+    let cobjs = op("CHOOSE_OBJS r0, #0, r0");
     let (cnt, tap, mset, jnz) = (
         op("COUNT_SET r0, s0, #0"),
         op("TAP r0"),
@@ -188,8 +190,8 @@ fn optional_single_object_picks_avoid_yes_no() {
             },
             [cobj, mset, cnt],
         ),
-        (mv(bf.clone(), Destination::Hand), [cobj, mset, cnt]),
-        (mv(bf.clone(), Destination::Exile), [cobj, mset, cnt]),
+        (mv(bf.clone(), Destination::Hand), [cobjs, mset, cnt]),
+        (mv(bf.clone(), Destination::Exile), [cobjs, mset, cnt]),
         (
             mv(own(Zone::Graveyard), Destination::Exile),
             [chand, mset, cnt],
@@ -291,7 +293,7 @@ fn unless_one_of_same_kind_single_object_folds_to_one_pick_list() {
                 CostPart::Move { set: bf(CardType::Artifact), count: 1, to: Destination::Hand },
                 CostPart::Move { set: bf(CardType::Creature), count: 1, to: Destination::Hand },
             ),
-            [cobj, op("MOVE_SET s0, #1, #0"), cnt],
+            [op("CHOOSE_OBJS r0, #0, r0"), op("MOVE_SET s0, #1, #0"), cnt],
         ),
     ] {
         let k = codes(&compile(unless(part)).expect("compiles"));
