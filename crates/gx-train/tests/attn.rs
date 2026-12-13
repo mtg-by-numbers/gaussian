@@ -83,7 +83,7 @@ fn synthetic_corpus(games: u64) -> Corpus {
 }
 
 #[test]
-fn end_to_end_train_export_kit_check_and_determinism() {
+fn end_to_end_train_export_kit_check_and_determinism_shard_b() {
     let lv = Level::SCALAR;
     let train_c = synthetic_corpus(6);
     let eval_c = synthetic_corpus(2);
@@ -348,7 +348,7 @@ fn write_gxtrain_fixture(place2s: &[[u8; 4]], minor: u16, trailing: bool) -> Vec
 }
 
 #[test]
-fn gxtrain_place2_aux_head_outcome_value_and_compat_files() {
+fn gxtrain_place2_aux_head_outcome_value_and_compat_files_shard_c() {
     let dir = scratch_dir("place2");
     let place2s = [
         [2, 4, 6, 8],
@@ -463,7 +463,7 @@ fn gxtrain_place2_aux_head_outcome_value_and_compat_files() {
 }
 
 #[test]
-fn attn_per_seat_outcome_stalled_leaf_and_completed_q_fits() {
+fn attn_per_seat_outcome_stalled_leaf_and_completed_q_fits_shard_c() {
     let lv = Level::SCALAR;
     let (mut tr, ev) = (synthetic_corpus(6), synthetic_corpus(2));
     for (i, r) in tr.records.iter_mut().enumerate() {
@@ -525,7 +525,7 @@ fn attn_per_seat_outcome_stalled_leaf_and_completed_q_fits() {
 }
 
 #[test]
-fn all_view_zero_option_samples_rotate_outcomes_and_train_both_archs() {
+fn all_view_zero_option_samples_rotate_outcomes_and_train_both_archs_shard_c() {
     use gx_train::fit::{self, Data, Settings};
     let (mut c, gw, sw) = (synthetic_corpus(4), ROWS_2.blocks[0].width(), usize::from(gx_encode::rows::SEAT2_W));
     for mut r in core::mem::take(&mut c.records).into_iter().filter(|r| r.rows[1] == 4) {
@@ -562,7 +562,7 @@ fn all_view_zero_option_samples_rotate_outcomes_and_train_both_archs() {
 }
 
 #[test]
-fn capped_no_winner_trains_both_archs_and_reports_share() {
+fn capped_no_winner_trains_both_archs_and_reports_share_shard_b() {
     use gx_log::game::End;
     use gx_log::train::{self as rec, Cand, Decision, Ending, Header, Shape, Writer};
     use gx_train::corpus;
@@ -678,7 +678,7 @@ fn capped_no_winner_trains_both_archs_and_reports_share() {
 /// every row marked (or none) fits as unmasked does, bit for bit; a partial
 /// mark changes the fit and the data carries it, for visits and completed-Q.
 #[test]
-fn candidate_mask_matches_unmasked_when_all_or_none_marked() {
+fn candidate_mask_matches_unmasked_when_all_or_none_marked_shard_a() {
     let lv = Level::SCALAR;
     let c_all = synthetic_corpus(4);
     let mut c_none = c_all.clone();

@@ -25,6 +25,9 @@ gx_tests(
     # Files per bundled test binary (tools/build/tests.bzl): this crate's tests are slow, so its
     # bundles are small enough to stay well under the slow-test limit.
     bundle_size = 4,
+    # attn's fits are 15 to 34 s each in an unoptimised test binary: three shards, none over 55 s of
+    # test time (27 s of wall clock on the two test threads); the other files bundle.
+    shards = {"attn": ["a", "b", "c"]},
     deps = [
         "//crates/gx-encode:gx_encode",
         "//crates/gx-infer:gx_infer",
