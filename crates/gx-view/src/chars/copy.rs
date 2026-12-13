@@ -70,6 +70,25 @@ fn add_values(ex: &gx_prog::copy::CopyExcept, f: &mut Face, shared: bool) {
     }
 }
 
+/// [`defines`] bit: the exceptions set the colour.
+pub(crate) const SETS_COLOUR: u8 = 1;
+/// [`defines`] bit: the exceptions set the power and toughness.
+pub(crate) const SETS_SIZE: u8 = 2;
+
+/// The characteristics the copy exceptions of `v`'s patch chain give a value
+/// for, as `SETS_*` bits (CR 707.9d): the copied abilities that define one of
+/// them are not the copy's. An exception that only adds a type sets none.
+pub(crate) fn defines(prog: &dyn Program, patches: &[Patch], v: u32) -> u8 {
+    let (chain, len) = patch_chain(patches, copy_val::patch(v));
+    let mut bits = 0;
+    for &(tmpl, size) in chain.get(..len).unwrap_or(&[]) {
+        let ex = prog.copy_except(tmpl);
+        bits |= u8::from(ex.flags & copy_flag::SET_COLOURS != 0) * SETS_COLOUR;
+        bits |= u8::from(size.is_some() || ex.flags & copy_flag::SET_PT != 0) * SETS_SIZE;
+    }
+    bits
+}
+
 /// Applies the copy-exception patch chain of `v` root-to-leaf onto `f` (and
 /// `x`'s subtypes when given; CR 707.9b).
 #[cold]

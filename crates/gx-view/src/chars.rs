@@ -101,6 +101,7 @@ mod copy;
 pub mod count;
 mod dep;
 pub mod party;
+pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{ability_face, copies, face_of, face_of_patched, printed_face};
 pub(crate) use dep::{
     reads_colours as dep_reads_colours, reads_keywords as dep_reads_keywords,
