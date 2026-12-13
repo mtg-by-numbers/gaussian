@@ -152,22 +152,30 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let here = cx.live_mask() & (1 << seat) != 0;
-    let mut s = Sink::nth(0);
+    let mut n = 0;
     if here {
         super::pull(cx)?;
-        options(cx, f, &mut s)?;
+        // The list is made once: `pose` takes it from `env.legal`.
+        n = crate::legal::listed(cx, |cx, s| {
+            if options(cx, f, s)? && s.count() != 0 {
+                s.push(code(class::DONE, 0));
+            }
+            Ok(())
+        })?;
     }
-    if s.found().is_some_and(|c| class_of(c) == class::BLOCK) {
+    if n != 0 {
         // CR 509.1a: open the undo mark before this seat's first block
         // decision when a block cost is active so an unpayable cost rolls back.
         if cx.env.derive.prog.has_combat_checks() && checks::Active::collect(cx).has_block_costs() {
             super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
         }
-        return Ok(Flow::Decide(Ask {
+        let ask = Ask {
             seat,
             answerer: seat,
             kind: DecisionKind::DeclareBlockers,
-        }));
+        };
+        crate::legal::keep_listed(cx.env.legal_tag, n);
+        return Ok(Flow::Decide(ask));
     }
     // CR 702.111b: `options` always offers the second blocker a menace
     // attacker is owed; with none the seat must not finish with one block.

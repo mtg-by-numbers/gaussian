@@ -121,9 +121,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::DECLARE => {
             let seat = cx.read(f.at as usize + SEAT, 1) as u8;
             super::pull(cx)?;
-            let mut s = Sink::nth(0);
-            options(cx, f, &mut s)?;
-            if s.found().is_some_and(|c| class_of(c) == class::ATTACK) {
+            // The list is made once: `pose` takes it from `env.legal`.
+            let n = crate::legal::listed(cx, |cx, s| {
+                if options(cx, f, s)? && s.count() != 0 {
+                    s.push(code(class::DONE, 0));
+                }
+                Ok(())
+            })?;
+            if n != 0 {
                 // CR 508.1a: open the undo mark before the first decision when
                 // an attack cost is active so an unpayable cost rolls back.
                 if cx.env.derive.prog.has_combat_checks()
@@ -131,11 +136,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 {
                     super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
                 }
-                return Ok(Flow::Decide(Ask {
+                let ask = Ask {
                     seat,
                     answerer: seat,
                     kind: DecisionKind::DeclareAttackers,
-                }));
+                };
+                crate::legal::keep_listed(cx.env.legal_tag, n);
+                return Ok(Flow::Decide(ask));
             }
             cx.set_pc(f.at, pc::TAP)?;
         }
