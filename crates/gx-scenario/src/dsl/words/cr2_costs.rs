@@ -478,6 +478,35 @@ fn requires_same_name(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `activate-only-if-total power|powers|yard N "FILTER"` after an activated
+/// ability (CR 602.5b): the leg kind (`REQUIRES_POWER_SUM`, `REQUIRES_POWERS`,
+/// `REQUIRES_YARD`), the count and the filter.
+fn activate_only_if_total(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    use gx_prog::spell_legs as k;
+    let line = c.line;
+    let kind = match c.word("power, powers or yard")? {
+        "power" => k::REQUIRES_POWER_SUM,
+        "powers" => k::REQUIRES_POWERS,
+        "yard" => k::REQUIRES_YARD,
+        _ => return err(line, "activate-only-if-total: power, powers or yard"),
+    };
+    let n = u16::try_from(c.uint("a count")?)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| Problem {
+            line,
+            msg: "activate-only-if-total: a count of 1 to 65535".into(),
+        })?;
+    let f = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let Owner::Activated(i) = d.last else {
+        return err(line, "activate-only-if-total follows an activated ability");
+    };
+    if let Some(a) = d.activated.get_mut(i) {
+        a.costs.push(LegWord::RequiresTotal(kind, n, f));
+    }
+    Ok(())
+}
+
 /// `reduce-each "FILTER" N` after an activated ability: its mana cost costs N
 /// generic less for each permanent its controller controls that passes the
 /// filter (CR 601.2f, 118.7).

@@ -384,6 +384,22 @@ pub(super) fn requires(
     })
 }
 
+/// One total test (CR 602.5b): leg kind `kind` of
+/// `gx_prog::spell_legs::REQUIRES_*`, `n`, and the filter, never paid.
+pub(super) fn requires_total(
+    kind: u8,
+    n: u16,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind,
+        n,
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
+}
+
 /// `cost untap-this` (CR 107.6): the `{Q}` leg, or under `UntapCostDropped` a
 /// leg that asks and pays nothing (CR 602.2b, 107.6 broken).
 pub(super) fn untap_leg(m: Mutation) -> Leg {

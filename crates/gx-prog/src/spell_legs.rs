@@ -93,3 +93,13 @@ pub const COULD_PRODUCE: u8 = 42;
 /// 107.3a), which no mana symbol shows. `n` is how many each X taps (1); the
 /// cost stage pays it as the [`crate::spell::leg::TAP_UNTAPPED`] leg of `n` times X.
 pub const TAP_UNTAPPED_X: u8 = 43;
+/// Never paid: activate only if the activator controls permanents passing the
+/// filter whose total power is at least `n` (CR 602.5b, 208.1); a negative
+/// power lowers the total (CR 107.1b).
+pub const REQUIRES_POWER_SUM: u8 = 44;
+/// Never paid: activate only if the activator controls permanents passing the
+/// filter that show at least `n` different powers (CR 602.5b, 208.1).
+pub const REQUIRES_POWERS: u8 = 45;
+/// Never paid: activate only if the activator's graveyard holds at least `n`
+/// cards passing the filter (CR 602.5b, 404.1).
+pub const REQUIRES_YARD: u8 = 46;

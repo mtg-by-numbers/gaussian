@@ -106,6 +106,11 @@ pub const WORDS: &[Word] = &[
         help: "requires-same-name \"FILTER\" N: the last activated ability only while you control N permanents passing FILTER that share one name (CR 602.5b, 201.2)",
     },
     Word {
+        name: "activate-only-if-total",
+        parse: activate_only_if_total,
+        help: "activate-only-if-total power|powers|yard N \"FILTER\": the last activated ability only while the total power of, or the different powers among, the permanents you control passing FILTER reach N, or N cards of your graveyard pass FILTER (CR 602.5b, 208.1, 404.1)",
+    },
+    Word {
         name: "reduce-each",
         parse: reduce_each,
         help: "reduce-each \"FILTER\" N: the last activated ability costs N generic less per permanent you control passing FILTER (CR 601.2f, 118.7)",

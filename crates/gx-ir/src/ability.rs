@@ -386,6 +386,34 @@ pub enum ActCond {
     /// The compiler gives one ability per type, the type being the one mana
     /// the body adds.
     CouldProduce(Filter),
+    // #2729 (D-LABEL append)
+    /// The activator's creatures (or other permanents) passing `filter` have a
+    /// total power of at least `n`, each power as it is, a negative one
+    /// lowering the total (CR 602.5b, 208.1, 107.1b). `filter` names neither a
+    /// controller nor a zone.
+    TotalPower {
+        /// The total power wanted.
+        n: u16,
+        /// What each summed permanent must be.
+        filter: Filter,
+    },
+    /// The activator controls permanents passing `filter` that show at least
+    /// `n` different power values (CR 602.5b, 208.1). `filter` names neither
+    /// a controller nor a zone.
+    DifferentPowers {
+        /// How many different powers.
+        n: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    /// The activator's graveyard holds at least `n` cards passing `filter`
+    /// (CR 602.5b, 404.1). `filter` names neither an owner nor a zone.
+    YardWhere {
+        /// How many cards.
+        n: u8,
+        /// What each counted card must be.
+        filter: Filter,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).
