@@ -123,6 +123,7 @@ where
     let speed_loss = crate::trigger::inherent::has_speed_loss(g, rows);
     let siege_rem = crate::trigger::siege::has_defense_removal(pcx.prog, rows);
     let room = crate::trigger::room::any(pcx.prog, rows);
+    let taken = crate::trigger::initiative::any_taken(pcx.prog, rows);
     // CR 715.2b: a Saga's lore rows are one per object per batch.
     if pcx.prog.has_sagas() {
         crate::trigger::program::chapter::one_lore_row_each(rows).map_err(ActError::Trigger)?;
@@ -133,6 +134,7 @@ where
         && !speed_loss
         && !siege_rem
         && !room
+        && !taken
         && !crate::trigger::madness::any(pcx.prog, rows)
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
@@ -252,6 +254,9 @@ where
                 crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
             }
             crate::trigger::madness::pend_exiled::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
+            if crate::trigger::initiative::any_taken(pcx.prog, rows) {
+                crate::trigger::initiative::pend_taken::<J, L, G>(g, d, log, rows, batch)?;
+            }
             if room {
                 crate::trigger::room::pend_entered::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
             }

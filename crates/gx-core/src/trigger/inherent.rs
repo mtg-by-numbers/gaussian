@@ -11,8 +11,7 @@
 //!   a player controls deal combat damage to the player who has the initiative,
 //!   the controller of those creatures takes the initiative."
 //!
-//! The initiative's two venture triggers (CR 727.2) need dungeon machinery
-//! (CR 309, 701.49), which does not exist yet.
+//! The initiative's two venture triggers (CR 727.2) are in `initiative`.
 
 use super::*;
 use crate::control::combat::require::{any_ring_emblem, is_ring_bearer_obj, ring_level};
@@ -95,6 +94,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | SPEED_UP
             | super::siege::SIEGE_DEFEAT
             | super::madness::MADNESS
+            | super::initiative::VENTURE
     ) || matches!(
         ability & STEAL_MASK,
         MONARCH_STEAL_BASE | INITIATIVE_STEAL_BASE
@@ -120,6 +120,16 @@ const RING_LOOT_OPS: [Op; 3] = [
     ),
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
+
+/// The built-in routine of a sourceless inherent ability that runs ops: the
+/// Ring loot (CR 701.54c) or the initiative's venture (CR 727.2).
+pub fn sourceless_spell(ability: u16) -> Option<Spell<'static>> {
+    match ability {
+        RING_ATTACK_LOOT => Some(ring_loot_spell()),
+        super::initiative::VENTURE => Some(super::initiative::spell()),
+        _ => None,
+    }
+}
 
 /// The `Spell` view for [`RING_ATTACK_LOOT`], resolved through `control::resolve`.
 pub fn ring_loot_spell() -> Spell<'static> {
@@ -149,7 +159,7 @@ const ENTERED_FLAG: u8 = 1;
 const COMBAT_MASK: u8 = (1 << designation::MONARCH) | (1 << designation::INITIATIVE);
 
 /// Whether `seat` holds designation `id` (CR 726.1, 727.1).
-fn holds<G: EmitStore + ?Sized>(g: &mut G, seat: u8, id: u8) -> bool {
+pub(super) fn holds<G: EmitStore + ?Sized>(g: &mut G, seat: u8, id: u8) -> bool {
     g.regions()
         .seats
         .get(usize::from(seat))
@@ -183,6 +193,17 @@ fn pend_inherent<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     bytes_to_words(&pending_to_bytes(&p), &mut w);
     emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
     Ok(())
+}
+
+/// Pends the initiative's venture (`initiative::VENTURE`) for `seat` in `batch`.
+pub(super) fn pend_venture<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    seat: u8,
+    batch: u16,
+) -> Result<(), TrigError> {
+    pend_inherent::<J, L, G>(g, d, log, seat, 0, super::initiative::VENTURE, batch)
 }
 
 /// The beginning of `seat`'s end step (CR 513.1, 726.2): when the active seat

@@ -29,6 +29,14 @@ group! {
     /// A dungeon left by a venture from its bottom room is not added to its
     /// owner's completed count (CR 701.49c, 309.7).
     VentureCompletedNotCounted,
+    /// A venture that names a dungeon offers the dungeons a free venture
+    /// offers, never the one named (CR 701.49d).
+    VentureIgnoresName,
+    /// The player who takes the initiative does not venture (CR 727.2).
+    InitiativeTakenNoVenture,
+    /// The active seat ventures at its upkeep whether or not it has the
+    /// initiative (CR 727.2).
+    InitiativeUpkeepAnySeat,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +49,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DungeonRemovedBeforeAbility, "dungeon-removed-before-ability"),
     (M::CompletedNotCounted, "completed-not-counted"),
     (M::VentureCompletedNotCounted, "venture-completed-not-counted"),
+    (M::VentureIgnoresName, "venture-ignores-name"),
+    (M::InitiativeTakenNoVenture, "initiative-taken-no-venture"),
+    (M::InitiativeUpkeepAnySeat, "initiative-upkeep-any-seat"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -89,6 +100,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.49c", "309.7"],
         &["a-venture-from-the-bottom-room-starts-a-new-dungeon"],
     ),
+    (
+        M::VentureIgnoresName,
+        &["701.49d"],
+        &["a-venture-that-names-a-dungeon-begins-only-that-one"],
+    ),
+    (
+        M::InitiativeTakenNoVenture,
+        &["727.5"],
+        &["a-player-taking-the-initiative-ventures-into-the-named-dungeon"],
+    ),
+    (
+        M::InitiativeUpkeepAnySeat,
+        &["503.1a"],
+        &["the-initiative-holder-ventures-at-its-upkeep-alone"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -101,4 +127,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DungeonRemovedBeforeAbility, "gx-core::control::sba"),
     (M::CompletedNotCounted, "gx-core::control::sba::board"),
     (M::VentureCompletedNotCounted, "gx-core::exec::venture"),
+    (M::VentureIgnoresName, "gx-core::exec::venture"),
+    (M::InitiativeTakenNoVenture, "gx-core::trigger::initiative"),
+    (M::InitiativeUpkeepAnySeat, "gx-core::trigger::initiative"),
 ];

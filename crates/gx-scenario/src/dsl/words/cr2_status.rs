@@ -106,6 +106,11 @@ pub struct Cr2StatusWords {
     pub dungeon: Option<Vec<u16>>,
     /// `venture`: the spell has its controller venture (CR 701.49a).
     pub venture: bool,
+    /// `dungeon-named`: the dungeon is begun only by a venture that names it
+    /// (CR 701.49d).
+    pub dungeon_named: bool,
+    /// `venture-named`: the spell's venture names a dungeon (CR 701.49d).
+    pub venture_named: bool,
 }
 
 fn enters_choose_type(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -164,6 +169,16 @@ fn dungeon_rooms(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
     d.types |= gx_view::sba_cand::ty::DUNGEON;
     d.cr2_status.dungeon = Some(rooms);
+    Ok(())
+}
+
+fn dungeon_named(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.dungeon_named = true;
+    Ok(())
+}
+
+fn venture_named(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.venture_named = true;
     Ok(())
 }
 
@@ -428,6 +443,16 @@ pub const WORDS: &[Word] = &[
         name: "dungeon-rooms",
         parse: dungeon_rooms,
         help: "dungeon-rooms \"ARROWS;...\": the def is a dungeon, one group of room numbers per room, top down (CR 309.2a)",
+    },
+    Word {
+        name: "dungeon-named",
+        parse: dungeon_named,
+        help: "dungeon-named: the dungeon is begun only by a venture that names it (CR 701.49d)",
+    },
+    Word {
+        name: "venture-named",
+        parse: venture_named,
+        help: "venture-named: the spell's controller ventures into a dungeon named by its quality (CR 701.49d)",
     },
     Word {
         name: "venture",

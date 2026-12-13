@@ -413,6 +413,9 @@ pub mod routine {
     pub const INITIATIVE_STEAL_BASE: u16 = 0x7F20;
     /// The initiative's steal block (`INITIATIVE_STEAL_BASE..=0x7F27`).
     pub const INITIATIVE_STEAL: (u16, u16) = (INITIATIVE_STEAL_BASE, 0x7F27);
+    /// The initiative holder's venture, at its upkeep and as it takes the
+    /// initiative (CR 727.2).
+    pub const INITIATIVE_VENTURE: u16 = 0x7F28;
     /// Ring level 2, the Ring-bearer's attack loot (CR 701.54c).
     pub const RING_ATTACK_LOOT: u16 = 0x7F30;
     /// Ring level 4, the Ring-bearer's combat damage (CR 701.54c).
@@ -497,6 +500,7 @@ pub mod routine {
         (MONARCH_DRAW, MONARCH_DRAW, "MONARCH_DRAW"),
         (MONARCH_STEAL.0, MONARCH_STEAL.1, "MONARCH_STEAL"),
         (INITIATIVE_STEAL.0, INITIATIVE_STEAL.1, "INITIATIVE_STEAL"),
+        (INITIATIVE_VENTURE, INITIATIVE_VENTURE, "INITIATIVE_VENTURE"),
         (RING_ATTACK_LOOT, RING_ATTACK_LOOT, "RING_ATTACK_LOOT"),
         (RING_DAMAGE_LOSE3, RING_DAMAGE_LOSE3, "RING_DAMAGE_LOSE3"),
         (RING_BLOCKED_SAC, RING_BLOCKED_SAC, "RING_BLOCKED_SAC"),

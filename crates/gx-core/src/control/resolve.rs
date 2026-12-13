@@ -326,9 +326,9 @@ pub fn effect_of<'p>(
     if s.stack_source == 0 {
         other_half(prog, s).or_else(|| prog.spell_by_routine(r))
     } else if s.stack_source == gx_state::event::emit::SOURCELESS
-        && r == crate::trigger::inherent::RING_ATTACK_LOOT
+        && let Some(sp) = crate::trigger::inherent::sourceless_spell(r)
     {
-        Some(crate::trigger::inherent::ring_loot_spell())
+        Some(sp)
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && crate::trigger::keyword::is_ward(r) {
         Some(crate::trigger::keyword::ward_spell(r))
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0
