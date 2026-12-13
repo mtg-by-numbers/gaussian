@@ -170,12 +170,33 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
         let carries = from == zone::stack(self.n) && to == zone::battlefield(self.n);
-        let new = (if carries { old & CARRY_MASK } else { 0 }) | enter;
+        let door = if carries { self.door_entering(si) } else { 0 };
+        let new = (if carries { old & CARRY_MASK } else { 0 }) | enter | door;
         if new == old {
             return Ok(None);
         }
         self.save_facts(si, ev)?;
         Ok(Some(new))
+    }
+
+    /// CR 709.5d: the door bit of a Room spell whose half was cast, which
+    /// enters with that door unlocked (face 1 the left half, face 2 the
+    /// right); `0` for anything else.
+    #[cold]
+    fn door_entering(&self, si: usize) -> u64 {
+        let Some(s) = self.slots.get(si) else {
+            return 0;
+        };
+        if s.cast_as != crate::event::emit::faces::cast_as::HALF
+            || crate::mutant::on("cast-half-enters-locked")
+        {
+            return 0;
+        }
+        match s.face {
+            1 => reg::DOOR_0.mask(),
+            2 => reg::DOOR_1.mask(),
+            _ => 0,
+        }
     }
 
     /// The write half, after the move. It cannot fail.

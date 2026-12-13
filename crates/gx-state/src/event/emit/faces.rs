@@ -21,7 +21,9 @@ pub mod face_change {
     pub const MELD: u8 = 3;
     /// Merge (CR 731). Not built: refused.
     pub const MERGE: u8 = 4;
-    /// Unlock a door (CR 709.5). Not built: refused.
+    /// Unlock a door of a Room permanent (CR 709.5c, 709.5f): `c` is the door,
+    /// `0` the left half and `1` the right. Writes its designation and shows
+    /// the unlocked halves; keeps the object's timestamp (CR 613.7a).
     pub const UNLOCK: u8 = 5;
     /// Day and night (CR 732.1): the game's designation, no object. `c` is
     /// [`day_night`] `NEITHER`, `DAY` or `NIGHT`; `a` is unused.
@@ -147,7 +149,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// (CR 613.7g, 712.15). Transform and convert toggle `TRANSFORMED`;
     /// flip sets `FLIPPED` (710.4); meld allocates a pile and shows the
     /// combined back face (701.42a, 713.5c); day-night sets the game's
-    /// designation (732.1). Merge and unlock are not built and refused.
+    /// designation (732.1); unlock gives a door its designation (709.5c).
+    /// Merge is not built and refused.
     pub(super) fn fold_set_face(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SetFace;
         // CR 732.1: day and night belong to the game, not to an object.
@@ -187,6 +190,9 @@ impl<B: MarkOps> Regions<'_, B> {
             s.ctl_base = with_solved(s.ctl_base, !crate::mutant::on("solved-designation-dropped"));
             return Ok(touched(si));
         }
+        if ev.cause == face_change::UNLOCK {
+            return self.unlock_door(si, ev);
+        }
         if ev.cause == face_change::BESTOW_END {
             if ev.c() != 0 {
                 return Err(EmitError::BadOperand(k));
@@ -216,6 +222,46 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             s.status ^= bit;
         }
+        Ok(touched(si))
+    }
+
+    /// `SetFace` of `UNLOCK` (CR 709.5c, 709.5f): door `c` of the Room on the
+    /// battlefield gets its unlocked designation, and the face shown follows
+    /// the doors: the left half alone is face 1, the right alone face 2, both
+    /// the combined face 0 (709.5). A door already unlocked is refused.
+    #[cold]
+    fn unlock_door(&mut self, si: usize, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        use crate::facts::{self as reg, DOOR_0, DOOR_1};
+        let k = K::SetFace;
+        let door = match ev.c() {
+            0 => DOOR_0,
+            1 => DOOR_1,
+            _ => return Err(EmitError::BadOperand(k)),
+        };
+        let on_bf = self
+            .slots
+            .get(si)
+            .is_some_and(|s| s.zone == zone::battlefield(self.n));
+        let old = self.facts.get(si).copied().unwrap_or(0);
+        if !on_bf || reg::get(old, door) != 0 {
+            return Err(EmitError::BadOperand(k));
+        }
+        let new = if crate::mutant::on("unlock-writes-no-designation") {
+            old
+        } else {
+            reg::put(old, door, 1)
+        };
+        let face = match (reg::get(new, DOOR_0) != 0, reg::get(new, DOOR_1) != 0) {
+            (false, false) | (true, true) => 0,
+            (true, false) => 1,
+            (false, true) => 2,
+        };
+        self.save_facts(si, ev.batch)?;
+        self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
+        if let Some(w) = self.facts.get_mut(si) {
+            *w = new;
+        }
+        self.slot_mut(si, ev)?.face = face;
         Ok(touched(si))
     }
 
