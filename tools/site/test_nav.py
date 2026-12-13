@@ -22,8 +22,7 @@ def repo():
     for rel in nav.pages(DOCS):
         with open(os.path.join(DOCS, rel), encoding="utf-8") as f:
             titles[rel] = nav.page_title(f.read(), rel)
-    reports = sorted((r for r in titles if r.startswith("history/reports/")), reverse=True)
-    return titles, nav.plan(lambda r: r in titles, titles, reports)
+    return titles, nav.plan(lambda r: r in titles, titles)
 
 
 class NavTitles(unittest.TestCase):
@@ -57,7 +56,7 @@ class NavTitles(unittest.TestCase):
 
     def test_the_top_bar_order(self):
         _, sections = repo()
-        self.assertEqual([s.name for s in sections], ["Design", "Compliance", "Roadmap", "Articles", "Benchmarks", "History"])
+        self.assertEqual([s.name for s in sections], ["Design", "Compliance", "Roadmap", "Articles", "Benchmarks"])
 
     def test_design_starts_with_the_invariants_and_ends_with_the_measurements(self):
         _, sections = repo()
@@ -82,8 +81,7 @@ class NavTitles(unittest.TestCase):
         roadmap = next(s for s in sections if s.key == "roadmap")
         self.assertEqual(roadmap.groups[0].rels(), ["roadmap.md", "analytics.md"])
         group = next(g for g in roadmap.groups if g.heading == "Analytics")
-        self.assertEqual(group.rels(), ["analytics/rule-ledger.md", "analytics/card-reach.md",
-                                        "analytics/bench-reviews.md"])
+        self.assertEqual(group.rels(), ["analytics/rule-ledger.md", "analytics/card-reach.md"])
 
     def test_bots_and_policies_group_in_design(self):
         _, sections = repo()
@@ -113,6 +111,22 @@ class NavTitles(unittest.TestCase):
         self.assertIn("quickstart.md", start.rels())
         qs = next(i for i in start.items if i.rel == "quickstart.md")
         self.assertEqual(qs.title, "Quickstart")
+
+    def test_internal_agent_history_review_and_agent_blog_pages_are_excluded(self):
+        pages = nav.pages(DOCS)
+        _, sections = repo()
+        planned = [i.rel for s in sections for g in s.groups for i in g.items]
+        for rels in (pages, planned):
+            self.assertFalse(any(r.startswith("agents/") for r in rels))
+            self.assertFalse(any(r.startswith("history/") for r in rels))
+            self.assertFalse(any(r.startswith("reports/review-") for r in rels))
+            self.assertNotIn("blog/08-building-with-agents.md", rels)
+            self.assertNotIn("analytics/bench-reviews.md", rels)
+        design = next(s for s in sections if s.key == "design")
+        contrib = next(g for g in design.groups if g.heading == "Contributing")
+        self.assertEqual(contrib.rels(), ["README.md", "templates/core-topic.md", "templates/rules-doc.md"])
+        articles = next(s for s in sections if s.key == "articles")
+        self.assertNotIn("How it is built", [g.heading for g in articles.groups])
 
     def test_rule_numbers_and_report_titles(self):
         self.assertEqual(nav.rule_num("rules/614-616-replacement-prevention.md"), "614–616")

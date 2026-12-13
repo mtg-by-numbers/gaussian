@@ -8,7 +8,7 @@
 
 ## Repository layout
 
-Top-level directories separate card compilation and core simulation (`crates/`) from specifications (`docs/`), executable rule proofs (`scenarios/`), and CI or analysis tooling (`tools/`). For the full directory map and sub-tool inventory, see [repo-map.md](agents/repo-map.md).
+Top-level directories separate card compilation and core simulation (`crates/`) from specifications (`docs/`), executable rule proofs (`scenarios/`), and CI or analysis tooling (`tools/`).
 
 | Path | Holds | Details |
 |---|---|---|

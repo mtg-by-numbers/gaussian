@@ -193,8 +193,8 @@ change that touches `.github/**`, `tools/ci/**` or `tools/gate.sh` wait to land 
 ## Earlier design (not in use)
 
 Everything below is the batched merge queue the repository designed and measured, and did
-not adopt: the batch queue was declined on 2026-12-04 ([do not](../agents/do-not.md),
-item 12), and the native queue that main used before has since been turned off. It is kept
+not adopt: the batch queue was declined on 2026-12-04, and the native queue that main
+used before has since been turned off. It is kept
 as the record of what was weighed. Do not read it as the landing process, and do not
 propose it again.
 
@@ -205,7 +205,7 @@ propose it again.
 The native queue builds one merge group per entry and runs the whole gate on each, and rebuilds
 every group behind an entry that fails or leaves. Measured on 11-30 against it: 3.08 gate runs
 and 39.6 runner minutes per merged pull request, a median of 28.6 minutes from queue to merge
-([the record](../history/merge-queue-what-it-replaced-2026-11-30.md)).
+(from the 2026-11-30 measurement record).
 
 ### Decisions
 
