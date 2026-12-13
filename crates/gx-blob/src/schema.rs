@@ -244,7 +244,7 @@ record! {
     }
     Delayed = Delayed::ZERO => {
         source, named, routine, subject_filter, named_lki, expires, kind, qualifier,
-        controller, flags, reserve
+        controller, flags, player, reserve
     }
     TrigMark = TrigMark::ZERO => { source, ability, bits_last_turn }
     Shield = Shield::ZERO => {

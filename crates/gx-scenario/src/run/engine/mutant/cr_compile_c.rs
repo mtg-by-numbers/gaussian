@@ -134,6 +134,13 @@ group! {
     /// A real card's "attach this to a land of your choice" offers only the
     /// lands the chooser controls (wrong, CR 701.3a, 608.2d: any land is a host).
     ChooseHostChooserOnly,
+    /// A returned card's register is not written by the return, so a delayed
+    /// ability that holds what the target became finds the object it was
+    /// before the exile (wrong, CR 400.7j).
+    PutReturnLeavesTargetRegister,
+    /// A card an effect exiled and did not return is held at once by a later
+    /// delayed ability, which exiles it again (wrong, CR 603.7c).
+    DelayedHoldsCardLeftInExile,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -356,6 +363,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.3"],
         &["a-real-aura-moves-to-a-land-another-player-controls"],
     ),
+    (
+        M::PutReturnLeavesTargetRegister,
+        &["400.7j"],
+        &["the-returned-permanent-is-the-one-exiled-at-the-next-end-step"],
+    ),
+    (
+        M::DelayedHoldsCardLeftInExile,
+        &["603.7c"],
+        &["a-creature-left-in-exile-is-not-exiled-again-at-the-next-end-step"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -400,6 +417,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RenownIfDropped, "gx-front::lower::mech::renown"),
     (M::RenownCompiledUndesignated, "gx-compile::routine::renowned"),
     (M::ChooseHostChooserOnly, "gx-compile::routine::attach"),
+    (M::PutReturnLeavesTargetRegister, "gx-compile::routine::library"),
+    (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -446,5 +465,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RenownIfDropped => "renown-if-dropped",
         M::RenownCompiledUndesignated => "renown-compiled-undesignated",
         M::ChooseHostChooserOnly => "choose-host-chooser-only",
+        M::PutReturnLeavesTargetRegister => "put-return-leaves-target-register",
+        M::DelayedHoldsCardLeftInExile => "delayed-holds-card-left-in-exile",
     }
 }

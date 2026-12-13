@@ -1,0 +1,26 @@
+# The same real card goes to a graveyard from the hand, so there is no
+# battlefield to look back at; the trigger is read from the graveyard it has
+# just reached (CR 603.6c).
+scenario a-card-with-a-from-anywhere-trigger-hears-its-own-move-from-the-hand
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+format duel
+def "Card A" oracle 7b8528b0-71eb-4c9e-bed9-aa2d2e84038f
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @big
+card p1 graveyard "Card B" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @big graveyard
+
+[expect]
+events TriggerPend 1
+decision p1 priority main1
+count p1 stack 1

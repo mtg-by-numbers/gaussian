@@ -48,9 +48,9 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return holds;
         };
-        let face = crate::chars::printed_face(self.prog, slot.card, slot.face);
+        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
         let idx = (e.reserve >> 8) as u8;
-        if !crate::ce::cond::negated(self.prog, slot.card, face, idx) {
+        if !crate::ce::cond::negated(self.prog, card, face, idx) {
             return holds;
         }
         // Engine point: the negation is dropped, the gate reads as it was.

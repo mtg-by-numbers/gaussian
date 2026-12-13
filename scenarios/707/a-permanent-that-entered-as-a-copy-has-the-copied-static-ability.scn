@@ -1,0 +1,30 @@
+# A permanent enters as a copy of an opponent's permanent whose static ability
+# gives "you control" creatures +1/+1: the copy has that ability (CR 707.2).
+scenario a-permanent-that-entered-as-a-copy-has-the-copied-static-ability
+cites 707.5
+source cr-rule 707.2
+seats 2
+format duel
+def "Card A" oracle 87bc0b1f-49ef-4c06-9049-2c148b467882
+def "Card B" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card C" as @bear
+card p1 hand "Card A" as @copier
+card p2 battlefield "Card B" as @orig
+mana p1 {2}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copier
+p1 pass
+p2 pass
+p1 choose @orig
+
+[expect]
+power @bear 3
+toughness @bear 3

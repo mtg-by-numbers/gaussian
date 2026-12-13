@@ -119,6 +119,7 @@ files! {
     deck_pairings = "deck_pairings.rs",
     declared_defender = "declared_defender.rs",
     defending_player = "defending_player.rs",
+    delayed_player = "delayed_player.rs",
     delayed_return = "delayed_return.rs",
     delve = "delve.rs",
     destroy_no_regen = "destroy_no_regen.rs",

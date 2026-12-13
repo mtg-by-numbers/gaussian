@@ -1,0 +1,28 @@
+# Exile a creature, return it tapped under your control, exile it at the next end step.
+scenario the-returned-permanent-is-the-one-exiled-at-the-next-end-step
+cites 603.7c 400.7j
+source cr-rule 603.7c
+seats 2
+format duel
+def "Card A" oracle d6b478d1-5015-49ba-b1aa-cbc2b08107a6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+card p2 battlefield "Card B" as @bear
+mana p1 {W}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 pass
+p2 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @bear exile

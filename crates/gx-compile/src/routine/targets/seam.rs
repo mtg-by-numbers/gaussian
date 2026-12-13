@@ -142,6 +142,10 @@ fn planned(e: &Effect, seen: &mut Seen) {
             if let Some(s) = &d.hold {
                 obj_set(s, seen);
             }
+            // CR 603.7c, 608.2h: the player kept is read as this resolves.
+            if let Some(p) = d.player {
+                player_ref(p, seen);
+            }
         }
         // CR 601.3: the card the permission allows to be cast; the cast
         // itself reads its own characteristics.

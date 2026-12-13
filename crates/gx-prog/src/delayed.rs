@@ -15,8 +15,9 @@
 //! | 1 | [`NAMED`]: only an event whose object is the one linked under the key's link id triggers it (CR 603.7c) |
 //! | 2 | [`HELD`]: the record owns the live objects in the set register bits 3 to 5 name ([`held`], [`held_of`]; CR 603.7c, 400.7); invalid with [`NAMED`] |
 //! | 3 to 5 | the set register `0..=5` when [`HELD`] is set ([`HELD_SHIFT`]) |
+//! | 6 | [`PLAYER`]: the record keeps the seat in the register bits 8 to 15 name ([`with_player`], [`player_of`]); invalid with [`NAMED`] (CR 603.7c) |
 //! | 7 | [`ONCE`]: it triggers only once (CR 603.7b) |
-//! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]) |
+//! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]), or with [`PLAYER`] the register of the seat |
 //!
 //! A reflexive trigger (CR 603.12) is one of those rows too: `REFLEX
 //! #(PART | part)` names it by the running routine's effect part `part`
@@ -46,6 +47,9 @@ pub const NAMED: u16 = 2;
 pub const HELD: u16 = 4;
 /// Where the held set register number (`0..=5`) sits in a [`HELD`] key.
 pub const HELD_SHIFT: u16 = 3;
+/// Key bit: the trigger keeps the seat in the register bits 8 to 15 name (CR
+/// 603.7c); no seat there makes no record (CR 608.2b). Invalid with [`NAMED`].
+pub const PLAYER: u16 = 0x40;
 /// Key bit: the trigger fires once (CR 603.7b).
 pub const ONCE: u16 = 0x80;
 /// The card-ability link id (CR 607 range) the compiled routine writes the
@@ -66,6 +70,20 @@ pub const fn key(this_turn: bool, named: bool, once: bool) -> u16 {
         k |= ONCE;
     }
     k
+}
+
+/// `key` with [`PLAYER`] set, keeping the seat in register `reg`.
+pub const fn with_player(key: u16, reg: u8) -> u16 {
+    key | PLAYER | (reg as u16) << 8
+}
+
+/// The register [`PLAYER`] names in key `k`; `None` when the bit is clear or
+/// the key is also [`NAMED`] (the link id then fills bits 8 to 15).
+pub const fn player_of(k: u16) -> Option<u8> {
+    if k & PLAYER == 0 || k & NAMED != 0 {
+        return None;
+    }
+    Some((k >> 8) as u8)
 }
 
 /// The link id of key `k`.

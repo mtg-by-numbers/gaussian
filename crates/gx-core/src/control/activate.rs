@@ -63,6 +63,7 @@ mod class;
 mod consts;
 pub(crate) mod cost_only;
 pub(super) mod costs;
+pub(crate) use costs::could as could_board;
 mod filter;
 mod flex;
 mod hand;

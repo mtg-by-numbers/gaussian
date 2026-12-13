@@ -12,7 +12,7 @@ use gx_compile::routine::{self, Compiled};
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
 use gx_ir::filter::PlayerRef;
 use gx_ir::value::Value;
-use gx_prog::op::{Arg, Instr, OPTION_BASE, Opcode};
+use gx_prog::op::{Arg, Instr, OPTION_BASE, OPTION_LIVE, Opcode};
 
 fn body(player: PlayerRef, n: Value) -> Result<Compiled, String> {
     let b = Body {
@@ -38,7 +38,7 @@ fn one_choice_of_n_plus_one_then_the_draw() {
     let ins = instrs(&c);
     let ask: Vec<_> = ins.iter().filter(|i| i.op == Opcode::ChooseValue).collect();
     assert_eq!(ask.len(), 1, "one question, never N yes or no: {ins:?}");
-    assert_eq!(ask[0].args[1], Arg::Imm(OPTION_BASE + 4), "answers 0 to 3");
+    assert_eq!(ask[0].args[1], Arg::Imm((OPTION_BASE + 4) | OPTION_LIVE), "answers 0 to 3");
     let at = |op: Opcode| ins.iter().position(|i| i.op == op).expect("op present");
     assert!(at(Opcode::ChooseValue) < at(Opcode::Draw));
     let draw = &ins[at(Opcode::Draw)];
@@ -84,7 +84,7 @@ fn real_draw_up_to_cards_compile() {
             .map(|o| Instr::decode(*o).expect("decodes"))
             .collect();
         let ask = all.iter().find(|i| i.op == Opcode::ChooseValue).expect("asks");
-        assert_eq!(ask.args[1], Arg::Imm(OPTION_BASE + answers), "{id}");
+        assert_eq!(ask.args[1], Arg::Imm((OPTION_BASE + answers) | OPTION_LIVE), "{id}");
         assert!(all.iter().any(|i| i.op == Opcode::Draw), "{id}");
     }
 }

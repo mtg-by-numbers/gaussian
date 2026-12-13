@@ -1,0 +1,28 @@
+# The same real card is owned by p2 and controlled by p1. It goes to p2's
+# graveyard, and the trigger that works from there is p2's, the owner's: the
+# stack holds one ability under p2, none under p1 (CR 603.6c).
+scenario a-card-with-a-from-anywhere-trigger-hears-its-own-move-under-another-controller
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+format duel
+def "Card A" oracle 7b8528b0-71eb-4c9e-bed9-aa2d2e84038f
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card A" as @big controller p1
+card p2 graveyard "Card B" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @big graveyard
+
+[expect]
+events TriggerPend 1
+zone @big graveyard
+decision p1 priority main1
+count p2 stack 1
+count p1 stack 0

@@ -33,8 +33,9 @@ use super::At;
 /// Words of the member bitmap: one bit per slot, and a tag's slot field is
 /// 12 bits wide ([`crate::trigger::link::tag`]).
 const MEMBER_WORDS: usize = 4096 / 64;
-/// Rows the links pool holds (`HIDEAWAY` reads at most 128).
-const MAX_ROWS: usize = 128;
+/// Dead rows freed per read. The walk covers every used row of the pool; only
+/// the list of rows to free is bounded, and the rest are freed by a later read.
+const MAX_STALE: usize = 128;
 
 /// What one pool row is to the resolving source.
 enum Row {
@@ -131,12 +132,12 @@ impl Exec<'_> {
         let source_tag = crate::trigger::link::tag(source);
         let (t, reg) = self.set_reg(g, a, pc, op)?;
         let mut members = [0u64; MEMBER_WORDS];
-        let mut stale = [0u16; MAX_ROWS];
+        let mut stale = [0u16; MAX_STALE];
         let mut stale_n = 0usize;
         {
             let r = g.regions();
             let exile = zone::exile(r.n);
-            for i in crate::marks::used_rows(r.links_free, r.links.len()).take(MAX_ROWS) {
+            for i in crate::marks::used_rows(r.links_free, r.links.len()) {
                 let Some(rec) = r.links.get(i) else {
                     continue;
                 };

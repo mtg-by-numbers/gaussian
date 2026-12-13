@@ -8,7 +8,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::LAND;
+use gx_compile::layout::types::{ENCHANTMENT, LAND};
 use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
@@ -18,17 +18,18 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, Spell, Timing, mana_bit};
 use gx_prog::spell_legs::COULD_PRODUCE;
-use gx_state::event::{Event, EventKind as K, mana};
-use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
+use gx_state::event::emit::{open_mark, rollback};
+use gx_state::event::{Event, EventKind as K, designation, mana};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Filter as Pf, Op as Pop, Part, Program, Rel, Static, layer, zone_bit};
 
 type St = n4::Store;
 type Dv = n4::Derived;
-type J = NoJournal;
+type J = Full;
 
 /// The `{R}` instant every library holds.
 const SPELL: u16 = 1;
@@ -40,6 +41,23 @@ const PRISM_YOU: u16 = 11;
 const MTN: u16 = 12;
 /// A land: `{T}`: add `{G}`.
 const FOREST: u16 = 13;
+/// A land: `{T}`: add one mana of the colour chosen as it entered.
+const CHOOSER: u16 = 14;
+const CHOSEN: u32 = mana::word(mana::key(0, mana::CHOSEN, mana::GENERIC), 1);
+/// A land with no ability.
+const DUST: u16 = 15;
+/// A land: `{T}`: add `{R}`, only for a controller whose identity has red.
+const ID_MTN: u16 = 16;
+/// An enchantment: the lands of its controller's opponents change controller.
+const STEAL: u16 = 30;
+/// An enchantment: the lands of its controller's opponents lose their abilities.
+const WIPE: u16 = 31;
+/// An enchantment: the lands of its controller's opponents gain `{T}`: add `{R}`.
+const GRANT: u16 = 32;
+/// An enchantment: the lands of its controller's opponents become Mountains.
+const MOUNTAIN: u16 = 33;
+/// Subtype ids of the basic land types, white to green.
+const BASICS: [u16; 5] = [101, 102, 103, 104, 105];
 const R_SPELL: u16 = 99;
 const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
@@ -98,11 +116,14 @@ impl Book {
     fn by_card(&self, card: u16) -> Option<Ability<'_>> {
         static R: [u32; 1] = [RED];
         static G: [u32; 1] = [GREEN];
+        static C: [u32; 1] = [CHOSEN];
         let (consts, costs, tap): (&'static [u32], &[Leg], bool) = match card {
             PRISM_OPP => (&R, &self.opp, true),
             PRISM_YOU => (&R, &self.you, true),
             MTN => (&R, &[], true),
             FOREST => (&G, &[], true),
+            CHOOSER => (&C, &[], true),
+            ID_MTN => (&R, &[], true),
             _ => return None,
         };
         Some(Ability {
@@ -117,7 +138,7 @@ impl Book {
                 ..Spell::EMPTY
             },
             costs,
-            identity: 0,
+            identity: if card == ID_MTN { 1 << 3 } else { 0 },
             zone: 0,
         })
     }
@@ -126,15 +147,49 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         Face {
-            types: if card >= PRISM_OPP { LAND } else { 0 },
+            types: match card {
+                PRISM_OPP..=ID_MTN => LAND,
+                STEAL..=MOUNTAIN => ENCHANTMENT,
+                _ => 0,
+            },
             ..Face::default()
         }
     }
-    fn statics(&self, _: u16, _: u8) -> &[Static] {
-        &[]
+    fn subtype_types(&self, id: u16) -> u16 {
+        if BASICS.contains(&id) { LAND } else { 0 }
     }
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        BASICS
+    }
+    fn statics(&self, card: u16, _: u8) -> &[Static] {
+        const fn one(routine: u16) -> [Static; 1] {
+            [Static { routine, parts: 1, zones: zone_bit::BATTLEFIELD }]
+        }
+        static S: [[Static; 1]; 4] = [one(STEAL), one(WIPE), one(GRANT), one(MOUNTAIN)];
+        match card {
+            STEAL..=MOUNTAIN => &S[usize::from(card - STEAL)],
+            _ => &[],
+        }
+    }
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        let (layer, op, arg) = match routine {
+            STEAL => (layer::L2, Pop::Control, Part::EFFECT_CONTROLLER),
+            WIPE => (layer::L6, Pop::RemoveAll, 0),
+            GRANT => (layer::L6, Pop::GrantActivated, u64::from(200 + MTN)),
+            MOUNTAIN => (layer::L4, Pop::SetSubtypes, u64::from(BASICS[3])),
+            _ => return None,
+        };
+        (part == 0).then_some(Part {
+            ext: 0,
+            layer,
+            op,
+            arg,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Pf { types_any: LAND, ctl: Rel::Opponent, ..Pf::default() },
+        })
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         (card == SPELL).then(|| self.spell())
@@ -180,7 +235,7 @@ impl World {
             book: Book::new(),
         };
         w.g.set_rng(&Xoshiro256::from_seed(7));
-        let decks: [&[u16]; 2] = [&DECK; 2];
+        let decks: [&[u16]; 3] = [&DECK; 3];
         w.with(|cx| {
             game::start(
                 cx,
@@ -377,4 +432,179 @@ fn a_prism_is_followed_for_its_own_controller() {
     assert!(w.mana_offered(&dec, mine));
     let (mut w, [mine, ..], dec) = at_main(&[(0, PRISM_OPP), (1, PRISM_OPP), (0, FOREST)], &[]);
     assert!(!w.mana_offered(&dec, mine));
+}
+
+/// Whether `o`'s ability 0 is offered, asked in the context `cx`.
+fn offered(cx: &mut Ctx<'_, '_, J, NoLog, St, StoreRng>, dec: &Decision, o: ObjRef) -> bool {
+    let f = cx.frame(dec.frame).unwrap();
+    let want = code(class::MANA, activate::operand(o.slot, 0));
+    (0..300).any(|i| legal::nth(cx, f, dec.kind, i) == Some(want))
+}
+
+/// CR 106.7: within one engine call the answer follows the board: a land that
+/// leaves, and one that enters, are seen at the next ask.
+#[test]
+fn an_answer_kept_in_a_step_follows_a_zone_move() {
+    let (mut w, [prism, mtn, ..], dec) = at_main(&[(0, PRISM_OPP), (1, MTN)], &[]);
+    w.with(|cx| {
+        assert!(offered(cx, &dec, prism));
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::graveyard(1), Pos::Top);
+        let ev = Event::zone_move(b, mtn.to_u32(), to, Cause::Destroy);
+        cx.emit_with(&ev, &[]).unwrap();
+        assert!(!offered(cx, &dec, prism), "the land left");
+    });
+}
+
+/// CR 106.7, 607.2d: a colour chosen after the first ask is read at the next.
+#[test]
+fn an_answer_kept_in_a_step_follows_a_colour_chosen_later() {
+    let (mut w, [prism, chooser, ..], dec) = at_main(&[(0, PRISM_OPP), (1, CHOOSER)], &[]);
+    w.with(|cx| {
+        assert!(!offered(cx, &dec, prism), "nothing chosen yet");
+        for (colour, want) in [(3u32, true), (4, false)] {
+            let b = cx.batch().unwrap();
+            let ev = Event::new(K::LinkSet, b)
+                .with_a(chooser.to_u32())
+                .with_b(u32::from(gx_core::chosen::CHOSEN_COLOUR_LINK) | colour << 16);
+            cx.emit_with(&ev, &[]).unwrap();
+            assert_eq!(offered(cx, &dec, prism), want, "colour {colour}");
+        }
+    });
+}
+
+/// Puts a new `card` owned by `seat` on the battlefield, inside the call.
+fn put_in(cx: &mut Ctx<'_, '_, J, NoLog, St, StoreRng>, seat: u8, card: u16) -> ObjRef {
+    put_at(cx, seat, card, zone::battlefield(4))
+}
+
+/// Puts a new `card` owned by `seat` in `to`, inside the call.
+fn put_at(
+    cx: &mut Ctx<'_, '_, J, NoLog, St, StoreRng>,
+    seat: u8,
+    card: u16,
+    to: u8,
+) -> ObjRef {
+    let slot = (0..cx.g.slots.len())
+        .find(|&i| zone::bit(&cx.g.free, i))
+        .unwrap() as u16;
+    let b = cx.batch().unwrap();
+    let ev = Event::zone_move(
+        b,
+        u32::from(slot),
+        pack_dest(to, Pos::Top),
+        Cause::Create,
+    )
+    .with_b(u32::from(card) | u32::from(seat) << 24);
+    cx.emit_with(&ev, &[]).unwrap()
+}
+
+/// Asks twice about the prism, an effect card put between: `(before, after)`.
+fn before_and_after(lands: &[(u8, u16)], effect: u16) -> (bool, bool) {
+    let mut cards = vec![(0, PRISM_OPP)];
+    cards.extend_from_slice(lands);
+    let (mut w, [prism, ..], dec) = at_main(&cards, &[]);
+    w.with(|cx| {
+        let before = offered(cx, &dec, prism);
+        put_in(cx, 0, effect);
+        (before, offered(cx, &dec, prism))
+    })
+}
+
+/// CR 613.1b, 106.7: a real layer 2 effect moves a land to the prism's
+/// controller; the board is read again.
+#[test]
+fn an_answer_kept_in_a_step_follows_a_control_change() {
+    assert_eq!(before_and_after(&[(1, MTN)], STEAL), (true, false));
+}
+
+/// CR 613.1f, 106.7: a land that loses its abilities stops counting; a land
+/// given a mana ability starts to.
+#[test]
+fn an_answer_kept_in_a_step_follows_a_lost_and_a_granted_ability() {
+    assert_eq!(before_and_after(&[(1, MTN)], WIPE), (true, false));
+    assert_eq!(before_and_after(&[(1, FOREST)], GRANT), (false, true));
+}
+
+/// CR 305.7, 106.7: a land that becomes a Mountain makes `{R}`.
+#[test]
+fn an_answer_kept_in_a_step_follows_a_land_type_change() {
+    assert_eq!(before_and_after(&[(1, DUST)], MOUNTAIN), (false, true));
+}
+
+/// CR 702.26b, 106.7: a phased-out land does not count.
+#[test]
+fn an_answer_kept_in_a_step_ignores_a_phased_out_land() {
+    let (mut w, [prism, mtn, ..], dec) = at_main(&[(0, PRISM_OPP), (1, MTN)], &[]);
+    w.with(|cx| {
+        assert!(offered(cx, &dec, prism));
+        let b = cx.batch().unwrap();
+        cx.emit_with(&Event::new(K::PhaseOut, b).with_a(mtn.to_u32()), &[])
+            .unwrap();
+        assert!(!offered(cx, &dec, prism), "phased out");
+    });
+}
+
+/// CR 106.7: a tap changes nothing; the same land answers tapped and untapped.
+#[test]
+fn an_answer_kept_in_a_step_counts_a_tapped_land() {
+    let (mut w, [prism, mtn, ..], dec) = at_main(&[(0, PRISM_OPP), (1, MTN)], &[]);
+    w.with(|cx| {
+        assert!(offered(cx, &dec, prism));
+        cx.g.slots[usize::from(mtn.slot)].status |= status::TAPPED;
+        assert!(offered(cx, &dec, prism), "tapped");
+    });
+}
+
+/// CR 106.7: ask, change, ask, roll back, ask: each answer is the board's of
+/// its moment.
+#[test]
+fn an_answer_kept_in_a_step_follows_an_undo() {
+    let (mut w, [prism, mtn, ..], dec) = at_main(&[(0, PRISM_OPP), (1, MTN)], &[]);
+    w.with(|cx| {
+        let h = open_mark::<J, NoLog, St>(cx.g, &*cx.log).unwrap();
+        assert!(offered(cx, &dec, prism));
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::graveyard(1), Pos::Top);
+        cx.emit_with(&Event::zone_move(b, mtn.to_u32(), to, Cause::Destroy), &[])
+            .unwrap();
+        assert!(!offered(cx, &dec, prism), "the land left");
+        rollback::<J, NoLog, St>(cx.g, cx.d, cx.log, h, &mut [], &[]).unwrap();
+        assert!(offered(cx, &dec, prism), "the land is back");
+    });
+}
+
+/// CR 106.7: three prisms, each of another controller, each looking at the
+/// others', add nothing; a land of the first controller, which only the
+/// second and third can see, then lets the first.
+#[test]
+fn three_prisms_in_a_ring_add_nothing_until_one_land_makes_the_type() {
+    let (mut w, [a, ..], dec) = at_main(&[(0, PRISM_OPP), (1, PRISM_OPP), (2, PRISM_OPP)], &[]);
+    w.with(|cx| {
+        assert!(!offered(cx, &dec, a), "a ring of three");
+        put_in(cx, 0, MTN);
+        assert!(offered(cx, &dec, a), "followed through the others");
+    });
+}
+
+/// CR 903.4: a land limited to a colour its controller's commanders lack
+/// makes nothing; one whose controller has it does.
+#[test]
+fn a_colour_outside_the_commanders_identity_is_not_made() {
+    for (identity, want) in [(0u32, false), (1 << 4, false), (1 << 3, true)] {
+        let mut w = World::new();
+        let prism = w.put(0, PRISM_OPP);
+        w.put(1, ID_MTN);
+        if identity != 0 {
+            w.with(|cx| {
+                let o = put_at(cx, 1, SPELL, zone::command(4));
+                let ev = Event::new(K::Designate, 0)
+                    .with_a(o.to_u32())
+                    .with_c(u32::from(designation::COMMANDER) | 1 << 8 | identity << 16);
+                cx.emit_with(&ev, &[]).unwrap();
+            });
+        }
+        let dec = w.main1();
+        assert_eq!(w.mana_offered(&dec, prism), want, "identity {identity:#x}");
+    }
 }

@@ -1,0 +1,62 @@
+# Oracle id ab1cc360-b9de-48d9-9983-4dfe4a7d2a37, cast by p3 in p1's main phase at
+# p1's spell: its two delayed triggers are p3's (CR 603.7d) and wait for the next
+# turn's upkeep, p2's. The drawer is the countered spell's controller, p1, kept as
+# they were made (CR 603.7c), not the active p2 nor p3: p1 is asked once, 0 to 2.
+scenario a-countered-spells-controller-draws-up-to-two-at-the-next-upkeep
+cites 603.7c 603.7d
+source cr-rule 603.7c
+seats 4
+format commander
+tag effect delayed oracle multiplayer decision
+def "Denial Stand-in" oracle ab1cc360-b9de-48d9-9983-4dfe4a7d2a37
+def "Reversal Stand-in" oracle 70e0b676-61a2-4dcf-8f61-d9281467ed43
+
+[setup]
+card p1 hand "Reversal Stand-in" as @charm
+card p3 hand "Denial Stand-in" as @denial
+mana p1 {W}{W}
+mana p3 {U}{U}
+card p1 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm
+p1 pass
+p2 pass
+p3 cast @denial target @charm
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 trigger-order
+
+[actions]
+p3 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+count p3 hand 1
+
+[actions]
+p1 choose 2
+
+[expect]
+count p1 hand 2
+count p3 hand 1

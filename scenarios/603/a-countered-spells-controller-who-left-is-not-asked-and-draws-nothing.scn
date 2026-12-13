@@ -1,0 +1,47 @@
+# Oracle id ab1cc360-b9de-48d9-9983-4dfe4a7d2a37, cast by p2 at p1's spell, then p1
+# (the player its trigger keeps) concedes: at p2's upkeep p1 is not asked and draws
+# nothing (CR 800.4a), and p2's other trigger still draws one.
+scenario a-countered-spells-controller-who-left-is-not-asked-and-draws-nothing
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag effect delayed leave oracle multiplayer
+def "Denial Stand-in" oracle ab1cc360-b9de-48d9-9983-4dfe4a7d2a37
+def "Reversal Stand-in" oracle 70e0b676-61a2-4dcf-8f61-d9281467ed43
+
+[setup]
+card p1 hand "Reversal Stand-in" as @charm
+card p2 hand "Denial Stand-in" as @denial
+mana p1 {W}{W}
+mana p2 {U}{U}
+card p2 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm
+p1 pass
+p2 cast @denial target @charm
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 concede
+p2 pass-to p1 end
+p2 pass
+p3 pass
+p4 pass
+p2 order 0
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p1
+count p2 stack 0
+count p2 hand 1
+events Draw 1

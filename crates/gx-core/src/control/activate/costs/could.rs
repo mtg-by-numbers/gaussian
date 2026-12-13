@@ -14,10 +14,23 @@
 //! skipped, so two such lands facing each other, or a land naming itself, add
 //! nothing (CR 106.7).
 //!
-//! Cost: an ability with no such leg never enters this module; one that has
-//! it walks the battlefield once per leg.
+//! Cost: an ability with no such leg never enters this module. The first ask of
+//! a step reads every permanent's mana abilities once, into a [`Board`]; an ask
+//! then tests the filter on the few permanents that make its type, until one
+//! passes. The board is read again when the activation sets or the links move.
+//!
+//! The board stands on two generations only: the activation sets' (a permanent,
+//! its face, controller, types, colours or abilities moved) and the links' (a
+//! chosen colour). A mana word that some day reads another fact (a count, a
+//! life total) must add that fact to [`stamp`], or the board goes stale. The
+//! answer itself is never kept: the filter may read anything. Debug builds run
+//! the old walk (`twin`) beside the board and require the same answer.
 
-use gx_prog::spell::Leg;
+#[cfg(debug_assertions)]
+mod twin;
+
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
@@ -43,10 +56,46 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if cx.pull(ViewId::Chars).is_err() || cx.pull(ViewId::SbaCand).is_err() {
         return false;
     }
+    let b = board(cx);
     // The source is entered first: its own ability adds nothing to itself.
     let mut seen: SlotSet = [0u32; SLOT_WORDS];
     mark(&mut seen, slot);
-    any(cx, seat, slot, l, &mut seen)
+    let r = reach(cx, &b, (seat, slot), l, &mut seen);
+    cx.could = Some(b);
+    #[cfg(debug_assertions)]
+    {
+        let mut seen: SlotSet = [0u32; SLOT_WORDS];
+        mark(&mut seen, slot);
+        debug_assert_eq!(r, twin::any(cx, seat, slot, l, &mut seen), "the board");
+    }
+    r
+}
+
+/// For each mana type, the permanents that could make it on their own
+/// (`makes`) and those that could if another permanent does (`follows`: the
+/// ability carries the leg itself). It holds nothing about who asks: the
+/// controller, the filter and phasing are read at the ask.
+pub(crate) struct Board {
+    stamp: [u32; 2],
+    makes: [SlotSet; unit::TYPES],
+    follows: [SlotSet; unit::TYPES],
+}
+
+/// The generations a [`Board`] stands on: the activation sets' own (built
+/// again when a permanent, its face, its controller or its abilities move)
+/// and the links' (the colour a permanent chose). Generations only go up, a
+/// rollback's too. A tap moves neither.
+fn stamp<D: Buffer + ?Sized>(d: &D) -> [u32; 2] {
+    let v = d.view();
+    let at = 4 * gx_state::event::facet::LINK.trailing_zeros() as usize;
+    let mut w = [0u8; 4];
+    if let Some(b) = v.generations.get(at..at + 4) {
+        w.copy_from_slice(b);
+    }
+    [
+        v.view_generation(ViewId::SbaCand as usize),
+        u32::from_le_bytes(w),
+    ]
 }
 
 fn mark(seen: &mut SlotSet, slot: u16) {
@@ -60,74 +109,162 @@ fn marked(seen: &SlotSet, slot: u16) -> bool {
         .is_some_and(|w| w & (1 << (slot % 32)) != 0)
 }
 
-/// Whether some permanent passing `l.filter` for `seat` (the source in `slot`
-/// being the ability's) that is not in `seen` could make type `l.n`.
-fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The context's [`Board`], built again when it no longer stands.
+fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    l: &Leg,
-    seen: &mut SlotSet,
-) -> bool {
-    let set = super::fit_set(cx, l, (seat, slot, false, None, None));
-    members(&set, 0).any(|si| {
-        let si = si as u16;
-        if marked(seen, si) {
-            return false;
+) -> Board {
+    let now = stamp(&*cx.d);
+    if let Some(b) = cx.could.take().filter(|b| b.stamp == now) {
+        return b;
+    }
+    let mut b = Board {
+        stamp: now,
+        makes: [[0; SLOT_WORDS]; unit::TYPES],
+        follows: [[0; SLOT_WORDS]; unit::TYPES],
+    };
+    for seat in 0..cx.layout_seats() {
+        let mut words = act_sets::walked(&cx.d.view(), seat, true).mask();
+        while words != 0 {
+            let k = words.trailing_zeros() as usize;
+            words &= words - 1;
+            let mut w = act_sets::walked(&cx.d.view(), seat, true).word(k);
+            while w != 0 {
+                let si = 32 * k + w.trailing_zeros() as usize;
+                w &= w - 1;
+                note(cx, &mut b, si as u16);
+            }
         }
-        mark(seen, si);
-        could_make(cx, si, l.n, seen)
-    })
+    }
+    b
 }
 
-/// Whether the permanent in `si` has a mana ability that could add type `ty`.
-fn could_make<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Enters the mana abilities of the permanent in `si` into `b`.
+fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: &mut Board,
+    si: u16,
+) {
+    let mut chosen = None;
+    mana_abilities(cx, si, |cx, ab| {
+        let to = if leg_of(ab).is_some() {
+            &mut b.follows
+        } else {
+            &mut b.makes
+        };
+        for &op in ab.effect.ops {
+            if let Some(ty) = adds(cx, si, op, ab.effect.consts, &mut chosen)
+                && let Some(s) = to.get_mut(usize::from(ty))
+            {
+                mark(s, si);
+            }
+        }
+        true
+    });
+}
+
+/// The leg of this kind `ab` carries itself (CR 106.7).
+fn leg_of<'e>(ab: &Ability<'e>) -> Option<&'e Leg> {
+    ab.costs
+        .iter()
+        .find(|x| x.kind == spell_legs::COULD_PRODUCE)
+}
+
+/// The type `op` adds; `chosen`, what the source chose, is read only for a
+/// word that asks for it.
+fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: u16,
-    ty: u16,
-    seen: &mut SlotSet,
-) -> bool {
+    op: Op,
+    consts: &[u32],
+    chosen: &mut Option<u16>,
+) -> Option<u8> {
+    let w = potential::yield_raw(op, consts)?;
+    let key = unit::key_of(w);
+    let w = if unit::ty(key) == unit::CHOSEN || unit::attr(key) & unit::OF_TYPE != 0 {
+        let c = *chosen.get_or_insert_with(|| potential::chosen_ty(cx, si));
+        potential::yield_chosen(op, consts, (c, false))?
+    } else {
+        w
+    };
+    ((w >> 16) & 0xff != 0).then(|| unit::ty(unit::key_of(w)))
+}
+
+/// Calls `f` with each mana ability of the permanent in `si` that its
+/// controller's identity allows (CR 903.4), until it returns false. The tapped
+/// state is ignored (CR 106.7).
+fn mana_abilities<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'e, J, L, G, C>,
+    si: u16,
+    mut f: impl FnMut(&mut Ctx<'_, 'e, J, L, G, C>, &Ability<'e>) -> bool,
+) {
     let prog = cx.env.derive.prog;
     let Some(slot) = cx.g.regions().slots.get(usize::from(si)).copied() else {
-        return false;
+        return;
     };
     let (at, ctrl, mut want) = {
         let v = cx.d.view();
         let at = chars::ability_face(prog, chars::copies(v.ce_orders), &slot, v.chars, si.into());
         let ctrl = chars::get(&v, usize::from(si)).map_or(0, |e| e.controller());
-        // The tapped state is ignored: every `{T}` ability stays in the mask.
         let m = act_sets::to_decode(&v, usize::from(si), true, false);
         (at, ctrl, u64::from(m))
     };
     if want == u64::from(act_sets::OVERFLOW) {
         want = walk::decode_overflow_slot(cx, si, true, false);
     }
-    let chosen = potential::chosen_ty(cx, si);
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
         let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, si, i) else {
             break;
         };
-        if !ab.mana || !identity::identity_ok(cx.g, ctrl, ab.identity) {
+        if ab.mana && identity::identity_ok(cx.g, ctrl, ab.identity) && !f(cx, &ab) {
+            return;
+        }
+    }
+}
+
+/// Whether some permanent passing `l.filter` for `seat` (the source in `slot`
+/// being the ability's) that is not in `seen` could make type `l.n`: one that
+/// makes it itself first, then each that follows another, for its own
+/// controller (CR 106.7).
+fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: &Board,
+    (seat, slot): (u8, u16),
+    l: &Leg,
+    seen: &mut SlotSet,
+) -> bool {
+    let ty = usize::from(l.n);
+    let (Some(makes), Some(follows)) = (b.makes.get(ty), b.follows.get(ty)) else {
+        return false;
+    };
+    let who = (seat, slot, false, None, None);
+    let mut left = *makes;
+    for (w, s) in left.iter_mut().zip(seen.iter()) {
+        *w &= !s;
+    }
+    if super::pick::any_fits(cx, l, who, &left) {
+        return true;
+    }
+    for si in members(follows, 0) {
+        let si = si as u16;
+        if marked(seen, si) || !super::fits(cx, l, who, usize::from(si)) {
             continue;
         }
-        let adds = ab.effect.ops.iter().any(|&op| {
-            potential::yield_chosen(op, ab.effect.consts, (chosen, false)).is_some_and(|w| {
-                let key = unit::key_of(w);
-                u16::from(unit::ty(key)) == ty && (w >> 16) & 0xff != 0
-            })
+        mark(seen, si);
+        let ctrl = chars::get(&cx.d.view(), usize::from(si)).map_or(0, |e| e.controller());
+        let (mut found, mut chosen) = (false, None);
+        mana_abilities(cx, si, |cx, ab| {
+            if let Some(n) = leg_of(ab)
+                && ab.effect.ops.iter().any(|&op| {
+                    adds(cx, si, op, ab.effect.consts, &mut chosen).map(usize::from) == Some(ty)
+                })
+            {
+                found = reach(cx, b, (ctrl, si), n, seen);
+            }
+            !found
         });
-        if !adds {
-            continue;
-        }
-        // CR 106.7: an ability that is itself a "could produce" is as good as
-        // what it could produce, for its own controller.
-        let nested = ab
-            .costs
-            .iter()
-            .find(|x| x.kind == spell_legs::COULD_PRODUCE);
-        if nested.is_none_or(|n| any(cx, ctrl, si, n, seen)) {
+        if found {
             return true;
         }
     }

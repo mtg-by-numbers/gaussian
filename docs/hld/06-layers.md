@@ -429,6 +429,21 @@ same object (613.8a): it has not changed, so it does not wait for a later
 effect that takes the card type away, and the number of makings never changes
 the answer (613.7).
 
+**Twins.** Once a layer's run, before its first pick, each effect gets its
+set of twins: two makings of one effect on one locked object, that is, the same
+number of entries from live records, each pair equal in source, scope,
+routine, part, layer, flags, zones, text map and reserve, with the same started
+bit, and records of equal registers and controller. Their timestamps and ids
+differ, and so may their filter and value, which a record holds as a hash. Until
+one of them applies, the candidate test gives and gets the same answers for all
+of them, so it is asked once for a set of providers, and one row is written to
+all open twins; a twin that provides for another stands for the whole set, so
+the twins wait for each other. This is the cost of an effect repeated until end
+of turn: n makings cost about n trials, not n squared. Twins are still separate
+effects: each applies at its own place, so an older static that reads what the
+effect adds goes between two of them (613.8c). Nothing outlives the run, and
+applying a group changes only its own started bit, so the sets hold within it.
+
 The candidate test reads only the program (write-set of B's routine part, the
 read-sets of A's filter and value, A's ability id) plus the layer. `ce` keeps
 the list of candidate pairs per layer, rebuilt when a layer's live entries
@@ -812,7 +827,10 @@ no input changed there, so it is what a fresh walk would give it, and the three
 counters keep reading `walk`. A status-only patch on a battlefield slot the
 scope does not reach is kept. A reach the seed cannot decide before the walk (a
 started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
-entries, see "Header bits") still puts the whole segment in R.
+entries, see "Header bits") still puts the whole segment in R, except a
+multi-part effect whose every part names one object (itself, what its source is
+attached to, or a characteristic-defining part, with no locked set): its fixed
+set can hold only that object (`seed::names_one`).
 
 **A slot no count reads.** A counted size and a static condition read the
 battlefield and, for a few, more: the length of a hand, the graveyards, the cards

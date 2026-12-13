@@ -422,6 +422,8 @@ pub(super) struct ThisWay {
     /// Each recorded move: (effect index, set register, the pc after its
     /// `MOVE_SET`).
     moves: Vec<(usize, u8, usize)>,
+    /// Each recorded move of one target: (effect index, target index).
+    pub(super) of_target: Vec<(usize, u8)>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
     pub(super) returns: u8,
     /// Bit `k` set: that return is at the next end step, not when the source
@@ -603,6 +605,7 @@ pub(super) fn move_this_way(
     capture(reg, !matches!(s, ObjSet::One(_)), t)?;
     t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
     record_this_way(t);
+    super::mill_this_way::note_target_move(s, reg, c, t)?;
     Ok(())
 }
 

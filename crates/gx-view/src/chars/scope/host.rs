@@ -12,7 +12,7 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Static
 //! conditions").
 
-use crate::chars::{Walk, printed_face};
+use crate::chars::Walk;
 use gx_state::store::d06_layers::CeEntry;
 
 impl Walk<'_, '_> {
@@ -48,9 +48,9 @@ impl Walk<'_, '_> {
         if gx_state::mutant::on("static-host-filter-ignored") {
             return true;
         }
-        let face = printed_face(self.prog, slot.card, slot.face);
+        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
         let idx = (e.reserve >> 8) as u8;
-        let Some(g) = self.prog.static_cond_filter(slot.card, face, idx) else {
+        let Some(g) = self.prog.static_cond_filter(card, face, idx) else {
             return false;
         };
         let cx = super::Cx {

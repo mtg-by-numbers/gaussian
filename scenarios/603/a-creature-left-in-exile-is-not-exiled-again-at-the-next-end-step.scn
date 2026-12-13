@@ -1,0 +1,35 @@
+# Exile a creature whose mana value is too high to be returned: it stays in exile and the delayed ability finds nothing to exile.
+scenario a-creature-left-in-exile-is-not-exiled-again-at-the-next-end-step
+cites 603.7c 400.7j
+source cr-rule 603.7c
+seats 2
+format duel
+def "Card A" oracle d6b478d1-5015-49ba-b1aa-cbc2b08107a6
+def "Card C" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 hand "Card A" as @spell
+card p2 battlefield "Card C" as @wurm
+mana p1 {W}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @wurm
+p1 pass
+p2 pass
+
+[expect]
+zone @wurm exile
+events ZoneMove 2
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @wurm exile
+events ZoneMove 2

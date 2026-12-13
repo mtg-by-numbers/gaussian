@@ -89,6 +89,11 @@ pub const HOST_MARK: u16 = 125;
 /// controller (CR 701.15b): it attacks each combat and avoids that player.
 pub const GOAD_AURA: u16 = 126;
 
+/// An enchantment whose static gives its controller's creatures flying
+/// (CR 702.9, 613.1f).
+pub const FLY_GRANTER: u16 = 127;
+
+const FLY_GRANT_ROUTINE: u16 = 0x2014;
 const MUST_ATK_ROUTINE: u16 = 0x2010;
 /// The routine of a static "is goaded" (CR 701.15b): the requirement on the host.
 const GOAD_AURA_ROUTINE: u16 = 0x2013;
@@ -281,6 +286,11 @@ const GOAD_AURA_STATIC: [Static; 1] = [Static {
     parts: 1,
     zones: 0,
 }];
+const FLY_GRANT_STATIC: [Static; 1] = [Static {
+    routine: FLY_GRANT_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
 const MUST_ATK_STATIC: [Static; 1] = [Static {
     routine: MUST_ATK_ROUTINE,
     parts: 1,
@@ -342,7 +352,7 @@ impl Program for Book {
                 name: u32::from(card),
                 ..Face::default()
             },
-            VEIL => Face {
+            VEIL | FLY_GRANTER => Face {
                 types: ty::ENCHANTMENT,
                 name: u32::from(card),
                 ..Face::default()
@@ -390,11 +400,29 @@ impl Program for Book {
         match card {
             TOLL_MUST_ATK | MUST_BOAR | MUST_FREE => &MUST_ATK_STATIC,
             GOAD_AURA => &GOAD_AURA_STATIC,
+            FLY_GRANTER => &FLY_GRANT_STATIC,
             _ => &[],
         }
     }
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        if routine == FLY_GRANT_ROUTINE && part == 0 {
+            return Some(Part {
+                ext: 0,
+                layer: layer::L6,
+                op: PartOp::AddKeywords,
+                arg: kw::FLYING,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter {
+                    types_any: ty::CREATURE,
+                    ctl: gx_view::ce::part::Rel::You,
+                    ..Filter::default()
+                },
+            });
+        }
         if routine == ATTACK_PLAYER_ROUTINE && part == 0 {
             return Some(Part {
                 ext: 0,

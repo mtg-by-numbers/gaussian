@@ -18,7 +18,7 @@
 use super::{Compiled, Text, amount, dest, filter_ref, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
@@ -135,6 +135,50 @@ pub(super) fn count(
     Ok(format!("r{acc}"))
 }
 
+/// Notes that effect `at` moved the one target `i` through set register `reg`
+/// (`sacrifice::move_this_way`), so a later return of that set writes the
+/// object it makes into target `i`'s register (CR 400.7, 400.7j, 603.7c).
+pub(super) fn note_target_move(
+    s: &ObjSet,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let ObjSet::One(ObjRef::Target(i)) = s else {
+        return Ok(());
+    };
+    if !t.this_way.read() {
+        return Ok(());
+    }
+    let at = t.this_way.at;
+    t.this_way.of_target.push((at, *i));
+    // Test-only wrong compile (CR 603.7c): the target's register names the
+    // card in exile at once, so a delayed ability that holds it acts on a
+    // card nothing returned.
+    if crate::toggle::on("delayed-holds-card-left-in-exile") {
+        let mark = t.next;
+        let o = t.reg()?;
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("LOAD r{i}, r{o}"));
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        t.lines[head] = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+    }
+    Ok(())
+}
+
+/// The target the one-target move at effect `k` took, if one was noted.
+pub(super) fn target_of(k: u8, t: &Text<'_>) -> Option<u8> {
+    t.this_way
+        .of_target
+        .iter()
+        .find(|m| m.0 == usize::from(k))
+        .map(|m| m.1)
+}
+
 /// `Move(Moved(k) | MovedWhere(k, f), d)`: moves every card in effect `k`'s
 /// recorded set that passes `f` (and is still in the graveyard when effect `k`
 /// was a mill or discard) to `d` (CR 400.7, 608.2c, 701.17a).
@@ -160,6 +204,18 @@ pub(super) fn each_moved(
     c: &mut Compiled,
     t: &mut Text<'_>,
     op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    each_moved_ops(k, f, wrap, c, t, |o, lines| lines.push(op(o)))
+}
+
+/// [`each_moved`] with an `op` that may emit several lines per member.
+pub(super) fn each_moved_ops(
+    k: u8,
+    f: &Filter,
+    wrap: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    op: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
     let reg = sacrifice::moved_reg(k, t)?;
     let milled = t.this_way.is_milled(k);
@@ -199,7 +255,7 @@ pub(super) fn each_moved(
     } else {
         None
     };
-    t.lines.push(op(&format!("r{o}")));
+    op(&format!("r{o}"), &mut t.lines);
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();

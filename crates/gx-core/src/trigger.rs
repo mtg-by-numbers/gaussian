@@ -322,6 +322,24 @@ fn cast_amount<G: EmitStore + ?Sized>(
     p.amount = u16::try_from(all.saturating_sub(later.count())).unwrap_or(u16::MAX);
 }
 
+/// Sets `p`'s event player (`reserve` byte 0, `seat + 1`) to the player delayed
+/// record `row` keeps, if any (CR 603.7c).
+#[cold]
+#[inline(never)]
+fn kept_player<G: EmitStore + ?Sized>(g: &mut G, row: u16, p: &mut Pending) {
+    let Some(r) = g.regions().delayed.get(usize::from(row)).copied() else {
+        return;
+    };
+    // Engine point (CR 603.7c): the kept player is the trigger's controller.
+    let kept = match gx_state::mutant::on("delayed-player-is-controller") && r.player != 0 {
+        true => r.controller + 1,
+        false => r.player,
+    };
+    if kept != 0 {
+        p.reserve = p.reserve & !0xFF | u16::from(kept);
+    }
+}
+
 /// Whether look-back entry `e` matched `ev` on an object that stays on the
 /// battlefield: an `Unattach` or host-change `Attach` (CR 603.10c), whose
 /// pending row holds the object's LKI with its pre-batch host (608.2h).
@@ -353,6 +371,9 @@ where
             let live_unattach = live_unattach(&e, &ev);
             let obj_ctl = player::event_controller(&*d, &e, &ev);
             let mut p = record(&e, &ev, batch, x, obj_ctl);
+            if e.flags & flags::DELAYED != 0 {
+                kept_player(g, e.row, &mut p);
+            }
             // CR 605.4a: the activation runs this row at once, after its ability.
             if x.ctl & group::MANA_NOW != 0 {
                 p.flags |= pflag::ONE_SHOT;

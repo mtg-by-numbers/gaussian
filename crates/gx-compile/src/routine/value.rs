@@ -24,6 +24,11 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             "ctx.event_a".into()
         }
         PlayerRef::EventSubject => return Err("engine:event subject outside a trigger".into()),
+        // The player a delayed trigger keeps (CR 603.7c): made as the trigger
+        // was, it rides as the pending row's event player, so a trigger body
+        // reads it as `ctx.event_a`. Only the front makes it, in a delayed body.
+        PlayerRef::Held if t.trigger => "ctx.event_a".into(),
+        PlayerRef::Held => return Err("engine:held player outside a trigger".into()),
         // The gifted seat (CR 702.174a), read from the facts word.
         PlayerRef::GiftedPlayer => {
             let r = t.reg()?;
