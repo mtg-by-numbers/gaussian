@@ -19,6 +19,8 @@ mod mana;
 pub use mana::Mana;
 mod choose_act;
 pub use choose_act::{ChooseAct, ChooseActKind};
+mod choose_rest;
+pub use choose_rest::{ChooseRest, RestChooser};
 mod choose_cards;
 pub use choose_cards::ChooseCards;
 mod copy_spell;
@@ -647,6 +649,11 @@ pub enum Effect {
         /// The name of the melded card they become.
         into: String,
     },
+    // #2727 (D-LABEL append)
+    /// Permanents are chosen as the effect resolves and the rest of a set is
+    /// then acted on together: "choose up to one creature. Destroy the rest"
+    /// (CR 608.2d, 609.3, 101.4).
+    ChooseRest(Box<ChooseRest>),
 }
 
 /// An ability's announced targets and its effects in order.
