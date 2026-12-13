@@ -1,0 +1,70 @@
+# Oracle id ab1cc360-b9de-48d9-9983-4dfe4a7d2a37, cast by p3 at p2's spell that
+# cannot be countered (id 33d6a17a-0112-4d4f-a24a-0769360408a8, aimed at p1's
+# spell): it is not countered and still counters that spell (CR 101.2), and p2,
+# its controller, is the drawer at the next upkeep (CR 603.7c).
+scenario a-spell-that-cant-be-countered-still-gives-its-controller-the-draw
+cites 603.7c 101.2
+source cr-rule 603.7c
+seats 4
+format commander
+tag effect delayed counter oracle multiplayer decision
+def "Denial Stand-in" oracle ab1cc360-b9de-48d9-9983-4dfe4a7d2a37
+def "Reversal Stand-in" oracle 70e0b676-61a2-4dcf-8f61-d9281467ed43
+def "Final Word Stand-in" oracle 33d6a17a-0112-4d4f-a24a-0769360408a8
+
+[setup]
+card p1 hand "Reversal Stand-in" as @bear
+card p2 hand "Final Word Stand-in" as @word
+card p3 hand "Denial Stand-in" as @denial
+mana p1 {W}{W}
+mana p2 {U}{U}{U}{U}
+mana p3 {U}{U}
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 cast @word target @bear
+p2 pass
+p3 cast @denial target @word
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @word graveyard
+zone @bear graveyard
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 2
+
+[expect]
+count p2 hand 2
+count p3 hand 1

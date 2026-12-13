@@ -162,6 +162,9 @@ pub enum PlayerRef {
     /// attacked, and the player it was attacking once it has left combat
     /// (CR 508.5a).
     DefendingPlayerOf(ObjRef),
+    /// The player a delayed trigger keeps (CR 603.7c), read by its body only
+    /// (`DelayedTrigger::player`).
+    Held,
 }
 
 /// A set of players (CR 102.1, 102.3).

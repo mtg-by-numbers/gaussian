@@ -230,6 +230,35 @@ impl Exec<'_> {
         (found.map(|(row, _)| row), named, phased)
     }
 
+    /// The last turn the record lasts: this one for "this turn" (CR 603.7b, 514.2).
+    fn expiry<G: EmitStore + ?Sized>(g: &mut G, program: bool, key: u32) -> u16 {
+        // Engine point (CR 603.7b): "this turn" is never read, so it lasts.
+        if program
+            && key & u32::from(delayed::THIS_TURN) != 0
+            && !gx_state::mutant::on("delayed-this-turn-lasts")
+        {
+            u16::try_from(g.regions().turn_plan.turn_no).unwrap_or(u16::MAX - 1)
+        } else {
+            u16::MAX
+        }
+    }
+
+    /// The seat a [`delayed::PLAYER`] key keeps, as `seat + 1`; `None` for no seat.
+    #[cold]
+    #[inline(never)]
+    fn kept_player<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (program, key, named_key): (bool, u32, bool),
+    ) -> Option<u8> {
+        if !program || key & u32::from(delayed::PLAYER) == 0 {
+            return Some(0);
+        }
+        let reg = delayed::player_of(key as u16).filter(|_| !named_key)?;
+        let seat = u8::try_from(self.regs.r.get(usize::from(reg)).copied()?).ok()?;
+        (usize::from(seat) < g.regions().n).then_some(seat + 1)
+    }
+
     /// Emits `DelayedAdd`, any held-object `LinkSet` rows, and any consumed
     /// `LinkClear` in one batch.
     fn emit_delayed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -345,6 +374,10 @@ impl Exec<'_> {
         if named_key && named == 0 {
             return Ok(());
         }
+        // CR 603.7c: the seat kept; none in the register (CR 608.2b) makes no record.
+        let Some(player) = self.kept_player(g, (program, key, named_key)) else {
+            return Ok(());
+        };
         let mut flags = ((key >> 7) & 1) as u8;
         if named_key {
             flags |= link::NAMED;
@@ -357,16 +390,7 @@ impl Exec<'_> {
         if phase_until {
             flags |= link::PHASE_UNTIL;
         }
-        // CR 603.7b, 514.2: "this turn" ends at this turn's cleanup.
-        // Engine point (CR 603.7b): "this turn" is never read, so it lasts.
-        let expires = if program
-            && key & u32::from(delayed::THIS_TURN) != 0
-            && !gx_state::mutant::on("delayed-this-turn-lasts")
-        {
-            u16::try_from(g.regions().turn_plan.turn_no).unwrap_or(u16::MAX - 1)
-        } else {
-            u16::MAX
-        };
+        let expires = Self::expiry(g, program, key);
         let rec = Delayed {
             source,
             named,
@@ -378,12 +402,17 @@ impl Exec<'_> {
             qualifier,
             controller,
             flags,
-            reserve: 0,
+            player,
+            reserve: [0; 3],
         };
         Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)?;
-        // Engine point (CR 610.2): the one-shot effect also does what the
-        // delayed trigger says, at once: its routine is pended now.
-        if gx_state::mutant::on("delayed-effect-also-now") {
+        // Engine points: the one-shot effect also does what the delayed trigger says,
+        // at once (CR 610.2); "the next turn's upkeep" made in an upkeep is this one's
+        // (CR 603.7b). The routine is pended now.
+        let upkeep = g.regions().turn_plan.cursor == crate::control::step::id::UPKEEP;
+        if gx_state::mutant::on("delayed-effect-also-now")
+            || (upkeep && gx_state::mutant::on("delayed-next-upkeep-is-this-one"))
+        {
             trigger::reflexive_for::<J, L, G>(g, d, log, (source, routine, controller), 0, None)
                 .map_err(|e| refused(pc, e))?;
         }

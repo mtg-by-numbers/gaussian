@@ -307,6 +307,9 @@ pub fn target_index(a: &Value) -> Result<u8, Refusal> {
 pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
     match kind(v) {
         Some("AbilityController") => Ok(PlayerRef::You),
+        // CR 603.7c: the player a delayed trigger keeps, marked by the
+        // `m1p_delayed` lane (never in parsed card data).
+        Some(super::lanes::m1p_delayed::HELD_PLAYER) => Ok(PlayerRef::Held),
         Some("Target") => target_index(args(v)).map(PlayerRef::Target),
         Some("ControllerOf") => match kind(args(v)) {
             // CR 508.3a, 603.2c: on a batched attack-defender trigger, the

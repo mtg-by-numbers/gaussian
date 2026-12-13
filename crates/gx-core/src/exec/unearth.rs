@@ -95,7 +95,8 @@ impl Exec<'_> {
             qualifier: crate::control::step::id::END + 1,
             controller,
             flags: 1,
-            reserve: 0,
+            player: 0,
+            reserve: [0; 3],
         };
         trigger::delay::<J, L, G>(g, d, log, &rec, batch).map_err(|e| refused(pc, 1, e))
     }

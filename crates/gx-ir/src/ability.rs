@@ -715,4 +715,7 @@ pub struct DelayedTrigger {
     /// creating resolution moved or made, kept for this trigger; `None`
     /// holds nothing.
     pub hold: Option<crate::filter::ObjSet>,
+    /// The player the trigger keeps (CR 603.7c), read as the creating ability
+    /// resolves (CR 608.2h) and named in the body by `PlayerRef::Held`.
+    pub player: Option<crate::filter::PlayerRef>,
 }

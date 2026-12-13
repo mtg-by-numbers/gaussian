@@ -13,5 +13,6 @@ fields = [
   { name = "qualifier", short = "qual", bytes = 1, type = "u8", kind = "index" },
   { name = "controller", short = "ctl", bytes = 1, type = "seat", kind = "seats", note = "the creating ability's controller (CR 603.7d)" },
   { name = "flags", bytes = 1, type = "u8", kind = "status", note = "once, this turn, next occurrence" },
-  { name = "reserve", bytes = 4, kind = "reserve" },
+  { name = "player", bytes = 1, type = "u8 seat+1", kind = "seats", note = "the player the trigger keeps, as `seat + 1`; 0 = none, never seat 0 (CR 603.7c); a pending row of it carries the seat as its event player" },
+  { name = "reserve", bytes = 3, kind = "reserve" },
 ]

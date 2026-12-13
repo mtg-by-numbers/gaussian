@@ -108,7 +108,8 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         qualifier: crate::control::step::id::END + 1,
         controller: s.controller(),
         flags: 1,
-        reserve: 0,
+        player: 0,
+        reserve: [0; 3],
     };
     let batch = cx.batch()?;
     crate::trigger::delay::<J, L, G>(cx.g, cx.d, cx.log, &rec, batch)

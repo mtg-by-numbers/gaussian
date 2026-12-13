@@ -50,7 +50,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/13";
+pub const VERSION: &str = "flow/14";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -150,11 +150,24 @@ pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
 /// controller, `MayBy` for another player the decider names.
 fn optional(a: &Value) -> Result<Effect, Refusal> {
     let d = field(a, "decider");
-    if kind(d) == Some("AbilityController") {
-        return effects(field(a, "body")).map(Effect::May);
+    let who = if kind(d) == Some("AbilityController") {
+        None
+    } else {
+        Some(super::filter::player_ref(d).map_err(|_| shape("optional decider"))?)
+    };
+    let mut steps = effects(field(a, "body"))?;
+    // CR 121.2, 608.2d: "may draw up to N" is the one question with the answers
+    // 0 to N: 0 is the refusal, so no yes-or-no question comes before it.
+    if let [Effect::DrawUpTo { player, .. }] = steps.as_slice()
+        && *player == who.unwrap_or(PlayerRef::You)
+        && let Some(draw) = steps.pop()
+    {
+        return Ok(draw);
     }
-    let who = super::filter::player_ref(d).map_err(|_| shape("optional decider"))?;
-    effects(field(a, "body")).map(|steps| Effect::MayBy(who, steps))
+    Ok(match who {
+        None => Effect::May(steps),
+        Some(who) => Effect::MayBy(who, steps),
+    })
 }
 
 /// A `ChooseOne` instruction's arguments `a` (CR 608.2d): the controller's

@@ -86,6 +86,7 @@ fn random_hand_look_and_next_upkeep_lower_and_refuse_near_misses() {
         once: true,
         next: true,
         hold: None,
+        player: None,
     }))];
     assert_eq!(
         spell_effects(&delayed_upkeep("NextTurn", "UpkeepBegins", all, you)),
