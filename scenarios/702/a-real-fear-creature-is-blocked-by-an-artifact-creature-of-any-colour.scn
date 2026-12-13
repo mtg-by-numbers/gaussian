@@ -1,7 +1,7 @@
-# Fear is an evasion ability: a creature with fear can't be blocked except by
-# artifact creatures and/or black creatures (CR 702.36a, 702.36b). A real black
-# creature with fear attacks; a real colourless artifact creature and a real
-# black creature may block it, a real green creature may not.
+# Two kinds of creature get past fear: black ones, and artifacts whatever their
+# colour (CR 702.36a, 702.36b). A real black creature with fear attacks. The
+# defender has a real colourless artifact creature, which is offered as a
+# blocker, and a real green creature that is no artifact, which is not.
 scenario a-real-fear-creature-is-blocked-by-an-artifact-creature-of-any-colour
 cites 702.36a 702.36b
 source cr-rule 702.36b
