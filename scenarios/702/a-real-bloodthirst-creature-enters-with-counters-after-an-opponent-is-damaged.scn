@@ -4,7 +4,7 @@
 # a 6/6 with no counter. After a source deals damage to an opponent the second
 # enters with three counters: a 9/9.
 scenario a-real-bloodthirst-creature-enters-with-counters-after-an-opponent-is-damaged
-cites 702.54a
+cites 702.54 702.54a
 source cr-rule 702.54a
 seats 4
 format commander
