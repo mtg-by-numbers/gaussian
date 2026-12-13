@@ -45,6 +45,7 @@ use gx_view::derive::Source;
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
+mod full_records;
 mod full_sets;
 mod guard;
 
@@ -693,26 +694,24 @@ impl Exec<'_> {
                 return Ok(());
             }
         }
-        let (k, locked) = {
-            let r = g.regions();
-            let k = (0..r.ce.len())
-                .find(|&k| free(r.ce_free, k) && (k >= 64 || recs & 1 << k == 0))
-                .ok_or(stall)?;
-            let locked = if set == 0 {
-                None
-            } else {
-                let s = (0..ce_scope::SETS as usize)
-                    .find(|&s| free(r.locked_free, s) && sets & 1 << s == 0);
-                Some(match s {
-                    Some(s) => s,
-                    // Mutant: a full pool never reclaims, and the effect is dropped.
-                    None if gx_state::mutant::on("emptied-locked-set-not-reclaimed") => {
-                        return Ok(());
-                    }
-                    None => self.free_a_set(g, sets, pc)?,
-                })
-            };
-            (k, locked)
+        let r = g.regions();
+        let spare =
+            (0..r.ce.len()).find(|&k| free(r.ce_free, k) && (k >= 64 || recs & 1 << k == 0));
+        let k = spare.map_or_else(|| self.free_a_record(g, pc), Ok)?;
+        let r = g.regions();
+        let locked = if set == 0 {
+            None
+        } else {
+            let s = (0..ce_scope::SETS as usize)
+                .find(|&s| free(r.locked_free, s) && sets & 1 << s == 0);
+            Some(match s {
+                Some(s) => s,
+                // Mutant: a full pool never reclaims, and the effect is dropped.
+                None if gx_state::mutant::on("emptied-locked-set-not-reclaimed") => {
+                    return Ok(());
+                }
+                None => self.free_a_set(g, sets, pc)?,
+            })
         };
         if let Some(s) = locked {
             rec.scope = ce_scope::SET + s as u32;
