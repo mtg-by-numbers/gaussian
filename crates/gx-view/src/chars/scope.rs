@@ -80,10 +80,7 @@ impl Cx<'_, '_> {
         // CR 611.2c wrong engine: a live effect (a record with no scope: a
         // rules-only effect read at each walk) is locked as it is made, so an
         // object that came later is outside it.
-        if e.record != NO_RECORD
-            && gx_state::mutant::on("live-effect-locked")
-            && f.slots.get(o).is_some_and(|x| x.timestamp > e.ts)
-        {
+        if self.locked_out(e, o) {
             return false;
         }
         let src = e.src as u16 as usize;
@@ -129,6 +126,20 @@ impl Cx<'_, '_> {
             Rel::Opponent => entry.controller() != you,
         };
         ctl && pf.is_none_or(|filter| self.program_filter(filter, e, entry, you, o))
+    }
+
+    /// Engine points (debug builds only), both wrong: `live-effect-locked`
+    /// (CR 611.2c) locks a live effect as it is made, and
+    /// `static-locked-at-entry` (CR 611.3b) fixes a static ability's effect
+    /// to the objects on the battlefield before its source; an object that
+    /// came later is outside it.
+    fn locked_out(&self, e: &CeEntry, o: usize) -> bool {
+        let name = if e.record != NO_RECORD {
+            "live-effect-locked"
+        } else {
+            "static-locked-at-entry"
+        };
+        gx_state::mutant::on(name) && self.f.slots.get(o).is_some_and(|x| x.timestamp > e.ts)
     }
 
     /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as

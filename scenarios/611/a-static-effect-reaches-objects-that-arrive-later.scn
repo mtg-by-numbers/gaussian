@@ -1,0 +1,48 @@
+# A static ability's effect applies at all times its source is on the
+# battlefield (CR 611.3b), not to the objects that were there when it entered:
+# a creature that arrives later is pumped at once, and one that arrives under
+# another seat's control is not. The anthem is older than both arrivals, and
+# the pump is gone from all of them once it leaves.
+scenario a-static-effect-reaches-objects-that-arrive-later
+cites 611.3b
+source cr-rule 611.3b
+seats 4
+format commander
+tag static layers
+def "Banner of Ash" enchantment static pump +2/+2 yours
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Banner of Ash" as @banner
+card p2 battlefield "Field Hound" as @first
+card p2 hand "Field Hound" as @later
+card p3 hand "Field Hound" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+power @first 4
+
+[actions]
+p2 op MOVE @later battlefield
+p2 op MOVE @theirs battlefield
+
+[expect]
+zone @later battlefield
+zone @theirs battlefield
+power @first 4
+power @later 4
+toughness @later 4
+power @theirs 2
+
+[actions]
+p2 op EXILE @banner
+
+[expect]
+zone @banner exile
+power @first 2
+power @later 2
