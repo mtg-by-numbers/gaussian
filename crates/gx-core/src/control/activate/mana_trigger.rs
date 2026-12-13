@@ -105,21 +105,14 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return Err(too_many(total));
     }
     // CR 603.2, 605.4a: every row that hears the tap runs, in index order.
-    let mut ran = 0;
     for &(routine, ctl, source) in heard.get(..total).unwrap_or(&[]) {
         run_row(cx, seat, routine, ctl, source)?;
-        ran += 1;
-    }
-    // The ordinary trigger path skips these rows (`trigger::program::subject_ok`)
-    // and this is the only path that runs them: heard and run must agree.
-    if ran != total {
-        return Err(too_many(total));
     }
     Ok(())
 }
 
 /// The stall for a tap that more "tapped for mana" rows hear than [`MAX_RUN`]
-/// hold (or that did not all run): counted in `env.stalls`, never a trigger lost.
+/// hold: counted in `env.stalls`, never a trigger lost.
 #[cold]
 fn too_many(need: usize) -> StepError {
     StepError::Stall(gx_state::journal::CapacityExceeded {
