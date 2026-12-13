@@ -536,6 +536,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             }
         },
         Some("Color") => colour(s()).map_or(Filter::Colourless, Filter::Colour),
+        Some("Name") => super::meld::named(a)?,
         Some("Colorless") => Filter::Colourless,
         Some("HasKeyword") => kind(a)
             .and_then(Keyword::of)

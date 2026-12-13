@@ -365,6 +365,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Keyword(_)
         | Filter::Spell
         | Filter::Commander
+        | Filter::Named(_)
         | Filter::ChosenType
         | Filter::ChosenColour
         | Filter::ExiledWith { .. }
@@ -613,6 +614,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(on, seen);
             value(count, seen);
         }
+        Effect::Meld { objects, .. } => obj_set(objects, seen),
         Effect::DrawUpTo { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
