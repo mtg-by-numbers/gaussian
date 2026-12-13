@@ -376,19 +376,22 @@ fn attaches_source_to_target0(op: &Value) -> bool {
         && super::filter::obj_ref(host) == Ok(ObjRef::Target(0))
 }
 
-/// Equip (CR 702.6a): its mana cost, sorcery timing, one target "creature
-/// you control", attach the source to it. Any other cost or target is a
-/// variant the engine does not run.
+/// Equip (CR 702.6a): its cost, sorcery timing, one target "creature you
+/// control" (perhaps with a limit on it, CR 702.6c), attach the source to it.
+/// Plain mana and no limit is `Keyword::Equip`; any other cost, or a limit on
+/// the target, is `Keyword::EquipWhere`. An `{X}` cost, a target of another
+/// kind and any other limit on the ability are variants the engine does not run.
 fn equip(x: &Value) -> Result<Keyword, Refusal> {
     let refused = || "engine:equip variant".to_owned();
-    let m = mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)?;
+    let paid = cost(x.get("cost").unwrap_or(&Value::Null))?;
     let targets = announcement(x.get("announcement"))?;
-    let yours = Filter::AllOf(vec![
-        Filter::Type(gx_ir::filter::CardType::Creature),
-        Filter::Controller(Relation::You),
-    ]);
-    let one = matches!(targets.as_slice(),
-        [t] if t.kind == TargetKind::Object(Zone::Battlefield) && t.filter == yours);
+    let yours = Filter::AllOf(yours_parts().to_vec());
+    let [t] = targets.as_slice() else {
+        return Err(refused());
+    };
+    if t.kind != TargetKind::Object(Zone::Battlefield) {
+        return Err(refused());
+    }
     let l = super::ability::limits(x.get("limits"))?;
     let sorcery = l
         == Limits {
@@ -405,9 +408,33 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
             matches!(i, [e] if kind(e) == Some("Effect")
                 && attaches_source_to_target0(args(e).get("operation").unwrap_or(&Value::Null)))
         });
-    (one && sorcery && attach)
-        .then_some(Keyword::Equip(m))
-        .ok_or_else(refused)
+    if !(sorcery && attach) {
+        return Err(refused());
+    }
+    match (mana_only(&paid), t.filter == yours) {
+        (Some(m), true) => Ok(Keyword::Equip(m)),
+        _ => {
+            // CR 702.6a: "creature you control" holds beside any limit.
+            let Filter::AllOf(parts) = &t.filter else {
+                return Err(refused());
+            };
+            let has = |f: &Filter| parts.contains(f);
+            if !(has(&yours_parts()[0]) && has(&yours_parts()[1])) {
+                return Err(refused());
+            }
+            Ok(Keyword::EquipWhere {
+                cost: paid,
+                target: Box::new(t.filter.clone()),
+            })
+        }
+    }
+}
+
+fn yours_parts() -> [Filter; 2] {
+    [
+        Filter::Type(gx_ir::filter::CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]
 }
 
 /// The Station ability (CR 702.184a).

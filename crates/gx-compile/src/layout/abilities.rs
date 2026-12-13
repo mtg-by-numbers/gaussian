@@ -18,7 +18,7 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
     })
 }
 
-pub(super) fn ability_row(
+pub(crate) fn ability_row(
     cost: &gx_ir::cost::Cost,
     limits: &gx_ir::ability::Limits,
     body: &Body,
