@@ -221,8 +221,9 @@ gx_tests(
     # Each of the four slow census files gets a target of its own (23 to 28 s of test time each on a
     # busy machine; they filled one 85 s bundle together with the corpus run), and the corpus file's
     # first mutation shard (29 s) and its corpus run (42 s) one each.
+    # `alike_check` runs its wrong engines on two threads of its own (cpu:2).
+    heavy = ["alike_check"],
     solo = [
-        "alike_check",
         "cite_homes",
         "real",
         "template",

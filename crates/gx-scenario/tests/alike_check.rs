@@ -12,7 +12,7 @@ use gx_scenario::run;
 fn no_wrong_engine_is_an_unlisted_copy_of_another() {
     let root = ledger::root().expect("repo root");
     let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let results = run::run_real(&root, &inputs.pin);
+    let results = run::run_real_par(&root, &inputs.pin);
     let (wrongs, pairs) = alike::scan(&root, &inputs.pin, &results);
     let (listed, mut problems) = alike::read_listed(&root);
     let (open, stale) = alike::unlisted(&wrongs, &pairs, &listed);
