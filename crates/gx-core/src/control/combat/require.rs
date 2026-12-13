@@ -353,6 +353,32 @@ fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 }
 
+/// Adds the goaders of `u` by a static "is goaded" (CR 701.15b): one goad for
+/// each seat, whatever the number of statics or effects of it (CR 701.15d).
+#[cold]
+#[inline(never)]
+fn add_static_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    active: &Active,
+    p: &mut Pref,
+) {
+    let seats = active.static_goads(cx, u);
+    for (s, &n) in seats.iter().enumerate().take(SEATS) {
+        // Engine point (CR 701.15d): the wrong engine counts each static again.
+        let Some(held) = p.goads.get_mut(s) else {
+            continue;
+        };
+        let add = if gx_state::mutant::on("static-goad-counts-twice") {
+            n
+        } else {
+            u8::from(n > 0 && *held == 0)
+        };
+        *held = held.saturating_add(add);
+        p.total = p.total.saturating_add(add);
+    }
+}
+
 /// Adds a player-directed requirement for each live record of [`ATTACK_PLAYER`]
 /// on creature `me`, its seat in `regs[1]` (CR 508.1d, 702.141a).
 #[cold]
@@ -405,6 +431,9 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     if p.base != 0 {
         collect_goads(cx, u.obj.to_u32(), usize::from(u.obj.slot), &mut p);
+        if active.goaded() {
+            add_static_goads(cx, u, active, &mut p);
+        }
     }
     if attack_player(cx, u) {
         collect_attack_players(cx, u.obj.to_u32(), &mut p);

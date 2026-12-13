@@ -341,6 +341,7 @@ files! {
     static_attacking = "static_attacking.rs",
     static_controls_where = "static_controls_where.rs",
     static_filter_edges = "static_filter_edges.rs",
+    static_goad = "static_goad.rs",
     static_host_matches = "static_host_matches.rs",
     static_keyword = "static_keyword.rs",
     static_not = "static_not.rs",

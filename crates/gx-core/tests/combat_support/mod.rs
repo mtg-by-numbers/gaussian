@@ -85,8 +85,13 @@ pub const FLYING_LURE: u16 = 124;
 /// An Aura whose static requires all creatures to attack the enchanted
 /// permanent's controller each combat if able (CR 508.1d).
 pub const HOST_MARK: u16 = 125;
+/// An Aura whose static makes the enchanted creature goaded by the Aura's
+/// controller (CR 701.15b): it attacks each combat and avoids that player.
+pub const GOAD_AURA: u16 = 126;
 
 const MUST_ATK_ROUTINE: u16 = 0x2010;
+/// The routine of a static "is goaded" (CR 701.15b): the requirement on the host.
+const GOAD_AURA_ROUTINE: u16 = 0x2013;
 /// The routine of an effect's goad (CR 701.15b): `Op::Rule` with the goad marker.
 pub const GOAD_ROUTINE: u16 = 0x2011;
 /// The routine of "attacks that player if able" (CR 508.1d): the spare bit and marker.
@@ -266,6 +271,16 @@ const CHK_ATTACK_HOST_CTL: [Check; 1] = [Check {
     scope: Scope::AllCreatures,
     ..Check::NONE
 }];
+const CHK_GOADED_ATTACHED: [Check; 1] = [Check {
+    kind: Kind::GoadedBySource,
+    scope: Scope::Attached,
+    ..Check::NONE
+}];
+const GOAD_AURA_STATIC: [Static; 1] = [Static {
+    routine: GOAD_AURA_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
 const MUST_ATK_STATIC: [Static; 1] = [Static {
     routine: MUST_ATK_ROUTINE,
     parts: 1,
@@ -332,7 +347,7 @@ impl Program for Book {
                 name: u32::from(card),
                 ..Face::default()
             },
-            HOST_MARK => Face {
+            HOST_MARK | GOAD_AURA => Face {
                 types: ty::ENCHANTMENT,
                 attach: gx_view::ce::part::attach::AURA,
                 name: u32::from(card),
@@ -374,6 +389,7 @@ impl Program for Book {
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         match card {
             TOLL_MUST_ATK | MUST_BOAR | MUST_FREE => &MUST_ATK_STATIC,
+            GOAD_AURA => &GOAD_AURA_STATIC,
             _ => &[],
         }
     }
@@ -393,7 +409,7 @@ impl Program for Book {
             });
         }
         let goad = routine == GOAD_ROUTINE;
-        ((routine == MUST_ATK_ROUTINE || goad) && part == 0).then_some(Part {
+        ((routine == MUST_ATK_ROUTINE || goad || routine == GOAD_AURA_ROUTINE) && part == 0).then_some(Part {
             ext: 0,
             layer: layer::RULES,
             op: PartOp::Rule,
@@ -402,7 +418,11 @@ impl Program for Book {
             t: 0,
             from_regs: false,
             cda: false,
-            filter: if goad { Filter::default() } else { Filter::SELF },
+            filter: match routine {
+                GOAD_AURA_ROUTINE => Filter::ATTACHED,
+                MUST_ATK_ROUTINE => Filter::SELF,
+                _ => Filter::default(),
+            },
         })
     }
 
@@ -437,6 +457,7 @@ impl Program for Book {
             VEIL => &CHK_BLOCKED_BY_SMALL,
             FLYING_LURE => &CHK_FLYING_LURE,
             HOST_MARK => &CHK_ATTACK_HOST_CTL,
+            GOAD_AURA => &CHK_GOADED_ATTACHED,
             _ => &[],
         }
     }

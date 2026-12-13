@@ -330,6 +330,7 @@ files! {
     start_engines = "start_engines.rs",
     start_rest = "start_rest.rs",
     state_trigger_readset = "state_trigger_readset.rs",
+    static_goad = "static_goad.rs",
     step_apply = "step_apply.rs",
     step_end_counts = "step_end_counts.rs",
     step_end_pulls = "step_end_pulls.rs",
