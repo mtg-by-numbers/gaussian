@@ -168,6 +168,21 @@ fn countered<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
             })
 }
 
+/// Whether the `CopyStack` at `at` made a copy of a spell (CR 707.10): the new
+/// object is on the stack with no ability source.
+#[cold]
+#[inline(never)]
+fn copies_spell<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
+    // Engine point (CR 603.2, 707.10): the row hears no copy.
+    if gx_state::mutant::on("copy-trigger-hears-no-copy") {
+        return false;
+    }
+    at.ev.event_kind() == Some(K::CopyStack)
+        && slot_of(g, at.subject)
+            .and_then(|si| g.regions().slots.get(si))
+            .is_some_and(|s| s.stack_source == 0)
+}
+
 /// The event tests that run after the per-kind arms and before the object
 /// path (subject, `this` relation, filter).
 fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -213,6 +228,8 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 }
         }
         gx_prog::spell::On::Enter => from_zone_ok(g, t, at),
+        // CR 707.10, 112.2: the copy of a spell, never a copied ability.
+        gx_prog::spell::On::CopiesSpell => copies_spell(g, at),
         _ => true,
     }
 }
@@ -602,6 +619,12 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
                 si.and_then(|si| g.regions().slots.get(si))
                     .map_or(ctl_of, |s| s.owner())
             }
+        }
+        Some(K::CopyStack) if gx_state::mutant::on("copy-trigger-for-the-originals-controller") => {
+            // Engine point (CR 707.10): the original's controller, not the copy's.
+            slot_of(g, ev.b)
+                .and_then(|si| g.regions().slots.get(si))
+                .map_or(ctl_of, |s| s.controller())
         }
         _ => ctl_of,
     }

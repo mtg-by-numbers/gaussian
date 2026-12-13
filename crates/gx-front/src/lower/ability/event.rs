@@ -157,6 +157,15 @@ fn class_level(a: &Value) -> Result<TriggerEvent, Refusal> {
     Ok(TriggerEvent::ClassLevel { level, objects })
 }
 
+/// "Whenever you copy a spell" (CR 707.10): the copy's controller and what the
+/// copied spell must be.
+fn copies(a: &Value) -> Result<TriggerEvent, Refusal> {
+    Ok(TriggerEvent::Copies {
+        players: player_set(field(a, "players"))?,
+        spells: filter(field(a, "spells"))?,
+    })
+}
+
 /// One `EventSpec` (externally tagged): the trigger events of
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
@@ -203,6 +212,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             players: players()?,
             spells: filter(field(a, "spells"))?,
         },
+        // CR 707.10: a copy put on the stack, by the player who controls it.
+        ("Spell", Some("Copy")) => copies(a)?,
         // CR 603.9, 603.10f: "whenever a player loses the game".
         ("Player", Some("LosesGame")) => {
             if !null(a.get("objects")) {

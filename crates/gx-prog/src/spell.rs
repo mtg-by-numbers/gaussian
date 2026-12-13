@@ -354,6 +354,9 @@ pub enum On {
     /// engine pends it as the venture marker moves into the room
     /// (`gx-core::trigger::room`). Appended.
     Room,
+    /// A copy of a spell is put on the stack (CR 707.10): a `CopyStack` row of
+    /// a spell, never of an ability; `seat` is the copy's controller. Appended.
+    CopiesSpell,
 }
 
 impl On {
