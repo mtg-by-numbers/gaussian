@@ -439,7 +439,9 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             },
             false,
         )?,
-        tap: a.tap && mutation != Mutation::TapSymbolDropped,
+        tap: a.tap
+            && mutation != Mutation::TapSymbolDropped
+            && mutation != Mutation::OutlastUntapped,
         mana,
         consts: words::pool(adds, &a.aim.filters, ids, mutation)?,
         regs: regs_of(Some(&a.does)),
@@ -483,7 +485,15 @@ pub(super) fn triggered(
     if list.len() > ABILITIES {
         return Err(format!("at most {ABILITIES} triggered abilities"));
     }
-    list.iter().map(|t| trigger_row(t, ids, m)).collect()
+    let keep = if m == Mutation::BattleCryInstancesRedundant {
+        1
+    } else {
+        usize::MAX
+    };
+    list.iter()
+        .take(keep)
+        .map(|t| trigger_row(t, ids, m))
+        .collect()
 }
 
 /// A def's granted triggered abilities, numbered by routine after its `own`

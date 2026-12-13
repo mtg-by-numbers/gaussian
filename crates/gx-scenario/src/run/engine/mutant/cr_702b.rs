@@ -46,6 +46,27 @@ group! {
     FortifyTargetsCreature,
     /// The card table's outlast ability has instant timing (CR 702.107a).
     OutlastAnyTime,
+    /// Intimidate is read as fear: only artifact and black creatures may block
+    /// (wrong, CR 702.13b).
+    IntimidateReadAsFear,
+    /// Shroud is read as hexproof: its controller may still target it (wrong,
+    /// CR 702.18a).
+    ShroudReadAsHexproof,
+    /// A protection from two qualities keeps only the first (wrong, CR 702.16g).
+    ProtectionFirstQualityOnly,
+    /// A protection from each colour keeps only the last colour (wrong, CR 702.16i).
+    ProtectionLastColourOnly,
+    /// Every fortify ability of a Fortification costs what its first does
+    /// (wrong, CR 702.67c).
+    FortifySharedCost,
+    /// A poisonous trigger gives its poison to its controller, not the damaged
+    /// player (wrong, CR 702.70a).
+    PoisonousToController,
+    /// Instances of battle cry are redundant: a second one adds no trigger
+    /// (wrong, CR 702.91b).
+    BattleCryInstancesRedundant,
+    /// Outlast does not tap its creature (wrong, CR 702.107a).
+    OutlastUntapped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -94,6 +115,46 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-declared-attackers-do-not-attack-alone",
         ],
     ),
+    (
+        M::IntimidateReadAsFear,
+        &["702.13"],
+        &["intimidate-twice-needs-a-shared-colour"],
+    ),
+    (
+        M::ShroudReadAsHexproof,
+        &["702.18"],
+        &["shroud-twice-is-not-targeted-by-anyone"],
+    ),
+    (
+        M::ProtectionFirstQualityOnly,
+        &["702.16g"],
+        &["protection-from-two-colours-twice"],
+    ),
+    (
+        M::ProtectionLastColourOnly,
+        &["702.16i"],
+        &["protection-from-each-colour"],
+    ),
+    (
+        M::FortifySharedCost,
+        &["702.67c"],
+        &["a-fortification-with-two-fortify-abilities-activates-each-on-its-own"],
+    ),
+    (
+        M::PoisonousToController,
+        &["702.70a"],
+        &["a-poisonous-creature-gives-poison-with-combat-damage"],
+    ),
+    (
+        M::BattleCryInstancesRedundant,
+        &["702.91b"],
+        &["two-battle-cry-instances-each-trigger-separately"],
+    ),
+    (
+        M::OutlastUntapped,
+        &["702.107a"],
+        &["outlast-puts-a-counter-at-sorcery-speed"],
+    ),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
@@ -104,6 +165,36 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FortifyTargetsCreature, "gx-core::control::activate"),
     (M::FortifyTargetsCreature, "gx-core::exec"),
 ];
+
+/// Rewrites the layer-0 face the way a swapping wrong engine reads it
+/// (CR 702.13b, 702.16g, 702.16i, 702.18a).
+pub(in crate::run::engine) fn face(face: &mut gx_view::ce::part::Face, m: Mutation) {
+    let swap = |face: &mut gx_view::ce::part::Face, from: u64, to: u64| {
+        if face.keywords & from != 0 {
+            face.keywords = face.keywords & !from | to;
+        }
+    };
+    // The five colour bits of `protection` (the rest are flags).
+    const COLOURS: u8 = 0b1_1111;
+    let colours = face.protection & COLOURS;
+    match m {
+        Mutation::IntimidateReadAsFear => swap(face, kw::INTIMIDATE, kw::FEAR),
+        Mutation::ShroudReadAsHexproof => swap(face, kw::SHROUD, kw::HEXPROOF),
+        Mutation::ProtectionFirstQualityOnly if colours != 0 => {
+            face.protection = face.protection & !COLOURS | colours.isolate_lowest_one();
+        }
+        Mutation::ProtectionLastColourOnly if colours != 0 => {
+            face.protection = face.protection & !COLOURS | 1 << (7 - colours.leading_zeros());
+        }
+        _ => {}
+    }
+}
+
+/// A routine's text as a text-reading wrong engine reads it (CR 702.70a).
+pub(in crate::run::engine) fn text(t: &str, m: Mutation) -> Option<String> {
+    (m == Mutation::PoisonousToController)
+        .then(|| t.replace("ADD_COUNTERS ctx.event_a", "ADD_COUNTERS ctx.controller"))
+}
 
 impl Mutation {
     /// The keyword bits the card table drops under this mutation.

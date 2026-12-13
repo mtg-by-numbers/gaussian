@@ -11,6 +11,9 @@ pub(in super::super) fn text(t: &str, m: Mutation) -> String {
     if let Some(s) = m.ext_text(t) {
         return s;
     }
+    if let Some(s) = crate::run::engine::mutant::cr_702b::text(t, m) {
+        return s;
+    }
     if let Some(s) = m.life_text(t) {
         return s;
     }
