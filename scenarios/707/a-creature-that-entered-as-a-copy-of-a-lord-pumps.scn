@@ -1,4 +1,6 @@
-# The same with a creature that copies a lord: it still pumps once the original has left.
+# The same with a creature that copies a lord. The lord pumps every other creature of
+# its type, whoever controls it: a 1/1 is 3/3 beside the original and the copy, and
+# 2/2 from the copy alone once the original has left.
 scenario a-creature-that-entered-as-a-copy-of-a-lord-pumps
 cites 707.5
 source cr-rule 707.2
@@ -33,5 +35,5 @@ p1 op MOVE @orig graveyard
 
 [expect]
 zone @orig graveyard
-power @small 3
-toughness @small 3
+power @small 2
+toughness @small 2
