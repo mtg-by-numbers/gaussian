@@ -36,7 +36,8 @@ pub(crate) fn keyword(row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
             Effect::AddCounters {
                 on: ObjSet::One(ObjRef::Source),
                 counter: Counter::PlusOne,
-                count: Value::Fixed(1),
+                // The wrong compile puts two counters (CR 702.105a).
+                count: Value::Fixed(1 + i32::from(crate::toggle::on("dethrone-two-counters"))),
             },
         ],
         ..Body::default()

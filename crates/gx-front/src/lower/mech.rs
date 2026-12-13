@@ -147,7 +147,8 @@ fn prowess() -> Ability {
                 duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes: vec![Change::Pump {
                     power: Amount::Fixed(1),
-                    toughness: Amount::Fixed(1),
+                    // The wrong compile gives no toughness (CR 702.108a).
+                    toughness: Amount::Fixed(i16::from(!crate::toggle::on("prowess-no-toughness"))),
                 }],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],

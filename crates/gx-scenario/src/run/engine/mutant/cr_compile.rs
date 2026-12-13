@@ -146,6 +146,7 @@ impl super::Mutation {
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
+            Self::RealKw702(m) => super::real_kw_702::toggle(m),
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),

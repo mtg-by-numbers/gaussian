@@ -36,6 +36,7 @@ DamageSourceReadsRecipient OpponentPreventionIgnored DamageSourceReadsRecipient:
 DeathReadsGraveyardCard DeathReadsOwner DeathReadsGraveyardCard: death read as the graveyard card; DeathReadsOwner: death counted for the owner
 EchoAskedNotRecorded EchoDueIgnored EchoAskedNotRecorded: asked fact cleared; EchoDueIgnored: due test dropped
 EmblemNoneMade EmblemToNextSeat EmblemNoneMade: routine makes no emblem; EmblemToNextSeat: emblem goes to the next seat
+EvolveNoResolutionTest EvolveTwoCounters EvolveNoResolutionTest: the size is not compared again on resolution; EvolveTwoCounters: one trigger puts two counters
 ExertTwiceCancels ExertUntappedIgnored ExertTwiceCancels: second exert clears the mark; ExertUntappedIgnored: untapped permanent is not exerted
 FaceUpNeedsEmptyStack TurnUpNeedsEmptyStack FaceUpNeedsEmptyStack: engine legal check lists no turn-up with a non-empty stack; TurnUpNeedsEmptyStack: observer lists no turn-up with a card on the stack
 FamilyFilterAsksIfConvoked FamilyFilterReadsNothing FamilyFilterAsksIfConvoked: family empty only when nothing is tapped; FamilyFilterReadsNothing: family never filled
