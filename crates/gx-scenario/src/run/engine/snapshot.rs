@@ -104,6 +104,9 @@ pub struct GameRead {
     pub priority_passes: u8,
     /// Triggered abilities waiting to be put on the stack.
     pub pending_triggers: usize,
+    /// Whether every waiting trigger has one controller and one ability, so
+    /// the order they are put on the stack in changes nothing (CR 603.3b).
+    pub pending_alike: bool,
     /// The seats of the queued extra turns, next turn first (CR 500.7).
     pub extra_turns: Vec<u8>,
 }
@@ -472,6 +475,13 @@ impl<G: Layout> Game<G> {
         let pending_triggers = (0..r.pending.len())
             .filter(|&i| !zone::bit(r.pending_free, i))
             .count();
+        let mut waiting = (0..r.pending.len())
+            .filter(|&i| !zone::bit(r.pending_free, i))
+            .filter_map(|i| r.pending.get(i));
+        let pending_alike = waiting.next().is_none_or(|a| {
+            waiting
+                .all(|b| (b.ability, b.controller, b.flags) == (a.ability, a.controller, a.flags))
+        });
         let (turn, active, cursor) = (
             r.turn_plan.turn_no,
             r.turn_plan.active,
@@ -488,6 +498,7 @@ impl<G: Layout> Game<G> {
             decision,
             priority_passes,
             pending_triggers,
+            pending_alike,
             extra_turns: extra_turns.collect(),
         })
     }
