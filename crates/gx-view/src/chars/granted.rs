@@ -96,19 +96,57 @@ pub(super) fn len(table: &[u32]) -> usize {
     table.first().copied().unwrap_or(0) as usize
 }
 
-/// The records of a walk table of `len` grants.
+/// The words of the key array [`sort`] orders: the largest layout's grant table
+/// (`Scratch.grants`, S/2 words, word 0 the count).
+const KEYS: usize = gx_state::scratch::n8::S / 2;
+const _: () = assert!(gx_state::scratch::n4::S <= gx_state::scratch::n8::S);
+
+/// The slot bits of a grant word, moved down.
 #[inline]
-fn records(table: &[u32], len: usize) -> &[u32] {
-    table.get(1..1 + len).unwrap_or(&[])
+const fn slot_of(x: u32) -> u32 {
+    (x & SLOT_MASK) >> 16
 }
 
-/// The number of grants `records(table, len)` holds for `slot`.
-fn count_of(table: &[u32], len: usize, slot: usize) -> usize {
+/// Puts the walk's records in ascending slot order, each slot's own records
+/// kept in the order they were recorded. The walk records part by part, so the
+/// table is not sorted by slot; a sorted table is left alone. No allocation:
+/// the keys (slot, place, record) sit in one fixed array.
+fn sort(table: &mut [u32]) -> Result<(), DeriveError> {
+    let n = len(table);
+    let Some(recs) = table.get_mut(1..1 + n) else {
+        return Ok(());
+    };
+    if recs.is_sorted_by_key(|&x| x & SLOT_MASK) {
+        return Ok(());
+    }
+    let mut keyed = [0u64; KEYS];
+    let Some(keys) = keyed.get_mut(..n) else {
+        return Err(DeriveError::Capacity(ID));
+    };
+    for (i, (k, &x)) in keys.iter_mut().zip(recs.iter()).enumerate() {
+        *k = u64::from(slot_of(x)) << 48 | (i as u64) << 32 | u64::from(x);
+    }
+    keys.sort_unstable();
+    for (d, k) in recs.iter_mut().zip(keys.iter()) {
+        *d = *k as u32;
+    }
+    #[cfg(debug_assertions)]
+    RECORDS_READ.fetch_add(n, core::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+
+/// The records of `slot` in a table sorted by slot, from record `at` on; moves
+/// `at` past them. Called for slots in ascending order, it reads each record
+/// once. A record of an earlier slot left in front is not skipped: the run is
+/// empty, and `at` stays short of the table's length.
+fn take_run<'t>(table: &'t [u32], at: &mut usize, slot: usize) -> &'t [u32] {
     let want = (slot as u32) << 16 & SLOT_MASK;
-    records(table, len)
-        .iter()
-        .filter(|&&x| x & SLOT_MASK == want)
-        .count()
+    let rest = table.get(1 + *at..1 + len(table)).unwrap_or(&[]);
+    let n = rest.iter().take_while(|&&x| x & SLOT_MASK == want).count();
+    *at += n;
+    #[cfg(debug_assertions)]
+    RECORDS_READ.fetch_add(n, core::sync::atomic::Ordering::Relaxed);
+    rest.get(..n).unwrap_or(&[])
 }
 
 /// Appends one grant of `routine` on `slot`, in walk order. A full table is a
@@ -297,19 +335,24 @@ pub(super) fn after_commit(r: &mut Refresh<'_, '_, '_>, pool: bool) -> Result<bo
 /// `chars` (CR 113.10, 613.1f). Called after `refresh` committed R: the list
 /// of a slot in R is this walk's, and the list of every other slot is read
 /// back from the pool. Returns whether any slot's list content changed.
+///
+/// The records are put in slot order once ([`sort`]), and each pass below
+/// walks slots and records together ([`take_run`]): the work is the slots plus
+/// the records, not their product.
 pub(super) fn commit(r: &mut Refresh<'_, '_, '_>) -> Result<bool, DeriveError> {
     let hi = r.parts.dr.high();
     let cap = r.parts.chars_spill.len() / ENTRY;
     let old_hw = usize::from(high_water(r.parts.chars_spill));
     // Every list as it was: the pool is canonical, so a rewrite would write
     // the bytes it holds (D11), and R's entries kept their links.
-    if !r.full && lists_kept(r, hi, old_hw) {
+    if !r.full && lists_kept(r, hi, old_hw)? {
         return Ok(false);
     }
     // The walk's records, then every other slot's read back from the pool.
     let mut len = len(r.work.grants);
     read_back(r, hi, old_hw, &mut len)?;
-    let (changed, used) = account(r, hi, len, old_hw);
+    sort(r.work.grants)?;
+    let (changed, used) = account(r, hi, old_hw);
     // The header takes entry 0, so the pool holds one chain entry fewer than
     // its words: check before a byte moves (06 "Cost and allocation").
     if used + 1 > cap {
@@ -317,12 +360,15 @@ pub(super) fn commit(r: &mut Refresh<'_, '_, '_>) -> Result<bool, DeriveError> {
     }
     #[cfg(debug_assertions)]
     POOL_WRITES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    write_pool(r, hi, len, old_hw);
+    write_pool(r, hi, old_hw);
     Ok(changed)
 }
 
 #[cfg(debug_assertions)]
 static POOL_WRITES: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(debug_assertions)]
+static RECORDS_READ: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 /// Rewrites of the grant pool since process start; compiled only under
 /// `cfg(debug_assertions)` for tests.
@@ -331,28 +377,34 @@ pub fn pool_writes() -> usize {
     POOL_WRITES.load(core::sync::atomic::Ordering::Relaxed)
 }
 
-/// Whether the walk gave every slot of R the list the pool holds for it. Only
-/// a slot with a list is compared: when those slots' counts add up to the
-/// records and each list matches, no record is left for any other slot.
-fn lists_kept(r: &Refresh<'_, '_, '_>, hi: usize, hw: usize) -> bool {
-    let len = len(r.work.grants);
-    let mut left = len;
+/// Grant records the compare and the rewrite read (or moved, in a sort) since
+/// process start; compiled only under `cfg(debug_assertions)` for tests.
+#[cfg(debug_assertions)]
+pub fn records_read() -> usize {
+    RECORDS_READ.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether the walk gave every slot of R the list the pool holds for it. The
+/// records of R's slots are compared in one pass with the slots; a record left
+/// over belongs to no slot of R, so a list changed.
+fn lists_kept(r: &mut Refresh<'_, '_, '_>, hi: usize, hw: usize) -> Result<bool, DeriveError> {
     let words = r.work.sets.get(..hi.div_ceil(32)).unwrap_or(&[]);
+    // A walk that recorded nothing leaves a slot's list only if it had none.
+    if len(r.work.grants) == 0 {
+        return Ok(derive::members(words).all(|si| grants_at(r.parts.chars, si).1 == 0));
+    }
+    sort(r.work.grants)?;
+    let mut at = 0;
     for si in derive::members(words) {
         let (head, count) = grants_at(r.parts.chars, si);
-        if count == 0 {
-            continue;
-        }
-        let Some(rest) = left.checked_sub(usize::from(count)) else {
-            return false;
-        };
-        left = rest;
-        let (pool, table) = (&*r.parts.chars_spill, &*r.work.grants);
-        if !unchanged(pool, table, (len, si), (hw, head, count)) {
-            return false;
+        let run = take_run(r.work.grants, &mut at, si);
+        if usize::from(count) != run.len()
+            || !unchanged(r.parts.chars_spill, run, (hw, head, count))
+        {
+            return Ok(false);
         }
     }
-    left == 0
+    Ok(at == len(r.work.grants))
 }
 
 /// Reads back the chain of every slot outside R: its list is unchanged, so it
@@ -390,24 +442,19 @@ fn read_back(
 /// and owes every index a re-test, as `chars::commit` does for `LOST_ALL`. A
 /// head id that moves only because another slot's chain grew is not a change,
 /// and is written without any of this: no reader keeps a head id. Returns
-/// whether any list moved, and the chain entries the pool will need.
-fn account(r: &mut Refresh<'_, '_, '_>, hi: usize, len: usize, old_hw: usize) -> (bool, usize) {
-    let mut changed = false;
-    let mut used = 0usize;
+/// whether any list moved, and the chain entries the pool will need. The
+/// records are sorted.
+fn account(r: &mut Refresh<'_, '_, '_>, hi: usize, old_hw: usize) -> (bool, usize) {
+    let (mut changed, mut used, mut at) = (false, 0usize, 0);
     for si in 0..hi {
-        let k = count_of(r.work.grants, len, si);
-        used += Runs::of(r.work.grants, len, si, k).count();
+        let run = take_run(r.work.grants, &mut at, si);
+        used += Runs(run).count();
         if !derive::has(r.work.sets, si) {
             continue;
         }
         let (head, count) = grants_at(r.parts.chars, si);
-        let same = usize::from(count) == k.min(u8::MAX as usize)
-            && unchanged(
-                r.parts.chars_spill,
-                r.work.grants,
-                (len, si),
-                (old_hw, head, count),
-            );
+        let same = usize::from(count) == run.len().min(u8::MAX as usize)
+            && unchanged(r.parts.chars_spill, run, (old_hw, head, count));
         if !same {
             changed = true;
             bump(r, si);
@@ -418,13 +465,13 @@ fn account(r: &mut Refresh<'_, '_, '_>, hi: usize, len: usize, old_hw: usize) ->
 
 /// Writes the chains in ascending slot order and every slot's head and count.
 /// Every byte past the new high-water mark goes back to zero, so a pool that
-/// just emptied is all zero again.
-fn write_pool(r: &mut Refresh<'_, '_, '_>, hi: usize, len: usize, old_hw: usize) {
-    let mut at = 1usize;
+/// just emptied is all zero again. The records are sorted.
+fn write_pool(r: &mut Refresh<'_, '_, '_>, hi: usize, old_hw: usize) {
+    let (mut at, mut next) = (0, 1usize);
     for si in 0..hi {
-        let k = count_of(r.work.grants, len, si);
-        let head = if k == 0 { 0 } else { at as u16 };
-        let count = k.min(u8::MAX as usize) as u8;
+        let run = take_run(r.work.grants, &mut at, si);
+        let head = if run.is_empty() { 0 } else { next as u16 };
+        let count = run.len().min(u8::MAX as usize) as u8;
         let (old_head, old_count) = grants_at(r.parts.chars, si);
         if old_head != head || old_count != count {
             let mut e = entry_at(r.parts.chars, si);
@@ -432,9 +479,9 @@ fn write_pool(r: &mut Refresh<'_, '_, '_>, hi: usize, len: usize, old_hw: usize)
             e.granted = count;
             put_entry(r.parts.chars, si, &e);
         }
-        at = write_chain(r, si, (k, at), len);
+        next = write_chain(r.parts.chars_spill, run, next);
     }
-    let hw = if at > 1 { at } else { 0 };
+    let hw = if next > 1 { next } else { 0 };
     let from = ENTRY * hw;
     let to = (ENTRY * old_hw).min(r.parts.chars_spill.len());
     if from < to
@@ -447,22 +494,17 @@ fn write_pool(r: &mut Refresh<'_, '_, '_>, hi: usize, len: usize, old_hw: usize)
     }
 }
 
-/// Writes slot `si`'s `count` grants from entry `at` on, one entry for each
-/// run of at most six of one kind, and returns the id of the next free entry.
-fn write_chain(
-    r: &mut Refresh<'_, '_, '_>,
-    si: usize,
-    (count, mut at): (usize, usize),
-    len: usize,
-) -> usize {
-    let mut runs = Runs::of(r.work.grants, len, si, count).peekable();
+/// Writes one slot's records from entry `at` on, one entry for each run of at
+/// most six of one kind, and returns the id of the next free entry.
+fn write_chain(spill: &mut [u8], run: &[u32], mut at: usize) -> usize {
+    let mut runs = Runs(run).peekable();
     while let Some((kind, items, take)) = runs.next() {
         let next = if runs.peek().is_some() {
             (at + 1) as u16
         } else {
             0
         };
-        if let Some(e) = r.parts.chars_spill.get_mut(ENTRY * at..ENTRY * at + ENTRY) {
+        if let Some(e) = spill.get_mut(ENTRY * at..ENTRY * at + ENTRY) {
             e.fill(0);
             put_word(e, 0, next);
             put_byte(e, 2, kind);
@@ -476,76 +518,40 @@ fn write_chain(
     at
 }
 
-/// The entries of a slot's walk records: runs of at most [`ITEMS`] grants of
-/// one kind, in walk order, over the first `left` records of the slot.
-struct Runs<'a> {
-    it: core::iter::Copied<core::slice::Iter<'a, u32>>,
-    slot: u32,
-    left: usize,
-}
-
-impl<'a> Runs<'a> {
-    /// The runs of `slot`'s first `left` records in `table` of `len` grants.
-    fn of(table: &'a [u32], len: usize, slot: usize, left: usize) -> Self {
-        Self {
-            it: records(table, len).iter().copied(),
-            slot: (slot as u32) << 16 & SLOT_MASK,
-            left,
-        }
-    }
-
-    /// The next record of the slot, if one is left to take.
-    fn take(&mut self) -> Option<u32> {
-        if self.left == 0 {
-            return None;
-        }
-        let x = self.it.find(|&x| x & SLOT_MASK == self.slot)?;
-        self.left -= 1;
-        Some(x)
-    }
-}
+/// The entries of a slot's records: runs of at most [`ITEMS`] grants of one
+/// kind, in walk order.
+struct Runs<'a>(&'a [u32]);
 
 impl Iterator for Runs<'_> {
     type Item = (u8, [u16; ITEMS], usize);
 
     fn next(&mut self) -> Option<Self::Item> {
-        let first = self.take()?;
+        let &first = self.0.first()?;
         let kind = kind_of(first);
-        let mut items = [first as u16; ITEMS];
-        let mut n = 1;
-        while n < ITEMS && self.left != 0 {
-            let Some(x) = self.it.clone().find(|&x| x & SLOT_MASK == self.slot) else {
-                break;
-            };
-            if kind_of(x) != kind {
-                break;
-            }
-            self.take();
-            if let Some(d) = items.get_mut(n) {
-                *d = x as u16;
-            }
-            n += 1;
+        let (n, rest) = {
+            let n = self
+                .0
+                .iter()
+                .take(ITEMS)
+                .take_while(|&&x| kind_of(x) == kind)
+                .count();
+            self.0.split_at(n)
+        };
+        let mut items = [0u16; ITEMS];
+        for (d, &x) in items.iter_mut().zip(n) {
+            *d = x as u16;
         }
-        Some((kind, items, n))
+        let taken = n.len();
+        self.0 = rest;
+        Some((kind, items, taken))
     }
 }
 
-/// Whether `slot`'s committed chain and the walk's records for it hold the
-/// same routines in the same order. `(len, si)` and `(hw, head, count)` are
-/// the two sides: the walk table's used length and slot, and the committed
-/// chain's pool high-water mark, head and count.
-fn unchanged(
-    b: &[u8],
-    table: &[u32],
-    (len, si): (usize, usize),
-    (hw, head, count): (usize, u16, u8),
-) -> bool {
-    let want = (si as u32) << 16 & SLOT_MASK;
-    let mut recs = records(table, len)
-        .iter()
-        .filter(|&&x| x & SLOT_MASK == want)
-        .map(|&x| (kind_of(x), x as u16));
-    let mut chain = Chain {
+/// Whether `slot`'s committed chain and the walk's records for it (`run`) hold
+/// the same routines in the same order. `(hw, head, count)` describes the
+/// chain: the pool's high-water mark, its head and its count.
+fn unchanged(b: &[u8], run: &[u32], (hw, head, count): (usize, u16, u8)) -> bool {
+    let chain = Chain {
         b,
         cur: usize::from(head),
         next: 0,
@@ -555,13 +561,7 @@ fn unchanged(
         kind: 0,
         hw,
     };
-    loop {
-        match (recs.next(), chain.next()) {
-            (None, None) => return true,
-            (Some(a), Some(c)) if a == c => {}
-            _ => return false,
-        }
-    }
+    chain.eq(run.iter().map(|&x| (kind_of(x), x as u16)))
 }
 
 /// The routines of the committed chain at `head` holding `count`, in walk
