@@ -7,6 +7,29 @@
 
 macro_rules! items {
     () => {
+        /// The rare-parts word (`gx_prog::rare`): which of the parts only a few
+        /// cards bring the program has. The hot path tests it once. Costly here:
+        /// an implementor that keeps a program for long overrides this with the
+        /// word made once from [`rare_scan`](Self::rare_scan).
+        fn rare(&self) -> u32 {
+            self.rare_scan()
+        }
+        /// Reads the rare-parts word off the program's own methods. A part the
+        /// methods cannot tell (state triggers) is set, so a program that does
+        /// not say asks the cold path.
+        fn rare_scan(&self) -> u32 {
+            use gx_prog::rare as r;
+            let ds = self.dungeons();
+            let flag = |on: bool, bit: u32| if on { bit } else { 0 };
+            r::STATE
+                | flag(!ds.is_empty(), r::DUNGEON)
+                | flag(ds.iter().any(|d| d.named), r::NAMED)
+                | flag(self.has_entries(), r::BOUND)
+                | flag(self.has_sagas(), r::SAGA)
+                | flag(self.siege_subtype() != 0, r::SIEGE)
+                | flag(self.has_madness(), r::MADNESS)
+                | flag(self.has_suspend(), r::SUSPEND)
+        }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.
         fn has_sagas(&self) -> bool {

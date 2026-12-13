@@ -582,33 +582,32 @@ impl RealBook {
     pub fn of(cards: &[&lower::Lowered]) -> Result<Self, String> {
         // One subtype table for the program: faces and filters agree.
         let st = Subtypes::default();
-        let (mut compiled, cases) = case::compile_all(cards, &st)?;
+        let (mut rows, cases) = case::compile_all(cards, &st)?;
         // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
-        let mut backs = faces::compile(cards, &mut compiled, &st)?;
+        let mut backs = faces::compile(cards, &mut rows, &st)?;
         // Token faces become rows past the cards (card id = index + 1), then every row gets its copy templates.
-        let linked = tokens::link(&mut compiled, &mut backs)?;
+        let linked = tokens::link(&mut rows, &mut backs)?;
         let mut copy_names = copyex::Names::new(
             cards.iter().map(|l| l.name.as_str()),
-            compiled.len() + backs.len(),
+            rows.len() + backs.len(),
         );
-        let copy = copyex::link(&mut compiled, &mut backs, &mut copy_names)?;
-        let watches = watches::link(&mut compiled, &mut backs)?;
+        let copy = copyex::link(&mut rows, &mut backs, &mut copy_names)?;
+        let watches = watches::link(&mut rows, &mut backs)?;
         let (token_names, riders) = (linked.names, linked.riders);
-        let mut dfc = faces::Faces::of(cards, &compiled, compiled.len(), &linked.has_back);
-        compiled.extend(backs);
-        dfc.siege = faces::siege(&compiled, &st)?;
+        let mut dfc = faces::Faces::of(cards, &rows, rows.len(), &linked.has_back);
+        rows.extend(backs);
+        dfc.siege = faces::siege(&rows, &st)?;
         dfc.role = st.lookup("Role");
         // A row's id is its spell routine (the card id): every row must stay
         // below the statics' window, which is where a routine id stops being a
         // spell (D-1459-29).
-        if compiled.len() >= usize::from(statics::BASE) {
+        if rows.len() >= usize::from(statics::BASE) {
             return Err(format!(
                 "{} rows leave no room for spell routine ids below {:#06x}",
-                compiled.len(),
+                rows.len(),
                 statics::BASE
             ));
         }
-        let rows = compiled;
         let (words, trigger_words, spell_words) = rows::words(&rows);
         let statics = statics::Statics::of(&rows)?.with_off_field(|c, f| dfc.row_of(c, f));
         let class = class::Levels::of(&rows);
@@ -667,7 +666,8 @@ impl RealBook {
             combat,
             players,
             replace,
-        })
+        }
+        .sealed())
     }
 
     /// Cards in the program (token faces and back faces are rows past them, not cards).

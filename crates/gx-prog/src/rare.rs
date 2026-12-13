@@ -1,0 +1,28 @@
+//! The rare-parts word of a program (`Program::rare`).
+//!
+//! One bit for each part of a program that only a few cards bring: a rule that
+//! costs the hot path a test when it is asked for on its own. The word is made
+//! once with the program, and the hot path (`act::commit`, the priority loop)
+//! tests it once; whatever needs the store's state as well is asked behind it.
+//! A new rare rule takes a bit here and never a test of its own on the hot path
+//! (`docs/hld/14-speed-alloc.md`, "The rare-parts word").
+
+/// The program has a dungeon (CR 309; also what a Room is read from, CR 709.5).
+pub const DUNGEON: u32 = 1 << 0;
+/// The program has a dungeon only a venture by name begins (CR 701.49d).
+pub const NAMED: u32 = 1 << 1;
+/// Some face has a day and night keyword (CR 702.145).
+pub const BOUND: u32 = 1 << 2;
+/// Some trigger is a state trigger (CR 603.8), or the program cannot say.
+pub const STATE: u32 = 1 << 3;
+/// Some face has a chapter ability (CR 715.2).
+pub const SAGA: u32 = 1 << 4;
+/// The program names a Siege subtype (CR 310).
+pub const SIEGE: u32 = 1 << 5;
+/// Some card has madness (CR 702.35).
+pub const MADNESS: u32 = 1 << 6;
+/// Some card has suspend (CR 702.62).
+pub const SUSPEND: u32 = 1 << 7;
+
+/// The bits whose rule reads the rows of a batch.
+pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND;

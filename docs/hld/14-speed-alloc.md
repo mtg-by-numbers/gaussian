@@ -266,6 +266,22 @@ Measured per transition: instructions (Ir), D1 and LL misses (advisory), allocat
 and bytes per scope. Reference: dirac, re-measured rules-only ([D18](00-decisions.md)).
 The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no pool.
 
+### The rare-parts word
+
+Some parts of a program only a few cards bring: a dungeon (and the Rooms read from
+it), a dungeon begun only by name, a day and night keyword, a state trigger, a Saga, a
+Siege, madness, suspend. `Program::rare` is one word with a bit of each
+(`gx_prog::rare`), made once with the program. `act::commit` reads it once and the
+priority loop tests it once; what also needs the store's state is asked behind the
+bit, in a cold function. A program that does not keep its word has it read off its
+methods (`rare_scan`) on each call, with the state bit always set; a program on a hot
+path keeps the word (the real card program) or says `0` (the bench's invented ones).
+
+A new rare rule takes a bit of this word, never a test of its own on the hot path:
+each such test cost every step about 0.3% (#4990: #4964, #4987, #4962, one by one).
+Measured at b57681d0c with the word: `transition@4` 6,613 to 6,516 instructions and
+`transition@8` 5,538 to 5,451 (the values before those rules: 6,524 and 5,469).
+
 ### Invariants and verify
 
 - `gx-state`, `gx-prog`, `gx-view` and `gx-core` build with `#![no_std]` for `x86_64-unknown-none`, a target without `std` (gate step `no-std`). No file in their `src/` names `alloc` or `std` (gate step `no-alloc`), since `extern crate alloc` builds on that target and only a scan of every file finds it. The scan exempts one file, `crates/gx-state/src/mutant.rs`, the test-only engine break switch, which names `std` only under `cfg(debug_assertions)` (owner decision D-MUT1); the `no-std` step builds with debug assertions off, so the switch's `std` code is compiled out and the step still proves production core code needs no `std`.

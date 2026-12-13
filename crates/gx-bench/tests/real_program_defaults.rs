@@ -32,6 +32,7 @@ const KEPT: &[(&str, &str)] = &[
     ("features", "derived from the flag methods, which RealBook answers itself"),
     ("is_creature_subtype", "reads `subtype_types`, which RealBook overrides from its subtype table"),
     ("attachment_subtypes", "finds Equipment and Aura by name through `subtype_id_end` and `subtype_name`, both overridden"),
+    ("rare_scan", "reads RealBook's own methods once, when `RealBook::of` makes the word that `rare` answers"),
     ("tally_reads", "derived from `tally_clamp`, which RealBook overrides from its rows"),
     ("face_down", "the plain, cloak and disguise profiles are fixed by the rules (CR 708.2, 701.58a, 702.168b); the default builds exactly those, and the stand-in differs only for a wrong engine"),
     ("printed_loyalty", "derived from `entry`, which RealBook overrides; `a_real_book_prints_the_loyalty_the_card_enters_with` shows the value"),
