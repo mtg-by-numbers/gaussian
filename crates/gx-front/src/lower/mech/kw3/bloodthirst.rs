@@ -8,17 +8,20 @@
 //! test. The wrong compile behind `gx_front::toggle` (for the scenario
 //! mutants, `cr_compile_a`) drops the test, so the counters always come.
 //!
-//! Bloodthirst X (CR 702.54b) is not lowered: it refuses
-//! `engine:mechanic BloodthirstX`.
+//! Bloodthirst X (CR 702.54b) lowers to the same entry with the amount "the
+//! damage dealt to the opponent this turn" ([`Expr::TurnHistory`] over the
+//! opponents), which the entry reads as the most any one living opponent
+//! took, and 0 (no counters) when none was dealt damage.
 
 use super::amount;
 use crate::json::Value;
 use crate::lower::{Refusal, null};
 use crate::toggle;
 use gx_ir::ability::Ability;
-use gx_ir::arith::History;
+use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Counter;
 use gx_ir::enter::Entry;
+use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -26,6 +29,14 @@ use gx_ir::value::{Cmp, Value as Num};
 /// when this module does not lower it. A bloodthirst with a cost, a filter
 /// or no constant amount is no printed form (CR 702.54a) and refuses by name.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
+    if name == "BloodthirstX" {
+        let plain = null(x.get("amount")) && null(x.get("cost")) && null(x.get("filter"));
+        return Some(if plain {
+            Ok(bloodthirst_x())
+        } else {
+            Err(format!("engine:mechanic {name}"))
+        });
+    }
     if name != "Bloodthirst" {
         return None;
     }
@@ -34,6 +45,21 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         Some(n) => Ok(bloodthirst(n)),
         None => Err(format!("engine:mechanic {name}")),
     })
+}
+
+/// CR 702.54b: the entry with as many counters as the damage dealt to an
+/// opponent this turn.
+fn bloodthirst_x() -> Ability {
+    Ability::Enter(Box::new(Entry {
+        counters: vec![(
+            Counter::PlusOne,
+            Num::Expr(Box::new(Expr::TurnHistory(
+                PlayerSet::Opponents(PlayerRef::You),
+                History::DamageTaken,
+            ))),
+        )],
+        ..Entry::default()
+    }))
 }
 
 /// CR 702.54a: the entry with `n` counters when an opponent was dealt damage

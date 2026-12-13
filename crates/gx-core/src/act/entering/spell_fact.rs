@@ -43,3 +43,24 @@ pub(super) fn read<G: EmitStore + ?Sized>(
         _ => None,
     }
 }
+
+/// The most damage dealt this turn to one living opponent of seat `ctl` (CR
+/// 702.54b: the controller takes the one opponent it likes best), 0 for none.
+pub(super) fn opp_damage<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> u16 {
+    let id = gx_prog::spell::tally::DAMAGE_TAKEN;
+    let seats = crate::exec::seats(g).min(8) as u8;
+    let mut best = 0u32;
+    for s in 0..seats {
+        if s == ctl || crate::exec::each::left(g, s) {
+            continue;
+        }
+        let n = crate::exec::tally::read(g, usize::from(s), id).unwrap_or(0);
+        // Engine point: the sum over opponents, not the one chosen.
+        best = if gx_state::mutant::on("bloodthirst-x-sums") {
+            best + n
+        } else {
+            best.max(n)
+        };
+    }
+    u16::try_from(best).unwrap_or(u16::MAX)
+}
