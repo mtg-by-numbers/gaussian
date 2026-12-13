@@ -21,7 +21,7 @@ use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_prog::spell::FlexKind;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
+use gx_state::zone::status;
 use gx_view::ce::part::{copy_val, zone_bit};
 use gx_view::derive::{Buffer, Source, ViewId};
 
@@ -45,7 +45,7 @@ mod monarch;
 /// The wrong-engine switches of the loop and query ops (CR 608.2j, 608.2k).
 #[path = "each_mutants.rs"]
 mod mutants;
-use mutants::{fails, group_recheck, lost_creature};
+use mutants::{fails, group_recheck, lost_creature, unseen};
 
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
@@ -145,7 +145,7 @@ impl Exec<'_> {
         let r = g.regions();
         let named = f.only_zone(zone_bit::BATTLEFIELD);
         for (si, s) in r.slots.iter().enumerate().skip(from) {
-            if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+            if unseen(s, cx.controller) {
                 continue;
             }
             let Some(e) = gx_view::chars::get_named(&v, named, si) else {

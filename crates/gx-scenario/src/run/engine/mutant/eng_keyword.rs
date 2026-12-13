@@ -302,8 +302,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DiscardBatchDropsRedirected,
-        &["702.35a"],
-        &["a-card-with-madness-discarded-to-connive-still-counts"],
+        &["702.35a", "400.7k"],
+        &[
+            "a-card-with-madness-discarded-to-connive-still-counts",
+            "a-madness-card-discarded-by-an-effect-is-found-in-exile",
+        ],
     ),
     (
         M::GivenAbilitySourceIsTheGiver,

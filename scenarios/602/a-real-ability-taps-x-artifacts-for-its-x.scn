@@ -35,6 +35,12 @@ not-offered mode 4
 
 [actions]
 p1 choose 2
+
+[expect]
+not-offered choose p1
+offered choose p2
+
+[actions]
 p1 choose target p2
 p1 choose @a
 p1 choose @b
