@@ -59,6 +59,19 @@ fn spell_type_unlisted(prog: &dyn Program, card: u16, face: u8) -> bool {
     }
 }
 
+/// Engine point `type-filter-land-hides-others` (CR 300.2), cold: an object
+/// that is a land and another card type answers a type test as a land only.
+/// Debug builds only.
+#[inline(always)]
+fn land_types_hide_others(sig: &mut u128) {
+    if gx_state::mutant::on("type-filter-land-hides-others") {
+        let t = (*sig >> pf::sig::TYPES) & 0xFFFF;
+        if t & u128::from(ty::LAND) != 0 {
+            *sig = *sig & !(0xFFFFu128 << pf::sig::TYPES) | u128::from(ty::LAND) << pf::sig::TYPES;
+        }
+    }
+}
+
 /// Whether subtype id `id` is a creature type (CR 205.3m): a list names
 /// it for creatures or kindred.
 pub fn creature_type(prog: &dyn Program, id: u16) -> bool {
@@ -300,6 +313,7 @@ pub fn candidate(
             sig = sig & !(0xFFFFu128 << pf::sig::TYPES) | last << pf::sig::TYPES;
         }
     }
+    land_types_hide_others(&mut sig);
     Candidate {
         sig,
         power: e.power,

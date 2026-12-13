@@ -185,6 +185,15 @@ impl Field {
     }
 }
 
+/// Engine point `copy-ceases-only-in-graveyard` (CR 707.10a), cold: wrong, a
+/// copy off the stack and the battlefield ceases only in a graveyard, and stays
+/// in any other zone. Debug builds only.
+#[inline(always)]
+fn copy_ceases_in(n: usize, z: u8) -> bool {
+    !gx_state::mutant::on("copy-ceases-only-in-graveyard")
+        || (0..n).any(|i| z == zone::graveyard(i))
+}
+
 /// The object checks other than 704.5j that slot `si` meets now, a bit per
 /// [`obj`] index (09 "Refresh": a pure function of the store and `chars`).
 pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u32 {
@@ -201,7 +210,8 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
         let copy = !gone
             && s.status & status::COPY != 0
             && s.zone != zone::stack(f.n)
-            && s.zone != zone::battlefield(f.n);
+            && s.zone != zone::battlefield(f.n)
+            && copy_ceases_in(f.n, s.zone);
         let done = if s.zone == zone::command(f.n) {
             dungeon::bit(f, prog, s)
         } else {

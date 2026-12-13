@@ -1,0 +1,28 @@
+# Four seats. Only the supertype basic makes a basic land (CR 305.8): a real
+# land with two basic land types and no such supertype (Oracle id
+# 74b7fe23-5d3a-4092-8d78-7c0eba8f6f73) is nonbasic, so 99 copies of it are
+# refused by the singleton rule, where 99 real basic lands (Oracle id
+# b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6) are legal.
+scenario a-real-dual-land-with-basic-types-is-not-a-basic-land
+cites 305.8
+source cr-rule 305.8
+seats 4
+format commander
+tag commander deck oracle
+def "Twin Ford" oracle 74b7fe23-5d3a-4092-8d78-7c0eba8f6f73
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Elf Speaker" oracle 6202d1cf-5359-4783-846d-7f35460e42b4
+
+[setup]
+commander p1 "Elf Speaker"
+card p1 library "Twin Ford" x 99
+commander p2 "Elf Speaker"
+card p2 library "Green Field" x 99
+card p3 library "Green Field" x 5
+card p4 library "Green Field" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 copies
+deck p2 legal
