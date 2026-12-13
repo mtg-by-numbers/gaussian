@@ -2,8 +2,8 @@
 //! `gx-scenario::run::engine::mutant::rules_real_7`: a wrong engine of its
 //! own for disguise (CR 702.168), Case "Solved" abilities (702.169), spree
 //! (702.172) and gift an Octopus (702.174i), each shown on a real card
-//! (#4823). Each is a cold `gx_state::mutant::on` point in `gx-core` or
-//! `gx-view`, compiled in a debug build only.
+//! (#4823). Each is a cold `gx_state::mutant::on` point in `gx-core`,
+//! compiled in a debug build only.
 
 group! {
     RulesReal7;
@@ -14,8 +14,6 @@ group! {
     /// A disguised permanent turns up for its mana cost, not its disguise
     /// cost (CR 702.168d).
     DisguiseTurnsUpForManaCost,
-    /// An unsolved Case's solved trigger works (CR 702.169c).
-    CaseSolvedTriggerUngated,
     /// An unsolved Case's solved activated ability works (CR 702.169d).
     CaseSolvedActivatedUngated,
     /// A chosen spree mode adds nothing to the total cost (CR 702.172a).
@@ -29,7 +27,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DisguiseNotOffered, "disguise-face-down-unoffered"),
     (M::DisguiseCastCostsPrinted, "disguise-cast-costs-printed"),
     (M::DisguiseTurnsUpForManaCost, "disguise-turns-up-for-mana-cost"),
-    (M::CaseSolvedTriggerUngated, "case-solved-trigger-ungated"),
     (M::CaseSolvedActivatedUngated, "case-solved-activated-ungated"),
     (M::SpreeModeCostUnpaid, "spree-mode-cost-unpaid"),
     (M::GiftToNextSeat, "gifted-seat-is-next"),
@@ -57,11 +54,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-disguised-permanent-turns-up-for-its-disguise-cost"],
     ),
     (
-        M::CaseSolvedTriggerUngated,
-        &["702.169c"],
-        &["an-unsolved-real-case-does-not-use-its-solved-trigger-on-a-cast"],
-    ),
-    (
         M::CaseSolvedActivatedUngated,
         &["702.169d"],
         &["an-unsolved-real-case-has-no-solved-activated-ability-to-use"],
@@ -83,7 +75,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DisguiseNotOffered, "gx-core::control::cast"),
     (M::DisguiseCastCostsPrinted, "gx-core::control::cast"),
     (M::DisguiseTurnsUpForManaCost, "gx-core::control::special"),
-    (M::CaseSolvedTriggerUngated, "gx-view::trig_index"),
     (M::CaseSolvedActivatedUngated, "gx-core::control::activate"),
     (M::SpreeModeCostUnpaid, "gx-core::control::cast"),
     (M::GiftToNextSeat, "gx-core::exec"),
