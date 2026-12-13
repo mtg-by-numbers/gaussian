@@ -367,7 +367,6 @@ pub enum On {
     /// Day becomes night or night becomes day (CR 732.1, 603.2): a `SetFace` of change
     /// `DAY_NIGHT` from one of the two, never from neither. Appended.
     DayNightChanges,
-
 }
 
 impl On {

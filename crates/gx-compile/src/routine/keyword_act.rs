@@ -65,12 +65,6 @@ fn become_day_night(d: DayNight, t: &mut Text<'_>) -> Result<(), Refusal> {
         DayNight::Night => 2,
         DayNight::Neither => return Err("engine:become neither day nor night".into()),
     };
-    // Scoped wrong compile (CR 732.1): it always becomes day.
-    let v = if crate::toggle::on("become-night-is-day") {
-        1
-    } else {
-        v
-    };
     let id = gx_prog::enter::DESIGNATE_DAY_NIGHT;
     t.lines
         .push(format!("DESIGNATE ctx.controller, #{id}, #{v}"));
@@ -333,12 +327,6 @@ pub(super) fn day_night_is(d: DayNight, t: &mut Text<'_>) -> Result<String, Refu
     let r = t.reg()?;
     t.lines
         .push(format!("GET r{r}, {seat}, #{}", prop::DAY_NIGHT));
-    // Scoped wrong compile (CR 732.1): "night" is tested as day.
-    let want = if d == DayNight::Night && crate::toggle::on("night-reads-as-day") {
-        DayNight::Day
-    } else {
-        d
-    };
-    t.lines.push(format!("EQ r{r}, r{r}, #{}", want as u8));
+    t.lines.push(format!("EQ r{r}, r{r}, #{}", d as u8));
     Ok(format!("r{r}"))
 }
