@@ -89,3 +89,20 @@ fn retrace_presentation_face_and_real_faces_lower() {
         );
     }
 }
+
+#[test]
+fn jump_start_lowers_and_refuses_parameters() {
+    assert!(mech::kw3::MECHANICS.contains(&"JumpStart"));
+    let v = json(
+        r#"{"kind":"Mechanic","args":{"mechanic":"JumpStart","filter":null,"amount":null,"cost":null}}"#,
+    );
+    assert_eq!(
+        mech::ability(&v),
+        Some(Ok(Ability::Casting(Box::new(Casting::JumpStart))))
+    );
+    let bad = r#"{"kind":"Mechanic","args":{"mechanic":"JumpStart","filter":null,"amount":{"kind":"Constant","args":1},"cost":null}}"#;
+    assert_eq!(
+        mech::ability(&json(bad)),
+        Some(Err("engine:mechanic JumpStart".to_owned()))
+    );
+}

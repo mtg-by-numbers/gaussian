@@ -68,8 +68,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.128b | Embalm: embalmed token | `DESIGNATION` bit set by the token's creation routine | `event` | follows; gx unbuilt |
 | 702.129 | Eternalize: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.129a | Eternalize: exile from the graveyard, token copy black 4/4 Zombie without mana cost | `gx-core::control::activate` from the graveyard; `CREATE_TOKEN` copy with patch | `op` | follows; gx unbuilt |
-| 702.133 | Jump-start: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.133a | Jump-start: cast from the graveyard discarding a card; exile on leaving the stack | `gx-view::cast_cand` zone permission + additional cost; `gx-core::replace` stack-exit replacement (exile) | `check` | follows; gx unbuilt |
+| 702.133 | Jump-start: group title | `gx-front::lower::mech` lowers printed jump-start to `Casting::JumpStart`; `gx-compile::casting` compiles `flag::JUMP_START`; `gx-core::control::cast::origin::jumpstart` lists the cast and pays the discard (scenario `a-real-jump-start-spell-casts-from-the-graveyard-by-discarding-a-card`, mutant `JumpStartNoDiscard`) | `compile` | follows; gx follows on real cards; granted jump-start unlowered |
+| 702.133a | Jump-start: cast from the graveyard discarding a card; exile on leaving the stack | `gx-core::control::cast::origin::jumpstart` (face nibble 2 under `YARD`, cast-as `JUMP_START`); `origin::leave_to_slot` exiles it, countered or resolved (scenario `a-real-jump-start-spell-is-exiled-after-it-resolves-or-is-countered`, mutant `JumpStartSpellNotExiled`) | `check` | follows; gx follows on real cards (2 scn) |
 | 702.138 | Escape: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.138a | Escape: cast from the graveyard for the escape cost | `gx-view::cast_cand` zone permission with alternative cost and an exile leg | `check` | follows; gx unbuilt |
 | 702.138b | Escape: escaped spell or permanent | cost plan `alt` copied to the permanent's `LINK` on entry | `table` | follows; gx unbuilt |

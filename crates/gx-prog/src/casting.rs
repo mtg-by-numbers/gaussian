@@ -108,6 +108,10 @@ pub mod flag {
     /// Cast only during the declare attackers step, and only if a creature
     /// was declared as an attacker against the caster in it (CR 601.3, 508.1).
     pub const WHEN_ATTACKED: u32 = 2097152;
+    /// CR 702.133a: jump-start — its owner may cast this card from their
+    /// graveyard by discarding a card as an additional cost to cast it; it is
+    /// exiled when it leaves the stack.
+    pub const JUMP_START: u32 = 4194304;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -225,6 +229,11 @@ impl Casting {
         unpaid_targets: 0,
         paid_targets: 0,
     };
+
+    /// Whether this record is a jump-start permission (CR 702.133a).
+    pub const fn jump_start(&self) -> bool {
+        self.flags & flag::JUMP_START != 0
+    }
 
     /// Whether this record is a flashback permission (CR 702.34a).
     pub const fn flashback(&self) -> bool {

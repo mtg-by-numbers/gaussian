@@ -99,3 +99,18 @@ fn real_retrace_faces_compile_with_retrace_flag() {
         );
     }
 }
+
+#[test]
+fn jump_start_compiles_once_and_refuses_beside_retrace() {
+    let st = Subtypes::default();
+    let row = compile(
+        &sorcery([0; 6], 1, vec![c_ab(Casting::JumpStart), c_ab(Casting::JumpStart)]),
+        &st,
+    )
+    .expect("jump-start compiles");
+    assert_eq!(row.casting.records.len(), 1);
+    let r = row.casting.records[0];
+    assert!(r.jump_start() && !r.retrace() && !r.flashback());
+    let both = compile(&sorcery([0; 6], 1, vec![c_ab(Casting::Retrace), c_ab(Casting::JumpStart)]), &st);
+    assert_eq!(both.err().as_deref(), Some("engine:jump-start cost"));
+}
