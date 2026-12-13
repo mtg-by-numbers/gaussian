@@ -110,6 +110,51 @@ impl<B> Regions<'_, B> {
         }
     }
 
+    /// The whole header as its 64 bytes (01-header.toml). Every field is here:
+    /// one left out would be saved as zero and never put back by a rollback
+    /// (`the_header_image_carries_every_field`).
+    pub(super) fn header_image(&self) -> [u8; header_at::END] {
+        let mut b = [0u8; header_at::END];
+        let h = &*self.header;
+        b[0..8].copy_from_slice(&h.seat_fields);
+        b[8..40].copy_from_slice(&h.rng);
+        b[40..44].copy_from_slice(&h.next_ts.to_le_bytes());
+        b[44..46].copy_from_slice(&h.batch_next.to_le_bytes());
+        b[46..52].copy_from_slice(&[
+            h.spells_prev_active,
+            h.spells_prev_max,
+            h.day_night,
+            h.options,
+            h.planar_ctl,
+            h.nest_depth,
+        ]);
+        b[52..54].copy_from_slice(&h.markers.to_le_bytes());
+        b[54..56].copy_from_slice(&h.marker_drop.to_le_bytes());
+        b[56..58].copy_from_slice(&h.slot_high.to_le_bytes());
+        b[58..60].copy_from_slice(&h.ce_clock.to_le_bytes());
+        b[60..62].copy_from_slice(&h.ce_watch.to_le_bytes());
+        b[62..64].copy_from_slice(&h.damaged.to_le_bytes());
+        b
+    }
+
+    /// Writes the whole header from [`Self::header_image`]'s bytes.
+    pub(super) fn set_header_image(&mut self, b: &[u8; header_at::END]) {
+        let h = &mut *self.header;
+        h.seat_fields.copy_from_slice(&b[0..8]);
+        h.rng.copy_from_slice(&b[8..40]);
+        h.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
+        h.batch_next = u16::from_le_bytes([b[44], b[45]]);
+        (h.spells_prev_active, h.spells_prev_max) = (b[46], b[47]);
+        (h.day_night, h.options) = (b[48], b[49]);
+        (h.planar_ctl, h.nest_depth) = (b[50], b[51]);
+        h.markers = u16::from_le_bytes([b[52], b[53]]);
+        h.marker_drop = u16::from_le_bytes([b[54], b[55]]);
+        h.slot_high = u16::from_le_bytes([b[56], b[57]]);
+        h.ce_clock = u16::from_le_bytes([b[58], b[59]]);
+        h.ce_watch = u16::from_le_bytes([b[60], b[61]]);
+        h.damaged = u16::from_le_bytes([b[62], b[63]]);
+    }
+
     /// Writes `p` at header byte `off` in place, exactly as
     /// [`Self::set_header_image`] would over the whole image with `p` copied
     /// in: one whole field alone, any other range through the image (a

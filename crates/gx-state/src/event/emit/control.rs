@@ -382,6 +382,16 @@ impl<B: MarkOps> Regions<'_, B> {
         // leaves the store as it was (D4).
         self.save_header(Self::ACTIVE, 2, ev.batch)?;
         self.save_plan(ev.batch)?;
+        // CR 732.2: the turn ending leaves the spells its active seat cast, for
+        // the untap step's day and night check; read before the tallies clear.
+        let cast = self
+            .history
+            .get(old)
+            .and_then(|r| r.get(tally::CASTS))
+            .map_or(0, |&v| u8::try_from(v).unwrap_or(u8::MAX));
+        if cast != self.header.spells_prev_active {
+            self.save_header(header_at::SPELLS_PREV_ACTIVE, 1, ev.batch)?;
+        }
         self.clear_sick_save(s, ev.batch)?;
         // CR 305.2: the seat's lands played this turn start at zero.
         let lands = self.seats.get(s).map_or(0, |x| x.lands_played);
@@ -392,6 +402,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let swept = self.marks_sweep_save(Some(super::triggers::Sweep::Spent), ev.batch)?;
         // This-turn tallies and the seats attacked this turn start again.
         let fresh = self.this_turn_save(ev.batch)?;
+        self.header.spells_prev_active = cast;
         self.header.seat_fields[Self::ACTIVE] = s as u8;
         self.header.seat_fields[Self::PRIORITY] = s as u8;
         p.turn_no = p.turn_no.wrapping_add(1);

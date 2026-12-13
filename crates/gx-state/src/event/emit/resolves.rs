@@ -37,6 +37,14 @@ fn free_row(len: usize, words: &[u32], ev: &Event) -> bool {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
+    /// `SetFace`'s operand: the object it turns, a meld's object made right
+    /// before it, or none for the game's day and night (CR 732.1).
+    fn set_face_resolves(&self, ev: &Event, prev: Option<&Event>) -> bool {
+        ev.cause == faces::face_change::DAY_NIGHT
+            || self.live(ev.a).is_ok()
+            || (ev.cause == faces::face_change::MELD && self.makes(prev, ev.a))
+    }
+
     /// Whether every operand of `ev` that its fold or its meaning needs is
     /// live now: an object, a seat's source, a pool row (a continuous
     /// effect, a shield, a pending or delayed trigger row). `prev` is the
@@ -68,9 +76,7 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::RemoveFromCombat
             | K::CastCommitted
             | K::StackWord => live(ev.a),
-            K::SetFace => {
-                live(ev.a) || (ev.cause == faces::face_change::MELD && self.makes(prev, ev.a))
-            }
+            K::SetFace => self.set_face_resolves(ev, prev),
             K::Designate | K::Undesignate => ev.seat() != SEAT_NONE || live(ev.a),
             K::AddCounters | K::RemoveCounters | K::CombatSnap => ev.a == 0 || live(ev.a),
             K::MarkDamage => live(ev.a) && source(ev.b),

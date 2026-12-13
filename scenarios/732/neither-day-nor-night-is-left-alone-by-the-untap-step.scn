@@ -1,0 +1,25 @@
+# A game that is neither day nor night stays so through a turn in which nothing was cast: the check does nothing then (CR 732.1, 732.2c).
+scenario neither-day-nor-night-is-left-alone-by-the-untap-step
+cites 732.1 732.2c
+source cr-rule 732.2c
+seats 4
+format commander
+tag turn step designation
+def "Quiet Charm" instant cost {0} does "RET"
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 upkeep
+priority p4
+
+[expect]
+day-night neither
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+day-night neither

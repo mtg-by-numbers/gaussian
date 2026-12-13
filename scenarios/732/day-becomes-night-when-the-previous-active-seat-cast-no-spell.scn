@@ -1,0 +1,26 @@
+# Day turns to night at the next untap step when the previous turn's active seat cast no spells: p4 is the active seat and casts nothing, so as p1's turn begins it stops being day and becomes night (CR 732.1a, 732.2, 732.2a).
+scenario day-becomes-night-when-the-previous-active-seat-cast-no-spell
+cites 732.1a 732.2a
+source cr-rule 732.2a
+seats 4
+format commander
+tag turn step designation
+def "Quiet Charm" instant cost {0} does "RET"
+
+[setup]
+day-night day
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 upkeep
+priority p4
+
+[expect]
+day-night day
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+day-night night

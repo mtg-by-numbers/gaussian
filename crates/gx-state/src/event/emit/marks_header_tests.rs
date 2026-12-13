@@ -24,6 +24,10 @@ fn store() -> n4::Store {
     g.header.rng = [7; 32];
     g.header.next_ts = 900;
     g.header.batch_next = 300;
+    (g.header.spells_prev_active, g.header.spells_prev_max) = (3, 5);
+    (g.header.day_night, g.header.options) = (2, 9);
+    (g.header.planar_ctl, g.header.nest_depth) = (1, 4);
+    (g.header.markers, g.header.marker_drop) = (0x0102, 0x0304);
     g.header.slot_high = 40;
     g.header.ce_clock = 0x1234;
     g.header.ce_watch = 0x5678;
@@ -33,8 +37,8 @@ fn store() -> n4::Store {
 
 #[test]
 fn a_header_record_past_the_seat_fields_restores_in_place() {
-    // Every whole field, single bytes, the bytes the image does not carry
-    // (46 to 55), and ranges across fields and across the seat-field line.
+    // Every whole field, single bytes, and ranges across fields and across
+    // the seat-field line.
     let cases = [
         (0, 1),
         (1, 1),
@@ -116,4 +120,17 @@ fn a_header_record_past_the_seat_fields_restores_in_place() {
             "record {off}+{len}: the seat diff runs only for a seat field"
         );
     }
+}
+
+/// Every byte of the header comes back from the image: 64 bytes that all
+/// differ from each other go in and come out, and into a header of zeros.
+/// The bytes 46 to 55 were left out until a fold first wrote one of them
+/// (CR 732.2), and a rollback then kept the new value.
+#[test]
+fn the_header_image_carries_every_field() {
+    let bytes: [u8; header_at::END] = core::array::from_fn(|i| i as u8 + 1);
+    let mut g = n4::Store::EMPTY;
+    let mut r = g.regions();
+    r.set_header_image(&bytes);
+    assert_eq!(r.header_image(), bytes);
 }

@@ -1,0 +1,35 @@
+# Night turns to day at the next untap step when the previous turn's active seat cast two spells (CR 732.2b).
+scenario night-becomes-day-when-the-previous-active-seat-cast-two-spells
+cites 732.2 732.2b
+source cr-rule 732.2b
+seats 4
+format commander
+tag turn step designation
+def "Quiet Charm" instant cost {0} does "RET"
+
+[setup]
+day-night night
+card p4 hand "Quiet Charm" as @a
+card p4 hand "Quiet Charm" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 upkeep
+priority p4
+
+[actions]
+p4 cast @a
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 cast @b
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass-to p1 upkeep
+
+[expect]
+day-night day

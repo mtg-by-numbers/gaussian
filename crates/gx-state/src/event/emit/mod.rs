@@ -351,32 +351,6 @@ impl<'a, B> Regions<'a, B> {
             locked: self.locked,
         }
     }
-
-    fn header_image(&self) -> [u8; header_at::END] {
-        let mut b = [0u8; header_at::END];
-        let h = &*self.header;
-        b[0..8].copy_from_slice(&h.seat_fields);
-        b[8..40].copy_from_slice(&h.rng);
-        b[40..44].copy_from_slice(&h.next_ts.to_le_bytes());
-        b[44..46].copy_from_slice(&h.batch_next.to_le_bytes());
-        b[56..58].copy_from_slice(&h.slot_high.to_le_bytes());
-        b[58..60].copy_from_slice(&h.ce_clock.to_le_bytes());
-        b[60..62].copy_from_slice(&h.ce_watch.to_le_bytes());
-        b[62..64].copy_from_slice(&h.damaged.to_le_bytes());
-        b
-    }
-
-    fn set_header_image(&mut self, b: &[u8; header_at::END]) {
-        let h = &mut *self.header;
-        h.seat_fields.copy_from_slice(&b[0..8]);
-        h.rng.copy_from_slice(&b[8..40]);
-        h.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
-        h.batch_next = u16::from_le_bytes([b[44], b[45]]);
-        h.slot_high = u16::from_le_bytes([b[56], b[57]]);
-        h.ce_clock = u16::from_le_bytes([b[58], b[59]]);
-        h.ce_watch = u16::from_le_bytes([b[60], b[61]]);
-        h.damaged = u16::from_le_bytes([b[62], b[63]]);
-    }
 }
 
 impl<'a, B: MarkOps> Regions<'a, B> {

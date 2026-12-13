@@ -23,7 +23,8 @@ pub mod face_change {
     pub const MERGE: u8 = 4;
     /// Unlock a door (CR 709.5). Not built: refused.
     pub const UNLOCK: u8 = 5;
-    /// Day and night (CR 732). Not built: refused.
+    /// Day and night (CR 732.1): the game's designation, no object. `c` is
+    /// [`day_night`] `NEITHER`, `DAY` or `NIGHT`; `a` is unused.
     pub const DAY_NIGHT: u8 = 6;
     /// Set a permanent's Class level designation (CR 717.2a, 717.2b): `c`
     /// is the new level (`1..=4`), written to `slot.ctl_base` bits 4-5 as
@@ -38,6 +39,17 @@ pub mod face_change {
     /// up. Keeps the object (same incarnation) and its timestamp: no rule
     /// gives it a new one (CR 613.7).
     pub const BESTOW_END: u8 = 9;
+
+    /// The values of the game's day and night designation (CR 732.1), the
+    /// header byte `day_night` and `SetFace{DAY_NIGHT}`'s `c`.
+    pub mod day_night {
+        /// The game starts with neither (CR 732.1).
+        pub const NEITHER: u8 = 0;
+        /// It is day.
+        pub const DAY: u8 = 1;
+        /// It is night.
+        pub const NIGHT: u8 = 2;
+    }
 }
 
 /// Shift of the 2-bit Class level (`level - 1`, `0..=3`) in `Slot.ctl_base`.
@@ -134,10 +146,27 @@ impl<B: MarkOps> Regions<'_, B> {
     /// `SetFace` (11 "Face changes"): face `c` is up, with a new timestamp
     /// (CR 613.7g, 712.15). Transform and convert toggle `TRANSFORMED`;
     /// flip sets `FLIPPED` (710.4); meld allocates a pile and shows the
-    /// combined back face (701.42a, 713.5c). Merge, unlock and day-night are
-    /// not built and refused.
+    /// combined back face (701.42a, 713.5c); day-night sets the game's
+    /// designation (732.1). Merge and unlock are not built and refused.
     pub(super) fn fold_set_face(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SetFace;
+        // CR 732.1: day and night belong to the game, not to an object.
+        if ev.cause == face_change::DAY_NIGHT {
+            let v = u8::try_from(ev.c()).map_err(|_| EmitError::BadOperand(k))?;
+            if v > face_change::day_night::NIGHT {
+                return Err(EmitError::BadOperand(k));
+            }
+            self.save_header(header_at::DAY_NIGHT, 1, ev.batch)?;
+            // Engine point (CR 732.1a): night is written as day.
+            let wrong =
+                v == face_change::day_night::NIGHT && crate::mutant::on("night-written-as-day");
+            self.header.day_night = if wrong {
+                face_change::day_night::DAY
+            } else {
+                v
+            };
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
         let si = self.live(ev.a)?;
         if ev.cause == face_change::CLASS_LEVEL {
             let level = ev.c();
