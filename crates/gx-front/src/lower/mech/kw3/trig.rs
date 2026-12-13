@@ -1,7 +1,6 @@
-//! Extort (CR 702.101a), afflict (702.130a) and melee (702.121a): three
-//! printed keywords that are one triggered ability over parts the engine has.
-//! Each instance is its own ability, so each triggers separately (702.101b,
-//! 702.130b, 702.121b). An afflict amount that is not a positive constant, or
+//! Extort (CR 702.101a) and afflict (702.130a): two printed keywords that are
+//! one triggered ability over parts the engine has. Each instance is its own
+//! ability, so each triggers separately (702.101b, 702.130b). An afflict amount that is not a positive constant, or
 //! any keyword with a cost or filter it does not print, refuses
 //! `engine:mechanic <name>`. The wrong compiles (`cr_keywords_1`) read the
 //! amount wrongly.
@@ -11,17 +10,15 @@ use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
-use gx_ir::change::Change;
-use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Effect, Recipient};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::pay::Pay;
 use gx_ir::value::Value as Num;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 3] = ["Extort", "Afflict", "Melee"];
+pub const MECHANICS: [&str; 2] = ["Extort", "Afflict"];
 
 /// The lowering of mechanic `name`, or `None` when this module has no such one.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
@@ -30,9 +27,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
     let unit = plain && null(x.get("amount"));
     Some(match name {
         "Extort" if unit => Ok(extort()),
-        "Melee" if unit => Ok(melee()),
         "Afflict" if plain => super::amount(x).map(afflict).ok_or_else(refused),
-        "Extort" | "Melee" | "Afflict" => Err(refused()),
+        "Extort" | "Afflict" => Err(refused()),
         _ => return None,
     })
 }
@@ -106,28 +102,5 @@ fn afflict(n: i32) -> Ability {
             PlayerSet::One(PlayerRef::DefendingPlayerOf(ObjRef::Source)),
             Num::Fixed(n),
         )]),
-    }
-}
-
-/// CR 702.121a: on attacking, this creature gets +1/+1 until end of turn for
-/// each opponent its controller attacked with a creature. The tally is the
-/// turn's, as the engine keeps no per-combat one: an extra combat counts the
-/// opponents of the first.
-fn melee() -> Ability {
-    let bonus = if toggle::on("melee-pumps-one") {
-        Num::Fixed(1)
-    } else {
-        Num::Expr(Box::new(Expr::OpponentsAttacked(PlayerRef::You)))
-    };
-    Ability::Triggered {
-        event: TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)),
-        body: body(vec![Effect::Continuous(Continuous {
-            duration: Duration::EndOfTurn,
-            changes: vec![Change::PumpExpr {
-                power: bonus.clone(),
-                toughness: bonus,
-            }],
-            on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
-        })]),
     }
 }
