@@ -3,7 +3,7 @@
 <rect class="st" x="0" y="20" width="115" height="40" rx="7"/><rect class="c1" x="3" y="26" width="4" height="28" rx="2"/><text class="b" x="14" y="39">glossary</text><text class="mu" x="14" y="55">the only words</text>
 <rect class="kk" x="190" y="20" width="164" height="40" rx="7"/>
 <text class="kt" x="202" y="39">hld/</text>
-<text class="mu" x="202" y="55" style="fill:#e3f2f1">core topics, D1 to D24</text>
+<text class="mu" x="202" y="55" style="fill:#e3f2f1">core topics, D1 to D31</text>
 <rect class="kk" x="400" y="20" width="152" height="40" rx="7"/>
 <text class="kt" x="412" y="39">rules/</text>
 <text class="mu" x="412" y="55" style="fill:#e3f2f1">one doc per CR group</text>

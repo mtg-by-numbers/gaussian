@@ -310,6 +310,12 @@ div.stat:hover { background: none; border-top-color: transparent; }
 .hero { padding: 52px 0 8px; }
 .hero h1 { font: 600 3.25rem/1.02 var(--f-head); margin: 0 0 16px; letter-spacing: -.015em; }
 .hero .lede { font-size: var(--s-3); line-height: 1.5; color: var(--muted); max-width: 58ch; margin: 0; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
+.hero-actions a { display: inline-flex; align-items: center; padding: 7px 14px; border: 1px solid var(--rule-strong);
+  border-radius: 7px; background: var(--panel); color: var(--fg); text-decoration: none; font-size: var(--s-1); font-weight: 500; }
+.hero-actions a:hover { border-color: var(--accent); color: var(--accent); }
+.hero-actions a.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.hero-actions a.btn-primary:hover { filter: brightness(1.06); color: var(--accent-ink); }
 .home-inv { margin: 40px 0 8px; padding: 22px 24px 18px; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; }
 .prose .home-inv h2 { font: 600 var(--s-4)/1.2 var(--f-head); margin: 0 0 4px; padding: 0; border: 0; }
 .home-inv h2 a { color: var(--fg); text-decoration: none; }

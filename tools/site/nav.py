@@ -28,6 +28,7 @@ SECTIONS = [("design", "Design"), ("compliance", "Compliance"), ("roadmap", "Roa
 # Short nav titles, keyed by the path under docs/. A page not listed uses its `# ` title.
 TITLES = {
     "README.md": "How the docs work",
+    "quickstart.md": "Quickstart",
     "glossary.md": "Glossary",
     "compliance.md": "Overview",
     "proving.md": "How a rule is proven",
@@ -106,7 +107,7 @@ TITLES = {
 
 # Design: each core topic's group, by its number.
 HLD_GROUPS = [
-    ("Start", ["00-invariants", "00-decisions", "00-overview"]),
+    ("Start", ["00-invariants", "00-decisions", "00-overview", "quickstart"]),
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
     ("Proof and speed", ["12", "14", "16", "19", "25"]),

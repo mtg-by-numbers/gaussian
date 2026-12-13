@@ -105,6 +105,15 @@ class NavTitles(unittest.TestCase):
         self.assertIn("hld/22-encoders.md", rs)
         self.assertNotIn("state-encoding.md", rs)
 
+    def test_quickstart_sits_under_start_in_design(self):
+        _, sections = repo()
+        design = next(s for s in sections if s.key == "design")
+        start = next(g for g in design.groups if g.heading == "Start")
+        self.assertEqual(start.items[0].rel, "hld/00-invariants.md")
+        self.assertIn("quickstart.md", start.rels())
+        qs = next(i for i in start.items if i.rel == "quickstart.md")
+        self.assertEqual(qs.title, "Quickstart")
+
     def test_rule_numbers_and_report_titles(self):
         self.assertEqual(nav.rule_num("rules/614-616-replacement-prevention.md"), "614–616")
         self.assertEqual(nav.rule_num("rules/702-b-faces.md"), "702b")
