@@ -195,7 +195,24 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let b = cx.batch()?;
         cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
     }
+    pass_over_stack(cx, seat)?;
     Ok(Flow::Continue)
+}
+
+/// Engine point `mana-ability-passes-over-stack` (CR 405.6c): wrong, with
+/// something on the stack the activator does not get priority back; it goes
+/// to the next seat in turn order.
+#[cold]
+fn pass_over_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    if gx_state::mutant::on("mana-ability-passes-over-stack")
+        && crate::control::priority::stack_top(cx.g).is_some()
+    {
+        crate::control::priority::pass_after_reversal(cx, seat)?;
+    }
+    Ok(())
 }
 
 /// What a mana ability stopped for an option left in its frame at `at`: the
