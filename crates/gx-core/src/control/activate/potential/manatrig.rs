@@ -13,6 +13,7 @@ use super::slot::lost_ab;
 use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready, yield_of,
 };
+use crate::control::activate::SLOT_WORDS;
 use crate::mana;
 use gx_prog::spell::On;
 use gx_state::event::EventKind as K;
@@ -222,8 +223,9 @@ fn set_bits(b: &[u64]) -> impl Iterator<Item = usize> + '_ {
 /// Adds the mana `seat`'s "tapped for mana" rows give it (CR 106.12a): once
 /// per untapped source that taps for a type such a row hears (CR 605.1b,
 /// 605.4a). `skip` and `lost` are `try_potential_into_without`'s, so a source
-/// reserved for a cost is not counted. Returns whether `seat` has such a row
-/// in play.
+/// reserved for a cost is not counted. Returns `None` when `seat` has no such
+/// row in play, else the objects the walk's cost legs looked at (`None` when no
+/// leg asked).
 pub(super) fn bonus<
     J: Journal,
     L: FullLog + ?Sized,
@@ -237,11 +239,15 @@ pub(super) fn bonus<
     lost: Option<&crate::control::activate::bar::Lost>,
     extra_life: u32,
     cells: &mut [u32; unit::CELLS],
-) -> Result<bool, StepError> {
+) -> Result<Option<Option<[u32; SLOT_WORDS]>>, StepError> {
+    // A program with no such card pays this one test.
+    if !cx.env.derive.prog.has_mana_trigger() {
+        return Ok(None);
+    }
     let (rows, n) = for_mana_rows(cx, Some(seat))?;
     // No such trigger of the seat in play: no source adds anything.
     if n == 0 {
-        return Ok(false);
+        return Ok(None);
     }
     let mut gain = [0u32; unit::CELLS];
     let mut budget = super::legs::Budget::with_skip(extra_life, &skip);
@@ -305,5 +311,5 @@ pub(super) fn bonus<
             mana::merge(cells, w);
         }
     }
-    Ok(true)
+    Ok(Some(budget.seen()))
 }

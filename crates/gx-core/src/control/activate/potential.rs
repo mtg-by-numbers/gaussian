@@ -10,13 +10,15 @@ pub(super) mod coupled;
 mod each;
 mod legs;
 pub(super) mod manatrig;
+mod met;
 pub mod proved;
 mod slot;
 mod word;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
 use legs::Budget;
-pub(crate) use legs::{Met, SkipSlots, claimed_pools, has_tap_pool, shares};
+pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares};
+pub(crate) use met::Met;
 pub(crate) use slot::{MultiShape, SlotMana, life_cost, slot_mana, unmerge_unit};
 use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
@@ -322,7 +324,7 @@ impl SlotPot {
         if cx.env.derive.prog.has_mana_trigger() {
             // CR 106.12a: a trigger in play prevents O(1) removal; `without_slot` recomputes.
             let cells = &mut self.full.cells;
-            self.overflowed |= manatrig::bonus(cx, seat, [skip, None], lost, 0, cells)?;
+            self.overflowed |= manatrig::bonus(cx, seat, [skip, None], lost, 0, cells)?.is_some();
         }
         Ok(())
     }
@@ -686,11 +688,9 @@ pub(crate) fn try_potential_into_without_life<
     if coupled::end(cx, note) {
         coupled::fill(cx, seat, (skip, lost), &mut budget.life, s)?;
     }
-    // CR 106.12a: each untapped source that taps for a type a "tapped for
-    // mana" trigger of `seat` hears adds that row's mana again. Gated on the
-    // program's flag, so a game with no such card pays one test.
-    let triggers = cx.env.derive.prog.has_mana_trigger()
-        && manatrig::bonus(cx, seat, skip, lost, extra_life, &mut s.cells)?;
+    // CR 106.12a: each untapped source of a type a "tapped for mana" trigger of
+    // `seat` hears adds that row's mana again; one test without such a card.
+    let triggers = manatrig::bonus(cx, seat, skip, lost, extra_life, &mut s.cells)?;
     Met::note(met, &budget, triggers);
     Ok(())
 }
