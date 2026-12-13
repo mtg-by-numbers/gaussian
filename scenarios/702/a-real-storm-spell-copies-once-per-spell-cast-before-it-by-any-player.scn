@@ -2,26 +2,29 @@
 # this turn, by any player. The real sorcery with storm that makes a 1/1
 # token (Oracle id 7e6c7b57-bd6a-4ac8-bcab-c3a879f479c2) is cast after p1 and
 # p2 each cast one spell: two copies go on the stack, so three tokens come in
-# all, and the copies are not cast, so no further spell is counted. Four seats.
+# all. A second one is cast with three spells before it (the first storm spell
+# included, not its copies). With its trigger on the stack p2 casts a real
+# counterspell (Oracle id bb27bfdf-fe8d-45bd-ad62-8118dce06eda) at it: the count
+# was fixed as it was cast, so that is not in it, and the countered spell is
+# still copied as it last existed, three times. Four seats.
 scenario a-real-storm-spell-copies-once-per-spell-cast-before-it-by-any-player
-cites 702.40a
+cites 702.40a 608.2h 707.10
 source cr-rule 702.40a
 seats 4
 format commander
 tag keyword trigger copy oracle multiplayer
 def "Swarm Sorcery" oracle 7e6c7b57-bd6a-4ac8-bcab-c3a879f479c2
 def "Quiet Charm" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+def "Rewind Stand-in" oracle bb27bfdf-fe8d-45bd-ad62-8118dce06eda
 
 [setup]
 card p1 hand "Quiet Charm" as @c1
 card p2 hand "Quiet Charm" as @c2
 card p1 hand "Swarm Sorcery" as @storm
-mana p1 {1}{R}{1}{G}
-mana p2 {1}{R}
-card p1 library "Filler Card" x 5
-card p2 library "Filler Card" x 5
-card p3 library "Filler Card" x 5
-card p4 library "Filler Card" x 5
+card p1 hand "Swarm Sorcery" as @storm2
+mana p1 {1}{R}{1}{G}{1}{1}{1}{1}{1}{1}{R}{R}{G}{G}
+mana p2 {1}{R}{U}{U}{U}{U}
+card p2 hand "Rewind Stand-in" as @snare
 turn p1 main1
 priority p1
 
@@ -38,11 +41,6 @@ p3 pass
 p4 pass
 p1 pass
 p1 cast @storm
-
-[expect]
-events TriggerPend 1
-
-[actions]
 p1 pass
 p2 pass
 p3 pass
@@ -68,3 +66,25 @@ p4 pass
 [expect]
 tokens p1 3 creature
 count p1 stack 0
+
+[actions]
+p1 cast @storm2
+p1 pass
+p2 cast @snare target @storm2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @storm2 graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 3

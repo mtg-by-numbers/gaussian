@@ -3,9 +3,11 @@
 # is copied. The real sorcery with casualty 2 that makes a 4/3 token (Oracle
 # id 849a7ae8-2b4e-4fa5-9607-2bfc961fee40) is cast sacrificing the 2/2; the
 # 1/1 is not offered. The trigger copies the spell, and the copy and the spell
-# each make a token. Four seats.
+# each make a token. Cast again and countered by p2's real counterspell (Oracle
+# id bb27bfdf-fe8d-45bd-ad62-8118dce06eda) while the trigger waits, it is still
+# copied as it last existed (CR 608.2h, 707.10). Four seats.
 scenario a-real-casualty-spell-sacrificing-a-big-enough-creature-is-copied
-cites 702.153a
+cites 702.153a 608.2h 707.10
 source cr-rule 702.153a
 seats 4
 format commander
@@ -13,16 +15,17 @@ tag keyword trigger cost copy oracle multiplayer
 def "Ogre Rite" oracle 849a7ae8-2b4e-4fa5-9607-2bfc961fee40
 def "Small Pup" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
 def "Big Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rewind Stand-in" oracle bb27bfdf-fe8d-45bd-ad62-8118dce06eda
 
 [setup]
 card p1 hand "Ogre Rite" as @rite
+card p1 hand "Ogre Rite" as @rite2
+card p1 battlefield "Big Hound" as @big2
+card p2 hand "Rewind Stand-in" as @snare
+mana p2 {U}{U}{U}{U}
 card p1 battlefield "Small Pup" as @small
 card p1 battlefield "Big Hound" as @big
-mana p1 {4}{B}
-card p1 library "Filler Card" x 5
-card p2 library "Filler Card" x 5
-card p3 library "Filler Card" x 5
-card p4 library "Filler Card" x 5
+mana p1 {4}{B}{4}{B}
 turn p1 main1
 priority p1
 
@@ -63,3 +66,26 @@ p4 pass
 [expect]
 tokens p1 2 creature
 count p1 stack 0
+
+[actions]
+p1 cast @rite2 kick 1
+p1 choose @big2
+p1 pass
+p2 cast @snare target @rite2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @rite2 graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1

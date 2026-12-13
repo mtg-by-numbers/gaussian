@@ -107,16 +107,20 @@ fn afflict(n: i32) -> Ability {
 }
 
 /// CR 702.40a: a cast trigger of the spell itself that copies it once for each
-/// other spell cast before it this turn, by any player. The tally already
-/// holds this spell, so one is taken off; copies are never cast (CR 707.10),
-/// so they add to no later count.
+/// other spell cast before it this turn, by any player. The pended trigger
+/// carries the count through this cast (`ctx.event_n`), so a spell cast in
+/// response does not move it; one is taken off for this spell. Copies are not
+/// cast (CR 707.10), so they add to no count.
 fn storm() -> Ability {
-    let players = if toggle::on("storm-counts-own-spells") {
-        PlayerSet::One(PlayerRef::You)
+    // Wrong lowerings: the tally read as the trigger resolves, or own spells only.
+    let tally = |players| Num::Expr(Box::new(Expr::TurnHistory(players, History::SpellsCast)));
+    let all = if toggle::on("storm-reads-tally-at-resolution") {
+        tally(PlayerSet::All)
+    } else if toggle::on("storm-counts-own-spells") {
+        tally(PlayerSet::One(PlayerRef::You))
     } else {
-        PlayerSet::All
+        Num::Expr(Box::new(Expr::EventAmount))
     };
-    let all = Num::Expr(Box::new(Expr::TurnHistory(players, History::SpellsCast)));
     let before = if toggle::on("storm-counts-itself") {
         all
     } else {

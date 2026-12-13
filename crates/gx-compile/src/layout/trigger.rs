@@ -76,13 +76,8 @@ fn routine_of(
 /// Whether `ev` is the cast of the ability's own spell (CR 702.40a).
 fn is_own_cast(ev: &TriggerEvent) -> bool {
     use gx_ir::filter::{Filter, ObjRef};
-    matches!(
-        ev,
-        TriggerEvent::Cast {
-            spells: Filter::SameObject(ObjRef::Source),
-            ..
-        }
-    )
+    let own = Filter::SameObject(ObjRef::Source);
+    matches!(ev, TriggerEvent::Cast { spells, .. } if *spells == own)
 }
 
 /// The row's condition: `cond`, or for a body limited to once each turn under

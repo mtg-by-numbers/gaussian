@@ -6,20 +6,23 @@
 //! | `CopySpell { spell, controller, times: n, retarget: true }` | `COPY_STACK_OBJECT rD, <spell>, <seat>`, `n` times, each into its own `rD` | 707.10, 707.10c |
 //!
 //! `<spell>` is the register of the target, or `ctx.self` for the resolving
-//! spell or ability itself (still on the stack while it resolves, CR 608.2n);
+//! spell or ability itself (still on the stack while it resolves, CR 608.2n), or,
+//! in the cast trigger of the spell itself, its member of the event group
+//! (`FOR_EACH_OBJ`), which holds the spell's image once it leaves the stack;
 //! `<seat>` is the copy's controller, who chooses its new targets (CR 707.10c).
-//! The op makes no copy of an object that has left the stack, and a seat that
-//! has left the game makes none (CR 608.2b, 800.4a); the routine goes on. A
-//! copy is put on the stack, never cast, so the op counts no cast (CR 707.10).
+//! The op makes no copy of an object that has left the stack unless an event
+//! group holds its image, and a seat that has left the game makes none (CR
+//! 608.2b, 800.4a); the routine goes on. A copy is put on the stack, never
+//! cast, so the op counts no cast (CR 707.10).
 //!
 //! Refusals: `engine:copy spell in a mana ability`, `engine:copy spell in a
-//! batch`, `engine:copy spell from a trigger` (a trigger of the spell itself
-//! copies it as it last existed once it left the stack, CR 608.2h, 707.10; the
-//! op would make none) and `engine:copy spell in a loop` (the op flushes and suspends for
-//! a replacement choice and for the new targets, so it cannot sit in an open
-//! batch or a loop's body), `engine:copy spell same targets` (`retarget:
-//! false` waits for the op's flag), `engine:copy spell times` (neither a constant of 1 to 3 nor a count)
-//! and `compile:registers`.
+//! batch`, `engine:copy spell from a trigger` (any trigger but the cast trigger of
+//! the spell itself: no group holds the spell, CR 608.2h, 707.10) and
+//! `engine:copy spell in a loop` (the op flushes and suspends for a replacement
+//! choice and for the new targets, so it cannot sit in an open batch or a
+//! loop's body), `engine:copy spell same targets` (`retarget: false` waits for
+//! the op's flag), `engine:copy spell times` (neither a constant of 1 to 3 nor
+//! a count) and `compile:registers`.
 
 use super::guards::resolve_obj;
 use super::{Compiled, Text, player};
@@ -57,7 +60,6 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         return Err("engine:copy spell same targets".into());
     }
     // An ordinary, granted, delayed or reflexive trigger: the spell may be gone.
-    // Only the spell's own cast trigger copies it: it is under the trigger.
     if t.trigger && !OWN_CAST.get() && x.spell == ObjRef::Source {
         return Err("engine:copy spell from a trigger".into());
     }
@@ -71,7 +73,6 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if crate::toggle::on("spell-copy-lost") {
         return Ok(());
     }
-    let spell = resolve_obj(x.spell, t)?;
     // Scoped wrong compile (CR 707.10, 112.2): the spell's controller is the
     // copy's, not the player the card names.
     let who = if crate::toggle::on("copy-spell-for-the-caster") {
@@ -79,15 +80,24 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     } else {
         player(&x.controller, t)?
     };
-    let Some(n) = n else {
-        return counted(x, &spell, &who, c, t);
+    let make = |c: &mut Compiled, t: &mut Text<'_>, spell: &str| {
+        let Some(n) = n else {
+            return counted(x, spell, &who, c, t);
+        };
+        for _ in 0..n {
+            let d = t.reg()?;
+            t.lines
+                .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+        }
+        Ok(())
     };
-    for _ in 0..n {
-        let d = t.reg()?;
-        t.lines
-            .push(format!("COPY_STACK_OBJECT r{d}, {spell}, {who}"));
+    // The cast trigger of the spell itself copies its member of the event group,
+    // which holds the image of a spell countered in response (CR 608.2h, 707.10).
+    if t.trigger && OWN_CAST.get() && x.spell == ObjRef::Source {
+        return super::evmember::each(c, t, make);
     }
-    Ok(())
+    let spell = resolve_obj(x.spell, t)?;
+    make(c, t, &spell)
 }
 
 /// The copies of a count read at resolution (CR 702.40a): the count is held in

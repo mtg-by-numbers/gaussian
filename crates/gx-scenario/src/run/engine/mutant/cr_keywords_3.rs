@@ -10,6 +10,8 @@ group! {
     StormCountsItself,
     /// Storm counts only the controller's own spells (wrong, CR 702.40a).
     StormCountsOwnSpells,
+    /// Storm reads the tally as its trigger resolves (wrong, CR 702.40a).
+    StormReadsTallyAtResolution,
     /// Casualty takes a creature of any power for its cost (wrong, CR
     /// 702.153a).
     CasualtyAnyCreature,
@@ -22,6 +24,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::StormCountsItself => Some("storm-counts-itself"),
         M::StormCountsOwnSpells => Some("storm-counts-own-spells"),
+        M::StormReadsTallyAtResolution => Some("storm-reads-tally-at-resolution"),
         M::CasualtyAnyCreature => Some("casualty-any-creature"),
         M::CasualtyNeverCopies => Some("casualty-never-copies"),
     }
@@ -34,6 +37,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::StormCountsItself,
+        &["702.40a"],
+        &["a-real-storm-spell-copies-once-per-spell-cast-before-it-by-any-player"],
+    ),
+    (
+        M::StormReadsTallyAtResolution,
         &["702.40a"],
         &["a-real-storm-spell-copies-once-per-spell-cast-before-it-by-any-player"],
     ),
@@ -58,6 +66,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::StormCountsItself, "gx-front::lower::mech::kw3::trig"),
     (M::StormCountsOwnSpells, "gx-front::lower::mech::kw3::trig"),
+    (M::StormReadsTallyAtResolution, "gx-front::lower::mech::kw3::trig"),
     (M::CasualtyAnyCreature, "gx-front::lower::mech::kw3::casualty"),
     (M::CasualtyNeverCopies, "gx-front::lower::mech::kw3::casualty"),
 ];
