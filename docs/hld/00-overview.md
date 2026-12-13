@@ -36,7 +36,7 @@ before it.
 | | Build time | Run time |
 |---|---|---|
 | Crates | `gx-front`, `gx-ir`, `gx-compile` | `gx-state`, `gx-view`, `gx-core` |
-| Input | Oracle text, through oracle-grammar | a linked program and a seat's action |
+| Input | Oracle text, through [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) | a linked program and a seat's action |
 | Output | a program: bytes | events, a decision and its legal list |
 | Allocation | signed-off scopes (`front.parse`, `compile.card`, ...) | none: `no_std`, no `alloc` |
 | Runs | once per Oracle update, once per card, once per game (link) | once per transition |
@@ -55,7 +55,7 @@ not listed here does not exist.
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
-| `gx-front` | `ogram` | Oracle text to IR through oracle-grammar | `front` |
+| `gx-front` | `ogram` | Oracle text to IR through [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) | `front` |
 | | `readings` | the selection file and the refusal list | `front` |
 | | `fields` | every present field of a lowered face read or listed with a reason | `front` |
 | `gx-ir` | `card`, `ability`, `again`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `play`, `players`, `rule`, `scoped`, `tokens` | the typed IR | `front` |

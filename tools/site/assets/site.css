@@ -149,7 +149,9 @@ main { min-width: 0; padding: 28px 0 56px; }
 .prose h2 + h3 { margin-top: 14px; }
 .prose p, .prose li { text-wrap: pretty; }
 .prose li + li { margin-top: 3px; }
-.prose blockquote { margin: 16px 0; padding: 2px 16px; border-left: 3px solid var(--accent); color: var(--muted); }
+.prose blockquote { margin: 18px 0; padding: 12px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--fg); }
+.prose blockquote > :first-child { margin-top: 0; }
+.prose blockquote > :last-child { margin-bottom: 0; }
 .prose hr { border: 0; border-top: 1px solid var(--rule); margin: 32px 0; }
 .prose strong { font-weight: 650; }
 code, kbd, pre { font-family: var(--f-mono); }

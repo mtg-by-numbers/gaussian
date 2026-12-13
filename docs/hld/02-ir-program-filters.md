@@ -1,6 +1,6 @@
 # IR, program and filters
 
-Oracle text reaches the engine through one path: oracle-grammar parses it,
+Oracle text reaches the engine through one path: [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) parses it,
 `gx-front::ogram` lowers each accepted reading into `gx-ir`, and `gx-compile`
 turns the IR into a pointer-free **program** of 8-byte **ops**, **filters** and
 **card definitions**. A filter is at most four 128-bit **signature** tests plus
@@ -8,6 +8,8 @@ one residual routine, so the common predicate ("creature you control") costs two
 128-bit compares and no op dispatch. Keywords are not interpreted at run time:
 each one expands at compile time into abilities, statics, replacements, checks
 or cast options, under one contract that every CR 702 doc fills in. Terms: [glossary](../glossary.md).
+
+> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` reads pinned, checksummed **face releases** from [`vishvananda/oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (Apache-2.0) rather than hand-scripting cards or parsing raw English in the engine; cards upstream cannot parse unambiguously are refused, never silently guessed.
 
 ## Rules designed here
 

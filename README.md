@@ -4,7 +4,9 @@
 
 A rules-first Magic: The Gathering engine suite in Rust. Every rule of the Comprehensive Rules (pin `2026-11-06`, <!--num ledger.ids-->3,329<!--/num--> rule ids) has exactly one home module in the engine, every major architectural choice is written down before code ([`docs/hld/`](docs/hld/00-decisions.md)), and a rule counts as followed only when a passing scenario fails on a deliberately wrong mutant engine.
 
-![gaussian suite architecture: build-time crates compile Oracle text into gx-prog; no_std zero-alloc core crates step games; signed-off edge crates handle replication, search, serving and proof, aligned beside specs, step loop, and gx-alloc.](docs/img/quickstart-architecture.svg)
+![gaussian suite architecture: build-time crates consume oracle-grammar into gx-prog; no_std zero-alloc core crates step games; signed-off edge crates handle replication, search, serving and proof, aligned beside specs, step loop, and gx-alloc.](docs/img/quickstart-architecture.svg)
+
+> **Front end powered by [`oracle-grammar`](https://github.com/vishvananda/oracle-grammar):** `gaussian` does not hand-script card definitions or parse raw English inside the core. Every card enters through pinned, SHA-verified Apache-2.0 **face releases** from [`vishvananda/oracle-grammar`](https://github.com/vishvananda/oracle-grammar) (<!--num census.cards-->31,593<!--/num--> cards in census), which parses Oracle text into structured IR and refuses ambiguous cards rather than guessing; `gx-front` lowers `oracle-ir` into `gx-ir`, and `gx-compile` emits immutable `gx-prog` tables.
 
 ## Why gaussian's architecture is distinctive
 
@@ -20,7 +22,7 @@ The workspace holds 23 Rust crates separated by build time, zero-alloc core, and
 
 | Layer / directory | Contents | Start here |
 |---|---|---|
-| Build-time (`crates/gx-{front,ir,compile}`) | Oracle parser (<!--num census.cards-->31,593<!--/num--> cards in census), typed IR, lowering & filters -> `gx-prog` | [Quickstart](docs/quickstart.md) |
+| Build-time (`crates/gx-{front,ir,compile}`) | Consumes [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) face releases (<!--num census.cards-->31,593<!--/num--> cards), typed IR, lowering & filters -> `gx-prog` | [Quickstart](docs/quickstart.md) |
 | Core (`crates/gx-{prog,state,view,core}`) | Immutable ops, `Copy` store & journal, incremental `derive()`, `act()`, control stack, layers, SBA | [Overview](docs/hld/00-overview.md) |
 | Edge (`crates/gx-{alloc,blob,log,encode,oracle,...}`) | Replication blobs, bot policies/search/SIMD/ML, server/CLI/web UI, scenarios & benches | [Invariants](docs/hld/00-invariants.md) |
 | Specs & proofs (`docs/`, `scenarios/`, `runs/`) | Glossary, 31 decisions (`D1`–`D31`), 26 HLD/LLD topic specs, 69 rule-group docs, `.scn` corpus | [How docs work](docs/README.md) |
