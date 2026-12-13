@@ -177,3 +177,23 @@ fn granted_exalted_and_flanking_lower_in_static_and_effect() {
             .unwrap_or_else(|e| panic!("effect grant of {kw_name} should lower: {e}"));
     }
 }
+
+/// CR 702.105b, 702.116b, 702.86b, 113.2c: two printed instances of dethrone,
+/// myriad or annihilator each trigger separately, so both stay; a second
+/// flying does nothing and is dropped.
+#[test]
+fn a_second_triggered_keyword_instance_is_kept() {
+    for (name, kw) in [
+        ("Dethrone", Keyword::Dethrone),
+        ("Myriad", Keyword::Myriad),
+    ] {
+        let a = format!(
+            r#"{{"kind":"Mechanic","args":{{"mechanic":"{name}","filter":null,"amount":null,"cost":null}}}}"#
+        );
+        let card = lower::lower(&creature_face(&[&a, &a])).expect("lowers");
+        assert_eq!(card.abilities, vec![Ability::Keyword(kw); 2], "{name}");
+    }
+    let fly = r#"{"kind":"Keyword","args":{"kind":"Flying"}}"#;
+    let card = lower::lower(&creature_face(&[fly, fly])).expect("lowers");
+    assert_eq!(card.abilities, vec![Ability::Keyword(Keyword::Flying)]);
+}
