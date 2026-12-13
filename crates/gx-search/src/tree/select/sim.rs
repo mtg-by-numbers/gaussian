@@ -21,6 +21,7 @@ use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
 use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
 use crate::tree::rank::{self, Ranker};
 
+use super::prior;
 use super::resume::{NO_SNAP, ROOT};
 use super::{PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
 
@@ -492,16 +493,24 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         };
         let max = sim.cfg.payment_plans;
         let order = sim.cfg.cand_order;
+        let net = prior::net_logits(
+            &mut self.eval,
+            &mut self.world,
+            self.program,
+            (dec, codes, cap),
+            &sim.cfg,
+        )
+        .map(Ranker::scored);
         let World { g, d, x, .. } = &mut self.world;
         let mut buf = Buf { g, d, x };
         if max > 1 {
-            let (c, p) = pay::planned(&mut buf, self.program, &ask, &sim.cfg);
+            let (c, p) = pay::planned(&mut buf, self.program, &ask, &sim.cfg, net.as_ref());
             (c, p, base)
         } else {
             let ranked = rank::pull(order, dec, &*buf.g, &mut *buf.d, self.program, &mut *buf.x);
-            let r = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
+            let own = ranked.then(|| Ranker::new(order, dec, &*buf.d)).flatten();
             (
-                candidates_in(&*buf.g, &ask, r.as_ref()),
+                candidates_in(&*buf.g, &ask, net.as_ref().or(own.as_ref())),
                 Plans::default(),
                 base,
             )

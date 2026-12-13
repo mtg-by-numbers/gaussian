@@ -438,3 +438,17 @@ fn base_prior_keys_validate_label_and_hash() {
     // earlier default (share 0, not folded) is reused for the new one.
     assert_ne!(default_hash, 0xeff5_d0c0_f92a_a25d);
 }
+
+/// `cand_order = "net"` sets the order, labels the arm, and `"key"` is the
+/// default and leaves the label alone.
+#[test]
+fn cand_order_net_labels_the_arm() {
+    let w = |t: &str| Value::Word(t.into());
+    let mut s = Settings::DEFAULT;
+    set(&mut s, Search, "cand_order", &w("net")).unwrap();
+    assert_eq!(s.config.cand_order, crate::sim::CandOrder::Net);
+    assert_eq!(label("search", &s), "search[cand_order=net]");
+    set(&mut s, Search, "cand_order", &w("key")).unwrap();
+    assert_eq!(label("search", &s), "search");
+    assert!(set(&mut s, Search, "cand_order", &w("best")).is_err());
+}

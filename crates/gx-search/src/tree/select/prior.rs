@@ -9,11 +9,16 @@
 
 use gx_core::control::Decision;
 
-use crate::eval::Ask;
+use gx_view::ce::part::Program;
+
+use crate::eval::{Ask, Evaluator};
 use crate::sim::walk::{self, At};
-use crate::sim::{Config, Leaf, MAX_CANDIDATES, SEATS, Settle};
+use crate::sim::world::World;
+use crate::sim::{CandOrder, Config, Leaf, MAX_CANDIDATES, SEATS, Settle};
 use crate::tree::key::Cands;
 use crate::tree::node::{ONE, Priors};
+use crate::tree::pay::{self, Ask as Point, Buf, Plans};
+use crate::tree::rank::Ranker;
 
 /// Domain tag for deterministic root Dirichlet(1) prior exploration noise.
 const ROOT_NOISE_TAG: u64 = u64::from_be_bytes(*b"rootnois");
@@ -41,6 +46,22 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             || cfg.noise > 0
             || self.eval.prior_base() > 0
             || self.eval.prior_base_opp() > 0
+    }
+
+    /// The root's candidates and plans at `ask`, ordered by the net's policy
+    /// score when `cfg.cand_order` is `net` and the list is wider than the cap.
+    pub(super) fn root_planned(&mut self, ask: &Point<'_>, cfg: &Config) -> (Cands, Plans) {
+        let net = net_logits(
+            &mut self.eval,
+            &mut self.world,
+            self.program,
+            (ask.dec, ask.codes, ask.cap),
+            cfg,
+        )
+        .map(Ranker::scored);
+        let World { g, d, x, .. } = &mut self.world;
+        let mut buf = Buf { g, d, x };
+        pay::planned(&mut buf, self.program, ask, cfg, net.as_ref())
     }
 
     /// The net prior over `cands` at `dec` (legal list `codes`) where the
@@ -151,6 +172,25 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         out.prior_refused += 1;
         None
     }
+}
+
+/// The net's policy logits over `codes` at `dec`, read in the world `w`
+/// stands at, when `cfg.cand_order` is [`CandOrder::Net`], the evaluator reads
+/// a prior and the list is wider than `cap` (a list that fits in the limit
+/// keeps the key order and costs no read); `None` leaves the key order. This
+/// is one net eval beside the prior's own, one row per listed code.
+pub(super) fn net_logits<'e>(
+    eval: &'e mut Evaluator,
+    w: &mut World,
+    program: &dyn Program,
+    (dec, codes, cap): (&Decision, &[u32], usize),
+    cfg: &Config,
+) -> Option<&'e [i32]> {
+    if cfg.cand_order != CandOrder::Net || codes.len() <= cap || !eval.prior_on() {
+        return None;
+    }
+    eval.logits((&mut w.g, &mut w.d, &mut w.x), program, dec, codes)
+        .ok()
 }
 
 /// The base answer (candidate 0) at `base` of 65,536, the rest evenly (each

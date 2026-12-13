@@ -74,7 +74,7 @@ Every key below is built unless marked reserved. Defaults and ranges are in
 | Purpose | Keys |
 |---|---|
 | Budget | `sims`, `sims_pool` (a per-decision draw of budgets), `adapt_fast_sims` and `adapt_top1` (a short search when the net prior is confident), `stop_early` |
-| Tree shape | `limit`, `prior_top_k` and `widen_visits` (widening), `opponent_nodes`, `opponent_limit`, `opponent_focus` (`all` or `leader`), `max_n` (`false` is paranoid), `cpuct` |
+| Tree shape | `limit`, `prior_top_k` and `widen_visits` (widening), `opponent_nodes`, `opponent_limit`, `opponent_focus` (`all` or `leader`), `max_n` (`false` is paranoid), `cpuct`, `cand_order` (`key`, `rank`, `side`, or `net`: with `prior=net` and a list wider than `limit`, the candidates after the base answer are the network's policy score, highest first, ties by key; each such node reads the net once more, one row per listed code; without a net prior, or in a list that fits, it is the key order) |
 | Worlds and reuse | `worlds`, `node_cache` (resume a simulation from a held world's snapshot), `tt` (a position cache), `edge_state`, `diverge_siblings` |
 | Leaf | `leaf`, `leaf_weights`, `leaf_mana`, `leaf_settle` (`none`, `stack`, `turns<N>` in arm names), `settle_cap`, `urgency` |
 | Evaluator | `[seat.eval]` `signals`, `weights`, `mixer`, `normalise`, `net`, `prior`, `prior_temp`, `prior_mix`, `base_prior_own`, `base_prior_opp` |

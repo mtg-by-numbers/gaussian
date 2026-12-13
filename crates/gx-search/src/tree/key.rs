@@ -452,14 +452,18 @@ pub fn candidates_in(g: &St, ask: &Ask<'_>, rank: Option<&Ranker<'_>>) -> Cands 
             continue;
         }
         let r = match (rank, &plan) {
-            (Some(rk), Some(p)) => match rk.rank(g, dec, p, c) {
+            (Some(rk), Some(p)) => match rk.rank(g, dec, p, i, c) {
                 Some(r) => r,
                 None => continue,
             },
             _ => 0,
         };
-        if let Some(e) = rest[..n_rest].iter_mut().find(|e| e.1 == k) {
-            e.3 += 1;
+        if let Some(at) = rest[..n_rest].iter().position(|e| e.1 == k) {
+            rest[at].3 += 1;
+            // One key stands for its best-ranked code (a net scores each code).
+            if r < rest[at].0 {
+                n_rest = move_up(&mut rest, n_rest, at, (r, i as u16));
+            }
             continue;
         }
         let pos = rest[..n_rest].partition_point(|e| (e.0, e.1) < (r, k));
@@ -484,4 +488,20 @@ pub fn candidates_in(g: &St, ask: &Ask<'_>, rank: Option<&Ranker<'_>>) -> Cands 
     }
     out.cut = (codes.len() as u32).saturating_sub(kept) as u16;
     out
+}
+
+/// Entry `at` of the sorted `rest[..n]` re-ranked to `r` and named by code
+/// index `i`, kept in order; the entries' count `n` is unchanged.
+fn move_up(
+    rest: &mut [(u64, EdgeKey, u16, u16); MAX_CANDIDATES],
+    n: usize,
+    at: usize,
+    (r, i): (u64, u16),
+) -> usize {
+    let (k, count) = (rest[at].1, rest[at].3);
+    rest.copy_within(at + 1..n, at);
+    let pos = rest[..n - 1].partition_point(|e| (e.0, e.1) < (r, k));
+    rest.copy_within(pos..n - 1, pos + 1);
+    rest[pos] = (r, k, i, count);
+    n
 }
