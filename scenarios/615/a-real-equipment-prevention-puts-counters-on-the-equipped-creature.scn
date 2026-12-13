@@ -18,10 +18,6 @@ card p1 battlefield "Moss Bear" as @host
 card p1 battlefield "Moss Bear" as @other
 card p1 battlefield "Stand-in Habit" attached @host as @habit
 card p3 battlefield "Ember Drake" as @drake
-card p1 library "Filler Card" x 5
-card p2 library "Filler Card" x 5
-card p3 library "Filler Card" x 5
-card p4 library "Filler Card" x 5
 turn p1 main1
 priority p1
 

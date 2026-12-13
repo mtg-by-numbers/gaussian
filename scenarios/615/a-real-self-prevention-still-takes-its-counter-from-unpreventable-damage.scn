@@ -14,10 +14,6 @@ def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
 [setup]
 card p1 battlefield "Stand-in Tiger" as @tiger counter +1/+1 5
 card p3 battlefield "Ember Drake" as @drake
-card p1 library "Filler Card" x 5
-card p2 library "Filler Card" x 5
-card p3 library "Filler Card" x 5
-card p4 library "Filler Card" x 5
 turn p1 main1
 priority p1
 

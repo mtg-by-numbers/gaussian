@@ -17,6 +17,9 @@ group! {
     /// A removal rider skips damage that can't be prevented, though the
     /// replacement still applies to it (wrong, CR 615.12, 615.5).
     UnpreventableSkipped,
+    /// Each source of simultaneous damage on one permanent takes its own
+    /// counter change, not one for the whole event (wrong, CR 615.5, 615.13).
+    OneChangePerSource,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -34,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::UnpreventableSkipped,
         "prevention-rider-skipped-when-unpreventable",
     ),
+    (M::OneChangePerSource, "prevention-rider-per-source"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -67,6 +71,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.12"],
         &["a-real-self-prevention-still-takes-its-counter-from-unpreventable-damage"],
     ),
+    (
+        M::OneChangePerSource,
+        &["615.5"],
+        &["a-real-self-prevention-takes-one-counter-from-two-simultaneous-sources"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -75,4 +84,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RemovalOneForEachDamage, "gx-core::replace"),
     (M::PutOnePerEvent, "gx-core::replace"),
     (M::UnpreventableSkipped, "gx-core::replace"),
+    (M::OneChangePerSource, "gx-core::replace"),
 ];

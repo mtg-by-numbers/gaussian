@@ -63,6 +63,7 @@ pub(super) fn prevent_and_change(
 ) -> Result<u8, ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let put = arg == ALL_PUT_COUNTERS;
+    let change_staged = matches!(affected(&ev), Affected::Obj(o) if staged_change(rows, at, o));
     // Engine point (CR 615.5, wrong): the counters are left out.
     if gx_state::mutant::on("prevention-counters-dropped") {
         rows.remove(at);
@@ -77,7 +78,15 @@ pub(super) fn prevent_and_change(
         amount(&ev)
     };
     match affected(&ev) {
-        Affected::Obj(obj) if n > 0 => {
+        // The change is one for every simultaneous damage on the object: the
+        // earlier row already holds it.
+        Affected::Obj(_) if change_staged => rows.remove(at),
+        Affected::Obj(obj) => {
+            let n = n.saturating_add(absorb_simultaneous(rows, at, obj, put));
+            if n == 0 {
+                rows.remove(at);
+                return Ok(result::PREVENTED);
+            }
             if let Some(r) = rows.ev.get_mut(at) {
                 *r = plus_one(ev.batch, obj, put, n);
             }
@@ -106,7 +115,9 @@ pub(super) fn unprevented(rows: &mut Rows<'_>, at: usize, arg: u16) -> Result<u8
     if gx_state::mutant::on("prevention-rider-skipped-when-unpreventable") {
         return Ok(0);
     }
-    if let (Affected::Obj(obj), true) = (affected(&ev), arg == ALL_REMOVE_COUNTER) {
+    if let (Affected::Obj(obj), true) = (affected(&ev), arg == ALL_REMOVE_COUNTER)
+        && !staged_change(rows, at, obj)
+    {
         rows.insert_child(at, plus_one(ev.batch, obj, false, 1))?;
     }
     Ok(0)
@@ -116,4 +127,55 @@ pub(super) fn unprevented(rows: &mut Rows<'_>, at: usize, arg: u16) -> Result<u8
 pub(super) const fn is_rider(id: u16) -> bool {
     routine::form(id) == routine::PREVENT
         && matches!(routine::arg(id), ALL_REMOVE_COUNTER | ALL_PUT_COUNTERS)
+}
+
+/// Engine point (CR 615.5, wrong): each source takes its own counter change.
+fn per_source() -> bool {
+    gx_state::mutant::on("prevention-rider-per-source")
+}
+
+/// Whether a row before `at` already holds this prevention's +1/+1 counter
+/// change for `obj` in the batch: simultaneous damage on one object is one
+/// event for the rider (CR 615.5, 615.13). Shared with shield counters.
+pub(super) fn staged_change(rows: &Rows<'_>, at: usize, obj: u32) -> bool {
+    if per_source() {
+        return false;
+    }
+    let (Some(me), Some(before)) = (rows.ev.get(at), rows.ev.get(..at)) else {
+        return false;
+    };
+    let kind = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
+    before.iter().any(|r| {
+        matches!(r.event_kind(), Some(K::AddCounters | K::RemoveCounters))
+            && r.batch == me.batch
+            && r.a == obj
+            && u32::from(r.c[0]) == kind
+    })
+}
+
+/// Removes the other preventable damage rows after `at` on `obj` (the same
+/// application prevents them) and returns their damage when `sum`, else 0.
+/// Unpreventable damage stays (CR 615.12).
+pub(super) fn absorb_simultaneous(rows: &mut Rows<'_>, at: usize, obj: u32, sum: bool) -> u32 {
+    if per_source() {
+        return 0;
+    }
+    let mut total = 0u32;
+    let mut j = at + 1;
+    while j < rows.n {
+        match rows.ev.get(j).copied() {
+            Some(r)
+                if r.event_kind() == Some(K::DamageDealt)
+                    && matches!(affected(&r), Affected::Obj(o) if o == obj)
+                    && !super::shield::unpreventable(Some(&r)) =>
+            {
+                if sum {
+                    total = total.saturating_add(amount(&r));
+                }
+                rows.remove(j);
+            }
+            _ => j += 1,
+        }
+    }
+    total
 }

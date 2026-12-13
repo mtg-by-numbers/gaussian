@@ -1,0 +1,44 @@
+# Four seats. A real creature (Oracle id 70787d8b-0a40-43ea-837a-9617dc13e7e5)
+# prevents damage to each other creature its controller has and puts a +1/+1
+# counter on it for each 1 damage prevented. Two blockers deal combat damage to
+# p1's attacker at the same time: all of it is prevented and the counters
+# come as one put, the sum of both sources (CR 615.5, 615.13).
+scenario a-real-prevention-puts-one-sum-of-counters-for-two-simultaneous-sources
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage counters combat oracle
+def "Stand-in Vigor" oracle 70787d8b-0a40-43ea-837a-9617dc13e7e5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Vigor" as @vigor
+card p1 battlefield "Moss Bear" as @mine
+card p2 battlefield "Moss Bear" as @b1
+card p2 battlefield "Moss Bear" as @b2
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @mine p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b1 @mine
+p2 block @b2 @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+damage @mine 0
+counter @mine +1/+1 4
