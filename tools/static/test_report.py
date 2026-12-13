@@ -227,7 +227,7 @@ class ReportMutants(unittest.TestCase):
         other = os.path.join(self.legacy, "cargo-mutants-elsewhere-ABCDEF.tmp")
         for d in (dead, busy, other):
             os.makedirs(d)
-        user = subprocess.Popen(["sleep", "30"], cwd=busy)
+        user = subprocess.Popen(["sleep", "infinity"], cwd=busy)
         try:
             p = self.run_report()
         finally:
