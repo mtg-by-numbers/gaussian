@@ -89,11 +89,8 @@ pub mod echo;
 pub(crate) mod entering;
 mod listen;
 pub(crate) mod lki;
-<<<<<<< HEAD
 mod patch_hold;
-=======
 mod points;
->>>>>>> origin/main
 mod quiet;
 pub mod shuffle;
 mod tally;
