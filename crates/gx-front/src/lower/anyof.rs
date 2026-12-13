@@ -11,35 +11,95 @@
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::dmgtrig::{DamageEvent, Per, Recipients};
 use gx_ir::filter::{Filter, ObjRef, Zone};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/7";
+pub const VERSION: &str = "anyof/8";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
 /// ability for one event), or `None` for today's path (`super::lower`,
 /// before `mech::ability`).
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    if kind(a) != Some("Triggered") {
-        return None;
-    }
-    let x = args(a);
+    let x = triggered(a)?;
     let [(k, alts)] = x.get("event")?.obj()? else {
         return None;
     };
     if k == "Turn" {
         return main_phases(alts).map(|alts| split(x, &alts));
     }
+    if k == "Filtered" {
+        let alts = filtered(alts)?;
+        if let Err(e) = unshared(x) {
+            return Some(Err(e));
+        }
+        return Some(split(x, &alts));
+    }
     let alts = alts.arr().filter(|v| k == "AnyOf" && !v.is_empty())?;
     Some(split(x, alts))
+}
+
+/// The triggered ability `a` is, under any printed label it has.
+fn triggered(a: &Value) -> Option<&Value> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    (kind(a) == Some("Triggered")).then(|| args(a))
+}
+
+/// [`unshared`] for the ability `a` given to an object.
+pub(super) fn unshared_given(a: &Value) -> Result<(), Refusal> {
+    triggered(a).map_or(Ok(()), unshared)
+}
+
+/// "Once each turn" over several events is one limit of the one ability (CR
+/// 603.2h). Split, each event would have a limit of its own, so a limit on the
+/// trigger `x` refuses here, for one under a condition and one given to an
+/// object.
+fn unshared(x: &Value) -> Result<(), Refusal> {
+    let limited = |k: &str| {
+        x.get("limits")
+            .and_then(|l| l.get(k))
+            .is_some_and(|v| !v.is_null())
+    };
+    if limited("per_turn") || limited("total") {
+        return Err(shape("any of shared limit"));
+    }
+    Ok(())
+}
+
+/// "Whenever A or B, under a condition on the event" (`Filtered { c, AnyOf
+/// [a, b] }`, CR 603.2, 603.4): the condition goes with each event, so the
+/// alternatives are `Filtered { c, a }` and `Filtered { c, b }` (`None` for a
+/// filter over any other event, which keeps today's path). Wrong lowering
+/// (scenario mutant): the condition stays on the first event only.
+fn filtered(f: &Value) -> Option<Vec<Value>> {
+    let c = f.get("condition")?;
+    let [(k, alts)] = f.get("event")?.obj()? else {
+        return None;
+    };
+    let alts = alts.arr().filter(|v| k == "AnyOf" && !v.is_empty())?;
+    let drops = crate::toggle::on("or-trigger-drops-the-condition");
+    Some(
+        alts.iter()
+            .enumerate()
+            .map(|(i, e)| {
+                if drops && i > 0 {
+                    return e.clone();
+                }
+                let m = vec![
+                    ("condition".to_owned(), c.clone()),
+                    ("event".to_owned(), e.clone()),
+                ];
+                Value::Obj(vec![("Filtered".into(), Value::Obj(m))])
+            })
+            .collect(),
+    )
 }
 
 /// "At the beginning of each of your main phases" (CR 505.1, 603.2): the turn
@@ -361,8 +421,33 @@ pub fn overlap(a: &TriggerEvent, b: &TriggerEvent) -> bool {
     {
         return false;
     }
+    if let (TriggerEvent::Damage(x), TriggerEvent::Damage(y)) = (a, b)
+        && recipients_disjoint(x, y)
+    {
+        return false;
+    }
     match (objects(a), objects(b)) {
         (Some(f), Some(g)) => !((is_source(f) && not_source(g)) || (is_source(g) && not_source(f))),
         _ => true,
     }
+}
+
+/// Whether no one occurrence of damage events `x` and `y` is dealt to a
+/// recipient both accept: one is to players and the other to objects ("combat
+/// damage to a player or a battle"), the rest of the event the same, and each
+/// occurrence has one recipient (CR 603.2c, 510.2). Damage to several
+/// recipients at once for one source (`Per::Source`) is one occurrence for
+/// both, so it is never disjoint.
+fn recipients_disjoint(x: &DamageEvent, y: &DamageEvent) -> bool {
+    let kinds = matches!(
+        (&x.recipients, &y.recipients),
+        (Recipients::Players(_), Recipients::Objects(_))
+            | (Recipients::Objects(_), Recipients::Players(_))
+    );
+    kinds
+        && x.per != Per::Source
+        && y.per != Per::Source
+        && x.sources == y.sources
+        && x.combat_only == y.combat_only
+        && x.subject == y.subject
 }

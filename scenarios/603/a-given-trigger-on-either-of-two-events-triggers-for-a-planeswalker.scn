@@ -1,0 +1,52 @@
+# The same Equipment (Oracle id 37a2a31d) and the first of its two events: the
+# equipped creature hurts a planeswalker, and that hit makes Treasure too
+# (CR 603.1b).
+scenario a-given-trigger-on-either-of-two-events-triggers-for-a-planeswalker
+cites 603.1b
+source cr-rule 603.1b
+seats 4
+format commander
+tag trigger combat attach oracle multiplayer
+def "Stand-in Blade" oracle 37a2a31d-51e6-4c07-b4c2-b206ad40eb42
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Ash Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Plain Bear" as @a
+card p1 battlefield "Stand-in Blade" attached @a as @blade
+card p3 battlefield "Ash Seer" as @walker counter loyalty 9
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a @walker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+count p1 battlefield 2
+counter @walker loyalty 6
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# One Treasure for each damage dealt.
+[expect]
+count p1 battlefield 5

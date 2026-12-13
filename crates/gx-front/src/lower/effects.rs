@@ -307,8 +307,9 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
         .and_then(Value::arr)
         .unwrap_or(&[])
         .iter()
-        .map(change)
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|c| super::grant::expand(c, change))
+        .collect::<Result<Vec<_>, _>>()?
+        .concat();
     if changes.is_empty() {
         return Err(shape("effect with no change"));
     }
@@ -333,8 +334,9 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         .and_then(Value::arr)
         .unwrap_or(&[])
         .iter()
-        .map(change)
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|c| super::grant::expand(c, change))
+        .collect::<Result<Vec<_>, _>>()?
+        .concat();
     if changes.is_empty() {
         return Err(shape("effect with no change"));
     }

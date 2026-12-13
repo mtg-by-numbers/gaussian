@@ -393,8 +393,9 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         .and_then(Value::arr)
         .unwrap_or(&[])
         .iter()
-        .map(change)
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|c| super::grant::expand(c, change))
+        .collect::<Result<Vec<_>, _>>()?
+        .concat();
     if changes.is_empty() {
         return Err(shape("static with no change"));
     }

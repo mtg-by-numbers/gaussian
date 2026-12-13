@@ -140,6 +140,7 @@ files! {
     freerunning = "freerunning.rs",
     game_end_prohibition = "game_end_prohibition.rs",
     gift = "gift.rs",
+    given_anyof = "given_anyof.rs",
     goad = "goad.rs",
     graft = "graft.rs",
     granted_ability = "granted_ability.rs",
