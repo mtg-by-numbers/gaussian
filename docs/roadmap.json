@@ -382,7 +382,7 @@
           "start": "2026-12-04",
           "end": "2026-12-06",
           "state": "done",
-          "measure": "the seam Effect::DestroyNoRegen in (#2175); Destroy carries the clause to DESTROY_NO_REGEN and no shield applies (#2182, CR 701.19c); the other effects (#2146) open",
+          "measure": "the seam Effect::DestroyNoRegen in (#2175); Destroy carries the clause to DESTROY_NO_REGEN and no shield applies (#2182, CR 701.19c); the other effects with it (#2146)",
           "done_when": "51 compiled cards keep the clause, with a scenario and a mutant",
           "after": [],
           "gate": "none"
