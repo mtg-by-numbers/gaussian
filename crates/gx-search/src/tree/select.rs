@@ -542,6 +542,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         };
         let mut rc = rc;
         self.drop_repeats(root, seat, &mut rc);
+        if cfg.drop_in_force {
+            super::in_force::drop_in_force(&self.world.g, self.program, root.codes, &mut rc);
+        }
         out.root_random = self.draw_random(root, cx.seed, cfg, (cap, out.base), &mut rc);
         out.raw_keyed += u32::from(rc.raw);
         out.cut += u32::from(rc.cut);

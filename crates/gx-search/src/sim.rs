@@ -281,6 +281,13 @@ pub struct Config {
     /// with the land's mana, whose spending the leaf counts as lost material
     /// (landmiss, gx-b41e). Off by default. The flat strategy ignores it.
     pub land_first: bool,
+    /// A candidate after the base answer that activates an ability whose
+    /// whole effect already stands on its source (or waits on the stack) is
+    /// dropped, at the root and at a tree point ([`tree::in_force`]): the
+    /// repeat pays mana and changes nothing. The base answer is never
+    /// dropped. Off by default; off is bit-identical. The flat strategy
+    /// ignores it.
+    pub drop_in_force: bool,
     /// The leaf formula: [`Leaf::Played`] (the default since SRCH-FLIP1), which
     /// counts a permanent at `HAND_W + 1` so a played card never lowers its
     /// seat's score, and a mana source at `MANA_W` (since the leaf-mana flip,
@@ -382,6 +389,7 @@ impl Config {
         skip_pass: false,
         attack_focus: false,
         land_first: false,
+        drop_in_force: false,
         leaf: Leaf::Played,
         world_seeds: false,
         node_cache: 256,

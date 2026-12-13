@@ -443,7 +443,20 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// pull the ask would have made, and stands its one code in for the
     /// base. Payment plans and `skip_pass` read the base, so with either on
     /// every point asks.
+    ///
+    /// With `drop_in_force` the candidates after the base answer that repeat
+    /// an effect already in force are dropped ([`super::super::in_force`]):
+    /// the point is a function of the world's state, so every visit to a node
+    /// drops the same ones and no edge a visit made is orphaned.
     fn point(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> (Cands, Plans, u16) {
+        let mut r = self.point_all(dec, codes, sim);
+        if sim.cfg.drop_in_force && !declaration(dec) {
+            super::super::in_force::drop_in_force(&self.world.g, self.program, codes, &mut r.0);
+        }
+        r
+    }
+
+    fn point_all(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> (Cands, Plans, u16) {
         let (searching, cap, state) =
             (sim.searching, sim.cap_for(dec.answerer), sim.cfg.edge_state);
         let s = usize::from(dec.answerer);

@@ -21,6 +21,7 @@ files! {
     eval_net = "eval_net.rs",
     fair = "fair.rs",
     held_worlds = "held_worlds.rs",
+    in_force = "in_force.rs",
     playout = "playout.rs",
     repeat = "repeat.rs",
     sim = "sim.rs",
