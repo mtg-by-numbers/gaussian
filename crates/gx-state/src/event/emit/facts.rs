@@ -29,7 +29,19 @@ impl<B: MarkOps> Regions<'_, B> {
         src: usize,
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
-        let w = self.facts.get(src).copied().unwrap_or(0) & COPY_MASK;
+        let w = self.facts.get(src).copied().unwrap_or(0);
+        self.facts_copy_word_save(si, w, ev)
+    }
+
+    /// [`Self::facts_copy_save`] for a departed original, whose facts word
+    /// its LKI row holds (`w`, CR 608.2h).
+    pub(super) fn facts_copy_word_save(
+        &mut self,
+        si: usize,
+        w: u64,
+        ev: u16,
+    ) -> Result<Option<u64>, EmitError> {
+        let w = w & COPY_MASK;
         if w == 0 {
             return Ok(None);
         }

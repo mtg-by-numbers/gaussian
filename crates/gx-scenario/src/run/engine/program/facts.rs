@@ -24,6 +24,8 @@ pub(super) struct Has {
     pub(super) retain_mana: bool,
     /// Any def reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
     pub(super) mana_spent: bool,
+    /// Any def has a `COPY_STACK_OBJECT` (`Program::has_spell_copy`, CR 707.10).
+    pub(super) spell_copy: bool,
     pub(super) cost_mods: bool,
     pub(super) casting: bool,
     pub(super) entries: bool,
@@ -99,6 +101,7 @@ impl ScenarioProgram {
                             || r.entry.conds.iter().any(cond_ms)
                     })
             },
+            spell_copy: any(copies_spell),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(|r| r.entry != Entry::NONE || r.saga.read_ahead),
@@ -139,6 +142,15 @@ impl ScenarioProgram {
 
 /// Whether any row's ops give a seat a rule for the turn
 /// (`Program::has_turn_rules`, CR 611.2a).
+/// Whether any routine of `r` copies a stack object (`Program::has_spell_copy`).
+fn copies_spell(r: &super::Row) -> bool {
+    let has = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
+        ops.iter()
+            .any(|op| op.opcode == gx_prog::op::Opcode::CopyStackObject as u8)
+    };
+    has(&r.ops) || r.abilities.iter().any(|a| has(&a.ops)) || r.triggers.iter().any(|t| has(&t.ops))
+}
+
 fn turn_rules(rows: &[super::Row]) -> bool {
     let g = gx_prog::player_rule::grants;
     rows.iter().any(|r| {

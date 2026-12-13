@@ -306,6 +306,7 @@ impl Program for OracleBook {
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
         fn has_faces(&self) -> bool;
         fn has_mana_spent(&self) -> bool;
+        fn has_spell_copy(&self) -> bool;
         fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_triggers(&self) -> bool;

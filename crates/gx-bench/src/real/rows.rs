@@ -108,6 +108,8 @@ pub(crate) struct Rare {
     pub(crate) turn_rules: bool,
     /// `Program::has_mana_spent`: some row reads the mana spent on a spell (CR 601.2h).
     pub(crate) mana_spent: bool,
+    /// `Program::has_spell_copy`: some row copies a stack object (CR 707.10).
+    pub(crate) spell_copy: bool,
 }
 
 impl Rare {
@@ -117,6 +119,7 @@ impl Rare {
             crimes: crimes(rows),
             turn_rules: turn_rules(rows),
             mana_spent: rows.iter().any(Row::reads_mana_spent),
+            spell_copy: rows.iter().any(Row::copies_spell),
         }
     }
 }
@@ -132,6 +135,9 @@ macro_rules! rare_methods {
         }
         fn has_mana_spent(&$s) -> bool {
             $s.rare.mana_spent
+        }
+        fn has_spell_copy(&$s) -> bool {
+            $s.rare.spell_copy
         }
     };
 }

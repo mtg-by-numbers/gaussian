@@ -438,6 +438,18 @@ impl Row {
                 .is_some_and(|pair| pair.iter().any(cond_cf))
     }
 
+    /// Whether any routine of this face copies a stack object
+    /// (`Program::has_spell_copy`, CR 707.10).
+    pub fn copies_spell(&self) -> bool {
+        let has = |ops: &[Op]| {
+            ops.iter()
+                .any(|op| op.opcode == gx_prog::op::Opcode::CopyStackObject as u8)
+        };
+        has(&self.ops)
+            || self.abilities.iter().any(|a| has(&a.ops))
+            || self.triggers.iter().any(|t| has(&t.ops))
+    }
+
     /// Whether any routine, trigger condition or entry modifier of this face
     /// reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
     pub fn reads_mana_spent(&self) -> bool {

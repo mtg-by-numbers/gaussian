@@ -465,6 +465,7 @@ where
     let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
     let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
     let tail = target::target_tail(g);
+    let copies_spells = pcx.prog.has_spell_copy();
     {
         let v = d.view();
         let r = g.regions();
@@ -533,7 +534,7 @@ where
                 group::record_group(
                     &r,
                     stack,
-                    pending_any,
+                    (pending_any, copies_spells),
                     ev,
                     &packed,
                     &mut group_snaps,

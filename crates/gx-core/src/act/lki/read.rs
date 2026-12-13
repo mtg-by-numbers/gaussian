@@ -148,6 +148,31 @@ pub(crate) fn group_lki_row<G: EmitStore + ?Sized>(
     None
 }
 
+/// The LKI row, and whether its spell had targets, that event group
+/// `group_at` holds for departed spell `obj`, when the row kept the spell's
+/// image (CR 608.2h, 707.10; `SPELL` entries). None for a row without one.
+pub(crate) fn held_spell_row<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group_at: u16,
+    obj: u32,
+) -> Option<(usize, bool)> {
+    let (first, count) = stack_word::run(group_at)?;
+    let r = g.regions();
+    for &t in r.targets.get(first..first + count)? {
+        if t.incarnation != 0 {
+            continue;
+        }
+        let row = usize::from(t.slot);
+        if !lki_is_free(r.lki_free, row)
+            && let Some(l) = r.lki.get(row).filter(|l| l.old == obj)
+            && let Some(img) = gx_state::event::emit::lki_row_spell(l, r.lki_spill)
+        {
+            return Some((row, !img.targets().is_empty()));
+        }
+    }
+    None
+}
+
 /// Last-known characteristics of a departed ability source, delayed named
 /// subject, or event-group member (CR 113.7a, 603.10a, 603.10c, 608.2h), or of
 /// a target of the resolving object (CR 608.2h, 400.7): the resolving frame's

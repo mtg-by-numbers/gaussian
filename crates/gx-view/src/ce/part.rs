@@ -602,10 +602,8 @@ pub trait Program {
     fn has_player_rules(&self) -> bool {
         false
     }
-    /// Whether some ability or spell gives a seat a rule for the turn
-    /// (`GRANT_RULE`, CR 611.2a): a fact of the program, so the readers of
-    /// `marks::link::TURN_RULE` read the links pool only when it is true. False
-    /// by default.
+    /// Whether some routine gives a seat a rule for the turn (`GRANT_RULE`,
+    /// CR 611.2a): the readers of `marks::link::TURN_RULE` read nothing when false.
     fn has_turn_rules(&self) -> bool {
         false
     }
@@ -618,10 +616,13 @@ pub trait Program {
     fn has_retain_mana(&self) -> bool {
         false
     }
-    /// Whether any card reads the mana spent to cast a spell (CR 601.2h,
-    /// 207.2c): a program with none records nothing at `stage::PAY`. False by
-    /// default.
+    /// Whether any card reads the mana spent to cast a spell (CR 601.2h, 207.2c):
+    /// a program with none records nothing at `stage::PAY`. False by default.
     fn has_mana_spent(&self) -> bool {
+        false
+    }
+    /// Whether a routine copies a stack object (CR 707.10, 608.2h). False by default.
+    fn has_spell_copy(&self) -> bool {
         false
     }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,

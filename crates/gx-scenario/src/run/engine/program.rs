@@ -548,9 +548,8 @@ impl Program for ScenarioProgram {
         self.has.unless_rules
             && self.mutation != Mutation::Cr2Combat(mutant::cr2_combat::M::UnlessFlagOff)
     }
-    fn has_combat_checks(&self) -> bool {
-        self.has.combat_checks
-    }
+    #[rustfmt::skip]
+    fn has_combat_checks(&self) -> bool { self.has.combat_checks }
     fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
         self.face_at(card, face)
             .map_or(&[], |r| r.combat_checks.as_slice())
@@ -568,9 +567,10 @@ impl Program for ScenarioProgram {
     fn has_retain_mana(&self) -> bool {
         self.has.retain_mana && self.has_player_rules()
     }
-    fn has_mana_spent(&self) -> bool {
-        self.has.mana_spent
-    }
+    #[rustfmt::skip]
+    fn has_mana_spent(&self) -> bool { self.has.mana_spent }
+    #[rustfmt::skip]
+    fn has_spell_copy(&self) -> bool { self.has.spell_copy }
     fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
         self.face_at(card, face)
             .map_or(&[], |r| r.player_rules.as_slice())

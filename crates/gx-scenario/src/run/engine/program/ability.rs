@@ -204,6 +204,15 @@ fn cycle_bit(word: &str) -> u8 {
     }
 }
 
+/// CR 707.10 broken ([`Mutation::SpellCopyLost`]): a triggered routine's copy
+/// op does nothing, as a spell's does.
+fn copy_lost(text: &str, m: Mutation) -> String {
+    match m == Mutation::SpellCopyLost {
+        true => text.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
+        false => text.to_string(),
+    }
+}
+
 /// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
 /// test is dropped (CR 603.6a broken).
 fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<TriggerRow, String> {
@@ -270,7 +279,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         this,
         batch,
         filter,
-        ops: routine(Some(&words::text(&t.does, mutation)))?,
+        ops: routine(Some(&words::text(&copy_lost(&t.does, mutation), mutation)))?,
         regs: regs_of(Some(&t.does)),
         consts: words::pool(
             t.adds

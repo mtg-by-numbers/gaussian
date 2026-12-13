@@ -198,3 +198,77 @@ fn every_cast_as_mode_is_kept() {
         assert_eq!(img.targets(), &[3, g.obj(1).unwrap().to_u32()]);
     }
 }
+
+/// `CopyStack` of the departed spell `spell` from LKI row 0, into free slot 3,
+/// controlled by seat 1.
+fn copy_held(g: &mut St, d: &mut Dv, spell: ObjRef) -> Result<ObjRef, EmitError> {
+    let copy = ObjRef {
+        slot: 3,
+        incarnation: g.slots[3].incarnation,
+    };
+    let ev = Event::new(K::CopyStack, 20)
+        .with_a(copy.to_u32())
+        .with_b(spell.to_u32())
+        .with_seat(1)
+        .with_c(0)
+        .with_cause(gx_state::event::emit::copies::copy_cause::HELD);
+    em::<NoJournal>(g, d, ev, &[])
+}
+
+#[test]
+fn a_copy_from_the_row_has_the_image() {
+    let (mut g, mut d, spell) = game(1);
+    pend_trigger(&mut g, &mut d, spell);
+    depart(&mut g, &mut d, spell, true).unwrap();
+    let used = g.lki_spill_pool.used;
+    let armed = gx_alloc::check::arm();
+    copy_held(&mut g, &mut d, spell).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    let c = &g.slots[3];
+    assert_eq!((c.cast_x, c.cast_flags, c.cast_as, c.stack_ability), (3, 0x21, 2, 7));
+    assert_eq!(c.zone, zone::stack(4));
+    let (first, n) = stack_word::run(c.targets_at).expect("the targets");
+    assert_eq!(
+        g.targets[first..first + n]
+            .iter()
+            .map(|t| t.to_u32())
+            .collect::<Vec<_>>(),
+        [3, g.obj(1).unwrap().to_u32()]
+    );
+    let (first, n) = stack_word::run(c.choice_at).expect("the choices");
+    assert_eq!(&g.choices[first..first + n], &[2, 101]);
+    assert_eq!(g.lki_spill_pool.used, used, "the copy holds no reference to the row");
+}
+
+#[test]
+fn a_row_without_an_image_makes_no_copy() {
+    let (mut g, mut d, spell) = game(0);
+    pend_trigger(&mut g, &mut d, spell);
+    depart(&mut g, &mut d, spell, false).unwrap();
+    assert!(copy_held(&mut g, &mut d, spell).is_err());
+}
+
+#[test]
+fn undo_of_a_copy_from_the_row_leaves_the_store_as_it_was() {
+    let (mut g, mut d, spell) = game(0);
+    pend_trigger(&mut g, &mut d, spell);
+    depart(&mut g, &mut d, spell, true).unwrap();
+    let before = *g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let copy = ObjRef {
+        slot: 3,
+        incarnation: g.slots[3].incarnation,
+    };
+    let ev = Event::new(K::CopyStack, 21)
+        .with_a(copy.to_u32())
+        .with_b(spell.to_u32())
+        .with_seat(1)
+        .with_c(0)
+        .with_cause(gx_state::event::emit::copies::copy_cause::HELD);
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    assert_eq!(g.slots[3].zone, zone::stack(4));
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*g == before, "the store's bytes are as they were");
+}

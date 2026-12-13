@@ -29,7 +29,7 @@ pub(crate) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
 /// frame: set when the copied spell had targets so [`Exec::restart_copy`]
 /// asks for new targets (CR 707.10c). Low bits hold `slot + 1` (0 is none;
 /// slots fit `u16`).
-const COPY_HAS_TARGETS: u32 = 1 << 31;
+pub(super) const COPY_HAS_TARGETS: u32 = 1 << 31;
 
 /// [`Exec::aux`] while `CHANGE_TARGETS` waits for the `Cast` frame that poses
 /// the new targets: the run comes back to the same op, which then goes on.
@@ -296,13 +296,10 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
-        // CR 707.10: only an object on the stack is copied; a source gone or
-        // off the stack leaves nothing to copy, and the routine goes on.
-        let v = self.val(routine, b, pc, op)?.and_then(|v| live(g, v));
-        let Some(src) = v.filter(|&i| {
-            let r = g.regions();
-            r.slots.get(i).is_some_and(|s| s.zone == zone::stack(r.n))
-        }) else {
+        // CR 707.10: only a stack object, or a spell that left it with an
+        // image held (608.2h), is copied; else the routine goes on.
+        let raw = self.val(routine, b, pc, op)?;
+        let Some(orig) = self.copy_original(g, raw) else {
             self.kill(a);
             return Ok(());
         };
@@ -316,17 +313,11 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         }
-        let (slot, inc, src_ref, tgts) = {
+        let (slot, inc) = {
             let r = g.regions();
             let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
                 .ok_or(ExecError::Staging(pc))?;
-            let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
-            let s = r.slots.get(src).ok_or(ExecError::Operand { pc, op })?;
-            let o = ObjRef {
-                slot: src as u16,
-                incarnation: s.incarnation,
-            };
-            (slot, inc, o, s.targets_at != 0)
+            (slot, r.slots.get(slot).map_or(0, |s| s.incarnation))
         };
         let o = ObjRef {
             slot: slot as u16,
@@ -334,19 +325,19 @@ impl Exec<'_> {
         };
         let ev = Event::new(K::CopyStack, 0)
             .with_a(o.to_u32())
-            .with_b(src_ref.to_u32())
+            .with_b(orig.obj.to_u32())
             .with_seat(seat);
-        self.stage(ev, pc)?;
+        self.stage(orig.held(ev), pc)?;
         // Remember the slot and whether the original had targets across a
         // `Replace` suspension (CR 707.10, 707.10c, 616.1).
-        self.aux = (u32::from(o.slot) + 1) | if tgts { COPY_HAS_TARGETS } else { 0 };
+        self.aux = (u32::from(o.slot) + 1) | if orig.targets { COPY_HAS_TARGETS } else { 0 };
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
         // Engine point (CR 707.10): the copy is counted as cast.
         if gx_state::mutant::on("copy-spell-counts-as-cast") {
             self.count_as_cast::<J, L, G>(g, d, log, o.slot, pc)?;
         }
-        self.finish_copy(g, a, o.slot, tgts, pc)
+        self.finish_copy(g, a, o.slot, orig.targets, pc)
     }
 
     /// The wrong engine of `copy-spell-counts-as-cast`: the copy in `slot`

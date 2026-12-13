@@ -43,6 +43,9 @@ pub(in crate::act) struct GroupSnap {
     lki_words: LkiWords,
     /// Whether the words carry the member's facts word (D-ARCH1).
     facts: bool,
+    /// Whether the member is a spell that an ability of the program copies:
+    /// its row keeps the spell's image too (CR 608.2h, 707.10).
+    spell: bool,
 }
 
 impl GroupSnap {
@@ -51,6 +54,7 @@ impl GroupSnap {
         old: 0,
         lki_words: [0; TRIG_LKI_WORDS + gx_state::facts::WORDS],
         facts: false,
+        spell: false,
     };
 }
 
@@ -165,6 +169,7 @@ fn push_snap(
     old: u32,
     lki_words: LkiWords,
     facts: bool,
+    spell: bool,
 ) -> Result<(), ReplError> {
     if out
         .get(..*n)
@@ -178,6 +183,7 @@ fn push_snap(
         old,
         lki_words,
         facts,
+        spell,
     };
     *n += 1;
     Ok(())
@@ -189,13 +195,15 @@ fn push_snap(
 pub(super) fn record_group<B: ?Sized>(
     r: &Regions<'_, B>,
     stack: &[u16],
-    pending_any: bool,
+    (pending_any, copies_spells): (bool, bool),
     ev: &Event,
     p: &Packed<'_>,
     out: &mut [GroupSnap; MAX_GROUP_SNAPS],
     n: &mut usize,
 ) -> Result<(), ReplError> {
     let obj = ObjRef::from_u32(ev.a);
+    // A spell on the stack, in a program that copies one: one test, no walk.
+    let spell = copies_spells && p.slot.stack_source == 0 && p.slot.zone == zone::stack(r.n);
     let mut packed: Option<(LkiWords, bool)> = None;
     let mut get_words =
         || *packed.get_or_insert_with(|| pack_group_lki(ev, p.slot, p.raw, p.host, p.ctl, p.facts));
@@ -207,7 +215,15 @@ pub(super) fn record_group<B: ?Sized>(
                 .is_some_and(|p| p.group_at != 0 && group_has_live(r.targets, p.group_at, obj))
             {
                 let (words, facts) = get_words();
-                push_snap(out, n, GroupHolder::Pending(row as u16), ev.a, words, facts)?;
+                push_snap(
+                    out,
+                    n,
+                    GroupHolder::Pending(row as u16),
+                    ev.a,
+                    words,
+                    facts,
+                    spell,
+                )?;
             }
         }
     }
@@ -228,7 +244,15 @@ pub(super) fn record_group<B: ?Sized>(
         }
         .to_u32();
         let (words, facts) = get_words();
-        push_snap(out, n, GroupHolder::Stack(stack_obj), ev.a, words, facts)?;
+        push_snap(
+            out,
+            n,
+            GroupHolder::Stack(stack_obj),
+            ev.a,
+            words,
+            facts,
+            spell,
+        )?;
     }
     Ok(())
 }
@@ -248,7 +272,8 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
         let cause = match gs.holder {
             GroupHolder::Pending(_) => group_lki_cause::PENDING,
             GroupHolder::Stack(_) => group_lki_cause::STACK,
-        } | if gs.facts { group_lki_cause::FACTS } else { 0 };
+        } | if gs.facts { group_lki_cause::FACTS } else { 0 }
+            | if gs.spell { group_lki_cause::SPELL } else { 0 };
         let ev = match gs.holder {
             GroupHolder::Pending(row) => Event::new(K::GroupLki, batch)
                 .with_cause(cause)
