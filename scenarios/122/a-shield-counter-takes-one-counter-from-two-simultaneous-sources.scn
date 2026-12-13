@@ -1,0 +1,58 @@
+# Four seats. A permanent with two shield counters that two blockers deal
+# combat damage to at the same time: one prevention applies to both damage
+# events, so all the damage is prevented and one counter is removed
+# (CR 122.1c, 615.13).
+scenario a-shield-counter-takes-one-counter-from-two-simultaneous-sources
+cites 122.1c 615.13
+source cr-rule 122.1c
+seats 4
+format commander
+tag replace damage counters combat oracle
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @tiger counter shield 2
+card p2 battlefield "Moss Bear" as @b1
+card p2 battlefield "Moss Bear" as @b2
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+
+[actions]
+p1 attack @tiger p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+
+[actions]
+p2 block @b1 @tiger
+p2 block @b2 @tiger
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 1
+p1 pass-to p1 main2
+
+[expect]
+damage @tiger 0
+counter @tiger shield 1
