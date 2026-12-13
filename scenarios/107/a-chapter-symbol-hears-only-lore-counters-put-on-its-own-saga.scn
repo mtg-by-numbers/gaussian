@@ -1,0 +1,63 @@
+# A chapter symbol is a triggered ability of its own Saga: it triggers when
+# lore counters are put onto that Saga and its count crosses the chapter's
+# number (CR 107.15, 107.15a). Real Saga (Oracle id
+# bcae7f20-b601-4669-b3a7-c32ed0c6b9d3), chapters I and II make a Treasure.
+# One copy is on the battlefield with one lore counter; a second copy enters
+# and gets its own counter. Only the new Saga's chapter I triggers: the
+# first one, already past it, hears nothing, so one trigger waits and one
+# more Treasure appears, not two. Then two lore counters at once take the
+# first Saga from one to three: its chapters II and III both trigger, because
+# its count was below each and became at least each.
+scenario a-chapter-symbol-hears-only-lore-counters-put-on-its-own-saga
+cites 107.15 107.15a
+source cr-rule 107.15a
+seats 4
+format commander
+tag saga oracle multiplayer
+def "Stand-in Chronicle" oracle bcae7f20-b601-4669-b3a7-c32ed0c6b9d3
+
+[setup]
+card p1 battlefield "Stand-in Chronicle" as @first counter lore 1
+card p1 hand "Stand-in Chronicle" as @second
+mana p1 {R}{1}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+now-counter @first lore 1
+count p1 stack 0
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second battlefield
+now-counter @second lore 1
+now-counter @first lore 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_COUNTERS @first lore 2
+
+[expect]
+decision p1 trigger-order
+counter @first lore 3
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+decision p1 choose

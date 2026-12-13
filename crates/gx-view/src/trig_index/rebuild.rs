@@ -289,6 +289,15 @@ fn list_again(
     Ok(())
 }
 
+/// Whether a trigger printed at Class level `min` is switched off for a Class at
+/// level `l` (CR 717.2a). The engine points are wrong gates, each named for the
+/// rule it breaks (CR 717.3, 107.16, 107.16a).
+fn class_gate_shut(l: u8, min: u8) -> bool {
+    (l < min && !gx_state::mutant::on("class-trigger-level-gate-dropped"))
+        || (min <= 1 && l > 1 && gx_state::mutant::on("class-unbarred-trigger-lapses"))
+        || (min >= 2 && l > min && gx_state::mutant::on("class-trigger-ends-above-its-level"))
+}
+
 fn add_program_triggers(
     b: &mut Build<'_>,
     prog: &dyn Program,
@@ -323,19 +332,14 @@ fn add_program_triggers(
         if zones && !at_zone.lists(code) && !(code == COMMAND && b.anywhere) {
             continue;
         }
-        // Engine point (CR 717.3): an unbarred trigger lapses above level 1.
-        let lapses = |l: u8, min: u8| {
-            min <= 1 && l > 1 && gx_state::mutant::on("class-unbarred-trigger-lapses")
-        };
-        if level.is_some_and(|l| {
-            let min = prog.trigger_min_level(card, face, k);
-            l < min || lapses(l, min)
-        }) || solved.is_some_and(|s| {
-            !crate::ce::part::case_gate::active(
-                prog.trigger_case_gate(card, face, k),
-                s || gx_state::mutant::on("solved-gate-ignores-designation"),
-            )
-        }) {
+        if level.is_some_and(|l| class_gate_shut(l, prog.trigger_min_level(card, face, k)))
+            || solved.is_some_and(|s| {
+                !crate::ce::part::case_gate::active(
+                    prog.trigger_case_gate(card, face, k),
+                    s || gx_state::mutant::on("solved-gate-ignores-designation"),
+                )
+            })
+        {
             continue;
         }
         add_trigger(b, prog, &t, src, si)?;
