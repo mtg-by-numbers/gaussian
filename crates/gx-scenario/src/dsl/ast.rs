@@ -221,6 +221,8 @@ pub enum Expect {
     Poison(Seat, u32),
     /// `rad SEAT N`: the seat's rad counters (CR 122.1i).
     Rad(Seat, u32),
+    /// `energy SEAT N`: the seat's energy counters (CR 107.14, 122.1g).
+    Energy(Seat, u32),
     /// `cmd-damage SEAT @h N`: combat damage the seat was dealt by that
     /// commander this game, its damage-matrix cell (CR 903.10a).
     CmdDamage(Seat, String, u32),

@@ -252,6 +252,10 @@ pub enum CostPart {
         /// The objects chosen from.
         set: ObjSet,
     },
+    // #4986 (D-LABEL append)
+    /// Pay this many energy: the payer removes that many energy counters from
+    /// themselves, and cannot pay with fewer (CR 107.14, 118.3).
+    PayEnergy(u8),
 }
 
 /// A cost: its parts in printed order.

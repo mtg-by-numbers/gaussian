@@ -103,3 +103,7 @@ pub const REQUIRES_POWERS: u8 = 45;
 /// Never paid: activate only if the activator's graveyard holds at least `n`
 /// cards passing the filter (CR 602.5b, 404.1).
 pub const REQUIRES_YARD: u8 = 46;
+/// Pays `n` energy as a cost: removes that many energy counters from the
+/// activator, a payment that cannot be made in full is never offered (CR 107.14,
+/// 118.3, 602.2b).
+pub const PAY_ENERGY: u8 = 47;

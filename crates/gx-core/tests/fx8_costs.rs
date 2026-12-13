@@ -15,6 +15,7 @@ use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
+use gx_prog::spell_legs;
 use gx_state::event::Event;
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -41,6 +42,10 @@ const FIVE_FIFTEEN: u16 = 15;
 const TWO_OTHERS: u16 = 13;
 /// "Sacrifice a permanent, sacrifice another."
 const ONE_AND_OTHER: u16 = 14;
+/// "Pay two energy, pay two energy."
+const TWO_ENERGY: u16 = 16;
+/// "Pay three energy, pay 15 life."
+const ENERGY_THEN_LIFE: u16 = 17;
 
 const fn leg_of(kind: u8, n: u16) -> Leg {
     Leg {
@@ -53,6 +58,11 @@ const fn leg_of(kind: u8, n: u16) -> Leg {
 const SELF_AND_ONE_LEGS: [Leg; 2] = [leg_of(leg::SACRIFICE_SELF, 1), leg_of(leg::SACRIFICE, 1)];
 const TWO_LIFE_LEGS: [Leg; 2] = [leg_of(leg::LIFE, 15), leg_of(leg::LIFE, 15)];
 const FIVE_FIFTEEN_LEGS: [Leg; 2] = [leg_of(leg::LIFE, 5), leg_of(leg::LIFE, 15)];
+const TWO_ENERGY_LEGS: [Leg; 2] = [
+    leg_of(spell_legs::PAY_ENERGY, 2),
+    leg_of(spell_legs::PAY_ENERGY, 2),
+];
+const ENERGY_THEN_LIFE_LEGS: [Leg; 2] = [leg_of(spell_legs::PAY_ENERGY, 3), leg_of(leg::LIFE, 15)];
 const SIXTEEN_LEGS: [Leg; 1] = [leg_of(leg::SACRIFICE, 16)];
 const TWO_OTHERS_LEGS: [Leg; 2] = [
     leg_of(leg::SACRIFICE_OTHER, 1),
@@ -76,6 +86,8 @@ impl Book {
             (TWO_LIFE, 0) => &TWO_LIFE_LEGS,
             (FIVE_FIFTEEN, 0) => &FIVE_FIFTEEN_LEGS,
             (SIXTEEN, 0) => &SIXTEEN_LEGS,
+            (TWO_ENERGY, 0) => &TWO_ENERGY_LEGS,
+            (ENERGY_THEN_LIFE, 0) => &ENERGY_THEN_LIFE_LEGS,
             (TWO_OTHERS, 0) => &TWO_OTHERS_LEGS,
             (ONE_AND_OTHER, 0) => &ONE_AND_OTHER_LEGS,
             _ => return None,
@@ -120,6 +132,8 @@ impl Program for Book {
             SIXTEEN,
             TWO_OTHERS,
             ONE_AND_OTHER,
+            TWO_ENERGY,
+            ENERGY_THEN_LIFE,
         ]
         .iter()
         .filter_map(|&c| self.ability_of(c, 0))
@@ -144,6 +158,10 @@ fn at(seat: u8, k: u32) -> u32 {
 impl World {
     /// A started game whose seats each control `cards`, in that order.
     fn new(cards: &[u16], life: i32) -> Self {
+        Self::with_energy(cards, life, 0)
+    }
+    /// As [`World::new`], every seat holding `energy` energy counters.
+    fn with_energy(cards: &[u16], life: i32, energy: u16) -> Self {
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
@@ -162,6 +180,7 @@ impl World {
         });
         for s in 0..4u32 {
             w.g.seats[s as usize].life = life;
+            w.g.seats[s as usize].energy = energy;
             for (k, &card) in cards.iter().enumerate() {
                 let o = w.with(|cx| {
                     let b = cx.batch().unwrap();
@@ -366,4 +385,52 @@ fn an_activation_whose_second_life_leg_fails_rolls_back() {
     assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat));
     assert_eq!(w.g.seats[usize::from(seat)].life, 18, "the 5 came back");
     assert_eq!(w.g.zone_slots(zone::stack(4)).len(), 0, "off the stack");
+}
+
+/// CR 107.14, 118.3, 602.2b: two energy legs sum. With three counters the
+/// four-energy ability is not listed; with four it is, and paying it leaves
+/// none (an integer count of removed counters, one row).
+#[test]
+fn energy_legs_sum() {
+    let mut w = World::with_energy(&[TWO_ENERGY], 20, 3);
+    let armed = gx_alloc::check::arm();
+    let d = w.priority();
+    assert_eq!(armed.disarm(), 0);
+    assert!(!w.activations(&d).contains(&activate(at(d.seat, 0))));
+
+    let mut w = World::with_energy(&[TWO_ENERGY], 20, 4);
+    let d = w.priority();
+    let seat = d.seat;
+    let pick = w
+        .codes(&d)
+        .iter()
+        .position(|&c| c == activate(at(seat, 0)))
+        .expect("listed at four energy") as u16;
+    let armed = gx_alloc::check::arm();
+    let _ = w.apply(&d, pick);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[usize::from(seat)].energy, 0);
+}
+
+/// CR 107.14, 602.2b, D6 (undo): an activation whose energy leg is paid and
+/// whose next leg then fails gives every counter back, and nothing else of the
+/// seat's row changes.
+#[test]
+fn an_activation_whose_leg_after_the_energy_fails_rolls_back() {
+    let mut w = World::with_energy(&[ENERGY_THEN_LIFE], 20, 5);
+    let d = w.priority();
+    let seat = d.seat;
+    assert!(w.activations(&d).contains(&activate(at(seat, 0))));
+    let armed = gx_alloc::check::arm();
+    w.with(|cx| {
+        cx.answer(d.frame, 0).unwrap();
+        gx_core::control::activate::begin(cx, seat, at(seat, 0) as u16, 0).unwrap();
+    });
+    w.g.seats[usize::from(seat)].life = 10;
+    let before = w.g.seats[usize::from(seat)];
+    let p = decision(w.step());
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat));
+    assert_eq!(w.g.seats[usize::from(seat)], before, "the row is as it was");
+    assert_eq!(w.g.seats[usize::from(seat)].energy, 5, "the three came back");
 }

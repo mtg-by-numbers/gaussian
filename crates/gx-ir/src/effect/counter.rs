@@ -57,4 +57,7 @@ pub enum Counter {
     Poison,
     /// Defense (CR 122.1, 310.4b).
     Defense,
+    // #4986 (D-LABEL append)
+    /// Energy (CR 107.14, 122.1g): a player counter.
+    Energy,
 }

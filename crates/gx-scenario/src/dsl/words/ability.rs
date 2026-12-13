@@ -128,6 +128,8 @@ pub enum LegWord {
     RemoveCountersSelf(u8, u8),
     /// `cost pay life N` (CR 119.4).
     Life(u16),
+    /// `cost pay energy N`: N energy counters leave the activator (CR 107.14).
+    Energy(u8),
     /// `cost pay life identity`: life equal to the colours in the activator's
     /// commanders' colour identity (CR 903.4, 119.4); unpayable without a
     /// commander (CR 903.4f).

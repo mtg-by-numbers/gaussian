@@ -1,0 +1,37 @@
+# A real instant (Oracle id 4262a726-d1da-4bdc-ab14-73212aa83f9c) draws a card
+# and gives its controller two energy counters as it resolves (CR 107.14):
+# two, not one, and to nobody else. Four seats.
+scenario a-real-card-gains-the-energy-it-names
+cites 107.14
+source cr-rule 107.14
+seats 4
+format commander
+tag counters energy oracle multiplayer
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+
+[setup]
+card p1 hand "Stand-in Insight" as @one
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+energy p1 0
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 2
+energy p2 0
+energy p3 0
+energy p4 0
+count p1 hand 1

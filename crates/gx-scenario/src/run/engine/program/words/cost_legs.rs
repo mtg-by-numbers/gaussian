@@ -157,6 +157,7 @@ pub(in super::super) fn legs(
                 Ok(plain_leg(leg::LIFE, u16::MAX))
             }
             LegWord::Life(n) => Ok(plain_leg(leg::LIFE, *n)),
+            LegWord::Energy(n) => Ok(plain_leg(spell_legs::PAY_ENERGY, u16::from(*n))),
             LegWord::LifeIdentity if m == Mutation::IdentityLifeIsFixed => {
                 Ok(plain_leg(leg::LIFE, 1))
             }

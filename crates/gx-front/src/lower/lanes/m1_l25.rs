@@ -63,7 +63,7 @@ pub const fn counter_id(c: Counter) -> u8 {
             None => ANY,
         },
         // `counters` refuses a keyword or player counter before it asks for an id.
-        Counter::Keyword(_) | Counter::Poison => ANY,
+        Counter::Keyword(_) | Counter::Poison | Counter::Energy => ANY,
     }
 }
 
@@ -100,7 +100,7 @@ fn counters(v: &Value) -> Answer<Filter> {
             Value::Null => ANY,
             // CR 122.1b: no counters atom names a keyword or player counter's id yet.
             _ => match counter::kind(k)? {
-                Counter::Keyword(_) | Counter::Poison => {
+                Counter::Keyword(_) | Counter::Poison | Counter::Energy => {
                     return Err(shape("keyword counter filter"));
                 }
                 c => counter_id(c),

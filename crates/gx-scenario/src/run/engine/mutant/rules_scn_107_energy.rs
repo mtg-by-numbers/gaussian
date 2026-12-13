@@ -1,0 +1,49 @@
+// group: Rules107Energy + SCOPED + POINTS + HOMES
+//! `gx-scenario::run::engine::mutant::rules_scn_107_energy`: the wrong engine
+//! for paying energy as a cost (CR 107.14, 118.3): a payment the payer cannot
+//! make in full is offered anyway, or one counter leaves whatever the cost.
+
+group! {
+    Rules107Energy;
+    /// An activation costing more energy than the payer holds is offered
+    /// (wrong, CR 107.14, 118.3).
+    EnergyCostOfferedShort,
+    /// An energy cost removes one counter, whatever its amount (wrong,
+    /// CR 107.14).
+    EnergyCostTakesOne,
+}
+
+/// The `gx_state::mutant::on` name each engine-point variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::EnergyCostOfferedShort, "energy-cost-offered-short"),
+    (M::EnergyCostTakesOne, "energy-cost-takes-one"),
+];
+
+/// No mutation here is rule-wide: each applies to its scoped scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EnergyCostOfferedShort,
+        &["107.14", "118.3", "602.2b"],
+        &[
+            "an-energy-cost-is-not-offered-without-the-energy",
+            "a-real-energy-cost-takes-the-energy-it-names",
+        ],
+    ),
+    (
+        M::EnergyCostTakesOne,
+        &["107.14", "602.2b"],
+        &[
+            "an-energy-cost-is-not-offered-without-the-energy",
+            "a-real-energy-cost-takes-the-energy-it-names",
+        ],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::EnergyCostOfferedShort, "gx-core::control::activate"),
+    (M::EnergyCostTakesOne, "gx-core::control::activate"),
+];

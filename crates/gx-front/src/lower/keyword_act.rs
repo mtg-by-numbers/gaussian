@@ -94,6 +94,9 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// "Become the monarch" (CR 726.2) and "venture into the dungeon" (CR 701.49a; naming a
 /// dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    if let Some(x) = act.get("GainEnergy") {
+        return Some(gain_energy(a, x));
+    }
     let k @ ("BecomeMonarch" | "Venture") = act.str()? else {
         return None;
     };
@@ -104,6 +107,24 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
         (Ok(_), "Venture") => Err(super::shape("venture actor")),
         (Ok(_), _) => Err(super::shape("monarch actor")),
     })
+}
+
+/// "Get {E}..." (CR 107.14): the actors each put that many energy counters on
+/// themselves, as one player-counter placement (CR 122.1, 122.6).
+fn gain_energy(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["amount"]).map_err(|_| shape("gain energy"))?;
+    let count = number(field(x, "amount"))?;
+    // Mutant: one energy whatever the amount.
+    let count = if crate::toggle::on("energy-gain-is-one") {
+        gx_ir::value::Value::Fixed(1)
+    } else {
+        count
+    };
+    Ok(vec![Effect::PutPlayerCounters {
+        players: player_set(field(a, "actor"))?,
+        counter: gx_ir::effect::Counter::Energy,
+        count,
+    }])
 }
 
 /// "[Object] phases out": one object by reference, for its controller.
