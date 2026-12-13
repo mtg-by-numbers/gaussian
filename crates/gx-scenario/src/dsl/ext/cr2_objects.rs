@@ -44,6 +44,10 @@ fn playable_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
         // `plot`: plotting the card from hand (CR 116.2k, 702.170a).
         c.i += 1;
         out.push(Arg::Word("plot".into()));
+    } else if let Some(w @ ("unlock-left" | "unlock-right")) = c.peek_word() {
+        // `unlock-left`, `unlock-right`: paying a Room's locked half (CR 116.2m, 709.5e).
+        c.i += 1;
+        out.push(Arg::Word(w.into()));
     }
     Ok(out)
 }

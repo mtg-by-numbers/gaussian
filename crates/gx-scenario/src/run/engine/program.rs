@@ -316,9 +316,8 @@ impl Program for ScenarioProgram {
     fn suspend(&self, card: u16) -> Option<(u8, Pips)> {
         self.at(card).and_then(|r| r.suspend)
     }
-    fn has_aftermath(&self) -> bool {
-        self.aftermath
-    }
+    #[rustfmt::skip]
+    fn has_aftermath(&self) -> bool { self.aftermath }
     fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] {
         &self.dungeons
     }
@@ -334,9 +333,12 @@ impl Program for ScenarioProgram {
             ctl
         }
     }
-    fn has_faces(&self) -> bool {
-        self.faced
-    }
+    #[rustfmt::skip]
+    fn has_faces(&self) -> bool { self.faced }
+    #[rustfmt::skip]
+    fn has_rooms(&self) -> bool { faces::has_room(self) }
+    #[rustfmt::skip]
+    fn trigger_door(&self, card: u16, face: u8, i: u8) -> u8 { faces::trigger_door(self, card, face, i) }
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))
@@ -409,18 +411,16 @@ impl Program for ScenarioProgram {
     fn has_mode_costs(&self) -> bool { self.rows.iter().any(|r| !r.mode_extra.1.is_empty()) }
     #[rustfmt::skip]
     fn has_flex_mana(&self) -> bool { self.flex }
-    fn has_flex_pips(&self) -> bool {
-        self.has.flex_pips
-    }
+    #[rustfmt::skip]
+    fn has_flex_pips(&self) -> bool { self.has.flex_pips }
     fn flex_pips(&self, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
         faces::flex(self, card, face)
     }
     fn has_mana_trigger(&self) -> bool {
         self.has.mana_trigger
     }
-    fn has_restricted_mana(&self) -> bool {
-        self.restricted
-    }
+    #[rustfmt::skip]
+    fn has_restricted_mana(&self) -> bool { self.restricted }
     fn mana_subtypes(&self) -> &[u16] {
         &self.mana_subtypes
     }

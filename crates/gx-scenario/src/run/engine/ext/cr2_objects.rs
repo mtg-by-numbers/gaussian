@@ -39,6 +39,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "plot" => {
             g.playable(h, land::action::PLOT as u8, f.word == "playable")
         }
+        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if unlock(w).is_some() => {
+            g.playable(h, unlock(w).unwrap_or(0) as u8, f.word == "playable")
+        }
         ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w), Arg::Word(m)])
             if w == "up" && m == "mana" =>
         {
@@ -195,6 +198,15 @@ pub(in crate::run::engine) fn answers<G: Layout>(
 
 /// `play @h up`: the special action that turns the face-down card up (CR 116.2b,
 /// 708.7), or a refusal when the pending decision does not list it.
+/// The special-action kind of the word `unlock-left` or `unlock-right`.
+fn unlock(w: &str) -> Option<u32> {
+    match w {
+        "unlock-left" => Some(land::action::UNLOCK_LEFT),
+        "unlock-right" => Some(land::action::UNLOCK_RIGHT),
+        _ => None,
+    }
+}
+
 fn turn_up<G: Layout>(g: &mut Game<G>, h: &str, kind: u32) -> Result<Vec<Answer>, Refusal> {
     // A handle follows its card onto the battlefield (a cloaked card included).
     let slot = g.slot_of(h)?;
@@ -232,6 +244,10 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         // CR 116.2k, 702.170a: `play @h plot` exiles it face up.
         [Arg::Handle(h), Arg::Word(w)] if w == "plot" => {
             return turn_up(g, h, land::action::PLOT);
+        }
+        // CR 116.2m, 709.5e: `play @h unlock-left|unlock-right` pays a Room's locked half.
+        [Arg::Handle(h), Arg::Word(w)] if unlock(w).is_some() => {
+            return turn_up(g, h, unlock(w).unwrap_or(0));
         }
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
         [Arg::Handle(h), Arg::Word(w), Arg::Int(0)] if w == "face" => {

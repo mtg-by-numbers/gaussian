@@ -62,6 +62,16 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
             (on, seat::ANY)
         },
     },
+    // "When you unlock this door" (CR 709.5h), on a Room's half.
+    TriggerWord {
+        name: "unlocks",
+        on: |_| (On::Unlock, seat::ANY),
+    },
+    // "When you fully unlock this Room" (CR 709.5i), on a Room's half.
+    TriggerWord {
+        name: "fully-unlocks",
+        on: |_| (On::FullyUnlock, seat::ANY),
+    },
 ];
 
 /// Records Class level gates and appends sorcery-speed `level-up` bars as

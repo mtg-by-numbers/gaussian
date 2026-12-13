@@ -489,6 +489,9 @@ pub mod routine {
     /// Synthetic cost-ability key of plot's special action (CR 116.2k,
     /// 702.170a).
     pub const COST_KEY_PLOT: u16 = 0x7F64;
+    /// Synthetic cost-ability keys of unlocking a Room's left and right door
+    /// (CR 116.2m, 709.5e).
+    pub const COST_KEY_DOOR: (u16, u16) = (0x7F65, 0x7F66);
     /// Mask of a routine operand: a routine id is 15 bits (below
     /// `trig_index::ABILITY_RECORD`).
     pub const ROUTINE: u16 = 0x7FFF;
@@ -527,6 +530,7 @@ pub mod routine {
         (COST_KEY_SUSPEND, COST_KEY_SUSPEND, "COST_KEY_SUSPEND"),
         (COST_KEY_FORETELL, COST_KEY_FORETELL, "COST_KEY_FORETELL"),
         (COST_KEY_PLOT, COST_KEY_PLOT, "COST_KEY_PLOT"),
+        (COST_KEY_DOOR.0, COST_KEY_DOOR.1, "COST_KEY_DOOR"),
         (ROUTINE, ROUTINE, "ROUTINE"),
     ];
 
