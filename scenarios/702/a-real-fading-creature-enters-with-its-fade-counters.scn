@@ -1,0 +1,33 @@
+# CR 702.32, 702.32a: "Fading N" means the permanent enters with N fade
+# counters on it. A real 1-mana creature with fading 2 (Oracle id
+# 34a160bc-5d7e-483c-b24c-ab30b7d313b0) is cast by the first seat and enters
+# with two fade counters, not one and not none. Four seats sit at the table.
+scenario a-real-fading-creature-enters-with-its-fade-counters
+cites 702.32 702.32a
+source cr-rule 702.32a
+seats 4
+format commander
+tag keyword counter entry oracle multiplayer
+def "Fading Sprite" oracle 34a160bc-5d7e-483c-b24c-ab30b7d313b0
+
+[setup]
+card p1 hand "Fading Sprite" as @f
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f battlefield
+new-object @f
+counter @f fade 2
