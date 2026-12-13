@@ -1,0 +1,32 @@
+# Damage dealt one event after another is not simultaneous: each event takes
+# its own shield counter (CR 122.1c, 615.13).
+scenario a-shield-counter-takes-a-counter-for-each-separate-damage-event
+cites 122.1c 615.13
+source cr-rule 122.1c
+seats 2
+format duel
+tag counters damage
+def "Slate Bulwark" creature 2/4
+def "Ember Font" artifact
+
+[setup]
+card p1 battlefield "Slate Bulwark" as @wall counter shield 2
+card p1 battlefield "Ember Font" as @font
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @font @wall 3
+
+[expect]
+damage @wall 0
+counter @wall shield 1
+
+[actions]
+p1 op DEAL_DAMAGE @font @wall 3
+
+[expect]
+damage @wall 0
+counter @wall shield 0

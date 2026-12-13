@@ -1,0 +1,26 @@
+# Damage that can't be prevented is dealt in full, yet the shield counter's
+# replacement still applies to it once, so one counter is removed
+# (CR 122.1c, 615.12, 615.12a).
+scenario a-shield-counter-is-removed-once-by-unpreventable-damage
+cites 122.1c 615.12
+source cr-rule 615.12
+seats 2
+format duel
+tag counters damage
+def "Slate Bulwark" creature 2/4
+def "Ember Font" artifact
+
+[setup]
+card p1 battlefield "Slate Bulwark" as @wall counter shield 2
+card p1 battlefield "Ember Font" as @font
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE_UNPREVENTABLE @font @wall 3
+
+[expect]
+damage @wall 3
+counter @wall shield 1
