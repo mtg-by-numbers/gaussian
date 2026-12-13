@@ -5,7 +5,7 @@
 # own (CR 702.181a, 508.4, 508.4a). At the next end step only those two
 # tokens are sacrificed; an older token of the same kind stays (CR 701.21a).
 scenario a-real-mobilize-creature-makes-attacking-warriors-that-leave-at-the-end-step
-cites 702.181a
+cites 702.181 702.181a
 source cr-rule 702.181a
 seats 4
 format commander
