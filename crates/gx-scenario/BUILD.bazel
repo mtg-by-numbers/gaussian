@@ -72,6 +72,19 @@ rust_binary(
     ],
 )
 
+# Scenarios with known results (docs/compliance.md): `bazel run //crates/gx-scenario:gx_known -- cases.jsonl`.
+rust_binary(
+    name = "gx_known",
+    srcs = ["bin/known.rs"],
+    crate_name = "gx_known",
+    data = ORACLE_DATA,
+    env = ORACLE_ENV,
+    deps = [
+        ":gx_scenario",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)
+
 # Relations over the tracked scenarios: `bazel run //crates/gx-scenario:gx_template -- --relations rotate`.
 rust_binary(
     name = "gx_template",

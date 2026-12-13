@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod dsl;
+pub mod known;
 pub mod ledger;
 pub mod run;
 pub mod template;
