@@ -1,0 +1,111 @@
+//! `gx-compile::routine::choose_act::rest`: `Effect::ChooseRest`, permanents are
+//! chosen and then every other permanent of a set is acted on at once
+//! (CR 608.2d, 609.3, 101.4).
+//!
+//! The choice is `CHOOSE_OBJ` with seat `#255` for each player (every live seat
+//! picks among what it controls, the active seat first, CR 101.4), or the one
+//! seat, or `CHOOSE_OBJS` (`routine::chosen`) for up to `n` of any player's.
+//!
+//! Then `SET_OP sA, sA, #0`, a loop adding every permanent of `rest` to `sA`,
+//! `SET_OP sA, sP, #3` (the picks leave), and `MOVE_SET sA` or one batch of the
+//! act over `sA` (`choose_act::act_on`). Refusals: `engine:choose rest in a mana
+//! ability`, `... in a batch` (a suspension would split it, D4), `engine:choose
+//! rest set`.
+
+use super as choose_act;
+use super::super::{Compiled, Text, chosen, filter_ref_regs, mill_this_way, player, sacrifice};
+use crate::filter::Refusal;
+use gx_ir::effect::{ChooseRest, RestChooser};
+use gx_ir::filter::{ChosenUpTo, ObjSet, PlayerRef, Zone};
+
+/// The seat operand of "every live seat" (`gx-core::control::choose::ALL_SEATS`).
+const ALL_SEATS: u32 = 255;
+
+/// The "up to" bit of the count word above the seat byte.
+const UP_TO: u32 = sacrifice::CHOOSE_OBJ_UPTO;
+
+/// Compiles `Effect::ChooseRest(x)` into `t`.
+pub(super) fn line(x: &ChooseRest, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:choose rest in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:choose rest in a batch".into());
+    }
+    let (
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: pick,
+        },
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            ..
+        },
+    ) = (&x.pick, &x.rest)
+    else {
+        return Err("engine:choose rest set".into());
+    };
+    let moved = choose_act::moved_to(x.act, c)?;
+    let mark = t.next;
+    let picks = match x.chooser {
+        RestChooser::Any => {
+            let up = ChosenUpTo {
+                player: PlayerRef::You,
+                set: x.pick.clone(),
+                n: x.n,
+            };
+            chosen::choose(&up, false, c, t)?;
+            0
+        }
+        RestChooser::Controls(_) | RestChooser::EachControls => {
+            let reg = sacrifice::free_set(t, "choose rest")?;
+            let f = filter_ref_regs(c, pick, t)?;
+            let bits = (u32::from(x.n) << 8) | if x.up_to { UP_TO } else { 0 };
+            let word = match x.chooser {
+                RestChooser::Controls(p) if bits == 0x100 => player(&p, t)?,
+                RestChooser::Controls(p) => {
+                    let seat = player(&p, t)?;
+                    let k = t.reg()?;
+                    t.lines.push(format!("ADD r{k}, {seat}, #{bits}"));
+                    format!("r{k}")
+                }
+                _ => {
+                    let k = t.reg()?;
+                    // Test-only wrong compile: the controller alone chooses.
+                    let seat = if crate::toggle::on("choose-rest-controller-only") {
+                        0
+                    } else {
+                        ALL_SEATS
+                    };
+                    t.lines.push(format!("LOAD r{k}, #{}", seat | bits));
+                    format!("r{k}")
+                }
+            };
+            t.lines.push(format!("CHOOSE_OBJ r{reg}, {f}, {word}"));
+            reg
+        }
+    };
+    let all = (0..6u8)
+        .find(|&i| i != picks && !sacrifice::names_set(t, i))
+        .ok_or("engine:choose rest beside a set register")?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let inner = t.next;
+    mill_this_way::collect_into(&x.rest, all, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = inner;
+    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
+    // picks are not kept out of the rest.
+    if !crate::toggle::on("choose-rest-includes-picks") {
+        t.lines.push(format!("SET_OP s{all}, s{picks}, #3"));
+    }
+    t.next = mark;
+    if let Some((zone, cause)) = moved {
+        t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}"));
+        return Ok(());
+    }
+    choose_act::act_on(x.act, all, t)?;
+    t.next = mark;
+    Ok(())
+}

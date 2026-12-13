@@ -39,9 +39,11 @@ pub const KINDS: &[&str] = &[
     "EventSpec::Filtered",
     "ObjectFilter::State",
     "ObjectState::Kicked",
+    "ObjectState::Bargained",
     "ObjectState::CostPaid",
     "ObjectState::CastDuringOwnMainPhase",
     "CastCost::Spectacle",
+    "CastCost::Surge",
     "ObjectFilter::KickedWith",
     "ObjectFilter::Cast",
     // CR 702.105a, 508.1: the attacked player has the most life (`mostlife`).
@@ -50,7 +52,20 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/14";
+pub const VERSION: &str = "flow/16";
+
+/// The condition of a source state "kicked", "bargained" (CR 702.166a: the
+/// same bits) or "its alternative cost was paid" (CR 702.137a, 702.117a).
+fn paid_state(f: &Value) -> Option<Cond> {
+    if args(f).str() == Some("Bargained") && toggle::on("bargain-always-bargained") {
+        return Some(Cond::All(Vec::new()));
+    }
+    if matches!(args(f).str(), Some("Kicked" | "Bargained")) {
+        return Some(Cond::Kicked);
+    }
+    let paid = args(f).get("CostPaid").and_then(Value::str);
+    matches!(paid, Some("Spectacle" | "Surge")).then_some(Cond::AltCostPaid)
+}
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -559,15 +574,11 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     }
     if kind(o) == Some("Source") {
         if kind(f) == Some("State") {
-            if args(f).str() == Some("Kicked") {
-                return Ok(Cond::Kicked);
+            if let Some(c) = paid_state(f) {
+                return Ok(c);
             }
             if args(f).str() == Some("CastDuringOwnMainPhase") {
                 return Ok(cast_in_own_main());
-            }
-            // CR 702.137a: "if its spectacle cost was paid".
-            if args(f).get("CostPaid").and_then(Value::str) == Some("Spectacle") {
-                return Ok(Cond::AltCostPaid);
             }
         }
         // CR 702.33f: kicked with one named kicker cost.
@@ -612,11 +623,8 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
                 if args(inner).str() == Some("CastDuringOwnMainPhase") {
                     return Ok(Cond::Not(Box::new(cast_in_own_main())));
                 }
-                if args(inner).str() == Some("Kicked") {
-                    return Ok(Cond::Not(Box::new(Cond::Kicked)));
-                }
-                if args(inner).get("CostPaid").and_then(Value::str) == Some("Spectacle") {
-                    return Ok(Cond::Not(Box::new(Cond::AltCostPaid)));
+                if let Some(c) = paid_state(inner) {
+                    return Ok(Cond::Not(Box::new(c)));
                 }
             }
             if kind(inner) == Some("KickedWith") {

@@ -30,6 +30,7 @@ pub fn lowers(m: &str) -> bool {
         || m == super::offspring::NAME
         || m == super::spectacle::NAME
         || m == super::freerunning::NAME
+        || m == super::surge::NAME
         || super::dash::lowers(m)
         || kw3::lowers(m)
 }
@@ -41,6 +42,7 @@ pub fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
     if name != NAME {
         return super::spectacle::mechanic(name, x)
             .or_else(|| super::freerunning::mechanic(name, x))
+            .or_else(|| super::surge::mechanic(name, x))
             .or_else(|| kw3::mechanic(name, x));
     }
     let refused = || format!("engine:mechanic {NAME}");

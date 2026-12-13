@@ -75,7 +75,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.13 | Pips payable in several ways (hybrid, Phyrexian) | `gx-front::lower::ability` (`FlexPip`) to `gx-compile::mech` (`flex_pips`); `gx-core::cost` pip split | `op` | follows; gx partial (open: 118.13b, 118.13c); the title's own part follows: `gx-front::lower::ability` to `gx-compile::mech`; scenarios a-hybrid-or-phyrexian-symbol-can-be-paid-in-more-than-one-way |
 | 118.13a | Split chosen while casting or activating | `gx-core::control::cast` stage 1 (601.2b); scenario `a-hybrid-symbol-is-split-while-casting`, mutant `FlexChoiceIgnored` | `decision` | follows; gx follows: `gx-compile::mech` (`flex_pips`) to `gx-core::control::cast::flex` |
 | 118.13b | Split chosen at payment for resolution costs | `PAY_COST` in `Resolve` | `decision` | follows; gx not-impl: no scenario cites it |
-| 118.13c | Split chosen for special-action costs | `gx-core::legal` special action frame | `decision` | follows; gx not-impl: no scenario cites it |
+| 118.13c | Split chosen for special-action costs | `gx-core::legal` special action frame | `decision` | follows; gx follows: scenario a-hybrid-symbol-of-a-special-action-is-chosen-just-before-paying (a disguised permanent turned face up) |
 | 118.14 | "Mana of any type can be spent" | `gx-core::mana` accept mask widened to all six | `check` | unknown: not reached; gx not-impl: no "mana of any type can be spent" permission (`gx-core::control::admit` reads restriction classes only) |
 
 ## How the reference engines do it

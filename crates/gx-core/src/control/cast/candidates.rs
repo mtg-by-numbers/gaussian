@@ -175,6 +175,25 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     let layout = cx.layout_seats();
     let mut resolved: Option<(u8, u32, gx_prog::filter::FilterCx, target::Quick)> = None;
+    // Engine point (CR 115.7e): a changed target is judged against the set it
+    // replaces, so an object that is a target now stays out of the list.
+    let held = if me != u16::MAX && gx_state::mutant::on("retarget-judged-against-old-set") {
+        let inc =
+            cx.g.regions()
+                .slots
+                .get(usize::from(me))
+                .map_or(0, |s| s.incarnation);
+        super::targets::targets_of(
+            cx.g,
+            ObjRef {
+                slot: me,
+                incarnation: inc,
+            },
+            8,
+        )
+    } else {
+        [gx_state::event::stack_word::UNCHOSEN; 8]
+    };
     for si in ascending(named_slots(cx, spec.zones, layout)) {
         // CR 115.5: never the spell or ability itself (`mutant`: `SelfTargetOffered`).
         if si == me && !gx_state::mutant::on("self-target-offered") {
@@ -203,7 +222,8 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             incarnation: inc,
         }
         .to_u32();
-        if !quick.rejects(cx, v, i)
+        if !held.contains(&v)
+            && !quick.rejects(cx, v, i)
             && target::legal_pulled_prepared(cx, spec, v, by, (colours, q), fx)?
             && !each(SLOT_BASE + u32::from(si))
         {

@@ -1,0 +1,43 @@
+# Four seats. A real sorcery (Oracle id 14104a52-c4e8-4755-8196-7fa5c5a35f36):
+# its controller chooses up to one creature, of any player, and every other
+# creature is destroyed (CR 609.1). The pick is one list over all four
+# boards and spares another seat's creature; the controller's own dies.
+scenario a-real-up-to-one-choice-of-any-creature-spares-it-and-destroys-the-rest
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag multiplayer choose oracle
+def "Wide Sweep" oracle 14104a52-c4e8-4755-8196-7fa5c5a35f36
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @mine
+card p2 battlefield "Plain Cub" as @second
+card p3 battlefield "Plain Cub" as @keep
+card p4 battlefield "Plain Cub" as @fourth
+card p1 library "Chalk Flat" x 10
+card p1 hand "Wide Sweep" as @spell
+mana p1 {4}{W}{B}{G}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @keep
+
+[expect]
+zone @keep battlefield
+zone @mine graveyard
+zone @second graveyard
+zone @fourth graveyard
+zone @spell graveyard

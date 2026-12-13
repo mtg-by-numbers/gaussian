@@ -1,0 +1,77 @@
+# CR 702.116a, 613.1f: a real enchantment (Oracle id
+# 24e39d26-6a2b-461e-b194-bda575bcf898) gives creatures its controller
+# controls myriad. A plain creature (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0)
+# attacks p2 in a four-seat game: p1 is asked for p3 and p4 only (never the
+# defending player), declines p3 and accepts p4. The token enters tapped and
+# attacking p4 with no attack trigger, hits p4 only, and is exiled at the end
+# of combat step; the grantee stays.
+scenario a-creature-granted-myriad-by-a-static-copies-for-each-other-opponent
+cites 702.116 702.116a 508.4
+source cr-rule 702.116a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer continuous
+def "Stand-in Banner" oracle 24e39d26-6a2b-461e-b194-bda575bcf898
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Banner" as @banner
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+
+[actions]
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 battlefield 3
+events DeclareAttacker 2
+events DelayedAdd 1
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 38
+life p3 40
+life p4 38
+count p1 battlefield 3
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 battlefield 2
+zone @bear battlefield

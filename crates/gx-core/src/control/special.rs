@@ -496,7 +496,9 @@ fn push_cost_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     src: ObjRef,
     (key, legs): (u16, &[Leg]),
 ) -> Result<(), StepError> {
-    let first = if legs.is_empty() {
+    // Engine point (CR 118.13c): the symbols are never announced, so each
+    // hybrid symbol is paid with its first option, unasked.
+    let first = if legs.is_empty() || gx_state::mutant::on("special-action-hybrid-unasked") {
         stage::TOTAL
     } else {
         stage::ANNOUNCE

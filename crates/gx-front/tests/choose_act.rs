@@ -212,3 +212,84 @@ fn a_later_reader_of_the_chosen_objects_keeps_its_refusal() {
     let got = optional(&[choose(YOU, UNTAPPED, &n_of(2)), named(tap), reads, mill_trigger(1)]);
     assert_eq!(got.err().as_deref(), Some("shape:choose act result read"));
 }
+
+// "Choose some creatures, destroy the rest" and "each player chooses a creature
+// they control, return the rest" (CR 608.2d, 609.3, 101.4): a choice and an act on
+// the other permanents of a set lower to `Effect::ChooseRest`.
+
+use gx_front::ir::effect::{ChooseRest, RestChooser};
+
+const NOT_CHOSEN: &str = r#"{"kind":"Not","args":{"kind":"InSet","args":{"kind":"Selected","args":0}}}"#;
+const NOT_SAME: &str = r#"{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Result","args":{"index":0,"phase":"After","result":0}}}}"#;
+const BOUND: &str = r#"{"kind":"Bound","args":0}"#;
+
+fn up_to(n: u32) -> String {
+    format!(r#"{{"UpTo":{{"kind":"Constant","args":{n}}}}}"#)
+}
+
+fn rest_act(op: &str, left_out: &str, extra: &str) -> String {
+    act(
+        op,
+        &format!(
+            r#"{{"objects":{{"kind":"Zone","args":{{"kind":"Permanent","filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{left_out}]}},"scope":{{"Shared":"Battlefield"}}}}}},{extra}}}"#
+        ),
+    )
+}
+
+fn each_choose(filter: &str, count: &str) -> String {
+    format!(
+        r#"{{"kind":"ForEachPlayer","args":{{"binding":0,"players":{{"kind":"All"}},"starting_with":null,"in_chosen_direction":false,"body":{{"instructions":[{}]}}}}}}"#,
+        choose(BOUND, filter, count)
+    )
+}
+
+fn rest_one(ins: &[String]) -> ChooseRest {
+    let got = body(ins);
+    let Ok(effects) = got else {
+        panic!("lowers: {got:?}");
+    };
+    let [Effect::ChooseRest(x)] = effects.as_slice() else {
+        panic!("one ChooseRest, got {effects:?}");
+    };
+    (**x).clone()
+}
+
+/// The controller picks up to one creature of any player and the others die.
+#[test]
+fn up_to_one_of_any_controller_and_the_rest_are_destroyed() {
+    let x = rest_one(&[
+        choose(YOU, r#"{"kind":"CardType","args":"Creature"}"#, &up_to(1)),
+        rest_act("Destroy", NOT_SAME, r#""regeneration":true"#),
+    ]);
+    assert_eq!((x.chooser, x.n, x.up_to), (RestChooser::Any, 1, true));
+    assert_eq!((x.pick.clone(), x.rest.clone()), (creatures(), creatures()));
+    assert_eq!(x.act, ChooseActKind::Destroy);
+}
+
+/// Each player picks one creature they control; the control conjunct goes and
+/// the rest are returned to their owners' hands.
+#[test]
+fn each_player_chooses_their_own_and_the_rest_move() {
+    let hand = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
+    let x = rest_one(&[
+        each_choose(&creature_of(BOUND), &n_of(1)),
+        rest_act("Move", NOT_CHOSEN, &format!(r#""destination":{hand},"qualifiers":[]"#)),
+    ]);
+    assert_eq!((x.chooser, x.n, x.up_to), (RestChooser::EachControls, 1, false));
+    assert_eq!(x.pick, creatures());
+    assert_eq!(x.act, ChooseActKind::Move(Destination::Hand));
+}
+
+/// Exactly one of any player's keeps its refusal, and so does a loop that does
+/// not choose among what each player controls.
+#[test]
+fn a_rest_of_another_shape_keeps_its_refusal() {
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    let rest = || rest_act("Destroy", NOT_SAME, r#""regeneration":true"#);
+    for got in [
+        body(&[each_choose(creature, &n_of(1)), rest()]),
+        body(&[choose(YOU, creature, &n_of(1)), rest()]),
+    ] {
+        assert!(got.is_err(), "{got:?}");
+    }
+}

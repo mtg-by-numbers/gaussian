@@ -65,6 +65,27 @@ fn grant_annihilator(n: u8, list: &mut Vec<Granted>) -> Result<Vec<Op>, Refusal>
     } else {
         crate::mech::annihilator::trigger_row(n)?
     };
+    grant_keyword_trigger(tr, list)
+}
+
+/// Grants the myriad trigger (CR 702.116a, 113.10): the same row a printed
+/// one has, whose source is the grantee (CR 113.10b).
+fn grant_myriad(list: &mut Vec<Granted>) -> Result<Vec<Op>, Refusal> {
+    let tr = if crate::toggle::on("myriad-grant-dropped") {
+        TriggerRow {
+            ops: crate::routine::assemble_text("RET")?,
+            regs: 1,
+            ..TriggerRow::default()
+        }
+    } else {
+        crate::mech::myriad::trigger_row()?
+    };
+    grant_keyword_trigger(tr, list)
+}
+
+/// Appends the granted trigger row `tr` of a keyword to `list`, or names an
+/// identical row already there.
+fn grant_keyword_trigger(tr: TriggerRow, list: &mut Vec<Granted>) -> Result<Vec<Op>, Refusal> {
     let mut trig_idx = 0u8;
     for g in list.iter() {
         if let Kind::Trigger(existing) = &g.row {
@@ -96,6 +117,9 @@ pub(crate) fn grant_all(
 ) -> Result<Vec<Op>, Refusal> {
     if let Ability::Keyword(gx_ir::keyword::Keyword::Annihilator(n)) = a {
         return grant_annihilator(*n, list);
+    }
+    if let Ability::Keyword(gx_ir::keyword::Keyword::Myriad) = a {
+        return grant_myriad(list);
     }
     let body = match a {
         Ability::Triggered { body, .. } | Ability::Activated { body, .. } => body,
