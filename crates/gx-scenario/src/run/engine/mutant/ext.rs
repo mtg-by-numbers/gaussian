@@ -162,6 +162,7 @@ ext_groups! {
     cr_701_scry::Cr701Scry,
     cr_701_ledger::Cr701Ledger,
     cr_4_5_ledger::Cr45Ledger,
+    cr_4_5_own_b::Cr45OwnB,
     cr_701_surveil::Cr701Surveil,
     cr_701_search::Cr701Search,
     m1_l17::M1L17,

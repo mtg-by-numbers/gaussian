@@ -476,6 +476,10 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 715.3c, 703.4f: the Saga lore counters.
             lore::put(cx, f.at, a)?;
         }
+        // Engine point (CR 505.4): the lore counters come at a postcombat main too.
+        id::MAIN2 if here && gx_state::mutant::on("lore-step-also-postcombat") => {
+            lore::put(cx, f.at, a)?;
+        }
         // CR 508.1, 509.1, 510.1: the combat frames (10).
         id::ATTACKERS if here => {
             combat::attack::push(cx, a as u8)?;
