@@ -1,0 +1,44 @@
+# The harrower (Oracle id 5401439c-4068-4490-8d53-8ffd0026dd7d) triggers for its
+# controller when an opponent loses life for the first time in a turn that is
+# their own (CR 603.2, 119.3, 119.4, 102.1). In p3's own turn the controller's
+# own loss triggers nothing; two sources deal damage to p3 one after the other
+# and p3 then pays life: the first damage is the first loss, the rest are not,
+# and paid life is a loss too (119.4): one trigger.
+scenario a-first-life-loss-in-their-turn-counts-damage-and-paid-life-once
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger life multiplayer oracle
+def "Harrower" oracle 5401439c-4068-4490-8d53-8ffd0026dd7d
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Harrower"
+card p1 battlefield "Plain Bear" as @a
+card p1 battlefield "Plain Bear" as @b
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p3 main1
+priority p3
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op DEAL_DAMAGE @a p3 2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op DEAL_DAMAGE @b p3 1
+p1 op PAY_LIFE p3 1
+
+[expect]
+events TriggerPend 1

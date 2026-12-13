@@ -98,7 +98,7 @@ fn nth_count(test: &Value) -> Result<u8, Refusal> {
 /// "The Nth time this turn" around an event (CR 603.2): the engine counts
 /// draws card by card (CR 121.2) for one player or several, spells cast per
 /// player (CR 601.2) unfiltered, as "not a creature" or as "an instant or a
-/// sorcery" (CR 205.2a), life gained (CR 119.9, the
+/// sorcery" (CR 205.2a), life lost (CR 119.3, a first time only) and gained (CR 119.9, the
 /// controller's), and the source's own first attack of the
 /// turn (CR 508.1); any other event refuses.
 fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
@@ -108,6 +108,7 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     match &ev {
         TriggerEvent::Draws(p) if others(*p) => {}
         TriggerEvent::GainsLife(p) if you(*p) => {}
+        TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
         TriggerEvent::Cast { spells, .. } if counted_spells(spells) => {}
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
         // counted by the object's own declared attacks (CR 508.4).

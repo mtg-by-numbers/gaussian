@@ -268,3 +268,54 @@ fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
     let least = leader.replace("Maximum", "Minimum");
     assert!(lowered(&triggered(&event(me, &least), "null")).is_err());
 }
+
+/// CR 603.2, 119.3, 102.1: "whenever you lose life for the first time each
+/// turn" lowers; a second time has no tally and refuses.
+#[test]
+fn a_first_life_loss_each_turn_lowers() {
+    let loses = r#"{"Player":{"event":"LosesLife","objects":null,
+        "players":{"args":{"kind":"AbilityController"},"kind":"One"}}}"#;
+    assert_eq!(
+        ev(&format!(r#"{{"FirstEachTurn":{loses}}}"#)),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::LosesLife(PlayerSet::One(PlayerRef::You))),
+            1
+        ))
+    );
+    assert_eq!(ev(&nth(loses, "Equal", "2")), Err("shape:nth each turn".to_owned()));
+}
+
+/// "An opponent loses life for the first time during each of their turns"
+/// (CR 102.1, 119.3): the opponents who are also the active player. The event
+/// is the opponents' first loss and the ability's leading test is that the
+/// event's player is the active player; the pair outside a first-time loss
+/// refuses.
+#[test]
+fn an_opponents_first_loss_in_their_turn_adds_the_active_test() {
+    let set = r#"{"args":[{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},
+        {"args":{"kind":"Active"},"kind":"One"}],"kind":"Intersection"}"#;
+    let loses =
+        format!(r#"{{"Player":{{"event":"LosesLife","objects":null,"players":{set}}}}}"#);
+    let (event, effects) =
+        lowered(&triggered(&format!(r#"{{"FirstEachTurn":{loses}}}"#), "null")).expect("lowers");
+    assert_eq!(
+        event,
+        TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::LosesLife(PlayerSet::Opponents(PlayerRef::You))),
+            1
+        )
+    );
+    assert_eq!(
+        effects.first(),
+        Some(&Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::ActivePlayerIs(PlayerRef::EventSubject)
+        ))))
+    );
+    // Not first-time, not a loss of life, or with an intervening "if" of its own.
+    assert!(lowered(&triggered(&loses, "null")).is_err());
+    assert!(lowered(&triggered(&nth(&loses, "Equal", "2"), "null")).is_err());
+    let draws = loses.replace("LosesLife", "Draws");
+    assert!(lowered(&triggered(&format!(r#"{{"FirstEachTurn":{draws}}}"#), "null")).is_err());
+    let iff = r#"{"args":{"kind":"AbilityController"},"kind":"PlayerIsActive"}"#;
+    assert!(lowered(&triggered(&format!(r#"{{"FirstEachTurn":{loses}}}"#), iff)).is_err());
+}

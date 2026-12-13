@@ -1,0 +1,35 @@
+# The tracker (Oracle id be3dd4f6-794d-4bce-b71e-4b3477d5d388) counts the first
+# loss of life of its controller's turn, not "once each turn" (CR 603.2, against
+# 603.2h): a second tracker enters after the first loss, so the next loss is
+# the second of the turn for it and it triggers nothing, while the first
+# tracker, there from the start, triggered on the first loss only.
+scenario a-life-loss-before-the-source-arrived-is-not-the-first-of-the-turn
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger life multiplayer oracle
+def "Loss Tracker" oracle be3dd4f6-794d-4bce-b71e-4b3477d5d388
+
+[setup]
+card p1 battlefield "Loss Tracker"
+card p1 hand "Loss Tracker" as @late
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @late p1 0
+p1 op LOSE_LIFE p1 1
+
+[expect]
+events TriggerPend 1

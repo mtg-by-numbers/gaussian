@@ -195,6 +195,10 @@ pub const ANY_OPPONENT: u16 = 0x400;
 /// while the controller is the active player ("the first time during each of
 /// your turns", CR 102.1, 603.2).
 pub const YOUR_TURN: u16 = 0x200;
+/// A flag on a [`super::cond::TALLY_NTH`] row's id: the count holds only
+/// while the event's player is the active player ("the first time during each
+/// of their turns", CR 102.1, 603.2).
+pub const EVENT_TURN: u16 = 0x2000;
 
 /// Set in the `n` of a [`super::leg::REQUIRES_CONTROL`] leg that compares a
 /// this-turn tally with a constant instead of counting permanents (CR 602.5b,
