@@ -287,10 +287,10 @@ fn as_many_as_can_only_lowers_under_sacrifice_one() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let (_, cards) = lower::census(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     let mut checked = 0usize;
     let mut bad = Vec::new();
-    for l in &cards {
+    for l in cards.iter() {
         if l.kinds.iter().any(|k| k == "Count::AsManyAsCan") {
             checked += 1;
             // A two-faced card's kinds are both faces' (CR 712.1).

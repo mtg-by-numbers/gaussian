@@ -270,14 +270,14 @@ impl Pool {
 /// Rules text by Oracle id, from the release's pool cards (multi-face cards
 /// joined by a line `//`), read once on first call; empty without a release.
 pub fn rules_text() -> &'static BTreeMap<String, String> {
-    static ONCE: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    static ONCE: OnceLock<Arc<BTreeMap<String, String>>> = OnceLock::new();
     ONCE.get_or_init(|| {
         let Some(dir) = ogram::default_dir() else {
-            return BTreeMap::new();
+            return Arc::default();
         };
         let Ok(rel) = ogram::Release::open(&dir) else {
-            return BTreeMap::new();
+            return Arc::default();
         };
-        rel.rules_text().unwrap_or_default()
+        rel.rules_text_shared().unwrap_or_default()
     })
 }

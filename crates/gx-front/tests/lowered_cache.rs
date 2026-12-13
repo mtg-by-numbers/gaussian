@@ -3,7 +3,7 @@
 
 gx_alloc::install!();
 
-use gx_front::lower::cache::{LOWER_SOURCES, seal, unseal, write_atomic};
+use gx_front::lower::cache::{LOWER_SOURCES, seal, seal_owned, unseal, write_atomic};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
@@ -31,6 +31,13 @@ fn has_tmp_file(dir: &Path) -> bool {
 fn a_sealed_body_reads_back() {
     assert_eq!(unseal(&seal(b"a\nb\n")), Some(&b"a\nb\n"[..]));
     assert_eq!(unseal(&seal(b"")), Some(&b""[..]));
+}
+
+#[test]
+fn sealing_in_place_gives_the_same_bytes() {
+    for body in [&b""[..], b"a\nb\n", b"abc"] {
+        assert_eq!(seal_owned(body.to_vec()), seal(body));
+    }
 }
 
 #[test]

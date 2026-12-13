@@ -115,7 +115,13 @@ impl Group {
     }
 }
 
+/// One whole-archive census at a time per process: a pass holds every pool
+/// face's raw line and every lowered card at once (hundreds of megabytes), so
+/// callers that arrive together queue instead of each holding that.
+static ONE_PASS: Mutex<()> = Mutex::new(());
+
 fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<CensusRun, Error> {
+    let _one = ONE_PASS.lock().unwrap_or_else(|e| e.into_inner());
     let schema = Schema::new(&rel.schema).ok_or(Error::Pin("schema types"))?;
     let mut by_card: BTreeMap<String, Entry> = BTreeMap::new();
     let mut token_faces = Vec::new();
@@ -172,14 +178,21 @@ fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<Cens
             }
         }
     }
-    let sealed = cache::seal(&raw);
+    let sealed = cache::seal_owned(raw);
     cache::write_atomic(&sink.lowered, &sealed);
     index::write_sidecar(&sink.idx, &sealed, &cards);
+    drop(sealed);
     if let Some(vraw) = cache::format_verdicts(&verdicts) {
         cache::write_atomic(&sink.verdicts, &cache::seal(&vraw));
     }
-    memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(cards.clone()));
-    memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(verdicts.clone()));
+    // A table already held for this directory is the same data (the pass is
+    // deterministic), and holders of it keep it: do not copy a second one in.
+    if memo_get(&MEMO_LOWERED, rel.dir()).is_none() {
+        memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(cards.clone()));
+    }
+    if memo_get(&MEMO_VERDICTS, rel.dir()).is_none() {
+        memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(verdicts.clone()));
+    }
     Ok(CensusRun {
         census: c,
         cards,

@@ -16,10 +16,10 @@ fn a_legal_card_with_a_digital_only_kept_printing_is_in_the_pool() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    assert!(rel.pool().expect("the pool builds").contains(ID));
-    let run = lower::census_with_tokens(&rel).expect("the faces decode");
+    assert!(rel.pool_shared().expect("the pool builds").contains(ID));
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     assert!(
-        run.cards.iter().any(|l| l.oracle_id == ID),
+        cards.iter().any(|l| l.oracle_id == ID),
         "the card lowers in the census"
     );
 }
