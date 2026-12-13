@@ -90,7 +90,9 @@ fn dropped(l: &LegWord, m: Mutation) -> bool {
                 | Mutation::OncePerTurnDropped
         ),
         LegWord::OncePerTurn | LegWord::OnceEver => m == Mutation::OncePerTurnDropped,
-        LegWord::RequiresControl(..) => m == Mutation::RestrictionDropped,
+        LegWord::RequiresControl(..) | LegWord::RequiresTotal(..) => {
+            m == Mutation::RestrictionDropped
+        }
         // CR 601.2h: the chosen leg no longer counts toward the hand check.
         LegWord::Discard(..) => m == Mutation::DiscardLegsSeparate,
         _ => false,
@@ -169,6 +171,7 @@ pub(in super::super) fn legs(
             LegWord::OnceEver => Ok(plain_leg(gx_prog::spell_legs::ONCE_EVER, 1)),
             LegWord::RequiresControl(n, fw) => cr2_costs::requires(false, *n, fw, ids, m),
             LegWord::RequiresSameName(n, fw) => cr2_costs::requires(true, *n, fw, ids, m),
+            LegWord::RequiresTotal(kind, n, fw) => cr2_costs::requires_total(*kind, *n, fw, ids, m),
             LegWord::ReduceEach(per, fw) => cr2_costs::reduce_each(*per, fw, ids, m),
             LegWord::ReduceIf(n, k, fw) => cr2_costs::reduce_if(*n, *k, fw, ids, m),
         })

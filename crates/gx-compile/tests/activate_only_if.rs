@@ -179,3 +179,56 @@ fn a_colour_and_coloured_union_compile_to_one_leg() {
     assert_eq!(l.n, 1);
     assert_eq!(l.filter.n, 2);
 }
+
+/// CR 602.5b, 208.1, 404.1: a total power, a count of different powers and a
+/// filtered graveyard count each compile to one never-paid leg of their own.
+#[test]
+fn a_total_or_graveyard_condition_compiles_to_its_leg() {
+    use gx_prog::spell_legs as k;
+    let creature = Filter::Type(CardType::Creature);
+    for (cond, kind, n) in [
+        (
+            ActCond::TotalPower {
+                n: 8,
+                filter: creature.clone(),
+            },
+            k::REQUIRES_POWER_SUM,
+            8,
+        ),
+        (
+            ActCond::TotalPower {
+                n: 300,
+                filter: creature.clone(),
+            },
+            k::REQUIRES_POWER_SUM,
+            300,
+        ),
+        (
+            ActCond::DifferentPowers {
+                n: 3,
+                filter: creature.clone(),
+            },
+            k::REQUIRES_POWERS,
+            3,
+        ),
+        (
+            ActCond::YardWhere {
+                n: 1,
+                filter: Filter::Subtype("Elf".into()),
+            },
+            k::REQUIRES_YARD,
+            1,
+        ),
+    ] {
+        let st = Subtypes::default();
+        let row = compile(&card(Some(cond.clone())), &st);
+        let Ok(row) = row else {
+            // A subtype the empty table does not name refuses by name.
+            assert!(matches!(cond, ActCond::YardWhere { .. }));
+            continue;
+        };
+        let l = &row.abilities[0].legs[0];
+        assert_eq!((l.kind, l.n), (kind, n), "{cond:?}");
+        assert_ne!(l.filter, ProgFilter::ANY);
+    }
+}

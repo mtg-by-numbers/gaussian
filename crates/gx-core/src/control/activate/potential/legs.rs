@@ -118,6 +118,12 @@ pub(super) fn has_pool_or_ctr(ab: &Ability<'_>) -> bool {
 pub(super) fn is_per_ab_leg(kind: u8) -> bool {
     [leg::REQUIRES_CONTROL, leg::REQUIRES_SAME_NAME].contains(&kind)
         || kind == spell_legs::COULD_PRODUCE
+        || [
+            spell_legs::REQUIRES_POWER_SUM,
+            spell_legs::REQUIRES_POWERS,
+            spell_legs::REQUIRES_YARD,
+        ]
+        .contains(&kind)
         || kind == leg::ONCE_PER_TURN
         || kind == spell_legs::ONCE_EVER
 }

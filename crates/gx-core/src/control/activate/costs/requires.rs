@@ -29,8 +29,10 @@
 
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Leg, leg, tally};
+use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::zone;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, GameStore};
@@ -236,6 +238,24 @@ pub(super) const fn never_paid(k: u8) -> bool {
     matches!(
         k,
         leg::REQUIRES_CONTROL | leg::REQUIRES_SAME_NAME | gx_prog::spell_legs::COULD_PRODUCE
+    ) || is_total(k)
+}
+
+/// Whether leg kind `k` is a never-paid test [`other`] answers: the same name,
+/// what a permanent could produce, or a total.
+pub(super) const fn is_other(k: u8) -> bool {
+    matches!(
+        k,
+        leg::REQUIRES_SAME_NAME | gx_prog::spell_legs::COULD_PRODUCE
+    ) || is_total(k)
+}
+
+/// Whether leg kind `k` tests a total over the activator's board or graveyard
+/// ([`total`]).
+pub(super) const fn is_total(k: u8) -> bool {
+    matches!(
+        k,
+        spell_legs::REQUIRES_POWER_SUM | spell_legs::REQUIRES_POWERS | spell_legs::REQUIRES_YARD
     )
 }
 
@@ -249,7 +269,69 @@ pub(super) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> bool {
     if l.kind == gx_prog::spell_legs::COULD_PRODUCE {
         super::could::holds(cx, seat, slot, l)
+    } else if is_total(l.kind) {
+        total(cx, seat, slot, l)
     } else {
         same_name(cx, seat, slot, l)
+    }
+}
+
+/// Whether the activator `seat`, activating the ability of the permanent in
+/// `slot`, passes a total test (CR 602.5b): the leg's candidates are the
+/// activator's phased-in permanents that pass the filter, or for
+/// [`spell_legs::REQUIRES_YARD`] the cards of their graveyard that do.
+///
+/// - `REQUIRES_POWER_SUM`: their powers, each as it is (a negative power
+///   lowers the total, CR 107.1b), add up to `l.n` or more (CR 208.1).
+/// - `REQUIRES_POWERS`: they show `l.n` or more different powers.
+/// - `REQUIRES_YARD`: there are `l.n` or more of them.
+///
+/// The passing slots are collected into a fixed set first; nothing allocates.
+#[cold]
+#[inline(never)]
+fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    let set = super::fit_set(cx, l, (seat, slot, false, None, None));
+    let v = cx.d.view();
+    let power = |si: usize| i64::from(gx_view::chars::power(&v, si).unwrap_or(0));
+    match l.kind {
+        spell_legs::REQUIRES_POWER_SUM => {
+            // Engine point: a negative power is taken as 0.
+            let clamp = gx_state::mutant::on("power-sum-clamps-negative");
+            let sum: i64 = super::members(&set, 0)
+                .map(|si| if clamp { power(si).max(0) } else { power(si) })
+                .sum();
+            sum >= i64::from(l.n)
+        }
+        spell_legs::REQUIRES_POWERS => {
+            // Engine point: every passing permanent counts as a power of its own.
+            let all = gx_state::mutant::on("powers-count-every-object");
+            let first = |a: usize| {
+                all || !super::members(&set, 0)
+                    .take_while(|&b| b != a)
+                    .any(|b| power(b) == power(a))
+            };
+            super::members(&set, 0).filter(|&a| first(a)).count() >= usize::from(l.n)
+        }
+        _ => {
+            // Engine point: every card of the graveyard counts, whatever it is.
+            let have = if gx_state::mutant::on("yard-count-ignores-filter") {
+                let r = cx.g.regions();
+                zone::segment(
+                    r.order,
+                    r.zones,
+                    r.index,
+                    zone::graveyard(usize::from(seat)),
+                )
+                .len()
+            } else {
+                super::members(&set, 0).count()
+            };
+            have >= usize::from(l.n)
+        }
     }
 }

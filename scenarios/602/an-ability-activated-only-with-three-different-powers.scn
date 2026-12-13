@@ -1,0 +1,43 @@
+# "Activate only if you control creatures with three different powers": two
+# creatures of the same power are one power, and another player's creature
+# adds a power to nobody's count but its controller's (CR 208.1, 602.5b).
+scenario an-ability-activated-only-with-three-different-powers
+cites 602.5 208.1
+source cr-rule 602.5
+seats 4
+format commander
+tag activate restriction
+def "Sounding Well" artifact activated {T} "DRAW ctx.controller, #1; RET" activate-only-if-total powers 3 "creature"
+def "Stand-in Ox" creature 2/2
+def "Field Hound" creature 3/3
+def "Tall Brute" creature 4/4 cost {0}
+def "Huge Brute" creature 5/5
+
+[setup]
+card p1 battlefield "Sounding Well" as @well
+card p1 battlefield "Stand-in Ox" x 2
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Huge Brute" as @theirs
+card p1 hand "Tall Brute" as @brute
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Powers 2, 2 and 3 are two different powers, and the opponent's 5 is not ours.
+[expect]
+not-offered activate @well
+
+# A 4-power creature makes a third power.
+[actions]
+p1 cast @brute
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @brute battlefield
+offered activate @well

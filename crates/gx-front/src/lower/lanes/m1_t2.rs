@@ -43,8 +43,9 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::{Ability, ActCond, Limits};
+use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::cost::CostPart;
-use gx_ir::filter::{Filter, ObjRef, Prop, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Relation, Zone};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): the
@@ -160,7 +161,13 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
     if any_player
         && matches!(
             cond,
-            Some(ActCond::SourceMatches(_) | ActCond::TurnHistory { .. })
+            Some(
+                ActCond::SourceMatches(_)
+                    | ActCond::TurnHistory { .. }
+                    | ActCond::TotalPower { .. }
+                    | ActCond::DifferentPowers { .. }
+                    | ActCond::YardWhere { .. }
+            )
         )
     {
         return Err(shape("activation limits"));
@@ -253,6 +260,11 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
             n: h.n,
         });
     }
+    // "Total power of creatures you control is N or more", "N different powers"
+    // (CR 602.5b, 208.1).
+    if let Some(r) = totals(field(a, "left"), cmp, v) {
+        return r;
+    }
     if cmp != Cmp::Ge {
         return Err(shape("activation limits"));
     }
@@ -278,6 +290,62 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
     })
 }
 
+/// The total of the activator's own permanents compared with a constant
+/// (CR 602.5b, 208.1): `Aggregate` `Sum` of `Power`, or `CountDistinct` of
+/// `Powers`, over the shared battlefield's permanents the controller controls,
+/// at least `v`. The reader is the arithmetic family's ([`number`]); `None`
+/// for any other left side. Another set, another comparison or a filter the
+/// leg cannot test refuses.
+fn totals(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> {
+    if !matches!(kind(left), Some("Aggregate" | "CountDistinct")) {
+        return None;
+    }
+    Some(totals_of(left, cmp, v))
+}
+
+fn totals_of(left: &Value, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
+    let refuse = || shape("activation limits");
+    let Ok(Num::Expr(e)) = number(left) else {
+        return Err(refuse());
+    };
+    let (set, sum) = match *e {
+        Expr::Sum(Prop::Power, s) => (s, true),
+        Expr::Distinct(s, DistinctProp::Powers) => (s, false),
+        _ => return Err(refuse()),
+    };
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: f,
+    } = set
+    else {
+        return Err(refuse());
+    };
+    // The count is the activator's own: the filter must say so. The set's
+    // kind and the filter's own `AllOf` are one conjunction.
+    let mut leaves = Vec::new();
+    flatten(f, &mut leaves);
+    let yours = leaves.contains(&Filter::Controller(Relation::You));
+    if cmp != Cmp::Ge || v < 1 || !yours {
+        return Err(refuse());
+    }
+    let filter = counted(Filter::AllOf(leaves))?;
+    if sum {
+        let n = u16::try_from(v).map_err(|_| refuse())?;
+        Ok(ActCond::TotalPower { n, filter })
+    } else {
+        Ok(ActCond::DifferentPowers { n: count(Some(i64::from(v)))?, filter })
+    }
+}
+
+/// The leaves of the conjunction `f`, nested `AllOf`s opened.
+fn flatten(f: Filter, out: &mut Vec<Filter>) {
+    match f {
+        Filter::AllOf(v) => v.into_iter().for_each(|x| flatten(x, out)),
+        x => out.push(x),
+    }
+}
+
 /// "Activate only if N or more cards are in your graveyard" and "only if you
 /// have no (exactly N) cards in hand" (CR 602.5b, 404.1, 402.1): a count of
 /// every card in the activator's own graveyard or hand, at least `v` or
@@ -298,15 +366,20 @@ fn cards_in(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> 
         return refuse();
     };
     let own = who == gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You);
-    if !own
-        || !matches!(zone, Zone::Graveyard | Zone::Hand)
-        || kind(field(za, "filter")) != Some("Any")
-    {
+    if !own || !matches!(zone, Zone::Graveyard | Zone::Hand) {
         return refuse();
     }
     let Ok(n) = u8::try_from(v) else {
         return refuse();
     };
+    // "N or more <kind> cards in your graveyard" (CR 602.5b, 404.1): a
+    // filtered count of the graveyard, at least `n`.
+    if kind(field(za, "filter")) != Some("Any") {
+        if zone != Zone::Graveyard || cmp != Cmp::Ge || n < 1 {
+            return refuse();
+        }
+        return Some(filter(field(za, "filter")).and_then(counted).map(|filter| ActCond::YardWhere { n, filter }));
+    }
     let exact = match cmp {
         Cmp::Ge if n >= 1 => false,
         Cmp::Eq => true,

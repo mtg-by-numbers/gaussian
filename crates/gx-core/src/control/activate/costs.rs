@@ -228,7 +228,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
             // CR 602.5b, 201.2: as REQUIRES_CONTROL, `n` of one name; or
             // (CR 106.7) a permanent passing the filter could make type `n`.
-            leg::REQUIRES_SAME_NAME | spell_legs::COULD_PRODUCE => {
+            k if requires::is_other(k) => {
                 if !requires::other(cx, seat, slot, l) {
                     return false;
                 }
