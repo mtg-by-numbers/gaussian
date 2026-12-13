@@ -190,6 +190,13 @@ impl Parts<'_> {
         s.zone = to;
         if to != NONE {
             s.timestamp = *self.next_ts;
+            // Engine point (CR 613.7d): a permanent that enters the battlefield
+            // is stamped backwards, so a later entrant is the older one.
+            if to == super::battlefield(self.n)
+                && crate::mutant::on("battlefield-entry-stamp-reversed")
+            {
+                s.timestamp = !s.timestamp;
+            }
             *self.next_ts = self.next_ts.wrapping_add(1);
             s.known = known_after(tk, s.owner(), self.n);
         }

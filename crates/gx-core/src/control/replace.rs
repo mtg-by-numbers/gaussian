@@ -384,7 +384,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if matches!(cx.read(f.at as usize + o.step(), 1) as u16, ENTRY | AHEAD) {
         return entry_run(cx, f);
     }
-    let seat = cx.read(f.at as usize + o.decider(), 1) as u8;
+    let mut seat = cx.read(f.at as usize + o.decider(), 1) as u8;
+    // Engine point (CR 616.1e): the active player orders, not the affected one.
+    if gx_state::mutant::on("replace-decider-active") {
+        seat = cx.g.regions().turn_plan.active;
+    }
     // CR 800.4h: a decider who left the game: the next live seat in turn
     // order chooses (13 "Leave"); one mask test. After a departure the
     // rebuild ([`rebuild::rebuilt`]) drops every row of a left seat but its turn and

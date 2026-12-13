@@ -380,6 +380,13 @@ impl Exec<'_> {
             flags,
             reserve: 0,
         };
-        Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)
+        Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)?;
+        // Engine point (CR 610.2): the one-shot effect also does what the
+        // delayed trigger says, at once: its routine is pended now.
+        if gx_state::mutant::on("delayed-effect-also-now") {
+            trigger::reflexive_for::<J, L, G>(g, d, log, (source, routine, controller), 0, None)
+                .map_err(|e| refused(pc, e))?;
+        }
+        Ok(())
     }
 }
