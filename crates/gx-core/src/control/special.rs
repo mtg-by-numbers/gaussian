@@ -138,7 +138,13 @@ pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let (cost, legs, mega) = match morph_cost(prog, card) {
         Some(c) if key == COST_KEY => (c, morph_legs(prog, card), is_megamorph(prog, card)),
         _ => (
-            prog.spell(card, 0)?.cost,
+            // Engine point (CR 701.40b): a manifested creature card turns up
+            // for nothing.
+            if gx_state::mutant::on("manifest-turn-up-free") {
+                [0; 8]
+            } else {
+                prog.spell(card, 0)?.cost
+            },
             &[][..],
             // Engine point (CR 702.37b, 701.58c): turning a cloaked megamorph
             // permanent up by its mana cost wrongly puts a +1/+1 counter on it.
@@ -163,6 +169,19 @@ fn morph_cost(prog: &dyn gx_view::ce::part::Program, card: u16) -> Option<Pips> 
         return None;
     }
     prog.morph_cost(card)
+}
+
+/// Whether a manifested `card` with morph or disguise may be turned face up
+/// for its mana cost as well (CR 701.40c, 701.40d).
+fn manifest_mana_way(prog: &dyn gx_view::ce::part::Program, card: u16) -> bool {
+    let disguise = prog.face_down_profile(card) == gx_view::ce::part::face_down::DISGUISE;
+    // Engine points (CR 701.40c, 701.40d): a manifested card with morph (or
+    // disguise) turns up by its morph (or disguise) cost only.
+    if disguise {
+        !gx_state::mutant::on("manifest-disguise-mana-way-unoffered")
+    } else {
+        !gx_state::mutant::on("manifest-morph-mana-way-unoffered")
+    }
 }
 
 /// Whether `card`'s morph ability is megamorph (CR 702.37b): turning it face
@@ -223,7 +242,8 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return None;
     }
     let f = gx_view::ce::part::copy_val::face(entry.copy);
-    let cloaked = f == gx_view::ce::part::copy_val::PROFILE | gx_view::ce::part::face_down::CLOAK;
+    let down = |profile: u8| f == gx_view::ce::part::copy_val::PROFILE | profile;
+    let cloaked = down(gx_view::ce::part::face_down::CLOAK);
     if cloaked && gx_state::mutant::on("cloaked-not-special-turn-up") {
         return None;
     }
@@ -236,7 +256,11 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // cost; any other face-down creature card (manifest, cloak) needs a mana
     // cost to pay (CR 701.40b, 701.58b).
     let morph = morph_cost(prog, s.card);
-    if by_mana && (!cloaked || morph.is_none()) {
+    // CR 701.40c, 701.40d: a manifested card with morph or disguise turns up
+    // either way too.
+    let both_ways = cloaked
+        || (down(gx_view::ce::part::face_down::MANIFEST) && manifest_mana_way(prog, s.card));
+    if by_mana && (!both_ways || morph.is_none()) {
         return None;
     }
     if let Some(c) = morph.filter(|_| !by_mana) {
