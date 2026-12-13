@@ -1,0 +1,61 @@
+# A continuous effect made by a spell gets its timestamp when it is created,
+# which is when the spell resolves (CR 613.7b), not when the spell was cast.
+# A gem that sets 1/1 is the oldest; the spell that sets 5/5 until end of turn
+# is cast; a second gem that sets 2/2 enters while the spell waits on the
+# stack. The spell's effect is made after that gem, so it is the newer and the
+# creature is 5/5. The 2/2 gem wins only when the effect is stamped at cast.
+# A third gem that enters after the spell resolved is newer still and wins.
+scenario a-spells-effect-is-stamped-when-it-resolves-not-when-cast
+cites 613.7b
+source cr-rule 613.7b
+seats 4
+format commander
+tag layer timestamp
+def "Marsh Vole" creature 2/2
+def "Dull Gem" enchantment set-pt 1/1 your-creatures
+def "Late Gem" enchantment set-pt 2/2 your-creatures
+def "Last Gem" enchantment set-pt 3/3 your-creatures
+def "Sudden Might" instant cost {G} target creature set-pt 5/5 target eot
+
+[setup]
+card p2 battlefield "Marsh Vole" as @vole
+card p2 battlefield "Dull Gem"
+card p2 hand "Sudden Might" as @might
+card p2 hand "Late Gem" as @late
+card p2 hand "Last Gem" as @last
+mana p2 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+power @vole 1
+
+[actions]
+p2 cast @might target @vole
+p2 op MOVE @late battlefield
+
+[expect]
+zone @late battlefield
+power @vole 2
+toughness @vole 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @vole 5
+toughness @vole 5
+
+[actions]
+p2 op MOVE @last battlefield
+
+[expect]
+power @vole 3
+toughness @vole 3

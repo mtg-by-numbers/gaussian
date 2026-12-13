@@ -40,6 +40,7 @@ face-down @top
 stats @top 2 2
 hidden-from @top p1
 count p2 battlefield 1
+pool p2 2
 playable @top up
 
 [actions]
@@ -50,3 +51,4 @@ face-up @top
 stats @top 2 1
 known-to @top p1
 count p2 battlefield 1
+pool p2 0

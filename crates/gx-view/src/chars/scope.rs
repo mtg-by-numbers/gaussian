@@ -15,6 +15,7 @@
 pub(super) mod count;
 pub(super) mod entries;
 mod host;
+mod locked;
 mod negate;
 
 use super::dep::trial;
@@ -80,10 +81,7 @@ impl Cx<'_, '_> {
         // CR 611.2c wrong engine: a live effect (a record with no scope: a
         // rules-only effect read at each walk) is locked as it is made, so an
         // object that came later is outside it.
-        if e.record != NO_RECORD
-            && gx_state::mutant::on("live-effect-locked")
-            && f.slots.get(o).is_some_and(|x| x.timestamp > e.ts)
-        {
+        if self.locked_out(e, o) {
             return false;
         }
         let src = e.src as u16 as usize;

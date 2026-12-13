@@ -136,10 +136,10 @@ impl Exec<'_> {
                 };
                 let seat = Self::seat(g, who, pc, op)?;
                 match kind {
-                    0 => self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::PLAIN), pc),
+                    0 => self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::MANIFEST), pc),
                     // Engine point `cloak-has-no-ward` (CR 701.58a).
                     1 if gx_state::mutant::on("cloak-has-no-ward") => {
-                        self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::PLAIN), pc)
+                        self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::MANIFEST), pc)
                     }
                     1 => self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::CLOAK), pc),
                     _ => self.manifest_dread::<J, L, G>(g, d, log, a, seat, pc),
@@ -443,7 +443,7 @@ impl Exec<'_> {
         if len == 1 {
             let (follow, inc) = Self::dread_follow_args(g, a, first);
             self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, follow, inc);
-            self.manifest_slot::<J, L, G>(g, d, log, a, (first, face_down::PLAIN), pc)?;
+            self.manifest_slot::<J, L, G>(g, d, log, a, (first, face_down::MANIFEST), pc)?;
             if !matches!(a, Arg::Reg(_)) {
                 self.flush::<J, L, G>(g, d, log, pc)?;
             }
@@ -504,7 +504,7 @@ impl Exec<'_> {
         };
         let (follow, inc) = Self::dread_follow_args(g, a, chosen);
         self.aux = dread::pack(dread::GRAVEYARD, other, follow, inc);
-        self.manifest_slot::<J, L, G>(g, d, log, a, (chosen, face_down::PLAIN), pc)?;
+        self.manifest_slot::<J, L, G>(g, d, log, a, (chosen, face_down::MANIFEST), pc)?;
         if !matches!(a, Arg::Reg(_)) {
             self.flush::<J, L, G>(g, d, log, pc)?;
         }

@@ -1,0 +1,210 @@
+//! `gx-ledger --alike`: wrong engines that are copies of one another.
+//!
+//! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md) (One id per kill).
+//!
+//! One kill counts for one id, so a wrong engine renamed and credited for a new id
+//! would get round the rule. Two wrong engines are **alike** when they fail the same
+//! scenarios and, in each, the same first `[expect]` fact with the same value read,
+//! over the scenarios either of them is run on. That is a suspicion, not proof: two
+//! different mistakes can show one fact. The pure part is here; the runs are the
+//! caller's.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+/// One wrong engine: its name, the CR ids its rows name, and every scenario it was
+/// run on, with the first differing `[expect]` fact when it failed on one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Wrong {
+    pub name: String,
+    pub ids: Vec<String>,
+    /// Scenario path to the first differing fact (`None`: it did not fail on one).
+    pub ran: BTreeMap<String, Option<String>>,
+}
+
+/// Wrong engines alike by pair, grouped: the members (indexes into the input, in
+/// order) joined by any alike pair.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    pub members: Vec<usize>,
+    /// The alike pairs inside the group.
+    pub pairs: Vec<(usize, usize)>,
+    /// How many scenarios the group's first pair fails.
+    pub fails: usize,
+    /// The first scenario the group's first pair fails and the fact it differs on.
+    pub first: (String, String),
+}
+
+/// Whether `a` and `b` agree on every scenario either was run on, and fail at least one.
+fn agree(a: &Wrong, b: &Wrong) -> Option<usize> {
+    let paths: BTreeSet<&String> = a.ran.keys().chain(b.ran.keys()).collect();
+    let mut fails = 0;
+    for p in paths {
+        let (x, y) = (a.ran.get(p)?, b.ran.get(p)?);
+        if x != y {
+            return None;
+        }
+        fails += usize::from(x.is_some());
+    }
+    (fails > 0).then_some(fails)
+}
+
+/// The pairs that already fail one scenario on the same fact and agree on every
+/// scenario both were run on.
+fn candidates(wrongs: &[Wrong]) -> Vec<(usize, usize)> {
+    let mut by_fact: BTreeMap<(&str, &str), Vec<usize>> = BTreeMap::new();
+    for (i, w) in wrongs.iter().enumerate() {
+        for (p, f) in &w.ran {
+            if let Some(f) = f {
+                by_fact.entry((p, f)).or_default().push(i);
+            }
+        }
+    }
+    let mut cands: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for v in by_fact.values() {
+        for (k, &i) in v.iter().enumerate() {
+            cands.extend(v[k + 1..].iter().map(|&j| (i, j)));
+        }
+    }
+    cands
+        .into_iter()
+        .filter(|&(i, j)| {
+            wrongs[i]
+                .ran
+                .iter()
+                .all(|(p, f)| wrongs[j].ran.get(p).is_none_or(|g| g == f))
+        })
+        .collect()
+}
+
+/// Runs each of the two on the scenarios only the other was run on.
+fn cross_run(
+    wrongs: &mut [Wrong],
+    (i, j): (usize, usize),
+    run: &mut impl FnMut(&str, &str) -> Option<String>,
+) {
+    for (from, to) in [(i, j), (j, i)] {
+        let missing: Vec<String> = wrongs[from]
+            .ran
+            .keys()
+            .filter(|p| !wrongs[to].ran.contains_key(*p))
+            .cloned()
+            .collect();
+        let name = wrongs[to].name.clone();
+        for p in missing {
+            let f = run(&name, &p);
+            wrongs[to].ran.insert(p, f);
+        }
+    }
+}
+
+/// Joins alike pairs into groups, largest first (then by first name).
+fn group(wrongs: &[Wrong], pairs: &[((usize, usize), usize)]) -> Vec<Group> {
+    let mut root: Vec<usize> = (0..wrongs.len()).collect();
+    fn top(root: &[usize], mut i: usize) -> usize {
+        while root[i] != i {
+            i = root[i];
+        }
+        i
+    }
+    for &((i, j), _) in pairs {
+        let (a, b) = (top(&root, i), top(&root, j));
+        root[a.max(b)] = a.min(b);
+    }
+    let mut groups: BTreeMap<usize, Group> = BTreeMap::new();
+    for &((i, j), n) in pairs {
+        let g = groups.entry(top(&root, i)).or_insert_with(|| Group {
+            members: Vec::new(),
+            pairs: Vec::new(),
+            fails: n,
+            first: wrongs[i]
+                .ran
+                .iter()
+                .find_map(|(p, f)| f.as_ref().map(|f| (p.clone(), f.clone())))
+                .unwrap_or_default(),
+        });
+        g.pairs.push((i, j));
+        for m in [i, j] {
+            if !g.members.contains(&m) {
+                g.members.push(m);
+            }
+        }
+    }
+    let mut out: Vec<Group> = groups.into_values().collect();
+    for g in &mut out {
+        g.members.sort_unstable();
+    }
+    out.sort_by(|a, b| {
+        b.members
+            .len()
+            .cmp(&a.members.len())
+            .then_with(|| wrongs[a.members[0]].name.cmp(&wrongs[b.members[0]].name))
+    });
+    out
+}
+
+/// Finds the alike groups, largest first. `run(wrong, path)` runs one wrong engine
+/// on one scenario (the caller's runner), for the scenarios a candidate pair does
+/// not share; it is called once per wrong engine and scenario of a pair.
+///
+/// A pair is a candidate when the two already fail one shared scenario on the same
+/// fact and agree on every shared scenario; each of the two is then run on the
+/// other's scenarios, and no more than that, before the pair is judged.
+pub fn find(wrongs: &mut [Wrong], mut run: impl FnMut(&str, &str) -> Option<String>) -> Vec<Group> {
+    let mut pairs: Vec<((usize, usize), usize)> = Vec::new();
+    for c in candidates(wrongs) {
+        cross_run(wrongs, c, &mut run);
+        if let Some(n) = agree(&wrongs[c.0], &wrongs[c.1]) {
+            pairs.push((c, n));
+        }
+    }
+    group(wrongs, &pairs)
+}
+
+/// One report line per group: size, scenarios failed, then the first failed scenario and fact, then each member with its ids.
+pub fn lines(wrongs: &[Wrong], groups: &[Group]) -> Vec<String> {
+    groups
+        .iter()
+        .map(|g| {
+            let who: Vec<String> = g
+                .members
+                .iter()
+                .map(|&m| format!("{} [{}]", wrongs[m].name, wrongs[m].ids.join(" ")))
+                .collect();
+            format!(
+                "{}\t{}\t{}\t{}\t{}",
+                g.members.len(),
+                g.fails,
+                g.first.0,
+                g.first.1,
+                who.join("\t")
+            )
+        })
+        .collect()
+}
+
+/// Builds the wrong engines from the runs a mutation check made: `rows` gives each
+/// wrong engine's ids (merged by name), `runs` every `(name, path, fact)` it saw.
+pub fn collect(
+    rows: impl IntoIterator<Item = (String, Vec<String>)>,
+    runs: impl IntoIterator<Item = (String, String, Option<String>)>,
+) -> Vec<Wrong> {
+    let mut by: BTreeMap<String, Wrong> = BTreeMap::new();
+    for (name, ids) in rows {
+        let w = by.entry(name.clone()).or_insert_with(|| Wrong {
+            name,
+            ..Wrong::default()
+        });
+        for id in ids {
+            if !w.ids.contains(&id) {
+                w.ids.push(id);
+            }
+        }
+    }
+    for (name, path, fact) in runs {
+        if let Some(w) = by.get_mut(&name) {
+            let e = w.ran.entry(path).or_insert(None);
+            *e = e.take().or(fact);
+        }
+    }
+    by.into_values().filter(|w| !w.ran.is_empty()).collect()
+}

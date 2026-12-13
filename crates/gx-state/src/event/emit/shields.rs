@@ -124,10 +124,13 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let used = u16::try_from(ev.b).unwrap_or(u16::MAX);
-        let once = self
-            .shields
-            .get(k)
-            .is_some_and(|sh| sh.flags & shield_flag::ONCE != 0);
+        // Engine point `shield-ends-at-first-use` (CR 615.3): wrong, every
+        // shield ends at its first use, not when it is used up or runs out.
+        let once = crate::mutant::on("shield-ends-at-first-use")
+            || self
+                .shields
+                .get(k)
+                .is_some_and(|sh| sh.flags & shield_flag::ONCE != 0);
         let left = if once {
             0
         } else if before == ALL {

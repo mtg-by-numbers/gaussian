@@ -314,6 +314,14 @@ impl<B: MarkOps> Regions<'_, B> {
             if crate::mutant::on("put-effect-stamped-first") {
                 rec.ts = rec.ts.wrapping_sub(2);
             }
+            // Engine point (CR 613.7b): wrong, the effect takes the timestamp
+            // its source object has, not the moment it is created.
+            if crate::mutant::on("effect-stamped-at-source")
+                && let Some(si) = crate::store::resolve(self.slots, ObjRef::from_u32(rec.src))
+                && let Some(s) = self.slots.get(usize::from(si))
+            {
+                rec.ts = s.timestamp;
+            }
         }
         let src = rec.src;
         if let Some(row) = self.ce.get_mut(k) {
