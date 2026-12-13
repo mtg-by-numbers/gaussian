@@ -25,14 +25,7 @@ pub const VERSION: &str = "anyof/8";
 /// ability for one event), or `None` for today's path (`super::lower`,
 /// before `mech::ability`).
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    if kind(a) != Some("Triggered") {
-        return None;
-    }
-    let x = args(a);
+    let x = triggered(a)?;
     let [(k, alts)] = x.get("event")?.obj()? else {
         return None;
     };
@@ -41,10 +34,43 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     }
     if k == "Filtered" {
         let alts = filtered(alts)?;
+        if let Err(e) = unshared(x) {
+            return Some(Err(e));
+        }
         return Some(split(x, &alts));
     }
     let alts = alts.arr().filter(|v| k == "AnyOf" && !v.is_empty())?;
     Some(split(x, alts))
+}
+
+/// The triggered ability `a` is, under any printed label it has.
+fn triggered(a: &Value) -> Option<&Value> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    (kind(a) == Some("Triggered")).then(|| args(a))
+}
+
+/// [`unshared`] for the ability `a` given to an object.
+pub(super) fn unshared_given(a: &Value) -> Result<(), Refusal> {
+    triggered(a).map_or(Ok(()), unshared)
+}
+
+/// "Once each turn" over several events is one limit of the one ability (CR
+/// 603.2h). Split, each event would have a limit of its own, so a limit on the
+/// trigger `x` refuses here, for one under a condition and one given to an
+/// object.
+fn unshared(x: &Value) -> Result<(), Refusal> {
+    let limited = |k: &str| {
+        x.get("limits")
+            .and_then(|l| l.get(k))
+            .is_some_and(|v| !v.is_null())
+    };
+    if limited("per_turn") || limited("total") {
+        return Err(shape("any of shared limit"));
+    }
+    Ok(())
 }
 
 /// "Whenever A or B, under a condition on the event" (`Filtered { c, AnyOf
@@ -157,17 +183,6 @@ fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
     let mut out = Vec::with_capacity(alts.len());
     for ev in alts {
         out.push(super::ability::ability(&one_event(x, ev))?);
-    }
-    // "Once each turn" over the alternatives is one limit for the printed
-    // ability (CR 603.4, 603.2): a copy of it on each alternative would be one
-    // limit each, so a limit on the whole refuses by name.
-    let limited = |k: &str| {
-        x.get("limits")
-            .and_then(|l| l.get(k))
-            .is_some_and(|v| !v.is_null())
-    };
-    if limited("per_turn") || limited("total") {
-        return Err(shape("any of shared limit"));
     }
     disjointify_source(&mut out);
     let events: Vec<&TriggerEvent> = out
