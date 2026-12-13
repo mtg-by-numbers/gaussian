@@ -521,22 +521,24 @@ fn discover(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("discover actor"));
     }
     let amount = field(field(a, "action"), "Discover");
-    let Ok(Num::Fixed(n)) = number(field(amount, "amount")) else {
+    // CR 608.2h: one number, read once, for the search and for the cast; a
+    // computed one below 0 counts as 0 (CR 107.1b) where it is compiled.
+    let Ok(n) = number(field(amount, "amount")) else {
         return Err(shape("discover amount"));
     };
-    if n < 0 {
+    if matches!(n, Num::Fixed(v) if v < 0) {
         return Err(shape("discover amount"));
     }
     let found = Filter::AllOf(vec![
         Filter::Not(Box::new(Filter::Type(CardType::Land))),
-        Filter::Compare(Prop::ManaValue, Cmp::Le, Num::Fixed(n)),
+        Filter::Compare(Prop::ManaValue, Cmp::Le, n.clone()),
     ]);
     Ok(Effect::Library(Box::new(Library::RevealUntilRest {
         player: gx_ir::filter::PlayerRef::You,
         filter: found,
         to: Dest::Zone(Destination::Hand),
         rest: Rest::Bottom,
-        cast_free: Some(Num::Fixed(n)),
+        cast_free: Some(n),
         into: 0,
     })))
 }

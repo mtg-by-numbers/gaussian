@@ -112,6 +112,23 @@ fn discover_of_another_actor_or_amount_refuses() {
     assert_eq!(r.expect_err("negative amount"), ["shape:discover amount"]);
 }
 
+/// CR 701.57a, 107.1b, 608.2h: a computed number (the toughness of the
+/// creature of the event, a target's mana value) is one value, given to the
+/// search's filter and to the free cast alike.
+#[test]
+fn discover_of_a_computed_number_gives_it_to_the_filter_and_the_cast() {
+    let toughness = r#"{"args":{"aggregation":"Sum","objects":{"args":{"kind":"Source"},"kind":"One"},"property":"Toughness"},"kind":"Aggregate"}"#;
+    let Some(r) = judge(&discover_spell(toughness, YOU)) else {
+        return;
+    };
+    let s = shown(&r.expect("a computed number lowers"));
+    let n = "Expr(Sum(Toughness, One(Source)))";
+    assert!(
+        s.contains(&format!("Compare(ManaValue, Le, {n})")) && s.contains(&format!("cast_free: Some({n})")),
+        "{s}"
+    );
+}
+
 /// CR 701.57a, 608.2h: "discover 10, then Treasures for the difference": the
 /// discover's result read later is the found card (`ObjSet::Found(0)`), its
 /// mana value subtracted from 10.
