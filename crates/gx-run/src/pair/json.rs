@@ -577,7 +577,7 @@ mod tests {
         let text = sample();
         assert!(
             text.contains(
-                "\"decks\": {\"source\": \"fixed\", \"standins\": {\"picker\": 1, \
+                "\"decks\": {\"source\": \"fixed\", \"standins\": {\"picker\": 2, \
                  \"per_deck\": [0, 0, 0, 0], \"commander\": [false, false, false, false], \
                  \"digest\": \"0000000000000000\"}}"
             ),
