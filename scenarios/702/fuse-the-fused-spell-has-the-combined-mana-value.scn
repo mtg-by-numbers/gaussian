@@ -1,6 +1,7 @@
 # A fused split spell has the combined characteristics of its halves (CR
 # 702.102b, 709.4d): on the stack its mana value is both mana costs added
-# (CR 202.3d), where a half cast alone has only its own.
+# (CR 202.3d) and its colours are those of both halves, where a half cast
+# alone has only its own.
 scenario fuse-the-fused-spell-has-the-combined-mana-value
 cites 702.102b 709.4d 202.3d
 source cr-rule 709.4d
@@ -36,6 +37,7 @@ p1 cast @gm face 0 as fused target p2 target p2
 [expect]
 zone @gm stack
 mana-value @gm 4
+colour @gm U B
 
 [actions]
 p1 pass

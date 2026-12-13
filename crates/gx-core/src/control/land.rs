@@ -169,7 +169,21 @@ pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let (played, limit) = (played(cx.g, seat), limit(cx, seat)?);
     // Engine point `land-play-allows-equal` (CR 305.2a): wrong, a land play is
     // legal while the lands played do not exceed the limit.
-    Ok(played < limit || (played == limit && gx_state::mutant::on("land-play-allows-equal")))
+    Ok(played < limit
+        || (played == limit && gx_state::mutant::on("land-play-allows-equal"))
+        || (gx_state::mutant::on("land-permission-ignores-limit") && permission_land(cx, seat)))
+}
+
+/// Engine point `land-permission-ignores-limit` (CR 305.2b), cold: whether a
+/// static play permission offers `seat` a land now.
+#[cold]
+#[inline(never)]
+fn permission_land<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    let mut walk = super::cast::SlotWalk::empty();
+    super::cast::origin::top_permit::lands(cx, seat, &mut walk).is_ok() && walk.pop().is_some()
 }
 
 /// Whether `seat` may play a land now, cards aside (CR 305.1 to 305.3,
