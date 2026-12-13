@@ -1,17 +1,24 @@
 //! `gx-core::control::activate::costs::grant`: the "activate only once" mark of an
 //! ability an effect granted belongs to the grant, not to the routine (CR 602.5c).
 //!
-//! Two effects that give one permanent the same ability give it two abilities, each
-//! with its own restriction. The `chars` chain lists a grant by its routine alone, so
-//! the grant is found as the walk applies it: [`gx_view::chars::layer6_trace`] reports
-//! each layer-6 entry with its timestamp (CR 613.7), and the ability's place among the
-//! granted ones names the entry. The mark's value is then a fold of that timestamp and
-//! the routine, with bit 15 set (a printed ability's value is its routine id, below
-//! it). The key is made when the ability is offered and when it begins; the `Activate`
-//! frame keeps it in its `from` and `face` bytes, which only a spell uses.
+//! The grant is found as the layer-6 walk applies it ([`gx_view::chars::layer6_trace`]
+//! reports each entry with its timestamp, CR 613.7), the ability's place among the
+//! granted ones naming the entry. The mark is an [`ACT_ONCE_GRANT`] row: 13 timestamp
+//! bits, and above them the ability's place among the grants of that timestamp (1 to 7;
+//! more fall back to the routine's mark). `gx-blob::canon` rewrites the timestamp bits
+//! to the entry's rank, so the mark survives an export and import; only a wrap (two
+//! live grants on one permanent 8192 timestamps apart) joins two grants, and a rank is
+//! below 8192. The `Activate` frame keeps the key in its `from` and `face` bytes (a
+//! spell's alone), made when the ability is offered and when it begins.
 //!
-//! Cost: nothing for an ability with no "only once" leg or a printed one; a granted one
-//! pays one layer-6 walk per readiness test. Design:
+//! A mana ability keeps the routine's mark at every reader and the writer: its readers
+//! (mana potential, the list while a cost is paid, `cost_only`, the `lost` walk) have no
+//! place to give, so [`key`] is 0 for it. A static's grant carries its source's
+//! timestamp, which changes only on entering, attaching to another host (to the same one
+//! does nothing, CR 701.3c), turning face up or down, or transforming (CR 613.7a, 613.7e):
+//! each ends the grant, moves it to another permanent or changes the face's abilities.
+//!
+//! Cost: a granted "only once" ability pays one layer-6 walk per readiness test. Design:
 //! [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use core::mem::offset_of;
@@ -92,16 +99,15 @@ pub(super) fn key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             }
         },
     );
-    match list.get(usize::from(j)) {
-        Some(&(r, ts)) if walked.is_ok() && !over && usize::from(j) < n && r == routine => {
-            fold(routine, ts)
+    let j = usize::from(j);
+    match list.get(j) {
+        Some(&(r, ts)) if walked.is_ok() && !over && j < n && r == routine => {
+            let place = list.iter().take(j).filter(|e| e.1 == ts).count() + 1;
+            match u16::try_from(place) {
+                Ok(p) if p < 8 => p << 13 | (ts & 0x1FFF) as u16,
+                _ => 0,
+            }
         }
         _ => 0,
     }
-}
-
-/// The mark value of the grant of `routine` made at timestamp `ts`.
-const fn fold(routine: u16, ts: u32) -> u16 {
-    let t = (ts ^ ts >> 16) as u16;
-    0x8000 | t.wrapping_mul(0x2545) ^ routine
 }

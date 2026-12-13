@@ -248,12 +248,20 @@ pub mod link {
     /// Id of a staged "may enter as a copy" choice (CR 614.1c, 707.2): `value` is the chosen
     /// permanent's slot plus 1, or 0 for none. The entry stage takes it out; it is never written.
     pub const ENTRY_COPY: u16 = 0x7F72;
+    /// Id on a permanent holding the grant of an "activate only once" ability an
+    /// effect gave it (CR 602.5c), one mark for each grant (`LINK_BY_VALUE`):
+    /// `value` is the place among the effect's grants in its top three bits (1 to
+    /// 7) and the effect's timestamp in the low 13 (CR 613.7). `gx-blob::canon`
+    /// rewrites the timestamp to its rank ([`is_ts_valued`]). An object-lifetime
+    /// mark (CR 400.7); a mana ability keeps [`ACT_ONCE`] (`activate::costs::grant`).
+    pub const ACT_ONCE_GRANT: u16 = 0x7F73;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
         (PREPARED_COPY, "PREPARED_COPY"),
         (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),
         (ENTRY_COPY, "ENTRY_COPY"),
+        (ACT_ONCE_GRANT, "ACT_ONCE_GRANT"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -347,6 +355,7 @@ pub mod link {
         PLOTTED,
         ALT_HASTE,
         ACT_ONCE,
+        ACT_ONCE_GRANT,
         MANA_RIDER,
         HELD,
         // Mana counts spent to cast the object (`mana::spent`).
@@ -357,6 +366,13 @@ pub mod link {
         WARPED,
         LOYALTY,
     ];
+
+    /// Whether a link row with id `id` holds a timestamp in the low 13 bits of
+    /// `value` (`gx-blob::canon` mirrors this, pinned by `blob_link_tag`).
+    #[inline]
+    pub const fn is_ts_valued(id: u16) -> bool {
+        id == ACT_ONCE_GRANT
+    }
 
     /// Whether `id` is a per-turn mark, freed when any turn begins.
     #[inline]

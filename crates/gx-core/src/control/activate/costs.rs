@@ -147,14 +147,14 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// The mark value of the "only once" ability `ab` at place `at` ([`grant::key`]):
-/// 0 unless an effect granted it, and for any other ability.
+/// 0 unless an effect granted it; a mana ability is 0 too ([`grant`]).
 pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: &Ability<'_>,
     at: u8,
 ) -> u16 {
-    if at == 0 || !ab.costs.iter().any(|l| l.kind == spell_legs::ONCE_EVER) {
+    if at == 0 || ab.mana || !ab.costs.iter().any(|l| l.kind == spell_legs::ONCE_EVER) {
         return 0;
     }
     grant::key(cx, slot, ab.effect.routine, at)
@@ -164,20 +164,13 @@ pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// its `n` (> 1) across every colour row so activating one exhausts all of them
 /// (CR 602.5b, 605.1a); a single row keeps its routine id.
 #[inline]
-fn once_ever_key(n: u16, routine: u16, grant: u16) -> u16 {
+fn once_ever_key(n: u16, routine: u16) -> u16 {
     // Engine point `exhaust-key-shared` (CR 702.177): wrong, every once-only
     // ability of one object reads and writes one shared mark.
     if gx_state::mutant::on("exhaust-key-shared") {
         return 0;
     }
-    // CR 602.5c: an ability an effect granted has its own mark, by that grant.
-    if n > 1 {
-        n
-    } else if grant != 0 {
-        grant
-    } else {
-        routine
-    }
+    if n > 1 { n } else { routine }
 }
 
 /// The per-object key for a `ONCE_PER_TURN` mark: a split mana ability shares
@@ -238,8 +231,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
             leg::ONCE_PER_TURN => {}
             spell_legs::ONCE_EVER => {
-                let grant = grant::key(cx, slot, ab.effect.routine, at);
-                if loyalty::spent(cx.g, slot, once_ever_key(l.n, ab.effect.routine, grant)) {
+                let grant = grant_key(cx, slot, ab, at);
+                if loyalty::spent(cx.g, slot, once_ever_key(l.n, ab.effect.routine), grant) {
                     return false;
                 }
             }
@@ -437,8 +430,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
         spell_legs::ONCE_EVER => {
             let grant = cx.read(at + GRANT_KEY, 2) as u16;
-            let key = once_ever_key(l.n, ab.effect.routine, grant);
-            return loyalty::pay_once_ever(cx, f, src, key, nx);
+            let key = once_ever_key(l.n, ab.effect.routine);
+            return loyalty::pay_once_ever(cx, f, src, (key, grant), nx);
         }
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may

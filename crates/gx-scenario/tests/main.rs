@@ -44,6 +44,7 @@ files! {
     follows_edges_b = "follows_edges_b.rs",
     fuse_mutants = "fuse_mutants.rs",
     fx8_language = "fx8_language.rs",
+    grant_canon = "grant_canon.rs",
     groups = "groups.rs",
     groups_order = "groups_order.rs",
     indicator_mutant = "indicator_mutant.rs",

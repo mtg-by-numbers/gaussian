@@ -38,3 +38,14 @@ fn blob_tag_valued_link_ids_match_core_marks() {
         );
     }
 }
+
+#[test]
+fn blob_ts_valued_link_ids_match_core_marks() {
+    for id in 0..=u16::MAX {
+        assert_eq!(
+            gx_blob::canon::is_ts_valued_link(id),
+            gx_core::marks::link::is_ts_valued(id),
+            "link id {id:#06X}"
+        );
+    }
+}

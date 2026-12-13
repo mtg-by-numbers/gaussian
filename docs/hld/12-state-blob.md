@@ -189,7 +189,12 @@ each key a sum of mixed neighbour keys, a multiset hash, so no neighbour list
 is sorted; a store with no edge runs no round, any other runs four. Keys are
 `u64` hashes (the crate's `mix`), not dense `u16` colours: densifying would
 cost a sort per round. Ranks cover objects, effects, keyword counters and
-stickers, start at 1, and `next_ts` follows the last. Slots below the
+stickers, start at 1, and `next_ts` follows the last. A link row that holds a
+timestamp (`ACT_ONCE_GRANT`, the mark of a granted "activate only once" ability,
+CR 602.5c: a place among one effect's grants above, 13 bits of timestamp below)
+has those bits rewritten to the rank of the effect or object that has them and
+left out of the object's key; a row no item has names an ended grant and keeps no
+bits. Slots below the
 high-water mark sort first (free ones after live ones, keyed by incarnation
 and the stale references that name them); never-used slots keep their
 places. Unordered zone segments are rewritten in CIx order. Measured once
