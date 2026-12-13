@@ -1,8 +1,7 @@
-# Four seats. A card cannot normally be cast face down; a morph ability allows
-# it (CR 702.37d). With {3} available, a real creature with morph (Oracle id
-# 0aab31b7-7196-4843-b4f1-c15e9e05dd86) is offered the face-down cast, and a
-# real creature with no morph ability (Oracle id
-# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is not.
+# Four seats, {3} in the pool, two real creatures in hand. The one with morph
+# (Oracle id 0aab31b7-7196-4843-b4f1-c15e9e05dd86) is offered as a face-down
+# cast; the one without (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) has
+# nothing that lets it be hidden, so it is not (CR 702.37d).
 scenario only-a-morph-ability-casts-a-real-card-face-down
 cites 702.37d
 source cr-rule 702.37d
