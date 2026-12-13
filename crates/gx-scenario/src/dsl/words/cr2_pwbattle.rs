@@ -54,6 +54,9 @@ pub struct Cr2PwbattleWords {
     /// as it enters; the chosen one is its base power and toughness
     /// (CR 208.2b, 614.12a).
     pub enters_as_size: Option<[(i16, i16); 2]>,
+    /// `daybound` or `nightbound`: the face carries that keyword, 1 or 2
+    /// (`gx_prog::enter::bound`; CR 702.145a); 0 for neither.
+    pub bound: u8,
 }
 
 /// What a `grant-entry` def's entering object must be (CR 614.1c).
@@ -133,6 +136,16 @@ fn size(c: &mut Cur<'_>, what: &str) -> Result<(i16, i16), Problem> {
     }
 }
 
+fn daybound(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_pwbattle.bound = 1;
+    Ok(())
+}
+
+fn nightbound(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_pwbattle.bound = 2;
+    Ok(())
+}
+
 fn enters_tapped(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_pwbattle.enters_tapped = true;
     Ok(())
@@ -207,6 +220,16 @@ pub const WORDS: &[Word] = &[
         name: "enters-as-size",
         parse: enters_as_size,
         help: "enters-as-size P/T P/T: its controller chooses one as it enters, and it is the base power and toughness (CR 208.2b, 614.12a)",
+    },
+    Word {
+        name: "daybound",
+        parse: daybound,
+        help: "daybound: the face is a daybound face (CR 702.145a): it enters transformed at night, and only day and night turn it over",
+    },
+    Word {
+        name: "nightbound",
+        parse: nightbound,
+        help: "nightbound: the face is a nightbound face (CR 702.145a)",
     },
     Word {
         name: "enters-tapped",

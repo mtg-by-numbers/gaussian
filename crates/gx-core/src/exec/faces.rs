@@ -568,7 +568,8 @@ impl Exec<'_> {
             face_change::TRANSFORM | face_change::CONVERT
                 if s.status & status::FACE_DOWN == 0
                     && s.pile == 0
-                    && self.work.derive.prog.layout(s.card) != layout::MELD =>
+                    && self.work.derive.prog.layout(s.card) != layout::MELD
+                    && !crate::control::daynight::bound(self.work.derive.prog, s.card, s.face) =>
             {
                 // Engine point (CR 701.28a): converting turns a permanent to its
                 // back face whichever face is up, never back to the front.

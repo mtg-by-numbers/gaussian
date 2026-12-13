@@ -72,6 +72,8 @@ pub struct Rows {
     pub echo: bool,
     /// It enters prepared (CR 723.3a, 614.1c; `Ability::EntersPrepared`).
     pub prepared: bool,
+    /// Its day and night keyword ([`gx_prog::enter::bound`]; CR 702.145a).
+    pub bound: u8,
     /// It may enter as a copy of a permanent that passes this test
     /// ([`gx_prog::enter::Entry::copy`]; CR 614.1c, 707.2).
     pub copy: Option<Cond>,
@@ -134,6 +136,7 @@ impl Rows {
             reveal: self.reveal.unwrap_or(Cond::NONE),
             unleash: self.choose == Some(Choose::Unleash),
             prepared: self.prepared, // CR 723.3a
+            bound: self.bound,       // CR 702.145a
             copy: self.copy.unwrap_or(Cond::NONE),
             pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
             // CR 105.1: the colour it may not choose, as its index plus 1.

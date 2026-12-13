@@ -15,6 +15,16 @@ group! {
     NightIgnoresPreviousTurn,
     /// A game that is neither day nor night is checked as day (CR 732.1, 732.2c).
     NeitherTurnsNight,
+    /// A daybound card entering at night enters on its front face (CR 702.145b).
+    DayboundEntersFrontAtNight,
+    /// The first daybound permanent leaves the game neither day nor night (CR 702.145d).
+    FirstDayboundLeavesNeither,
+    /// Any transform effect turns a daybound or nightbound permanent (CR 702.145b, 702.145e).
+    DayboundTransformsFreely,
+    /// A daybound permanent keeps its front face as night falls (CR 702.145c).
+    DayboundStaysFrontAtNight,
+    /// A nightbound permanent keeps its back face as day comes (CR 702.145f).
+    NightboundStaysBackAtDay,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +33,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DayTurnsAtOneSpell, "day-turns-at-one-spell"),
     (M::NightIgnoresPreviousTurn, "night-ignores-previous-turn"),
     (M::NeitherTurnsNight, "neither-turns-night"),
+    (M::DayboundEntersFrontAtNight, "daybound-enters-front-at-night"),
+    (M::FirstDayboundLeavesNeither, "first-daybound-leaves-neither"),
+    (M::DayboundTransformsFreely, "daybound-transforms-freely"),
+    (M::DayboundStaysFrontAtNight, "daybound-stays-front-at-night"),
+    (M::NightboundStaysBackAtDay, "nightbound-stays-back-at-day"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -51,6 +66,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["732.1"],
         &["neither-day-nor-night-is-left-alone-by-the-untap-step"],
     ),
+    (
+        M::DayboundEntersFrontAtNight,
+        &["702.145b"],
+        &["a-real-daybound-card-cast-at-night-enters-transformed"],
+    ),
+    (
+        M::FirstDayboundLeavesNeither,
+        &["702.145d"],
+        &["a-real-daybound-card-entering-a-game-with-neither-makes-it-day"],
+    ),
+    (
+        M::DayboundTransformsFreely,
+        &["702.145b"],
+        &["a-transform-effect-leaves-a-daybound-permanent-alone"],
+    ),
+    (
+        M::DayboundStaysFrontAtNight,
+        &["702.145c"],
+        &["a-real-daybound-permanent-transforms-as-night-falls"],
+    ),
+    (
+        M::NightboundStaysBackAtDay,
+        &["702.145f"],
+        &["a-real-nightbound-permanent-transforms-as-day-comes"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -59,4 +99,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DayTurnsAtOneSpell, "gx-core::control::daynight"),
     (M::NightIgnoresPreviousTurn, "gx-core::control::daynight"),
     (M::NeitherTurnsNight, "gx-core::control::daynight"),
+    (M::DayboundEntersFrontAtNight, "gx-core::act::entering::bound"),
+    (M::FirstDayboundLeavesNeither, "gx-core::act::entering::bound"),
+    (M::DayboundTransformsFreely, "gx-core::control::daynight"),
+    (M::DayboundStaysFrontAtNight, "gx-core::control::daynight"),
+    (M::NightboundStaysBackAtDay, "gx-core::control::daynight"),
 ];
