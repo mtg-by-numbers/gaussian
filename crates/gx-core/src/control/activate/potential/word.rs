@@ -18,7 +18,7 @@ use crate::mana;
 /// word (the automatic payment) never takes it for a fixed unit.
 pub(crate) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
     let w = yield_raw(op, consts)?;
-    (unit::attr(unit::key_of(w)) & unit::OF_TYPE == 0).then_some(w)
+    (!unit::of_type(unit::attr(unit::key_of(w)))).then_some(w)
 }
 
 /// [`yield_of`] with an `OF_TYPE` placeholder kept.

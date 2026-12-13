@@ -75,7 +75,7 @@ pub fn admits(admit: u128, key: u16) -> bool {
     }
     // A class byte that is a creature type's rank (CR 106.6, 205.3m): the one
     // gate of such mana, off the common path.
-    if mana::attr(key) & mana::OF_TYPE != 0 {
+    if mana::of_type(mana::attr(key)) {
         return typed::admits(admit, key);
     }
     admit != 0 && admit & (1 << c) != 0

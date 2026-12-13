@@ -107,7 +107,7 @@ impl RestrictedMana {
                 let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana);
                 matches!(ins.as_ref().and_then(|i| i.args.get(1)), Some(Arg::Const(k))
                     if usize::from(*k).checked_sub(adds).and_then(|i| words.get(i))
-                        .is_some_and(|w| mana::attr(mana::key_of(*w)) & mana::OF_TYPE != 0))
+                        .is_some_and(|w| mana::of_type(mana::attr(mana::key_of(*w)))))
             })
         };
         let on = rows.iter().any(|r| {

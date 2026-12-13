@@ -34,7 +34,8 @@ fn chosen_clause(c: &Value) -> Option<(&'static str, &Value)> {
 
 /// The effect of an `AddMana` with arguments `a` and restriction `r` when `r` names the creature
 /// type its source chose, else `None`. A creature spell of the type alone, or beside an ability of
-/// a creature of the type on the battlefield, is the one shape; any other refuses by name.
+/// a creature source of the type (on the battlefield, or in any zone), is the one shape; any
+/// other refuses by name.
 pub(super) fn lower(a: &Value, r: &Value) -> Option<Result<Effect, Refusal>> {
     let clauses = match r.get("Either").and_then(Value::arr) {
         Some(cs) => cs,
@@ -48,18 +49,15 @@ pub(super) fn lower(a: &Value, r: &Value) -> Option<Result<Effect, Refusal>> {
 
 fn build(a: &Value, clauses: &[Value]) -> Result<Effect, Refusal> {
     let refuse = || shape("mana restriction chosen type");
-    let (mut spell, mut ability) = (false, false);
+    let (mut spell, mut ability, mut any_zone) = (false, false, false);
     for c in clauses {
         match chosen_clause(c).ok_or_else(refuse)? {
             ("spell", _) if !spell => spell = true,
             ("ability", _) if !ability => ability = true,
             _ => return Err(refuse()),
         }
-        // A source in any zone (a creature card in a hand) is not modelled: refuse it.
-        if let Some(x) = c.get("ActivateAbility")
-            && !matches!(field(x, "permanents_only"), Value::Bool(true))
-        {
-            return Err(shape("mana restriction chosen type zone"));
+        if let Some(x) = c.get("ActivateAbility") {
+            any_zone = !matches!(field(x, "permanents_only"), Value::Bool(true));
         }
     }
     // The abilities of the creatures go with the creature spells, never alone.
@@ -77,7 +75,7 @@ fn build(a: &Value, clauses: &[Value]) -> Result<Effect, Refusal> {
         ability,
         spell_subtype: None,
         ability_subtype: None,
-        ability_any_zone: false,
+        ability_any_zone: any_zone,
         prohibition: false,
         of_chosen: Some(of),
     })))
