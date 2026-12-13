@@ -37,6 +37,13 @@ group! {
     /// what it enchants, though a legal object exists: it enters unattached
     /// (CR 303.4f).
     AuraHostNotChosen,
+    /// An object that enters as a copy of an Aura poses no choice of what it
+    /// enchants, though a legal object exists: it enters unattached
+    /// (CR 303.4f, 707.5).
+    AuraCopyHostNotChosen,
+    /// An object that enters as a copy of an Aura enters as one even when
+    /// nothing is a legal object for it to enchant (CR 303.4g, 707.5).
+    AuraCopyEntersWithNothingToEnchant,
     /// An effect that puts a non-Aura onto the battlefield attached to an
     /// object attaches it (CR 303.4h).
     PutAttachedNonAttachmentAttaches,
@@ -69,6 +76,11 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
     (M::AuraHostNotChosen, "aura-host-not-chosen"),
+    (M::AuraCopyHostNotChosen, "aura-copy-host-not-chosen"),
+    (
+        M::AuraCopyEntersWithNothingToEnchant,
+        "aura-copy-enters-with-nothing-to-enchant",
+    ),
     (M::LoyaltyXUncapped, "loyalty-x-uncapped"),
     (M::TokenEntersUnattached, "token-enters-unattached"),
     (
@@ -132,6 +144,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::AuraCopyHostNotChosen,
+        &["303.4f", "707.5"],
+        &["a-card-that-enters-as-a-copy-of-an-aura-is-attached-as-it-enters"],
+    ),
+    (
+        M::AuraCopyEntersWithNothingToEnchant,
+        &["303.4g", "707.5"],
+        &["a-card-that-enters-as-a-copy-of-an-aura-with-nothing-to-enchant-goes-to-the-graveyard"],
+    ),
+    (
         M::PutAttachedNonAttachmentAttaches,
         &["303.4h"],
         &["a-non-aura-put-onto-the-battlefield-attached-enters-unattached"],
@@ -174,6 +196,17 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
     (M::AuraHostNotChosen, "gx-core::act::entering::aura"),
+    (M::AuraCopyHostNotChosen, "gx-core::act::entering::aura"),
+    (
+        M::AuraCopyEntersWithNothingToEnchant,
+        "gx-core::act::entering::aura",
+    ),
+    // The rule rows' homes: the point stages no host row for the copy
+    // (303.4f), and a copy is an Aura only through the copy replacement
+    // (707.5).
+    (M::AuraCopyHostNotChosen, "gx-core::control::choose"),
+    (M::AuraCopyHostNotChosen, "gx-core::replace"),
+    (M::AuraCopyEntersWithNothingToEnchant, "gx-core::replace"),
     // The point stages no host row, so no host choice is posed (the rule
     // row's home, CR 303.4f).
     (M::AuraHostNotChosen, "gx-core::control::choose"),

@@ -25,8 +25,8 @@ use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::replace::{self as repl, Rows};
 
 mod copy;
+use copy::{copied_value, copy_none, copy_staged};
 pub(in crate::control) use copy::{copy_choice, copy_options};
-use copy::{copy_none, copy_staged};
 
 /// Reads staged event row `i` from `Replace` frame `f`.
 fn frame_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -629,11 +629,16 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 ) -> Option<usize> {
     let o = Off::at(G::SLOTS);
     let si = usize::from(gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot);
+    // An object that enters as a copy is the copied card's Aura (CR 707.5).
+    let copied = copied_value(cx, f, row);
     cx.pull(gx_view::derive::ViewId::Chars).ok()?;
     let prog = cx.env.derive.prog;
     let v = cx.d.view();
     let mut e = gx_view::chars::get(&v, si)?;
     e.set_controller(seat);
+    if let Some(c) = copied {
+        e = crate::act::entering::aura::copy_entry(prog, c, seat);
+    }
     let r = cx.g.regions();
     let bf = gx_state::zone::battlefield(r.n);
     let mut n = 0;

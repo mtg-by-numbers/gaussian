@@ -162,6 +162,60 @@ where
     if !is_entry(g, pcx.prog, events, ev) {
         return Ok(Outcome::Keep);
     }
+    decide(g, d, pcx, ev, None)
+}
+
+/// The entry of an Aura that enters as a copy with the value `v` under `seat`:
+/// the copied face's types and colours, as protection and the enchant
+/// restriction read them (CR 707.2, 303.4f, 702.16c).
+pub(crate) fn copy_entry(
+    prog: &dyn Program,
+    v: u32,
+    seat: u8,
+) -> gx_state::store::d06_layers::ChEntry {
+    use gx_view::ce::part::copy_val;
+    let mut e = chars::face_entry(prog, copy_val::card(v), copy_val::face(v));
+    e.copy = v;
+    e.set_controller(seat);
+    e
+}
+
+/// What staging does with the move `ev` of an object that enters as a copy
+/// of the value `v` (`copy_val`; CR 707.5, 303.4f, 303.4g): [`Outcome::Keep`]
+/// when that value's face is no Aura, else what [`outcome`] says of an Aura
+/// with that face. The copy choice is answered after staging, so this is
+/// asked once the answer is known, from the entry stage's restaging.
+pub(super) fn after_copy<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+    v: u32,
+) -> Result<Outcome, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let face = gx_view::ce::part::copy_val::face(v);
+    let card = gx_view::ce::part::copy_val::card(v);
+    if pcx.prog.face(card, face).attach != attach::AURA {
+        return Ok(Outcome::Keep);
+    }
+    decide(g, d, pcx, ev, Some(v))
+}
+
+/// The shared tail of [`outcome`] and [`after_copy`]: the Aura's legal
+/// objects, read with the copy value `copy` in place of the object's own
+/// when it enters as a copy.
+fn decide<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+    copy: Option<u32>,
+) -> Result<Outcome, ReplError>
+where
+    G::Derived: Buffer,
+{
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let v = d.view();
     let r = g.regions();
@@ -180,6 +234,9 @@ where
         s.owner()
     };
     e.set_controller(seat);
+    if let Some(v) = copy {
+        e = copy_entry(pcx.prog, v, seat);
+    }
     let bf = zone::battlefield(r.n);
     let any_host = zone::segment(r.order, r.zones, r.index, bf)
         .iter()
@@ -188,12 +245,16 @@ where
     if any_host {
         // CR 303.4f: its controller-to-be chooses the host as it enters. The
         // wrong engine poses no choice, so the Aura enters unattached.
-        if gx_state::mutant::on("aura-host-not-chosen") {
+        if (copy.is_none() && gx_state::mutant::on("aura-host-not-chosen"))
+            || (copy.is_some() && gx_state::mutant::on("aura-copy-host-not-chosen"))
+        {
             return Ok(Outcome::Keep);
         }
         return Ok(Outcome::Choose);
     }
-    if gx_state::mutant::on("aura-enters-with-nothing-to-enchant") {
+    if gx_state::mutant::on("aura-enters-with-nothing-to-enchant")
+        || (copy.is_some() && gx_state::mutant::on("aura-copy-enters-with-nothing-to-enchant"))
+    {
         return Ok(Outcome::Keep);
     }
     if from_stack {
