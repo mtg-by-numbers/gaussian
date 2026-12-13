@@ -300,7 +300,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         continue;
                     }
                     let subject = leader_subject(g, prog, &e, &at);
-                    let mut amount = if back { carry::amount(g, &e, &at) } else { 0 };
+                    let mut amount = carry::amount(g, &e, &at, back);
                     // CR 120.10: an excess-damage row hears the batch's excess only.
                     if ev.kind == K::DamageDealt as u8 && dmgtrig::excess_row(prog, &e) {
                         let n = dmgtrig::excess(g, d, rows, ri, back);

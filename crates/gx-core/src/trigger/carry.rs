@@ -28,7 +28,15 @@ use super::Seen;
 /// The +1/+1 counters the source of program entry `e` had as its own move
 /// `at` occurs (CR 603.10a), saturated to the pending row's two bytes; 0 for
 /// any other match. Engine point: the count reads as 0.
-pub(super) fn amount<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<'_>) -> u16 {
+pub(super) fn amount<G: EmitStore + ?Sized>(
+    g: &mut G,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    back: bool,
+) -> u16 {
+    if !back {
+        return entered_x(g, e, at);
+    }
     if kind_of(at.ev.kind) != Some(K::ZoneMove)
         || e.subject_filter & filter::PROGRAM == 0
         || at.subject != e.source
@@ -41,4 +49,18 @@ pub(super) fn amount<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<
         .and_then(|si| r.slots.get(usize::from(si)))
         .map_or(0, |s| counters_in(r.counter_spill, s, PLUS_ONE));
     u16::try_from(n).unwrap_or(u16::MAX)
+}
+
+/// The X the source was cast with as its own enters trigger matches (CR 107.3m,
+/// 113.7a): kept in the pending row's amount, so the ability on the stack still
+/// reads it when its source is gone by resolution (`ctx.x`, `control::resolve`).
+/// 0 for any other match; `gx-compile` lets only that row read X.
+pub(super) fn entered_x<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<'_>) -> u16 {
+    if kind_of(at.ev.kind) != Some(K::ZoneMove)
+        || e.subject_filter & filter::PROGRAM == 0
+        || at.subject != e.source
+    {
+        return 0;
+    }
+    u16::try_from(super::cond::source_cast_x(g, at.subject)).unwrap_or(0)
 }
