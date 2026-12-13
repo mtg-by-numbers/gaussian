@@ -12,24 +12,41 @@ group! {
     /// is not staged with the entry, so it is not on the permanent as it
     /// enters and what watches the entry sees the printed types (CR 611.2e).
     EntryEffectAfterEntry,
+    /// An effect that says the permanent "becomes" something, made after the
+    /// put, is made with the entry, so what watches the entry sees it changed
+    /// (CR 611.2e, last sentence: it applies once the permanent is there).
+    BecomesInEntryBatch,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::EntryEffectAfterEntry, "entry-effect-after-entry")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::EntryEffectAfterEntry, "entry-effect-after-entry"),
+    (M::BecomesInEntryBatch, "becomes-in-entry-batch"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::EntryEffectAfterEntry,
-    &["611.2e"],
-    &[
-        "a-put-and-made-an-enchantment-enters-as-an-enchantment",
-        "a-put-and-made-not-a-creature-enters-as-no-creature",
-    ],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EntryEffectAfterEntry,
+        &["611.2e"],
+        &[
+            "a-put-and-made-an-enchantment-enters-as-an-enchantment",
+            "a-put-and-made-not-a-creature-enters-as-no-creature",
+        ],
+    ),
+    (
+        M::BecomesInEntryBatch,
+        &["611.2e"],
+        &["a-put-and-then-becomes-an-enchantment-enters-as-it-was"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::EntryEffectAfterEntry, "gx-core::exec::effect")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::EntryEffectAfterEntry, "gx-core::exec::effect"),
+    (M::BecomesInEntryBatch, "gx-core::exec::entry_mutant"),
+];

@@ -523,19 +523,18 @@ fn owner_of_source_became_compiles_for_dies_trigger() {
     assert_eq!(why, "engine:object after a move not built: operand source");
 }
 
-/// CR 611.2e, 614.12: the put and the effects on the object it made are one
-/// batch, so the effects are on the permanent as its entry is seen; a put with
-/// no effect after it, or an effect after another kind of move, has none.
+/// CR 611.2e: the IR holds no word of an effect's text, only what it changes,
+/// so an effect after a put is not told from one that says the permanent
+/// "is" something; none is made part of the entry, and each stays a step after
+/// it (the last sentence of the rule: "becomes" and "gains" apply later).
 #[test]
-fn a_put_and_the_effects_on_what_it_made_are_one_batch() {
-    let put = || {
-        Effect::Library(Box::new(Library::Put {
-            from: Chosen::Set(one(ObjRef::Target(0))),
-            to: Dest::Battlefield,
-            tapped: false,
-            controller: PlayerRef::You,
-        }))
-    };
+fn an_effect_after_a_put_stays_a_step_of_its_own() {
+    let put = Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(one(ObjRef::Target(0))),
+        to: Dest::Battlefield,
+        tapped: false,
+        controller: PlayerRef::You,
+    }));
     let on_it = |change| {
         Effect::Continuous(Continuous {
             on: Recipient::Objects(one(ObjRef::TargetBecame(0))),
@@ -543,21 +542,20 @@ fn a_put_and_the_effects_on_what_it_made_are_one_batch() {
             duration: Duration::EndOfTurn,
         })
     };
-    let kinds = |effects| {
-        let k = codes(&compile(effects).expect("compiles"));
-        k[..k.len() - 2].to_vec() // the RET and the end word
-    };
+    let c = compile(vec![
+        put,
+        on_it(Change::GrantKeyword(Keyword::Haste)),
+        on_it(Change::LoseKeyword(Keyword::Haste)),
+    ])
+    .expect("compiles");
+    let k = codes(&c);
     let op = |o: Opcode| o as u16;
-    let haste = || on_it(Change::GrantKeyword(Keyword::Haste));
     assert_eq!(
-        kinds(vec![put(), haste(), haste()]),
+        k[..k.len() - 2],
         [
-            op(Opcode::BatchOpen),
             op(Opcode::PutOntoBattlefield),
             op(Opcode::AddEffect),
-            op(Opcode::AddEffect),
-            op(Opcode::BatchClose)
+            op(Opcode::AddEffect)
         ]
     );
-    assert_eq!(kinds(vec![put()]), [op(Opcode::PutOntoBattlefield)]);
 }

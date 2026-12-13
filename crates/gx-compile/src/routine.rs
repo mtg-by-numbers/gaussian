@@ -95,7 +95,6 @@ pub(in crate::routine) mod players;
 mod populate;
 pub mod prepared;
 mod proliferate;
-mod put_change;
 pub mod put_counter;
 mod put_from_hand;
 pub(crate) mod reflexive;
@@ -707,7 +706,7 @@ fn compile_at(
             t.lines.push("COLLECT_NEXT s0".into());
         }
         let open = arith::performed_before(e, i, &mut c, &mut t)?;
-        put_change::step(&b.effects, i, &mut c, &mut t)?;
+        reflexive::step(&b.effects, i, &mut c, &mut t)?;
         if let Some(regs) = open {
             arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }

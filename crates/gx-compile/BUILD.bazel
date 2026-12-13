@@ -28,6 +28,7 @@ rust_library(
 gx_tests(
     lib = ":gx_compile",
     card_data = [
+        "put_then_change_cards",
         "flush_pool",
         "annihilator",
         "attacks_player",
@@ -88,6 +89,7 @@ gx_tests(
         "warp",
     ],
     census_data = [
+        "put_then_change_cards",
         "choose_objects_shapes",
         "backup",
         "boast",
