@@ -106,7 +106,7 @@ fn deck_rules(sc: &Scenario, mutation: Mutation, names: &[&str], pool: &mut [Dec
 }
 
 /// A sideboard fact's owner, card name and copies (`SEAT "Name" [N]`).
-fn sideboard(f: &ExtFact) -> Option<(u8, &str, u32)> {
+pub(super) fn sideboard(f: &ExtFact) -> Option<(u8, &str, u32)> {
     if f.word != SIDEBOARD {
         return None;
     }
@@ -192,6 +192,7 @@ pub(super) fn verdicts(
     }
     super::mutant::cr_8_903::deck_format(mutation, &mut format);
     mutation.ext_deck_format(&mut format);
+    super::mutant::cr_1xx_a::deck_format(mutation, &mut format);
     let mut names: Vec<&str> = sc.defs.iter().map(|d| d.item.name.as_str()).collect();
     let mut decks = vec![(Vec::new(), Vec::<Entry>::new(), Vec::<Entry>::new()); sc.seats as usize];
     // CR 903.4b: the colours each seat's commanders chose before the game.

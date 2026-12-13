@@ -267,7 +267,9 @@ pub(super) fn life_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         .count();
     let (choices, _) = state(cx, f);
     match pips(ab).nth(k) {
-        Some(p) if p.is_life(opt(choices, k)) => 2,
+        Some(p) if p.is_life(opt(choices, k)) => {
+            2 - u16::from(gx_state::mutant::on("phyrexian-life-costs-one"))
+        }
         _ => 0,
     }
 }

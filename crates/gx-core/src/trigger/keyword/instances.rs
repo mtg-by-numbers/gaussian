@@ -132,5 +132,9 @@ pub(crate) fn flanking<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if gx_state::mutant::on("flanking-one-instance") {
         return Ok(1);
     }
-    Ok(instances(&rd, slot, &e, kw::FLANKING).max(1))
+    // CR 113.2c: a mutant drops one instance when there are several.
+    let drop = u8::from(gx_state::mutant::on("flanking-extra-instance-dropped"));
+    Ok(instances(&rd, slot, &e, kw::FLANKING)
+        .saturating_sub(drop)
+        .max(1))
 }

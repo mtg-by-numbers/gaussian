@@ -63,7 +63,12 @@ pub fn on_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     code: u32,
 ) -> Result<(), StepError> {
     let pass = dec.kind == DecisionKind::Priority && class_of(code) == class::PASS;
-    if !pass && dec.count != 1 && base_plays(cx) && cx.read(FORCED, 4) != 0 {
+    if !pass
+        && dec.count != 1
+        && base_plays(cx)
+        && cx.read(FORCED, 4) != 0
+        && !gx_state::mutant::on("loop-choice-keeps-the-ring")
+    {
         cx.set(FORCED, 4, 0)?;
     }
     Ok(())
