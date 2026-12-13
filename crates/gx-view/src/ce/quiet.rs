@@ -80,7 +80,13 @@ pub(crate) fn seat_blessed(f: &Facts<'_>, ctl: u8) -> bool {
 #[inline(never)]
 pub(crate) fn seat_max_speed(f: &Facts<'_>, ctl: u8) -> bool {
     let i = usize::from(ctl);
-    i < f.n_seats && f.seats.get(i).is_some_and(|s| s.speed >= 4)
+    // Engine point (CR 702.179e): max speed starts at speed 3, not 4.
+    let max = if gx_state::mutant::on("max-speed-at-three") {
+        3
+    } else {
+        4
+    };
+    i < f.n_seats && f.seats.get(i).is_some_and(|s| s.speed >= max)
 }
 
 /// Static-condition decision for `ce` (CR 726.5, 702.131b, 702.131c, 611.3a):

@@ -1,0 +1,35 @@
+# CR 702.160a: a player who casts a spell with prototype can choose to cast the
+# card prototyped; it may also be cast as itself. With the full cost in the
+# pool both faces are offered, and casting face 0 gives the normal 6/6 blue
+# permanent, not the prototype's characteristics.
+scenario a-prototype-card-may-be-cast-normally-or-prototyped
+cites 702.160a
+source cr-rule 702.160a
+seats 2
+format duel
+tag faces cast
+def "Hulking Drake" creature 6/6 cost {4}{U}{U} colour U back "Hulking Drake Proto" layout prototype
+def "Hulking Drake Proto" creature 3/3 cost {2}{R} colour R
+
+[setup]
+card p1 hand "Hulking Drake" as @d
+mana p1 {4}{U}{U}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @d 0
+castable-face @d 1 prototype
+
+[actions]
+p1 cast @d face 0
+p1 pass
+p2 pass
+
+[expect]
+zone @d battlefield
+stats @d 6 6
+mana-value @d 6
+colour @d U
