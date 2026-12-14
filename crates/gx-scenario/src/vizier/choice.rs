@@ -522,6 +522,8 @@ impl Driver<'_> {
                     .all(|&c| self.picked.contains(&(c as usize)));
             let rule = order
                 || p.topic == "replacement"
+                // An exert the case does not name is declined (CR 508.1g, 701.43d).
+                || p.exert
                 || (p.topic == "statebased" && p.choices == [0, 1])
                 || (p.topic == "announce" && !p.mode && !p.done && p.choices.len() == 1);
             let forced = p.topic == "permanent"
