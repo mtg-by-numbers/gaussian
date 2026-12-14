@@ -179,7 +179,8 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         zone::battlefield(n)
     };
-    let non_bf = (z == hand && (hand_only || behold)) || (z == yard && yard_only);
+    let non_bf = (z == hand && (hand_only || behold))
+        || (z == yard && (yard_only || l.kind == spell_legs::FORAGE));
     // Wrong engines (points `behold-counts-itself`, `escape-counts-itself`): the
     // spell itself is a candidate for a behold leg, or for escape's exile leg.
     let itself = si == usize::from(o.slot)
@@ -204,6 +205,10 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A card in a hand or graveyard has its owner's seat, not a controller.
     if !non_bf && e.controller() != seat {
         return None;
+    }
+    // CR 701.61a: a graveyard card of a forage is any card; the filter is the Food's.
+    if non_bf && l.kind == spell_legs::FORAGE {
+        return Some(obj);
     }
     let prog = cx.env.derive.prog;
     let r = cx.g.regions();
@@ -253,6 +258,7 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         } else {
             super::SlotWalk::empty()
         };
+        super::forage_leg::seed(cx.g, seat, l, &mut w);
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
         for &si in zone::segment(r.order, r.zones, r.index, bf) {
@@ -299,13 +305,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if picked >= owes {
         return cx.set_pc(f.at, next).map(|()| Flow::Continue);
     }
-    let need = owes - picked;
-    let mut have = 0u16;
-    each(cx, o, seat, &l, |_| {
-        have = have.saturating_add(1);
-        true
-    })?;
-    if have < need {
+    let l = super::forage_leg::narrow(l, picked);
+    if count(cx, o, seat, &l)? < owes - picked {
         return abandon(cx, f);
     }
     Ok(ask(seat))
@@ -475,6 +476,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if picked >= super::blight_leg::owed(&l) {
         return Ok(());
     }
+    let l = super::forage_leg::offer(cx, (o, seat), l, picked)?;
     if guards_mana(cx, f, &l) {
         let mut slots = [0u16; GUARD_MAX];
         let mut n = 0usize;
@@ -549,6 +551,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if picked >= super::blight_leg::owed(&l) {
         return Err(StepError::OutOfRange);
     }
+    let full = l;
+    let l = super::forage_leg::offer(cx, (o, seat), l, picked)?;
     let si = arg_of(action)
         .checked_sub(SLOT_BASE)
         .and_then(|s| u16::try_from(s).ok())
@@ -558,9 +562,10 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let obj = fits(cx, o, seat, &l, usize::from(si), check_tap).ok_or(StepError::OutOfRange)?;
     let (si, obj) = super::required_cost::first_instead(cx, o, seat, &l, (si, obj))?;
     if l.kind == spell_legs::BEHOLD {
-        return behold(cx, f, obj);
+        return super::behold_leg::behold(cx, f, obj);
     }
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
+    let food = super::forage_leg::is_food(cx, &full, obj);
     let (owner, n) = {
         let r = cx.g.regions();
         (r.slots.get(si as usize).map_or(0, |s| s.owner()), r.n)
@@ -587,6 +592,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             [Event::zone_move(0, obj.to_u32(), to, Cause::Exile)]
         }
         spell_legs::BLIGHT => [super::blight_leg::event(&l, obj)],
+        spell_legs::FORAGE => [super::forage_leg::event(cx, obj, owner)],
         _ => [Event::tap(0, obj.to_u32())],
     };
     let env = &mut *cx.env;
@@ -595,35 +601,11 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     match acted {
         Acted::Done { .. } => {
             super::cost_link::write(cx, o, usize::from(si))?;
-            paid(cx, f, acted)
+            paid(cx, f, acted)?;
+            super::forage_leg::ends(cx, f, &full, food)
         }
         Acted::Suspended { .. } => Ok(()),
     }
-}
-
-/// CR 701.4a, 701.20a: a beheld card in hand is revealed to every player; a
-/// beheld permanent is only chosen. Either way the pick counts.
-fn behold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    obj: ObjRef,
-) -> Result<(), StepError> {
-    let n = cx.g.regions().n;
-    let on_bf =
-        cx.g.regions()
-            .slots
-            .get(usize::from(obj.slot))
-            .is_some_and(|s| s.zone == zone::battlefield(n));
-    if !on_bf {
-        let ev = [Event::new(gx_state::event::EventKind::Reveal, 0)
-            .with_a(obj.to_u32())
-            .with_b((1u32 << n) - 1)];
-        let env = &mut *cx.env;
-        crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
-            .map_err(|e| super::super::replace::step_error(e, f))?;
-    }
-    let picked = cx.read(f.at as usize + CURSOR, 1);
-    cx.set(f.at as usize + CURSOR, 1, picked.saturating_add(1))
 }
 
 /// Finishes a suspended tap after its `Replace` frame pops (CR 118.11,
@@ -683,6 +665,9 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     l: &Leg,
 ) -> Result<u16, StepError> {
+    if l.kind == spell_legs::FORAGE {
+        return super::forage_leg::count(cx, o, seat, l);
+    }
     let mut have = 0u16;
     each(cx, o, seat, l, |_| {
         have = have.saturating_add(1);
