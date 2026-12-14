@@ -162,12 +162,17 @@ pub(crate) fn distinct_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 }
 
 /// The specs a filter's target-referencing atoms (`TARGET_REF`,
-/// `ATTACHED_TO_TARGET`) name, as a bit set.
+/// `ATTACHED_TO_TARGET`, `SHARES_NAME`) name, as a bit set.
 fn reads(f: &Filter) -> u8 {
     f.atoms
         .iter()
         .take(usize::from(f.atoms_n))
-        .filter(|a| matches!(a.kind, atom::TARGET_REF | atom::ATTACHED_TO_TARGET))
+        .filter(|a| {
+            matches!(
+                a.kind,
+                atom::TARGET_REF | atom::ATTACHED_TO_TARGET | atom::SHARES_NAME
+            )
+        })
         .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
 }
 

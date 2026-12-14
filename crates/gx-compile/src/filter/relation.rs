@@ -42,15 +42,17 @@ pub(super) fn attached_to(i: u8, neg: bool) -> Result<Lit, Refusal> {
     Ok(Lit::Atom(atom::ATTACHED_TO_TARGET, op, i16::from(i)))
 }
 
-/// "The same name as target `i`" (`neg`: "a different name"): the
-/// `SHARES_NAME` atom (CR 201.2a, 115.3, 608.2c). Only a target is lowered.
+/// "The same name as target `i`": the `SHARES_NAME` atom (CR 201.2a, 115.3,
+/// 608.2c). Only a target is lowered, and only the positive form: the atom's NE
+/// is "not the same name", true for an object with no name, while "a different
+/// name than" is false for one (CR 201.2c), so a negated form refuses by name
+/// until a distinct atom says which is meant.
 pub(super) fn shares_name(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     match o {
-        ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => Ok(Lit::Atom(
-            atom::SHARES_NAME,
-            if neg { cmp::NE } else { cmp::EQ },
-            i16::from(i),
-        )),
+        _ if neg => Err("engine:filter different name".into()),
+        ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => {
+            Ok(Lit::Atom(atom::SHARES_NAME, cmp::EQ, i16::from(i)))
+        }
         _ => Err("engine:filter shares name".into()),
     }
 }

@@ -324,6 +324,7 @@ files! {
     seat_start_life = "seat_start_life.rs",
     set_ops = "set_ops.rs",
     several_modes = "several_modes.rs",
+    shares_name_fill = "shares_name_fill.rs",
     shield_add = "shield_add.rs",
     shield_cleanup_walk = "shield_cleanup_walk.rs",
     shield_durations = "shield_durations.rs",

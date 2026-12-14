@@ -28,23 +28,20 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if q == 0 {
         return Ok(());
     }
-    let chosen = cast::targets_of(cx.g, ObjRef::from_u32(q), fx.targets.len());
-    for (to, v) in fx.targets.iter_mut().zip(chosen) {
-        if v >= SEAT_LIMIT && v != crate::exec::UNCHOSEN {
-            *to = v;
-        }
-    }
-    if f.reads_name() {
-        fill_names(cx.g, &*cx.d, f, fx);
-    }
+    let chosen = chosen_of(cx.g, q, fx.targets.len());
+    set_targets(cx.g, &*cx.d, f, fx, &chosen);
     Ok(())
 }
 
 /// [`fill`] for a routine's filter, as the effect applies (CR 608.2b, 608.2h):
 /// the targets of the resolving stack object `q`, read only by a filter that
 /// names one ("each other permanent than target 0", CR 115.3).
-pub(crate) fn fill_resolving<G: gx_state::event::EmitStore + ?Sized>(
+pub(crate) fn fill_resolving<
+    G: gx_state::event::EmitStore + ?Sized,
+    D: gx_view::derive::Buffer + ?Sized,
+>(
     g: &mut G,
+    d: &D,
     f: &Filter,
     fx: &mut FilterCx,
     q: u32,
@@ -55,21 +52,44 @@ pub(crate) fn fill_resolving<G: gx_state::event::EmitStore + ?Sized>(
     {
         return;
     }
-    let chosen = cast::targets_of(g, ObjRef::from_u32(q), fx.targets.len());
-    for (to, v) in fx.targets.iter_mut().zip(chosen) {
-        if v >= SEAT_LIMIT && v != crate::exec::UNCHOSEN {
-            *to = v;
+    let chosen = chosen_of(g, q, fx.targets.len());
+    set_targets(g, d, f, fx, &chosen);
+}
+
+/// The targets of stack object `q` that are chosen objects, 0 for the rest.
+fn chosen_of<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, q: u32, n: usize) -> [u32; 8] {
+    let mut out = cast::targets_of(g, ObjRef::from_u32(q), n);
+    for v in &mut out {
+        if *v < SEAT_LIMIT || *v == crate::exec::UNCHOSEN {
+            *v = 0;
         }
     }
+    out
+}
+
+/// The one place a filter's earlier targets are set: `fx.targets` and the name
+/// ids `fx.names` of the same objects (CR 115.3, 201.2a), so a name filter can
+/// never read targets without their names. Characteristics must be pulled.
+pub(crate) fn set_targets<
+    G: gx_state::event::EmitStore + ?Sized,
+    D: gx_view::derive::Buffer + ?Sized,
+>(
+    g: &mut G,
+    d: &D,
+    f: &Filter,
+    fx: &mut FilterCx,
+    targets: &[u32],
+) {
+    for (to, &v) in fx.targets.iter_mut().zip(targets) {
+        *to = v;
+    }
+    fill_names(g, d, f, fx);
 }
 
 /// Fills `fx.names` with the name ids of the targets in `fx.targets`, for a
 /// filter that compares names (CR 201.2a): an object that is gone, or a
 /// player, leaves 0, which matches nothing.
-pub(crate) fn fill_names<
-    G: gx_state::event::EmitStore + ?Sized,
-    D: gx_view::derive::Buffer + ?Sized,
->(
+fn fill_names<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     f: &Filter,
