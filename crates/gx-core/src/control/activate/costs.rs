@@ -44,6 +44,7 @@ pub(crate) mod could;
 mod counters;
 mod discard_hand;
 mod energy;
+mod evidence;
 pub(super) use energy::most as energy_most;
 mod grant;
 pub(super) use counters::remove_reps;
@@ -282,7 +283,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             k if power_x::records(k).is_some() && l.n != 1 => return false,
             // CR 602.2b, 702.122a: enough candidates, or enough total power.
             // A tap leg takes no pick of the sacrifice pool (`picks`).
-            leg::TAP_UNTAPPED | leg::TAP_POWER => {
+            leg::TAP_UNTAPPED | leg::TAP_POWER | spell_legs::COLLECT_EVIDENCE => {
                 // CR 107.5, 601.2h: `{T}` taps the source before the cost
                 // stage, so it is no candidate for the leg it would pay, whichever
                 // permanent is gone.
@@ -461,8 +462,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         k if requires::never_paid(k) => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
-        leg::TAP_POWER => {
+        leg::TAP_POWER | spell_legs::COLLECT_EVIDENCE => {
             let w = who(cx, f, ab);
+            if l.kind == spell_legs::COLLECT_EVIDENCE {
+                return evidence::run(cx, f, w, l, (part, nx));
+            }
             return tap::run_power(cx, f, w, l, part, nx);
         }
         // CR 118.3, 602.2b, 122.6: the source gains or loses the counters as
@@ -553,7 +557,7 @@ fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Option<(Leg, u8)> {
     let part = cx.read(f.at as usize + PART, 1) as u8;
     let l = *ab.costs.get(usize::from(part & 15))?;
-    (chosen(l.kind) || tap::taps(l.kind)).then_some((l, part))
+    (chosen(l.kind) || tap::taps(l.kind) || evidence::is(l.kind)).then_some((l, part))
 }
 
 /// The cost decision's list: each candidate for the leg in `part`, as
@@ -571,7 +575,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     };
     let seat = who(cx, f, ab);
-    if l.kind == leg::TAP_POWER {
+    if matches!(l.kind, leg::TAP_POWER | spell_legs::COLLECT_EVIDENCE) {
         tap::list(cx, f, &l, seat, sink);
         return Ok(());
     }
@@ -606,6 +610,9 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let si = (a - SLOT_BASE) as usize;
     let seat = who(cx, f, ab);
     cx.pull(ViewId::Chars)?;
+    if evidence::is(l.kind) {
+        return evidence::pick(cx, f, (si, seat), &l);
+    }
     if !fits(cx, &l, seat, si) {
         return Err(StepError::OutOfRange);
     }

@@ -155,13 +155,22 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
             random: matches!(a.get("random"), Some(Value::Bool(true))),
         },
         "Life" => CostPart::PayLife(number(a)?),
-        // CR 701.68a, 701.61a: blight and forage as parts of a cost.
-        "Keyword" => crate::lower::keyword_act::cost_part(a)?,
         // CR 107.14: `{E}` symbols, a fixed count of one to 255.
         "Energy" => match number(a)? {
             gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => CostPart::PayEnergy(n as u8),
             _ => return Err(shape("energy cost amount")),
         },
+        // CR 701.59a: "collect evidence N", a fixed count of one to 255.
+        "Keyword" if field(a, "action").str() == Some("CollectEvidence") => {
+            match number(field(a, "amount"))? {
+                gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => {
+                    CostPart::CollectEvidence(n as u8)
+                }
+                _ => return Err(shape("collect evidence amount")),
+            }
+        }
+        // CR 701.68a, 701.61a: blight and forage as parts of a cost.
+        "Keyword" => crate::lower::keyword_act::cost_part(a)?,
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         other => return Err(format!("CostPart::{other}")),
     })

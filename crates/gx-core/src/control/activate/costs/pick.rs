@@ -229,7 +229,10 @@ fn passes<M>(
 const fn exiles(k: u8) -> bool {
     matches!(
         k,
-        leg::MOVE_EXILE | spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_FROM_HAND
+        leg::MOVE_EXILE
+            | spell_legs::EXILE_FROM_GRAVEYARD
+            | spell_legs::EXILE_FROM_HAND
+            | spell_legs::COLLECT_EVIDENCE
     )
 }
 

@@ -232,6 +232,15 @@ fn reduce_if_leg(
     })
 }
 
+/// Collect evidence `n` (CR 701.59a): exile graveyard cards of total mana value `n` or more.
+fn evidence_leg(n: u8) -> spell::Leg {
+    spell::Leg {
+        kind: gx_prog::spell_legs::COLLECT_EVIDENCE,
+        n: u16::from(n),
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
 pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
@@ -271,6 +280,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             filter: gx_prog::filter::Filter::ANY,
         },
         // CR 118.3, 701.9a: the whole hand, one batch, no decision.
+        CostPart::CollectEvidence(n) => evidence_leg(*n),
         CostPart::DiscardHand => spell::Leg {
             kind: gx_prog::spell_legs::DISCARD_HAND,
             n: 1,

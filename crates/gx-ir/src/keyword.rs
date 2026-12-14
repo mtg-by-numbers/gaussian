@@ -218,6 +218,18 @@ pub enum Keyword {
         /// What the target must be.
         target: Box<crate::filter::Filter>,
     },
+    // #5218 (D-LABEL append): printed-keyword markers. The face's own
+    // ability the keyword expands to is lowered beside them; a marker carries
+    // no behaviour, only the printed word, so that the signature bit follows
+    // the keyword and not the shape of an equal ability printed without it.
+    /// 702.33a, 702.33c: the face prints kicker or multikicker.
+    Kicker,
+    /// 702.108a: the face prints prowess.
+    Prowess,
+    /// 702.85a: the face prints cascade.
+    Cascade,
+    /// 702.24a: the face prints cumulative upkeep.
+    CumulativeUpkeep,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

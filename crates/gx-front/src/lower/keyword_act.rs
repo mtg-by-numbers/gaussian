@@ -56,8 +56,41 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     if let Some(x) = act.get("Monstrosity") {
         return Some(monstrosity(actor, x));
     }
+    if let Some(x) = act.get("Detain") {
+        return Some(detain(actor, x));
+    }
     let x = act.get("PhaseOut").filter(|x| x.get("object").is_some())?;
     Some(phase_out(actor, x))
+}
+
+/// "Detain [object]" (CR 701.35a): until the next turn of the ability's controller, the
+/// object can't attack or block and its activated abilities can't be activated; the
+/// actor is the ability's controller.
+fn detain(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::{change::Change, continuous::Continuous, continuous::Duration, rule::Rule};
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("detain"))?;
+    if !is_you(actor) {
+        return Err(shape("detain actor"));
+    }
+    let o = obj_ref(field(x, "object"))?;
+    let rule = |r| Change::Rule(Box::new(r));
+    let mut changes = vec![rule(Rule::CantAttack), rule(Rule::CantBlock)];
+    // Mutant: the activated abilities stay usable.
+    if !crate::toggle::on("detain-keeps-abilities") {
+        changes.push(rule(Rule::CantActivate));
+    }
+    // Mutant: the hold ends with the turn.
+    let duration = if crate::toggle::on("detain-ends-this-turn") {
+        Duration::EndOfTurn
+    } else {
+        Duration::UntilYourNextTurn
+    };
+    let on = super::effects::recipient(gx_ir::filter::ObjSet::One(o));
+    Ok(vec![Effect::Continuous(Continuous {
+        duration,
+        changes,
+        on,
+    })])
 }
 
 /// "Take an extra turn": the actor is one player ("you" or a target); a count
@@ -107,6 +140,9 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     }
     if act.str() == Some("Forage") {
         return Some(forage(a));
+    }
+    if let Some(x) = act.get("CollectEvidence") {
+        return Some(collect_evidence(a, x));
     }
     if let Some(x) = act.get("GainEnergy") {
         return Some(gain_energy(a, x));
@@ -226,6 +262,32 @@ fn forage_cost() -> gx_ir::cost::CostPart {
         vec![one(exile), one(sac)]
     };
     CostPart::OneOf(ways)
+}
+
+/// "Collect evidence N" as an instruction (CR 701.59a): one payment of graveyard cards of
+/// total mana value N or more, by the ability's controller.
+fn collect_evidence(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::cost::{Cost, CostPart};
+    super::statics::check_keys(x, &["amount"]).map_err(|_| shape("collect evidence"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("collect evidence actor"));
+    }
+    let gx_ir::value::Value::Fixed(n) = number(field(x, "amount"))? else {
+        return Err(shape("collect evidence amount"));
+    };
+    // Mutant: the evidence totals one less than printed.
+    let n = if crate::toggle::on("evidence-short-by-one") {
+        n - 1
+    } else {
+        n
+    };
+    let n = u8::try_from(n).ok().filter(|&n| n >= 1);
+    let cost = Cost {
+        parts: vec![CostPart::CollectEvidence(
+            n.ok_or_else(|| shape("collect evidence amount"))?,
+        )],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
 }
 
 /// "Get {E}..." (CR 107.14): the actors each put that many energy counters on

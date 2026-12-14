@@ -275,6 +275,8 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Endure",
     "KeywordAction::Forage",
     "KeywordAction::Airbend",
+    "KeywordAction::Detain",
+    "KeywordAction::CollectEvidence",
     "CostPart::Keyword",
     "CostKeyword::Blight",
     "CostKeyword::Forage",

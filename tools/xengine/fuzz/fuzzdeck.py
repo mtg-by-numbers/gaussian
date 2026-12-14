@@ -3,7 +3,7 @@
 
     python3 -I tools/xengine/fuzz/fuzzdeck.py corpus --facts FACTS.tsv --out DIR \\
         [--pool POOL_OR_IDS] [--pairs N] [--seed S] [--profile mixed|aggro|midrange|control|ramp|chaos] \\
-        [--deck-size 60|40] [--partner NAME] [--games-per-pair G]
+        [--deck-size 60|40] [--partner NAME] [--games-per-pair G] [--weights WEIGHTS.tsv]
     python3 -I tools/xengine/fuzz/fuzzdeck.py self-check [--no-subprocess] [--dump-digests]
 
 Design: tools/xengine/README.md ("Fuzzed corpora"), epic #3685 / F3 #3690 / F4 #3691.
@@ -127,14 +127,32 @@ def parse_facts_lines(lines, source="<memory>"):
     return cards
 
 
-def load_facts_and_pool(facts_path, pool_path=None):
-    """Load facts TSV and optional pool dir/id-list; return (cards, pool_hash, facts_hash)."""
+def load_weights(path):
+    """`oracle_id<TAB>weight` lines (cardledger.py's weights.tsv) as {oracle_id: int >= 1}."""
+    out = {}
+    for n, ln in enumerate(Path(path).read_text().splitlines(), 1):
+        if ln.strip():
+            oid, _, w = ln.partition("\t")
+            if not w.strip().isdigit() or int(w) < 1:
+                raise ValueError(f"{path}:{n}: weight must be an integer >= 1")
+            out[oid] = int(w)
+    return out
+
+
+def load_facts_and_pool(facts_path, pool_path=None, weights_path=None):
+    """Load facts TSV and optional pool dir/id-list; return (cards, pool_hash, facts_hash).
+
+    With `weights_path` each listed card's spell weight is multiplied by its weight (deal toward what the soak has
+    not played), and the weights' bytes enter `facts_hash`, so the same files give the same decks."""
     facts_hash = pool.sha256_bytes(Path(facts_path).read_bytes())
+    weights = load_weights(weights_path) if weights_path else {}
+    if weights_path:
+        facts_hash = pool.sha256_bytes((facts_hash + "\n").encode() + Path(weights_path).read_bytes())
     with pool.open_text(facts_path) as fh:
         all_cards = parse_facts_lines(fh, source=str(facts_path))
     p = Path(pool_path) if pool_path is not None else None
     keep = sorted(pool.load_id_list(p / "ids.txt" if p.is_dir() else p)) if p is not None else sorted(all_cards)
-    cards = {oid: all_cards[oid] for oid in keep if oid in all_cards}
+    cards = {oid: {**all_cards[oid], "weight": weights.get(oid, 1)} if weights else all_cards[oid] for oid in keep if oid in all_cards}
     return cards, pool.sha256_bytes("".join(f"{o}\n" for o in keep).encode("utf-8")), facts_hash
 
 
@@ -244,7 +262,7 @@ def _spell_weight(c, archetype, colours, colour_present, card_uses):
         base = 8 if is_mana_producer(c) else ((7 if cr else 6) if mv >= 5 else 3)
     cid, missing = c["identity"], colours & ~colour_present
     cfit = Fraction(6, 1) if (missing and (cid & missing)) else (Fraction(3, 2) if cid else Fraction(1, 1))
-    return Fraction(base) * cfit * Fraction(1, 1 + card_uses.get(c["oracle_id"], 0))
+    return Fraction(base) * cfit * Fraction(c.get("weight", 1), 1 + card_uses.get(c["oracle_id"], 0))
 
 
 def _choose_copies(copy_seed, step, c, rem):
@@ -578,7 +596,7 @@ def main(argv=None):
     for f, kw in (("--facts", {"required": True}), ("--pool", {}), ("--out", {"required": True}),
                   ("--pairs", {"type": int, "default": 4}), ("--seed", {"type": int, "default": 1}),
                   ("--profile", {"choices": PROFILES, "default": "mixed"}), ("--deck-size", {"type": int, "default": DEFAULT_DECK_SIZE}),
-                  ("--partner", {"default": "sister"}), ("--games-per-pair", {"type": int, "default": 8})):
+                  ("--weights", {}), ("--partner", {"default": "sister"}), ("--games-per-pair", {"type": int, "default": 8})):
         cp.add_argument(f, **kw)
     sc = sub.add_parser("self-check", help="verify golden digests and determinism across PYTHONHASHSEED")
     for f in ("--no-subprocess", "--dump-digests"):
@@ -587,7 +605,7 @@ def main(argv=None):
     try:
         if a.cmd == "corpus":
             validate_deck_size(a.deck_size)
-            cards, ph, fh = load_facts_and_pool(a.facts, a.pool)
+            cards, ph, fh = load_facts_and_pool(a.facts, a.pool, a.weights)
             meta = write_corpus(cards, ph, fh, a.out, pairs=a.pairs, run_seed=a.seed, profile=a.profile,
                                 deck_size=a.deck_size, partner=a.partner, games_per_pair=a.games_per_pair)
             print(f"fuzzdeck corpus: {meta['name']} ({meta['pairs']} pairs, deck_size={meta['deck_size']}, hash={ph[:8]})")
