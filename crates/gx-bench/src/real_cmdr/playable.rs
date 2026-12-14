@@ -436,17 +436,11 @@ pub struct SeedRun {
     pub families: Vec<&'static str>,
 }
 
-/// Why a list with two commanders is not played (CR 903.6 puts both in the
-/// command zone; the table seats one per seat).
-pub const TWO_COMMANDERS: &str = "two commanders are not supported yet";
-
 /// Why `--play` leaves a list out of the table, or `None` when it is fit:
-/// two commanders always; a failed check (anything but `playable: yes`)
-/// unless the lines were stripped to the compiling ones (`strip`).
+/// a failed check (anything but `playable: yes`) unless the lines were
+/// stripped to the compiling ones (`strip`). Two commanders are seated
+/// (CR 903.6, 702.124).
 pub fn unfit(d: &DeckReport, strip: bool) -> Option<String> {
-    if d.commanders.0 > 1 {
-        return Some(TWO_COMMANDERS.to_owned());
-    }
     if strip || d.playable() {
         return None;
     }
@@ -474,8 +468,8 @@ pub fn play(
     if four.len() != 4 {
         return Err("no lists".into());
     }
-    if let Some(k) = four.iter().position(|l| l.commanders.len() > 1) {
-        return Err(format!("seat {k}: {TWO_COMMANDERS}"));
+    if let Some(k) = four.iter().position(|l| l.commanders.len() > 2) {
+        return Err(format!("seat {k}: more than two commanders (CR 702.124g)"));
     }
     if seeds.is_empty() {
         return Ok(Vec::new());

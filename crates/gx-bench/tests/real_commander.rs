@@ -450,3 +450,27 @@ fn print_fixed_ids() {
     }
     println!("];");
 }
+
+/// CR 712.1, 701.42a: a melded card is no card of a deck or a pool. Neither the Commander decks'
+/// program, nor the proof-of-concept pool holds one, and the link pool refuses its Oracle id by name
+/// (a list line, the stand-in stock). Counts only.
+#[test]
+fn no_deck_and_no_pool_holds_a_melded_card() {
+    use gx_bench::real_cmdr::link::{MELD_RESULT, Pool};
+    let dir = gx_front::ogram::default_dir();
+    let Some(dir) = dir else { return skip() };
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let all = gx_front::lower::cached(&rel).expect("the release lowers");
+    let melded: Vec<_> = all.iter().filter(|l| l.is_meld_result()).collect();
+    assert!(!melded.is_empty(), "the pool holds melded cards");
+    let names: std::collections::BTreeSet<&str> = melded.iter().map(|l| l.name.as_str()).collect();
+    println!("real_commander: melded cards in the release={}", names.len());
+    let c = real_cmdr::load().unwrap_or_else(|_| panic!("the decks load"));
+    assert!(c.names.iter().all(|n| !names.contains(n.as_str())), "a deck's program holds one");
+    let p = gx_bench::real::load().unwrap_or_else(|_| panic!("the pool loads"));
+    assert!(p.names.iter().all(|n| !names.contains(n.as_str())), "the proof-of-concept pool holds one");
+    let pool = Pool::load().unwrap_or_else(|_| panic!("the link pool loads"));
+    for l in &melded {
+        assert_eq!(pool.reasons(&l.oracle_id), [MELD_RESULT], "{}", l.oracle_id);
+    }
+}

@@ -227,3 +227,47 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     }
     Ok(format!("r{r}"))
 }
+
+/// The ops that put a trigger's read target count (`Body::read`, CR 603.3d,
+/// 601.2c) into a register, in the routine's prologue: the engine runs them alone
+/// as the trigger's targets are chosen (`Compiled::count_read`). They use the
+/// registers a gathered word leaves and give them back (the routine never reads
+/// the result). A count of one site only: a spell or an ability that is not
+/// triggered refuses.
+pub(super) fn prologue(
+    b: &gx_ir::effect::Body,
+    trigger: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    super::created::prologue(b, c, t)?;
+    count_prefix(b, trigger, c, t)
+}
+
+fn count_prefix(
+    b: &gx_ir::effect::Body,
+    trigger: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(r) = &b.read else {
+        return Ok(());
+    };
+    if !trigger {
+        return Err("compile:target read outside a trigger".into());
+    }
+    let (base, from) = (t.next, t.lines.len());
+    let v = amount(&r.max, c, t)?;
+    let k = t.reg()?;
+    t.lines.push(format!("LOAD r{k}, {v}"));
+    let to = u16::try_from(t.lines.len()).map_err(|_| "compile:target read size")?;
+    let from = u16::try_from(from).map_err(|_| "compile:target read size")?;
+    c.count_read = Some(gx_prog::spell::CountRead {
+        start: r.start,
+        from,
+        to,
+        reg: k,
+    });
+    t.next = base;
+    Ok(())
+}

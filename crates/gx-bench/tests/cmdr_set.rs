@@ -59,3 +59,32 @@ fn the_mixed_table_replays_shard_a() {
 fn the_token_table_replays_shard_b() {
     plays(1);
 }
+
+/// A list with cards the compiler refuses: it fails to link as it is, and
+/// with stand-ins (as training plays it) it links, plays and checks.
+#[test]
+fn a_list_with_an_uncompiled_card_checks_only_with_standins() {
+    use gx_bench::cmdr_set::{Task, table, table_with};
+    let Some(pool) = pool().expect("the release opens") else {
+        eprintln!("cmdr_set: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let text = include_str!("m1/standin_needed.ids.tsv");
+    let blocked = gx_bench::real_cmdr::names::ids_tsv(text)
+        .iter()
+        .filter(|(_, id, _)| !pool.reasons(id).is_empty())
+        .count();
+    if blocked == 0 {
+        eprintln!("cmdr_set: SKIP: every card of the list compiles now, so it needs no stand-in");
+        return;
+    }
+    let decks = [text; 4];
+    let e = table(&decks, &[1], Task::Check).expect_err("an uncompiled card does not link");
+    assert_eq!(e.at, "cmdr_set: link");
+    let out = table_with(&decks, &[1], Task::Check, true)
+        .expect("the list links and plays with stand-ins")
+        .expect("the release is there");
+    let line = out.lines().find(|l| l.starts_with("stand-ins: ")).expect("the line says so");
+    assert_eq!(line, format!("stand-ins: {blocked} {blocked} {blocked} {blocked}"));
+    assert!(out.contains("views: "), "{out}");
+}

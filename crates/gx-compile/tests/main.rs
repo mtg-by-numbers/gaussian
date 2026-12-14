@@ -390,6 +390,7 @@ files! {
     toxic = "toxic.rs",
     transform_rows = "transform_rows.rs",
     trigger_adds_mana = "trigger_adds_mana.rs",
+    trigger_read_count = "trigger_read_count.rs",
     turn_history = "turn_history.rs",
     turn_history_filter = "turn_history_filter.rs",
     turn_phase_routine = "turn_phase_routine.rs",

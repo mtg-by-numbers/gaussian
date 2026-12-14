@@ -321,6 +321,7 @@ impl Program for OracleBook {
         fn has_statics(&self) -> bool;
         fn statics_off_field(&self) -> Option<&[u64]>;
         fn layout(&self, card: u16) -> u8;
+        fn meld_pair(&self, card: u16) -> Option<(u16, u16)>;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
         fn has_chance_rows(&self) -> bool;
@@ -362,6 +363,7 @@ impl Program for OracleBook {
         fn mode_commander(&self, routine: u16) -> bool;
         fn mode_history(&self, routine: u16) -> u8;
         fn once_with_prev(&self, routine: u16) -> bool;
+        fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead>;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];
         fn has_hand_abilities(&self) -> bool;
         fn has_any_player_abilities(&self) -> bool;
