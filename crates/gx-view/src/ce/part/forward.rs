@@ -499,6 +499,12 @@ macro_rules! forward_program {
         fn read_ahead(&$s, card: u16, face: u8) -> bool {
             $inner.read_ahead(card, face)
         }
+        fn has_counter_limits(&$s) -> bool {
+            $inner.has_counter_limits()
+        }
+        fn counter_limit(&$s, card: u16, face: u8) -> Option<(u8, u16)> {
+            $inner.counter_limit(card, face)
+        }
         fn has_rooms(&$s) -> bool {
             $inner.has_rooms()
         }

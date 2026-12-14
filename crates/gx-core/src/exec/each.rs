@@ -189,8 +189,7 @@ impl Exec<'_> {
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.
-        crate::filter_cx::targets::fill_resolving(g, f, &mut cx, self.stack_obj);
-        crate::filter_cx::targets::fill_names(g, d, f, &mut cx);
+        crate::filter_cx::targets::fill_resolving(g, d, f, &mut cx, self.stack_obj);
         let prog = self.work.derive.prog;
         if let Some(si) = si {
             let v = d.view();
@@ -434,6 +433,7 @@ impl Exec<'_> {
                 | prop::MAX_SPEED
                 | prop::STEP
                 | prop::CMDR_CASTS
+                | prop::DAY_NIGHT
         ) {
             return None;
         }
@@ -447,6 +447,7 @@ impl Exec<'_> {
             prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
             prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)), // CR 500.1
             prop::CMDR_CASTS => s.map(|i| crate::control::commander::casts(g, i as u8)),
+            prop::DAY_NIGHT => s.map(|_| u32::from(g.regions().header.day_night)), // CR 732.1
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),
         })
     }

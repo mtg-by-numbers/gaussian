@@ -268,6 +268,8 @@ pub struct Def {
     pub cr2_keywords: Cr2KeywordsWords,
     /// The `layouts` lane's words (`words::cr2_layouts`).
     pub cr2_layouts: Cr2LayoutsWords,
+    /// `counter-limit` (CR 704.5r): a counter kind and the most the card carries.
+    pub counter_limit: Option<(u8, u16)>,
     /// `chapter` (CR 715.2): a Saga's chapter abilities (`words::saga`).
     pub saga: SagaWords,
     /// `replacement` (CR 614.1, 615.1): its replacement definitions.

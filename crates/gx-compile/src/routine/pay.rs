@@ -358,9 +358,6 @@ pub(super) fn results_since(t: &Text<'_>, mark: (usize, usize)) -> Vec<u8> {
 
 /// Zeroes registers `regs`.
 pub(super) fn zero(regs: &[u8], t: &mut Text<'_>) {
-    if crate::toggle::on("choose-arm-pay-unzeroed") {
-        return;
-    }
     for r in regs {
         t.lines.push(format!("LOAD r{r}, #0"));
     }

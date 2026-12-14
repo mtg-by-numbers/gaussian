@@ -22,6 +22,12 @@ group! {
     /// entry: no designation and no copy of its prepare spell (CR 723.3a,
     /// 614.1c).
     EntersPreparedLate,
+    /// A permanent that is a copy of a prepare card reads the prepare spell
+    /// off its own card, not the copiable values (CR 723.2b, 707.2).
+    PrepareReadsSlotCard,
+    /// The copy of a sorcery prepare spell is cast at instant timing (wrong,
+    /// CR 723.1, 601.3).
+    PrepareSpellTimingIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +40,11 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::PrepareSpellCastFromHand, "prepare-spell-cast-from-hand"),
     (M::EntersPreparedLate, "enters-prepared-late"),
+    (M::PrepareReadsSlotCard, "prepare-reads-slot-card"),
+    (
+        M::PrepareSpellTimingIgnored,
+        "prepare-spell-timing-ignored",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -74,6 +85,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-prepare-card-entering-under-another-player-is-prepared-for-them",
         ],
     ),
+    (
+        M::PrepareReadsSlotCard,
+        &["723.2b"],
+        &["a-permanent-that-becomes-a-copy-of-a-prepare-card-can-become-prepared"],
+    ),
+    (
+        M::PrepareSpellTimingIgnored,
+        &["723.1"],
+        &["a-prepare-spell-is-an-instant-or-sorcery-and-is-timed-as-one"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -92,4 +113,9 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::faces",
     ),
     (M::EntersPreparedLate, "gx-core::act::entering"),
+    (M::PrepareReadsSlotCard, "gx-core::exec::prepare"),
+    (
+        M::PrepareSpellTimingIgnored,
+        "gx-core::control::cast::origin::prepared",
+    ),
 ];

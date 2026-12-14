@@ -7,7 +7,7 @@ use gx_state::fork::n4 as fk;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::d06_layers::ChEntry;
+use gx_state::store::d06_layers::{CeEntry, ChEntry};
 use gx_view::ce::part::Program;
 use gx_view::derive::{self, Buffer, View, ViewId};
 use gx_view::{chars, seat_view};
@@ -91,6 +91,16 @@ fn steady(e: ChEntry) -> ChEntry {
     }
 }
 
+/// The `ce` entries with no effect ids, which a rebuild renumbers
+/// (`gx-view`'s `ce::delta`, "every byte but").
+fn unnumbered(entries: &[u8]) -> Vec<u8> {
+    let mut b = entries.to_vec();
+    for e in b.as_chunks_mut::<{ CeEntry::SIZE }>().0 {
+        e[core::mem::offset_of!(CeEntry, effect)..][..2].fill(0);
+    }
+    b
+}
+
 /// What a read of `derived` holds, copied out.
 #[derive(PartialEq)]
 pub struct Snapshot {
@@ -115,7 +125,7 @@ impl Snapshot {
                 .map(|s| steady(chars::get(v, s).unwrap_or(ChEntry::ZERO)))
                 .collect(),
             parts: [
-                v.ce_entries.to_vec(),
+                unnumbered(v.ce_entries),
                 v.ce_orders.to_vec(),
                 v.trig_index.to_vec(),
                 v.repl_index.to_vec(),

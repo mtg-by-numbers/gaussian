@@ -1,12 +1,10 @@
-# CR 702.101a, 118.3, 118.12: extort offers its controller a payment of {W} or
-# {B} each time they cast a spell; a cost that cannot be paid is not paid, so
-# picking the black option with no black mana and no source to make it drains
-# no one. The real 2/2 with extort (Oracle id
-# 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6) is out as its controller, holding only
-# red mana, casts an instant: the question comes, black is picked, and no
-# seat's life changes. Four seats.
-scenario extort-picking-black-with-nothing-to-pay-drains-nothing
-cites 702.101a 118.3 118.12
+# CR 702.101a, 118.13b: extort offers one payment of {W/B}. Its controller,
+# holding a white and a black mana besides the red, is asked once whether to
+# pay, and only then which half of the symbol it is: the white one, so the
+# opponents lose life and one mana is left in the pool. Real extort 2/2 (Oracle id
+# 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6). Four seats.
+scenario extort-asks-which-half-is-paid-once-it-is-accepted
+cites 702.101a 118.12 118.13b
 source cr-rule 702.101a
 seats 4
 format commander
@@ -17,7 +15,7 @@ def "Quiet Charm" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
 [setup]
 card p1 battlefield "Tithe Thrull" as @thrull
 card p1 hand "Quiet Charm" as @charm
-mana p1 {R}{R}
+mana p1 {R}{W}{W}{B}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
@@ -44,7 +42,14 @@ decision p1 choose
 p1 choose 1
 
 [expect]
-life p1 40
-life p2 40
-life p3 40
-life p4 40
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+life p1 43
+life p2 39
+life p3 39
+life p4 39
+pool p1 1

@@ -10,9 +10,9 @@ use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::{Expr, History};
-use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::{Body, CopySpell, Effect};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{Colour, Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::pay::Pay;
 use gx_ir::value::Value as Num;
@@ -48,18 +48,16 @@ fn body(effects: Vec<Effect>) -> Body {
 /// what was lost in all. The loss and the gain are two effects under one
 /// payment; the gain reads what the loss did.
 fn extort() -> Ability {
-    // The hybrid symbol {W/B} is one payment of white or of black: a resolving
-    // payment holds no hybrid symbol, so the payer picks the colour first.
-    let pay = |c: usize| {
-        let mut mana = ManaCost::default();
-        mana.pips[c] = 1;
-        Effect::Pay(Box::new(Pay {
-            cost: Cost {
-                parts: vec![CostPart::Mana(mana)],
-            },
-        }))
-    };
-    let paid = || Cond::Any(vec![Cond::Paid(0), Cond::Paid(1)]);
+    // CR 118.13b: {W/B} is one payment, offered once; its half is chosen just
+    // before it is paid.
+    let mut mana = ManaCost::default();
+    mana.flex.push(FlexPip::Hybrid(Colour::W, Colour::B));
+    let pay = Effect::Pay(Box::new(Pay {
+        cost: Cost {
+            parts: vec![CostPart::Mana(mana)],
+        },
+    }));
+    let paid = || Cond::Paid(0);
     let gain = if toggle::on("extort-gains-one") {
         Num::Fixed(1)
     } else {
@@ -71,7 +69,7 @@ fn extort() -> Ability {
             spells: Filter::Any,
         },
         body: body(vec![
-            Effect::ChooseOne(Box::new([vec![pay(0)], vec![pay(2)]])),
+            pay,
             Effect::If {
                 cond: paid(),
                 then: vec![Effect::LoseLife(

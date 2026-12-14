@@ -1,38 +1,65 @@
-//! Seat balance of the Commander policy (CR 103.1, 508.1, 802.1): the same
-//! policy in every seat, the decks rotated through the seats, must not favour a
-//! seat position. Measures, per seat, who starts, who is attacked and who is
-//! targeted, from each game's decision trace.
+//! Seat balance of a bot at a four-seat Commander table (CR 103.1, 508.1,
+//! 802.1): the same arm in every seat, the decks rotated through the seats, must
+//! not favour a seat position. Measures, per seat, who starts, who is attacked and
+//! who is targeted, from each game's decisions, played by `pair`'s own game on
+//! its fixed decks.
 
 gx_alloc::install!();
 
-#[path = "../examples/play/mod.rs"]
-mod play;
-
-use std::path::Path;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
-use gx_core::control::{DecisionKind, Topic};
+use gx_core::control::{Decision, DecisionKind, Topic};
 use gx_core::legal::operand::{Action, Ref, decode};
 use gx_core::legal::{arg_of, class, class_of};
-use play::runfile::order_name;
-use play::runner::{Item, Shared, one_game};
-use play::trace::Trace;
-use play::{PrepError, RunFile, prepare};
+use gx_policy::{Ctx as PolCtx, Policies};
+use gx_run::pair::arm::{self, Arm, Pos};
+use gx_run::pair::game::{self, N};
 
-const IDS: [(&str, &str); 4] = [
-    ("001", include_str!("m1/001.ids.tsv")),
-    ("002", include_str!("m1/002.ids.tsv")),
-    ("004", include_str!("m1/004.ids.tsv")),
-    ("005", include_str!("m1/005.ids.tsv")),
-];
+/// The arm in every seat.
+const ARM: &str = "heuristic";
 
-const RUN: &str = "[run]\nname = \"balance\"\ndecks = [\"001\", \"002\", \"004\", \"005\"]\nlists = \"ids\"\nstandins = true\norders = \"cyclic\"\nseeds = [1, SEEDS]\ncap = 20000\nout = \"unused.jsonl\"\n\n[[seat]]\npolicy = \"commander\"\n";
+/// One answered decision.
+struct Line {
+    seat: usize,
+    kind: u8,
+    topic: u8,
+    chosen: u32,
+    /// The seats a player target listed.
+    seats: u16,
+}
 
-fn ids(stem: &str) -> Result<String, String> {
-    IDS.iter()
-        .find(|(s, _)| *s == stem)
-        .map(|(_, t)| (*t).to_owned())
-        .ok_or_else(|| format!("no list {stem}"))
+/// An arm that keeps what the arm it wraps answered.
+struct Watch<'p> {
+    inner: Box<dyn Arm + 'p>,
+    lines: Rc<RefCell<Vec<Line>>>,
+}
+
+impl Arm for Watch<'_> {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn reset(&mut self, seed: u64, seat: u8) {
+        self.inner.reset(seed, seat);
+    }
+
+    fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16 {
+        let i = self.inner.answer(pos, dec, codes, cx);
+        let seats = codes
+            .iter()
+            .filter(|&&x| class_of(x) == class::CHOOSE && arg_of(x) < 4)
+            .fold(0, |m, &x| m | 1 << arg_of(x));
+        self.lines.borrow_mut().push(Line {
+            seat: usize::from(dec.answerer),
+            kind: dec.kind as u8,
+            topic: dec.topic as u8,
+            chosen: codes[usize::from(i)],
+            seats,
+        });
+        i
+    }
 }
 
 /// Per seat position, over a batch of games.
@@ -48,69 +75,46 @@ struct Tally {
     /// Player targets seat `c` chose naming itself while an opponent was
     /// listed.
     own_beside_opponent: [u32; 4],
-    /// Player targets whose trace line recorded the seats listed.
+    /// Player targets whose list held a seat.
     listed: u32,
 }
 
 fn tally(seeds: u64) -> Option<Tally> {
-    let rf = RunFile::parse(
-        Path::new("runs/balance.toml"),
-        &RUN.replace("SEEDS", &seeds.to_string()),
-        play::policies(),
-    )
-    .expect("a valid run file");
-    let prep = match prepare(&rf.run, &ids) {
-        Ok(p) => p,
-        Err(PrepError::Absent) => {
-            println!("seat_balance: SKIP: card data absent");
+    let table = match game::fixed() {
+        Ok(t) => t,
+        Err(e) if e.contains("absent") => {
+            println!("seatbalance: SKIP: card data absent");
             return None;
         }
-        Err(PrepError::Bad(m)) => panic!("{m}"),
+        Err(e) => panic!("{e}"),
     };
-    let orders = rf.run.orders.list();
-    let names: Vec<String> = orders.iter().map(order_name).collect();
-    let sh = Shared {
-        prep: &prep,
-        orders: &orders,
-        order_names: &names,
-        cap: rf.run.cap,
-        setup: Default::default(),
-        policies: play::policies(),
-        commit: "",
-        seats: "",
-        swap: None,
-        stop: None,
-        fault: None,
-    };
+    let policies = Policies::builtin();
     let mut t = Tally::default();
-    for order in 0..orders.len() {
-        let mut cache = None;
+    for shift in 0..N {
         for seed in 1..=seeds {
-            let it = Item {
-                idx: 0,
-                order,
-                seed,
-            };
-            let mut tr = Trace::default();
-            let p = one_game(&sh, &mut cache, &it, Some(&mut tr));
-            assert_eq!(
-                p.outcome, "ended",
-                "order {order} seed {seed}: {:?}",
-                p.message
-            );
+            let lines = Rc::new(RefCell::new(Vec::new()));
+            let mut arms: Vec<Box<dyn Arm + '_>> = (0..N)
+                .map(|_| {
+                    let inner = arm::arm(&policies, ARM, &table.book, &table.facts).expect("an arm");
+                    Box::new(Watch {
+                        inner,
+                        lines: lines.clone(),
+                    }) as Box<dyn Arm + '_>
+                })
+                .collect();
+            let p = game::play_rotated(&table, seed, shift, &mut arms, 20_000, None, None)
+                .unwrap_or_else(|e| panic!("shift {shift} seed {seed}: {e}"));
+            assert!(p.over, "shift {shift} seed {seed}: capped");
             t.games += 1;
             for s in 0..4 {
                 t.wins[s] += u32::from(p.winners >> s & 1);
             }
-            if let Some(l) = tr
-                .lines
-                .iter()
-                .find(|l| l.kind == DecisionKind::Priority as u8)
-            {
-                t.starts[usize::from(l.seat)] += 1;
+            let lines = lines.borrow();
+            if let Some(l) = lines.iter().find(|l| l.kind == DecisionKind::Priority as u8) {
+                t.starts[l.seat] += 1;
             }
-            for l in &tr.lines {
-                let a = usize::from(l.seat) & 3;
+            for l in lines.iter() {
+                let a = l.seat & 3;
                 if l.kind == DecisionKind::DeclareAttackers as u8
                     && let Action::Attack {
                         target: Ref::Seat(s),

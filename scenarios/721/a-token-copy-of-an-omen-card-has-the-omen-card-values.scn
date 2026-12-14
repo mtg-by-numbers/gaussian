@@ -1,0 +1,32 @@
+# The Omen is part of what a copy copies (CR 721.2b, 707.2), and a copy that is
+# not a spell shows the card's normal characteristics (CR 721.4): a token that is
+# a copy of an Omen card (a made-up card; the data release has no Omen card) is
+# the creature with the card's mana value, not the inset's instant. No effect
+# casts a copy of a card, so these are the values the engine can show of it.
+scenario a-token-copy-of-an-omen-card-has-the-omen-card-values
+cites 721.2b 721.4
+source cr-rule 721.2b
+seats 4
+format commander
+tag faces copy
+def "Dusk Drake" creature 3/3 cost {2}{B} back "Gust Call" layout omen
+def "Gust Call" instant cost {1} does "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Dusk Drake" as @dd
+await-copy @copy @dd
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @dd p1
+
+[expect]
+tokens p1 1 creature
+has-type @copy creature
+not-type @copy instant
+mana-value @copy 3

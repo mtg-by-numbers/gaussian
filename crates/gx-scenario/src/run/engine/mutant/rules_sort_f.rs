@@ -53,7 +53,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayHybridUnasked,
         &["118.13b"],
-        &["a-hybrid-symbol-of-a-resolution-cost-is-chosen-just-before-paying"],
+        &[
+            "a-hybrid-symbol-of-a-resolution-cost-is-chosen-just-before-paying",
+            "extort-asks-which-half-is-paid-once-it-is-accepted",
+        ],
     ),
 ];
 

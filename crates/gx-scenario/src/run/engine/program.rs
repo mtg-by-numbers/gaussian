@@ -12,6 +12,7 @@ mod ability;
 mod again;
 mod attach;
 mod build;
+mod counter_limit;
 mod cr2_choose;
 mod cr2_combat;
 mod cr2_costs;
@@ -120,6 +121,7 @@ ext_program! {
     cr2_keywords,
     cr2_layouts,
     saga,
+    counter_limit,
     player_rule,
     again,
 }
@@ -318,12 +320,10 @@ impl Program for ScenarioProgram {
     }
     #[rustfmt::skip]
     fn has_aftermath(&self) -> bool { self.aftermath }
-    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] {
-        &self.dungeons
-    }
-    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
-        &self.tally
-    }
+    #[rustfmt::skip]
+    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] { &self.dungeons }
+    #[rustfmt::skip]
+    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
     /// CR 122.6, 122.6a: the entry's counter rows name the controller it
     /// enters under. The wrong engine names the card's owner instead.
     fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
@@ -723,21 +723,20 @@ impl Program for ScenarioProgram {
     fn repl_routine_at(&self, routine: u16, index: u16) -> Option<ReplDef> {
         repl::routine_at(self, routine, index)
     }
-    fn has_sagas(&self) -> bool {
-        self.sagas
-    }
-    fn saga_subtype(&self) -> u16 {
-        saga::subtype(self)
-    }
-    fn final_chapter(&self, card: u16, face: u8) -> u8 {
-        saga::final_chapter(self, card, face)
-    }
-    fn trigger_chapter(&self, card: u16, face: u8, i: u8) -> u8 {
-        saga::trigger_chapter(self, card, face, i)
-    }
-    fn read_ahead(&self, card: u16, face: u8) -> bool {
-        saga::read_ahead(self, card, face)
-    }
+    #[rustfmt::skip]
+    fn has_sagas(&self) -> bool { self.sagas }
+    #[rustfmt::skip]
+    fn has_counter_limits(&self) -> bool { counter_limit::any(self) }
+    #[rustfmt::skip]
+    fn counter_limit(&self, card: u16, face: u8) -> Option<(u8, u16)> { counter_limit::of(self, card, face) }
+    #[rustfmt::skip]
+    fn saga_subtype(&self) -> u16 { saga::subtype(self) }
+    #[rustfmt::skip]
+    fn final_chapter(&self, card: u16, face: u8) -> u8 { saga::final_chapter(self, card, face) }
+    #[rustfmt::skip]
+    fn trigger_chapter(&self, card: u16, face: u8, i: u8) -> u8 { saga::trigger_chapter(self, card, face, i) }
+    #[rustfmt::skip]
+    fn read_ahead(&self, card: u16, face: u8) -> bool { saga::read_ahead(self, card, face) }
     fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept {
         usize::from(id)
             .checked_sub(1)

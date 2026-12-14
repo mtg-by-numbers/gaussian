@@ -109,7 +109,6 @@ files! {
     scale = "scale.rs",
     search_sim_cmdr = "search_sim_cmdr.rs",
     search_tree = "search_tree.rs",
-    seat_balance = "seat_balance.rs",
     seat_view = "seat_view.rs",
     seat_view_frames = "seat_view_frames.rs",
     stall_repro = "stall_repro.rs",

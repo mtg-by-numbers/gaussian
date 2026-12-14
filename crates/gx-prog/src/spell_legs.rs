@@ -80,6 +80,11 @@ pub const SECOND: u8 = 0x80;
 /// it resolves while it is on the battlefield, else the number the leg also
 /// wrote as X (CR 608.2h, 400.7j).
 pub const OBJECT: u8 = 0x40;
+/// The whole code of a [`RECORD_PAID`] leg whose effect acts on the object the
+/// payment made ("return that card", CR 400.7j, 608.2k): once the object is
+/// paid, choice word 0 takes it as it is in the zone it went to, 0 when that
+/// zone is hidden. No number is written.
+pub const BECAME: u8 = 0x20;
 /// Discards every card of the activator's hand at once as a cost, in one
 /// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
 pub const DISCARD_HAND: u8 = 41;

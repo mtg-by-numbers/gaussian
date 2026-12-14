@@ -89,6 +89,7 @@ fn enters_tapped_lowers() {
             choose: None,
             reveal: None,
             copy: None,
+            neither_becomes: None,
         }
     );
 }

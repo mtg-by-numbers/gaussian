@@ -279,6 +279,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             obj_ref(*o, seen);
             filter(f, seen);
         }
+        Cond::DayNight(_) => {}
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -485,6 +486,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p) => player_ref(*p, seen),
+            gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

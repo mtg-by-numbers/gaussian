@@ -34,10 +34,6 @@ use gx_core::control::{Ctx, Env, Outcome, StoreRng, apply};
 use gx_state::journal::Full;
 use gx_state::scratch::n4::Scratch;
 
-/// The command that records every repro again, from the seeds.
-pub const RECORD: &str = "STALL_RECORD=1 cargo test --release -p gx-bench --test tests stall_repro:: \
-                          -- --ignored --nocapture";
-
 const MAGIC: [u8; 4] = *b"GXSR";
 /// This file layout's version.
 const FORMAT: u16 = 1;

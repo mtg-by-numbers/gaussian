@@ -333,9 +333,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Attacks => (EventKind::DeclareAttacker, 0),
             On::Blocks => (EventKind::DeclareBlocker, 0),
             On::Tapped => (EventKind::Tap, 0),
-            // 601.2i: a spell becomes cast at `CastCommitted`, once its
-            // targets, X and costs exist; a rolled-back proposal or a copy put
-            // on the stack (707.10) emits none.
+            // 601.2i: a spell becomes cast at `CastCommitted`, its targets, X and
+            // costs set; a rolled-back proposal or a copy (707.10) emits none.
             On::Cast => (EventKind::CastCommitted, 0),
             // CR 707.10: the copy is not cast; its own event is `CopyStack`.
             On::CopiesSpell => (EventKind::CopyStack, 0),
@@ -345,12 +344,11 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Damage => (EventKind::DamageDealt, 0),
             // CR 702.29c-d: a discard is a move to a graveyard (`zone_classes`).
             On::Discard => (EventKind::ZoneMove, 0),
-            On::Transforms | On::ClassLevel => (EventKind::SetFace, 0),
+            On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
             // CR 715.2b: a chapter ability waits for lore counters put on its
             // Saga; the qualifier drops every other counter kind.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
-            // CR 107.14: the seat counter row; its id is the qualifier (the
-            // row's own test tells it from an object's counter of that id).
+            // CR 107.14: the seat counter row (not an object's counter of that id).
             On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
             // Engine point: the bucket also hears a face change.
             On::TurnedFaceUp if gx_state::mutant::on("face-up-hears-set-face") => {

@@ -15,6 +15,7 @@ pub mod alt_tap;
 pub mod attach;
 pub mod copy_except;
 pub mod count_reduce;
+pub mod counter_limit;
 pub mod cr2_choose;
 pub mod cr2_combat;
 pub mod cr2_costs;
@@ -242,6 +243,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         triggers: saga::TRIGGERS,
         words: saga::WORDS,
         check: saga::check,
+    },
+    WordGroup {
+        name: "counter_limit",
+        triggers: &[],
+        words: counter_limit::WORDS,
+        check: no_check,
     },
     WordGroup {
         name: "again",

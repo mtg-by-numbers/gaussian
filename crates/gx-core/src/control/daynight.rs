@@ -22,9 +22,12 @@ use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::FramePriority;
 use gx_state::zone::{self, status};
-use gx_view::derive::Program;
+use gx_view::ce::part::layout;
+use gx_view::chars::{self, ch_flag};
+use gx_view::derive::{Buffer, Program, View, ViewId};
 
 /// What the check turns the designation into, if it changes: day to night
 /// after a turn whose active seat cast no spell (732.2a), night to day after
@@ -71,14 +74,35 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
-/// Whether face `(card, face)` carries daybound or nightbound, so that only
-/// the day and night rules turn it over (CR 702.145b, 702.145e). The wrong
-/// engine (`daybound-transforms-freely`) lets any effect do it.
+/// The day and night keyword the permanent in slot `si` has now (CR 702.145a):
+/// what its abilities are, not what is printed on its face. One that lost all
+/// its abilities has neither, and a copy has the ones it copied (CR 613.1f,
+/// 707.2). Only a game with an effect that rewrites abilities reads past the
+/// printed face.
 #[inline]
-pub(crate) fn bound(prog: &dyn Program, card: u16, face: u8) -> bool {
-    prog.has_entries()
-        && prog.entry(card, face).bound != kw::NONE
-        && !gx_state::mutant::on("daybound-transforms-freely")
+pub(crate) fn keyword_of(prog: &dyn Program, v: &View<'_>, s: &Slot, si: usize) -> u8 {
+    if !prog.has_entries() {
+        return kw::NONE;
+    }
+    // Engine point (CR 702.145b, 613.1f): the printed face is read always.
+    if !chars::rewrites_abilities(v.ce_orders) || gx_state::mutant::on("bound-reads-printed-face") {
+        return prog.entry(s.card, s.face).bound & kw::KEYWORDS;
+    }
+    if chars::get(v, si).is_some_and(|e| e.flags & ch_flag::LOST_ALL != 0) {
+        return kw::NONE;
+    }
+    chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)
+        .map_or(kw::NONE, |(card, face)| {
+            prog.entry(card, face).bound & kw::KEYWORDS
+        })
+}
+
+/// Whether the permanent in slot `si` carries daybound or nightbound, so that
+/// only the day and night rules turn it over (CR 702.145b, 702.145e). The
+/// wrong engine (`daybound-transforms-freely`) lets any effect do it.
+#[inline]
+pub(crate) fn bound(prog: &dyn Program, v: &View<'_>, s: &Slot, si: usize) -> bool {
+    keyword_of(prog, v, s, si) != kw::NONE && !gx_state::mutant::on("daybound-transforms-freely")
 }
 
 /// The face each designation shows for a permanent of a day and night card:
@@ -88,17 +112,34 @@ const fn shows(now: u8, keyword: u8) -> bool {
         || (now == day_night::NIGHT && keyword == kw::NIGHT)
 }
 
+/// Whether daybound or nightbound turns a permanent showing `face`: daybound
+/// one with its front face up (702.145c), nightbound one with its back face up
+/// (702.145f). A copy that already shows the other face is left, or it would be
+/// turned back at once for ever. Engine point: the test the wrong way round
+/// (the right one, removed, never settles, so no scenario can run it).
+fn turns(face: u8, keyword: u8) -> bool {
+    ((keyword == kw::DAY && face == 0) || (keyword == kw::NIGHT && face == 1))
+        != gx_state::mutant::on("bound-turns-the-wrong-face")
+}
+
 /// CR 702.145c, 702.145f: the immediate check, run before the state-based
 /// check of every priority loop. Each face-up, phased-in permanent showing
 /// the face the designation does not call for is turned over, all in one batch
 /// (not a state-based action: no pass is owed for it). Costs one byte read
-/// while the game is neither day nor night.
+/// while the game is neither day nor night, and one more when it is neither
+/// and some effect rewrites abilities (CR 702.145d, 702.145g: only such a
+/// permanent can be on the battlefield with a keyword the entry did not see).
 #[inline(always)]
 pub(super) fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
+    if cx.env.derive.prog.rare() & gx_prog::rare::BOUND == 0 {
+        return Ok(None);
+    }
+    // Engine point (CR 702.145d): a daybound permanent already there is not seen.
     if cx.g.regions().header.day_night == day_night::NEITHER
-        || cx.env.derive.prog.rare() & gx_prog::rare::BOUND == 0
+        && (!chars::rewrites_abilities(cx.d.view().ce_orders)
+            || gx_state::mutant::on("neither-scan-skipped"))
     {
         return Ok(None);
     }
@@ -113,10 +154,16 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(top) = cx.top().filter(|t| t.kind == FrameKind::Priority) else {
         return Ok(None);
     };
+    cx.env
+        .derive
+        .pull(&*cx.g, cx.d, ViewId::Chars)
+        .map_err(super::derive_error)?;
     let mut rows = [Event::ZERO; 16];
     let mut n = 0usize;
+    let mut seen = 0u8;
     {
         let prog = cx.env.derive.prog;
+        let v = cx.d.view();
         let r = cx.g.regions();
         let now = r.header.day_night;
         // Engine points: the check forgets one of the two faces.
@@ -129,12 +176,17 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if s.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 || s.pile != 0 {
                 continue;
             }
-            let k = prog.entry(s.card, s.face).bound;
-            let wrong = k != kw::NONE
+            let k = keyword_of(prog, &v, s, usize::from(si));
+            seen |= k;
+            let wrong = now != day_night::NEITHER
+                && k != kw::NONE
+                && turns(s.face, k)
                 && !shows(now, k)
                 && !(skip_night && k == kw::NIGHT)
                 && !(skip_day && k == kw::DAY);
-            if !wrong {
+            // A copy of a double-faced card is no such card and has no other
+            // face to turn to (CR 701.27d): it keeps the keyword and stays.
+            if !wrong || s.face > 1 || prog.layout(s.card) != layout::TRANSFORMING {
                 continue;
             }
             let Some(dst) = rows.get_mut(n) else {
@@ -152,6 +204,23 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .with_cause(face_change::TRANSFORM)
                 .with_c(to);
             n += 1;
+        }
+        // CR 702.145d, 702.145g: neither day nor night with a daybound
+        // permanent on the battlefield, it becomes day; with only nightbound
+        // ones, night.
+        if now == day_night::NEITHER && seen != kw::NONE {
+            // Engine point (CR 702.145g): nightbound alone makes it day.
+            let to = if seen & kw::DAY != 0 || gx_state::mutant::on("nightbound-alone-makes-day") {
+                day_night::DAY
+            } else {
+                day_night::NIGHT
+            };
+            if let Some(dst) = rows.get_mut(n) {
+                *dst = Event::new(K::SetFace, 0)
+                    .with_c(u32::from(to))
+                    .with_cause(face_change::DAY_NIGHT);
+                n += 1;
+            }
         }
     }
     let Some(batch) = rows.get(..n).filter(|b| !b.is_empty()) else {

@@ -84,8 +84,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::OmenShowsInsetOffStack,
-        &["721.4"],
-        &["an-omen-card-is-a-creature-everywhere-but-the-stack"],
+        &["721.4", "721.2b"],
+        &[
+            "an-omen-card-is-a-creature-everywhere-but-the-stack",
+            "a-token-copy-of-an-omen-card-has-the-omen-card-values",
+        ],
     ),
     (
         M::UnprepareKeepsDesignation,

@@ -130,9 +130,13 @@ pub(super) fn push<
         return true;
     }
     let prog = cx.env.derive.prog;
-    let Some(spell) = prog.spell(card, SPELL_FACE) else {
+    let Some(mut spell) = prog.spell(card, SPELL_FACE) else {
         return true;
     };
+    // Engine point (CR 723.1): the prepare spell is cast at any time.
+    if gx_state::mutant::on("prepare-spell-timing-ignored") {
+        spell.timing = gx_prog::spell::Timing::Instant;
+    }
     if !super::printed_testable(cx, seat, (slot, card), &spell, memo, true, SPELL_FACE)
         .unwrap_or(false)
     {
