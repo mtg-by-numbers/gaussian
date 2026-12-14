@@ -257,3 +257,60 @@ fn autopay_orders_a_conditional_source_before_the_sacrifice_that_disables_it() {
     check(&state, "A cast $spell targeting $target;", &want);
     check(&state, "A cast $spell targeting $target;\nA payment auto;", &want);
 }
+
+const ANY_COLOUR_PAIR: &str = "c552bd73-ce75-40fd-9d80-9e90b6f45274";
+const THREE_COST_CREATURE: &str = "b3f609b5-fb4e-4e66-a70a-53bbe0fa2b9a";
+const FOUR_ABILITY_CREATURE: &str = "80b4a9f7-008d-4979-a3df-7637fae68167";
+
+/// With automatic payment on, a source whose mana is a colour choice for each
+/// unit is not the rule's to tap (the choices are the seat's): the window is
+/// posed, and the seat spends both units there and pays the rest with a land
+/// (CR 601.2g, 605.3a, 106.6).
+#[test]
+fn autopay_leaves_an_any_colour_source_to_the_seat_and_it_pays() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let head = format!(
+        "scenario t\ncites 106.6\nsource cr-rule 106.6\nseats 2\nformat duel\n\
+         def \"Bard\" oracle {ANY_COLOUR_PAIR}\ndef \"Cat\" oracle {THREE_COST_CREATURE}\n\
+         def \"Minion\" oracle {FOUR_ABILITY_CREATURE}\ndef \"Woods\" oracle {GREEN_LAND}\n[setup]\n"
+    );
+    let tail = "card p1 library \"Filler Card\" x 5\ncard p2 library \"Filler Card\" x 5\nturn p1 main1\npriority p1\n[actions]\n";
+    let run = |setup: &str, acts: &str| {
+        let sc = dsl::parse(&format!("{head}{setup}{tail}{acts}")).unwrap();
+        let mut eng = CoreEngine::new();
+        eng.setup(&sc).unwrap();
+        eng.enable_autopay();
+        for s in &sc.steps {
+            if let dsl::Step::Act(a) = &s.item {
+                eng.apply(a).unwrap_or_else(|e| panic!("{a:?}: {e:?}"));
+            }
+        }
+        eng.read().unwrap().unwrap()
+    };
+    let at = |r: &gx_scenario::run::engine::GameRead, h: &str| {
+        r.zones
+            .iter()
+            .flat_map(|z| z.2.iter().map(move |o| (z.0, o)))
+            .find(|(_, o)| o.handles.iter().any(|n| n == h))
+            .map(|(z, o)| (z, o.tapped()))
+            .unwrap()
+    };
+    let r = run(
+        "card p1 battlefield \"Bard\" as @f\ncard p1 battlefield \"Woods\" as @w\ncard p1 hand \"Cat\" as @c\n",
+        "p1 cast @c\np1 activate @f\np1 choose 0\np1 choose 3\n",
+    );
+    assert_eq!(at(&r, "c").0, Zone::Stack);
+    assert!(at(&r, "f").1 && at(&r, "w").1, "both sources tapped");
+    assert_eq!(r.seats[0].pool, 0);
+
+    let r = run(
+        "card p1 battlefield \"Minion\" as @m\ncard p1 battlefield \"Bard\" as @f\n\
+         card p1 battlefield \"Woods\" as @w1\ncard p1 battlefield \"Woods\" as @w2\n",
+        "p1 activate @m\np1 activate @f\np1 choose 4\np1 choose 4\n",
+    );
+    assert!(r.zones.iter().flat_map(|z| z.2.iter()).any(|o| o.stack_ability));
+    assert!(["f", "w1", "w2"].iter().all(|h| at(&r, h).1), "all three tapped");
+    assert_eq!(r.seats[0].pool, 0);
+}
