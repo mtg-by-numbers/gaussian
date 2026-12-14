@@ -26,6 +26,10 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::ZoneChange",
     "EventSpec::Turn",
     "EventSpec::Object",
+    // A block pair (CR 509.3a, 509.3d), `TriggerEvent::{Blocks, BecomesBlockedBy}`.
+    "EventSpec::Pair",
+    "PairEvent::Blocks",
+    "PairEvent::BecomesBlockedBy",
     "EventSpec::Player",
     "EventSpec::Spell",
     "EventSpec::Batch",

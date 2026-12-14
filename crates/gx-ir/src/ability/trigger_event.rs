@@ -336,4 +336,8 @@ pub enum TriggerEvent {
         /// What the exerted permanent must be.
         objects: Filter,
     },
+    /// A creature passing the filter becomes blocked by a creature, once per
+    /// blocker (CR 509.3d): "whenever this creature becomes blocked by a
+    /// creature". The filter reads the blocked attacker, not the blocker.
+    BecomesBlockedBy(Filter),
 }
