@@ -18,8 +18,7 @@ group! {
     /// so the unchosen word's ability functions (CR 614.12c).
     AnchorTestsOtherWord,
     /// "`n`th from the top of its owner's library" puts the card on top,
-    /// whatever `n` and however many cards the library holds (wrong, CR
-    /// 401.7).
+    /// whatever `n` and the size of the library (wrong, CR 401.7).
     LibraryFromTopIsTop,
     /// A trigger of the source's own move to exile looks for the card it
     /// became in the graveyard, so it finds nothing (wrong, CR 400.7e).

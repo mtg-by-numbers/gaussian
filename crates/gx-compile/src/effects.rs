@@ -744,7 +744,7 @@ pub(crate) fn play_cards(
         *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
     }
     patch_skips(&mut t.lines, &skips, nx);
-    let flags = u16::from(x.free) * CAST_FREE | CAST_ONE | u16::from(may) * CAST_MAY;
+    let flags = (u16::from(x.free) * CAST_FREE) | CAST_ONE | (u16::from(may) * CAST_MAY);
     t.lines.push(format!("CAST s0, #{flags}, #65535"));
     Ok(())
 }
