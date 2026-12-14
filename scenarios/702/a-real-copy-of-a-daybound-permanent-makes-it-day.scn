@@ -9,6 +9,7 @@ def "Dim Mariner" oracle 52def237-0374-4ab0-8c01-d0d00aaa324f
 def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
 
 [setup]
+day-night neither
 card p3 battlefield "Dim Mariner" as @m
 card p1 hand "Stand-in Mimic" as @c
 mana p1 {3}{U}

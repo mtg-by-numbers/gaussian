@@ -403,7 +403,7 @@ object a new timestamp (CR 712.15, 613.7g).
 
 | Layout | Rows | CR |
 |---|---|---|
-| Split | face 0 both halves combined, 1 and 2 the halves | 709.3, 709.4 |
+| Split, Room | face 0 both halves combined, 1 and 2 the halves; a Room's face 3 the shared type line it shows with no door unlocked | 709.3, 709.4, 709.5 |
 | Modal double-faced | front, back; either may be cast or played | 712.8b, 712.9 |
 | Transforming | front, back; back only on the battlefield | 712.2, 712.6 |
 | Adventure | face 0 the creature, face 1 the inset spell | 716.1 |
@@ -440,7 +440,7 @@ cast from exile as the creature (716.4), after which any later move clears the m
 The front end's gate is `judge_as` and `judge_card` in `gx-front/src/lower.rs` and `lower/faces.rs`
 (read at `0d7724f32`). It lets a face through when the layout is normal, Class, Case, Prototype or Saga,
 or when the face is one side of a double-faced card judged as a whole, and `faces.rs` lowers the Adventure
-and split shapes; any other layout is refused with `Layout::<name>`. The count of real cards each family frees is the card ledger's to keep, not this page's.
+split and Room shapes; any other layout is refused with `Layout::<name>`. The count of real cards each family frees is the card ledger's to keep, not this page's.
 
 - Layout codes: `crates/gx-ir/src/card.rs`, `crates/gx-view/src/ce/part/codes.rs`.
 - Face byte and layer 0: `crates/gx-view/src/chars/copy.rs`; `SetFace`, cast modes and move carries: `crates/gx-state/src/event/emit/faces.rs`.

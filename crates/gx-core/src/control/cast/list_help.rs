@@ -241,8 +241,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     }
 
     /// Whether [`sorcery_ok`](Self::sorcery_ok) refuses every sorcery-timed
-    /// face of this listing: the window is shut and the program has no player
-    /// rules, so there is no permission to look for.
+    /// face of this listing: the window is shut and the program has no rule
+    /// that grants flash, so there is no permission to look for.
     #[inline]
     pub(super) fn sorcery_shut<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
@@ -252,7 +252,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         self.window(cx, seat) == (false, false)
     }
 
-    /// The window (active seat, stack, step) and `has_player_rules`, read
+    /// The window (active seat, stack, step) and `has_flash_for`, read
     /// on the listing's first ask and kept: nothing in a listing writes them.
     #[inline]
     fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -266,7 +266,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
                 header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
                     && stack_empty(cx.g)
                     && main_phase(cx.g),
-                cx.env.derive.prog.has_player_rules(),
+                cx.env.derive.prog.has_flash_for(),
             )),
         }
     }

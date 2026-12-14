@@ -1,0 +1,40 @@
+# A real Room (Oracle id f7574379-d10e-4bbf-b0b1-13feee753d8b) in a graveyard has
+# its halves combined (CR 709.4). Put onto the battlefield uncast it has no door
+# unlocked, so only the type line both halves share (CR 709.5, 709.5a); paying the
+# left half's cost then gives it that half (CR 709.5c, 709.5e). Four seats.
+scenario a-real-room-that-enters-uncast-has-only-its-shared-type-line
+cites 709.5 709.5a
+source cr-rule 709.5
+seats 4
+format commander
+tag faces layouts oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+
+[setup]
+card p1 graveyard "Hall Alpha" as @room
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @room 5
+
+[actions]
+p1 op MOVE @room battlefield
+
+[expect]
+zone @room battlefield
+mana-value @room 0
+has-type @room enchantment
+playable @room unlock-left
+
+[actions]
+p1 play @room unlock-left
+
+[expect]
+mana-value @room 2
+has-type @room enchantment

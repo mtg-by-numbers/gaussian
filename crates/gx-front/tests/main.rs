@@ -47,6 +47,7 @@ files! {
     becomes = "becomes.rs",
     becomes_target = "becomes_target.rs",
     boast = "boast.rs",
+    bound_count = "bound_count.rs",
     bound_value = "bound_value.rs",
     bushido = "bushido.rs",
     cant_be_countered = "cant_be_countered.rs",

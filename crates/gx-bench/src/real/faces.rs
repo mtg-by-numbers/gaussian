@@ -42,15 +42,17 @@ fn has_extra_faces(l: &Lowered) -> bool {
                 | Layout::Omen
                 | Layout::Prepare
                 | Layout::Split
+                | Layout::Room
         )
 }
 
 /// How many faces past face 0 the program serves for `l`: its other faces, or
 /// the prototyped face of a Prototype card (CR 719.1), or the bestowed face of
-/// a card with bestow (CR 702.103b).
+/// a card with bestow (CR 702.103b); a Room has its shared type line after its
+/// halves (CR 709.5).
 fn extra_faces(l: &Lowered) -> usize {
     if has_extra_faces(l) {
-        l.faces.len()
+        l.faces.len() + usize::from(l.layout == Layout::Room)
     } else {
         usize::from(matches!(l.layout, Layout::Prototype | Layout::Bestow))
     }
@@ -96,13 +98,13 @@ pub fn compile(cards: &[&Lowered], rows: &mut [Row], st: &Subtypes) -> Result<Ve
             // A split card's face 0 is the halves combined (CR 709.4) with its
             // `split` byte, and with fuse the fused spell (CR 702.102b-c):
             // `compile_card`'s row is the card's row.
-            if l.layout == Layout::Split {
+            if matches!(l.layout, Layout::Split | Layout::Room) {
                 *row = front;
             } else {
                 row.identity = front.identity;
             }
         }
-        backs.extend(compiled.take(l.faces.len()));
+        backs.extend(compiled.take(extra_faces(l)));
     }
     Ok(backs)
 }
@@ -122,8 +124,9 @@ pub fn siege(rows: &[Row], st: &Subtypes) -> Result<u16, Refusal> {
 
 /// Each card's rows and layout, by card id - 1.
 pub struct Faces {
-    /// The row id of face 0 (the card id), of face 1 and of face 2 (0 for none).
-    rows: Vec<[u16; 3]>,
+    /// The row id of face 0 (the card id), of faces 1 to 3 (0 for none; a Room's face 3 is
+    /// its shared type line).
+    rows: Vec<[u16; 4]>,
     /// The card's layout code (`gx_ir::card::Layout as u8`); 0 for a card
     /// with one face.
     layouts: Vec<u8>,
@@ -132,6 +135,8 @@ pub struct Faces {
     /// Whether some `splits` byte has the aftermath bit: asked once per cast
     /// listing, so it is decided here, not by a walk of `splits` per call.
     aftermath: bool,
+    /// Whether some card is a Room (`Program::has_rooms`, CR 709.5).
+    rooms: bool,
     any: bool,
     /// The program's subtype id of `Siege` (`Program::siege_subtype`, CR
     /// 310.12), `0` when no row is a battle.
@@ -155,7 +160,7 @@ impl Faces {
         let mut rows = Vec::with_capacity(cards.len());
         let mut layouts = Vec::with_capacity(cards.len());
         for (i, l) in cards.iter().enumerate() {
-            let mut row = [u16::try_from(i + 1).unwrap_or(0), 0, 0];
+            let mut row = [u16::try_from(i + 1).unwrap_or(0), 0, 0, 0];
             let mut lay = 0;
             if extra_faces(l) > 0 {
                 for slot in row.iter_mut().skip(1).take(extra_faces(l)) {
@@ -170,7 +175,7 @@ impl Faces {
         // A transforming token (CR 111.10i) has the layout and a back row of
         // its own; a token of one face reads as face 0 (`row_of`).
         for (k, &back) in token_backs.iter().enumerate() {
-            let mut row = [u16::try_from(cards.len() + k + 1).unwrap_or(0), 0, 0];
+            let mut row = [u16::try_from(cards.len() + k + 1).unwrap_or(0), 0, 0, 0];
             let mut lay = 0;
             if back {
                 next += 1;
@@ -180,11 +185,13 @@ impl Faces {
             rows.push(row);
             layouts.push(lay);
         }
+        let rooms = layouts.contains(&(Layout::Room as u8));
         Self {
             rows,
             layouts,
             splits,
             aftermath,
+            rooms,
             any: next > base,
             siege: 0,
             role: 0,
@@ -200,14 +207,14 @@ impl Faces {
             .count()
     }
 
-    /// The row id of face `face` of card `card` (face 2 like face 1): the
+    /// The row id of face `face` of card `card` (faces 2 and 3 like face 1): the
     /// card's own row for face 0, a card without that face or an unknown face.
     pub fn row_of(&self, card: u16, face: u8) -> u16 {
         let own = self
             .rows
             .get(usize::from(card).wrapping_sub(1))
             .copied()
-            .unwrap_or([card, 0, 0]);
+            .unwrap_or([card, 0, 0, 0]);
         match own.get(usize::from(face)) {
             Some(&row) if face != 0 && row != 0 => row,
             _ => card,
@@ -236,6 +243,11 @@ impl Faces {
     /// one stored flag, as [`Self::any`] is.
     pub fn has_aftermath(&self) -> bool {
         self.aftermath
+    }
+
+    /// Whether some card is a Room (`Program::has_rooms`): one stored flag.
+    pub fn has_rooms(&self) -> bool {
+        self.rooms
     }
 
     /// Whether some card has a face past face 0 (`Program::has_faces`).

@@ -1,0 +1,64 @@
+# A copy of a real Room (Oracle id f7574379-d10e-4bbf-b0b1-13feee753d8b) cast as
+# its left half has both halves but no door unlocked (CR 709.5b): the shared type
+# line alone, both doors offered. A real enchantment (Oracle id
+# 3a646245-b8b7-4f91-a312-d5eea9a9e49a) makes the copy in its upkeep. Four seats.
+scenario a-copy-of-a-real-room-has-both-halves-and-no-door-unlocked
+cites 709.5b
+source cr-rule 709.5b
+seats 4
+format commander
+tag faces layouts copy oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Echo Tower" oracle 3a646245-b8b7-4f91-a312-d5eea9a9e49a
+def "Plain Stand-in" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Hall Alpha" as @room
+card p1 battlefield "Echo Tower"
+card p1 battlefield "Plain Stand-in" x 3
+mana p1 {1}{W}
+await-copy @twin @room
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+mana-value @room 2
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @room
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main1
+
+[expect]
+zone @twin battlefield
+mana-value @twin 0
+has-type @twin enchantment
+playable @twin unlock-left
+playable @twin unlock-right

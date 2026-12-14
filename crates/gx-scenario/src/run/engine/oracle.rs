@@ -584,7 +584,7 @@ fn face_names(
         let card = i as u16 + 1;
         out.insert(book.face(card, 0).name, l.name.clone());
         match l.layout {
-            Layout::Split => {
+            Layout::Split | Layout::Room => {
                 if let Some((left, right)) = l.name.split_once(" // ") {
                     out.insert(book.face(card, 1).name, left.to_owned());
                     out.insert(book.face(card, 2).name, right.to_owned());

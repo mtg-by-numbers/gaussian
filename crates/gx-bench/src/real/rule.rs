@@ -101,12 +101,16 @@ pub struct Players {
     any: bool,
     permits: bool,
     retains: bool,
+    flash: bool,
 }
 
 impl Players {
     /// The player-rule fact of `rows`.
     pub fn of(rows: &[Row]) -> Self {
+        let flash = gx_prog::player_rule::kind::FLASH_FOR;
+        let mut rules = rows.iter().flat_map(|r| r.player_rules.iter());
         Self {
+            flash: rules.any(|p| p.kind == flash),
             any: rows.iter().any(|r| !r.player_rules.is_empty()),
             retains: rows.iter().any(|r| {
                 r.player_rules
@@ -131,6 +135,12 @@ impl Players {
     /// CR 500.5).
     pub fn retains(&self) -> bool {
         self.retains
+    }
+
+    /// Whether some card lets spells be cast as though they had flash
+    /// (`Program::has_flash_for`, CR 601.3e).
+    pub fn flash(&self) -> bool {
+        self.flash
     }
 
     /// Whether some card has one (`Program::has_player_rules`).
