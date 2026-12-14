@@ -1,0 +1,41 @@
+# Four seats. A real creature (Oracle id fcf9c013-7a79-42b1-8aee-6d40ff475fbf)
+# gets +2/+2 whenever its controller gets energy. Its controller pays three
+# energy for a real artifact creature's ability (Oracle id
+# 79676f10-9fca-4bca-acc5-6994955142b4): counters leave the seat (CR 107.14),
+# none is gotten, and only the ability goes on the stack.
+scenario an-energy-cost-is-not-getting-energy
+cites 107.14
+source cr-rule 107.14
+seats 4
+format commander
+tag trigger cost energy oracle multiplayer
+def "Stand-in Gremlin" oracle fcf9c013-7a79-42b1-8aee-6d40ff475fbf
+def "Stand-in Construct" oracle 79676f10-9fca-4bca-acc5-6994955142b4
+
+[setup]
+card p1 battlefield "Stand-in Gremlin" as @mine
+card p1 battlefield "Stand-in Construct" as @golem
+energy p1 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @golem
+
+[expect]
+energy p1 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @mine 2

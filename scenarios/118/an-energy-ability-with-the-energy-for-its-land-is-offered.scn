@@ -1,0 +1,28 @@
+# Four seats; every card is invented. As in the scenario of its sibling that
+# holds one counter, but with two: the ability's own counter is spared and the
+# land's is the other, so the tap is made, the artifact adds its {C} and the
+# ability is offered (CR 118.10, 107.14, 106.12a).
+scenario an-energy-ability-with-the-energy-for-its-land-is-offered
+cites 118.10 107.14
+source cr-rule 118.10
+seats 4
+format commander
+tag mana cost energy activate trigger multiplayer
+def "Stand-in Idol" artifact triggered-tapped-for-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Stand-in Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} cost pay energy 1
+def "Stand-in Press" artifact activated {C} "GAIN_LIFE ctx.controller, #1; RET" cost pay energy 1
+
+[setup]
+card p1 battlefield "Stand-in Idol" as @idol
+card p1 battlefield "Stand-in Spring" as @spring
+card p1 battlefield "Stand-in Press" as @press
+energy p1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @press 0

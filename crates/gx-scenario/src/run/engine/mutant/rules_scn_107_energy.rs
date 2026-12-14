@@ -21,6 +21,13 @@ group! {
     /// A payment of any amount of energy takes one counter, whatever number
     /// was picked (wrong, CR 107.14, 107.1c).
     EnergyAnyPaysOne,
+    /// A "tapped for mana" bonus walk does not take an ability's own energy
+    /// out of what its energy mana abilities may spend, so the bonus is counted
+    /// for a tap that cannot be made (wrong, CR 118.10, 107.14, 106.12a).
+    EnergyBonusNotReserved,
+    /// "Whenever you get energy" hears an object's counter that has the energy
+    /// counter's id (wrong, CR 107.14, 122.1).
+    EnergyTriggerHearsObjectCounter,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -30,6 +37,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ManaEnergyBudgetIgnored, "energy-budget-ignored"),
     (M::AbilityEnergyNotReserved, "energy-ability-not-reserved"),
     (M::EnergyAnyPaysOne, "energy-any-pays-one"),
+    (M::EnergyBonusNotReserved, "energy-bonus-not-reserved"),
+    (
+        M::EnergyTriggerHearsObjectCounter,
+        "energy-trigger-hears-object-counter",
+    ),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -73,6 +85,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.14", "107.1c"],
         &["a-real-payment-of-any-amount-of-energy-deals-that-much"],
     ),
+    (
+        M::EnergyBonusNotReserved,
+        &["118.10", "107.14"],
+        &["an-energy-ability-leaves-the-energy-a-tap-trigger-would-count"],
+    ),
+    (
+        M::EnergyTriggerHearsObjectCounter,
+        &["107.14"],
+        &["a-loyalty-counter-is-not-an-energy-counter"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -82,4 +104,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ManaEnergyBudgetIgnored, "gx-core::control::activate"),
     (M::AbilityEnergyNotReserved, "gx-core::control::activate"),
     (M::EnergyAnyPaysOne, "gx-core::control::activate"),
+    (M::EnergyBonusNotReserved, "gx-core::control::activate"),
+    (M::EnergyTriggerHearsObjectCounter, "gx-core::trigger"),
 ];
