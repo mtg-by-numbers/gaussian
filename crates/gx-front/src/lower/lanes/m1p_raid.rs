@@ -18,11 +18,15 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
+use crate::lower::ability::triggered as shared_triggered;
 use crate::lower::filter::player_set;
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::{Expr, History};
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none; the
@@ -34,6 +38,7 @@ pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(event),
     number: Some(number),
+    triggered: Some(triggered),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
@@ -75,6 +80,85 @@ fn attacks(p: &Value) -> Result<TriggerEvent, Refusal> {
         attackers: Filter::Any,
         min: 1,
     })
+}
+
+/// Whether intervening "if" `c` is "if they attacked you and/or a planeswalker
+/// you control" about the attacking player of the event, this combat, at least
+/// once (CR 508.1b, 506.4, 603.4): `Compare(EventHistory(Attack { attackers
+/// Any, by EventSubject, defenders PlayersAndPlaneswalkers(You) }, Occurrences,
+/// ThisCombat), GreaterOrEqual 1)`.
+fn attacked_you(c: &Value) -> bool {
+    let Some(h) = (kind(c) == Some("Compare")).then(|| args(c)) else {
+        return false;
+    };
+    let left = at(h, "left");
+    let t = at(h, "test");
+    let hist = args(left);
+    let atk = at(at(hist, "event"), "Attack");
+    let one = |v: &Value, who: &str| kind(v) == Some("One") && kind(args(v)) == Some(who);
+    let one_walkers = |v: &Value| {
+        matches!(v.obj(), Some([(k, set)]) if k == "PlayersAndPlaneswalkers" && one(set, "AbilityController"))
+    };
+    kind(left) == Some("EventHistory")
+        && at(hist, "measure").str() == Some("Occurrences")
+        && at(hist, "window").str() == Some("ThisCombat")
+        && kind(at(atk, "attackers")) == Some("Any")
+        && one(at(atk, "by"), "EventSubject")
+        && one_walkers(at(atk, "defenders"))
+        && kind(t) == Some("Compare")
+        && at(args(t), "comparison").str() == Some("GreaterOrEqual")
+        && kind(at(args(t), "value")) == Some("Constant")
+        && at(args(t), "value").get("args").and_then(Value::int) == Some(1)
+}
+
+/// "Whenever an opponent attacks, if they attacked you and/or a planeswalker
+/// you control" (CR 508.3d, 508.1b, 603.4): the declaration of attackers by a
+/// player of the set, with one or more of the attackers attacking the
+/// controller or a planeswalker they control ([`Filter::AttackingPlayerOrWalker`]).
+/// The history is of the declaration and nothing undoes it, so it is asked as
+/// the attackers are declared only. Any other shape keeps its refusal.
+fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
+    let p = player_attacks(ev)?;
+    if !attacked_you(at(x, "intervening_if")) {
+        return None;
+    }
+    let Value::Obj(members) = x else { return None };
+    let rest = Value::Obj(
+        members
+            .iter()
+            .map(|(k, v)| match k.as_str() {
+                "intervening_if" => (k.clone(), Value::Null),
+                _ => (k.clone(), v.clone()),
+            })
+            .collect(),
+    );
+    Some(shared_triggered(&rest, ev).and_then(|a| match a {
+        Ability::Triggered {
+            event: event @ TriggerEvent::AttacksWith { .. },
+            mut body,
+        } if at(p, "objects").is_null() => {
+            // The row folds this count into its own trigger-time count.
+            let attacking = ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AllOf(vec![
+                    Filter::Permanent,
+                    Filter::AttackingPlayerOrWalker(Relation::You),
+                    Filter::Attacking,
+                ]),
+            };
+            body.effects.insert(
+                0,
+                Effect::Intervening(Cond::Compare(
+                    Num::Count(Box::new(attacking)),
+                    Cmp::Ge,
+                    Num::Fixed(1),
+                )),
+            );
+            Ok(Ability::Triggered { event, body })
+        }
+        _ => Err(shape("attack history")),
+    }))
 }
 
 /// The `EventHistory` arguments `h`, if they count the player's attacks.
@@ -142,6 +226,12 @@ fn tally(v: &Value, n: &mut [u32; 2]) {
 /// `a` is a triggered ability's event (CR 508.3d) or an attack history
 /// (CR 508.1): [`number`] refuses a history of another shape by name.
 fn exempt(a: &Value, k: &str) -> bool {
+    // The window of the one history `triggered` lowers (CR 506.4, 508.1b).
+    if k == "HistoryWindow::ThisCombat" {
+        return kind(a) == Some("Triggered")
+            && player_attacks(at(args(a), "event")).is_some()
+            && attacked_you(at(args(a), "intervening_if"));
+    }
     if k != "PlayerEvent::Attacks" {
         return false;
     }
