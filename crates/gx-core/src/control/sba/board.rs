@@ -56,6 +56,7 @@ pub(super) fn stage_rows<G: EmitStore>(
         rows.push(Event::new(K::SbaChecked, 0).with_a(u32::from(drew)))?;
     }
     let b = Board {
+        v,
         slots: r.slots,
         spill: r.counter_spill,
         n: r.n,
@@ -116,6 +117,7 @@ pub(super) fn stage_rows<G: EmitStore>(
 
 /// The store regions [`stage_rows`] reads per candidate.
 struct Board<'a> {
+    v: &'a gx_view::derive::View<'a>,
     slots: &'a [Slot],
     spill: &'a [CounterCell],
     n: usize,
@@ -162,13 +164,17 @@ impl Board<'_> {
             if c == obj::COUNTERS {
                 let k = sba_cand::counters_in(self.spill, s, counter::PLUS_ONE)
                     .min(sba_cand::counters_in(self.spill, s, counter::MINUS_ONE));
-                for id in [counter::PLUS_ONE, counter::MINUS_ONE] {
+                for id in [counter::PLUS_ONE, counter::MINUS_ONE]
+                    .into_iter()
+                    .filter(|_| k > 0)
+                {
                     rows.push(
                         Event::new(K::RemoveCounters, 0)
                             .with_a(o)
                             .with_c(id as u32 | k.min(0xFFFF) << 8),
                     )?;
                 }
+                self.limit_rows((s, si, o), k, rows)?;
             } else if c == obj::DUNGEON_DONE {
                 // CR 309.6, 704.5t: its owner has completed a dungeon, no marker is left.
                 completed(self.seat_facts, s.owner(), rows)?;
@@ -198,6 +204,39 @@ impl Board<'_> {
 }
 
 impl Board<'_> {
+    /// CR 704.5r: the row that takes a permanent's counters down to the limit
+    /// its card states (the `pairs` of 704.5q taken off in the same batch are
+    /// not counted twice).
+    fn limit_rows(
+        &self,
+        (s, si, o): (&Slot, usize, u32),
+        pairs: u32,
+        rows: &mut Rows<'_>,
+    ) -> Result<(), StepError> {
+        if !self.prog.has_counter_limits() {
+            return Ok(());
+        }
+        let Some(e) = gx_view::chars::get(self.v, si) else {
+            return Ok(());
+        };
+        let held = |id: u8| {
+            let n = sba_cand::counters_in(self.spill, s, id);
+            if id == counter::PLUS_ONE || id == counter::MINUS_ONE {
+                n.saturating_sub(pairs)
+            } else {
+                n
+            }
+        };
+        if let Some((id, n)) = counter::over_limit(self.prog, self.v, (s, si), &e, held) {
+            rows.push(
+                Event::new(K::RemoveCounters, 0)
+                    .with_a(o)
+                    .with_c(u32::from(id) | n.min(0xFFFF) << 8),
+            )?;
+        }
+        Ok(())
+    }
+
     /// One `DeathtouchSeen` per candidate of [`obj::DEATHTOUCH_SEEN`], by
     /// slot (CR 704.5h, 702.2b), staged before the moves: a destroyed slot
     /// would be stale after its move, and a replaced destroy keeps the

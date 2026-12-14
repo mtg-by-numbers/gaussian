@@ -59,6 +59,18 @@ macro_rules! items {
             let _ = (card, face);
             false
         }
+        /// Whether some face states a limit on the counters it may carry
+        /// (CR 704.5r): gates the limit check with one flag test. False by default.
+        fn has_counter_limits(&self) -> bool {
+            false
+        }
+        /// The limit `(card, face)` states on itself: a counter kind (the ids of
+        /// `sba_cand::counter`) and the most of it the permanent keeps (CR 704.5r).
+        /// None by default.
+        fn counter_limit(&self, card: u16, face: u8) -> Option<(u8, u16)> {
+            let _ = (card, face);
+            None
+        }
         /// Whether some card is a Room (CR 709.5). False by default.
         fn has_rooms(&self) -> bool {
             false

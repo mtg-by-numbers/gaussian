@@ -120,6 +120,8 @@ pub(super) struct Row {
     pub(super) repl_defs: Vec<ReplDef>,
     /// The token card id of each exile rider (`Program::repl_token`).
     pub(super) rider_tokens: Vec<u16>,
+    /// Its counter limit (`program::counter_limit`).
+    pub(super) counter_limit: Option<(u8, u16)>,
     /// Its Saga facts (`program::saga`).
     pub(super) saga: super::saga::SagaRow,
 }

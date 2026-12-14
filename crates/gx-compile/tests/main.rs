@@ -168,6 +168,7 @@ files! {
     filter_sites = "filter_sites.rs",
     filter_subtype_set = "filter_subtype_set.rs",
     filter_vs_tree = "filter_vs_tree.rs",
+    filter_worthy = "filter_worthy.rs",
     flashback_cost = "flashback_cost.rs",
     flex_pips = "flex_pips.rs",
     flush_pool = "flush_pool.rs",

@@ -1,0 +1,32 @@
+# A permanent that states it carries at most three gold counters has five (CR 704.5r):
+# the state-based action takes off the two over the limit. Its soul counters, a permanent
+# of the same name's neighbour with no limit and a permanent under the limit are left alone.
+scenario a-permanent-over-its-counter-limit-loses-the-excess
+cites 704.5r 122.4
+source cr-rule 704.5r
+seats 4
+format commander
+tag sba counters
+def "Hoard Idol" artifact creature 2/2 counter-limit gold 3
+def "Plain Idol" artifact creature 2/2
+
+[setup]
+card p1 battlefield "Hoard Idol" as @over counter gold 5 counter soul 5
+card p2 battlefield "Hoard Idol" as @under counter gold 2
+card p3 battlefield "Plain Idol" as @free counter gold 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+counter @over gold 3
+counter @over soul 5
+counter @under gold 2
+counter @free gold 5
+zone @over battlefield
