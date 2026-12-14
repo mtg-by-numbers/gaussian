@@ -135,6 +135,22 @@ fn the_tap_and_sacrifice_positions_list_their_cast() {
     }
 }
 
+/// The real-card positions of `hand.rs` (the shapes of #4440, #4455, #3783 twice, #4314): on main
+/// each lists its cast, so nothing is under-offered. With the fix of its issue taken out of the
+/// engine locally (not committed), the binary prints `UNDER` for each.
+#[test]
+fn the_real_card_positions_list_their_cast() {
+    if gx_front::ogram::default_dir().is_none() {
+        return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+    }
+    for which in ["bard", "wood", "parents", "tender", "gate"] {
+        let mut r = Report::default();
+        offers::run_hand_under(300, which, &mut r);
+        assert_eq!((r.decisions, r.under.tried, r.under.under), (1, 0, 0), "{which}");
+        assert!(r.under.listed >= 1, "{which}");
+    }
+}
+
 /// A mana set that unlocks an action: the search finds the sets in either order. The toy's pool
 /// listing has one action more than its plain listing; it is listed after mana ability 2 and
 /// then 1 (never 1 then 2), and `search` completes it.

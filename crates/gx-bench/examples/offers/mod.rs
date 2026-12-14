@@ -315,7 +315,10 @@ fn dbg<E: std::fmt::Debug>(e: E) -> String {
 fn print(r: &Report, dir: Option<&str>) {
     let under = r.under_cap.is_some();
     let replay = |f: &Fault| match (f.seed, f.table, dir) {
-        (u64::MAX, ..) if under => "offers --hand --under [--filter|--sac]".to_owned(),
+        (u64::MAX, ..) if under => {
+            "offers --hand --under [--filter|--sac|--bard|--wood|--parents|--tender|--gate]"
+                .to_owned()
+        }
         (u64::MAX, ..) => "offers --hand".to_owned(),
         (seed, Some(t), Some(d)) => {
             format!(
@@ -372,12 +375,13 @@ pub fn run_hand(budget: u32, r: &mut Report) {
 
 /// The hand-made position of `--under`: see `hand.rs`.
 pub fn run_hand_under(budget: u32, which: &str, r: &mut Report) {
-    let start = match which {
-        "filter" => hand::Hand::filter,
-        "sac" => hand::Hand::sac,
-        _ => hand::Hand::under,
+    let start = |_: usize| match which {
+        "filter" => hand::Hand::filter(),
+        "sac" => hand::Hand::sac(),
+        "tap" => hand::Hand::under(),
+        w => hand::Hand::real(w).expect("the card-data release and a known position"),
     };
-    let ((mut live, d), (mut work, _), (mut aux, _)) = (start(), start(), start());
+    let ((mut live, d), (mut work, _), (mut aux, _)) = (start(0), start(1), start(2));
     under::check_decision(
         (&mut live, &mut work, &mut aux),
         &d,
@@ -469,7 +473,7 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     let only = has("--decision").then(|| get("--decision", 0));
     r.under_cap = has("--under").then(|| get("--decisions", 5));
     if has("--hand") && has("--under") {
-        let which = ["filter", "sac"]
+        let which = ["filter", "sac", "bard", "wood", "parents", "tender", "gate"]
             .into_iter()
             .find(|w| has(&format!("--{w}")));
         run_hand_under(knobs.2, which.unwrap_or("tap"), &mut r);
