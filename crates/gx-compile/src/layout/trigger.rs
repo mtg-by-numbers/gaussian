@@ -274,6 +274,15 @@ static ANY: Filter = Filter::Any;
 /// "This object" (CR 109.2), the filter of a row about its own source.
 static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
 
+/// The seat bits of a block row: "becomes blocked by" reads the attacker (CR 509.3d).
+fn block_seat(ev: &TriggerEvent) -> u8 {
+    if matches!(ev, TriggerEvent::BecomesBlockedBy(_)) {
+        seat::ATTACKER_SIDE
+    } else {
+        seat::ANY
+    }
+}
+
 /// The row's event, seat relation and object filter for one trigger event
 /// (CR 603.2), batch and per-turn wrappers already taken off.
 pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
@@ -292,7 +301,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
             seat::DEFENDER | if *walkers { seat::WALKERS } else { 0 },
             attackers,
         ),
-        T::Blocks(f) => (On::Blocks, seat::ANY, f),
+        T::Blocks(f) | T::BecomesBlockedBy(f) => (On::Blocks, block_seat(ev), f),
         // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
         T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
         // CR 508.3f, 509.3g: the declaration's row for an attacker with no blocker.

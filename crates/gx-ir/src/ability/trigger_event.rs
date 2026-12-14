@@ -341,4 +341,8 @@ pub enum TriggerEvent {
     /// creature you control fights". Each of the two creatures of a fight is
     /// its own occurrence; a creature that fights itself is one (CR 701.14c).
     Fights(Filter),
+    /// A creature passing the filter becomes blocked by a creature, once per
+    /// blocker (CR 509.3d): "whenever this creature becomes blocked by a
+    /// creature". The filter reads the blocked attacker, not the blocker.
+    BecomesBlockedBy(Filter),
 }

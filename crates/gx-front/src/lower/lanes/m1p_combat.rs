@@ -102,8 +102,31 @@ pub(super) fn single_defender_batch(b: &Value) -> Option<bool> {
     }
 }
 
+/// A block pair (CR 509.3a, 509.3d): "blocks a creature" and "becomes blocked
+/// by a creature"; the other half must be any creature, else it refuses.
+fn block_pair(p: &Value) -> Answer<TriggerEvent> {
+    let ev = at(p, "event").str()?;
+    if !matches!(ev, "Blocks" | "BecomesBlockedBy") {
+        return None;
+    }
+    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+    Some(filter(at(p, "others")).and_then(|others| {
+        if others != Filter::Any && others != creature {
+            return Err("shape:block pair other".into());
+        }
+        let objects = filter(at(p, "objects"))?;
+        Ok(match ev {
+            "Blocks" => TriggerEvent::Blocks(objects),
+            _ => TriggerEvent::BecomesBlockedBy(objects),
+        })
+    }))
+}
+
 /// Whole `by: null` `Attack` batch on `Any`, or uncounted single-defender batch on you.
 fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
+    if let Some(p) = v.get("Pair") {
+        return block_pair(p);
+    }
     let b = v.get("Batch")?;
     let a = at(b, "event").get("Attack")?;
     if let Some(walkers) = single_defender_batch(b) {

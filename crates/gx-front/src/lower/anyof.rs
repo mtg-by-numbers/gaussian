@@ -293,6 +293,8 @@ fn class(e: &TriggerEvent) -> Class {
         // declaration (CR 508.1).
         T::AttacksWith { .. } | T::AttacksPlayer { .. } => Class::Other(0),
         T::Blocks(_) => Class::Other(1),
+        // CR 509.3d: a block pair read from the attacker's side.
+        T::BecomesBlockedBy(_) => Class::Other(33),
         // CR 509.3c: the declaration of blockers, an `Act` per attacker, never
         // a block pair.
         T::BecomesBlocked(_) => Class::Other(18),
@@ -371,6 +373,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Blocks(f)
         | T::BecomesTapped(f)
         | T::BecomesBlocked(f)
+        | T::BecomesBlockedBy(f)
         | T::AttacksUnblocked(f)
         | T::TurnedFaceUp(f)
         | T::PhasesOut(f)
