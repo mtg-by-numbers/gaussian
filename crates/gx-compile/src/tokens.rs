@@ -96,6 +96,7 @@ fn makes_tokens(b: &Body) -> bool {
                 | Effect::CreateTokensAttached(..)
                 | Effect::CreateTokensAttacking(..)
                 | Effect::CreateEmblem(_)
+                | Effect::CreateEmblemOf(_)
         ) || matches!(e, Effect::KeywordAct(a) if matches!(**a, KeywordAct::RingTempts(_)))
     })
 }
@@ -150,14 +151,18 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
 /// types, no cost, no size and no name. Only a static, triggered or
 /// activated ability is one (CR 113.6, 114.4); an emblem whose ability makes
 /// tokens or emblems refuses as a token's does (no nested link).
-fn emblem(a: &Ability, st: &Subtypes) -> Result<Face, Refusal> {
-    let nested = match a {
-        Ability::Activated { body: b, .. } | Ability::Triggered { body: b, .. } => makes_tokens(b),
-        Ability::Static(_) => false,
-        _ => return Err("engine:emblem ability".into()),
-    };
-    if nested {
-        return Err("engine:token makes tokens".into());
+fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
+    for a in abilities {
+        let nested = match a {
+            Ability::Activated { body: b, .. } | Ability::Triggered { body: b, .. } => {
+                makes_tokens(b)
+            }
+            Ability::Static(_) => false,
+            _ => return Err("engine:emblem ability".into()),
+        };
+        if nested {
+            return Err("engine:token makes tokens".into());
+        }
     }
     let card = Card {
         types: Vec::new(),
@@ -165,7 +170,7 @@ fn emblem(a: &Ability, st: &Subtypes) -> Result<Face, Refusal> {
         subtypes: Vec::new(),
         cost: None,
         pt: None,
-        abilities: vec![a.clone()],
+        abilities: abilities.to_vec(),
     };
     let row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
     let key = TokenFace {
@@ -174,7 +179,7 @@ fn emblem(a: &Ability, st: &Subtypes) -> Result<Face, Refusal> {
         subtypes: Vec::new(),
         colours: Vec::new(),
         pt: None,
-        abilities: vec![a.clone()],
+        abilities: abilities.to_vec(),
         name: None,
         back: None,
     };
@@ -231,7 +236,11 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     for e in crate::walk::all(&b.effects) {
         let (k, tapped) = match e {
             Effect::CreateEmblem(a) => {
-                out.push(emblem(a, st)?);
+                out.push(emblem(std::slice::from_ref(&**a), st)?);
+                continue;
+            }
+            Effect::CreateEmblemOf(abs) => {
+                out.push(emblem(abs, st)?);
                 continue;
             }
             // CR 701.54c: the Ring's emblem, one face for the whole program.

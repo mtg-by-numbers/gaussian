@@ -1,0 +1,66 @@
+# Four seats. A real creature (Oracle id 06b77a80-4968-4385-960a-fb66bb4faa94)
+# has first strike and a boast ability that costs {4}{R} and makes a 5/5 flying
+# Dragon; its static ability lowers boast costs you pay by {1} for each Dragon you
+# control (CR 702.142a, 601.2f, 118.7). The controller has two Dragons, so the
+# boast costs {2}{R} and three lands pay it, where the printed cost would need
+# five. Four lands are there; once the creature has attacked the boast is
+# offered (CR 702.142a), it is paid by tapping three, and the fourth land stays
+# untapped.
+scenario a-real-boast-cost-is-reduced-by-the-dragons-its-controller-has
+cites 702.142a 601.2f
+source cr-rule 702.142a
+seats 4
+format commander
+tag keyword activated cost combat oracle multiplayer
+def "Stand-in Berserker" oracle 06b77a80-4968-4385-960a-fb66bb4faa94
+def "Stand-in Wyrm" oracle 4f63d306-cc14-405c-8424-d8990c670c74
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Berserker" as @bers
+card p1 battlefield "Stand-in Wyrm" as @d1
+card p1 battlefield "Stand-in Wyrm" as @d2
+card p1 battlefield "Red Peak" as @l1
+card p1 battlefield "Red Peak" as @l2
+card p1 battlefield "Red Peak" as @l3
+card p1 battlefield "Red Peak" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bers p2
+p1 attack done
+
+[expect]
+offered activate @bers
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @bers
+
+[expect]
+count p1 stack 1
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+tapped @l1
+tapped @l2
+tapped @l3
+untapped @l4
+pool p1 0

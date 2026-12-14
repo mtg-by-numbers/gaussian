@@ -1,0 +1,64 @@
+# Four seats. A static ability allowing an action that creates a delayed
+# triggered ability gives it to the object's controller when the action is
+# taken, not the active player (CR 603.7g, 702.152a). On p1's turn, p2 casts a
+# real blitz creature (Oracle id 469f25de-c180-47e9-9b1b-e23269139bbd) with
+# flash (Oracle id 60d640a4-032b-4279-ac75-8f200ca776fb); at p1's end step p2
+# controls the delayed sacrifice trigger, sacrifices it, and draws.
+scenario a-real-blitz-cast-on-another-turn-gives-its-delayed-trigger-to-its-controller
+cites 603.7g
+source cr-rule 603.7g
+seats 4
+format commander
+tag keyword trigger oracle multiplayer
+def "Chrono Orrery" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Lure Brawler" oracle 469f25de-c180-47e9-9b1b-e23269139bbd
+
+[setup]
+card p2 battlefield "Chrono Orrery" as @orrery
+card p2 hand "Lure Brawler" as @brawler
+mana p2 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @brawler
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @brawler battlefield
+controller @brawler p2
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 stack 1
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @brawler graveyard
+decision p2 trigger-order

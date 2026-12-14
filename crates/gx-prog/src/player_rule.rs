@@ -60,6 +60,14 @@ pub mod kind {
     /// (CR 118.9, 601.3, 514.2, 400.7).
     pub const PLAY_LIMITED: u8 = 11;
 
+    /// The seat's boast abilities cost [`PlayerRule::n`] generic mana less
+    /// (CR 702.142a, 601.2f, 118.7a).
+    pub const REDUCE_BOAST: u8 = 12;
+
+    /// As [`REDUCE_BOAST`], for each permanent the seat controls that
+    /// [`PlayerRule::filter`] passes.
+    pub const REDUCE_BOAST_EACH: u8 = 13;
+
     /// Whether `k` is one of the play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {

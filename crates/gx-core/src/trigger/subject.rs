@@ -88,6 +88,7 @@ fn names_object(ev: &Event) -> bool {
                 | K::Unattach
                 | K::Attach
                 | K::PhaseOut
+                | K::ControlChange
         )
     )
 }

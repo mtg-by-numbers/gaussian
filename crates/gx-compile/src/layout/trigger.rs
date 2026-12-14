@@ -347,6 +347,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
         // CR 732.1: any seat's game changes it; the row reads no object.
         T::DayNightChanges => (On::DayNightChanges, seat::ANY, &ANY),
+        T::ControlChange { from, to, objects } => control_parts(from, to, objects)?,
         // CR 603.8: no event; `statetrig::cond` makes the row's condition.
         T::State(_) | T::StateCount(..) => (On::State, seat::ANY, &ANY),
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
@@ -386,6 +387,16 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
             attackers,
         ),
     })
+}
+
+/// CR 603.10d: `On::ControlChange` row with packed `from`/`to` seat relations.
+fn control_parts<'a>(
+    from: &gx_ir::filter::PlayerSet,
+    to: &gx_ir::filter::PlayerSet,
+    objects: &'a Filter,
+) -> Result<(On, u8, &'a Filter), Refusal> {
+    let s = seat::control(seat_of(from)?, seat_of(to)?);
+    Ok((On::ControlChange, s, objects))
 }
 
 /// CR 603.10a, 700.9, 122.1: a damage row reads its subject as it is or by last

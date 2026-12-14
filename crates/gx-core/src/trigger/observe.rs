@@ -479,7 +479,19 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if e.flags & flags::DELAYED != 0 && !named_ok(g, e, at) {
         return EntryMatch::None;
     }
-    let ctl = controller_of(g, d, e);
+    // CR 603.10d: a control-loss trigger looks back to the source's controller
+    // before the change (the pre-fold store, since `chars` already holds layer 2's
+    // new controller). Wrong engine reads the new controller via `controller_of`.
+    let ctl = if ev.kind == K::ControlChange as u8
+        && e.flags & (flags::LOOK_BACK | flags::DELAYED) == flags::LOOK_BACK
+        && !program::control_change::reads_new_controller()
+    {
+        slot_of(g, e.source)
+            .and_then(|si| g.regions().slots.get(si))
+            .map_or(0, |s| s.controller())
+    } else {
+        controller_of(g, d, e)
+    };
     if !subject_ok(g, d, prog, e, at, ctl) {
         return EntryMatch::None;
     }

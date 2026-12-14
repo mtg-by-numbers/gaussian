@@ -23,6 +23,7 @@
 //! "Per-event cost").
 
 pub(crate) mod chapter;
+pub(crate) mod control_change;
 mod energy;
 
 use super::{Seen, condition_holds, dmgtrig, event_seat, slot_of};
@@ -82,10 +83,12 @@ fn declared_cause(cause: u8) -> bool {
 }
 
 /// The seat relation the object path tests the row's subject against: the
-/// row's own, except a becomes-a-target row's, which is the targeting
-/// player's ([`declared_ok`]).
+/// row's own, except rows that already checked seats (`BecomesTarget`, `ControlChange`).
 fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
-    if t.on == gx_prog::spell::On::BecomesTarget {
+    if matches!(
+        t.on,
+        gx_prog::spell::On::BecomesTarget | gx_prog::spell::On::ControlChange
+    ) {
         seat::ANY
     } else {
         t.seat & seat::RELATION
@@ -242,8 +245,8 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 }
         }
         gx_prog::spell::On::Enter => from_zone_ok(g, t, at),
-        // CR 707.10, 112.2: the copy of a spell, never a copied ability.
         gx_prog::spell::On::CopiesSpell => copies_spell(g, at),
+        gx_prog::spell::On::ControlChange => control_change::seats_ok(g, t, at, ctl),
         _ => true,
     }
 }
@@ -553,7 +556,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return false;
         }
     }
-    if t.seat == seat::ANY && t.filter.is_any() {
+    if (t.seat == seat::ANY || t.on == gx_prog::spell::On::ControlChange) && t.filter.is_any() {
         return true;
     }
     let v = d.view();
@@ -561,12 +564,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
         return false;
     };
-    // CR 122.6, 122.6a: the seat bits of a counters row the entry staged name
-    // the player who put the counters, which that row carries; every other
-    // row's seat is its subject's controller. The relation alone: an attack
-    // row's higher bits ([`seat::FIRST`], [`seat::EACH_PLAYER`],
-    // [`seat::DEFENDER`], [`seat::WALKERS`]) say which defence the row waits
-    // for, never which relation the object stands in.
+    // CR 122.6: counters seat is the placer; every other row's seat is the subject's controller.
     let who = subject_seat(g, t, at, si, ch.controller());
     if !seat_ok(object_seat(t), who, ctl) {
         return false;
@@ -577,6 +575,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch));
         came_from(&mut c, (t, e), at, r.n);
+        control_change::prior_controller(&mut c, slot, t, at);
         let attached = if t.filter.reads_attached() {
             super::attached_of(r.slots, e.source)
         } else {
