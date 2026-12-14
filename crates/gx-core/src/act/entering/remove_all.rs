@@ -31,6 +31,9 @@ use gx_view::emblem;
 
 use crate::replace::ReplError;
 
+mod project_own;
+use project_own::project_own;
+
 /// Prospective battlefield characteristics of an entering face-up permanent
 /// (CR 614.12).
 struct Prospective {
@@ -605,37 +608,6 @@ fn project_entry<B: ?Sized>(
     matched && apply_part(prog, ent, part, (src.you, left), src.regs)
 }
 
-/// Projects the entering permanent's own Layer 2..=5 static abilities onto
-/// `ent` (CR 614.12: its own continuous effects count). They are the newest in
-/// their layer, so they apply after the existing entries of each layer and
-/// before Layer 6, where `RemoveAll` is tested. Parts filtered by a program
-/// filter, by `attached`, or part of a multi-part effect are not projected.
-fn project_own(prog: &dyn Program, ent: &mut Prospective, left: u8) {
-    for st in prog.statics(ent.card, ent.face) {
-        if st.zones != 0 && st.zones & zone_bit::BATTLEFIELD == 0 {
-            continue;
-        }
-        for i in 0..st.parts {
-            let Some(part) = ce::part_of(prog, st.routine, i) else {
-                continue;
-            };
-            if !(layer::L2..layer::L6).contains(&part.layer)
-                || part.filter.attached
-                || prog.part_filter(st.routine, i).is_some()
-            {
-                continue;
-            }
-            let you = ent.ctl;
-            let hits = part.filter.self_only
-                || ((part.filter.types_any == 0 || ent.types & part.filter.types_any != 0)
-                    && part.filter.ctl != Rel::Opponent);
-            if hits {
-                apply_part(prog, ent, &part, (you, left), None);
-            }
-        }
-    }
-}
-
 /// Fast gate: pulls `ce` and calls [`loses_abilities`] only when
 /// `head::special::REMOVE_ALL` is set (CR 614.12).
 #[inline]
@@ -729,7 +701,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         };
         if e.layer >= layer::L6 && !own {
             own = true;
-            project_own(prog, &mut ent, left);
+            project_own(prog, (&r, ch, si), &mut ent, left);
         }
         if e.layer > layer::L6 {
             break;
@@ -747,7 +719,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         lost |= project_entry(prog, &r, ch, (pfs, left), args, (&e, &part));
     }
     if !own {
-        project_own(prog, &mut ent, left);
+        project_own(prog, (&r, ch, si), &mut ent, left);
     }
     let projected = Projected {
         types: ent.types,

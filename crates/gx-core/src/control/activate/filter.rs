@@ -101,10 +101,9 @@ pub(crate) fn try_first_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let pool = mana::pool(cx.g, seat);
     // A restricted unit is spent by rules this step does not model, unless
     // it may pay an ability's cost (`mana::coupled::pays_cost`).
-    if pool
-        .iter()
-        .any(|&c| unit::count(c) > 0 && !mana::coupled::pays_cost(unit::key_of(c)))
-    {
+    if pool.iter().any(|&c| {
+        unit::count(c) > 0 && !mana::coupled::pays_cost(unit::key_of(c), mana::coupled::COST_ADMIT)
+    }) {
         return Ok(None);
     }
     let mut full = Supply::of([0; unit::CELLS]);

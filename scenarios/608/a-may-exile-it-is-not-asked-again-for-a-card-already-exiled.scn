@@ -1,0 +1,70 @@
+# A creature (Oracle id 9076a886-efe0-4c99-8661-f0fd7a7b3129) whose death
+# trigger reads "you may exile it", beside a creature (Oracle id
+# 51780f71-bf60-4208-94ea-76fa84790fb6) that makes a triggered ability trigger
+# an additional time when a creature dying caused it. The first trigger exiles
+# the card when it resolves; the second has no card left to exile in the
+# graveyard, so it asks nothing (CR 608.2d, 603.2d, 400.7).
+scenario a-may-exile-it-is-not-asked-again-for-a-card-already-exiled
+cites 608.2d 603.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag trigger multiplayer oracle look-back
+def "Stand-in Worm" oracle 9076a886-efe0-4c99-8661-f0fd7a7b3129
+def "Stand-in Dominus" oracle 51780f71-bf60-4208-94ea-76fa84790fb6
+def "Plain Rat" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+
+[setup]
+card p1 battlefield "Stand-in Dominus" as @dominus
+card p1 battlefield "Stand-in Worm" as @worm
+card p1 graveyard "Plain Rat" as @rat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @worm
+
+[expect]
+zone @worm graveyard
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @worm exile
+
+[actions]
+p1 choose @rat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rat library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @worm exile
+decision p1 priority main1

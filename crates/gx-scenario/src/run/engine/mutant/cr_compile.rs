@@ -148,6 +148,7 @@ impl super::Mutation {
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
             Self::Cr701RealB(m) => Some(super::cr_701_real_b::toggle(m)),
             Self::DrawUpTo(m) => Some(super::draw_up_to::toggle(m)),
+            Self::MayBecame(m) => Some(super::may_became::toggle(m)),
             Self::SecondInstance(m) => Some(super::second_instance::toggle(m)),
             Self::EnterCounters(m) => Some(super::enter_counters::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),

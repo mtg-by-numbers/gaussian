@@ -202,13 +202,27 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         life.charge(u32::from(cap).saturating_mul(lc));
-        if !s.coupled.push_entry((ab0.cost, half), words, fw, cap) {
+        let pays = cost_classes(cx, slot)?;
+        if !s.coupled.push_for((ab0.cost, half), words, (fw, cap), pays) {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
         (used_tap, used_sac) = (used_tap | ab0.tap, used_sac | self_sac);
         spent = spent.saturating_add(u32::from(cap).saturating_mul(per));
     }
     Ok(())
+}
+
+/// The subtype classes (64 to 127) the abilities of `slot` admit, whose units
+/// may pay the cost of its coupled mana ability (CR 106.6); 0 with no
+/// restricted mana in the program.
+fn cost_classes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<u64, StepError> {
+    if !cx.env.restricted_mana {
+        return Ok(0);
+    }
+    Ok((super::super::super::admit::source_mask(cx, slot)? >> 64) as u64)
 }
 
 /// The other half of `ab0`'s hybrid symbol (CR 107.4e): a `{T}` source with one
