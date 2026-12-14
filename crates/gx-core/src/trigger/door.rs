@@ -118,13 +118,17 @@ fn pend_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 /// Phase 4: pends the door triggers of `rows` (module docs).
 #[cold]
 #[inline(never)]
-pub fn pend_opened<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+pub fn pend_opened<J: Journal, L: FullLog + ?Sized, G: EmitStore + gx_view::derive::Source>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    prog: &dyn Program,
+    pcx: &mut gx_view::derive::PullCx<'_>,
     (rows, batch): (&[Event], u16),
-) -> Result<(), TrigError> {
+) -> Result<(), TrigError>
+where
+    G::Derived: gx_view::derive::Buffer,
+{
+    let prog = pcx.prog;
     if !prog.has_rooms() {
         return Ok(());
     }
@@ -149,7 +153,15 @@ pub fn pend_opened<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             incarnation: s.incarnation,
         };
         let both = doors(r.facts.get(usize::from(slot)).copied().unwrap_or(0)) == [true; 2];
-        let (card, ctl) = (s.card, s.controller());
+        let (own, ctl) = (s.card, s.controller());
+        // CR 709.5b: a copy of a Room has the Room's halves, so its rows.
+        pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(TrigError::Derive)?;
+        let card = if gx_state::mutant::on("room-copy-trigger-reads-own-card") {
+            own
+        } else {
+            super::super::exec::faces::door::card_of(&d.view(), usize::from(slot), own)
+        };
         let at = (src.to_u32(), ctl, batch);
         for door in (0..2u8).filter(|&k| open.get(usize::from(k)) == Some(&true)) {
             let on = (On::Unlock, Some(door + 1));
