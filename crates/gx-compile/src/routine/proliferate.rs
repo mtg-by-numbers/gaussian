@@ -20,11 +20,11 @@
 //! refuses `compile:proliferate player`. A routine past its registers refuses
 //! `compile:registers`.
 
-use super::{Compiled, Text, filter_ref, player};
+use super::{Compiled, Text, emit_choose_objs_word, filter_ref, player};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, PlayerRef};
 use gx_prog::filter::seats;
-use gx_prog::op::REGS;
+use gx_prog::op::{REGS, choose_objs};
 
 /// A line whose jump target is patched once the routine's length is known.
 /// `t.pc()` is the index of the line added next, so a placeholder records the
@@ -95,7 +95,8 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     // Phase 1: one choice of the permanents and seats with counters; the
     // permanents go into `s0`, the seats into the `2^seat` mask.
     t.lines.push("SET_OP s0, s0, #0".into());
-    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, {who}"));
+    emit_choose_objs_word(tmp, &who, 0, u8::MAX, choose_objs::COUNTERS, c, t);
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{tmp}"));
 
     // Phase 2: every chosen one at once (CR 701.34a).
     t.lines.push("BATCH_OPEN".into());

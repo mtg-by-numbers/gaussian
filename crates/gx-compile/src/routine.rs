@@ -120,7 +120,7 @@ pub(crate) use guards::{
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
-pub(crate) use operand::filter_ref_regs;
+pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs};
 use seats::each_seat;
 pub(crate) use value::amount;
 pub(super) use value::player;

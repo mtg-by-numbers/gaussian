@@ -11,20 +11,19 @@
 //! it resolves, and the cleanup ends it at end of turn (CR 514.2).
 
 use super::guards::resolve_obj;
-use super::{Compiled, Text, each_obj, each_seat, filter_ref_regs, one_obj, sacrifice, seats};
+use super::{
+    Compiled, Text, each_obj, each_seat, emit_choose_objs_word, filter_ref_regs, one_obj,
+    sacrifice, seats,
+};
 use crate::filter::Refusal;
 use gx_ir::effect::Recipient;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::shield::CreatedShield;
 use gx_ir::value::Value;
-use gx_prog::op::{SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, SHIELD_PLAIN};
+use gx_prog::op::{SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, SHIELD_PLAIN, choose_objs};
 
 /// `remaining` of a shield that prevents all of an amount (07-shield.toml).
 pub const SHIELD_ALL: u16 = 0xFFFF;
-
-/// Count word `CHOOSE_OBJS` reads for a source-of-damage choice
-/// (`gx_core::control::choose::mixed::SOURCE_WORD = 0xFE`, CR 120.7, 609.7a).
-const SOURCE_WORD: u32 = 0xFE << 8;
 
 /// Compiles the shield `x` into `t`: the `SHIELD` op that stages its row.
 /// The definition the row is served by is [`crate::replace::created`]'s;
@@ -102,8 +101,7 @@ pub(super) fn prevent_next_from_chosen_source(
     let k = t.reg()?;
     let mask = t.reg()?;
     let o = t.reg()?;
-    t.lines
-        .push(format!("ADD r{k}, ctx.controller, #{SOURCE_WORD}"));
+    emit_choose_objs_word(k, "ctx.controller", 1, 1, choose_objs::SOURCE, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     let head = t.pc();
     t.lines.push(String::new());

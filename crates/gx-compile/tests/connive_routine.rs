@@ -57,7 +57,7 @@ fn the_count_reads_no_graveyard() {
 fn a_count_of_two_picks_two_cards() {
     let text = compile(connive(ObjRef::Source, Value::Fixed(2))).expect("compiles");
     assert!(text.contains("DRAW r") && text.contains(", #2"), "{text}");
-    assert!(text.contains("#512"), "{text}");
+    assert!(text.contains("CHOOSE_HAND r"), "{text}");
 }
 
 #[test]

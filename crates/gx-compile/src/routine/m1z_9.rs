@@ -20,8 +20,9 @@
 //! batch or a mana ability (`engine:tap any number in a batch`).
 
 use super::sacrifice::free_set;
-use super::{Compiled, Refusal, Text, filter_ref_regs, set_filter_owner};
+use super::{Compiled, Refusal, Text, emit_choose_objs_word, filter_ref_regs, set_filter_owner};
 use gx_ir::filter::{ObjSet, Zone};
+use gx_prog::op::choose_objs;
 
 /// The routine of `Effect::TapAnyNumber { set, bind }` (CR 118.12, 701.26a).
 pub(super) fn line(
@@ -49,8 +50,7 @@ pub(super) fn line(
     }
     let f = filter_ref_regs(c, filter, t)?;
     let (k, mask, n, o) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
-    t.lines
-        .push(format!("ADD r{k}, ctx.controller, #{}", 255u32 << 8));
+    emit_choose_objs_word(k, "ctx.controller", 0, u8::MAX, choose_objs::PLAIN, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     // CR 107.3f: the value the controller chooses is the number tapped.
     if crate::toggle::on("chosen-x-not-counted") {

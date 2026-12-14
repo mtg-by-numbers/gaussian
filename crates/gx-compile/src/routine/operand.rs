@@ -79,3 +79,33 @@ pub(crate) fn filter_ref_regs_with(
     let pf = filter::compile_regs(f, t.st, &regs)?;
     Ok(super::place_filter(c, &pf))
 }
+
+/// Packs `(min, max, mode)` into `c.words` and emits `ADD r{k}, {seat}, k@F{off}` for `CHOOSE_OBJS`.
+pub(crate) fn emit_choose_objs_word(
+    k: u8,
+    seat: &str,
+    min: u8,
+    max: u8,
+    mode: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) {
+    c.words.push(gx_prog::op::choose_objs::pack(min, max, mode));
+    t.lines
+        .push(format!("ADD r{k}, {seat}, k@F{}", c.words.len() - 1));
+}
+
+/// Packs `(min, max, mode)` into `c.words` and emits `ADD r{k}, {seat}, k@F{off}` for `CHOOSE_HAND`.
+pub(crate) fn emit_choose_hand_word(
+    k: u8,
+    seat: &str,
+    min: u8,
+    max: u8,
+    mode: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) {
+    c.words.push(gx_prog::op::choose_hand::pack(min, max, mode));
+    t.lines
+        .push(format!("ADD r{k}, {seat}, k@F{}", c.words.len() - 1));
+}
