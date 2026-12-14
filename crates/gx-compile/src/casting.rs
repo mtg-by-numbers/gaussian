@@ -22,7 +22,7 @@ use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips, leg};
 
-mod escape;
+mod yard;
 pub use prog::MAX_PER_FACE;
 
 /// Whether `cast/total.rs` locks the cost a flashback permission names
@@ -359,58 +359,11 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             },
         ),
-        Casting::Retrace => retrace(rows),
-        Casting::JumpStart => jump_start(rows),
-        Casting::Escape(c) => escape::push(c, st, rows),
+        Casting::Retrace => yard::retrace(rows),
+        Casting::JumpStart => yard::jump_start(rows),
+        Casting::Escape(c) => yard::escape(c, st, rows),
         _ => rider(x, rows),
     }
-}
-
-/// CR 702.81a: retrace grants a graveyard cast permission with a required
-/// discard-a-land additional cost. Multiple instances are redundant; never
-/// combined with an alternative cost or another non-mana cost leg (stage
-/// `COSTS` pays one leg per cast).
-fn retrace(rows: &mut Rows) -> Result<(), Refusal> {
-    if rows
-        .records
-        .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0)
-    {
-        return Err("engine:retrace cost".into());
-    }
-    if crate::toggle::on("retrace-not-compiled") {
-        return Ok(());
-    }
-    push_unique(
-        rows,
-        prog::Casting {
-            flags: flag::RETRACE,
-            ..Default::default()
-        },
-    )
-}
-
-/// CR 702.133a: jump-start grants a graveyard cast permission with a required
-/// discard-a-card additional cost, like retrace's; refused beside an
-/// alternative cost or another leg, and a second instance is redundant.
-fn jump_start(rows: &mut Rows) -> Result<(), Refusal> {
-    if rows
-        .records
-        .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
-    {
-        return Err("engine:jump-start cost".into());
-    }
-    if crate::toggle::on("jump-start-not-compiled") {
-        return Ok(());
-    }
-    push_unique(
-        rows,
-        prog::Casting {
-            flags: flag::JUMP_START,
-            ..Default::default()
-        },
-    )
 }
 
 /// The face's one flash-for permission at the surcharge `m` (CR 601.3c,
