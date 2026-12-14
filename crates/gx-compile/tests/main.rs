@@ -50,6 +50,7 @@ files! {
     blocked_by = "blocked_by.rs",
     blocked_by_effect = "blocked_by_effect.rs",
     boast = "boast.rs",
+    bound_count = "bound_count.rs",
     bound_value = "bound_value.rs",
     cant_attack = "cant_attack.rs",
     cant_block = "cant_block.rs",

@@ -206,6 +206,12 @@ pub enum Relation {
     /// order (CR 115.1c, 109.4): the slot of a target announced once per
     /// opponent.
     OpponentSeat(u8),
+    // SIGN (D2, #2913): appended last.
+    /// Controlled by the player the enclosing "for each player" loop is at,
+    /// by the binding it names them by (CR 608.2c, 101.4, 109.5): "for each
+    /// creature they control". Read only by a count inside the loop body
+    /// (`gx_compile::routine::players`); any other site refuses by name.
+    Bound(u8),
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).

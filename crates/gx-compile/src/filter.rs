@@ -246,6 +246,9 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
             Ok(Lit::Atom(atom::SEAT_OFFSET, op, i16::from(i) + 1))
         }
         (true, Relation::OpponentSeat(_)) => Err("engine:opponent seat relation".into()),
+        // CR 608.2c: only a loop body's count reads the seat; the loop
+        // compiler (`routine::players`) turns it into a register first.
+        (_, Relation::Bound(_)) => Err("engine:bound player relation".into()),
         _ => Ok(Lit::Patch(relation_patch(r, owner, neg))),
     }
 }

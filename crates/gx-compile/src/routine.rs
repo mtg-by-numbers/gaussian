@@ -82,6 +82,7 @@ mod members;
 mod mill_this_way;
 mod reveal_top;
 use members::{one_obj, one_obj_ops};
+mod bound_count;
 mod delayed_trigger;
 pub(crate) mod m1z_10;
 mod m1z_13;
