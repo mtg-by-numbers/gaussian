@@ -392,6 +392,7 @@ impl Driver<'_> {
             ability,
             creating,
             targets,
+            modes,
             costs,
             producing,
             x,
@@ -427,7 +428,7 @@ impl Driver<'_> {
             Arg::Word("ability".into()),
             Arg::Int(i64::from(index)),
         ];
-        args.extend(self.target_args(targets)?);
+        let late = self.activation_targets(targets, modes, &mut args)?;
         for (k, o) in costs {
             args.extend([Arg::Word((*k).into()), self.handle(o)?]);
         }
@@ -439,7 +440,7 @@ impl Driver<'_> {
                 &src,
                 args,
                 prep.is_none() && costs.is_empty(),
-                costs.is_empty(),
+                (costs.is_empty(), modes, &late),
             )
             .map_err(|e| self.classify_activate_skew(*by, &src, index, e));
         self.settle_held(*by, held, res)?;
@@ -496,7 +497,7 @@ impl Driver<'_> {
         for (k, o) in costs {
             args.extend([Arg::Word((*k).into()), self.handle(o)?]);
         }
-        self.apply_activate(at, *by, &src, args, false, costs.is_empty())?;
+        self.apply_activate(at, *by, &src, args, false, (costs.is_empty(), &[], &[]))?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
