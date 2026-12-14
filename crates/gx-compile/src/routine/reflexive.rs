@@ -269,7 +269,8 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         Effect::AddMana(_)
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
-        | Effect::AddManaCounted { .. } => Ok(()),
+        | Effect::AddManaCounted { .. }
+        | Effect::AddManaCountedEach { .. } => Ok(()),
         Effect::Damage {
             to: Recipient::Players(PlayerSet::One(_)),
             ..
@@ -462,7 +463,8 @@ pub(super) fn step(
         Effect::AddMana(_)
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
-        | Effect::AddManaCounted { .. } => added_mana(e, c, t),
+        | Effect::AddManaCounted { .. }
+        | Effect::AddManaCountedEach { .. } => added_mana(e, c, t),
         Effect::Damage {
             to: Recipient::Players(PlayerSet::One(who)),
             ..

@@ -106,11 +106,9 @@ fn a_counted_choice_of_one_colour_made_once_lowers() {
 fn counted_amount_and_chosen_colour_pair_is_walked() {
     let two = format!(r#"{{"ChooseOne":[{},{}]}}"#, unit("Red"), unit("Green"));
     let chosen = r#"{"Amount":{"amount":{"kind":"Constant","args":1},"color":"Chosen"}}"#;
-    let rows: [(&str, &str, Result<Mana, &str>); 6] = [
+    let rows: [(&str, &str, Result<Mana, &str>); 4] = [
         ("Once", &five(), Ok(Mana::Any)),
-        ("EachUnit", &five(), Err("shape:mana counted choice")),
         ("Once", &two, Err("shape:mana counted choice")),
-        ("EachUnit", &two, Err("shape:mana counted choice")),
         ("Once", chosen, Err("shape:mana counted choice")),
         ("Once", &unit("Red"), Ok(Mana::R)),
     ];
@@ -122,6 +120,27 @@ fn counted_amount_and_chosen_colour_pair_is_walked() {
             (got, want) => panic!("{choice} {production}: {got:?} against {want:?}"),
         }
     }
+}
+
+/// CR 106.1, 106.4: a pick for each unit of a counted amount is one effect
+/// with the colours it may pick among, never the count made once; a colour the
+/// source chose beside them is still refused.
+#[test]
+fn a_pick_for_each_unit_of_a_counted_amount_lowers() {
+    use gx_ir::effect::Mana::{B, G, R, U, W};
+    let two = format!(r#"{{"ChooseOne":[{},{}]}}"#, unit("Red"), unit("Green"));
+    let colours = |p: &str| match lower(&repeat("EachUnit", ELVES, p), "null") {
+        Ok(Effect::AddManaCountedEach { colours, .. }) => colours,
+        other => panic!("expected a pick for each unit, got {other:?}"),
+    };
+    assert_eq!(colours(&two), vec![R, G]);
+    assert_eq!(colours(&five()), vec![W, U, B, R, G]);
+    let chosen = r#"{"Amount":{"amount":{"kind":"Constant","args":1},"color":"Chosen"}}"#;
+    let with_chosen = format!(r#"{{"ChooseOne":[{},{chosen}]}}"#, unit("Red"));
+    assert_eq!(
+        lower(&repeat("EachUnit", ELVES, &with_chosen), "null"),
+        Err("shape:mana counted choice".into())
+    );
 }
 
 /// A count whose choice, restriction or colour the engine cannot carry, and
