@@ -183,7 +183,7 @@ fn number(v: &Value) -> Answer<Num> {
 }
 
 /// The effect index a resolved node carries.
-fn index(v: &Value) -> Result<u8, Refusal> {
+pub(super) fn index(v: &Value) -> Result<u8, Refusal> {
     v.get(EFFECT)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
@@ -238,7 +238,7 @@ fn milled(v: &Value) -> Result<ObjSet, Refusal> {
 
 /// The set a resolved `Transition` node names.
 fn moved(v: &Value) -> Result<ObjSet, Refusal> {
-    index(v).map(ObjSet::Moved)
+    super::entered_ref::moved(v)
 }
 
 /// Whether `v` is an `InZone { zone: Exile, objects: Transition }` already
@@ -457,7 +457,7 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = counted_after(ins, j, n)? {
         return Ok(Some(m));
     }
-    if let Some(m) = exiled_in_zone(ins, j, n, None)? {
+    if let Some(m) = exiled_in_zone(ins, j, n, None)?.or(super::entered_ref::run(ins, j, n)?) {
         return Ok(Some(m));
     }
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
@@ -699,7 +699,7 @@ const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmoun
 /// The instruction before `j` whose `result` id is `r` when its operation is
 /// one of `kinds` and lowers to exactly one effect (so its effect index names
 /// it): that index and its operation.
-fn mover<'a>(
+pub(super) fn mover<'a>(
     ins: &'a [Value],
     j: usize,
     r: i64,

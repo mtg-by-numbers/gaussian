@@ -1,0 +1,58 @@
+# "Destroy all creatures, then return a creature card put into a graveyard this
+# way to the battlefield under your control. It's a black Zombie in addition to
+# its other colors and types. Exile this" (CR 701.8a, 608.2c, 608.2d,
+# 400.7, 613.1d). A real sorcery with that text (Oracle id
+# b48a149c-aead-43b2-a99e-c964d6d28aa0) is cast by p1 in a four-seat game with
+# a creature each for p1, p2 and p3 and a creature card already in p4's
+# graveyard. p1 chooses among the three creatures the destroy put into
+# graveyards, never the older card in p4's: the pick comes back under p1's
+# control as a Zombie, the other two stay in their graveyards and the sorcery
+# is exiled.
+scenario a-real-sorcery-destroys-all-creatures-and-returns-one-as-a-black-zombie
+cites 701.8a
+source cr-rule 701.8a
+seats 4
+format commander
+tag destroy choice layers oracle multiplayer
+def "Husk Reckoning" oracle b48a149c-aead-43b2-a99e-c964d6d28aa0
+def "Plain Beast" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Husk Reckoning" as @pact
+card p1 battlefield "Plain Beast" as @b1
+card p2 battlefield "Plain Beast" as @b2
+card p3 battlefield "Plain Beast" as @b3
+card p4 graveyard "Plain Beast" as @old
+mana p1 {4}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pact
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b1
+offered choose @b2
+offered choose @b3
+not-offered choose @old
+
+[actions]
+p1 choose @b2
+
+[expect]
+zone @b2 battlefield
+controller @b2 p1
+subtype @b2 Zombie
+zone @b1 graveyard
+zone @b3 graveyard
+zone @old graveyard
+zone @pact exile
