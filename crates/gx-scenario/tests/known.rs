@@ -685,6 +685,7 @@ fn an_expect_step_checks_facts_mid_way_and_refuses_bad_ones() {
     assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":1}]}"#), "`facts` is not a list");
     assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":[{"life":0,"is":20}],"zap":1}]}"#), "unknown key `zap` in an `expect` step");
     assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":[{"zap":1}]}]}"#), "unknown key `zap` in an expectation");
+}
 
 // ---- cast attackers blocked, drawn cards named, open choices when another seat acts
 
