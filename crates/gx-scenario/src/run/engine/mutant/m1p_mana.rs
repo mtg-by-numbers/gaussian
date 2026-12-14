@@ -89,6 +89,10 @@ group! {
     /// Coupled potential lets only the any-ability classes pay a mana ability's
     /// cost, not the classes its source admits (wrong, CR 106.6, 702.73a).
     CoupledCostSourceMaskIgnored,
+    /// A cost is paid from a source's alternative of one unit only, so a
+    /// source whose restricted alternative adds two pays none (wrong, CR
+    /// 106.6, 601.2g, 605.3a).
+    CoupledCostOneUnitAlts,
     /// Coupled potential leaves out a paid mana ability that costs life
     /// (wrong, CR 118.3, 119.4, 605.1a).
     CoupledFilterLifeIgnored,
@@ -168,6 +172,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::CoupledCostSourceMaskIgnored,
         "coupled-cost-source-mask-ignored",
+    ),
+    (
+        M::CoupledCostOneUnitAlts,
+        "coupled-cost-one-unit-alts",
     ),
     (
         M::CoupledFilterLifeIgnored,
@@ -323,7 +331,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CoupledCostSourceMaskIgnored,
         &["106.6"],
-        &["mana-of-one-creature-type-pays-the-ability-of-a-creature-of-every-type"],
+        &[
+            "mana-of-one-creature-type-pays-the-ability-of-a-creature-of-every-type",
+            "mana-for-artifact-permanents-abilities-only-pays-an-artifacts-mana-ability-cost",
+        ],
+    ),
+    (
+        M::CoupledCostOneUnitAlts,
+        &["106.6", "601.2g"],
+        &["mana-for-artifact-abilities-only-pays-an-artifacts-mana-ability-cost"],
     ),
     (
         M::CoupledFilterLifeIgnored,
@@ -428,6 +444,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::mana::coupled",
     ),
     (
+        M::CoupledCostOneUnitAlts,
+        "gx-core::mana::coupled",
+    ),
+    (
         M::CoupledFilterLifeIgnored,
         "gx-core::control::activate::potential::coupled",
     ),
@@ -485,6 +505,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledHybridFirstHalfOnly
         | M::FirstAbilityNamesTheRestriction
         | M::CoupledCostSourceMaskIgnored
+        | M::CoupledCostOneUnitAlts
         | M::CoupledCountedAddsOne
         | M::ConvokePaysManaAbilityCost
         | M::PotentialEachAltsUnread
