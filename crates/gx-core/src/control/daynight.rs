@@ -40,8 +40,38 @@ pub(crate) fn next(now: u8, prev_cast: u8) -> Option<u8> {
     }
 }
 
-/// CR 732.2: the check, run once in each untap step.
+/// Engine point (CR 502.2): wrong, the day/night check runs at the draw step
+/// instead of during the untap step.
+#[inline(always)]
+fn deferred_to_draw() -> bool {
+    gx_state::mutant::on("daynight-checks-at-draw")
+}
+
+/// CR 502.2, 732.2: the check, run once in each untap step.
 pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    if deferred_to_draw() {
+        return Ok(());
+    }
+    check(cx, at)
+}
+
+/// Engine point (CR 502.2): deferred day/night check during the draw step.
+#[inline(always)]
+pub(super) fn at_draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    if deferred_to_draw() {
+        check(cx, at)
+    } else {
+        Ok(())
+    }
+}
+
+fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
 ) -> Result<(), StepError> {
