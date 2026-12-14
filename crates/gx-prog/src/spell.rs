@@ -379,6 +379,11 @@ pub enum On {
     /// A permanent completes a connive (CR 701.50f, 603.2): an `Act` row of
     /// action `CONNIVED`, `a` the permanent and `seat` its controller. Appended.
     Connives,
+    /// A player creates a token on the battlefield (CR 111.2, 603.2): a
+    /// `ZoneMove` with `Cause::Create` and `CREATE_TOKEN`, matched post-batch
+    /// for the creator seat, never on a resolved spell copy (CR 608.3f,
+    /// 707.10f). Appended.
+    CreatesToken,
 }
 
 impl On {
