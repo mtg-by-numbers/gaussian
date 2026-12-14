@@ -19,6 +19,8 @@
 //! and `mana_subtypes` (`real.rs`, `Subtypes::mana_subtypes`) and the
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
+mod each;
+
 use super::{Compiled, Text};
 use crate::filter::{Refusal, RiderKey};
 use gx_ir::effect::{Effect, Mana};
@@ -366,6 +368,20 @@ fn counted_pick(per: u8, count: &Value, c: &mut Compiled, t: &mut Text<'_>) -> R
     Ok(())
 }
 
+/// Whether `e` is a mana-producing effect [`line_of`] compiles.
+pub(super) fn is_line(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::AddManaChoice { .. }
+            | Effect::AddMana(_)
+            | Effect::AddManaMore(_)
+            | Effect::AddManaRider(_)
+            | Effect::AddManaWhenSpent(_)
+            | Effect::AddManaCounted { .. }
+            | Effect::AddManaCountedEach { .. }
+    )
+}
+
 /// Mana-producing effects (CR 106.1, 106.3, 106.6).
 pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
@@ -379,6 +395,7 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             per,
             count,
         } => counted(*m, *per, count, c, t)?,
+        Effect::AddManaCountedEach { colours, count } => each::line(colours, count, c, t)?,
         _ => return Err("compile:not a mana line".into()),
     }
     Ok(())

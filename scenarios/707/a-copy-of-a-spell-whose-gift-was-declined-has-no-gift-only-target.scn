@@ -1,0 +1,54 @@
+# A copy of a spell takes the choices its original was cast with (CR 707.10):
+# an original cast with its gift declined has no gift-only target (CR 702.174m),
+# so the copy's controller picks one new target, the player, and no more. The
+# copy's run of targets is the original's, one entry; asking for the gift-only
+# target as well wrote a two-entry run over it.
+scenario a-copy-of-a-spell-whose-gift-was-declined-has-no-gift-only-target
+cites 707.10 707.10c 702.174m
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy gift target choose
+def "Grave Offer" instant cost {0} gift target player target graveyard-card where you-own gift-only does "GET r2, ctx.self, #11; EQ r3, r2, #1; JUMP_IF_NOT r3, #5; MOVE r1, #1, #0; RET; RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 hand "Grave Offer" as @offer
+card p1 hand "Echo Rite" as @echo
+mana p1 {U}
+card p1 graveyard "Gloom Hound" as @corpse
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @offer gift none target p2
+p1 cast @echo target @offer
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @corpse graveyard
+zone @offer stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @corpse graveyard
+zone @offer graveyard

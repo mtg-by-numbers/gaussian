@@ -270,3 +270,72 @@ fn a_sacrificed_source_read_after_it_left_refuses() {
         );
     }
 }
+
+/// The effect "add X mana in any combination of colours" counted by Elves.
+fn lowered_each(colours: &[&str]) -> Effect {
+    let unit = |c: &str| {
+        format!(r#"{{"Amount":{{"amount":{{"kind":"Constant","args":1}},"color":"{c}"}}}}"#)
+    };
+    let all: Vec<String> = colours.iter().map(|c| unit(c)).collect();
+    let text = format!(
+        r#"{{"kind":"AddMana","args":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},
+        "restriction":null,"mana":{{"Repeat":{{"amount":{ELVES},"choice":"EachUnit",
+        "production":{{"ChooseOne":[{}]}}}}}}}}}}"#,
+        all.join(",")
+    );
+    ability::effect(&parse(text.as_bytes()).expect("sample JSON parses"))
+        .expect("a pick for each unit lowers")
+}
+
+/// CR 605.3b: a mana ability keeps no register across a pick, so a pick for
+/// each of a counted amount in a `{T}` ability is refused by name, never a
+/// loop that cannot end.
+#[test]
+fn a_counted_pick_in_a_mana_ability_refuses() {
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Tap],
+            },
+            limits: Limits::default(),
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![lowered_each(&["Red", "Green"])],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+    assert_eq!(
+        compile(&card, &Subtypes::default()).err().as_deref(),
+        Some("engine:counted pick in a mana ability")
+    );
+}
+
+/// CR 106.1, 106.4, 608.2d: a pick for each of a counted amount, in a spell,
+/// is a loop over the count: one `CHOOSE_VALUE` and one one-unit `ADD_MANA` per
+/// type in the loop body, closed by a `JUMP` back to the test of the counter;
+/// the constants are the one-unit words.
+#[test]
+fn a_counted_pick_in_a_spell_is_the_same_loop() {
+    let card = Card {
+        types: vec![CardType::Sorcery],
+        abilities: vec![Ability::Spell(Body {
+            targets: Vec::new(),
+            effects: vec![lowered_each(&["Black", "Green"])],
+            ..Default::default()
+        })],
+        ..Card::default()
+    };
+    let row = compile(&card, &Subtypes::default()).expect("a counted pick compiles");
+    let ins = decoded(&row.ops);
+    let count = |op| ins.iter().filter(|i| i.op == op).count();
+    assert_eq!(count(Opcode::ChooseValue), 1, "one pick a pass");
+    assert_eq!(count(Opcode::AddMana), 2, "one arm a type");
+    let head = ins.iter().position(|i| i.op == Opcode::JumpIfNot).expect("a test");
+    let back = ins.iter().rposition(|i| i.op == Opcode::Jump).expect("a jump back");
+    assert_eq!(ins[back].args[0], Arg::Imm(u16::try_from(head).unwrap()));
+    assert!(row.words.contains(&(base(2) | 1 << 16)), "{:?}", row.words);
+    assert!(row.words.contains(&(base(4) | 1 << 16)), "{:?}", row.words);
+}

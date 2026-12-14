@@ -239,9 +239,15 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let spell = super::spell_of(cx.g, prog, copy.slot);
     // CR 702.33g, 707.10: a copy of an unkicked spell has no kicked-only target.
     let kicks = super::announce::kicks_of(cx.g, copy);
-    let n = spell
-        .as_ref()
-        .map_or(0, |s| super::announce::targets_for(s, kicks));
+    // CR 702.174m, 707.10: a copy of a spell whose gift was declined has no
+    // gift-only target, as its run of targets (the original's) has none.
+    let n = spell.as_ref().map_or(0, |s| {
+        let n = super::announce::targets_for(s, kicks);
+        if s.gift && !super::gift::promised(cx.g, copy) {
+            return n.min(super::gift::target_count(s, false));
+        }
+        n
+    });
     // CR 707.10c, 608.2b: a copy with a target and no legal object to aim
     // at has no choice to pose: it keeps its targets and resolution treats
     // the illegal one as 608.2b says. No frame, no mark.

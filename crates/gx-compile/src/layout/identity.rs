@@ -73,6 +73,7 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                     Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaWhenSpent(x) => spent_types(x, choices),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
+                    Effect::AddManaCountedEach { colours, .. } => colours.clone(),
                     Effect::CreateTokens(t) | Effect::CreateTokensTapped(t) => {
                         out |= abilities_produced(
                             &t.face.abilities,
