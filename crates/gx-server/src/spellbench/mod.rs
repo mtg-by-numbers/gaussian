@@ -15,6 +15,7 @@ use gx_view::{ce::part::Program, derive::Buffer};
 use crate::{json::Out, record::Collect};
 
 mod decision;
+pub mod proto;
 mod state;
 
 type FullCx<'a, 'b> = Ctx<'a, 'b, Full, Collect, Store, StoreRng>;
