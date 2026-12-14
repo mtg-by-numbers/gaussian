@@ -85,3 +85,23 @@ fn attacks_alone_or_attacks_stays_refused() {
     let any = format!(r#"{{"AnyOf":[{},{plain}]}}"#, alone(SELF));
     assert!(lower::lower(&card(&any)).is_err());
 }
+
+/// "This or a commander you control attacks alone" is two abilities of one
+/// body: the source is one of your commanders at times, so the second event
+/// excludes the source and one occurrence triggers once (CR 603.2c, 506.5).
+#[test]
+fn source_or_commander_attacking_alone_splits_without_overlap() {
+    let cmd = r#"{"kind":"AllOf","args":[{"kind":"State","args":"Commander"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}"#;
+    let any = format!(r#"{{"AnyOf":[{},{}]}}"#, alone(cmd), alone(SELF));
+    let c = lower::lower(&card(&any)).expect("lowers");
+    let [
+        Ability::Triggered { event: TriggerEvent::AttacksAlone(first), .. },
+        Ability::Triggered { event: TriggerEvent::AttacksAlone(second), .. },
+    ] = &c.abilities[..]
+    else {
+        panic!("two attack-alone triggers expected, got {:?}", c.abilities)
+    };
+    assert_eq!(*second, Filter::SameObject(ObjRef::Source));
+    let Filter::AllOf(parts) = first else { panic!("{first:?}") };
+    assert!(parts.contains(&Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))));
+}
