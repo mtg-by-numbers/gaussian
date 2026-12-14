@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="s28iv" viewBox="0 0 856 384" width="856" height="384" role="img" aria-label="Entity identity lifecycle across CR 400.7 zone moves, shuffles, per-viewer handles, permutation invariance, and Redeal">
+<title>Entity identity lifecycle across CR 400.7 zone moves, shuffles, per-viewer handles, permutation invariance, and Redeal</title>
+<style>.s28iv text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.s28iv .m{font-family:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,monospace}.s28iv .b{font-weight:600;font-size:12.5px}.s28iv .s{font-weight:600;font-size:11px}.s28iv .mu{fill:var(--svg-muted,#5d6570);font-size:10.5px}.s28iv .chip{fill:var(--svg-bg,#ffffff)}.s28iv .c1b{fill:color-mix(in srgb,#2f6fd6 5%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.s28iv .c2b{fill:color-mix(in srgb,#1f8a4c 5%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.s28iv .c3b{fill:color-mix(in srgb,#b07d00 6%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.s28iv .c4b{fill:color-mix(in srgb,#c9432c 5%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.2}.s28iv .tkb{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.5}.s28iv .prvb{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 3%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.s28iv .extb{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 2%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.s28iv .c1t{fill:color-mix(in srgb,#2f6fd6 80%,var(--svg-fg,#1c2128))}.s28iv .c2t{fill:color-mix(in srgb,#1f8a4c 80%,var(--svg-fg,#1c2128))}.s28iv .c3t{fill:color-mix(in srgb,#b07d00 76%,var(--svg-fg,#1c2128))}.s28iv .c4t,.s28iv .tr{fill:color-mix(in srgb,#c9432c 78%,var(--svg-fg,#1c2128))}.s28iv .kt{fill:var(--svg-accent,#0b6e69)}.s28iv .c1n{fill:color-mix(in srgb,#2f6fd6 13%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.s28iv .c2n{fill:color-mix(in srgb,#1f8a4c 13%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.s28iv .c3n{fill:color-mix(in srgb,#b07d00 13%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.s28iv .c4n,.s28iv .bad{fill:color-mix(in srgb,#c9432c 15%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.3}.s28iv .key{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 17%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.6}.s28iv .st0{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.s28iv .eng{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.s28iv .p1{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1}.s28iv .p2{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1}.s28iv .p3{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1}.s28iv .pk{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 16%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1}.s28iv .p0{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1}.s28iv .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.s28iv .lk{stroke:var(--svg-accent,#0b6e69);stroke-width:1.5;fill:none}.s28iv .lb{stroke:#2f6fd6;stroke-width:1.4;fill:none}.s28iv .la{stroke:#b07d00;stroke-width:1.4;fill:none}.s28iv .lr{stroke:#c9432c;stroke-width:1.5;fill:none}.s28iv .dsh{stroke-dasharray:5 3}.s28iv .wall{stroke:var(--svg-accent,#0b6e69);stroke-width:2;stroke-dasharray:6 4;fill:none}.s28iv .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.s28iv .ah{fill:var(--svg-muted,#5d6570)}.s28iv .ak{fill:var(--svg-accent,#0b6e69)}.s28iv .ab{fill:#2f6fd6}.s28iv .aa{fill:#b07d00}.s28iv .ar{fill:#c9432c}.s28iv .el{font-size:10.5px;fill:var(--svg-muted,#5d6570);paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:4px}@media (prefers-color-scheme: dark){.s28iv text{fill:#dde2e7}.s28iv .mu{fill:#9aa3ad}.s28iv .chip{fill:#111417}.s28iv .c1b{fill:#10192b;stroke:#5d90e8}.s28iv .c2b{fill:#0f1e16;stroke:#4eb879}.s28iv .c3b{fill:#1f190a;stroke:#d9a93a}.s28iv .c4b{fill:#24120e;stroke:#e06c56}.s28iv .tkb{fill:#0f2120;stroke:#5ec4bc}.s28iv .prvb{fill:#15191e;stroke:#7b848e}.s28iv .extb{fill:#14181c;stroke:#7b848e}.s28iv .c1t{fill:#7fa8ee}.s28iv .c2t{fill:#4eb879}.s28iv .c3t{fill:#d9a93a}.s28iv .c4t,.s28iv .tr{fill:#e06c56}.s28iv .kt{fill:#5ec4bc}.s28iv .c1n{fill:#1a2a45;stroke:#5d90e8}.s28iv .c2n{fill:#16301f;stroke:#4eb879}.s28iv .c3n{fill:#2c230f;stroke:#d9a93a}.s28iv .c4n,.s28iv .bad{fill:#3a1d17;stroke:#e06c56}.s28iv .key{fill:#15302e;stroke:#5ec4bc}.s28iv .st0{fill:#1c2126;stroke:#9aa3ad}.s28iv .eng{stroke:#9aa3ad}.s28iv .p1{fill:#1a2a45;stroke:#5d90e8}.s28iv .p2{fill:#16301f;stroke:#4eb879}.s28iv .p3{fill:#2c230f;stroke:#d9a93a}.s28iv .pk{fill:#15302e;stroke:#5ec4bc}.s28iv .p0{fill:#1c2126;stroke:#9aa3ad}.s28iv .ln{stroke:#9aa3ad}.s28iv .lk{stroke:#5ec4bc}.s28iv .lb{stroke:#5d90e8}.s28iv .la{stroke:#d9a93a}.s28iv .lr{stroke:#e06c56}.s28iv .wall{stroke:#5ec4bc}.s28iv .sep{stroke:#353c43}.s28iv .ah{fill:#9aa3ad}.s28iv .ak{fill:#5ec4bc}.s28iv .ab{fill:#5d90e8}.s28iv .aa{fill:#d9a93a}.s28iv .ar{fill:#e06c56}.s28iv .el{fill:#9aa3ad;stroke:#111417}}</style>
+<defs><marker id="s28iv-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="s28iv-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ak"/></marker><marker id="s28iv-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ab"/></marker><marker id="s28iv-am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker><marker id="s28iv-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text x="14" y="21" class="b" style="font-size:13.5px">§10 &amp; §11 Entity identity &amp; visibility lifecycle</text>
+<text x="842" y="21" text-anchor="end" class="mu">CR 400.7 per-viewer handles + permutation invariance</text>
+<rect x="14" y="40" width="828" height="166" rx="10" class="c2b"/>
+<rect x="26" y="32" width="257" height="16" rx="3" class="chip"/><text x="31" y="44" class="s c2t">§10 stable handles · scoped to CR 400.7</text>
+<rect x="28" y="60" width="144" height="62" rx="6" class="key"/>
+<text x="100" y="81" text-anchor="middle" class="b">Internal ObjRef</text>
+<text x="100" y="98" text-anchor="middle" class="mu">(slot, inc) across turns</text>
+<text x="100" y="112" text-anchor="middle" class="kt s">stable within one zone</text>
+<path d="M172 91H202" class="lk" marker-end="url(#s28iv-k)"/>
+<rect x="202" y="60" width="148" height="62" rx="6" class="c3n"/>
+<text x="276" y="81" text-anchor="middle" class="b">ZoneMove (D5)</text>
+<text x="276" y="98" text-anchor="middle" class="mu">cast, bounce, death, tuck</text>
+<text x="276" y="112" text-anchor="middle" class="c3t s">incarnation += 1</text>
+<path d="M350 91H380" class="la" marker-end="url(#s28iv-am)"/>
+<rect x="380" y="60" width="144" height="62" rx="6" class="c3n"/>
+<text x="452" y="81" text-anchor="middle" class="b">Shuffle (CR 701.24a)</text>
+<text x="452" y="98" text-anchor="middle" class="mu">hidden-zone reorder</text>
+<text x="452" y="112" text-anchor="middle" class="c3t s">rotate hidden tracking</text>
+<path d="M524 91H570" class="lk" marker-end="url(#s28iv-k)"/>
+<rect x="570" y="48" width="98" height="86" rx="6" class="c1n"/>
+<text x="619" y="70" text-anchor="middle" class="b">Viewer gate</text>
+<text x="619" y="88" text-anchor="middle" class="mu m">seat_view::</text>
+<text x="619" y="102" text-anchor="middle" class="mu m">sees(slot)</text>
+<text x="619" y="120" text-anchor="middle" class="c1t s">per-seat K_v</text>
+<path d="M668 70H698" class="lk" marker-end="url(#s28iv-k)"/>
+<rect x="698" y="48" width="132" height="42" rx="6" class="key"/>
+<text x="764" y="66" text-anchor="middle" class="b m">H(K_v, slot, inc)</text>
+<text x="764" y="81" text-anchor="middle" class="mu">stable · unlinkable</text>
+<path d="M668 116H698" class="lr" marker-end="url(#s28iv-r)"/>
+<rect x="698" y="98" width="132" height="42" rx="6" class="bad"/>
+<text x="764" y="116" text-anchor="middle" class="b c4t">Redacted / card=0</text>
+<text x="764" y="131" text-anchor="middle" class="mu">no slot leaked</text>
+<rect x="28" y="150" width="802" height="42" rx="6" class="st0"/>
+<text x="42" y="168" class="s kt">Guarantees:</text>
+<text x="122" y="168" style="font-size:11px">1. Permanents, stack items &amp; own hand keep identical handle for GNN edges &amp; subgraph cache.</text>
+<text x="122" y="184" class="mu">2. Zone change or shuffle rotates ID so hidden cards cannot be linked across zones or shuffles.</text>
+<rect x="14" y="224" width="828" height="146" rx="10" class="c1b"/>
+<rect x="26" y="216" width="314" height="16" rx="3" class="chip"/><text x="31" y="228" class="s c1t">§11 visibility modes, permutation proof &amp; Redeal</text>
+<rect x="28" y="244" width="184" height="52" rx="6" class="c1n"/>
+<text x="120" y="265" text-anchor="middle" class="b">SeatView / SeatEncoder</text>
+<text x="120" y="282" text-anchor="middle" class="mu">public + own hand + known mask</text>
+<rect x="28" y="306" width="184" height="50" rx="6" class="eng"/>
+<text x="120" y="326" text-anchor="middle" class="b">FullView / HiddenEncoder</text>
+<text x="120" y="342" text-anchor="middle" class="mu">refused on gx-server &amp; SpellBench</text>
+<path d="M212 270H244" class="lb" marker-end="url(#s28iv-b)"/>
+<rect x="244" y="244" width="194" height="112" rx="6" class="key"/>
+<text x="341" y="267" text-anchor="middle" class="b">gx-encode::kit::check_seat</text>
+<text x="341" y="285" text-anchor="middle" class="mu">permute hidden hands &amp; libraries</text>
+<text x="341" y="300" text-anchor="middle" class="mu">compare encoded state + options</text>
+<text x="341" y="320" text-anchor="middle" class="s kt">assert 0 bytes changed</text>
+<text x="341" y="340" text-anchor="middle" class="mu">CR 400.2 · CR 708.2 · CR 708.5</text>
+<path d="M438 276H472" class="lb" marker-end="url(#s28iv-b)"/>
+<rect x="472" y="244" width="176" height="112" rx="6" class="c3n"/>
+<text x="560" y="267" text-anchor="middle" class="b">Edge belief tracker</text>
+<text x="560" y="285" text-anchor="middle" class="mu">remembers previously revealed</text>
+<text x="560" y="300" text-anchor="middle" class="mu">cards until shuffled / moved</text>
+<text x="560" y="320" text-anchor="middle" class="s c3t">pin constraints (outside</text>
+<text x="560" y="336" text-anchor="middle" class="s c3t">128 KB store, D1)</text>
+<path d="M648 300H682" class="la" marker-end="url(#s28iv-am)"/>
+<rect x="682" y="244" width="146" height="112" rx="6" class="c2n"/>
+<text x="755" y="267" text-anchor="middle" class="b">SeatRoot + Redeal</text>
+<text x="755" y="285" text-anchor="middle" class="mu m">Redeal::world_of</text>
+<text x="755" y="303" text-anchor="middle" class="mu">samples consistent</text>
+<text x="755" y="318" text-anchor="middle" class="mu">hidden worlds for</text>
+<text x="755" y="336" text-anchor="middle" class="s c2t">IS-MCTS / PIMC</text>
+</svg>

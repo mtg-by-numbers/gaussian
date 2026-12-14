@@ -88,6 +88,7 @@ TITLES = {
     "hld/25-coverage.md": "Coverage",
     "hld/26-policies.md": "Policies",
     "hld/27-decision-api.md": "Decision API",
+    "hld/28-rl-interface-spec.md": "RL interface spec",
     "blog/README.md": "All articles",
     "blog/01-gorge-lessons.md": "Lessons from gorge",
     "blog/04-effects-are-routines.md": "Effects are routines",
@@ -115,7 +116,7 @@ HLD_GROUPS = [
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
     ("Proof and speed", ["12", "14", "16", "19", "25"]),
-    ("Serving", ["17", "18", "20", "21", "22", "27"]),
+    ("Serving", ["17", "18", "20", "21", "22", "27", "28"]),
     ("Bots and policies", ["26", "policies", "bot-howto", "search-bot", "policy-cost", "seeding"]),
     ("Landing", ["23", "24"]),
 ]
