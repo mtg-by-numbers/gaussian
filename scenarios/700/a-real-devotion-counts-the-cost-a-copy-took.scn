@@ -1,0 +1,55 @@
+# A real creature that drains each opponent by your devotion to black
+# (Oracle id 38f3b157-0df4-409b-89cc-086e1531cd5b), and a real creature that
+# may enter as a copy of any creature (42226b87-0746-4ebf-9fd0-108d508462af):
+# the copy has the copied mana cost, which counts toward devotion before any
+# other effect is looked at (CR 700.5a, 707.2). The original shows two black
+# symbols and the copy two more, so the drain is for four from each of three
+# opponents.
+scenario a-real-devotion-counts-the-cost-a-copy-took
+cites 700.5a
+source cr-rule 700.5a
+seats 4
+format commander
+tag devotion copy oracle
+def "Stand-in Drainer" oracle 38f3b157-0df4-409b-89cc-086e1531cd5b
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "Stand-in Drainer" as @drainer
+card p1 hand "Stand-in Mimic" as @mimic
+mana p1 {U}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @drainer
+
+[actions]
+p1 choose @drainer
+
+[expect]
+zone @mimic battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p4 36
+life p1 52

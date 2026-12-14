@@ -1,0 +1,42 @@
+# A real creature whose power and toughness equal the cards in its controller's
+# hand (Oracle id 0fbe3805-b59b-47fc-ab21-f05a4aa4cfe0) and a real spell that
+# makes each player discard their hand, then draw seven (a8abd966-de7b-46a3-
+# 8ac7-8747ab35653a). In the middle of the resolution the creature is 0/0, but
+# state-based actions look at the game only after the spell has finished, by
+# when the hand is full again: the creature stays, seven by seven (CR 704.4).
+scenario a-real-hand-size-creature-survives-the-wheel-that-empties-the-hand-for-a-moment
+cites 704.4
+source cr-rule 704.4
+seats 4
+format commander
+tag sba resolution oracle
+def "Stand-in Hand Count" oracle 0fbe3805-b59b-47fc-ab21-f05a4aa4cfe0
+def "Stand-in Wheel" oracle a8abd966-de7b-46a3-8ac7-8747ab35653a
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hand Count" as @counter
+card p1 hand "Stand-in Wheel" as @wheel
+card p1 hand "Ash Bear" x 3
+mana p1 {2}{R}
+card p1 library "Ash Bear" x 9
+card p2 library "Ash Bear" x 9
+card p3 library "Ash Bear" x 9
+card p4 library "Ash Bear" x 9
+turn p1 main1
+priority p1
+
+[expect]
+power @counter 4
+
+[actions]
+p1 cast @wheel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @counter battlefield
+power @counter 7
+count p1 hand 7

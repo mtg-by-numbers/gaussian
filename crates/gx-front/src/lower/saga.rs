@@ -56,9 +56,17 @@ fn chapters(card: &mut Card, one_shot: bool, saga: &Value) -> Result<(), Refusal
         .and_then(Value::arr)
         .filter(|l| !l.is_empty())
         .ok_or_else(|| shape("chapter"))?;
+    let mut before: Option<&Value> = None;
     for ch in list {
         if !is_chapter(ch) {
             return Err(shape("chapter"));
+        }
+        // Wrong lowering the scenario crate turns on (docs/hld/16-scenarios.md): a
+        // chapter that has the same effect as the one before it is left out.
+        let twin = before.is_some_and(|b| args(b).get("body") == args(ch).get("body"));
+        before = Some(ch);
+        if twin && crate::toggle::on("chapters-with-one-effect-lower-once") {
+            continue;
         }
         push_ability(card, one_shot, ch)?;
     }
