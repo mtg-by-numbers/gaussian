@@ -491,7 +491,14 @@ impl Exec<'_> {
         let Some(e) = gx_view::chars::get(&d.view(), si) else {
             return Ok(None);
         };
-        let (card, face) = (copy_val::card(e.copy), copy_val::face(e.copy));
+        let (mut card, mut face) = (copy_val::card(e.copy), copy_val::face(e.copy));
+        // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): devotion
+        // reads the slot's own card, before any copy effect.
+        if gx_state::mutant::on("devotion-before-copy")
+            && let Some(s) = g.regions().slots.get(si)
+        {
+            (card, face) = (s.card, s.face);
+        }
         let prog = self.work.derive.prog;
         let has = |colour: u8| u32::from(mask >> colour & 1);
         let Some(spell) = prog

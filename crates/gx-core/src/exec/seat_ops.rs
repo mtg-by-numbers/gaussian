@@ -58,6 +58,11 @@ impl Exec<'_> {
         if each::left(g, s) {
             return Ok(());
         }
+        // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): the
+        // state-based check runs here, in the middle of a resolving routine.
+        if gx_state::mutant::on("state-actions-between-instructions") {
+            self.sweep_dead_creatures::<J, L, G>(g, d, log, pc)?;
+        }
         // A count past every slot only repeats drawing from an empty library;
         // capped so a draw loop stays inside the op budget.
         let mut count = amount(n).min(g.regions().slots.len() as u32 + 1);
