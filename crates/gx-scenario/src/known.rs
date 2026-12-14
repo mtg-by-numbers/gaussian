@@ -25,6 +25,7 @@
 //! `SEAT_KEYS`, `STEP_KEYS` and `EXPECT_KEYS`; a key none of them knows
 //! refuses the case (the expectation words are in `known/expect.rs`). [`regressions`] compares two reports.
 
+mod answers;
 mod compare;
 mod expect;
 mod state;
@@ -111,14 +112,20 @@ const SEAT_KEYS: [&str; 10] = [
 ];
 const STEP_KEYS: [(&str, &[&str]); 10] = [
     ("move", &["seat", "card", "to"]),
-    ("cast", &["seat", "card", "targets", "x", "kicks", "modes"]),
-    ("activate", &["seat", "card", "targets", "ability"]),
+    (
+        "cast",
+        &["seat", "card", "targets", "x", "kicks", "modes", "answers"],
+    ),
+    (
+        "activate",
+        &["seat", "card", "targets", "ability", "answers"],
+    ),
     ("pass", &["seat"]),
-    ("resolve", &[]),
+    ("resolve", &["answers"]),
     ("choose", &["seat", "answer"]),
     ("attack", &["seat", "card", "at"]),
     ("block", &["seat", "card", "blocks"]),
-    ("play", &["seat", "card"]),
+    ("play", &["seat", "card", "answers"]),
     ("pass-to", &["seat", "active", "step"]),
 ];
 const EXPECT_KEYS: [(&str, &[&str]); 14] = [
@@ -201,8 +208,11 @@ pub fn translate(case: &Value) -> Res<String> {
     let mut t = header(case, n)?;
     let handles = setup_block(case, n, &mut t)?;
     t.push_str("turn p1 main1\npriority p1\n[actions]\n");
+    let mut acting = "p1".to_string();
     for step in case.get("steps").and_then(Value::arr).unwrap_or(&[]) {
         step_line(step, &handles, &mut t)?;
+        acting = answers::seat_of(step, &handles).unwrap_or(acting);
+        answers::lines(step, &handles, &acting, &mut t)?;
     }
     t.push_str("[expect]\n");
     for e in case.get("expect").and_then(Value::arr).unwrap_or(&[]) {
@@ -461,12 +471,13 @@ fn step_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
         }
         _ => {
             let a = str_of(step, "answer");
-            let word = a
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '-' || c == ' ')
-                && !a.is_empty();
-            let a = if word { a.to_string() } else { h.get(a)? };
-            writeln!(t, "{} choose {a}", h.seat(step, "seat")?).unwrap();
+            writeln!(
+                t,
+                "{} choose {}",
+                h.seat(step, "seat")?,
+                answers::what(h, a)?
+            )
+            .unwrap();
         }
     }
     Ok(())
@@ -513,8 +524,12 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
             (Verdict::NotCompiled, first(&ps))
         }
         (Outcome::Fail(ps), Some(Failure::Setup)) => not_said(first(&ps)),
-        // Each difference is a line of its own in the note.
-        (Outcome::Fail(ps), _) => (Verdict::Different, lines(&ps)),
+        // A choice the case leaves open says nothing about the engine.
+        (Outcome::Fail(ps), _) => match ps.first().and_then(|p| answers::unanswered(&p.msg)) {
+            Some(m) => not_said(m),
+            // Each difference is a line of its own in the note.
+            None => (Verdict::Different, lines(&ps)),
+        },
         (Outcome::NotImpl(ps), _) => (Verdict::NotCompiled, first(&ps)),
         (Outcome::Invalid(ps), _) => not_said(first(&ps)),
         (Outcome::Dry, _) => not_said("the engine observed nothing".into()),
