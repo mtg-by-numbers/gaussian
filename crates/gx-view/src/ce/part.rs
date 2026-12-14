@@ -218,6 +218,13 @@ pub trait Program {
         let _ = (card, face);
         gx_prog::enter::Entry::NONE
     }
+    /// The day and night keyword byte of [`entry`](Self::entry) (`Entry::bound`;
+    /// CR 702.145a), without copying the whole entry: the day and night check
+    /// reads it for every permanent at every priority. The same byte as
+    /// `self.entry(card, face).bound`, which is the default body.
+    fn entry_bound(&self, card: u16, face: u8) -> u8 {
+        self.entry(card, face).bound
+    }
     /// The loyalty printed on face `face` of card `card` (CR 209.1, 306.5b): the
     /// counters it enters with, from the same [`entry`](Self::entry) rows the
     /// entering path reads. 0 by default, and for a face that enters with none.

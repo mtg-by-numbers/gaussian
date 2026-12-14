@@ -64,6 +64,15 @@ impl Entries {
             .unwrap_or(Entry::NONE)
     }
 
+    /// The day and night keyword byte of card id `card`'s entry
+    /// (`Program::entry_bound`), read in place: no copy of the row.
+    pub fn bound_of_card(&self, card: u16) -> u8 {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.by_card.get(k))
+            .map_or(Entry::NONE.bound, |e| e.bound)
+    }
+
     /// Whether some card has an entry grant (`Program::has_entry_grants`).
     pub fn any_grants(&self) -> bool {
         self.any_grants
@@ -94,5 +103,28 @@ mod tests {
             rows[at].sizes = [Some((1, 1)), Some((5, 5))];
             assert!(lists_sizes(&rows), "row {at}");
         }
+    }
+
+    /// The in-place byte is the one the copy holds, for a card with a row, one
+    /// past the table, and card id 0 (CR 702.145a).
+    #[test]
+    fn bound_in_place_equals_the_copied_entry() {
+        let mut day = Entry::NONE;
+        day.bound = gx_prog::enter::bound::DAY;
+        let table = Entries {
+            by_card: vec![Entry::NONE, day],
+            any: true,
+            any_sizes: false,
+            grants: vec![Vec::new(); 2],
+            any_grants: false,
+        };
+        for card in 0..=4 {
+            assert_eq!(
+                table.bound_of_card(card),
+                table.of_card(card).bound,
+                "card {card}"
+            );
+        }
+        assert_eq!(table.bound_of_card(2), gx_prog::enter::bound::DAY);
     }
 }

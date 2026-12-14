@@ -116,14 +116,14 @@ pub(crate) fn keyword_of(prog: &dyn Program, v: &View<'_>, s: &Slot, si: usize) 
     }
     // Engine point (CR 702.145b, 613.1f): the printed face is read always.
     if !chars::rewrites_abilities(v.ce_orders) || gx_state::mutant::on("bound-reads-printed-face") {
-        return prog.entry(s.card, s.face).bound & kw::KEYWORDS;
+        return prog.entry_bound(s.card, s.face) & kw::KEYWORDS;
     }
     if chars::get(v, si).is_some_and(|e| e.flags & ch_flag::LOST_ALL != 0) {
         return kw::NONE;
     }
     chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)
         .map_or(kw::NONE, |(card, face)| {
-            prog.entry(card, face).bound & kw::KEYWORDS
+            prog.entry_bound(card, face) & kw::KEYWORDS
         })
 }
 
@@ -266,4 +266,53 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (fl & !(sba::QUIET | priority::flag::LOOP_DONE)) as u64,
     )?;
     Ok(Some(Flow::Continue))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_prog::enter::Entry;
+
+    /// A program whose bound byte is answered by `entry_bound` and whose
+    /// `entry` must never be called.
+    struct Bound(u8);
+
+    impl Program for Bound {
+        fn face(&self, _: u16, _: u8) -> gx_view::ce::part::Face {
+            unreachable!("the day and night check reads no face")
+        }
+        fn has_entries(&self) -> bool {
+            true
+        }
+        fn entry(&self, _: u16, _: u8) -> Entry {
+            panic!("keyword_of copied a whole entry")
+        }
+        fn entry_bound(&self, _: u16, _: u8) -> u8 {
+            self.0
+        }
+    }
+
+    /// The printed face's bound byte comes through `entry_bound` (never
+    /// `entry`), masked to the keywords (CR 702.145a, 702.145b).
+    #[test]
+    fn keyword_of_reads_the_bound_byte_only() {
+        let zero = [0u8; 4096];
+        let v = View {
+            n: 2,
+            s: 0,
+            generations: &zero,
+            sba_cand: &zero,
+            repl_index: &zero,
+            trig_index: &zero,
+            mana_potential: &zero,
+            chars: &zero,
+            chars_spill: &zero,
+            ce_entries: &zero,
+            ce_orders: &zero,
+        };
+        let slot = Slot::ZERO;
+        for b in [kw::NONE, kw::DAY, kw::NIGHT] {
+            assert_eq!(keyword_of(&Bound(b), &v, &slot, 0), b);
+        }
+    }
 }
