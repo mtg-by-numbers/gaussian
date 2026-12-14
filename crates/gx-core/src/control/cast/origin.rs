@@ -331,7 +331,7 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             x.status & (status::TOKEN | status::COPY) == 0
                 && ((casting
                     && chars::casting_active(prog, x.card, 0).any(|c| {
-                        c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.escape()
+                        c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged()
                     }))
                     || (after && aftermath::has(prog, x.card)))
         });

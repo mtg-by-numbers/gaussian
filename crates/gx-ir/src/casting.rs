@@ -159,4 +159,10 @@ pub enum Casting {
     /// this cost, mana and one move of other graveyard cards to exile; the
     /// spell is not exiled after, and what enters came by escape (CR 702.138b).
     Escape(Box<crate::cost::Cost>),
+    // SIGN: #5159 deck 094 (D-LABEL append)
+    /// CR 601.3, 118.9: its owner may cast it from their graveyard for this
+    /// cost instead of its mana cost, mana and one other part (a sacrifice,
+    /// say); unlike escape the permanent is not marked, and the spell is not
+    /// exiled after.
+    YardCost(Box<crate::cost::Cost>),
 }
