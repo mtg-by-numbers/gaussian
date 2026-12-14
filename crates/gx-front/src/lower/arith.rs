@@ -11,7 +11,7 @@
 //! | `PartySize` of a player | `Expr::PartySize` | 700.8a, 700.8b |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
-//! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group | 603.2, 608.2h, 208.1, 202.3 |
+//! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group (also of a block pair's "that creature") | 603.2, 608.2h, 208.1, 202.3 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `ColorCount` of `EventSubject` ("the number of that spell's colors"; no other object) | `Expr::Sum(Prop::ColorCount, EventGroup)` | 603.2, 105.2, 202.2 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of a `Result` after an earlier move of one target (`ObjRef::TargetBecame`) | `Expr::Of` | 608.2c, 400.7, 208.1, 202.3 |
@@ -249,7 +249,13 @@ fn object_property(a: &Value) -> Option<Expr> {
     };
     // CR 603.2, 608.2h: a single-event trigger's group has one member, and a
     // member that has left is read from its held image (`gx-core::exec::each`).
-    if kind(a.get("object").unwrap_or(&Value::Null)) == Some("EventSubject") {
+    let object = a.get("object").unwrap_or(&Value::Null);
+    if kind(object) == Some("EventSubject") {
+        return Some(Expr::Sum(p, ObjSet::EventGroup));
+    }
+    // CR 509.3d, 603.2: "that creature" of a block pair is the same one-member group.
+    if kind(object) == Some("BlockPair") && obj_ref(object).is_ok_and(|o| o == ObjRef::EventSubject)
+    {
         return Some(Expr::Sum(p, ObjSet::EventGroup));
     }
     // A colour count is read by `GET` of the event's object alone: neither a

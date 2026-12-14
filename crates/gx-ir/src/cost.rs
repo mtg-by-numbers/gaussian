@@ -282,6 +282,11 @@ pub enum CostPart {
     /// control, their choice (CR 701.68a); a cost, or a step a reflexive
     /// trigger may follow (CR 701.68c).
     Blight(u8),
+    // SIGN: #2394 (exert as a cost), appended
+    /// Exert the source (CR 701.43a, 602.2b): it does not untap during its
+    /// controller's next untap step; an exerted permanent exerts again at no
+    /// extra cost (701.43b).
+    Exert,
 }
 
 /// A cost: its parts in printed order.

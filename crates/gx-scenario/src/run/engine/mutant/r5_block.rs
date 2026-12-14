@@ -123,7 +123,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BlockGroupNamesTheBlocker,
         &["509.3d"],
-        &["a-real-block-pair-trigger-names-the-other-creature"],
+        &[
+            "a-real-block-pair-trigger-names-the-other-creature",
+            "a-block-pair-body-reads-the-other-creatures-toughness",
+        ],
     ),
 ];
 

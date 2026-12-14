@@ -439,6 +439,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Mana(_) => "engine:cost part mana",
         CostPart::Tap => "engine:cost part tap",
         CostPart::Untap => "engine:cost part untap",
+        CostPart::Exert => "engine:cost part exert",
         CostPart::Sacrifice { .. } | CostPart::SacrificeX { .. } => "engine:cost part sacrifice",
         CostPart::Discard { .. } => "engine:cost part discard",
         CostPart::DiscardHand => "engine:cost part discard hand",
@@ -582,9 +583,26 @@ pub(crate) fn untap_leg() -> spell::Leg {
     }
 }
 
+/// "Exert this" (CR 701.43a): the source is exerted as a cost, no decision.
+pub(crate) fn exert_leg() -> spell::Leg {
+    spell::Leg {
+        kind: gx_prog::spell_legs::EXERT_SELF,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
 /// `{Q}` beside `{T}` (a cost that taps then untaps the source) and `{Q}` in a
 /// mana ability are not built: they refuse by name.
 pub(crate) fn check_untap(legs: &[spell::Leg], tap: bool, mana: bool) -> Result<(), Refusal> {
+    // CR 605.1a, 701.43a: exert in a mana ability's cost is not built.
+    if mana
+        && legs
+            .iter()
+            .any(|l| l.kind == gx_prog::spell_legs::EXERT_SELF)
+    {
+        return Err("engine:cost exert in a mana ability".into());
+    }
     if !legs
         .iter()
         .any(|l| l.kind == gx_prog::spell_legs::UNTAP_SELF)

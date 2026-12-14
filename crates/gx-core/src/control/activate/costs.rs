@@ -45,6 +45,7 @@ mod counters;
 mod discard_hand;
 mod energy;
 mod evidence;
+mod exert;
 pub(super) use energy::most as energy_most;
 mod grant;
 pub(super) use counters::remove_reps;
@@ -250,8 +251,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
             spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
             spell_legs::UNTAP_SELF => {}
-            // CR 601.2h: the discard legs are tested together below.
-            leg::DISCARD_RANDOM => {}
+            // CR 601.2h: discards are tested together below; CR 701.43a: exert always pays.
+            leg::DISCARD_RANDOM | spell_legs::EXERT_SELF => {}
             // CR 118.3, 701.9a: an empty hand pays it, so it is always payable.
             spell_legs::DISCARD_HAND if !discard_hand::payable(cx, seat) => return false,
             // CR 107.14, 118.3: every energy leg together, summed.
@@ -433,6 +434,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         spell_legs::PAY_ENERGY => return energy::pay(cx, f, seat, l.n, nx),
         // CR 107.6: the source untaps.
         spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
+        spell_legs::EXERT_SELF => return exert::pay(cx, f, src, (seat, nx)),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
         // CR 606.4, 107.3a: `n` times the announced X.
