@@ -122,9 +122,43 @@ pub fn redact_slots(slots: &mut [Slot], seat: u8, n: usize) -> usize {
     k
 }
 
+/// The link ids whose record keeps its value when its owner is hidden from a
+/// seat, in a redacted copy and in a world a search deals
+/// (`gx-core::marks::link`; `gx-core`'s `marks_registry` test pins each id to
+/// its name). A record here holds only facts every seat sees: who may play the
+/// card, since which turn, which row of a public table; it never names a card.
+/// Foretelling and plotting are special actions everyone sees (CR 702.143a,
+/// 702.143b, 702.170a), so a face-down card's seat and turn are public while
+/// which card it is stays hidden (CR 406.3, 406.3a). A kind not listed is
+/// blanked: a hidden object's named card lives there (CR 702.106b).
+///
+/// - `FORETOLD`: seat and turn of the foretelling. Public.
+/// - `PLOTTED`: seat and turn of the plotting. Public.
+/// - `WARPED`: owner and turn it was exiled by warp. Public.
+/// - `EXILE_PERMIT`: seat, window and turn of a play permission. Public.
+/// - `EXILE_HELD`: seat, cast only, mana rule, watch index of a play
+///   permission held while the card stays in exile. Public.
+/// - `HELD`: the row of the delayed record that holds the object, a row
+///   of a public table. Public.
+pub const PUBLIC_LINKS: &[u16] = &[
+    0x7F5B, // FORETOLD
+    0x7F5A, // PLOTTED
+    0x7F6E, // WARPED
+    0x7F58, // EXILE_PERMIT
+    0x7F6F, // EXILE_HELD
+    0x7F69, // HELD
+];
+
+/// Whether a record of link `id` keeps its value when its owner is hidden
+/// ([`PUBLIC_LINKS`]).
+pub fn link_is_public(id: u16) -> bool {
+    PUBLIC_LINKS.contains(&id)
+}
+
 /// Blanks the value of every linked-ability record (CR 607) whose owning
 /// object is hidden from `seat` (12 "Redact": a hidden object's named card
-/// lives there, 702.106b), in a copy the caller owns. Returns how many.
+/// lives there, 702.106b), in a copy the caller owns, except a kind of
+/// [`PUBLIC_LINKS`]. Returns how many.
 pub fn redact_links(
     links: &mut [LinkedAbilityRecord],
     slots: &[Slot],
@@ -134,7 +168,10 @@ pub fn redact_links(
     let mut k = 0;
     for l in links.iter_mut() {
         let owner = usize::from(l.owner as u16);
-        if l.owner != 0 && slots.get(owner).is_some_and(|s| hidden(s, seat, n)) {
+        if l.owner != 0
+            && !link_is_public(l.link)
+            && slots.get(owner).is_some_and(|s| hidden(s, seat, n))
+        {
             l.value = 0;
             k += 1;
         }

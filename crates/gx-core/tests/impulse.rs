@@ -4,11 +4,9 @@
 //! as a cast at its own mana cost, a marked land as the turn's land play, and
 //! the window ends on time in a four-seat turn order. Invented cards:
 //!
-//! - "Stub Land": a land.
-//! - "Stub Bear": a creature costing `{1}` at sorcery timing.
-//! - "Stub Flash": a creature with flash costing `{1}`, so its listing
-//!   depends on the permission and the pool alone, never on the step.
-//! - "Stub Green": the same costing `{G}`.
+//! - "Stub Land": a land. "Stub Bear": a creature costing `{1}` at sorcery timing.
+//! - "Stub Flash": a creature with flash costing `{1}`, so its listing depends on the
+//!   permission and the pool alone, never on the step. "Stub Green": the same costing `{G}`.
 //!
 //! A permission held while the card stays in exile (window 3, bit 5 the
 //! controller's, bit 3 cast only, bit 4 mana of any type) is at the end.
@@ -53,7 +51,6 @@ const GREEN: u16 = 5;
 /// (`cast::origin::EXILE_PERMIT`).
 const EXILE_PERMIT: u8 = 12;
 
-/// `{1}` and `{G}`.
 const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
 const G: Pips = [0, 0, 0, 0, 1, 0, 0, 0];
 
@@ -108,6 +105,9 @@ impl Program for Guide {
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         matches!(card, BEAR | FLASH | GREEN).then(|| self.spell(card))
+    }
+    fn foretell_cost(&self, card: u16) -> Option<Pips> {
+        (card == FLASH).then_some(ONE)
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         matches!(r, 103..=105).then(|| self.spell(r - 100))
