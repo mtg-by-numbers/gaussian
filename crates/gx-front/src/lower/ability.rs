@@ -368,6 +368,17 @@ fn excess_rider(
     })
 }
 
+/// The first lane that lowers a pair (or triple) of instructions at `i`, a flip
+/// and the "if you win" after it included (`super::lanes::coin_flip`).
+fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    super::lanes::m1_t15::pair(ins, i)
+        .or_else(|| super::lanes::choose_act::pair(ins, i))
+        .or_else(|| super::lanes::sb_colour::split(ins, i))
+        .or_else(|| super::lanes::prevent_source::pair(ins, i))
+        .or_else(|| super::lanes::coin_flip::pair(ins, i))
+        .or_else(|| super::lanes::hand_discard::triple(ins, i))
+}
+
 /// Lowers a slice of `Instruction` values (shared by [`body`] and
 /// `flow::effects`), matching whole look-take, reveal-until and post-search
 /// reveal chains (`super::library::look`) before single-instruction arms.
@@ -388,12 +399,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // damage source and its next-occurrence prevention
         // (`super::lanes::prevent_source`), or of a revealed hand and its
         // chosen discard (`super::lanes::hand_discard`).
-        if let Some((used, res)) = super::lanes::m1_t15::pair(ins, i)
-            .or_else(|| super::lanes::choose_act::pair(ins, i))
-            .or_else(|| super::lanes::sb_colour::split(ins, i))
-            .or_else(|| super::lanes::prevent_source::pair(ins, i))
-            .or_else(|| super::lanes::hand_discard::triple(ins, i))
-        {
+        if let Some((used, res)) = lane_pair(ins, i) {
             out.push(res?);
             i += used;
             continue;

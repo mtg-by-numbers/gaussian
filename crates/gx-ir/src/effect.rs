@@ -704,6 +704,8 @@ pub enum Effect {
     BecomeBlocked(ObjRef),
     /// Tokens entering attacking a player or a planeswalker they control (CR 508.4, 508.7).
     CreateTokensAttackingOrWalker(Box<crate::tokens::CreateTokens>, bool, PlayerRef),
+    /// Tokens that enter blocking the attacker (CR 509.4, 111.1). Appended.
+    CreateTokensBlocking(Box<crate::tokens::CreateTokens>, ObjRef),
 }
 
 /// An ability's announced targets and its effects in order.

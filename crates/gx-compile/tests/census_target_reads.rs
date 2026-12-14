@@ -279,7 +279,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             obj_ref(*o, seen);
             filter(f, seen);
         }
-        Cond::DayNight(_) => {}
+        Cond::DayNight(_) | Cond::FlipWon => {}
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -397,6 +397,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(&k.count, seen);
         }
         Effect::CreateTokensAttached(k, host, _) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            obj_ref(*host, seen);
+        }
+        Effect::CreateTokensBlocking(k, host) => {
             player_ref(k.who, seen);
             value(&k.count, seen);
             obj_ref(*host, seen);

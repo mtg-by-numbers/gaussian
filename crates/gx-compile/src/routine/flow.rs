@@ -38,7 +38,6 @@ mod may;
 pub(in crate::routine) mod once;
 mod row;
 mod union;
-
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
@@ -699,6 +698,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
         // CR 732.1: the game's designation, read as the instruction runs.
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
+        C::FlipWon => cmps::flip_won(t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) => return cmps::not_built(),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.

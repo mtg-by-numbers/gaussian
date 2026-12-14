@@ -516,7 +516,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
-        Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::DayNight(_) => {}
+        Cond::SubjectHadCounters
+        | Cond::SubjectCounters(..)
+        | Cond::DayNight(_)
+        | Cond::FlipWon => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) => {}

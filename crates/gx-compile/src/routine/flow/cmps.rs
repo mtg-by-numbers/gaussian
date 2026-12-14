@@ -63,6 +63,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::MaxSpeed(_) => "MaxSpeed",
         C::DayNight(_) => "DayNight",
+        C::FlipWon => "FlipWon",
     };
     Err(format!("engine:intervening if {name}"))
 }
@@ -155,4 +156,19 @@ pub(super) fn retest(
     t.lines.push(format!("JUMP_IF {d}, #{next}"));
     t.lines.push("RET".into());
     Ok(())
+}
+
+/// "If you win the flip" (CR 705.2): `FLIP rF, ctx.controller`, then 1 in a
+/// register when the controller, calling heads, wins (heads is 0).
+pub(super) fn flip_won(t: &mut super::Text<'_>) -> Result<String, Refusal> {
+    let (f, d) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("FLIP r{f}, ctx.controller"));
+    // Scoped wrong compiles (CR 705.2): tails wins, or every flip does.
+    let want = u8::from(crate::toggle::on("flip-tails-wins"));
+    if crate::toggle::on("flip-always-won") {
+        t.lines.push(format!("LOAD r{d}, #1"));
+    } else {
+        t.lines.push(format!("EQ r{d}, r{f}, #{want}"));
+    }
+    Ok(format!("r{d}"))
 }

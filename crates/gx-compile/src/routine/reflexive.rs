@@ -257,6 +257,7 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         | Effect::CreateTokensAttached(..)
         | Effect::CreateTokensAttacking(..)
         | Effect::CreateTokensAttackingOrWalker(..)
+        | Effect::CreateTokensBlocking(..)
         | Effect::CreateTokenCopiesAttacking(..) => Ok(()),
         Effect::Library(x)
             if matches!(
@@ -462,6 +463,7 @@ pub(super) fn step(
         | Effect::CreateTokensAttached(..)
         | Effect::CreateTokensAttacking(..)
         | Effect::CreateTokensAttackingOrWalker(..)
+        | Effect::CreateTokensBlocking(..)
         | Effect::CreateTokenCopiesAttacking(..) => made(e, c, t),
         Effect::Library(x) => library_op(x, e, c, t),
         Effect::AddMana(_)

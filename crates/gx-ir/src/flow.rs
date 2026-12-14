@@ -143,6 +143,10 @@ pub enum Cond {
     /// neither day nor night", "if it's night". Read when the instruction
     /// runs, never earlier.
     DayNight(DayNight),
+    // #5252 (D-LABEL append)
+    /// The controller flips a coin, calling heads, and wins the flip (CR
+    /// 705.2): flipped as the condition is tested, so once per test.
+    FlipWon,
 }
 
 /// The game's day and night designation (CR 732.1).
