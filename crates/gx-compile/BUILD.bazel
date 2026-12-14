@@ -52,6 +52,7 @@ gx_tests(
         "census_shared_limit",
         "census_target_reads",
         "census_cost_order",
+        "choose_may_obj_loop",
         "choose_objects_shapes",
         "command_zone_trigger",
         "class_census",
@@ -92,6 +93,7 @@ gx_tests(
     census_data = [
         "finish_decks_095",
         "put_then_change_cards",
+        "choose_may_obj_loop",
         "choose_objects_shapes",
         "backup",
         "boast",
