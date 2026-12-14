@@ -9,8 +9,13 @@
 //! (the hideaway pattern: the card's object after the move is the next
 //! incarnation of its slot). The window operand is `choose_one | until << 1`
 //! (`until` 0 this turn, 1 the end of the seat's next turn, 2 its next end
-//! step); the compiler refuses `choose_one`, so the op does too. The row's
-//! value is `control::cast::origin::exile_permit::window`.
+//! step). The row's value is `control::cast::origin::exile_permit::window`.
+//!
+//! Bit 0, "choose one" (CR 608.2d), exiles the same `n` cards but marks only
+//! the cards that set register `s0` holds: the one a `SEARCH` look chose among
+//! the top `n` (`TAKE_TOP s1`) just before. The others are exiled with no
+//! permission; the pick is made before the move, among the cards the move
+//! takes, and a card a replacement keeps from exile is marked by neither.
 //!
 //! `until` 3 holds the permission while the card stays in exile, in its own mark
 //! `marks::link::EXILE_HELD` (CR 611.2a, 400.7); bit 3 cast only, bit 4 mana of
@@ -36,7 +41,7 @@
 //! library and two staged rows per card (three face down, five when it is
 //! another player's).
 
-use gx_prog::op::{Ctx, Opcode};
+use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_prog::spell::impulse_bits::{WINDOW_END, window as w};
 use gx_prog::spell::tally::MAX_WATCHES;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -79,7 +84,6 @@ impl Exec<'_> {
         let window = Self::imm(c);
         let until = w::UNTIL.get(window) as u8;
         let held = until == 3;
-        let down = w::FACE_DOWN.get(window) != 0;
         if unknown(window) || usize::from(w::WATCH.get(window)) > MAX_WATCHES {
             return Err(bad);
         }
@@ -91,6 +95,10 @@ impl Exec<'_> {
         } else {
             seat
         };
+        let picked = (w::CHOOSE.get(window) != 0)
+            .then(|| self.set_reg(g, Arg::Imm(0), pc, op))
+            .transpose()?
+            .map(|(_, at)| at);
         self.need_flush(pc)?;
         // One walk of the library's top `n` cards stages their moves and marks
         // as it goes; an amount whose rows pass the batch's staging fails by
@@ -127,12 +135,12 @@ impl Exec<'_> {
                 Event::zone_move(0, o.to_u32(), pack_dest(exile, Pos::Top), Cause::Effect),
                 pc,
             )?;
-            if down {
-                self.stage(Event::new(K::TurnFaceDown, 0).with_a(after.to_u32()), pc)?;
-                for (kind, who) in looks(seat, player).into_iter().flatten() {
-                    let row = Event::new(kind, 0).with_a(after.to_u32());
-                    self.stage(row.with_b(1 << who), pc)?;
-                }
+            if w::FACE_DOWN.get(window) != 0 {
+                self.stage_down(after, (seat, player), pc)?;
+            }
+            // The wrong engine `impulse-choose-marks-all` marks every card taken.
+            if !chosen(r.frames, picked, si) && !gx_state::mutant::on("impulse-choose-marks-all") {
+                continue;
             }
             self.stage(
                 Event::new(K::LinkSet, 0)
@@ -143,6 +151,33 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+impl Exec<'_> {
+    /// The rows that turn `after` face down, known to `player` alone (CR 406.3).
+    fn stage_down(
+        &mut self,
+        after: ObjRef,
+        (seat, player): (u8, u8),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        self.stage(Event::new(K::TurnFaceDown, 0).with_a(after.to_u32()), pc)?;
+        for (kind, who) in looks(seat, player).into_iter().flatten() {
+            let row = Event::new(kind, 0).with_a(after.to_u32());
+            self.stage(row.with_b(1 << who), pc)?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether slot `si` is a card the exile marks: every one without a pick, else
+/// the members of the set register at frame offset `picked` (CR 608.2d).
+fn chosen(frames: &[u8], picked: Option<usize>, si: u16) -> bool {
+    picked.is_none_or(|at| {
+        frames
+            .get(at + usize::from(si) / 8)
+            .is_some_and(|b| b & (1 << (si % 8)) != 0)
+    })
 }
 
 /// The held mark's value for `player` under window operand `win`.
@@ -156,7 +191,7 @@ fn held_of(win: u16, player: u8) -> u16 {
     )
 }
 
-/// Whether the op has no meaning for window operand `win`: choose one, a bit above
+/// Whether the op has no meaning for window operand `win`: choose one held, a bit above
 /// 12, any type with any colour, or a held window's flag on another window.
 fn unknown(win: u16) -> bool {
     let held = w::UNTIL.get(win) == 3;
@@ -165,7 +200,7 @@ fn unknown(win: u16) -> bool {
         | w::ANY_COLOUR.mask()
         | w::FACE_DOWN.mask()
         | w::WATCH.mask();
-    w::CHOOSE.get(win) != 0
+    (w::CHOOSE.get(win) != 0 && held)
         || win >> WINDOW_END != 0
         || (w::ANY_TYPE.get(win) != 0 && w::ANY_COLOUR.get(win) != 0)
         || (!held && win & only_held != 0)

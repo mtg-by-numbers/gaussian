@@ -39,7 +39,7 @@ const fn f(shift: u8, width: u8) -> Field {
 /// The `IMPULSE_EXILE` window operand (its third argument).
 pub mod window {
     use super::{Field, f};
-    /// "Choose one": never set, the op fails on it.
+    /// "Choose one": only the cards of `s0` get the permission (not held).
     pub const CHOOSE: Field = f(0, 1);
     /// 0 this turn, 1 next turn, 2 next end step, 3 while exiled.
     pub const UNTIL: Field = f(1, 2);
