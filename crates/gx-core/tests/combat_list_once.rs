@@ -237,3 +237,38 @@ fn a_posed_attack_decision_asks_each_permanent_once() {
     // would cost thirty.
     assert_eq!(more - calls, 20, "{calls} then {more}");
 }
+
+/// `legal::keep` gives a scratch the list of a posed decision as `step` left
+/// it: `posed` answers with the same codes, a list of another length or one
+/// over the buffer is not kept, and the tag of a list not kept is clear.
+#[test]
+fn a_kept_list_answers_posed_as_the_posed_one_did() {
+    for (seed, atk, blk) in [(1, 1, 1), (2, 3, 2), (3, 5, 4)] {
+        let mut w = W::new(seed);
+        let a = w.active();
+        for _ in 0..atk {
+            w.create(BEAR, a);
+        }
+        for _ in 0..blk {
+            w.create(BEAR, next_seat(a));
+        }
+        let d = w.to(DecisionKind::DeclareAttackers);
+        let codes = posed(&w, &d).expect("a list is posed");
+        let before = w.x.legal_tag;
+        legal::clear_tag(&mut w.x.legal_tag);
+        assert!(posed(&w, &d).is_none());
+        let list = (&mut w.x.legal[..], &mut w.x.legal_tag);
+        legal::keep(list, &*w.g, &d, &codes);
+        assert_eq!(w.x.legal_tag, before, "board {seed}: the tag is the posed one");
+        assert_eq!(posed(&w, &d), Some(codes.clone()), "board {seed}");
+        // A list of another length than the decision's is not kept.
+        let list = (&mut w.x.legal[..], &mut w.x.legal_tag);
+        legal::keep(list, &*w.g, &d, &codes[..codes.len() - 1]);
+        assert!(posed(&w, &d).is_none(), "board {seed}: a short list is kept");
+        // Nor one longer than the buffer.
+        let long = vec![0u32; w.x.legal.len() + 1];
+        let list = (&mut w.x.legal[..], &mut w.x.legal_tag);
+        legal::keep(list, &*w.g, &d, &long);
+        assert!(posed(&w, &d).is_none(), "board {seed}: a long list is kept");
+    }
+}

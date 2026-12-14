@@ -535,13 +535,14 @@ impl Seat {
         if !searched(dec, prev) {
             return base.unwrap_or_else(|| self.base.answer(pos, dec, codes, cx));
         }
-        let root = Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes).after(self.prev.as_ref());
-        let o = s.run(
-            &root,
-            &SearchCtx { seed: cx.seed },
-            &self.cfg,
-            &mut lv::sims(self.cfg.sims),
-        );
+        let scx = SearchCtx { seed: cx.seed };
+        let live = (&mut *pos.g, &mut *pos.d, &mut *pos.x);
+        let sole = s.answer_sole(live, dec, codes, &scx, &self.cfg);
+        let o = sole.unwrap_or_else(|| {
+            let root =
+                Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes).after(self.prev.as_ref());
+            s.run(&root, &scx, &self.cfg, &mut lv::sims(self.cfg.sims))
+        });
         count(&o, self.cfg.worlds);
         self.depth.add(&o);
         self.qgap.add(&o);

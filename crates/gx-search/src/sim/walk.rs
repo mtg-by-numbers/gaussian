@@ -158,6 +158,17 @@ pub(crate) struct Parts<'a> {
     pub(crate) x: &'a mut Scratch,
 }
 
+impl Parts<'_> {
+    /// The same buffers, lent on for one call.
+    pub(crate) fn lend(&mut self) -> Parts<'_> {
+        Parts {
+            g: &mut *self.g,
+            d: &mut *self.d,
+            x: &mut *self.x,
+        }
+    }
+}
+
 /// A searched root's place in the searching seat's turn history (CR 732.2a,
 /// 104.4b): the turn, the stack depth and the seat-view state key it was
 /// observed at.
@@ -182,14 +193,29 @@ impl RootKey {
         hist: &mut TurnHistory,
         dec: &Decision,
     ) -> Option<Self> {
+        let parts = Parts {
+            g: &mut w.g,
+            d: &mut w.d,
+            x: &mut w.x,
+        };
+        Self::observe_in(parts, program, hist, dec)
+    }
+
+    /// [`Self::observe`] over the three buffers.
+    pub(crate) fn observe_in(
+        Parts { g, d, x }: Parts<'_>,
+        program: &dyn Program,
+        hist: &mut TurnHistory,
+        dec: &Decision,
+    ) -> Option<Self> {
         if dec.kind != Kind::Priority {
             return None;
         }
-        let chars = match gx_view::chars::pull(&*w.g, &mut *w.d, &program, &mut *w.x) {
-            Ok(_) => Some(gx_view::derive::Buffer::view(&*w.d)),
+        let chars = match gx_view::chars::pull(&*g, &mut *d, &program, &mut *x) {
+            Ok(_) => Some(gx_view::derive::Buffer::view(&*d)),
             Err(_) => None,
         };
-        let v = SeatView::new(Board::new(&mut *w.g, chars), dec.answerer);
+        let v = SeatView::new(Board::new(g, chars), dec.answerer);
         let key = hist.observe(&v);
         Some(Self {
             turn: v.turn(),
