@@ -7,10 +7,10 @@ Tree search in four-seat Magic runs out of simulations long before it runs out o
 > **The short version**
 >
 > - **Policy = instinct, value = judgment.** A policy head focuses 50–100 simulations on the strongest moves; a value head scores each seat's win share at leaves so the tree can stop early.
-> - **Naive four-seat value fails.** One-pass Commander outcomes starved a pure net value leaf to 14.97% win share against 36.35% for the hand-tuned heuristic (160 paired games).
-> - **MageZero is a Hierarchical Graph Transformer.** Two sparse local passes, 2 global Transformer layers, 3 routed policy heads, and 2-pass clipped PPO beat A2C by +80–100 Elo.
-> - **Exact-integer quantization loses almost nothing.** Six of six quantized models matched CPU and GPU outputs bit-for-bit across 500 Commander positions while giving up only 0.01–0.08 percentage points of top-1 agreement.
-> - **Two tiers resolve the speed-vs-scale dilemma.** Train a ~2.5M-parameter Entity GNN teacher on GPU, then distill smooth policy and value targets into a 41–151 KiB exact-integer student inside CPU search.
+> - **Pure win/loss outcomes starve value; perceived win-rate targets fix it.** Training on raw Commander outcomes overfits card tables in under an epoch (`16.7%` blended leaf), while blending continuous win-rate targets (`mix:0.25` or teacher `v_T`) cuts calibration error 4–7× and lifts blended Commander play to `30.6%` (`+13.9 pp`).
+> - **MageZero is a Hierarchical Graph Transformer.** Two sparse local passes, 2 global Transformer layers, 3 routed policy heads, and 2-pass clipped PPO beat A2C by +80–100 Elo—and scale cleanly to 4-player Commander (`41.4%` vs 3× heuristic on unseen precons with zero search).
+> - **Exact-integer quantization loses almost nothing.** Quantized `i8` models match CPU and GPU bit-for-bit (`0` share/logit diff), and distilling smooth `v_T` targets shrinks float↔`i8` drift 6× (`99.2%` argmax parity).
+> - **Distillation beats its own teacher on CPU.** A `151 KiB` `i8` student distilled from our 25 MB GPU Entity GNN hits **`77.0%` blended** and **`72.3%` pure neural value** on CPU Pauper (`92k–129k leaves/s`), matching `gorge` `scratch1h` (`77.3%`) with zero GPU in play.
 
 *Previously in this series: [How a search looks ahead](13-search-primer.md) introduced PUCT, four-seat `max-n`, and redealt worlds; [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md) cut the engine work under each simulation. Where the search bot's open hypotheses sit today is [The search bot and its nets](../search-bot.md).*
 
@@ -100,31 +100,49 @@ Gaussian separates what is already merged and tested on `main` (`665280aaf`) fro
 
 </details>
 
-### Measured baselines: `gorge/dirac` vs. our GPU Entity GNN
+### Measured plateaus: 1v1 Pauper (`gorge` vs. Entity GNN) and 4-player Commander
 
-To set a concrete yardstick, we compared `gorge/dirac`'s 1-hour-from-zero Pauper run (`scratch1h` on an 8-deck Pauper grid) against our clean-room GPU Entity GNN on the exact same 8 decks.
+To set a concrete 1v1 yardstick, we ran our clean-room GPU Entity GNN to true plateau (`81,920` games) on the exact same 8-deck Pauper grid as `gorge/dirac`'s 1-hour-from-zero run (`scratch1h`, `82,125` games, up to 100-sim MCTS during training):
 
-Inspecting `dirac`'s `MLPNet` (602,370 total parameters) revealed a striking split: **87.0% of its parameters (524,288)** sit inside one hashed card-name lookup table, leaving only **78,082 parameters (13.0%)** for the actual MLP trunk and heads. After 48.6 minutes and 82,125 self-play games at up to 100 simulations, `scratch1h` reached **77.3% [69.4%, 83.7%] vs `hbot`**, plateauing at 51.6% against its prior iteration.
+- **`gorge/dirac` `scratch1h` (`602k` params: `87.0%` hashed card table, `13.0%` trunk):** reached **`77.3% [69.4%, 83.7%]`** vs `hbot` at 100 sims (`i8`: `72.7%`, `i9`: `71.1%`, `i10`: `77.3%` in `48.6 min`).
+- **Our Entity GNN PPO (zero MCTS in training, zero card hash table, `25.4%` stand-in cards in Gaussian's Pauper pool):** reached **`73.4% [65.2%, 80.3%]`** (`94W/33L/1C`, decided `74.0%`) at `65,536` games (`100 sims`, `c_puct=0.50` matching `gorge`)—beating `gorge` `i8` and `i9` in 20% fewer games—and **`71.1% [62.7%, 78.2%]`** at `81,920` games (`c_puct=1.25`, `+13.3 pp` over 0-sim at `10,720 leaves/s`), confirming a true plateau within overlapping 95% CIs of `gorge`.
+- **Why the remaining `-3.9 to -6.2 pp` gap:** (1) 0-sim PPO self-play value calibration (`0.449` log-loss / `0.874` AUC vs `gorge`'s BCE early-stopped `0.352` / `0.916`); (2) `25.4%` stand-in cards (`122/480` slots; `Rally` with only 5 stand-ins caused over half our 0-sim losses); (3) multi-turn synergy decks (`Wildfire`, `Spy`) lag without search-in-the-loop targets; and (4) `c_puct=0.50` (`+4.7 pp`) plus decision caps (`-0.6 to -1.6 pp`).
 
-On the exact same 8 Pauper decks, our GPU Entity GNN reached **56.2% (36/64) vs `hbot`** in just **8,192 games** (32.4 minutes, 10× fewer games) and **32 simulations**—already matching `scratch1h`'s 15,084-game checkpoint without any card hash table, while still climbing steeply.
+In **4-player Commander** across `87` training precons and **`21` strictly unseen eval precons** (null win share = `25.0%`), the two model families plateau in very different places:
+
+- **`main` `mlp/2` (`rows/4`, `545 KiB`, `3,999` iter-0 `search-tree-50` games, stall rate down `7.9×` to `0.475%`):** Default `--value outcome` memorizes the `4,096` card rows in under 1 epoch (unseen Brier `0.3269`), crashing blended-leaf search to `16.67%`. Switching to **`vcal` (`--value mix:0.25 --value-weight 0.15 --weight-decay 0.02`)** cures memorization completely (unseen Brier `0.1847–0.1866`, matching the 50-sim heuristic ceiling `0.1833`) and rescues blended-leaf search from **`16.67% → 30.56%`** (`+13.9 pp`). Value plateaus by `600–1,800` games, policy still climbs at `4,000` games (`79.2% → 80.8%`), and live 4-top search plateaus around **`~25–27%`** (`96/192` width adds zero OOS gain).
+- **4-player Entity GNN (`2.41M` params, 4-seat cross-entropy value head, `0-sim` PPO):** Breaks decisively past `mlp/2`'s `~25–27%` ceiling **with zero search**, plateauing around **`~2,000–2,560` games** (`~500k–644k` transitions, `~20 min` on GPU 0, `0.05%` error rate). On 128 rotated unseen-precon games, `stage1/best.pt` (`2,560g`) scores **`75.8%`** vs 3× `rnd` (`0` losses), **`41.4%`** (`43.0%` at `3,072g`) vs 3× `heur` (`+16.4 to +18.0 pp` above parity, `p < 0.0001`), and **`20.3%`** vs 3× `hbot`.
 
 <details>
-<summary>Full numbers: Route B 8-deck Pauper training and GPU IS-MCTS sweep, 10 rows</summary>
+<summary>Full numbers: 81.9k Pauper GNN plateau, 4P Commander GNN plateau, and 4k Commander mlp/2 scaling</summary>
 
-Measured on GPU 0 (`run-pauper8-scratch`, exact 8-deck Pauper grid, 256 concurrent games, 0 engine errors). IS-MCTS sweep evaluated `best.pt` (Iter 16) on fresh seed 100000, 64 paired games per row, `--max-decisions 1200`.
+#### 1v1 Pauper 8-Deck Entity GNN PPO Plateau (128 paired games, unseen seed `200000`, `vl_batch=8`)
 
-| Stage / Sim budget | Cum. Games | Wall | Win vs `rnd` | Win vs `heur` | Win vs `hbot` | Notes |
-|---|---:|---:|---:|---:|---:|---|
-| PPO Iter 0 (0-sim) | 0 | 0.6m | 17.2% | 0.0% | 1.6% (1/64) | random weights |
-| PPO Iter 2 (0-sim) | 1,024 | 6.2m | 84.4% | 17.2% | 21.9% (14/64) | `avg_b = 32.5` |
-| PPO Iter 4 (0-sim) | 2,048 | 10.8m | 92.2% | 34.4% | 31.2% (20/64) | `avg_b = 29.7` |
-| PPO Iter 6 (0-sim) | 3,072 | 14.7m | 95.3% | 45.3% | 39.1% (25/64) | `avg_b = 21.7` |
-| PPO Iter 8 (0-sim) | 4,096 | 17.9m | 96.9% | 51.6% | 40.6% (26/64) | `avg_b = 18.9` |
-| PPO Iter 12 (0-sim) | 6,144 | 24.8m | 95.3% | 42.2% | 48.4% (31/64) | `avg_b = 22.6` |
-| PPO Iter 16 (0-sim) | 8,192 | 32.4m | 96.9% (62/64) | 50.0% (32/64) | 56.2% (36/64) | still climbing (`c0/e0`) |
-| IS-MCTS 0 sims | 8,192 | 8.7s | — | — | 43.8% (28/32/0) | 8,819 leaves (1,012.7/s) |
-| IS-MCTS 16 sims | 8,192 | 121.1s | — | — | 54.7% (35/26/0) | +10.9 pp, 1,017.0 leaves/s |
-| IS-MCTS 32 sims | 8,192 | 244.3s | — | — | 56.2% (36/26/0) | +12.5 pp, 989.6 leaves/s |
+| Checkpoint | Cum. Games | `c_puct` | `0-sim` vs `hbot` | `32-sim` vs `hbot` | **`100-sim` vs `hbot` (95% CI)** | `leaves/s` |
+|---|---:|---:|---:|---:|---|---:|
+| `run-pauper8-scratch/best.pt` | 8,192 | 1.25 | — | — | `58.6%` `[49.9, 66.8]` | `8,427` |
+| `iter32-best.pt` (`lr=3e-4`) | 40,960 | 1.25 | `57.8%` | `58.6%` | `64.8%` `[56.2, 72.6]` | `9,411` |
+| `stage2-65k.pt` (`lr=1e-4`) | 65,536 | 1.25 | **`61.7%`** | `64.1%` | `68.8%` `[60.3, 76.1]` | `7,016` |
+| **`stage2-65k.pt` (`lr=1e-4`)** | **65,536** | **`0.50`** | `61.7%` | — | **`73.4%`** `[65.2, 80.3]` (`94W/33L/1C`) | **`10,860`** |
+| **`best.pt` (`lr=7.5e-5`)** | **81,920** | **1.25** | `57.8%` | `64.8%` | **`71.1%`** `[62.7, 78.2]` (`91W/36L/1C`) | **`10,720`** |
+| `gorge` `scratch1h` `i10` (ref) | 82,125 | `0.50` | — | — | **`77.3%`** `[69.4, 83.7]` (`99W/29L`) | — |
+
+#### 4-Player Commander Entity GNN (`0-sim` PPO, 21 strictly unseen eval precons, 128 rotated games/opponent)
+
+| Checkpoint | Cum. Games | States | `vf_loss` | vs 3× `rnd` (95% CI) | vs 3× `heur` (95% CI) | vs 3× `hbot` (95% CI) |
+|---|---:|---:|---:|---|---|---|
+| **`stage1/best.pt`** (`lr=3e-4`) | **2,560** | 644k | `1.006` | **`75.8%`** `[68.4, 83.2]` (`0` losses) | **`41.4%`** `[32.9, 49.9]` | **`20.3%`** `[13.3, 27.3]` |
+| `stage2/best.pt` (`lr=1e-4`) | 3,072 | 780k | `1.013` | `72.7%` `[64.9, 80.4]` (`0` losses) | **`43.0%`** `[34.4, 51.5]` | `15.6%` `[9.3, 21.9]` |
+
+#### 4-Player Commander `main` `mlp/2` (`rows/4`, 3,999 games = 1.37M samples, `0.475%` stalls)
+
+| Model | Games | Held Val (unscaled) | Held Pol Top-1 | Unseen Brier (59g) | Live Blended Leaf (120g/400g) |
+|---|---:|---:|---:|---:|---|
+| `mlp2-main-4000` (default `outcome`) | 3,999 | `9.107` *(overfit!)* | `79.7%` | `0.3269` | `16.67%` (120g diag) |
+| `mlp2-main-600-vcal` (`mix:0.25`) | 599 | **`0.996`** | `79.2%` | `0.1892` | `24.65%` (400g) |
+| `mlp2-main-1800-vcal` (`mix:0.25`) | 1,799 | **`1.008`** | `79.4%` | **`0.1847`** | `23.10%` (400g) |
+| **`mlp2-main-4000-vcal` (`mix:0.25`)** | **3,999** | **`0.996`** | **`80.8%`** | **`0.1866`** | **`30.56%`** (120g) / **`27.15%`** (400g) |
+| `mlp2-wide-4000-vcal` (`96/192`, 918K) | 3,999 | `0.997` | `80.9%` | `0.1925` | `26.83%` (200g arch) |
 
 </details>
 
@@ -200,7 +218,8 @@ Across 1,800 four-seat Commander games generated from 85 training precons and te
 | **`mlp/2-M`** `64/128/64/64` | **147.5k / 0** | **150.7 KiB** | **0 share / 0 logit diff** | **27.36% [21.42%, 33.29%] (#1, 160g Cmdr)** |
 | `mlp/2-L` `96/192/64/64` | 281.4k / 0 | 285.5 KiB | 0 share / 0 logit diff | 22.64% [16.53%, 28.75%] (160g Cmdr) |
 | `gorge MLPNet` `[16384,32]` | 78.1k (13.0%) / 524.3k (87.0%) | `f32` GPU | — | 77.3% vs `hbot` (100s, 8-deck Pauper) |
-| `Entity GNN` (`d=128, 4h`) | ~1.92M / ~0.58M `FeatureVocab` | `bf16` GPU | `5.69e-5` max diff | 56.2% vs `hbot` (32s, 8,192g Pauper) |
+| `Entity GNN` (`d=128, 4h`) | ~1.92M / ~0.58M `FeatureVocab` | `bf16` GPU | `0.00e+00` bf16 drift | **`73.4%`** (100s Pauper) / **`41.4%`** (0s vs 3× heur Cmdr) |
+| **Distilled `mlp/2-M`** (`pure-vt`) | **147.5k / 0** (`166×` smaller) | **`151 KiB` `i8`** | **0-diff `kit` GOLD** | **`77.0%`** blended / **`72.3%`** pure `net:value` (CPU Pauper) |
 
 - **Corpus scaling pays off:** Moving from 600 to 1,800 training games lifted `mlp/2-M` by **+3.85 pp** on unseen precons (24.68% vs 20.83%, 320 paired games).
 - **`mlp/2-M` (150.7 KiB) is the sweet spot:** It ranked #1 in the 160-game four-way showdown (**27.36%**) even without compiled card facts, while the larger `mlp/2-L` (285.5 KiB) overfit at 1,800 games (22.64%).
@@ -228,28 +247,50 @@ Precon split: `117` local precons filtered to `106` valid single-commander decks
 
 </details>
 
-## 6. Training the search net and GNN → `i8` distillation
+## 6. Live GNN → `i8` distillation and two optimization passes
 
-Running a 2.5M-parameter Graph Transformer at every CPU search leaf would crush simulation budgets, while training a small CPU net from single-pass Commander game outcomes starves its value head (14.97% vs 36.35%). Distillation solves both problems in four steps:
+Running a 2.5M-parameter Graph Transformer at every CPU search leaf would crush simulation budgets, while training a small CPU net from single-pass game outcomes starves its value head. Distillation resolves both in four steps:
 
 ![Four-stage GPU teacher to exact-integer CPU student distillation loop](img/34-distillation-loop.svg)
 
-1. **Train the GPU Entity GNN teacher:** Combine stable clipped PPO with GPU-batched tree search so the teacher builds reliable four-seat judgment.
-2. **Record paired soft targets:** Pair compact student board inputs with the teacher's full move-preference distribution and smooth four-seat win shares.
-3. **Distill into a tiny exact-integer student:** Train a 42–151 KiB `mlp/2` model on those soft policy and value targets using quantization-aware training.
-4. **Verify parity and deploy:** Confirm bit-exact CPU/GPU parity and run the student inside CPU `gx-search` with zero heap allocation.
+1. **Train the GPU Entity GNN teacher:** Run clipped PPO on GPU to build rich board intuition and continuous per-seat win-share estimates (`v_T`).
+2. **Record paired soft targets:** Pair compact student inputs (`rows/2`) with the teacher's full move-preference logits, continuous perceived win shares (`v_T`), and terminal outcomes (`z`).
+3. **Distill with perceived win-rate targets:** Train a 41–151 KiB exact-integer student with Hinton policy KL (`T = 2.0`) plus continuous `v_T` / `z` value loss (the same perceived-win-rate insight as Oracle's *Lessons From AlphaZero Part 4*).
+4. **Verify bit-exact parity and deploy:** Confirm 0-diff `gxnet kit` gold parity and drop the `i8` student directly into CPU `gx-search` with zero heap allocation.
 
-> **What is measured vs what is still open**
->
-> - **Measured:** Exact 0-diff CPU/GPU parity across 6/6 `mlp/2` models (500 Commander obs); `mlp/2-M` #1 on unseen precons (27.36%, 160g) and +3.85 pp corpus scaling (600g to 1,800g, 320g); 14.97% naive 1-pass value vs 36.35% heuristic; 56.2% Pauper GNN at 8,192 games (32 sims) vs `gorge` 77.3% (82,125 games, 100 sims).
-> - **Open (experiments in flight):** Full 1-hour Pauper GNN convergence past 8,192 games with larger minibatches and batched leaf evaluation; Commander corpus scaling past 1,800 games with live compiled card facts unlocked; and the first live GNN → `i8` distillation arena testing whether smooth teacher values close the Commander value gap.
+### What live distillation proved (Pauper breakthrough + Commander contrast)
+
+- **1v1 Pauper (`151 KiB` `i8` beats its own 25 MB GPU teacher on CPU):** Distilling `stage2-65k.pt` (`360k` paired states dumped in `77s`) into `pauper-mlp2-pure-vt.gxn` (**`166×` smaller**) hit **`77.0% [68.9%, 83.4%]`** blended (`w=32`, `92k leaves/s`) and **`72.3%`** on **pure neural value** (`normalise=direct`, zero heuristic signals, **`129k leaves/s` — `12×` faster than GPU GNN**) in live 128-game CPU `gx-search` vs `hbot`—matching `gorge` `i10` (`77.3%`) on CPU alone. Even the **`41 KiB` (`600×` smaller)** `mlp/1` student retained `99.92%` of the GNN's value AUC (`0.8849` vs `0.8856`) and scored **`74.2%`** blended.
+- **Perceived win rate (`v_T`) decisively beats pure outcome (`z`):** On identical Pauper corpora, pure `z` overfit (`Brier 0.2184`, `AUC 0.8189`), widened `i8` quantization drift `6×`, and dropped live pure-`net:value` search to `56.6%` (`71.9%` blended, worse than heuristic alone). Distilling continuous `v_T` (`0.7 v_T + 0.3 z` or `1.0 v_T`) cut Brier to `0.1438`, pushed float↔`i8` argmax parity to **`99.2%`**, and gained **`+7.9 to +9.0 pp`** on pure neural value and **`+3.9 to +5.1 pp`** blended.
+- **`normalise=direct` unlocked `+6.7 to +7.4 pp` on pure neural value:** `gx-search`'s default `shares` normaliser halves a seat every 16 material points, clipping `weights=500` on small win-share gaps; backing up calibrated integer win shares directly (`normalise=direct`) lifted every Pauper student (`65.6% → 72.3%`).
+- **4-player Commander reveals the exact precondition for neural leaves:** Distilling our 4P Commander GNN (`stage1/best.pt`) into `151 KiB` `i8` transferred **`92.1%–92.5%` unseen-precon policy top-1** and cured calibration collapse (`87.1% → 8.5%` extreme predictions; unseen BinCE **`3.44 → 0.594`**, beating its own 25 MB teacher `0.625`). In live 4-top CPU search, **`151 KiB` `prior=net`** (`26.62%` / `26.04%`, best place `2.443`) matched heuristic (`26.3%–27.3%`) and edged out `545 KiB` `mlp2-main-4000-vcal` (`23.79%`) at `3.6×` smaller size and `30×` fewer distilled games. Pure `net:value` still lost (`15–19%`) even with `normalise=direct` because the 2,560-game Commander teacher's own value head was still near uniform (`Brier 0.1836` under 43% decision caps) and the `cards=0` student had `Brier 0.215`—proving distillation amplifies a sharp teacher value head (Pauper `vf=0.07`), not a noisy one (Commander `vf=1.00`).
 
 <details>
-<summary>Technical details: GPU bottlenecks, distillation loss, and deployment settings</summary>
+<summary>Full numbers: live Pauper & Commander distillation tables and Optimization Passes #1 & #2</summary>
 
-- **GPU teacher scaling fixes:** Raising PPO `minibatch` from `128` to `512–1024` + `torch.compile` cuts `train_ppo` wall time ~3× (currently 78% of iteration time); adding within-game virtual-loss leaf batching (`K = 4–8`) keeps `100`-sim MCTS GPU batches saturated past tail stragglers.
-- **Distillation objective:** Fits `mlp/2-S` (`42 KiB`) or `mlp/2-M` (`151 KiB`) over `rows/2`, `rows/4`, or `rows/3` student inputs with `KL(p_T(· / τ) || p_S) + CE(v_T, v_S)` plus optional terminal outcome anchor.
-- **Verification & play flags:** Verify exported `gxnet/2` `.gxn` files with `gxnet kit` and `gxnet eval-corpus`, then deploy inside `gx-search` via `prior=net`, `signals=net:value`, and `weights=500` (or `normalise=direct`).
+#### Live 128-Game CPU `gx-search` Pauper Distillation Matrix (`100 sims` vs `hbot`, 12 CPU threads, 0-diff `gxnet kit`)
+
+| Student (Size) | Value Target | Offline `i8` Brier / AUC | Pure `net:value` (`w=500`) | Pure `net:value` (`direct`) | Blended (`w=32`) | CPU `leaves/s` |
+|---|---|---:|---:|---:|---:|---:|
+| GPU GNN Teacher (`24.8 MB`) | — | `0.1392` / `0.8856` | — | — | `71.1–73.4%` *(GPU)* | `10.7k` *(GPU)* |
+| CPU `search-tree-100` (heur) | — | — | — | — | `72.3%` | `171k` |
+| `pauper-mlp2-pure-z` (`151 KiB`) | `0.0 v_T + 1.0 z` | `0.2184` / `0.8189` | `56.6%` | `69.1%` | `71.9%` | — |
+| `pauper-mlp2-oracle-mix` (`151 KiB`) | `0.7 v_T + 0.3 z` | `0.1438` / `0.8773` | `64.5%` | `71.9%` | **`75.8%`** | — |
+| **`pauper-mlp2-pure-vt` (`151 KiB`)** | **`1.0 v_T + 0.0 z`** | `0.1465` / `0.8724` | **`65.6%`** | **`72.3%`** | **`77.0%`** | **`92k–129k`** |
+| **`pauper-mlp1-oracle-mix` (`41 KiB`)** | **`0.7 v_T + 0.3 z`** | **`0.1385` / `0.8849`** | **`66.8%`** | `69.5%` | **`74.2%`** | **`63k–103k`** |
+
+#### Optimization Pass #1 (`3f9f257e6`) + Pass #2 (`d1e4c2869`, 4 Triton 3.6 CSR kernels) on RTX PRO 6000 (GPU 0)
+
+| Bottleneck | Baseline | After Pass #1 | After Pass #2 (Triton + VL) | Total Speedup |
+|---|---|---|---|---|
+| `train_ppo` (B=14.2k, 2 ep) | `13.88 s` (`mb=128`) | **`2.44 s`** (`mb=1024`, fused Adam) | `~2.44 s` | **`5.69×`** |
+| `score_batch` (B=256, `bf16`) | `13,293 st/s` | `25,134 st/s` (`1.89×`, `7.35 ms`) | **`69,463 st/s`** (`3.69 ms`, `0.00e+00` drift) | **`5.23×`** |
+| `score_batch` (B=64, `bf16`) | — | `6.98 ms` (`~808` ops) | **`3.40 ms`** (`~250` ops, `0` D2H syncs) | **`2.05×`** (Pass #2) |
+| GPU IS-MCTS (`vl_batch=8`) | `285.6 leaves/s` | **`2,894–10,720 leaves/s`** | `10,720+ leaves/s` | **`10.1×`+** |
+| `entity_distill_dump --sims 16` | — | `84.4 s` (`664 leaves/s`, `vl=1`) | **`18.9 s`** (**`3,017 leaves/s`**, `vl=8`) | **`4.47×`** |
+| `distill_mlp.py` (42.4k, 6 ep) | — | `18.79 s` (`16.54 s` fit) | **`10.12 s`** (`8.23 s` fit, `100%` `i8` argmax) | **`2.01×`** fit |
+
+*(Note: `torch.compile(dynamic=True)` was benchmarked and rejected in Pass #1 due to a 58s warmup and 3.1× dynamic-shape recompilation stall; hand-written Triton 3.6 CSR kernels eliminated the ~7 ms Python launch floor with zero warmup stall and bit-exact `0.00e+00` bf16 chunk parity.)*
 
 </details>
 
