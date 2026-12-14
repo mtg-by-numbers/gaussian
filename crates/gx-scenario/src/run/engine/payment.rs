@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::payment`: payment queries and window-close
 //! answers on [`CoreEngine`] (CR 118.12, 601.2g, 601.2h).
 
+mod copy;
 mod one_of;
 mod ordered;
 
@@ -20,8 +21,7 @@ use gx_core::mana;
 use gx_prog::casting::{Casting, MAX_PER_FACE};
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::{EmitStore, mana as unit};
-use gx_state::store::ObjRef;
-use gx_state::store::d04_control_stack::FrameChoose;
+use gx_state::store::{ObjRef, d04_control_stack::FrameChoose};
 use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
@@ -574,6 +574,7 @@ impl<G: Layout> Game<G> {
             Topic::Mana => return Err(not_impl("cancel cast")),
             _ if self.listed(code(class::DONE, 0))? => code(class::DONE, 0),
             _ if cast_like => return Err(not_impl("cancel cast")),
+            _ if self.asks_copy(&dec)? => code(class::CHOOSE, 0),
             _ => return Err(refused("decision cannot be cancelled")),
         };
         self.send(seat, want, Kind::Verb)

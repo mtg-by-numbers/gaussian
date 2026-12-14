@@ -25,6 +25,7 @@ pub mod cumulative;
 pub mod embalm;
 pub mod encore;
 pub mod ent_counters;
+pub mod frenzy;
 pub mod kw4;
 pub mod mobilize;
 pub mod ravenous;
@@ -117,7 +118,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| scavenge::mechanic(name, x))
                 .or_else(|| embalm::mechanic(name, x))
                 .or_else(|| encore::mechanic(name, x))
-                .or_else(|| trig::mechanic(name, x));
+                .or_else(|| trig::mechanic(name, x))
+                .or_else(|| frenzy::mechanic(name, x));
         }
     })
 }
@@ -145,6 +147,7 @@ pub fn lowers(m: &str) -> bool {
         || embalm::MECHANICS.contains(&m)
         || encore::MECHANICS.contains(&m)
         || trig::MECHANICS.contains(&m)
+        || frenzy::MECHANICS.contains(&m)
 }
 
 /// A positive constant `amount`.
