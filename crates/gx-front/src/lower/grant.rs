@@ -71,7 +71,20 @@ pub(super) fn expand(
                 toughness: gx_ir::change::Amount::Fixed(0),
             }]);
         }
-        return inner_rules(inner, one);
+        let rules = inner_rules(inner, one)?;
+        // A rule bit stays the grant itself, an ability that a later "loses
+        // all abilities" removes (CR 613.1f, 613.7): `gx-compile` puts it in
+        // layer 6. Any other rule (a combat check) holds as the granter's own.
+        if rules.iter().all(|r| matches!(r, Change::Rule(_))) {
+            return Ok(vec![Change::GrantAbility(Box::new(Ability::Static(
+                gx_ir::statics::StaticAbility {
+                    scope: gx_ir::statics::Scope::This,
+                    changes: rules,
+                    cond: None,
+                },
+            )))]);
+        }
+        return Ok(rules);
     }
     one(c).map(|x| vec![x])
 }
