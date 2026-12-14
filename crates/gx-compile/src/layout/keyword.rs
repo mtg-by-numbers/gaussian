@@ -34,24 +34,31 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         K::Flanking => kw::FLANKING,
         K::Phasing => kw::PHASING,
         K::SplitSecond => kw::SPLIT_SECOND,
-        // Wrong compile: the thirteen keywords carry no bit.
+        // Wrong compile: the keywords carry no bit (disguise's own wrong
+        // compile is in `mech::bit`).
         K::Morph(_)
         | K::Megamorph(_)
-        | K::Disguise(_)
         | K::Unearth(_)
         | K::Madness(_)
         | K::Suspend(..)
         | K::Foretell(_)
+        | K::Kicker
+        | K::Prowess
+        | K::Cascade
+        | K::CumulativeUpkeep
             if crate::toggle::on("keyword-bits-unset") =>
         {
             0
         }
         K::Morph(_) | K::Megamorph(_) => kw::MORPH,
-        K::Disguise(_) => kw::DISGUISE,
         K::Unearth(_) => kw::UNEARTH,
         K::Madness(_) => kw::MADNESS,
         K::Suspend(..) => kw::SUSPEND,
         K::Foretell(_) => kw::FORETELL,
+        K::Kicker => kw::KICKER,
+        K::Prowess => kw::PROWESS,
+        K::Cascade => kw::CASCADE,
+        K::CumulativeUpkeep => kw::CUMULATIVE_UPKEEP,
         k => crate::mech::bit(k),
     }
 }
@@ -82,65 +89,26 @@ pub fn granted_bits(k: Keyword) -> u64 {
     }
 }
 
-/// The signature bit of a keyword the IR carries as an ability's shape
-/// rather than as a [`Keyword`]: a casting record (kicker, flashback,
-/// convoke, affinity; CR 702.33a, 702.34a, 702.51a, 702.41a) or a trigger
-/// the lowering expanded (prowess, cascade, cumulative upkeep; CR 702.108a,
-/// 702.85a, 702.24a). `0` for any other ability.
+/// The signature bit of a keyword the IR carries as a casting record
+/// (flashback, convoke, affinity; CR 702.34a, 702.51a, 702.41a). `0` for any
+/// other ability. Kicker, prowess, cascade and cumulative upkeep are not read
+/// from a shape: the front end lowers a printed one with a [`Keyword`]
+/// marker, which [`keyword_bit`] maps (CR 702.108b: only the keyword counts).
 pub fn ability_bit(a: &gx_ir::ability::Ability) -> u64 {
-    use gx_ir::ability::{Ability, Step, TriggerEvent};
+    use gx_ir::ability::Ability;
     use gx_ir::casting::Casting as C;
-    use gx_ir::effect::Effect;
     if crate::toggle::on("keyword-bits-unset") {
         return 0;
     }
-    match a {
-        Ability::Casting(c) => {
-            let mut c = &**c;
-            while let C::If(_, inner) = c {
-                c = inner;
-            }
-            match c {
-                C::Flashback(_) => kw::FLASHBACK,
-                C::Kicker(_) | C::Multikicker(_) | C::KickerCost(_) => kw::KICKER,
-                C::Convoke => kw::CONVOKE,
-                C::Affinity(_) | C::AffinitySubtype(_) => kw::AFFINITY,
-                _ => 0,
-            }
-        }
-        Ability::Triggered { event, body } => match event {
-            TriggerEvent::Step {
-                step: Step::Upkeep, ..
-            } if body
-                .effects
-                .iter()
-                .any(|e| matches!(e, Effect::PayPerCounter(..))) =>
-            {
-                kw::CUMULATIVE_UPKEEP
-            }
-            TriggerEvent::Cast { spells, .. } => cast_bit(spells, body),
-            _ => 0,
-        },
-        _ => 0,
+    let Ability::Casting(c) = a else { return 0 };
+    let mut c = &**c;
+    while let C::If(_, inner) = c {
+        c = inner;
     }
-}
-
-/// The bit of a cast trigger: cascade's own-spell reveal loop, or prowess's
-/// "noncreature spell: +1/+1 until end of turn".
-fn cast_bit(spells: &gx_ir::filter::Filter, body: &gx_ir::effect::Body) -> u64 {
-    use gx_ir::effect::Effect;
-    use gx_ir::filter::{CardType, Filter, ObjRef};
-    match (spells, body.effects.as_slice()) {
-        (Filter::SameObject(ObjRef::Source), [Effect::Library(l)])
-            if matches!(**l, gx_ir::library::Library::RevealUntilRest { .. }) =>
-        {
-            kw::CASCADE
-        }
-        (Filter::Not(t), [Effect::Continuous(_)])
-            if matches!(**t, Filter::Type(CardType::Creature)) =>
-        {
-            kw::PROWESS
-        }
+    match c {
+        C::Flashback(_) => kw::FLASHBACK,
+        C::Convoke => kw::CONVOKE,
+        C::Affinity(_) | C::AffinitySubtype(_) => kw::AFFINITY,
         _ => 0,
     }
 }
