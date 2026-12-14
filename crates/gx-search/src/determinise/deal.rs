@@ -1,10 +1,12 @@
 //! The deal: hidden identity units, sorted, shuffled and written back.
 
+use super::memory::ObservationMemory;
 use super::{Redeal, St};
 use gx_state::event::EmitStore;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::n4 as lay;
+use gx_state::zone;
 
 /// Owners dealt: the layout's seats. A slot owned past them is not dealt.
 pub(crate) const OWNERS: usize = lay::N;
@@ -55,18 +57,29 @@ impl Redeal {
     /// its owner's run, in canonical order, then one sort of 128-bit keys
     /// (unit, then source) per run.
     pub fn deal_identities(&mut self, g: &mut St, seat: u8, ws: u64) -> (u32, u32) {
-        self.write_units(g, seat, Some(Xoshiro256::from_seed(ws)), false)
+        self.write_units(g, seat, Some(Xoshiro256::from_seed(ws)), false, None)
     }
 
     /// Like [`Self::deal_identities`], also saving each owner's sorted units
     /// into `self.sorted_units` for [`Self::deal_from_cache`].
-    pub(crate) fn deal_identities_cached(&mut self, g: &mut St, seat: u8, ws: u64) -> (u32, u32) {
-        self.write_units(g, seat, Some(Xoshiro256::from_seed(ws)), true)
+    pub(crate) fn deal_identities_cached(
+        &mut self,
+        g: &mut St,
+        seat: u8,
+        ws: u64,
+        p: Option<&ObservationMemory>,
+    ) -> (u32, u32) {
+        self.write_units(g, seat, Some(Xoshiro256::from_seed(ws)), true, p)
     }
 
     /// Re-shuffles and writes back the cached sorted hidden units from the
     /// same seat root, skipping the zone walk and `sort_unstable`.
-    pub(crate) fn deal_from_cache(&mut self, g: &mut St, ws: u64) -> (u32, u32) {
+    pub(crate) fn deal_from_cache(
+        &mut self,
+        g: &mut St,
+        ws: u64,
+        p: Option<&ObservationMemory>,
+    ) -> (u32, u32) {
         let r = g.regions();
         let n = r.n;
         self.n_links = 0;
@@ -84,6 +97,10 @@ impl Redeal {
             };
             units.copy_from_slice(sorted);
             shuffle(&mut rng, units);
+            if let Some(p) = p.filter(|p| p.has_pins(t as u8)) {
+                let lib = zone::segment(r.order, r.zones, r.index, zone::library(t));
+                p.apply_pins(t, &mut rng, units, slots, (lib, r.slots));
+            }
             for ((&u, &s), src) in units.iter().zip(slots).zip(heads.iter_mut()) {
                 if let Some(x) = r.slots.get_mut(usize::from(s)) {
                     moved += u32::from(put(x, (u >> 32) as Head, (u >> 16) as u16));
@@ -100,7 +117,7 @@ impl Redeal {
     /// arrangement (`seat::root`): a function of the hidden multiset and the
     /// hidden positions only.
     pub(crate) fn sort_identities(&mut self, g: &mut St, seat: u8) -> (u32, u32) {
-        self.write_units(g, seat, None, false)
+        self.write_units(g, seat, None, false, None)
     }
 
     /// The deal's body: gather, sort, shuffle when `rng` is given, write back.
@@ -110,6 +127,7 @@ impl Redeal {
         seat: u8,
         mut rng: Option<Xoshiro256>,
         save_sorted: bool,
+        pins: Option<&ObservationMemory>,
     ) -> (u32, u32) {
         let r = g.regions();
         let n = r.n;
@@ -172,6 +190,10 @@ impl Redeal {
             }
             if let Some(rng) = rng.as_mut() {
                 shuffle(rng, units);
+                if let Some(p) = pins.filter(|p| p.has_pins(t as u8)) {
+                    let lib = zone::segment(r.order, r.zones, r.index, zone::library(t));
+                    p.apply_pins(t, rng, units, slots, (lib, r.slots));
+                }
             }
             for ((&u, &s), src) in units.iter().zip(slots).zip(heads.iter_mut()) {
                 if let Some(x) = r.slots.get_mut(usize::from(s)) {

@@ -47,6 +47,7 @@ mod board;
 mod extra;
 mod facts;
 mod full;
+mod handles;
 #[cfg(test)]
 mod lazy_tests;
 mod library;
@@ -58,6 +59,7 @@ pub use act::Paying;
 pub use board::Board;
 pub use extra::{ObjectExtra, PosingContext, StackKind, TurnHistory};
 pub use full::FullView;
+pub use handles::ViewerHandles;
 pub use options::Options;
 pub use relations::{Attack, Blocking, StackTarget};
 
