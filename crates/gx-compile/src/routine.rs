@@ -110,6 +110,7 @@ mod door;
 mod transform;
 pub mod untap_next;
 pub mod until;
+pub mod validate;
 mod value;
 mod word;
 mod word_library;
@@ -745,6 +746,5 @@ fn compile_at(
     }
     c.regs = c.regs.max(t.peak).max(t.next).max(1) | crate::effects::sets(&t.lines);
     c.reads_event_subject = t.reads_event_subject;
-    c.ops = assemble_text(text.trim_end())?;
-    Ok(c)
+    validate::finish(c, text.trim_end())
 }

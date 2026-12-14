@@ -70,6 +70,7 @@ files! {
     choose_among = "choose_among.rs",
     choose_cards = "choose_cards.rs",
     choose_host = "choose_host.rs",
+    choose_may_obj_loop = "choose_may_obj_loop.rs",
     choose_move = "choose_move.rs",
     choose_objects_shapes = "choose_objects_shapes.rs",
     choose_one_resolution = "choose_one_resolution.rs",

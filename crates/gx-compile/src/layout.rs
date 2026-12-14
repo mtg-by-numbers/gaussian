@@ -659,5 +659,5 @@ fn compile_rows(
     riders::chosen_type(&row)?;
     row.mech.cast_from = row.reads_cast_from();
     crate::dungeon::refuse_free_venture(&row)?;
-    Ok(row)
+    routine::validate::finish_row(row)
 }
