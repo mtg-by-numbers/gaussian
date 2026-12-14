@@ -76,6 +76,12 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         {
             Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::Source)))
         }
+        // CR 506.2, 508.5: the attacker a single-attack trigger fired for.
+        Some("DefendingPlayerOf")
+            if kind(args(p)) == Some("EventSubject") && super::evsubj::attacker_event() =>
+        {
+            Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::EventSubject)))
+        }
         _ => None,
     }
 }

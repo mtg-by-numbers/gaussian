@@ -20,6 +20,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &[
         "a-real-attack-trigger-makes-only-the-attacked-player-lose-life",
         "a-real-attack-trigger-loses-life-for-the-player-its-attacker-was-attacking",
+        "a-real-attack-watcher-loses-life-for-the-player-the-attacker-was-attacking",
+        "a-real-attack-kind-watcher-loses-life-after-it-left-combat",
     ],
 )];
 

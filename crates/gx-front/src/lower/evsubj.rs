@@ -32,10 +32,13 @@ std::thread_local! {
     /// Whether the body belongs to a trigger of the source's own attack
     /// (`On::Attacks`, whose stack object keeps the defending seat, CR 508.5).
     static SOURCE_ATTACKS: Cell<bool> = const { Cell::new(false) };
+    /// Whether the body belongs to a trigger of some creature's attack, whose
+    /// event subject is the attacker (its defending seat is kept the same way).
+    static ANY_ATTACKS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Restores the previous flags when dropped.
-struct Guard(bool, bool, bool, bool, bool);
+struct Guard(bool, bool, bool, bool, bool, bool);
 
 impl Drop for Guard {
     fn drop(&mut self) {
@@ -44,6 +47,7 @@ impl Drop for Guard {
         IN_TARGET_BODY.with(|c| c.set(self.2));
         SUBJECT_IS_SOURCE.with(|c| c.set(self.3));
         SOURCE_ATTACKS.with(|c| c.set(self.4));
+        ANY_ATTACKS.with(|c| c.set(self.5));
     }
 }
 
@@ -133,12 +137,14 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         ev,
         TriggerEvent::Attacks(f) | TriggerEvent::AttacksAlone(f) if is_self_source(f)
     );
+    let any_attacks = matches!(ev, TriggerEvent::Attacks(_) | TriggerEvent::AttacksAlone(_));
     let _guard = Guard(
         IN_BODY.with(|c| c.replace(zc)),
         IN_OBJ_BODY.with(|c| c.replace(obj)),
         IN_TARGET_BODY.with(|c| c.replace(target)),
         SUBJECT_IS_SOURCE.with(|c| c.replace(self_subj)),
         SOURCE_ATTACKS.with(|c| c.replace(source_attacks)),
+        ANY_ATTACKS.with(|c| c.replace(any_attacks)),
     );
     f()
 }
@@ -176,4 +182,11 @@ pub fn subject_is_source() -> bool {
 /// object keeps after the source leaves combat (CR 508.5, 113.7a).
 pub fn source_attacks() -> bool {
     SOURCE_ATTACKS.with(Cell::get)
+}
+
+/// Whether the body being lowered is the trigger of one creature's attack
+/// ("whenever a creature you control attacks"), whose event subject is that
+/// attacker and whose stack object keeps its defending seat (CR 508.5).
+pub fn attacker_event() -> bool {
+    ANY_ATTACKS.with(Cell::get)
 }
