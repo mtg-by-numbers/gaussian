@@ -30,6 +30,10 @@ group! {
     /// A blocker that leaves the battlefield or phases out stages no
     /// blocker-count row for the attacker it blocked (CR 509.3e broken).
     DepartedBlockerCountUnstaged,
+    /// A "whenever this creature blocks a creature" trigger also hears a
+    /// creature an effect puts onto the block, which was never declared as a
+    /// blocker (CR 509.3b, 509.4 broken).
+    BlocksHearsEntered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -56,6 +60,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::DepartedBlockerCountUnstaged,
         "departed-blocker-count-unstaged",
     ),
+    (M::BlocksHearsEntered, "blocks-hears-entered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -105,6 +110,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-phased-out-blocker-refires-a-blocker-count-trigger",
         ],
     ),
+    (
+        M::BlocksHearsEntered,
+        &["509.3b"],
+        &["a-creature-put-onto-the-block-never-blocks-a-creature"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -116,4 +126,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RemovedBlockerCountUnstaged, "gx-core::exec"),
     (M::BlockerChangeRefiresHeldCount, "gx-core::trigger"),
     (M::DepartedBlockerCountUnstaged, "gx-core::act"),
+    (M::BlocksHearsEntered, "gx-core::trigger"),
 ];
