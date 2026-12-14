@@ -59,3 +59,14 @@ fn a_name_shared_with_anything_else_refuses_by_name() {
         assert_eq!(row.err().as_deref(), Some("engine:filter shares name"), "{o:?}");
     }
 }
+
+#[test]
+fn a_negated_name_relation_refuses_by_name() {
+    // CR 201.2c: "a different name" is false for an object with no name; the
+    // atom's NE is true for one, so the negated form is not lowered.
+    let row = layout::compile(
+        &sorcery(Filter::Not(Box::new(Filter::SharesNameWith(ObjRef::Target(0))))),
+        &Subtypes::default(),
+    );
+    assert_eq!(row.err().as_deref(), Some("engine:filter different name"));
+}
