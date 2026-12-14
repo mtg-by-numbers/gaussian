@@ -101,6 +101,8 @@ The baseline policies live once in `gx-policy` so server seats, drivers and cost
 | `fixed` | yes | no | no | 84 | Wire-bot rules: keep; first land in precombat main; first spell in postcombat main; attack all; never block; topic-blind `Choose` with 16-entry mana-payment memory and abandon-turn guard. |
 | `fixed-commander` | yes | no | no | 84 | `fixed` plus Commander extras: cast from the command zone in main; activate up to 4 non-mana abilities per turn in postcombat main. |
 | `heuristic` | yes | yes | yes | 24 | Keep 2 to 5 lands (mulligan once); play lands; sorceries precombat, non-instants postcombat, instants at opponents' end steps by highest mana value; safe/lethal attacks at the lowest-index seat tied at the lowest life, profitable/chump blocks, target selection, `tag::TIEBREAK` tie-breaker (targets only). |
+| `hbot` | yes | yes | yes | `size_of::<Memory>()` | Default bot: staged port of gorge's heuristic bot (land play, casts, abilities skipping provable no-ops and already-crewed vehicles, crew with fewest creatures, combat damage by rule, attacks, full block plan, target repeat cap, player ties to the seat next in turn order); falls back to `heuristic`. |
+| `hbot-v1` | yes | yes | yes | `size_of::<Memory>()` | Same as `hbot`, except ties between players go to the lowest listed seat. |
 
 ## Canonical decisions
 
@@ -197,7 +199,7 @@ action:  63..56   55..40   39..24   23..8    7..4         3..0
 
 </details>
 
-The kinds, by byte: `PRIORITY` 0, `MULLIGAN` 1, `ATTACK` 2 and `BLOCK` 3 (one creature per decision, ascending ref, grain rule 4), `CHOOSE` 4 (one pick; `DONE` once the minimum is met), `ORDER` 5 (one trigger placement), `ARRANGE` 6, `DIVISION` 7 (one point of damage), `UNLESS` 8 and `REPLACE` 9 (one replacement effect applied, CR 616.1; [12](12-state-blob.md) X12).
+The kinds, by byte: `PRIORITY` 0, `MULLIGAN` 1, `ATTACK` 2 (one creature per decision, ascending ref, grain rule 4), `BLOCK` 3 (one pick list of legal `BLOCK` pairs and `DONE`, grain rule 4), `CHOOSE` 4 (one pick; `DONE` once the minimum is met), `ORDER` 5 (one trigger placement), `ARRANGE` 6, `DIVISION` 7 (one point of damage), `UNLESS` 8 and `REPLACE` 9 (one replacement effect applied, CR 616.1; [12](12-state-blob.md) X12).
 
 ### Refs, sequences and the projection
 
@@ -321,7 +323,7 @@ Triage never uses majority vote. Every rules-class divergence (`sequence`, `opti
 
 A payment the seat can never make is not a vocabulary gap: when a mana window offers `DONE` with the abandon operand (CR 601.2g, 601.2h), or when the greedy fallback's answer comes back as the identical priority decision after the engine rolled the cast back (CR 732.1), the gaussian driver stops the game with `X ... unencodable mana plan unpayable` instead of re-answering it to the decision cap. The `mana plan fallback: <stage>` note (stage: `pips`, `cands`, `best`, `empty`, `assign`, `store` or `next`, the step that refused) stays for a fallback the greedy payment does complete.
 
-The plan's candidates are the offered mana abilities that cost only `{T}` and whose yield it can state: a constant `ADD_MANA` effect, or one unit of one type that both arms of a single forward `if / else` guarantee (CR 605.3a), which is what `gx-compile::routine::flow` emits for a conditional amount. The branch's predicate is read by the engine at activation, never by the plan, so the plan counts the arm both arms add and no more, exactly as `control::activate::potential::branch` credits the engine's own autopay. A branch with different types in its two arms, or a source costing more than `{T}`, is left to the greedy payment.
+The plan's candidates are the offered mana abilities whose yield it can state: unbranched `ADD_MANA` ops (constant, chosen-colour, or board-counted, with or without riders), multi-mana abilities whose offered choices each prove a yield on the board, and single forward `if / else` branches guaranteeing one unit of one type (`canon_mana.rs`, CR 605.3a). The planner also handles coupled mana chains (sources that cost mana), life-minimising costs, counter-cost abilities, extra mana from tapped-for-mana or sacrifice mana triggers, and abilities that sacrifice, tap or exile other objects (tried in a second pass after non-destructive `{T}` sources, CR 605.1a, 601.2g). Anything outside those shapes falls back to the greedy payment.
 
 ### Named gaps
 

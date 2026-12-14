@@ -301,9 +301,13 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   or face down whose `known_to` lacks s, replace card, face and chosen values
   with the unknown card key and keep zone, owner, position and the public status
   bits; blank the value of every linked-ability record (CR 607) whose owning
-  object is so hidden, since a hidden agenda's named card lives there (CR
-  702.106b, [15](15-everything-in.md)); a library becomes its count plus the
-  known positions; then re-canonicalise.
+  object is so hidden — since a hidden agenda's named card lives there (CR
+  702.106b, [15](15-everything-in.md)) — except the public kinds in
+  `gx-view::seat_view::PUBLIC_LINKS` (`FORETOLD`, `PLOTTED`, `WARPED`,
+  `EXILE_PERMIT`, `EXILE_HELD`, `HELD`; restated in `gx-blob::redact::PUBLIC_LINKS`
+  and pinned equal by `gx-scenario`), whose values carry only public facts (CR
+  406.3, 702.143a, 702.170a); a library becomes its count plus the known
+  positions; then re-canonicalise.
 
   Built: `gx-blob::redact::redact(layout, blob, seat, out)` over the blob's
   bytes, and `gx-view::seat_view` over the store (`sees`, `hidden`,

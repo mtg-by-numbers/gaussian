@@ -118,16 +118,23 @@ or Node change.
 `python` (`py_compile` and undefined names in `tools/`), `no-alloc` (no `alloc` or `std` in any
 core `src/` file), `deny` (`deny.toml`: Apache-2.0-compatible licences, crates.io only, an
 explicit crate allowlist), `no-std` (core crates build for `x86_64-unknown-none`), `doctests`
-(every crate), `bazel-test-data` (`tools/static/bazel_test_data.py`: every test source, and every
-data file it reads, is in its `gx_tests` target's `srcs`/`data`; a Cargo run cannot see the miss,
-so #1969 and #2011 were red only in the Bazel shard), `census-data`
-(`tools/build/tests/census_data_test.py`: every test that reads the shared lowered table is in its
-crate's `gx_tests(census_data = [...])`; #2016 merged without the listing and main went red),
+(every crate), `install-check` (in `lint`: `gx-alloc`'s `install::` check that every test and bench
+file installs `gx_alloc::install!()`), `bazel-test-data` (`tools/static/bazel_test_data.py`: every test source, and every
+data file it reads, is in its `gx_tests` target's `srcs`/`data`), `census-data`
+(`tools/build/tests/census_data_test.py`: every test that reads the card-data release — including
+`gx-scenario` tests playing real cards through a scenario — is listed in its
+crate's `gx_tests(census_data = [...])`),
 `static-fixtures` (each hard and ratchet check fails its fixture), `bench-regress` (the `bench`
 group, in full-mode runs only: `tools/bench/regress.py` counts the gated bench rows under
 Callgrind and fails a row over its tolerance against `docs/hld/spec/bench-baseline.json`;
 one-sided; the baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
 passes while the baseline is stale; without valgrind it skips locally, never in CI).
+
+**Scheduled report (`report.yml`).** Every 3 hours on main, `tools/static/report.sh` runs four
+report-only jobs sequentially (9-minute inner deadline each): `coverage`, `mutants` (over the last
+3 hours of changes), `advisories`, and `checkers` (`gx-template` relations, the `offers` dead-end
+check, and the Commander views check: one summary line each, a `NEW` line for any finding absent
+from the previous run's `checkers` artifact, and a counted `SKIP` when card data is missing).
 
 **Policy checks run from the base.** `owner-ok`, `lanes`, `benched`, the `ratchet` with its
 baseline, and the verdict job's `verdict.py` run the base commit's copy, not the pull request's

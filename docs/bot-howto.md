@@ -33,7 +33,7 @@ Every command and listing on this page was run at commit `d2a0409e3` (track B's 
 | a seat at a served table | yes, as `native-<name>` | no |
 | a name in a run file | yes: `[[seat]] policy = "<name>"`, once the name is in the registry ([A6](#a6-where-else-the-name-works)) | yes: build a `Policies` and pass it to the runner's `RunFile::read` and `execute` |
 | your own encoder, held to the kit | yes | yes: the encoder registry is a value you build |
-| a net | a bot that holds its weights; no model trait or net file yet | the same |
+| a net | `Model` trait, `gxnet/2` loader (`gx-infer`), `mlp/1` and `attn/1`, and `[seat.eval]` search integration | the same, or a bot holding fixed weights directly |
 
 The seams that turn each remaining "no" into a "yes" are designed and not built ([the planned seam](#the-planned-seam)).
 
@@ -183,8 +183,8 @@ only the lines of A2 they fail:
 ```text
 thread 'every_baseline_has_a_series_test' panicked at crates/gx-policy/tests/game.rs:80:5:
 assertion `left == right` failed
-  left: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "berserk"]
- right: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot"]
+  left: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "hbot-v1", "berserk"]
+ right: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "hbot-v1"]
 ```
 
 | File | Test | What to add |
@@ -221,7 +221,7 @@ test berserk_plays_alone_as_in_a_series_shard_f ... ok
 test the_registry_names_every_baseline ... ok
 ```
 
-Test only the crate you changed; the merge queue runs the rest. The same checks, and a replay
+Test only the crate you changed; the pull request check runs the rest. The same checks, and a replay
 of the first game, are also one public call, `gx_run::botkit::check`; B4 runs it on a bot
 in a crate of its own.
 
@@ -288,6 +288,13 @@ Pass `--turns N` to end a game still going past turn `N` as capped (no cap by de
 as the last line, one JSON object of the run's games: `games`, `ended`, `deccap`, `turncap`,
 `stalled` (an error or a halt), `capacity_stalled` (games in which the engine counted a
 capacity stall) and `allocs`. `--summary` counts the process, so a `--batch` refuses it.
+An engine error in `pair` or `play` lists the deck list, seed and rotation and fails the run
+(capacity stalls remain counted stops). `pair --batch` runs several jobs in one process with card
+data and repeated net files loaded once; `--record` and `--train-record` run in parallel under
+`--jobs N` with the same output bytes as one job, and `--train-record` also records `clair-`
+arms under `gxtrain/1.2` (recording seat views with the search sight in the header). `--cpu-limit`
+warns when a game's dearest legal listing or apply exceeds the bound. While a run is active, `pair`
+and `play` write `<out>.live.json`, queried by `live` or served read-only by `live --serve`.
 
 ### A6. Where else the name works
 
@@ -457,10 +464,10 @@ At commit `d2a0409e3`, a table loop of its own made those calls, printed `encode
 mybot/tally resolves at hash 42e7e07fb4d8008d` and checked 52 seat views with no failure. The kit needs the counting allocator, which is the
 `gx_alloc::install!();` line at the top of `main.rs`.
 
-### B6. A net, today
+### B6. A lightweight bot holding weights directly
 
-gaussian has no model trait and no net file loader yet ([plugging into the evaluation interface](#plugging-into-the-evaluation-interface)).
-What works today is a bot that holds its weights: it encodes inside `choose` into a buffer
+Besides loading a `gxnet/2` file through `gx-infer` ([plugging into the evaluation interface](#plugging-into-the-evaluation-interface)),
+a standalone bot can also hold its weights directly: it encodes inside `choose` into a buffer
 of fixed size, scores the rows and answers the best one. `src/linear.rs` is a struct with
 the default bot (`inner`) and `weights: [i32; W]`, one weight per column of an option row
 of the reference encoder (`W` is `gx_encode::rows::OPTION_W`, and `ROWS` is 1,024, the most
@@ -536,10 +543,10 @@ interface with today's hand-written leaf as its first body.
 
 ## The planned seam
 
-Nothing below is on main, and nothing here has a date: the model trait, the net file and the
-evaluator (which remove B6's hand-held weights; the [roadmap](roadmap.md) has the rows), and
-an adapter for a bot written against another engine's own decision interface (which removes
-porting such a bot to `Policy` by hand).
+Not yet on main: public stage hooks on `Hbot` for replacing one stage's ranking while keeping its
+tables, plug-in registration for custom evaluator signals and mixers, and an adapter for a bot
+written against another engine's own decision interface (which removes porting such a bot to
+`Policy` by hand). The [roadmap](roadmap.md) tracks the open rows.
 
 <details>
 <summary>Where it lives</summary>

@@ -289,6 +289,15 @@ compare. Three readings of the design above:
   combat table; a creature attacking a planeswalker or battle the controller
   controls attacks no player (508.1b, the reason `TriggerEvent::AttacksDefender`
   carries its `walkers` word), so it answers `0` too.
+- **Filter site table** (`gx-compile::filter::sites`): one table (`SITES`)
+  declares, for every filter site, the guarded facts (`Fact`) whose engine fills
+  them — announced X, computed operands, earlier targets, defending player,
+  event player, counters and attachment state, printed kinds, the card a source
+  became (`SOURCE_CARD`, CR 400.7e) and damage history (`MARK`, CR 510.2). A
+  filter compiled at a site that does not fill a guarded fact it reads refuses
+  by that fact's refusal name; `tests/filter_sites.rs` walks every site against
+  every guarded fact and requires every `needs` bit to be classed in `Fact` or
+  `UNGUARDED`.
 - **A count of counters** (`Filter::Counters`, `atom::COUNTERS`; CR 122.1):
   `value` packs the counter-pool id in its low byte (`atom::ANY_COUNTER` counts
   every kind, loyalty and defense included) and a constant threshold of 0 to

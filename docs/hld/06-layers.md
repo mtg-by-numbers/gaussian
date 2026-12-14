@@ -274,12 +274,18 @@ before each state-based check, so the second ends at once. Cost: only routines
 that hold the op pay; one record is one `CeAdd` and the set is copied once.
 
 With every locked set held (`gx-core::exec::effect::full_sets`), the record of a
-set that has emptied ends and its set is used again. With none empty, the records
-that only add to P/T (one 7c part), have one controller and end together are
-written as their sum: a member of `n` of them gets `n` times the amount, one set
-for each binary digit of `n`, each with its own amounts in `regs`. Additions in 7c
-commute (613.4c), so no P/T moves, and 16 sets become at most 5. Other effects
-that fill the pool, and a full record table, are a counted staging stall.
+set that has emptied ends and its set is used again. With none empty, a locked
+set of one member is rewritten scoped to that one object with its timestamp
+kept; otherwise, the records that only add to P/T (one 7c part), have one
+controller and end together are written as their sum: a member of `n` of them
+gets `n` times the amount, one set for each binary digit of `n`, each with its
+own amounts in `regs`. Additions in 7c commute (613.4c), so no P/T moves, and
+16 sets become at most 5.
+
+When the record table itself is full (`gx-core::exec::effect::full_records`),
+same-object fixed +P/+T records until end of turn from one source collapse into
+one summed record. Other effects that fill either pool are a counted staging
+stall; a full object table stalls as `slots`, not `exec-staging`.
 
 A repeated indefinite effect (same source, routine, part, scope, controller and
 values) ends its older record when the part list only sets states and has a
