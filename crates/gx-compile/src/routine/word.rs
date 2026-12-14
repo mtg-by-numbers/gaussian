@@ -24,6 +24,7 @@
 
 use gx_ir::effect::{Body, Destination, Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::flow::Cond;
 
 use super::{Compiled, Text, targets};
 use crate::filter::Refusal;
@@ -131,6 +132,92 @@ fn needle(word: &[u8]) -> String {
 /// word as one set.
 pub(super) fn wants(e: &str) -> bool {
     e == "compile:registers" || e == "compile:one object as a set"
+}
+
+/// `b` with each simultaneous batch of one act on single targets read as that
+/// act on the union of the targets: the lowering of "put a counter on each of up
+/// to X target creatures" is one arm per place, which a body that holds every
+/// target register has no scratch left to compare, while the set form needs none
+/// (CR 608.2f, 601.2c). `None` when no batch has that shape.
+pub(super) fn fold(b: &Body) -> Option<Body> {
+    let mut out = b.clone();
+    let mut any = false;
+    for e in &mut out.effects {
+        if let Effect::If {
+            cond,
+            then,
+            otherwise,
+        } = e
+        {
+            let sentinel =
+                matches!(cond, Cond::OnEvent(k) if matches!(&**k, Cond::All(v) if v.is_empty()));
+            if sentinel
+                && otherwise.is_empty()
+                && let Some(one) = one_act(then)
+            {
+                *e = one;
+                any = true;
+            }
+        }
+    }
+    any.then_some(out)
+}
+
+/// The one act that `arms` repeat, each on a single target, over the union of those targets.
+fn one_act(arms: &[Effect]) -> Option<Effect> {
+    let mark = ObjSet::Union(Vec::new());
+    let mut shape = arms.first()?.clone();
+    *set_of(&mut shape)? = mark.clone();
+    let mut names: Vec<u8> = Vec::with_capacity(arms.len());
+    for a in arms {
+        let mut x = a.clone();
+        let s = set_of(&mut x)?;
+        let ObjSet::One(ObjRef::Target(i)) = *s else {
+            return None;
+        };
+        if names.contains(&i) {
+            return None;
+        }
+        names.push(i);
+        *s = mark.clone();
+        if x != shape {
+            return None;
+        }
+    }
+    if names.len() < 2 {
+        return None;
+    }
+    // Scoped wrong compile (CR 608.2f): the second place of the word is left out.
+    if names.len() > 2 && crate::toggle::on("word-fold-skips-second") {
+        names.remove(1);
+    }
+    *set_of(&mut shape)? = ObjSet::Union(
+        names
+            .iter()
+            .map(|&i| ObjSet::One(ObjRef::Target(i)))
+            .collect(),
+    );
+    Some(shape)
+}
+
+/// Compiles `b` again with its words gathered, when `first` was refused for
+/// registers or a set (see [`wants`]); `first` stands when that fails too.
+pub(super) fn retry(
+    first: Result<Compiled, Refusal>,
+    b: &Body,
+    st: &crate::filter::Subtypes,
+    at: (bool, gx_ir::filter::Zone, (bool, Option<u8>, bool)),
+) -> Result<Compiled, Refusal> {
+    let Err(e) = &first else { return first };
+    if !wants(e) {
+        return first;
+    }
+    let folded = fold(b);
+    let body = folded.as_ref().unwrap_or(b);
+    match plan(body) {
+        Some(p) => super::compile_at(body, st, at, Some(&p)).or(first),
+        None => first,
+    }
 }
 
 /// The words of `b` to gather, or `None` when it has no word this form reads

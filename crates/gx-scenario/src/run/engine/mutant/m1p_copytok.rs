@@ -24,6 +24,9 @@ group! {
     /// "Return two target creature cards to the battlefield" puts the first target only
     /// (wrong, CR 110.1, 608.2b).
     PutWordFirstOnly,
+    /// "A counter on each of up to X targets" and "one target for each opponent",
+    /// read as one word of targets, leave out the second place (wrong, CR 608.2f).
+    WordFoldSkipsSecond,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -58,6 +61,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["110.1"],
         &["a-real-sorcery-returns-both-chosen-creature-cards-tapped-after-a-sacrifice"],
     ),
+    (
+        M::WordFoldSkipsSecond,
+        &["107.3", "115.1a"],
+        &[
+            "a-real-x-spell-puts-a-counter-on-each-of-its-chosen-creatures",
+            "a-real-spell-destroys-one-permanent-for-each-of-several-opponents",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -67,6 +78,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GrantedWardNoCost, "gx-compile::layout::keyword"),
     (M::TokenCopyWordFirstOnly, "gx-compile::routine::word"),
     (M::PutWordFirstOnly, "gx-compile::routine::word"),
+    (M::WordFoldSkipsSecond, "gx-compile::routine::word"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -78,6 +90,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::GrantedWardNoCost => "granted-ward-no-cost",
         M::TokenCopyWordFirstOnly => "token-copy-word-first-only",
         M::PutWordFirstOnly => "put-word-first-only",
+        M::WordFoldSkipsSecond => "word-fold-skips-second",
     }
 }
 
