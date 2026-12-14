@@ -13,7 +13,6 @@
 
 use gx_prog::casting::Casting;
 use gx_prog::spell::{Leg, Pips, Spell};
-use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -44,20 +43,29 @@ pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
 
 /// Whether stack object `o` was cast with escape, so `COMMIT` designates it
 /// (CR 702.138b).
-pub(in crate::control::cast) fn cast_with<G: GameStore>(g: &mut G, o: ObjRef) -> bool {
+pub(in crate::control::cast) fn cast_with<G: GameStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    o: ObjRef,
+) -> bool {
     let Some(s) = g.regions().slots.get(usize::from(o.slot)) else {
         return false;
     };
+    // CR 601.3, 118.9: a graveyard cast for a cost of its own is no escape.
+    if s.cast_as == CAST_AS && record(prog, s.card, s.face).is_some_and(|c| c.yard_cost()) {
+        return false;
+    }
     // Wrong engines: `escape-not-marked` never designates the cast;
     // `escape-marked-from-hand` designates a cast from the hand too.
     (s.cast_as == CAST_AS && !gx_state::mutant::on("escape-not-marked"))
         || (s.cast_as != CAST_AS && gx_state::mutant::on("escape-marked-from-hand"))
 }
 
-/// The face's escape record, if its permission is active (CR 702.138a).
+/// The face's escape record, or its graveyard cast for a cost of mana and one
+/// other part, if its permission is active (CR 702.138a, 601.3, 118.9).
 fn record(prog: &dyn Program, card: u16, face: u8) -> Option<Casting> {
     chars::casting_active(prog, card, face)
-        .find(|c| c.escape())
+        .find(|c| c.legged())
         .copied()
 }
 
@@ -110,7 +118,6 @@ pub(super) fn castable<
     let (Some(mut spell), Some(rec)) = (prog.spell(card, 0), record(prog, card, 0)) else {
         return Ok(false);
     };
-    debug_assert_eq!(rec.alt.kind, EXILE_FROM_GRAVEYARD);
     let inc =
         cx.g.regions()
             .slots
