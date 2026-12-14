@@ -384,6 +384,13 @@ impl Exec<'_> {
         } else if named != 0 {
             flags |= link::UNTIL;
         }
+        if program
+            && !named_key
+            && key & u32::from(delayed::PLAYER | delayed::UNTIL_TURN)
+                == u32::from(delayed::UNTIL_TURN)
+        {
+            flags |= link::UNTIL_TURN;
+        }
         if held_set.is_some() {
             flags |= link::HELD;
         }

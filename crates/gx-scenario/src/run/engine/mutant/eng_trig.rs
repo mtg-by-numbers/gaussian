@@ -20,6 +20,9 @@ group! {
     DelayedNamedIgnored,
     /// A compiled card's delayed trigger "this turn" never ends (CR 603.7b).
     DelayedThisTurnLasts,
+    /// A compiled card's delayed trigger "until your next turn" never ends as that
+    /// turn begins (CR 611.2a).
+    DelayedUntilTurnLasts,
     /// A discard's madness replacement exiles the card but does not mark it,
     /// so no madness trigger pends (CR 702.35a).
     MadnessNotMarked,
@@ -54,6 +57,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ShieldSubtypeNotRechecked, "shield-subtype-not-rechecked"),
     (M::DelayedNamedIgnored, "delayed-named-ignored"),
     (M::DelayedThisTurnLasts, "delayed-this-turn-lasts"),
+    (M::DelayedUntilTurnLasts, "delayed-until-turn-lasts"),
     (M::MadnessNotMarked, "madness-not-marked"),
     (M::MadnessDeclineStays, "madness-decline-stays"),
     (M::MadnessPaysManaCost, "madness-pays-mana-cost"),
@@ -89,6 +93,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DelayedThisTurnLasts,
         &["601.2c"],
         &["a-real-spells-delayed-trigger-ends-with-the-turn"],
+    ),
+    (
+        M::DelayedUntilTurnLasts,
+        &["500.12"],
+        &["a-real-sorcerys-until-your-next-turn-trigger-ends-as-that-turn-begins"],
     ),
     (
         M::MadnessNotMarked,
@@ -141,6 +150,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShieldSubtypeNotRechecked, "gx-core::replace"),
     (M::DelayedNamedIgnored, "gx-core::trigger"),
     (M::DelayedThisTurnLasts, "gx-core::exec::delay"),
+    (M::DelayedUntilTurnLasts, "gx-core::control::trigger"),
     (M::MadnessNotMarked, "gx-core::replace::rider"),
     (M::MadnessDeclineStays, "gx-core::trigger::madness"),
     (M::MadnessPaysManaCost, "gx-core::control::cast::origin::madness"),
