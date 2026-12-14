@@ -43,7 +43,7 @@ offered choose @idol
 not-offered choose @tapped
 not-offered choose @opp
 not-offered choose @cr
-offered choose done
+not-offered choose done
 [actions]
 p1 choose @idol
 p1 pass
