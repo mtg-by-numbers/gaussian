@@ -1,0 +1,73 @@
+# "Whenever this creature blocks a creature" hears a creature declared as a blocker,
+# once, and never one an effect puts onto the block (CR 509.3b, 509.4). Two hounds
+# attack p2. During the declare attackers step p2's relic puts the first guard onto
+# the block against the first hound: it blocks, and its trigger stays quiet. At the
+# declaration p2 blocks the second hound with the second guard: that trigger fires
+# once, so p2 gains 10 and no more.
+scenario a-creature-put-onto-the-block-never-blocks-a-creature
+cites 509.3b
+source cr-rule 509.3b
+seats 4
+format commander
+tag combat block trigger multiplayer
+def "Field Hound" creature 2/2
+def "Gate Guard" creature 2/3 triggered blocks this "GAIN_LIFE ctx.controller, #10; RET"
+def "Shield Bell" artifact activated {T} "ENTER_BLOCKING r0, r1; RET" target creature target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound1
+card p1 battlefield "Field Hound" as @hound2
+card p2 battlefield "Gate Guard" as @guard1
+card p2 battlefield "Gate Guard" as @guard2
+card p2 battlefield "Shield Bell" as @bell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound1 p2
+p1 attack @hound2 p2
+p1 pass
+p2 activate @bell target @guard1 target @hound1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocking @guard1
+blocked @hound1
+events TriggerPend 0
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @guard2 @hound2
+
+[expect]
+blocking @guard2
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 50
