@@ -103,7 +103,10 @@ can be paid and, where a target's mana value is `X`, have a target. Partner B's 
 more than the legal targets of an "X target"; the X of a cost no mana symbol shows). A multikicker or squad cost is announced
 the same way: `NUMBER` of times, or `YES` / `NO` when it can be paid once at most. A mana ability whose cost is one hybrid symbol is
 a costed source for each half, and the colours or the type of mana it picks as it resolves are the plan's, no decision
-(`canon_map::combined_yield`, `canon_map::spread_units`). An unless payment that cannot be made is not asked.
+(`canon_map::combined_yield`, `canon_map::spread_units`). The X of "tap X untapped artifacts" leaves out those the mana
+of the same cost has to come from (CR 601.2g, 601.2h). A number, and any amount of {E} (partner B asks for one counter at a
+time), is one `MODE` list; so are the targets a copy may have, the one it has among them (CR 707.10c). Blocks that are
+required are the pick list of blocks that still let the declaration obey them (`canon_map::blocks_reach`, CR 509.1c). An unless payment that cannot be made is not asked.
 While mana abilities are on offer, the engine's remaining cost is net of the mana made, so the pool is never
 counted again. A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`): first mana
 abilities only, with the creatures, artifacts and graveyard cards planned though not listed yet and `ConfirmCasting`
@@ -114,7 +117,7 @@ is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_fla
 source ref and its owner seat — and every other decision carries `0`, an attack declaration included.
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
-keep every hand), colors with a count over one, numbers, the payment-free announce of an ability's
+keep every hand), colors with a count over one, the payment-free announce of an ability's
 `{X}`, replacement choices, and the `S` sync-point lines (no projection yet). A creature type is `MODE` over
 the contract's list (`canon_map::CREATURE_TYPES`, the golden file's copy); cards looked at
 and split among places are one `PICK` per card of each place but the one that takes the rest, with `DONE` once the

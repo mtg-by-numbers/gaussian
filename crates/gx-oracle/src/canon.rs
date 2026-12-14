@@ -174,9 +174,9 @@
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The
 //! leader still pays by this rule (gaussian) or by its engine's plan (gorge).
 //!
-//! 3. A decision with one option is elided (glossary: decision elision) and counted; so is a pick
-//!    that must take every candidate left. A cost that taps creatures for their power (CR 702.122a)
-//!    lists those of positive power only, and `DONE` beside the rest once the number is reached.
+//! 3. A decision with one option is elided (glossary: decision elision) and counted; so is a pick that must take every
+//!    candidate left. A cost that taps creatures for their power (CR 702.122a) lists those of positive power only, and `DONE`
+//!    once the number is reached; one that taps permanents, none that rule 2's payment taps first (CR 601.2g, 601.2h).
 //! 4. Attackers are asked one creature at a time in ascending ref; a ATTACK option is offered only
 //!    if a legal declaration can follow from it given the picks already made, a NO pick being
 //!    final. The blocks are one pick list: a `BLOCK` (blocker, attacker) option per pair legal now,
@@ -187,7 +187,7 @@
 //! 6. Trigger order is one placement per decision. A placed trigger's modes
 //!    and then its targets are chosen before the next placement (CR 603.3b,
 //!    603.3c, 603.3d). Of one source's triggers, those another object grants
-//!    it have the lower indexes.
+//!    it have the lower indexes; its own follow in printed order.
 //! 7. Within one attack or block declaration, every bot view is the state
 //!    before the declaration's first pick; `declared` lists the ATTACK
 //!    (creature, defender) or BLOCK (blocker, attacker) picks already made in

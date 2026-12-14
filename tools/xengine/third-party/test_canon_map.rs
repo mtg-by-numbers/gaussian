@@ -521,6 +521,34 @@ fn order_occurrence_renumbers_over_the_unplaced() {
     assert_eq!(order_occurrences(&refs, &[2, 3]), [0, 0]);
 }
 
+/// CR 509.1c: attacker 10 must be blocked if able, 11 may be: blocking 11 with the only blocker leaves the requirement
+/// unmet, with one more blocker it does not. An attacker with menace (702.111b) takes two.
+#[test]
+fn a_block_is_listed_only_if_the_requirements_can_still_be_met() {
+    let obeyed = |b: &[(u8, u8)]| u32::from(b.iter().any(|p| p.1 == 10));
+    let reach = |allowed: &[(u8, u8)], chosen: &[(u8, u8)], limits: &[(u8, u32, u32)]| blocks_reach(allowed, chosen, limits, &obeyed, 1, &mut 100);
+    let one = [(1, 10), (1, 11)];
+    assert_eq!([reach(&one, &[], &[]), reach(&one, &[(1, 11)], &[]), reach(&one, &[(1, 10)], &[])], [Some(true), Some(false), Some(true)]);
+    let two = [(1, 10), (1, 11), (2, 10), (2, 11)];
+    assert_eq!(reach(&two, &[(1, 11)], &[]), Some(true));
+    let menace = [(10, 2, u32::MAX)];
+    assert_eq!([reach(&two, &[(1, 10)], &menace), reach(&two, &[(1, 11)], &menace)], [Some(true), Some(false)]);
+    assert_eq!(blocks_reach(&two, &[(1, 11)], &[], &obeyed, 1, &mut 0), None);
+}
+
+/// CR 603.3b, 113.2c: one source's triggers are numbered as printed, a keyword's at its keyword (702.74a, 702.157a).
+#[test]
+fn a_triggers_place_is_the_line_that_prints_it() {
+    let evoked = "Flash\nWhen this creature enters, exile a card.\nEvoke\u{2014}Discard a card.";
+    assert_eq!(printed_line(evoked, "When Alpha enters, if its evoke cost was paid, its controller sacrifices it."), 2);
+    assert_eq!(printed_line(evoked, "When Alpha enters, exile a card."), 1);
+    let squad = "Squad {2} (When this creature enters, create that many tokens.)\nOath \u{2014} When this creature enters, draw a card.";
+    assert_eq!(printed_line(squad, "Squad: When this creature enters, if its squad cost was paid, create tokens."), 0);
+    assert_eq!(printed_line(squad, "Oath \u{2014} When this creature enters, draw a card."), 1);
+    let two = "Whenever this creature attacks, draw a card.\nWhenever this creature blocks, gain 1 life.";
+    assert_eq!([printed_line(two, "Whenever Alpha blocks, you gain 1 life."), printed_line(two, "Whenever Alpha attacks, draw.")], [1, 0]);
+}
+
 #[test]
 fn observed_shuffle_is_an_r_line_and_relabels_the_library() {
     // The library before the answer, top first, by ref; a search took 17, then the engine shuffled.
@@ -670,6 +698,9 @@ fn counted_yield_nouns() {
 #[test]
 fn a_cost_names_the_card_it_takes() {
     let land = "This land enters tapped.\n{T}: Add {B}.\n{1}{B}, {T}, Exile a creature card from your graveyard: Create a token.";
+    let cost_card = |text, ordinal| cost_cards(text, ordinal).map(|c| c.0);
+    assert_eq!(cost_cards("{4}{B}, Exile another creature card from your graveyard: Return this.", 0), Some((CostCard::GraveyardCreature, 1, true)));
+    assert_eq!(cost_cards("{B}, Exile three creature cards from your graveyard: Draw a card.", 0), Some((CostCard::GraveyardCreature, 3, false)));
     assert_eq!(cost_card(land, 0), Some(CostCard::GraveyardCreature));
     assert_eq!(cost_card(land, 1), None);
     assert_eq!(cost_card("{2}, {T}, Discard a card at random: Regenerate target creature.", 0), Some(CostCard::Hand));

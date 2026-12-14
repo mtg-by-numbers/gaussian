@@ -32,7 +32,8 @@ impl Canon {
         if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
             && let Some(all) = forced_pick(game, request)
         {
-            return Some(Answer::Cards(all));
+            // All of them, but their owner orders what goes on a library (CR 401.4).
+            return Some(Answer::Cards(self.put_order(game, me, &why, all)));
         }
         let mut chosen: Vec<ObjectId> = Vec::new();
         loop {
@@ -192,8 +193,9 @@ impl Canon {
         }
         let refs: Vec<u16> = rows.iter().map(|row| row.0).collect();
         let mut left: Vec<u32> = (0..rows.len() as u32).collect();
-        // Of one source's triggers, those another object grants it are numbered before its own, as gaussian's are.
-        left.sort_by_key(|&i| abilities.get(i as usize).is_none_or(|a| a.index < GRANTED));
+        // Of one source's triggers, those another object grants it are numbered before its own, and those as they are
+        // printed (`canon.rs` grain rule 6): partner B lists a keyword's where its definition does.
+        left.sort_by_key(|&i| abilities.get(i as usize).filter(|a| a.index < GRANTED).map_or(0, |&a| 1 + printed_line(game.cards.get(a.card).text, game.cards.ability(a).text())));
         let mut placed = Vec::with_capacity(rows.len());
         let mut early: Vec<Answer> = Vec::new();
         while left.len() > 1 {
@@ -435,6 +437,47 @@ impl Canon {
             }
             None => Answer::No,
         })
+    }
+
+    /// A number (CR 107.1) as gaussian's `MODE` over the numbers from `least` to `most`.
+    pub(crate) fn number(&mut self, game: &Game, me: PlayerId, least: u32, most: u32) -> Option<u32> {
+        let recs: Vec<OptRec> = (least..=most).map(|n| OptRec { mode: n as u16, ..OptRec::new(act::MODE) }).collect();
+        self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)).map(|i| least + i as u32)
+    }
+
+    /// "You may pay any amount of {E}" (CR 107.1c, 122.1, 608.2d): one number, as gaussian asks it. Partner B asks for one
+    /// counter at a time until the first "no"; the questions after the first are answered from the number.
+    pub(crate) fn energy(&mut self, game: &Game, me: PlayerId) -> Option<Answer> {
+        let owed = match self.energy_owed.take() {
+            Some(n) => n,
+            None => self.number(game, me, 0, game.state.player(me).energy())?,
+        };
+        self.energy_owed = Some(owed.saturating_sub(1));
+        Some(if owed > 0 { Answer::Yes } else { Answer::No })
+    }
+
+    /// One target of a copy whose controller may choose new ones (CR 707.10c), as gaussian asks it: the targets it may
+    /// have, the one it has among them, and the purpose the copy's. Partner B lists the others, and no answer keeps the one
+    /// it has; where that one is gone, and so illegal, keeping it is a `DONE`. `None` for what is no copy.
+    pub(crate) fn new_target(&mut self, game: &Game, me: PlayerId, candidates: &[Target], was: &Retargeting) -> Option<Answer> {
+        let spell = was.copy? == StackKind::Spell;
+        self.follow(game);
+        // The copy is made, and not on the stack until its targets are chosen.
+        let copy = game.state.objects.iter().rposition(|o| o.card_copy && o.zone == Zone::STACK).filter(|_| spell);
+        let copy = copy.map(|i| ObjectId(i as u32));
+        let purpose = copy.map_or(0, |c| purpose_of(act::CAST, self.r(Some(c)), owner_of(game, c)));
+        let stands = match was.current {
+            Target::Object(o) => game.state.zone(game.state.obj(o).zone).contains(&o),
+            _ => true,
+        };
+        let mut all = candidates.to_vec();
+        all.extend(stands.then_some(was.current));
+        let mut recs = all.iter().map(|t| self.target_rec(game, t)).collect::<Option<Vec<_>>>()?;
+        if !stands {
+            recs.push(OptRec::new(act::DONE));
+        }
+        let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
+        Some(Answer::Targets(candidates.get(i).copied().into_iter().collect()))
     }
 
     /// A chosen creature type (CR 205.3m) as gaussian's `MODE` over its place in the contract's creature-type

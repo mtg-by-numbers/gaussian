@@ -107,6 +107,18 @@ impl<P: Program> CanonSession<'_, P> {
         ab: &Ability<'_>,
         admit: u128,
     ) -> Option<LinearYield> {
+        let read = self.read_yield(seat, slot, ab, admit);
+        read.filter(|y| y.len > 0)
+    }
+
+    /// [`Self::linear_yield`], empty where the ability adds no admitted unit now; `None` where its ops say no amount.
+    pub(super) fn read_yield(
+        &mut self,
+        seat: u8,
+        slot: u16,
+        ab: &Ability<'_>,
+        admit: u128,
+    ) -> Option<LinearYield> {
         if !ab.effect.targets.is_empty() {
             return None;
         }
@@ -158,7 +170,7 @@ impl<P: Program> CanonSession<'_, P> {
                 out.push(raw | snow)?;
             }
         }
-        (out.len > 0).then_some(out)
+        Some(out)
     }
 }
 

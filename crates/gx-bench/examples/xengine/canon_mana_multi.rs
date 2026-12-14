@@ -320,6 +320,12 @@ impl Multi {
         self.idle & (1 << at) == 0
     }
 
+    /// Whether candidate `at` makes its mana by tapping or giving up other permanents: one that could be tapped for
+    /// convoke instead then does more than its own mana.
+    pub(super) fn taps_others(&self, at: usize) -> bool {
+        self.tappers.iter().flatten().any(|t| t.at == at)
+    }
+
     /// The alternative candidate `at` stands for in combination `combo`, whose
     /// multi sources by ascending ref are `order`.
     fn alternative(&self, at: usize, combo: u32, order: &[usize]) -> Option<usize> {
@@ -365,6 +371,11 @@ impl Multi {
             let m = self.n;
             (self.at[m], self.na[m], self.cand[m][0], self.cand[m][1]) = (idx, 2, base, alt);
             (self.n, self.combos) = (m + 1, self.combos * 2);
+            // One candidate stood for every way to tap others; the new way taps none.
+            for t in self.tappers.iter_mut().flatten().filter(|t| t.at == idx) {
+                t.taps = [0; MAX_ALTS];
+                t.taps[0] = t.least;
+            }
         }
     }
 }

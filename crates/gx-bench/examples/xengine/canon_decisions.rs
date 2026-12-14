@@ -12,6 +12,8 @@ mod flex_announce;
 mod may;
 #[path = "canon_replace.rs"]
 mod replace_order;
+#[path = "canon_tap_cost.rs"]
+mod tap_cost;
 #[path = "canon_types.rs"]
 mod types;
 
@@ -24,6 +26,7 @@ use gx_core::control::{
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_oracle::canon::{Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
+use gx_prog::spell::MAX_TRIGGERS;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
 use gx_state::store::d05_cast_resolve::CastFrame;
@@ -169,19 +172,19 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     pub(super) fn handle_trigger_order(&mut self, d: Decision) -> Result<Outcome, StepError> {
-        let mut occ = std::mem::take(&mut self.src_occ);
-        occ.clear();
-        let res = self.trigger_order_loop(d, &mut occ);
-        self.src_occ = occ;
+        let mut rows = std::mem::take(&mut self.trig_rows);
+        rows.clear();
+        let res = self.trigger_order_loop(d, &mut rows);
+        self.trig_rows = rows;
         res
     }
 
-    /// Poses the trigger order, numbering each source's rows from 0 (`occ` is
-    /// the session's scratch source list).
+    /// Poses the trigger order, numbering each source's rows from 0 (`rows` is
+    /// the session's scratch list, a source and its trigger's place for each).
     fn trigger_order_loop(
         &mut self,
         d: Decision,
-        occ: &mut Vec<(u16, u16)>,
+        rows: &mut Vec<(u16, u8)>,
     ) -> Result<Outcome, StepError> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
@@ -211,22 +214,18 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "trigger source has no ref");
                 return Ok(Outcome::Decision(d));
             };
-            let occ_n = match occ.iter_mut().find(|(r, _)| *r == src_ref) {
-                Some((_, k)) => {
-                    let got = *k;
-                    *k += 1;
-                    got
-                }
-                None => {
-                    occ.push((src_ref, 1));
-                    0
-                }
-            };
+            rows.push((src_ref, self.trigger_place(row)));
             self.cands.push(Cand {
-                code: pack(act::ORDER, src_ref, 0, occ_n, owner_flag(owner)),
+                code: pack(act::ORDER, src_ref, 0, 0, owner_flag(owner)),
                 native_idx: i as u16,
                 native_code: c,
             });
+        }
+        for (i, c) in self.cands.iter_mut().enumerate() {
+            let (r, place) = rows[i];
+            let same = rows.iter().enumerate().filter(|(_, x)| x.0 == r);
+            let before = same.filter(|&(j, x)| (x.1, j) < (place, i)).count();
+            c.code = pack(act::ORDER, r, 0, before as u16, (c.code & 0xff) as u8);
         }
         let Some(ch) = self.pose_canon(d.answerer, kind::ORDER, 0) else {
             return Ok(Outcome::Decision(d));
@@ -238,6 +237,26 @@ impl<P: Program> CanonSession<'_, P> {
         let r = EmitStore::regions(self.g);
         let p = r.pending.get(row as usize)?;
         Some(ObjRef::from_u32(p.source))
+    }
+
+    /// Where the trigger of pending `row` stands among its source's (`canon.rs` grain rule 6): 0 for one another object
+    /// grants it, else its place in the printed order, from 1.
+    fn trigger_place(&mut self, row: u32) -> u8 {
+        let r = EmitStore::regions(self.g);
+        let Some(p) = r.pending.get(row as usize) else {
+            return 0;
+        };
+        let (routine, source) = (p.ability, ObjRef::from_u32(p.source));
+        let Some((card, face, _)) = self.slot_ability_face(source.slot) else {
+            return 0;
+        };
+        let book = self.book;
+        (0..MAX_TRIGGERS)
+            .find(|&i| {
+                book.trigger(card, face, i)
+                    .is_some_and(|t| t.effect.routine == routine)
+            })
+            .map_or(0, |i| i + 1)
     }
 
     fn purpose_of(&mut self, d: &Decision) -> u64 {
@@ -357,6 +376,9 @@ impl<P: Program> CanonSession<'_, P> {
             return Ok(Outcome::Decision(d));
         }
         self.crew_options(&d);
+        if let Some(i) = self.tap_cost_options(&d) {
+            return self.apply_native(&d, i);
+        }
         // CR 616.1: a replacement order is its own kind, purpose 0 (canon.rs).
         let (k, purpose) = if self
             .cands
