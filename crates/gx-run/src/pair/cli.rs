@@ -335,21 +335,6 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
     Ok(())
 }
 
-/// `--record` plays each game whole and alone, so `--jobs N` beside it would
-/// play one at a time and say nothing; `parallel`: the run would take the
-/// parallel path otherwise (no sequential read).
-fn refuse_parallel_record(raw: &RawFlags, parallel: bool) -> Result<(), String> {
-    if raw.jobs > 1 && raw.record.is_some() && parallel {
-        return Err(
-            "--record with --jobs N: a recorded game is played alone, so the two \
-             options together would play one game at a time and say nothing; use --jobs 1 \
-             with --record, or --jobs N with --train-record"
-                .to_owned(),
-        );
-    }
-    Ok(())
-}
-
 fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> Result<(), String> {
     if raw.decks.is_some() && raw.lists.is_none() {
         return Err("--decks names four lists of --lists DIR".to_owned());
@@ -462,7 +447,6 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         raw.defaults.as_deref(),
     )?;
     validate_raw(&raw, self_check.is_some(), seats.as_deref())?;
-    refuse_parallel_record(&raw, self_check.is_some() || read.delta.is_none())?;
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {

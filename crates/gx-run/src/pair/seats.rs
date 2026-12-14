@@ -121,15 +121,12 @@ fn schedule(
     rotate_decks: bool,
     w: &mut record::Sinks,
 ) -> Result<Vec<Game>, String> {
-    if a.jobs > 1 && a.seq.is_none() && w.game.is_none() {
-        let (batches, trainers) =
-            par::run_seeds(a.seeds, a.jobs, w.train.as_ref(), |seed, local| {
-                seed_games(policies, a, names, t, seed, rotate_decks, local)
-            })?;
-        if let Some(parent) = w.train.as_mut() {
-            for tr in trainers.into_iter().flatten() {
-                parent.merge(tr);
-            }
+    if a.jobs > 1 && a.seq.is_none() {
+        let (batches, locals) = par::run_seeds(a.seeds, a.jobs, w, |seed, local| {
+            seed_games(policies, a, names, t, seed, rotate_decks, local)
+        })?;
+        for local in locals {
+            w.merge(local);
         }
         return Ok(batches.into_iter().flatten().collect());
     }
