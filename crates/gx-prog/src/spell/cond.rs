@@ -100,6 +100,10 @@ pub const ACTIVE: u8 = 24;
 /// spell that targets this creature", tested when the event occurs and
 /// never at resolution. A player target never passes.
 pub const SPELL_TARGETS: u8 = 25;
+/// The [`SPELL_TARGETS`] row's `value` for "a spell that targets only a
+/// single ..." (CR 707.10d): the spell's targets are all one object, and it
+/// passes the filter. Any other value is "at least one target passes".
+pub const ONLY_TARGET: i16 = 2;
 /// The source's spell, or the permanent it became, was cast for its
 /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
 /// 702.74a, 603.4).

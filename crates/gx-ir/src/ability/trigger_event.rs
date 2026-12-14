@@ -310,4 +310,18 @@ pub enum TriggerEvent {
         /// What the created token must be.
         objects: Filter,
     },
+    // #5229 (D-LABEL, appended)
+    /// [`Self::CastTargeting`] for a spell with exactly one target, a single
+    /// object passing `targets` (CR 115.9c, 601.2c, 707.10d): "whenever you cast
+    /// a spell that targets only a single creature you control". A spell that
+    /// names the same object for each of its targets has one target; two
+    /// different targets, a player target or none do not pass.
+    CastTargetingOnly {
+        /// Who casts it.
+        players: PlayerSet,
+        /// What the spell must be.
+        spells: Filter,
+        /// What its one target object must be.
+        targets: Filter,
+    },
 }

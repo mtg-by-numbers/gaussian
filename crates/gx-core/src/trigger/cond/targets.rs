@@ -15,7 +15,9 @@ use gx_view::derive::{Program, View};
 /// Whether the stack object `ev` names has at least one target object
 /// passing `f`, each read on its `chars` entry as it is now. A player target
 /// (a value below `SEAT_LIMIT`) never passes; an object no longer in the
-/// game never passes.
+/// game never passes. With `only` (CR 707.10d: "targets only a single"), every
+/// target must be one same object, which must pass: a second, different
+/// target (or a player) fails the test.
 pub(super) fn any<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
@@ -23,6 +25,7 @@ pub(super) fn any<G: EmitStore + ?Sized>(
     f: &pf::Filter,
     cx: &FilterCx,
     ev: &Event,
+    only: bool,
 ) -> bool {
     let r = g.regions();
     let Some((first, n)) = store::resolve(r.slots, ObjRef::from_u32(ev.a))
@@ -31,7 +34,12 @@ pub(super) fn any<G: EmitStore + ?Sized>(
     else {
         return false;
     };
-    (0..n.min(8)).any(|i| {
+    let n = n.min(8);
+    let first_target = r.targets.get(first).map(|t| t.to_u32());
+    if only && (0..n).any(|i| r.targets.get(first + i).map(|t| t.to_u32()) != first_target) {
+        return false;
+    }
+    (0..if only { n.min(1) } else { n }).any(|i| {
         let Some(t) = r.targets.get(first + i).map(|t| t.to_u32()) else {
             return false;
         };
