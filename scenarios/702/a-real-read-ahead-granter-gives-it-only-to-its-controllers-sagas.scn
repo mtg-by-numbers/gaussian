@@ -1,0 +1,36 @@
+# CR 113.10, 613.1f, 702.155a, 614.1c: the real legendary creature (Oracle id
+# 0e61a062-f13a-4958-91de-909650c662a8) gives read ahead to the Sagas its
+# controller controls, not to a Saga another seat controls: an opponent's copy
+# of the real three-chapter Saga (Oracle id 1ae54fe7-b1d3-4c13-a8ef-f502cf3eb1a0)
+# enters with no choice and one lore counter.
+scenario a-real-read-ahead-granter-gives-it-only-to-its-controllers-sagas
+cites 702.155a 614.1c
+source cr-rule 702.155a
+seats 4
+format commander
+tag keyword counter saga oracle
+def "Read Granter" oracle 0e61a062-f13a-4958-91de-909650c662a8
+def "Three Chapters" oracle 1ae54fe7-b1d3-4c13-a8ef-f502cf3eb1a0
+
+[setup]
+card p1 battlefield "Read Granter"
+card p2 hand "Three Chapters" as @theirs
+mana p2 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @theirs
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+# No choice was posed: the Saga is on the battlefield with one lore counter.
+[expect]
+zone @theirs battlefield
+now-counter @theirs lore 1

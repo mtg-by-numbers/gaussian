@@ -643,11 +643,10 @@ where
                 grant::add_counter(&mut acc, e.counters[0].0, n)?;
             }
         }
-        if let Some(gs) = granters.as_mut()
-            && let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, &ev, down)
-        {
-            retype::project(g, d, pcx, &mut ent, (si, mf), &ev)?;
-            acc = grant::counters(&mut *g, &*d, gs, pcx.prog, &ent, acc)?;
+        if let Some(gs) = granters.as_mut() {
+            let k = (si, mf, me, at, down);
+            let (a, c) = own::granted((g, d, pcx), (rows, gs, &mut acc), k, &ev)?;
+            (at, choosing) = (a, choosing | c);
         }
         for (id, n) in acc {
             if n == 0 {

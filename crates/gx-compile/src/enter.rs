@@ -344,6 +344,11 @@ struct Who {
     types_any: u16,
     subtype: u16,
     chosen: bool,
+    /// "That aren't tokens": a card entering only (CR 111.1).
+    nontoken: bool,
+    /// "Other than this": the granter itself, which is never entering as the
+    /// grant is read (CR 614.12), so it adds no test.
+    other: bool,
 }
 
 /// Collects atoms of an entry-grant filter (`AllOf` of at most one `Type`,
@@ -384,6 +389,10 @@ fn collect_grant_atoms(
                 who.chosen = true;
             }
             Filter::Controller(Relation::You) => *you = true,
+            Filter::Not(n) if matches!(**n, Filter::Token) => who.nontoken = true,
+            Filter::Not(n) if matches!(**n, Filter::SameObject(ObjRef::Source)) => {
+                who.other = true;
+            }
             // A grant's program record carries a creature type, never the
             // granter's chosen colour: refused until it can.
             Filter::ChosenColour => {
@@ -404,6 +413,8 @@ fn grant_filter(f: &Filter, allow_permanent: bool, st: &Subtypes) -> Result<Who,
         types_any: 0,
         subtype: 0,
         chosen: false,
+        nontoken: false,
+        other: false,
     };
     let mut you = false;
     collect_grant_atoms(items, allow_permanent, st, &mut who, &mut you)?;
@@ -416,6 +427,9 @@ fn grant_filter(f: &Filter, allow_permanent: bool, st: &Subtypes) -> Result<Who,
 /// Compiles one IR [`IrGrant`] into a program [`Grant`] (CR 614.1c, 614.12).
 fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
     let who = grant_filter(&g.who, false, st)?;
+    if who.nontoken || who.other {
+        return Err("engine:entry grant".into());
+    }
     let counter = counter_id(g.counter)?;
     let (n, per_types, per_subtype) = match &g.amount {
         Value::Fixed(n) => (
@@ -436,6 +450,9 @@ fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
                 return Err("engine:entry grant".into());
             };
             let per = grant_filter(filter, true, st)?;
+            if per.nontoken || per.other {
+                return Err("engine:entry grant".into());
+            }
             // The counted permanent's test is a printed subtype or card type;
             // the chosen type is only the entering object's (CR 607.2).
             if per.chosen || (per.subtype == 0 && per.types_any == 0) {
@@ -458,6 +475,90 @@ fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
             0
         },
     })
+}
+
+/// The [`grant_flags`] bit of a granted "as it enters" choice (riot, read
+/// ahead), `None` for any other change.
+fn choice_flag(c: &gx_ir::change::Change) -> Option<u8> {
+    use gx_ir::ability::Ability;
+    use gx_ir::change::Change;
+    use gx_ir::keyword::Keyword;
+    let Change::GrantAbility(a) = c else {
+        return None;
+    };
+    match &**a {
+        Ability::Enter(e)
+            if **e
+                == Entry {
+                    choose: e.choose,
+                    ..Entry::default()
+                } =>
+        {
+            (e.choose == Some(Choose::Riot)).then_some(grant_flags::RIOT)
+        }
+        Ability::Keyword(Keyword::ReadAhead) => Some(grant_flags::READ_AHEAD),
+        _ => None,
+    }
+}
+
+/// A static giving the objects its controller puts onto the battlefield an
+/// "as it enters" choice (CR 113.10, 614.1c): riot or read ahead, as
+/// one entry grant of the granter's face. `None` when `s` is no such static.
+pub fn choice_grant(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Option<Result<(), Refusal>> {
+    let gx_ir::statics::Scope::Objects(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    }) = &s.scope
+    else {
+        return None;
+    };
+    let flags: Vec<u8> = s.changes.iter().map_while(choice_flag).collect();
+    if flags.is_empty() || flags.len() != s.changes.len() {
+        return None;
+    }
+    Some((|| {
+        if s.cond.is_some() {
+            return Err("engine:entry grant".into());
+        }
+        let who = grant_filter(filter, true, st)?;
+        if who.chosen {
+            return Err("engine:entry grant".into());
+        }
+        for f in flags {
+            // Wrong compile (CR 113.10, 614.1c): the grant is dropped.
+            if crate::toggle::on("granted-choice-dropped") {
+                continue;
+            }
+            if rows.grants.len() >= MAX_GRANTS {
+                return Err("engine:entry grants".into());
+            }
+            // Riot adds the +1/+1 counter its answer may drop; read ahead adds none (the Saga's lore counter is raised).
+            let (counter, n) = if f == grant_flags::READ_AHEAD {
+                (0, 1)
+            } else {
+                (counter_id(Counter::PlusOne)?, 1)
+            };
+            rows.grants.push(Grant {
+                types_any: who.types_any,
+                subtype: who.subtype,
+                counter,
+                n,
+                per_types: 0,
+                per_subtype: 0,
+                flags: f | if who.nontoken {
+                    grant_flags::NONTOKEN
+                } else {
+                    0
+                },
+            });
+        }
+        Ok(())
+    })())
 }
 
 /// Counter pair 1 of `rows` is `n` counters of `id` added only when `c`
