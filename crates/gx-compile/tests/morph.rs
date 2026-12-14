@@ -32,7 +32,7 @@ fn creature(cost: ManaCost, abilities: Vec<Ability>) -> Card {
 
 /// CR 702.37a, 708.4: a creature card with `Keyword::Morph({2}{G})` compiles
 /// with `mech.morph == Some(({2}{G} pips, false))` and all other row fields
-/// equal to the same card without the keyword.
+/// equal to the same card without the keyword, bar the signature bit.
 #[test]
 fn morph_creature_sets_mech_morph_and_preserves_other_row_fields() {
     let st = Subtypes::default();
@@ -51,7 +51,11 @@ fn morph_creature_sets_mech_morph_and_preserves_other_row_fields() {
 
     assert_eq!(with.mech.morph, Some(([0, 0, 0, 0, 1, 0, 0, 2], false)));
     assert_eq!(without.mech.morph, None);
+    // CR 702.37a: the face carries the morph signature bit, and nothing else differs.
+    assert_ne!(with.keywords, 0);
+    assert_eq!(without.keywords, 0);
     with.mech.morph = None;
+    with.keywords = 0;
     assert_eq!(format!("{with:?}"), format!("{without:?}"));
 }
 

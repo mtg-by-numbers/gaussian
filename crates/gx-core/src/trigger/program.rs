@@ -28,6 +28,8 @@ use gx_view::trig_index::condition;
 /// or "blocks" trigger (03, 08 "Bucket keys").
 const ENTERED_ATTACKER: u8 = 1;
 const ENTERED_BLOCKER: u8 = 2;
+/// `DeclareBlocker` flags bit 2: an attacker becomes blocked with no blocker.
+const BECOMES_BLOCKED: u8 = 4;
 
 /// The `BLOCKERS_DECLARED` `Act`'s flags bit 0: the attacker's combat row is
 /// marked blocked (CR 509.1h), even when nothing blocks it any more.
@@ -121,6 +123,10 @@ fn block_ok<G: EmitStore + ?Sized>(
 ) -> bool {
     // Engine point (CR 509.3b): "blocks" also hears a block an effect made.
     let hears = !blocked_by(t) && gx_state::mutant::on("blocks-hears-entered");
+    // CR 509.3a, 509.3d: an attacker made blocked by an effect is no block pair.
+    if ev.flags() & BECOMES_BLOCKED != 0 {
+        return false;
+    }
     if ev.flags() & ENTERED_BLOCKER != 0
         && !hears
         && (!blocked_by(t) || gx_state::mutant::on("blocked-by-skips-entered"))

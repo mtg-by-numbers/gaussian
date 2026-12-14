@@ -192,6 +192,8 @@ fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
         && chars::get(&v, slot as usize).is_some_and(|e| {
             e.controller() == seat
+                // CR 701.35a: a detained permanent's abilities can't be activated.
+                && !chars::cant_activate_of(&e)
                 && (e.flags & ch_flag::LOST_ALL == 0
                     || e.granted != 0
                     || act_sets::basic_mana_mask(cx.env.derive.prog, &e, None) != 0)

@@ -90,6 +90,10 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Megamorph(_)
         | Keyword::StartYourEngines
         | Keyword::Encore(_)
+        | Keyword::Kicker
+        | Keyword::Prowess
+        | Keyword::Cascade
+        | Keyword::CumulativeUpkeep
         | Keyword::EquipWhere { .. } => true,
     }
 }
@@ -110,7 +114,45 @@ fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 /// Lowers one printed ability `a` and appends it to `card.abilities`,
 /// rejecting spell abilities on permanents, duplicate spell abilities, and
 /// dropping redundant equal keyword instances.
-pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
+pub(crate) fn push_printed(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
+    push_ability(card, one_shot, a)?;
+    // The marker of a printed kicker, prowess, cascade or cumulative upkeep,
+    // after the abilities it expands to (CR 702.33a, 702.108a, 702.85a,
+    // 702.24a). Each instance has its own expansion; the marker is one.
+    if let Some(m) = printed_marker(a).map(Ability::Keyword)
+        && !card.abilities.contains(&m)
+    {
+        card.abilities.push(m);
+    }
+    Ok(())
+}
+
+/// The marker keyword of a printed ability `a` that the IR carries as an
+/// expansion with no keyword of its own, or `None`: only the printed word
+/// has the keyword, never an equal ability printed without it (CR 702.108b).
+fn printed_marker(a: &Value) -> Option<Keyword> {
+    use super::{args, kind};
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    let x = args(a);
+    let name = match kind(a)? {
+        "Keyword" => kind(super::ability::keyword_node(x))?,
+        "Mechanic" => x.get("mechanic").and_then(Value::str)?,
+        "CostBranch" => x.get("keyword").and_then(Value::str)?,
+        _ => return None,
+    };
+    Some(match (kind(a)?, name) {
+        ("Keyword", "Prowess") => Keyword::Prowess,
+        ("Mechanic", "Cascade") => Keyword::Cascade,
+        ("Mechanic", "CumulativeUpkeep") => Keyword::CumulativeUpkeep,
+        ("Mechanic", "Kicker" | "Multikicker") | ("CostBranch", "Kicker") => Keyword::Kicker,
+        _ => return None,
+    })
+}
+
+fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
     // A Saga's chapters, one triggered ability each (CR 715.2).
     if let Some(r) = super::saga::push(card, one_shot, a) {
         return r;

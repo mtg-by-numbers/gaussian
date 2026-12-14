@@ -528,6 +528,7 @@ ops! {
     EnterBlocking = 0x9B "ENTER_BLOCKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareBlocker];
     Reselect = 0x9C "RESELECT" Turn [Obj None None] reads [COMBAT ZONE CONTROL SEAT_STATUS] chars []
         emits [ReselectAttack ChoiceMade];
+    BecomeBlocked = 0x9D "BECOME_BLOCKED" Turn [Obj None None] reads [COMBAT] chars [] emits [DeclareBlocker];
 
     InSet = 0xA0 "IN_SET" Overflow [Dst Set Obj] reads [] chars [] emits [];
     TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];

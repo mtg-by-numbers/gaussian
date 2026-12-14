@@ -44,7 +44,13 @@ pub mod spare {
     pub const TOUGHNESS_DAMAGE: u8 = 16;
     /// An effect says the object attacks a named player if able (CR 508.1d).
     pub const ATTACK_PLAYER: u8 = 32;
+    /// The object's activated abilities can't be activated (CR 701.35a).
+    pub const CANT_ACTIVATE: u8 = 64;
     /// The bits an [`crate::chars::Op::Rule`] part may set.
-    pub const ALL: u8 =
-        CANT_UNTAP | BLOCK_REQS | IGNORE_DEFENDER | TOUGHNESS_DAMAGE | ATTACK_PLAYER;
+    pub const ALL: u8 = CANT_UNTAP
+        | BLOCK_REQS
+        | IGNORE_DEFENDER
+        | TOUGHNESS_DAMAGE
+        | ATTACK_PLAYER
+        | CANT_ACTIVATE;
 }

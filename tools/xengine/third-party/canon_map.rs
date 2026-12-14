@@ -19,7 +19,10 @@ use crate::canon::{
     created_ref, dealt_ref, flag_owner, fnv1a64_update, kind, options_hash, owner_flag, pack, rolling,
     unpack,
 };
-use crate::trace::{DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, ViewMode};
+use crate::trace::{
+    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, ViewMode, chars_byte_len,
+    chars_bytes, chars_hash,
+};
 
 // ---------------------------------------------------------------------------------------------
 // The start line.
@@ -1642,6 +1645,13 @@ pub struct At {
 /// `At::step` of a step the engine's glue does not map.
 pub const STEP_OTHER: u8 = 0xFF;
 
+/// One permanent's `C` entry from an engine's characteristics after its layers: power and toughness only for a
+/// creature (CR 208.3; 0 otherwise, as gaussian writes them), clamped to `i16`; `colours` keeps the W U B R G bits.
+pub fn perm_chars(obj_ref: u16, types: u8, colours: u8, power: Option<i32>, toughness: Option<i32>) -> PermChars {
+    let size = |v: Option<i32>| if types & crate::canon::view_types::CREATURE != 0 { v.unwrap_or(0).clamp(-32768, 32767) as i16 } else { 0 };
+    PermChars { obj_ref, power: size(power), toughness: size(toughness), types, colours: colours & 0x1F }
+}
+
 /// The trace header line.
 pub fn header_line(engine: &str, commit: &str, policy: PolicyName, start: &str, seats: u8) -> String {
     let mut s = String::new();
@@ -1672,6 +1682,8 @@ pub struct Session {
     pub live: u8,
     pub commanders: [u8; MAX_SEATS],
     pub verbose: bool,
+    /// `XENGINE_TRACE_CHARS=1`: [`Self::chars`] writes a `C` record (and, verbose, an `F` one) at each sync point.
+    pub trace_chars: bool,
     pub lines: String,
     roll: u64,
 }
@@ -1692,6 +1704,7 @@ impl Session {
             live: ((1u16 << seats) - 1) as u8,
             commanders: [0; MAX_SEATS],
             verbose,
+            trace_chars: false,
             lines: String::new(),
             roll: ROLLING_INIT,
         }
@@ -1708,6 +1721,26 @@ impl Session {
         }
         self.lines.push_str(line);
         self.lines.push('\n');
+    }
+
+    /// The `C` record of a sync point at the current `k` (and, verbose, its `F` bytes): each battlefield permanent's
+    /// layer results, sorted by ref (gaussian's `trace` `chars`, #5174). Side data, never in the rolling digest; nothing
+    /// unless [`Self::trace_chars`]. gaussian's sync points are the game's start and each priority decision posed.
+    pub fn chars(&mut self, entries: &mut [PermChars]) {
+        if !self.trace_chars {
+            return;
+        }
+        entries.sort_unstable_by_key(|e| e.obj_ref);
+        let mut line = String::new();
+        let _ = CharsRec { game: self.game, k: self.k, chars_hash: chars_hash(entries) }.write(&mut line);
+        self.push(&line, false);
+        if self.verbose {
+            let mut bytes = vec![0u8; chars_byte_len(entries.len())];
+            let n = chars_bytes(entries, &mut bytes);
+            let mut f = String::new();
+            let _ = CharsBytesRec { game: self.game, k: self.k, bytes: &bytes[..n] }.write(&mut f);
+            self.push(&f, false);
+        }
     }
 
     /// Poses one decision over `recs`; the index of the chosen record, `None` when there is none.

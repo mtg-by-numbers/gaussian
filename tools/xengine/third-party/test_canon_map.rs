@@ -1662,3 +1662,26 @@ fn pawprint_modes_are_read_from_the_text() {
     assert_eq!(pawprint_modes("Choose up to five {P} worth of modes.\n{P} \u{2014} Make a Goat."), None, "a mode chosen once only");
     assert_eq!(pawprint_modes("Choose one \u{2014}\n\u{2022} Make a Goat."), None);
 }
+
+/// The `C` and `F` records (#5174) are gaussian's own bytes and hash (`gx-oracle` `trace/chars.rs`, the golden line
+/// its tests and `test_chars.py` share): entries sorted by ref, no power or toughness off a creature (CR 208.3),
+/// colours only W U B R G; side data, and nothing at all with the flag off.
+#[test]
+fn chars_record_matches_gaussians_golden() {
+    let mut rows = [
+        perm_chars(0x0102, canon::view_types::LAND, 0, Some(5), Some(5)),
+        perm_chars(3, canon::view_types::CREATURE, 0x04 | 0x20, Some(2), Some(-1)),
+    ];
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.chars(&mut rows);
+    assert!(s.lines.is_empty(), "off by default");
+    s.trace_chars = true;
+    s.chars(&mut rows);
+    assert_eq!(s.lines, "C\t3\t12\t5b75765a5c1204e2\nF\t3\t12\t020003000200ffff02040201000000000100\n");
+    let roll = s.finish(0, 1).1;
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(roll, bare.finish(0, 1).1, "not in the rolling digest");
+    assert_eq!(perm_chars(1, canon::view_types::CREATURE, 0, Some(70_000), None).power, i16::MAX);
+}

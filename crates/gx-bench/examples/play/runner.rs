@@ -15,6 +15,7 @@ use gx_policy::Policies;
 
 use super::decks::Prepared;
 use super::game::{Extras, Played, Setup, Table, link_table};
+use super::ledger;
 use super::live;
 use super::policy_seat::PolicySeat;
 use super::rows::Row;
@@ -63,6 +64,8 @@ pub struct Shared<'a> {
     pub stop: Option<&'a AtomicBool>,
     /// Tests only: panic at this decision of every game.
     pub fault: Option<u64>,
+    /// The soak's card ledger: every clean untraced game folds into it.
+    pub ledger: Option<&'a ledger::Shared>,
 }
 
 /// A worker's linked table for one order; the program is out while a game runs.
@@ -120,6 +123,10 @@ fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
 pub fn one_game(sh: &Shared, cache: &mut Cache, it: &Item, trace: Option<&mut Trace>) -> Played {
     let mut x = Extras {
         panic_at: sh.fault,
+        ledger: sh
+            .ledger
+            .filter(|_| trace.is_none())
+            .map(|_| Default::default()),
         trace,
         metrics: None,
         bots: Default::default(),
@@ -157,6 +164,11 @@ pub fn one_game_x(sh: &Shared, cache: &mut Cache, it: &Item, x: &mut Extras) -> 
     })) {
         Ok((played, back)) => {
             l.book = back;
+            if let (Some(t), Some(g)) = (sh.ledger, x.ledger.take())
+                && played.outcome == "ended"
+            {
+                l.table.ledger_add(t, &g, setup.seats);
+            }
             played
         }
         Err(p) => Played::panic(panic_text(&*p)),

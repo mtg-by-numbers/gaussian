@@ -699,6 +699,9 @@ pub enum Effect {
         Box<crate::tokens::CopyTokens>,
         Option<crate::filter::PlayerRef>,
     ),
+    /// An unblocked attacking creature becomes blocked, though no creature
+    /// blocks it (CR 509.1h, 509.3c). Appended variant.
+    BecomeBlocked(ObjRef),
 }
 
 /// An ability's announced targets and its effects in order.

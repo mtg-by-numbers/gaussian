@@ -33,6 +33,10 @@ group! {
     DethroneTwoCounters,
     /// Prowess gives +1/+0 (wrong, CR 702.108).
     ProwessNoToughness,
+    /// A face with morph, disguise, unearth, madness, suspend, foretell, kicker,
+    /// flashback, convoke, affinity, prowess, cascade or cumulative upkeep carries
+    /// no signature bit (wrong, CR 702.1).
+    KeywordBitsUnset,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -52,6 +56,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::BestowFacePrintedCost => Some("bestow-face-printed-cost"),
         M::DethroneTwoCounters => Some("dethrone-two-counters"),
         M::ProwessNoToughness => Some("prowess-no-toughness"),
+        M::KeywordBitsUnset => Some("keyword-bits-unset"),
         _ => None,
     }
 }
@@ -112,6 +117,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.108"],
         &["prowess-pumps-only-on-a-noncreature-spell"],
     ),
+    (
+        M::KeywordBitsUnset,
+        &["702.1"],
+        &["real-cards-of-thirteen-keywords-carry-their-signature-bit"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -126,4 +136,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BestowFacePrintedCost, "gx-compile::bestow"),
     (M::DethroneTwoCounters, "gx-compile::mech::dethrone"),
     (M::ProwessNoToughness, "gx-front::lower::mech"),
+    (M::KeywordBitsUnset, "gx-compile::layout::keyword"),
 ];

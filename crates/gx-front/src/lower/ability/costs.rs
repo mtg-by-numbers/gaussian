@@ -160,6 +160,15 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
             gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => CostPart::PayEnergy(n as u8),
             _ => return Err(shape("energy cost amount")),
         },
+        // CR 701.59a: "collect evidence N", a fixed count of one to 255.
+        "Keyword" if field(a, "action").str() == Some("CollectEvidence") => {
+            match number(field(a, "amount"))? {
+                gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => {
+                    CostPart::CollectEvidence(n as u8)
+                }
+                _ => return Err(shape("collect evidence amount")),
+            }
+        }
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         other => return Err(format!("CostPart::{other}")),
     })
