@@ -1,0 +1,79 @@
+# A real land (Oracle id f825c98f-a327-440b-8c0d-ebe02e23bfb7) that, once
+# sacrificed, has each player search for a basic land, put it onto the
+# battlefield, then shuffle. With four seats, the players choose in turn order
+# (CR 101.4); the lands are put and the libraries shuffled only after the
+# last of them has chosen, so while the second seat is choosing the first
+# seat's pick is still in its library, and all four enter in one batch.
+scenario a-real-each-player-search-chooses-in-turn-order-then-all-put-together
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag turn-order search oracle
+def "Stand-in Ruin Land" oracle f825c98f-a327-440b-8c0d-ebe02e23bfb7
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+tape shuffle p1 4 3 2 1
+tape shuffle p2 4 3 2 1
+tape shuffle p3 4 3 2 1
+tape shuffle p4 4 3 2 1
+card p1 battlefield "Stand-in Ruin Land" as @ruin
+card p2 battlefield "Stand-in Ruin Land" as @target
+card p1 library "Stand-in Mountain" as @m1
+card p2 library "Stand-in Plains" as @m2
+card p3 library "Stand-in Swamp" as @m3
+card p4 library "Stand-in Mountain" as @m4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ruin ability 1 target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @m1
+
+[actions]
+p1 choose @m1
+
+[expect]
+decision p2 choose
+zone @m1 library
+events Shuffle 0
+
+[actions]
+p2 choose @m2
+
+[expect]
+decision p3 choose
+zone @m1 library
+zone @m2 library
+
+[actions]
+p3 choose @m3
+
+[expect]
+decision p4 choose
+zone @m3 library
+
+[actions]
+p4 choose @m4
+
+[expect]
+zone @m1 battlefield
+zone @m2 battlefield
+zone @m3 battlefield
+zone @m4 battlefield
+events Shuffle 4
