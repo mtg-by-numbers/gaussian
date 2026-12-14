@@ -71,6 +71,9 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::LosesLife",
     // "Whenever a player loses the game" (CR 603.9), `TriggerEvent::PlayerLoses`.
     "PlayerEvent::LosesGame",
+    // "When you lose control of ..." and "when an opponent gains control of ... from you" (CR 603.10d).
+    "PlayerEvent::LosesControl",
+    "EventSpec::ControlChanges",
     // "Whenever you sacrifice a permanent" (CR 701.21a), `TriggerEvent::Sacrifices`.
     "PlayerEvent::Sacrifices",
     // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.

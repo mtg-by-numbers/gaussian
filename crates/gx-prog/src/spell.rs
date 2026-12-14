@@ -370,6 +370,9 @@ pub enum On {
     /// Day becomes night or night becomes day (CR 732.1, 603.2): a `SetFace` of change
     /// `DAY_NIGHT` from one of the two, never from neither. Appended.
     DayNightChanges,
+    /// Control of a permanent changes (CR 603.10d): a `ControlChange` row;
+    /// looks back when matching control loss. Appended.
+    ControlChange,
 }
 
 impl On {
@@ -393,6 +396,8 @@ impl On {
                 | Self::LeaveGraveyard
                 // CR 732.1: it reads the designation the batch changes, as it was.
                 | Self::DayNightChanges
+                // CR 603.10d: control-loss triggers look back to the prior controller.
+                | Self::ControlChange
         )
     }
 
@@ -406,7 +411,11 @@ impl On {
         self.looks_back()
             && !matches!(
                 self,
-                Self::Unattached | Self::PlayerLoses | Self::PhasesOut | Self::DayNightChanges
+                Self::Unattached
+                    | Self::PlayerLoses
+                    | Self::PhasesOut
+                    | Self::DayNightChanges
+                    | Self::ControlChange
             )
     }
 }
