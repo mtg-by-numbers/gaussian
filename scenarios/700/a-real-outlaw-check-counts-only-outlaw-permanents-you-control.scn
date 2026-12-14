@@ -1,0 +1,67 @@
+# A real Rogue (Oracle id 5d575b78-3d7b-4860-abc3-e99e429279a1) that makes a
+# Treasure as it enters when you control another outlaw, and a real Pirate
+# (343ecf2f-0bbc-4840-8fb3-f5f61b26e76f). Only outlaw permanents are
+# considered (CR 700.12a): an outlaw card in the graveyard or the hand, or an
+# outlaw permanent an opponent controls, is not one you control. The first
+# Rogue finds none and makes nothing; with the Pirate on your side of the
+# battlefield the second one makes a Treasure.
+scenario a-real-outlaw-check-counts-only-outlaw-permanents-you-control
+cites 700.12a
+source cr-rule 700.12a
+seats 4
+format commander
+tag filter trigger oracle
+def "Stand-in Rogue" oracle 5d575b78-3d7b-4860-abc3-e99e429279a1
+def "Stand-in Pirate" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Stand-in Pirate"
+card p1 hand "Stand-in Pirate" as @pirate
+card p1 hand "Stand-in Rogue" as @first
+card p1 hand "Stand-in Rogue" as @second
+card p2 battlefield "Stand-in Pirate"
+mana p1 {R}{R}{R}{5}
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+card p3 library "Ash Bear" x 5
+card p4 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first battlefield
+count p1 stack 0
+tokens p1 0 artifact
+
+[actions]
+p1 cast @pirate
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact

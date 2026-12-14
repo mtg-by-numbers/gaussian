@@ -411,9 +411,7 @@ impl Walk<'_, '_> {
                 return 0;
             };
             let hand = zone::hand(usize::from(ctl));
-            return zone::header_of(self.f.index, hand)
-                .and_then(|h| self.f.zones.get(h))
-                .map_or(0, |z| i32::from(z.len));
+            return self.hand_cards(hand);
         }
         let types_any = p.arg as u16;
         let rel = ((p.arg >> 16) & 3) as u8;

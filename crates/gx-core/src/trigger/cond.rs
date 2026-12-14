@@ -321,7 +321,10 @@ fn tally<G: EmitStore + ?Sized>(
     power: bool,
 ) -> i32 {
     let r = g.regions();
-    let named = f.only_zone(zone_bit::BATTLEFIELD);
+    // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): a count of
+    // permanents also takes cards of other zones, as if they stood on the board.
+    let off_board = gx_state::mutant::on("permanent-scan-takes-other-zones");
+    let named = f.only_zone(zone_bit::BATTLEFIELD) && !off_board;
     let mut n = 0i32;
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
@@ -329,6 +332,11 @@ fn tally<G: EmitStore + ?Sized>(
         }
         let Some(e) = chars::get_named(v, named, si) else {
             continue;
+        };
+        let e = if off_board {
+            chars::as_on_battlefield(e)
+        } else {
+            e
         };
         let o = ObjRef {
             slot: si as u16,

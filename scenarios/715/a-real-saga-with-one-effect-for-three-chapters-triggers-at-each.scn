@@ -1,0 +1,55 @@
+# A real Saga (Oracle id 83f426db-3b25-4407-afd0-0465e3900c24) whose first
+# three chapters share one effect: each player draws a card and the Saga deals
+# 2 damage to each player. "{rN1}, {rN2}, {rN3}" means the same as three
+# chapters of one number each (CR 715.2c), so every lore counter that reaches
+# one of them puts that effect on the stack once.
+scenario a-real-saga-with-one-effect-for-three-chapters-triggers-at-each
+cites 715.2c
+source cr-rule 715.2c
+seats 4
+format commander
+tag saga trigger oracle
+def "Stand-in Chronicle" oracle 83f426db-3b25-4407-afd0-0465e3900c24
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Chronicle" as @saga
+card p1 library "Ash Bear" x 9
+card p2 library "Ash Bear" x 9
+card p3 library "Ash Bear" x 9
+card p4 library "Ash Bear" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+life p4 38
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 36
+life p4 36
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 34
+life p4 34

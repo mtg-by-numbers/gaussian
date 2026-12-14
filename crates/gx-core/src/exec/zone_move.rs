@@ -10,11 +10,11 @@ use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::Source;
+use gx_view::derive::{Buffer, Source, ViewId};
 
 use crate::control::cast::origin::leave_to_slot;
 
-use super::{Exec, ExecError, Routine, position, zone_code, zone_of};
+use super::{Exec, ExecError, Routine, derive_err, position, zone_code, zone_of};
 
 /// The zone a spell in slot `s` is exiled to when an effect moves it off the
 /// stack (CR 702.34a: exiled instead of put anywhere else any time it would
@@ -28,6 +28,40 @@ pub(super) fn stack_exit(s: &Slot, n: usize) -> Option<u8> {
 }
 
 impl Exec<'_> {
+    /// Wrong engine (`sacrifice-that-needs-a-creature`, CR 700.7): a
+    /// sacrifice `MOVE` of an object that has stopped being a creature is
+    /// let go, as if "that creature" were tested against its type again.
+    pub(super) fn sacrifice_rechecked<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let [a, _, c] = ins.args;
+        if Self::imm(c) != Cause::Sacrifice as u16
+            || !gx_state::mutant::on("sacrifice-that-needs-a-creature")
+        {
+            return Ok(false);
+        }
+        let Some(x) = self.val(routine, a, pc, ins.op)? else {
+            return Ok(false);
+        };
+        let Some(si) = self.find_for_action(g, x) else {
+            return Ok(false);
+        };
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        Ok(gx_view::chars::get(&d.view(), si)
+            .is_some_and(|e| gx_view::chars::types(&e) & crate::control::combat::ty::CREATURE == 0))
+    }
+
     /// Stages `MOVE`'s one `ZoneMove` and returns the moved object, with the
     /// owner whose library must be shuffled after the move, also when the
     /// object is exiled instead of joining it (CR 701.24c; the caller flushes,

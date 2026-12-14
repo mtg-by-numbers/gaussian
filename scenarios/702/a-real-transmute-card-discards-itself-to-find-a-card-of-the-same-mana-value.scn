@@ -1,0 +1,66 @@
+# Four seats. Transmute (CR 702.53a) is an activated ability that works from the
+# hand (CR 113.6b): its cost is a mana payment and discarding the card itself,
+# at sorcery speed only, and it searches the library for a card with the same
+# mana value as the discarded card, reveals it, puts it into the hand and
+# shuffles. A real instant of mana value 2 with transmute {1}{U}{U} (Oracle id
+# 0826cf7d-7ccc-459b-a92f-29dc169628f8) is offered from p1's hand and not from
+# the graveyard; the library holds one more copy (mana value 2), a creature of
+# mana value 3 and one of mana value 1, and only the equal one may be found.
+scenario a-real-transmute-card-discards-itself-to-find-a-card-of-the-same-mana-value
+cites 702.53a
+source cr-rule 702.53a
+seats 4
+format commander
+tag keyword transmute oracle zone search
+def "Stand-in Muddle" oracle 0826cf7d-7ccc-459b-a92f-29dc169628f8
+def "Stand-in Crawler" oracle 5d111adc-a91a-437d-8aac-3b246e980bd8
+def "Stand-in Hound" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 hand "Stand-in Muddle" as @held
+card p1 hand "Stand-in Muddle" as @held_b
+card p1 graveyard "Stand-in Muddle" as @yard
+card p1 library "Stand-in Muddle" as @match
+card p1 library "Stand-in Crawler" as @three
+card p1 library "Stand-in Hound" as @one
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @held 0
+not-offered activate @yard 0
+
+[actions]
+p1 activate @held discard @held
+
+[expect]
+zone @held graveyard
+not-offered activate @held_b 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @match
+not-offered choose @three
+not-offered choose @one
+
+[actions]
+p1 choose @match
+
+[expect]
+zone @match hand
+zone @three library
+zone @one library
+zone @held graveyard
+events Shuffle 1
