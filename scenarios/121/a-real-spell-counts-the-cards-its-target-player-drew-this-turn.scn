@@ -1,8 +1,8 @@
-# Cards are drawn one at a time, each a draw (CR 121.2), and "the number of
-# cards they've drawn this turn" counts the target player's draws. A real
-# instant (Oracle id c68b4003-e539-4b88-acc9-e95c100173c0): "Target player
-# draws two cards, then this deals damage to that player equal to the number
-# of cards they've drawn this turn." The target drew 2 earlier and 2 as it
+# Cards are drawn one at a time, each a draw (CR 121.2), and a turn draw
+# count tracks the target player's draws. A real instant (Oracle id
+# c68b4003-e539-4b88-acc9-e95c100173c0) has a target player draw two cards
+# and then deals damage to that player equal to how many cards they drew this
+# turn. The target drew 2 earlier and 2 as it
 # resolves; the caster's 3 draws do not count: 4 damage.
 scenario a-real-spell-counts-the-cards-its-target-player-drew-this-turn
 cites 121.2

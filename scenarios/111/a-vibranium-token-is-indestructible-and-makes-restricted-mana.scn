@@ -1,6 +1,6 @@
 # A Vibranium token is a colourless Vibranium artifact token with
-# indestructible and "{T}: Add {C}. This mana can't be spent to cast a
-# nonartifact spell" (CR 111.10w, 702.12, 106.6): destroy effects leave it on
+# indestructible and a tap ability adding {C} that may not be spent on a
+# nonartifact spell (CR 111.10w, 702.12, 106.6): destroy effects leave it on
 # the battlefield, its mana casts an artifact spell, and cannot cast a
 # creature spell.
 scenario a-vibranium-token-is-indestructible-and-makes-restricted-mana

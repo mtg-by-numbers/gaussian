@@ -1,6 +1,6 @@
 # Mana may be restricted to one subtype's spells and its sources' abilities:
-# "{T}: add {W}. Spend this mana only to cast an Angel spell or activate an
-# ability of an Angel" pays an Angel spell and an ability of a permanent that
+# a tap ability adding {W} solely for casting an Angel spell or activating an
+# Angel's ability pays an Angel spell and an ability of a permanent that
 # is an Angel (CR 106.6, 205.3), and neither a spell nor a source without the
 # subtype: the {W} in the pool pays the Angel artifact's {1} ability, not
 # another artifact's.

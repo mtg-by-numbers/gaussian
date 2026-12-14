@@ -1,6 +1,6 @@
-# A Lander token is a colourless Lander artifact token with "{2}, {T},
-# Sacrifice this token: Search your library for a basic land card, put it
-# onto the battlefield tapped, then shuffle" (CR 111.10, 111.10u). The
+# A Lander token is a colourless Lander artifact token that pays {2}, taps, and
+# sacrifices itself to search for a basic land card, put it onto the
+# battlefield tapped, and shuffle (CR 111.10, 111.10u). The
 # ability has no sorcery-speed restriction, so it may be activated while a
 # spell is on the stack.
 scenario a-lander-token-fetches-a-basic-land-tapped
