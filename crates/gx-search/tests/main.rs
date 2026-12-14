@@ -20,6 +20,7 @@ files! {
     dup_rollouts = "dup_rollouts.rs",
     eval_net = "eval_net.rs",
     fair = "fair.rs",
+    foretold_links = "foretold_links.rs",
     held_worlds = "held_worlds.rs",
     in_force = "in_force.rs",
     playout = "playout.rs",
