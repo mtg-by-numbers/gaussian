@@ -16,8 +16,9 @@
 //! end:
 //! ```
 //!
-//! The mana potential reads this layout back (`gx-core`
-//! `control::activate::potential::each`): it must keep these ops in this order.
+//! A mana ability refuses it (`engine:counted pick in a mana ability`,
+//! `layout::abilities`): its frame keeps no register across a pick, so the
+//! loop would not end. The mana potential therefore never meets this layout.
 
 use super::{GENERIC, MOST};
 use crate::filter::Refusal;
