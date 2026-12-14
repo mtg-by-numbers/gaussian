@@ -126,3 +126,64 @@ fn a_constant_power_cda_keeps_its_refusal() {
         "not a counted power: no `*/N` base"
     );
 }
+
+/// The card types among all graveyards, as the release reads "the number of
+/// card types among cards in all graveyards".
+const YARD_TYPES: &str = r#"{"kind":"CountDistinct","args":{"objects":{"kind":"Zone","args":{
+    "kind":"Card","filter":{"kind":"Any"},"scope":{"Players":{"players":{"kind":"All"},"zone":"Graveyard"}}}},
+    "property":"CardTypes"}}"#;
+
+fn plus(count: &str, k: i64) -> String {
+    format!(r#"{{"kind":"Add","args":[{count},{{"kind":"Constant","args":{k}}}]}}"#)
+}
+
+fn sized(power: &str, toughness: &str) -> String {
+    power_static(&format!(
+        r#"{{"kind":"SetBasePowerToughness","args":{{"power":{power},"toughness":{toughness}}}}}"#
+    ))
+}
+
+fn lowered_changes(f: &FaceRec) -> (Option<(i16, i16)>, Vec<CdaChange>) {
+    let card = lower::lower(f).expect("the face lowers");
+    let mut out = Vec::new();
+    for a in &card.abilities {
+        if let Ability::Static(s) = a {
+            for c in &s.changes {
+                let Change::Cda(c) = c else { panic!("{c:?}") };
+                assert!(c.cda);
+                out.push(c.change.clone());
+            }
+        }
+    }
+    (card.pt, out)
+}
+
+/// CR 208.2a, 604.3a, 613.4a: `*/*+1` over a count: each side adds its count
+/// to the printed fixed part; the base is the release's `[0,1]`.
+#[test]
+fn a_star_with_a_fixed_toughness_part_adds_the_count_to_it() {
+    let n = YARD_SPELLS;
+    let f = face("[0,1]", &sized(n, &plus(n, 1)));
+    let (pt, ch) = lowered_changes(&f);
+    assert_eq!(pt, Some((0, 1)));
+    assert_eq!(
+        ch,
+        [
+            CdaChange::SetPowerCount(yard_spells()),
+            CdaChange::SetToughnessCount(yard_spells())
+        ]
+    );
+    // The fixed part the ability adds must be the one printed.
+    assert!(lower::lower(&face("[0,2]", &sized(n, &plus(n, 1)))).is_err());
+}
+
+/// CR 208.2a: `*+1/3` and `2/*` define one side, the other keeps its number.
+#[test]
+fn one_counted_side_keeps_the_other_printed_side() {
+    let (pt, ch) = lowered_changes(&face("[1,3]", &sized(&plus(YARD_TYPES, 1), "null")));
+    assert_eq!(pt, Some((1, 3)));
+    assert!(matches!(ch.as_slice(), [CdaChange::SetPowerCount(Num::Expr(_))]));
+    let (pt, ch) = lowered_changes(&face("[2,0]", &sized("null", YARD_SPELLS)));
+    assert_eq!(pt, Some((2, 0)));
+    assert_eq!(ch, [CdaChange::SetToughnessCount(yard_spells())]);
+}

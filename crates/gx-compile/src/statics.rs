@@ -154,6 +154,10 @@ pub enum Op {
     /// 208.2a, 613.4a): base power becomes `n`, the count `arg` names (read
     /// as [`Op::SetPtCount`]'s), and base toughness keeps its printed number.
     SetPowerCount(u64),
+    /// Layer 7a, a characteristic-defining ability of an `N/*` card (CR 604.3,
+    /// 208.2a, 613.4a): base toughness gains `n`, the count `arg` names (read
+    /// as [`Op::SetPtCount`]'s), power keeping its own.
+    SetToughnessCount(u64),
     /// Layer 7c: power and toughness each double the value the walk holds
     /// (CR 613.4c, 613.8b).
     Double,

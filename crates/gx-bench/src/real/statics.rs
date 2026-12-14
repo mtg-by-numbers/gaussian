@@ -147,6 +147,8 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         // CDA on the printed `*` base of 0, so adding the count to power alone
         // sets it and the printed toughness stays (D-M2).
         COp::SetPowerCount(a) => (layer::L7A, Op::ModPtCount, a, 1, 0, true),
+        // CR 604.3, 208.2a: an `N/*` card's counted toughness, the same on the other side.
+        COp::SetToughnessCount(a) => (layer::L7A, Op::ModPtCount, a, 0, 1, true),
         // CR 613.4c: the walk reads the object's own size, so no operand.
         COp::Double => (layer::L7C, Op::Double, 0, 0, 0, false),
         // CR 707.2, 613.1a: a static copy refuses at compile
@@ -238,11 +240,12 @@ impl Statics {
                     // every zone; every other static is the battlefield's.
                     // CR 113.6b, 604.2: a static that says it works from its
                     // owner's graveyard is that zone's alone.
-                    zones: if s
-                        .parts
-                        .iter()
-                        .any(|p| matches!(p.op, COp::SetPtCount(_) | COp::SetPowerCount(_)))
-                    {
+                    zones: if s.parts.iter().any(|p| {
+                        matches!(
+                            p.op,
+                            COp::SetPtCount(_) | COp::SetPowerCount(_) | COp::SetToughnessCount(_)
+                        )
+                    }) {
                         zone_bit::ALL
                     } else if s.yard {
                         zone_bit::GRAVEYARD

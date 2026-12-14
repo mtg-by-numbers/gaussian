@@ -20,6 +20,9 @@
 //! | 32..48 | a subtype id (0 none, CR 205.3) |
 //! | 48..64 | card types the counted object must have none of (0 none, "noncreature") |
 //!
+//! `ext` bit 5 (`EXT_DISTINCT_TYPES`), with `COUNT_YARD`, makes the count the
+//! number of different card types among the graveyard cards (CR 205.2a).
+//!
 //! A second word `ext` (`Part.ext`, `Operand.ext`; [`packed`] returns it beside
 //! the `arg`) holds bits 0..8, the supertypes the counted object must have
 //! (CR 205.4, "each basic land"; the signature's supertype byte as a mask);
@@ -42,7 +45,7 @@
 use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::layout::keyword_bit;
 use crate::statics::{Op, PartRow, Scope};
-use gx_ir::arith::Expr;
+use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 
@@ -52,8 +55,8 @@ pub use gx_prog::count::{
     COUNT_UNTAPPED, COUNT_YARD, REL_HOST, REL_OPPONENT, REL_YOU,
 };
 use gx_prog::count::{
-    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_FLAGS, EXT_TOKEN, SCALE_EXT,
-    SCALE_MAX, SCALE_MIN, pack_scale,
+    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN,
+    SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -104,10 +107,27 @@ pub fn packed(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
                 (Value::Count(a), Value::Count(b)) => sum(zone_of(a, st)?, zone_of(b, st)?),
                 _ => None,
             },
+            // CR 205.2a, 604.3: "the number of card types among cards in
+            // graveyards" is one graveyard count read by its types.
+            Expr::Distinct(set, DistinctProp::CardTypes) => distinct_types(set, st),
             _ => None,
         },
         _ => None,
     }
+}
+
+/// The `(arg, ext)` of the card types among the cards of one graveyard set
+/// (CR 205.2a, 404.1): [`EXT_DISTINCT_TYPES`] over the cards the set names.
+/// Only a plain set of cards (no type, subtype or other test) is read.
+fn distinct_types(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
+    let c = zone_of(set, st)?;
+    let plain = ZoneCount {
+        zone: c.zone,
+        rel: c.rel,
+        ..ZoneCount::default()
+    };
+    (c.zone == Some(Zone::Graveyard) && pack(c) == pack(plain) && ext_of(c) == 0)
+        .then(|| (pack(c), EXT_DISTINCT_TYPES))
 }
 
 /// The refusal of a count [`arg`] cannot pack: the shape the count reads that

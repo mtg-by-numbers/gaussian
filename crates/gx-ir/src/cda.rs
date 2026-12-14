@@ -82,6 +82,11 @@ pub enum CdaChange {
     // SIGN: #5159 list 096 PR a, appended
     /// Layer 4: these supertypes are added (CR 205.4, 613.1d).
     AddSupertypes(Vec<Supertype>),
+    // SIGN: #4988 deck-reasons-h, appended
+    /// CR 604.3, 208.2a, 613.4a: base toughness gains this count over its
+    /// printed fixed part, power keeping its own (layer 7a; a
+    /// characteristic-defining ability of an `N/*` card).
+    SetToughnessCount(crate::value::Value),
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.
@@ -167,6 +172,11 @@ impl Cda {
             CdaChange::AddSupertypes(v) => {
                 eat(13);
                 v.iter().for_each(|s| eat(*s as u8));
+            }
+            CdaChange::SetToughnessCount(v) => {
+                eat(14);
+                let mut sink = Bytes(&mut eat);
+                core::hash::Hash::hash(v, &mut sink);
             }
         }
         ((h >> 32) as i32, h as i32)
