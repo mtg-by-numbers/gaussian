@@ -433,12 +433,29 @@ impl<G: Layout> Game<G> {
         let [Arg::Seat(s), Arg::Word(w)] = a.args.as_slice() else {
             return Err(refused("pass-to SEAT STEP"));
         };
-        let step = crate::dsl::STEPS
-            .iter()
-            .position(|x| x == w)
-            .ok_or_else(|| refused(format!("no step {w}")))?;
+        // `pass-to SEAT empty`: until the stack is empty and SEAT holds priority (CR 117.3b, 405.5).
+        let empty = w == "empty";
+        let step = if empty {
+            0
+        } else {
+            crate::dsl::STEPS
+                .iter()
+                .position(|x| x == w)
+                .ok_or_else(|| refused(format!("no step {w}")))?
+        };
         for n in 0..PASS_TO_LIMIT {
-            let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
+            let Some(dec) = self.pending()? else {
+                // A game that ended with the stack's last object has nothing left to resolve.
+                return if empty {
+                    Ok(n)
+                } else {
+                    Err(refused("the game is over"))
+                };
+            };
+            // A choice on the way ends this pass-to: the scenario answers it, then says it again.
+            if empty && dec.kind != ctl::DecisionKind::Priority {
+                return Ok(n);
+            }
             if dec.kind != ctl::DecisionKind::Priority {
                 return Err(refused(format!(
                     "pass-to met a {} decision of p{}",
@@ -447,7 +464,12 @@ impl<G: Layout> Game<G> {
                 )));
             }
             let plan = self.g.regions().turn_plan;
-            if plan.active == s.0 && usize::from(plan.cursor) == step {
+            let there = if empty {
+                self.stack_len() == 0 && dec.answerer == s.0
+            } else {
+                plan.active == s.0 && usize::from(plan.cursor) == step
+            };
+            if there {
                 return Ok(n);
             }
             let pass = Action {

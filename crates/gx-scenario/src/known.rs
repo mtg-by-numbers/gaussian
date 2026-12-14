@@ -114,14 +114,16 @@ const STEP_KEYS: [(&str, &[&str]); 10] = [
     ("move", &["seat", "card", "to"]),
     (
         "cast",
-        &["seat", "card", "targets", "x", "kicks", "modes", "answers"],
+        &[
+            "seat", "card", "as", "targets", "x", "kicks", "modes", "answers",
+        ],
     ),
     (
         "activate",
         &["seat", "card", "targets", "ability", "answers"],
     ),
     ("pass", &["seat"]),
-    ("resolve", &["answers"]),
+    ("resolve", &["all", "answers"]),
     ("choose", &["seat", "answer"]),
     ("attack", &["seat", "card", "at"]),
     ("block", &["seat", "card", "blocks"]),
@@ -191,6 +193,11 @@ impl Handles {
 
 /// The case as scenario text, or why it cannot be said.
 pub fn translate(case: &Value) -> Res<String> {
+    text_of(case, true)
+}
+
+/// [`translate`], with or without the case's expectations.
+fn text_of(case: &Value, expects: bool) -> Res<String> {
     only_keys(
         case,
         &[
@@ -208,15 +215,28 @@ pub fn translate(case: &Value) -> Res<String> {
     let mut t = header(case, n)?;
     let handles = setup_block(case, n, &mut t)?;
     t.push_str("turn p1 main1\npriority p1\n[actions]\n");
-    let mut acting = "p1".to_string();
+    let (mut acting, mut active) = ("p1".to_string(), "p1".to_string());
     for step in case.get("steps").and_then(Value::arr).unwrap_or(&[]) {
-        step_line(step, &handles, &mut t)?;
+        if str_of(step, "op") == "pass-to" {
+            active = handles.seat(step, "active").unwrap_or(active);
+        }
+        step_line(step, &handles, &active, &mut t)?;
         acting = answers::seat_of(step, &handles).unwrap_or(acting);
         answers::lines(step, &handles, &acting, &mut t)?;
+        // A choice answered mid-resolution: the rest of the stack resolves after it.
+        if resolves_all(step)? && step.get("answers").is_some() {
+            writeln!(t, "{active} pass-to {active} empty").unwrap();
+        }
     }
     t.push_str("[expect]\n");
+    if !expects {
+        // A scenario needs one fact; this one always holds, as no case gives a tape.
+        t.push_str("tape-empty\n");
+    }
     for e in case.get("expect").and_then(Value::arr).unwrap_or(&[]) {
-        expect::line(e, &handles, &mut t)?;
+        if expects {
+            expect::line(e, &handles, &mut t)?;
+        }
     }
     Ok(t)
 }
@@ -373,8 +393,14 @@ fn setup_block(case: &Value, seats: u8, t: &mut String) -> Res<Handles> {
 /// The words after a `cast` or `activate`: its `x`, kicks, modes and targets.
 fn cast_args(step: &Value, h: &Handles) -> Res<String> {
     let mut out = String::new();
-    if let Some(n) = step.get("ability").and_then(Value::int) {
-        write!(out, " {n}").unwrap();
+    if let Some(a) = step.get("as") {
+        let w = a.str().filter(|w| CAST_AS.contains(w));
+        write!(out, " as {}", w.ok_or("`as` is not a way to cast")?).unwrap();
+    }
+    // A label or any other value is no index: dropping it would run the first ability.
+    if let Some(a) = step.get("ability") {
+        let n = a.int().filter(|n| *n >= 0);
+        write!(out, " ability {}", n.ok_or("`ability` is not an index")?).unwrap();
     }
     if let Some(x) = step.get("x") {
         write!(
@@ -402,7 +428,19 @@ fn cast_args(step: &Value, h: &Handles) -> Res<String> {
     Ok(out)
 }
 
-fn step_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
+/// Whether a `resolve` step runs until the stack is empty (`"all": true`).
+fn resolves_all(step: &Value) -> Res<bool> {
+    match step.get("all") {
+        None => Ok(false),
+        Some(Value::Bool(b)) if str_of(step, "op") == "resolve" => Ok(*b),
+        Some(_) => Err("`all` is not true or false on a `resolve` step".into()),
+    }
+}
+
+/// The permissions a `cast` may name in `as`: the engine's own words for them.
+const CAST_AS: [&str; 6] = ["free", "flashback", "yard", "turn", "impulse", "top"];
+
+fn step_line(step: &Value, h: &Handles, active: &str, t: &mut String) -> Res<()> {
     let op = str_of(step, "op");
     let Some((_, keys)) = STEP_KEYS.iter().find(|(o, _)| *o == op) else {
         return Err(format!("step `{op}` has no scenario word"));
@@ -412,6 +450,7 @@ fn step_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
     only_keys(step, &ok, &format!("a `{op}` step"))?;
     let card = |k: &str| h.get(str_of(step, k));
     match op {
+        "resolve" if resolves_all(step)? => writeln!(t, "{active} pass-to {active} empty").unwrap(),
         "resolve" => (1..=h.1).for_each(|s| writeln!(t, "p{s} pass").unwrap()),
         "pass" => writeln!(t, "{} pass", h.seat(step, "seat")?).unwrap(),
         "play" => writeln!(t, "{} play {}", h.seat(step, "seat")?, card("card")?).unwrap(),
@@ -527,12 +566,27 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
         // A choice the case leaves open says nothing about the engine.
         (Outcome::Fail(ps), _) => match ps.first().and_then(|p| answers::unanswered(&p.msg)) {
             Some(m) => not_said(m),
-            // Each difference is a line of its own in the note.
-            None => (Verdict::Different, lines(&ps)),
+            // Each difference is a line of its own in the note, unless the
+            // steps alone end on a choice the case leaves open: the facts
+            // that follow it were read at the wrong point.
+            None => match left_open(case) {
+                Some(m) => not_said(m),
+                None => (Verdict::Different, lines(&ps)),
+            },
         },
         (Outcome::NotImpl(ps), _) => (Verdict::NotCompiled, first(&ps)),
         (Outcome::Invalid(ps), _) => not_said(first(&ps)),
         (Outcome::Dry, _) => not_said("the engine observed nothing".into()),
+    }
+}
+
+/// The open choice the case's steps end on, when the case leaves it unanswered; its expectations are not read.
+fn left_open(case: &Value) -> Option<String> {
+    let sc = dsl::parse(&text_of(case, false).ok()?).ok()?;
+    let (outcome, _) = run::run_traced(&sc, &Pin::parse("100.1\n"), &mut CoreEngine::new());
+    match outcome {
+        Outcome::Fail(ps) => answers::unanswered(&ps.first()?.msg),
+        _ => None,
     }
 }
 

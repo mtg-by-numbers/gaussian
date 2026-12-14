@@ -259,7 +259,7 @@ objects leave in the same batch (800.4a), and `GameOver` joins it when at most
 one seat remains (104.2a, 104.4a). `pass-to SEAT STEP` answers each pending
 priority decision with `pass`, whoever holds it, until priority in that step of
 that seat's turn is pending; any other decision on the way refuses the action,
-so a scenario declares its attackers and blockers itself.
+so a scenario declares its attackers and blockers itself. `pass-to SEAT empty` passes the same way until the stack is empty and SEAT holds priority (a choice on the way ends it, for the scenario to answer; a game that ended ends it too).
 
 Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events` counts them from
 the first action.
