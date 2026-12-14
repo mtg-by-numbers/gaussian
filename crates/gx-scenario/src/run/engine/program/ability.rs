@@ -98,7 +98,8 @@ fn carries_group(on: On) -> bool {
         | On::LeaveGraveyard
         | On::Damage
         | On::BecomesTarget
-        | On::Unattached => true,
+        | On::Unattached
+        | On::ControlChange => true,
         On::Step(_)
         | On::Draw
         | On::GainLife

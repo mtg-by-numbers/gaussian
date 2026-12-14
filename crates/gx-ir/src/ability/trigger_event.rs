@@ -285,4 +285,11 @@ pub enum TriggerEvent {
     /// "Whenever day becomes night or night becomes day" (CR 732.1, 603.2):
     /// becoming day or night from neither is no such change and is not heard.
     DayNightChanges,
+    // #4923 (D-LABEL, appended)
+    /// Control of `objects` changes from `from` to `to` (CR 603.10d).
+    ControlChange {
+        from: PlayerSet,
+        to: PlayerSet,
+        objects: Filter,
+    },
 }
