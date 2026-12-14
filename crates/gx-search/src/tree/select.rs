@@ -45,6 +45,7 @@ mod leaf;
 mod prior;
 pub(super) mod resume;
 mod sim;
+mod sole;
 mod widen;
 
 /// Every seat's searched points stop the tree's walks (D2 (c)).
@@ -141,6 +142,8 @@ struct RootPoint {
     plans: Plans,
     /// The net prior over `cands`, read in world 0 (`prior = "net"`).
     prior: Option<Priors>,
+    /// World 0 was dealt and only read: simulation 0 starts in it.
+    dealt: bool,
 }
 
 /// The tree searcher: the seat root, the world buffers, the world maker, one
@@ -365,12 +368,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let resumes = resume && self.world.holds(ws);
             if !resumes {
                 self.reset(sim_seed);
-                let built = self
-                    .world
-                    .build(&mut self.redeal, &self.seat_root, root, seat, ws);
-                if let Err(why) = built {
-                    count_refusal(&mut out, why);
-                    continue;
+                if j > 0 || !rp.dealt {
+                    let (re, sr) = (&mut self.redeal, &self.seat_root);
+                    if let Err(why) = self.world.build(re, sr, root, seat, ws) {
+                        count_refusal(&mut out, why);
+                        continue;
+                    }
                 }
             }
             let mask = *stop_at.get_or_insert_with(|| self.leader_stop_mask(cfg, seat));
@@ -490,12 +493,14 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let seed0 = seed::stream(cx.seed, tag::SIMULATION, 0);
         self.reset(seed0);
         let ws0 = world_seed(cx.seed, 0);
+        let mut dealt = cfg.payment_plans <= 1 && cfg.worlds == 0;
         let dec0 = match self
             .world
             .build(&mut self.redeal, &self.seat_root, root, seat, ws0)
         {
             Ok(dec) => dec,
             Err(why) => {
+                dealt = false;
                 count_refusal(out, why);
                 self.world.copy(&self.seat_root);
                 root.dec
@@ -546,14 +551,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             super::in_force::drop_in_force(&self.world.g, self.program, root.codes, &mut rc);
         }
         out.root_random = self.draw_random(root, cx.seed, cfg, (cap, out.base), &mut rc);
-        out.raw_keyed += u32::from(rc.raw);
-        out.cut += u32::from(rc.cut);
-        out.root_n = rc.n;
-        let slots = out.root_keys.iter_mut().zip(out.root_codes.iter_mut());
-        for ((k, code), c) in slots.zip(rc.as_slice()) {
-            (*k, *code) = (c.key, c.code);
-        }
-        out.variant = rc.c[0].variant;
+        sole::note_cands(out, &rc);
         out.root_plans = rc
             .as_slice()
             .iter()
@@ -567,6 +565,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             cands: rc,
             plans,
             prior,
+            dealt,
         })
     }
 

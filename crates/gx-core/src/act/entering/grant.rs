@@ -36,7 +36,7 @@
 //! the battlefield once instead of once per object. A chosen-type grant adds
 //! one mark read per granter that carries one, and none when no face does.
 
-use gx_prog::enter::Grant;
+use gx_prog::enter::{Grant, grant_flags};
 use gx_prog::filter::{ObjectSubtypes, object_subtypes};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -96,6 +96,9 @@ pub(crate) struct Entering {
     /// The printed face's card and face index (0, 0 face down).
     face: (u16, u8),
     sig: Option<u128>,
+    /// Whether it is a token the move creates (CR 111.1): a granted choice
+    /// for "creatures that aren't tokens" skips it.
+    token: bool,
 }
 
 impl Entering {
@@ -153,6 +156,12 @@ impl Entering {
         }
     }
 
+    /// The same, as a token the move creates (CR 111.1).
+    const fn made(mut self) -> Self {
+        self.token = true;
+        self
+    }
+
     /// Face-down profile `profile` under `ctl` (CR 708.2a, 701.58a): a 2/2
     /// creature with no subtypes and no abilities, changeling included.
     fn face_down(prog: &dyn Program, profile: u8, ctl: u8) -> Self {
@@ -164,6 +173,7 @@ impl Entering {
             ctl,
             face: (0, 0),
             sig: None,
+            token: false,
         }
     }
 
@@ -178,6 +188,7 @@ impl Entering {
             ctl,
             face: (card, face),
             sig: None,
+            token: false,
         }
     }
 }
@@ -211,9 +222,9 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
         if face & copy_val::PROFILE != 0 {
-            return Some(Entering::face_down(prog, face & !copy_val::PROFILE, ctl));
+            return Some(Entering::face_down(prog, face & !copy_val::PROFILE, ctl).made());
         }
-        return Some(Entering::face(prog, (card, face), ctl));
+        return Some(Entering::face(prog, (card, face), ctl).made());
     }
     let r = g.regions();
     let slot = r.slots.get(si)?;
@@ -421,22 +432,64 @@ fn count_per(
     n
 }
 
+/// The "as it enters" choices battlefield grants pose to an entering object,
+/// one for each instance of riot (CR 702.136b); read ahead is redundant when
+/// repeated (CR 702.155c).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) struct Asked {
+    pub riot: u8,
+    pub ahead: bool,
+    /// The object asks read ahead already (its own, or one a grant posed).
+    held: bool,
+}
+
+impl Asked {
+    /// Whether no choice was posed.
+    pub(crate) const fn none(&self) -> bool {
+        self.riot == 0 && !self.ahead
+    }
+
+    /// Poses the choice of a grant with `flags` to `ent`; whether the grant's
+    /// counter is added (riot's, not read ahead's).
+    fn pose(&mut self, flags: u8, ent: &Entering, prog: &dyn Program) -> bool {
+        if flags & grant_flags::CHOICE != grant_flags::READ_AHEAD {
+            // CR 702.136b: each instance works separately, so each asks.
+            self.riot = self.riot.saturating_add(1);
+            return true;
+        }
+        // CR 702.155b: a Saga with no chapter has nothing to choose; read ahead
+        // is redundant when repeated (CR 702.155c).
+        if ent.printed && prog.final_chapter(ent.face.0, ent.face.1) != 0 && !self.held {
+            self.held = true;
+            self.ahead = true;
+        }
+        false
+    }
+}
+
 /// Adds to `out` the entering counters granted to an object entering as `ent`
-/// (CR 614.1c, 614.12, 122.6) by the batch's `granters`, and returns it.
+/// (CR 614.1c, 614.12, 122.6) by the batch's `granters`, and returns it with
+/// the "as it enters" choices they grant (riot, read ahead, CR 614.1c):
+/// each riot instance asks, read ahead only when `ahead` says the
+/// object does not ask it already.
 pub(super) fn counters<G: EmitStore + ?Sized>(
     g: &mut G,
     d: &G::Derived,
     granters: &mut Granters<'_>,
     prog: &dyn Program,
-    ent: &Entering,
+    (ent, ahead): (&Entering, bool),
     mut out: Counters,
-) -> Result<Counters, ReplError>
+) -> Result<(Counters, Asked), ReplError>
 where
     G::Derived: Buffer,
 {
     let r = g.regions();
     let ch = d.view();
     let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+    let mut asked = Asked {
+        held: ahead,
+        ..Asked::default()
+    };
     for gi in 0..granters.n {
         let Some(&Granter {
             ctl,
@@ -447,10 +500,14 @@ where
         else {
             continue;
         };
-        if ctl != ent.ctl {
-            continue;
-        }
         for (k, gr) in grants.iter().enumerate() {
+            // Engine point (CR 614.12, 113.10): a granted choice reaches the
+            // objects of every seat, not only the granter's controller's.
+            let any_seat = gr.flags & grant_flags::CHOICE != 0
+                && gx_state::mutant::on("granted-choice-any-seat");
+            if ctl != ent.ctl && !any_seat {
+                continue;
+            }
             // No recorded choice grants nothing: the grant names no subtype
             // of its own (CR 607.2), so it names nothing at all.
             if gr.n == 0 || (gr.reads_chosen_type() && chosen == 0) {
@@ -462,6 +519,12 @@ where
                 gr.subtype
             };
             if !matches_entering(ent, prog, gr, subtype) {
+                continue;
+            }
+            if gr.flags & grant_flags::NONTOKEN != 0 && ent.token {
+                continue;
+            }
+            if gr.flags & grant_flags::CHOICE != 0 && !asked.pose(gr.flags, ent, prog) {
                 continue;
             }
             let amount = if gr.per() {
@@ -478,5 +541,5 @@ where
             add_counter(&mut out, gr.counter, amount)?;
         }
     }
-    Ok(out)
+    Ok((out, asked))
 }

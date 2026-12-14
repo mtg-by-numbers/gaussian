@@ -68,7 +68,9 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
                 gx_ir::effect::Effect::PayMust(p) => parts_colours(&p.cost.parts),
                 gx_ir::effect::Effect::PayPerCounter(p, _) => parts_colours(&p.cost.parts),
                 gx_ir::effect::Effect::PayBy(p) => parts_colours(&p.pay.cost.parts),
-                gx_ir::effect::Effect::ModalPick(p) => cost_colours(&p.surcharge),
+                gx_ir::effect::Effect::ModalPick(p) | gx_ir::effect::Effect::ModalCommander(p) => {
+                    cost_colours(&p.surcharge)
+                }
                 gx_ir::effect::Effect::ModalWeighted(w) => w
                     .costs
                     .iter()

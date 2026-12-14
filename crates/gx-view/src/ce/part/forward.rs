@@ -178,6 +178,9 @@ macro_rules! forward_program {
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
         }
+        fn mode_commander(&$s, routine: u16) -> bool {
+            $inner.mode_commander(routine)
+        }
         fn mode_weights(&$s, routine: u16) -> &[u8] {
             $inner.mode_weights(routine)
         }

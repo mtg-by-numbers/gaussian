@@ -46,6 +46,15 @@ fn exec_capacity_is_a_stall() {
         free: 1,
     };
     assert!(is_stall(&exec_error(ExecError::Staging(3), 3)));
+    // A full object table is the `slots` buffer, not the op staging.
+    assert_eq!(
+        exec_error(ExecError::Slots(3), 3),
+        StepError::Stall(CapacityExceeded {
+            what: Capacity::Slots,
+            need: 1,
+            free: 0,
+        })
+    );
     let emit = ExecError::Emit {
         pc: 4,
         row: 0,

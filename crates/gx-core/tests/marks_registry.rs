@@ -14,6 +14,66 @@ use gx_core::marks::{link, routine, used_rows};
 /// that says why it is not an id. A line the tree no longer has is stale.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
+        "gx-view/src/seat_view.rs",
+        "0x7F5B",
+        "mirror of link::FORETOLD (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
+    ),
+    (
+        "gx-view/src/seat_view.rs",
+        "0x7F5A",
+        "mirror of link::PLOTTED (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
+    ),
+    (
+        "gx-view/src/seat_view.rs",
+        "0x7F6E",
+        "mirror of link::WARPED (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
+    ),
+    (
+        "gx-view/src/seat_view.rs",
+        "0x7F58",
+        "mirror of link::EXILE_PERMIT (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
+    ),
+    (
+        "gx-view/src/seat_view.rs",
+        "0x7F6F",
+        "mirror of link::EXILE_HELD (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
+    ),
+    (
+        "gx-view/src/seat_view.rs",
+        "0x7F69",
+        "mirror of link::HELD (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
+    ),
+    (
+        "gx-blob/src/redact.rs",
+        "0x7F5B",
+        "mirror of link::FORETOLD (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
+    ),
+    (
+        "gx-blob/src/redact.rs",
+        "0x7F5A",
+        "mirror of link::PLOTTED (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
+    ),
+    (
+        "gx-blob/src/redact.rs",
+        "0x7F6E",
+        "mirror of link::WARPED (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
+    ),
+    (
+        "gx-blob/src/redact.rs",
+        "0x7F58",
+        "mirror of link::EXILE_PERMIT (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
+    ),
+    (
+        "gx-blob/src/redact.rs",
+        "0x7F6F",
+        "mirror of link::EXILE_HELD (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
+    ),
+    (
+        "gx-blob/src/redact.rs",
+        "0x7F69",
+        "mirror of link::HELD (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
+    ),
+    (
         "gx-prog/src/spell/cond_row.rs",
         "0x7E07",
         "mirror of link::ATTACKS_TURN (gx-compile has no gx-core edge), pinned by the test below",
@@ -439,5 +499,42 @@ fn every_engine_mark_is_swept_or_says_why_not() {
     }
     for &(id, _) in NOT_SWEPT {
         assert!(link::ALL.iter().any(|&(a, _)| a == id), "{id:#06X} unknown");
+    }
+}
+
+/// The ids `gx_view::seat_view::PUBLIC_LINKS` restates are the registry's, and
+/// every kind that gives a play permission when its blank value (seat 0, turn
+/// 0) is read is among them: a blanked permit would offer a card to seat 0 and
+/// not to its player (CR 702.143a, 406.3). A kind not listed is blanked.
+#[test]
+fn public_links_are_the_registry_ids() {
+    use gx_view::seat_view::{PUBLIC_LINKS, link_is_public};
+    let mut want = vec![
+        link::FORETOLD,
+        link::PLOTTED,
+        link::WARPED,
+        link::EXILE_PERMIT,
+        link::EXILE_HELD,
+        link::HELD,
+    ];
+    let mut got = PUBLIC_LINKS.to_vec();
+    want.sort_unstable();
+    got.sort_unstable();
+    assert_eq!(got, want);
+    for &(id, name) in link::ALL {
+        let public = link_is_public(id);
+        let permits = [
+            link::FORETOLD,
+            link::PLOTTED,
+            link::WARPED,
+            link::EXILE_PERMIT,
+            link::EXILE_HELD,
+        ]
+        .contains(&id);
+        assert!(public || !permits, "{name} gives a permission blank");
+    }
+    // A named card (CR 702.106b), a chosen word and a hideaway tag are blanked.
+    for id in [link::CHOSEN_WORD, link::CHOSEN_TYPE, link::CHOSEN_COLOUR, link::CARD.0] {
+        assert!(!link_is_public(id), "{id:#x}");
     }
 }

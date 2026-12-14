@@ -14,6 +14,7 @@ use super::{GATE, outcome, roots};
 use gx_search::sim::{Config, MAX_CANDIDATES, Never, Root, SearchCtx, Settle};
 use gx_search::tree::Searcher;
 use gx_search::tree::key::{Cands, candidates, sole};
+use gx_state::scratch::n4::Scratch;
 
 /// The candidates' keys as classes, for a message.
 fn classes(c: &Cands) -> Vec<u8> {
@@ -187,4 +188,61 @@ fn a_one_code_point_asks_nothing() {
         one_code_asks(&fx, true) > 0,
         "no simulation reached a one-code point"
     );
+}
+
+/// A root whose only candidate is the pass is answered by `answer_sole` with
+/// the outcome `run` gives (same choice, base and every counter), with the
+/// root recorded in the repeat history the same way, the guard on or off.
+#[test]
+fn a_sole_pass_is_answered_as_a_run_does() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let r = mana_root(&fx);
+    let cfg = Config {
+        sims: 32,
+        ..Config::DEFAULT
+    };
+    for guard in [false, true] {
+        for seed in [super::SEED, 3, 99] {
+            let cx = SearchCtx { seed };
+            let new = || {
+                let s = Searcher::new(fx.program());
+                if guard { s.with_repeat_guard() } else { s }
+            };
+            let (mut a, mut b) = (new(), new());
+            // Twice over one searcher: the second pass sees the history the
+            // first left, so a banned base answer is led to the pass.
+            for round in 0..2 {
+                let want = outcome(&mut a, r, fx.program(), seed, &cfg);
+                let (mut g, mut d) = (r.g.clone(), r.d.clone());
+                let mut x = Box::new(Scratch::ZERO);
+                let live = (&mut *g, &mut *d, &mut *x);
+                let got = b
+                    .answer_sole(live, &r.dec, &r.codes, &cx, &cfg)
+                    .expect("a sole pass is answered");
+                assert_eq!(got, want, "guard {guard}, seed {seed}, round {round}");
+            }
+        }
+    }
+}
+
+/// Roots that are not a sole pass (and a declaration, a target) are not
+/// answered by `answer_sole`.
+#[test]
+fn only_a_sole_pass_is_answered_without_a_world() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let cfg = Config::DEFAULT;
+    let cx = SearchCtx { seed: super::SEED };
+    let mut s = Searcher::new(fx.program());
+    for r in fx.all().chain([&fx.attack, &fx.target]) {
+        let (mut g, mut d) = (r.g.clone(), r.d.clone());
+        let mut x = Box::new(Scratch::ZERO);
+        let got = s.answer_sole((&mut *g, &mut *d, &mut *x), &r.dec, &r.codes, &cx, &cfg);
+        assert!(got.is_none(), "{}: answered without a search", r.label);
+    }
 }

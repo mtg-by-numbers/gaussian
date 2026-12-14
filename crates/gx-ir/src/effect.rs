@@ -683,6 +683,11 @@ pub enum Effect {
         /// The count, a number of units.
         count: Value,
     },
+    // #4988 (D-LABEL append)
+    /// A modal spell that chooses one mode, or up to `max` of them when its
+    /// controller controls a commander as it is cast (CR 700.2, 700.2a,
+    /// 903.3); `min` is 1 and no surcharge is carried.
+    ModalCommander(Box<crate::modal::ModalPick>),
 }
 
 /// An ability's announced targets and its effects in order.

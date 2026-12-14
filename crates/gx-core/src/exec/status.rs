@@ -464,7 +464,7 @@ impl Exec<'_> {
             let (slot, cmd) = {
                 let r = g.regions();
                 let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
-                    .ok_or(ExecError::Staging(pc))?;
+                    .ok_or(ExecError::Slots(pc))?;
                 (slot, zone::command(r.n))
             };
             let ev = Event::zone_move(

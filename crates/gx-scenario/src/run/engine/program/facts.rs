@@ -104,7 +104,7 @@ impl ScenarioProgram {
             spell_copy: any(copies_spell),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
-            entries: any(|r| r.entry != Entry::NONE || r.saga.read_ahead),
+            entries: any(enters),
             entry_grants: any(|r| !r.grants.is_empty()),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
@@ -158,4 +158,14 @@ fn turn_rules(rows: &[super::Row]) -> bool {
     rows.iter().any(|r| {
         g(&r.ops) || r.abilities.iter().any(|a| g(&a.ops)) || r.triggers.iter().any(|t| g(&t.ops))
     })
+}
+
+/// Whether row `r` changes anything as it enters: an entry, read ahead, or a
+/// grant of riot or read ahead to other objects (CR 614.1c).
+fn enters(r: &super::Row) -> bool {
+    r.entry != Entry::NONE
+        || r.saga.read_ahead
+        || r.grants
+            .iter()
+            .any(|g| g.flags & gx_prog::enter::grant_flags::CHOICE != 0)
 }

@@ -316,8 +316,8 @@ impl Exec<'_> {
         }
         let (slot, inc) = {
             let r = g.regions();
-            let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
-                .ok_or(ExecError::Staging(pc))?;
+            let slot =
+                free_scan::first_set_from(r.free, 0, r.slots.len()).ok_or(ExecError::Slots(pc))?;
             (slot, r.slots.get(slot).map_or(0, |s| s.incarnation))
         };
         let o = ObjRef {
@@ -640,7 +640,7 @@ impl Exec<'_> {
         let (slot, inc, bf) = {
             let r = g.regions();
             let slot = free_scan::first_set_from(r.free, floor, r.slots.len())
-                .ok_or(ExecError::Staging(pc))?;
+                .ok_or(ExecError::Slots(pc))?;
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
             (slot, inc, zone::battlefield(r.n))
         };

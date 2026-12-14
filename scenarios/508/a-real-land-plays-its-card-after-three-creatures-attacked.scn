@@ -1,0 +1,88 @@
+# Four seats. A real land with hideaway (Oracle id
+# 3589bcfc-42b0-414a-adce-bc690dc631c8) hides a card, and its second ability
+# may play that card only if its controller attacked with three or more
+# creatures this turn (CR 508.1a, 702.75a). The land is activated after three
+# creatures were declared as attackers (two at one seat, one at another), and
+# the hidden card is cast without paying its mana cost and enters.
+scenario a-real-land-plays-its-card-after-three-creatures-attacked
+cites 508.1a 702.75a
+source cr-rule 508.1a
+seats 4
+format commander
+tag combat hideaway oracle multiplayer
+def "Stand-in Heights" oracle 3589bcfc-42b0-414a-adce-bc690dc631c8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Heights" as @heights
+card p1 library "Stand-in Bear" as @hidden
+card p1 library "Filler Card" x 5
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @heights
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @hidden
+p1 op UNTAP @heights
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p3
+
+[expect]
+decision p1 priority attackers
+
+# One white mana (generic-spendable white, 0x00012000) for the {W} of the cost.
+[actions]
+p1 op ADD_MANA p1 73728
+p1 activate @heights ability 1
+
+[expect]
+tapped @heights
+pool p1 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @hidden stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hidden battlefield

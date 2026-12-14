@@ -152,21 +152,23 @@ where
     project(g, d, pcx, &mut ent, (si, mf), &ev)?;
     let mut granters = Granters::read(g, d, pcx)?;
     let none: Counters = [(0, 0); grant::KINDS];
-    let before = grant::counters(&mut *g, &*d, &mut granters, prog, &ent, none)?;
+    // A choice a grant poses is asked when the object enters, never here.
+    let had = true;
+    let (before, _) = grant::counters(&mut *g, &*d, &mut granters, prog, (&ent, had), none)?;
     ent.with_subtype(ty);
-    let after = grant::counters(&mut *g, &*d, &mut granters, prog, &ent, none)?;
+    let (after, _) = grant::counters(&mut *g, &*d, &mut granters, prog, (&ent, had), none)?;
     let seat = super::entry_seat(g, prog, si, &ev);
     let mut changed = false;
     for (id, n) in after {
         if n == 0 {
             break;
         }
-        let had = before
+        let was = before
             .iter()
             .find(|p| p.1 != 0 && p.0 == id)
             .map_or(0, |p| p.1);
-        if n > had {
-            put(rows, (i + 1, ev.batch, me, seat), (id, n - had))?;
+        if n > was {
+            put(rows, (i + 1, ev.batch, me, seat), (id, n - was))?;
             changed = true;
         }
     }
