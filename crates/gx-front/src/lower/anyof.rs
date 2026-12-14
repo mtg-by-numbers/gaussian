@@ -291,7 +291,9 @@ fn class(e: &TriggerEvent) -> Class {
         T::AttacksDefender { .. } => Class::Other(0),
         // Seam M1Z-14: a player's declaration of attackers is the same
         // declaration (CR 508.1).
-        T::AttacksWith { .. } | T::AttacksPlayer { .. } => Class::Other(0),
+        T::AttacksWith { .. } | T::AttacksPlayer { .. } | T::AttacksEachDefender { .. } => {
+            Class::Other(0)
+        }
         T::Blocks(_) | T::BlocksAttacker(_) => Class::Other(1),
         // CR 509.3d: a block pair read from the attacker's side.
         T::BecomesBlockedBy(_) => Class::Other(33),

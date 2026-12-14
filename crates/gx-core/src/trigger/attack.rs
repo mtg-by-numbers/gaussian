@@ -47,6 +47,18 @@ pub(super) enum Defender {
 /// Whether a row whose `seat` byte is `fl` accepts defender `d` for a trigger
 /// controlled by `ctl` (CR 508.3a).
 pub(super) fn accepts(fl: u8, d: Defender, ctl: u8) -> bool {
+    // A per-player row of opponents' seats (and their planeswalkers with
+    // `WALKERS`), or of any seat or planeswalker (`WALKERS` alone).
+    if fl & seat::DEFENDER == 0 && fl & (seat::OTHERS | seat::WALKERS) != 0 {
+        let (who, counts) = match d {
+            Defender::Seat(s) => (s, true),
+            Defender::Permanent { seat: s, walker } => (s, walker && fl & seat::WALKERS != 0),
+        };
+        return counts
+            && (fl & seat::OTHERS == 0
+                || who != ctl
+                || gx_state::mutant::on("attack-defender-opponents-include-you"));
+    }
     match d {
         // "attacks you": the seat itself, for either wording.
         Defender::Seat(s) => fl & seat::DEFENDER != 0 && s == ctl,
@@ -218,8 +230,9 @@ pub(super) fn declared_alone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bo
 /// first (one trigger a declaration).
 #[cold]
 #[inline(never)]
-pub(super) fn opens_new_player<G: EmitStore + ?Sized>(
+pub(super) fn opens_new_player<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
+    d: &D,
     prog: &dyn gx_view::derive::Program,
     (idx, e): (
         &gx_view::trig_index::TrigIndex<'_>,
@@ -227,26 +240,125 @@ pub(super) fn opens_new_player<G: EmitStore + ?Sized>(
     ),
     (ev, m): (&Event, &super::Matches),
 ) -> bool {
-    if e.subject_filter & gx_view::trig_index::filter::PROGRAM == 0 {
-        return false;
-    }
-    let Some(t) = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD) else {
+    let Some(t) = per_player_row(prog, e) else {
         return false;
     };
-    if t.on != gx_prog::spell::On::Attacks
-        || t.this & gx_prog::spell::this::PER_PLAYER == 0
-        || gx_state::mutant::on("attack-per-player-once-a-declaration")
-    {
+    if gx_state::mutant::on("attack-per-player-once-a-declaration") {
         return false;
     }
     if gx_state::mutant::on("attack-per-player-once-a-creature") {
         return true;
     }
+    // A row that hears planeswalkers groups by the seat that defends: a
+    // planeswalker's controller is the player attacked (CR 508.3b).
+    let by_seat =
+        t.seat & seat::WALKERS != 0 && !gx_state::mutant::on("attack-defender-walker-own-leader");
     !m.as_slice().iter().any(|x| {
         super::group::same_ability(&idx.entry(usize::from(x.entry)), e)
             && x.ctl & super::group::BATCH_CONT == 0
-            && declared_target(g, x.subject) == Some(ev.b)
+            && if by_seat {
+                defending_of(g, d, x.subject).is_some_and(|s| Some(s) == event_key(ev))
+            } else {
+                declared_target(g, x.subject) == Some(ev.b)
+            }
     })
+}
+
+/// The trigger of `e` when it is an `On::Attacks` row of a "one or more attack
+/// a player" batch ([`this::PER_PLAYER`]), else `None`.
+fn per_player_row<'p>(
+    prog: &'p dyn gx_view::derive::Program,
+    e: &gx_state::store::d08_triggers::TrigEntry,
+) -> Option<gx_prog::spell::Trigger<'p>> {
+    if e.subject_filter & gx_view::trig_index::filter::PROGRAM == 0 {
+        return None;
+    }
+    let t = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)?;
+    (t.on == gx_prog::spell::On::Attacks && t.this & gx_prog::spell::this::PER_PLAYER != 0)
+        .then_some(t)
+}
+
+/// The defending seat the `DeclareAttacker` event `ev` names, as `seat + 1`
+/// (`c`, or the seat itself when it is the target, CR 508.5).
+fn event_key(ev: &Event) -> Option<u8> {
+    match ev.c().checked_sub(1) {
+        Some(s) => u8::try_from(s).ok(),
+        None if ev.b < SEAT_LIMIT => u8::try_from(ev.b).ok(),
+        None => None,
+    }
+}
+
+/// The seat that defends the attacker `obj` (a seat target, or the controller
+/// of the planeswalker it attacks), or `None` when it is no declared attacker.
+fn defending_of<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    obj: u32,
+) -> Option<u8> {
+    let c = (0..n_rows(g)).find_map(|i| {
+        let c = row(g, i)?;
+        (c.obj == obj && is(g, &c, combat_role::ATTACKER)).then_some(c)
+    })?;
+    Some(target_of(g, d, &c).0)
+}
+
+/// For the match `ev` of a per-player row that joins a leader's group (CR
+/// 603.2c): the defending seat plus one its attacker is counted under, or 0
+/// for any other row, whose members all join the one leader.
+pub(super) fn member_key(
+    prog: &dyn gx_view::derive::Program,
+    e: &gx_state::store::d08_triggers::TrigEntry,
+    ev: &Event,
+) -> u16 {
+    if ev.event_kind() != Some(gx_state::event::EventKind::DeclareAttacker)
+        || per_player_row(prog, e).is_none()
+        || gx_state::mutant::on("attack-group-of-every-player")
+    {
+        return 0;
+    }
+    event_key(ev).map_or(0, |s| u16::from(s) + 1)
+}
+
+/// The key a group member must share with its leader's event (see
+/// [`member_key`]); the leader's own, from its event row.
+pub(super) fn leader_key(ev: &Event) -> u16 {
+    event_key(ev).map_or(0, |s| u16::from(s) + 1)
+}
+
+/// How many creatures passing `f` were declared against the player who defends
+/// the event's attacker, a seat or a planeswalker's controller (CR 508.1b,
+/// 508.3b); a battle's attackers and those that entered attacking do not count.
+///
+/// Cost: one pass over the combat rows, and a `chars` read for each row that
+/// attacks a permanent.
+pub(super) fn count_on_defender<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn gx_view::derive::Program,
+    f: &gx_prog::filter::Filter,
+    cx: &gx_prog::filter::FilterCx,
+    ev: &Event,
+) -> i32 {
+    let Some(key) = event_key(ev) else { return 0 };
+    let v = d.view();
+    let mut n = 0;
+    for i in 0..n_rows(g) {
+        let Some(c) = row(g, i) else { continue };
+        if !is(g, &c, combat_role::ATTACKER) || c.flags & combat_flag::ENTERED != 0 {
+            continue;
+        }
+        let (def, walker) = target_of(g, d, &c);
+        let player_or_walker = c.declared_target < SEAT_LIMIT || walker;
+        if def != key || !player_or_walker {
+            continue;
+        }
+        n += i32::from(super::cond::obj_matches(
+            (g, &v, prog),
+            (c.obj, f, cx),
+            false,
+        ));
+    }
+    n
 }
 
 /// Observes `rows` (already folded into the store) as one closing after-write
@@ -327,7 +439,7 @@ struct Earlier {
 /// is a planeswalker, read as [`defender_of`] reads an event's target (a seat
 /// below [`SEAT_LIMIT`] is one; anything else an object and its controller).
 /// A target that left the battlefield names no seat.
-fn target_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+fn target_of<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     c: &Combatant,
@@ -389,6 +501,30 @@ mod tests {
         assert!(accepts(walkers, Defender::Seat(2), 2));
         // A plain "whenever a creature attacks" row carries no bit.
         assert!(!accepts(seat::ANY, Defender::Seat(2), 2));
+    }
+
+    /// A per-player row of opponents hears their seats, and their planeswalkers
+    /// only with its walkers bit; one of any defender hears every seat.
+    #[test]
+    fn a_per_player_row_names_defenders_other_than_you() {
+        let others = seat::OTHERS;
+        let walkers = seat::OTHERS | seat::WALKERS;
+        let walker = |s| Defender::Permanent {
+            seat: s,
+            walker: true,
+        };
+        let battle = |s| Defender::Permanent {
+            seat: s,
+            walker: false,
+        };
+        assert!(accepts(others, Defender::Seat(1), 2));
+        assert!(!accepts(others, Defender::Seat(2), 2));
+        assert!(!accepts(others, walker(1), 2));
+        assert!(accepts(walkers, walker(1), 2));
+        assert!(!accepts(walkers, walker(2), 2));
+        assert!(!accepts(walkers, battle(1), 2));
+        assert!(accepts(seat::WALKERS, Defender::Seat(2), 2));
+        assert!(accepts(seat::WALKERS, walker(2), 2));
     }
 
     /// "or a planeswalker you control" is its own wording: a planeswalker

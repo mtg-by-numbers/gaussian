@@ -71,6 +71,7 @@ const LORD_SHAPE: &str = "a-creature-that-entered-as-a-copy-of-a-lord-pumps";
 const HASTY: &str = "a-copy-with-haste-that-just-entered-may-attack";
 const TEMPORARY: &str = "a-copy-that-lasts-until-end-of-turn-is-the-artifact-again";
 const SPELL_COPY: &str = "a-spell-made-copy-has-the-copied-static-ability-that-grants-mana";
+const SPELL_COPY_ENDS: &str = "a-spell-made-copy-that-ends-no-longer-has-the-copied-static-ability";
 const COPIED: &str = "a-permanent-that-enters-as-a-copy-has-the-entry-and-trigger-of-the-copied-card";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
@@ -86,7 +87,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::PrintedStatics, &["707.5"], &[LORD_COPY, LORD_SHAPE]),
     (M::CopyHasNoHaste, &["707.9a"], &[HASTY]),
     (M::CopyLastsForGood, &["614.1c"], &[TEMPORARY]),
-    (M::SpellCopyKeepsPrintedStatics, &["613.1f"], &[SPELL_COPY]),
+    (M::SpellCopyKeepsPrintedStatics, &["613.1f", "613.1a"], &[SPELL_COPY, SPELL_COPY_ENDS]),
 ];
 
 /// The module each engine point breaks.

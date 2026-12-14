@@ -85,3 +85,14 @@ fn victim() -> Filter {
         Filter::Token,
     ])
 }
+
+/// The intervening condition `k` of a triggered ability (CR 603.4): one that
+/// asks "was bargained" is linked to the face's one bargain (CR 702.166c), so
+/// the trigger exists only for a bargained permanent. The wrong compile
+/// (`cr_keywords_4`) drops the test, so the trigger fires for any entry.
+pub(crate) fn linked(k: gx_ir::flow::Cond) -> gx_ir::flow::Cond {
+    if k == gx_ir::flow::Cond::Kicked && toggle::on("bargained-trigger-unlinked") {
+        return gx_ir::flow::Cond::All(Vec::new());
+    }
+    k
+}

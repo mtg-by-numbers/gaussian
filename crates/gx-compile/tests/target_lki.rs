@@ -60,7 +60,7 @@ fn modal_move_then_read_uses_the_copy() {
         &b,
         &format!(
             "LOAD r1, r0\nMODE r2\nDIV r3, r2, #2\nMUL r3, r3, #2\nNE r3, r2, r3\n\
-             JUMP_IF_NOT r3, #9\nEXILE r0\nGET r4, r1, #{}\nGAIN_LIFE ctx.controller, r4",
+             JUMP_IF_NOT r3, #9\nEXILE r0\nGET r3, r1, #{}\nGAIN_LIFE ctx.controller, r3",
             prop::POWER
         ),
     );

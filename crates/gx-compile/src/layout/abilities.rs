@@ -25,6 +25,7 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
                 | gx_ir::effect::Effect::MayBy(..)
                 | gx_ir::effect::Effect::MayOnceEachTurn(_)
                 | gx_ir::effect::Effect::ChooseOne(_)
+                | gx_ir::effect::Effect::MayElse(_)
                 | gx_ir::effect::Effect::ChooseAmong(_)
                 | gx_ir::effect::Effect::ChooseCreatureType
         )

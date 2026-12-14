@@ -17,6 +17,15 @@ group! {
     /// An attacker of a planeswalker counts as one of a player: the row's
     /// count and its triggers read a permanent as a defender (CR 508.1b, 508.3b).
     CountsWalkers,
+    /// A planeswalker's attackers are a player of their own: the row triggers
+    /// again for the player who controls it (CR 508.3b, 603.2c).
+    WalkerOwnLeader,
+    /// An opponents-only row also hears an attack on its own controller
+    /// (CR 508.3a).
+    OpponentsIncludeYou,
+    /// A leader's group holds the attackers of every player, not its own
+    /// (CR 603.2c).
+    GroupOfEveryPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +41,18 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::CountsWalkers,
         "attack-per-player-counts-walkers",
+    ),
+    (
+        M::WalkerOwnLeader,
+        "attack-defender-walker-own-leader",
+    ),
+    (
+        M::OpponentsIncludeYou,
+        "attack-defender-opponents-include-you",
+    ),
+    (
+        M::GroupOfEveryPlayer,
+        "attack-group-of-every-player",
     ),
 ];
 
@@ -56,6 +77,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.3b"],
         &["one-or-more-attacking-a-player-triggers-once-for-each-player"],
     ),
+    (M::WalkerOwnLeader, &["508.3b"], &["a-batch-attacking-an-opponent-or-their-planeswalker-triggers-for-each-player"]),
+    (M::OpponentsIncludeYou, &["508.3b"], &["a-batch-attacking-an-opponent-or-their-planeswalker-triggers-for-each-player"]),
+    (M::GroupOfEveryPlayer, &["508.3b"], &["a-batch-attacking-an-opponent-or-their-planeswalker-triggers-for-each-player"]),
 ];
 
 /// The module each engine point breaks.
@@ -63,4 +87,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OnceADeclaration, "gx-core::trigger"),
     (M::OnceACreature, "gx-core::trigger"),
     (M::CountsWalkers, "gx-core::trigger"),
+    (M::WalkerOwnLeader, "gx-core::trigger"),
+    (M::OpponentsIncludeYou, "gx-core::trigger"),
+    (M::GroupOfEveryPlayer, "gx-core::trigger"),
 ];

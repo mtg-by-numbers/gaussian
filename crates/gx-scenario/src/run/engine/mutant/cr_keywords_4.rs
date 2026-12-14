@@ -16,6 +16,12 @@ group! {
     /// Undaunted takes a flat {1} off, whatever the number of opponents
     /// (wrong, CR 702.125a).
     UndauntedFlat,
+    /// A trigger that needs the permanent to have been bargained fires for
+    /// every entry (wrong, CR 702.166c).
+    BargainedTriggerUnlinked,
+    /// A target read only by the bargained part is always chosen, so an
+    /// unbargained spell asks for it (wrong, CR 702.166d).
+    BargainedTargetAlwaysChosen,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -24,6 +30,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::BargainAnyPermanent => Some("bargain-any-permanent"),
         M::BargainAlwaysBargained => Some("bargain-always-bargained"),
         M::SurgeUnconditional => Some("surge-unconditional"),
+        M::BargainedTriggerUnlinked => Some("bargained-trigger-unlinked"),
+        M::BargainedTargetAlwaysChosen => Some("bargained-target-always-chosen"),
         M::UndauntedFlat => Some("undaunted-flat"),
     }
 }
@@ -53,6 +61,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.125a"],
         &["a-real-undaunted-spell-costs-one-less-for-each-opponent"],
     ),
+    (
+        M::BargainedTriggerUnlinked,
+        &["702.166c"],
+        &["a-real-bargained-enters-trigger-fires-only-for-a-bargained-permanent"],
+    ),
+    (
+        M::BargainedTargetAlwaysChosen,
+        &["702.166d"],
+        &["a-real-bargained-only-target-is-chosen-only-when-bargained"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -60,5 +78,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BargainAnyPermanent, "gx-front::lower::mech::kw3::bargain"),
     (M::BargainAlwaysBargained, "gx-front::lower::flow"),
     (M::SurgeUnconditional, "gx-front::lower::mech::kw2::surge"),
+    (M::BargainedTriggerUnlinked, "gx-front::lower::mech::kw3::bargain"),
+    (M::BargainedTargetAlwaysChosen, "gx-compile::layout::kicked"),
     (M::UndauntedFlat, "gx-front::lower::mech::kw2::undaunted"),
 ];

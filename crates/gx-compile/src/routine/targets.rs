@@ -684,7 +684,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::May(v) | Effect::MayOnceEachTurn(v) => effects(v, seen),
         Effect::MayBy(p, v) => may_by(*p, v, seen),
         // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
-        Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
+        Effect::ChooseOne(arms) | Effect::MayElse(arms) => exclusive_lists(&arms[..], seen),
         Effect::ChooseAmong(lists) => exclusive_lists(lists, seen),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),

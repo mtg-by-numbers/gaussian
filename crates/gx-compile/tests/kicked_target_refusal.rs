@@ -1,6 +1,7 @@
-//! Kicked-only spell targets must be refused (`engine:kicked target`) until
-//! conditional target gating exists; targets required whether or not the spell
-//! is kicked still compile.
+//! A trailing spell target read only when the spell is kicked compiles as a
+//! kicked-only slot, chosen only when kicked (CR 702.33g, 601.2c); the shapes
+//! that cannot be gated stay refused; targets required whether or not the spell
+//! is kicked compile as plain slots.
 
 gx_alloc::install!();
 
@@ -58,7 +59,7 @@ fn draw_you(n: i32) -> Effect {
 }
 
 #[test]
-fn kicked_only_target_refuses_for_kicked() {
+fn kicked_only_target_compiles_as_kicked_only_slot() {
     let card = spell(
         vec![creature_target()],
         vec![
@@ -70,10 +71,9 @@ fn kicked_only_target_refuses_for_kicked() {
             },
         ],
     );
-    assert_eq!(
-        layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        "engine:kicked target"
-    );
+    let row = layout::compile(&card, &Subtypes::default()).expect("kicked-only slot compiles");
+    assert_eq!(row.targets.len(), 1);
+    assert!(row.targets[0].kicked_only, "read only when kicked");
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn kicked_only_target_refuses_for_kicked_with() {
     );
     assert_eq!(
         layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        "engine:kicked target"
+        "engine:kicked target with"
     );
 }
 
@@ -110,12 +110,12 @@ fn kicked_only_target_refuses_in_otherwise_of_not_kicked() {
     );
     assert_eq!(
         layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        "engine:kicked target"
+        "compile:kicked target outside kick"
     );
 }
 
 #[test]
-fn second_kicked_only_target_beside_unconditional_target_refuses() {
+fn second_kicked_only_target_beside_unconditional_target_is_the_kicked_only_slot() {
     let card = spell(
         vec![creature_target(), creature_target()],
         vec![Effect::If {
@@ -124,10 +124,9 @@ fn second_kicked_only_target_beside_unconditional_target_refuses() {
             otherwise: vec![damage_target(0, 2)],
         }],
     );
-    assert_eq!(
-        layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        "engine:kicked target"
-    );
+    let row = layout::compile(&card, &Subtypes::default()).expect("trailing slot compiles");
+    assert!(!row.targets[0].kicked_only, "read in both branches");
+    assert!(row.targets[1].kicked_only, "read only when kicked");
 }
 
 #[test]

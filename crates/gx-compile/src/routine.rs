@@ -384,7 +384,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::May(_)
         | Effect::MayBy(..)
         | Effect::Intervening(_)
-        | Effect::ChooseOne(_) => flow::line(e, c, t)?,
+        | Effect::ChooseOne(_)
+        | Effect::MayElse(_) => flow::line(e, c, t)?,
         Effect::Library(x) => library::line(x, c, t)?,
         Effect::PutWithCounter { .. } | Effect::PutOntoBattlefieldWithCounters { .. } => {
             put_counter::effect(e, c, t)?
@@ -626,12 +627,7 @@ fn compile_tried(
     held_once: (bool, Option<u8>, bool),
 ) -> Result<Compiled, Refusal> {
     let first = compile_at(b, st, (trigger, became, held_once), None);
-    match (&first, word::plan(b)) {
-        (Err(e), Some(p)) if word::wants(e) => {
-            compile_at(b, st, (trigger, became, held_once), Some(&p)).or(first)
-        }
-        _ => first,
-    }
+    word::retry(first, b, st, (trigger, became, held_once))
 }
 
 fn compile_at(

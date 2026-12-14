@@ -193,6 +193,7 @@ fn owner_puts(effects: &mut [Effect]) {
     for e in effects {
         match e {
             Effect::May(x) | Effect::MayBy(_, x) | Effect::MayOnceEachTurn(x) => owner_puts(x),
+            Effect::MayElse(arms) => arms.iter_mut().for_each(|x| owner_puts(x)),
             Effect::If {
                 then, otherwise, ..
             } => {

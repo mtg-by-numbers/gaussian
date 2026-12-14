@@ -193,10 +193,12 @@ fn attacking_you_is_the_seat_the_creature_attacks() {
 
 #[test]
 fn another_defender_set_refuses_by_shape() {
-    // "Attacking an opponent" is not "attacking you": the seat is the
-    // defender's, and an attackers' controller is not it.
+    // "Attacking an opponent" is a seat other than yours; every other set is
+    // not a seat the defender word names.
+    let opponents = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let got = filter::filter(&json(&attacking_defender(opponents))).expect("lowers");
+    assert_eq!(got, Filter::AttackingPlayer(Relation::Opponent));
     for players in [
-        r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#,
         r#"{"args":{"kind":"All"},"kind":"All"}"#,
         r#"{"args":0,"kind":"Targets"}"#,
     ] {
