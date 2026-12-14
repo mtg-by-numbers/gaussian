@@ -421,6 +421,10 @@ impl<G: Layout> Game<G> {
         if dec.kind != DecisionKind::Choose || dec.topic != Topic::YesNo {
             return Ok(false);
         }
+        // CR 508.1g: a list naming a creature answers its exert question.
+        if self.pending_choice()?.is_some_and(|p| p.exert) {
+            return Ok(true);
+        }
         let Some(slot) = self.live_slot(handle).or_else(|| self.follow(handle)) else {
             return Ok(false);
         };

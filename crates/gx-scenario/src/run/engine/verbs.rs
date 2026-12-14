@@ -419,9 +419,11 @@ impl<G: Layout> Game<G> {
         let ex = z == zone::exile(n) && !(as_ == cast_as::ON_ADVENTURE && ctl == seat);
         let lib = z == zone::library(usize::from(own));
         let cs: &[(u8, u8)] = match (gy, ex, lib) {
-            // Face 1 of mode 9 is retrace (CR 702.81a), face 2 jump-start (CR 702.133a).
-            (true, _, _) => &[(0, 8), (0, 9), (1, 9), (2, 9), (0, 10)],
-            (_, true, _) => &[(0, 12), (1, 12), (2, 12)],
+            // Face 1 of mode 9 is retrace (CR 702.81a), face 2 jump-start (CR 702.133a),
+            // face 3 escape (CR 702.138a); faces 3, 4 and 6 of mode 12 are a held
+            // permission's casts (CR 609.4b, 701.65a).
+            (true, _, _) => &[(0, 8), (0, 9), (1, 9), (2, 9), (3, 9), (0, 10)],
+            (_, true, _) => &[(0, 12), (1, 12), (2, 12), (3, 12), (4, 12), (6, 12)],
             (_, _, true) => &[(0, 13), (1, 13)],
             _ => &[(0, 0), (0, 14)],
         };

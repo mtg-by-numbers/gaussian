@@ -692,6 +692,7 @@ impl Driver<'_> {
     fn pass_until(&mut self, by: usize, kind: &str) -> Result<bool, Refusal> {
         let mut window = DeclareStep::new(by, kind);
         for _ in 0..PASSES {
+            self.answer_unscripted()?;
             let r = self.read()?;
             window.observe(r.turn, r.active, r.step);
             match r.decision {
