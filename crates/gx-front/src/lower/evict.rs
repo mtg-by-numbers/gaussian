@@ -1,8 +1,8 @@
 //! `gx-front::lower::evict`: bounded retention for the keyed derived caches
 //! that sit beside a release (`lowered-<key>.jsonl` with its `.idx`,
 //! `verdicts-<key>.tsv`, `cmdr-decks-<version>-<key>.tsv`,
-//! `source-<sha256>.jsonl`, `names-<key>.tsv`). Each lowering-code change makes a new key, so
-//! without eviction every key stays forever.
+//! `source-<sha256>.jsonl`, `names-<key>.tsv`, `standins-<key>.tsv`). Each lowering-code change makes a
+//! new key, so without eviction every key stays forever.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -18,6 +18,7 @@ const KINDS: &[(&str, &[&str])] = &[
     ("cmdr-decks-", &["tsv"]),
     ("source-", &["jsonl"]),
     ("names-", &["tsv"]),
+    ("standins-", &["tsv"]),
 ];
 
 /// The (kind index, key) a file name belongs to, or `None` for anything else
