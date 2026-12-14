@@ -125,7 +125,7 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 .iter()
                 .map(|(_, l)| checked(l))
                 .sum::<Result<_, _>>()?,
-            Effect::ModalPick(p) => p
+            Effect::ModalPick(p) | Effect::ModalCommander(p) => p
                 .modal
                 .modes
                 .iter()

@@ -48,7 +48,7 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
                     push(effects, out);
                 }
             }
-            Effect::ModalPick(p) => {
+            Effect::ModalPick(p) | Effect::ModalCommander(p) => {
                 for (_, effects) in &p.modal.modes {
                     push(effects, out);
                 }
