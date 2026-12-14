@@ -547,6 +547,32 @@ impl<G: Layout> Game<G> {
         legal::posed(&*self.walk, &*self.g, dec)
     }
 
+    /// What an activation that was refused could have asked for: the
+    /// `mana` and `activate` entries of the pending list as `slot.index`
+    /// operands (`gx_core::control::activate::split`), so a wrong index
+    /// names the ones the engine offers (CR 602.2).
+    fn offered_abilities(&mut self, dec: &ctl::Decision) -> Result<String, Refusal> {
+        let mut out = String::new();
+        for (cls, name) in [(class::MANA, "mana"), (class::ACTIVATE, "activate")] {
+            let ops: Vec<String> = self
+                .legal_codes(dec)?
+                .into_iter()
+                .filter(|&c| legal::class_of(c) == cls)
+                .map(|c| {
+                    let (slot, i) = gx_core::control::activate::split(c & 0x00ff_ffff);
+                    format!("{slot}.{i}")
+                })
+                .collect();
+            if !ops.is_empty() {
+                out.push_str(&format!(
+                    "; offered {name} (slot.ability): {}",
+                    ops.join(" ")
+                ));
+            }
+        }
+        Ok(out)
+    }
+
     /// Enters the turn if need be, finds the pending decision and answers it.
     pub(super) fn answer(&mut self, a: &Action, ans: Answer) -> Result<u32, Refusal> {
         let (want, alt) = (ans.want, ans.alt);
@@ -595,12 +621,17 @@ impl<G: Layout> Game<G> {
                 Ok(find_code(&mut cx, posing, dec, want, alt))
             })?,
         };
-        let index = index.ok_or_else(|| {
-            refused(format!(
-                "{:?} is not legal at this {:?} decision",
+        let Some(index) = index else {
+            let offered = if a.verb == Verb::Activate {
+                self.offered_abilities(&dec)?
+            } else {
+                String::new()
+            };
+            return Err(refused(format!(
+                "{:?} is not legal at this {:?} decision{offered}",
                 a.verb, dec.kind
-            ))
-        })?;
+            )));
+        };
         let index = self.mutate_choice(index, u32::from(dec.count), source.is_some(), ans.kind);
         let index = if dec.topic == ctl::Topic::Replacement {
             let index = self.mutate_shield_choice(index, u32::from(dec.count));

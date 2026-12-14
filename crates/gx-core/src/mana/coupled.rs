@@ -66,6 +66,10 @@ pub struct Coupled {
     /// The other half of a hybrid symbol in each entry's cost
     /// ([`half_word`], CR 107.4e); 0 for none.
     pub half: [u8; COUPLED],
+    /// The subtype classes (64 to 127) each entry's source admits as an ability
+    /// (the high half of the `admit` mask of its activation, CR 106.6): which
+    /// restricted units may pay its cost beside the [`COST_ADMIT`] classes.
+    pub pays: [u64; COUPLED],
 }
 
 /// The [`Coupled::half`] of two costs that differ in one typed pip: `cost`
@@ -124,6 +128,7 @@ impl Coupled {
             free: [0; COUPLED],
             count: [0; COUPLED],
             half: [0; COUPLED],
+            pays: [0; COUPLED],
         }
     }
 
@@ -149,10 +154,22 @@ impl Coupled {
     /// `count` (`1..255` or [`REPEAT`]); its cost comes with its [`Self::half`].
     pub fn push_entry(
         &mut self,
-        (cost, half): (Pips, u8),
-        mut words: [u32; COUPLED_WORDS],
+        ch: (Pips, u8),
+        words: [u32; COUPLED_WORDS],
         free: u32,
         count: u8,
+    ) -> bool {
+        self.push_for(ch, words, (free, count), 0)
+    }
+
+    /// [`push_entry`](Self::push_entry) for a source that admits the classes
+    /// the high classes `pays` as an ability; entries merge only when `pays` is equal too.
+    pub fn push_for(
+        &mut self,
+        (cost, half): (Pips, u8),
+        mut words: [u32; COUPLED_WORDS],
+        (free, count): (u32, u8),
+        pays: u64,
     ) -> bool {
         if count == 0 {
             return true;
@@ -173,7 +190,9 @@ impl Coupled {
         let n = usize::from(self.len).min(COUPLED);
         let same = |s: &Self, i: &usize| {
             let key = (s.cost.get(*i), s.words.get(*i), s.free.get(*i));
-            key == (Some(&cost), Some(&words), Some(&free)) && s.half.get(*i) == Some(&half)
+            key == (Some(&cost), Some(&words), Some(&free))
+                && s.half.get(*i) == Some(&half)
+                && s.pays.get(*i) == Some(&pays)
         };
         if let Some(i) = (0..n).find(|i| same(self, i)) {
             return match self.count.get_mut(i) {
@@ -194,9 +213,10 @@ impl Coupled {
             self.free.get_mut(n),
             self.count.get_mut(n),
             self.half.get_mut(n),
+            self.pays.get_mut(n),
         ) {
-            (Some(c), Some(w), Some(f), Some(k), Some(h)) => {
-                (*c, *w, *f, *k, *h) = (cost, words, free, count, half);
+            (Some(c), Some(w), Some(f), Some(k), Some(h), Some(a)) => {
+                (*c, *w, *f, *k, *h, *a) = (cost, words, free, count, half, pays);
                 self.len += 1;
                 true
             }
@@ -492,6 +512,15 @@ impl<'a> Search<'a> {
             *p -= 1;
         }
         let same = rest.get(pip_of(g)).is_some_and(|&p| p > 0);
+        // The classes the source being paid for admits (CR 106.6); a payment
+        // after another ability's cost knows only the any-ability classes.
+        let pay = self
+            .c
+            .pays
+            .get(step.0)
+            .copied()
+            .filter(|_| !gx_state::mutant::on("coupled-cost-source-mask-ignored"))
+            .map_or(COST_ADMIT, |hi| COST_ADMIT | u128::from(hi) << 64);
         let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX) + multi_nodes(sup);
         let ex = usize::from(!avail.empty()) * (mana::CELLS + usize::from(avail.2).min(COUPLED));
         for node in from..sn + ex {
@@ -500,7 +529,7 @@ impl<'a> Search<'a> {
             }
             let next_from = if same { node } else { 0 };
             let next_first = first.or(Some(node));
-            if let Some((ns, na)) = take_any(sup, avail, sn, node, g)
+            if let Some((ns, na)) = take_any(sup, avail, (sn, node), (g, pay))
                 && self.cost(step, (&ns, &na, cur, left), rest, next_from, next_first)
             {
                 return true;
@@ -532,12 +561,11 @@ fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
 fn take_any(
     sup: &Supply,
     avail: &Yields,
-    sn: usize,
-    node: usize,
-    g: usize,
+    (sn, node): (usize, usize),
+    (g, pay): (usize, u128),
 ) -> Option<(Supply, Yields)> {
     if node < sn {
-        return take(sup, node, g).map(|s| (s, *avail));
+        return take(sup, node, (g, pay)).map(|s| (s, *avail));
     }
     let (mut a, rel) = (*avail, node - sn);
     if let Some(c) = a.0.get_mut(rel) {
@@ -559,12 +587,12 @@ fn take_any(
 
 /// `sup` less one unrestricted unit of node `node` (a cell, then a flexible
 /// bucket) that pays a pip of group `g`, or None when it has none.
-fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
+fn take(sup: &Supply, node: usize, (g, pay): (usize, u128)) -> Option<Supply> {
     let mut out = *sup;
     if node < mana::CELLS {
         let c = out.cells.get_mut(node)?;
         let (key, n) = (mana::key_of(*c), mana::count(*c));
-        if n == 0 || !pays_cost(key) || !accepts(g, key, type_mask(key)) {
+        if n == 0 || !pays_cost(key, pay) || !accepts(g, key, type_mask(key)) {
             return None;
         }
         *c = u32::from(key) | u32::from(n - 1) << 16;
@@ -573,7 +601,7 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
     let b = node - mana::CELLS;
     let fl = usize::from(out.flex.len).min(FLEX);
     if b >= fl {
-        return take_multi(&mut out, b - fl, g).then_some(out);
+        return take_multi(&mut out, b - fl, (g, pay)).then_some(out);
     }
     let key = *out.flex.keys.get(b)?;
     let raw = *out.flex.masks.get(b)?;
@@ -582,7 +610,7 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
     if *n == 0
         || mask == 0
         || cost::refuses(raw & flex::TAP != 0)
-        || !pays_cost(key)
+        || !pays_cost(key, pay)
         || !accepts(g, key, mask)
     {
         return None;
@@ -605,7 +633,7 @@ fn multi_nodes(sup: &Supply) -> usize {
 /// the cost is paid with that unit; CR 106.6: a restricted alternative is
 /// not one that pays, so a land with a restricted second ability still pays
 /// with its plain one).
-fn take_multi(out: &mut Supply, b: usize, g: usize) -> bool {
+fn take_multi(out: &mut Supply, b: usize, (g, pay): (usize, u128)) -> bool {
     let n = usize::from(out.multi.n_alts.get(b).copied().unwrap_or(0)).min(multi::ALTS);
     let (Some(&keys), Some(&amts), Some(&masks)) = (
         out.multi.alt_key.get(b),
@@ -626,7 +654,7 @@ fn take_multi(out: &mut Supply, b: usize, g: usize) -> bool {
                 type_mask(k)
             };
             a == 1
-                && pays_cost(k)
+                && pays_cost(k, pay)
                 && m & !(TYPE_BITS | multi::GEN_ONLY) == 0
                 && if m & multi::GEN_ONLY != 0 {
                     g == super::G_GENERIC

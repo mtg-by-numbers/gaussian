@@ -383,6 +383,15 @@ fn add_program_triggers(
     Ok(())
 }
 
+/// Whether a look-back program row should clear `LOOK_BACK` (CR 603.10b mutant
+/// or CR 603.10d non-loss `ControlChange` with `to == YOU`).
+pub(super) fn drop_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {
+    use gx_prog::spell::On;
+    (t.on == On::PhasesOut && gx_state::mutant::on("phases-out-no-look-back"))
+        || (t.on == On::ControlChange
+            && t.seat & gx_prog::spell::seat::TO_MASK == gx_prog::spell::seat::TO_YOU)
+}
+
 /// Adds one entry for each used delayed record of the store (CR 603.7; D1:
 /// the index is rebuilt from them).
 fn add_delayed(

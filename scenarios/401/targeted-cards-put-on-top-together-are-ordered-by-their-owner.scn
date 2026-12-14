@@ -1,0 +1,48 @@
+# Four seats. A real sorcery (Oracle id 31f32afa-5b2a-4218-ae7b-642e1cac3911)
+# puts any number of target creature cards from your graveyard on top of your
+# library, then draws a card. Two cards put together in one position are
+# arranged by the owner of the library (CR 401.4): p1 is asked the order, and
+# the card chosen first goes deeper. The draw takes the top one, the card
+# chosen last.
+scenario targeted-cards-put-on-top-together-are-ordered-by-their-owner
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag choose library graveyard oracle multiplayer
+def "Deep Study" oracle 31f32afa-5b2a-4218-ae7b-642e1cac3911
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Deep Study" as @study
+mana p1 {1}{B}
+card p1 graveyard "Moss Bear" as @c1
+card p1 graveyard "Moss Bear" as @c2
+card p1 library "Filler Card" as @d1
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @study target @c1 target @c2 target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c1
+offered choose @c2
+
+[actions]
+p1 choose @c1
+
+[expect]
+decision p1 priority main1
+zone @c2 hand
+zone @c1 library
+library p1 @c1 @d1

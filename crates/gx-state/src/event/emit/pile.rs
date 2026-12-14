@@ -120,7 +120,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let cp = || cap(Capacity::Pile, 1, 0);
         let row = first_set_from(pool.1, 0, pool.0.len()).ok_or_else(cp)?;
         let pid = u16::try_from(row + 1).map_err(|_| cp())?;
-        let inherit = sl.cmdr & 3 == 0 && c1_cmdr != 0;
+        // Engine point (CR 903.3b): wrong, a melded permanent drops the
+        // commander status of its second component.
+        let inherit =
+            sl.cmdr & 3 == 0 && c1_cmdr != 0 && !crate::mutant::on("meld-drops-partner-commander");
         self.save_pile(pool, (row, true, b))?;
         self.save_slot(si, slot_at::CARD, 3, b)?;
         self.save_slot(si, slot_at::PILE, 2, b)?;

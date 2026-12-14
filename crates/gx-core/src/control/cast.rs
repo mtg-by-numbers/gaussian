@@ -77,7 +77,7 @@ mod target_pay;
 mod targets;
 mod timing;
 mod total;
-mod turn_bound;
+pub(crate) mod turn_bound;
 mod walk;
 use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of, unkicked_mask};
@@ -421,11 +421,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::TARGETS => modes::targets_stage(cx, f, o, &spell, seat),
         stage::CHECK => {
-            if !modes::targets_legal(cx, o, &spell)? {
-                return abandon(cx, f);
-            }
-            if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
-                return resolving::new_targets_chosen(cx, f);
+            if let Some(flow) = resolving::check(cx, f, o, &spell)? {
+                return Ok(flow);
             }
             if !legend::slot_allowed(cx, o.slot, seat)? {
                 return abandon(cx, f);
@@ -561,7 +558,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
         // carry mask when it resolves into a permanent.
-        if fl & flag::ALT != 0 || origin::escape::cast_with(cx.g, o) {
+        if fl & flag::ALT != 0 || origin::escape::cast_with(cx.g, cx.env.derive.prog, o) {
             origin::designate_alt(cx, o)?;
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
@@ -635,7 +632,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if bound == count::Bound::Capped || divide::capped(cx, &spell, o, seat, i)? {
             return Ok(());
         }
-        let (by, ts) = (controller(cx.g, o), (spell.targets, i));
+        let by = controller(cx.g, o);
         // CR 601.2c, 601.2h: a reduction read from the target offers only
         // the targets that keep the cast payable.
         if i == 0 && target_pay::offer(cx, f, o, &spell, sink)? {
@@ -644,10 +641,22 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
         let lookahead = spell.modes == 0
             && (!cx.env.has_casting || origin::inactive_alt_mask(cx.g, prog, o) == 0);
-        listed(cx, ts, (o.slot, lookahead), (by, 0), |c| {
-            sink.push(code(class::CHOOSE, c));
-            true
-        })?;
+        // Decided once per listing: only a copy's new targets (CR 707.10c)
+        // may keep a target; every other cast lists as it always did.
+        if resolving::copys_new_targets(cx, f.at as usize, o) {
+            resolving::list_keeping(
+                cx,
+                f.at as usize,
+                (o, i),
+                (spell.targets, lookahead, by),
+                sink,
+            )?;
+        } else {
+            listed(cx, (spell.targets, i), (o.slot, lookahead), (by, 0), |c| {
+                sink.push(code(class::CHOOSE, c));
+                true
+            })?;
+        }
     }
     Ok(())
 }
@@ -714,6 +723,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
     let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
+    // CR 707.10c: the target left as it is, even illegal, is written by no one.
+    if !ok && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
+        return cx.set(at + CURSOR, 1, u64::from(i) + 1);
+    }
     if !ok || candidates::feasible::joint::answer_repeats(cx, o, v, i) {
         return Err(StepError::OutOfRange);
     }

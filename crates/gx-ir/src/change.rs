@@ -141,4 +141,14 @@ pub enum Change {
         /// The base toughness.
         toughness: crate::value::Value,
     },
+    // SIGN: #5159 list 096 PR a, appended
+    /// Boast abilities the affected player activates cost `generic` less, for
+    /// each permanent passing `each` when it is set (CR 702.142a, 601.2f,
+    /// 118.7). Only generic mana is reduced (CR 118.7a).
+    BoastCostLess {
+        /// How much generic mana each step takes off.
+        generic: u8,
+        /// The permanents counted, one step for each; `None` takes off once.
+        each: Option<Box<crate::filter::Filter>>,
+    },
 }

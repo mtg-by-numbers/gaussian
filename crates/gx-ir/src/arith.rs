@@ -82,6 +82,13 @@ pub enum History {
     // #4658 (D-LABEL append)
     /// Tokens the player created this turn, one each (CR 111.2, 500.4).
     TokensCreated,
+    // SIGN: #5159 deck 094 (D-LABEL append)
+    /// Spells the player cast this turn from a graveyard, one each (CR 601.2a,
+    /// 601.2i, 500.4).
+    CastFromGraveyard,
+    /// Abilities of cards in a graveyard the player activated this turn, one
+    /// each (CR 602.2, 500.4); a mana ability is not counted.
+    ActivatedFromGraveyard,
 }
 
 /// A number computed from other numbers (CR 107.1).

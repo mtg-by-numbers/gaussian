@@ -105,11 +105,17 @@ pub(in crate::control) fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if !from_hand && !gx_state::mutant::on("rebound-ignores-cast-zone") {
         return Ok(dest);
     }
-    let controller =
+    // CR 603.7f: the delayed trigger is controlled by the controller of the
+    // object with the static replacement at the time it applies. Engine point:
+    // gives the delayed trigger to the active player instead.
+    let controller = if gx_state::mutant::on("rebound-delayed-controller-active") {
+        cx.g.regions().turn_plan.active
+    } else {
         cx.g.regions()
             .slots
             .get(usize::from(o.slot))
-            .map_or(0, |s| s.controller());
+            .map_or(0, |s| s.controller())
+    };
     // CR 400.7: the card the move to exile makes.
     let named = ObjRef {
         slot: o.slot,

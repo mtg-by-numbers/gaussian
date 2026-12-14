@@ -1,5 +1,5 @@
-# "An effect that replaces a card draw is applied even if no cards could be
-# drawn" (CR 121.6a); and the additional action is not performed on a draw
+# A draw-replacement effect still applies when the library has no cards left
+# to draw (CR 121.6a); and the additional action is not performed on a draw
 # that was replaced (CR 121.6c). With an empty library the draw is replaced
 # by gaining life, no card exists to act on, and the spell's follow-up action
 # does nothing.

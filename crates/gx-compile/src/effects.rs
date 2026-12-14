@@ -35,6 +35,7 @@
 mod block;
 mod dynamic;
 mod grant;
+mod merge;
 use grant::{grant_part, granted_keyword, with_more};
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, signed_amount, x_pump};
@@ -207,9 +208,6 @@ fn parts(
     st: &Subtypes,
     granted: &mut Vec<Granted>,
 ) -> Result<Vec<EffectPart>, Refusal> {
-    if x.changes.len() >= SLOT {
-        return Err("engine:effect parts".into());
-    }
     // CR 707.2, 613.2a: one `COPY_VALUE` fills the registers one copy part
     // reads, so two copy changes in one effect have no registers to share.
     if crate::layout::copy::one(x)?.is_some() && regs.is_some() {
@@ -316,6 +314,8 @@ fn parts(
                     return crate::routine::m1p::permit::not_built();
                 }
                 Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),
+                // A boast reduction is a static's, never a resolved effect's.
+                Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
                 Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
                 Change::Cda(ref x) => EffectPart::new(
                     crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
@@ -324,7 +324,7 @@ fn parts(
             })
         })
         .collect::<Result<_, Refusal>>()?;
-    let mut out = with_more(out, more)?;
+    let mut out = with_more(merge::keywords(out), more)?;
     crate::cda::order_layer4(&mut out, |p| p.op);
     Ok(out)
 }
@@ -658,10 +658,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).
         Recipient::Objects(ObjSet::Created(_)) => {
-            if doubles {
-                return Err("engine:effect double created".into());
+            if !crate::routine::created::gate(doubles, t)? {
+                return Ok(());
             }
-            crate::routine::created::ready(t)?;
             crate::layout::copy::line(x, c, t)?;
             emit_pump(x, c, t)?;
             let a = part as u16 | SET_SCOPE;

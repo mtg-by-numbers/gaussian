@@ -1,0 +1,52 @@
+# Four seats. A real flying creature (Oracle id 3180ee4f-66d7-4b73-bc10-9ee0c790ec18)
+# has an optional payment of {X}{R} when it attacks, with a reflexive trigger
+# that deals X damage to any target. The value of X is not announced: its
+# controller picks it as the cost is paid (CR 107.3f, 118.12). The pool holds
+# four red, so the most X can be is 3 and the pick offers 0 (decline) and one
+# answer for each X from 0 to 3. p1 attacks p2, names p3, and the trigger
+# resolves: picking 3 means X is 2, which pays {2}{R} (three of the four red)
+# and deals exactly 2 damage to p3.
+scenario a-real-payment-of-x-picked-as-it-is-paid-sets-the-damage
+cites 107.3f
+source cr-rule 107.3f
+seats 4
+format commander
+tag trigger target cost oracle multiplayer
+def "Stand-in Wyrm" oracle 3180ee4f-66d7-4b73-bc10-9ee0c790ec18
+
+[setup]
+card p1 battlefield "Stand-in Wyrm" as @wyrm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 271104
+p1 attack @wyrm p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 3
+
+[expect]
+pool p1 1
+life p3 38
+life p2 40

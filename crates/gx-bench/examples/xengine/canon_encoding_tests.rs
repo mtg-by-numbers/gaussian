@@ -624,12 +624,12 @@ fn flashback_cast_encodes_face_as_x_and_face_down_as_alt_ordinal_1() {
     assert_eq!(uy0.act, act::CAST);
     assert_eq!(uy0.x, 0, "yard cast (mode 9) front face encodes x == 0");
 
-    // Zone permissions 10..=13; EXILE_PERMIT (12) foretold/plotted markers 1/2 encode x == 0.
+    // Zone permissions 10..=13; markers (12: foretold 1, plotted 2; 13: granting 1) encode x == 0.
     for m in 10u8..=13 {
         for face in 0u8..=(1 + u8::from(m == 12)) {
             let c = code(class::CAST, cast::operand(slot, face, m));
             let u = unpack(sess.encode_priority_code(c).expect("ok").expect("some"));
-            let want = if m == 12 { 0 } else { u16::from(face) };
+            let want = if m >= 12 { 0 } else { u16::from(face) };
             assert_eq!(u.x, want, "mode {m} face {face}");
         }
     }

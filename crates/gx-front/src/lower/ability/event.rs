@@ -202,7 +202,11 @@ fn player_only(e: &str, p: PlayerSet, a: &Value) -> Result<TriggerEvent, Refusal
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     // An M1 lane's event (SEAM-M1), else today's arms.
-    let own = || day_night_event(v).or_else(|| unlocks_door(v));
+    let own = || {
+        day_night_event(v)
+            .or_else(|| unlocks_door(v))
+            .or_else(|| control_change_event(v))
+    };
     if let Some(r) = crate::lower::lanes::trigger_event(v).or_else(own) {
         return r;
     }
@@ -329,4 +333,23 @@ fn day_night_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
             Err(shape("day night event"))
         }
     })
+}
+
+/// Control-loss and control-change events (CR 603.10d).
+fn control_change_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let (from, to, obj) = if let Some(a) = v.get("ControlChanges") {
+        (field(a, "from"), Some(field(a, "to")), field(a, "objects"))
+    } else {
+        let a = v
+            .get("Player")
+            .filter(|a| field(a, "event").str() == Some("LosesControl"))?;
+        (field(a, "players"), None, field(a, "objects"))
+    };
+    Some((|| {
+        Ok(TriggerEvent::ControlChange {
+            from: player_set(from)?,
+            to: to.map_or(Ok(PlayerSet::All), player_set)?,
+            objects: filter(obj)?,
+        })
+    })())
 }

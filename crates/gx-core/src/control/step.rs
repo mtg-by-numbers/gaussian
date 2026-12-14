@@ -598,6 +598,7 @@ fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: u16,
     a: usize,
 ) -> Result<(), StepError> {
+    super::daynight::at_draw(cx, f)?;
     propose_one(cx, f, Event::draw(0, a as u8, 0))?;
     Ok(())
 }

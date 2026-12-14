@@ -129,12 +129,18 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
 }
 
 fn lower(a: &Value) -> Result<Effect, Refusal> {
-    if at(a, "duration").str() != Some("EndOfTurn") {
-        return Err(shape("delayed trigger duration"));
-    }
+    let dur = at(a, "duration").str();
     let once = match at(a, "once") {
         Value::Bool(b) => *b,
         _ => return Err(shape("delayed trigger once")),
+    };
+    let next = match (dur, once) {
+        (Some("EndOfTurn"), _) => false,
+        // CR 603.10d, 603.7b: an indefinite one-shot trigger ("when you lose
+        // control of it") waits without an end-of-turn expiry (`next: true`);
+        // checked below to be a control-change event.
+        (Some("Indefinite"), true) => true,
+        _ => return Err(shape("delayed trigger duration")),
     };
     let own = at(at(a, "announcement"), "targets")
         .arr()
@@ -151,12 +157,15 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
     let x = with(a, "event", event.clone());
     match crate::lower::ability::triggered(&x, &event)? {
         Ability::Triggered { event, body } => {
+            if next && !matches!(event, gx_ir::ability::TriggerEvent::ControlChange { .. }) {
+                return Err(shape("delayed trigger duration"));
+            }
             Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
                 event,
                 body,
                 subject,
                 once,
-                next: false,
+                next,
                 hold: None,
                 player: None,
             })))

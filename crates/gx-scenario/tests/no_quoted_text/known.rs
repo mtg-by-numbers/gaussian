@@ -3,45 +3,7 @@
 //! delete its name here. Never add one (a new file that fails the test is fixed, not listed).
 
 pub const KNOWN: &str = "\
-102/a-spell-cast-in-an-opponents-turn-triggers-the-watcher.scn 102/the-first-life-gain-during-your-turn-only.scn \
-105/a-real-cast-trigger-counts-the-spells-colours.scn 106/a-real-dragon-creature-mana-pays-no-kindred-spell.scn \
-106/a-real-land-adds-a-colour-an-opponents-land-could-make.scn 106/a-real-pool-adds-a-type-a-land-you-control-could-make.scn \
-106/a-real-red-mana-pays-only-a-creature-spell.scn 106/mana-spent-on-a-subtype-spell-or-its-sources-ability.scn \
-106/mana-spent-only-on-a-subtype-spell.scn 107/a-real-payment-of-any-amount-feeds-its-reflexive-trigger.scn \
-107/any-number-may-be-a-positive-number-or-zero.scn 107/x-in-resolving-text-is-chosen-as-it-resolves.scn \
-109/a-mana-abilitys-controller-is-its-sources-controller.scn 110/a-land-played-this-turn-counts-as-a-land-entering-under-your-control.scn \
-110/a-nontoken-permanents-characteristics-are-printed-then-modified.scn 111/a-blood-token-loots-for-a-card.scn 111/a-food-token-gains-three-life.scn \
-111/a-gold-token-sacrifices-for-mana.scn 111/a-junk-token-exiles-the-top-card-to-play.scn 111/a-lander-token-fetches-a-basic-land-tapped.scn \
-111/a-map-token-makes-a-creature-explore.scn 111/a-mutagen-token-puts-a-counter-on-a-creature.scn \
-111/a-powerstone-token-cannot-pay-for-a-nonartifact-spell.scn 111/a-shard-token-scries-then-draws.scn 111/a-treasure-token-sacrifices-for-mana.scn \
-111/a-vibranium-token-is-indestructible-and-makes-restricted-mana.scn 111/a-virtuous-role-counts-your-enchantments.scn \
-111/a-wicked-role-pumps-and-drains-when-it-dies.scn 112/a-copy-of-a-spell-is-controlled-by-the-player-who-put-it-on-the-stack.scn \
-113/a-cards-own-deck-rule-works-before-the-game.scn 113/a-characteristic-set-survives-losing-all-abilities.scn \
-113/a-real-aura-grants-an-ability-its-creatures-controller-activates.scn 113/a-real-aura-makes-a-land-with-only-its-granted-mana-ability.scn \
-113/a-real-command-zone-trigger-works-from-the-command-zone-and-the-battlefield.scn 113/a-real-granted-ability-and-a-later-loss-of-all-abilities.scn \
-113/a-real-granted-mana-ability-on-a-creature-waits-out-sickness.scn 113/a-real-graveyard-ability-works-only-from-its-owners-graveyard.scn \
-113/a-real-graveyard-static-works-only-from-its-owners-graveyard.scn 113/a-real-graveyard-trigger-works-only-from-its-owners-graveyard.scn \
-113/a-real-spell-grants-an-ability-until-end-of-turn.scn 113/a-real-spell-grants-lands-a-mana-ability-until-end-of-turn.scn \
-113/a-real-static-grants-lands-a-mana-ability-that-pays.scn 113/a-real-when-you-cast-this-spell-trigger-resolves-before-the-spell.scn \
-113/an-ability-that-allows-a-cast-from-another-zone-works-in-that-zone.scn 113/an-ability-that-changes-how-it-enters-works-as-it-enters.scn \
-113/an-activated-ability-is-controlled-by-the-player-who-activated-it.scn 113/sacrificed-source-damage-triggers-filtered-watcher.scn \
-113/the-source-of-a-triggered-ability-is-the-object-whose-ability-triggered.scn \
-113/the-source-of-an-activated-ability-is-the-object-that-was-activated.scn 115/a-first-target-is-not-offered-if-it-strands-the-second.scn \
-118/a-real-cast-trigger-asks-the-caster-to-pay.scn 118/a-sacrifice-replaced-by-exile-still-pays-the-cost.scn \
-118/cast-spells-from-your-hand-without-paying-their-mana-costs.scn 119/a-real-ability-counts-the-life-its-controller-lost-this-turn.scn \
-119/a-real-enchantment-doubles-only-its-controllers-life-gain.scn 119/a-real-end-step-if-reads-only-its-controllers-life-gain.scn \
-119/a-static-needs-seven-more-life-than-its-start.scn 119/an-opponent-who-lost-life-this-turn-satisfies-the-end-step-if.scn \
-120/a-real-per-source-damage-aura-sums-trample-damage.scn 120/an-enters-trigger-damage-comes-from-the-entering-creature.scn \
-120/an-enters-trigger-damage-uses-the-departed-creatures-last-known-power.scn 120/excess-damage-is-read-over-the-whole-batch.scn \
-121/a-draw-replaced-by-a-non-draw-skips-the-action-on-the-top-card.scn 121/a-real-card-reveals-its-drawn-card-and-discards-a-nonland.scn \
-121/a-real-card-with-a-replaced-draw-skips-its-reveal-and-discard.scn 121/a-real-end-step-if-reads-only-its-controllers-draws.scn \
-121/a-real-spell-counts-the-cards-its-target-player-drew-this-turn.scn 121/a-replaced-draw-from-an-empty-library-skips-the-action.scn \
-121/a-replaced-draw-skips-the-action-on-the-cards-drawn-instead.scn 122/a-real-plain-counter-is-removed-as-a-cost.scn \
-122/an-add-counters-op-names-the-player-who-puts-them.scn 122/an-entry-s-counters-are-put-by-its-controller.scn \
-303/an-aura-keeps-its-controller-when-its-host-is-stolen.scn 305/an-additional-land-each-turn.scn \
-400/a-spell-cast-from-the-top-gains-haste-until-end-of-turn.scn 400/an-enchanted-creature-that-died-returns-under-the-auras-controller.scn \
-400/x-is-the-paid-cards-or-tapped-creatures-number.scn 400/x-is-the-sacrificed-objects-toughness-or-mana-value.scn \
-401/a-card-that-died-goes-third-from-the-top.scn 401/a-decks-become-the-libraries-at-the-deal.scn 401/look-at-the-top-card-of-your-library.scn \
+401/look-at-the-top-card-of-your-library.scn \
 405/a-conceding-seat-leaves-the-game-immediately.scn 405/a-seat-concedes-while-another-seat-holds-priority.scn \
 406/a-real-exile-and-return-returns-tapped-and-drops-tokens.scn 500/a-real-attack-trigger-adds-a-combat-phase-after-this-one.scn \
 503/an-aura-upkeep-trigger-puts-a-counter-on-the-creature-it-enchants.scn 503/an-auras-upkeep-trigger-follows-the-enchanted-permanents-controller.scn \

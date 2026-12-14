@@ -35,7 +35,7 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
             let t = field(s, sig::TYPES, 24) | p.arg;
             set_field(&mut s, sig::TYPES, 24, t);
         }
-        Op::SetTypes => set_field(&mut s, sig::TYPES, 16, p.arg),
+        Op::SetTypes => set_field(&mut s, sig::TYPES, set_types_width(), p.arg),
         Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
         Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
         Op::SetColors => {
@@ -102,6 +102,16 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
 
 /// Engine point (CR 113.10c): a grant that comes after an effect removed all
 /// abilities is lost, as if the earlier effect prevailed.
+/// The width of the type field a set of card types writes: the card types alone
+/// (CR 205.4b); an engine point widens it over the supertypes (wrong).
+fn set_types_width() -> u32 {
+    if gx_state::mutant::on("set-types-erases-supertypes") {
+        24
+    } else {
+        16
+    }
+}
+
 fn grant_lost(x: &ChEntry) -> bool {
     x.flags & ch_flag::LOST_ALL != 0 && gx_state::mutant::on("later-grant-lost")
 }

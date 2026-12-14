@@ -362,6 +362,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
                 (EventKind::PhaseIn, 0)
             }
             On::PhasesOut => (EventKind::PhaseOut, 0),
+            // CR 603.10d: a permanent changes controller.
+            On::ControlChange => (EventKind::ControlChange, 0),
             // CR 615.13: a prevention effect applied to one source's damage.
             On::DamagePrevented => (prevented_kind(), 0),
             // Returned above: a state trigger has no event.
@@ -386,15 +388,11 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let own = t.on == On::ToGraveyard
         && t.this & gx_prog::spell::this::RELATION_MASK == gx_prog::spell::this::SOURCE
         && gx_state::mutant::on("to-graveyard-own-looks-back");
-    let mut f = if t.on.looks_back() || wrong || own {
+    let mut f = if (t.on.looks_back() || wrong || own) && !rebuild::drop_look_back(t) {
         flags::LOOK_BACK
     } else {
         0
     };
-    // Engine point (CR 603.10b): the row matches the state after the event.
-    if t.on == On::PhasesOut && gx_state::mutant::on("phases-out-no-look-back") {
-        f &= !flags::LOOK_BACK;
-    }
     if counters {
         if t.this & counters::ONCE != 0 {
             f |= flags::ONCE_EACH_TURN;

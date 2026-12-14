@@ -15,38 +15,10 @@ use gx_state::zone;
 
 /// `objects`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
+    if matches!(f.word, "playable" | "not-playable") {
+        return observe_playable(g, f.word == "playable", &f.args);
+    }
     match (f.word, f.args.as_slice()) {
-        ("playable" | "not-playable", [Arg::Handle(h)]) => {
-            g.playable(h, land::action::PLAY_LAND as u8, f.word == "playable")
-        }
-        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w), Arg::Int(n)])
-            if w == "face" =>
-        {
-            let Ok(face) = u8::try_from(*n) else {
-                return Observed::Differs(format!("face {n}"));
-            };
-            g.playable(h, face, f.word == "playable")
-        }
-        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "up" => {
-            g.playable(h, land::action::TURN_FACE_UP as u8, f.word == "playable")
-        }
-        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "suspend" => {
-            g.playable(h, land::action::SUSPEND as u8, f.word == "playable")
-        }
-        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "foretell" => {
-            g.playable(h, land::action::FORETELL as u8, f.word == "playable")
-        }
-        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "plot" => {
-            g.playable(h, land::action::PLOT as u8, f.word == "playable")
-        }
-        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if unlock(w).is_some() => {
-            g.playable(h, unlock(w).unwrap_or(0) as u8, f.word == "playable")
-        }
-        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w), Arg::Word(m)])
-            if w == "up" && m == "mana" =>
-        {
-            g.playable(h, land::action::TURN_FACE_UP_BY_MANA as u8, f.word == "playable")
-        }
         ("graveyard-order", [Arg::Seat(s), rest @ ..]) => {
             let want: Vec<Option<usize>> = rest
                 .iter()
@@ -89,6 +61,7 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
             Observed::Holds
         }
         ("stack-source", [Arg::Int(n), Arg::Handle(h)]) => g.stack_source(*n as usize, h),
+        ("stack", [Arg::Int(want)]) => g.stack_count(*want),
         ("now-counter", [Arg::Handle(h), Arg::Word(k), Arg::Int(n)]) => {
             let (k, n) = (k.clone(), u32::try_from(*n).unwrap_or(u32::MAX));
             g.now(h, |g, t| g.observe(&Expect::Counter(t, k, n)))
@@ -105,7 +78,43 @@ fn verdict(ok: bool, got: String) -> Observed {
     }
 }
 
+fn observe_playable<G: Layout>(g: &mut Game<G>, want: bool, args: &[Arg]) -> Observed {
+    match args {
+        [Arg::Handle(h)] => g.playable(h, land::action::PLAY_LAND as u8, want),
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(n)] if w == "face" => match u8::try_from(*n) {
+            Ok(face) => g.playable(h, face, want),
+            Err(_) => Observed::Differs(format!("face {n}")),
+        },
+        [Arg::Handle(h), Arg::Word(w)] if w == "up" => {
+            g.playable(h, land::action::TURN_FACE_UP as u8, want)
+        }
+        [Arg::Handle(h), Arg::Word(w)] if w == "suspend" => {
+            g.playable(h, land::action::SUSPEND as u8, want)
+        }
+        [Arg::Handle(h), Arg::Word(w)] if w == "foretell" => {
+            g.playable(h, land::action::FORETELL as u8, want)
+        }
+        [Arg::Handle(h), Arg::Word(w)] if w == "plot" => {
+            g.playable(h, land::action::PLOT as u8, want)
+        }
+        [Arg::Handle(h), Arg::Word(w)] if unlock(w).is_some() => {
+            g.playable(h, unlock(w).unwrap_or(0) as u8, want)
+        }
+        [Arg::Handle(h), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => {
+            g.playable(h, land::action::TURN_FACE_UP_BY_MANA as u8, want)
+        }
+        _ => Observed::Unknown,
+    }
+}
+
 impl<G: Layout> Game<G> {
+    /// `stack`: total objects on the stack across all seats (CR 405.1).
+    fn stack_count(&mut self, want: i64) -> Observed {
+        let r = self.g.regions();
+        let got = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).len();
+        verdict(i64::try_from(got) == Ok(want), format!("stack {got}"))
+    }
+
     /// `stack-source`: the stack object `depth` below the top is an ability
     /// whose source is the object the handle's card is now (CR 113.7, 603.7e).
     fn stack_source(&mut self, depth: usize, h: &str) -> Observed {

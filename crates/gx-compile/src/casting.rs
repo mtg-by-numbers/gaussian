@@ -296,6 +296,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         | Casting::Retrace
         | Casting::JumpStart
         | Casting::Escape(_)
+        | Casting::YardCost(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
@@ -320,10 +321,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::FlashFor(m) => flash_for(m, rows)?,
         Casting::OnlyAfterTurn(n) => after_turn(*n, rows)?,
         // CR 601.3, 508.1: a restriction that every way to cast the card reads.
-        Casting::OnlyWhenAttacked => prog::Casting {
-            flags: flag::WHEN_ATTACKED,
-            ..Default::default()
-        },
+        Casting::OnlyWhenAttacked => flag_only(flag::WHEN_ATTACKED, 0),
+        Casting::OnlyCombatWindow(w) => combat_window_row(*w),
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());
@@ -362,6 +361,7 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Retrace => yard::retrace(rows),
         Casting::JumpStart => yard::jump_start(rows),
         Casting::Escape(c) => yard::escape(c, st, rows),
+        Casting::YardCost(c) => yard::yard_cost(c, st, rows),
         _ => rider(x, rows),
     }
 }
@@ -701,4 +701,31 @@ pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
         return Err("engine:entwine".into());
     }
     Ok(())
+}
+
+/// A `Casting` record holding only `flags` and `at_least`.
+fn flag_only(flags: u32, at_least: u8) -> prog::Casting {
+    prog::Casting {
+        flags,
+        at_least,
+        ..Default::default()
+    }
+}
+
+/// A `Casting` record holding a combat timing window (CR 506.8, 506.8a-506.8e).
+fn combat_window_row(w: gx_ir::casting::CombatWindow) -> prog::Casting {
+    flag_only(flag::COMBAT_WINDOW, combat_window_code(w))
+}
+
+/// The engine's `combat_window` code for an IR [`gx_ir::casting::CombatWindow`]
+/// (CR 506.8, 506.8a-506.8e, 506.8g).
+pub(crate) const fn combat_window_code(w: gx_ir::casting::CombatWindow) -> u8 {
+    use gx_ir::casting::CombatWindow as W;
+    use prog::combat_window as C;
+    match w {
+        W::DuringCombat => C::DURING_COMBAT,
+        W::DuringCombatBeforeBlockers => C::DURING_COMBAT_BEFORE_BLOCKERS,
+        W::YourTurnBeforeAttackers => C::YOUR_TURN_BEFORE_ATTACKERS,
+        W::BeforeCombatDamage => C::BEFORE_COMBAT_DAMAGE,
+    }
 }

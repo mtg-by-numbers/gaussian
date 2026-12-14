@@ -1,5 +1,5 @@
-# "You may tap X untapped Myr you control. If you do, this creature gets +X/+0
-# and deals X damage": X appears in the text, not in a cost, and is not defined,
+# An ability lets its controller tap X untapped Myr they control to pump the
+# creature +X/+0 and deal X damage: X appears in the effect, not a cost, and is undefined,
 # so its controller chooses it as the ability resolves (CR 107.3f). The real
 # card's controller picks one of two Myr from one list, so X is 1 for the pump and the damage
 # alike (CR 107.3i): power 4 becomes 5, and the defending seat loses 1.

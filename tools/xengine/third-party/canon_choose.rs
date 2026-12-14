@@ -236,6 +236,26 @@ impl Canon {
         Answer::Order(placed)
     }
 
+    /// Which of several replacement or prevention effects applies first (CR 616.1), as gaussian's `REPLACE`: one option
+    /// per effect, its source in `a` and the affected object in `b` (the asked player where the event is about none;
+    /// `canon.rs` "Replacement order"). Partner B asks it of the affected player; it was answered natively, off the record.
+    /// Effects all of one card under one controller that a printed ability makes leave the same game whichever applies
+    /// first, so gaussian does not ask them (one is applied): neither is this.
+    pub(crate) fn replacement(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], subject: Option<ObjectId>) -> Answer {
+        let card = |s: ObjectId| game.state.obj(s).card;
+        let one_ability = sources.windows(2).all(|w| card(w[0]) == card(w[1]) && game.state.obj(w[0]).controller == game.state.obj(w[1]).controller)
+            && sources.first().is_some_and(|&s| !game.cards.get(card(s)).replacements.is_empty());
+        if one_ability {
+            return Answer::Index(0);
+        }
+        self.follow(game);
+        let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
+        let recs: Vec<OptRec> =
+            sources.iter().map(|&s| OptRec { kind: act::REPLACE, source: self.r(Some(s)), target: b, owner: owner_of(game, s), ..OptRec::default() }).collect();
+        let i = self.sess.decide(me.0, kind::REPLACE, 0, &recs, &at(game)).unwrap_or(0);
+        Answer::Index(i as u8)
+    }
+
     /// A "you may" as gaussian's `YES` / `NO` choose.
     pub(crate) fn may(&mut self, game: &Game, me: PlayerId, purpose: u64) -> Option<Answer> {
         let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
@@ -259,10 +279,13 @@ impl Canon {
     /// The modes of a modal spell or ability (CR 700.2) as gaussian's: one `CHOOSE` of `MODE` options per mode,
     /// `x` the mode's printed ordinal, a mode already chosen not offered again, nor one whose own cost cannot be paid
     /// beside those chosen (`mode_sets`).
-    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], least: usize, most: usize) -> Option<Answer> {
+    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], least: usize, most: usize, paws: Option<(u32, Vec<u32>)>) -> Option<Answer> {
         let mut left: Vec<u32> = eligible.to_vec();
         left.sort_unstable();
         left.dedup();
+        if let Some((budget, weights)) = paws {
+            return self.paw_modes(game, me, purpose, &left, budget, &weights);
+        }
         let mut chosen = Vec::new();
         for n in 0..most.max(least).min(left.len()) {
             let taken = chosen.iter().fold(0u32, |set, &m: &u32| set | 1 << m);
@@ -280,6 +303,27 @@ impl Canon {
             left.retain(|&m| m != offered[i]);
         }
         Some(Answer::Modes(chosen.into_iter().map(|m| m as u8).collect()))
+    }
+
+    /// Modes that cost pawprints and may be chosen again (CR 700.2d, 700.2i), as gaussian poses them: one `MODE` pick
+    /// at a time over the modes whose weight still fits the budget, a chosen one offered again, and `DONE`.
+    fn paw_modes(&mut self, game: &Game, me: PlayerId, purpose: u64, left: &[u32], budget: u32, weights: &[u32]) -> Option<Answer> {
+        let (mut chosen, mut spent) = (Vec::new(), 0);
+        loop {
+            let fits: Vec<u32> = left.iter().copied().filter(|&m| weights.get(m as usize).is_some_and(|w| spent + w <= budget)).collect();
+            if fits.is_empty() {
+                break;
+            }
+            let mut recs: Vec<OptRec> = fits.iter().map(|&m| OptRec { mode: m as u16, ..OptRec::new(act::MODE) }).collect();
+            recs.push(OptRec::new(act::DONE));
+            let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
+            if recs[i].kind == act::DONE {
+                break;
+            }
+            spent += weights[fits[i] as usize];
+            chosen.push(fits[i] as u8);
+        }
+        Some(Answer::Modes(chosen))
     }
 
     /// An "unless you pay" (CR 118.12) as the contract's `UNLESS` election, `PAY` or `DECLINE`, purpose 0, or with

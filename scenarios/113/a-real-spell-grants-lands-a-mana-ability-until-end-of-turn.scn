@@ -1,8 +1,8 @@
 # A granted ability keeps its activation instructions (CR 113.10a), and one
 # an effect grants as it resolves is a mana ability like a printed one. A real
-# instant: "Until end of turn, lands you control gain '{T}: Add one mana of
-# any color.'" (Oracle id 0123b162-0413-4022-acc0-e5bd061d3fb4). p1's two lands
-# print "{T}: Add {G}" only: a {U} instant is not castable. One land pays for
+# instant gives its controller's lands a tap ability adding one mana of any
+# colour until end of turn (Oracle id 0123b162-0413-4022-acc0-e5bd061d3fb4). p1's two lands
+# tap for {G} only as printed: a {U} instant is not castable. One land pays for
 # the grant; once it resolves, the other land also taps for blue and the {U}
 # instant is castable from it alone.
 scenario a-real-spell-grants-lands-a-mana-ability-until-end-of-turn

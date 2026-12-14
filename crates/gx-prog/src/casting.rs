@@ -115,6 +115,26 @@ pub mod flag {
     /// plus its one exile-from-graveyard leg (`alt`); the spell stays on the
     /// normal path off the stack and what enters is marked as escaped.
     pub const ESCAPE: u32 = 8388608;
+    /// A graveyard cast for the record's mana (`pips`) plus its one non-mana
+    /// leg (`alt`), like escape's but without the escaped mark (CR 601.3,
+    /// 118.9): the spell stays on the normal path off the stack.
+    pub const YARD_COST: u32 = 16777216;
+    /// Cast only during [`super::Casting::at_least`]'s combat window (CR 506.8).
+    pub const COMBAT_WINDOW: u32 = 33_554_432;
+}
+
+/// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
+pub mod combat_window {
+    /// None.
+    pub const NONE: u8 = 0;
+    /// "Only during combat" (CR 506.8c).
+    pub const DURING_COMBAT: u8 = 1;
+    /// "Only during combat before blockers are declared" (CR 506.8b, 506.8c, 506.8e).
+    pub const DURING_COMBAT_BEFORE_BLOCKERS: u8 = 2;
+    /// "Only during your turn, before attackers are declared" (CR 506.8a, 506.8d, 506.8e).
+    pub const YOUR_TURN_BEFORE_ATTACKERS: u8 = 3;
+    /// "Only before the combat damage step" (CR 506.8d, 506.8e).
+    pub const BEFORE_COMBAT_DAMAGE: u8 = 4;
 }
 
 /// The seat-counter id (low byte of [`Casting::subtype`], with
@@ -247,6 +267,18 @@ impl Casting {
     /// Whether this record is an escape permission (CR 702.138a).
     pub const fn escape(&self) -> bool {
         self.flags & flag::ESCAPE != 0
+    }
+
+    /// Whether this record is escape's or a graveyard cast for a cost of its
+    /// own: both pay mana and one other leg (CR 702.138a, 601.3).
+    pub const fn legged(&self) -> bool {
+        self.escape() || self.yard_cost()
+    }
+
+    /// Whether this record is a graveyard cast for a cost of mana and one
+    /// other part (CR 601.3, 118.9).
+    pub const fn yard_cost(&self) -> bool {
+        self.flags & flag::YARD_COST != 0
     }
 
     /// Whether this record is a flashback permission (CR 702.34a).
@@ -390,6 +422,16 @@ impl Casting {
     /// which the caster was attacked ([`flag::WHEN_ATTACKED`]).
     pub const fn when_attacked(&self) -> bool {
         self.flags & flag::WHEN_ATTACKED != 0
+    }
+
+    /// The combat timing window this record requires ([`combat_window`];
+    /// CR 506.8), 0 when none.
+    pub const fn combat_window(&self) -> u8 {
+        if self.flags & flag::COMBAT_WINDOW != 0 {
+            self.at_least
+        } else {
+            combat_window::NONE
+        }
     }
 
     /// The first turn the caster may cast from (CR 601.3, 117.1a); 0 when the

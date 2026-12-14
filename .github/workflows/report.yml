@@ -94,3 +94,64 @@ jobs:
         run: |
           eval "$(tools/toolchain.sh env)"
           timeout --signal=TERM --kill-after=20 540 tools/static/report.sh advisories || { rc=$?; case $rc in 124|137|143) echo "report: advisories stopped at the 9-minute deadline (report-only)" ;; *) echo "report: advisories failed, exit $rc (report-only)" ;; esac; }
+
+  checkers:
+    needs: advisories
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The gate's pinned Python and Node (tools/toolchain.toml).
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      # Without the release the card-data steps print SKIP and the summary counts it.
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::warning title=card data missing::tools/cards/fetch.sh failed: the checkers that need it print SKIP."
+      # The newest earlier run's `checkers` artifact: what a NEW line is measured against. None found is
+      # printed, and every finding is then NEW.
+      - name: last run's artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p target/static-report/previous
+          for id in $(gh run list --workflow report --branch main --status completed --limit 6 --json databaseId -q '.[].databaseId' 2>/dev/null); do
+            [ "$id" = "${{ github.run_id }}" ] && continue
+            if gh run download "$id" -n checkers -D target/static-report/previous 2>/dev/null; then echo "checkers: compared with run $id"; exit 0; fi
+          done
+          echo "checkers: no earlier artifact found; every finding is NEW"
+      - name: build
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          tools/static/report.sh checkers-build || echo "report: checkers-build failed (report-only)"
+      - name: relations
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          tools/static/report.sh relations
+      - name: offers
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          tools/static/report.sh offers
+      - name: cmdr-table check
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          tools/static/report.sh cmdr-check
+      - name: summary
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          tools/static/report.sh checkers-summary
+      - name: upload the checkers' findings
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checkers
+          path: target/static-report/checkers
+          if-no-files-found: ignore
+          retention-days: 3

@@ -72,20 +72,32 @@ pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// holds no other `PlayerState` (CR 602.5b, 503.1): a card with the state
 /// anywhere else keeps its refusal.
 fn exempt(a: &Value, k: &str) -> bool {
+    if super::m1_s10::WINDOW_KINDS.contains(&k) {
+        let c = field(field(args(a), "limits"), "condition");
+        let need = match super::m1_s10::combat_window(c) {
+            Some(gx_ir::casting::CombatWindow::DuringCombatBeforeBlockers) => 2,
+            Some(_) => 1,
+            None => return false,
+        };
+        return kind(a) == Some("Activated") && kind_count(a, "Window") == need;
+    }
     matches!(k, "Condition::PlayerState" | "PlayerState::InTheirUpkeep")
         && kind(a) == Some("Activated")
         && {
             let c = field(field(args(a), "limits"), "condition");
-            kind(c) == Some("PlayerState") && is_your_upkeep(args(c)) && states(a) == 1
+            kind(c) == Some("PlayerState")
+                && is_your_upkeep(args(c))
+                && kind_count(a, "PlayerState") == 1
         }
 }
 
-/// How many `PlayerState` nodes `v` holds.
-fn states(v: &Value) -> usize {
+/// How many nodes of `want` kind `v` holds.
+fn kind_count(v: &Value, want: &str) -> usize {
     match v {
-        Value::Arr(a) => a.iter().map(states).sum(),
+        Value::Arr(a) => a.iter().map(|x| kind_count(x, want)).sum(),
         Value::Obj(m) => {
-            usize::from(kind(v) == Some("PlayerState")) + m.iter().map(|(_, x)| states(x)).sum::<usize>()
+            usize::from(kind(v) == Some(want))
+                + m.iter().map(|(_, x)| kind_count(x, want)).sum::<usize>()
         }
         _ => 0,
     }
@@ -212,7 +224,9 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
         Some("PlayerState") if is_your_upkeep(a) => Ok(ActCond::YourUpkeep),
         // "Activate only if this is a creature" (CR 602.5b).
         Some("ObjectMatches") => source_matches(a),
-        _ => Err(shape("activation limits")),
+        _ => super::m1_s10::combat_window(c)
+            .map(ActCond::CombatWindow)
+            .ok_or_else(|| shape("activation limits")),
     }
 }
 

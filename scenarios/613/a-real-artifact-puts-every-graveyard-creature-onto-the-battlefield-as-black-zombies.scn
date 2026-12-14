@@ -1,0 +1,64 @@
+# "Put all creature cards from all graveyards onto the battlefield under your
+# control. They're black Zombies in addition to their other colors and types"
+# (CR 613.1e, 613.1d, 611.2c, 400.7). A real artifact with three study
+# counters (Oracle id 922c6e1b-abcf-40e0-847e-9ebb7d0b6fd4) is activated by p1
+# in a four-seat game: every creature card in p1's and p2's graveyards arrives
+# under p1's control, a land card stays, and each arrival is a Zombie and
+# black, so a real "destroy target nonblack creature" spell (Oracle id
+# 59e7f2ae-4535-4191-98be-3e65b6b2befa) cast by p3 offers p3's own creature
+# and no arrival. The effect lasts: it is not tied to the artifact, gone.
+scenario a-real-artifact-puts-every-graveyard-creature-onto-the-battlefield-as-black-zombies
+cites 613.1e
+source cr-rule 613.1e
+seats 4
+format commander
+tag battlefield layers oracle multiplayer
+def "Tome of Husks" oracle 922c6e1b-abcf-40e0-847e-9ebb7d0b6fd4
+def "Plain Beast" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Quick Snuff" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+
+[setup]
+card p1 battlefield "Tome of Husks" as @tome counter study 3
+card p1 graveyard "Plain Beast" as @g1
+card p2 graveyard "Plain Beast" as @g2
+card p1 graveyard "Tide Flat" as @land
+card p3 battlefield "Plain Beast" as @mine
+card p3 hand "Quick Snuff" as @snuff
+mana p3 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @tome ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @tome graveyard
+zone @g1 battlefield
+zone @g2 battlefield
+zone @land graveyard
+controller @g1 p1
+controller @g2 p1
+subtype @g1 Zombie
+subtype @g2 Zombie
+not-subtype @mine Zombie
+
+# p3 may pick its own creature as the target, never the black arrivals.
+[actions]
+p1 pass
+p2 pass
+p3 cast @snuff
+
+[expect]
+decision p3 choose
+offered target @mine
+not-offered target @g1
+not-offered target @g2

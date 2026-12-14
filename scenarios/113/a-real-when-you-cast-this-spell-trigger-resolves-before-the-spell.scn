@@ -1,7 +1,7 @@
 # Four seats. CR 113.6k: an ability whose trigger condition cannot trigger
 # from the battlefield functions where it can. A real ten-mana 10/10 creature
-# card with "When you cast this spell, create a 10/10 colorless Eldrazi
-# creature token." (Oracle id c0cb1f37-1679-42c7-a794-81e088157eeb) is cast:
+# card triggers on being cast to create a 10/10 colourless Eldrazi creature
+# token (Oracle id c0cb1f37-1679-42c7-a794-81e088157eeb):
 # the trigger works from the stack, goes on the stack above the spell and
 # resolves first, so the token is on the battlefield while the spell still
 # waits on the stack.

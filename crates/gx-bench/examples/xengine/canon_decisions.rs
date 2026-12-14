@@ -12,6 +12,8 @@ mod flex_announce;
 mod may;
 #[path = "canon_replace.rs"]
 mod replace_order;
+#[path = "canon_reselect.rs"]
+mod reselect;
 #[path = "canon_tap_cost.rs"]
 mod tap_cost;
 #[path = "canon_types.rs"]
@@ -624,7 +626,8 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if let Some(sp) = self.book.spell(card, face) {
             if sp.modes > 0 && part < 2 {
-                return self.encode_modes(codes);
+                let same = self.book.mode_same(sp.routine);
+                return self.encode_modes(codes).map(|()| self.printed_modes(same));
             }
             if sp.x != 0 && part < 3 {
                 return self.encode_numbers(codes, act::NUMBER);
