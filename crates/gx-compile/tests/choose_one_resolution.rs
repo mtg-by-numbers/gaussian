@@ -70,3 +70,35 @@ fn a_may_around_the_choice_adds_neither_to_the_same_decision() {
     assert_eq!(picks[0].args[1], Arg::Imm(OPTION_BASE + 3), "A, B, neither");
     assert!(ops.iter().all(|i| i.op != Opcode::ChooseMay), "no yes/no");
 }
+
+/// CR 118.3, 118.12: a payment in each list, then "if you paid the first": the
+/// list not taken writes 0 into its payment's result, so no earlier value of
+/// that register is read as a payment made.
+#[test]
+fn the_payment_of_the_list_not_taken_reads_unpaid() {
+    let pay = |generic| {
+        let mana = gx_ir::cost::ManaCost {
+            generic,
+            ..Default::default()
+        };
+        vec![Effect::Pay(Box::new(gx_ir::pay::Pay {
+            cost: gx_ir::cost::Cost {
+                parts: vec![gx_ir::cost::CostPart::Mana(mana)],
+            },
+        }))]
+    };
+    let mut card = sorcery_with(Effect::ChooseOne(Box::new([pay(1), pay(2)])));
+    let Some(Ability::Spell(b)) = card.abilities.first_mut() else {
+        panic!("a spell");
+    };
+    b.effects.push(Effect::If {
+        cond: gx_ir::flow::Cond::Paid(0),
+        then: gain(1),
+        otherwise: Vec::new(),
+    });
+    let zeroes = ops(&card)
+        .iter()
+        .filter(|i| i.op == Opcode::Load && i.args[1] == Arg::Imm(0))
+        .count();
+    assert_eq!(zeroes, 2, "one for the payment of each list");
+}

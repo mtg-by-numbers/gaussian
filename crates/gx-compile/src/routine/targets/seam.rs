@@ -152,8 +152,10 @@ fn planned(e: &Effect, seen: &mut Seen) {
             if let Some(i) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);
             }
-            if let Some(s) = &d.hold {
-                obj_set(s, seen);
+            match &d.hold {
+                Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => seen.paid_held |= 1 << k,
+                Some(s) => obj_set(s, seen),
+                None => {}
             }
             // CR 603.7c, 608.2h: the player kept is read as this resolves.
             if let Some(p) = d.player {

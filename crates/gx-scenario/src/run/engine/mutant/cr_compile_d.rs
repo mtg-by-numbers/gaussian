@@ -101,6 +101,10 @@ group! {
     /// it as an add is lowered as read, so the target keeps its creature
     /// types (wrong, CR 205.1a, 613.1d).
     BecomesTypeKeepsOthers,
+    /// The two cards of `gx-front::lower::misread` are lowered as the release
+    /// reads them: "permanent card" is any card, "that card" is the source
+    /// (wrong, CR 603.2c, 110.4a, 608.2k).
+    CardMisreadKept,
     /// "Get N energy" puts one counter whatever the amount (wrong, CR 107.14).
     EnergyGainIsOne,
     /// The `{E}` cost leg names no energy, so the ability costs nothing of it
@@ -269,6 +273,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["becoming-a-creature-type-replaces-the-creature-types"],
     ),
     (
+        M::CardMisreadKept,
+        &["110.4a", "608.2k"],
+        &[
+            "a-trigger-on-permanent-cards-ignores-an-instant",
+            "a-creature-sacrificed-as-a-cost-returns-at-the-next-end-step",
+        ],
+    ),
+    (
         M::EnergyGainIsOne,
         &["107.14"],
         &[
@@ -333,6 +345,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
     (M::TapChoiceDropsController, "gx-front::lower::lanes::m1p_choose"),
     (M::BecomesTypeKeepsOthers, "gx-front::lower::becomes"),
+    (M::CardMisreadKept, "gx-front::lower::misread"),
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
     (M::PayAnyPerformedIsFlag, "gx-compile::routine::pay_any"),
@@ -369,6 +382,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ModalShiftSkipsExternalTarget => "modal-shift-skips-external-target",
         M::TapChoiceDropsController => "tap-choice-drops-controller",
         M::BecomesTypeKeepsOthers => "becomes-type-keeps-others",
+        M::CardMisreadKept => "card-misread-kept",
         M::EnergyGainIsOne => "energy-gain-is-one",
         M::EnergyCostPaysNothing => "energy-cost-pays-nothing",
         M::PayAnyPerformedIsFlag => "pay-any-performed-is-flag",

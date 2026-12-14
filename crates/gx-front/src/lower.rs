@@ -34,6 +34,7 @@ mod keyword_act;
 mod kinds;
 pub mod mech;
 pub mod meld;
+pub mod misread;
 pub mod play;
 pub mod predefined;
 pub mod proto;
@@ -256,6 +257,10 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     }
     // #4009: a creature type "becomes" set, read as added, is a set again.
     if let Some(fixed) = becomes::fix(f)? {
+        return lower_face(&fixed);
+    }
+    // #5109: a word the reading lost is put back.
+    if let Some(fixed) = misread::fix(f) {
         return lower_face(&fixed);
     }
     // #4417: a misread recipient is corrected on the decoded abilities first.

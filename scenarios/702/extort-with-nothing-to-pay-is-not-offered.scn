@@ -1,8 +1,9 @@
-# CR 702.101a, 118.3, 118.12: black is picked while the controller holds only
-# white mana besides the red; {B} cannot be paid from it, so nothing is paid,
-# the white stays in the pool and no life changes. Real extort 2/2 (Oracle id
-# 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6). Four seats.
-scenario extort-picking-black-with-only-white-mana-pays-nothing
+# CR 702.101a, 118.3, 118.12: extort offers its controller one payment of
+# {W/B} as it resolves, and a player who can make neither mana is offered
+# nothing: the trigger resolves, no question comes and no life changes. The
+# real 2/2 with extort (Oracle id 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6) is out
+# as its controller, holding only red mana, casts an instant. Four seats.
+scenario extort-with-nothing-to-pay-is-not-offered
 cites 702.101a 118.3 118.12
 source cr-rule 702.101a
 seats 4
@@ -14,7 +15,7 @@ def "Quiet Charm" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
 [setup]
 card p1 battlefield "Tithe Thrull" as @thrull
 card p1 hand "Quiet Charm" as @charm
-mana p1 {R}{W}{W}
+mana p1 {R}{R}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
@@ -35,14 +36,9 @@ p3 pass
 p4 pass
 
 [expect]
-decision p1 choose
-
-[actions]
-p1 choose 1
-
-[expect]
+decision p1 priority main1
+count p1 stack 1
 life p1 40
 life p2 40
 life p3 40
 life p4 40
-pool p1 1

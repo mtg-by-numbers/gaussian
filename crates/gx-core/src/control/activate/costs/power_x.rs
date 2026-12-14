@@ -106,12 +106,12 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Ok(());
     };
     let p = (r.n & 0xFF) as u8;
+    if p == gx_prog::spell_legs::BECAME {
+        return Ok(());
+    }
     if p & gx_prog::spell_legs::OBJECT != 0 {
         // The number too: it stands if the creature has left (CR 608.2h).
         write(cx, f, si, p & !gx_prog::spell_legs::OBJECT)?;
-        if gx_state::mutant::on("paid-object-unrecorded") {
-            return Ok(());
-        }
         return write_object(cx, f, si);
     }
     if p == gx_prog::filter::prop::ATTACKED {
@@ -121,6 +121,36 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return write_second(cx, f, si, (l.kind, p & !gx_prog::spell_legs::SECOND));
     }
     write(cx, f, si, p)
+}
+
+/// Once leg `l` is paid: writes what the payment made of the object in `si`
+/// for a [`RECORD_PAID`] leg that names it (`BECAME`, CR 400.7j, 608.2k). An
+/// effect finds it only in a public zone, so any other leaves the word 0.
+pub(super) fn record_became<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    l: &Leg,
+    si: usize,
+) -> Result<(), StepError> {
+    let want = u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::BECAME);
+    let named = ab
+        .costs
+        .iter()
+        .any(|r| r.kind == RECORD_PAID && r.n == want);
+    if !named {
+        return Ok(());
+    }
+    let r = cx.g.regions();
+    let public = r
+        .slots
+        .get(si)
+        .is_some_and(|s| gx_state::zone::kind(s.zone, r.n).is_public());
+    if public {
+        write_object(cx, f, si)
+    } else {
+        Ok(())
+    }
 }
 
 /// Writes the second number of the paid object in `si` (a `prop` code `p`) into
@@ -198,12 +228,16 @@ fn other_of(p: u8) -> u8 {
 
 /// Writes the object in `si` itself, as it is paid, into word 0 of the
 /// ability's stack-object choice run; the routine reads its power as the
-/// ability resolves while it is on the battlefield (CR 608.2h).
+/// ability resolves while it is on the battlefield (CR 608.2h), or holds it
+/// ([`record_became`]).
 fn write_object<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     si: usize,
 ) -> Result<(), StepError> {
+    if gx_state::mutant::on("paid-object-unrecorded") {
+        return Ok(());
+    }
     let o = targets::stack_obj(cx, f);
     let Some(inc) = cx.g.regions().slots.get(si).map(|s| s.incarnation) else {
         return Ok(());

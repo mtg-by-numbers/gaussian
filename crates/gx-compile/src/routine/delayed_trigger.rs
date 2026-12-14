@@ -12,6 +12,7 @@
 //! | its body holds `Created(_)` or `Moved(k)` | `DELAY #part, #PROGRAM, #(key \| held(reg))` over the existing set register |
 //! | its body holds `One(Target(i))` | `SET_OP sR, sR, #0`; `SET_ADD sR, rSrc, #0`; `DELAY #part, #PROGRAM, #(key \| held(R))` |
 //! | its body holds `One(TargetBecame(i))` or `One(EventDestination)` | the same, over the register the move left (`FOLLOW` for the event's new object) |
+//! | its body holds `One(Paid(k))` | the same, over `ctx.event_a`, where the cost's `RECORD_PAID` leg wrote what the payment made (`layout::paid`; CR 400.7j) |
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
@@ -91,6 +92,14 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
             let src = super::guards::resolve_obj(*o, t)?;
             t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
             t.lines.push(format!("SET_ADD s{reg}, {src}, #0"));
+            Some(reg)
+        }
+        // CR 400.7j, 603.7c: what the payment made of the object it moved; an
+        // activated ability has no event subject, so the word is free.
+        Some(ObjSet::One(ObjRef::Paid(_))) if !t.batched && !t.trigger => {
+            let reg = super::sacrifice::free_set(t, "delay")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            t.lines.push(format!("SET_ADD s{reg}, ctx.event_a, #0"));
             Some(reg)
         }
         Some(_) => return Err("engine:held set".into()),
