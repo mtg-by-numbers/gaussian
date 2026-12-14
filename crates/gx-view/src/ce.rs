@@ -719,6 +719,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     };
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
+    set_u32(o, head::SPECIAL, special);
     set_u32(
         o,
         head::DYN_CODES,
