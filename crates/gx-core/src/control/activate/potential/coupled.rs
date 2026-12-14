@@ -212,17 +212,18 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The subtype classes (64 to 127) the abilities of `slot` admit, whose units
-/// may pay the cost of its coupled mana ability (CR 106.6); 0 with no
-/// restricted mana in the program.
+/// The classes the abilities of `slot` admit, whose units may pay the cost of
+/// its coupled mana ability beside the any-ability ones (CR 106.6): the
+/// subtype classes (64 to 127) and the card-type classes (1 to 63), such as
+/// "abilities of artifact sources"; 0 with no restricted mana in the program.
 fn cost_classes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-) -> Result<u64, StepError> {
+) -> Result<u128, StepError> {
     if !cx.env.restricted_mana {
         return Ok(0);
     }
-    Ok((super::super::super::admit::source_mask(cx, slot)? >> 64) as u64)
+    super::super::super::admit::source_mask(cx, slot)
 }
 
 /// The `admit` mask of the cost of a mana ability of `slot` (CR 106.6): the
@@ -232,7 +233,7 @@ pub(crate) fn own_cost_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> Result<u128, StepError> {
-    Ok(crate::mana::coupled::COST_ADMIT | u128::from(cost_classes(cx, slot)?) << 64)
+    Ok(crate::mana::coupled::COST_ADMIT | cost_classes(cx, slot)? & !u128::from(u64::MAX))
 }
 
 /// The other half of `ab0`'s hybrid symbol (CR 107.4e): a `{T}` source with one

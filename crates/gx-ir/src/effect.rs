@@ -692,6 +692,13 @@ pub enum Effect {
     /// The controller gets one emblem with all of these abilities (CR 114.1,
     /// 114.3): two or more, in printed order; one is [`Effect::CreateEmblem`].
     CreateEmblemOf(Vec<crate::ability::Ability>),
+    /// Create token copies that enter attacking (CR 508.4, 707.2, 506.3):
+    /// `Option<PlayerRef>` is the player each attacks, or `None` for the
+    /// controller's choice of a player or planeswalker. Appended variant.
+    CreateTokenCopiesAttacking(
+        Box<crate::tokens::CopyTokens>,
+        Option<crate::filter::PlayerRef>,
+    ),
 }
 
 /// An ability's announced targets and its effects in order.

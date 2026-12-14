@@ -13,6 +13,7 @@ use gx_oracle::canon::{
     SeatProjection, StartGame, act, canon_heuristic, dealt_index, fnv1a64, is_dealt_ref, seat_ref,
     unpack, view_kw, view_status, view_types,
 };
+use gx_oracle::trace::PermChars;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
 use gx_state::scratch::n4::Scratch;
@@ -334,7 +335,8 @@ pub struct ViewAtArgs<'a> {
     pub opts: &'a [u64],
 }
 
-/// Overwrites every battlefield entry's `controller` in `proj` with the
+/// Also fills `proj.bf_chars`, each permanent's layer results for the `C`
+/// record. Overwrites every battlefield entry's `controller` in `proj` with the
 /// layer-2 `chars` controller (CR 613.1b, D12): a slot's own controller is the
 /// last folded control change, and a continuous effect that has not been folded
 /// in yet is only in the layer walk. Both the bot view and the `S` records read
@@ -348,13 +350,23 @@ pub fn overlay_controllers<P: Program>(
 ) -> Result<(), ViewError> {
     chars::pull(&*g, &mut *d, book, &mut *x).map_err(|_| ViewError::Derive)?;
     let ch_view = d.view();
+    proj.bf_chars.clear();
     for idx in 0..proj.bf_slots.len() {
         let si = usize::from(proj.bf_slots[idx]);
-        if let Some(e) = chars::get(&ch_view, si)
-            && let Some(bf) = proj.battlefield.get_mut(idx)
-        {
+        let Some(bf) = proj.battlefield.get_mut(idx) else {
+            continue;
+        };
+        let e = chars::get(&ch_view, si);
+        if let Some(e) = &e {
             bf.controller = e.controller();
         }
+        proj.bf_chars.push(PermChars {
+            obj_ref: bf.obj_ref,
+            power: chars::power(&ch_view, si).unwrap_or(0),
+            toughness: chars::toughness(&ch_view, si).unwrap_or(0),
+            types: e.map_or(0, |e| map_types(chars::types(&e))),
+            colours: e.map_or(0, |e| chars::colours(&e) & 0x1F),
+        });
     }
     Ok(())
 }

@@ -97,6 +97,22 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::Hideaway { .. } | Library::RevealTop { .. } => {}
+        Library::PutAttacking {
+            from,
+            controller,
+            counters,
+            at,
+            ..
+        } => {
+            if let Chosen::Set(s) = from {
+                obj_set(s, seen);
+            }
+            player_ref(*controller, seen);
+            if let Some((_, count)) = counters {
+                value(count, seen);
+            }
+            at.iter().for_each(|p| player_ref(*p, seen));
+        }
         Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
