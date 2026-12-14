@@ -572,6 +572,7 @@ pub(super) fn destroy_this_way(
     each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
     t.lines.push(format!("MOVE_SET s{reg}, #3, #1"));
     record_this_way(t);
+    t.this_way.note_yours(); // CR 608.2c
     Ok(())
 }
 

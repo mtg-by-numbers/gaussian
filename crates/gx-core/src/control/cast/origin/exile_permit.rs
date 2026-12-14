@@ -88,10 +88,15 @@ pub const HELD_CAST_AS_COLOUR: u8 = 23;
 /// The land card type bit (02-signature order).
 const LAND: u16 = 1 << 8;
 
+/// The bit of a timed row's value that lets the card be cast but never played
+/// as a land ("you may cast spells from among those cards", CR 601.2, 305.1).
+const CAST_ONLY: u16 = 1 << 15;
+
 /// A row's value: the `seat` (3 bits) that may play the card, its `mode` (2
-/// bits) and the low 11 bits of the `turn` it is valid in.
+/// bits), the low 10 bits of the `turn` it is valid in and, in the top bit,
+/// whether it is cast only ([`CAST_ONLY`]).
 pub const fn value(seat: u8, mode: u8, turn: u32) -> u16 {
-    (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x7FF) as u16) << 5
+    (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x3FF) as u16) << 5
 }
 
 /// A held row's value: the `seat` (3 bits), `cast_only`, how mana is spent, and
@@ -126,21 +131,26 @@ fn held_now(v: u16, history: &[[u16; 64]]) -> bool {
 
 /// The mode and turn bits of a row's value.
 const fn parts(v: u16) -> (u8, u32) {
-    (((v >> 3) & 3) as u8, (v >> 5) as u32)
+    (((v >> 3) & 3) as u8, ((v >> 5) & 0x3FF) as u32)
 }
 
 /// The value a window opens with (CR 611.2a, 513.1): `until` is the
 /// `IMPULSE_EXILE` window operand (0 this turn, 1 the end of the seat's next
 /// turn, 2 its next end step), opened for `seat` in turn `turn` (the active
 /// seat `active`, at step `cursor`).
-pub const fn window(until: u8, seat: u8, turn: u32, active: u8, cursor: u8) -> u16 {
+pub const fn window(
+    until: u8,
+    seat: u8,
+    (turn, active, cursor): (u32, u8, u8),
+    cast_only: bool,
+) -> u16 {
     let mode = match until {
         1 => NEXT_TURN,
         2 if active == seat && cursor < step::id::END => TURN_END,
         2 => NEXT_END,
         _ => THIS_TURN,
     };
-    value(seat, mode, turn)
+    value(seat, mode, turn) | if cast_only { CAST_ONLY } else { 0 }
 }
 
 /// Whether a row's value `v` is a permission for `seat` now, in turn `turn`
@@ -154,8 +164,8 @@ fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
     }
     let (mode, t) = parts(v);
     match mode {
-        THIS_TURN => t == turn & 0x7FF,
-        TURN_END => t == turn & 0x7FF && cursor < step::id::END,
+        THIS_TURN => t == turn & 0x3FF,
+        TURN_END => t == turn & 0x3FF && cursor < step::id::END,
         _ => true,
     }
 }
@@ -221,7 +231,14 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let ok = match rec.link {
-            EXILE_PERMIT => valid(rec.value, seat, turn, cursor),
+            // A cast-only permission is no land play (CR 305.1).
+            EXILE_PERMIT => {
+                // Engine point (CR 305.1): wrong, a cast-only timed permission plays lands.
+                valid(rec.value, seat, turn, cursor)
+                    && !(lands
+                        && rec.value & CAST_ONLY != 0
+                        && !gx_state::mutant::on("cast-only-timed-permit-plays-lands"))
+            }
             // CR 611.2a: no window; a land play only without `cast only`.
             EXILE_HELD => {
                 (rec.value & 7) as u8 == seat
@@ -459,16 +476,17 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let (mode, t) = parts(rec.value);
         let seat = (rec.value & 7) as u8;
         match mode {
-            THIS_TURN | TURN_END if t != turn & 0x7FF && !outlives() => {
+            THIS_TURN | TURN_END if t != turn & 0x3FF && !outlives() => {
                 return Some((i, None));
             }
-            NEXT_TURN | NEXT_END if seat == active && t != turn & 0x7FF => {
+            NEXT_TURN | NEXT_END if seat == active && t != turn & 0x3FF => {
                 let to = if mode == NEXT_TURN {
                     THIS_TURN
                 } else {
                     TURN_END
                 };
-                return Some((i, Some((rec.owner, value(seat, to, turn)))));
+                let kept = rec.value & CAST_ONLY;
+                return Some((i, Some((rec.owner, value(seat, to, turn) | kept))));
             }
             _ => {}
         }

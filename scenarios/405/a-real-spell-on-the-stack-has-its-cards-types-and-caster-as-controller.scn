@@ -1,0 +1,62 @@
+# A spell on the stack carries its card's characteristics and is controlled by
+# its caster, whereas a triggered ability on the stack carries no card types
+# (CR 405.4). In a four-seat game p1 casts a real creature
+# (14c8f55d-d177-4c25-a931-ebeb9e6062a0): p2 can target it with a real instant
+# that counters a creature spell and makes its controller lose 1 life
+# (2e712090-2284-4325-8ee8-38cd0e2bedd8), countering it and dropping p1 to 39.
+# Then p1 resolves a real creature with an enters trigger
+# (004f82f0-74cc-4bc7-ab22-ab1a5247bc29): while that triggered ability sits on
+# the stack, p2's second copy of the same instant cannot be cast at it.
+scenario a-real-spell-on-the-stack-has-its-cards-types-and-caster-as-controller
+cites 405.4
+source cr-rule 405.4
+seats 4
+format commander
+tag zone stack trigger oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Warrior" oracle 004f82f0-74cc-4bc7-ab22-ab1a5247bc29
+def "Stand-in Counter" oracle 2e712090-2284-4325-8ee8-38cd0e2bedd8
+
+[setup]
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Warrior" as @warrior
+card p2 hand "Stand-in Counter" as @counter1
+card p2 hand "Stand-in Counter" as @counter2
+mana p1 {3}{G}{R}{R}
+mana p2 {U}{U}{U}{U}
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+card p3 library "Stand-in Bear" x 5
+card p4 library "Stand-in Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+
+[expect]
+castable @counter1
+
+[actions]
+p2 cast @counter1 target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+life p1 39
+
+[actions]
+p1 cast @warrior
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @warrior battlefield
+not-castable @counter2

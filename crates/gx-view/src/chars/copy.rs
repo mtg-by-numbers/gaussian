@@ -222,6 +222,13 @@ fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u3
             (f.types, f.mana_value) = (back.types, back.mana_value);
         }
     }
+    // Engine point (CR 405.4): wrong, a spell on the stack loses its card's types.
+    if slot.zone == gx_state::zone::stack(n)
+        && slot.stack_source == 0
+        && gx_state::mutant::on("stack-spell-loses-card-types")
+    {
+        f.types = 0;
+    }
     (f, v)
 }
 

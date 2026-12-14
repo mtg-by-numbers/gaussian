@@ -171,8 +171,8 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if until != HeldUntil::WhileExiled && face_down {
         return Some(Err(shape("impulse face down")));
     }
-    // Cast only, mana of any type or colour and a condition need the permission's own mark.
-    if until != HeldUntil::WhileExiled && (cast_only || any_mana || any_colour || condition.is_some())
+    // Mana of any type or colour and a condition need the permission's own mark.
+    if until != HeldUntil::WhileExiled && (any_mana || any_colour || condition.is_some())
         || any_mana && any_colour
     {
         return Some(Err(shape("impulse permission")));
@@ -198,7 +198,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         HeldUntil::WhileExiled => None,
     };
     Some(Ok(Effect::Library(Box::new(match plain {
-        Some(until) if owner == PlayerRef::You => Library::ExilePlayable {
+        Some(until) if owner == PlayerRef::You && !cast_only => Library::ExilePlayable {
             player: PlayerRef::You,
             n,
             choose_one: choose,
@@ -458,7 +458,8 @@ fn take(inst: &Value) -> Option<Top<'_>> {
 fn counted(count: &Value) -> bool {
     match kind(count) {
         Some("Constant") => args(count).int().is_some_and(|n| n >= 0),
-        Some("CountObjects" | "ObjectProperty" | "AnnouncedX") => true,
+        // "That many": the damage of the trigger's event (CR 603.2, 120.3).
+        Some("CountObjects" | "ObjectProperty" | "AnnouncedX" | "EventAmount") => true,
         Some("CountPlayers") => kind(args(count)) == Some("OpponentsAttackedBy"),
         Some("Add" | "Subtract" | "Multiply") => args(count)
             .arr()
@@ -667,9 +668,9 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
             && args(n).get("phase").and_then(Value::str) == Some("After");
         return if same { Ok(window("held")) } else { Err(deny()) };
     }
-    // The windows that end on time hold no cast only and no any type: the
-    // mark that carries them has no bit for either.
-    if cast_only || any || colour || condition.is_some() {
+    // The windows that end on time hold no any type: the mark that carries
+    // them has no bit for it. Cast only has one (CR 601.2, 305.1).
+    if any || colour || condition.is_some() {
         return Err(deny());
     }
     if d.str() == Some("EndOfTurn") {

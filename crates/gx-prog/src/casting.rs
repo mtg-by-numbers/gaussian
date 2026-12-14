@@ -115,6 +115,10 @@ pub mod flag {
     /// plus its one exile-from-graveyard leg (`alt`); the spell stays on the
     /// normal path off the stack and what enters is marked as escaped.
     pub const ESCAPE: u32 = 8388608;
+    /// A graveyard cast for the record's mana (`pips`) plus its one non-mana
+    /// leg (`alt`), like escape's but without the escaped mark (CR 601.3,
+    /// 118.9): the spell stays on the normal path off the stack.
+    pub const YARD_COST: u32 = 16777216;
 }
 
 /// The seat-counter id (low byte of [`Casting::subtype`], with
@@ -247,6 +251,18 @@ impl Casting {
     /// Whether this record is an escape permission (CR 702.138a).
     pub const fn escape(&self) -> bool {
         self.flags & flag::ESCAPE != 0
+    }
+
+    /// Whether this record is escape's or a graveyard cast for a cost of its
+    /// own: both pay mana and one other leg (CR 702.138a, 601.3).
+    pub const fn legged(&self) -> bool {
+        self.escape() || self.yard_cost()
+    }
+
+    /// Whether this record is a graveyard cast for a cost of mana and one
+    /// other part (CR 601.3, 118.9).
+    pub const fn yard_cost(&self) -> bool {
+        self.flags & flag::YARD_COST != 0
     }
 
     /// Whether this record is a flashback permission (CR 702.34a).

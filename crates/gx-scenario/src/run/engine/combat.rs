@@ -228,9 +228,11 @@ impl<G: Layout> Game<G> {
             .ok_or_else(|| refused(format!("@{h} is gone")))
     }
 
-    /// The combat row of the object `h` names, in `role`, while it is live.
+    /// The combat row of the object `h` names, in `role`, while it is live
+    /// (following a card that entered the battlefield after setup, as
+    /// `combat_slot` does; CR 509.1a).
     pub(super) fn row_of(&mut self, h: &str, role: u8) -> Option<usize> {
-        let slot = self.live_slot(h)?;
+        let slot = usize::from(self.combat_slot(h).ok()?);
         let g = &mut *self.g;
         (0..cb::n_rows(g)).find(|&i| {
             cb::row(g, i).is_some_and(|c| {

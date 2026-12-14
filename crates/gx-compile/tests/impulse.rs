@@ -227,11 +227,13 @@ fn the_held_window_is_the_index_operand() {
     assert_ne!(args[0], Arg::Imm(0), "the library's player is read");
 }
 
-/// Cast only needs the held window, and the owner may not play: refused by name.
+/// Cast only for a turn is the window with bit 3 set (CR 601.2, 305.1); the
+/// owner may not play: refused by name.
 #[test]
 fn a_held_part_without_its_window_refuses() {
     let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false, false));
-    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"));
+    let (args, _) = impulse(&b).expect("compiles");
+    assert_eq!(args[2], Arg::Imm(0b10_1000), "cast only for a turn");
     let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false, false));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held player"));
 }

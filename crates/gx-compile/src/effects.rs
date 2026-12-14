@@ -658,10 +658,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).
         Recipient::Objects(ObjSet::Created(_)) => {
-            if doubles {
-                return Err("engine:effect double created".into());
+            if !crate::routine::created::gate(doubles, t)? {
+                return Ok(());
             }
-            crate::routine::created::ready(t)?;
             crate::layout::copy::line(x, c, t)?;
             emit_pump(x, c, t)?;
             let a = part as u16 | SET_SCOPE;

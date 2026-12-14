@@ -37,7 +37,7 @@
 //! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |
 //! | `NO_BLOCK` | `0x81` | retired: no block decision lists it (the block declaration is one pick list of `BLOCK` pairs and `DONE`); the code stays reserved |
 //! | `TARGET` | `0x90` | `b` = target |
-//! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered; a chosen colour is 0..4 for W U B R G, a chosen creature type is its place in the contract's list of creature names in byte order (`tools/xengine/parity/golden/creature_types.tsv`) |
+//! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered, and for a mode chosen again (CR 700.2d); a chosen colour is 0..4 for W U B R G, a chosen creature type is its place in the contract's list of creature names in byte order (`tools/xengine/parity/golden/creature_types.tsv`) |
 //! | `NUMBER` | `0x92` | `x` = chosen number |
 //! | `YES` | `0xA0` | — |
 //! | `NO` | `0xA1` | — |
@@ -99,7 +99,7 @@
 //! that choose no object (mana, life, the source itself) or more than one, and for another player's
 //! payment.
 //! "You may have this enter as a copy of" (CR 614.1c, 707.2) is such a list. Cards their owner orders on one end of a library
-//! (CR 401.4) are one `PICK` each, the first put first, the last none; a library's top or bottom is `MODE` `0` or `1`.
+//! (CR 401.4) are one `PICK` each, the first put first, the last none; a library's top or bottom is `MODE` `0` or `1`. What a creature put onto the battlefield attacking attacks (CR 508.4, 508.7) is one `TARGET` per defender (`b` as in `ATTACK`).
 //! A pick of permanents to untap as an effect resolves ("untap up to two
 //! lands") lists tapped ones only: no other can be untapped (CR 701.26b,
 //! 608.2d). A target list ("untap up to two target lands") keeps every

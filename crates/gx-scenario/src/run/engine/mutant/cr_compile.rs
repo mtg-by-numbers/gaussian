@@ -123,6 +123,7 @@ impl super::Mutation {
             Self::CrCompilePrepare(m) => Some(super::cr_compile_prepare::toggle(m)),
             Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),
             Self::CrCompileKw2b(m) => Some(super::cr_compile_kw2b::toggle(m)),
+            Self::CrCompileWordLibrary(m) => Some(super::cr_compile_word_library::toggle(m)),
             Self::CrCompileUnblocked(m) => Some(super::cr_compile_unblocked::toggle(m)),
             Self::CrCompileAttacksAlone(m) => Some(super::cr_compile_attacks_alone::toggle(m)),
             Self::CrCompileMayBy(m) => Some(super::cr_compile_mayby::toggle(m)),
@@ -144,10 +145,12 @@ impl super::Mutation {
             Self::Mobilize(m) => super::mobilize::toggle(m),
             Self::Encore(m) => super::encore::toggle(m),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
+            Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
             Self::Cr701RealB(m) => Some(super::cr_701_real_b::toggle(m)),
             Self::DrawUpTo(m) => Some(super::draw_up_to::toggle(m)),
+            Self::MayBecame(m) => Some(super::may_became::toggle(m)),
             Self::SecondInstance(m) => Some(super::second_instance::toggle(m)),
             Self::EnterCounters(m) => Some(super::enter_counters::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
@@ -173,6 +176,7 @@ impl super::Mutation {
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::RealKw702(m) => super::real_kw_702::toggle(m),
             Self::EngEscape(m) => super::eng_escape::toggle(m),
+            Self::EngYardCost(m) => super::eng_yard_cost::toggle(m),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             _ => self.later_toggle(),
         }
@@ -182,6 +186,7 @@ impl super::Mutation {
     /// goes here, so that no one function outgrows the length cap.
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
+            Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
             Self::M1pEmblem(m) => Some(super::m1p_emblem::toggle(m)),
@@ -196,9 +201,11 @@ impl super::Mutation {
             Self::CrLeftC(m) => super::cr_left_c::toggle(m),
             Self::CrLeftB(m) => super::cr_left_b::toggle(m),
             Self::Cr702RealB(m) => super::cr_702_real_b::toggle(m),
+            Self::PutEffect(m) => Some(super::put_effect::toggle(m)),
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),
             Self::CrKeywords1(m) => super::cr_keywords_1::toggle(m),
             Self::CrKeywords3(m) => super::cr_keywords_3::toggle(m),
+            Self::Deck096A(m) => super::deck_096_a::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }

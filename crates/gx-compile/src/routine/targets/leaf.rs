@@ -24,6 +24,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
     for p in &c.parts {
         match p {
             CostPart::Mana(_)
+            | CostPart::ManaChosenX(_)
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
             | CostPart::Untap

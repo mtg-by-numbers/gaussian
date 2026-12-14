@@ -474,9 +474,16 @@ fn enchant(
         return Err("engine:enchant filter".into());
     }
     row.mech.attach = attach::AURA;
-    row.mech.enchant = h.types;
+    // Compile toggle (CR 303.4): wrong, an Aura's enchant keyword drops its
+    // host type restriction and accepts any permanent.
+    let types = if crate::toggle::on("aura-enchant-any-permanent") {
+        0
+    } else {
+        h.types
+    };
+    row.mech.enchant = types;
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
-    let mut t = Target::plain(battlefield, h.types, false);
+    let mut t = Target::plain(battlefield, types, false);
     // CR 702.5a, 303.4a: the enchant ability restricts the Aura
     // spell's target, and what the Aura may enchant (704.5m).
     if let Some(r) = h.controller {

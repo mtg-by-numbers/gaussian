@@ -609,8 +609,9 @@ macro_rules! suite {
                 chars::pull(&*g, &mut *d, &Prog, &mut *sc()).unwrap();
                 assert_eq!(armed.disarm(), 0);
                 let e = chars::get(&d.view(), si).unwrap();
-                // 0/4, the +1/+1 pump and the lords' +1/+1 (7c).
-                assert_eq!((e.power, e.toughness, e.copy), (2, 6, v));
+                // The copy has card 3's static ability (CR 707.2): it sets every creature
+                // to 1/1 (7b), and the +1/+1 pump (7c) makes it 2/2.
+                assert_eq!((e.power, e.toughness, e.copy), (2, 2, v));
                 let down = Event::new(gx_state::event::EventKind::TurnFaceDown, 0).with_a(bear);
                 assert!(em::<NoJournal>(&mut g, &mut d, down, &[]));
                 chars::pull(&*g, &mut *d, &Prog, &mut *sc()).unwrap();

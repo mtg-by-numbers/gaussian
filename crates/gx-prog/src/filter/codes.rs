@@ -95,6 +95,9 @@ pub mod prop {
     /// night, as the header byte holds it. The operand is any seat and is
     /// ignored.
     pub const DAY_NIGHT: u8 = 30;
+    /// The damage marked on the object now (CR 120.3e, 120.6): 0 when none; a
+    /// departed object reads nothing.
+    pub const DAMAGE: u8 = 31;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in

@@ -38,6 +38,10 @@ group! {
     /// A copy that lasts until end of turn lasts for as long as it stays on the battlefield, so
     /// the artifact never turns back (wrong, CR 614.1c).
     CopyLastsForGood,
+    /// Only a permanent that entered as a copy has the copied card's static abilities: a creature
+    /// a resolved spell made a copy keeps its own printed ones, so the ability the copied card
+    /// grants to tokens is lost (wrong, CR 707.2, 613.1f).
+    SpellCopyKeepsPrintedStatics,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -52,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PrintedStatics, "entry-copy-statics-printed"),
     (M::CopyHasNoHaste, "entry-copy-has-no-haste"),
     (M::CopyLastsForGood, "entry-copy-lasts-for-good"),
+    (M::SpellCopyKeepsPrintedStatics, "copy-statics-entry-record-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -65,6 +70,7 @@ const LORD_COPY: &str = "a-permanent-that-entered-as-a-copy-has-the-copied-stati
 const LORD_SHAPE: &str = "a-creature-that-entered-as-a-copy-of-a-lord-pumps";
 const HASTY: &str = "a-copy-with-haste-that-just-entered-may-attack";
 const TEMPORARY: &str = "a-copy-that-lasts-until-end-of-turn-is-the-artifact-again";
+const SPELL_COPY: &str = "a-spell-made-copy-has-the-copied-static-ability-that-grants-mana";
 const COPIED: &str = "a-permanent-that-enters-as-a-copy-has-the-entry-and-trigger-of-the-copied-card";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
@@ -80,6 +86,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::PrintedStatics, &["707.5"], &[LORD_COPY, LORD_SHAPE]),
     (M::CopyHasNoHaste, &["707.9a"], &[HASTY]),
     (M::CopyLastsForGood, &["614.1c"], &[TEMPORARY]),
+    (M::SpellCopyKeepsPrintedStatics, &["613.1f"], &[SPELL_COPY]),
 ];
 
 /// The module each engine point breaks.
@@ -94,4 +101,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PrintedStatics, "gx-view::ce::statics"),
     (M::CopyHasNoHaste, "gx-core::act::entering::copying"),
     (M::CopyLastsForGood, "gx-core::act::entering::copying"),
+    (M::SpellCopyKeepsPrintedStatics, "gx-view::ce::statics"),
 ];

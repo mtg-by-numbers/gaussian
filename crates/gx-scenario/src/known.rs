@@ -33,7 +33,7 @@ pub use compare::{Regression, regressions, render};
 
 use crate::dsl::{self, Zone};
 use crate::ledger::Pin;
-use crate::run::{self, CoreEngine, Failure, Outcome};
+use crate::run::{self, CoreEngine, Engine, Failure, Outcome};
 use gx_front::json::{self, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -110,7 +110,7 @@ const SEAT_KEYS: [&str; 10] = [
     "counters",
     "tokens",
 ];
-const STEP_KEYS: [(&str, &[&str]); 10] = [
+const STEP_KEYS: [(&str, &[&str]); 11] = [
     ("move", &["seat", "card", "to"]),
     (
         "cast",
@@ -129,10 +129,30 @@ const STEP_KEYS: [(&str, &[&str]); 10] = [
     ("block", &["seat", "card", "blocks"]),
     ("play", &["seat", "card", "answers"]),
     ("pass-to", &["seat", "active", "step"]),
+    ("expect", &["facts"]),
 ];
-const EXPECT_KEYS: [(&str, &[&str]); 14] = [
+const EXPECT_KEYS: [(&str, &[&str]); 27] = [
     ("state", &[]),
     ("count", &["zone", "named", "is"]),
+    ("castable", &["as"]),
+    ("not-castable", &["as"]),
+    (
+        "offered",
+        &["card", "ability", "as", "at", "blocks", "answer", "seat"],
+    ),
+    (
+        "not-offered",
+        &["card", "ability", "as", "at", "blocks", "answer", "seat"],
+    ),
+    ("attached", &["to"]),
+    ("unattached", &[]),
+    ("controller", &["is"]),
+    ("colours", &["is"]),
+    ("subtypes", &["has", "lacks"]),
+    ("mana-value", &["is"]),
+    ("stack", &[]),
+    ("lost", &[]),
+    ("won", &[]),
     ("keywords", &["has", "lacks"]),
     ("types", &["has", "lacks"]),
     ("zone", &["is"]),
@@ -216,7 +236,16 @@ fn text_of(case: &Value, expects: bool) -> Res<String> {
     let handles = setup_block(case, n, &mut t)?;
     t.push_str("turn p1 main1\npriority p1\n[actions]\n");
     let (mut acting, mut active) = ("p1".to_string(), "p1".to_string());
+    let mut in_expect = false;
     for step in case.get("steps").and_then(Value::arr).unwrap_or(&[]) {
+        if str_of(step, "op") == "expect" {
+            expect_step(step, &handles, expects, &mut in_expect, &mut t)?;
+            continue;
+        }
+        if in_expect {
+            t.push_str("[actions]\n");
+            in_expect = false;
+        }
         if str_of(step, "op") == "pass-to" {
             active = handles.seat(step, "active").unwrap_or(active);
         }
@@ -228,7 +257,9 @@ fn text_of(case: &Value, expects: bool) -> Res<String> {
             writeln!(t, "{active} pass-to {active} empty").unwrap();
         }
     }
-    t.push_str("[expect]\n");
+    if !in_expect {
+        t.push_str("[expect]\n");
+    }
     if !expects {
         // A scenario needs one fact; this one always holds, as no case gives a tape.
         t.push_str("tape-empty\n");
@@ -239,6 +270,34 @@ fn text_of(case: &Value, expects: bool) -> Res<String> {
         }
     }
     Ok(t)
+}
+
+/// An inline `{"op": "expect", "facts": [...]}` step: closes `[actions]` and opens `[expect]`.
+fn expect_step(
+    step: &Value,
+    h: &Handles,
+    expects: bool,
+    in_expect: &mut bool,
+    t: &mut String,
+) -> Res<()> {
+    only_keys(step, &["op", "facts"], "an `expect` step")?;
+    let facts = step
+        .get("facts")
+        .and_then(Value::arr)
+        .ok_or("`facts` is not a list")?;
+    if facts.is_empty() {
+        return Err("an `expect` step names no facts".into());
+    }
+    if expects {
+        if !*in_expect {
+            t.push_str("[expect]\n");
+            *in_expect = true;
+        }
+        for f in facts {
+            expect::line(f, h, t)?;
+        }
+    }
+    Ok(())
 }
 
 /// The names a case's `cards` and `defs` give: the cards a count by name may name.
@@ -438,7 +497,7 @@ fn resolves_all(step: &Value) -> Res<bool> {
 }
 
 /// The permissions a `cast` may name in `as`: the engine's own words for them.
-const CAST_AS: [&str; 6] = ["free", "flashback", "yard", "turn", "impulse", "top"];
+pub(super) const CAST_AS: [&str; 6] = ["free", "flashback", "yard", "turn", "impulse", "top"];
 
 fn step_line(step: &Value, h: &Handles, active: &str, t: &mut String) -> Res<()> {
     let op = str_of(step, "op");
@@ -564,7 +623,11 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
         }
         (Outcome::Fail(ps), Some(Failure::Setup)) => not_said(first(&ps)),
         // A choice the case leaves open says nothing about the engine.
-        (Outcome::Fail(ps), _) => match ps.first().and_then(|p| answers::unanswered(&p.msg)) {
+        (Outcome::Fail(ps), _) => match ps.first().and_then(|p| {
+            answers::unanswered(&p.msg).or_else(|| {
+                answers::unanswered_seat(p, &sc.steps, engine.open_decision().as_deref())
+            })
+        }) {
             Some(m) => not_said(m),
             // Each difference is a line of its own in the note, unless the
             // steps alone end on a choice the case leaves open: the facts
