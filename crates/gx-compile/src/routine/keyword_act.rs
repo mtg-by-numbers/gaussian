@@ -244,12 +244,16 @@ fn monstrosity(n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
 /// `gx_core::control::combat::require::OBJ_CONNIVED`.
 pub const OBJ_CONNIVED: u8 = 19;
 
+/// An open `FOR_EACH_OBJ` loop: its register, the object operand and the
+/// line it starts at.
+type OpenLoop = (u8, String, usize);
+
 /// Opens a `FOR_EACH_OBJ` over `EVENT_GROUP` when `on` is `EventSubject`.
 fn connive_subject(
     on: ObjRef,
     c: &mut Compiled,
     t: &mut Text<'_>,
-) -> Result<(String, Option<(u8, String, usize)>), Refusal> {
+) -> Result<(String, Option<OpenLoop>), Refusal> {
     if on != ObjRef::EventSubject {
         return Ok((resolve_obj(on, t)?, None));
     }
