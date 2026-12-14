@@ -10,7 +10,7 @@
 //! [`Coverage`] asks [`Fixed::commander`] first. At a `Choose` decision whose
 //! topic is [`Topic::Announce`] (a mode, an X, a kicker count or a gift,
 //! CR 601.2b, 700.2a, 702.33a) or [`Topic::YesNo`] (an optional action or cost,
-//! CR 117.12, 118.8, 609.3, 702.33a) with at least two listed codes, a
+//! CR 118.8, 609.3, 702.33a) with at least two listed codes, a
 //! one [`draw`] with the `coverage` tag over `SHARE * (n - 1)` values leaves
 //! the default answer one time in [`SHARE`], for a uniform pick among the
 //! other `n - 1` codes. Every other decision,
