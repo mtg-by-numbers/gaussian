@@ -237,7 +237,9 @@ fn prop_atom(p: Prop) -> Result<u8, Refusal> {
 fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     match (owner, r) {
-        (_, Relation::TargetPlayer(_)) => Err("engine:target player not built".into()),
+        // CR 108.3, 115.1: an object a chosen player owns.
+        (true, Relation::TargetPlayer(k)) => relation::owned_by_target(k, neg),
+        (false, Relation::TargetPlayer(_)) => Err("engine:target player not built".into()),
         (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
         (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),

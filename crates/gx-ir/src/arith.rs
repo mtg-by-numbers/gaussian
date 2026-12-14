@@ -89,6 +89,10 @@ pub enum History {
     /// Abilities of cards in a graveyard the player activated this turn, one
     /// each (CR 602.2, 500.4); a mana ability is not counted.
     ActivatedFromGraveyard,
+    // SIGN: #5159 deck 098 (D-LABEL append)
+    /// Lands the player played this turn, one each (CR 305.1, 500.4); a land
+    /// put onto the battlefield by an effect is not played.
+    LandsPlayed,
 }
 
 /// A number computed from other numbers (CR 107.1).

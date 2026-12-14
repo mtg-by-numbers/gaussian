@@ -86,6 +86,11 @@ pub const CAST_FROM_YARD: u16 = 21;
 /// (`gx-core::control::activate`). A mana ability is no stack object and is
 /// not counted.
 pub const ACTIVATED_FROM_YARD: u16 = 22;
+/// Lands the seat played this turn (CR 305.1, 500.4): the row's id 23. Not a
+/// `history` row: a read answers the seat record's `lands_played`, which a land
+/// play (not a land an effect puts onto the battlefield) counts and a turn's
+/// start clears.
+pub const LANDS_PLAYED: u16 = 23;
 /// Every this-turn tally id above, with its name: the registry the id
 /// test reads (no id twice, every constant listed, every id under
 /// [`WATCH_FROM`]). A new tally is a line here.
@@ -112,6 +117,7 @@ pub const ALL: &[(u16, &str)] = &[
     (OPPONENTS_ATTACKED, "OPPONENTS_ATTACKED"),
     (CAST_FROM_YARD, "CAST_FROM_YARD"),
     (ACTIVATED_FROM_YARD, "ACTIVATED_FROM_YARD"),
+    (LANDS_PLAYED, "LANDS_PLAYED"),
 ];
 
 /// The tallies `act` writes only for a program that reads them
@@ -150,7 +156,7 @@ pub fn assert_read(reads: u64, id: u16) {
 }
 
 /// The first id of the watched filters (#4400): watch `k` of the program counts
-/// in id `WATCH_FROM + k`. Id 23 stays free; ids from
+/// in id `WATCH_FROM + k`. Ids from
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).

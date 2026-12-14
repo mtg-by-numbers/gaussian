@@ -338,6 +338,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Connives(_) => Class::Other(31),
         // CR 701.43, 701.43d: exerting is its own occurrence.
         T::ExertedAsAttacks | T::Exerts { .. } => Class::Other(32),
+        // CR 701.14a: each fighting creature is its own occurrence.
+        T::Fights(_) => Class::Other(33),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
         // CR 603.9, 603.10b: each its own occurrence.
@@ -373,7 +375,8 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::TurnedFaceUp(f)
         | T::PhasesOut(f)
         | T::BecomesMonstrous(f)
-        | T::Connives(f) => Some(f),
+        | T::Connives(f)
+        | T::Fights(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
         T::CountersPut { objects, .. }
         | T::ControlChange { objects, .. }

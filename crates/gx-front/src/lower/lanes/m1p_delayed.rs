@@ -191,6 +191,15 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
         if let (Some(b), Some(r)) = (swap_outer(body, &mut made, &made_ref), made) {
             return lower_immediate(&with(d, "body", b), Some(ObjSet::One(r)));
         }
+        // CR 603.7c, 608.2h: "it" of the creating trigger's event, held as it is now.
+        let mut subject = None;
+        if let Some(b) = swap_outer(body, &mut subject, &|v| {
+            (kind(v) == Some("One") && kind(args(v)) == Some("EventSubject"))
+                .then_some(ObjRef::EventSubject)
+        }) && subject.is_some()
+        {
+            return lower_immediate(&with(d, "body", b), Some(ObjSet::One(ObjRef::EventSubject)));
+        }
         let mut target = None;
         let body2 = swap_outer(body, &mut target, &|v| {
             (kind(v) == Some("One") && kind(args(v)) == Some("Target"))

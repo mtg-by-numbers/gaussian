@@ -3,7 +3,7 @@
 //! and its comparison with the right side.
 
 use super::{Atom, Candidate, Filter, FilterCx, atom, cmp, defender, sig, turn_history, x};
-use super::{NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR};
+use super::{NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR, NO_TARGET_SEAT};
 
 pub(super) fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
     let Some((v, k)) = lhs(f, a, c, cx) else {
@@ -45,6 +45,19 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
                         .targets
                         .get(a.value as u16 as usize)
                         .is_some_and(|&t| t == c.attached_to),
+            ),
+            1,
+        )),
+        // CR 108.3, 115.1: the candidate's owner is the player chosen as
+        // earlier target `value`.
+        atom::OWNER_TARGET_PLAYER => Some((
+            i16::from(
+                cx.target_seats
+                    .get(a.value as u16 as usize)
+                    .is_some_and(|&s| {
+                        let own = (c.sig >> sig::OWNER) as u8;
+                        s != NO_TARGET_SEAT && own != 0 && own.trailing_zeros() == u32::from(s)
+                    }),
             ),
             1,
         )),

@@ -416,6 +416,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(&k.count, seen);
             player_ref(*at, seen);
         }
+        Effect::CreateTokenCopiesEach(k) => {
+            obj_set(&k.of, seen);
+            player_ref(k.who, seen);
+        }
         Effect::CreateTokenCopiesAttacking(k, at) => {
             obj_ref(k.of, seen);
             player_ref(k.who, seen);

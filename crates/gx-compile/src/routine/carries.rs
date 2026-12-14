@@ -34,6 +34,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::BecomesMonstrous
         | On::Connives
         | On::Exerts
+        | On::Fights
         | On::Sacrifice
         | On::LeaveGraveyard
         | On::Damage
