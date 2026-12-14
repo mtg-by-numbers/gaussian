@@ -107,19 +107,27 @@ fn every_other_shape_refuses() {
     }
 }
 
-/// The census verdict of the release's own face for Oracle id prefix `id`.
+/// The census verdict of the release's own face (or card for multi-face
+/// layouts) for Oracle id prefix `id`.
 fn real(id: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
     let dir = ogram::default_dir()?;
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
-    let mut got = None;
+    let mut faces = Vec::new();
     rel.faces(|f, _| {
-        if f.oracle_id.starts_with(id) && got.is_none() {
-            got = Some(lower::judge(&schema, f));
+        if f.oracle_id.starts_with(id) {
+            faces.push(f.clone());
         }
     })
     .expect("faces");
-    got
+    match faces.as_slice() {
+        [] => None,
+        [one] => Some(lower::judge(&schema, one)),
+        many => {
+            let refs: Vec<&FaceRec> = many.iter().collect();
+            Some(lower::judge_card(&schema, &refs))
+        }
+    }
 }
 
 /// The release's own face for Oracle id 690c7f8e lowers through the census
@@ -473,13 +481,13 @@ fn tokens_created_lowers_for_the_controller_only() {
     }
 }
 
-/// CR 602.5b, 603.4, 608.2h: the three faces that ask for the count lower (an
-/// activation condition, an end step "if", an amount read at resolution); the
-/// fourth (ca5ecc26) no longer refuses the event but keeps its refusal of a
-/// computed number of cards looked at; the four that trigger on creating a
-/// token keep the refusal by name.
+/// CR 602.5b, 603.4, 608.2h, 603.2: the three faces that ask for the count
+/// lower (an activation condition, an end step "if", an amount read at
+/// resolution); the fourth (ca5ecc26) keeps only its refusal of a computed
+/// look count; the four trigger faces lower to `CreatesToken` (and 0c4e2c90
+/// keeps only `StoryCounter`, not `CreatesToken`).
 #[test]
-fn the_real_faces_read_the_count_and_the_triggers_refuse() {
+fn the_real_faces_read_the_count_and_the_triggers_lower() {
     if let Some(r) = real("ca5ecc26") {
         let why = r.expect_err("ca5ecc26");
         assert!(why.iter().all(|w| !w.contains("CreatesToken")), "{why:?}");
@@ -492,11 +500,33 @@ fn the_real_faces_read_the_count_and_the_triggers_refuse() {
     }
     for id in ["168d5711", "0636b6c3", "2a20530b", "a720f3d3"] {
         let Some(r) = real(id) else { return };
-        let why = r.expect_err(id);
-        // a720f3d3 is also a transforming card: it refuses for that too.
-        let named = why.iter().any(|w| w.contains("PlayerEvent::CreatesToken"));
-        assert!(named || id == "a720f3d3", "{id}: {why:?}");
+        let l = r.unwrap_or_else(|why| panic!("{id}: {why:?}"));
+        let dbg = format!("{:?}", l.card.abilities);
+        assert!(dbg.contains("CreatesToken"), "{id}: {dbg}");
     }
+    if let Some(r) = real("0c4e2c90") {
+        let why = r.expect_err("0c4e2c90");
+        assert!(why.iter().all(|w| !w.contains("CreatesToken")), "{why:?}");
+    }
+}
+
+/// CR 111.2, 603.2, 603.2c: unsupported `FirstEachTurn`/`NthEachTurn` shapes
+/// on `CreatesToken` refuse, and `AnyOf` overlap distinguishes enter vs sacrifice.
+#[test]
+fn creates_token_first_each_turn_and_anyof_refuse_unsound_shapes() {
+    use gx_ir::ability::TriggerEvent as E;
+    let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    for raw in [
+        format!(r#"{{"FirstEachTurn":{{"Player":{{"event":"CreatesToken","objects":{{"args":"Blood","kind":"Subtype"}},"players":{you}}}}}}}"#),
+        format!(r#"{{"NthEachTurn":{{"event":{{"Player":{{"event":"CreatesToken","objects":{{"kind":"Any"}},"players":{you}}}}},"test":{{"args":{{"comparison":"Equal","value":{{"args":2,"kind":"Constant"}}}},"kind":"Compare"}}}}}}"#),
+    ] {
+        assert!(lower::ability::trigger_event(&json::parse(raw.as_bytes()).unwrap()).is_err());
+    }
+    let ct = E::CreatesToken { players: PlayerSet::One(PlayerRef::You), objects: Filter::Token };
+    let etb = E::ZoneChange { from: None, to: gx_ir::filter::Zone::Battlefield, objects: Filter::Token };
+    let sac = E::Sacrifices { players: PlayerSet::One(PlayerRef::You), objects: Filter::Token };
+    assert!(gx_front::lower::anyof::overlap(&ct, &etb));
+    assert!(!gx_front::lower::anyof::overlap(&ct, &sac));
 }
 
 /// The `CountPlayers` of the opponents `attacker` attacked in `window`

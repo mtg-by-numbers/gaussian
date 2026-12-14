@@ -105,11 +105,23 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     let you = |p: PlayerSet| p == PlayerSet::One(PlayerRef::You);
     let others =
         |p: PlayerSet| you(p) || matches!(p, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You));
+    let any_token = |f: &Filter| matches!(f, Filter::Any | Filter::Token);
     match &ev {
         TriggerEvent::Draws(p) if others(*p) => {}
         TriggerEvent::GainsLife(p) if you(*p) => {}
         TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
         TriggerEvent::Cast { spells, .. } if counted_spells(spells) => {}
+        // CR 111.2, 603.2: "the first time you create (one or more) tokens each
+        // turn", counted by the seat's tokens-created tally (any token only).
+        TriggerEvent::CreatesToken { players, objects }
+            if n == 1 && others(*players) && any_token(objects) => {}
+        TriggerEvent::Batch(inner)
+            if n == 1
+                && matches!(
+                    inner.as_ref(),
+                    TriggerEvent::CreatesToken { players, objects }
+                        if others(*players) && any_token(objects)
+                ) => {}
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
         // counted by the object's own declared attacks (CR 508.4).
         TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)) if n == 1 => {}
@@ -173,6 +185,19 @@ fn unlocks_door(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
             _ => Err(shape("unlocks door")),
         },
     )
+}
+
+/// "Whenever you create a token" (CR 111.2, 603.2): the creator set and what
+/// the created token must be.
+fn creates_token(a: &Value) -> Result<TriggerEvent, Refusal> {
+    Ok(TriggerEvent::CreatesToken {
+        players: player_set(field(a, "players"))?,
+        objects: if null(a.get("objects")) {
+            Filter::Any
+        } else {
+            filter(field(a, "objects"))?
+        },
+    })
 }
 
 /// "Whenever you copy a spell" (CR 707.10): the copy's controller and what the
@@ -270,6 +295,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             players: players()?,
             objects: objects()?,
         },
+        ("Player", Some("CreatesToken")) => creates_token(a)?,
         ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws" | "GetsEnergy"))) => {
             player_only(e, players()?, a)?
         }

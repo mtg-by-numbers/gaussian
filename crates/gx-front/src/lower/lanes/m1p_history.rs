@@ -728,9 +728,6 @@ fn tally_player_did(v: &Value, n: &mut [u32; 3]) {
 /// `PlayerDid` in `a` (and every `ThisCombat` for the window kind) is the
 /// exact shape [`player_did`] lowers.
 fn exempt(a: &Value, k: &str) -> bool {
-    if k == "PlayerEvent::CreatesToken" {
-        return super::m1p_tokens::exempt(a);
-    }
     if !matches!(
         k,
         "Condition::PlayerDid"
