@@ -13,6 +13,10 @@ autotests = false
 name = "gx-server"
 path = "src/bin/gx-server.rs"
 
+[[bin]]
+name = "gx-spellbench"
+path = "src/bin/gx-spellbench.rs"
+
 [dependencies]
 gx-core = { path = "../gx-core" }
 gx-state = { path = "../gx-state" }
