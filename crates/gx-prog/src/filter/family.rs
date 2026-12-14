@@ -1,7 +1,8 @@
-//! `gx-prog::filter::family`: the keyword-family atom's reads (CR 702.51a).
+//! `gx-prog::filter::family`: the keyword-family atom's reads (CR 702.51a), and
+//! the other `reads_*` tests moved out of `filter.rs`.
 //! Its own file so `filter.rs` keeps room (under 750 lines).
 
-use super::{Filter, atom};
+use super::{Filter, atom, needs};
 
 impl Filter {
     /// Whether an atom tests a keyword family of the candidate's face, so
@@ -14,5 +15,27 @@ impl Filter {
                 .iter()
                 .take(usize::from(self.atoms_n))
                 .any(|a| a.kind == atom::FAMILY)
+    }
+
+    /// Whether an atom tests the object the source is attached to now, so
+    /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
+    pub const fn reads_attached(&self) -> bool {
+        self.needs & needs::ATTACHED != 0
+    }
+
+    /// Whether an atom tests the new object the source became in its public
+    /// destination zone, so [`FilterCx::source_card`] must be filled
+    /// (CR 400.7e, 603.6): one bit test.
+    pub const fn reads_source_card(&self) -> bool {
+        self.needs & needs::SOURCE_CARD != 0
+    }
+
+    /// Whether an atom compares names with an earlier target, so
+    /// [`FilterCx::names`](super::FilterCx::names) must be filled (CR 201.2a).
+    pub fn reads_name(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::SHARES_NAME)
     }
 }

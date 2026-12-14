@@ -421,6 +421,7 @@ pub(super) fn literal(
         Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,
         Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
+        Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }

@@ -148,6 +148,12 @@ pub const FAMILY: u8 = 32;
 /// [`Candidate::defender`]'s seat code, true for [`defender::YOU`] and
 /// [`defender::YOUR_WALKER`].
 pub const ATTACKING_SEAT_OR_WALKER: u8 = 33;
+/// The candidate has the same name as earlier target `value` (`value <
+/// MAX_TARGET_REFS`; CR 201.2a, 115.3, 608.2c): `EQ` shares it, `NE` does not.
+/// Reads [`Candidate::name`](super::Candidate::name) against
+/// [`FilterCx::names`](super::FilterCx::names); a target that is not chosen,
+/// not an object or nameless matches nothing (`EQ` false, `NE` true).
+pub const SHARES_NAME: u8 = 34;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -187,6 +193,7 @@ pub const ALL: &[(u8, &str)] = &[
     (WORN, "WORN"),
     (FAMILY, "FAMILY"),
     (ATTACKING_SEAT_OR_WALKER, "ATTACKING_SEAT_OR_WALKER"),
+    (SHARES_NAME, "SHARES_NAME"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

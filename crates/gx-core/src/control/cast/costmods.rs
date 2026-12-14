@@ -322,6 +322,9 @@ impl Active {
             attached_to: 0,
             worn: 0,
             family: 0,
+
+            // These sites compile no name atom: a name is not read.
+            name: 0,
         };
         Ok((cand, Some(e)))
     }
@@ -381,6 +384,9 @@ pub(super) fn face_candidate(
         attached_to: 0,
         worn: 0,
         family: 0,
+
+        // These sites compile no name atom: a name is not read.
+        name: 0,
     }
 }
 

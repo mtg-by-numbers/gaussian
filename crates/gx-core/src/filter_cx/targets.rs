@@ -21,7 +21,7 @@ use crate::exec::SEAT_LIMIT;
 /// `control::cast::candidates::feasible`).
 pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    _f: &Filter,
+    f: &Filter,
     fx: &mut FilterCx,
     q: u32,
 ) -> Result<(), StepError> {
@@ -33,6 +33,9 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         if v >= SEAT_LIMIT && v != crate::exec::UNCHOSEN {
             *to = v;
         }
+    }
+    if f.reads_name() {
+        fill_names(cx.g, &*cx.d, f, fx);
     }
     Ok(())
 }
@@ -56,6 +59,32 @@ pub(crate) fn fill_resolving<G: gx_state::event::EmitStore + ?Sized>(
     for (to, v) in fx.targets.iter_mut().zip(chosen) {
         if v >= SEAT_LIMIT && v != crate::exec::UNCHOSEN {
             *to = v;
+        }
+    }
+}
+
+/// Fills `fx.names` with the name ids of the targets in `fx.targets`, for a
+/// filter that compares names (CR 201.2a): an object that is gone, or a
+/// player, leaves 0, which matches nothing.
+pub(crate) fn fill_names<
+    G: gx_state::event::EmitStore + ?Sized,
+    D: gx_view::derive::Buffer + ?Sized,
+>(
+    g: &mut G,
+    d: &D,
+    f: &Filter,
+    fx: &mut FilterCx,
+) {
+    if !f.reads_name() || gx_state::mutant::on("shares-name-unread") {
+        return;
+    }
+    for (name, &t) in fx.names.iter_mut().zip(fx.targets.iter()) {
+        *name = 0;
+        if t >= SEAT_LIMIT
+            && let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t))
+            && let Some(e) = gx_view::chars::get(&d.view(), usize::from(si))
+        {
+            *name = e.name;
         }
     }
 }
