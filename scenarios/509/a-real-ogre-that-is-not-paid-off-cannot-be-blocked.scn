@@ -1,0 +1,62 @@
+# CR 613.1f, 113.10, 509.1b: the real creature (Oracle id
+# d9dafa31-41ea-4f1c-bc63-ec84b01d57fa) gains "this creature can't be
+# blocked" until end of turn when it attacks, unless the defending player
+# sacrifices a creature. The granted static says only what its grantee may not
+# suffer: when the defender does not pay, no creature of any seat blocks it,
+# while another attacker of the same seat stays blockable.
+scenario a-real-ogre-that-is-not-paid-off-cannot-be-blocked
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag static combat oracle
+def "Toll Ogre" oracle d9dafa31-41ea-4f1c-bc63-ec84b01d57fa
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Toll Ogre" as @ogre
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @theirs
+card p2 battlefield "Plain Bear" as @spare
+card p3 battlefield "Plain Bear" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ogre p2
+p1 attack @mine p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+# Answer 0 declines to sacrifice.
+[actions]
+p2 choose 0
+
+[expect]
+zone @theirs battlefield
+zone @spare battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @theirs @ogre
+not-offered block @spare @ogre
+offered block @theirs @mine

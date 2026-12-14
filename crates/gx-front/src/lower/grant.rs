@@ -61,7 +61,64 @@ pub(super) fn expand(
             .map(|x| Change::GrantAbility(Box::new(x)))
             .collect());
     }
+    if kind(c) == Some("GrantAbility")
+        && let Some(inner) = self_rules(args(c))
+    {
+        // Wrong lowering (scenario mutant): the grant gives nothing (a +0/+0).
+        if crate::toggle::on("granted-self-rule-dropped") {
+            return Ok(vec![Change::Pump {
+                power: gx_ir::change::Amount::Fixed(0),
+                toughness: gx_ir::change::Amount::Fixed(0),
+            }]);
+        }
+        return inner_rules(inner, one);
+    }
     one(c).map(|x| vec![x])
+}
+
+/// The changes of a granted static that says only what the grantee itself may
+/// or may not do ("this creature can't be blocked", CR 613.1f, 113.10): its
+/// subject is the source, i.e. the grantee, and every change is a rule.
+fn self_rules(st: &Value) -> Option<&[Value]> {
+    if kind(st) != Some("Static") {
+        return None;
+    }
+    let a = args(st);
+    let me = a.get("affected")?.get("Objects")?;
+    if kind(me) != Some("One") || kind(args(me)) != Some("Source") {
+        return None;
+    }
+    if a.get("kind").and_then(Value::str) != Some("Ordinary") {
+        return None;
+    }
+    let ch = a.get("changes")?.arr()?;
+    (!ch.is_empty() && ch.iter().all(|x| kind(x) == Some("Rule"))).then_some(ch)
+}
+
+/// A rule of the battlefield, which no layer orders: it holds for the grantee
+/// as long as the grant does, so it is the same rule the granting static or
+/// effect gives its objects directly (CR 613.1f; no layer runs after 6 for it).
+fn is_unlayered(c: &Change) -> bool {
+    matches!(
+        c,
+        Change::Rule(_) | Change::MaxBlockers(_) | Change::BlockedBy(_) | Change::CantBlock(_)
+    )
+}
+
+/// The rules of a granted static as changes of the granting static or effect.
+fn inner_rules(
+    inner: &[Value],
+    one: fn(&Value) -> Result<Change, Refusal>,
+) -> Result<Vec<Change>, Refusal> {
+    let mut out = Vec::new();
+    for x in inner {
+        let c = one(x)?;
+        if !is_unlayered(&c) {
+            return Err("Change::GrantAbility".to_owned());
+        }
+        out.push(c);
+    }
+    Ok(out)
 }
 
 /// The change a `GrantAbility` node's payload `a` lowers to.
