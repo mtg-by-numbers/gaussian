@@ -102,6 +102,9 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     if act.str() == Some("Recruit") {
         return Some(recruit(a));
     }
+    if let Some(x) = act.get("Airbend") {
+        return Some(airbend(a, x));
+    }
     if act.str() == Some("Forage") {
         return Some(forage(a));
     }
@@ -135,6 +138,18 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
         (Ok(_), "Venture") => Err(super::shape("venture actor")),
         (Ok(_), _) => Err(super::shape("monarch actor")),
     })
+}
+
+/// "Airbend" (CR 701.65a): the one permanent named is exiled, and its owner may
+/// cast it for {2} while it stays exiled. The actor is the ability's controller.
+fn airbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("airbend"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("airbend actor"));
+    }
+    Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Airbend(
+        obj_ref(field(x, "object"))?,
+    )))])
 }
 
 /// "Forage" as an instruction (CR 701.61a): exile three cards from your graveyard or

@@ -48,6 +48,7 @@
 
 use gx_prog::spell::impulse_bits::held;
 use gx_prog::spell::tally::WATCH_FROM;
+use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -84,6 +85,26 @@ pub const HELD_FACE: u8 = 3;
 pub const HELD_CAST_AS: u8 = 22;
 pub const HELD_FACE_COLOUR: u8 = 4;
 pub const HELD_CAST_AS_COLOUR: u8 = 23;
+/// The same for an airbent card's cast, which pays {2} (CR 701.65a).
+pub const HELD_FACE_TWO: u8 = 6;
+pub const HELD_CAST_AS_TWO: u8 = 26;
+
+/// An airbent card's held value: its owner `seat` may cast it, never play it as a
+/// land, paying {2} (CR 701.65a). The positions are `impulse_bits::held`.
+pub(crate) const fn airbend_value(seat: u8) -> u16 {
+    held_value(seat, true, Spend::No, 0) | held::PAY_TWO.mask()
+}
+
+/// The {2} an airbent card's cast pays (CR 701.65a) in place of its mana cost
+/// `cost`. The wrong engine (`airbent-pays-mana-cost`) keeps the mana cost.
+pub(super) fn pay_two(cost: Pips) -> Pips {
+    if gx_state::mutant::on("airbent-pays-mana-cost") {
+        return cost;
+    }
+    let mut p = Pips::default();
+    p[GENERIC] = 2;
+    p
+}
 
 /// The land card type bit (02-signature order).
 const LAND: u16 = 1 << 8;
@@ -331,7 +352,12 @@ pub(super) fn push<
     // CR 609.4b: a held permission that lets mana of any type pay prices every
     // coloured pip as generic, and its cast says so.
     let any = held_any(cx, seat, slot);
-    spell.cost = generic(spell.cost, any);
+    let fixed = held_two(cx, seat, slot);
+    spell.cost = if fixed {
+        pay_two(spell.cost)
+    } else {
+        generic(spell.cost, any)
+    };
     let castable = super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
         .unwrap_or(false)
         || (prog.has_casting()
@@ -341,11 +367,38 @@ pub(super) fn push<
         return true;
     }
     let face = match any {
+        _ if fixed => HELD_FACE_TWO,
         Spend::No => 0,
         Spend::Colour => HELD_FACE_COLOUR,
         Spend::Type => HELD_FACE,
     };
     sink.push(code(class::CAST, operand(slot, face, super::EXILE_PERMIT)))
+}
+
+/// Whether a live `EXILE_HELD` row of the card in `slot` lets `seat` cast it for
+/// {2} (CR 701.65a). One bitmap test when none is held.
+fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    if !crate::marks::any_mark(cx.g, EXILE_HELD) {
+        return false;
+    }
+    let r = cx.g.regions();
+    let exile = zone::exile(r.n);
+    used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).is_some_and(|rec| {
+            let o = ObjRef::from_u32(rec.owner);
+            rec.link == EXILE_HELD
+                && (rec.value & 7) as u8 == seat
+                && rec.value & held::PAY_TWO.mask() != 0
+                && o.slot == slot
+                && r.slots
+                    .get(usize::from(o.slot))
+                    .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile)
+        })
+    })
 }
 
 /// How a live `EXILE_HELD` row of the card in `slot` lets `seat` spend mana to
@@ -399,7 +452,9 @@ pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> 
 /// A held cast with mana of any type (face nibble [`HELD_FACE`] under the
 /// impulse mode) is face 0 cast as [`HELD_CAST_AS`]; any other is unchanged.
 pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
-    if cast_as == super::EXILE_PERMIT && face == HELD_FACE {
+    if cast_as == super::EXILE_PERMIT && face == HELD_FACE_TWO {
+        (0, HELD_CAST_AS_TWO)
+    } else if cast_as == super::EXILE_PERMIT && face == HELD_FACE {
         (0, HELD_CAST_AS)
     } else if cast_as == super::EXILE_PERMIT && face == HELD_FACE_COLOUR {
         (0, HELD_CAST_AS_COLOUR)
