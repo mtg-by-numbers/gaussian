@@ -1,6 +1,6 @@
 # RL Engine Interface Specification
 
-**Status: proposed (aligns gaussian with the cross-engine RL standard proposal and SpellBench v2).** This specification defines how gaussian exposes decisions, redacted state, entity identity, search, replay, and batched evaluation without compromising its `no_std`, allocation-free core. Every requirement maps explicitly to sections `§1` through `§11` of the [MTG Engine Standard for Reinforcement Learning](https://github.com/WillWroble/MageZero/blob/34de896779b0a610b79df1404dd04be4bda0b0ba/docs/engine-standard-proposal.md) and the companion [MageZero GNN Spec](https://github.com/WillWroble/MageZero/blob/34de896779b0a610b79df1404dd04be4bda0b0ba/docs/magezero-gnn-spec.md).
+**Status: implemented (all code compliance seams `§1`–`§11` and clean-room SpellBench v2 landed; external cross-engine operational runs under `§6` remain pending).** This specification defines how gaussian exposes decisions, redacted state, entity identity, search, replay, and batched evaluation without compromising its `no_std`, allocation-free core. Every requirement maps explicitly to sections `§1` through `§11` of the [MTG Engine Standard for Reinforcement Learning](https://github.com/WillWroble/MageZero/blob/34de896779b0a610b79df1404dd04be4bda0b0ba/docs/engine-standard-proposal.md) and the companion [MageZero GNN Spec](https://github.com/WillWroble/MageZero/blob/34de896779b0a610b79df1404dd04be4bda0b0ba/docs/magezero-gnn-spec.md).
 
 Terms: [glossary](../glossary.md). Decisions [D1 to D31](00-decisions.md) win where any page disagrees. This page builds directly on [22 encoders](22-encoders.md), [26 policies](26-policies.md), and [27 decision API](27-decision-api.md).
 
@@ -27,26 +27,26 @@ The engine keeps all rules state, derived caches, and solver buffers strictly pr
 
 ## Compliance map
 
-![Compliance board for MageZero standard sections §1 through §11 showing Built, Prototyped, Partial, and Planned status, concrete mechanisms, and proposed working-group amendments.](img/28-compliance-map.svg)
+![Compliance board for MageZero standard sections §1 through §11 showing 10 Built sections, 1 Partial (Ops) section (§6), landed modules and PRs, and proposed working-group amendments.](img/28-compliance-map.svg)
 
-Every section (`§1`–`§11`) of the [engine standard proposal](https://github.com/WillWroble/MageZero/blob/34de896779b0a610b79df1404dd04be4bda0b0ba/docs/engine-standard-proposal.md) maps to an explicit gaussian seam and tracking slice. Six sections carry targeted working-group amendment proposals before cross-engine freeze.
+Every section (`§1`–`§11`) of the [engine standard proposal](https://github.com/WillWroble/MageZero/blob/34de896779b0a610b79df1404dd04be4bda0b0ba/docs/engine-standard-proposal.md) maps to an explicit gaussian seam: ten sections (`§1`–`§5`, `§7`–`§11`) are **Built** in code, while `§6` is **Partial (Ops)** because verification infrastructure is built and external quarantine-box non-family runs remain operational. Six sections carry targeted working-group amendment proposals before cross-engine freeze.
 
 <details>
 <summary>Full numbers: compliance matrix §1 to §11, 11 rows</summary>
 
-| Proposal section | Requirement | gaussian contract | Status | Tracking slice |
+| Proposal section | Requirement | gaussian contract | Status | Landed PRs / tracking |
 |---|---|---|---|---|
-| `§1` Factorized decision interface | Reusable small decision kinds; factorized combat, sets, and ordering | Core frames pose extendable steps; sets use `(min, max)` pick lists; combat adds exact `can_skip` + `options_excluding` | Partial | Slice 1 (`216bee5da`), PRs 2a, 2c, 3a, 3b |
-| `§2` Opt-in heuristic decisions | Manual mana, priority, and micro-decisions optional; forced actions elidable | Explicit mode profile (`mana_mode`, `auto_pass_forced`, `elide_single_option`, `manual_combat_damage`) | Partial | Slice 4 (`autopay` `class::MANA` filter) |
-| `§3` Full functional game state | Derived properties, abilities, counters, relations, static semantics | Zero-alloc `SeatView` + `SeatView::extra` (`00cbe30f3`) + layer-6 grants + CR 607 links + out-of-band `(Oracle ID, face, ability)` templates | Partial | Slice 4 (`SeatView` completeness) |
-| `§4` SpellBench support | Standardized cross-engine agent evaluation | Clean-room SpellBench v2 NDJSON engine codec (`n2` two-seat build, D30) with N-seat extension path | Planned | Phase 2 (`gx-spellbench`) |
-| `§5` Search support | Non-mutating branching, cheap copy or reversible transitions | Flat `Copy` store + `derived` fork (`gx-search::fork`), D6 undo marks, `Scratch`, `SeatRoot` | Built | Complete |
-| `§6` Legality validation | Cross-engine validation resolved against the CR with regression tests | CR ledger + mutants (`gx-scenario`), `gx-oracle::canon` lockstep, `gx-vizier` compliance adapter | Partial | Non-family partner runs |
-| `§7` GPU-accelerated RL pipelines | Batched GPU policy/value inference across concurrent games or search | Async double-buffered UDS batcher + batched IS-MCTS; framework-agnostic binary framing | Prototyped | Promote from `experiments/entity-rl` |
-| `§8` Persistent game-state recording | Offline-inspectable trajectories with candidates, choices, outcomes, search stats | Archival `gxgame/1` replay tapes (with chance tape + search stats) plus optional materialized `gxtrain/1` shards | Partial | Extend `gx-log` search-stats export |
-| `§9` Deterministic gameplay | Same initial state, seed, and decisions yield identical games | `ChanceSource::Rng` + pure `gx_policy::draw` within engine; `ChanceSource::Tape` for cross-engine replay | Built | Complete |
-| `§10` Stable entity identifiers | Consistent intra-state references and cross-step tracking | CR 400.7-scoped per-viewer handles over `(slot, incarnation)` minted on visibility, rotated on move/shuffle | Planned | Slice 4 (edge handle layer) |
-| `§11` Configurable visibility | Perfect info, player-perspective masked view, consistent hidden-info sampling | `FullView` vs type-enforced `SeatView` + `gx-encode::kit` permutation proofs + `Redeal::world_of` | Partial | Edge observation memory + belief pins |
+| `§1` Factorized decision interface | Reusable small decision kinds; factorized combat, sets, and ordering | Closing-batch `DeclareBlocker` (`CR 509.1i`, `509.2a`, `509.3`, `702.25a`); 32-bit `(seat, min, max, mode)` + CR 609.3 clamping (`choose::bounds`, wire `min`/`max`); compile-time refusal of `Opcode::ChooseMay` in non-`EVENT_GROUP` `FOR_EACH_OBJ`; always-open CR 508.1a / 509.1a undo marks (`CALLER_OVER_MARK`); exact `combat::{can_skip, options_excluding, set_slot, has_slot}` (`skip_mask: u64`, `MaxBlockers` `a_cap`) | Built | `#5354`, `#5367`, `#5368`, `#5372`, `#5375`, `#5389` |
+| `§2` Opt-in heuristic decisions | Manual mana, priority, and micro-decisions optional; forced actions elidable | `gx_policy::mode::PlayMode` (`MANUAL`, `RL_AUTOPAY`, `SPELLBENCH_V2`), `filter_codes`, `auto_decision`, `ElideCounts` | Built | `#5364` |
+| `§3` Full functional game state | Derived properties, abilities, counters, relations, static semantics | Zero-alloc `SeatView` + `SeatView::extra` (`granted_routines`, `granted_protections`, `continuous_effects`, `ce_locked_targets`, `chosen_marks`, `linked_objects`, `object_marks`) + `gx_encode::templates` (`CardTemplates`, `hash_feature`, `TemplateKind`, `build_granted_routine`, `SeatView::templates_of`) | Built | `00cbe30f3`, `#5370`, `#5371` |
+| `§4` SpellBench support | Standardized cross-engine agent evaluation | Clean-room `gx-server::spellbench` (`Session<P>` on `n2`, redacted `SeatView` + `ViewerHandles`, 21-row decision codec + `PlayMode::SPELLBENCH_V2`, exact `spellbench::combat`, `spellbench::proto` NDJSON) + `gx-spellbench` CLI binary | Built | `#5386`, `#5397`, `#5400` |
+| `§5` Search support | Non-mutating branching, cheap copy or reversible transitions | Flat `Copy` store + `derived` fork (`gx-search::fork`), always-open D6 undo marks (`CALLER_OVER_MARK`), `Scratch`, `SeatRoot`, structured `(min, max)` bounds, exact zero-alloc `combat::{can_skip, options_excluding}` | Built | `#5367`, `#5368`, `#5372`, `#5375`, `#5389`, `#5400` |
+| `§6` Legality validation | Cross-engine validation resolved against the CR with regression tests | Code infra built (`gx-scenario` CR ledger + mutants, `gx-oracle::canon`, `gx-vizier`, `gx-known`, `gx-spellbench`); external quarantine-box non-family runs (`Forge`/`XMage` P5, `cantrip-rs` P6) remain operational | Partial (Ops) | Infra built; ops runs pending |
+| `§7` GPU-accelerated RL pipelines | Batched GPU policy/value inference across concurrent games or search | `gx_infer::batch` binary framing (`Dtype`, `ArraySlice`, `FrameMeta`, `write_frame`/`read_frame`), async coalescing `UdsBatchClient`, `LocalBatchAdapter`; `gx_search::batched` coroutine leaf-batched N-seat max-N IS-MCTS with virtual loss and belief pins | Built | `#5377`, `#5379` |
+| `§8` Persistent game-state recording | Offline-inspectable trajectories with candidates, choices, outcomes, search stats | Archival `gxgame/1` replay tapes, materialized `gxtrain/1` shards, and `gx_log::train::search` (`gxsearch/1` search-stats format) | Built | `#5361` |
+| `§9` Deterministic gameplay | Same initial state, seed, and decisions yield identical games | `Xoshiro256` (`ChanceSource::Rng`) + pure `gx_policy::draw` within engine; `ChanceSource::Tape` for cross-engine replay; `gx-blob` & `gx-alloc` | Built | Complete |
+| `§10` Stable entity identifiers | Consistent intra-state references and cross-step tracking | `gx_encode::view::ViewerHandles`: CR 400.7-scoped per-viewer handles over `(slot, incarnation)` minted on visibility, rotated on move/shuffle | Built | `#5359` |
+| `§11` Configurable visibility | Perfect info, player-perspective masked view, consistent hidden-info sampling | `FullView` vs type-enforced `SeatView` + `gx-encode::kit` permutation proofs + `gx_search::determinise::{ObservationMemory, BeliefPins}` and `Redeal::world_of_pinned` | Built | `#5359` |
 
 </details>
 
@@ -58,16 +58,16 @@ Every section (`§1`–`§11`) of the [engine standard proposal](https://github.
 
 A decision exposes its `kind`, `topic`, `answerer` (CR 724.5), active constraints (`min`, `max`), and currently legal options. Compound choices are always factorized to prevent combinatorial blowups such as `7! = 5,040` permutations (`magezero-gnn-spec.md` `S6`):
 
-- **Sets and targets (`Choose`):** One pick list (`select_object` + `DONE` / `finish_selection`) carrying plain `(min, max)` bytes clamped to the candidate count at pose time (CR 609.3). Per-object anonymous yes/no loops over sets (`CHOOSE_MAY` inside a candidate `FOR_EACH_OBJ`, `#3117`/`#3153`) are rejected at compile time (Slice 2c), while single optional choices use `choose_boolean`, `optional_cast`, and `optional_cost`.
+- **Sets and targets (`Choose`):** One pick list (`select_object` + `DONE` / `finish_selection`) carrying explicit 32-bit `(seat, min, max, mode)` operands on `CHOOSE_OBJS`/`CHOOSE_HAND`, clamped to the candidate count at pose time (`CR 609.3`), read via `choose::bounds()` (`#5368`) and surfaced as `"min"`/`"max"` on `gx-server`'s wire `decision` (`#5372`). Per-object anonymous yes/no loops over sets (`Opcode::ChooseMay` inside non-`EVENT_GROUP` `FOR_EACH_OBJ` loops) are rejected at compile time in `gx-compile/src/routine/validate.rs` (`#5375`), while single optional choices use `choose_boolean`, `optional_cast`, and `optional_cost`.
 - **Two combat factorizations over one core:**
   1. *Native flat extendable pair pick-lists* (`(creature, target)` + `DONE`), taking 1 step to declare 0 attackers/blockers with zero creature-order bias.
-  2. *Exact per-creature sequential substeps* (for `SpellBench v2` `§4` and `MageZero`-style target heads), powered by `combat::can_skip(excluded)` and `combat::options_excluding(excluded)` over `BlockProblem`'s exact flow solver (Slice 3b). Skipping `B1` against a Menace attacker (`CR 702.111b`) prunes `(B2, A1)` cleanly without external clone heuristics.
-- **Atomic declaration semantics:** Both declaration frames keep their CR 508.1a / 509.1a undo marks open for transaction rollback (Slice 3a, D6) and defer attack/block trigger observation to their closing batches (`CR 508.1m`, `CR 509.1i`, Slice 1 `216bee5da`).
+  2. *Exact per-creature sequential substeps* (for `SpellBench v2` `§4` and `MageZero`-style target heads), powered by `BlockProblem`'s `skip_mask: u64`, `MaxBlockers` `a_cap`, and the public zero-alloc `combat::{can_skip, options_excluding, set_slot, has_slot}` API in `gx-core/src/control/combat/{solver,exclude}.rs` (`#5389`). Skipping `B1` against a Menace attacker (`CR 702.111b`) prunes `(B2, A1)` cleanly without external clone heuristics.
+- **Atomic declaration semantics:** Both declaration frames keep their CR 508.1a / 509.1a undo marks open for transaction rollback with `CALLER_OVER_MARK` deferred game-mark closing for `Child::Mark` over mid-combat roots (`#5367`, D6), and defer attack/block trigger observation to their closing batches (`CR 508.1m`, `CR 509.1i`, `CR 509.2a`, `CR 509.3`, `CR 702.25a`, `#5354`).
 - **Ordering and division:** Trigger ordering (`CR 603.3b`), scry/surveil (`CR 701.22`, `CR 701.25`), and combat damage division (`CR 510.1c`, `CR 702.19b`) pose small sequential picks (`O(k)` or `O(P)`), never full permutations or composition lists.
 
 ### `§2` Opt-in heuristic decisions
 
-Every run declares an explicit **capability and heuristic profile** at session or environment reset so engine shortcuts never silently confound RL training or cross-engine evaluation. Suppressing raw `class::MANA` priority options under `autopay` avoids ~4× trajectory inflation while preserving full opt-out (`mana_mode = manual`, `CR 601.2g`).
+Every run declares an explicit **capability and heuristic profile** via `gx_policy::mode::PlayMode` (`MANUAL`, `RL_AUTOPAY`, `SPELLBENCH_V2`) with `filter_codes`, `auto_decision`, and `ElideCounts` (`#5364`) so engine shortcuts never silently confound RL training or cross-engine evaluation. Suppressing raw `class::MANA` priority options under `autopay` avoids ~4× trajectory inflation while preserving full opt-out (`mana_mode = manual`, `CR 601.2g`).
 
 <details>
 <summary>Full numbers: heuristic profile modes, 6 rows</summary>
@@ -87,63 +87,76 @@ Every run declares an explicit **capability and heuristic profile** at session o
 
 The engine exposes complete **rules semantics** without coupling to any single ML feature tensor, while keeping `gx-state`, `gx-view`, and `gx-core` free of strings and heap allocations:
 
-1. **Runtime structured state (`SeatView` / `FullView`):** Exposes per-seat public stats, post-layer object characteristics (`CR 613`), and explicit relationships. `SeatView::extra` (`00cbe30f3`) provides zero-alloc `ObjectExtra`, `spill_counters`, `PosingContext`, `TurnHistory`, and known hidden objects; Slice 4 completes layer-6 dynamic grants and `CR 607` linked-ability values.
-2. **Static card and ability semantics (out-of-band):** Runtime objects carry `(card_id, face)` mapped at the edge to `(Oracle ID, face, ability ordinal)`. Encoders join static printed ability/cost/effect templates or Oracle text once at startup.
+1. **Runtime structured state (`SeatView` / `FullView`):** Exposes per-seat public stats, post-layer object characteristics (`CR 613`), and explicit relationships. `SeatView::extra` (`00cbe30f3`) and `SeatView` completeness (`#5371`) provide zero-alloc `ObjectExtra` fields, `spill_counters`, `PosingContext`, `TurnHistory`, known hidden objects, `granted_routines`, `granted_protections`, `continuous_effects`, `ce_locked_targets`, `chosen_marks`, `linked_objects` (`CR 607`), and `object_marks`.
+2. **Static card and ability semantics (out-of-band):** Runtime objects carry `(card_id, face)` mapped at the edge to `(Oracle ID, face, ability ordinal)`. `gx_encode::templates` (`CardTemplates`, `hash_feature`, `TemplateKind`, `build_granted_routine`, `SeatView::templates_of`, `#5370`) joins static printed and granted ability/cost/effect templates outside the hot-path store.
 3. **Closed history facts:** Watchers and turn history are exposed as a closed CR-defined `TurnHistory` struct (lands played, draws, spells cast, life gained/lost, deaths, damage taken, nonland entries), never engine-private watcher objects ([12 state blob](12-state-blob.md#decisions)).
 
 ### `§4` SpellBench support
 
-SpellBench v2 support uses a clean-room edge adapter over `gx-core` and `gx-encode` (built on the `n2` layout of [D30](00-decisions.md)) speaking NDJSON over stdio (`hello`, `validate_deck`, `reset`, `step`):
+SpellBench v2 support is implemented as a clean-room edge adapter in `gx-server::spellbench` over `gx-core`, `gx-encode`, and `gx-policy` (built on the `n2` layout of [D30](00-decisions.md)) and exposed via the `gx-spellbench` CLI binary (`crates/gx-server/src/bin/gx-spellbench.rs`):
 
-- **Decision mapping:** Uses the 21-row SpellBench v2 question-group mapping in [27 decision API](27-decision-api.md#the-single-question-view), backed by exact `combat::can_skip` + `combat::options_excluding` (removing the 32-node clone budget needed by whole-form engines).
-- **Explicit capability negotiation:** Honors stock 2-seat (`p0`, `p1`) auto-damage defaults for leaderboard parity while exposing opt-in capability flags for `manual_combat_damage` (`§2`), `manual` mana windows, and `seats > 2`. Unsupported cards or mechanics return a structured `unsupported:<kind>` refusal.
+- **Session, state & decision codec (`#5386`):** `gx-server::spellbench::Session<P>` runs two-seat `n2` games with redacted `SeatView` + `ViewerHandles` state serialization, the 21-row SpellBench v2 question-group mapping in [27 decision API](27-decision-api.md#the-single-question-view), and `PlayMode::SPELLBENCH_V2` elision.
+- **Exact sequential combat (`#5400`):** `gx-server::spellbench::combat` drives per-creature `declare_attack` / `declare_block` substeps directly over `combat::can_skip` and `combat::options_excluding` (`#5389`), with zero Menace/Lure/MaxBlockers fallback or clone-budget heuristics.
+- **NDJSON stdio protocol & CLI (`#5397`):** `gx-server::spellbench::proto` handles `hello`, `validate_deck`, `reset`, `step`, and `concede` over stdin/stdout NDJSON, honoring stock 2-seat (`p0`, `p1`) defaults while exposing explicit mode/capability flags and returning structured refusal errors for unsupported cards.
+
+```bash
+# Run the SpellBench v2 NDJSON server (Cargo or Bazel)
+cargo run -p gx-server --bin gx-spellbench
+bazelisk run //crates/gx-server:gx-spellbench
+```
+
+```json
+{"cmd":"hello","id":1}
+{"cmd":"reset","decks":[[{"name":"Forest","count":20},{"name":"Grizzly Bears","count":40}],[{"name":"Forest","count":20},{"name":"Grizzly Bears","count":40}]],"seed":42,"mode":"spellbench_v2"}
+{"cmd":"step","action":0}
+```
 
 ### `§5` Search support
 
-Search support is native to gaussian's `Copy` store architecture ([00 overview](00-overview.md#the-store)):
+Search support is native to gaussian's `Copy` store architecture ([00 overview](00-overview.md#the-store)) and completed across `#5367`, `#5368`, `#5372`, `#5375`, `#5389`, and `#5400`:
 
 - **Non-mutating forks:** `store` and `derived` are flat, pointer-free `Copy` buffers (<= 128 KB at 4 seats, D17). `gx-search::fork` clones live regions without touching caller-owned `Scratch` (D2).
-- **Reversible transitions:** Journal undo marks (D6) roll back partial casts, payments, and combat declarations in place without copying buffers.
-- **Explicit codec state:** Combat stepping carries only a `u64` excluded-slot mask, allowing MCTS, IS-MCTS, PIMC, and minimax to fork at any substep with zero hidden side tables.
+- **Reversible transitions:** Always-open CR 508.1a / 509.1a journal undo marks (`CALLER_OVER_MARK`, `#5367`, D6) roll back partial casts, payments, and combat declarations in place without copying buffers.
+- **Explicit codec state:** Combat stepping (`#5389`, `#5400`) carries only a `u64` excluded-slot mask (`skip_mask`), while structured choices carry explicit `(min, max)` bounds (`#5368`, `#5372`), allowing MCTS, IS-MCTS, PIMC, and minimax to fork at any substep with zero hidden side tables.
 
 ### `§6` Legality validation
 
-Rules correctness follows gaussian's three-tier proof hierarchy ([compliance](../compliance.md)):
+Rules correctness follows gaussian's three-tier proof hierarchy ([compliance](../compliance.md)). All in-repo verification infrastructure (`gx-scenario`, `gx-oracle`, `gx-vizier`, `gx-known`, `gx-spellbench`) is **Built**; running external quarantine-box non-family lockstep campaigns (`Forge`/`XMage` P5 or `cantrip-rs` P6) remains an operational step outside repo code (**Partial (Ops)**):
 
 1. **CR ledger & mutation testing:** Every CR id has one home in `docs/rules/`, proved by scenarios under `scenarios/` whose mutants fail on `[expect]` facts.
-2. **Cross-engine lockstep:** Canonical traces (`gx-oracle::canon`) and L0 state-blob diffs (`gx-blob`) compare engines and classify every divergence into *question shape*, *capability gap*, or *rules disagreement* before editing engine code ([26 policies](26-policies.md#classify-every-difference-first)).
-3. **Engine-neutral compliance corpus:** `gx-vizier` runs external expected-outcome suites with `checkpoint` and `assert_replay`, counting unsupported cards honestly in the denominator.
+2. **Cross-engine lockstep:** Canonical traces (`gx-oracle::canon`), `gx-known`, and L0 state-blob diffs (`gx-blob`) compare engines and classify every divergence into *question shape*, *capability gap*, or *rules disagreement* before editing engine code ([26 policies](26-policies.md#classify-every-difference-first)).
+3. **Engine-neutral compliance corpus:** `gx-vizier` and `gx-spellbench` run external expected-outcome suites with `checkpoint` and `assert_replay`, counting unsupported cards honestly in the denominator.
 
 ### `§7` GPU-accelerated RL pipelines
 
-To overlap Rust simulation with Python/GPU evaluation, the pipeline exposes **asynchronous, pipelined multi-game batching**:
+To overlap Rust simulation with Python/GPU evaluation, the pipeline ships **asynchronous, pipelined multi-game batching** and **batched coroutine search**:
 
-- **Double-buffered collection:** Workers partition concurrent game slots into two async banks (ping-pong) so Rust stepping overlaps with batched GPU RPCs over binary UDS framing, eliminating per-step JSON/Python stalls.
-- **Batched search inference:** Cross-game lockstep leaf batching and within-game virtual-loss leaf batching keep batch utilization high during IS-MCTS rollouts.
+- **Framework-agnostic binary framing & async UDS batcher (`#5379`):** `gx_infer::batch` provides zero-JSON binary framing (`Dtype`, `ArraySlice`, `FrameMeta`, `write_frame`/`read_frame`), an async coalescing `UdsBatchClient`, and `LocalBatchAdapter` so Rust stepping overlaps with batched GPU RPCs.
+- **Batched coroutine search (`#5377`):** `gx_search::batched` runs transport-agnostic coroutine leaf-batched N-seat max-N IS-MCTS with virtual loss and belief pins, keeping GPU batch utilization high across concurrent rollouts.
 - **Model neutrality:** `gx-encode` serves both GPU-batched Entity Graph Transformers and bit-exact CPU `i8` networks (`gx-infer`) over one interface.
 
 ### `§8` Persistent game-state recording
 
-Gaussian separates archival replay tapes from materialized training shards so offline datasets never lock to one encoder schema:
+Gaussian separates archival replay tapes, search-stats logs, and materialized training shards so offline datasets never lock to one encoder schema:
 
-1. **Archival replay & search tape (`gxgame/1` + search stats):** Stores deck digests, card pool/rules pins, explicit random-result tape (`§9`), chosen actions, terminal outcomes, and optional per-decision search statistics (visit counts, root values, Q-values).
+1. **Archival replay & search-stats tapes (`gxgame/1` + `gxsearch/1`, `#5361`):** Stores deck digests, card pool/rules pins, explicit random-result tape (`§9`), chosen actions, terminal outcomes, and per-decision search statistics (visit counts, root values, Q-values) via `gx_log::train::search` (`gxsearch/1`).
 2. **Materialized training shard (`gxtrain/1` or entity-graph shard):** Stores pre-encoded states, legal candidate lists, action/value targets, and schema hash ([22 encoders](22-encoders.md#schema-and-hash)) for offline inspection and GPU training without re-running the engine.
 
 ### `§9` Deterministic gameplay
 
-Determinism operates at both single-engine and cross-engine levels:
+Determinism operates at both single-engine and cross-engine levels (`Xoshiro256`, `gx-blob`, `gx-alloc`):
 
-- **Single-engine reproducibility:** Identical setup, `ChanceSource::Rng` seed, and decision sequence produce byte-identical event logs, hashes, and outcomes; policy randomness uses pure `gx_policy::draw(cx, salt, bound)` ([seeding](../seeding.md)).
+- **Single-engine reproducibility:** Identical setup, `ChanceSource::Rng` (`Xoshiro256`) seed, and decision sequence produce byte-identical event logs, hashes, and outcomes; policy randomness uses pure `gx_policy::draw(cx, salt, bound)` ([seeding](../seeding.md)).
 - **Cross-engine reproducibility (`§6`):** Every `Shuffle` order (`CR 701.24a`) and random `Chance` outcome (`CR 705.1`, `CR 706.1`) records into `ChanceSource::Tape` so engines in Java, Go, or Rust replay identical outcomes ([12 state blob](12-state-blob.md#decisions)).
 
 ![Entity identity and visibility lifecycle across CR 400.7 zone moves, shuffles, per-viewer handles, gx-encode permutation invariance proof, and edge belief tracking into Redeal.](img/28-identity-visibility.svg)
 
 ### `§10` Stable entity identifiers and references
 
-Store slots and global physical-card UUIDs leak hidden identities across shuffles and zone changes, conflicting with `§11`. Gaussian scopes stability strictly to **CR 400.7 object lifetimes per viewer**:
+Store slots and global physical-card UUIDs leak hidden identities across shuffles and zone changes, conflicting with `§11`. Gaussian scopes stability strictly to **CR 400.7 object lifetimes per viewer** (`#5359`):
 
 - **Core primitive:** `gx-state` increments a slot's `incarnation` on every `ZoneMove` (D5).
-- **Edge handle layer:** Each viewer maintains a per-game secret `K_v` and exposes `handle = H(K_v, slot, incarnation)` only when `seat_view::sees` holds.
+- **Edge handle layer:** `gx_encode::view::ViewerHandles` (`#5359`) maintains a per-game secret `K_v` per viewer and exposes `handle = H(K_v, slot, incarnation)` only when `seat_view::sees` holds.
 - **Guarantees:** Permanents on the battlefield, spells on the stack, and cards in the viewer's own hand keep stable IDs across turns for GNN edges and subgraph caching; any zone change or hidden-zone `Shuffle` rotates the handle to an unlinkable ID.
 
 ### `§11` Configurable information visibility
@@ -152,7 +165,7 @@ Visibility is enforced by Rust's type system and verified by randomized permutat
 
 - **Perfect information:** `FullView` / `HiddenEncoder` exposes all zones (including ordered libraries and all hands); live tables (`gx-server`, parity, SpellBench) refuse hidden encoders at compile or registration time.
 - **Player-perspective observation:** `SeatView` / `SeatEncoder` exposes only public zones, the viewer's hand, revealed cards (`known` mask), public face-down characteristics (`CR 708.2`, `CR 708.5`, `CR 400.2`), and hidden zone counts. `gx-encode::kit::check_seat` permutes hidden cards and fails if a single output byte changes.
-- **Determinization & belief tracking:** `gx-search` constructs `SeatRoot` from the masked view and samples consistent worlds via `Redeal::world_of`. Cross-turn observation memory lives in an edge-side belief tracker fed as pin constraints into `Redeal::world_of`, never inside the 128 KB store (D1).
+- **Determinization & belief tracking (`#5359`):** `gx-search` constructs `SeatRoot` from the masked view and feeds edge-side `gx_search::determinise::{ObservationMemory, BeliefPins}` into `Redeal::world_of_pinned`, keeping cross-turn belief state strictly outside the 128 KB store (D1).
 
 ## Alignment with `magezero-gnn-spec.md`
 
@@ -193,23 +206,25 @@ Before freezing `engine-standard-proposal.md` across multiple engines, gaussian 
 
 ## Delivery roadmap
 
-![Two-phase standalone PR dependency graph from Slice 1 (216bee5da) and SeatView::extra (00cbe30f3) through Slices 2a–2c, 3a–3b, Slice 4, and Phase 2 SpellBench v2, GPU batching, and gx-log search stats.](img/28-delivery-roadmap.svg)
+![Two-phase standalone PR delivery graph showing all Phase 1 core/edge slices and Phase 2 SpellBench v2, GPU batching, batched IS-MCTS, and gxsearch/1 stats landed.](img/28-delivery-roadmap.svg)
 
-Every unit lands as a standalone pull request under the 750-line cap (`CONTRIBUTING.md`), touching zero protected paths (no `owner-ok` required).
+Every code slice landed as a standalone pull request under the 750-line cap (`CONTRIBUTING.md`), touching zero protected paths (no `owner-ok` required).
 
 <details>
-<summary>Full numbers: standalone delivery slices, 8 rows</summary>
+<summary>Full numbers: standalone delivery slices, 10 rows</summary>
 
 | Slice | Proposal sections | Scope | State |
 |---|---|---|---|
-| 1 | `§1` | `DeclareBlocker` closing-batch observation (CR 509.1i, 509.2a, 509.3) + 4-seat scenario + `BlockTriggerPerBlocker` mutant | Built (`cr-509-blocker-batch-gx-c4b2`, `216bee5da`) |
-| 2a | `§1` | Explicit 32-bit `(seat, min, max, mode)` on `CHOOSE_OBJS` & `CHOOSE_HAND`; candidate clamping (CR 609.3); `choose::bounds()` | Scoped (~450–500 lines) |
-| 2b | `§1`, `§4` | Expose `min`/`max` on `gx-server` wire `decision` + re-bless `wire.txt` golden | Scoped (~100–130 lines) |
-| 2c | `§1` | Compile-time refusal of `CHOOSE_MAY` inside non-`EVENT_GROUP` `FOR_EACH_OBJ` + census test | Scoped (~120–160 lines) |
-| 3a | `§1`, `§5` | Always open 508.1a / 509.1a combat undo marks (fast-pathing `!has_combat_checks()` past `pc::TOTAL`) | Scoped (~120–160 lines) |
-| 3b | `§1`, `§4`, `§5` | Exact `combat::can_skip` + `combat::options_excluding` (`skip_mask: u64`) + `MaxBlockers` cap in `BlockProblem` + exhaustive DFS test | Scoped (~280–360 lines) |
-| 4 | `§2`, `§3`, `§10`, `§11` | Clean `autopay` `class::MANA` suppression; layer-6 grants + CR 607 links (`SeatView::extra` on `main` at `00cbe30f3`); CR 400.7 per-viewer handles + belief-pin `Redeal` | Planned |
-| 5 | `§4`, `§7`, `§8` | Clean-room `SpellBench v2` NDJSON engine codec (`n2` layout, D30); promote async UDS GPU batcher; `gx-log` search-stats exporter | Planned |
+| 1 | `§1` | `DeclareBlocker` closing-batch observation (`CR 509.1i`, `509.2a`, `509.3`, `702.25a`) + 4-seat scenario + `BlockTriggerPerBlocker` mutant | Built (`#5354`, `216bee5da`) |
+| 2a | `§1`, `§5` | Explicit 32-bit `(seat, min, max, mode)` on `CHOOSE_OBJS` & `CHOOSE_HAND`; candidate clamping (`CR 609.3`); `choose::bounds()` | Built (`#5368`) |
+| 2b | `§1`, `§4`, `§5` | Expose `"min"`/`"max"` on `gx-server` wire `decision` + re-bless `wire.txt` golden | Built (`#5372`) |
+| 2c | `§1`, `§5` | Compile-time refusal of `Opcode::ChooseMay` inside non-`EVENT_GROUP` `FOR_EACH_OBJ` (`gx-compile/src/routine/validate.rs`) | Built (`#5375`) |
+| 3a | `§1`, `§5` | Always open CR 508.1a / 509.1a combat undo marks + `CALLER_OVER_MARK` deferred closing (`gx-state`/`gx-core`) | Built (`#5367`) |
+| 3b | `§1`, `§4`, `§5` | Exact `BlockProblem` `skip_mask: u64` + `MaxBlockers` `a_cap` + zero-alloc `combat::{can_skip, options_excluding, set_slot, has_slot}` | Built (`#5389`) |
+| 4 | `§2`, `§3`, `§10`, `§11` | `PlayMode` (`#5364`); `SeatView` completeness (`00cbe30f3`, `#5371`) + `gx_encode::templates` (`#5370`); `ViewerHandles` + `ObservationMemory`/`BeliefPins`/`Redeal::world_of_pinned` (`#5359`) | Built (`#5359`, `#5364`, `#5370`, `#5371`) |
+| 5a | `§4`, `§5` | Clean-room `gx-server::spellbench` (`n2` `Session<P>`, 21-row codec), exact `spellbench::combat`, `spellbench::proto` NDJSON + `gx-spellbench` CLI | Built (`#5386`, `#5397`, `#5400`) |
+| 5b | `§7` | `gx_infer::batch` binary framing + async coalescing `UdsBatchClient`/`LocalBatchAdapter`; `gx_search::batched` coroutine leaf-batched IS-MCTS | Built (`#5377`, `#5379`) |
+| 5c | `§8` | `gx_log::train::search` (`gxsearch/1` search-stats recording format) | Built (`#5361`) |
 
 </details>
 
