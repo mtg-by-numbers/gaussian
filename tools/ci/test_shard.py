@@ -214,6 +214,11 @@ class Bench(unittest.TestCase):
                "gate": {"rows": ["b@4", "c@4"]}}
         self.assertEqual(shard.all_rows(doc, ["d@4", "a@4"])[:4], ["a@4", "b@4", "c@4", "d@4"])
 
+    def test_all_rows_measures_the_rows_kept_from_an_older_run_first(self):
+        doc = {"results": [{"bench": "a", "seats": 4}, {"bench": "b", "seats": 4, "measured_at": "old"},
+                           {"bench": "c", "seats": 4}, {"bench": "d", "seats": 4, "measured_at": "old"}]}
+        self.assertEqual(shard.all_rows(doc)[:4], ["b@4", "d@4", "a@4", "c@4"])
+
     def test_all_rows_deals_a_measurable_row_the_baseline_lacks(self):
         import run
         doc = {"results": [{"bench": "transition", "seats": 4}]}
