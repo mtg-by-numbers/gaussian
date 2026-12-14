@@ -415,6 +415,12 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
         // Engine point (CR 509.3c, 603.2): the declaration of blockers
         // names no attacker for its group.
         0
+    } else if ev.kind == K::DeclareBlocker as u8
+        && e.flags & flags::GROUP != 0
+        && attacker_subject(prog, e)
+    {
+        // CR 509.3a, 603.2: "that creature" of a block row is the attacker.
+        ev.b
     } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
         // CR 303.4, 603.2: a step row about the controller of the
         // enchanted object reads that object as "that creature".
@@ -427,6 +433,17 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
     } else {
         at.subject
     }
+}
+
+/// Whether `e`'s block row names the attacker as its subject ([`seat::ATTACKER_SUBJECT`]).
+#[cold]
+#[inline(never)]
+fn attacker_subject(prog: &dyn Program, e: &TrigEntry) -> bool {
+    // Engine point (CR 509.3a, 603.2): the group names the blocker, as a plain block row's does.
+    !gx_state::mutant::on("block-group-names-the-blocker")
+        && prog
+            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
+            .is_some_and(|t| t.seat & gx_prog::spell::seat::ATTACKER_SUBJECT != 0)
 }
 
 /// The tests after the bucket: qualifier, subject filter, "one or more",

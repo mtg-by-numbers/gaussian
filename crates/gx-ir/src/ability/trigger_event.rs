@@ -349,4 +349,8 @@ pub enum TriggerEvent {
     /// A Vehicle passing the filter becomes crewed (CR 702.122e, 603.2): a crew
     /// ability of it resolves.
     Crewed(Filter),
+    /// A creature passing the filter blocks a creature, and the body's "that
+    /// creature" is the attacker it blocks, not the blocker (CR 509.3a,
+    /// 603.2): `Blocks` for a body that names the pair's other creature.
+    BlocksAttacker(Filter),
 }

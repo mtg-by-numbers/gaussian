@@ -37,6 +37,10 @@ pub const EACH_PLAYER: u8 = 1 << 5;
 /// by a creature": once for each creature that blocks it, CR 509.3d). The
 /// trigger's subject stays the blocker ("that creature").
 pub const ATTACKER_SIDE: u8 = 1 << 6;
+/// On a `Blocks` row without [`ATTACKER_SIDE`]: the trigger's subject ("that
+/// creature") is the attacker the declaration names, not the blocker (CR
+/// 509.3a, 603.2).
+pub const ATTACKER_SUBJECT: u8 = 1 << 7;
 /// The relation bits (bits 0 and 1), which [`FIRST`] and [`EACH_PLAYER`]
 /// sit above: an object-event path reads the relation alone.
 pub const RELATION: u8 = 0x03;

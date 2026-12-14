@@ -35,6 +35,9 @@ std::thread_local! {
     /// Whether the body belongs to a trigger of some creature's attack, whose
     /// event subject is the attacker (its defending seat is kept the same way).
     static ANY_ATTACKS: Cell<bool> = const { Cell::new(false) };
+    /// The block pair the body belongs to, as `(it is a "blocks" row, its
+    /// creature is the source alone)` (CR 509.3a, 509.3d); [`pair`].
+    static PAIR: Cell<Option<(bool, bool)>> = const { Cell::new(None) };
 }
 
 /// Restores the previous flags when dropped.
@@ -90,6 +93,8 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::AttacksDefender { .. }
         | TriggerEvent::Blocks(_)
+        | TriggerEvent::BlocksAttacker(_)
+        | TriggerEvent::BecomesBlockedBy(_)
         | TriggerEvent::BecomesMonstrous(_)
         | TriggerEvent::Connives(_)
         | TriggerEvent::Fights(_)
@@ -122,6 +127,8 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::AttacksAlone(_)
             | TriggerEvent::AttacksDefender { .. }
             | TriggerEvent::Blocks(_)
+            | TriggerEvent::BlocksAttacker(_)
+            | TriggerEvent::BecomesBlockedBy(_)
             | TriggerEvent::BecomesMonstrous(_)
             | TriggerEvent::Connives(_)
             | TriggerEvent::Fights(_)
@@ -148,7 +155,23 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         SOURCE_ATTACKS.with(|c| c.replace(source_attacks)),
         ANY_ATTACKS.with(|c| c.replace(any_attacks)),
     );
-    f()
+    let pair = match ev {
+        TriggerEvent::Blocks(o) | TriggerEvent::BlocksAttacker(o) => {
+            Some((true, is_self_source(o)))
+        }
+        TriggerEvent::BecomesBlockedBy(o) => Some((false, is_self_source(o))),
+        _ => None,
+    };
+    let before = PAIR.with(|c| c.replace(pair));
+    let out = f();
+    PAIR.with(|c| c.set(before));
+    out
+}
+
+/// The block pair of the body being lowered: `(a "blocks" row, its creature
+/// is the source alone)` (CR 509.3a, 509.3d); `None` outside one.
+pub fn pair() -> Option<(bool, bool)> {
+    PAIR.with(Cell::get)
 }
 
 /// Whether the body being lowered is a single-object trigger's (group-carrying).

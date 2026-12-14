@@ -543,6 +543,7 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // while the announcement and the body lower, so "not the card this became"
     // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to
     // hidden zones (hand, library) cannot track the moved card.
+    let event = super::lanes::m1p_combat::pair_subject(event, x.get("body"));
     let _moved_to = super::filter::self_moved_to(match &event {
         TriggerEvent::ZoneChange { to, objects, .. }
             if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>

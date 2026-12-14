@@ -274,10 +274,18 @@ static ANY: Filter = Filter::Any;
 /// "This object" (CR 109.2), the filter of a row about its own source.
 static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
 
-/// The seat bits of a block row: "becomes blocked by" reads the attacker (CR 509.3d).
+/// The row of a block event: `Blocks`, with the seat bits of [`block_seat`].
+fn block_row<'a>(ev: &TriggerEvent, f: &'a Filter) -> (On, u8, &'a Filter) {
+    (On::Blocks, block_seat(ev), f)
+}
+
+/// The seat bits of a block row: "becomes blocked by" reads the attacker (CR 509.3d);
+/// a body naming the attacker reads it as the subject (CR 509.3a).
 fn block_seat(ev: &TriggerEvent) -> u8 {
     if matches!(ev, TriggerEvent::BecomesBlockedBy(_)) {
         seat::ATTACKER_SIDE
+    } else if matches!(ev, TriggerEvent::BlocksAttacker(_)) {
+        seat::ATTACKER_SUBJECT
     } else {
         seat::ANY
     }
@@ -293,7 +301,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
         // CR 506.5: the plain attack row; `atkwith::cond` adds the alone test.
         T::Attacks(f) | T::AttacksAlone(f) => (On::Attacks, seat::ANY, f),
-        T::Blocks(f) | T::BecomesBlockedBy(f) => (On::Blocks, block_seat(ev), f),
+        T::Blocks(f) | T::BecomesBlockedBy(f) | T::BlocksAttacker(f) => block_row(ev, f),
         // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
         T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
         // CR 508.3f, 509.3g: the declaration's row for an attacker with no blocker.

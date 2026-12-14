@@ -711,6 +711,13 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         // `EventSubject`, so `ControllerOf(EventSubject)`, a property read on
         // it and an `ObjectMatches` over it keep their kind refusals.
         Some("One") if kind(a) == Some("EventSubject") => Ok(ObjSet::EventGroup),
+        // CR 509.3d: "that creature" of a block pair, the same one-member group.
+        Some("One")
+            if kind(a) == Some("BlockPair")
+                && obj_ref(a).is_ok_and(|o| o == ObjRef::EventSubject) =>
+        {
+            Ok(ObjSet::EventGroup)
+        }
         Some("One") => Ok(ObjSet::One(obj_ref(a)?)),
         Some("Targets") => a
             .int()
