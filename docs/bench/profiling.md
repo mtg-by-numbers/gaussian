@@ -179,10 +179,10 @@ PATH="$HOME/.cargo/bin:$PATH" cargo bloat --profile profiling -p gx-bench --bin 
 
 **Question it answers.** How much of what is left is code layout rather than algorithm: which branch is the common one, which call sits on the hot path, which copy of a generic to inline. Fat link-time optimisation (`Cargo.toml`) equalises the cross-crate calls but cannot know a game's branch frequencies; a second build compiled from a recorded profile can. It is a throughput build, not a measurement: nothing here writes a baseline, a gated row or a published number.
 
-**Command.** `tools/repro/fast.sh` is the one PGO builder: an instrumented build under `target/fast-pgo-gen`, a training run, `llvm-profdata merge` (rustup's `llvm-tools` component of the pinned toolchain), then a `-Cprofile-use` build. `--bin play` (the default) trains on `runs/pgo/train-*.toml` and `--check` proves it plays the same games as release; `--bin gx-bench` builds the bench binary, trained on `--random-game 1 300` and `real_cmdr_whole 300 4`. `--dry-run` prints the plan without running it. See the header of `tools/repro/fast.sh` and [tools/repro/README.md](../../tools/repro/README.md).
+**Command.** `tools/repro/fast.sh` is the one PGO builder: an instrumented build under `target/fast-pgo-gen`, a training run, `llvm-profdata merge` (rustup's `llvm-tools` component of the pinned toolchain), then a `-Cprofile-use` build. `--bin pair` (the default) trains on `pair` games (three tables, training seeds apart from the bench's) and `--check` proves it plays the same games as release; `--bin gx-bench` builds the bench binary, trained on `--random-game 1 300` and `real_cmdr_whole 300 4`. `--dry-run` prints the plan without running it. See the header of `tools/repro/fast.sh` and [tools/repro/README.md](../../tools/repro/README.md).
 
 ```sh
-tools/repro/fast.sh --check                            # the play binary, same games as release
+tools/repro/fast.sh --check                            # the pair binary, same games as release
 tools/repro/fast.sh --bin gx-bench                     # the gx-bench binary
 perf stat -e instructions:u,cycles:u <binary>          # confirm on a quiet machine
 ```
@@ -211,7 +211,7 @@ The gated rows move in both directions: the profile is chosen for whole games, s
 
 | Tool | Status | Question it answers | Command | Quiet machine? |
 |---|---|---|---|---|
-| `tools/repro/fast.sh` | landed | A profile-guided `play` or `gx-bench` build, and with `--check` proof of the same games as release | `tools/repro/fast.sh [--bin play\|gx-bench] [--check]` | No |
+| `tools/repro/fast.sh` | landed | A profile-guided `pair` or `gx-bench` build, and with `--check` proof of the same games as release | `tools/repro/fast.sh [--bin pair\|gx-bench] [--check]` | No |
 | `tools/bench/run.py` | landed | Differenced Callgrind `Ir`, simulated misses, and top symbols across the `gx-bench` suite (with `perf` fallback) | `python3 tools/bench/run.py [--only NAME@SEATS] [--no-cache-sim]` | No (Callgrind) |
 | `tools/bench/regress.py` | landed | One-sided merge gate: compares gated rows (`Ir` only) against `docs/hld/spec/bench-baseline.json` | `python3 tools/bench/regress.py --report` | No |
 | `tools/bench/scale.py` | landed | How cost grows along board axes (permanents, effects, triggers, replacements, graveyard, seats), with linear slopes | `python3 tools/bench/scale.py --gaussian-only` | No |
