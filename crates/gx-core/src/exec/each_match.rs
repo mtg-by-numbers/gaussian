@@ -103,6 +103,8 @@ impl Exec<'_> {
         let source = self.ctx_of(Ctx::Source);
         let mut cx = FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
+            // CR 115.1c: the seats in the game, read by a per-seat control test.
+            seats: super::seats(g) as u8,
             source,
             attached: if f.reads_attached() {
                 crate::trigger::attached_of(g.regions().slots, source)

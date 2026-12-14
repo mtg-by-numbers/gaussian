@@ -1,0 +1,72 @@
+# Four-seat Commander: the first chapter of a real Saga has each opponent
+# choose a creature they control with the greatest mana value among theirs, then
+# returns the chosen creatures to their owners' hands together (Oracle id
+# 67d29e56-9ca8-46bc-9ee0-20184e867ce4). The opponents choose for themselves in
+# turn order: the first has two tied greatest creatures and picks one, the
+# second has one, the third has none; a smaller creature, and the caster's own
+# larger one, stay (CR 608.2d, 101.4, 609.1).
+scenario a-real-chapter-has-each-opponent-choose-their-own-greatest-value-and-return-them-together
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag multiplayer choose oracle
+def "Sonic Saga" oracle 67d29e56-9ca8-46bc-9ee0-20184e867ce4
+def "Tri Drake" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+def "Mid Beast" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Squire" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Brute" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Five Elemental" oracle a152674f-be29-40ab-8dd9-376fd4eb3bb8
+
+[setup]
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Five Elemental" as @mine
+card p2 battlefield "Tri Drake" as @tied1
+card p2 battlefield "Mid Beast" as @tied2
+card p2 battlefield "Stand-in Squire" as @small
+card p3 battlefield "Five Elemental" as @big
+card p3 battlefield "Tall Brute" as @spare
+card p1 library "Chalk Flat" x 10
+card p1 hand "Sonic Saga" as @saga
+mana p1 {4}{U}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @tied1
+offered choose @tied2
+not-offered choose @small
+
+[actions]
+p2 choose @tied1
+
+[expect]
+decision p3 choose
+offered choose @big
+not-offered choose @spare
+
+[actions]
+p3 choose @big
+
+[expect]
+zone @tied1 hand
+zone @big hand
+zone @tied2 battlefield
+zone @small battlefield
+zone @spare battlefield
+zone @mine battlefield

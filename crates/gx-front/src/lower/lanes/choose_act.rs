@@ -26,6 +26,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
+#[path = "choose_act/each.rs"]
+mod each;
+
 use super::Hooks;
 use crate::json::Value;
 use crate::lower::ability::destination;
@@ -296,6 +299,9 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     if let Some(r) = matched_rest(ins, at) {
         return Some((2, lower_rest(&r, &ins[at + 2..])));
     }
+    if let Some(e) = each::matched(ins, at) {
+        return Some((2, each::lower(&e, &ins[at + 2..])));
+    }
     let p = matched(ins, at)?;
     Some((2, lower(&p, &ins[at + 2..])))
 }
@@ -452,7 +458,7 @@ fn all_paired(v: &Value) -> bool {
     if let Some(xs) = v.arr() {
         let mut i = 0;
         while i < xs.len() {
-            if matched_kinds(xs, i).is_some() || matched_rest(xs, i).is_some() {
+            if matched_kinds(xs, i).is_some() || matched_rest(xs, i).is_some() || each::matched(xs, i).is_some() {
                 i += 2;
                 continue;
             }
