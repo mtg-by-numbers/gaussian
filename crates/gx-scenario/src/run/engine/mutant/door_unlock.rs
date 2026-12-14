@@ -24,6 +24,14 @@ group! {
     RoomUncastShowsHalves,
     /// A copy of a Room keeps the doors the Room had unlocked (CR 709.5b).
     RoomCopyKeepsDoors,
+    /// A copy of a Room spell cast as a half enters with no door unlocked (CR 709.5b, 709.5d, 707.10).
+    RoomSpellCopyEntersLocked,
+    /// An effect that locks a door leaves it unlocked (CR 709.5g).
+    DoorLockLeavesOpen,
+    /// An effect that locks or unlocks takes the first door, unasked (CR 709.5g).
+    DoorEffectFirstDoor,
+    /// An effect that unlocks a door fits a door already unlocked (CR 709.5f).
+    DoorUnlockFitsOpenDoor,
     /// A door is not the half that holds the ability: any unlock fires every half's rows (CR 709.5j).
     RoomDoorNotTheHalf,
     /// A Room that enters with its cast half's door unlocked triggers nothing
@@ -42,7 +50,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnlockAnyTime, "unlock-any-time"),
     (M::RoomUncastShowsHalves, "room-uncast-shows-halves"),
     (M::RoomDoorNotTheHalf, "room-door-not-the-half"),
+    (M::RoomSpellCopyEntersLocked, "room-spell-copy-enters-locked"),
     (M::RoomCopyKeepsDoors, "room-copy-keeps-doors"),
+    (M::DoorLockLeavesOpen, "door-lock-leaves-open"),
+    (M::DoorEffectFirstDoor, "door-effect-first-door"),
+    (M::DoorUnlockFitsOpenDoor, "door-unlock-fits-open-door"),
     (M::UnlockOfferedPhasedOut, "unlock-offered-phased-out"),
     (M::UnlockOfferedFaceDown, "unlock-offered-face-down"),
     (M::UnlockTriggerSkippedOnEntry, "unlock-trigger-skipped-on-entry"),
@@ -86,7 +98,30 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RoomCopyKeepsDoors,
         &["709.5b"],
-        &["a-copy-of-a-real-room-has-both-halves-and-no-door-unlocked"],
+        &[
+            "a-copy-of-a-real-room-has-both-halves-and-no-door-unlocked",
+            "a-clone-of-a-room-with-a-door-open-has-no-door-unlocked",
+        ],
+    ),
+    (
+        M::RoomSpellCopyEntersLocked,
+        &["709.5d"],
+        &["a-copy-of-a-room-spell-cast-as-a-half-enters-with-that-door-unlocked"],
+    ),
+    (
+        M::DoorLockLeavesOpen,
+        &["709.5g"],
+        &["an-effect-that-locks-or-unlocks-a-door-lets-its-controller-pick-the-door"],
+    ),
+    (
+        M::DoorEffectFirstDoor,
+        &["709.5g"],
+        &["an-effect-that-locks-or-unlocks-a-door-lets-its-controller-pick-the-door"],
+    ),
+    (
+        M::DoorUnlockFitsOpenDoor,
+        &["709.5f"],
+        &["an-effect-that-unlocks-a-door-takes-the-only-locked-one"],
     ),
     (
         M::RoomDoorNotTheHalf,
@@ -125,6 +160,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RoomUncastShowsHalves, "gx-core::act::entering::room"),
     (M::RoomDoorNotTheHalf, "gx-core::trigger::door"),
     (M::RoomCopyKeepsDoors, "gx-core::exec::faces"),
+    (M::DoorLockLeavesOpen, "gx-state::event::emit::faces"),
+    (M::DoorEffectFirstDoor, "gx-core::exec::faces"),
+    (M::DoorUnlockFitsOpenDoor, "gx-core::exec::faces"),
+    (M::RoomSpellCopyEntersLocked, "gx-state::event::emit::faces"),
     (M::UnlockOfferedPhasedOut, "gx-core::control::special::room"),
     (M::UnlockOfferedFaceDown, "gx-core::control::special::room"),
     (M::UnlockTriggerSkippedOnEntry, "gx-core::trigger::door"),

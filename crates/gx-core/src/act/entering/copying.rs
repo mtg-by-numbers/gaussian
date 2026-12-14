@@ -349,7 +349,10 @@ where
         let Some(c) = chars::get(&v, h) else {
             continue;
         };
-        let (power, copy) = (chars::power(&v, h).unwrap_or(0), c.copy);
+        let (power, copy) = (
+            chars::power(&v, h).unwrap_or(0),
+            crate::exec::faces::door::copy(pcx.prog, c.copy),
+        );
         let printed = chars::face_of(pcx.prog, copy).power;
         let Some(ctl) = chosen::chooser_in(g, rows.rows(), i, mark.a) else {
             continue;
@@ -482,7 +485,9 @@ where
     let mut value_copied = None;
     if let Some(h) = chosen_slot(g, value) {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        value_copied = chars::get(&d.view(), h).map(|c| c.copy);
+        // CR 709.5b: what is copied of a Room is both halves and no door open.
+        value_copied =
+            chars::get(&d.view(), h).map(|c| crate::exec::faces::door::copy(pcx.prog, c.copy));
     }
     if let Some(v) = value_copied {
         if !gx_state::mutant::on("entry-copy-keeps-printed-entry") {

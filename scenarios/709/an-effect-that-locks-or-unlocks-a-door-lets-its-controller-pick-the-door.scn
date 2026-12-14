@@ -1,0 +1,65 @@
+# An effect that locks or unlocks a door (CR 709.5g) has its controller pick one
+# door of the Room, which is unlocked when locked and locked when unlocked. A
+# real artifact (Oracle id 62320290-ac8e-4f92-bb06-3368f66ae0a9) aimed at a real
+# Room (Oracle id f7574379-d10e-4bbf-b0b1-13feee753d8b) with both doors locked:
+# the right door is picked and only it opens; a second use picks the open door
+# and locks it, so the Room shows its shared type line again. Four seats.
+scenario an-effect-that-locks-or-unlocks-a-door-lets-its-controller-pick-the-door
+cites 709.5g 709.5f
+source cr-rule 709.5g
+seats 4
+format commander
+tag faces layouts choose oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Key Ring" oracle 62320290-ac8e-4f92-bb06-3368f66ae0a9
+def "Key Ring Twin" oracle 62320290-ac8e-4f92-bb06-3368f66ae0a9
+
+[setup]
+card p1 graveyard "Hall Alpha" as @room
+card p1 battlefield "Key Ring" as @first
+card p1 battlefield "Key Ring Twin" as @second
+mana p1 {3}{3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @room battlefield
+p1 activate @first ability 1 target @room
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+mana-value @room 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 activate @second ability 1 target @room
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+mana-value @room 0
