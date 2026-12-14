@@ -11,6 +11,7 @@ use gx_front::census::Schema;
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::PlayerRef;
+use gx_front::ir::keyword::Keyword;
 use gx_front::lower::{self, dungeon};
 use gx_front::ogram::{self, FaceRec, Release};
 use gx_front::json;
@@ -97,5 +98,42 @@ fn each_release_dungeon_is_lowered_or_left_out_by_name() {
     assert_eq!(ds.cards.len() + ds.left_out.len(), 4);
     for (name, kinds) in &ds.left_out {
         assert!(!name.is_empty() && !kinds.is_empty(), "{name}: {kinds:?}");
+    }
+}
+
+/// The release's flag of a dungeon a free venture never begins (CR 701.49d), on a
+/// face of the layout the initiative's dungeon has, lowers to its own ability.
+#[test]
+fn the_flag_of_a_dungeon_begun_only_by_name_lowers() {
+    let Some(rel) = release() else { return };
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let flag = r#"{"args":"VentureOnlyByName","kind":"Unique"}"#;
+    let mut f = face(&[flag.to_owned(), room("Only", &[], LIFE)]);
+    f.layout = "double_faced_token".into();
+    let l = lower::judge(&schema, &f).expect("the flagged dungeon lowers");
+    assert_eq!(l.card.abilities[0], Ability::Keyword(Keyword::VentureOnlyByName));
+    assert_eq!(l.card.abilities.len(), 2);
+    // Another face of that layout is no dungeon: still refused.
+    let mut other = face(&[room("Only", &[], LIFE)]);
+    other.layout = "double_faced_token".into();
+    other.card = json::parse(
+        br#"{"abilities":[],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":[1,1],"subtypes":[],"supertypes":[]}}"#,
+    )
+    .expect("json");
+    assert!(lower::judge(&schema, &other).is_err());
+}
+
+/// "Take the initiative" is an effect of its actor (CR 727.2).
+#[test]
+fn taking_the_initiative_is_an_effect() {
+    let Some(rel) = release() else { return };
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let take = VENTURE.replace("\"Venture\"", "\"TakeInitiative\"");
+    let l = lower::judge(&schema, &face(&[room("Only", &[], &take)])).expect("lowers");
+    match &l.card.abilities[0] {
+        Ability::Triggered { body, .. } => {
+            assert_eq!(body.effects, vec![Effect::TakeInitiative(PlayerRef::You)]);
+        }
+        other => panic!("{other:?}"),
     }
 }

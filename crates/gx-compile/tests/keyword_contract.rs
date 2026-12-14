@@ -119,6 +119,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Partner => None,          // 702.124h
         K::PartnerText(_) => None,   // 702.124i: the text's id
         K::PartnerWith(_) => None,   // 702.124j: the partner's name
+        K::VentureOnlyByName => None, // 701.49d: a dungeon's flag, no keyword of 702
         K::ChooseBackground => None, // 702.124k
         K::DoctorsCompanion => None, // 702.124m
         // Rules chunk r27: a `Mechanic` node (`gx-front::lower::mech::kw3::unearth`).

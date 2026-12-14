@@ -54,6 +54,9 @@ group! {
     /// "If it was dealt damage this turn" of an exiled target is tested after
     /// the move, where its history is gone (wrong, CR 608.2h, 400.7).
     HistoryTestAfterMove,
+    /// "Take the initiative" designates the monarch instead: the holder of the
+    /// initiative stays as it was (wrong, CR 727.1, 727.3).
+    TakeInitiativeMakesMonarch,
     /// "Remove a counter" puts the counter on instead (wrong, CR 122.1).
     RemoveCountersAdds,
     /// "If this (a creature an opponent controls) would die, exile it
@@ -309,6 +312,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TakeInitiativeMakesMonarch,
+        &["727.1", "727.3"],
+        &["a-real-card-takes-the-initiative-from-its-holder"],
+    ),
+    (
         M::PayAnyPerformedIsFlag,
         &["107.14"],
         &["a-real-payment-of-any-amount-of-energy-deals-that-much"],
@@ -358,6 +366,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
     (M::PayAnyPerformedIsFlag, "gx-compile::routine::pay_any"),
+    (M::TakeInitiativeMakesMonarch, "gx-compile::routine::seam"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -370,6 +379,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LoyaltyMinusAdds => "loyalty-minus-adds",
         M::PrintedLoyaltyIsOne => "printed-loyalty-is-one",
         M::CanBeCommanderDropped => "can-be-commander-dropped",
+        M::TakeInitiativeMakesMonarch => "take-initiative-makes-monarch",
         M::AdditionalCombatDropped => "additional-combat-dropped",
         M::FightFirstFightsItself => "fight-first-fights-itself",
         M::SacrificeThisSkipped => "sacrifice-this-skipped",

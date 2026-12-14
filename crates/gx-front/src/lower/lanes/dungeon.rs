@@ -4,6 +4,8 @@
 //! |---|---|---|
 //! | `DungeonRoom { name, leads_to, body }`, `body` a spell ability | `Ability::Triggered` of `TriggerEvent::Room { name, leads_to }` with that body | 309.4 |
 //!
+//! | `Unique` of `VentureOnlyByName` | `Ability::Keyword(Keyword::VentureOnlyByName)` | 701.49d |
+//!
 //! A room is lowered in the order the face lists it, which `gx-compile` reads as
 //! top down. Any other key, or a body that is not one spell ability, refuses by
 //! its shape. "Venture into the dungeon" is `lower::tokens::keyword_actions`'.
@@ -14,6 +16,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{args, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::keyword::Keyword;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &["Ability::DungeonRoom"];
@@ -21,12 +24,26 @@ pub const KINDS: &[&str] = &["Ability::DungeonRoom"];
 /// This lane's hooks: the room ability.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
 /// One `DungeonRoom` ability.
 fn ability(a: &Value) -> Answer<Ability> {
+    if by_name_only(a) {
+        return Some(Ok(Ability::Keyword(Keyword::VentureOnlyByName)));
+    }
     (kind(a) == Some("DungeonRoom")).then(|| room(args(a)))
+}
+
+/// The release's flag of a dungeon only a named venture begins (CR 701.49d).
+fn by_name_only(a: &Value) -> bool {
+    kind(a) == Some("Unique") && args(a).str() == Some("VentureOnlyByName")
+}
+
+/// The flag's own kinds lower here, and no other unique ability's.
+fn exempt(a: &Value, k: &str) -> bool {
+    by_name_only(a) && matches!(k, "Ability::Unique" | "UniqueAbility::VentureOnlyByName")
 }
 
 fn room(x: &Value) -> Result<Ability, crate::lower::Refusal> {

@@ -725,4 +725,8 @@ pub enum Effect {
     /// opponent chooses a creature they control. Return those creatures"
     /// (CR 608.2d, 101.4).
     ChooseEach(Box<ChooseEach>),
+    // #3495, appended
+    /// The player takes the initiative (CR 727.2, 727.3): the designation moves
+    /// to them from its holder, and taking it again counts (CR 727.5).
+    TakeInitiative(crate::filter::PlayerRef),
 }

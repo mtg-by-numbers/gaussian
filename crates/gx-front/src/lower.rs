@@ -542,7 +542,8 @@ pub(crate) fn judge_as(
         || (f.layout == "case" && case::is_case_face(&f.card))
         || (f.layout == "prototype" && proto::is_prototype_face(&f.card))
         || f.layout == "leveler"
-        || f.layout == "saga")
+        || f.layout == "saga"
+        || (f.layout == "double_faced_token" && dungeon::is_dungeon(&f.card)))
     {
         return Err(vec![format!("Layout::{}", f.layout)]);
     }

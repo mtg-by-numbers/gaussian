@@ -303,6 +303,9 @@ pub struct Row {
     /// A dungeon face's room graph: per room, the mask of the rooms its arrows lead
     /// to (CR 309.2a); its trigger `i` is room `i`'s ability. Empty for any other face.
     pub dungeon: Vec<u16>,
+    /// A dungeon face only a venture that names it may begin (CR 701.49d;
+    /// `Ability::VentureOnlyByName`): `Program::dungeons` takes it as `named`.
+    pub dungeon_named: bool,
     /// How many of `abilities`, at its end, its statics and effects grant
     /// (CR 113.10, 113.10a): served by routine only, never as the face's own.
     pub granted_abilities: u8,
@@ -643,7 +646,7 @@ fn compile_rows(
     // CR 607.2a: the exiles of a face that reads a link write it.
     let _link = routine::linked::face(c);
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
-    row.dungeon = crate::dungeon::graph(c)?;
+    (row.dungeon, row.dungeon_named) = crate::dungeon::face(c)?;
     // Routine ids leave room for four checks; a face holds no more
     // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).
     if row.combat.len() > gx_prog::combat::MAX_PER_FACE {

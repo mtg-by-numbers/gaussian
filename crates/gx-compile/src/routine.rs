@@ -419,6 +419,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::CreateTokensTapped(_)
         | Effect::CreateTokensSized(..)
         | Effect::BecomeMonarch(_)
+        | Effect::TakeInitiative(_)
         | Effect::Venture(_)
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }

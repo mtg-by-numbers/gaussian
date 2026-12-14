@@ -51,6 +51,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Horsemanship
         | Keyword::Skulk
         | Keyword::Decayed
+        | Keyword::VentureOnlyByName
         | Keyword::Flash
         | Keyword::Hexproof
         | Keyword::Shroud

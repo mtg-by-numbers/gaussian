@@ -70,10 +70,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 726.5 | Monarch-dependent statics with no monarch | `gx-view::ce` condition (`StaticCond::Monarch`) evaluates false with no holder; hand-built IR and scenario program; real cards need the lowering and a `gx-bench` decision | `view` | partial: view gate, IR, compile and scenario proven; real-card lowering stays refused pending monarch `PlayerRef`/`Relation` and `gx-bench` wiring; the monarch of the controller of a static's host ("unless that player is the monarch") is its own condition pair, `StaticCond::HostControllerIsMonarch` and `HostControllerNotMonarch` (kept in `ce` with a walk reserve and decided in the layer walk, `chars::Walk::host_monarch`, from the host's controller after layer 2 of the same derivation, so a control change in that pass counts; `gx-view/tests/host_monarch_static.rs`, `an-aura-stops-untapping-unless-its-hosts-controller-is-the-monarch`) |
 | 727 | Group title | none | `definition` | none |
 | 727.1 | The initiative designation | `gx-state::store` global `DESIGNATION` byte | `table` | follows; gx follows |
-| 727.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | partial: combat-damage steal trigger built (`gx-core::trigger::inherent`); the two Undercity venture triggers wait on dungeon machinery (CR 309, 701.49) |
+| 727.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | partial: the combat-damage steal trigger and the two venture triggers (`gx-core::trigger::initiative`: at the holder's upkeep, and whenever a player takes it) are built; the venture begins only a dungeon flagged "by name", and no real dungeon is flagged in a program yet (the release's flag lowers to the row, `gx-bench` does not read it, and the initiative's own dungeon does not lower), so a real game ventures nothing; scenarios show it with a table dungeon |
 | 727.3 | Only one player has the initiative | `gx-state::event` `Designate` replaces the holder | `event` | follows; gx follows |
 | 727.4 | The holder leaves: the active player takes it | `gx-core::control::game` departure procedure | `frame` | follows: handed over in the leaver's own batch (`control::leave::designations`); gx follows |
-| 727.5 | Taking it again triggers the venture again | `gx-core::trigger` matches `Designate` even when the holder is unchanged | `index` | partial: a repeat take emits `Designate` again, but the venture it triggers waits on 727.2 |
+| 727.5 | Taking it again triggers the venture again | `gx-core::trigger` matches `Designate` even when the holder is unchanged | `index` | partial: a repeat take emits `Designate` again and the trigger of 727.2 pends again; its venture has the limit of 727.2 for a real game; a real card's "take the initiative" compiles to `DESIGNATE` of the initiative (`Effect::TakeInitiative`) |
 | 728 | Group title | none | `definition` | none |
 | 728.1 | Restarting ends the game with no result | `gx-core::control::game` Restart stage, `Restart` event | `frame` | follows; gx unbuilt (#838): the `RESTART` op ends `Unsupported` |
 | 728.1a | The restarter's controller starts | `gx-core::control::game` Start with fixed starting seat | `frame` | follows; gx unbuilt (#838): the `RESTART` op ends `Unsupported` |
@@ -104,7 +104,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 10 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -116,6 +116,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Monarch leaves a four-seat game on another's turn: the active seat becomes monarch | 726.4 |
 | An Aura's host untaps only while the host's controller is the monarch: not with no monarch, not for another seat, not for the Aura's controller | 726.2, 502.3, 611.3a |
 | Holder of the initiative takes it again: ventures again | 727.5 |
+| A real creature that takes the initiative as it enters: the holder before it loses the initiative, no other seat has it, nobody becomes the monarch | 727.1, 727.3 |
 | Karn restart with an exempted card: new game, card not in the deck, restarter's controller starts | 728.1a, 728.5 |
 
 </details>
