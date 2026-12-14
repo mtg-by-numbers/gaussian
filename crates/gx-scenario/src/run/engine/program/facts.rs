@@ -149,6 +149,7 @@ fn copies_spell(r: &super::Row) -> bool {
         ops.iter().any(|op| {
             op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
                 || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
+                || op.opcode == gx_prog::op::Opcode::CopyStackObjectTo as u8
         })
     };
     has(&r.ops) || r.abilities.iter().any(|a| has(&a.ops)) || r.triggers.iter().any(|t| has(&t.ops))

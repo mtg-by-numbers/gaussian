@@ -21,6 +21,10 @@ group! {
     CopyCountFixedOne,
     /// "Targets only a single" hears a spell with any target that passes (CR 115.9b, 707.10d).
     CastOnlyHearsAny,
+    /// A copy for each other object takes any object, legal or not (CR 707.10d).
+    CopyToSkipsLegality,
+    /// The copy that should target a named object keeps the original's target (CR 707.10e).
+    CopyToKeepsTarget,
 }
 
 const CAST: &str = "a-real-spell-copy-spell-is-not-cast-and-takes-a-new-target";
@@ -29,6 +33,8 @@ const OTHER: &str = "a-real-spell-copy-is-controlled-by-the-one-who-copies-it";
 const REAL_SAME: &str = "a-real-cast-trigger-copies-permanent-and-targeted-spells-unchanged";
 const REAL_DELAYED: &str = "a-real-delayed-copy-trigger-copies-a-countered-spell";
 const REAL_ONLY: &str = "a-real-cast-trigger-hears-only-a-spell-with-one-target";
+const EACH: &str = "a-real-cast-trigger-copies-a-spell-for-each-other-creature-it-could-target";
+const TO: &str = "a-real-cast-trigger-copy-targets-the-named-creature-without-asking";
 const REAL_CMDR: &str = "a-real-delayed-trigger-copies-once-per-commander-cast";
 
 /// The `gx_state::mutant::on` name of each engine point.
@@ -36,6 +42,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RetargetSkipped, "copy-spell-keeps-targets"),
     (M::CopyCountedAsCast, "copy-spell-counts-as-cast"),
     (M::SameCopyAsks, "copy-same-targets-asks"),
+    (M::CopyToSkipsLegality, "copy-to-skips-legality"),
+    (M::CopyToKeepsTarget, "copy-to-keeps-target"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -54,6 +62,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::CopyCountFixedOne, &["707.10", "903.8"], &[REAL_CMDR]),
     (M::CastOnlyHearsAny, &["707.10"], &[REAL_ONLY]),
+    (M::CopyToSkipsLegality, &["707.10d"], &[EACH]),
+    (M::CopyToKeepsTarget, &["707.10d", "707.10e"], &[EACH, TO]),
 ];
 
 /// The module each wrong engine breaks.
@@ -66,6 +76,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyEventSubjectCopiesSource, "gx-compile::routine::copy_spell"),
     (M::CopyCountFixedOne, "gx-compile::routine::copy_spell"),
     (M::CastOnlyHearsAny, "gx-compile::layout::targeting"),
+    (M::CopyToSkipsLegality, "gx-core::control::resolve::copy_legal"),
+    (M::CopyToKeepsTarget, "gx-core::exec::copy_to"),
 ];
 
 /// The wrong-compile toggle a variant turns on (`None` for an engine point).
@@ -76,6 +88,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CopyEventSubjectCopiesSource => Some("copy-event-subject-copies-source"),
         M::CopyCountFixedOne => Some("copy-spell-count-fixed-one"),
         M::CastOnlyHearsAny => Some("spell-targets-only-dropped"),
-        M::RetargetSkipped | M::CopyCountedAsCast | M::SameCopyAsks => None,
+        M::RetargetSkipped
+        | M::CopyCountedAsCast
+        | M::SameCopyAsks
+        | M::CopyToSkipsLegality
+        | M::CopyToKeepsTarget => None,
     }
 }

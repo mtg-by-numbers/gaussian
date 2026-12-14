@@ -1,0 +1,57 @@
+# A real flier (Oracle id 55ad6a6b-1c44-4397-86ae-dd9221892b22; CR 707.10e,
+# 603.2) hears an opponent's instant that targets only a creature other than it;
+# its controller may copy that spell, and the copy targets the flier at once, with
+# no new-targets choice. Declining leaves one spell (four seats).
+scenario a-real-cast-trigger-copy-targets-the-named-creature-without-asking
+cites 707.10e 707.10
+source cr-rule 707.10e
+seats 4
+format commander
+tag copy stack trigger targets choose oracle multiplayer
+def "Echo Flier" oracle 55ad6a6b-1c44-4397-86ae-dd9221892b22
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Echo Flier" as @flier
+card p2 battlefield "Ash Bear" as @obear
+card p2 hand "Swell" as @s
+mana p2 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target @obear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 stack 1
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+power @obear 5
+power @flier 5

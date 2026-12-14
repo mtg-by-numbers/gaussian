@@ -402,6 +402,10 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose {
             kind: kind::OPTION, ..
         } => option::option_resolve(cx, f, e, regs, kept, last),
+        // CR 707.10d, 707.10e: whether the object is a legal target for the copy.
+        ExecError::Legal { .. } => {
+            crate::control::resolve::copy_legal::answer(cx, f, e, regs, kept)
+        }
         _ => Err(exec_error(e, last)),
     }
 }

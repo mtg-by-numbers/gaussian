@@ -1,0 +1,89 @@
+//! `COPY_STACK_OBJECT_TO dst, spell, cand` (CR 707.10d, 707.10e): a copy of
+//! `spell` controlled by the routine's controller that targets `cand` for each
+//! of its targets, with no choice made. No copy (`dst` dead) when `cand` is not
+//! a legal target for each target: the `Resolve` frame answers
+//! [`ExecError::Legal`] before the copy exists.
+
+use super::{Exec, ExecError, Routine};
+use gx_prog::op::{Arg, Ctx, Instr};
+use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
+use gx_state::store::ObjRef;
+
+/// [`Exec::aux`] once the frame has said `cand` is legal: the op runs again and
+/// makes the copy.
+const LEGAL: u32 = 1 << 29;
+
+impl Exec<'_> {
+    /// Asks whether `cand` is a legal target; true once the frame has said so
+    /// (the op then makes the copy). Else the op yields [`ExecError::Legal`], or
+    /// kills `dst` when an operand is dead.
+    pub(super) fn copy_legal(
+        &mut self,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<bool, ExecError> {
+        if self.aux == LEGAL {
+            self.aux = 0;
+            return Ok(true);
+        }
+        let [a, b, c] = ins.args;
+        let (Some(spell), Some(cand)) = (
+            self.val(routine, b, pc, ins.op)?,
+            self.val(routine, c, pc, ins.op)?,
+        ) else {
+            self.kill(a);
+            return Ok(false);
+        };
+        let Arg::Reg(dst) = a else {
+            return Err(ExecError::Operand { pc, op: ins.op });
+        };
+        self.aux = LEGAL;
+        Err(ExecError::Legal {
+            pc,
+            spell,
+            cand,
+            dst,
+        })
+    }
+
+    /// The copy's controller: the routine's.
+    pub(super) fn copy_controller() -> Arg {
+        Arg::Ctx(Ctx::Controller)
+    }
+
+    /// Stages the copy's targets: `cand` for each entry of the original's run
+    /// (CR 707.10d, 707.10e), in the batch of the `CopyStack` that made it.
+    pub(super) fn stage_copy_target<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        (cand, copy, orig): (Arg, ObjRef, ObjRef),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        // Scoped wrong engine (CR 707.10e): the copy keeps the original's target.
+        if gx_state::mutant::on("copy-to-keeps-target") {
+            return Ok(());
+        }
+        let v = self.val(routine, cand, pc, gx_prog::op::Opcode::CopyStackObjectTo)?;
+        // The copy moves onto the stack: a new incarnation of its slot (CR 400.7).
+        let now = ObjRef {
+            incarnation: gx_state::zone::next_incarnation(copy.incarnation),
+            ..copy
+        };
+        let n = g
+            .regions()
+            .slots
+            .get(usize::from(orig.slot))
+            .and_then(|s| stack_word::run(s.targets_at))
+            .map_or(0, |(_, n)| n);
+        for i in 0..n {
+            let ev = Event::new(K::StackWord, 0)
+                .with_a(now.to_u32())
+                .with_b(v.unwrap_or(stack_word::UNCHOSEN))
+                .with_c(stack_word::c(stack_word::TARGETS, i as u8, n as u8));
+            self.stage(ev, pc)?;
+        }
+        Ok(())
+    }
+}

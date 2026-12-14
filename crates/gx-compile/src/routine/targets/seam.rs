@@ -195,6 +195,14 @@ fn planned(e: &Effect, seen: &mut Seen) {
             player_ref(x.controller, seen);
             value(&x.times, seen);
         }
+        Effect::CopySpellTo(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+            match &x.to {
+                gx_ir::effect::CopyTo::One(o) => obj_ref(*o, seen),
+                gx_ir::effect::CopyTo::Each(set) => obj_set(set, seen),
+            }
+        }
         Effect::FightEach { fighters, others } => {
             obj_set(fighters, seen);
             obj_set(others, seen);
