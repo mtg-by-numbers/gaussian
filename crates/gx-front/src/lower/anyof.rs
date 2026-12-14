@@ -275,7 +275,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::ZoneChange {
             to: Zone::Battlefield,
             ..
-        } => Class::Enter,
+        }
+        | T::CreatesToken { .. } => Class::Enter,
         // CR 701.21a: a sacrifice is a move off the battlefield.
         T::ZoneChange { .. } | T::Leaves(_) | T::Sacrifices { .. } | T::LeavesGraveyard { .. } => {
             Class::Moves
@@ -369,7 +370,9 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::BecomesMonstrous(f)
         | T::Connives(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
-        T::CountersPut { objects, .. } | T::ControlChange { objects, .. } => Some(objects),
+        T::CountersPut { objects, .. }
+        | T::ControlChange { objects, .. }
+        | T::CreatesToken { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),
         T::Batch(inner) => objects(inner),
         _ => None,

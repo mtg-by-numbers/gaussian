@@ -137,9 +137,10 @@ impl SacCache {
             let into = if paid { &mut added } else { &mut s.cells };
             super::potential::manatrig::sacrifice_units(cx, seat, slot, into)?;
         }
+        let own = super::potential::coupled::own_cost_admit(cx, slot)?;
         let ok = |s: &Supply, t: &crate::cost::WidePips| {
             if paid {
-                mana::coupled::pays_after(s, (&ab.cost, &added), t, self.admit)
+                mana::coupled::pays_after(s, (&ab.cost, &added), t, (self.admit, own))
             } else {
                 mana::pays(s, t, self.admit)
             }

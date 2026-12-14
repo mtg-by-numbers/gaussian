@@ -2,28 +2,13 @@
 //! card text (08 "Observe": `sig_test` and the residual; CR 603.2, 603.6a,
 //! 603.10a, 109.5).
 //!
-//! The entry carries [`filter::PROGRAM`](gx_view::trig_index::filter::PROGRAM);
-//! its `ability` is the trigger's effect routine, which names the program
-//! row ([`Program::trigger_by_routine`]). A player event (draw, life, a
-//! step) tests the event's seat against the row's [`seat`] relation; an
-//! object event tests the row's [`this`] relation, then the object's
-//! controller and the row's compiled filter on the object's `chars` (the
-//! pre-batch entry for a look-back event, so a creature that died is seen
-//! as it last existed, CR 603.10a; the entry on the battlefield for an
-//! enters event, CR 603.6a). Then the row's trigger-time condition
-//! (`Program::trigger_cond`: an intervening "if", CR 603.4, or the event's
-//! own condition, 603.2) is tested through `super::cond::holds`, with the
-//! state as the event saw it (the pre-batch store for a look-back event,
-//! 603.10a).
-//!
-//! Cost: one program row lookup per candidate entry, and one condition
-//! lookup and one kind compare per entry whose subject passed; a row with
-//! no condition pays nothing more. A candidate is an entry already in the
-//! event's bucket, so an event nothing listens to never reaches here (08
-//! "Per-event cost").
+//! `filter::PROGRAM` entries look up `Program::trigger_by_routine` and test
+//! seat, `this`, filter on `chars` (pre-batch for look-back, post-batch for
+//! enters), and `Program::trigger_cond` via `super::cond::holds`.
 
 pub(crate) mod chapter;
 pub(crate) mod control_change;
+mod created;
 mod energy;
 mod keyword;
 
@@ -249,6 +234,7 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         gx_prog::spell::On::Enter => from_zone_ok(g, t, at),
         gx_prog::spell::On::CopiesSpell => copies_spell(g, at),
         gx_prog::spell::On::ControlChange => control_change::seats_ok(g, t, at, ctl),
+        gx_prog::spell::On::CreatesToken => created::ok(g, at),
         _ => true,
     }
 }
@@ -556,11 +542,11 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return false;
     };
     // CR 122.6: counters seat is the placer; every other row's seat is the subject's controller.
-    let who = subject_seat(g, t, at, si, ch.controller());
+    let who = subject_seat(g, t, at, si, (ch.controller(), ctl));
     if !seat_ok(object_seat(t), who, ctl) {
         return false;
     }
-    t.filter.is_any() || {
+    t.filter.is_any() || created::ignores_filter(t.on) || {
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
@@ -617,11 +603,12 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
     t: &gx_prog::spell::Trigger<'_>,
     at: &Seen<'_>,
     si: Option<usize>,
-    ctl_of: u8,
+    (ctl_of, ctl): (u8, u8),
 ) -> u8 {
     let ev = at.ev;
     match ev.event_kind() {
         Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
+        Some(K::ZoneMove) if t.on == On::CreatesToken => created::creator(ev, ctl_of, ctl),
         Some(K::ZoneMove | K::CastCommitted) if t.on == gx_prog::spell::On::LeaveGraveyard => {
             if gx_state::mutant::on("leaves-graveyard-reads-mover") {
                 event_seat(g, ev)

@@ -1,6 +1,6 @@
-# Morbid: "at the beginning of your end step, if a creature died this turn,
-# put a +1/+1 counter on this creature" (Oracle id 898da62e), an intervening
-# "if" tested when the step begins (CR 603.4). The first seat's first turn
+# Morbid (Oracle id 898da62e): an end step trigger that puts a +1/+1 counter on
+# its creature if a creature died this turn, an intervening condition tested
+# when the step begins (CR 603.4). The first seat's first turn
 # has no death, so its end step puts no trigger on the stack. In its next
 # turn a token another seat owns is destroyed in the main phase: any
 # creature's death counts, a token's too, so the ability triggers and

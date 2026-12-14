@@ -299,9 +299,20 @@ pub enum TriggerEvent {
     /// creature you control connives". Reads last known information when the
     /// permanent left the battlefield before conniving (CR 701.50b).
     Connives(Filter),
+    // #4658 (D-LABEL, appended)
+    /// A player of `players` creates a token passing `objects` (CR 111.2,
+    /// 603.2): matched on `Cause::Create` rows for the creator. A copy of a
+    /// permanent spell that becomes a token on resolution is not created
+    /// (CR 608.3f, 707.10f).
+    CreatesToken {
+        /// Who creates it, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the created token must be.
+        objects: Filter,
+    },
     // #5229 (D-LABEL, appended)
     /// [`Self::CastTargeting`] for a spell with exactly one target, a single
-    /// object passing `targets` (CR 115.9b, 601.2c, 707.10d): "whenever you cast
+    /// object passing `targets` (CR 115.9c, 601.2c, 707.10d): "whenever you cast
     /// a spell that targets only a single creature you control". A spell that
     /// names the same object for each of its targets has one target; two
     /// different targets, a player target or none do not pass.

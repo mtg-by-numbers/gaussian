@@ -1,5 +1,6 @@
-# "Creatures you control get +1/+1 until end of turn": the set is fixed as
-# the spell resolves. A creature its controller gains control of afterwards
+# A spell that gives +1/+1 until end of turn to the creatures its controller
+# owns fixes the set as it resolves. A creature its controller gains control of
+# afterwards
 # (until end of turn, by a second spell) does not get the bonus; the
 # creature it had does.
 scenario a-locked-set-skips-a-later-creature

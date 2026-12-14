@@ -420,6 +420,9 @@ fn event_seat<G: EmitStore + ?Sized>(
     ev: Option<&Event>,
 ) -> Option<u8> {
     let e = ev?;
+    if e.event_kind() == Some(K::ZoneMove) && e.cause == zone::Cause::Create as u8 {
+        return Some(crate::act::entering::create_owner(e));
+    }
     if e.seat() != gx_state::event::SEAT_NONE {
         return Some(e.seat());
     }
@@ -652,7 +655,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // gained is the event's points (119.9), so a first gain (n = 1) holds
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
-        cond::TALLY_NTH => nth::tally_nth(g, &v, ctl, c, seen),
+        cond::TALLY_NTH => nth::tally_nth(g, &v, prog, ctl, c, seen),
         // CR 603.2: per-object this-turn count under the link id in the filter slot.
         cond::OBJ_TURN_NTH => turn_count::obj_turn_nth(g, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which

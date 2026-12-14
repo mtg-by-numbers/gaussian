@@ -1,4 +1,4 @@
-# A count condition ("as long as you control two or more artifacts") reads
+# A count condition on controlling two or more artifacts reads
 # the permanents' card types after layer 4, not only their printed types
 # (CR 611.3a, 613.1d): a land whose own layer-4 static makes it an artifact
 # counts toward the threshold, and moving it to the graveyard drops the

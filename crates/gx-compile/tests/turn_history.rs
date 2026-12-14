@@ -457,3 +457,24 @@ fn the_opponents_attacked_count_reads_the_mask_by_its_bits() {
     assert!(!tally::readable(tally::TOKENS_CREATED | tally::BIT_COUNT));
     assert!(tally::readable(tally::TOKENS_CREATED));
 }
+
+/// CR 111.2, 603.2, 603.2c: `CreatesToken` compiles to `On::CreatesToken`;
+/// `NthEachTurn(Batch(CreatesToken), 1)` sets `batch`, `TALLY_NTH`, and the
+/// gated read bit; filtered `NthEachTurn` and `n > 1` refuse.
+#[test]
+fn creates_token_triggers_compile_and_first_each_turn_gates_tally() {
+    use gx_compile::layout::trigger_row;
+    use gx_ir::ability::TriggerEvent as E;
+    let (st, you) = (Subtypes::default(), PlayerSet::One(PlayerRef::You));
+    let gain = Body { effects: vec![Effect::GainLife(you, Value::Fixed(1))], ..Default::default() };
+    let plain = E::CreatesToken { players: you, objects: Filter::Token };
+    let r = trigger_row(&plain, &gain, &st).expect("plain");
+    assert_eq!((r.on, r.batch, r.tally.reads() & (1 << tally::TOKENS_CREATED)), (spell::On::CreatesToken, false, 0));
+    let first = E::NthEachTurn(Box::new(E::Batch(Box::new(plain.clone()))), 1);
+    let r = trigger_row(&first, &gain, &st).expect("first");
+    assert_eq!((r.on, r.batch, r.cond), (spell::On::CreatesToken, true, spell::tally_nth(tally::TOKENS_CREATED, 1)));
+    assert_ne!(r.tally.reads() & (1 << tally::TOKENS_CREATED), 0);
+    let filtered = E::NthEachTurn(Box::new(E::CreatesToken { players: you, objects: Filter::Subtype("Blood".into()) }), 1);
+    assert!(trigger_row(&filtered, &gain, &st).is_err());
+    assert!(trigger_row(&E::NthEachTurn(Box::new(plain), 2), &gain, &st).is_err());
+}

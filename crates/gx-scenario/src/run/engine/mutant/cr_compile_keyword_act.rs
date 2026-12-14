@@ -28,6 +28,9 @@ group! {
     /// A connive trigger requires the conniving permanent to still be on the
     /// battlefield, ignoring last known information (wrong, CR 701.50b).
     ConniveTriggerNeedsLivePermanent,
+    /// Airbend only exiles the permanent: its owner gets no permission to
+    /// cast it (wrong, CR 701.65a).
+    AirbendOnlyExiles,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -77,6 +80,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.50b"],
         &["a-real-connive-trigger-fires-for-live-and-gone-creatures"],
     ),
+    (
+        M::AirbendOnlyExiles,
+        &["701.65a"],
+        &["a-real-airbend-exiles-a-creature-its-owner-casts-for-two"],
+    ),
 ];
 
 /// The module each wrong compile or engine point breaks.
@@ -95,6 +103,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::ConniveTriggerNeedsLivePermanent,
         "gx-core::trigger::program::keyword",
     ),
+    (M::AirbendOnlyExiles, "gx-compile::routine::keyword_act"),
 ];
 
 /// The `gx_state::mutant::on` names the engine points turn on.
@@ -116,5 +125,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::NightReadsAsDay => Some("night-reads-as-day"),
         M::ConniveNoEvent => Some("connive-no-event"),
         M::BecomesMonstrousDropped | M::ConniveTriggerNeedsLivePermanent => None,
+        M::AirbendOnlyExiles => Some("airbend-only-exiles"),
     }
 }

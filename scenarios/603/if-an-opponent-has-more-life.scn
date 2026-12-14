@@ -1,13 +1,13 @@
-# "When this creature enters, if an opponent has more life than you, you gain
-# 5 life" and "when this creature enters, if an opponent controls more
-# creatures than you, you gain 3 life": each condition is tested as the
-# creature enters (603.4). With every seat at 20 life no opponent has more, so
-# nothing triggers; one opponent at 21 does, in a four-seat game where the
-# other two are level; once the controller is ahead of all three, a third
-# Angel does not trigger. For creatures, p2 controls six and the controller
-# counts its own entering creature: with the three Angels and a first Leader
-# that is four against six, and a second five, so both trigger; a third
-# makes six against six, a tie, and does not.
+# Two enters triggers: one gains 5 life if an opponent has more life
+# than the controller, the other gains 3 life if an opponent controls
+# more creatures. Each condition is tested as the creature enters
+# (603.4). With every seat at 20 life no opponent has more, so nothing
+# triggers; one opponent at 21 does, in a four-seat game where the
+# other two are level; once the controller is ahead of all three, a
+# third Angel does not trigger. For creatures, p2 controls six and the
+# controller counts its own entering creature: with the three Angels
+# and a first Leader that is four against six, and a second five, so
+# both trigger; a third makes six against six, a tie, and does not.
 scenario if-an-opponent-has-more-life
 cites 603.4
 source cr-rule 603.4

@@ -6,6 +6,7 @@
 //! creature that is every creature type while two creature cards are in its
 //! controller's graveyard is no such type, and meets no grant for one, with fewer.
 
+use gx_prog::filter::{self as pf, Candidate, FilterCx};
 use gx_state::event::Regions;
 use gx_state::zone;
 use gx_view::ce;
@@ -61,9 +62,10 @@ pub(super) fn project_own<B: ?Sized>(
 /// Whether the condition of static `idx` of the entering permanent `ent` holds
 /// for it as it would enter (CR 611.3a, 614.12): the cards in its controller's
 /// graveyard or hand, their life or the city's blessing, read from the game
-/// now with the entering card itself in none of them. A condition read from
-/// the permanent's own state on the battlefield, or from others there, is not
-/// decided here and holds, as an unconditional static always did.
+/// now with the entering card itself in none of them, or a test of the
+/// permanent itself ([`source_matches`]). A condition read from the state of
+/// others on the battlefield is not decided here and holds, as an
+/// unconditional static always did.
 fn holds<B: ?Sized>(
     prog: &dyn Program,
     (r, ch, si): (&Regions<'_, B>, &View<'_>, usize),
@@ -103,7 +105,43 @@ fn holds<B: ?Sized>(
         static_cond::CITYS_BLESSING => r.seats.get(seat).is_some_and(|s| {
             s.designations & (1u8 << gx_state::event::designation::CITYS_BLESSING) != 0
         }),
+        static_cond::SOURCE_MATCHES => source_matches(prog, ent, idx),
         _ => return true,
     };
     met != not
+}
+
+/// Whether the static's own test of its source (`SOURCE_MATCHES`, "as long as
+/// this has five or more counters on it") passes for the permanent as it would
+/// enter (CR 614.12, 611.3a, 122.1): it has no counters yet and is not
+/// attacking (CR 508.1b), and has the types and subtypes it would enter with.
+/// A row without its filter holds.
+fn source_matches(prog: &dyn Program, ent: &Prospective, idx: u8) -> bool {
+    if gx_state::mutant::on("entering-own-source-filter-ignored") {
+        return true;
+    }
+    let Some(f) = prog.static_cond_filter(ent.card, ent.face, idx) else {
+        return true;
+    };
+    let cand = Candidate {
+        sig: ent.sig,
+        power: ent.power,
+        toughness: ent.toughness,
+        mana_value: ent.mana_value,
+        subtypes: if f.reads_subtypes() {
+            chars::filter_subtypes(prog, ent.subtypes, ent.changeling, f)
+        } else {
+            [0; pf::OBJECT_SUBTYPE_CELLS]
+        },
+        obj: ent.obj,
+        commander: f.reads_commander() && ent.commander,
+        defender: pf::defender::NONE,
+        ..Candidate::default()
+    };
+    let cx = FilterCx {
+        controller: ent.ctl,
+        source: ent.obj,
+        ..FilterCx::default()
+    };
+    pf::test(f, &cand, &cx)
 }

@@ -28,6 +28,11 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     if e.qualifier == qual::ANY {
         return true;
     }
+    // CR 608.2b, 702.88a: a spell removed without resolving (its move's `b`
+    // is nonzero, `control::resolve::finish`) is not one that resolves.
+    if e.qualifier == gx_view::repl_index::rebound::RESOLVED && ev.b != 0 {
+        return false;
+    }
     if let Some(r) = super::damage_amount::noncombat(e, ev) {
         return r;
     }

@@ -1,6 +1,6 @@
 # A static gated on the object its source is attached to applies only while
-# that object passes the test (CR 611.3a, 303.4): "enchanted creature gets
-# +2/+2 as long as it is red". On a red host the bonus applies; on a green
+# that object passes the test (CR 611.3a, 303.4): a +2/+2 for the enchanted
+# creature while it is red. On a red host the bonus applies; on a green
 # host it does not; a spell that makes the red host green (layer 5, CR 613.1e)
 # turns it off in the same pull, and the bonus returns with the colour.
 scenario a-static-gated-on-its-hosts-colour

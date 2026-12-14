@@ -80,6 +80,8 @@ impl Mutation {
             (Self::TriggerEventMisread, On::Die) => On::Enter,
             // CR 701.21a: a sacrifice row reads as a death row.
             (Self::TriggerEventMisread, On::Sacrifice) => On::Die,
+            // CR 111.2, 603.2: a token-creation row reads as a death row.
+            (Self::TriggerEventMisread, On::CreatesToken) => On::Die,
             // CR 603.10a: a graveyard-leaving row reads as a death row.
             (Self::TriggerEventMisread, On::LeaveGraveyard) => On::Die,
             // CR 603.2: a becomes-a-target row reads as an attack row.

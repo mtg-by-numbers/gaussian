@@ -24,6 +24,10 @@ group! {
     /// A rebound spell cast from anywhere, not only a hand, is exiled as it
     /// resolves (wrong, CR 702.88a).
     ReboundIgnoresCastZone,
+    /// Rebound's exile is a replacement of another class than the other
+    /// effects on the spell's move, so it applies first and its controller is
+    /// not asked (wrong, CR 616.1, 616.1e).
+    ReboundNoChoice,
     /// Rebound's trigger fires at the next upkeep of any player, not its
     /// controller's (wrong, CR 702.88a).
     ReboundAnyUpkeep,
@@ -62,6 +66,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SpellEffectsDropped, "ce-carry-dropped"),
     (M::SpellShieldsDropped, "shield-carry-dropped"),
     (M::ReboundIgnoresCastZone, "rebound-ignores-cast-zone"),
+    (M::ReboundNoChoice, "rebound-no-choice"),
     (M::ReboundAnyUpkeep, "rebound-any-upkeep"),
     (M::ReboundNotOnce, "rebound-not-once"),
     (M::ReboundCastPaysManaCost, "rebound-cast-pays-mana-cost"),
@@ -102,6 +107,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ReboundIgnoresCastZone,
         &["702.88", "702.88a"],
         &["a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep"],
+    ),
+    (
+        M::ReboundNoChoice,
+        &["616.1", "616.1e"],
+        &["rebound-and-an-exile-instead-effect-are-one-choice-of-the-caster"],
     ),
     (
         M::ReboundAnyUpkeep,
@@ -162,7 +172,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraNewObjectLost, "gx-core::act::lki::read"),
     (M::SpellEffectsDropped, "gx-state::event::emit::ce"),
     (M::SpellShieldsDropped, "gx-state::event::emit::shields"),
-    (M::ReboundIgnoresCastZone, "gx-core::control::cast::origin::rebound"),
+    (M::ReboundIgnoresCastZone, "gx-view::repl_index::rebound"),
+    (M::ReboundNoChoice, "gx-view::repl_index::rebound"),
     (M::ReboundAnyUpkeep, "gx-core::trigger::rebound"),
     (M::ReboundNotOnce, "gx-core::trigger::rebound"),
     (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),

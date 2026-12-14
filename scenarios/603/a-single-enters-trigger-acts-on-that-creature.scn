@@ -1,6 +1,6 @@
-# "Whenever a creature you control enters, put a +1/+1 counter on that
-# creature" reads the event's object through the event group without a
-# "one or more" batch word: the group has one member, and a second creature
+# An enters trigger on each creature its controller owns puts a +1/+1 counter on
+# the creature that entered. It reads the event's object through the event group
+# without a batch word: the group has one member, and a second creature
 # entering later is a second trigger with its own group (CR 603.2, 603.6,
 # 603.10).
 scenario a-single-enters-trigger-acts-on-that-creature

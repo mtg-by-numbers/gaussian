@@ -197,7 +197,7 @@ pub(super) fn trigger_row_with(
 /// "only once each turn" layers, as `(inner event, batch, nth, once)`.
 fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, bool), Refusal> {
     use TriggerEvent as T;
-    let batch = matches!(ev, T::Batch(_));
+    let mut batch = matches!(ev, T::Batch(_));
     let ev = if let T::Batch(inner) = ev {
         inner.as_ref()
     } else {
@@ -210,6 +210,12 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
         T::NthEachTurn(inner, n) => (inner.as_ref(), Some(*n), false),
         T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
         other => (other, None, false),
+    };
+    let ev = if !batch && let T::Batch(inner) = ev {
+        batch = true;
+        inner.as_ref()
+    } else {
+        ev
     };
     if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if !nth::counted_cast(spells))
     {
@@ -321,6 +327,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
+        T::CreatesToken { players, objects } => (On::CreatesToken, seat_of(players)?, objects),
         // CR 603.10a, 404.1: the graveyard's owner is the row's seat relation;
         // the card is tested as it was in the graveyard.
         T::LeavesGraveyard { players, objects } => (On::LeaveGraveyard, seat_of(players)?, objects),

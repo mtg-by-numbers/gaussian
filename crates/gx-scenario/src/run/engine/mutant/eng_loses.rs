@@ -125,7 +125,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ControlChangeReadsNewController, "gx-core::trigger"),
     (
         M::ReboundDelayedControllerActive,
-        "gx-core::control::cast::origin::rebound",
+        "gx-core::trigger::rebound",
     ),
     (
         M::RiderDelayedControllerActive,
