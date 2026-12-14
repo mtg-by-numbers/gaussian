@@ -37,7 +37,16 @@ pub(super) struct Each {
 /// `RET`, `ADD_MANA` of a constant one-unit word) and every choice has the same
 /// number of `ADD_MANA` arms, one per type of the mask.
 pub(super) fn shape(ab: &Ability<'_>, snow: bool) -> Option<Each> {
-    let ops = ab.effect.ops;
+    shape_of(ab.effect.ops, ab.effect.consts, snow)
+}
+
+/// [`shape`] of a routine's `ops` and `consts`: a "tapped for mana" row's
+/// choice of the type of its mana reads the same way (CR 106.1b, 106.12a).
+pub(super) fn shape_of(
+    ops: &[gx_prog::op::d02_ir_program_filters::Op],
+    consts: &[u32],
+    snow: bool,
+) -> Option<Each> {
     if !ops.iter().any(|o| o.is(Opcode::ChooseValue)) {
         return None;
     }
@@ -46,7 +55,7 @@ pub(super) fn shape(ab: &Ability<'_>, snow: bool) -> Option<Each> {
         if op.is(Opcode::ChooseValue) {
             choices += 1;
         } else if op.is(Opcode::AddMana) {
-            let w = yield_chosen(op, ab.effect.consts, (u16::from(unit::NO_TYPE), snow))?;
+            let w = yield_chosen(op, consts, (u16::from(unit::NO_TYPE), snow))?;
             let k = unit::key_of(w);
             let ty = unit::ty(k);
             let rest = k & REST;

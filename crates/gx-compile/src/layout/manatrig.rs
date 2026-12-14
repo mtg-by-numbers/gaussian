@@ -66,12 +66,23 @@ pub(super) fn row_shape(
     }
     if hears_any(ev) {
         // CR 605.4a: constant units of printed types only, nothing read or made.
-        let fixed = !c.adds.is_empty() && c.adds.iter().all(|(t, n)| *t <= Mana::C as u8 && *n > 0);
-        // A choice of the mana (any colour) needs a decision the at-once path has none for.
-        let plain = c
-            .ops
-            .iter()
-            .all(|o| o.is(gx_prog::op::Opcode::AddMana) || o.is(gx_prog::op::Opcode::Ret));
+        // A choice of the type adds each arm's word, which a unit is not counted from (n is 0).
+        let choice = c.ops.iter().any(|o| o.is(gx_prog::op::Opcode::ChooseValue));
+        let fixed = !c.adds.is_empty()
+            && c.adds
+                .iter()
+                .all(|(t, n)| *t <= Mana::C as u8 && (*n > 0 || choice));
+        // The one choice the at-once path has a decision for (CR 106.1b, 605.4a): the type
+        // of each unit is picked as the row runs, so the only extra ops are the choice's own.
+        use gx_prog::op::Opcode as Oc;
+        let plain = c.ops.iter().all(|o| {
+            o.is(Oc::AddMana)
+                || o.is(Oc::Ret)
+                || o.is(Oc::ChooseValue)
+                || o.is(Oc::Eq)
+                || o.is(Oc::JumpIfNot)
+                || o.is(Oc::Jump)
+        });
         if !fixed
             || !plain
             || c.x

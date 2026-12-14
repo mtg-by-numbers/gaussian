@@ -14,7 +14,7 @@ use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready, yield_of,
 };
 use crate::control::activate::SLOT_WORDS;
-use crate::mana;
+use crate::mana::{self, Supply};
 use gx_prog::spell::On;
 use gx_state::event::EventKind as K;
 use gx_state::event::mana as unit;
@@ -117,24 +117,54 @@ fn heard<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
     rows: &[ForMana],
     (seat, src): (u8, ObjRef),
     (tap, self_sac, made): (bool, bool, u16),
-    gain: &mut [u32; unit::CELLS],
+    gain: &mut Supply,
 ) {
     for row in rows {
         if row.sac {
             if self_sac && hears_sacrifice(g, d, prog, &row.entry, (seat, src)).is_some() {
-                sac_units(prog, row, gain);
+                sac_units(prog, row, &mut gain.cells);
             }
         } else if row.ty == gx_prog::spell::this::MANA_ANY {
             // CR 106.12a: a row that hears any type adds its routine's own units.
             if tap && made != 0 && hears(g, d, prog, &row.entry, seat, src, made as u8).is_some() {
-                sac_units(prog, row, gain);
+                any_units(prog, row, gain);
             }
         } else if tap
             && made & (1 << row.ty) != 0
             && hears(g, d, prog, &row.entry, seat, src, 1 << row.ty).is_some()
         {
-            mana::merge(gain, mana::with_snow(unit_word(row.ty), row.snow));
+            mana::merge(
+                &mut gain.cells,
+                mana::with_snow(unit_word(row.ty), row.snow),
+            );
         }
+    }
+}
+
+/// Adds to `gain` what a row that hears any type adds (CR 106.12a, 605.4a): the
+/// units of its routine, or, when it chooses the type of its mana as it runs
+/// (CR 106.1b), flexible units that pay as any type it offers. A choice the
+/// walk cannot read adds nothing, so the listing under-counts, never over-.
+fn any_units(prog: &dyn gx_view::derive::Program, row: &ForMana, gain: &mut Supply) {
+    let Some(t) = prog.trigger_by_routine(row.entry.ability) else {
+        return;
+    };
+    if !t
+        .effect
+        .ops
+        .iter()
+        .any(|o| o.is(gx_prog::op::Opcode::ChooseValue))
+    {
+        return sac_units(prog, row, &mut gain.cells);
+    }
+    if gx_state::mutant::on("for-mana-choice-uncounted") {
+        return;
+    }
+    let Some(e) = super::each::shape_of(t.effect.ops, t.effect.consts, row.snow) else {
+        return;
+    };
+    for _ in 0..e.n {
+        gain.flex.push_counted(e.key, e.mask);
     }
 }
 
@@ -207,7 +237,9 @@ fn counted<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
         return false;
     }
     let ctl = crate::control::activate::mana_trigger::controller_of(g, d, e.source);
-    ctl.is_some() && (seat.is_none() || ctl == seat)
+    // CR 106.12a: a row for the player who tapped is any seat's, whoever controls it.
+    let tapper = t.this & gx_prog::spell::this::FOR_MANA_TAPPER != 0;
+    ctl.is_some() && (seat.is_none() || ctl == seat || tapper)
 }
 
 /// An E-bit set's indices, ascending, one step per set bit.
@@ -243,7 +275,7 @@ pub(super) fn bonus<
     skip: S,
     lost: Option<&crate::control::activate::bar::Lost>,
     (extra_life, extra_energy): (u32, u32),
-    cells: &mut [u32; unit::CELLS],
+    supply: &mut Supply,
 ) -> Result<Option<Option<[u32; SLOT_WORDS]>>, StepError> {
     // A program with no such card pays this one test.
     if !cx.env.derive.prog.has_mana_trigger() {
@@ -254,7 +286,7 @@ pub(super) fn bonus<
     if n == 0 {
         return Ok(None);
     }
-    let mut gain = [0u32; unit::CELLS];
+    let mut gain = Supply::of([0; unit::CELLS]);
     // CR 118.10, 107.14: the energy an ability's own cost takes is not there
     // for a mana ability to pay here either.
     let mut budget = super::legs::Budget::with_skip(extra_life, &skip).spent_energy(
@@ -319,12 +351,29 @@ pub(super) fn bonus<
         }
         Ok(true)
     })?;
-    for w in gain {
+    fold(gain, supply);
+    Ok(Some(budget.seen()))
+}
+
+/// Merges what the rows added (`gain`) into the potential `supply`.
+fn fold(gain: Supply, supply: &mut Supply) {
+    for w in gain.cells {
         if unit::count(w) != 0 {
-            mana::merge(cells, w);
+            mana::merge(&mut supply.cells, w);
         }
     }
-    Ok(Some(budget.seen()))
+    for i in 0..usize::from(gain.flex.len) {
+        let (Some(&k), Some(&m), Some(&n)) = (
+            gain.flex.keys.get(i),
+            gain.flex.masks.get(i),
+            gain.flex.counts.get(i),
+        ) else {
+            break;
+        };
+        for _ in 0..n {
+            supply.flex.push_counted(k, m);
+        }
+    }
 }
 
 /// What the "tapped for mana" rows of `seat` add for the permanent in `slot`
@@ -344,7 +393,7 @@ pub(in crate::control::activate) fn alone<
     if let Some(w) = skip.get_mut(usize::from(slot) / 32) {
         *w &= !(1 << (slot % 32));
     }
-    let mut gain = [0u32; unit::CELLS];
+    let mut gain = Supply::of([0; unit::CELLS]);
     bonus(cx, seat, skip, None, (0, 0), &mut gain)?;
-    Ok(gain)
+    Ok(gain.cells)
 }

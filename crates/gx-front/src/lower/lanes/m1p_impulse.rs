@@ -66,6 +66,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
+use super::m1_thisway::body_map_with;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
@@ -129,7 +130,12 @@ const OP: &str = "ImpulseExile";
 
 /// An ability holding a pair, lowered from a copy with the pair rewritten.
 fn ability(a: &Value) -> Answer<Ability> {
-    match rewrite(a) {
+    // CR 603.7c: "those cards that are still exiled", read by a delayed trigger, is held first.
+    let held = match body_map_with(a, &super::m1p_delayed::held_after) {
+        Ok(h) => h,
+        Err(e) => return Some(Err(e)),
+    };
+    match rewrite(held.as_ref().unwrap_or(a)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
@@ -303,7 +309,7 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
 /// instruction, or the one after a pick of one of the exiled cards by the
 /// controller (CR 608.2d), whose result the permission then names. The flag
 /// is whether a pick stood between.
-fn permission_after<'a>(ins: &'a [Value], i: usize, top: &Top<'_>) -> Option<(&'a Value, i64, bool)> {
+pub(super) fn permission_after<'a>(ins: &'a [Value], i: usize, top: &Top<'_>) -> Option<(&'a Value, i64, bool)> {
     let next = ins.get(i + 1)?;
     if permission_of(next).is_some() && reads(next, top.result) {
         return Some((next, top.result, false));
@@ -338,13 +344,13 @@ fn pick_of(inst: &Value, r: i64) -> Option<i64> {
 }
 
 /// An instruction that exiles the top cards of one library.
-struct Top<'a> {
+pub(super) struct Top<'a> {
     /// How many: the count node.
     count: &'a Value,
     /// Whose library: the player node.
     owner: &'a Value,
     /// The instruction's result id.
-    result: i64,
+    pub(super) result: i64,
     /// They are exiled face down (CR 406.3).
     face_down: bool,
 }
@@ -379,7 +385,7 @@ fn with_body(inst: &Value, one: Value) -> Value {
 
 /// The [`Top`] of an instruction outside a loop: the library is the
 /// controller's, the triggering event's player's or a target's.
-fn exile(inst: &Value) -> Option<Top<'_>> {
+pub(super) fn exile(inst: &Value) -> Option<Top<'_>> {
     take(inst).filter(|t| {
         matches!(
             kind(t.owner),

@@ -21,7 +21,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ModeChooserIsController,
     &["700.2e"],
-    &["another-player-chooses-the-mode-and-the-caster-picks-which"],
+    &[
+        "another-player-chooses-the-mode-and-the-caster-picks-which",
+        "a-real-opponent-chooses-the-mode-of-a-sorcery-that-the-caster-picks-the-player-for",
+    ],
 )];
 
 /// The module each engine point breaks.

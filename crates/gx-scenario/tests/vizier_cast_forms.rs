@@ -533,3 +533,41 @@ fn a_levelers_bars_are_printed_lines_so_a_band_ability_is_named_by_its_line() {
     let (code, out) = once(&big, "A activate $s ability printed 8;");
     assert_eq!(code, Code::Legal, "{out}");
 }
+
+#[test]
+fn a_room_is_cast_as_the_half_its_mode_names() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 709.5d: a Room is cast as one of its halves, never both; the fixture
+    // names the half as mode 1 or mode 2.
+    let room = "4122720b-cad9-4ebb-b458-be71411c21e3";
+    let st = c(room, "hand", "colorless: 6, red: 2");
+    for m in 1..=2 {
+        let act = format!(
+            "A cast $s hold choosing {{ mode_group 1 = [mode {m}]; }}; A pass priority; B pass priority;"
+        );
+        let (code, out) = once(&st, &act);
+        assert_eq!(code, Code::Legal, "mode {m}: {out}");
+        assert!(out.contains("$s.zone = battlefield;\n"), "mode {m}: {out}");
+    }
+}
+
+#[test]
+fn a_rooms_second_printed_unlock_line_pays_the_locked_half() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 116.2m, 709.5e: with the first half cast, the Room's line 4 unlocks the
+    // second; line 2 unlocks the first once the second was cast.
+    let room = "4122720b-cad9-4ebb-b458-be71411c21e3";
+    let st = c(room, "hand", "colorless: 12, red: 4") + &String::from("card oracle \"08c7db90-c0cf-4482-b7ee-bb033e5996d2\" as $o { owner = B; controller = B; zone = battlefield; } ");
+    for (m, line, pick) in [(1, 4, "A choose for $s choice 0 = [$o]; A pass priority; B pass priority;"), (2, 2, "")] {
+        let act = format!(
+            "A cast $s hold choosing {{ mode_group 1 = [mode {m}]; }}; A pass priority; B pass priority; \
+             {pick} A activate $s ability printed {line};"
+        );
+        let (code, out) = once(&st, &act);
+        assert_eq!(code, Code::Legal, "mode {m}: {out}");
+    }
+}

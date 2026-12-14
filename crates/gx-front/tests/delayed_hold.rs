@@ -283,6 +283,40 @@ fn an_intervening_if_does_not_stop_the_held_card() {
     assert!(is_held_move(&d.body.effects), "{:?}", d.body.effects);
 }
 
+/// "Exile the top X cards of your library. You may play them until your next end step. At the
+/// beginning of your next end step, deal 2 damage to each opponent for each of those cards still
+/// exiled" (CR 603.7a, 603.7c, 400.7, 608.2c): the exile and its permission are the impulse lane's
+/// one effect, and the delayed trigger holds what that effect took (`ObjSet::Moved(0)`), counting
+/// the cards it still holds.
+#[test]
+fn a_delayed_trigger_that_counts_the_impulse_cards_holds_them() {
+    let cards = r#"{"kind":"Zone","args":{"kind":"Card","scope":{"Shared":"Exile"},"filter":{"kind":"InSet","args":{"kind":"Transition","args":{"phase":"After","result":0}}}}}"#;
+    let exile = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Move","args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"qualifiers":[],"objects":{"kind":"Take","args":{"count":{"kind":"Constant","args":2},"from":"Top","objects":{"kind":"Zone","args":{"kind":"Card","filter":{"kind":"Any"},"scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Library"}}}}}}}}}}"#.to_owned();
+    let permit = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Players":{YOU}}},"duration":{{"UntilNext":{{"players":{YOU},"point":"EndStepBegins"}}}},"evaluation":"LiveObjects","source":{{"kind":"Source"}},"changes":[{{"kind":"PlayerRule","args":{{"PlayPermission":{{"action":"Either","cards":{cards},"cast_effects":null,"counter_payment":null,"filter":{{"kind":"Any"}},"origins":["Exile"],"terms":null}}}}}}]}}}}}}}}"#
+    );
+    let damage = r#"{"kind":"Effect","args":{"result":4294967294,"operation":{"kind":"DealDamage","args":{"additional":[],"preventable":true,"rider":null,"source":{"kind":"Source"},"recipients":{"kind":"Players","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}},"amount":{"kind":"Multiply","args":[{"kind":"Constant","args":2},{"kind":"CountObjects","args":{"kind":"Transition","args":{"phase":"After","result":0}}}]}}}}}"#.to_owned();
+    let when = r#"{"ZoneChange":{"from":null,"objects":{"kind":"SameObject","args":{"kind":"Source"}},"to":"Battlefield"}}"#;
+    let (hold, effects) = held_second(ability::ability(&triggered(
+        when,
+        &[exile, permit, delayed(YOU, &[damage])],
+    )))
+    .expect("lowers");
+    assert_eq!(hold, Some(ObjSet::Moved(0)));
+    assert_eq!(effects.len(), 1, "{effects:?}");
+}
+
+/// The delayed trigger of the body's second effect (the first is the impulse exile).
+fn held_second(a: Result<Ability, String>) -> Result<(Option<ObjSet>, Vec<Effect>), String> {
+    let Ability::Triggered { body, .. } = a? else {
+        return Err("not a trigger".into());
+    };
+    match body.effects.as_slice() {
+        [Effect::Library(_), Effect::DelayedTrigger(d)] => Ok((d.hold.clone(), d.body.effects.clone())),
+        other => Err(format!("{other:?}")),
+    }
+}
+
 /// An Aura's host leaving to a graveyard.
 const HOST_DIES: &str = r#"{"ZoneChange":{"from":"Battlefield",
     "objects":{"kind":"SameObject","args":{"kind":"AttachedTo","args":{"kind":"Source"}}},"to":"Graveyard"}}"#;

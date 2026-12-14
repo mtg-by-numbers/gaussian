@@ -49,6 +49,7 @@ pub(super) fn row(
         row.cost_mods.push(CostMod {
             flags,
             per_counter: x.per_counter,
+            per_type: 0,
             pips: pips(&x.pips, false)?,
             filter,
         });

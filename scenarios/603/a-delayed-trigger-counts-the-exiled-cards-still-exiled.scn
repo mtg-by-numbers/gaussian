@@ -1,0 +1,69 @@
+# An ability exiles cards, lets them be played, and makes a delayed trigger that deals damage to
+# each opponent for each of those cards still exiled (CR 603.7a, 603.7c). The trigger holds the
+# cards the exile took; one that was played is a new object in another zone (CR 400.7), so of two
+# taken, one played, each of three opponents is dealt 2, not 4. Four seats.
+scenario a-delayed-trigger-counts-the-exiled-cards-still-exiled
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag delayed exile impulse oracle
+def "Stand-in Raptor" oracle f7f435bc-1716-4412-9505-a1f2f2d83d08
+def "Stand-in Hulk" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stand-in Raptor" as @raptor
+card p1 battlefield "Stand-in Hulk" as @hulk counter +1/+1 4
+mana p1 {R}{R}{3}
+card p1 library "Plain Forest" as @land
+card p1 library "Filler Card" as @rest
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @raptor
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @rest exile
+life p2 40
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+zone @rest exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 38
+life p4 38

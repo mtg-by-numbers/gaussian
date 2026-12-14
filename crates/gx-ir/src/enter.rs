@@ -76,6 +76,10 @@ pub struct CopyEntry {
     /// It enters tapped when it is a copy (the same replacement says so, CR 614.1d); it does not
     /// when its controller copies nothing.
     pub tapped: bool,
+    /// The copy has haste, an exception of the same replacement (CR 707.9a, 702.10a).
+    pub haste: bool,
+    /// It is a copy only until end of turn; then it is the printed card again (CR 611.2a, 707.2).
+    pub until_end_of_turn: bool,
 }
 
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).

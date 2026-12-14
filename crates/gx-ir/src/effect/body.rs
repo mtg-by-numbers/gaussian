@@ -31,6 +31,11 @@ pub struct Body {
     /// The word of `targets` whose number a triggered ability reads from the
     /// game as it goes on the stack (CR 603.3d, 601.2c); `None` for none.
     pub read: Option<TargetRead>,
+    // #4971
+    /// A modal spell's modes are chosen by a player other than its controller,
+    /// who picks which when there are several (CR 700.2e). `false` for the
+    /// controller, as 700.2a says.
+    pub modes_by_other: bool,
 }
 
 /// A target word spread over `places` optional targets from `start` of which

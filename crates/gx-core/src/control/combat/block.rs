@@ -34,10 +34,9 @@ use crate::control::{
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 mod landwalk;
-mod pairs;
+pub(super) mod pairs;
 mod send;
 
-pub(super) use pairs::blocker_counts;
 pub use pairs::evasion_allows;
 use pairs::{
     Attackers, blockers, build_solver, can_block, can_block_unit, owed_menace, pair_allowed,
@@ -167,11 +166,9 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         })?;
     }
     if n != 0 {
-        // CR 509.1a: open the undo mark before this seat's first block
-        // decision when a block cost is active so an unpayable cost rolls back.
-        if cx.env.derive.prog.has_combat_checks() && checks::Active::collect(cx).has_block_costs() {
-            super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
-        }
+        // CR 509.1a: always open the undo mark before this seat's first
+        // declare-blockers decision (509.1a, 734.1).
+        super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
         let ask = Ask {
             seat,
             answerer: seat,
@@ -185,8 +182,7 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if here && owed_menace(cx, seat).is_some() {
         return Err(StepError::OutOfRange);
     }
-    let marked = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::MARKED != 0;
-    if here && (marked || cx.env.derive.prog.has_combat_checks()) {
+    if here && cx.env.derive.prog.has_combat_checks() {
         cx.set_pc(f.at, pc::TOTAL)?;
     } else {
         finish_seat(cx, f)?;
@@ -213,11 +209,13 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// The current seat is done: the next defending seat, or the declaration point.
+/// The current seat is done: closes any open 509.1a mark, then moves to the
+/// next defending seat or the declaration point.
 fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<(), StepError> {
+    super::pay::close_if_marked(cx, f, PAY_LAYOUT)?;
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
     let done = cx.read(at + DONE, 1) as u8 | 1 << seat;
@@ -326,8 +324,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Err(StepError::OutOfRange)
         }
         class::DONE => {
-            let marked = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::MARKED != 0;
-            if marked || cx.env.derive.prog.has_combat_checks() {
+            if cx.env.derive.prog.has_combat_checks() {
                 cx.set_pc(f.at, pc::TOTAL)
             } else {
                 finish_seat(cx, f)

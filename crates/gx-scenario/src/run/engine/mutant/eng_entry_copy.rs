@@ -32,6 +32,12 @@ group! {
     /// The copy has the static abilities of its own printed card and not the copied card's, so a
     /// copied "creatures you control get +1/+1" pumps nobody (wrong, CR 707.2, 707.5).
     PrintedStatics,
+    /// The copy lacks the haste its entry says it has, so the artifact that came under its
+    /// controller's control this turn cannot attack (wrong, CR 707.9a).
+    CopyHasNoHaste,
+    /// A copy that lasts until end of turn lasts for as long as it stays on the battlefield, so
+    /// the artifact never turns back (wrong, CR 614.1c).
+    CopyLastsForGood,
     /// Only a permanent that entered as a copy has the copied card's static abilities: a creature
     /// a resolved spell made a copy keeps its own printed ones, so the ability the copied card
     /// grants to tokens is lost (wrong, CR 707.2, 613.1f).
@@ -48,6 +54,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ChainBlindToTapped, "entry-copy-chain-blind-to-tapped"),
     (M::DeclinedLosesTapped, "entry-copy-declined-loses-tapped"),
     (M::PrintedStatics, "entry-copy-statics-printed"),
+    (M::CopyHasNoHaste, "entry-copy-has-no-haste"),
+    (M::CopyLastsForGood, "entry-copy-lasts-for-good"),
     (M::SpellCopyKeepsPrintedStatics, "copy-statics-entry-record-only"),
 ];
 
@@ -60,6 +68,8 @@ const ONCE_MORE: &str = "a-choice-that-adds-tapped-offers-the-same-permanent-onc
 const STAYS_TAPPED: &str = "a-tapped-copy-stays-tapped-when-the-copied-cards-own-copy-is-declined";
 const LORD_COPY: &str = "a-permanent-that-entered-as-a-copy-has-the-copied-static-ability";
 const LORD_SHAPE: &str = "a-creature-that-entered-as-a-copy-of-a-lord-pumps";
+const HASTY: &str = "a-copy-with-haste-that-just-entered-may-attack";
+const TEMPORARY: &str = "a-copy-that-lasts-until-end-of-turn-is-the-artifact-again";
 const SPELL_COPY: &str = "a-spell-made-copy-has-the-copied-static-ability-that-grants-mana";
 const COPIED: &str = "a-permanent-that-enters-as-a-copy-has-the-entry-and-trigger-of-the-copied-card";
 
@@ -74,6 +84,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ChainBlindToTapped, &["707.5"], &[ONCE_MORE]),
     (M::DeclinedLosesTapped, &["614.12"], &[STAYS_TAPPED]),
     (M::PrintedStatics, &["707.5"], &[LORD_COPY, LORD_SHAPE]),
+    (M::CopyHasNoHaste, &["707.9a"], &[HASTY]),
+    (M::CopyLastsForGood, &["614.1c"], &[TEMPORARY]),
     (M::SpellCopyKeepsPrintedStatics, &["613.1f"], &[SPELL_COPY]),
 ];
 
@@ -87,5 +99,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChainBlindToTapped, "gx-core::act::entering::copying"),
     (M::DeclinedLosesTapped, "gx-core::act::entering::copying"),
     (M::PrintedStatics, "gx-view::ce::statics"),
+    (M::CopyHasNoHaste, "gx-core::act::entering::copying"),
+    (M::CopyLastsForGood, "gx-core::act::entering::copying"),
     (M::SpellCopyKeepsPrintedStatics, "gx-view::ce::statics"),
 ];

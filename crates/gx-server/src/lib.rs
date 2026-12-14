@@ -15,6 +15,7 @@ pub mod real;
 pub mod record;
 pub mod search_settings;
 pub mod session;
+pub mod spellbench;
 pub mod table;
 pub mod view;
 pub mod wire;

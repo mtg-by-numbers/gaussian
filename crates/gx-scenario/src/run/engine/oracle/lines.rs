@@ -19,6 +19,10 @@ pub enum Special {
     Foretell,
     /// Exile from hand face up for its plot cost (plot).
     Plot,
+    /// Pay a Room's locked first half to unlock it (CR 116.2m, 709.5e).
+    UnlockLeft,
+    /// Pay a Room's locked second half to unlock it (CR 116.2m, 709.5e).
+    UnlockRight,
 }
 
 /// One printed line of a face: the activated-ability indices it compiled to

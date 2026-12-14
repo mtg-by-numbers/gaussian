@@ -2,7 +2,7 @@
 //! (CR 734.1; 03-events-journal "Undo marks", "Keep records").
 
 use gx_state::event::{EmitError, EmitStore, Event};
-use gx_state::journal::{FullLog, Journal, MarkHandle};
+use gx_state::journal::{FullLog, Journal, MarkError, MarkHandle, MarkOps, Mode};
 
 /// Kept events one rollback can re-emit. A mark that holds more is a counted
 /// `Capacity::KeepOut` stall, never a silent drop.
@@ -21,6 +21,9 @@ pub(crate) fn to_mark<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     log: &mut L,
     h: MarkHandle,
 ) -> Result<usize, EmitError> {
+    if J::MODE == Mode::Undo && g.regions().mb.has_caller_above(h) {
+        return Err(EmitError::Mark(MarkError::NotNewest));
+    }
     let mut keeps = [Event::ZERO; KEPT_EVENTS];
     gx_state::event::rollback::<J, L, G>(g, d, log, h, &mut keeps, &[])
 }
