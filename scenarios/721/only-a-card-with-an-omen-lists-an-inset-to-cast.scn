@@ -1,0 +1,31 @@
+# A card with an Omen lists casting its inset; a card with none does not
+# (CR 721.2a, 721.3). Both are in one hand: the omen card lists its main face
+# and its inset, the two-faced creature without an Omen its main face only. The omen card is made up:
+# no real Omen card is in the card data release.
+scenario only-a-card-with-an-omen-lists-an-inset-to-cast
+cites 721.2a
+source cr-rule 721.2a
+seats 4
+format commander
+tag faces cast
+def "Dusk Drake" creature 3/3 cost {2}{B} back "Gust Call" layout omen
+def "Gust Call" instant cost {1} does "GAIN_LIFE ctx.controller, #2; RET"
+def "Plain Bear" creature 2/2 cost {1} back "Night Bear" layout transforming
+def "Night Bear" creature 3/3 cost {1}
+
+[setup]
+card p1 hand "Dusk Drake" as @dd
+card p1 hand "Plain Bear" as @bear
+mana p1 {2}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @dd 0
+castable-face @dd 1 inset
+castable-face @bear 0
+not-castable-face @bear 1 inset

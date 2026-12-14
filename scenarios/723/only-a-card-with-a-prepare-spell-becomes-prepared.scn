@@ -1,0 +1,31 @@
+# Only a card with a prepare spell becomes prepared (CR 723.2, 723.2a, 723.3a):
+# the real card (Oracle id 84bb960c-c34e-4979-8c0f-893c85cee27d) is prepared and
+# has a copy of its prepare spell in exile; a land with none is not prepared by
+# the same instruction and makes no copy.
+scenario only-a-card-with-a-prepare-spell-becomes-prepared
+cites 723.2 723.2a
+source cr-rule 723.2a
+seats 4
+format commander
+tag designation oracle
+def "Stand-in Collector" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Collector" as @collector
+card p1 battlefield "Stand-in Marsh" as @marsh
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @marsh prepared 0
+p1 op DESIGNATE @collector prepared 0
+
+[expect]
+prepared @collector
+not-prepared @marsh
+count p1 exile 1
