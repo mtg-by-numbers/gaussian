@@ -13,12 +13,24 @@ group! {
     /// A permanent holding no counter is offered to pay the cost (wrong, CR
     /// 602.2b).
     RemoveFromNeedsNone,
+    /// A cost of counters of any kind from the source takes none (wrong, CR
+    /// 122.8).
+    AnyKindTakesNone,
+    /// A source with no counter is offered a cost of counters of any kind (wrong,
+    /// CR 602.2b).
+    AnyKindNeedsNone,
+    /// A cost of counters of any kind takes from one kind only, however many
+    /// it owes (wrong, CR 122.8).
+    AnyKindFirstOnly,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::RemoveFromTakesNone, "remove-counters-from-takes-none"),
     (M::RemoveFromNeedsNone, "remove-counters-from-needs-none"),
+    (M::AnyKindTakesNone, "remove-counters-any-takes-none"),
+    (M::AnyKindNeedsNone, "remove-counters-any-needs-none"),
+    (M::AnyKindFirstOnly, "remove-counters-any-first-kind-only"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -36,10 +48,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3"],
         &["a-real-counter-removal-cost-takes-a-counter-from-a-permanent-you-choose"],
     ),
+    (
+        M::AnyKindTakesNone,
+        &["122.8"],
+        &["a-real-remove-a-counter-cost-takes-counters-of-any-kind"],
+    ),
+    (
+        M::AnyKindNeedsNone,
+        &["122.8"],
+        &["a-real-remove-a-counter-cost-takes-counters-of-any-kind"],
+    ),
+    (
+        M::AnyKindFirstOnly,
+        &["122.8"],
+        &["a-real-remove-a-counter-cost-takes-counters-of-any-kind"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::RemoveFromTakesNone, "gx-core::control::activate::costs"),
     (M::RemoveFromNeedsNone, "gx-core::control::activate::costs"),
+    (M::AnyKindTakesNone, "gx-core::control::activate::costs"),
+    (M::AnyKindNeedsNone, "gx-core::control::activate::costs"),
+    (M::AnyKindFirstOnly, "gx-core::control::activate::costs"),
 ];

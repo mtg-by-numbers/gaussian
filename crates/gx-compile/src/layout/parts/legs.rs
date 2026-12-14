@@ -317,19 +317,9 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         },
         CostPart::RemoveCounters {
             from: ObjRef::Source,
-            counter: Some(kind),
+            counter,
             count: gx_ir::value::Value::Fixed(n),
-        } => {
-            let count = u8::try_from(*n)
-                .ok()
-                .filter(|&n| n >= 1)
-                .ok_or_else(|| "compile:counter count".to_owned())?;
-            spell::Leg {
-                kind: leg::REMOVE_COUNTERS_SELF,
-                n: u16::from(count) | u16::from(counter_id(*kind)?) << 8,
-                filter: gx_prog::filter::Filter::ANY,
-            }
-        }
+        } => remove_self_leg(*counter, *n)?,
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
@@ -337,6 +327,25 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::OneOf(opts) => forage_leg(opts, st)?,
         CostPart::Behold(f) => behold_leg(f, st)?,
         other => return Err(part_reason(other).into()),
+    })
+}
+
+/// A cost of counters removed from the source (CR 118.3, 602.2b, 122.6): the
+/// count in bits 0 to 7 of the leg's `n` and the kind in bits 8 to 15; no kind
+/// named is counters of any kind (CR 122.8).
+fn remove_self_leg(counter: Option<gx_ir::effect::Counter>, n: i32) -> Result<spell::Leg, Refusal> {
+    let count = u8::try_from(n)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| "compile:counter count".to_owned())?;
+    let kind = match counter {
+        Some(c) => counter_id(c)?,
+        None => gx_prog::filter::atom::ANY_COUNTER,
+    };
+    Ok(spell::Leg {
+        kind: spell::leg::REMOVE_COUNTERS_SELF,
+        n: u16::from(count) | u16::from(kind) << 8,
+        filter: gx_prog::filter::Filter::ANY,
     })
 }
 

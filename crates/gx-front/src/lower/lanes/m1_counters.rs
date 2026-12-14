@@ -189,12 +189,14 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
         None if kind(count) == Some("Constant") => count,
         None => return Some(Err(shape("counter cost"))),
     };
-    let Ok(kind) = object_kind(p.get("kind").unwrap_or(&Value::Null)) else {
-        return None;
+    // No kind named is "a counter": counters of any kind (CR 122.8).
+    let counter = match p.get("kind") {
+        None | Some(Value::Null) => None,
+        Some(k) => Some(object_kind(k).ok()?),
     };
     Some(constant(count).map(|count| CostPart::RemoveCounters {
         from: ObjRef::Source,
-        counter: Some(kind),
+        counter,
         count: Num::Fixed(i32::from(count)),
     }))
 }
