@@ -221,7 +221,17 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let sp = t.effect;
     let active = super::super::step::active(cx.g);
-    let mut ctx = Context::seats(ctl, active);
+    // CR 106.12a, 605.4a: "its controller adds": a row marked for the tapper
+    // adds for the seat that tapped, not for the trigger's controller.
+    // Engine point (CR 106.12a, 605.4a): the mana goes to the trigger's controller.
+    let you = if t.this & this::FOR_MANA_TAPPER != 0
+        && !gx_state::mutant::on("for-mana-bonus-to-controller")
+    {
+        seat
+    } else {
+        ctl
+    };
+    let mut ctx = Context::seats(you, active);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
         *s = source;
     }
@@ -313,7 +323,9 @@ pub(crate) fn hears<G: EmitStore, D: Buffer + ?Sized>(
         return None;
     }
     let ty = u32::from(e.qualifier);
-    if ty >= unit::TYPES as u32 || produced & (1 << ty) == 0 {
+    // CR 106.12a: a row that hears any mana type hears any tap that made some.
+    let any = e.qualifier == gx_prog::spell::this::MANA_ANY;
+    if !any && (ty >= unit::TYPES as u32 || produced & (1 << ty) == 0) {
         return None;
     }
     let t = prog.trigger_by_routine(ability)?;
@@ -437,6 +449,12 @@ fn subject_ok<G: EmitStore, D: Buffer + ?Sized>(
     let mut fcx = FilterCx {
         controller: ctl,
         source: entry_source,
+        // CR 303.4, 301.5: "enchanted land": the object the source is attached to.
+        attached: if t.filter.reads_attached() {
+            crate::trigger::attached_of(g.regions().slots, entry_source)
+        } else {
+            0
+        },
         protector: crate::chosen::protector_cx(g, &t.filter, entry_source),
         ..FilterCx::default()
     };

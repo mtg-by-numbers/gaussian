@@ -492,6 +492,7 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    let x = &*super::lanes::m1_t13::tapper_body(x, ev);
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
     if let Some(r) = super::lanes::triggered(x, ev) {
         return r;

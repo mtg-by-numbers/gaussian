@@ -512,7 +512,7 @@ fn reveal_entry(p: &Value, part: &Value, test: &Value) -> Result<Entry, Refusal>
 /// and the controller it enters under is the entry's "you" (CR 614.12:
 /// "if you attacked this turn" is spelled as the entering object's
 /// controller's attack history).
-fn subject_is_you(v: &Value) -> Value {
+pub(super) fn subject_is_you(v: &Value) -> Value {
     if kind(v) == Some("ControllerOf") && kind(args(v)) == Some("EventSubject") {
         return Value::Obj(vec![(
             "kind".into(),

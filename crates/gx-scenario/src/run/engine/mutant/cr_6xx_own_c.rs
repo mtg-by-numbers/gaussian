@@ -18,6 +18,10 @@ group! {
     /// After a mana ability, priority goes to the active player, not back to
     /// the one who activated it (wrong, CR 605.3, 602.2).
     ManaAbilityPriorityToActive,
+    /// A "tapped for mana" trigger that adds mana for "its controller" adds it
+    /// for the trigger's own controller, not the player who tapped (wrong,
+    /// CR 106.12a, 605.4a).
+    ForManaBonusToController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ActivationPaidByActive, "activation-paid-by-active"),
     (M::TriggerControllerActive, "trigger-controller-active"),
     (M::ManaAbilityPriorityToActive, "mana-ability-priority-to-active"),
+    (M::ForManaBonusToController, "for-mana-bonus-to-controller"),
 ];
 
 /// No point is rule-wide: each is claim-scoped to its scenario.
@@ -54,6 +59,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3"],
         &["a-mana-ability-leaves-priority-with-its-player"],
     ),
+    (
+        M::ForManaBonusToController,
+        &["605.4"],
+        &["a-real-global-tapped-for-mana-trigger-adds-for-the-tapper", "a-real-aura-on-a-land-adds-two-more-for-the-lands-controller"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -62,4 +72,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ActivationPaidByActive, "gx-core::control::activate"),
     (M::TriggerControllerActive, "gx-core::trigger"),
     (M::ManaAbilityPriorityToActive, "gx-core::control::activate"),
+    (M::ForManaBonusToController, "gx-core::control::activate::mana_trigger"),
 ];

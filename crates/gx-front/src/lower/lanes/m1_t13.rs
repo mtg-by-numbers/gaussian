@@ -15,6 +15,7 @@ use gx_ir::effect::Mana;
 /// and the mana term its `mana` slot reads.
 pub const KINDS: &[&str] = &[
     "EventSpec::TappedForManaOf",
+    "ObjectEvent::TappedForMana",
     "Operand::Term[ManaProduce/ManaProduceC]",
 ];
 
@@ -54,8 +55,47 @@ fn tapped_for_mana(a: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
-/// One `EventSpec`: this lane's tapped-for-mana event, else the shared arms.
+/// Whether `v` is the object event "tapped for mana" (CR 106.12a).
+fn any_tap(v: &Value) -> Option<&Value> {
+    match v.obj() {
+        Some([(k, a)]) if k == "Object" && field(a, "event").str() == Some("TappedForMana") => {
+            Some(a)
+        }
+        _ => None,
+    }
+}
+
+/// "Whenever a land is tapped for mana" (CR 106.12a, 605.1b): every player's
+/// tap of a permanent passing `objects`, any mana type (`Mana::Any`).
+fn tapped_any(a: &Value) -> Result<TriggerEvent, Refusal> {
+    Ok(TriggerEvent::TappedForMana {
+        by: gx_ir::filter::PlayerSet::All,
+        objects: filter(field(a, "objects"))?,
+        produced: Mana::Any,
+    })
+}
+
+/// `x`, the body of a trigger on `ev`, with "its controller" read as "you" when
+/// `ev` is [`tapped_any`] (CR 106.12a, 605.4a): the row runs for the seat that
+/// tapped, so the one who adds the mana is the ability's controller.
+pub fn tapper_body<'a>(x: &'a Value, ev: &Value) -> std::borrow::Cow<'a, Value> {
+    if any_tap(ev).is_none() {
+        return std::borrow::Cow::Borrowed(x);
+    }
+    let items = x.obj().unwrap_or_default();
+    std::borrow::Cow::Owned(Value::Obj(
+        items
+            .iter()
+            .map(|(k, v)| (k.clone(), crate::lower::enter::subject_is_you(v)))
+            .collect(),
+    ))
+}
+
+/// One `EventSpec`: this lane's tapped-for-mana events, else the shared arms.
 fn event(v: &Value) -> Answer<TriggerEvent> {
+    if let Some(a) = any_tap(v) {
+        return Some(tapped_any(a));
+    }
     match v.obj() {
         Some([(k, a)]) if k == "TappedForManaOf" => Some(tapped_for_mana(a)),
         _ => None,
