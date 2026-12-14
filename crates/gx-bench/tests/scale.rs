@@ -49,6 +49,10 @@ fn the_largest_points_build() {
         },
         Point { yard: 200, ..BASE },
         Point { seats: 2, ..BASE },
+        Point {
+            links: 256,
+            ..BASE
+        },
     ];
     for p in big {
         for op in ScaleOp::ALL {
@@ -78,4 +82,15 @@ fn the_walk_ends_no_game() {
     }
     let p = Point { seats: 8, ..BASE };
     assert_eq!(n8::scale_run(ScaleOp::Turn, &p, 1000).unwrap().work, 0);
+}
+
+/// The `links` axis writes one used row for each unit, all on one permanent:
+/// the rows a long game of cast spells leaves (#4898).
+#[test]
+fn the_links_axis_holds_that_many_used_rows() {
+    let used = |links: u16| {
+        let (w, _, _) = n4::scale_position(&Point { links, ..BASE }).unwrap();
+        w.used_link_rows()
+    };
+    assert_eq!(used(256) - used(0), 256);
 }

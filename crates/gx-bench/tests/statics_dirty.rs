@@ -170,3 +170,62 @@ fn repl_counter_source_counters_the_replacement_holder() {
     n4::repl_counter_step(&mut w, shield, 1).expect("step 1");
     assert_eq!(w.w.g.slots[slot].counters_0, 0, "step 1 removes it");
 }
+
+#[test]
+fn granted_marks_is_registered_at_four_seats_only() {
+    gx_alloc::alone!();
+    assert!(suite::find("granted_marks", 4).is_some());
+    assert_eq!(
+        suite::all()
+            .filter(|row| row.name == "granted_marks" && row.seats == 4)
+            .count(),
+        1,
+        "granted_marks@4 must appear in suite::all() once"
+    );
+    assert!(suite::find("granted_marks", 8).is_none());
+}
+
+#[test]
+fn granted_marks_runs_with_zero_allocations() {
+    gx_alloc::alone!();
+    let b = suite::find("granted_marks", 4).expect("granted_marks@4 must be registered");
+    let r = (b.run)(3).unwrap_or_else(|e| panic!("granted_marks@4 failed: {e:?}"));
+    assert_eq!(r.allocs, 0, "granted_marks@4 allocated during measured body");
+}
+
+/// CR 113.10, 613.1f: every one of the twenty creatures holds the banner's two
+/// routines before and after a step, and the pool's bytes do not move: the
+/// step must leave the grant check with nothing to rewrite.
+#[test]
+fn granted_marks_board_holds_two_grants_on_each_of_twenty_creatures() {
+    gx_alloc::alone!();
+    let mut b = n4::granted_world().expect("build granted_marks world");
+    let granted = |b: &n4::GrantedBoard| {
+        let v = Buffer::view(&*b.w.d);
+        (0..gx_state::store::n4::S)
+            .filter_map(|s| chars::get(&v, s))
+            .filter(|e| e.granted > 0)
+            .map(|e| e.granted)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(granted(&b), vec![2u8; 20]);
+    let pool = b.w.d.chars_spill;
+    n4::granted_marks_step(&mut b, 0).expect("step 0");
+    assert_eq!(granted(&b), vec![2u8; 20]);
+    assert!(b.w.d.chars_spill == pool, "an unchanged grant leaves the pool's bytes");
+    n4::granted_marks_step(&mut b, 1).expect("step 1");
+    assert!(b.w.d.chars_spill == pool);
+}
+
+/// The step walks all twenty creatures under the hush: the walk's records are
+/// the banner's forty, and the compare reads them (CR 113.10b, 113.10c).
+#[cfg(debug_assertions)]
+#[test]
+fn granted_marks_step_reads_the_records_of_all_twenty() {
+    gx_alloc::alone!();
+    let mut b = n4::granted_world().expect("build granted_marks world");
+    let before = chars::records_read();
+    n4::granted_marks_step(&mut b, 0).expect("step 0");
+    let read = chars::records_read() - before;
+    assert!(read >= 40, "the compare read {read} records, want at least 40");
+}
