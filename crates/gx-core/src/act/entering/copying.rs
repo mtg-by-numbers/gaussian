@@ -28,8 +28,8 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, status};
-use gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE;
 use gx_view::ce::part::{copy_val, layer};
+use gx_view::ce::{BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
@@ -245,16 +245,21 @@ fn chosen_slot<G: EmitStore + ?Sized>(g: &mut G, value: u16) -> Option<usize> {
     (s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT == 0).then_some(si)
 }
 
-/// The record of an object `me` that is a copy: scoped to it, lasting while it is on the battlefield.
-fn record(me: u32, ctl: u8, regs: [i16; 3], (routine, layer): (u16, u8)) -> CeRecord {
+/// The record of an object `me` that is a copy: scoped to it, lasting while it is on the battlefield,
+/// or until end of turn when its entry says so (CR 611.2a, 707.2).
+fn record(me: u32, ctl: u8, regs: [i16; 3], (routine, layer): (u16, u8), eot: bool) -> CeRecord {
     let mut rec = CeRecord {
         src: me,
-        until: me,
+        until: if eot { 0 } else { me },
         scope: me,
         routine,
         part: 0,
         layer,
-        dur_kind: dur::WHILE_ON_BATTLEFIELD,
+        dur_kind: if eot {
+            dur::END_OF_TURN
+        } else {
+            dur::WHILE_ON_BATTLEFIELD
+        },
         regs,
         ..CeRecord::ZERO
     };
@@ -272,6 +277,7 @@ fn stage_record<G: EmitStore + Source>(
     at: usize,
     (me, batch, v): (u32, u16, u32),
     (staging, used): (&mut [u16], usize),
+    eot: bool,
 ) -> Result<bool, ReplError> {
     let chooser = chosen::chooser_in(g, rows.rows(), at, me);
     let Some(ctl) = chooser.filter(|_| !late_record()) else {
@@ -283,6 +289,7 @@ fn stage_record<G: EmitStore + Source>(
         ctl,
         copy_val::to_regs(v),
         (BUILTIN_ENTRY_COPY_ROUTINE, layer::L1A),
+        eot,
     );
     let words = staging
         .get_mut(used..used + RECORD_WORDS)
@@ -293,6 +300,53 @@ fn stage_record<G: EmitStore + Source>(
     let ev = Event::new(K::CeAdd, batch)
         .with_a(used as u32)
         .with_b(v)
+        .with_c(k as u32);
+    insert(rows, at, ev)?;
+    Ok(true)
+}
+
+/// Whether the ability that asked for the answer being applied says "except it has haste", and
+/// "until end of turn": the printed card's for the first answer, the card copied before for a later
+/// one (CR 614.5, 707.9a, 611.2a).
+fn asked_extras(prog: &dyn Program, chain: &Chain, printed: Entry) -> (bool, bool) {
+    let (haste, eot) = chain
+        .last()
+        .map_or(printed, |v| copied_entry(prog, v))
+        .copy_extras();
+    (
+        haste,
+        eot && !gx_state::mutant::on("entry-copy-lasts-for-good"),
+    )
+}
+
+/// Stages at `at` the layer-6 record that gives the copy `me` haste, for as long as the copy lasts
+/// (`eot`: until end of turn); whether it did.
+fn stage_haste<G: EmitStore + Source>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    (me, batch): (u32, u16),
+    (staging, used): (&mut [u16], usize),
+    eot: bool,
+) -> Result<bool, ReplError> {
+    let chooser = chosen::chooser_in(g, rows.rows(), at, me);
+    let Some(ctl) = chooser.filter(|_| !gx_state::mutant::on("entry-copy-has-no-haste")) else {
+        return Ok(false);
+    };
+    let k = free_record(g, rows.rows()).ok_or(ReplError::Staging)?;
+    let rec = record(
+        me,
+        ctl,
+        [0; 3],
+        (BUILTIN_RIOT_HASTE_ROUTINE, layer::L6),
+        eot,
+    );
+    let words = staging
+        .get_mut(used..used + RECORD_WORDS)
+        .ok_or(ReplError::Staging)?;
+    record_to_words(&rec, words);
+    let ev = Event::new(K::CeAdd, batch)
+        .with_a(used as u32)
         .with_c(k as u32);
     insert(rows, at, ev)?;
     Ok(true)
@@ -364,6 +418,7 @@ where
                 ctl,
                 copy_val::to_regs(copy),
                 (BUILTIN_ENTRY_COPY_ROUTINE, layer::L1A),
+                false,
             ));
         }
         if pump {
@@ -373,6 +428,7 @@ where
                 ctl,
                 [delta, delta, 0],
                 (gx_view::ce::BUILTIN_MOD_PT_ROUTINE, layer::L7C),
+                false,
             ));
         }
         for rec in recs.into_iter().flatten() {
@@ -489,14 +545,19 @@ where
         value_copied =
             chars::get(&d.view(), h).map(|c| crate::exec::faces::door::copy(pcx.prog, c.copy));
     }
+    // The exceptions and the duration are the ones of the ability that asked: the printed card's
+    // for the first answer, the card copied before for a later one (CR 614.5, 707.9a).
+    let (haste, eot) = asked_extras(pcx.prog, &chain, printed);
+    let mut hasty = None;
     if let Some(v) = value_copied {
         if !gx_state::mutant::on("entry-copy-keeps-printed-entry") {
             e = copied_entry(pcx.prog, v);
         }
-        let staged = stage_record(g, rows, at, (me, mv.batch, v), (staging, used))?;
+        let staged = stage_record(g, rows, at, (me, mv.batch, v), (staging, used), eot)?;
         if staged {
             used += RECORD_WORDS;
             at += 1;
+            hasty = haste.then_some(eot);
         }
         chain.push(v).ok_or(ReplError::Staging)?;
         // The copied card may itself enter as a copy: ask again (CR 707.5, 614.5). The records stay
@@ -519,6 +580,12 @@ where
     if gone(g, d, pcx, rows, (si, mi, first, at), chain.last())? {
         return Ok(used);
     }
+    if let Some(eot) = hasty {
+        // CR 707.9a, 702.10a: "except it has haste" is part of what the copy is.
+        let staged = stage_haste(g, rows, at, (me, mv.batch), (staging, used), eot)?;
+        used += RECORD_WORDS * usize::from(staged);
+        at += usize::from(staged);
+    }
     let seat = super::entry_seat(g, pcx.prog, si, &mv);
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
     (at, _) = own::apply_own(g, d, pcx, rows, &mut acc, (mi, at, si, me, &mv, &e))?;
@@ -533,6 +600,18 @@ where
         super::insert_counter(rows, at, mv.batch, me, seat, (id, n))?;
         at += 1;
     }
+    echo_and_prepared(g, pcx, rows, (at, si, me, &mv), &e)?;
+    Ok(used)
+}
+
+/// Stages the echo seat row and the prepared rows of the entry `e` of the object `me` at `at`.
+fn echo_and_prepared<G: EmitStore + Source>(
+    g: &mut G,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (mut at, si, me, mv): (usize, usize, u32, &Event),
+    e: &Entry,
+) -> Result<(), ReplError> {
     if e.flags & flags::ECHO != 0
         && let Some(seat) = chosen::chooser_in(g, rows.rows(), at, me)
     {
@@ -540,7 +619,7 @@ where
         at += 1;
     }
     if e.prepared {
-        super::prepared::rows(g, pcx.prog, rows, (at, si, me, &mv))?;
+        super::prepared::rows(g, pcx.prog, rows, (at, si, me, mv))?;
     }
-    Ok(used)
+    Ok(())
 }

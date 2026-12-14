@@ -32,7 +32,7 @@ use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
-use gx_prog::enter::{Grant, grant_flags};
+use gx_prog::enter::{Grant, copy, grant_flags};
 use gx_prog::spell::{Cond, cond};
 
 /// Maximum entering-counter grants compiled on one face.
@@ -164,7 +164,9 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
     rows.copy = Some(Cond {
         kind: cond::COUNT,
         filter,
-        value: i16::from(c.tapped),
+        value: (copy::TAPPED * i16::from(c.tapped))
+            | (copy::HASTE * i16::from(c.haste))
+            | (copy::UNTIL_END_OF_TURN * i16::from(c.until_end_of_turn)),
         ..Cond::NONE
     });
     Ok(())

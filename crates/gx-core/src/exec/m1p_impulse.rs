@@ -45,9 +45,10 @@ use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_prog::spell::impulse_bits::{WINDOW_END, window as w};
 use gx_prog::spell::tally::MAX_WATCHES;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::Source;
+use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError};
 use super::At;
@@ -57,11 +58,16 @@ use crate::marks::link::{EXILE_HELD, EXILE_PERMIT};
 
 impl Exec<'_> {
     /// `IMPULSE_EXILE seat, n, #window`.
-    pub(super) fn m1p_impulse_step<G: EmitStore + Source>(
+    pub(super) fn m1p_impulse_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
         at: &At<'_, '_>,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let (ins, pc) = (at.ins, at.pc);
         let op: Opcode = ins.op;
         let [a, b, c] = ins.args;
@@ -149,6 +155,37 @@ impl Exec<'_> {
                 pc,
             )?;
         }
+        self.leave_taken::<J, L, G>(g, d, log, (window, n), (pc, op))
+    }
+
+    /// CR 608.2c, 603.7c: the cards taken are the objects the exile made, left in the set register
+    /// a later instruction reads (the window's result bits): the moves are emitted first, since a
+    /// move clears its slot from every set, and the cards are the top `n` of exile.
+    fn leave_taken<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (window, n): (u16, usize),
+        (pc, op): (u16, Opcode),
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let reg = w::RESULT.get(window);
+        if reg == 0 || gx_state::mutant::on("impulse-result-left-empty") {
+            return Ok(());
+        }
+        self.flush::<J, L, G>(g, d, log, pc)?;
+        let (_, base) = self.set_reg(g, Arg::Imm(reg - 1), pc, op)?;
+        for j in 0..n {
+            let r = g.regions();
+            let seg = zone::segment(r.order, r.zones, r.index, zone::exile(r.n));
+            let Some(&si) = seg.get(j) else { break };
+            let at = base + usize::from(si) / 64 * 8;
+            let v = Self::word(g, at) | 1 << (si % 64);
+            Self::put_word::<J, L, G>(g, d, log, at, v, pc)?;
+        }
         Ok(())
     }
 }
@@ -201,7 +238,7 @@ fn unknown(win: u16) -> bool {
         | w::FACE_DOWN.mask()
         | w::WATCH.mask();
     (w::CHOOSE.get(win) != 0 && held)
-        || win >> WINDOW_END != 0
+        || u32::from(win) >> WINDOW_END != 0
         || (w::ANY_TYPE.get(win) != 0 && w::ANY_COLOUR.get(win) != 0)
         || (!held && win & only_held != 0)
 }
