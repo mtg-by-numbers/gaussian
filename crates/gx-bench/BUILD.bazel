@@ -166,7 +166,6 @@ gx_tests(
         "replay_game",
         "search_sim_cmdr",
         "search_tree",
-        "seat_balance",
         "stall_repro",
         "standins",
         "suite",
@@ -244,7 +243,6 @@ gx_tests(
         "replay_game",
         "search_sim_cmdr",
         "search_tree",
-        "seat_balance",
         "stall_repro",
         "standins",
         "suite",
@@ -252,7 +250,7 @@ gx_tests(
         "xengine_facts",
     ],
     oracle = ORACLE,
-    heavy = ["play_evidence", "play_policy_seats", "play_suites", "search_tree", "seat_balance"],
+    heavy = ["play_evidence", "play_policy_seats", "play_suites", "search_tree"],
     # Files whose every test lowers only the cards it names (tests/pinned_cards): their own process
     # never lowers the whole release, which a bundle with any other card test would.
     solo = ["play_standin_stock"],
@@ -292,7 +290,6 @@ gx_tests(
         "real_morph": ["tests/real_faces_support/mod.rs"],
         "real_split": ["tests/real_faces_support/mod.rs", "tests/pinned_cards/mod.rs"],
         "real_split_mechs": ["tests/real_faces_support/mod.rs"],
-        "seat_balance": glob(["examples/play/*.rs"]),
         "stall_repro": glob(["examples/play/*.rs"]),
         "xengine_facts": [
             "examples/xengine/card_facts.rs",

@@ -1,0 +1,238 @@
+//! A world dealt after other worlds equals one dealt fresh, field for field
+//! (06 "Incremental behaviour", `chars::adopt`, `ce::relocate`): over random
+//! boards with cards in every seat's hand, library and graveyard, among them
+//! cards whose static works in some of those zones and not in others (CR
+//! 604.3, 113.6b), one `Redeal` that deals root after root, seat after seat,
+//! gives the stores and every view that a new `Redeal` gives, that a deal with
+//! every row marked gives, and that a rebuild of the world's store from zero
+//! gives. The stand-in cards are numbered, not named.
+
+gx_alloc::install!();
+
+use gx_search::determinise::{Redeal, world_seed};
+use gx_search::seat::root::{Lists, SeatRoot};
+use gx_state::event::emit;
+use gx_state::event::Event;
+use gx_state::fork::n4 as fk;
+use gx_state::journal::NoJournal;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::d06_layers::{CeEntry, ChEntry};
+use gx_state::store::n4::{Derived as Dv, S, Store as St};
+use gx_state::zone::{Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, zone_bit};
+use gx_view::chars;
+use gx_view::derive::{self, Buffer, ViewId};
+
+const N: usize = 4;
+
+/// Vanilla cards 1 and 3; 2 sets its own size in every zone, 5 and 6 have a
+/// static that works in a hand and in a library alone, 7 sets its size in a
+/// graveyard alone, 8 in a hand or a library.
+const CDA_ALL: [Static; 1] = stat(10, zone_bit::ALL);
+const IN_HAND: [Static; 1] = stat(11, zone_bit::HAND);
+const IN_LIBRARY: [Static; 1] = stat(12, zone_bit::LIBRARY);
+const IN_YARD: [Static; 1] = stat(13, zone_bit::GRAVEYARD);
+const IN_BOTH: [Static; 1] = stat(14, zone_bit::HAND | zone_bit::LIBRARY);
+
+const fn stat(routine: u16, zones: u8) -> [Static; 1] {
+    [Static {
+        routine,
+        parts: 1,
+        zones,
+    }]
+}
+
+struct Prog;
+
+impl Program for Prog {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        Face {
+            power: card as i16,
+            toughness: 1,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+    fn statics(&self, card: u16, _face: u8) -> &[Static] {
+        match card {
+            2 => &CDA_ALL,
+            5 => &IN_HAND,
+            6 => &IN_LIBRARY,
+            7 => &IN_YARD,
+            8 => &IN_BOTH,
+            _ => &[],
+        }
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        let cda = matches!(routine, 10 | 13 | 14);
+        ((10..=14).contains(&routine) && i == 0).then_some(Part {
+            ext: 0,
+            layer: layer::L7A,
+            op: Op::SetPt,
+            arg: 0,
+            p: routine as i16,
+            t: 7,
+            from_regs: false,
+            cda,
+            filter: Filter::SELF,
+        })
+    }
+}
+
+/// A board's store and its `derived`, every view pulled.
+/// With `rich`, cards 5 to 8 too; else the cards 1 to 3 only, where a card
+/// that sets its size can move with its entry (`relocate`).
+fn board(rng: &mut u64, rich: bool) -> (Box<St>, Box<Dv>) {
+    let pool: &[u32] = if rich { &[1, 1, 3, 2, 5, 6, 7, 8] } else { &[1, 1, 1, 3, 3, 3, 2] };
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    let mut at = 0;
+    for z in 0..3 * N as u8 {
+        let n = match z % 3 {
+            0 => 4 + next(rng) % 6,
+            1 => 1 + next(rng) % 5,
+            _ => next(rng) % 4,
+        };
+        for _ in 0..n {
+            let card = pool[next(rng) as usize % pool.len()];
+            let seat = u32::from(z) / 3;
+            let ev = Event::zone_move(0, at, pack_dest(z, Pos::Bottom), Cause::Create)
+                .with_b(card | seat << 24);
+            emit::emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).expect("emit");
+            at += 1;
+        }
+    }
+    pull(&g, &mut d, &mut Box::new(Scratch::ZERO));
+    (g, d)
+}
+
+fn next(s: &mut u64) -> u32 {
+    *s ^= *s << 13;
+    *s ^= *s >> 7;
+    *s ^= *s << 17;
+    (*s >> 32) as u32
+}
+
+fn pull(g: &St, d: &mut Dv, w: &mut Scratch) {
+    for v in [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand] {
+        derive::pull(g, d, &Prog, w, v).expect("built");
+    }
+}
+
+/// What a read of `derived` holds, copied out, `gen`, `changed` and the effect
+/// numbers aside (they count a buffer's history and a rebuild's order).
+fn snapshot(d: &Dv) -> (Vec<ChEntry>, Vec<Vec<u8>>) {
+    let v = d.view();
+    let rows = (0..S)
+        .map(|s| {
+            let mut e = chars::get(&v, s).unwrap_or(ChEntry::ZERO);
+            (e.r#gen, e.changed) = (0, 0);
+            e
+        })
+        .collect();
+    let mut ce = d.ce_entries.to_vec();
+    for e in ce.as_chunks_mut::<{ CeEntry::SIZE }>().0 {
+        e[core::mem::offset_of!(CeEntry, effect)..][..2].fill(0);
+    }
+    let parts = [
+        ce,
+        d.ce_orders.to_vec(),
+        d.trig_index.to_vec(),
+        d.repl_index.to_vec(),
+        d.sba_cand.to_vec(),
+    ];
+    (rows, parts.into())
+}
+
+fn same(a: (&St, &mut Dv), b: (&St, &mut Dv), w: &mut Scratch, what: &str) {
+    assert!(fk::live_eq(a.0, b.0), "{what}: the stores differ");
+    pull(a.0, a.1, w);
+    pull(b.0, b.1, w);
+    let (x, y) = (snapshot(a.1), snapshot(b.1));
+    assert!(x.0 == y.0, "{what}: the rows differ");
+    for (i, name) in ["ce_entries", "ce_orders", "trig", "repl", "sba"]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(x.1[i] == y.1[i], "{what}: {name} differs");
+    }
+}
+
+fn rebuilt(g: &St, w: &mut Scratch) -> Box<Dv> {
+    let mut d = Box::new(Dv::ZERO);
+    pull(g, &mut d, w);
+    d
+}
+
+/// Random deals of random boards, each against a fresh `Redeal`, a `Redeal`
+/// that marks every row, and a rebuild; the first `Redeal` is the one that
+/// dealt every world before.
+#[test]
+fn a_world_dealt_after_worlds_equals_one_dealt_fresh() {
+    let mut rng = 0x9e37_79b9_7f4a_7c15u64;
+    let mut w = Box::new(Scratch::ZERO);
+    let mut used = Redeal::new();
+    let (mut worlds, mut moved) = (0, 0);
+    for b in 0..40u32 {
+        let (g, d) = board(&mut rng, b % 2 == 0);
+        for seat in 0..N as u8 {
+            for k in 0..3 {
+                let ws = world_seed(u64::from(b), k) ^ u64::from(seat);
+                let mk = || (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+                let ((mut ag, mut ad), (mut bg, mut bd), (mut cg, mut cd)) = (mk(), mk(), mk());
+                let mut marking = Redeal::new();
+                marking.set_move_rows(false);
+                let x = used.world(&g, &d, &mut ag, &mut ad, seat, ws);
+                let y = Redeal::new().world(&g, &d, &mut bg, &mut bd, seat, ws);
+                let z = marking.world(&g, &d, &mut cg, &mut cd, seat, ws);
+                let (Ok(x), Ok(_), Ok(_)) = (x, y, z) else {
+                    continue;
+                };
+                worlds += 1;
+                moved += x.rows_moved;
+                let what = format!("board {b} seat {seat} world {k}");
+                same((&ag, &mut ad), (&bg, &mut bd), &mut w, &format!("{what}, fresh"));
+                same((&ag, &mut ad), (&cg, &mut cd), &mut w, &format!("{what}, marked"));
+                let mut rd = rebuilt(&ag, &mut w);
+                same((&ag, &mut ad), (&ag, &mut rd), &mut w, &format!("{what}, rebuilt"));
+            }
+        }
+    }
+    assert!(worlds > 0 && moved > 0, "{worlds} worlds, {moved} rows moved");
+}
+
+/// The same through a seat root and its cached deal (`Redeal::world_of`): the
+/// `Redeal` that has dealt other roots against one that has dealt nothing.
+#[test]
+fn a_world_of_a_seat_root_dealt_after_worlds_equals_one_dealt_fresh() {
+    let mut rng = 0x2545_f491_4f6c_dd1du64;
+    let mut w = Box::new(Scratch::ZERO);
+    let (mut used, mut sr) = (Redeal::new(), SeatRoot::new());
+    let (mut worlds, mut moved) = (0, 0);
+    for b in 0..40u32 {
+        let (g, d) = board(&mut rng, b % 2 == 0);
+        for seat in 0..N as u8 {
+            if sr
+                .of((&g, &d), seat, Lists::Exact, &Prog, &mut w)
+                .is_err()
+            {
+                continue;
+            }
+            for k in 0..3 {
+                let ws = world_seed(u64::from(b), k) ^ u64::from(seat);
+                let mk = || (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+                let ((mut ag, mut ad), (mut bg, mut bd)) = (mk(), mk());
+                let x = used.world_of(&sr, &mut ag, &mut ad, seat, ws);
+                let y = Redeal::new().world_of(&sr, &mut bg, &mut bd, seat, ws);
+                let (Ok(x), Ok(_)) = (x, y) else { continue };
+                worlds += 1;
+                moved += x.rows_moved;
+                let what = format!("board {b} seat {seat} world {k}");
+                same((&ag, &mut ad), (&bg, &mut bd), &mut w, &format!("{what}, fresh"));
+                let mut rd = rebuilt(&ag, &mut w);
+                same((&ag, &mut ad), (&ag, &mut rd), &mut w, &format!("{what}, rebuilt"));
+            }
+        }
+    }
+    assert!(worlds > 0 && moved > 0, "{worlds} worlds, {moved} rows moved");
+}
+

@@ -67,6 +67,9 @@ group! {
     /// alone, though no costly mode can be paid (CR 601.3, 700.2h, 702.172a).
     /// Engine point `origin-mode-cost-unchecked`.
     OriginModeCostUnchecked,
+    /// Undaunted counts an opponent who has left the game (CR 702.125b).
+    /// Engine point `undaunted-counts-departed`.
+    UndauntedCountsDeparted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -96,6 +99,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SpreeListedUnpayable, "spree-listed-unpayable"),
     (M::ModeListingNoTax, "mode-listing-no-tax"),
     (M::OriginModeCostUnchecked, "origin-mode-cost-unchecked"),
+    (M::UndauntedCountsDeparted, "undaunted-counts-departed"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -211,6 +215,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.172a"],
         &["a-spell-with-costly-modes-cast-from-exile-needs-one-payable-mode"],
     ),
+    (
+        M::UndauntedCountsDeparted,
+        &["702.125b"],
+        &["a-real-undaunted-spell-does-not-count-an-opponent-who-left"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -246,6 +255,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SpreeListedUnpayable, "gx-core::control::cast::mode_cost"),
     (M::ModeListingNoTax, "gx-core::control::cast::mode_cost"),
     (M::OriginModeCostUnchecked, "gx-core::control::cast::origin"),
+    (M::UndauntedCountsDeparted, "gx-core::control::cast::affinity"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

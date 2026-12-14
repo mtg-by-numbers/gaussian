@@ -697,6 +697,8 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
         C::Monarch(p) => seat_prop(p, prop::MONARCH, t)?,
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
+        // CR 732.1: the game's designation, read as the instruction runs.
+        C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) => return cmps::not_built(),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.

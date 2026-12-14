@@ -367,6 +367,9 @@ pub enum On {
     /// A player gets energy (CR 107.14, 122.1): an `AddCounters` row of the
     /// energy seat counter with a positive amount, `seat` the player. Appended.
     GetsEnergy,
+    /// Day becomes night or night becomes day (CR 732.1, 603.2): a `SetFace` of change
+    /// `DAY_NIGHT` from one of the two, never from neither. Appended.
+    DayNightChanges,
 }
 
 impl On {
@@ -388,12 +391,23 @@ impl On {
                 | Self::PhasesOut
                 | Self::Sacrifice
                 | Self::LeaveGraveyard
+                // CR 732.1: it reads the designation the batch changes, as it was.
+                | Self::DayNightChanges
         )
+    }
+
+    /// Whether this is the row for the day and night designation changing.
+    pub const fn hears_day_night(self) -> bool {
+        matches!(self, Self::DayNightChanges)
     }
 
     /// A look-back whose event is a zone move of its subject (CR 603.10a).
     pub const fn moves_subject(self) -> bool {
-        self.looks_back() && !matches!(self, Self::Unattached | Self::PlayerLoses | Self::PhasesOut)
+        self.looks_back()
+            && !matches!(
+                self,
+                Self::Unattached | Self::PlayerLoses | Self::PhasesOut | Self::DayNightChanges
+            )
     }
 }
 

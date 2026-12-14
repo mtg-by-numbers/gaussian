@@ -52,6 +52,9 @@ struct Seen {
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
     /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
     paid_attacked: u8,
+    /// Bit mask of cost part indexes `0..8` whose object a delayed trigger
+    /// holds (CR 603.7c, 400.7j).
+    paid_held: u8,
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
@@ -216,6 +219,14 @@ pub(crate) fn paid_attacked_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid_attacked
+}
+
+/// Bit mask of cost part indexes `0..8` whose object a delayed trigger the
+/// body makes holds (CR 603.7c, 400.7j).
+pub(crate) fn paid_held_mask(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.paid_held
 }
 
 /// Bit mask of target indexes `i` the body reads as `TargetBecame(i)` before
@@ -499,7 +510,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
-        Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
+        Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::DayNight(_) => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) => {}
@@ -677,6 +688,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::ExtraTurn(p) | gx_ir::effect::KeywordAct::RingTempts(p) => {
                 player_ref(*p, seen)
             }
+            gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

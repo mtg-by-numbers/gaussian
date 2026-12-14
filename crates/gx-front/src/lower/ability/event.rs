@@ -202,7 +202,8 @@ fn player_only(e: &str, p: PlayerSet, a: &Value) -> Result<TriggerEvent, Refusal
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     // An M1 lane's event (SEAM-M1), else today's arms.
-    if let Some(r) = crate::lower::lanes::trigger_event(v).or_else(|| unlocks_door(v)) {
+    let own = || day_night_event(v).or_else(|| unlocks_door(v));
+    if let Some(r) = crate::lower::lanes::trigger_event(v).or_else(own) {
         return r;
     }
     let Some([(k, a)]) = v.obj() else {
@@ -313,6 +314,19 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                     Some(e) => Err(format!("{k}Event::{e}")),
                     None => Err(format!("EventSpec::{k}")),
                 });
+        }
+    })
+}
+
+/// "Whenever day becomes night or night becomes day" (CR 732.1): any
+/// player's game, no objects; `None` for any other event.
+fn day_night_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let a = v.get("Player")?;
+    (field(a, "event").str() == Some("DayNightChanges")).then(|| {
+        if null(a.get("objects")) && player_set(field(a, "players")) == Ok(PlayerSet::All) {
+            Ok(TriggerEvent::DayNightChanges)
+        } else {
+            Err(shape("day night event"))
         }
     })
 }

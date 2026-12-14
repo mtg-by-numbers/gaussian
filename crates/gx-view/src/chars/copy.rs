@@ -382,6 +382,14 @@ pub fn copies(ce_orders: &[u8]) -> bool {
     crate::ce::special(ce_orders) & crate::ce::head::special::COPY != 0
 }
 
+/// Whether some `ce` entry rewrites what abilities a permanent has: a layer-1a
+/// copy effect or one that removes all abilities (CR 613.1a, 613.1f). Two bits
+/// of `ce`'s header, so a game with neither reads one u16.
+pub fn rewrites_abilities(ce_orders: &[u8]) -> bool {
+    use crate::ce::head::special;
+    crate::ce::special(ce_orders) & (special::COPY | special::REMOVE_ALL) != 0
+}
+
 /// The card and face whose activated and triggered abilities the object in
 /// slot `si` has: none face down (CR 708.2a); the copiable values `chars`
 /// computed, when a copy effect exists (`copies`, CR 707.2, 613.2a; a

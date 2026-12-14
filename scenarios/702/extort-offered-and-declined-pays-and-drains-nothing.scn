@@ -1,4 +1,4 @@
-# CR 702.101a, 118.12: black is picked and payable, the question comes and is
+# CR 702.101a, 118.12: the controller can pay black, the question comes and is
 # answered no: nothing is paid, the black stays in the pool and no life
 # changes. Real extort 2/2 (Oracle id 1c4561d1-377c-4a6a-b7a2-8ce81efa39c6).
 # Four seats.
@@ -33,12 +33,6 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose 1
 
 [expect]
 decision p1 choose

@@ -120,7 +120,7 @@ impl Exec<'_> {
                 // 02 `SET_FACE`: `b` the face-change code, `c` the face (F12).
                 let code = Self::imm(b) as u8;
                 let want = Self::imm(c) as u8;
-                match self.face_target(g, si, code, want) {
+                match self.face_target(g, &d.view(), si, code, want) {
                     Some((o, face)) => self.stage(
                         Event::new(K::SetFace, 0)
                             .with_a(o.to_u32())
@@ -527,11 +527,11 @@ impl Exec<'_> {
         self.stage(Event::new(K::TurnFaceUp, 0).with_a(o.to_u32()), pc)
     }
 
-    /// The object and face a face change turns `si` to, or none when 11's
-    /// legality table refuses it.
+    /// The object and face a face change turns `si` to, or none (11's legality table).
     fn face_target<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
+        v: &gx_view::derive::View<'_>,
         si: usize,
         code: u8,
         want: u8,
@@ -569,7 +569,7 @@ impl Exec<'_> {
                 if s.status & status::FACE_DOWN == 0
                     && s.pile == 0
                     && self.work.derive.prog.layout(s.card) != layout::MELD
-                    && !crate::control::daynight::bound(self.work.derive.prog, s.card, s.face) =>
+                    && !crate::control::daynight::bound(self.work.derive.prog, v, s, si) =>
             {
                 // Engine point (CR 701.28a): converting turns a permanent to its
                 // back face whichever face is up, never back to the front.

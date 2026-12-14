@@ -121,7 +121,7 @@ impl Board {
 
     fn pinned(&mut self) -> Option<[u32; adopt::WORDS]> {
         let mut p = [0u32; adopt::WORDS];
-        adopt::pinned(&*self.g, &mut *self.d, &mut p).then_some(p)
+        adopt::pinned(&*self.g, &mut *self.d, &mut p, &mut [0; adopt::WORDS]).then_some(p)
     }
 
     fn moves(&self, p: &[u32], src: usize, dst: usize) -> bool {
@@ -150,8 +150,8 @@ fn a_row_moves_within_a_library() {
     let root = Box::new(*b.d);
     let (g0, g1) = (b.row(0).r#gen, b.row(1).r#gen);
     b.swap_cards(0, 1);
-    let moved = adopt::adopt_row(&root.view(), &mut *b.d, 1, 0);
-    let moved = adopt::adopt_row(&root.view(), &mut *b.d, 0, 1) | moved;
+    let moved = adopt::adopt_row(&root.view(), &mut b.d.parts(), 1, 0);
+    let moved = adopt::adopt_row(&root.view(), &mut b.d.parts(), 0, 1) | moved;
     assert!(moved);
     adopt::adopted(&mut *b.d, moved);
     assert_eq!(b.row(0).r#gen, g0 + 1);
@@ -170,14 +170,15 @@ fn hand_and_library_rows_do_not_move() {
     assert!(b.moves(&p, 0, 1));
 }
 
+/// A card whose own ability sets its size is no pin: its `ce` entry goes with
+/// it (`ce::relocate`), so it is named as a rider.
 #[test]
-fn a_cda_card_is_pinned() {
+fn a_cda_card_rides() {
     let mut b = Board::new(&[(2, lib(0)), (1, lib(0)), (3, lib(0))]);
-    let p = b.pinned().expect("fresh");
-    assert_ne!(p[0] & 1, 0, "the CDA's source is pinned");
-    assert_eq!(p[0] & 0b110, 0);
-    assert!(!b.moves(&p, 0, 1) && !b.moves(&p, 1, 0));
-    assert!(b.moves(&p, 1, 2));
+    let (mut p, mut riders) = ([0; adopt::WORDS], [0; adopt::WORDS]);
+    assert!(adopt::pinned(&*b.g, &mut *b.d, &mut p, &mut riders));
+    assert_eq!((p[0] & 0b111, riders[0]), (0, 1));
+    assert!(b.moves(&p, 0, 1) && b.moves(&p, 1, 0) && b.moves(&p, 1, 2));
 }
 
 #[test]
@@ -214,7 +215,7 @@ fn stale_chars_moves_nothing() {
     // A buffer too small for a slot bit moves nothing either.
     b.pull();
     let mut small = [0u32; 1];
-    assert!(!adopt::pinned(&*b.g, &mut *b.d, &mut small));
+    assert!(!adopt::pinned(&*b.g, &mut *b.d, &mut small, &mut [0; adopt::WORDS]));
 }
 
 #[test]
@@ -224,7 +225,7 @@ fn an_equal_row_writes_nothing() {
     assert!(b.moves(&p, 0, 1));
     let root = Box::new(*b.d);
     let before = b.row(1);
-    assert!(!adopt::adopt_row(&root.view(), &mut *b.d, 0, 1));
+    assert!(!adopt::adopt_row(&root.view(), &mut b.d.parts(), 0, 1));
     assert_eq!(b.row(1), before);
     adopt::adopted(&mut *b.d, false);
     assert!(b.d.fresh_mask() & ViewId::Chars.bit() as u32 != 0);

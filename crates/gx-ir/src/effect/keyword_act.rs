@@ -48,6 +48,11 @@ pub enum KeywordAct {
     /// the event happens even with none (CR 701.54d). A seat that has left the
     /// game is not tempted (CR 800.4a).
     RingTempts(PlayerRef),
+    // #2378 (D-LABEL, appended)
+    /// It becomes day or night (CR 732.1): the game's designation is set to
+    /// that one, from neither or from the other; when it already is, nothing
+    /// happens and nothing is heard.
+    BecomeDayNight(crate::flow::DayNight),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

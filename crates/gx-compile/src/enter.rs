@@ -173,6 +173,13 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
 /// Compiles the entry `e` into `rows`.
 pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     rows.tapped |= e.tapped;
+    // CR 732.1, 614.1c: it names the designation as it enters, when neither.
+    match e.neither_becomes {
+        Some(gx_ir::flow::DayNight::Day) => rows.bound |= gx_prog::enter::bound::NEITHER_DAY,
+        Some(gx_ir::flow::DayNight::Night) => rows.bound |= gx_prog::enter::bound::NEITHER_NIGHT,
+        Some(gx_ir::flow::DayNight::Neither) => return Err("engine:enter becomes neither".into()),
+        None => {}
+    }
     if let Some(c) = e.choose {
         // CR 702.136b: each riot instance chooses separately; one mark holds
         // one choice, so a second instance refuses rather than folding in.

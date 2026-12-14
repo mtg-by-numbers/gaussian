@@ -21,7 +21,9 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_prog::spell::{self, leg};
 
 use crate::filter::Refusal;
-use crate::routine::targets::{paid_attacked_mask, paid_mask, paid_other, paid_prop, paid_second};
+use crate::routine::targets::{
+    paid_attacked_mask, paid_held_mask, paid_mask, paid_other, paid_prop, paid_second,
+};
 
 /// Whether `f` excludes the ability's source at any depth (CR 109.2).
 fn excludes_source(f: &Filter) -> bool {
@@ -48,6 +50,19 @@ fn another(set: &ObjSet) -> bool {
 /// (CR 107.3c).
 pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
     reads_departed_source(cost, body)?;
+    let held = paid_held_mask(body);
+    if held == 0 {
+        return mark_read(cost, body, legs);
+    }
+    let reads = paid_mask(body) | paid_attacked_mask(body) != 0 || paid_other(body);
+    if reads || held.count_ones() != 1 {
+        return Err("compile:paid object two reads".into());
+    }
+    mark_held(cost, held.trailing_zeros(), legs)
+}
+
+/// [`mark`] for a body that reads a number of the paid object.
+fn mark_read(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
     let mask = paid_mask(body);
     let attacked = paid_attacked_mask(body);
     if mask == 0 && attacked == 0 {
@@ -144,7 +159,7 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Resu
 pub(in crate::layout) fn second_off_stack(legs: &[spell::Leg], mana: bool) -> Result<(), Refusal> {
     let second = |l: &spell::Leg| {
         l.kind == gx_prog::spell_legs::RECORD_PAID
-            && l.n & u16::from(gx_prog::spell_legs::SECOND) != 0
+            && l.n & u16::from(gx_prog::spell_legs::SECOND | gx_prog::spell_legs::BECAME) != 0
     };
     if mana && legs.iter().any(second) {
         return Err("compile:paid object two reads".into());
@@ -230,11 +245,32 @@ fn mark_attacked(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool
     Ok(false)
 }
 
+/// Records what the sacrifice at cost part `k` made of the object, for the
+/// delayed trigger that holds it (`RECORD_PAID` with `BECAME`; CR 400.7j,
+/// 603.7c). The leg keeps its kind, the cost's only one of it.
+fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
+    let Some(CostPart::Sacrifice { count: 1, .. }) = cost.parts.get(k as usize) else {
+        return Err("compile:paid object non-sacrifice".into());
+    };
+    let mut of = legs
+        .iter()
+        .filter(|l| matches!(l.kind, leg::SACRIFICE | leg::SACRIFICE_OTHER));
+    let (Some(l), None) = (of.next(), of.next()) else {
+        return Err("compile:paid object leg kind".into());
+    };
+    legs.push(spell::Leg {
+        kind: gx_prog::spell_legs::RECORD_PAID,
+        n: u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::BECAME),
+        filter: gx_prog::filter::Filter::ANY,
+    });
+    Ok(false)
+}
+
 /// Refuses `compile:paid object outside activation` when a body outside an
 /// activated ability reads a paid object: only an activation has cost parts
 /// (CR 400.7j).
 pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
-    if paid_mask(body) != 0 || paid_attacked_mask(body) != 0 || paid_other(body) {
+    if paid_mask(body) | paid_attacked_mask(body) | paid_held_mask(body) != 0 || paid_other(body) {
         return Err("compile:paid object outside activation".into());
     }
     Ok(())

@@ -565,6 +565,20 @@ fn moved_rows_equal_marked_rows() {
     }
 }
 
+/// [`moved_rows_equal_marked_rows`] in decks that hold cards whose own ability
+/// sets their size (CR 604.3): the `ce` entry of one goes to its new slot, and
+/// only a slot such a card could not leave or reach is marked.
+#[test]
+fn a_card_that_sets_its_size_takes_its_entry_along() {
+    for how in [Roots::AsPosed, Roots::Pulled] {
+        let Some(mut fx) = roots::build_sized() else {
+            return;
+        };
+        let (worlds, moved, _) = moved_equals_marked(&mut fx, how);
+        assert!(worlds > 0 && moved > 0, "{worlds} worlds, {moved} rows moved");
+    }
+}
+
 /// From a world with moved rows and one with marked rows, the same 200
 /// decisions are answered the same and end in the same store.
 #[test]

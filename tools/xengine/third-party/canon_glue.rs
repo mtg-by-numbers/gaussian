@@ -2646,7 +2646,8 @@ impl Canon {
                 // This engine asks a "you may pay ... to" (a payment for an effect) through the same request as an
                 // "unless" (a payment or a loss); only the latter, worded "pay ..., or ...", is gaussian's
                 // `UNLESS` (CR 118.12), the former its ordinary `YES` / `NO` choose (`canon.rs`).
-                let may = pays_for_an_effect(&question.ask);
+                // Extort (CR 702.101a) asks a bare "pay {cost}?" for an effect.
+                let may = pays_for_an_effect(&question.ask) || question.verb == "Extort";
                 // gaussian asks a payment only when it can be paid now (CR 118.12; `exec/pay.rs` step 1): otherwise
                 // the decline is the one answer.
                 if find(options, ActionKind::PayCost).is_none() && {

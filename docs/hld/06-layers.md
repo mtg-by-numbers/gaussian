@@ -966,14 +966,21 @@ attachments, face state), owe nothing to any view (no dirty bit a built view
 reads, no owed-set bit), hold no granted abilities, and are not pinned (`pinned`
 folds the owed and granted tests into the same pass as the pins, so `row_moves`
 reads no `derived`), that is
-not the source of a `ce` entry or record, not a locked member (CR 611.2c) and
-not named by a trigger or replacement index (CR 604.3). The adopted row keeps
-the slot's `gen` and `changed` bookkeeping as a commit does (`gen` up by one, a
-wrap bumps the epoch) but sets neither the `chars` moves nor an owed set, since
+not the source of a `ce` entry that stays put or of a record, not a locked member (CR 611.2c) and
+not named by a trigger or replacement index (CR 604.3). A slot whose `ce` entries are all
+characteristic-defining parts of an unconditioned static with no scope of its own (CR 604.3, 613.3;
+`ce::relocate`) is a rider, not a pin: its entries go to the new slot with its card
+(source, timestamp, then walk order and numbers again, the order of two such entries of one
+timestamp being their sources' slots), and a deal that could not move a rider's row
+marks the slot dirty, so `ce` is rebuilt whole. A card dealt to the slot it came from keeps its row.
+The adopted row keeps the slot's `gen` as a commit does (up by one, a
+wrap bumps the epoch), with `changed` naming every field (a superset: an image of a row clears it),
+but sets neither the `chars` moves nor an owed set, since
 the guard proved no dependent view holds anything for either slot; `adopted`
 then bumps the `chars` output generation and clears its dependents from the
-fresh mask. The row equals what a rebuild writes (invariant 8 is unchanged);
-`tests/adopt_rows.rs` checks it against a rebuild.
+fresh mask. A redeal judges each slot once per root (`plain_slots`: the slots that
+agree with their owner's first hidden slot) and each pair from two bits. The row equals what a rebuild writes (invariant 8 is unchanged);
+`tests/adopt_rows.rs` and gx-search's `tests/deal_rows.rs` check it against a rebuild.
 
 Keyword counters (CR 613.7c) apply in layer 6 at their own timestamps: before
 each non-CDA layer-6 entry, those stamped since the previous one; a CDA, which

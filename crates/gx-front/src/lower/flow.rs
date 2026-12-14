@@ -21,7 +21,7 @@ use gx_ir::arith::Expr;
 use gx_ir::casting::Pips;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Relation, Zone};
-use gx_ir::flow::Cond;
+use gx_ir::flow::{Cond, DayNight};
 use gx_ir::value::{Cmp, Value as Num};
 use std::cell::{Cell, RefCell};
 
@@ -36,6 +36,8 @@ pub const KINDS: &[&str] = &[
     "Condition::AllOf",
     "Condition::AnyOf",
     "Condition::GiftPromised",
+    "Condition::ItsNeitherDayNorNight",
+    "Condition::ItsNight",
     "EventSpec::Filtered",
     "ObjectFilter::State",
     "ObjectState::Kicked",
@@ -52,7 +54,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/16";
+pub const VERSION: &str = "flow/17";
 
 /// The condition of a source state "kicked", "bargained" (CR 702.166a: the
 /// same bits) or "its alternative cost was paid" (CR 702.137a, 702.117a).
@@ -370,6 +372,7 @@ fn tests_source(e: &Effect) -> bool {
             Cond::OpponentHasMore(_)
             | Cond::Monarch(_)
             | Cond::MaxSpeed(_)
+            | Cond::DayNight(_)
             | Cond::HighestAmong(..)
             | Cond::SubjectHadCounters
             | Cond::SubjectCounters(..)
@@ -490,6 +493,9 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             Value::Bool(false) => Cond::Not(Box::new(Cond::GiftPromised)),
             _ => return Err(shape("gift promised")),
         },
+        // CR 732.1: the game's designation.
+        Some("ItsNeitherDayNorNight") => Cond::DayNight(DayNight::Neither),
+        Some("ItsNight") => Cond::DayNight(DayNight::Night),
         // CR 603.4: an opponent has more life, or controls more, than you.
         Some("ExistsPlayer") => {
             return super::lanes::m1_l17::condition(c)

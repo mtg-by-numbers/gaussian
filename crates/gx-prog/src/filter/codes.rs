@@ -91,6 +91,10 @@ pub mod prop {
     /// cover one its owner holds only through such an effect, whose end gives
     /// it back to an earlier holder. Over-reads a static with a filter.
     pub const CONTROL_ENDS: u8 = 29;
+    /// The game's day and night designation (CR 732.1): 0 neither, 1 day, 2
+    /// night, as the header byte holds it. The operand is any seat and is
+    /// ignored.
+    pub const DAY_NIGHT: u8 = 30;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in

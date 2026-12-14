@@ -117,6 +117,12 @@ pub mod flag {
     pub const ESCAPE: u32 = 8388608;
 }
 
+/// The seat-counter id (low byte of [`Casting::subtype`], with
+/// [`crate::spell::tally::ANY_OPPONENT`] set) of a [`flag::REDUCE`] and
+/// [`flag::SEAT_COUNTER`] record with no [`flag::AT_LEAST`] that counts the
+/// caster's opponents still in the game, not a counter (CR 702.125a-b).
+pub const LIVING_OPPONENTS: u16 = 0xFF;
+
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
 /// permanent its spell, cast for that cost, became has and does (CR 702.109a,
 /// 702.152a); or `BUYBACK`, the rider on its one kicker record

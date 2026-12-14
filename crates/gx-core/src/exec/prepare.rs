@@ -31,14 +31,43 @@ use crate::marks::link::PREPARED_COPY;
 use crate::trigger::link::tag;
 
 impl Exec<'_> {
-    /// `DESIGNATE`/`UNDESIGNATE obj, OBJ_PREPARED` (module doc).
-    pub(super) fn prepare<G: EmitStore + ?Sized>(
+    /// CR 723.2b, 707.2: the prepare spell is a copiable value, so the card to
+    /// read for the live object `obj` is the copiable values' card, not the
+    /// slot's; `None` when `obj` is not live.
+    pub(super) fn copied_card<G, D>(
         &mut self,
         g: &mut G,
+        d: &mut D,
+        obj: u32,
+        pc: u16,
+    ) -> Result<Option<u16>, ExecError>
+    where
+        G: EmitStore + gx_view::derive::Source,
+        D: gx_view::derive::Buffer,
+    {
+        let Some(si) = super::super::live(g, obj) else {
+            return Ok(None);
+        };
+        self.work
+            .derive
+            .pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(super::super::derive_err(pc))?;
+        Ok(gx_view::chars::get(&d.view(), si).map(|e| gx_view::ce::part::copy_val::card(e.copy)))
+    }
+
+    /// `DESIGNATE`/`UNDESIGNATE obj, OBJ_PREPARED` (module doc).
+    pub(super) fn prepare<G, D>(
+        &mut self,
+        g: &mut G,
+        d: &mut D,
         obj: u32,
         on: bool,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G: EmitStore + gx_view::derive::Source,
+        D: gx_view::derive::Buffer,
+    {
         let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
@@ -58,6 +87,13 @@ impl Exec<'_> {
                 .get(si)
                 .is_some_and(|&f| facts::get(f, facts::PREPARED) != 0);
             (t, s.card, s.owner(), was, zone::exile(r.n), free)
+        };
+        // CR 723.2b: the card whose prepare spell it has: the copied card for a copy.
+        let copied = self.copied_card(g, d, obj, pc)?;
+        // Engine point (CR 723.2b): the copiable values are ignored.
+        let card = match copied {
+            Some(c) if !gx_state::mutant::on("prepare-reads-slot-card") => c,
+            _ => card,
         };
         let des = u32::from(designation::PREPARED);
         if !on {
