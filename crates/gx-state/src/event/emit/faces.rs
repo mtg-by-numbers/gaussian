@@ -327,7 +327,7 @@ pub mod cast_as {
     /// `origin::modes::ALL` lists them all, and its test pins this to the
     /// largest). A field that packs the mode in fewer than 8 bits asserts
     /// `MAX` fits it at compile time.
-    pub const MAX: u8 = 25;
+    pub const MAX: u8 = 26;
 }
 
 /// What a zone move carries past `reset_transient` for faces (11 "Built

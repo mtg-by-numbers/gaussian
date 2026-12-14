@@ -6,6 +6,7 @@
 # take it out or give the pair a line here (the alike_check test).
 ActivationTimeTriggersAreLost CastTimeTriggersAreLost ActivationTimeTriggersAreLost: triggers put on stack by an activation are popped; CastTimeTriggersAreLost: triggers put on stack by a cast are popped
 AdventureInsetTakesMainTypes InsetSpellKeepsCardFace AdventureInsetTakesMainTypes: compile gives the inset the main face types; InsetSpellKeepsCardFace: inset spell on the stack reads face 0
+AirbendOnlyExiles AirbentPaysManaCost AirbendOnlyExiles: the compile only exiles the permanent and gives no permission; AirbentPaysManaCost: the engine lists the cast at the card's own mana cost
 AppliedSetsDropped ChildrenStartUnapplied AppliedSetsDropped: applied sets of waiting runs cleared after a decision; ChildrenStartUnapplied: new child rows start with an empty applied set
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AttackWatchCountsAny ConditionIgnored AttackWatchCountsAny: attack tally counts every attacker, filter ignored; ConditionIgnored: held permission never asks its condition
