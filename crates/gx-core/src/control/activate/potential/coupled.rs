@@ -75,27 +75,30 @@ pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     slot: u16,
     seen: u8,
 ) {
-    if seen != 0 && !cx.env.coupled_seen && (seen & 2 != 0 || pay::can_tap(cx, slot)) {
-        cx.env.coupled_seen = true;
+    let [lo, hi] = cx.env.coupled_seen;
+    // A slot inside the range changes nothing: skip the `{T}` test.
+    let inside = lo != 0 && !lo <= slot && slot < hi;
+    if seen != 0 && !inside && (seen & 2 != 0 || pay::can_tap(cx, slot)) {
+        cx.env.coupled_seen = [lo.max(!slot), hi.max(slot.saturating_add(1))];
     }
 }
 
-/// Starts a walk's note: clears the flag, returning what it held (a walk
+/// Starts a walk's note: clears the range, returning what it held (a walk
 /// inside a walk, through `try_ready`, keeps the outer walk's note).
 #[inline]
 pub(super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> bool {
-    core::mem::replace(&mut cx.env.coupled_seen, false)
+) -> [u16; 2] {
+    core::mem::take(&mut cx.env.coupled_seen)
 }
 
-/// Ends a walk's note: whether the walk met a coupled ability, restoring
-/// the flag [`begin`] returned.
+/// Ends a walk's note: the slots the walk met a coupled ability at (`!lowest`
+/// and `highest + 1`; zero when none), restoring what [`begin`] returned.
 #[inline]
 pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    prev: bool,
-) -> bool {
+    prev: [u16; 2],
+) -> [u16; 2] {
     core::mem::replace(&mut cx.env.coupled_seen, prev)
 }
 
@@ -105,15 +108,19 @@ pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 /// with that word to forfeit (the walks merged it into the cells); one with
 /// any other ready cost-free side is left to the walk that counted it; one
 /// past `mana::COUPLED` entries is left out and counted in `env.mana_approx`.
+/// `seen` is what [`end`] returned: slots outside it are not read.
 pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S: SkipSlots>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (skip, lost): (S, Option<&super::super::bar::Lost>),
+    seen: [u16; 2],
     life: &mut LifeBudget,
     s: &mut Supply,
 ) -> Result<(), StepError> {
+    let (lo, hi) = (!seen[0], seen[1]);
     walk(cx, seat, true, true, |cx, slot, mut want| {
-        if skip.skipped(slot) {
+        // Only a slot `note` was called for can have a coupled ability to push.
+        if slot < lo || slot >= hi || skip.skipped(slot) {
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
