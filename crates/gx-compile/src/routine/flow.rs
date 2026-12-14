@@ -77,7 +77,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // CR 118.12: "unless they pay {2}. If they do, ..." is one `If` with
             // both arms: no to the payment has a consequence here too.
             if !otherwise.is_empty() {
-                super::pay::unless(k, t);
+                super::pay::unless(k, c, t);
             }
             let jump = hole(t);
             // The condition's result is read by the jump alone: any scratch
@@ -640,7 +640,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
                 if let Some(r) = drawn_not_test(x, c, t)? {
                     return Ok(r);
                 }
-                let r = test(x, c, t).inspect(|_| super::pay::unless(x, t))?;
+                let r = test(x, c, t).inspect(|_| super::pay::unless(x, c, t))?;
                 t.lines.push(format!("EQ {r}, {r}, #0"));
                 r
             }
