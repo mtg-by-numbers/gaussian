@@ -14,6 +14,14 @@ group! {
     /// A kick whose kicked-only target has no legal candidate is still offered
     /// (CR 702.33g, 601.2c).
     KickDeadEndUnchecked,
+    /// A kick whose kicked-only target reads an earlier target ("another target ...") is
+    /// judged without it, so one creature in play still offers the kick (CR 702.33g, 601.2c,
+    /// 115.3).
+    KickDeadEndReadsNoTargets,
+    /// The first target of a spell that was not kicked is listed as if a kicked-only
+    /// target after it would be chosen, so it offers nothing when that one has no
+    /// candidate (CR 702.33g, 601.2c).
+    UnkickedLookaheadReadsKickedTarget,
     /// A gift promise whose required gift-only target has no legal candidate is
     /// still offered (CR 702.174m, 601.2c, 734.1).
     GiftDeadEndUnchecked,
@@ -102,6 +110,8 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::UnkickedAnnouncesKickedTarget, "unkicked-announces-kicked-target"),
     (M::KickDeadEndUnchecked, "kick-dead-end-unchecked"),
+    (M::KickDeadEndReadsNoTargets, "kick-dead-end-reads-no-targets"),
+    (M::UnkickedLookaheadReadsKickedTarget, "unkicked-lookahead-reads-kicked-target"),
     (M::GiftDeadEndUnchecked, "gift-dead-end-unchecked"),
     (M::NoRegenShieldApplies, "no-regen-shield-applies"),
     (M::ReselectOffersAttackingSeat, "reselect-offers-attacking-seat"),
@@ -148,6 +158,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::KickDeadEndUnchecked,
         &["702.33", "702.33g"],
         &["a-kick-with-no-legal-kicked-only-target-is-not-offered"],
+    ),
+    (
+        M::KickDeadEndReadsNoTargets,
+        &["702.33g"],
+        &["a-real-kicker-spell-whose-second-target-excludes-the-first-is-not-offered-kicked-with-one-creature"],
+    ),
+    (
+        M::UnkickedLookaheadReadsKickedTarget,
+        &["702.33g"],
+        &["a-real-kicker-spell-unkicked-lists-its-first-target-though-a-kicked-one-has-no-choice"],
     ),
     (
         M::GiftDeadEndUnchecked,
@@ -319,6 +339,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::UnkickedAnnouncesKickedTarget, "gx-core::control::cast::announce"),
     (M::KickDeadEndUnchecked, "gx-core::control::cast::announce"),
+    (M::KickDeadEndReadsNoTargets, "gx-core::control::cast::announce"),
+    (M::UnkickedLookaheadReadsKickedTarget, "gx-core::control::cast"),
     (M::GiftDeadEndUnchecked, "gx-core::control::cast::announce"),
     (M::NoRegenShieldApplies, "gx-core::replace::regen"),
     (M::ReselectOffersAttackingSeat, "gx-core::control::combat::reselect"),
