@@ -31,6 +31,7 @@ pub mod mobilize;
 pub mod ravenous;
 pub mod recover;
 pub mod scavenge;
+pub mod transfigure;
 pub mod transmute;
 pub mod unearth;
 
@@ -120,6 +121,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| cumulative::mechanic(name, x))
                 .or_else(|| scavenge::mechanic(name, x))
                 .or_else(|| transmute::mechanic(name, x))
+                .or_else(|| transfigure::mechanic(name, x))
                 .or_else(|| recover::mechanic(name, x))
                 .or_else(|| embalm::mechanic(name, x))
                 .or_else(|| encore::mechanic(name, x))
@@ -150,6 +152,7 @@ pub fn lowers(m: &str) -> bool {
         || cumulative::MECHANICS.contains(&m)
         || scavenge::MECHANICS.contains(&m)
         || transmute::MECHANICS.contains(&m)
+        || transfigure::MECHANICS.contains(&m)
         || recover::MECHANICS.contains(&m)
         || embalm::MECHANICS.contains(&m)
         || encore::MECHANICS.contains(&m)

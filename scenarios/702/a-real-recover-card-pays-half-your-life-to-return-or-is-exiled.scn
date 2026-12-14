@@ -1,0 +1,69 @@
+# Four seats. Recover (CR 702.59a) works from the graveyard (CR 113.6b) and its
+# cost need not be mana: a real creature card with recover "pay half your life,
+# rounded up" (Oracle id 9660b7c4-7b04-4ec3-b867-299c141f77e6) sits in p1's
+# graveyard twice. When a creature of p1 dies, each copy's trigger asks p1 once:
+# paying takes half of 21 life rounded up, 11, leaving 10, and returns the card
+# to the hand; declining exiles the card and costs no life.
+scenario a-real-recover-card-pays-half-your-life-to-return-or-is-exiled
+cites 702.59a
+source cr-rule 702.59a
+seats 4
+format commander
+tag keyword recover oracle zone life
+def "Stand-in Recoverer" oracle 9660b7c4-7b04-4ec3-b867-299c141f77e6
+def "Field Hound" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+
+[setup]
+card p1 graveyard "Stand-in Recoverer" as @rec_a
+card p1 graveyard "Stand-in Recoverer" as @rec_b
+card p1 battlefield "Field Hound" as @mine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+life p1 21
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @mine
+
+[expect]
+zone @mine graveyard
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 hand 1
+count p1 graveyard 2
+life p1 10
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 hand 1
+count p1 graveyard 1
+count p1 exile 1
+life p1 10

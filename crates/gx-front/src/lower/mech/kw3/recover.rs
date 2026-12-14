@@ -4,8 +4,9 @@
 //! Lowers to [`Ability::Scoped`] with [`ScopeZone::Graveyard`] around an
 //! [`Ability::Triggered`] on a creature owned by the card's controller going from the
 //! battlefield to a graveyard, with a [`Effect::Pay`] and an [`Effect::If`] on
-//! [`Cond::Paid`] that moves the source to the hand, or else to exile. Only a
-//! plain mana cost lowers; anything else refuses `engine:mechanic Recover`.
+//! [`Cond::Paid`] that moves the source to the hand, or else to exile. A plain
+//! mana cost or one life payment lowers; anything else refuses
+//! `engine:mechanic Recover`.
 //! Wrong compiles sit behind `gx_front::toggle` for the scenario mutants
 //! (`recover`).
 
@@ -13,7 +14,7 @@ use super::super::{Refusal, cost, mana_only, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -30,15 +31,19 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         return None;
     }
     let plain = null(x.get("filter")) && null(x.get("amount"));
-    let mana = x.get("cost").map(cost).and_then(Result::ok);
-    Some(match mana.as_ref().and_then(mana_only) {
-        Some(m) if plain => Ok(recover(m)),
+    let paid = x.get("cost").map(cost).and_then(Result::ok);
+    let part = paid.as_ref().and_then(|c| match c.parts.as_slice() {
+        [CostPart::PayLife(_)] => c.parts.first().cloned(),
+        _ => mana_only(c).map(CostPart::Mana),
+    });
+    Some(match part {
+        Some(p) if plain => Ok(recover(p)),
         _ => Err(format!("engine:mechanic {name}")),
     })
 }
 
-/// The graveyard-scoped trigger for mana cost `m` (CR 702.59a, 113.6b).
-fn recover(m: ManaCost) -> Ability {
+/// The graveyard-scoped trigger for the one cost part `part` (CR 702.59a, 113.6b).
+fn recover(part: CostPart) -> Ability {
     let mut who = vec![Filter::Type(CardType::Creature)];
     // Mutant: a creature of any owner counts, not only yours.
     if !toggle::on("recover-any-owner") {
@@ -60,9 +65,7 @@ fn recover(m: ManaCost) -> Ability {
     } else {
         vec![
             Effect::Pay(Box::new(Pay {
-                cost: Cost {
-                    parts: vec![CostPart::Mana(m)],
-                },
+                cost: Cost { parts: vec![part] },
             })),
             Effect::If {
                 cond: Cond::Paid(0),
