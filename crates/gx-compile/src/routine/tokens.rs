@@ -270,6 +270,45 @@ pub(super) fn line_attacking(
     })
 }
 
+/// "Create N tokens that enter blocking `host`" (CR 509.4, 111.1): the
+/// creation ops of [`line`] collected into `s0`, then `ENTER_BLOCKING t, host`
+/// per token. The tokens are never declared as blockers (CR 509.4).
+pub(super) fn line_blocking(
+    k: &CreateTokens,
+    host: gx_ir::filter::ObjRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if k.count == Value::Fixed(0) {
+        return Ok(());
+    }
+    if !c.adds.is_empty() || t.batched {
+        return Err("engine:token blocking in a mana ability or a batch".into());
+    }
+    const COLLECT: &str = "COLLECT_NEXT s0";
+    if t.lines.last().map(String::as_str) != Some(COLLECT) {
+        t.lines.push(COLLECT.into());
+    }
+    let mark = t.next;
+    line(k, c, t)?;
+    t.release(mark, c);
+    // Scoped wrong compile (CR 509.4): the token enters and never blocks.
+    if crate::toggle::on("blocking-token-not-blocking") {
+        return Ok(());
+    }
+    let attacker = super::guards::resolve_obj(host, t)?;
+    let r = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("ENTER_BLOCKING r{r}, {attacker}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+    }
+    Ok(())
+}
+
 /// "Create N token copies that enter attacking" (CR 508.4, 707.2, 506.3).
 pub(super) fn line_copy_attacking(
     k: &gx_ir::tokens::CopyTokens,

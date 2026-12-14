@@ -26,6 +26,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::filter::{self, Refusal, Site, Subtypes};
+pub use flow::once::compile_trigger_once;
 use gx_ir::effect::{Body, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
@@ -33,9 +35,6 @@ use gx_prog::filter::prop;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
-
-use crate::filter::{self, Refusal, Site, Subtypes};
-pub use flow::once::compile_trigger_once;
 
 mod counter_test;
 mod guards;
@@ -459,6 +458,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::CreateTokensAttached(..)
         | Effect::CreateTokensAttacking(..)
         | Effect::CreateTokensAttackingOrWalker(..)
+        | Effect::CreateTokensBlocking(..)
         | Effect::CreateTokenCopiesAttacking(..)
         | Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,

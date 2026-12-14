@@ -23,6 +23,8 @@ group! {
     BecomeBlockedUnmarked,
     /// An attacker an effect makes blocked announces no "becomes blocked" (CR 509.3c).
     BecomeBlockedUnannounced,
+    /// "After blockers" opens in a combat phase whose declare blockers step is skipped (CR 506.8f).
+    AfterBlkSkipped,
 }
 
 /// Engine point names.
@@ -37,6 +39,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SkippedCombatMain2, "before-skipped-combat-allows-main2"),
     (M::BecomeBlockedUnmarked, "become-blocked-unmarked"),
     (M::BecomeBlockedUnannounced, "become-blocked-unannounced"),
+    (M::AfterBlkSkipped, "after-blockers-opens-when-skipped"),
 ];
 
 /// No rule-wide mutants.
@@ -62,6 +65,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         "a-spell-after-blockers-makes-an-unblocked-attacker-blocked",
         "an-attacker-made-blocked-by-an-ability-after-blockers",
     ]),
+    (M::AfterBlkSkipped, &["506.8f"], &["after-blockers-closes-when-the-declare-blockers-step-is-skipped"]),
     (M::BecomeBlockedUnannounced, &["509.3c"], &["an-attacker-made-blocked-by-a-spell-becomes-blocked"]),
 ];
 
@@ -77,4 +81,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ActIgnored, "gx-core::control::activate::costs::requires"),
     (M::BecomeBlockedUnmarked, "gx-state::event::emit::combat"),
     (M::BecomeBlockedUnannounced, "gx-core::exec::enter_blocking"),
+    (M::AfterBlkSkipped, "gx-core::control::cast::turn_bound"),
 ];
