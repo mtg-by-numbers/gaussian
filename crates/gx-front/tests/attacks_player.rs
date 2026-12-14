@@ -2,8 +2,8 @@
 //! 508.3b, 603.2c): `Batch { per: Defender, event: Attack { by: null,
 //! defenders: Players(All | OpponentsOf(you)) } }` lowers to
 //! `TriggerEvent::AttacksPlayer`, once for each player attacked, with the
-//! count as `min`. A set `by`, an `including`, planeswalkers among the
-//! defenders or a count other than "at least" keep the refusal.
+//! count as `min`. A set `by` other than you, an `including`, a count other
+//! than "at least" keep the refusal; planeswalkers are `AttacksEachDefender`.
 
 gx_alloc::install!();
 
@@ -73,7 +73,10 @@ fn one_or_more_attack_a_player_lowers_per_player() {
 #[test]
 fn opponents_need_attackers_of_yours() {
     let any = batch("null", "null", OPPONENTS, "Defender", "null");
-    assert!(event(&any).is_err(), "any creature attacking an opponent");
+    assert!(
+        matches!(event(&any), Ok(TriggerEvent::AttacksEachDefender { opponents: true, walkers: false, .. })),
+        "any creature attacking an opponent"
+    );
     let creature = r#"{"kind":"CardType","args":"Creature"}"#;
     let mine = format!(
         r#"{{"kind":"AllOf","args":[{creature},{{"kind":"ControlledBy","args":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}]}}"#
@@ -94,14 +97,26 @@ fn a_count_is_the_least_number_of_attackers() {
     );
 }
 
-/// A planeswalker among the defenders, a set `by`, an `including` and a count
-/// that is not "at least" keep their refusals.
+/// "You attack a player": the attackers are the controller's own, so the
+/// filter gains the relation, and "one of your opponents" then lowers too.
+#[test]
+fn you_attack_a_player_counts_your_creatures() {
+    let mine = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(gx_front::ir::filter::Relation::You),
+    ]);
+    let want = TriggerEvent::AttacksPlayer { attackers: mine, min: 1 };
+    assert_eq!(event(&batch("null", YOU, ALL, "Defender", "null")), Ok(want.clone()));
+    assert_eq!(event(&batch("null", YOU, OPPONENTS, "Defender", "null")), Ok(want));
+}
+
+/// A set `by` other than you, an `including` and a count that is not "at
+/// least" keep their refusals.
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let exactly = r#"["Equal",{"kind":"Constant","args":2}]"#;
     for ev in [
-        batch("null", "null", WALKERS, "Defender", "null"),
-        batch("null", YOU, ALL, "Defender", "null"),
+        batch("null", r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#, ALL, "Defender", "null"),
         batch("null", "null", ALL, "Defender", r#"{"kind":"Source"}"#),
         batch(exactly, "null", ALL, "Defender", "null"),
         batch("null", "null", ALL, "Whole", "null"),
@@ -137,6 +152,30 @@ fn real_cards_lose_the_defender_refusal_or_keep_it() {
         assert!(!held(id), "{id} still refuses BatchPer::Defender: {:?}", v[id]);
         println!("{id}: {:?}", v[id]);
     }
+    // "Attacking one of your opponents" is a filter now; the one that adds their
+    // planeswalkers still refuses it.
+    let reasons = |id: &str| v[id].iter().any(|r| r.contains("shape:attacking defender"));
+    assert!(!reasons("c8decfdf-1421-4649-acde-5215e7f08bb9"));
+    assert!(reasons("a0753b28-e693-4f5b-a4e4-846e933058d3"));
+    // The one that names an opponent or a planeswalker they control lowers too.
     let walkers = "9cb741ae-14d6-4a8d-bfad-703abfe3682c";
-    assert!(held(walkers), "{walkers} must keep its refusal: {:?}", v[walkers]);
+    assert!(!held(walkers), "{walkers} still refuses: {:?}", v[walkers]);
+}
+
+/// Planeswalkers among the defenders group by the player who defends them:
+/// every spelling of the defenders keeps its own flags.
+#[test]
+fn a_planeswalker_among_the_defenders_is_one_player() {
+    let each = |opponents, walkers| TriggerEvent::AttacksEachDefender {
+        attackers: Filter::Type(CardType::Creature),
+        min: 1,
+        opponents,
+        walkers,
+    };
+    let opp_walkers =
+        r#"{"PlayersAndPlaneswalkers":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}"#;
+    assert_eq!(event(&batch("null", "null", WALKERS, "Defender", "null")), Ok(each(false, true)));
+    assert_eq!(event(&batch("null", "null", opp_walkers, "Defender", "null")), Ok(each(true, true)));
+    // Any creature attacking "one of your opponents": not yours, so it is no `AttacksPlayer`.
+    assert_eq!(event(&batch("null", "null", OPPONENTS, "Defender", "null")), Ok(each(true, false)));
 }

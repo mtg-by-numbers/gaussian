@@ -60,6 +60,7 @@ NoShroud ShroudReadAsHexproof NoShroud: card table drops shroud; ShroudReadAsHex
 NoWither WitherAsDamage NoWither: card table drops wither; WitherAsDamage: wither dealt as damage, not counters
 OneAtATime UnionArmsSplit OneAtATime: batch open and close removed; UnionArmsSplit: batch open moved just before the loop
 OpponentHistoryEvery OpponentHistoryStrict OpponentHistoryEvery: needs every opponent, not some; OpponentHistoryStrict: at-least compared as more-than
+OpponentsIncludeYou WalkerOwnLeader OpponentsIncludeYou: an opponents-only attack row also hears an attack on its controller; WalkerOwnLeader: an attacker of a planeswalker is its own player for the per-player leader
 OwnReductionNotInHand SelfStaticOnlyOnBattlefield OwnReductionNotInHand: engine zeroes in-hand own reduction; SelfStaticOnlyOnBattlefield: program drops the reduce casting rows
 PaidNumbersSwapped PaidSecondNumberIsTheFirst PaidNumbersSwapped: second number takes the other of power and toughness; PaidSecondNumberIsTheFirst: second number repeats the first
 PendingSourceIsFirstPermanent StackedSourceIsFirstPermanent PendingSourceIsFirstPermanent: waiting trigger row source rewritten; StackedSourceIsFirstPermanent: stack object source rewritten

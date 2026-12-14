@@ -127,6 +127,15 @@ fn collect_members(
         {
             continue;
         }
+        // CR 508.3b, 603.2c: a per-player attack row has a leader for each
+        // defending player, and a member joins the leader of its own player.
+        if x.amount != 0
+            && head_row.is_some_and(|r| {
+                r.kind == K::DeclareAttacker as u8 && super::attack::leader_key(r) != x.amount
+            })
+        {
+            continue;
+        }
         // Engine point (CR 508.3a, 603.2c): the group holds only its leader.
         if count >= 1 && gx_state::mutant::on("attack-group-leader-only") {
             break;
@@ -276,15 +285,15 @@ where
 pub(super) fn append_continuation(
     idx: &TrigIndex<'_>,
     m: &mut Matches,
-    entry: u16,
-    row: u16,
+    (entry, row): (usize, usize),
     from: u8,
-    ctl: u8,
+    (ctl, key): (u8, u16),
     subject: u32,
 ) -> Result<(), TrigError> {
     if subject == 0 {
         return Ok(());
     }
+    let (entry, row) = (entry as u16, row as u16);
     let (n, seen) = count_in(idx, m, entry, subject);
     if seen || n >= stack_word::MAX_RUN {
         return Ok(());
@@ -295,7 +304,8 @@ pub(super) fn append_continuation(
         from,
         ctl: ctl | BATCH_CONT,
         subject,
-        amount: 0,
+        // A per-player attack row's member keeps its defender (see `collect_members`).
+        amount: key,
     })
 }
 
@@ -365,7 +375,7 @@ pub(super) fn batch_in_matches(idx: &TrigIndex<'_>, e: &TrigEntry, m: &Matches) 
 pub(super) enum EntryMatch {
     None,
     Leader(u8),
-    GroupMember(u8),
+    GroupMember(u8, u16),
     /// A later placement of counters on an object a counters row already
     /// matched in this batch: its count joins that match (CR 603.2c, 608.2h).
     Fold,

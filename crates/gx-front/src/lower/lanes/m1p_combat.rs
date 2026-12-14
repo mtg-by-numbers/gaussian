@@ -24,8 +24,10 @@
 //! The same trigger on attacking a player is the same
 //! batch with `per: Defender` and `defenders: Players(All | OpponentsOf(you))`
 //! (CR 508.3b, 603.2c); it lowers to [`TriggerEvent::AttacksPlayer`] with the
-//! count as `min`, once for each player attacked. A set `by`, an `including` or a
-//! planeswalker among the defenders keeps the `BatchPer::Defender` refusal.
+//! count as `min`, once for each player attacked ([`TriggerEvent::AttacksEachDefender`]
+//! when opponents' attackers are not all yours, or planeswalkers are defenders
+//! too: grouped by the player who defends them). A set `by` other than "you"
+//! or an `including` keeps the `BatchPer::Defender` refusal.
 //! A batch whose `by` is set is `m1_z14`'s; a count, another `per`, an
 //! `including` or another defender set keeps today's refusal.
 
@@ -230,32 +232,46 @@ fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
 
 /// "Whenever one or more [attackers] attack a player" (CR 508.3b, 603.2c): the
 /// release's `Batch { per: Defender, event: Attack { by: null, defenders:
-/// Players(All | OpponentsOf(you)) } }`, once for each player attacked. A set
-/// `by`, an `including` or a planeswalker among the defenders is not this, and
-/// neither is "one of your opponents" with attackers that need not be yours.
+/// Players(All | OpponentsOf(you)) } }`, once for each player attacked; with
+/// `PlayersAndPlaneswalkers` a planeswalker's controller is attacked too. A set
+/// `by` other than the controller or an `including` is not this.
 fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, Refusal>> {
     if at(b, "per").str() != Some("Defender") || !at(b, "including").is_null() || !plain_attack(a) {
         return None;
     }
+    // "You attack a player": the attackers are the controller's (CR 508.3e).
+    let mine = match at(a, "by") {
+        by if by.is_null() => false,
+        by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => true,
+        _ => return None,
+    };
     let [(k, set)] = at(a, "defenders").obj()? else {
         return None;
     };
-    if k != "Players" {
+    if !matches!(k.as_str(), "Players" | "PlayersAndPlaneswalkers") {
         return None;
     }
+    let walkers = k == "PlayersAndPlaneswalkers";
     let set = player_set(set).ok()?;
-    let attackers = match filter(at(a, "attackers")) {
+    let mut attackers = match filter(at(a, "attackers")) {
         Ok(f) => f,
         Err(e) => return Some(Err(e)),
     };
+    if mine && !yours(&attackers) {
+        attackers = Filter::AllOf(vec![attackers, Filter::Controller(Relation::You)]);
+    }
     // "One of your opponents" says nothing more only when the attackers are
     // yours: another player's creatures may attack you, which is no trigger.
-    let ok = match set {
-        PlayerSet::All => true,
-        PlayerSet::Opponents(PlayerRef::You) => yours(&attackers),
-        _ => false,
+    let opponents = match set {
+        PlayerSet::All => false,
+        PlayerSet::Opponents(PlayerRef::You) => true,
+        _ => return None,
     };
-    ok.then_some(Ok(TriggerEvent::AttacksPlayer { attackers, min }))
+    Some(Ok(if walkers || (opponents && !yours(&attackers)) {
+        TriggerEvent::AttacksEachDefender { attackers, min, opponents, walkers }
+    } else {
+        TriggerEvent::AttacksPlayer { attackers, min }
+    }))
 }
 
 /// Whether `f` takes only creatures the ability's controller controls.
@@ -267,10 +283,9 @@ fn yours(f: &Filter) -> bool {
     }
 }
 
-/// An `Attack` with no `by` and no member besides the three it names.
+/// An `Attack` with no member besides the three it names.
 fn plain_attack(a: &Value) -> bool {
-    at(a, "by").is_null()
-        && !a.obj().is_some_and(|kv| {
+    !a.obj().is_some_and(|kv| {
             kv.iter().any(|(k, x)| {
                 !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null()
             })
@@ -278,7 +293,7 @@ fn plain_attack(a: &Value) -> bool {
 }
 
 /// Whether `b` is the per-player attack batch [`attacks_player`] lowers.
-fn per_player(b: &Value) -> bool {
+pub(super) fn per_player(b: &Value) -> bool {
     let Some(a) = at(b, "event").get("Attack") else {
         return false;
     };
