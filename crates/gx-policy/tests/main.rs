@@ -33,6 +33,7 @@ files! {
     heuristic = "heuristic.rs",
     name_choice = "name_choice.rs",
     obs = "obs.rs",
+    play_mode = "play_mode.rs",
     policies = "policies.rs",
     random = "random.rs",
     random_uniform = "random_uniform.rs",
