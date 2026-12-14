@@ -47,6 +47,7 @@
 #![forbid(unsafe_code)]
 
 pub mod clairvoyant;
+pub mod coverage;
 pub mod draw;
 pub mod first;
 pub mod fixed;
@@ -68,6 +69,7 @@ use gx_state::event::EmitStore;
 use gx_view::derive::View;
 
 pub use clairvoyant::{ClairvoyantPolicy, answer_clairvoyant, answer_clairvoyant_with_names};
+pub use coverage::Coverage;
 pub use draw::draw;
 pub use first::First;
 pub use fixed::Fixed;

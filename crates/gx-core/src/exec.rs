@@ -37,6 +37,7 @@ mod attach;
 pub(crate) mod choice;
 mod codes;
 mod copy_original;
+mod copy_to;
 pub(crate) mod counters;
 mod damage;
 mod discard;
@@ -260,7 +261,11 @@ impl<'w> Exec<'w> {
                 // The op did not complete: the pc stays on it and `iter`
                 // counts its batches, so the run restarts there past them
                 // once the `Replace` frame finishes (D4).
-                Err(e @ (ExecError::Suspended { .. } | ExecError::Cast { .. })) => {
+                Err(
+                    e @ (ExecError::Suspended { .. }
+                    | ExecError::Cast { .. }
+                    | ExecError::Legal { .. }),
+                ) => {
                     self.pc = pc;
                     return Err(e);
                 }
@@ -658,7 +663,7 @@ impl<'w> Exec<'w> {
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 701.3: attach and unattach (`attach`).
             Opcode::AttachTo | Opcode::Unattach => self.attach_step(g, d, routine, ins, pc)?,
-            Opcode::CopyStackObjectSame => {
+            Opcode::CopyStackObjectSame | Opcode::CopyStackObjectTo => {
                 self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc)?
             }
             // CR 608.2c, 608.2d: a test or a choice inside a resolution

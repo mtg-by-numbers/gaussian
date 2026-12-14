@@ -460,6 +460,7 @@ impl Row {
             ops.iter().any(|op| {
                 op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
                     || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
+                    || op.opcode == gx_prog::op::Opcode::CopyStackObjectTo as u8
             })
         };
         has(&self.ops)

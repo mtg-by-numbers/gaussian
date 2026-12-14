@@ -549,6 +549,14 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
         }
+        Effect::CopySpellTo(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+            match &x.to {
+                gx_ir::effect::CopyTo::One(o) => obj_ref(*o, seen),
+                gx_ir::effect::CopyTo::Each(set) => obj_set(set, seen),
+            }
+        }
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
         | Effect::CreateEmblemOf(_)

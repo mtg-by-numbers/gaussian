@@ -52,6 +52,7 @@ use crate::target;
 pub(crate) mod battle;
 pub(crate) mod begin_cast;
 mod bestow;
+pub(crate) mod copy_legal;
 mod finish;
 pub(crate) mod fused;
 mod levels;

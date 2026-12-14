@@ -446,6 +446,8 @@ ops! {
         emits [ZoneMove];
     CopyStackObjectSame = 0x5E "COPY_STACK_OBJECT_SAME" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
         emits [CopyStack];
+    CopyStackObjectTo = 0x5F "COPY_STACK_OBJECT_TO" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
+        emits [CopyStack StackWord];
 
     Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];

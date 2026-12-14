@@ -25,10 +25,11 @@
 //! loop's body), `engine:copy spell times` (neither a constant of 1 to 3 nor
 //! a count) and `compile:registers`.
 
+use super::each_obj::each_obj_ops;
 use super::guards::resolve_obj;
 use super::{Compiled, Text, player};
 use crate::filter::Refusal;
-use gx_ir::effect::CopySpell;
+use gx_ir::effect::{CopySpell, CopySpellTo, CopyTo, Effect};
 use gx_ir::filter::{ObjRef, PlayerRef};
 use gx_ir::value::Value;
 
@@ -46,21 +47,18 @@ pub(crate) fn own_cast<T>(f: impl FnOnce() -> T) -> T {
     r
 }
 
+/// Compiles `Effect::CopySpell` or `Effect::CopySpellTo` into `t`.
+pub(super) fn effect(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::CopySpell(x) => line(x, c, t),
+        Effect::CopySpellTo(x) => line_to(x, c, t),
+        _ => Ok(()),
+    }
+}
+
 /// Compiles `Effect::CopySpell` into `t`.
 pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
-        return Err("engine:copy spell in a mana ability".into());
-    }
-    if t.batched {
-        return Err("engine:copy spell in a batch".into());
-    }
-    if !t.bound.is_empty() {
-        return Err("engine:copy spell in a loop".into());
-    }
-    // An ordinary, granted, delayed or reflexive trigger: the spell may be gone.
-    if t.trigger && !OWN_CAST.get() && x.spell == ObjRef::Source {
-        return Err("engine:copy spell from a trigger".into());
-    }
+    guards(x.spell, c, t)?;
     let n = match x.times {
         Value::Fixed(n @ 1..=3) => Some(n),
         // Scoped wrong compile (CR 707.10): a counted copy makes one copy only.
@@ -103,6 +101,57 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     // A trigger copying its triggering spell (`EventSubject`), or the cast
     // trigger of the spell itself (`Source`), reads its member of the event
     // group, which holds the image of a spell that left the stack (CR 608.2h, 707.10).
+    if x.spell == ObjRef::EventSubject || (t.trigger && OWN_CAST.get() && x.spell == ObjRef::Source)
+    {
+        return super::evmember::each(c, t, make);
+    }
+    let spell = resolve_obj(x.spell, t)?;
+    make(c, t, &spell)
+}
+
+/// The refusals every copy shares.
+fn guards(spell: ObjRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:copy spell in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:copy spell in a batch".into());
+    }
+    if !t.bound.is_empty() {
+        return Err("engine:copy spell in a loop".into());
+    }
+    // An ordinary, granted, delayed or reflexive trigger: the spell may be gone.
+    if t.trigger && !OWN_CAST.get() && spell == ObjRef::Source {
+        return Err("engine:copy spell from a trigger".into());
+    }
+    Ok(())
+}
+
+/// Compiles `Effect::CopySpellTo` into `t`: one `COPY_STACK_OBJECT_TO` per
+/// object the copies target, which makes no copy for an object that is not a
+/// legal target of the spell (CR 707.10d, 707.10e). Refusals as [`line`], and
+/// `engine:copy spell to controller` (the copy is the ability controller's).
+pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    guards(x.spell, c, t)?;
+    if x.controller != PlayerRef::You {
+        return Err("engine:copy spell to controller".into());
+    }
+    // Scoped wrong compile (CR 707.10): the copy is never made.
+    if crate::toggle::on("spell-copy-lost") {
+        return Ok(());
+    }
+    let d = t.reg()?;
+    let make = |c: &mut Compiled, t: &mut Text<'_>, spell: &str| match &x.to {
+        CopyTo::One(o) => {
+            let o = resolve_obj(*o, t)?;
+            t.lines
+                .push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}"));
+            Ok(())
+        }
+        CopyTo::Each(set) => each_obj_ops(set, (true, false, false), t, c, |o, lines| {
+            lines.push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}"));
+        }),
+    };
     if x.spell == ObjRef::EventSubject || (t.trigger && OWN_CAST.get() && x.spell == ObjRef::Source)
     {
         return super::evmember::each(c, t, make);
