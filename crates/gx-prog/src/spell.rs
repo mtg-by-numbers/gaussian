@@ -483,6 +483,21 @@ pub struct Trigger<'a> {
     pub effect: Spell<'a>,
 }
 
+/// A triggered ability's target count read from the game (CR 603.3d, 601.2c):
+/// the word's first target, the routine's ops `from..to` that compute the
+/// count into register `reg`. The word's places at or past it are not asked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CountRead {
+    /// The first target of the word.
+    pub start: u8,
+    /// The first op that computes the count.
+    pub from: u16,
+    /// One past the last.
+    pub to: u16,
+    /// The register they leave it in.
+    pub reg: u8,
+}
+
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks
 /// for abilities 0 to this minus 1).
 pub const MAX_TRIGGERS: u8 = 8;

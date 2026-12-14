@@ -181,6 +181,9 @@ macro_rules! forward_program {
         fn target_counts(&$s, routine: u16) -> u16 {
             $inner.target_counts(routine)
         }
+        fn trigger_count(&$s, routine: u16) -> Option<gx_prog::spell::CountRead> {
+            $inner.trigger_count(routine)
+        }
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
         }

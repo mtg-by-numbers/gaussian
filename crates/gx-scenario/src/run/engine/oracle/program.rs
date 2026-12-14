@@ -356,6 +356,7 @@ impl Program for OracleBook {
         fn mode_commander(&self, routine: u16) -> bool;
         fn mode_history(&self, routine: u16) -> u8;
         fn once_with_prev(&self, routine: u16) -> bool;
+        fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead>;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];
         fn has_hand_abilities(&self) -> bool;
         fn has_any_player_abilities(&self) -> bool;

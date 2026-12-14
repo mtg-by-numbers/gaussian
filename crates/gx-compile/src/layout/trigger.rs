@@ -190,6 +190,7 @@ pub(super) fn trigger_row_with(
         copy_names: c.copy_names,
         watches: c.watches,
         once_with_prev: false,
+        count_read: c.count_read,
     })
 }
 

@@ -133,7 +133,6 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
     filter::compile(&f, Site::Other, st)
 }
 
-/// A sacrifice cost's set as a leg (CR 602.2b, 701.5a): "another" drops the
 /// A sacrifice of X: one `SACRIFICE_X` leg, the announced X setting how many
 /// (CR 107.3a, 602.2b); "another" stays refused.
 fn sacrifice_x_leg(set: &ObjSet, st: &Subtypes) -> Result<spell::Leg, Refusal> {
