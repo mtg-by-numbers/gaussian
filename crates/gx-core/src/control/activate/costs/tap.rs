@@ -88,6 +88,9 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     l: &Leg,
     w: Who,
 ) -> bool {
+    if super::evidence::is(l.kind) {
+        return super::evidence::payable(cx, l, w);
+    }
     let need = i64::from(l.n);
     if l.kind != leg::TAP_POWER {
         let mut have = 0i64;
@@ -215,6 +218,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     w: Who,
     sink: &mut Sink,
 ) {
+    if super::evidence::is(l.kind) {
+        return super::evidence::list(cx, f, l, w, sink);
+    }
     let set = open(cx, f, l, w);
     for si in members(&set, 0) {
         if !sink.push(code(class::CHOOSE, si as u32 + SLOT_BASE)) {
@@ -368,6 +374,9 @@ pub(super) fn stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     l: &Leg,
     part: u8,
 ) -> Result<(), StepError> {
+    if super::evidence::is(l.kind) {
+        return super::evidence::stop(cx, f, l, part);
+    }
     if !may_stop(cx, f, l) {
         return Err(StepError::OutOfRange);
     }

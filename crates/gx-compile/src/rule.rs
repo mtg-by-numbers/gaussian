@@ -47,6 +47,9 @@ pub const IGNORE_DEFENDER: u16 = 128;
 /// The object assigns combat damage by its toughness
 /// (`ch_flag::spare::TOUGHNESS_DAMAGE << ch_flag::RULE_SPARE_SHIFT`, CR 510.1c).
 pub const TOUGHNESS_DAMAGE: u16 = 256;
+/// The object's activated abilities can't be activated
+/// (`ch_flag::spare::CANT_ACTIVATE << ch_flag::RULE_SPARE_SHIFT`, CR 701.35a).
+pub const CANT_ACTIVATE: u16 = 1024;
 
 /// One part of an effect's Ring-bearer designation (CR 701.54a, 701.54c): the
 /// program's part table marks it with the Ring-bearer marker
@@ -75,6 +78,7 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         Rule::CantUntap => CANT_UNTAP,
         Rule::IgnoreDefender => IGNORE_DEFENDER,
         Rule::ToughnessDamage => TOUGHNESS_DAMAGE,
+        Rule::CantActivate => CANT_ACTIVATE,
         Rule::AttackTax { .. }
         | Rule::BlockTax(_)
         | Rule::MustBeBlockedByAll

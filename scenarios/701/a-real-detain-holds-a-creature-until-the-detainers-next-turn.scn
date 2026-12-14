@@ -1,0 +1,67 @@
+# CR 701.35a: a detained permanent can't attack or block and its activated abilities
+# can't be activated until the next turn of the detainer. A real creature (Oracle id
+# 3f2a27a1-f9cf-4dac-a248-5c6af4de3722) detains an opponent's mana creature as it
+# enters. At once the held creature has no activation (a mana ability too), and on p2's own turn it
+# is no attacker, while a second creature attacks. Four seats.
+scenario a-real-detain-holds-a-creature-until-the-detainers-next-turn
+cites 701.35a
+source cr-rule 701.35a
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Detain Stand-in" oracle 3f2a27a1-f9cf-4dac-a248-5c6af4de3722
+def "Mana Stand-in" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Detain Stand-in" as @det
+mana p1 {1}{W}
+card p2 battlefield "Mana Stand-in" as @held
+card p2 battlefield "Ash Bear" as @free
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @det
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @held
+offered target @free
+
+[actions]
+p1 choose target @held
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-offered activate @held
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+not-offered attack @held p1
+offered attack @free p1

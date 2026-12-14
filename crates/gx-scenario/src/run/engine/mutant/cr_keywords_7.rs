@@ -32,6 +32,13 @@ group! {
     ForageSacrificesAny,
     /// Forage exiles two cards, not three (wrong, CR 701.61a).
     ForageExilesTwo,
+    /// Detain leaves the activated abilities usable (wrong, CR 701.35a).
+    DetainKeepsAbilities,
+    /// Detain ends with the turn, not at the detainer's next turn (wrong,
+    /// CR 701.35a).
+    DetainEndsThisTurn,
+    /// Collect evidence totals one less than printed (wrong, CR 701.59a).
+    EvidenceShortByOne,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -47,6 +54,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::RecruitReadsTheDraw => Some("recruit-reads-the-draw"),
         M::ForageSacrificesAny => Some("forage-sacrifices-any"),
         M::ForageExilesTwo => Some("forage-exiles-two"),
+        M::DetainKeepsAbilities => Some("detain-keeps-abilities"),
+        M::DetainEndsThisTurn => Some("detain-ends-this-turn"),
+        M::EvidenceShortByOne => Some("evidence-short-by-one"),
     }
 }
 
@@ -101,6 +111,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-forage-creature-exiles-three-graveyard-cards-and-returns-a-card"],
     ),
     (
+        M::DetainKeepsAbilities,
+        &["701.35a"],
+        &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
+    ),
+    (
+        M::DetainEndsThisTurn,
+        &["701.35a"],
+        &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
+    ),
+    (
+        M::EvidenceShortByOne,
+        &["701.59a"],
+        &["a-real-collect-evidence-exiles-graveyard-cards-of-enough-mana-value"],
+    ),
+    (
         M::RecruitReadsTheDraw,
         &["701.70a"],
         &[
@@ -121,5 +146,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EndureAsksWhenGone, "gx-front::lower::keyword_act"),
     (M::ForageSacrificesAny, "gx-front::lower::keyword_act"),
     (M::ForageExilesTwo, "gx-front::lower::keyword_act"),
+    (M::DetainKeepsAbilities, "gx-front::lower::keyword_act"),
+    (M::DetainEndsThisTurn, "gx-front::lower::keyword_act"),
+    (M::EvidenceShortByOne, "gx-front::lower::ability::costs"),
     (M::RecruitReadsTheDraw, "gx-compile::routine::value"),
 ];
