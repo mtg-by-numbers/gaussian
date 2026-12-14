@@ -40,4 +40,5 @@ files! {
     seat_view_lazy = "seat_view_lazy.rs",
     seat_view_object_at = "seat_view_object_at.rs",
     view_fixes = "view_fixes.rs",
+    viewer_handles = "viewer_handles.rs",
 }
