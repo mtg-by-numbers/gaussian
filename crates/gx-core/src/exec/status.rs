@@ -124,7 +124,7 @@ impl Exec<'_> {
                         return self.skip_next_untap(g, x, pc);
                     }
                     if id as u8 == OBJ_PREPARED {
-                        return self.prepare(g, x, op == Opcode::Designate, pc);
+                        return self.prepare(g, d, x, op == Opcode::Designate, pc);
                     }
                     if id as u8 == OBJ_MONSTROUS || id as u8 == OBJ_RENOWNED {
                         let des = if id as u8 == OBJ_MONSTROUS {

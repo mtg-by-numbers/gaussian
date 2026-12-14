@@ -1,0 +1,45 @@
+# The prepare spell is a copiable characteristic (CR 723.2b): an artifact
+# that becomes a copy of a real creature with a prepare spell (Oracle id
+# 84bb960c-c34e-4979-8c0f-893c85cee27d) has the prepare spell, so it becomes
+# prepared and has a copy of the spell in exile. Before the copy it is not
+# prepared by the same instruction and makes no copy.
+scenario a-permanent-that-becomes-a-copy-of-a-prepare-card-can-become-prepared
+cites 723.2b
+source cr-rule 723.2b
+seats 2
+format duel
+tag copy designation oracle
+def "Shape Relic" oracle 6a84eda1-7e72-4b5a-849f-b6e177565aeb
+def "Stand-in Collector" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+
+[setup]
+card p1 battlefield "Shape Relic" as @relic
+card p2 battlefield "Stand-in Collector" as @collector
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @relic prepared 0
+
+[expect]
+not-prepared @relic
+count p1 exile 0
+
+[actions]
+p1 activate @relic target @collector
+p1 pass
+p2 pass
+
+[expect]
+same-name @relic @collector
+not-prepared @relic
+
+[actions]
+p1 op DESIGNATE @relic prepared 0
+
+[expect]
+prepared @relic
+count p1 exile 1
