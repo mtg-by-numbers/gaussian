@@ -96,8 +96,9 @@ fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
 }
 
 /// Engine point (CR 509.3a): only the first blocker of an attacker triggers.
-fn later_blocker_dropped<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
-    gx_state::mutant::on("block-trigger-first-blocker-only") && already_blocked(g, obj)
+fn later_blocker_dropped<G: EmitStore + ?Sized>(g: &mut G, blocker: u32, attacker: u32) -> bool {
+    gx_state::mutant::on("block-trigger-first-blocker-only")
+        && not_first_blocker(g, blocker, attacker)
 }
 
 /// Whether row `t` is a "becomes blocked by a creature" row (CR 509.3d): a
@@ -144,24 +145,26 @@ fn block_ok<G: EmitStore + ?Sized>(
     {
         return false;
     }
-    if later_blocker_dropped(g, ev.b) {
+    if later_blocker_dropped(g, ev.a, ev.b) {
         return false;
     }
     // Engine point (CR 509.3d): "becomes blocked by" fires for the first
     // blocker only.
     !(blocked_by(t)
         && gx_state::mutant::on("blocked-by-first-blocker-only")
-        && already_blocked(g, ev.b))
+        && not_first_blocker(g, ev.a, ev.b))
 }
 
-/// Whether a second block pair names attacker `obj`: the pair of the event
-/// being observed is in the table already, so this blocker is not the first.
-fn already_blocked<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+/// Whether an earlier live block pair names `attacker` with another blocker.
+fn not_first_blocker<G: EmitStore + ?Sized>(g: &mut G, blocker: u32, attacker: u32) -> bool {
     use crate::control::combat::{n_pairs, pair, row};
-    let blocks = |g: &mut G, p: usize| {
-        pair(g, p).is_some_and(|pr| row(g, usize::from(pr.attacker)).is_some_and(|c| c.obj == obj))
-    };
-    (0..n_pairs(g)).filter(|&p| blocks(g, p)).count() > 1
+    (0..n_pairs(g))
+        .find_map(|p| {
+            let pr = pair(g, p)?;
+            let a = row(g, usize::from(pr.attacker))?;
+            (a.obj == attacker).then(|| row(g, usize::from(pr.blocker)).map(|b| b.obj))?
+        })
+        .is_some_and(|first| first != blocker)
 }
 
 /// Whether the `ZoneMove` at `at` counters a spell (CR 701.6a): cause
