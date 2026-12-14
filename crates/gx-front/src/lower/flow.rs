@@ -293,12 +293,21 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
         return Some(Err(shape("cast by in a cast trigger")));
     }
     // "From your graveyard": the cast event carries the zone, not whose it is
-    // (CR 400.1), and a card in another player's zone can be cast by you.
+    // (CR 400.1), but a card in a graveyard or a hand is there as its owner's
+    // (CR 404.1, 108.3): the zone of one's own is the zone plus an owner test of
+    // the spell, added to the spell filter as a member.
     let from = field(a, "from");
-    if let Some(p) = from.get("Players")
-        && kind(field(p, "players")) != Some("All")
-    {
-        return Some(Err(shape("cast from one player's zone in a cast trigger")));
+    let mut rest = rest;
+    if let Some(p) = from.get("Players") {
+        let who = field(p, "players");
+        if kind(who) == Some("One") && kind(args(who)) == Some("AbilityController") {
+            rest.push(Value::Obj(vec![
+                ("args".into(), who.clone()),
+                ("kind".into(), Value::Str("OwnedBy".into())),
+            ]));
+        } else if kind(who) != Some("All") {
+            return Some(Err(shape("cast from one player's zone in a cast trigger")));
+        }
     }
     let zone = match cast_zone(from) {
         Ok(z) => z,
