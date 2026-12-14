@@ -913,6 +913,12 @@ answering the window with those abilities in slot order, less the
   constant or counted from the board (the units the ability adds if it
   resolves now, as the mana potential reads them; CR 106.4, 605.3b). A count of
   none adds none (CR 106.5), so that source is not mechanical at that opening.
+- **A source that asks a colour is the seat's.** A mana ability whose routine
+  stops for a colour (one unit, or one for each of several units, CR 106.1b,
+  605.3b) is not mechanical: the rule does not tap it, the window is posed, the
+  seat activates it and answers each colour, and the rule then pays the rest
+  from the pool it finds. Choosing those colours itself is not part of the
+  option (open, #4440).
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading
