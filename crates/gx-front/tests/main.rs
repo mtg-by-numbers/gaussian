@@ -244,6 +244,7 @@ files! {
     raid = "raid.rs",
     random_look_delayed_draw = "random_look_delayed_draw.rs",
     readings = "readings.rs",
+    recruit_index = "recruit_index.rs",
     reduce_by_count = "reduce_by_count.rs",
     reduce_by_power = "reduce_by_power.rs",
     reflexive_trigger = "reflexive_trigger.rs",
