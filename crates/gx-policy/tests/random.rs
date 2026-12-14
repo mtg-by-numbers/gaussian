@@ -127,7 +127,8 @@ fn the_registry_names_every_baseline() {
             "fixed",
             "fixed-commander",
             "heuristic",
-            "hbot"
+            "hbot",
+            "hbot-v1"
         ]
     );
     for name in names() {
@@ -135,7 +136,7 @@ fn the_registry_names_every_baseline() {
         let i = info(name).expect("registered");
         assert_eq!(b.info().name, *name);
         assert!(std::ptr::eq(b.info(), i), "one Info per policy");
-        let tier = if *name == "hbot" {
+        let tier = if name.starts_with("hbot") {
             gx_policy::Tier::Experimental
         } else {
             gx_policy::Tier::Baseline
@@ -143,7 +144,7 @@ fn the_registry_names_every_baseline() {
         assert_eq!(i.tier, tier);
         assert_eq!(
             i.memory_bytes == 0,
-            !name.starts_with("fixed") && *name != "heuristic" && *name != "hbot"
+            !name.starts_with("fixed") && *name != "heuristic" && !name.starts_with("hbot")
         );
     }
     assert!(baseline("nope").is_none() && info("nope").is_none());
