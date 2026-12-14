@@ -14,7 +14,7 @@
 //! four "partner—[text]" abilities, choose a Background and Doctor's
 //! companion, each to its `Keyword`; `gx-compile::layout` writes the deck
 //! check's pairing from it. It lowers "can be your commander" (CR 903.3a)
-//! to `Ability::CanBeCommander`, which the deck check's kinds read. `PartnerKind::With` lowers to
+//! to `Ability::CanBeCommander`, which the deck check's kinds read, and "any number of" and "up to N" copies (CR 113.6n) to `Ability::DeckCopies`. `PartnerKind::With` lowers to
 //! `Keyword::PartnerWith` carrying the printed name (CR 702.124j); the compile
 //! resolves it against the deck's name table. Refused by name:
 //! `PartnerKind::NamedGroup`, and every other `DeckRule`.
@@ -42,6 +42,8 @@ pub const KINDS: &[&str] = &[
     "DeckRule::ChooseBackground",
     "DeckRule::DoctorsCompanion",
     "DeckRule::CanBeCommander",
+    "DeckRule::AnyNumberOfCopies",
+    "DeckRule::UpToCopies",
     "PartnerKind::Any",
     "PartnerKind::CharacterSelect",
     "PartnerKind::FatherAndSon",
@@ -51,7 +53,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cmdr/5";
+pub const VERSION: &str = "cmdr/6";
 
 /// The effect a `ManaProduction` `m` that no other arm takes lowers to, or
 /// `None` for today's `ManaProduction::` refusal (`super::ability`,
@@ -88,6 +90,15 @@ pub fn deck_rule(a: &Value) -> Option<Result<Ability, Refusal>> {
     let r = args(a);
     if r.str() == Some("CanBeCommander") {
         return Some(Ok(Ability::CanBeCommander));
+    }
+    if r.str() == Some("AnyNumberOfCopies") {
+        return Some(Ok(Ability::DeckCopies(None)));
+    }
+    if let Some(n) = r.get("UpToCopies") {
+        return Some(match n.get("args").and_then(Value::int).map(u8::try_from) {
+            Some(Ok(n)) if n >= 1 => Ok(Ability::DeckCopies(Some(n))),
+            _ => Err("DeckRule::UpToCopies".to_owned()),
+        });
     }
     Some(deck_keyword(r).map(Ability::Keyword))
 }
