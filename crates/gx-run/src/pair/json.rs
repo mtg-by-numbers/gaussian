@@ -14,6 +14,21 @@ use crate::pair::stats::{self, Estimate};
 /// The document's schema version. A field's meaning changing bumps it.
 pub const SCHEMA: u32 = 2;
 
+/// Metadata for a `--deck-pool` run, recorded in the result document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PoolMeta {
+    /// Directory scanned for `*.ids.tsv` deck lists.
+    pub dir: String,
+    /// Number of valid single-commander decks in the pool (after split).
+    pub count: usize,
+    /// Number of candidate files in the split skipped as invalid/multi-commander/un-standin-able.
+    pub skipped: usize,
+    /// Pod schedule (`"random"` or `"round-robin"`).
+    pub schedule: &'static str,
+    /// Pool split (`"all"`, `"train"`, or `"eval"`).
+    pub split: &'static str,
+}
+
 /// Where a run's decks came from, as the document prints it, with the
 /// run's stand-in stamp (always written; zeros when nothing was stood in).
 #[derive(Clone, Copy, Debug)]
@@ -22,6 +37,8 @@ pub enum Decks<'a> {
     Fixed(&'a Stamp),
     /// Deck lists by file stem.
     Lists(&'a [String], &'a Stamp),
+    /// A pool of `.ids.tsv` decks sampled into 4-deck pods per seed.
+    Pool(&'a PoolMeta),
 }
 
 /// One seat's share of the candidate's games (rotation `seat`).
@@ -221,6 +238,14 @@ fn decks(d: Decks<'_>) -> String {
             "{{\"source\": \"lists\", \"stems\": {}, \"standins\": {}}}",
             strings(stems),
             st.json()
+        ),
+        Decks::Pool(p) => format!(
+            "{{\"source\": \"pool\", \"dir\": {}, \"count\": {}, \"skipped\": {}, \"schedule\": {}, \"split\": {}}}",
+            quote(&p.dir),
+            p.count,
+            p.skipped,
+            quote(p.schedule),
+            quote(p.split)
         ),
     }
 }
@@ -671,5 +696,22 @@ mod tests {
         assert!(text.contains("\"arm\": \"d\""), "{text}");
         assert!(text.ends_with("}\n  ]\n}\n"), "{text}");
         assert!(!text.contains(",\n}") && !text.contains(",\n  ]"), "{text}");
+    }
+
+    #[test]
+    fn pool_decks_object_prints_dir_count_skipped_schedule_and_split() {
+        let meta = PoolMeta {
+            dir: "/tmp/precons".to_owned(),
+            count: 96,
+            skipped: 5,
+            schedule: "round-robin",
+            split: "train",
+        };
+        let rendered = decks(Decks::Pool(&meta));
+        assert_eq!(
+            rendered,
+            "{\"source\": \"pool\", \"dir\": \"/tmp/precons\", \"count\": 96, \
+             \"skipped\": 5, \"schedule\": \"round-robin\", \"split\": \"train\"}"
+        );
     }
 }

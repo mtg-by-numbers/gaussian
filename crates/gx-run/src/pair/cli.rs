@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use super::game::N;
+use super::pool::{DeckSchedule, DeckSplit};
 use super::{Args, arm, seq, train};
 
 const USAGE: &str = "\
@@ -57,7 +58,13 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
   --decks A,B,C,D   with --lists: the four stems to play, in seat order (a DIR
                     of more than four lists needs it)
-  --standins true   with --lists: stand in for cards that do not compile
+  --deck-pool DIR   pool of `*.ids.tsv` deck lists sampled into 4-deck pods per
+                    seed (mutually exclusive with --lists, --decks, --record)
+  --deck-schedule S with --deck-pool: `random` or `round-robin` (default `round-robin`)
+  --deck-split S    with --deck-pool: `all`, `train`, or `eval` (default `all`)
+  --deck-holdout F  with --deck-pool: eval split fraction in 0..1 (default 0.15)
+  --seeds-per-pod N with --deck-pool: consecutive seeds sharing one pod (default 1)
+  --standins true   with --lists or --deck-pool: stand in for cards that do not compile
   --self-check NAME run NAME against itself and check the pairing
   --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
                     (runs/README.md, \"Search seat roles and layers\")
@@ -194,6 +201,11 @@ struct RawFlags {
     commit: Option<String>,
     lists: Option<PathBuf>,
     decks: Option<Vec<String>>,
+    deck_pool: Option<PathBuf>,
+    deck_schedule: Option<DeckSchedule>,
+    deck_split: Option<DeckSplit>,
+    deck_holdout: Option<f64>,
+    seeds_per_pod: Option<u64>,
     self_check: Option<String>,
     standins: bool,
     seats: Option<Vec<String>>,
@@ -231,6 +243,11 @@ impl Default for RawFlags {
             commit: None,
             lists: None,
             decks: None,
+            deck_pool: None,
+            deck_schedule: None,
+            deck_split: None,
+            deck_holdout: None,
+            seeds_per_pod: None,
             self_check: None,
             standins: false,
             seats: None,
@@ -273,6 +290,75 @@ fn parse_turns(value: &str) -> Result<u32, String> {
     let turn = value.parse::<u32>().ok();
     turn.filter(|&n| n >= 1)
         .ok_or_else(|| format!("--turns {value}: integer >= 1 expected"))
+}
+
+fn parse_pool_flag(flag: &str, value: &str, raw: &mut RawFlags) -> Result<bool, String> {
+    match flag {
+        "--deck-pool" => raw.deck_pool = Some(PathBuf::from(value)),
+        "--deck-schedule" => {
+            raw.deck_schedule = Some(DeckSchedule::parse(value).ok_or_else(|| {
+                format!("--deck-schedule {value}: expected random or round-robin")
+            })?);
+        }
+        "--deck-split" => {
+            raw.deck_split = Some(
+                DeckSplit::parse(value)
+                    .ok_or_else(|| format!("--deck-split {value}: expected all, train or eval"))?,
+            );
+        }
+        "--deck-holdout" => {
+            let f = value
+                .parse::<f64>()
+                .ok()
+                .filter(|f| f.is_finite() && (0.0..1.0).contains(f))
+                .ok_or_else(|| format!("--deck-holdout {value}: float in 0.0..1.0 expected"))?;
+            raw.deck_holdout = Some(f);
+        }
+        "--seeds-per-pod" => {
+            let n = value
+                .parse::<u64>()
+                .ok()
+                .filter(|&n| n >= 1)
+                .ok_or_else(|| format!("--seeds-per-pod {value}: positive integer expected"))?;
+            raw.seeds_per_pod = Some(n);
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+fn validate_pool_flags(raw: &RawFlags) -> Result<(), String> {
+    if raw.deck_pool.is_some() {
+        if raw.lists.is_some() {
+            return Err("--deck-pool cannot be combined with --lists".to_owned());
+        }
+        if raw.decks.is_some() {
+            return Err("--deck-pool cannot be combined with --decks".to_owned());
+        }
+        if raw.record.is_some() {
+            return Err("--deck-pool cannot be combined with --record".to_owned());
+        }
+        if raw.game_seats != N {
+            return Err(format!("--deck-pool requires {N} seats (--game-seats {N})"));
+        }
+    } else if raw.deck_schedule.is_some()
+        || raw.deck_split.is_some()
+        || raw.deck_holdout.is_some()
+        || raw.seeds_per_pod.is_some()
+    {
+        return Err(
+            "--deck-schedule, --deck-split, --deck-holdout and --seeds-per-pod require --deck-pool"
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
+fn parse_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<(), String> {
+    if parse_pool_flag(flag, value, raw)? {
+        return Ok(());
+    }
+    parse_flag_value(flag, value, raw)
 }
 
 fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<(), String> {
@@ -358,6 +444,7 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
 }
 
 fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> Result<(), String> {
+    validate_pool_flags(raw)?;
     if raw.decks.is_some() && raw.lists.is_none() {
         return Err("--decks names four lists of --lists DIR".to_owned());
     }
@@ -453,7 +540,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         let value = args
             .get(i + 1)
             .ok_or_else(|| format!("{flag}: a value follows"))?;
-        parse_flag_value(flag, value, &mut raw)?;
+        parse_value(flag, value, &mut raw)?;
         i += 2;
     }
     let commit = raw
@@ -485,6 +572,11 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         commit,
         lists: raw.lists,
         decks: raw.decks,
+        deck_pool: raw.deck_pool,
+        deck_schedule: raw.deck_schedule.unwrap_or(DeckSchedule::RoundRobin),
+        deck_split: raw.deck_split.unwrap_or(DeckSplit::All),
+        deck_holdout: raw.deck_holdout.unwrap_or(0.15),
+        seeds_per_pod: raw.seeds_per_pod.unwrap_or(1),
         self_check,
         standins: raw.standins,
         seq: if checking { None } else { read.delta },
