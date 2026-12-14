@@ -288,11 +288,32 @@ fn stage_record<G: EmitStore + Source>(
         .get_mut(used..used + RECORD_WORDS)
         .ok_or(ReplError::Staging)?;
     record_to_words(&rec, words);
+    // `b` names the copied value on the row itself, so a filter probing the batch reads what the
+    // object enters as without the payload words (`staged_copy`).
     let ev = Event::new(K::CeAdd, batch)
         .with_a(used as u32)
+        .with_b(v)
         .with_c(k as u32);
     insert(rows, at, ev)?;
     Ok(true)
+}
+
+/// The copiable value the batch `rows` stages for the object move `ev` makes: the `CeAdd` row
+/// [`stage_record`] put after that move (its `b`), before the next move. `None` for an object
+/// that copies nothing (CR 614.12, 707.5).
+pub(crate) fn staged_copy(rows: &[Event], ev: &Event) -> Option<u32> {
+    if gx_state::mutant::on("repl-entering-read-ignores-copy") {
+        return None;
+    }
+    let me = super::made_ref(ev);
+    let at = rows
+        .iter()
+        .position(|r| r.event_kind() == Some(K::ZoneMove) && super::made_ref(r) == me)?;
+    rows.get(at + 1..)?
+        .iter()
+        .take_while(|r| r.event_kind() != Some(K::ZoneMove))
+        .find(|r| r.event_kind() == Some(K::CeAdd) && r.b != 0)
+        .map(|r| r.b)
 }
 
 /// Wrong engines `entry-copy-after-the-triggers` and `entry-copy-takes-the-pump` (debug builds
