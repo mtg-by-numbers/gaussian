@@ -9,6 +9,7 @@
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //! | `KeywordAct::Airbend(o)` | `AIRBEND o` | 701.65a |
+//! | `KeywordAct::AirbendEach(s)` | `AIRBEND o`, in one batch over a set | 701.65a, 608.2f |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
@@ -56,6 +57,7 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
         KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
         KeywordAct::Airbend(o) => airbend(*o, t),
+        KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
     }
 }
 
@@ -70,6 +72,17 @@ fn airbend(o: ObjRef, t: &mut Text<'_>) -> Result<(), Refusal> {
         t.lines.push(format!("AIRBEND {card}"));
     }
     Ok(())
+}
+
+/// Every permanent of the set is airbent, in one batch (CR 701.65a, 608.2f).
+/// A scoped wrong compile airbends only the first target of the set.
+fn airbend_each(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if crate::toggle::on("airbend-first-target-only")
+        && matches!(s, ObjSet::One(ObjRef::Target(i)) if *i > 0)
+    {
+        return Ok(());
+    }
+    super::each_obj(s, t.batched, false, t, c, |o| format!("AIRBEND {o}"))
 }
 
 /// It becomes day or night (CR 732.1): `DESIGNATE ctx.controller, DAY_NIGHT, #v`.

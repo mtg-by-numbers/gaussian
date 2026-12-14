@@ -50,7 +50,9 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
             _ => None,
         },
         Effect::KeywordAct(a) => match &mut **a {
-            gx_ir::effect::KeywordAct::PhaseOut(s) => Some(s),
+            gx_ir::effect::KeywordAct::PhaseOut(s) | gx_ir::effect::KeywordAct::AirbendEach(s) => {
+                Some(s)
+            }
             _ => None,
         },
         _ => None,

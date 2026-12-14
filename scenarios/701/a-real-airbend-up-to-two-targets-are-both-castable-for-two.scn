@@ -1,0 +1,49 @@
+# Four seats. A real instant lets its controller draw two cards, discard one,
+# and airbend up to two target creatures (Oracle id
+# a4477852-66eb-4a54-b4c1-760cbf624f82). "Airbend" exiles each object, and
+# "for as long as it remains exiled, its owner may cast it by paying {2} rather
+# than paying its mana cost" (CR 701.65a). Both targets, two real 2/2 creatures
+# that cost {1}{G} (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0), are exiled
+# together and each is offered for {2} to its owner, who has two real lands that
+# each tap for {U} (Oracle id b2c6aa39-2d2a-459c-a555-fb48ba993373).
+scenario a-real-airbend-up-to-two-targets-are-both-castable-for-two
+cites 701.65a
+source cr-rule 701.65a
+seats 4
+format commander
+tag keyword oracle exile
+
+def "Technique Stand-in" oracle a4477852-66eb-4a54-b4c1-760cbf624f82
+def "Bear Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Technique Stand-in" as @tech
+card p1 battlefield "Bear Stand-in" as @bear1
+card p1 battlefield "Bear Stand-in" as @bear2
+card p1 battlefield "Tide Flat" as @flat1
+card p1 battlefield "Tide Flat" as @flat2
+card p1 hand "Filler Card" as @junk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @tech target p1 target @bear1 target @bear2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @junk
+
+[expect]
+decision p1 priority main1
+zone @tech graveyard
+zone @bear1 exile
+zone @bear2 exile
+castable-as @bear1 airbent
+castable-as @bear2 airbent

@@ -59,6 +59,11 @@ pub enum KeywordAct {
     /// mana cost. A permanent that is gone is not exiled and gets no permission
     /// (CR 608.2b); an airbent spell is not built.
     Airbend(ObjRef),
+    /// Every permanent of the set is airbent together, as one batch (CR 701.65a,
+    /// 608.2f): "up to two target creatures", "any number of target
+    /// permanents", "all other creatures". A target that was not chosen, a
+    /// member that is gone and one that is not a permanent are skipped.
+    AirbendEach(ObjSet),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].
