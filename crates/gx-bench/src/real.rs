@@ -219,9 +219,8 @@ impl Program for RealBook {
         let (card, i) = trig::printed_ability(routine)?;
         self.ability_row(card, i)
     }
-    fn has_triggers(&self) -> bool {
-        self.triggers
-    }
+    #[rustfmt::skip]
+    fn has_triggers(&self) -> bool { self.triggers }
     fn has_flex_mana(&self) -> bool {
         self.flex
     }
@@ -542,13 +541,14 @@ impl Program for RealBook {
         self.row(self.dfc.row_of(card, f))
             .map_or(&[], |r| &r.combat)
     }
-    fn has_player_rules(&self) -> bool {
-        self.players.any()
-    }
+    #[rustfmt::skip]
+    fn has_player_rules(&self) -> bool { self.players.any() }
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { self.players.permits() }
     #[rustfmt::skip]
     fn has_retain_mana(&self) -> bool { self.players.retains() }
+    #[rustfmt::skip]
+    fn has_flash_for(&self) -> bool { self.players.flash() }
     fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
         self.row(self.dfc.row_of(card, f))
             .map_or(&[], |r| &r.player_rules)

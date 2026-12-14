@@ -1,0 +1,39 @@
+# A phased-out permanent does not exist (CR 702.26b) and a face-down one has no
+# halves and no mana cost (CR 708.2a), so a Room in either state offers neither
+# door and the face-down one shows nothing to the other seats. Four seats.
+scenario a-phased-out-or-face-down-room-offers-no-door-to-unlock
+cites 709.5e
+source cr-rule 709.5e
+seats 4
+format commander
+tag faces layouts special multiplayer
+def "Gate Hall" enchantment cost {R}{U}{U} half "Gate Left" half "Gate Right" layout room
+def "Gate Left" enchantment cost {R}
+def "Gate Right" enchantment cost {U}{U}
+def "Ember Hearth" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Sea Hearth" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+
+[setup]
+card p1 battlefield "Gate Hall" as @down face-down
+hide @down
+card p1 battlefield "Gate Hall" as @out phased-out
+card p1 battlefield "Gate Hall" as @up
+card p1 battlefield "Ember Hearth"
+card p1 battlefield "Sea Hearth" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @up unlock-left
+playable @up unlock-right
+not-playable @down unlock-left
+not-playable @down unlock-right
+not-playable @out unlock-left
+not-playable @out unlock-right
+hidden-from @down p2
+hidden-from @down p3
+hidden-from @down p4

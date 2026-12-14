@@ -54,6 +54,8 @@ struct Game {
     rotation: usize,
     /// `None` when the game stalled.
     played: Option<Played>,
+    /// The reason, when it did.
+    stalled: Option<String>,
     /// Each listed arm's win share and place; 0 when the game stalled.
     share: [f64; N],
     place: [f64; N],
@@ -81,7 +83,7 @@ fn seed_games(
         } else {
             0
         };
-        let (played, share, place) =
+        let (played, stalled, share, place) =
             match record::play_rotated(t, seed, rotation, shift, &mut arms, a.cap, w) {
                 Ok(p) => {
                     let (sh, pl) = (stats::shares(&p), stats::places(&p));
@@ -94,17 +96,18 @@ fn seed_games(
                             }
                         })
                     };
-                    (Some(p), map(sh), map(pl))
+                    (Some(p), None, map(sh), map(pl))
                 }
                 Err(why) => {
                     eprintln!("pair: seed {seed} rotation {rotation}: excluded, {why}");
-                    (None, [0.0; N], [0.0; N])
+                    (None, Some(why), [0.0; N], [0.0; N])
                 }
             };
         out.push(Game {
             seed,
             rotation,
             played,
+            stalled,
             share,
             place,
         });
@@ -210,7 +213,7 @@ pub(super) fn execute(
     a: &Args,
     names: &[String],
     argv: &[String],
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let t = super::table(a)?;
     // The arm's own name labels it, as in the two-arm mode.
     let mut labels = Vec::with_capacity(t.seats);
@@ -273,7 +276,10 @@ pub(super) fn execute(
     if a.seats_self_check {
         self_check(&games, a, &names[0], &arms)?;
     }
-    Ok(())
+    let stalls = games
+        .iter()
+        .filter_map(|g| Some((g.seed, g.rotation, g.stalled.as_deref()?)));
+    Ok(super::stall::report(&t.source, stalls))
 }
 
 /// The run's line (with the stop note when `--seq` stopped it after seed

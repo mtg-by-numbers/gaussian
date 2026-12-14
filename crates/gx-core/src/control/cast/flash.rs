@@ -36,7 +36,7 @@ pub(super) fn ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     card_face: (u16, u8),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    if !prog.has_player_rules() {
+    if !prog.has_flash_for() {
         return Ok(false);
     }
     let rules = player_rules::active(cx, seat, gx_prog::player_rule::kind::FLASH_FOR)?;

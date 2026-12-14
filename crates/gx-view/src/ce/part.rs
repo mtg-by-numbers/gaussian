@@ -606,17 +606,17 @@ pub trait Program {
     fn has_turn_rules(&self) -> bool {
         false
     }
-    /// Whether any face carries a play permission player rule (CR 601.3): a
-    /// program with none pays one flag test in the cast listing. False by default.
+    /// Whether any face has a play permission player rule (CR 601.3). False by default.
     fn has_play_permits(&self) -> bool {
         false
     }
     /// Whether any face has a retained-mana rule (CR 500.5). False by default.
-    fn has_retain_mana(&self) -> bool {
-        false
-    }
-    /// Whether any card reads the mana spent to cast a spell (CR 601.2h, 207.2c):
-    /// a program with none records nothing at `stage::PAY`. False by default.
+    #[rustfmt::skip]
+    fn has_retain_mana(&self) -> bool { false }
+    /// Whether any face has a rule that grants flash (CR 601.3e): by default, any player rule.
+    #[rustfmt::skip]
+    fn has_flash_for(&self) -> bool { self.has_player_rules() }
+    /// Whether any card reads the mana spent to cast a spell (CR 601.2h, 207.2c). False by default.
     fn has_mana_spent(&self) -> bool {
         false
     }

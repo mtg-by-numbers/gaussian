@@ -8,6 +8,8 @@
 
 group! {
     CrCompileC;
+    /// A Room's shared type line has no card types (wrong, CR 709.5a).
+    RoomSharedLineTypesDropped,
     /// A token face with a basic land type gets no mana ability (wrong,
     /// CR 305.6).
     TokenBasicLandManaDropped,
@@ -157,6 +159,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::RoomSharedLineTypesDropped,
+        &["709.5a"],
+        &["a-real-room-that-enters-uncast-has-only-its-shared-type-line"],
+    ),
     (
         M::ReminderManaAbilityCounts,
         &["903.4c"],
@@ -394,6 +401,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::RoomSharedLineTypesDropped, "gx-compile::layout::faces"),
     (M::ReminderManaAbilityCounts, "gx-compile::layout"),
     (M::AttacksWithCountsEveryAttacker, "gx-compile::layout"),
     (M::AttacksWithIgnoresCount, "gx-compile::layout"),
@@ -444,6 +452,7 @@ pub const HOMES: &[(M, &str)] = &[
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
+        M::RoomSharedLineTypesDropped => "room-shared-line-types-dropped",
         M::ReminderManaAbilityCounts => "reminder-mana-ability-counts",
         M::AttacksWithCountsEveryAttacker => "attacks-with-counts-every-attacker",
         M::AttacksWithIgnoresCount => "attacks-with-ignores-count",

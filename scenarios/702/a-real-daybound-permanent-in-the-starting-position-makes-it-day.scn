@@ -1,0 +1,28 @@
+# A real daybound permanent (Oracle id 52def237-0374-4ab0-8c01-d0d00aaa324f) on the battlefield of a starting position that names no day or night: the game is day (CR 702.145d), and p4's turn with no spell makes it night at p1's untap step, so the permanent turns over (CR 702.145c, 732.2a).
+scenario a-real-daybound-permanent-in-the-starting-position-makes-it-day
+cites 702.145d 702.145c 732.2a
+source cr-rule 702.145d
+seats 4
+format commander
+tag keyword designation faces oracle
+def "Dim Mariner" oracle 52def237-0374-4ab0-8c01-d0d00aaa324f
+
+[setup]
+card p2 battlefield "Dim Mariner" as @m
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 upkeep
+priority p4
+
+[expect]
+day-night day
+front-face-up @m
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+day-night night
+back-face-up @m

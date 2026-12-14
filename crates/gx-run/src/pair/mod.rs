@@ -371,11 +371,21 @@ fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), St
         drop(slot);
         w.finish();
     }
-    r
+    r.and_then(stall::verdict)
+}
+
+/// Reports the games of `rows` that ended in an engine error; how many.
+fn engine_errors(t: &game::Tables, rows: &[par::Row]) -> u64 {
+    let stalls = rows
+        .iter()
+        .filter_map(|r| Some((r.seed, r.rotation, r.stalled.as_deref()?)));
+    stall::report(&t.source, stalls)
 }
 
 /// `pair`'s run without the live status.
-fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String> {
+///
+/// `Ok` holds the games that ended in an engine error (not a capacity stall).
+fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String> {
     if let Some(names) = &a.seats {
         return seats::execute(policies, a, names, argv);
     }
@@ -462,6 +472,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     );
     println!("{}", detail(win_share, seq));
     stall::print(rows.iter().filter_map(|r| r.stalled.as_deref()));
+    let errors = engine_errors(&t, &rows);
     if let Some(cost) = search_arm::report().filter(|_| !share::batch()) {
         println!("{cost}");
     }
@@ -474,7 +485,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     if a.self_check.is_some() {
         self_check(&rows, a, win_share, place)?;
     }
-    Ok(())
+    Ok(errors)
 }
 
 /// `, read at a sequential stop after seed S` when `--seq` stopped the run
