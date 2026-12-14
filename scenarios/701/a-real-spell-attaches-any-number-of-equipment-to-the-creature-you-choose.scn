@@ -1,0 +1,74 @@
+# CR 701.3a: to attach an Equipment to a creature is to put it on that creature, and a spell
+# may attach any number of them as it resolves; the player chooses the creature (CR 608.2d), which
+# is no target (CR 115.10). A real instant (Oracle id 3d5b6151-d985-423b-8ade-f00958bbd3f6) has its
+# controller choose a Dwarf they control and attach any number of their Equipment to it. Four
+# seats: two of three Equipment are attached to the Dwarf the controller picks; the third, and the
+# Dwarf an opponent controls with its own Equipment, are left alone.
+scenario a-real-spell-attaches-any-number-of-equipment-to-the-creature-you-choose
+cites 701.3
+source cr-rule 701.3
+seats 4
+format commander
+tag spell attach oracle multiplayer
+def "Stand-in Armed" oracle 3d5b6151-d985-423b-8ade-f00958bbd3f6
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stone Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Plain Spur" oracle 04979f18-1ba8-47a3-a078-ab6b84bfac72
+
+[setup]
+card p1 hand "Stand-in Armed" as @spell
+card p1 battlefield "White Meadow" as @w1
+card p1 battlefield "Plain Forest" as @f1
+card p1 battlefield "Stone Dwarf" as @dwarf
+card p1 battlefield "Plain Spur" as @e1
+card p1 battlefield "Plain Spur" as @e2
+card p1 battlefield "Plain Spur" as @e3
+card p3 battlefield "Stone Dwarf" as @theirs
+card p3 battlefield "Plain Spur" as @spur
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell pay @w1 pay @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @dwarf
+not-offered choose @theirs
+
+[actions]
+p1 choose @dwarf
+
+[expect]
+decision p1 choose
+offered choose @e1
+offered choose @e2
+offered choose @e3
+not-offered choose @spur
+
+[actions]
+p1 choose @e1
+
+[expect]
+decision p1 choose
+offered choose @e2
+offered choose done
+
+[actions]
+p1 choose @e2
+p1 choose done
+
+[expect]
+attached @e1 @dwarf
+attached @e2 @dwarf
+unattached @e3
+unattached @spur
