@@ -12,6 +12,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
             | CostPart::Untap
+            | CostPart::Exert
             | CostPart::DiscardHand
             | CostPart::PayEnergy(_)
             | CostPart::PayEnergyAnyAmount

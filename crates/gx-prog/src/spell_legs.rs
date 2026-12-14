@@ -132,3 +132,7 @@ pub const BLIGHT: u8 = 50;
 /// exiled only graveyard cards are offered; a graveyard card passes whatever
 /// the filter says, which only tests a permanent (CR 701.61a).
 pub const FORAGE: u8 = 51;
+/// Exert the source as a cost (CR 701.43a, 602.2b): no decision; it will not
+/// untap during its controller's next untap step, and "whenever you exert"
+/// triggers hear it (`gx-core` `activate::costs::exert`).
+pub const EXERT_SELF: u8 = 52;
