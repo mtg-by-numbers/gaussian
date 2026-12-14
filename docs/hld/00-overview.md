@@ -168,6 +168,7 @@ not listed here does not exist.
 | | `bot` | the fixed and random policies over wire messages | `decision` |
 | | `real` | the bench's real-card game as a setup | `table` |
 | | `record`, `table` | the game record (pins, setup, answers, leaves; append, replay, resume); tables, seats and deck checks before a session exists | `table`, `decision` |
+| | `spellbench` | clean-room SpellBench v2 two-seat (`n2`) session, redacted state projection with CR 400.7 per-viewer handles, and 21-row decision codec ([28](28-rl-interface-spec.md), [27](27-decision-api.md)) | `decision`, `view` |
 | `gx-client` | `wasm`, `adapter`, `term` | the browser client, the gorge client adapter and the terminal client | `decision` |
 | `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo`, `book`, `carddb`, `decks`, `files`, `lobby`, `pool`, `reference` | the reference web client's server over `gx-server` sessions; the lobby routes, the deck store (an import answers an owner token that a delete needs), the card pool a table's program is linked from (`gx-bench`, `gx-compile`) and the card facts read at run time; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
 | `gx-bench` | `transition`, `suite`, `policy_cost`, `whole_game`, `cmdr_set` | instruction counts per transition, whole-game real-card runs, the Commander table set and per-decision policy cost (differenced counts) | `check` |
