@@ -21,7 +21,30 @@ use gx_state::event::emit::ce_scope;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone;
-use gx_view::ce::part::{Program, layer};
+use gx_view::ce::part::{Op, Part, Program, layer};
+
+/// Whether `p` sets a characteristic state independently of prior identical
+/// applications (CR 613.7, 613.8c), so a later identical record supersedes it.
+pub(super) fn sets_state(p: &Part) -> bool {
+    matches!(
+        p.op,
+        Op::AddTypes
+            | Op::SetTypes
+            | Op::RemoveTypes
+            | Op::AddSubtypes
+            | Op::RemoveSubtypes
+            | Op::SetSubtypes
+            | Op::SetCreatureSubtypes
+            | Op::AddColors
+            | Op::SetColors
+            | Op::AddKeywords
+            | Op::RemoveKeywords
+            | Op::SetPt
+            | Op::SetPower
+            | Op::SetToughness
+    ) && !p.cda
+        && !p.from_regs
+}
 
 /// Whether record `o`, newer than the older twin when `newer`, has a part
 /// that stands in the way of a replacement: in a layer of `written` (bit
