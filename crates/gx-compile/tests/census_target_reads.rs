@@ -516,6 +516,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 player_ref(*who, seen);
                 value(count, seen);
             }
+            gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {
+                obj_set(what, seen);
+                player_ref(*player, seen);
+                obj_set(host, seen);
+            }
         },
         Effect::BecomeMonarch(p) | Effect::Venture(p) => player_ref(*p, seen),
         Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),

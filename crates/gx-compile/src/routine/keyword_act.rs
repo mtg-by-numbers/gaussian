@@ -59,6 +59,9 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Airbend(o) => airbend(*o, t),
         KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
         KeywordAct::BecomeCrewed => become_crewed(t),
+        KeywordAct::AttachAnyToChosen { what, player, host } => {
+            super::attach::attach_any(what, player, host, c, t)
+        }
     }
 }
 
