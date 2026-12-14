@@ -154,6 +154,7 @@ fn the_two_word_cards_of_the_pool_lower() {
     // the fifth (40f66e21) since "that player controls" (CR 603.2); the sixth
     // (228d3307) since "a creature died under your control this turn"
     // (CR 700.4); the seventh (295a831c) since the land-filtered graveyard zone
-    // (CR 305.1).
-    assert_eq!(lowered.len(), 7, "{lowered:?}");
+    // (CR 305.1); the eighth (4cfaa5cf) since a word-anchored trigger of two
+    // main phases is two anchored abilities (CR 607.2m, 505.1).
+    assert_eq!(lowered.len(), 8, "{lowered:?}");
 }

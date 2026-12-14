@@ -177,11 +177,12 @@ fn until_your_next_end_step() {
     assert_eq!(got, Ok(impulse(1, PlayUntil::YourNextEndStep)));
 }
 
-/// Casting only is not "play": a permission for another action refuses.
+/// Casting only is not "play": a cast-only permission for a turn is a held
+/// exile with the cast-only mark (CR 601.2, 305.1).
 #[test]
-fn another_action_refuses() {
+fn cast_only_for_a_turn_is_held_cast_only() {
     let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", THIS_TURN)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::ThisTurn, true, (false, false))));
 }
 
 /// Another origin zone is not the exile the cards went to.
@@ -467,11 +468,9 @@ fn another_players_library_for_a_turn() {
     assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, (false, false))));
 }
 
-/// The mark of a window that ends on time has no bit for cast only or any type.
+/// The mark of a window that ends on time has no bit for any type.
 #[test]
-fn cast_only_for_a_turn_refuses() {
-    let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", THIS_TURN)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+fn any_type_for_a_turn_refuses() {
     let t = terms("\"AnyType\"");
     let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
     assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
