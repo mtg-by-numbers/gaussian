@@ -8,7 +8,8 @@ use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_role};
 use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
 use gx_state::store::d04_control_stack::TurnPlan;
-use gx_state::store::d06_layers::ChEntry;
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::store::{ObjRef, resolve};
@@ -50,6 +51,13 @@ pub struct Board<'a> {
     block_pairs: &'a [BlockPair],
     pairs: usize,
     targets: &'a [ObjRef],
+    /// Continuous effect records (06), their free mask, and locked target sets.
+    ce: &'a [CeRecord],
+    ce_free: &'a [u32],
+    locked: &'a [u32],
+    /// CR 607 linked-ability / object-mark records (05) and their free mask.
+    links: &'a [LinkedAbilityRecord],
+    links_free: &'a [u32],
 }
 
 impl<'a> Board<'a> {
@@ -86,6 +94,11 @@ impl<'a> Board<'a> {
             ])),
             block_pairs: r.block_pairs,
             targets: r.targets,
+            ce: r.ce,
+            ce_free: r.ce_free,
+            locked: r.locked,
+            links: r.links,
+            links_free: r.links_free,
         }
     }
 
@@ -169,5 +182,25 @@ impl<'a> Board<'a> {
 
     pub(super) fn seat(&self, s: usize) -> Option<&'a Seat> {
         self.seats.get(s)
+    }
+
+    pub(super) fn ce(&self) -> &'a [CeRecord] {
+        self.ce
+    }
+
+    pub(super) fn ce_free(&self) -> &'a [u32] {
+        self.ce_free
+    }
+
+    pub(super) fn locked(&self) -> &'a [u32] {
+        self.locked
+    }
+
+    pub(super) fn links(&self) -> &'a [LinkedAbilityRecord] {
+        self.links
+    }
+
+    pub(super) fn links_free(&self) -> &'a [u32] {
+        self.links_free
     }
 }

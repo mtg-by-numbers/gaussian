@@ -361,7 +361,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
-        T::Batch(inner) => class(inner),
+        T::Batch(inner) | T::PairOther(inner, _) => class(inner),
     }
 }
 
@@ -390,7 +390,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::CreatesToken { objects, .. }
         | T::Exerts { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),
-        T::Batch(inner) => objects(inner),
+        T::Batch(inner) | T::PairOther(inner, _) => objects(inner),
         _ => None,
     }
 }

@@ -373,6 +373,11 @@ pub enum Filter {
     /// cast and its cost is set (a cost modifier's spell filter, CR 601.2f); a
     /// copy was not cast (CR 707.10).
     CastFrom(Zone),
+    // #4858 reconfigure (D-LABEL append)
+    /// The permanent is attached to an object (CR 301.5, 303.4, 702.151a):
+    /// "activate only if this permanent is attached to a creature" reads it on
+    /// the source.
+    IsAttached,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

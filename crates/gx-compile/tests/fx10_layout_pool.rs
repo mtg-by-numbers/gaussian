@@ -36,6 +36,8 @@ fn rows_of(a: &Ability) -> usize {
             | Keyword::Encore(_),
         )
         | Ability::Scoped(_) => 1,
+        // CR 702.151a: reconfigure's attach and unattach.
+        Ability::Keyword(Keyword::Reconfigure(_)) => 2,
         Ability::Activated { cost, limits, body } => {
             gx_compile::layout::mana_split(cost, limits, body, &Subtypes::default())
                 .expect("compiled")
@@ -131,7 +133,10 @@ fn every_row_carries_its_own_ability_tables() {
             !matches!(
                 a,
                 Ability::Keyword(
-                    Keyword::Equip(_) | Keyword::EquipWhere { .. } | Keyword::Fortify(_)
+                    Keyword::Equip(_)
+                        | Keyword::EquipWhere { .. }
+                        | Keyword::Fortify(_)
+                        | Keyword::Reconfigure(_)
                 )
             )
         });

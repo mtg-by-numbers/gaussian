@@ -110,6 +110,7 @@ mod door;
 mod transform;
 pub mod untap_next;
 pub mod until;
+pub mod validate;
 mod value;
 mod word;
 mod word_library;
@@ -120,7 +121,7 @@ pub(crate) use guards::{
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
-pub(crate) use operand::filter_ref_regs;
+pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs};
 use seats::each_seat;
 pub(crate) use value::amount;
 pub(super) use value::player;
@@ -745,6 +746,5 @@ fn compile_at(
     }
     c.regs = c.regs.max(t.peak).max(t.next).max(1) | crate::effects::sets(&t.lines);
     c.reads_event_subject = t.reads_event_subject;
-    c.ops = assemble_text(text.trim_end())?;
-    Ok(c)
+    validate::finish(c, text.trim_end())
 }

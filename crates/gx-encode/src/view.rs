@@ -47,6 +47,7 @@ mod board;
 mod extra;
 mod facts;
 mod full;
+mod grants_links;
 mod handles;
 #[cfg(test)]
 mod lazy_tests;
@@ -59,6 +60,7 @@ pub use act::Paying;
 pub use board::Board;
 pub use extra::{ObjectExtra, PosingContext, StackKind, TurnHistory};
 pub use full::FullView;
+pub use grants_links::{ActiveCe, CeScope, ChosenMarks, GrantedAbility, LinkedObject, ObjectMark};
 pub use handles::ViewerHandles;
 pub use options::Options;
 pub use relations::{Attack, Blocking, StackTarget};

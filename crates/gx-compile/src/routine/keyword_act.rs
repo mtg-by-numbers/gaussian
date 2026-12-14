@@ -31,13 +31,16 @@
 //! refuses by name.
 
 use super::sacrifice::free_set;
-use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
+use super::{
+    Compiled, Text, counter::PLUS_ONE, emit_choose_hand_word, filter_ref, guards::resolve_obj,
+};
 use crate::filter::Refusal;
 use gx_ir::effect::{KeywordAct, ManifestKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
 use gx_ir::flow::DayNight;
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
+use gx_prog::op::choose_hand;
 
 /// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
 const PICK_MAX: i32 = 31;
@@ -372,7 +375,8 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     if let Some(off) = shift {
         t.lines.push(format!("ADD r{w}, r{w}, r{off}"));
     }
-    t.lines.push(format!("ADD r{k}, r{w}, #{}", n << 8));
+    let n = n as u8;
+    emit_choose_hand_word(k, &format!("r{w}"), n, n, choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{reg}, {any}, r{k}"));
     t.lines
         .push(format!("MOVE_SET s{reg}, #{GRAVEYARD}, #{DISCARD}"));
