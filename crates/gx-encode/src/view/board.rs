@@ -6,7 +6,7 @@
 use gx_core::control::combat;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_role};
-use gx_state::store::d01_store_identity_zones::{Seat, Slot};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
 use gx_state::store::d04_control_stack::TurnPlan;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d08_triggers::Pending;
@@ -22,6 +22,9 @@ use gx_view::derive::View;
 pub struct Board<'a> {
     pub(super) n: usize,
     pub(super) slots: &'a [Slot],
+    pub(super) facts: &'a [u64],
+    pub(super) counter_spill: &'a [CounterCell],
+    pub(super) history: &'a [[u16; 64]],
     pub(super) order: &'a [u16],
     pub(super) zones: &'a [ZoneHeader],
     pub(super) index: &'a [u8; 256],
@@ -59,6 +62,9 @@ impl<'a> Board<'a> {
         Board {
             n: r.n,
             slots: r.slots,
+            facts: r.facts,
+            counter_spill: r.counter_spill,
+            history: r.history,
             order: r.order,
             zones: r.zones,
             index: r.index,
