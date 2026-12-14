@@ -160,6 +160,7 @@ impl super::Mutation {
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
             Self::LookTaken(m) => Some(super::look_taken::toggle(m)),
+            Self::TokenSized(m) => Some(super::token_sized::toggle(m)),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
             Self::Cr701RealB(m) => Some(super::cr_701_real_b::toggle(m)),

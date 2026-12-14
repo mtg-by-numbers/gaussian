@@ -398,7 +398,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Reveal(s) => reveal_line(s, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
-        // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
@@ -416,6 +415,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Populate(_)
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
+        | Effect::CreateTokensSized(..)
         | Effect::BecomeMonarch(_)
         | Effect::Venture(_)
         | Effect::ReselectAttack(_)
