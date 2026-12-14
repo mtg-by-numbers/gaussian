@@ -3,6 +3,7 @@
 //!
 //! | `CopyOnStack` | IR |
 //! |---|---|
+//! | the same, `targets: {"Each": a set}` or `{"To": one object}`, one copy | `Effect::CopySpellTo` (a copy for each member of the set, or one targeting the object; CR 707.10d, 707.10e) |
 //! | `object` a target, the source or `EventSubject`, `targets: "May"` or `"Same"`, `times` a constant 1 to 3 or a lowered count expression, one `actor`, no `card`, no `exceptions` | `Effect::CopySpell` (`retarget: true` for `"May"`, `false` for `"Same"`) |
 //!
 //! The actor controls the copy and may be any one player (CR 112.2). Every
@@ -11,16 +12,17 @@
 //!
 //! Design: [11-copy-faces.md](../../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::super::filter::{number, obj_ref, player_set};
+use super::super::filter::{number, obj_ref, player_set, set};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{kind, shape};
-use gx_ir::effect::{CopySpell, Effect};
+use gx_ir::effect::{CopySpell, CopySpellTo, CopyTo, Effect};
+use gx_ir::filter::ObjSet;
 use gx_ir::filter::{ObjRef, PlayerSet};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::CopyOnStack", "NewTargets::May", "NewTargets::Same"];
+pub const KINDS: &[&str] = &["Operation::CopyOnStack", "NewTargets::May", "NewTargets::Same", "NewTargets::Each", "NewTargets::To"];
 
 /// This lane's hooks: the `CopyOnStack` operation.
 pub const HOOKS: Hooks = Hooks {
@@ -55,15 +57,35 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             Ok(n @ (Num::Fixed(1..=3) | Num::Expr(_))) => n,
             _ => return Err(shape("copy spell times")),
         };
-        let retarget = match at(a, "targets").str() {
+        let controller = match player_set(at(a, "actor")) {
+            Ok(PlayerSet::One(p)) => p,
+            _ => return Err(shape("copy spell actor")),
+        };
+        // CR 707.10d, 707.10e: a copy for each object of a set, or one that
+        // targets a named object, takes them without asking; one copy.
+        let targets = at(a, "targets");
+        let named = match (targets.get("Each"), targets.get("To")) {
+            (Some(v), None) => set(v).map(CopyTo::Each).ok(),
+            (None, Some(v)) => match set(v) {
+                Ok(ObjSet::One(o)) => Some(CopyTo::One(o)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if targets.get("Each").is_some() || targets.get("To").is_some() {
+            let Some(to) = named else {
+                return Err(shape("copy spell targets"));
+            };
+            if !matches!(times, Num::Fixed(1)) {
+                return Err(shape("copy spell times"));
+            }
+            return Ok(Effect::CopySpellTo(Box::new(CopySpellTo { spell, controller, to })));
+        }
+        let retarget = match targets.str() {
             Some("May") => true,
             // Scoped wrong lowering (CR 707.10): same-targets copy asks for new targets.
             Some("Same") => crate::toggle::on("copy-same-retargets"),
             _ => return Err(shape("copy spell targets")),
-        };
-        let controller = match player_set(at(a, "actor")) {
-            Ok(PlayerSet::One(p)) => p,
-            _ => return Err(shape("copy spell actor")),
         };
         Ok(Effect::CopySpell(Box::new(CopySpell {
             spell,
