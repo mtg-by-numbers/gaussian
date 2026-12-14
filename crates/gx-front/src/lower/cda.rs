@@ -57,7 +57,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/11";
+pub const VERSION: &str = "cda/12";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -214,6 +214,11 @@ pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(a) = chosen_type_static(x) {
         return Some(a);
     }
+    if let Some(sides) = split_sides(x) {
+        return Some(
+            statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| split(sides)),
+        );
+    }
     if let Some(power) = power_value(x) {
         return Some(
             statics::check_keys(x, &["kind", "affected", "changes"])
@@ -227,9 +232,8 @@ pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// The power value of a `CharacteristicDefining` static whose subject is its
 /// own source and whose only change sets base power alone to a count (CR
-/// 208.2a, 604.3): `SetPower` of a count (schema 235), or
-/// `SetBasePowerToughness` with a counted power and no toughness. `None` for
-/// any other shape.
+/// 208.2a, 604.3): `SetPower` of a count (schema 235). `None` for any other
+/// shape.
 fn power_value(x: &Value) -> Option<&Value> {
     let affected = x.get("affected").unwrap_or(&Value::Null);
     if statics::scope(affected).ok()? != Scope::This {
@@ -238,13 +242,80 @@ fn power_value(x: &Value) -> Option<&Value> {
     let [c] = x.get("changes").and_then(Value::arr)? else {
         return None;
     };
-    let a = args(c);
-    let p = match kind(c)? {
-        "SetPower" => a,
-        "SetBasePowerToughness" if super::null(a.get("toughness")) => a.get("power")?,
-        _ => return None,
+    (kind(c)? == "SetPower" && counts(args(c))).then(|| args(c))
+}
+
+/// A counted side of a size: its fixed part `k` (the `1` of `1+*`) and the
+/// count it adds to it (CR 107.1a, 208.2a): a count alone, or the sum of a
+/// constant and a count, in either order. `None` for any other number.
+fn side(v: &Value) -> Option<(i16, &Value)> {
+    let counted = |x: &Value| counts(x) || kind(x) == Some("CountDistinct");
+    if counted(v) {
+        return Some((0, v));
+    }
+    let [a, b] = (kind(v)? == "Add").then(|| args(v).arr())?? else {
+        return None;
     };
-    counts(p).then_some(p)
+    let k = |x: &Value| {
+        (kind(x) == Some("Constant"))
+            .then(|| args(x).int().and_then(|n| i16::try_from(n).ok()))
+            .flatten()
+    };
+    match (k(a), k(b)) {
+        (Some(n), None) if counted(b) => Some((n, b)),
+        (None, Some(n)) if counted(a) => Some((n, a)),
+        _ => None,
+    }
+}
+
+/// The two sides of a `CharacteristicDefining` static over its own source whose
+/// only change is a base size with one counted side or two that differ (CR
+/// 208.2a, 604.3a): each is `None` (printed, no CDA part) or `(k, count)`
+/// ([`side`]). A size with equal, plain counted sides is [`size_value`]'s.
+type Sides<'a> = [Option<(i16, &'a Value)>; 2];
+
+fn split_sides<'a>(x: &'a Value) -> Option<Sides<'a>> {
+    let affected = x.get("affected").unwrap_or(&Value::Null);
+    if statics::scope(affected).ok()? != Scope::This || size_value(x).is_some() {
+        return None;
+    }
+    let [c] = x.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    if kind(c) != Some("SetBasePowerToughness") {
+        return None;
+    }
+    let a = args(c);
+    let one = |v: Option<&'a Value>| match v {
+        v if super::null(v) => Some(None),
+        Some(v) => side(v).map(Some),
+        None => None,
+    };
+    let out = [one(a.get("power"))?, one(a.get("toughness"))?];
+    (out != [None, None]).then_some(out)
+}
+
+/// The ability of a split-size CDA (CR 208.2a, 604.3a, 613.4a): each counted
+/// side adds its count to the printed fixed part (`SetPowerCount`,
+/// `SetToughnessCount`, layer 7a); a side with no count keeps its printed
+/// number. A count the front end cannot carry refuses `shape:variable cda`.
+fn split(sides: Sides<'_>) -> Result<Ability, Refusal> {
+    let mut changes = Vec::new();
+    for (i, s) in sides.into_iter().enumerate() {
+        let Some((_, v)) = s else { continue };
+        let n = number(v).map_err(|_| variable())?;
+        let change = if i == 0 {
+            CdaChange::SetPowerCount(n)
+        } else {
+            CdaChange::SetToughnessCount(n)
+        };
+        changes.push(Change::Cda(Box::new(Cda { change, cda: true })));
+    }
+    Ok(Ability::Static(StaticAbility {
+        scope: Scope::This,
+        changes,
+        cond: None,
+    }))
 }
 
 /// One counted power as the CDA's ability (CR 208.2a, 604.3, 613.4a): base
@@ -360,27 +431,53 @@ pub(super) fn plain_star_sides(sides: &[Value]) -> bool {
 }
 
 /// Which printed size a face's characteristic-defining static defines (CR
-/// 604.3, 208.2a): none, both sides ([`size_count`]'s counted base), or power
-/// alone ([`power_value`]).
+/// 604.3, 208.2a): none, both sides ([`size_count`]'s counted base), or the
+/// counted sides of a split size ([`split_sides`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Sized {
     /// No size-defining CDA: a printed `*` refuses.
     No,
     /// Base power and toughness are each defined.
     Both,
-    /// Base power alone is defined; toughness is printed.
-    Power,
+    /// The sides a count defines, each with the fixed part printed beside the
+    /// `*` (`None`: a printed number, the CDA does not define it).
+    Split([Option<i16>; 2]),
+}
+
+/// The fixed part a printed side states (CR 208.2a): a number (the release's
+/// shape) or the `Star` object of the unit fixtures.
+fn fixed_part(v: &Value) -> Option<i16> {
+    let star = v.get("Star")?;
+    if matches!(star.get("subtract"), Some(Value::Bool(true))) {
+        return None;
+    }
+    i16::try_from(star.get("offset").and_then(Value::int).unwrap_or(0)).ok()
 }
 
 impl Sized {
     /// The base size a printed `*` side starts the walk at (CR 208.2a), or
     /// `None` when this CDA does not define that printed shape: `*/*` for
-    /// [`Sized::Both`] ([`plain_star_sides`]), `*/N` for [`Sized::Power`].
+    /// [`Sized::Both`] ([`plain_star_sides`]), and for [`Sized::Split`] each
+    /// counted side's fixed part and each other side's printed number.
     pub(super) fn base(self, sides: &[Value]) -> Option<(i16, i16)> {
         match (self, sides) {
             (Self::Both, s) if plain_star_sides(s) => Some((0, 0)),
-            (Self::Power, [p, t]) if star(p) || p.int() == Some(0) => {
-                t.int().and_then(|t| i16::try_from(t).ok()).map(|t| (0, t))
+            (Self::Split(ks), [p, t]) => {
+                let one = |k: Option<i16>, v: &Value| match k {
+                    // An offset the CDA's own addend must equal (CR 208.2a).
+                    Some(k) => (v.int().or_else(|| fixed_part(v).map(i64::from))
+                        == Some(i64::from(k)))
+                    .then_some(
+                        // Engine point: the printed fixed part is dropped.
+                        if crate::toggle::on("cda-printed-offset-dropped") {
+                            0
+                        } else {
+                            k
+                        },
+                    ),
+                    None => v.int().and_then(|n| i16::try_from(n).ok()),
+                };
+                Some((one(ks[0], p)?, one(ks[1], t)?))
             }
             _ => None,
         }
@@ -403,6 +500,10 @@ pub(super) fn cda_size(f: &FaceRec) -> Sized {
     let mut out = Sized::No;
     for s in statics {
         let changes = s.get("changes").and_then(Value::arr).unwrap_or(&[]);
+        if let Some(sides) = split_sides(s) {
+            out = Sized::Split(sides.map(|x| x.map(|(k, _)| k)));
+            continue;
+        }
         if changes.iter().any(|c| {
             kind(c) == Some("SetBasePowerToughness")
                 && !super::null(args(c).get("power"))
@@ -411,7 +512,7 @@ pub(super) fn cda_size(f: &FaceRec) -> Sized {
             return Sized::Both;
         }
         if power_value(s).is_some() {
-            out = Sized::Power;
+            out = Sized::Split([Some(0), None]);
         }
     }
     out

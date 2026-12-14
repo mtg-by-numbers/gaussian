@@ -96,6 +96,7 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1),
         // A counted power is a CDA's too (D-M2).
         COp::SetPowerCount(a) => (layer::L7A, Op::ModPtCount, a, 1, 0),
+        COp::SetToughnessCount(a) => (layer::L7A, Op::ModPtCount, a, 0, 1),
         // CR 613.4c, 107.1a: a static pump of one count (`gx-compile::effects`
         // lowers a resolved effect's computed pump to a `DynPump`, so no
         // effect part holds this op today; D-M2).
