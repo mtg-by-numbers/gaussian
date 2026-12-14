@@ -527,7 +527,8 @@ fn answer_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     link: u16,
     value: u16,
 ) -> Result<(), StepError> {
-    cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
+    let stored = kept_value(cx, f, row, link, value);
+    cx.set(at, 4, u64::from(link) | u64::from(stored) << 16)?;
     if link == crate::chosen::RIOT_LINK {
         // CR 702.136a: "If you don't, it gains haste": no additional counter.
         if value == crate::chosen::RIOT_HASTE && !gx_state::mutant::on("riot-haste-keeps-counter") {
@@ -545,6 +546,35 @@ fn answer_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return lower_riot(cx, f, row);
     }
     Ok(())
+}
+
+/// The value the riot mark of row `row` keeps (CR 702.136b): one mark holds the
+/// answers of every instance of riot the object has, so a later answer never
+/// undoes a haste already chosen.
+fn kept_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    link: u16,
+    value: u16,
+) -> u16 {
+    if link != crate::chosen::RIOT_LINK {
+        return value;
+    }
+    let o = Off::at(G::SLOTS);
+    let k = cx.read(f.at as usize + o.count(), 2) as usize;
+    let me = frame_row(cx, f, &o, row).a;
+    let hasty = (0..k).filter(|&i| i != row).any(|i| {
+        let ev = frame_row(cx, f, &o, i);
+        ev.a == me
+            && crate::act::entering::chosen::link_of(&ev) == Some(link)
+            && (ev.b >> 16) as u16 == crate::chosen::RIOT_HASTE
+    });
+    if hasty {
+        crate::chosen::RIOT_HASTE
+    } else {
+        value
+    }
 }
 
 /// Sets the move that makes the object staged mark `row` of `f` names to enter

@@ -112,3 +112,26 @@ fn granted_myriad_lowers_to_the_keyword_ability() {
     let got = granted(&wrapped).unwrap_or_else(|e| panic!("myriad: {e}"));
     assert!(matches!(got, Ability::Keyword(Keyword::Myriad)), "{got:?}");
 }
+
+/// CR 614.1c, 702.136a, 702.155a: a granted "as it enters" choice
+/// lowers to the entry (or keyword) the mechanic prints.
+#[test]
+fn a_granted_entry_choice_lowers_to_its_entry() {
+    use gx_ir::enter::Choose;
+    for (name, want) in [("Riot", Choose::Riot)] {
+        match granted(&mech(name, None)) {
+            Ok(Ability::Enter(e)) => assert_eq!(e.choose, Some(want), "{name}"),
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+    let got = granted(&mech("ReadAhead", None));
+    assert!(matches!(got, Ok(Ability::Keyword(gx_ir::keyword::Keyword::ReadAhead))), "{got:?}");
+}
+
+/// CR 702.98a: unleash's second ability, the bar on blocking, is not granted
+/// yet, so a granted unleash refuses by its name rather than lower half of it.
+#[test]
+fn a_granted_unleash_is_refused_by_name() {
+    let got = granted(&mech("Unleash", None));
+    assert!(matches!(&got, Err(e) if e == "shape:granted Unleash"), "{got:?}");
+}

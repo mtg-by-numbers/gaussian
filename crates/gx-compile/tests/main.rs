@@ -177,6 +177,7 @@ files! {
     gift = "gift.rs",
     graft = "graft.rs",
     granted_ability = "granted_ability.rs",
+    granted_choice = "granted_choice.rs",
     granted_trigger = "granted_trigger.rs",
     granted_trigger_effect = "granted_trigger_effect.rs",
     half_life_cost = "half_life_cost.rs",

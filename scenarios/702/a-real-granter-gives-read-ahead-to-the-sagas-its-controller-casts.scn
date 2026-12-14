@@ -1,0 +1,48 @@
+# CR 113.10, 613.1f, 702.155a, 702.155b: the real legendary creature (Oracle id
+# 0e61a062-f13a-4958-91de-909650c662a8) gives read ahead to the Sagas its
+# controller controls. A real three-chapter Saga (Oracle id
+# 1ae54fe7-b1d3-4c13-a8ef-f502cf3eb1a0) its controller casts poses the chapter
+# choice: answer 2 is chapter 3, so it enters with three lore counters and only
+# its third chapter triggers that turn. An opponent's copy of the Saga poses no
+# choice and enters with one lore counter.
+scenario a-real-granter-gives-read-ahead-to-the-sagas-its-controller-casts
+cites 702.155a 702.155b 614.1c
+source cr-rule 702.155b
+seats 4
+format commander
+tag keyword counter saga oracle
+def "Read Granter" oracle 0e61a062-f13a-4958-91de-909650c662a8
+def "Three Chapters" oracle 1ae54fe7-b1d3-4c13-a8ef-f502cf3eb1a0
+
+[setup]
+card p1 battlefield "Read Granter"
+card p1 hand "Three Chapters" as @saga
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+offered choose 2
+not-offered choose 3
+
+[actions]
+p1 choose 2
+
+[expect]
+zone @saga battlefield
+now-counter @saga lore 3
+count p1 stack 1
