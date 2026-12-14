@@ -1,11 +1,11 @@
-//! `requant`, `narrow`, `argmax`, `pool_sum` and `pool_max` at every level
+//! `requant`, `narrow`, `add_row`, `argmax`, `pool_sum` and `pool_max` at every level
 //! the host has equal a naive reference (`i128` for the rounding rule), bit
 //! for bit, on 2,000 seeded cases each; a pool ignores row order; each refusal
 //! by name.
 
 gx_alloc::install!();
 
-use gx_simd::{Level, ShapeError, argmax, narrow, pool_max, pool_sum, requant};
+use gx_simd::{Level, ShapeError, add_row, argmax, narrow, pool_max, pool_sum, requant};
 
 const CASES: usize = 2_000;
 
@@ -63,7 +63,15 @@ fn elementwise_kernels_equal_reference_at_every_level() {
             .iter()
             .enumerate()
             .fold(0, |b, (i, v)| if *v > ties[b] { i } else { b });
+        let row: Vec<i8> = (0..n).map(|_| r.next() as i8).collect();
+        let by = (r.next() as i32) >> (12 + r.below(20));
+        let base: Vec<i32> = acc.iter().map(|a| a >> 2).collect();
+        let sums = base.iter().zip(&row);
+        let want_add: Vec<i32> = sums.map(|(b, &w)| b + by * i32::from(w)).collect();
         for l in &lv {
+            let mut sum = base.clone();
+            add_row(*l, &row, by, &mut sum).expect("add_row");
+            assert_eq!(sum, want_add, "add_row by {by} at {}", l.name());
             let mut out = vec![0xff; n];
             requant(*l, &acc, mult, shift, &mut out).expect("requant");
             assert_eq!(
@@ -128,6 +136,14 @@ fn elementwise_refusals_by_name() {
     assert_eq!(narrow(l, &[0; 4], 32, &mut b), Err(ShapeError::Shift(32)));
     assert_eq!(
         narrow(l, &[0; 3], 1, &mut b),
+        Err(ShapeError::Len {
+            what: "out",
+            want: 3,
+            got: 4
+        })
+    );
+    assert_eq!(
+        add_row(l, &[0; 3], 1, &mut [0; 4]),
         Err(ShapeError::Len {
             what: "out",
             want: 3,

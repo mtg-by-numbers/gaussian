@@ -368,6 +368,11 @@ pub struct Read {
     evals: u64,
 }
 
+/// The candidates a prior reads (`shares` reads at most `MAX_CANDIDATES`).
+fn read_of(cands: &[u16]) -> &[u16] {
+    &cands[..cands.len().min(MAX_CANDIDATES)]
+}
+
 impl Read {
     /// `net`'s read for slots bound to `heads` (`None`: unbound), and its
     /// policy head when `prior` asks for it. A head the manifest lacks leaves
@@ -573,7 +578,7 @@ impl Read {
         out: &mut [u32],
     ) -> Result<(), PriorError> {
         let (i, _, _) = self.policy.ok_or(PriorError::NoPolicy)?;
-        let rows = self.run(v, Some(p), Heads::one(i))?;
+        let rows = self.run(v, Some(&p.with_wanted(read_of(cands))), Heads::one(i))?;
         self.shares(rows, cands, out)
     }
 
@@ -618,7 +623,7 @@ impl Read {
     ) -> Result<(), PriorError> {
         let (i, _, _) = self.policy.ok_or(PriorError::NoPolicy)?;
         let want = Heads(self.want.0 | Heads::one(i).0);
-        match self.run(v, Some(p), want) {
+        match self.run(v, Some(&p.with_wanted(read_of(cands))), want) {
             Ok(rows) => {
                 self.heads(v, heads);
                 self.shares(rows, cands, out)
