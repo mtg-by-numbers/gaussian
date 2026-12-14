@@ -48,6 +48,7 @@ use crate::{cost, mana, target};
 mod affinity;
 mod announce;
 pub mod autopay;
+mod blight_leg;
 pub mod candidates;
 pub mod convoke;
 pub(crate) mod cost_link;

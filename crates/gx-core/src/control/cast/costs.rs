@@ -295,10 +295,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return pay_life(cx, f, o, seat, l.n, next);
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
-    if picked >= l.n {
+    let owes = super::blight_leg::owed(&l);
+    if picked >= owes {
         return cx.set_pc(f.at, next).map(|()| Flow::Continue);
     }
-    let need = l.n - picked;
+    let need = owes - picked;
     let mut have = 0u16;
     each(cx, o, seat, &l, |_| {
         have = have.saturating_add(1);
@@ -471,7 +472,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
-    if picked >= l.n {
+    if picked >= super::blight_leg::owed(&l) {
         return Ok(());
     }
     if guards_mana(cx, f, &l) {
@@ -545,7 +546,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
-    if picked >= l.n {
+    if picked >= super::blight_leg::owed(&l) {
         return Err(StepError::OutOfRange);
     }
     let si = arg_of(action)
@@ -585,6 +586,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             let to = pack_dest(zone::exile(n), Pos::Top);
             [Event::zone_move(0, obj.to_u32(), to, Cause::Exile)]
         }
+        spell_legs::BLIGHT => [super::blight_leg::event(&l, obj)],
         _ => [Event::tap(0, obj.to_u32())],
     };
     let env = &mut *cx.env;
@@ -684,7 +686,7 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut have = 0u16;
     each(cx, o, seat, l, |_| {
         have = have.saturating_add(1);
-        have < l.n
+        have < super::blight_leg::owed(l)
     })?;
     Ok(have)
 }

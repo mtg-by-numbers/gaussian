@@ -19,6 +19,11 @@ group! {
     /// A forage cost offers a Food after a card is exiled, mixing its two ways
     /// (CR 701.61a).
     ForageMixesWays,
+    /// A spell's blight cost asks for one creature per counter: blight 2 is two
+    /// picks (CR 701.68a).
+    CastBlightPickPerCounter,
+    /// A spell's blight cost puts one counter whatever its count (CR 701.68a).
+    CastBlightOneCounter,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +33,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BlightNoCreatureNeeded, "blight-no-creature-needed"),
     (M::ForageSacrificeOnly, "forage-cost-sacrifice-only"),
     (M::ForageMixesWays, "forage-mixes-ways"),
+    (M::CastBlightPickPerCounter, "cast-blight-pick-per-counter"),
+    (M::CastBlightOneCounter, "cast-blight-one-counter"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -66,6 +73,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.61a"],
         &["a-real-forage-cost-exiles-three-graveyard-cards-and-offers-no-food-after-the-first"],
     ),
+    (
+        M::CastBlightPickPerCounter,
+        &["701.68a"],
+        &["a-real-blight-two-or-pay-puts-two-counters-on-one-creature-or-takes-the-mana"],
+    ),
+    (
+        M::CastBlightOneCounter,
+        &["701.68a"],
+        &["a-real-blight-two-or-pay-puts-two-counters-on-one-creature-or-takes-the-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -75,4 +92,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlightNoCreatureNeeded, "gx-core::control::activate::costs"),
     (M::ForageSacrificeOnly, "gx-core::control::activate::costs"),
     (M::ForageMixesWays, "gx-core::control::activate::costs"),
+    (M::CastBlightPickPerCounter, "gx-core::control::cast::blight_leg"),
+    (M::CastBlightOneCounter, "gx-core::control::cast::blight_leg"),
 ];
