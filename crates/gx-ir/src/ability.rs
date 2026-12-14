@@ -330,6 +330,11 @@ pub enum Repl {
     // #2726 (D-LABEL append)
     /// A static change of damage no other variant names (`shield::DamageEdit`).
     DamageEdit(Box<crate::shield::DamageEdit>),
+    // SIGN: #4986 energy replacement, appended
+    /// "If you would get one or more {E}, you get `n` times that many {E}
+    /// instead": the seat energy counters an `AddCounters` row puts on its
+    /// controller, times `n` (CR 107.14, 614.1a, 122.1).
+    GetEnergyTimes(u8),
 }
 
 /// One ability of a face.

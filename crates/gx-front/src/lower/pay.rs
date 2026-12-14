@@ -41,7 +41,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/6";
+pub const VERSION: &str = "pay/7";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -98,7 +98,7 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
         Some(Value::Bool(optional)) => *optional,
         _ => return Err(shape("pay mandatory")),
     };
-    let cost = match chosen_x(field(a, "cost")) {
+    let cost = match chosen_x(field(a, "cost")).or_else(|| any_energy(field(a, "cost"))) {
         Some(cost) => cost?,
         None => super::ability::cost(field(a, "cost"))?,
     };
@@ -127,6 +127,41 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
     } else {
         Effect::PayMust(pay)
     })
+}
+
+/// "You may pay one or more {E}": the one cost part, a player action by the
+/// controller whose body is the pick of an amount of energy to pay (CR 107.14,
+/// 118.12). The same cost as the bare `PayAnyAmount` instruction's. `None` for
+/// any other cost.
+fn any_energy(c: &Value) -> Option<Result<Cost, Refusal>> {
+    let [part] = c.get("parts")?.arr()? else {
+        return None;
+    };
+    let act = part.get("PlayerAction")?;
+    if kind(field(act, "player")) != Some("AbilityController") {
+        return None;
+    }
+    let [ins] = field(field(act, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let op = field(args(ins), "operation");
+    (kind(ins) == Some("Effect") && kind(op) == Some("PayAnyAmount") && energy_any(args(op))).then(
+        || {
+            Ok(Cost {
+                parts: vec![CostPart::PayEnergyAnyAmount],
+            })
+        },
+    )
+}
+
+/// Whether `v` holds a cost [`any_energy`] lowers, anywhere inside it: the census
+/// then lets its `CostPart::PlayerAction` pass (`lanes::pay_by_doing::exempt`).
+pub fn holds_any_energy(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(holds_any_energy),
+        Value::Obj(m) => any_energy(v).is_some() || m.iter().any(|(_, x)| holds_any_energy(x)),
+        _ => false,
+    }
 }
 
 /// The cost "{X}{R}" whose X is the payer's to pick as it is paid (CR 107.3f,
