@@ -57,7 +57,7 @@ pub(crate) fn fill_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 at + core::mem::offset_of!(gx_state::store::d04_control_stack::FrameResolve, obj),
                 4,
             ) as u32;
-            super::targets::fill_resolving(cx.g, f, fx, q);
+            super::targets::fill_resolving(cx.g, &*cx.d, f, fx, q);
         }
     }
     if f.needs & needs::OPERANDS == 0 || gx_state::mutant::on("fill-frame-skips-registers") {

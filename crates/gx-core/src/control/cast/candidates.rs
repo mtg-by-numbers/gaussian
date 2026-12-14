@@ -210,7 +210,7 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 let (src, colours, q) = resolve_source_pulled(cx, me, source);
                 let mut fx = crate::filter_cx::prepare(cx, &spec.filter, by, src, q)?;
                 if let Some(t) = chosen {
-                    fx.targets = *t;
+                    crate::filter_cx::targets::set_targets(cx.g, &*cx.d, &spec.filter, &mut fx, t);
                 }
                 let quick = target::Quick::new(spec, by, &fx);
                 let (colours, q, fx, quick) = resolved.insert((colours, q, fx, quick));
