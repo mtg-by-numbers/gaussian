@@ -171,7 +171,9 @@ impl Exec<'_> {
                 && x.status & bad == 0
                 && x.owner() == owner
                 && prog.layout(x.card) == layout::MELD
-                && prog.meld_pair(x.card) == Some((y.card, meld_card))
+                && (prog.meld_pair(x.card) == Some((y.card, meld_card))
+                    // Engine point (CR 701.42b): wrong, any two meld cards meld.
+                    || gx_state::mutant::on("meld-ignores-pair"))
         });
         if !(pair_ok
             && sl_a.card != sl_b.card
@@ -194,8 +196,16 @@ impl Exec<'_> {
             .with_c(u32::from(meld_card));
         let ce =
             Event::zone_move(0, ex_b, pack_dest(zone::NONE, Pos::Top), Cause::Cease).with_b(made_a);
-        for ev in [mv, sf.with_cause(face_change::MELD), ce] {
-            self.stage(ev, pc)?;
+        // Engine point (CR 701.42a): wrong, the second card is left in exile
+        // beside the melded permanent.
+        let keep_second = gx_state::mutant::on("meld-second-card-stays");
+        for (i, ev) in [mv, sf.with_cause(face_change::MELD), ce]
+            .into_iter()
+            .enumerate()
+        {
+            if !(keep_second && i == 2) {
+                self.stage(ev, pc)?;
+            }
         }
         self.aux = MELD_ENTERED | (sa_i as u32 & SLOT_MASK);
         self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;

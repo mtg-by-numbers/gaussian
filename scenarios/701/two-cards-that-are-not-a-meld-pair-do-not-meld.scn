@@ -1,0 +1,38 @@
+# Four seats. p1 controls two meld cards of different pairs (stand-ins; no real
+# pair compiles whole yet) and a spell tells them to meld into the card of
+# one pair. Only two cards of the same pair can be melded (CR 701.42b): nothing
+# melded appears on the battlefield.
+scenario two-cards-that-are-not-a-meld-pair-do-not-meld
+cites 701.42b
+source cr-rule 701.42b
+seats 4
+format commander
+tag meld
+def "Joined Giant" creature 9/10 colour W
+def "Other Giant" creature 4/4 colour U
+def "Left Stand In" creature 3/2 colour W layout meld meld-with "Right Stand In" "Joined Giant"
+def "Right Stand In" creature 2/1 colour W layout meld meld-with "Left Stand In" "Joined Giant"
+def "Far Left" creature 1/1 colour U layout meld meld-with "Far Right" "Other Giant"
+def "Far Right" creature 1/1 colour U layout meld meld-with "Far Left" "Other Giant"
+def "Meld Rite" sorcery cost {0} target creature target creature melds "Joined Giant"
+
+[setup]
+card p1 battlefield "Left Stand In" as @left
+card p1 battlefield "Far Right" as @far
+card p1 hand "Meld Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @left target @far
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 0
