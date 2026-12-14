@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use gx_bench::real_cmdr::link::Pool;
+use gx_bench::real_cmdr::standins::{Stock, stock_cache};
 
 use super::game::{Tables, link_in};
 
@@ -65,6 +66,16 @@ fn lists_with_a_blocked_card_are_stood_in_for() {
     let Some(pool) = pool() else { return };
     let with = link_in(&pool, found(&BLOCKED), true).expect("links with stand-ins");
     assert_ne!(with.standins.digest, 0);
-    assert!(pool.lowered_count() > 1000);
     assert!(link_in(&pool, found(&BLOCKED), false).is_err());
+    // The stock is on disk now: the same tables, and only the lists' cards
+    // lowered.
+    let fresh = Pool::load().expect("pool");
+    let again = link_in(&fresh, found(&BLOCKED), true).expect("links again");
+    same(&with, &again);
+    assert!(fresh.lowered_count() < 1000, "{}", fresh.lowered_count());
+    // And the stock read is the stock built.
+    let dir = gx_front::ogram::default_dir().expect("release");
+    let built = Stock::build(&fresh, &dir).expect("builds");
+    let read = Stock::load(&fresh).expect("reads");
+    assert!(stock_cache::render(&built) == stock_cache::render(&read));
 }
