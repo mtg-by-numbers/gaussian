@@ -181,6 +181,12 @@ fn each(
     if matches!(arm, Effect::Move(..)) && t.this_way.read() {
         return Err("compile:registers".into());
     }
+    // CR 401.4: the owner arranges cards put into a library together.
+    if let Effect::Move(_, d) = &arm
+        && let Some(r) = super::word_library::gathered(*d, first, k, c, t)
+    {
+        return r;
+    }
     // A shuffled-in move shuffles after the batch (exec `NeedsFlush`), once,
     // and only for a word of the controller's own cards, whose owner every
     // member shares (CR 701.24a, 400.3); any other owner refuses.

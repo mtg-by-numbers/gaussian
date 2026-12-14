@@ -88,7 +88,7 @@ fn set_move(d: Destination, n: u8, c: &mut Compiled) -> Result<(u16, u8, bool), 
 /// removes it from `s1`, and moves it to `zone` (top or bottom) until one card
 /// remains, then moves that last card. For 0 or 1 moved cards no choice is
 /// posed and no extra move runs.
-fn order_in_library(
+pub(super) fn order_in_library(
     zone: u16,
     cause: u8,
     seat: &str,
