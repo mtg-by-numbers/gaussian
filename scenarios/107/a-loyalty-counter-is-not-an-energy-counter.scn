@@ -1,0 +1,32 @@
+# Four seats. A real creature (Oracle id fcf9c013-7a79-42b1-8aee-6d40ff475fbf)
+# gets +2/+2 whenever its controller gets energy. Its controller activates a
+# real planeswalker's plus ability (Oracle id 074cbe14-a0c8-4772-955a-b4052333d6ce):
+# a loyalty counter goes on an object and is not energy, so the creature does
+# not hear it and only the ability goes on the stack (CR 107.14, 122.1, 606.4).
+scenario a-loyalty-counter-is-not-an-energy-counter
+cites 107.14
+source cr-rule 107.14
+seats 4
+format commander
+tag trigger counters energy loyalty oracle multiplayer
+def "Stand-in Gremlin" oracle fcf9c013-7a79-42b1-8aee-6d40ff475fbf
+def "Mana Walker" oracle 074cbe14-a0c8-4772-955a-b4052333d6ce
+
+[setup]
+card p1 battlefield "Stand-in Gremlin" as @mine
+card p1 battlefield "Mana Walker" as @walker counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 1
+
+[expect]
+counter @walker loyalty 4
+count p1 stack 1
+power @mine 2
+energy p1 0

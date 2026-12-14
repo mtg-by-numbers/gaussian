@@ -1,0 +1,30 @@
+# Four seats; every card is invented, for no real land makes only {C} for
+# energy. An artifact adds an additional {C} whenever its controller taps a
+# permanent for {C}; a land makes {C} for one energy; an ability costs {C} and
+# one energy. With one counter held, the ability's own takes it (CR 118.10,
+# 107.14): the land cannot be tapped for the {C}, so it is no tap the artifact
+# hears (CR 106.12a) and the ability is not offered. With two counters it is.
+scenario an-energy-ability-leaves-the-energy-a-tap-trigger-would-count
+cites 118.10 107.14
+source cr-rule 118.10
+seats 4
+format commander
+tag mana cost energy activate trigger multiplayer
+def "Stand-in Idol" artifact triggered-tapped-for-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Stand-in Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} cost pay energy 1
+def "Stand-in Press" artifact activated {C} "GAIN_LIFE ctx.controller, #1; RET" cost pay energy 1
+
+[setup]
+card p1 battlefield "Stand-in Idol" as @idol
+card p1 battlefield "Stand-in Spring" as @spring
+card p1 battlefield "Stand-in Press" as @press
+energy p1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @press 0
