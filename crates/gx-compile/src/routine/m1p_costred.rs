@@ -69,10 +69,11 @@ pub(crate) fn conditional(
     }
     if let (Cond::Is(ObjRef::Target(0), f), Casting::ReduceSelf(pips)) = (cond, rule) {
         let mut alt = prog::Casting::NONE.alt;
-        alt.filter = crate::filter::compile(f, crate::filter::Site::SpellTarget, st)?;
         // The reduction tests the target from its characteristics alone
-        // (`target_match::passes`), as the counted walk does: a fact the walk
-        // does not fill refuses by name.
+        // (`target_match::passes`), as the counted walk does: it fills no
+        // table fact, and an attachment read refuses by `unfilled`'s name.
+        let site = crate::filter::Site::SpellTarget;
+        alt.filter = crate::filter::compile_with(f, site, st, gx_prog::filter::needs::ATTACHED)?;
         if let Some(fact) = crate::filter::sites::unfilled(&alt.filter) {
             return Err(format!("engine:target reduction of {fact}"));
         }

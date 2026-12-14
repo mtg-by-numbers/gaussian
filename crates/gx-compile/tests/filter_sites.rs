@@ -42,6 +42,7 @@ fn reading(fact: Fact) -> Filter {
             value: Value::Fixed(1),
         }),
         Fact::Printed => one(Filter::HasFamily(KeywordFamily::Convoke)),
+        Fact::Attached => one(Filter::AttachedTo(ObjRef::Source)),
     }
 }
 

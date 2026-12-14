@@ -25,6 +25,19 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 }
             }
         }
+        ("count-named", [Arg::Seat(s), Arg::Word(z), Arg::Name(n), Arg::Int(v)]) => {
+            let Some(z) = crate::dsl::Zone::parse(z) else {
+                return Observed::Unknown;
+            };
+            let Some(id) = g.prog.name_id(n) else {
+                return Observed::Differs(format!("no def named {n:?}"));
+            };
+            match g.counted(s.0, z, Some(id)) {
+                Ok(c) if i64::try_from(c) == Ok(*v) => Observed::Holds,
+                Ok(c) => Observed::Differs(format!("count {c}")),
+                Err(o) => o,
+            }
+        }
         _ => Observed::Unknown,
     }
 }
