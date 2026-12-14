@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use gx_policy::Policies;
 
 use super::game::{self, Played};
+use super::pool::TableSource;
 use super::{Args, arm, record, stats};
 
 /// One game of the two-arm schedule, and what it scored.
@@ -80,14 +81,15 @@ pub(super) fn seed_rows(
 
 type SeedOut<T> = Result<(T, record::Sinks), String>;
 
-/// Runs `f(seed, &mut local_sinks)` for every `seed` in `seeds.0..=seeds.1`
-/// across up to `jobs` worker threads, returning each seed's output and
-/// buffered [`record::Sinks`] in ascending seed order.
+/// Runs `f(seed, &tables, &mut local_sinks)` for every `seed` in
+/// `seeds.0..=seeds.1` across up to `jobs` worker threads, returning each
+/// seed's output and buffered [`record::Sinks`] in ascending seed order.
 pub(super) fn run_seeds<T: Send>(
     seeds: (u64, u64),
     jobs: usize,
+    tables: &dyn TableSource,
     sinks: &record::Sinks,
-    f: impl Fn(u64, &mut record::Sinks) -> Result<T, String> + Sync,
+    f: impl Fn(u64, &game::Tables, &mut record::Sinks) -> Result<T, String> + Sync,
 ) -> Result<(Vec<T>, Vec<record::Sinks>), String> {
     let count = (seeds.1 - seeds.0 + 1) as usize;
     let workers = jobs.clamp(1, count.max(1));
@@ -119,7 +121,10 @@ pub(super) fn run_seeds<T: Send>(
                     }
                     let seed = seeds.0 + idx as u64;
                     let mut local = sinks.buffered_like();
-                    let res = f(seed, &mut local).map(|v| (v, local));
+                    let res = tables
+                        .for_seed(seed)
+                        .and_then(|t| f(seed, &t, &mut local))
+                        .map(|v| (v, local));
                     *slots[idx].lock().unwrap_or_else(|e| e.into_inner()) = Some(res);
                 }
             });

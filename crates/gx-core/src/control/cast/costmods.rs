@@ -28,7 +28,7 @@ use gx_view::ce::part::level_src;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
-use super::super::{Ctx, GameStore, StepError, stall};
+use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
 use super::Listing;
 use crate::chosen::Marks;
 
@@ -63,6 +63,48 @@ pub(super) struct Active {
     /// Some kept filter tests the commander marker (CR 903.3), so candidates
     /// read it.
     commanders: bool,
+    /// Some kept filter tests the zone the spell is cast from (CR 601.2a), so
+    /// candidates are given it.
+    cast_from: bool,
+}
+
+/// `sig` with the zone code `from` set as the zone a spell is cast from
+/// ([`sig::CAST_FROM`], CR 601.2a), and, given a card's `owner`, that seat as its
+/// owner: a card in a hand or a graveyard is its owner's (CR 404.1, 108.3), which
+/// is not the caster's when a graveyard of another player is cast from.
+fn with_origin(sig: u128, from: u8, owner: Option<u8>) -> u128 {
+    let from_bits = if gx_state::mutant::on("cast-from-of-cost-ignored") {
+        0x7f
+    } else {
+        1u128 << from
+    };
+    let sig = sig | from_bits << sig::CAST_FROM;
+    match owner {
+        Some(o) => {
+            (sig & !(0xff << sig::OWNER)) | u128::from(seat_bit(usize::from(o))) << sig::OWNER
+        }
+        None => sig,
+    }
+}
+
+/// `sig` of the card in `slot`, with the zone it would be cast from and its owner (CR 601.2a, 404.1).
+fn listing_origin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    reads: bool,
+    slot: u16,
+    sig: u128,
+) -> u128 {
+    if !reads {
+        return sig;
+    }
+    let r = cx.g.regions();
+    match r.slots.get(usize::from(slot)) {
+        Some(s) => match crate::target::code_of(s.zone, r.n) {
+            Some(from) => with_origin(sig, from, Some(s.owner())),
+            None => sig,
+        },
+        None => sig,
+    }
 }
 
 impl Active {
@@ -78,6 +120,7 @@ impl Active {
         }; MAX_ACTIVE],
         subtypes: false,
         commanders: false,
+        cast_from: false,
     };
 
     /// The modifiers that change what `caster` pays (CR 601.2f): those of
@@ -177,9 +220,16 @@ impl Active {
                 a.n += 1;
                 a.subtypes |= m.filter.reads_subtypes();
                 a.commanders |= m.filter.reads_commander();
+                a.cast_from |= m.filter.reads_cast_from();
             }
         }
         Ok(())
+    }
+
+    /// Whether a kept filter reads the commander marker or the zone a spell is cast from,
+    /// so two copies of a card are not priced alike (CR 903.3, 601.2a).
+    fn per_zone(&self) -> bool {
+        self.commanders || self.cast_from
     }
 
     /// Whether no modifier applies.
@@ -422,9 +472,11 @@ pub(super) fn filter_candidate(
 /// caster. Zero, with one program read, when the program has no cost modifier.
 pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     o: ObjRef,
 ) -> Result<(Pips, Pips, Pips), StepError> {
-    let (inc, mut red, only) = battlefield_at_total(cx, o)?;
+    let from = cx.read(f.at as usize + super::FROM, 1) as u8;
+    let (inc, mut red, only) = battlefield_at_total(cx, o, from)?;
     // 601.2f, 708.2a: the spell's own "costs {N} less" joins the battlefield's
     // (absent on a face-down spell, which has no abilities).
     if cx.env.has_casting
@@ -447,6 +499,7 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
+    from: u8,
 ) -> Result<(Pips, Pips, Pips), StepError> {
     let prog = cx.env.derive.prog;
     if !prog.has_cost_mods() {
@@ -462,7 +515,11 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if active.is_empty() {
         return Ok(([0; 8], [0; 8], [0; 8]));
     }
-    let (c, e) = active.object_candidate(cx, o)?;
+    let (mut c, e) = active.object_candidate(cx, o)?;
+    if active.cast_from {
+        // CR 601.2a: the zone the cast frame names.
+        c.sig = with_origin(c.sig, from, None);
+    }
     Ok(active.apply(prog, &c, e.as_ref()))
 }
 
@@ -578,7 +635,8 @@ pub(super) fn pays_with<
                     .get(usize::from(slot))
                     .is_some_and(chars::is_commander);
             let pt = chars_pt(cx, slot, face, opt.face_down);
-            let c = active.face_candidate(prog, seat, (card, face), opt.face_down, pt, is_cmdr);
+            let mut c = active.face_candidate(prog, seat, (card, face), opt.face_down, pt, is_cmdr);
+            c.sig = listing_origin(cx, active.cast_from, slot, c.sig);
             let (inc, mut red, only) = active.apply(prog, &c, None);
             for (r, p) in red.iter_mut().zip(own) {
                 *r = r.saturating_add(p);
@@ -600,8 +658,10 @@ pub(super) fn pays_with<
             .get(usize::from(slot))
             .is_some_and(|s| s.zone == gx_state::zone::graveyard(usize::from(seat)));
     let other_way = !opt.printed_cost && !gx_state::mutant::on("other-ways-answer-kept");
+    // CR 601.2a: a modifier of the zone a spell is cast from makes two copies of a card
+    // in different zones differ in cost.
     let skip_memo =
-        opt.command || in_yard || other_way || memo.active.as_ref().is_some_and(|a| a.commanders);
+        opt.command || in_yard || other_way || memo.active.as_ref().is_some_and(Active::per_zone);
     if FLEX
         && opt.face_down.is_none()
         && opt.printed_cost

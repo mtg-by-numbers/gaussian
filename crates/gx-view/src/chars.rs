@@ -102,7 +102,10 @@ pub mod count;
 mod dep;
 pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
-pub use copy::{ability_face, copies, face_of, face_of_patched, printed_face, rewrites_abilities};
+pub use copy::{
+    ability_face, copies, face_of, face_of_patched, printed_face, rewrites_abilities,
+    values_patched,
+};
 pub(crate) use dep::{
     reads_colours as dep_reads_colours, reads_keywords as dep_reads_keywords,
     reads_pt as dep_reads_pt, reads_types as dep_reads_types, writes_colours as dep_writes_colours,
@@ -116,8 +119,10 @@ mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
 mod granted;
-pub use granted::{high_water as granted_high_water, landwalks as granted_landwalks};
-pub(crate) use granted::{protections as granted_protections, routines as granted_routines};
+pub use granted::{
+    high_water as granted_high_water, landwalks as granted_landwalks,
+    protections as granted_protections, routines as granted_routines,
+};
 mod members;
 use members::{counter_pt_pass, seed_walk};
 #[cfg(debug_assertions)]

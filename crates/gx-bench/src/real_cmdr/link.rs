@@ -49,6 +49,8 @@ pub const MAX_DECK: u32 = match FORMATS[FormatId::Commander as usize].deck_max {
 
 /// The reason for a lowered card whose cache entry cannot be read.
 pub const UNREADABLE: &str = "pool:unreadable";
+/// The reason for a melded card: it exists only as the result of a meld, never in a deck.
+pub const MELD_RESULT: &str = "pool:meld_result";
 /// The reason for a card the release's pool does not hold.
 pub const ABSENT: &str = "pool:absent";
 /// The reason for a list holding more than [`MAX_DECK`] cards.
@@ -159,6 +161,10 @@ impl Pool {
             let Some(l) = self.lowered(i) else {
                 return vec![UNREADABLE.to_owned()];
             };
+            // CR 712.1, 701.42a: a melded card is no card of a deck.
+            if l.is_meld_result() {
+                return vec![MELD_RESULT.to_owned()];
+            }
             let st = gx_compile::filter::Subtypes::default();
             return gx_compile::layout::compile(&l.card, &st)
                 .err()
@@ -427,11 +433,12 @@ pub(super) mod table {
     }
 
     /// What a linked four-seat table keeps the same for every seed, apart from
-    /// the program: decks, commanders (CR 903.6: each seat's in the command zone;
-    /// [`crate::real_cmdr::playable::play`] refuses a seat with two), colours and facts.
+    /// the program: decks, commanders (CR 903.6: each seat's, one or two, in the
+    /// command zone), colours and facts.
     struct Table {
         libraries: [Vec<u16>; 4],
         commanders: [Option<u16>; 4],
+        partners: [Option<u16>; 4],
         colours: [u8; 4],
         names: Vec<String>,
         facts: Vec<DeckFacts>,
@@ -441,9 +448,11 @@ pub(super) mod table {
     impl Table {
         fn of(l: &Linked) -> Self {
             let cmdr = |k: usize| l.commanders.get(k).and_then(|c| c.first()).copied();
+            let partner = |k: usize| l.commanders.get(k).and_then(|c| c.get(1)).copied();
             Self {
                 libraries: core::array::from_fn(|k| l.decks.get(k).cloned().unwrap_or_default()),
                 commanders: core::array::from_fn(cmdr),
+                partners: core::array::from_fn(partner),
                 colours: core::array::from_fn(|k| {
                     cmdr(k)
                         .and_then(|c| l.facts.get(usize::from(c)))
@@ -460,6 +469,7 @@ pub(super) mod table {
             let seating = Seating {
                 libraries: self.libraries.clone(),
                 commanders: self.commanders,
+                partners: self.partners,
                 seed,
                 commander: true,
                 options: Options::DEFAULT,

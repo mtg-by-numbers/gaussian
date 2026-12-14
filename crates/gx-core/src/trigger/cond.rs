@@ -638,6 +638,18 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::CAST_FROM => cast_from(g, source, c.value),
         // CR 601.2a, 603.2: the cast zone `CastCommitted` carries.
         cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(e, c.value)),
+        // CR 509.3a, 509.3d, 603.2: the creature of the block pair the row's
+        // own filter does not read: the blocker (`a` of the event, value 1, for a
+        // "becomes blocked by" row) or the attacker (`b`, value 0).
+        cond::BLOCK_PAIR_OTHER => ev.is_some_and(|e| {
+            // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads
+            // the row's own creature.
+            let own = gx_state::mutant::on("block-pair-other-reads-own");
+            let other = if (c.value == 1) != own { e.a } else { e.b };
+            e.event_kind() == Some(K::DeclareBlocker)
+                && (gx_state::mutant::on("block-pair-other-ignored")
+                    || obj_matches((g, &v, prog), (other, &c.filter, &cx), false))
+        }),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),

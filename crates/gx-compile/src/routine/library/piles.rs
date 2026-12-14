@@ -1,0 +1,117 @@
+//! `gx-compile::routine::piles`: reveal the top of your library, an opponent separates the
+//! cards into two piles, you take one pile into your hand and put the other on the bottom
+//! (CR 700.3, 701.20a, 401.4) as routine ops.
+//!
+//! `Library::RevealPiles { player, n }` effect `i`:
+//!
+//! | Step | Ops | CR |
+//! |---|---|---|
+//! | the cards | `TAKE_TOP s1, ctx.controller, #n`, a `REVEAL` of each to every seat | 701.20a, 700.3c |
+//! | the separator | `CHOOSE_SEAT` by the controller among the other seats (the mask `255 - 2^controller`), the picked mask turned to its seat by seven `LT`/`SUB` steps; no opponent left ends the routine | 700.3, 800.4a |
+//! | the split | `SEARCH` of any number of `s1`'s cards by the separator (the look-choice bit) into `s0`; `SET_OP s1, s0, #3`: `s0` is one pile, `s1` the other, either may be empty | 700.3a, 700.3d |
+//! | the pick | `CHOOSE_MAY` by the controller: yes takes `s0`, no takes `s1` (the two are swapped through a free set register) | 700.3 |
+//! | the piles | the pile taken `MOVE_SET` to the hand; the other ordered onto the bottom one card at a time by the controller (`m1p_look::order_rest`, rest `BottomChosen`) or `MOVE_SET` to the graveyard (rest `Graveyard`) | 401.4, 400.6 |
+//!
+//! The cards never leave the library while they are separated (CR 700.3c). Refused by name: a
+//! batch, a mana ability, a second library set in the body, any other rest.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::look::{ALL, LOOK, each_in, guard};
+use crate::filter::Refusal;
+use crate::routine::{Compiled, Text, filter_ref, sacrifice};
+use gx_ir::filter::{Filter, PlayerRef};
+use gx_ir::library::Rest;
+
+/// `MOVE_SET`'s zone operand: the owner's hand.
+const HAND: u16 = 1;
+/// `MOVE_SET`'s zone operand: the owner's library, position 1 (bottom).
+const LIBRARY_BOTTOM: u16 = 256;
+/// `MOVE_SET`'s zone operand: the owner's graveyard.
+const GRAVEYARD: u16 = 3;
+/// The seats the mask arithmetic reads.
+const SEATS: u16 = 8;
+
+/// Compiles `Library::RevealPiles { player, n }`.
+pub(super) fn line(
+    who: &PlayerRef,
+    n: u8,
+    rest: Rest,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    guard(who, c, t)?;
+    if !matches!(rest, Rest::BottomChosen | Rest::Graveyard) {
+        return Err("engine:piles rest".into());
+    }
+    if t.batched {
+        return Err("engine:piles in a batch".into());
+    }
+    if n == 0 {
+        return Ok(());
+    }
+    c.library = true;
+    let r = t.reg()?;
+    t.lines.push(format!("TAKE_TOP s1, ctx.controller, #{n}"));
+    each_in(1, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+    let (mask, tmp, pow, cand) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    // The seats other than the controller: 255 - 2^controller.
+    t.lines.push(format!("LOAD r{pow}, #1"));
+    for k in 1..SEATS {
+        t.lines.push(format!("LT r{tmp}, ctx.controller, #{k}"));
+        t.lines.push(format!("LOAD r{mask}, #1"));
+        t.lines.push(format!("SUB r{mask}, r{mask}, r{tmp}"));
+        t.lines.push(format!("MUL r{mask}, r{mask}, r{pow}"));
+        t.lines.push(format!("ADD r{pow}, r{pow}, r{mask}"));
+    }
+    t.lines.push(format!("LOAD r{cand}, #255"));
+    t.lines.push(format!("SUB r{cand}, r{cand}, r{pow}"));
+    // The controller chooses one of them; CHOOSE_SEAT's `who` packs chooser, min 1, max 1.
+    t.lines.push(format!("LOAD r{tmp}, #256"));
+    t.lines.push(format!("MUL r{tmp}, r{tmp}, #257"));
+    t.lines.push(format!("ADD r{tmp}, r{tmp}, ctx.controller"));
+    t.lines
+        .push(format!("CHOOSE_SEAT r{mask}, r{cand}, r{tmp}"));
+    let none = t.pc();
+    t.lines.push(String::new());
+    // The picked mask 2^s becomes the seat s: 7 less the seats whose bit is above it.
+    let seat = pow;
+    t.lines.push(format!("LOAD r{seat}, #{}", SEATS - 1));
+    for k in 1..SEATS {
+        t.lines.push(format!("LT r{tmp}, r{mask}, #{}", 1u32 << k));
+        t.lines.push(format!("SUB r{seat}, r{seat}, r{tmp}"));
+    }
+    // CR 700.3: the separator is an opponent; the wrong compile separates it yourself.
+    let separator = if crate::toggle::on("piles-you-separate") {
+        "ctx.controller".to_owned()
+    } else {
+        format!("r{seat}")
+    };
+    let any = filter_ref(c, &Filter::Any, t.st)?;
+    t.lines.push(format!("LOAD r{tmp}, #{}", 255 | LOOK));
+    t.lines.push(format!("SEARCH r{tmp}, {any}, {separator}"));
+    t.lines.push("SET_OP s1, s0, #3".into());
+    // CR 700.3: the controller chooses a pile; yes is the separator's picks (`s0`).
+    let spare = sacrifice::free_set(t, "piles")?;
+    t.lines.push(format!("CHOOSE_MAY r{tmp}, ctx.controller"));
+    let keep = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("SET_OP s{spare}, s0, #1"));
+    t.lines.push("SET_OP s0, s1, #1".into());
+    t.lines.push(format!("SET_OP s1, s{spare}, #1"));
+    let take = t.pc();
+    t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
+    if let Some(l) = t.lines.get_mut(keep) {
+        *l = format!("JUMP_IF r{tmp}, #{take}");
+    }
+    if rest == Rest::Graveyard {
+        t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0"));
+    } else {
+        crate::routine::m1p::look::order_rest(LIBRARY_BOTTOM, "ctx.controller", c, t)?;
+    }
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(none) {
+        *l = format!("JUMP_IF_NOT r{mask}, #{end}");
+    }
+    Ok(())
+}

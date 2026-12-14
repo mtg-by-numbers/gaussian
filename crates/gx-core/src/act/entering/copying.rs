@@ -404,7 +404,7 @@ where
 {
     let mv = *rows.ev.get(mi).ok_or(ReplError::Staging)?;
     let face = super::meld::face(rows.rows(), &mv);
-    Ok(super::remove_all::check(g, d, pcx, (si, face), &mv)?
+    Ok(super::remove_all::check(g, d, pcx, (si, face, 0), &mv)?
         || !copied_aura(g, d, pcx, rows, (mi, first, at), last)?)
 }
 

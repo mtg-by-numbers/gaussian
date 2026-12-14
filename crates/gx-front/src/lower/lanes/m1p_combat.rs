@@ -116,15 +116,44 @@ fn block_pair(p: &Value) -> Answer<TriggerEvent> {
     }
     let creature = Filter::Type(gx_ir::filter::CardType::Creature);
     Some(filter(at(p, "others")).and_then(|others| {
-        if others != Filter::Any && others != creature {
+        let plain = others == Filter::Any || others == creature;
+        if !plain && !quality(&others) {
             return Err("shape:block pair other".into());
         }
         let objects = filter(at(p, "objects"))?;
-        Ok(match ev {
+        let inner = match ev {
             "Blocks" => TriggerEvent::Blocks(objects),
             _ => TriggerEvent::BecomesBlockedBy(objects),
+        };
+        // CR 509.3a, 509.3d: "a white creature", the other creature's test.
+        Ok(if plain {
+            inner
+        } else {
+            TriggerEvent::PairOther(Box::new(inner), others)
         })
     }))
+}
+
+/// Whether `f` is a quality of one creature read from its own characteristics
+/// (type, colour, keyword, a power or toughness against a number, whether it
+/// is equipped), the filter of a block pair's other creature (CR 509.3a):
+/// nothing that names an object of the event, a target or a choice.
+fn quality(f: &Filter) -> bool {
+    use gx_ir::value::Value as N;
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(quality),
+        Filter::Not(x) => quality(x),
+        Filter::Type(_)
+        | Filter::Subtype(_)
+        | Filter::Supertype(_)
+        | Filter::Colour(_)
+        | Filter::Colourless
+        | Filter::Multicoloured
+        | Filter::Keyword(_)
+        | Filter::Equipped => true,
+        Filter::Compare(_, _, N::Fixed(_)) => true,
+        _ => false,
+    }
 }
 
 /// "That creature" of a block pair's body (CR 509.3a, 509.3d, 603.2): the
@@ -156,6 +185,9 @@ pub(crate) fn pair_subject(ev: TriggerEvent, body: Option<&Value>) -> TriggerEve
     match ev {
         TriggerEvent::Blocks(o) if body.is_some_and(names_attacker) => {
             TriggerEvent::BlocksAttacker(o)
+        }
+        TriggerEvent::PairOther(inner, other) => {
+            TriggerEvent::PairOther(Box::new(pair_subject(*inner, body)), other)
         }
         _ => ev,
     }

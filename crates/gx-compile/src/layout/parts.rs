@@ -13,7 +13,7 @@ mod act_mode;
 mod could;
 mod legs;
 mod xtarget;
-pub(super) use legs::{announced, check_announced, check_untap, untap_leg};
+pub(super) use legs::{announced, check_announced, check_untap, exert_leg, untap_leg};
 pub(crate) use legs::{
     is_half_life, leg, move_leg, move_set_reason, part_reason, random_discard, self_leaving_last,
     yard_leg,

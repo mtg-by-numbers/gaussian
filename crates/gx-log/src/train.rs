@@ -71,6 +71,8 @@
 
 use crate::game::{Cur, End, fnv64, framed, text, var};
 
+pub mod search;
+
 /// The file's first bytes.
 pub const MAGIC: [u8; 7] = *b"gxtrain";
 /// The major version: a reader refuses any other.

@@ -132,3 +132,13 @@ pub const BLIGHT: u8 = 50;
 /// exiled only graveyard cards are offered; a graveyard card passes whatever
 /// the filter says, which only tests a permanent (CR 701.61a).
 pub const FORAGE: u8 = 51;
+/// Exert the source as a cost (CR 701.43a, 602.2b): no decision; it will not
+/// untap during its controller's next untap step, and "whenever you exert"
+/// triggers hear it (`gx-core` `activate::costs::exert`).
+pub const EXERT_SELF: u8 = 52;
+/// Remove counters from one permanent the activator controls and chooses, as a
+/// cost (CR 118.3, 602.2b, 122.8): one `Choose` decision over the permanents
+/// passing the filter that hold the counters. `n` is the amount in bits 0 to 7
+/// and the counter kind in bits 8 to 15 (`gx_prog::filter::atom::ANY_COUNTER`
+/// for any kind), as the source-counter legs pack them; one pick is all it owes.
+pub const REMOVE_COUNTERS_FROM: u8 = 53;

@@ -1,0 +1,66 @@
+# CR 701.61a, 118.8: a real instant has the additional cost "forage or pay {B}" (Oracle id
+# c338eedb-9b70-4b77-b5d6-8ea74b7bea3e). With two graveyard cards the exile cannot be paid, so
+# the Food is the one pick offered and no card is: the Food is sacrificed, both cards stay, the
+# {B} is not spent, and the spell destroys p2's creature. Four seats.
+scenario a-real-forage-or-pay-sacrifices-a-food-and-offers-no-short-graveyard
+cites 701.61a
+source cr-rule 701.61a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Forage Removal" oracle c338eedb-9b70-4b77-b5d6-8ea74b7bea3e
+def "Food Stand-in" oracle 04a0382f-7e4e-4450-ae70-18999379d875
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Forage Removal" as @kill
+card p1 battlefield "Food Stand-in" as @food
+card p1 graveyard "Ash Bear" as @g1
+card p1 graveyard "Ash Bear" as @g2
+card p2 battlefield "Ash Bear" as @victim
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kill target @victim mode 0
+
+[expect]
+decision p1 choose
+offered choose @food
+not-offered choose @g1
+
+[actions]
+p1 choose @food
+
+[expect]
+decision p1 priority
+zone @food graveyard
+zone @g1 graveyard
+zone @g2 graveyard
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The Food's own draw trigger resolves first, the spell after it.
+[expect]
+zone @kill stack
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @victim graveyard
+zone @kill graveyard

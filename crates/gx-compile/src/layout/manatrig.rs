@@ -25,7 +25,9 @@ pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<b
     if nth.is_some() {
         return Err("engine:tapped for mana trigger limit".into());
     }
-    if *produced != Mana::C {
+    // `Mana::Any` is the trigger that hears any mana: "whenever a land is
+    // tapped for mana" (CR 106.12a), its mana added for the tapper.
+    if *produced != Mana::C && *produced != Mana::Any {
         return Err("engine:tapped for mana kind".into());
     }
     Ok(true)
@@ -59,23 +61,66 @@ pub(super) fn row_shape(
     if !for_mana {
         return Ok(());
     }
-    if targets > 0 || c.adds != [(Mana::C as u8, 1)] {
+    if targets > 0 {
+        return Err("engine:tapped for mana shape".into());
+    }
+    if hears_any(ev) {
+        // CR 605.4a: constant units of printed types only, nothing read or made.
+        let fixed = !c.adds.is_empty() && c.adds.iter().all(|(t, n)| *t <= Mana::C as u8 && *n > 0);
+        // A choice of the mana (any colour) needs a decision the at-once path has none for.
+        let plain = c
+            .ops
+            .iter()
+            .all(|o| o.is(gx_prog::op::Opcode::AddMana) || o.is(gx_prog::op::Opcode::Ret));
+        if !fixed
+            || !plain
+            || c.x
+            || c.library
+            || c.reads_group
+            || c.reads_event_subject
+            || !c.created.is_empty()
+        {
+            return Err("engine:tapped for mana shape".into());
+        }
+        return Ok(());
+    }
+    if c.adds != [(Mana::C as u8, 1)] {
         return Err("engine:tapped for mana shape".into());
     }
     Ok(())
 }
 
+/// Whether `ev` hears any mana type, its routine's mana going to the tapper.
+fn hears_any(ev: &TriggerEvent) -> bool {
+    matches!(
+        ev,
+        TriggerEvent::TappedForMana {
+            produced: Mana::Any,
+            ..
+        }
+    )
+}
+
 /// The row's `this` byte with its marker (CR 106.12a: what
 /// `gx-view::trig_index` keys the row and `gx-core` runs it from), refusing an
 /// intervening "if" the at-once path has no state for (CR 603.4, 605.4a).
-pub(super) fn finish(this: u8, cond: gx_prog::spell::Cond, for_mana: bool) -> Result<u8, Refusal> {
+pub(super) fn finish(
+    this: u8,
+    cond: gx_prog::spell::Cond,
+    (for_mana, ev): (bool, &TriggerEvent),
+) -> Result<u8, Refusal> {
     if !for_mana {
         return Ok(this);
     }
     if cond.kind != gx_prog::spell::cond::NONE {
         return Err("engine:tapped for mana with an intervening if".into());
     }
-    Ok(this | gx_prog::spell::this::FOR_MANA)
+    let tapper = if hears_any(ev) {
+        gx_prog::spell::this::FOR_MANA_TAPPER
+    } else {
+        0
+    };
+    Ok(this | gx_prog::spell::this::FOR_MANA | tapper)
 }
 
 /// Whether a "sacrifice" row is a triggered mana ability (CR 605.1b): the

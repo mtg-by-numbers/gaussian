@@ -206,7 +206,7 @@ fn ordered_list_drives_surveil_split_and_all() {
 #[test]
 fn ordered_list_drives_hand_to_library_top_ordering() {
     let routine = concat!(
-        "ADD r1, ctx.controller, #512; CHOOSE_HAND r0, #0, r1; MOVE_SET s0, #0, #0; ",
+        "LOAD r1, #514; MUL r1, r1, #256; ADD r1, r1, ctx.controller; CHOOSE_HAND r0, #0, r1; MOVE_SET s0, #0, #0; ",
         "SET_OP s1, s0, #1; LOAD r1, #33025; SEARCH r1, #0, ctx.controller; ",
         "SET_OP s1, s0, #3; MOVE_SET s0, #0, #0; MOVE_SET s1, #0, #0; RET"
     );

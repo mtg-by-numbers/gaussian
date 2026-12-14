@@ -366,8 +366,7 @@ fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let f = filter_ref_regs(c, &Filter::Any, t)?;
     let seat = super::player(&PlayerRef::You, t)?;
     let k = t.reg()?;
-    let w = super::put_from_hand::choose_word(1, true, false);
-    t.lines.push(format!("ADD r{k}, {seat}, #{w}"));
+    super::emit_choose_hand_word(k, &seat, 0, 1, gx_prog::op::choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
     t.next = mark;
     t.lines.push(format!("MOVE_SET s{set}, #3, #4"));

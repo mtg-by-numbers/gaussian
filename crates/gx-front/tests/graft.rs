@@ -97,6 +97,7 @@ fn graft_refuses_invalid_shapes_and_keeps_instances_separate() {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json(&body),
     };
     assert_eq!(lower::lower(&rec).expect("lowers").abilities.len(), 4);

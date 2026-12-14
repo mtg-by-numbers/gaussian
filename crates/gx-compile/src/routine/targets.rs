@@ -396,7 +396,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
-        | Filter::HasFamily(_) => {}
+        | Filter::IsAttached
+        | Filter::HasFamily(_)
+        | Filter::CastFrom(_) => {}
     }
 }
 
@@ -661,6 +663,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
         | Effect::CreateTokensTapped(k) => tokens(k, seen),
+        Effect::CreateTokensSized(k, n) => {
+            tokens(k, seen);
+            value(n, seen);
+        }
         other => effect_rest(other, seen),
     }
 }

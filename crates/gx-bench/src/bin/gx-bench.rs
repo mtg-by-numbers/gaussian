@@ -216,8 +216,11 @@ fn scale(a: &[String]) -> ExitCode {
     }
 }
 
-/// `--cmdr-table <n|check|turns|turn:T> <seed,seed,...> <list.ids.tsv>...`.
+/// `--cmdr-table <n|check|turns|turn:T> <seed,seed,...> <list.ids.tsv>... [--standins]`.
 fn cmdr_table(a: &[String]) -> ExitCode {
+    let standins = a.iter().any(|x| x == "--standins");
+    let a: Vec<String> = a.iter().filter(|x| *x != "--standins").cloned().collect();
+    let a = a.as_slice();
     use gx_bench::cmdr_set::{Task, trace::Spans};
     let read = |p: &String| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
     let go = || -> Result<Option<String>, String> {
@@ -240,7 +243,8 @@ fn cmdr_table(a: &[String]) -> ExitCode {
             );
         };
         let decks = core::array::from_fn(|k| texts[k % texts.len()].as_str());
-        gx_bench::cmdr_set::table(&decks, &seeds, task).map_err(|e| format!("{} {}", e.at, e.what))
+        gx_bench::cmdr_set::table_with(&decks, &seeds, task, standins)
+            .map_err(|e| format!("{} {}", e.at, e.what))
     };
     match go() {
         Ok(r) => report(Ok(r), "cmdr_table"),

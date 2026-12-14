@@ -408,4 +408,18 @@ pub enum Library {
         /// The player it attacks, or `None` for the controller's choice.
         at: Option<PlayerRef>,
     },
+    // SIGN: #5159 batch d, appended
+    /// `player` reveals the top `n` cards of their library (CR 701.20a); an opponent
+    /// `player` chooses separates them into two piles, either of which may be empty
+    /// (CR 700.3, 700.3d); `player` puts one pile into their hand and the other where `rest`
+    /// says (CR 401.4: [`Rest::BottomChosen`], an order they choose; [`Rest::Graveyard`]).
+    /// The cards stay in the library while they are separated (CR 700.3c).
+    RevealPiles {
+        /// Whose library, who reveals and chooses a pile.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: u8,
+        /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
+        rest: Rest,
+    },
 }

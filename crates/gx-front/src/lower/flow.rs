@@ -709,12 +709,14 @@ fn cast_in_own_main() -> Cond {
     Cond::All(all)
 }
 
-/// The zone a `Cast` object filter `f` names (CR 601.2a): none for "was
-/// cast", else the hand, graveyard or exile it was cast from. The caster is
-/// not recorded (owner decision on #2733): `by` is absent or the ability's
-/// controller, and a hand or graveyard names its owner or every player.
+/// The zone a `Cast` object filter `f` names (CR 601.2a): none for "was cast", else the hand,
+/// graveyard or exile. The caster is not recorded (owner decision on #2733): `by` is absent
+/// or the ability's controller, and a hand or graveyard names its owner or every player.
 fn cast_from(f: &Value) -> Result<Option<Zone>, Refusal> {
-    let a = args(f);
+    cast_from_of(args(f))
+}
+
+pub(super) fn cast_from_of(a: &Value) -> Result<Option<Zone>, Refusal> {
     match field(a, "by") {
         Value::Null => {}
         by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => {}

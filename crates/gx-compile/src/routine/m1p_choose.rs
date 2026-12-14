@@ -18,12 +18,9 @@
 
 use crate::filter::Refusal;
 use crate::routine::sacrifice::{free_set, record_this_way};
-use crate::routine::{Compiled, Text, filter_ref_regs, set_filter_owner};
+use crate::routine::{Compiled, Text, emit_choose_hand_word, filter_ref_regs, set_filter_owner};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
-
-/// The seat word's "up to" bit with no count: any number of the hand (gx-core
-/// `exec::choice`).
-const UPTO: u32 = 1 << 13;
+use gx_prog::op::choose_hand;
 
 /// The M1P-19 lane's compile path for a shape it does not build.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
@@ -50,9 +47,7 @@ pub(crate) fn discard_any(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
     let reg = free_set(t, "discard any")?;
     let f = filter_ref_regs(c, &zs.filter, t)?;
     let k = t.reg()?;
-    // The count word is "up to" with no count: any number of the hand (gx-core
-    // `exec::choice`), one pick list ended by done, none legal (CR 608.2d).
-    t.lines.push(format!("ADD r{k}, ctx.controller, #{UPTO}"));
+    emit_choose_hand_word(k, "ctx.controller", 0, u8::MAX, choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{reg}, {f}, r{k}"));
     // CR 701.9a: a discarded card goes to its owner's graveyard (zone code
     // 3); the wrong compile sends it to exile (5).

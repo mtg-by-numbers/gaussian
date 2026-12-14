@@ -506,3 +506,144 @@ macro_rules! suite {
 
 suite!(n4);
 suite!(n8);
+
+/// More than 8 activated abilities on one permanent (printed + granted) spill
+/// into the `OVERFLOW` sentinel and decode exact `u64` masks up to
+/// `MAX_SLOT_ABILITIES` (64), while a 65th stalls with `SbaCand`.
+#[test]
+fn overflow_abilities_decode_and_cap_stalls() {
+    use gx_state::store::n4 as lay;
+    use gx_view::derive::{DeriveError, ViewId};
+
+    struct Wide(u8);
+
+    impl Program for Wide {
+        fn face(&self, card: u16, _face: u8) -> Face {
+            Face {
+                types: if card == 1 { 1 << 3 } else { 1 << 2 },
+                power: 2,
+                toughness: 2,
+                name: u32::from(card),
+                ..Face::default()
+            }
+        }
+        fn statics(&self, card: u16, _face: u8) -> &[Static] {
+            static GRANT: [Static; 1] = [Static {
+                routine: 300,
+                parts: 1,
+                zones: 0,
+            }];
+            if card >= 10 { &GRANT } else { &[] }
+        }
+        fn part(&self, routine: u16, i: u8) -> Option<Part> {
+            (routine == 300 && i == 0).then_some(Part {
+                ext: 0,
+                layer: layer::L6,
+                op: Op::GrantActivated,
+                arg: 400,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter {
+                    self_only: false,
+                    types_any: 1 << 3,
+                    ctl: Rel::Any,
+                    other: true,
+                    attached: false,
+                },
+            })
+        }
+        fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
+            (card == 1 && i < self.0).then(|| Ability {
+                tap: i % 2 == 1,
+                mana: false,
+                ..Ability::default()
+            })
+        }
+        fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+            (routine == 400).then(|| Ability {
+                tap: true,
+                mana: true,
+                ..Ability::default()
+            })
+        }
+    }
+
+    let mut g = Box::new(lay::Store::EMPTY);
+    let mut d = Box::new(lay::Derived::ZERO);
+    let mut x = Box::new(gx_state::scratch::n4::Scratch::ZERO);
+    let bf = pack_dest(zone::battlefield(lay::N), Pos::Bottom);
+    // Slot 0: card 1 with 8 printed abilities; slots 1..=8: 8 granters (16 total).
+    emit::<NoJournal, (), lay::Store>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, 0, bf, Cause::Create).with_b(1),
+        &[],
+    )
+    .unwrap();
+    for s in 1..=8u32 {
+        emit::<NoJournal, (), lay::Store>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &Event::zone_move(0, s, bf, Cause::Create).with_b(10 + s),
+            &[],
+        )
+        .unwrap();
+    }
+    let prog = Wide(8);
+    sba_cand::pull(&*g, &mut *d, &prog, &mut *x).expect("16 abilities fit via overflow");
+    let v = d.view();
+    let m = act_sets::masks(&v, 0);
+    assert!(act_sets::is_overflow(m));
+    assert_eq!(m, [act_sets::OVERFLOW, act_sets::OVERFLOW, 0]);
+    assert!(act_sets::has_mana(&v, 0));
+    assert_eq!(act_sets::to_decode(&v, 0, true, false), act_sets::OVERFLOW);
+    assert_eq!(
+        act_sets::decode_maybe_overflow(&v, &g.slots[0], &prog, 0, true, false),
+        0xFF00
+    );
+    assert_eq!(
+        act_sets::decode_maybe_overflow(&v, &g.slots[0], &prog, 0, true, true),
+        0x0000
+    );
+    assert_eq!(
+        act_sets::decode_maybe_overflow(&v, &g.slots[0], &prog, 0, false, false),
+        0x00FF
+    );
+    assert_eq!(
+        act_sets::decode_maybe_overflow(&v, &g.slots[0], &prog, 0, false, true),
+        0x0055
+    );
+    // Up to MAX_SLOT_ABILITIES (64 = 8 printed + 56 granted) still fits.
+    for s in 9..=56u32 {
+        emit::<NoJournal, (), lay::Store>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &Event::zone_move(0, s, bf, Cause::Create).with_b(10 + s),
+            &[],
+        )
+        .unwrap();
+    }
+    sba_cand::pull(&*g, &mut *d, &prog, &mut *x).expect("64 abilities fit");
+    assert_eq!(
+        act_sets::decode_maybe_overflow(&d.view(), &g.slots[0], &prog, 0, true, false),
+        !0xFFu64
+    );
+    // 57th granter -> 65th ability stalls with SbaCand.
+    emit::<NoJournal, (), lay::Store>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, 57, bf, Cause::Create).with_b(67),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        sba_cand::pull(&*g, &mut *d, &prog, &mut *x).err(),
+        Some(DeriveError::Capacity(ViewId::SbaCand))
+    );
+}

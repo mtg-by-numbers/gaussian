@@ -223,7 +223,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
-        | Filter::HasFamily(_) => {}
+        | Filter::IsAttached
+        | Filter::HasFamily(_)
+        | Filter::CastFrom(_) => {}
     }
 }
 
@@ -395,6 +397,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::CreateTokensTapped(k) => {
             player_ref(k.who, seen);
             value(&k.count, seen);
+        }
+        Effect::CreateTokensSized(k, n) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            value(n, seen);
         }
         Effect::CreateTokensAttached(k, host, _) => {
             player_ref(k.who, seen);

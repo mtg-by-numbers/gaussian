@@ -112,6 +112,7 @@ pub(super) fn trigger_row_with(
         return Err("engine:once each turn outside a face's trigger".into());
     }
     let (ev, batch, nth, once) = peel_event(ev)?;
+    let (ev, pair_other) = blocked::peel(ev);
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
@@ -158,9 +159,10 @@ pub(super) fn trigger_row_with(
         st,
     )?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
+    let got = blocked::pair_cond(ev, pair_other, got, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
     let cond = once_cond(cond, once_ix)?;
-    let this = manatrig::finish(this | once, cond, for_mana)?;
+    let this = manatrig::finish(this | once, cond, (for_mana, ev))?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     let this =
         this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
@@ -190,6 +192,7 @@ pub(super) fn trigger_row_with(
         copy_names: c.copy_names,
         watches: c.watches,
         once_with_prev: false,
+        count_read: c.count_read,
     })
 }
 
@@ -373,7 +376,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
-        T::Batch(_) => return Err("engine:nested batch trigger".into()),
+        T::Batch(_) | T::PairOther(..) => return Err("engine:nested batch trigger".into()),
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
         // CR 715.2b: a chapter ability is about its own Saga.
         T::Chapter(_) => (On::Chapter, seat::ANY, &ME),

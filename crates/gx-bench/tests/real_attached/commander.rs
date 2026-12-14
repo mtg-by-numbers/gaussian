@@ -303,6 +303,7 @@ fn play_aura_seed(ad: &AuraDecks<'_>, seed: u64) -> (u32, u32, usize, usize) {
     let seating = Seating {
         libraries: ad.decks.clone(),
         commanders: ad.commanders,
+        partners: [None; 4],
         seed,
         commander: true,
         options: game::Options::DEFAULT,

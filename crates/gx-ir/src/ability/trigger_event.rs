@@ -353,4 +353,11 @@ pub enum TriggerEvent {
     /// creature" is the attacker it blocks, not the blocker (CR 509.3a,
     /// 603.2): `Blocks` for a body that names the pair's other creature.
     BlocksAttacker(Filter),
+    // SIGN: #2394 (D-LABEL append)
+    /// A block pair whose other creature must pass the filter (CR 509.3a,
+    /// 509.3d, 603.2): "whenever this creature blocks or becomes blocked by
+    /// a white creature". The inner event is `Blocks`, `BlocksAttacker` or
+    /// `BecomesBlockedBy`; the filter reads the creature of the pair that the
+    /// inner event's own filter does not.
+    PairOther(Box<TriggerEvent>, Filter),
 }

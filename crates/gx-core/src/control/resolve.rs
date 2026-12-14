@@ -251,7 +251,7 @@ fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool
 /// Execution context for a resolving spell or ability: seats, `ctx.source`
 /// (CR 113.7a, 608.2h) and `ctx.x` (CR 107.3a, D17).
 #[inline]
-fn resolve_ctx<G: GameStore>(
+pub(crate) fn resolve_ctx<G: GameStore>(
     g: &mut G,
     si: Option<usize>,
     o: ObjRef,

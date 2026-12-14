@@ -312,7 +312,7 @@ impl Pay {
         let base = total::with_generic(base, tax);
         let addl = cx.read(at_off + ADDL_AT, 2) as u16;
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
-        let (inc, red, only) = costmods::at_total(cx, o)?;
+        let (inc, red, only) = costmods::at_total(cx, f, o)?;
         cx.pull(gx_view::derive::ViewId::SbaCand)?;
         let mut cells = super::super::activate::try_potential(cx, seat)?;
         let admit = super::super::admit::admit(cx, f)?;

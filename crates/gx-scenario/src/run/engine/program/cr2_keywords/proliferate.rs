@@ -43,9 +43,10 @@ fn push_pow2(out: &mut Vec<String>, tag: &str) {
 }
 
 /// Emits the one choice of permanents (into `s0`) and seats (mask `r7`).
-fn choose(out: &mut Vec<String>, m: Option<M>) {
+fn choose(out: &mut Vec<String>, m: Option<M>, word_idx: usize) {
     out.push("SET_OP s0, s0, #0".into());
-    out.push("CHOOSE_OBJS r7, #0, ctx.controller".into());
+    out.push(format!("ADD r6, ctx.controller, k{word_idx}"));
+    out.push("CHOOSE_OBJS r7, #0, r6".into());
     if m == Some(M::ProliferateUnchosenToo) {
         // Every seat counts as chosen; `add_objects` walks every permanent.
         out.push("LOAD r7, #255".into());
@@ -150,9 +151,9 @@ fn resolve_labels(src: &[String]) -> Result<String, String> {
 }
 
 /// Builds and assembles the proliferate routine under mutation `m`.
-pub(super) fn build(m: Option<M>) -> Result<Vec<Op>, String> {
+pub(super) fn build(m: Option<M>, word_idx: usize) -> Result<Vec<Op>, String> {
     let mut src = Vec::new();
-    choose(&mut src, m);
+    choose(&mut src, m, word_idx);
     src.push("BATCH_OPEN".into());
     add_objects(&mut src, m);
     if m != Some(M::ProliferateSkipsPlayers) {

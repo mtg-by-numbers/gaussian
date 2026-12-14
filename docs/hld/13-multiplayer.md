@@ -2,8 +2,6 @@
 
 Commander in four-seat pods is the headline format, and the store is sized for up to eight seats. A player leaving the game is one procedure in `control::leave` that runs CR 800.4a's steps as one batch, or as a few batches in a fixed order when a late departure does not fit one. A loss found by a state-based action is two batches: `SeatLeaves` in the SBA batch, then the departure batch (split further when it does not fit).
 
-<div class="stats"><div class="stat"><span class="stat-q">Seats, at most</span><span class="stat-v">8</span><span class="stat-u">one left bit each</span></div><div class="stat"><span class="stat-q">Commander bookkeeping</span><span class="stat-v">12</span><span class="stat-u">bytes in each seat record</span></div><div class="stat"><span class="stat-q">Damage matrix</span><span class="stat-v">N x 2N</span><span class="stat-u">commander damage</span></div><div class="stat"><span class="stat-q">Leaving the game</span><span class="stat-v">1</span><span class="stat-u">event batch when it fits (see Split departure)</span></div></div>
-
 Commander in four-seat pods is the headline format, and the store is sized for
 it: a const seat count `N` of 2, 4 or 8, one layout each ([D30](00-decisions.md)), one `left` bit per seat, APNAP as a rotate
 over a u8 seat mask, one pass counter in the `Priority` frame

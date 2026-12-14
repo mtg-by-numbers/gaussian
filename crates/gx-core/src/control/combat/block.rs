@@ -6,8 +6,11 @@
 //! 509.1, 101.4): the frame poses `BLOCK(slot, row)` for every untapped,
 //! phased-in creature the seat controls that is not blocking yet, and every
 //! live attacker attacking that seat or a planeswalker it controls (509.1a),
-//! then `DONE`. Choosing one proposes one `DeclareBlocker` through `act`.
-//! `DONE` passes to the next defending seat; after the last the frame pops.
+//! then `DONE`. Choosing one emits one `DeclareBlocker` into `COMBAT`
+//! (509.1g-h) and defers trigger observation to the closing batch in
+//! [`send::declared`] once every defending seat has declared and paid
+//! (509.1i, 509.2a). `DONE` passes to the next defending seat; after the last
+//! the frame runs [`send::declared`] and pops.
 //! A creature blocks at most one attacker (no "can block an additional
 //! creature" check records yet). The pinned rules have no damage
 //! assignment order (509 and 510 at the 2026-11-06 release), so blockers
@@ -303,7 +306,8 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(owed.is_none() && !owes_req)
 }
 
-/// The answer: `BLOCK` proposes one `DeclareBlocker`; `DONE` finishes the seat
+/// The answer: `BLOCK` writes one `DeclareBlocker` (observation deferred to the
+/// closing batch at `pc::SENT`, CR 509.1i); `DONE` finishes the seat
 /// (moving to cost payment when block costs exist); at `pc::MANA`, answers the
 /// 509.1e mana window.
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -379,31 +383,70 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize + DECLARED;
     let k = cx.read(at, 2);
     cx.set(at, 2, k.saturating_add(1))?;
-    let flanking_ctl = (!u.any(kw::FLANKING) || flanking_point())
-        .then(|| super::unit(cx, gx_state::store::ObjRef::from_u32(c.obj).slot as usize))
-        .flatten()
-        .filter(|a| a.any(kw::FLANKING))
-        .map(|a| (a.controller, c.obj));
     let ev = Event::new(K::DeclareBlocker, 0)
         .with_a(u.obj.to_u32())
         .with_b(c.obj);
-    propose_one(cx, f.at, ev)?;
-    // CR 702.25a: flanking triggers when blocked by a creature without flanking.
-    // CR 702.25b: once per flanking instance, printed or granted.
-    // CR 113.7: the creature with flanking is each trigger's source.
-    if let Some((ctl, att)) = flanking_ctl {
-        let slot = gx_state::store::ObjRef::from_u32(att).slot as usize;
-        for _ in 0..crate::trigger::keyword::flanking_instances(cx, slot)? {
-            crate::trigger::keyword::pend_flanking::<J, L, G>(
-                cx.g,
-                cx.d,
-                cx.log,
-                ctl,
-                att,
-                u.obj.to_u32(),
-            )
-            .map_err(crate::trigger::step_error)?;
+    if per_blocker_mutant() {
+        let flanking_ctl = (!u.any(kw::FLANKING) || flanking_point())
+            .then(|| super::unit(cx, gx_state::store::ObjRef::from_u32(c.obj).slot as usize))
+            .flatten()
+            .filter(|a| a.any(kw::FLANKING))
+            .map(|a| (a.controller, c.obj));
+        propose_one(cx, f.at, ev)?;
+        if let Some((ctl, att)) = flanking_ctl {
+            pend_flanking_instances(cx, ctl, att, u.obj.to_u32())?;
         }
+    } else {
+        let b = cx.batch()?;
+        let ev = Event { batch: b, ..ev };
+        cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
+}
+
+/// Engine point (CR 509.1i, 509.2a, 509.3a): observe each declared blocker in
+/// its own batch instead of holding block-trigger observation to the closing
+/// batch.
+#[inline]
+pub(super) fn per_blocker_mutant() -> bool {
+    gx_state::mutant::on("block-trigger-per-blocker")
+}
+
+/// CR 702.25a-b: pends one flanking trigger per flanking instance on `att`
+/// when `blk` does not have flanking. Caller pulled `chars`.
+pub(super) fn pend_flanking_pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    blk: u32,
+    att: u32,
+) -> Result<(), StepError> {
+    let blk_slot = gx_state::store::ObjRef::from_u32(blk).slot as usize;
+    let Some(u) = super::unit(cx, blk_slot) else {
+        return Ok(());
+    };
+    if u.any(kw::FLANKING) && !flanking_point() {
+        return Ok(());
+    }
+    let att_slot = gx_state::store::ObjRef::from_u32(att).slot as usize;
+    let Some(a) = super::unit(cx, att_slot) else {
+        return Ok(());
+    };
+    if !a.any(kw::FLANKING) {
+        return Ok(());
+    }
+    pend_flanking_instances(cx, a.controller, att, blk)
+}
+
+/// CR 702.25b / CR 113.7: pends one flanking trigger per instance on `att`.
+fn pend_flanking_instances<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ctl: u8,
+    att: u32,
+    blk: u32,
+) -> Result<(), StepError> {
+    let slot = gx_state::store::ObjRef::from_u32(att).slot as usize;
+    for _ in 0..crate::trigger::keyword::flanking_instances(cx, slot)? {
+        crate::trigger::keyword::pend_flanking::<J, L, G>(cx.g, cx.d, cx.log, ctl, att, blk)
+            .map_err(crate::trigger::step_error)?;
     }
     Ok(())
 }

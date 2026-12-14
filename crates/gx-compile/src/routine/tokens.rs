@@ -40,6 +40,7 @@ pub(super) fn made(t: &Text<'_>) -> usize {
             // An emblem (CR 114.1) shares the numbering: its face is the
             // routine's next one, `CREATE_EMBLEM #J, who`.
             l.strip_prefix("CREATE_TOKEN ")
+                .or_else(|| l.strip_prefix("CREATE_TOKEN_SIZED "))
                 .and_then(|l| l.split(", ").nth(1))
                 .or_else(|| {
                     l.strip_prefix("CREATE_EMBLEM ")
@@ -133,6 +134,39 @@ pub(super) fn line_tapped(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     line(k, c, t)
+}
+
+/// "Create an X/X token, where X is ..." (CR 111.3, 208.2, 608.2h): one token
+/// whose power and toughness both are the number, read once, as it is made:
+/// `LOAD rS, <number>`; `CREATE_TOKEN_SIZED #(dst | rS << 3), #J, who`. A number
+/// below 0 is 0 (CR 107.1b, the op's). Several tokens, or registers past the
+/// op's three bits, refuse.
+pub(super) fn line_sized(
+    k: &CreateTokens,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if k.count != Value::Fixed(1) {
+        return Err("engine:token sized count".into());
+    }
+    // Scoped wrong compile (CR 111.3, 208.2): the number is never read, the size is 1.
+    let from = if crate::toggle::on("token-sized-number-lost") {
+        "#1".to_owned()
+    } else {
+        amount(n, c, t)?
+    };
+    let (size, d) = (t.reg()?, t.reg()?);
+    if size > 7 || d > 7 {
+        return Err("engine:token sized registers".into());
+    }
+    t.lines.push(format!("LOAD r{size}, {from}"));
+    let j = made(t);
+    let who = player(&k.who, t)?;
+    let pack = gx_prog::copy::pack_sized(d, size);
+    t.lines
+        .push(format!("CREATE_TOKEN_SIZED #{pack}, #{j}, {who}"));
+    Ok(())
 }
 
 /// Compiles creating one token and attaching the source to it (CR 702.92a).

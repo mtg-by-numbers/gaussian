@@ -11,15 +11,15 @@
 //! the battlefield, tapped (`Effect::CreateTokensTapped`, CR 111.1, 614.1d)
 //! or untapped, optionally attached to one host (`entry.states` of one
 //! `AttachedTo`, `Effect::CreateTokensAttached`), with nothing else. Everything else refuses
-//! with a named kind, `engine:token <feature>`, so the census counts it:
-//! `controller` (a set of players), `entry` (attacking,
-//! another state, counters or another controller), `several` (two recipes in
-//! one instruction), `pt` (power or toughness not a constant), `abilities
-//! of` and `chosen` (characteristics read from another object or a
-//! choice). Other recipes and names refuse by their kind names.
+//! with a named kind, `engine:token <feature>`, so the census counts it: `controller` (a set
+//! of players), `entry` (attacking, another state, counters or another controller), `several`
+//! (two recipes in one instruction), `pt` (a size [`size`] does not lower), `abilities of` and `chosen`
+//! (characteristics read from another object or a choice). Other recipes and names
+//! refuse by their kind names.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod size;
 use super::filter::{card_type, colour, number, obj_ref, player_set, subtype, supertype};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
@@ -198,14 +198,16 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
                 .map_or("?", |(k, _)| k.as_str());
             return Err(format!("TokenRecipe::{k}"));
         };
-        let mut made_face = face(d)?;
+        let (mut made_face, size) = size::face(d, host.is_none() && !tapped && seats.is_none())?;
         super::predefined::complete(&mut made_face, field(t, "words"));
         let made = Box::new(CreateTokens {
             count: number(field(t, "amount"))?,
             who,
             face: made_face,
         });
-        out.push(if let Some(h) = host {
+        out.push(if let Some(n) = size {
+            Effect::CreateTokensSized(made, n)
+        } else if let Some(h) = host {
             Effect::CreateTokensAttached(made, h, tapped)
         } else if tapped {
             Effect::CreateTokensTapped(made)
