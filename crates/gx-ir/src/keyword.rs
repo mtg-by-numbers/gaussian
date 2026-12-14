@@ -230,6 +230,11 @@ pub enum Keyword {
     Cascade,
     /// 702.24a: the face prints cumulative upkeep.
     CumulativeUpkeep,
+    // #4858 reconfigure (D-LABEL append)
+    /// 702.151a, 702.151b: reconfigure for a mana cost: an attach to another
+    /// creature you control and an unattach, each at sorcery speed, and the
+    /// Equipment is not a creature while attached.
+    Reconfigure(ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],
