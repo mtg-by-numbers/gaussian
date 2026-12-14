@@ -85,7 +85,8 @@ fn every_baseline_has_a_series_test() {
             "fixed",
             "fixed-commander",
             "heuristic",
-            "hbot"
+            "hbot",
+            "hbot-v1"
         ]
     );
 }

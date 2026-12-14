@@ -100,6 +100,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 702.133a: a jump-start card's cast from its owner's graveyard
         // (`gx_core::control::cast::origin::jumpstart::FACE`, face nibble 2).
         "jump-start" => Some((YARD, 2)),
+        // CR 702.138a: an escape card's cast from its owner's graveyard
+        // (`gx_core::control::cast::origin::escape::FACE`, face nibble 3).
+        "escape" => Some((YARD, 3)),
         // CR 723.3c: the copy of a prepared permanent's prepare spell, named by
         // the permanent (`gx_core::control::cast::origin::prepared::FACE`, face nibble 5).
         "prepared" => Some((IMPULSE, PREPARED_FACE)),

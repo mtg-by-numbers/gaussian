@@ -243,7 +243,8 @@ fn casting_colours(c: &Casting) -> u8 {
         Casting::AlternativeCost(c)
         | Casting::KickerCost(c)
         | Casting::AdditionalCost(c)
-        | Casting::Entwine(c) => parts_colours(&c.parts),
+        | Casting::Entwine(c)
+        | Casting::Escape(c) => parts_colours(&c.parts),
         // M1P-13b: a condition on a way to cast adds no symbol.
         Casting::If(_, inner) => casting_colours(inner),
     }

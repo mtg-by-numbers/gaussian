@@ -22,6 +22,7 @@ use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips, leg};
 
+mod yard;
 pub use prog::MAX_PER_FACE;
 
 /// Whether `cast/total.rs` locks the cost a flashback permission names
@@ -288,18 +289,18 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // Convoke, improvise, delve, retrace and dash's, blitz's, warp's or
-        // buyback's rider write `rows` themselves.
+        // These write `rows` themselves (`pushed`).
         Casting::Convoke
         | Casting::Improvise
         | Casting::Delve
         | Casting::Retrace
         | Casting::JumpStart
+        | Casting::Escape(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider => {
-            return pushed(x, rows);
+            return pushed(x, st, rows);
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
@@ -338,7 +339,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 /// dash's, blitz's or buyback's rider, which names the face's one alternative
 /// or kicker record, compiled before it, and adds no record (CR 702.109a,
 /// 702.152a, 702.27a).
-fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
+fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     match x {
         Casting::Convoke => tap_pay(
             rows,
@@ -358,57 +359,11 @@ fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             },
         ),
-        Casting::Retrace => retrace(rows),
-        Casting::JumpStart => jump_start(rows),
+        Casting::Retrace => yard::retrace(rows),
+        Casting::JumpStart => yard::jump_start(rows),
+        Casting::Escape(c) => yard::escape(c, st, rows),
         _ => rider(x, rows),
     }
-}
-
-/// CR 702.81a: retrace grants a graveyard cast permission with a required
-/// discard-a-land additional cost. Multiple instances are redundant; never
-/// combined with an alternative cost or another non-mana cost leg (stage
-/// `COSTS` pays one leg per cast).
-fn retrace(rows: &mut Rows) -> Result<(), Refusal> {
-    if rows
-        .records
-        .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0)
-    {
-        return Err("engine:retrace cost".into());
-    }
-    if crate::toggle::on("retrace-not-compiled") {
-        return Ok(());
-    }
-    push_unique(
-        rows,
-        prog::Casting {
-            flags: flag::RETRACE,
-            ..Default::default()
-        },
-    )
-}
-
-/// CR 702.133a: jump-start grants a graveyard cast permission with a required
-/// discard-a-card additional cost, like retrace's; refused beside an
-/// alternative cost or another leg, and a second instance is redundant.
-fn jump_start(rows: &mut Rows) -> Result<(), Refusal> {
-    if rows
-        .records
-        .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
-    {
-        return Err("engine:jump-start cost".into());
-    }
-    if crate::toggle::on("jump-start-not-compiled") {
-        return Ok(());
-    }
-    push_unique(
-        rows,
-        prog::Casting {
-            flags: flag::JUMP_START,
-            ..Default::default()
-        },
-    )
 }
 
 /// The face's one flash-for permission at the surcharge `m` (CR 601.3c,

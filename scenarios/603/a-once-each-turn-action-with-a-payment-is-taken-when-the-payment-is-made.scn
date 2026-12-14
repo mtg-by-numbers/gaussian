@@ -1,11 +1,12 @@
 # Four seats. A real creature (Oracle id 44594004-52e7-4ce6-8eb0-61f72fd9c73b):
 # when a small creature enters under its controller, they may discard a card
 # and, if they do, draw, but only once each turn. The action is taken when the
-# payment is made (CR 118.12, 603.2h): yes with an empty hand uses nothing up
-# and the next token asks again; yes with a card pays and draws; a third token
-# triggers nothing.
+# payment is made (CR 118.12, 603.2h): with an empty hand there is nothing to
+# choose (CR 608.2d), nothing is asked and nothing is used up; with a card the
+# one question is which card, or none, and no yes or no comes before it; it pays
+# and draws; a third token triggers nothing.
 scenario a-once-each-turn-action-with-a-payment-is-taken-when-the-payment-is-made
-cites 603.2h
+cites 603.2h 608.2d
 source cr-rule 603.2h
 seats 4
 format commander
@@ -37,12 +38,7 @@ p3 pass
 p4 pass
 
 [expect]
-decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
+decision p1 priority
 count p1 hand 0
 count p1 graveyard 0
 
@@ -61,13 +57,8 @@ p4 pass
 
 [expect]
 decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
-decision p1 choose
 offered choose @spare
+offered choose done
 
 [actions]
 p1 choose @spare

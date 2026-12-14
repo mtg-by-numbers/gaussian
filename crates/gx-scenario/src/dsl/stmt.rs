@@ -318,7 +318,7 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
             matches!(args.as_slice(), [Arg::Handle(_), Arg::Handle(_)]) || is_done(&args)
         }
         Verb::PassTo => {
-            matches!(args.as_slice(), [Arg::Seat(_), Arg::Word(s)] if STEPS.contains(&s.as_str()))
+            matches!(args.as_slice(), [Arg::Seat(_), Arg::Word(s)] if s == "empty" || STEPS.contains(&s.as_str()))
         }
         Verb::Op => matches!(args.first(), Some(Arg::Word(w)) if is_op_name(w)),
         Verb::Convoke | Verb::Delve => args.is_empty(),

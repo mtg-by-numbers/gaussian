@@ -99,7 +99,11 @@ A mana ability that sacrifices or taps other permanents ("Sacrifice an artifact:
 are such permanents, and one that sacrifices is used only when nothing else pays. Partner B lets the action name those
 permanents and asks nothing: `canon_map::given_up` picks them by the contract's rule, and each is a `G` record.
 `{X}` is offered over the values that
-can be paid and, where a target's mana value is `X`, have a target. An unless payment that cannot be made is not asked.
+can be paid and, where a target's mana value is `X`, have a target. Partner B's own bounds of the announcement hold too (no
+more than the legal targets of an "X target"; the X of a cost no mana symbol shows). A multikicker or squad cost is announced
+the same way: `NUMBER` of times, or `YES` / `NO` when it can be paid once at most. A mana ability whose cost is one hybrid symbol is
+a costed source for each half, and the colours or the type of mana it picks as it resolves are the plan's, no decision
+(`canon_map::combined_yield`, `canon_map::spread_units`). An unless payment that cannot be made is not asked.
 While mana abilities are on offer, the engine's remaining cost is net of the mana made, so the pool is never
 counted again. A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`): first mana
 abilities only, with the creatures, artifacts and graveyard cards planned though not listed yet and `ConfirmCasting`

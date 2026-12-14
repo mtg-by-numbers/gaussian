@@ -172,7 +172,16 @@ impl super::Mutation {
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::RealKw702(m) => super::real_kw_702::toggle(m),
+            Self::EngEscape(m) => super::eng_escape::toggle(m),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
+            _ => self.later_toggle(),
+        }
+    }
+
+    /// [`Self::compile_toggle`] for the rest of the groups: a new group's line
+    /// goes here, so that no one function outgrows the length cap.
+    const fn later_toggle(self) -> Option<&'static str> {
+        match self {
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
             Self::M1pEmblem(m) => Some(super::m1p_emblem::toggle(m)),
