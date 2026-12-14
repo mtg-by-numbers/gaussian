@@ -22,6 +22,9 @@ group! {
     ReplEnteringReadFromZone,
     /// An entering object is read as printed, not as the battlefield makes it (wrong, CR 614.12).
     ReplEnteringReadPrinted,
+    /// An entering object that copies another is read as its own printed face, not as the
+    /// copied card (wrong, CR 616.1c, 614.12a, 707.5).
+    ReplEnteringReadIgnoresCopy,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -30,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PreventHalfRoundedDown, "prevent-half-rounded-down"),
     (M::ReplEnteringReadFromZone, "repl-entering-read-from-zone"),
     (M::ReplEnteringReadPrinted, "repl-entering-read-printed"),
+    (M::ReplEnteringReadIgnoresCopy, "repl-entering-read-ignores-copy"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -65,7 +69,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReplEnteringReadPrinted,
         &["614.12"],
-        &["a-real-effect-making-lands-creatures-taps-an-entering-land"],
+        &[
+            "a-real-effect-making-lands-creatures-taps-an-entering-land",
+            "a-real-permanent-taps-an-opponents-land-that-another-effect-makes-a-creature",
+        ],
+    ),
+    (
+        M::ReplEnteringReadIgnoresCopy,
+        &["614.12", "707.5"],
+        &[
+            "a-real-artifact-that-enters-as-a-copy-of-a-creature-enters-tapped",
+            "a-real-creature-that-enters-as-a-copy-of-a-noncreature-enters-untapped",
+        ],
     ),
 ];
 
@@ -86,6 +101,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::replace::program_filter",
     ),
     (M::ReplEnteringReadPrinted, "gx-core::act::entering::grant"),
+    (M::ReplEnteringReadIgnoresCopy, "gx-core::act::entering::copying"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
