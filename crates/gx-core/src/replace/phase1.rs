@@ -36,9 +36,7 @@ where
     phase1_via(g, d, pcx, rows, cursor, chosen, None)
 }
 
-/// [`phase1`] with the chance gate: a chance source is given only for a program with a coin
-/// or die row (`Program::has_chance_rows`), and only then does a coin flip take the chance path
-/// (CR 705.3).
+/// [`phase1`] with an optional chance source for die rerolls (CR 706.2b).
 pub fn phase1_via<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -186,7 +184,7 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
     Ok(Some(i))
 }
 
-/// [`apply_entry`], or its chance twin for a coin flip when `shuf` is given (CR 705.3).
+/// [`apply_entry`], or its chance twin for a coin or die roll when `shuf` is given (CR 705.3, 706.2).
 #[inline(always)]
 fn apply_one<G: EmitStore + Source + ?Sized>(
     g: &mut G,
@@ -196,7 +194,7 @@ fn apply_one<G: EmitStore + Source + ?Sized>(
     shuf: Option<&dyn ShuffleSource>,
 ) -> Result<(), ReplError> {
     if shuf.is_some() && rows.ev.get(at).is_some_and(|e| e.kind == K::Chance as u8) {
-        return super::chance::apply_entry(idx, rows, (at, i));
+        return super::chance::apply_entry(g, idx, rows, (at, i), shuf);
     }
     apply_entry(g, idx, ch, rows, at, i, amount)
 }
