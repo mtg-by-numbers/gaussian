@@ -27,6 +27,33 @@ pub(super) fn targets_for(spell: &Spell<'_>, kicks: u16) -> usize {
         .unwrap_or(n)
 }
 
+/// The targets of `spell`, cast as stack object `o`, that it announces (CR 702.33g):
+/// every one when it was kicked, else those before the first kicked-only one. One test
+/// for a spell with no kicked-only target.
+pub(super) fn active_targets<'a, G: EmitStore + ?Sized>(
+    g: &mut G,
+    spell: &Spell<'a>,
+    o: ObjRef,
+) -> &'a [gx_prog::spell::Target] {
+    if !spell.targets.last().is_some_and(|t| t.kicked_only) {
+        return spell.targets;
+    }
+    active_kicked(g, spell, o)
+}
+
+#[inline(never)]
+fn active_kicked<'a, G: EmitStore + ?Sized>(
+    g: &mut G,
+    spell: &Spell<'a>,
+    o: ObjRef,
+) -> &'a [gx_prog::spell::Target] {
+    let n = targets_for(spell, kicks_of(g, o));
+    if gx_state::mutant::on("unkicked-lookahead-reads-kicked-target") {
+        return spell.targets;
+    }
+    spell.targets.get(..n).unwrap_or(spell.targets)
+}
+
 /// A target list in which every gift-only target (CR 702.174m) and every
 /// kicked-only one (702.33g) comes after every other target: both are read by
 /// index, so a spell that breaks this is a program error (CR 601.2c).
@@ -108,13 +135,12 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     o: ObjRef,
     seat: u8,
 ) -> Result<bool, StepError> {
-    let Some(t) = spell.targets.last().filter(|t| t.kicked_only) else {
-        return Ok(false);
-    };
-    if gx_state::mutant::on("kick-dead-end-unchecked") {
+    if !spell.targets.last().is_some_and(|t| t.kicked_only)
+        || gx_state::mutant::on("kick-dead-end-unchecked")
+    {
         return Ok(false);
     }
-    dead_end(cx, t, o.slot, seat)
+    dead_end(cx, spell.targets, spell.targets.len() - 1, o.slot, seat)
 }
 
 /// Whether promising a gift would lead to a target stage with nothing to
@@ -156,7 +182,7 @@ fn gift_dead_end_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             skip |= 1 << i;
             continue;
         }
-        if dead_end(cx, t, slot, seat)? {
+        if dead_end(cx, spell.targets, i, slot, seat)? {
             return Ok(true);
         }
     }
@@ -180,10 +206,27 @@ fn gift_dead_end_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 #[inline(never)]
 fn dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    t: &gx_prog::spell::Target,
+    specs: &[gx_prog::spell::Target],
+    k: usize,
     slot: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
+    let Some(t) = specs.get(k) else {
+        return Ok(false);
+    };
+    // CR 601.2c: a spec that reads an earlier target ("another target ...") has
+    // a candidate only for some choice of the targets it reads, which
+    // `first_candidate` does not search; the cast's own listing asks the same.
+    if t.filter.needs & gx_prog::filter::needs::TARGETS != 0
+        && !gx_state::mutant::on("kick-dead-end-reads-no-targets")
+    {
+        return Ok(!candidates::feasible::joint::feasible_at(
+            cx,
+            specs,
+            k,
+            (slot, (seat, 0)),
+        )?);
+    }
     Ok(candidates::first_candidate(cx, t, slot, (seat, 0))?.is_none())
 }
 
@@ -313,6 +356,9 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             kick::Answer::Entwined(word) => (stack_word::CHOICES, 0, words, word),
             kick::Answer::NotKick => match gift::answer(cx, f, seat, &spell, o, v)? {
                 gift::Answer::NotGift => match announcing(&spell, cx.read(at + PART, 1) as u8) {
+                    Some(Announce::Mode) if modes::chooser::answer(cx, f, (prog, &spell), v)? => {
+                        return Ok(());
+                    }
                     Some(Announce::Mode)
                         if let Some(pick) = modes::several::of(cx, prog, &spell, seat)? =>
                     {
@@ -468,7 +514,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut cells = super::super::activate::try_potential(cx, seat)?;
     let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
-    let (inc, red, only) = super::costmods::at_total(cx, o)?;
+    let (inc, red, only) = super::costmods::at_total(cx, f, o)?;
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
     let Some(mut own) = super::origin::base(cx, f, o, spell) else {

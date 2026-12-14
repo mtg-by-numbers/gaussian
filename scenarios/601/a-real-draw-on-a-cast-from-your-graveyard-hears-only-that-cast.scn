@@ -1,0 +1,68 @@
+# CR 601.2a, 603.2, 404.1: the real enchantment whose trigger asks for a spell
+# cast from your graveyard (Oracle id b9720c63-5aa7-4fb8-8d71-8f55d8b1337b) is on
+# the battlefield under the first seat. A creature cast from the hand (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) sets off nothing; the real creature
+# (Oracle id 32972d7a-c7c6-437c-8e7c-6c7d56b130e4) cast from the same seat's own
+# graveyard sets off one trigger, which draws a card. Four seats.
+scenario a-real-draw-on-a-cast-from-your-graveyard-hears-only-that-cast
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag trigger zone cast oracle multiplayer
+def "Grave Watcher" oracle b9720c63-5aa7-4fb8-8d71-8f55d8b1337b
+def "Rotted Wyrm" oracle 32972d7a-c7c6-437c-8e7c-6c7d56b130e4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave Watcher" as @watcher
+card p1 graveyard "Rotted Wyrm" as @wyrm
+card p1 hand "Moss Bear" as @bear
+card p1 battlefield "Moss Bear" as @b1
+card p1 battlefield "Moss Bear" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{G}{B}{B}
+turn p1 main1
+priority p1
+
+# From the hand: nothing triggers.
+[actions]
+p1 cast @bear
+
+[expect]
+zone @bear stack
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+count p1 hand 0
+
+# From the graveyard: one trigger, above the spell.
+[actions]
+p1 cast @wyrm as yard-cost
+p1 choose @b1
+p1 choose @b2
+
+[expect]
+zone @wyrm stack
+events TriggerPend 1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+zone @wyrm stack

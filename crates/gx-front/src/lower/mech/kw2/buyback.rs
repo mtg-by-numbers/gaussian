@@ -1,7 +1,6 @@
-//! Buyback (CR 702.27a): "Buyback [cost]" means "You may pay an additional
-//! [cost] as you cast this spell" and "If the buyback cost was paid, put this
-//! spell into its owner's hand instead of into that player's graveyard as it
-//! resolves."
+//! Buyback (CR 702.27a): "Buyback [cost]" means an optional additional cost,
+//! and if it was paid the spell returns to its owner's hand instead of the
+//! graveyard as it resolves.
 //!
 //! One printed ability lowers to the optional additional cost, in the kicker
 //! family's shape (`lower::kicker_branch::kicker`: mana, or one sacrifice of

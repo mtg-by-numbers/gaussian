@@ -11,8 +11,8 @@ source cr-rule 508.7a
 seats 4
 format commander
 tag combat attack trigger multiplayer
-def "Mirage Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0; RET" target creature where attacking may intervening step declare-attackers
-def "Late Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0; RET" target creature where attacking may intervening step declare-attackers
+def "Mirage Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0, #0; RET" target creature where attacking may intervening step declare-attackers
+def "Late Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0, #0; RET" target creature where attacking may intervening step declare-attackers
 def "Field Hound" creature 2/2
 def "Brush Bear" creature 3/3
 def "Gate Guard" creature 2/3

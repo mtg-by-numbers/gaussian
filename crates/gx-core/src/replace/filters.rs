@@ -32,7 +32,15 @@ pub enum Affected {
 /// The affected player or object of `ev`.
 pub fn affected(ev: &Event) -> Affected {
     match ev.event_kind() {
-        Some(K::Draw | K::GainLife | K::LoseLife | K::TurnBegin | K::StepBegin | K::Shuffle) => {
+        Some(
+            K::Draw
+            | K::GainLife
+            | K::LoseLife
+            | K::TurnBegin
+            | K::StepBegin
+            | K::Shuffle
+            | K::Chance,
+        ) => {
             if ev.seat() == SEAT_NONE {
                 Affected::Nothing
             } else {

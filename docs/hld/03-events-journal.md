@@ -2,8 +2,6 @@
 
 Every write to the store is one 16-byte event passed to `emit`, which journals it, folds it and dirties what it wrote. This page is the single event catalogue and owns the four-phase batch contract.
 
-<div class="stats"><div class="stat"><span class="stat-q">Event kinds in use</span><span class="stat-v">83</span><span class="stat-u">each with its write-set</span></div><div class="stat"><span class="stat-q">Event size</span><span class="stat-v">16</span><span class="stat-u">bytes</span></div><div class="stat"><span class="stat-q">Ordinary kinds, at most</span><span class="stat-v">112</span><span class="stat-u">96 to 103 and 120 to 127 reserved</span></div><div class="stat"><span class="stat-q">Batch phases</span><span class="stat-v">4</span><span class="stat-u">one contract for every write</span></div></div>
-
 Every write to the store is one 16-byte **event** passed to `emit`. This page
 is the single event catalogue: 83 ordinary kinds in use below ordinal 96 (measured at `b0efcfb2f`, the `[[kind]]` rows of `docs/hld/spec/events.toml`; 91 rows with the eight reserved-for-deferred kinds), each with its payload and
 its static **write-set**. A kind is a u8 and a kind mask a u128; at most 112
@@ -214,7 +212,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 43 | turn | `AddStep` | c step id (bits 0 to 7) and the step it follows (8 to 15); eight at most | `TURN_PLAN` | 500.8 |
 | 44 | turn | `SkipNext` | seat, c skip bit (0 untap, 1 upkeep, 2 draw, 3 combat, 4 turn), flags 1 clears it | `TURN_PLAN` | 500.11 |
 | 45 | combat | `DeclareAttacker` | seat attacking seat (layer 2's), a attacker, b target, c a permanent target's layer-2 controller plus one, flags entered | `COMBAT`, `HISTORY` | 508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking` |
-| 46 | combat | `DeclareBlocker` | a blocker, b attacker, flags first pair, entered | `COMBAT`, `HISTORY` | 509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking` |
+| 46 | combat | `DeclareBlocker` | a blocker, b attacker, flags first pair, entered | `COMBAT`, `HISTORY` | 509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking`; flags bit 2 is 509.1h with `a` an unblocked attacker and no blocker: its row is marked blocked, no pair (`BECOME_BLOCKED`) |
 | 47 | combat | `RemoveFromCombat` | a obj | `COMBAT` | 506.4 explicit removals: an effect, type loss (the combat check), phasing, regeneration; a zone move or control change clears combat in its own fold |
 | 48 | effect | `CeAdd` | c ce record, a payload offset, flags keep stamp | `CE`, `TIMESTAMP` | 611.2 |
 | 49 | effect | `CeEnd` | c ce record | `CE` | 611.2b, 514.2, 800.4a; `EndEffect` |

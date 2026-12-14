@@ -113,6 +113,8 @@ pub(super) struct Row {
     pub(super) suspend: Option<(u8, Pips)>,
     /// How many modes it chooses (`Program::mode_pick`); `cr2_costs` fills it.
     pub(super) mode_pick: gx_prog::spell::ModePick,
+    /// Who chooses its modes (`Program::mode_chooser`); `cr2_costs` fills it.
+    pub(super) mode_chooser: u8,
     /// Its modes' weights, own costs and repeat marks (`Program::mode_weights`,
     /// `mode_costs`, `mode_same`); `cr2_costs` fills them.
     pub(super) mode_extra: (Vec<u8>, Vec<Pips>, u32),
@@ -154,6 +156,12 @@ pub(super) fn row_ops(d: &crate::dsl::Def, mutation: Mutation) -> Result<Vec<Op>
 }
 
 impl super::ScenarioProgram {
+    /// Notes that card id `card` is in the game: a coin or die stub sets
+    /// `Program::has_chance_rows`, which a stub with no `def` row never reaches `bind` to do.
+    pub fn note_card(&mut self, card: u16) {
+        self.chance |= gx_view::repl_index::chance::is_chance_card(card);
+    }
+
     /// Binds card id `card` to row `row`; a second binding to another row
     /// is refused (two defs sharing one stub ability's id).
     pub fn bind(&mut self, card: u16, row: usize) -> Result<(), String> {

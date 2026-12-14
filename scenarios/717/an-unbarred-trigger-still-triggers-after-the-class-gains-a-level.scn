@@ -1,6 +1,6 @@
 # An ability printed on a Class with no level bar above it works normally at
-# every level (CR 717.3). The Class's top-section trigger, "at the beginning
-# of your end step, gain 2 life", still triggers after the Class has gained
+# every level (CR 717.3). The Class's top-section end-step trigger that gains 2 life
+# still triggers after the Class has gained
 # level 2, beside the level-2 static that now applies.
 scenario an-unbarred-trigger-still-triggers-after-the-class-gains-a-level
 cites 717.3

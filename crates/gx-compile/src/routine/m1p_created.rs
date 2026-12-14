@@ -37,6 +37,7 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     match e {
         // CR 603.2h: the once-each-turn action is the flow family's.
         Effect::MayOnceEachTurn(_) => crate::routine::flow::line(e, c, t),
+        Effect::CreateTokenCopiesEach(k) => crate::routine::m1p::copytok::each(k, c, t),
         Effect::DieExileThisTurn(set) => {
             let idx = c.push_shield(die_exile_def(filter::SELF))?;
             each_obj(set, alone, false, t, c, |o| {

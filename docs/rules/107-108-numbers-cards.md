@@ -52,6 +52,28 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 108.5 | Nontraditional cards start in the command zone | `gx-core::control::game` | `frame` | n/a |
 | 108.6 | See section 2 | none | `definition` | n/a |
 
+## Cards behind the open rows
+
+Measured at 287dd6484 (`tools/cover/cover.py`, release faces-oracle-20261126100203-s240-g0.22.0-r4), by Oracle id, one count per card over its faces; the text patterns are approximate (107.3c's also catches every "where X is" tail). No name is kept here. A row with no compiled card has no real-card scenario.
+
+<details>
+<summary>Full numbers: cards behind 8 rows</summary>
+
+| Subject | Cards | compiled | lowered | not lowered | not in the table |
+|---|---|---|---|---|---|
+| X defined by the text (107.3c) | 1337 | 504 | 41 | 642 | 150 |
+| X in a special action's cost (107.3d) | 9 | 0 | 0 | 9 | 0 |
+| reads another object's X (107.3e) | 4 | 0 | 0 | 4 | 0 |
+| pays another object's mana cost (107.3h) | 20 | 0 | 0 | 17 | 3 |
+| X in a granted ability (107.3j) | 4 | 1 | 0 | 3 | 0 |
+| delayed trigger using the spell's X (107.3n) | 3 | 0 | 0 | 3 | 0 |
+| Y (107.3p) | 14 | 1 | 0 | 9 | 4 |
+| colourless Phyrexian symbol (107.4g) | 8 | 2 | 0 | 3 | 3 |
+
+</details>
+
+107.3n also needs a place for X in the delayed trigger's stored record, which is a stored field and needs the owner.
+
 ## How the reference engines do it
 
 ![CR 107 and 108: rule ids each engine's source names: gorge rows 60, phase.rs cites 33, XMage cites 13, Forge cites 4.](img/107-108-numbers-cards-1.svg)

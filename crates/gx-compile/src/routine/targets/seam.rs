@@ -83,6 +83,10 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
+        Effect::CreateTokenCopiesEach(k) => {
+            obj_set(&k.of, seen);
+            player_ref(k.who, seen);
+        }
         Effect::CreateTokenCopiesAttacking(k, at) => {
             obj_ref(k.of, seen);
             player_ref(k.who, seen);
@@ -93,9 +97,17 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             super::tokens(k, seen);
             obj_ref(*host, seen);
         }
+        Effect::CreateTokensBlocking(k, host) => {
+            super::tokens(k, seen);
+            obj_ref(*host, seen);
+        }
         Effect::CreateTokensAttacking(k, _, at) => {
             super::tokens(k, seen);
             at.iter().for_each(|p| player_ref(*p, seen));
+        }
+        Effect::CreateTokensAttackingOrWalker(k, _, at) => {
+            super::tokens(k, seen);
+            player_ref(*at, seen);
         }
         Effect::PutAttached {
             set,
@@ -186,6 +198,14 @@ fn planned(e: &Effect, seen: &mut Seen) {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
             value(&x.times, seen);
+        }
+        Effect::CopySpellTo(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+            match &x.to {
+                gx_ir::effect::CopyTo::One(o) => obj_ref(*o, seen),
+                gx_ir::effect::CopyTo::Each(set) => obj_set(set, seen),
+            }
         }
         Effect::FightEach { fighters, others } => {
             obj_set(fighters, seen);

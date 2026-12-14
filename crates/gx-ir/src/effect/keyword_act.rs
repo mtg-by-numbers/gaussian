@@ -59,6 +59,28 @@ pub enum KeywordAct {
     /// mana cost. A permanent that is gone is not exiled and gets no permission
     /// (CR 608.2b); an airbent spell is not built.
     Airbend(ObjRef),
+    /// Every permanent of the set is airbent together, as one batch (CR 701.65a,
+    /// 608.2f): "up to two target creatures", "any number of target
+    /// permanents", "all other creatures". A target that was not chosen, a
+    /// member that is gone and one that is not a permanent are skipped.
+    AirbendEach(ObjSet),
+    // SIGN: #5159 deck 117 (appended)
+    /// The source Vehicle becomes crewed (CR 702.122e): a crew ability of it
+    /// resolves, which a "whenever this becomes crewed" trigger hears.
+    BecomeCrewed,
+    /// `player` chooses one permanent of the battlefield set `host`, then any number of the
+    /// permanents of the battlefield set `what`, as the instruction resolves, and each of those
+    /// is attached to the host (CR 701.3a, 608.2d): one chosen permanent, then any number of
+    /// attachments moved onto it. With no host nothing is attached; what cannot be
+    /// attached to the pick stays where it is (CR 701.3b).
+    AttachAnyToChosen {
+        /// The Auras, Equipment or Fortifications that may be attached: a battlefield `Zone` set.
+        what: ObjSet,
+        /// Who chooses.
+        player: PlayerRef,
+        /// The permanents the host is chosen among: a battlefield `Zone` set.
+        host: ObjSet,
+    },
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

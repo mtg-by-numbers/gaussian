@@ -1,0 +1,31 @@
+# A real creature (Oracle id 974a46f9-aa84-4b34-bee5-c635166e5841) has an enters trigger that needs the
+# kicker paid (CR 603.2). Four seats: cast with the kicker paid, the trigger goes on the stack. #5273: it
+# never did in 4,000 games (the total cost is fourteen mana).
+scenario a-real-kicked-enters-trigger-fires-when-the-kicker-is-paid
+cites 702.33
+source cr-rule 702.33
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Lich" oracle 974a46f9-aa84-4b34-bee5-c635166e5841
+
+[setup]
+card p1 hand "Stand-in Lich" as @c
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+events TriggerPend 1

@@ -727,5 +727,6 @@ pub(crate) const fn combat_window_code(w: gx_ir::casting::CombatWindow) -> u8 {
         W::DuringCombatBeforeBlockers => C::DURING_COMBAT_BEFORE_BLOCKERS,
         W::YourTurnBeforeAttackers => C::YOUR_TURN_BEFORE_ATTACKERS,
         W::BeforeCombatDamage => C::BEFORE_COMBAT_DAMAGE,
+        W::DuringCombatAfterBlockers => C::DURING_COMBAT_AFTER_BLOCKERS,
     }
 }

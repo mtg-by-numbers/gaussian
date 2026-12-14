@@ -82,6 +82,29 @@ class Chars(unittest.TestCase):
         res = parity.compare_game(a, b)
         self.assertEqual((res["class"], res["k"]), ("chars", 1))
 
+    def test_two_engines_pair_c_by_k_with_no_s(self):
+        """Partner B writes no S and `matched.strip` drops gaussian's: the n-th C of a k pairs with the other's."""
+        import matched
+        small = chars((16384, 2, 2, 0x02, 0x01), (16385, 2, 3, 0x02, 0x04))
+
+        def two(engine, per_k, sync):
+            # the game's start (k 0), then a C before each D, then the game's end (k 3, never compared)
+            text = HEAD % (engine, "0" * 64) + f"C\t0\t0\t{fnv(chars()):016x}\nF\t0\t0\t{chars().hex()}\n"
+            for k, f in per_k.items():
+                text += (f"S\t0\t{k}\t{1:016x}\n" if sync else "") + f"C\t0\t{k}\t{fnv(f):016x}\n"
+                text += f"F\t0\t{k}\t{f.hex()}\n" + D % k
+            end = chars((16384, 9, 9, 0x02, 0x01))
+            text += f"C\t0\t3\t{fnv(end):016x}\n" if sync else ""
+            text += "E\t0\t0\t3\t3\t3\t0\n"
+            return parity.parse_trace(engine + ".tsv", matched.strip(text))["games"][0]
+
+        a = two("gaussian", {0: self.BASE, 1: self.BASE, 2: self.BASE}, True)
+        self.assertEqual(parity.compare_game(a, two("third-party", {0: self.BASE, 1: self.BASE, 2: self.BASE},
+                                                    False))["status"], "identical")
+        res = parity.compare_game(a, two("third-party", {0: self.BASE, 1: small, 2: small}, False))
+        self.assertEqual((res["status"], res["class"], res["k"], res["field"]), ("diverged", "chars", 1, "chars.power"))
+        self.assertEqual(res["detail"]["permanents"][0]["ref"], 16385)
+
     def test_class_is_listed(self):
         self.assertIn("chars", parity.CLASSES)
 

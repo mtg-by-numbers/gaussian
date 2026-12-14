@@ -1,7 +1,6 @@
-# "Mill three cards" with the last card milled one that says "if this would be
-# put into a graveyard from anywhere, shuffle it into its owner's library
-# instead": the other two are milled and it is shuffled back (CR 614.6,
-# 701.17a).
+# A mill of three cards whose last card milled has a replacement that shuffles
+# it into its owner's library in place of the graveyard: the other two are
+# milled and it is shuffled back (CR 614.6, 701.17a).
 scenario a-milled-card-that-shuffles-itself-back-last-leaves-the-others-milled
 cites 614.6 701.17a
 source cr-rule 614.6

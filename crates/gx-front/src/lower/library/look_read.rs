@@ -389,3 +389,60 @@ pub(in crate::lower) fn rest_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Va
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
     Ok(Some(with(n, EFFECT, Value::Int(idx))))
 }
+
+/// Whether `n` is `Matching { filter, objects }` where `objects` is one
+/// unmarked `Transition { Before }` (alone, or the one member of a `Union`):
+/// the test of the kind of card a look put into the hand.
+pub(in crate::lower) fn is_taken(n: &Value) -> bool {
+    kind(n) == Some("Matching")
+        && taken_of(args(n).get("objects").unwrap_or(&Value::Null)).is_some()
+}
+
+/// The unmarked `Transition { Before }` `objects` names, alone or as the one
+/// member of a `Union`.
+fn taken_of(objects: &Value) -> Option<&Value> {
+    let t = match (kind(objects), args(objects).arr()) {
+        (Some("Union"), Some([one])) => one,
+        _ => objects,
+    };
+    let before = args(t).get("phase").and_then(Value::str) == Some("Before");
+    (kind(t) == Some("Transition") && before && t.get(EFFECT).is_none()).then_some(t)
+}
+
+/// `n` (see [`is_taken`]) with its `Transition` marked by the effect index of
+/// the look whose take is the earlier `Move` of result `r` in `ins[..j]` to
+/// the hand: `ObjSet::MovedWhere(i, filter)` of a look is the cards it took
+/// that pass the filter, as they are in the hand (CR 608.2c, 400.7j, 701.20a).
+/// `Ok(None)` for any other read, which keeps its refusal.
+pub(in crate::lower) fn taken_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let Some(t) = taken_of(args(n).get("objects").unwrap_or(&Value::Null)) else {
+        return Ok(None);
+    };
+    let Some(r) = args(t).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some(i) = ins[..j].iter().position(|x| {
+        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
+    }) else {
+        return Ok(None);
+    };
+    let Some((_, "Move", m)) = effect_op(&ins[i]) else {
+        return Ok(None);
+    };
+    if kind(field(m, "objects")) != Some("Selected") {
+        return Ok(None);
+    }
+    let Some(start) = (0..i).find(|&k| {
+        matches!(read(ins, k), Some((used, Ok(p))) if k + used > i
+            && p.iter().any(|(n, v)| *n == "to" && v.str() == Some("Hand")))
+    }) else {
+        return Ok(None);
+    };
+    let before = instructions(&ins[..start])?.len();
+    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    Ok(Some(with(
+        n,
+        "args",
+        with(args(n), "objects", with(t, EFFECT, Value::Int(idx))),
+    )))
+}

@@ -180,4 +180,7 @@ pub enum CombatWindow {
     YourTurnBeforeAttackers,
     /// "Only before the combat damage step" (CR 506.8d, 506.8e).
     BeforeCombatDamage,
+    /// "Only during combat after blockers are declared" (CR 506.8f, 506.8c); closed
+    /// for a combat phase whose declare blockers step is skipped. Appended.
+    DuringCombatAfterBlockers,
 }

@@ -1,8 +1,7 @@
-# Four seats. "Buyback [cost]" means "You may pay an additional [cost] as you
-# cast this spell" and "If the buyback cost was paid, put this spell into its
-# owner's hand instead of into that player's graveyard as it resolves" (CR
-# 702.27a). A real instant, mana cost {1}{R}, "Destroy target artifact", with
-# buyback {3} (Oracle id 77953b7a-813e-45f5-ad7f-ab72a79a0112): p1 pays the
+# Four seats. Buyback is an optional additional cost; if it was paid, the spell
+# goes to its owner's hand as it resolves in place of the graveyard (CR
+# 702.27a). A real instant, mana cost {1}{R}, that destroys a target artifact,
+# with buyback {3} (Oracle id 77953b7a-813e-45f5-ad7f-ab72a79a0112): p1 pays the
 # buyback cost too, {3}{1}{R} of six mana, at p2's real artifact creature
 # (Oracle id 062c8e40-dea7-4df7-bcaa-f1d696fe61c3). It resolves, the artifact
 # is destroyed, and the card goes back to p1's hand, not the graveyard.

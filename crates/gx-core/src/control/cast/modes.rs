@@ -29,6 +29,7 @@ use super::candidates::{first_candidate, upto};
 use super::{CURSOR, ask, controller, mode_of, stage, targets_of};
 use crate::target;
 
+pub(crate) mod chooser;
 pub(crate) mod pick;
 pub(super) mod several;
 pub(crate) use pick::Picked;

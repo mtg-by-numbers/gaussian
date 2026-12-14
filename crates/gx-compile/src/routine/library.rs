@@ -36,6 +36,7 @@
 
 pub(in crate::routine) mod look;
 mod pair;
+mod piles;
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
@@ -266,6 +267,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Library::ExileTop { player, n } => exile_top(player, n, c, t)?,
         Library::RevealTop { player, n } => super::reveal_top::line(player, *n, c, t)?,
         Library::PutAttacking { .. } => put_attacking(x, c, t)?,
+        Library::RevealPiles { player, n, rest } => piles::line(player, *n, *rest, c, t)?,
     }
     Ok(())
 }
@@ -365,7 +367,7 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     }
     t.release(mark, c);
     if !crate::toggle::on("put-card-attacking-not-attacking") {
-        super::tokens::enter_attacking_in(set_reg, at.as_ref(), c, t)?;
+        super::tokens::enter_attacking_in(set_reg, at.as_ref(), false, c, t)?;
     }
     Ok(())
 }

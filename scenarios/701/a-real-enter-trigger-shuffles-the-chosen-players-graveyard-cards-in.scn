@@ -1,0 +1,58 @@
+# Four seats. A real creature (Oracle id cf7352bf-3971-4bb7-88b9-65ab9a219289)
+# has an enters trigger that makes a target player shuffle any number of
+# target cards from their graveyard into their library (CR 701.20a, 115.1,
+# 115.4): the cards must be in that player's graveyard, so p3's graveyard
+# card is never offered when p2 is the chosen player. Of p2's two cards one is
+# chosen: it is in p2's library and the other stays in the graveyard.
+scenario a-real-enter-trigger-shuffles-the-chosen-players-graveyard-cards-in
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag trigger shuffle target graveyard library oracle multiplayer
+def "Stand-in Shaman" oracle cf7352bf-3971-4bb7-88b9-65ab9a219289
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p2 6 5 4 3 2 1
+card p1 hand "Stand-in Shaman" as @shaman
+card p2 graveyard "Plain Cub" as @c1
+card p2 graveyard "Plain Cub" as @c2
+card p3 graveyard "Plain Cub" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @shaman
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+
+
+[expect]
+decision p1 choose
+offered target @c1
+offered target @c2
+
+[actions]
+p1 choose target @c1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @c1
+zone @c2 graveyard
+zone @other graveyard
+count p2 library 6
+count p2 graveyard 1
+count p3 graveyard 1

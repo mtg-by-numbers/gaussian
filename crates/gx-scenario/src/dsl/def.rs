@@ -133,6 +133,9 @@ pub enum Where {
     /// Is an attacking creature (CR 506.4, 611.3a): the signature's
     /// attacking status bit.
     Attacking,
+    /// Is a blocking creature (CR 506.4, 611.3a): the signature's
+    /// blocking status bit.
+    Blocking,
     /// Is tapped (CR 110.5, 611.3a): the signature's tapped status bit.
     Tapped,
     /// Is untapped (CR 110.5, 611.3a): the signature's tapped status bit, clear.

@@ -134,3 +134,31 @@ impl Exec<'_> {
         None
     }
 }
+
+/// Whether `ADD_EFFECT` is a single-part `+0/+0` layer-7c P/T modification
+/// (CR 613.4c): a pure no-op (e.g. `{X}: +X/+0 until end of turn` at `X = 0`)
+/// that stages no `CeRecord` and preserves every characteristic.
+pub(super) fn is_noop_mod_pt(
+    prog: &dyn gx_view::ce::part::Program,
+    rid: u16,
+    part: u8,
+    first: &gx_view::ce::part::Part,
+    regs: [i16; 3],
+) -> bool {
+    if first.op != gx_view::ce::part::Op::ModPt
+        || first.layer != gx_view::ce::part::layer::L7C
+        || first.cda
+        || first.arg != 0
+        || part
+            .checked_add(1)
+            .is_some_and(|next| prog.part(rid, next).is_some())
+    {
+        return false;
+    }
+    let (dp, dt) = if first.from_regs {
+        (regs[0], regs[1])
+    } else {
+        (first.p, first.t)
+    };
+    dp == 0 && dt == 0
+}

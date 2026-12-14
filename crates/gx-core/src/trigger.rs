@@ -326,6 +326,32 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     }
 }
 
+/// CR 702.130a, 603.7c: a blocked trigger of a compiled ability keeps the
+/// defending seat of its attacker (`REF_SEAT`, seat + 1), so it still
+/// resolves when the attacker is gone by then. A change row (`b` is a count,
+/// an effect made the attacker blocked, CR 509.3c) names its attacker `a`, so
+/// it keeps the seat the same way.
+fn blocked_defender<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    ev: &Event,
+    p: &mut Pending,
+) {
+    if ev.kind != K::Act as u8
+        || ev.cause != act_kind::BLOCKERS_DECLARED
+        || p.flags & pflag::PROGRAM == 0
+        // Engine point (CR 509.3c): a change row saves no seat.
+        || (ev.flags() & crate::control::combat::BLOCKERS_CHANGED != 0
+            && gx_state::mutant::on("become-blocked-saves-no-defender"))
+    {
+        return;
+    }
+    let s = crate::control::combat::defended::defending_of_source(g, &d.view(), ev.a);
+    if s != gx_prog::filter::NO_DEFENDING {
+        p.reserve = u16::from(s) + 1;
+    }
+}
+
 /// CR 702.40a: a cast's pending row carries the spells cast this turn by every
 /// player through that cast (`ctx.event_n`), so a later one is not in it: the
 /// tally of the folded batch, less the casts after this one in the batch.
@@ -408,6 +434,7 @@ where
                 p.amount = x.amount;
             }
             cast_amount(g, &ev, (rows, x.row as usize), &mut p);
+            blocked_defender(g, &*d, &ev, &mut p);
             (e, live_unattach, p)
         };
         let named = link::named_of(g, &e, &mut p);

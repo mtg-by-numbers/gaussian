@@ -12,8 +12,8 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
-use gx_ir::effect::{CopySpell, Effect};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
+use gx_ir::effect::{CopySpell, CopySpellTo, CopyTo, Effect};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value as Num;
 
@@ -27,6 +27,7 @@ fn face_rec(card_json: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json::parse(card_json.as_bytes()).expect("valid json"),
     }
 }
@@ -233,4 +234,37 @@ fn a_cast_trigger_copies_the_triggering_spell() {
         compile(vec![copy(ObjRef::EventSubject, PlayerRef::You, 1, true)]),
         Err("engine:event subject outside a trigger".to_string())
     );
+}
+
+fn copy_to(spell: ObjRef, controller: PlayerRef, to: CopyTo) -> Effect {
+    Effect::CopySpellTo(Box::new(CopySpellTo { spell, controller, to }))
+}
+
+/// CR 707.10e: the copy that targets a named object is one op that makes no
+/// copy (its register dead) when the object is no legal target; CR 707.10d: one
+/// such op for each member of a set, in a loop.
+#[test]
+fn a_copy_that_takes_its_target_is_one_op_for_one_object_or_each_of_a_set() {
+    let one = copy_to(ObjRef::Target(0), PlayerRef::You, CopyTo::One(ObjRef::Source));
+    assert_eq!(
+        compile(vec![one]),
+        Ok(want("COPY_STACK_OBJECT_TO r1, r0, ctx.self\nRET"))
+    );
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Any,
+    };
+    let each = copy_to(ObjRef::Target(0), PlayerRef::You, CopyTo::Each(set));
+    // The copies made are counted and ordered after the loop (CR 707.10d).
+    let ops = "LOAD r2, #0\nFOR_EACH_OBJ r4, #0, #7\nCOPY_STACK_OBJECT_TO r1, r0, r4\n\
+        LOAD r3, #0\nEQ r3, r1, r1\nADD r2, r2, r3\nNEXT #1\nORDER_COPIES r2\nRET";
+    assert_eq!(compile(vec![each]), Ok(want(ops)));
+}
+
+/// The copy is the ability controller's: any other controller refuses by name.
+#[test]
+fn a_copy_that_takes_its_target_is_the_controllers() {
+    let other = copy_to(ObjRef::Target(0), PlayerRef::ControllerOf(ObjRef::Target(0)), CopyTo::One(ObjRef::Source));
+    assert_eq!(compile(vec![other]), Err("engine:copy spell to controller".into()));
 }

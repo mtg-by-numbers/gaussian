@@ -419,6 +419,7 @@ impl<G: Layout> Game<G> {
             Some(id) => id,
             None => self.next_card()?,
         };
+        self.prog.note_card(card);
         if let Some(r) = row {
             self.prog.bind(card, r).map_err(refused)?;
         }

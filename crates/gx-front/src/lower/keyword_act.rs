@@ -67,12 +67,23 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
 /// object can't attack or block and its activated abilities can't be activated; the
 /// actor is the ability's controller.
 fn detain(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::{change::Change, continuous::Continuous, continuous::Duration, rule::Rule};
     super::statics::check_keys(x, &["object"]).map_err(|_| shape("detain"))?;
     if !is_you(actor) {
         return Err(shape("detain actor"));
     }
-    let o = obj_ref(field(x, "object"))?;
+    detain_set(gx_ir::filter::ObjSet::One(obj_ref(field(x, "object"))?))
+}
+
+/// The hold of a detain on the objects of one set (CR 701.35a): the continuous
+/// effect that bans attacks, blocks and activations until the detainer's next turn.
+fn detain_set(set: gx_ir::filter::ObjSet) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::{change::Change, continuous::Continuous, continuous::Duration, rule::Rule};
+    // Mutant: a second target of a set is not held.
+    if crate::toggle::on("detain-first-target-only")
+        && matches!(set, gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::Target(i)) if i > 0)
+    {
+        return Ok(Vec::new());
+    }
     let rule = |r| Change::Rule(Box::new(r));
     let mut changes = vec![rule(Rule::CantAttack), rule(Rule::CantBlock)];
     // Mutant: the activated abilities stay usable.
@@ -85,7 +96,7 @@ fn detain(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         Duration::UntilYourNextTurn
     };
-    let on = super::effects::recipient(gx_ir::filter::ObjSet::One(o));
+    let on = super::effects::recipient(set);
     Ok(vec![Effect::Continuous(Continuous {
         duration,
         changes,
@@ -141,6 +152,9 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     if act.str() == Some("Forage") {
         return Some(forage(a));
     }
+    if let Some(x) = act.get("Blight") {
+        return Some(blight(a, x));
+    }
     if let Some(x) = act.get("CollectEvidence") {
         return Some(collect_evidence(a, x));
     }
@@ -188,15 +202,57 @@ fn airbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     )))])
 }
 
-/// "Forage" as an instruction (CR 701.61a): exile three cards from your graveyard or
-/// sacrifice a Food, one payment of the two ways (CR 118.8). The actor is the
-/// ability's controller; the cost form (a part of an activation's cost) is not built.
+/// "Forage" as an instruction (CR 701.61a): one payment of the two ways (CR 118.8).
+/// The actor is the ability's controller.
 fn forage(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::cost::{Cost, CostPart};
-    use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
     if !is_you(field(a, "actor")) {
         return Err(shape("forage actor"));
     }
+    let cost = gx_ir::cost::Cost {
+        parts: vec![forage_cost()],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+}
+
+/// "Blight N" as an instruction (CR 701.68a): one payment of the cost part, by the ability's
+/// controller; another player's blight is not lowered.
+fn blight(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["amount"]).map_err(|_| shape("blight"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("blight actor"));
+    }
+    let cost = gx_ir::cost::Cost {
+        parts: vec![blight_cost(field(x, "amount"))?],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+}
+
+/// The cost part of "blight N" (CR 701.68a): a fixed amount of 1 to 255.
+fn blight_cost(amount: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
+    match number(amount)? {
+        gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => {
+            Ok(gx_ir::cost::CostPart::Blight(n as u8))
+        }
+        _ => Err(shape("blight amount")),
+    }
+}
+
+/// "Blight N" and "forage" as a part of a cost (CR 701.68a, 701.61a): the
+/// `Keyword` cost part; any other action refuses by name.
+pub(super) fn cost_part(x: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
+    match field(x, "action").str() {
+        Some("Forage") => Ok(forage_cost()),
+        Some("Blight") => blight_cost(field(x, "amount")),
+        Some(other) => Err(format!("CostPart::Keyword[{other}]")),
+        None => Err(shape("keyword cost")),
+    }
+}
+
+/// Forage as one cost part (CR 701.61a): exile three cards from your graveyard
+/// or sacrifice a Food you control.
+fn forage_cost() -> gx_ir::cost::CostPart {
+    use gx_ir::cost::{Cost, CostPart};
+    use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
     let yard = ObjSet::Zone {
         zone: Zone::Graveyard,
         players: Some(PlayerSet::One(gx_ir::filter::PlayerRef::You)),
@@ -236,10 +292,7 @@ fn forage(a: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         vec![one(exile), one(sac)]
     };
-    let cost = Cost {
-        parts: vec![CostPart::OneOf(ways)],
-    };
-    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+    CostPart::OneOf(ways)
 }
 
 /// "Collect evidence N" as an instruction (CR 701.59a): one payment of graveyard cards of
@@ -297,7 +350,7 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
 }
 
-/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a) or of `Goad`: one `PhaseOut` per set
+/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a), `Airbend` (CR 701.65a), `Detain` (CR 701.35a) or of `Goad`: one act per set
 /// of the objects (a union of targets is several sets), for the caller to
 /// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
 /// shape.
@@ -306,6 +359,8 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if field(field(a, "action"), "Goad").obj().is_some() {
         return super::lanes::goad::each(a);
     }
+    let airbend = field(a, "action").str() == Some("Airbend");
+    let detain = field(a, "action").str() == Some("Detain");
     let phase = field(field(a, "action"), "PhaseOut");
     if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
         return Err(shape("phase out each"));
@@ -321,8 +376,21 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         set_list(objects, &mut sets)?;
     }
-    let phase = |s| Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)));
-    Ok(sets.into_iter().map(phase).collect())
+    if detain {
+        let mut out = Vec::new();
+        for s in sets {
+            out.extend(detain_set(s)?);
+        }
+        return Ok(out);
+    }
+    let act = |s| {
+        Effect::KeywordAct(Box::new(if airbend {
+            KeywordAct::AirbendEach(s)
+        } else {
+            KeywordAct::PhaseOut(s)
+        }))
+    };
+    Ok(sets.into_iter().map(act).collect())
 }
 
 /// `Operation::Manifest` from the top of the actor's own library, and

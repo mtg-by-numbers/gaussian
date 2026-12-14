@@ -1,5 +1,5 @@
-# Prowess is a triggered ability: "Whenever you cast a noncreature spell, this
-# creature gets +1/+1 until end of turn" (CR 702.108a). A real prowess
+# Prowess is a triggered ability that fires when its controller casts a noncreature
+# spell and gives the creature +1/+1 until end of turn (CR 702.108a). A real prowess
 # creature gets nothing from casting a creature spell and +1/+1 from casting
 # an instant.
 scenario prowess-pumps-only-on-a-noncreature-spell

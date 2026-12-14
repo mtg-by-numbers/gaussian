@@ -2,8 +2,6 @@
 
 Every event batch is tested against `repl_index` before any member is written, so the common event pays one AND and one branch. At a choice the staged batch moves into a `Replace` frame.
 
-<div class="stats"><div class="stat"><span class="stat-q">Empty bucket</span><span class="stat-v">1</span><span class="stat-u">AND and one branch, empty bucket</span></div><div class="stat"><span class="stat-q">Staged event</span><span class="stat-v">16</span><span class="stat-u">bytes in the Replace frame</span></div><div class="stat"><span class="stat-q">Rule order</span><span class="stat-v">616.1</span><span class="stat-u">earliest class first</span></div><div class="stat"><span class="stat-q">Applied twice</span><span class="stat-v">never</span><span class="stat-u">each entry recorded, CR 614.5</span></div></div>
-
 An op never writes an event directly: it calls `act` with an event batch, often
 of one. Replacement is phase 1 of 03's [batch
 contract](03-events-journal.md#event-batches): every proposed member is tested
@@ -314,10 +312,10 @@ already has, tests each against the printed face the object enters as (a face-do
 entry has no subtypes), and counts a scaling grant before the batch is written,
 so neither the entering object nor anything entering with it is counted
 (CR 614.12). A grant may instead
-carry an "as it enters" choice another permanent gives (riot, read ahead:
+carry an "as it enters" choice another permanent gives (riot, unleash, read ahead:
 `grant_flags::CHOICE`): `grant::counters` returns the choices that met the object, and
 `own::granted` stages their mark rows before its counters, the same rows the object's
-own entry stages; each riot instance asks (CR 702.136b; the answers ride one mark, a haste answer kept), and only read ahead is asked once (CR 702.155c). A granted unleash is refused by name until its bar on blocking (CR 702.98a, 611.3a) is read from the granter. A game whose program has no grant (`has_entry_grants()` false) pays one
+own entry stages; each riot or unleash instance asks (CR 702.136b, 702.98a; the answers ride one mark, a haste answer kept), and only read ahead is asked once (CR 702.155c). A granted unleash's bar on blocking is a combat check of the granter's face (the objects of its set with a +1/+1 counter can't block, CR 702.98a, 611.3a, 613.1f), so it ends with the granter, and the mark of a granted unleash alone never bars (`chosen::UNLEASH_GRANTED`). A game whose program has no grant (`has_entry_grants()` false) pays one
 flag test per entering move. A program that has grant cards pays the pass only
 while a permanent *on the battlefield* carries grants: the gate walks the
 battlefield once per batch, off the slots and their copiable values, with no

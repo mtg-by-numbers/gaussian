@@ -88,7 +88,7 @@ pub struct Tables {
 
 /// The facts table of `book`, built once for the run, with each card's
 /// stable key (`rows/4`): `ids[i]` is card `i + 1`'s Oracle id.
-fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<CardFacts, String> {
+pub(super) fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<CardFacts, String> {
     let cards = u16::try_from(book.len()).unwrap_or(u16::MAX);
     let keys: Vec<i32> = ids.iter().map(|id| card_key(id.as_ref())).collect();
     let f = CardFacts::build(book, cards).with_keys(&keys)?;
@@ -97,7 +97,7 @@ fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<CardFacts, Stri
 
 /// The Oracle ids of the program `link::link` makes of `lists`, by card id
 /// (index = id - 1): the distinct cards its lines name, in Oracle-id order.
-fn oracle_ids<'a>(pool: &'a Pool, lists: &'a [List]) -> Vec<&'a str> {
+pub(super) fn oracle_ids<'a>(pool: &'a Pool, lists: &'a [List]) -> Vec<&'a str> {
     let mut ids: Vec<&str> = lists
         .iter()
         .flat_map(|l| l.main.iter().map(|(c, _)| c).chain(&l.commanders))
@@ -365,7 +365,7 @@ fn needs_stand_in(pool: &Pool, text: &str) -> bool {
 
 /// A `.ids.tsv` file's lines as resolved lines, the form a stand-in pass
 /// reads: every line already carries its Oracle id.
-fn resolved(text: &str) -> Vec<Resolved> {
+pub(super) fn resolved(text: &str) -> Vec<Resolved> {
     names::ids_tsv(text)
         .into_iter()
         .enumerate()
@@ -385,7 +385,7 @@ fn resolved(text: &str) -> Vec<Resolved> {
 }
 
 /// A deck list from a `.ids.tsv` file: `count`, Oracle id, `commander` or not.
-fn list_from_tsv(text: &str) -> List {
+pub(super) fn list_from_tsv(text: &str) -> List {
     let mut list = List::default();
     for (count, id, section) in names::ids_tsv(text) {
         match section {
@@ -401,7 +401,7 @@ fn list_from_tsv(text: &str) -> List {
 
 /// The link refusal: how many cards, how many reasons, the eight that block
 /// the most. Never a card name.
-fn refused(r: &link::Refused) -> String {
+pub(super) fn refused(r: &link::Refused) -> String {
     let mut reasons: Vec<(&String, &usize)> = r.by_reason.iter().collect();
     reasons.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
     let top: Vec<String> = reasons

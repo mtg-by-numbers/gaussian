@@ -156,7 +156,12 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         E::CreateTokens(t)
         | E::CreateTokensTapped(t)
         | E::CreateTokensAttached(t, ..)
-        | E::CreateTokensAttacking(t, ..) => value_mana_spent_colours(&t.count),
+        | E::CreateTokensAttacking(t, ..)
+        | E::CreateTokensAttackingOrWalker(t, ..) => value_mana_spent_colours(&t.count),
+        E::CreateTokensSized(t, n) => {
+            value_mana_spent_colours(&t.count) | value_mana_spent_colours(n)
+        }
+        E::CreateTokensBlocking(t, _) => value_mana_spent_colours(&t.count),
         E::CreateTokenCopies(t) | E::CreateTokenCopiesAttacking(t, _) => {
             value_mana_spent_colours(&t.count)
         }

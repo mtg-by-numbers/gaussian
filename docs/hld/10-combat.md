@@ -401,8 +401,16 @@ A defined token that enters attacking (`Effect::CreateTokensAttacking`,
 each token is `ENTER_ATTACKING` what its source attacks (`GET #ATTACKED`, dead
 for an enchantment), again at the first live opponent, and `RESELECT`ed. Inside
 a for-each-opponent loop it is `ENTER_ATTACKING` at the loop's seat, with no
-choice. The token is never declared; one that may not attack only enters. Each
-opponent's token of such a loop is made in its own step, not one batch.
+choice. The token is never declared; one that may not attack only enters. One
+token for each opponent (`players::attacking`) is made in one batch: the seats
+are pushed on a base-16 list, one `CREATE_TOKEN` per digit between `BATCH_OPEN`
+and `BATCH_CLOSE` (603.2c), then each collected token is `ENTER_ATTACKING` the
+seat of the same digit. "That player or a planeswalker they control"
+(`Effect::CreateTokensAttackingOrWalker`) adds `RESELECT token, seat + 1`: the
+second operand of `RESELECT` narrows the defenders offered to that seat and the
+planeswalkers it controls (0: every defender), so one defender is no question
+(508.4, 508.7, 101.3). A player the triggering event names lowers to
+`ENTER_ATTACKING` at `ctx.event_a`, with no choice.
 
 ### Read-sets and write-sets
 

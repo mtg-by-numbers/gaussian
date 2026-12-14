@@ -82,6 +82,16 @@ pub enum Rule {
     /// The objects' activated abilities can't be activated, mana abilities
     /// and loyalty abilities among them (CR 701.35a).
     CantActivate,
+    /// Optional attack cost: the attacking player may exert this creature as
+    /// it attacks (CR 701.43d, 508.1g).
+    MayExert,
+    // SIGN: #5159 deck 117 (appended)
+    /// The objects crew Vehicles as though their power were `n` greater
+    /// (CR 702.122a, 609.4).
+    CrewBonus(u8),
+    /// The static's controller's creatures untap during each other player's untap step
+    /// (CR 502.3, 611.3a): a rule of the seat, served as a player rule.
+    UntapEachOtherStep,
 }
 
 impl Rule {
@@ -121,6 +131,9 @@ impl Rule {
             Self::IgnoreDefender => return (17, 0),
             Self::ToughnessDamage => return (18, 0),
             Self::CantActivate => return (19, 0),
+            Self::MayExert => return (20, 0),
+            Self::CrewBonus(n) => return (21, i32::from(*n)),
+            Self::UntapEachOtherStep => return (22, 0),
             Self::AttackTax { cost, walkers } => (3u64, *cost, *walkers),
             Self::BlockTax(cost) => (4u64, *cost, false),
             Self::MustAttack => return (5, 0),

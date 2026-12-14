@@ -220,7 +220,7 @@ impl OpGroup {
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xB5, 0xFF);
+pub const FREE: (u8, u8) = (0xB6, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -446,6 +446,8 @@ ops! {
         emits [ZoneMove];
     CopyStackObjectSame = 0x5E "COPY_STACK_OBJECT_SAME" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
         emits [CopyStack];
+    CopyStackObjectTo = 0x5F "COPY_STACK_OBJECT_TO" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
+        emits [CopyStack StackWord];
 
     Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];
@@ -526,8 +528,9 @@ ops! {
     DrawGame = 0x99 "DRAW_GAME" Turn [None None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     Restart = 0x9A "RESTART" Turn [None None None] reads [GAME] chars [] emits [Restart];
     EnterBlocking = 0x9B "ENTER_BLOCKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareBlocker];
-    Reselect = 0x9C "RESELECT" Turn [Obj None None] reads [COMBAT ZONE CONTROL SEAT_STATUS] chars []
+    Reselect = 0x9C "RESELECT" Turn [Obj Val None] reads [COMBAT ZONE CONTROL SEAT_STATUS] chars []
         emits [ReselectAttack ChoiceMade];
+    BecomeBlocked = 0x9D "BECOME_BLOCKED" Turn [Obj None None] reads [COMBAT] chars [] emits [DeclareBlocker];
 
     InSet = 0xA0 "IN_SET" Overflow [Dst Set Obj] reads [] chars [] emits [];
     TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];
@@ -569,6 +572,8 @@ ops! {
     OnceMark = 0xB3 "ONCE_MARK" Overflow [Index None None] reads [LINK] chars [] emits [LinkSet];
     // CR 701.65a: exile the permanent and mark it for its owner to cast for {2}.
     Airbend = 0xB4 "AIRBEND" Overflow [Obj None None] reads [ZONE] chars [] emits [ZoneMove LinkSet];
+    // CR 707.10d: `n` copies on top of the stack, ordered by their controller.
+    OrderCopies = 0xB5 "ORDER_COPIES" Overflow [Val None None] reads [STACK] chars [] emits [StackWord];
 }
 
 const NO_ROW: u8 = 0xFF;

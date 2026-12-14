@@ -124,6 +124,11 @@ fn heard<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
             if self_sac && hears_sacrifice(g, d, prog, &row.entry, (seat, src)).is_some() {
                 sac_units(prog, row, gain);
             }
+        } else if row.ty == gx_prog::spell::this::MANA_ANY {
+            // CR 106.12a: a row that hears any type adds its routine's own units.
+            if tap && made != 0 && hears(g, d, prog, &row.entry, seat, src, made as u8).is_some() {
+                sac_units(prog, row, gain);
+            }
         } else if tap
             && made & (1 << row.ty) != 0
             && hears(g, d, prog, &row.entry, seat, src, 1 << row.ty).is_some()

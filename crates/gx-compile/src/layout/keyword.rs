@@ -67,6 +67,9 @@ pub fn keyword_bit(k: Keyword) -> u64 {
 /// argument: bits 48 to 55, a W U B R G mask (CR 702.16a). Equal to
 /// `gx_view::chars::PROTECTION_ARG`.
 pub const PROTECTION_ARG: u32 = 48;
+/// Where a granted ward's compact cost code sits in the granted-keyword argument, as
+/// `gx_view::chars::WARD_ARG`.
+pub const WARD_ARG: u32 = 56;
 
 /// Where a granted landwalk's mask/variant byte rides in an `AddKeywords`
 /// part's argument: bits 48 to 55 (CR 702.14a, 702.14b, 613.1f). Equal to
@@ -83,6 +86,11 @@ pub fn granted_bits(k: Keyword) -> u64 {
             keyword_bit(k)
         }
         Keyword::Protection(m) => keyword_bit(k) | u64::from(m) << PROTECTION_ARG,
+        // CR 702.21a, 613.1f: a granted ward carries its compact cost code in `arg` (the
+        // layer-6 reader ors it onto the ward base); a cost with no compact form grants none.
+        Keyword::Ward(_) if crate::toggle::on("granted-ward-no-cost") => keyword_bit(k),
+        Keyword::Ward(m) => ward_code(&m).map_or(0, |c| keyword_bit(k) | u64::from(c) << WARD_ARG),
+        Keyword::WardLife(_) => 0,
         Keyword::Landwalk(0) => 0,
         Keyword::Landwalk(m) => keyword_bit(k) | u64::from(m) << LANDWALK_ARG,
         k => keyword_bit(k),
@@ -111,4 +119,26 @@ pub fn ability_bit(a: &gx_ir::ability::Ability) -> u64 {
         C::Affinity(_) | C::AffinitySubtype(_) => kw::AFFINITY,
         _ => 0,
     }
+}
+
+/// The compact ward code of a mana cost (`gx-core`'s `encode_ward`, the form that needs no
+/// table): generic mana up to 15 and at most one other pip of one; `None` for any other cost.
+fn ward_code(m: &gx_ir::cost::ManaCost) -> Option<u8> {
+    use gx_prog::spell::GENERIC;
+    if m.x > 0 || !m.flex.is_empty() {
+        return None;
+    }
+    let pips = crate::layout::pips(m);
+    let generic = pips.get(GENERIC).copied().filter(|&g| g <= 15)?;
+    let mut lanes = pips
+        .iter()
+        .take(GENERIC)
+        .enumerate()
+        .filter(|&(_, &n)| n > 0);
+    let extra = match (lanes.next(), lanes.next()) {
+        (None, _) => 0,
+        (Some((i, &1)), None) => i as u8 + 1,
+        _ => return None,
+    };
+    (generic > 0 || extra > 0).then_some(generic | extra << 4)
 }

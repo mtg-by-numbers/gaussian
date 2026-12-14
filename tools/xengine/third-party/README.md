@@ -39,7 +39,11 @@ kept and its size checked against the line; `--games` caps the lines played), `-
 that order, repeats included), `--ops 25,50,75 [--ops-reps N]` (copy, fork and undo at those shares of each
 game, `xe_ops.rs`). A canonical policy needs `--start`; `trace_hash` joins
 the stdout JSON (an FNV-1a digest over every game's rolling digest of its `D` and `E` lines).
-`XENGINE_ENGINE_COMMIT` and `XENGINE_START_SHA256` fill the trace header's `commit` and `start`. Every deal and
+`XENGINE_ENGINE_COMMIT` and `XENGINE_START_SHA256` fill the trace header's `commit` and `start`. `XENGINE_TRACE_CHARS=1`
+adds gaussian's `C` record (and, with `--trace-verbose`, its `F` bytes) at each sync point, the game's start and each
+priority decision posed (#5174): every battlefield permanent by ref, its power and toughness after the engine's
+own layer 7, its card types and colours (CR 613.1d, 613.1e, 613.4; `gx-oracle` `trace/chars.rs`), side data that
+`parity.py` pairs with gaussian's by k (class `chars`). Every deal and
 answer runs inside `xe_engine_step`, the frame Callgrind's toggle and the DHAT split count as the engine.
 
 Staging: with `THIRD_PARTY_EXAMPLES` (a directory of the clone's bench crate) and `GAUSSIAN_DIR` set, `run.sh`

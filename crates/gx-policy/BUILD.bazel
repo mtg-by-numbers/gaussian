@@ -70,7 +70,7 @@ gx_tests(
     # One target per baseline's series test (tests/game.rs `_shard_<letter>`):
     # in one target the games ran 220-260 s of the 300 s timeout (on the picker's
     # decks; the fixture decks play the three seeds of a baseline in seconds).
-    shards = {"game": ["a", "b", "c", "d", "e"]},
+    shards = {"game": ["a", "b", "c", "d", "e", "f"]},
     # The `hbot` series tests share one harness directory (`tests/hbot/`), which
     # the per-test glob only finds for `hbot.rs` itself.
     extra_srcs = {

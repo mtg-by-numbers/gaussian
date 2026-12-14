@@ -19,6 +19,10 @@
 //! then tests the filter on the few permanents that make its type, until one
 //! passes. The board is read again when the activation sets or the links move.
 //!
+//! One transition asks the same leg of the same permanent more than once (the
+//! casts' listing, the abilities' listing, a payment's re-checks): [`holds`]
+//! keeps each answer, [`Asked`], while no facet is written.
+//!
 //! The board stands on two generations only: the activation sets' (a permanent,
 //! its face, controller, types, colours or abilities moved) and the links' (a
 //! chosen colour). A mana word that some day reads another fact (a count, a
@@ -46,8 +50,115 @@ use super::super::{identity, plain, potential, walk};
 
 /// Whether `seat`, activating the ability of the permanent in `slot`, finds a
 /// permanent passing `l.filter` that could make mana of type `l.n`.
-#[inline(never)]
+///
+/// One transition lists the same ability more than once (the casts' walk and
+/// the abilities' walk, the payment's re-checks) over a store no write has
+/// touched, so the answers are kept in [`Asked`], each with the sum of the
+/// facet generations it was read at: a write to any facet moves the sum
+/// (generations only go up, a rollback's too), and the answer is read again.
+#[inline]
 pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    let stamp = facets(&*cx.d);
+    let ask = Ask {
+        stamp,
+        leg: core::ptr::from_ref(l) as usize,
+        slot,
+        seat,
+        yes: false,
+    };
+    let i = Asked::at(&ask);
+    if let Some(yes) = cx
+        .asked
+        .as_ref()
+        .and_then(|k| k.at.get(i))
+        .and_then(|a| a.read(&ask))
+    {
+        #[cfg(debug_assertions)]
+        debug_assert_eq!(yes, fresh(cx, seat, slot, l), "the kept answer");
+        return yes;
+    }
+    let yes = fresh(cx, seat, slot, l);
+    if let Some(a) = cx.asked.get_or_insert_with(Asked::new).at.get_mut(i) {
+        *a = Ask { yes, ..ask };
+    }
+    yes
+}
+
+/// What [`holds`] answered, kept for the transition (a small direct-mapped
+/// table: a lost entry is asked again). The context holds none until the
+/// first ask, so a program with no such leg pays nothing for it.
+#[derive(Clone, Copy)]
+pub(crate) struct Asked {
+    at: [Ask; ASKED],
+}
+
+/// Entries of [`Asked`].
+const ASKED: usize = 32;
+
+#[derive(Clone, Copy)]
+struct Ask {
+    /// The wrapping sum of the facet generations, plus one (0: empty). The
+    /// views stand on the same kind of sum; a transition does not write four
+    /// billion times.
+    stamp: u32,
+    /// The leg's place in the program: one leg is one place for the run.
+    leg: usize,
+    slot: u16,
+    seat: u8,
+    yes: bool,
+}
+
+impl Asked {
+    pub(crate) const fn new() -> Self {
+        Self {
+            at: [Ask {
+                stamp: 0,
+                leg: 0,
+                slot: 0,
+                seat: 0,
+                yes: false,
+            }; ASKED],
+        }
+    }
+
+    fn at(a: &Ask) -> usize {
+        (usize::from(a.slot) + a.leg / size_of::<Leg>()) % ASKED
+    }
+}
+
+impl Ask {
+    /// The answer kept in this entry, when it is `ask`'s.
+    fn read(&self, ask: &Ask) -> Option<bool> {
+        (self.stamp == ask.stamp
+            && self.leg == ask.leg
+            && self.slot == ask.slot
+            && self.seat == ask.seat)
+            .then_some(self.yes)
+    }
+}
+
+/// The wrapping sum of every facet's generation, plus one: it moves when any facet is
+/// written, so the store, and the views built from it, are as they were when
+/// it is the same.
+fn facets<D: Buffer + ?Sized>(d: &D) -> u32 {
+    let v = d.view();
+    v.generations
+        .get(..4 * 64)
+        .unwrap_or(&[])
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .fold(1u32, |s, &b| s.wrapping_add(u32::from_le_bytes(b)))
+}
+
+/// [`holds`] read from the board.
+#[inline(never)]
+fn fresh<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,

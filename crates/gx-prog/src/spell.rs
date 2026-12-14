@@ -247,6 +247,15 @@ impl Default for ModePick {
 
 pub mod mode_history;
 
+/// Who chooses a modal spell's modes (`Program::mode_chooser`, CR 700.2e).
+pub mod mode_chooser {
+    /// The spell's controller, as 700.2a says.
+    pub const CONTROLLER: u8 = 0;
+    /// A player other than the controller; the controller decides which one
+    /// when there are several (CR 700.2e).
+    pub const ANOTHER: u8 = 1;
+}
+
 /// Whether an activated ability is a mana ability (CR 605.1a): it has no
 /// target, it could add mana, it is not a loyalty ability, and neither its
 /// cost nor its effect moves a card to or from a library. The compiler sets
@@ -384,6 +393,19 @@ pub enum On {
     /// for the creator seat, never on a resolved spell copy (CR 608.3f,
     /// 707.10f). Appended.
     CreatesToken,
+    /// Linked trigger for a creature's own optional attack exert cost
+    /// (CR 701.43d, 607.2h): never heard from the event stream; pended directly
+    /// when that optional cost is paid. Appended.
+    ExertAttack,
+    /// A player exerts a permanent (CR 701.43, 603.2): an `Act` row of action
+    /// `EXERTED`, `a` the permanent and `seat` the exerting player. Appended.
+    Exerts,
+    /// A creature fights (CR 701.14a, 603.2): an `Act` row of action `FOUGHT`,
+    /// `a` the creature and `seat` its controller. Appended.
+    Fights,
+    /// A Vehicle becomes crewed (CR 702.122e, 603.2): an `Act` row of action
+    /// `CREWED`, `a` the Vehicle and `seat` its controller. Appended.
+    Crewed,
 }
 
 impl On {
@@ -468,6 +490,21 @@ pub struct Trigger<'a> {
     /// pending row's and the stack object's `ability`; below `0x8000`,
     /// whose bit names a delayed or reflexive record).
     pub effect: Spell<'a>,
+}
+
+/// A triggered ability's target count read from the game (CR 603.3d, 601.2c):
+/// the word's first target, the routine's ops `from..to` that compute the
+/// count into register `reg`. The word's places at or past it are not asked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CountRead {
+    /// The first target of the word.
+    pub start: u8,
+    /// The first op that computes the count.
+    pub from: u16,
+    /// One past the last.
+    pub to: u16,
+    /// The register they leave it in.
+    pub reg: u8,
 }
 
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks

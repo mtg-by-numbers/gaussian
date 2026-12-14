@@ -48,7 +48,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BlockedByFirstBlockerOnly,
         &["509.3d"],
-        &["becomes-blocked-by-a-creature-triggers-once-per-blocker"],
+        &[
+            "becomes-blocked-by-a-creature-triggers-once-per-blocker",
+            "a-real-creature-becomes-blocked-by-a-creature-triggers-per-blocker",
+        ],
     ),
     (
         M::BlockedBySkipsEntered,

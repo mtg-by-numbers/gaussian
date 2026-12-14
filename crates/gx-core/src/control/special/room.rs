@@ -19,6 +19,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
+use gx_view::derive::Buffer;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{affordable_legs, land};
@@ -107,7 +108,8 @@ pub(in crate::control) fn cost_ability<
 ) -> Option<Ability<'p>> {
     let src = super::frame_source(cx, f);
     let si = gx_state::store::resolve(cx.g.regions().slots, src)?;
-    let card = cx.g.regions().slots.get(usize::from(si))?.card;
+    let own = cx.g.regions().slots.get(usize::from(si))?.card;
+    let card = crate::exec::faces::door::card_of(&cx.d.view(), usize::from(si), own);
     ability_of(cx.env.derive.prog, card, u8::from(key == COST_KEY_DOOR.1))
 }
 
@@ -136,7 +138,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pot: &mut Option<crate::mana::Supply>,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let (card, ok) = {
+    let (own, ok) = {
         let r = cx.g.regions();
         let Some(s) = r.slots.get(usize::from(slot)) else {
             return Ok(false);
@@ -149,7 +151,12 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mine = s.zone == zone::battlefield(r.n) && s.controller() == seat;
         (s.card, locked && mine && has_halves(s.status))
     };
-    if !ok || prog.layout(card) != gx_view::ce::part::layout::ROOM {
+    // CR 709.5b, 709.5e: the halves are the copiable values' (a copy of a Room).
+    if !ok {
+        return Ok(false);
+    }
+    let card = crate::exec::faces::door::card_of(&cx.d.view(), usize::from(slot), own);
+    if prog.layout(card) != gx_view::ce::part::layout::ROOM {
         return Ok(false);
     }
     let Some(half) = prog.spell(card, door + 1) else {

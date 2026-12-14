@@ -223,7 +223,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
-        | Filter::HasFamily(_) => {}
+        | Filter::IsAttached
+        | Filter::HasFamily(_)
+        | Filter::CastFrom(_) => {}
     }
 }
 
@@ -279,7 +281,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             obj_ref(*o, seen);
             filter(f, seen);
         }
-        Cond::DayNight(_) => {}
+        Cond::DayNight(_) | Cond::FlipWon => {}
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -354,7 +356,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
         | Effect::Unprepare(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) => obj_ref(*o, seen),
+        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
             set,
@@ -396,7 +398,17 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
+        Effect::CreateTokensSized(k, n) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            value(n, seen);
+        }
         Effect::CreateTokensAttached(k, host, _) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            obj_ref(*host, seen);
+        }
+        Effect::CreateTokensBlocking(k, host) => {
             player_ref(k.who, seen);
             value(&k.count, seen);
             obj_ref(*host, seen);
@@ -405,6 +417,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
             at.iter().for_each(|p| player_ref(*p, seen));
+        }
+        Effect::CreateTokensAttackingOrWalker(k, _, at) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            player_ref(*at, seen);
+        }
+        Effect::CreateTokenCopiesEach(k) => {
+            obj_set(&k.of, seen);
+            player_ref(k.who, seen);
         }
         Effect::CreateTokenCopiesAttacking(k, at) => {
             obj_ref(k.of, seen);
@@ -492,13 +513,20 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p) => player_ref(*p, seen),
-            gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
+            gx_ir::effect::KeywordAct::BecomeDayNight(_)
+            | gx_ir::effect::KeywordAct::BecomeCrewed => {}
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
-            gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
+            gx_ir::effect::KeywordAct::PhaseOut(s)
+            | gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
                 player_ref(*who, seen);
                 value(count, seen);
+            }
+            gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {
+                obj_set(what, seen);
+                player_ref(*player, seen);
+                obj_set(host, seen);
             }
         },
         Effect::BecomeMonarch(p) | Effect::Venture(p) => player_ref(*p, seen),
@@ -533,6 +561,14 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::CopySpell(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
+        }
+        Effect::CopySpellTo(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+            match &x.to {
+                gx_ir::effect::CopyTo::One(o) => obj_ref(*o, seen),
+                gx_ir::effect::CopyTo::Each(set) => obj_set(set, seen),
+            }
         }
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)

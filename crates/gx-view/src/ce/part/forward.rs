@@ -61,6 +61,9 @@ macro_rules! forward_program {
         fn has_aftermath(&$s) -> bool {
             $inner.has_aftermath()
         }
+        fn has_chance_rows(&$s) -> bool {
+            $inner.has_chance_rows()
+        }
         fn tally_clamp(&$s) -> &gx_prog::spell::tally::Clamp {
             $inner.tally_clamp()
         }
@@ -121,6 +124,9 @@ macro_rules! forward_program {
         fn has_entries(&$s) -> bool {
             $inner.has_entries()
         }
+        fn entry_bound(&$s, card: u16, face: u8) -> u8 {
+            $inner.entry_bound(card, face)
+        }
         fn has_entry_sizes(&$s) -> bool {
             $inner.has_entry_sizes()
         }
@@ -175,8 +181,14 @@ macro_rules! forward_program {
         fn target_counts(&$s, routine: u16) -> u16 {
             $inner.target_counts(routine)
         }
+        fn trigger_count(&$s, routine: u16) -> Option<gx_prog::spell::CountRead> {
+            $inner.trigger_count(routine)
+        }
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
+        }
+        fn mode_chooser(&$s, routine: u16) -> u8 {
+            $inner.mode_chooser(routine)
         }
         fn mode_commander(&$s, routine: u16) -> bool {
             $inner.mode_commander(routine)

@@ -211,8 +211,8 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
     }
 }
 
-/// The cost part index of "the object that paid cost part `k` of this
-/// activated ability" (CR 400.7j), when `v` is exactly that query:
+/// The cost part index of the object that paid cost part `k` of this
+/// activated ability (CR 400.7j), when `v` is exactly that query:
 /// `Query{index: 0, objects: CostObjects{component: [k], payment: Activation,
 /// phase, view}}`: `Before, Inputs` as it was paid, `After, Performed` what the
 /// payment made of it. Any other `Query` or `CostObjects` form is `None`.
@@ -269,7 +269,7 @@ fn same_object(v: &Value) -> Result<Filter, Refusal> {
     }
 }
 
-/// The zone of "the one object the triggering event's subject became here",
+/// The zone of the one object the triggering event's subject became here,
 /// when `v` is exactly that query: `Query{index: 0, objects: InZone{objects:
 /// One(EventDestination), zone: Z}}`. Anything else is `None`.
 fn source_card_zone(v: &Value) -> Option<Zone> {
@@ -554,6 +554,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             PlayerSet::Opponents(PlayerRef::You) => Filter::Owner(Relation::Opponent),
             _ => return Err(shape("relation")),
         },
+        Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
         Some("AttachedTo") => attached_to(a)?,
         // CR 201.2a: "with the same name as" an earlier target; compile lowers only a target.
@@ -613,6 +614,9 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
                     let owner = match p {
                         PlayerSet::One(PlayerRef::You) => Relation::You,
                         PlayerSet::Opponents(PlayerRef::You) => Relation::Opponent,
+                        // CR 115.1, 400.1: "target player's graveyard", the player an
+                        // earlier target of the same ability chose.
+                        PlayerSet::One(PlayerRef::Target(k)) => Relation::TargetPlayer(k),
                         _ => return Err(shape("zone owner")),
                     };
                     Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(owner)])
@@ -708,6 +712,13 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         // `EventSubject`, so `ControllerOf(EventSubject)`, a property read on
         // it and an `ObjectMatches` over it keep their kind refusals.
         Some("One") if kind(a) == Some("EventSubject") => Ok(ObjSet::EventGroup),
+        // CR 509.3d: "that creature" of a block pair, the same one-member group.
+        Some("One")
+            if kind(a) == Some("BlockPair")
+                && obj_ref(a).is_ok_and(|o| o == ObjRef::EventSubject) =>
+        {
+            Ok(ObjSet::EventGroup)
+        }
         Some("One") => Ok(ObjSet::One(obj_ref(a)?)),
         Some("Targets") => a
             .int()

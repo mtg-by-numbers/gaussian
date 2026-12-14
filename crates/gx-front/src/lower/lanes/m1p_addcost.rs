@@ -4,8 +4,8 @@
 //! A `Choice` cost part lowers to `CostPart::OneOf`, each option by the shared
 //! cost lowering (`ability::cost`), so an option with a part that does not
 //! lower keeps that part's refusal. A spell's required additional cost whose
-//! one part is such a choice ("as an additional cost to cast this spell,
-//! sacrifice a creature or pay {3}{B}") lowers to `Casting::AdditionalCost`
+//! one part is such a choice (an additional cost of a sacrifice or a mana
+//! payment) lowers to `Casting::AdditionalCost`
 //! with that one part; what the engine takes of it is the compile path's
 //! (`gx-compile::routine::m1p_addcost`), which refuses the rest by name.
 

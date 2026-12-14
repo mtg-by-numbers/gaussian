@@ -33,11 +33,25 @@ fn extra_land_plays_compile_to_grant_rule() {
     assert_eq!(op.args[1], Arg::Imm(2));
 }
 
+/// Hexproof for the turn is one `GRANT_RULE` of kind `HEXPROOF` (CR 702.11c).
+#[test]
+fn hexproof_compiles_to_grant_rule() {
+    let c = compile(&body(Rule::Hexproof), &Subtypes::default()).expect("compiles");
+    let op = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok())
+        .find(|i| i.op == Opcode::GrantRule)
+        .expect("a GRANT_RULE op");
+    assert_eq!(op.args[0], Arg::Imm(u16::from(kind::HEXPROOF)));
+    assert_eq!(op.args[1], Arg::Imm(0));
+}
+
 /// A rule this op does not build, and zero more plays, refuse.
 #[test]
 fn other_rules_refuse() {
     let refused = |r| compile(&body(r), &Subtypes::default()).expect_err("refuses");
-    assert_eq!(refused(Rule::Hexproof), "engine:turn rule");
+    assert_eq!(refused(Rule::NoMaxHandSize), "engine:turn rule");
     assert_eq!(refused(Rule::ExtraLands(0)), "engine:turn rule");
 }
 

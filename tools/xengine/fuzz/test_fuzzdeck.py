@@ -17,6 +17,24 @@ class TestFuzzDeck(unittest.TestCase):
     def setUpClass(cls):
         cls.tsv_text, cls.cards, cls.pool_hash, cls.facts_hash = fuzzdeck.synthetic_pool()
 
+    def test_weights_deal_toward_the_unplayed_and_are_part_of_the_hash(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            (p / "facts.tsv").write_text(self.tsv_text, encoding="utf-8")
+            spells = sorted(o for o, c in self.cards.items() if not fuzzdeck.is_land(c))
+            (p / "w.tsv").write_text("".join(f"{o}\t{40 if i % 2 else 1}\n" for i, o in enumerate(spells)), encoding="utf-8")
+            (p / "bad.tsv").write_text(f"{spells[0]}\t0\n", encoding="utf-8")
+            plain = fuzzdeck.load_facts_and_pool(p / "facts.tsv")
+            heavy = fuzzdeck.load_facts_and_pool(p / "facts.tsv", weights_path=p / "w.tsv")
+            self.assertEqual(plain[1:], (self.pool_hash, self.facts_hash))
+            self.assertNotEqual(heavy[2], plain[2])
+            self.assertEqual(heavy[0][spells[1]]["weight"], 40)
+            share = lambda cards, ph, fh: sum(n for i in range(12) for o, n in fuzzdeck.generate_deck(
+                cards, ph, fh, profile="mixed", run_seed=3, index=i)["entries"] if o in spells[1::2])
+            self.assertGreater(share(*heavy), share(*plain))
+            with self.assertRaises(ValueError):
+                fuzzdeck.load_weights(p / "bad.tsv")
+
     def _assert_deck_valid(self, deck, deck_size):
         errs = fuzzdeck.check_deck_legality(
             deck["entries"], self.cards, deck["colours"], deck_size, deck["creature_floor"], deck["curve_targets"])

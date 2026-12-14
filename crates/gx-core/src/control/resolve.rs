@@ -45,13 +45,16 @@ use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 
-use super::{Ctx, Flow, FrameRef, GameStore, StepError, cast, priority};
+use super::{Ctx, Decision, DecisionKind, Flow, FrameRef, GameStore, StepError, cast, priority};
 use crate::exec::{Context, Exec, ExecError, Regs, Routine, Work};
+use crate::legal::Sink;
 use crate::target;
 
 pub(crate) mod battle;
 pub(crate) mod begin_cast;
 mod bestow;
+pub(crate) mod copy_legal;
+pub(crate) mod copy_order;
 mod finish;
 pub(crate) mod fused;
 mod levels;
@@ -93,6 +96,9 @@ pub mod flag {
     pub const PROTECTOR_CHOSEN: u8 = 16;
     /// A fused split spell runs its right half (CR 702.102d).
     pub const RIGHT_HALF: u8 = 32;
+    /// The controller orders the copies a routine just made (CR 707.10d); `aux`
+    /// holds `n << 16 | k`.
+    pub const ORDERING: u8 = 64;
 }
 
 fn reg_at(i: usize) -> usize {
@@ -107,8 +113,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
     let fl = cx.read(at + FLAGS, 1) as u8;
-    if fl & flag::LEAVING != 0 {
-        return done(cx);
+    if let Some(flow) = waiting(cx, f, fl)? {
+        return Ok(flow);
     }
     let prog = cx.env.derive.prog;
     let (si, found, ability, fused) = fused::lookup(cx.g, prog, o);
@@ -210,6 +216,22 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// A resolution that only finishes a step it began: the leave that waits in a
+/// `Replace` frame, or the copies' order (CR 707.10d).
+fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    fl: u8,
+) -> Result<Option<Flow>, StepError> {
+    if fl & flag::LEAVING != 0 {
+        return done(cx).map(Some);
+    }
+    if fl & flag::ORDERING != 0 {
+        return copy_order::run(cx, f).map(Some);
+    }
+    Ok(None)
+}
+
 /// `ctx.x` of a resolving object: a spell's or an activated ability's own
 /// announced X (CR 107.3a); for a triggered ability the X its source was cast
 /// with, kept in its amount as it triggered (CR 107.3m, 113.7a), which the
@@ -229,7 +251,7 @@ fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool
 /// Execution context for a resolving spell or ability: seats, `ctx.source`
 /// (CR 113.7a, 608.2h) and `ctx.x` (CR 107.3a, D17).
 #[inline]
-fn resolve_ctx<G: GameStore>(
+pub(crate) fn resolve_ctx<G: GameStore>(
     g: &mut G,
     si: Option<usize>,
     o: ObjRef,
@@ -631,7 +653,34 @@ pub(crate) fn put_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(())
 }
 
-pub use battle::{enumerate, resume};
+/// The legal list of a `Resolve` frame's decision: the copy order's, else a
+/// Siege protector's.
+pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    kind: DecisionKind,
+    sink: &mut Sink,
+) {
+    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ORDERING != 0 {
+        copy_order::enumerate(cx, f, kind, sink);
+    } else {
+        battle::enumerate(cx, f, kind, sink);
+    }
+}
+
+/// Answers a `Resolve` frame's decision: a copy order's pick, else a Siege protector's.
+pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    d: Decision,
+    action: u32,
+) -> Result<(), StepError> {
+    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ORDERING != 0 {
+        copy_order::resume(cx, f, d, action)
+    } else {
+        battle::resume(cx, f, d, action)
+    }
+}
 
 /// CR 117.3b: after a resolution the active player (or the next live seat,
 /// 800.4j) receives priority.

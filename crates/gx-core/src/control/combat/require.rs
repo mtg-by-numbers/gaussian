@@ -71,6 +71,8 @@ pub const OBJ_SKIP_UNTAP: u8 = 17;
 pub const OBJ_PREPARED: u8 = 18;
 /// `DESIGNATE obj, OBJ_CONNIVED, seat`: emits `Act(CONNIVED)` (CR 701.50f).
 pub const OBJ_CONNIVED: u8 = 19;
+/// `DESIGNATE obj, OBJ_CREWED, seat`: emits `Act(CREWED)` (CR 702.122e).
+pub const OBJ_CREWED: u8 = 20;
 /// Bit in [`EXERT_LINK`]'s value marking a controller-following next-untap
 /// lock (CR 502.3, 611.2a), disjoint from the eight exerting-seat bits `0..8`.
 pub const SKIP_UNTAP_BIT: u16 = 1 << 8;

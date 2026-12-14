@@ -203,7 +203,7 @@ open for every declaration it replays, so the frame opens it always (slice 6). O
 |---|---|---|
 | `DeclareAttacker` | written at each step, observed together at `pc::OBSERVE` once costs are paid ([`attack.rs`](../../crates/gx-core/src/control/combat/attack.rs) lines 630 to 684; 508.1k, 508.1m, 508.2a) | yes, "attacks alone" (506.5) included |
 | `BLOCKERS_DECLARED` | one batch after the last defending seat ([`send.rs`](../../crates/gx-core/src/control/combat/block/send.rs); 509.1i, 509.3) | yes |
-| `DeclareBlocker` | through `act` at each step ([`block.rs`](../../crates/gx-core/src/control/combat/block.rs) line 733) | no: "whenever this blocks" fires mid-declaration, before 509.1i; slice 7 defers it |
+| `DeclareBlocker` | written at each step, observed together in `send.rs`'s closing batch once every defending seat has declared and paid ([`block.rs`](../../crates/gx-core/src/control/combat/block.rs), [`send.rs`](../../crates/gx-core/src/control/combat/block/send.rs); 509.1i, 509.2a, 509.3) | yes |
 
 The scenario mutant `attack-trigger-per-attacker`
 ([`eng_attack_batch.rs`](../../crates/gx-scenario/src/run/engine/mutant/eng_attack_batch.rs)) observes per

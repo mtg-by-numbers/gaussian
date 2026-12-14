@@ -337,6 +337,9 @@ impl Program for RealBook {
     fn entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
         self.enter.of_card(self.dfc.row_of(card, f))
     }
+    fn entry_bound(&self, card: u16, f: u8) -> u8 {
+        self.enter.bound_of_card(self.dfc.row_of(card, f))
+    }
     fn has_entry_sizes(&self) -> bool {
         self.enter.any_sizes()
     }
@@ -390,12 +393,12 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { self.modes.pick_of_routine(routine) }
     modal::mode_methods!(self);
-    fn up_to_targets(&self, routine: u16) -> u16 {
-        upto::of(&self.rows, routine)
-    }
-    fn target_counts(&self, routine: u16) -> u16 {
-        upto::counts_of(&self.rows, routine)
-    }
+    #[rustfmt::skip]
+    fn up_to_targets(&self, routine: u16) -> u16 { upto::of(&self.rows, routine) }
+    #[rustfmt::skip]
+    fn target_counts(&self, routine: u16) -> u16 { upto::counts_of(&self.rows, routine) }
+    #[rustfmt::skip]
+    fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead> { upto::read_of(&self.rows, routine) }
     fn mode_history(&self, routine: u16) -> u8 {
         self.modes.history_of_routine(routine)
     }
@@ -542,7 +545,7 @@ impl Program for RealBook {
             .map_or(&[], |r| &r.combat)
     }
     #[rustfmt::skip]
-    fn has_player_rules(&self) -> bool { self.players.any() }
+    fn has_player_rules(&self) -> bool { self.players.any() || self.rare.turn_rules }
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { self.players.permits() }
     #[rustfmt::skip]

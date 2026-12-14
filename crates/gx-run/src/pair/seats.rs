@@ -23,7 +23,8 @@
 use gx_policy::Policies;
 
 use super::game::{self, N, Played};
-use super::json::{self, ArmRow, Decks, SeatsReport};
+use super::json::{self, ArmRow, SeatsReport};
+use super::pool::TableSource;
 use super::stats::{self, Estimate};
 use super::{Args, arm, detail, par, side, span};
 use crate::pair::{record, search_arm, seq};
@@ -120,12 +121,12 @@ fn schedule(
     policies: &Policies,
     a: &Args,
     names: &[String],
-    t: &game::Tables,
+    tables: &dyn TableSource,
     rotate_decks: bool,
     w: &mut record::Sinks,
 ) -> Result<Vec<Game>, String> {
     if a.jobs > 1 && a.seq.is_none() {
-        let (batches, locals) = par::run_seeds(a.seeds, a.jobs, w, |seed, local| {
+        let (batches, locals) = par::run_seeds(a.seeds, a.jobs, tables, w, |seed, t, local| {
             seed_games(policies, a, names, t, seed, rotate_decks, local)
         })?;
         for local in locals {
@@ -137,7 +138,8 @@ fn schedule(
     let mut games = Vec::with_capacity(seeds * a.rotations);
     for seed in a.seeds.0..=a.seeds.1 {
         let _slot = super::slots::seed(seed == a.seeds.1);
-        games.extend(seed_games(policies, a, names, t, seed, rotate_decks, w)?);
+        let t = tables.for_seed(seed)?;
+        games.extend(seed_games(policies, a, names, &t, seed, rotate_decks, w)?);
         if let Some(delta) = a.seq {
             let decided = (0..t.seats).all(|i| {
                 let (win, place) = (
@@ -214,13 +216,15 @@ pub(super) fn execute(
     names: &[String],
     argv: &[String],
 ) -> Result<u64, String> {
-    let t = super::table(a)?;
+    let provider = super::tables(a)?;
+    let src = provider.source();
+    let first = src.for_seed(a.seeds.0)?;
     // The arm's own name labels it, as in the two-arm mode.
-    let mut labels = Vec::with_capacity(t.seats);
+    let mut labels = Vec::with_capacity(first.seats);
     for name in names {
-        arm::check_seats(name, t.seats)?;
+        arm::check_seats(name, first.seats)?;
         labels.push(
-            arm::arm(policies, name, &t.book, &t.facts)?
+            arm::arm(policies, name, &first.book, &first.facts)?
                 .name()
                 .to_owned(),
         );
@@ -230,12 +234,12 @@ pub(super) fn execute(
         return Err("--seats-self-check requires four identical arms".to_owned());
     }
     let rotate_decks = identical && !a.seats_self_check;
-    let mut w = a.recorder(&t, labels.clone())?;
-    let games = schedule(policies, a, names, &t, rotate_decks, &mut w)?;
+    let mut w = a.recorder(&first, labels.clone())?;
+    let games = schedule(policies, a, names, src, rotate_decks, &mut w)?;
     let arms: Vec<ArmRow> = labels
         .into_iter()
         .enumerate()
-        .map(|(i, name)| arm_row(&games, a, i, name, t.seats))
+        .map(|(i, name)| arm_row(&games, a, i, name, first.seats))
         .collect();
     let played = || games.iter().filter_map(|g| g.played.as_ref());
     let dropped = stats::dropped(games.iter().filter(|g| g.played.is_none()).map(|g| g.seed));
@@ -243,11 +247,8 @@ pub(super) fn execute(
         commit: &a.commit,
         command: argv,
         rule: a.rule.as_ref(),
-        seats: t.seats,
-        decks: match &t.source {
-            game::Source::Fixed => Decks::Fixed(&t.standins),
-            game::Source::Lists(stems) => Decks::Lists(stems, &t.standins),
-        },
+        seats: first.seats,
+        decks: provider.decks(),
         seeds: a.seeds,
         cap: a.cap,
         games: games.len() as u64,
@@ -279,7 +280,7 @@ pub(super) fn execute(
     let stalls = games
         .iter()
         .filter_map(|g| Some((g.seed, g.rotation, g.stalled.as_deref()?)));
-    Ok(super::stall::report(&t.source, stalls))
+    Ok(super::engine_errors(src, &first.source, stalls))
 }
 
 /// The run's line (with the stop note when `--seq` stopped it after seed

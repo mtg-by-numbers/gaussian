@@ -77,7 +77,8 @@ impl ScenarioProgram {
         self.has = Has {
             rules: rule_part || any(|r| r.rules),
             combat_checks: any(|r| !r.combat_checks.is_empty()),
-            player_rules: any(|r| !r.player_rules.is_empty()),
+            // A turn rule (CR 611.2a) holds the flag too: see `Program::has_player_rules`.
+            player_rules: any(|r| !r.player_rules.is_empty()) || turn_rules(rows),
             again: any(|r| !r.again.is_empty()),
             play_permits: any(|r| {
                 r.player_rules
@@ -156,6 +157,7 @@ fn copies_spell(r: &super::Row) -> bool {
         ops.iter().any(|op| {
             op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
                 || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
+                || op.opcode == gx_prog::op::Opcode::CopyStackObjectTo as u8
         })
     };
     has(&r.ops) || r.abilities.iter().any(|a| has(&a.ops)) || r.triggers.iter().any(|t| has(&t.ops))

@@ -28,6 +28,8 @@ const CHOICE_MANA: u16 = 1 << 15;
 const RETRACE_CAST_AS: u8 = 21;
 /// `gx_core::control::cast::origin::JUMP_START` (CR 702.133a).
 const JUMP_START_CAST_AS: u8 = 24;
+/// `gx_core::control::cast::origin::escape::CAST_AS` (CR 702.138a).
+const ESCAPE_CAST_AS: u8 = 25;
 type CostPick<'a> = (&'a str, u32);
 type PendingCast = (u16, u8, u8, u8, u16);
 
@@ -330,6 +332,10 @@ impl<G: Layout> Game<G> {
         if cast_as == RETRACE_CAST_AS || cast_as == JUMP_START_CAST_AS {
             return Ok(Some(leg::DISCARD));
         }
+        // CR 702.138a, 601.3: an escape cast exiles other cards of its graveyard.
+        if cast_as == ESCAPE_CAST_AS {
+            return Ok(Some(spell_legs::EXILE_FROM_GRAVEYARD));
+        }
         let recs = self.prog.casting(card, face);
         if fl & cast::flag::ALT != 0 {
             return Ok(recs
@@ -361,6 +367,7 @@ impl<G: Layout> Game<G> {
                     matches!(lk, leg::SACRIFICE | spell_legs::BEHOLD | leg::TAP_UNTAPPED)
                 }
                 "discard" => lk == leg::DISCARD,
+                "exile" => lk == spell_legs::EXILE_FROM_GRAVEYARD,
                 _ => false,
             };
             if !ok {

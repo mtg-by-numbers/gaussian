@@ -131,7 +131,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
                 "a named player"
             }
-            atom::TARGET_REF => "a target",
+            atom::TARGET_REF | atom::OWNER_TARGET_PLAYER => "a target",
             _ => "another fact",
         })
     })
@@ -251,7 +251,7 @@ pub const SITES: &[Row] = &[
         name: "activation",
         site: Site::Other,
         fills: fills::ACTIVATION,
-        facts: &[Counters],
+        facts: &[Counters, Attached],
     },
     Row {
         name: "state",

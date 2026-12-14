@@ -1,8 +1,8 @@
 //! `gx-front::lower::lanes::sb_trig`: two trigger events the single-blocker
 //! census ranked (sb-run4).
 //!
-//! "Whenever you cast a spell that targets this creature" (heroic) and
-//! "whenever you cast a spell that targets a creature you control" (CR 601.2,
+//! A trigger on casting a spell that targets this creature (heroic) and one on
+//! casting a spell that targets a creature you control (CR 601.2,
 //! 115.9b): the release spells the spell filter `TargetsAny(Objects(set))`,
 //! alone or as one member of a top-level `AllOf` ("an Aura spell that targets
 //! this creature"). The event lowers to [`TriggerEvent::CastTargeting`]: the
@@ -106,12 +106,33 @@ fn event(v: &Value) -> Answer<TriggerEvent> {
     if members.is_empty() {
         return None;
     }
-    Some(cast_targeting(p, spells, &members))
+    let only = members_of(spells).iter().any(single_target);
+    Some(cast_targeting(p, spells, &members, only))
+}
+
+/// Whether `v` is the `OnStack` member "has exactly one target" (CR 115.9b).
+fn single_target(v: &Value) -> bool {
+    kind(v) == Some("OnStack") && args(v).str() == Some("SingleTarget")
+}
+
+/// The members of a top-level `AllOf` spell filter, else the filter alone.
+fn members_of(spells: &Value) -> &[Value] {
+    if kind(spells) == Some("AllOf") {
+        args(spells).arr().unwrap_or(&[])
+    } else {
+        std::slice::from_ref(spells)
+    }
 }
 
 /// "Whenever [players] cast a [spell] that targets [set]" (CR 601.2,
-/// 115.9b): one `TargetsAny` member only.
-fn cast_targeting(p: &Value, spells: &Value, members: &[&Value]) -> Result<TriggerEvent, Refusal> {
+/// 115.9b): one `TargetsAny` member only; with the `OnStack` member "has one
+/// target", "that targets only a single [set]" (CR 707.10d).
+fn cast_targeting(
+    p: &Value,
+    spells: &Value,
+    members: &[&Value],
+    only: bool,
+) -> Result<TriggerEvent, Refusal> {
     let [t] = members else {
         return Err(shape("spell targets twice"));
     };
@@ -123,7 +144,7 @@ fn cast_targeting(p: &Value, spells: &Value, members: &[&Value]) -> Result<Trigg
             .arr()
             .unwrap_or(&[])
             .iter()
-            .filter(|m| !targets_objects(m))
+            .filter(|m| !targets_objects(m) && !single_target(m))
             .map(filter)
             .collect::<Result<_, _>>()?;
         match others.len() {
@@ -132,10 +153,11 @@ fn cast_targeting(p: &Value, spells: &Value, members: &[&Value]) -> Result<Trigg
             _ => Filter::AllOf(others),
         }
     };
-    Ok(TriggerEvent::CastTargeting {
-        players: player_set(at(p, "players"))?,
-        spells: rest,
-        targets,
+    let players = player_set(at(p, "players"))?;
+    Ok(if only {
+        TriggerEvent::CastTargetingOnly { players, spells: rest, targets }
+    } else {
+        TriggerEvent::CastTargeting { players, spells: rest, targets }
     })
 }
 
@@ -178,11 +200,34 @@ fn tally(v: &Value, st: bool, n: &mut [u32; 2]) {
 
 fn exempt(a: &Value, k: &str) -> bool {
     let st = match k {
+        "ObjectFilter::OnStack" | "StackTrait::SingleTarget" => return only_exempt(a),
         "ObjectFilter::TargetsAny" => false,
         "EventSpec::SpellTargeting" => true,
         _ => return false,
     };
     let mut n = [0; 2];
     tally(a, st, &mut n);
+    n[0] > 0 && n[0] == n[1]
+}
+
+/// Uses of `OnStack` in `a` against uses beside a lowered `TargetsAny`: every
+/// one must be the `SingleTarget` member of a cast filter this lane lowers.
+fn only_exempt(a: &Value) -> bool {
+    fn walk(v: &Value, n: &mut [u32; 2]) {
+        if let Some(items) = v.arr() {
+            items.iter().for_each(|x| walk(x, n));
+        }
+        let Some(members) = v.obj() else { return };
+        n[0] += u32::from(kind(v) == Some("OnStack"));
+        if let Some(p) = spell_cast(v) {
+            let spells = at(p, "spells");
+            if !lowered_members(spells).is_empty() {
+                n[1] += members_of(spells).iter().filter(|m| single_target(m)).count() as u32;
+            }
+        }
+        members.iter().for_each(|(_, x)| walk(x, n));
+    }
+    let mut n = [0; 2];
+    walk(a, &mut n);
     n[0] > 0 && n[0] == n[1]
 }

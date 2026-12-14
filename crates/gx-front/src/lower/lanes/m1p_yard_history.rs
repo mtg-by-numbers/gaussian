@@ -32,7 +32,7 @@ pub(super) fn cast_from_graveyard(v: &Value) -> bool {
     kind(at(p, "players")) == Some("All") && at(p, "zone").str() == Some("Graveyard")
 }
 
-/// "If you activated an ability of a card in a graveyard this turn" (CR 602.2,
+/// Whether you activated an ability of a card in a graveyard this turn (CR 602.2,
 /// 500.4): a `PlayerDid` of `ActivatedGraveyardAbility` for the controller in
 /// `ThisTurn` is the controller's this-turn tally of such activations, at
 /// least one.

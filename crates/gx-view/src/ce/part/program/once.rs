@@ -1,5 +1,6 @@
-//! A triggered ability's once-each-turn limit shared by the events of one printed ability (CR 603.2h),
-//! and whether any static reads a hand or the stack (CR 604.3, 611.3a).
+//! A triggered ability's once-each-turn limit shared by the events of one printed
+//! ability (CR 603.2h), its target count read from the game (CR 603.3d), and
+//! whether any static reads a hand or the stack (CR 604.3, 611.3a).
 //!
 //! A group of `Program`'s methods, assembled into the one trait body by
 //! `part.rs` (`program.rs` explains the scheme).
@@ -22,6 +23,12 @@ macro_rules! items {
         /// that does not say is asked.
         fn has_hand_stack_reads(&self) -> bool {
             true
+        }
+        /// The target count trigger `routine` reads from the game as its targets
+        /// are chosen (CR 603.3d, 601.2c). `None` by default.
+        fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead> {
+            let _ = routine;
+            None
         }
     };
 }

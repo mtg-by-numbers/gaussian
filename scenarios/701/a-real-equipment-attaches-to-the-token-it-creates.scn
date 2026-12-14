@@ -1,7 +1,9 @@
-# Two seats. A real Equipment (Oracle id 28b22709-3e69-4eb7-8a3d-b75b6e65f30e) has "When this Equipment
-# enters, create a 1/1 colorless Thopter artifact creature token with flying, then attach this Equipment
-# to it. Equipped creature gets +1/+0." The trigger creates the one token and attaches the Equipment to
-# that token (CR 701.3): the token is the equipped creature, so it is 2/1.
+# Two seats. A real Equipment (Oracle id 28b22709-3e69-4eb7-8a3d-b75b6e65f30e)
+# has an enters trigger that creates a 1/1 colorless Thopter artifact creature
+# token with flying and attaches the Equipment to it; its static gives the
+# equipped creature +1/+0. The trigger creates the one token and attaches the
+# Equipment to that token (CR 701.3): the token is the equipped creature, so
+# it is 2/1.
 scenario a-real-equipment-attaches-to-the-token-it-creates
 cites 701.3
 source cr-rule 701.3

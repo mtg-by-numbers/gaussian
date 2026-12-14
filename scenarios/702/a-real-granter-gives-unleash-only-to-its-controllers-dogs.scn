@@ -1,0 +1,36 @@
+# CR 113.10, 613.1f, 614.1c, 702.98a: the real legendary creature (Oracle id
+# 4117e428-0c78-4dea-9019-dd1836fbb03e) gives unleash to the Dogs its
+# controller controls, not to a Dog another seat controls: an opponent's Dog
+# enters with no choice.
+scenario a-real-granter-gives-unleash-only-to-its-controllers-dogs
+cites 702.98a 614.1c
+source cr-rule 702.98a
+seats 4
+format commander
+tag keyword counter oracle
+def "Unleash Granter" oracle 4117e428-0c78-4dea-9019-dd1836fbb03e
+def "Big Hound" oracle cf8aef54-3f43-413c-9f3f-d4a1b2090904
+
+[setup]
+card p1 battlefield "Unleash Granter"
+card p2 hand "Big Hound" as @theirs
+mana p2 {4}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @theirs
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+# The Dog is a plain 3/5: no choice was posed.
+[expect]
+zone @theirs battlefield
+stats @theirs 3 5
+decision p2 priority

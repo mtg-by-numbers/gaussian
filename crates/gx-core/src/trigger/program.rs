@@ -28,6 +28,8 @@ use gx_view::trig_index::condition;
 /// or "blocks" trigger (03, 08 "Bucket keys").
 const ENTERED_ATTACKER: u8 = 1;
 const ENTERED_BLOCKER: u8 = 2;
+/// `DeclareBlocker` flags bit 2: an attacker becomes blocked with no blocker.
+const BECOMES_BLOCKED: u8 = 4;
 
 /// The `BLOCKERS_DECLARED` `Act`'s flags bit 0: the attacker's combat row is
 /// marked blocked (CR 509.1h), even when nothing blocks it any more.
@@ -57,6 +59,9 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
                 || gx_state::mutant::on("becomes-target-seat-ignored")
         }
         (On::Connives, act_kind::CONNIVED) => true,
+        (On::Fights, act_kind::FOUGHT) => true,
+        (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
+        (On::Crewed, act_kind::CREWED) => true,
         _ => false,
     }
 }
@@ -65,7 +70,12 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
 fn declared_cause(cause: u8) -> bool {
     matches!(
         cause,
-        act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET | act_kind::CONNIVED
+        act_kind::BLOCKERS_DECLARED
+            | act_kind::BECOMES_TARGET
+            | act_kind::CONNIVED
+            | act_kind::EXERTED
+            | act_kind::FOUGHT
+            | act_kind::CREWED
     )
 }
 
@@ -74,7 +84,10 @@ fn declared_cause(cause: u8) -> bool {
 fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
     if matches!(
         t.on,
-        gx_prog::spell::On::BecomesTarget | gx_prog::spell::On::ControlChange
+        gx_prog::spell::On::BecomesTarget
+            | gx_prog::spell::On::ControlChange
+            | gx_prog::spell::On::Exerts
+            | gx_prog::spell::On::Crewed
     ) {
         seat::ANY
     } else {
@@ -83,8 +96,9 @@ fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
 }
 
 /// Engine point (CR 509.3a): only the first blocker of an attacker triggers.
-fn later_blocker_dropped<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
-    gx_state::mutant::on("block-trigger-first-blocker-only") && already_blocked(g, obj)
+fn later_blocker_dropped<G: EmitStore + ?Sized>(g: &mut G, blocker: u32, attacker: u32) -> bool {
+    gx_state::mutant::on("block-trigger-first-blocker-only")
+        && not_first_blocker(g, blocker, attacker)
 }
 
 /// Whether row `t` is a "becomes blocked by a creature" row (CR 509.3d): a
@@ -121,30 +135,36 @@ fn block_ok<G: EmitStore + ?Sized>(
 ) -> bool {
     // Engine point (CR 509.3b): "blocks" also hears a block an effect made.
     let hears = !blocked_by(t) && gx_state::mutant::on("blocks-hears-entered");
+    // CR 509.3a, 509.3d: an attacker made blocked by an effect is no block pair.
+    if ev.flags() & BECOMES_BLOCKED != 0 {
+        return false;
+    }
     if ev.flags() & ENTERED_BLOCKER != 0
         && !hears
         && (!blocked_by(t) || gx_state::mutant::on("blocked-by-skips-entered"))
     {
         return false;
     }
-    if later_blocker_dropped(g, ev.b) {
+    if later_blocker_dropped(g, ev.a, ev.b) {
         return false;
     }
     // Engine point (CR 509.3d): "becomes blocked by" fires for the first
     // blocker only.
     !(blocked_by(t)
         && gx_state::mutant::on("blocked-by-first-blocker-only")
-        && already_blocked(g, ev.b))
+        && not_first_blocker(g, ev.a, ev.b))
 }
 
-/// Whether a second block pair names attacker `obj`: the pair of the event
-/// being observed is in the table already, so this blocker is not the first.
-fn already_blocked<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+/// Whether an earlier live block pair names `attacker` with another blocker.
+fn not_first_blocker<G: EmitStore + ?Sized>(g: &mut G, blocker: u32, attacker: u32) -> bool {
     use crate::control::combat::{n_pairs, pair, row};
-    let blocks = |g: &mut G, p: usize| {
-        pair(g, p).is_some_and(|pr| row(g, usize::from(pr.attacker)).is_some_and(|c| c.obj == obj))
-    };
-    (0..n_pairs(g)).filter(|&p| blocks(g, p)).count() > 1
+    (0..n_pairs(g))
+        .find_map(|p| {
+            let pr = pair(g, p)?;
+            let a = row(g, usize::from(pr.attacker))?;
+            (a.obj == attacker).then(|| row(g, usize::from(pr.blocker)).map(|b| b.obj))?
+        })
+        .is_some_and(|first| first != blocker)
 }
 
 /// Whether the `ZoneMove` at `at` counters a spell (CR 701.6a): cause

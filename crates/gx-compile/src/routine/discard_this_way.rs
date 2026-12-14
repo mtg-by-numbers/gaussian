@@ -15,10 +15,11 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, each_obj, filter_ref, player, sacrifice};
+use super::{Compiled, Text, each_obj, emit_choose_hand_word, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Zone};
 use gx_ir::value::Value;
+use gx_prog::op::choose_hand;
 
 /// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
 const PICK_MAX: i32 = 31;
@@ -55,8 +56,8 @@ pub(super) fn line(
             let any = filter_ref(c, &Filter::Any, t.st)?;
             let seat = player(who, t)?;
             let k = t.reg()?;
-            let word = u32::try_from(*n).map_err(|_| "engine:discard this way count")? << 8;
-            t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
+            let n = u8::try_from(*n).map_err(|_| "engine:discard this way count")?;
+            emit_choose_hand_word(k, &seat, n, n, choose_hand::HAND, c, t);
             t.lines.push(format!("CHOOSE_HAND r{reg}, {any}, r{k}"));
         }
         Value::Count(s)

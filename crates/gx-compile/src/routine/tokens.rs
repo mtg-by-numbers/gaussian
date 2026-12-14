@@ -40,6 +40,7 @@ pub(super) fn made(t: &Text<'_>) -> usize {
             // An emblem (CR 114.1) shares the numbering: its face is the
             // routine's next one, `CREATE_EMBLEM #J, who`.
             l.strip_prefix("CREATE_TOKEN ")
+                .or_else(|| l.strip_prefix("CREATE_TOKEN_SIZED "))
                 .and_then(|l| l.split(", ").nth(1))
                 .or_else(|| {
                     l.strip_prefix("CREATE_EMBLEM ")
@@ -133,6 +134,39 @@ pub(super) fn line_tapped(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     line(k, c, t)
+}
+
+/// "Create an X/X token, where X is ..." (CR 111.3, 208.2, 608.2h): one token
+/// whose power and toughness both are the number, read once, as it is made:
+/// `LOAD rS, <number>`; `CREATE_TOKEN_SIZED #(dst | rS << 3), #J, who`. A number
+/// below 0 is 0 (CR 107.1b, the op's). Several tokens, or registers past the
+/// op's three bits, refuse.
+pub(super) fn line_sized(
+    k: &CreateTokens,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if k.count != Value::Fixed(1) {
+        return Err("engine:token sized count".into());
+    }
+    // Scoped wrong compile (CR 111.3, 208.2): the number is never read, the size is 1.
+    let from = if crate::toggle::on("token-sized-number-lost") {
+        "#1".to_owned()
+    } else {
+        amount(n, c, t)?
+    };
+    let (size, d) = (t.reg()?, t.reg()?);
+    if size > 7 || d > 7 {
+        return Err("engine:token sized registers".into());
+    }
+    t.lines.push(format!("LOAD r{size}, {from}"));
+    let j = made(t);
+    let who = player(&k.who, t)?;
+    let pack = gx_prog::copy::pack_sized(d, size);
+    t.lines
+        .push(format!("CREATE_TOKEN_SIZED #{pack}, #{j}, {who}"));
+    Ok(())
 }
 
 /// Compiles creating one token and attaching the source to it (CR 702.92a).
@@ -258,15 +292,55 @@ pub(super) fn line_attached(
 pub(super) fn line_attacking(
     k: &CreateTokens,
     at: Option<&gx_ir::filter::PlayerRef>,
+    walker: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     if k.count == Value::Fixed(0) {
         return Ok(());
     }
-    line_attacking_with(at, "attacking-token-not-attacking", c, t, |c, t| {
+    line_attacking_with(at, walker, "attacking-token-not-attacking", c, t, |c, t| {
         line(k, c, t)
     })
+}
+
+/// "Create N tokens that enter blocking `host`" (CR 509.4, 111.1): the
+/// creation ops of [`line`] collected into `s0`, then `ENTER_BLOCKING t, host`
+/// per token. The tokens are never declared as blockers (CR 509.4).
+pub(super) fn line_blocking(
+    k: &CreateTokens,
+    host: gx_ir::filter::ObjRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if k.count == Value::Fixed(0) {
+        return Ok(());
+    }
+    if !c.adds.is_empty() || t.batched {
+        return Err("engine:token blocking in a mana ability or a batch".into());
+    }
+    const COLLECT: &str = "COLLECT_NEXT s0";
+    if t.lines.last().map(String::as_str) != Some(COLLECT) {
+        t.lines.push(COLLECT.into());
+    }
+    let mark = t.next;
+    line(k, c, t)?;
+    t.release(mark, c);
+    // Scoped wrong compile (CR 509.4): the token enters and never blocks.
+    if crate::toggle::on("blocking-token-not-blocking") {
+        return Ok(());
+    }
+    let attacker = super::guards::resolve_obj(host, t)?;
+    let r = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("ENTER_BLOCKING r{r}, {attacker}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+    }
+    Ok(())
 }
 
 /// "Create N token copies that enter attacking" (CR 508.4, 707.2, 506.3).
@@ -279,13 +353,19 @@ pub(super) fn line_copy_attacking(
     if k.count == Value::Fixed(0) {
         return Ok(());
     }
-    line_attacking_with(at, "copy-token-attacking-not-attacking", c, t, |c, t| {
-        super::m1p::copytok::line(k, c, t)
-    })
+    line_attacking_with(
+        at,
+        false,
+        "copy-token-attacking-not-attacking",
+        c,
+        t,
+        |c, t| super::m1p::copytok::line(k, c, t),
+    )
 }
 
 fn line_attacking_with(
     at: Option<&gx_ir::filter::PlayerRef>,
+    walker: bool,
     skip_toggle: &'static str,
     c: &mut Compiled,
     t: &mut Text<'_>,
@@ -306,17 +386,20 @@ fn line_attacking_with(
     t.release(mark, c);
     // Scoped wrong compile (CR 508.4): the token enters and never attacks.
     if !crate::toggle::on(skip_toggle) {
-        enter_attacking_in(0, at, c, t)?;
+        enter_attacking_in(0, at, walker, c, t)?;
     }
     Ok(())
 }
 
 /// Puts every object collected in set register `s{set_reg}` onto the attack
 /// (CR 508.4, 508.7): at `at` when given, else at the source's `#ATTACKED`
-/// target, falling back to the first live opponent, then `RESELECT`.
+/// target, falling back to the first live opponent, then `RESELECT`. With
+/// `walker`, `at` is then reselected among that player and their planeswalkers
+/// ("that player or a planeswalker they control", CR 508.4).
 pub(super) fn enter_attacking_in(
     set_reg: u8,
     at: Option<&gx_ir::filter::PlayerRef>,
+    walker: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -344,7 +427,15 @@ pub(super) fn enter_attacking_in(
     let head = t.pc();
     t.lines.push(String::new());
     match (seat, first) {
-        (Some(seat), _) => t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}")),
+        (Some(seat), _) => {
+            t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}"));
+            // Scoped wrong compile (CR 508.4): the planeswalkers are not offered.
+            if walker && !crate::toggle::on("attacking-walker-not-offered") {
+                let x = t.reg()?;
+                t.lines.push(format!("ADD r{x}, {seat}, #1"));
+                t.lines.push(format!("RESELECT r{r}, r{x}"));
+            }
+        }
         (None, f) => {
             let d = t.reg()?;
             t.lines
@@ -356,7 +447,7 @@ pub(super) fn enter_attacking_in(
             // Scoped wrong compile (CR 508.4): the object attacks what the
             // source does; the controller is never asked.
             if !crate::toggle::on("attacking-token-follows-source") {
-                t.lines.push(format!("RESELECT r{r}"));
+                t.lines.push(format!("RESELECT r{r}, #0"));
             }
         }
     }

@@ -1,6 +1,6 @@
-//! `gx-front::lower::lanes::m1_movetarget`: "you may [move] target [object].
-//! If you do, [effect]" as a triggered ability resolves (CR 118.1, 601.2c,
-//! 608.2c, 608.2d).
+//! `gx-front::lower::lanes::m1_movetarget`: an optional move of the ability's
+//! target, with an effect that follows only if it was done, as a triggered
+//! ability resolves (CR 118.1, 601.2c, 608.2c, 608.2d).
 //!
 //! The release spells it as an optional `PayCost` whose one cost part moves
 //! the ability's own target (to its owner's hand or to exile), then `If

@@ -11,15 +11,15 @@
 //! the battlefield, tapped (`Effect::CreateTokensTapped`, CR 111.1, 614.1d)
 //! or untapped, optionally attached to one host (`entry.states` of one
 //! `AttachedTo`, `Effect::CreateTokensAttached`), with nothing else. Everything else refuses
-//! with a named kind, `engine:token <feature>`, so the census counts it:
-//! `controller` (a set of players), `entry` (attacking,
-//! another state, counters or another controller), `several` (two recipes in
-//! one instruction), `pt` (power or toughness not a constant), `abilities
-//! of` and `chosen` (characteristics read from another object or a
-//! choice). Other recipes and names refuse by their kind names.
+//! with a named kind, `engine:token <feature>`, so the census counts it: `controller` (a set
+//! of players), `entry` (attacking, another state, counters or another controller), `several`
+//! (two recipes in one instruction), `pt` (a size [`size`] does not lower), `abilities of` and `chosen`
+//! (characteristics read from another object or a choice). Other recipes and names
+//! refuse by their kind names.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod size;
 use super::filter::{card_type, colour, number, obj_ref, player_set, subtype, supertype};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
@@ -198,14 +198,16 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
                 .map_or("?", |(k, _)| k.as_str());
             return Err(format!("TokenRecipe::{k}"));
         };
-        let mut made_face = face(d)?;
+        let (mut made_face, size) = size::face(d, host.is_none() && !tapped && seats.is_none())?;
         super::predefined::complete(&mut made_face, field(t, "words"));
         let made = Box::new(CreateTokens {
             count: number(field(t, "amount"))?,
             who,
             face: made_face,
         });
-        out.push(if let Some(h) = host {
+        out.push(if let Some(n) = size {
+            Effect::CreateTokensSized(made, n)
+        } else if let Some(h) = host {
             Effect::CreateTokensAttached(made, h, tapped)
         } else if tapped {
             Effect::CreateTokensTapped(made)
@@ -353,9 +355,9 @@ fn explore(x: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::Explore(super::filter::obj_ref(field(x, "object"))?))
 }
 
-/// Lowers `KeywordAction::Amass` (CR 701.47a) into its two halves: "if you
-/// don't control an Army creature, create a 0/0 black [subtype] Army creature
-/// token", then [`Effect::Amass`] (choose an Army, counters, the subtype).
+/// Lowers `KeywordAction::Amass` (CR 701.47a) into its two halves: a 0/0 black
+/// Army token of the subtype when you control no Army, then [`Effect::Amass`]
+/// (choose an Army, counters, the subtype).
 fn amass(x: &Value) -> Result<Vec<Effect>, Refusal> {
     use gx_ir::filter::{Colour, Filter, Relation, Zone};
     let sub = match field(x, "creature_type").str() {
@@ -717,8 +719,8 @@ pub fn census(
     Ok(rows)
 }
 
-/// A `FightEach` operation `a` (CR 701.14a): "each of those tokens fights a
-/// different one of those creatures". The fighters are the tokens of the
+/// A `FightEach` operation `a` (CR 701.14a): each of those tokens fights a
+/// different one of those creatures. The fighters are the tokens of the
 /// instruction `prev` just before it, one `CreateTokens` of one recipe made
 /// for one player, whose `result` the fighters name. Identical tokens fight
 /// in any pairing to the same game, so the fixed pairing is exact; any other

@@ -1,5 +1,5 @@
-# CR 702.98a: the block restriction lasts only "as long as it has a +1/+1
-# counter on it". The defending seat casts the real unleash creature (Oracle id
+# CR 702.98a: the block restriction lasts only while the creature has a +1/+1
+# counter. The defending seat casts the real unleash creature (Oracle id
 # 39d4373b-35b4-4ceb-b4d5-9ca474365eb0) and takes the counter; the counter is
 # then removed, and the defending seat is given a block decision.
 scenario an-unleashed-creature-that-loses-its-counter-can-block

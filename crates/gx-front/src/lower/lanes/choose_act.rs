@@ -473,7 +473,7 @@ fn all_paired(v: &Value) -> bool {
     v.obj().is_none_or(|kv| kv.iter().all(|(_, x)| all_paired(x)))
 }
 
-/// "Each player chooses one of each kind, then sacrifices the rest" (module docs).
+/// Each player keeps one of each kind and sacrifices the rest (module docs).
 struct Kinds<'a> {
     /// The loop's own player chooses (`true`), or the controller does.
     each_controls: bool,

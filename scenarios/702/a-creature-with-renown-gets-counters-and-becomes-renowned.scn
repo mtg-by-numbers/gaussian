@@ -1,5 +1,5 @@
-# "When this creature deals combat damage to a player, if it isn't renowned,
-# put N +1/+1 counters on it and it becomes renowned" (CR 702.112a). The
+# Renown N is a trigger on combat damage to a player: if the creature is not
+# renowned, it gets N +1/+1 counters and becomes renowned (CR 702.112a). The
 # stand-in has renown 2: it deals 2 combat damage to a player, the trigger
 # puts two counters on it and designates it renowned, and the designation
 # stays on the object while it remains on the battlefield (CR 702.112b).

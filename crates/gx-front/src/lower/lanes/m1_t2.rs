@@ -73,9 +73,13 @@ pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// anywhere else keeps its refusal.
 fn exempt(a: &Value, k: &str) -> bool {
     if super::m1_s10::WINDOW_KINDS.contains(&k) {
+        let a = super::m1_s10::presented(a);
         let c = field(field(args(a), "limits"), "condition");
         let need = match super::m1_s10::combat_window(c) {
-            Some(gx_ir::casting::CombatWindow::DuringCombatBeforeBlockers) => 2,
+            Some(
+                gx_ir::casting::CombatWindow::DuringCombatBeforeBlockers
+                | gx_ir::casting::CombatWindow::DuringCombatAfterBlockers,
+            ) => 2,
             Some(_) => 1,
             None => return false,
         };

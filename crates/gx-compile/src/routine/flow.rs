@@ -38,7 +38,6 @@ mod may;
 pub(in crate::routine) mod once;
 mod row;
 mod union;
-
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
@@ -77,7 +76,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // CR 118.12: "unless they pay {2}. If they do, ..." is one `If` with
             // both arms: no to the payment has a consequence here too.
             if !otherwise.is_empty() {
-                super::pay::unless(k, t);
+                super::pay::unless(k, c, t);
             }
             let jump = hole(t);
             // The condition's result is read by the jump alone: any scratch
@@ -367,8 +366,7 @@ fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let f = filter_ref_regs(c, &Filter::Any, t)?;
     let seat = super::player(&PlayerRef::You, t)?;
     let k = t.reg()?;
-    let w = super::put_from_hand::choose_word(1, true, false);
-    t.lines.push(format!("ADD r{k}, {seat}, #{w}"));
+    super::emit_choose_hand_word(k, &seat, 0, 1, gx_prog::op::choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
     t.next = mark;
     t.lines.push(format!("MOVE_SET s{set}, #3, #4"));
@@ -640,7 +638,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
                 if let Some(r) = drawn_not_test(x, c, t)? {
                     return Ok(r);
                 }
-                let r = test(x, c, t).inspect(|_| super::pay::unless(x, t))?;
+                let r = test(x, c, t).inspect(|_| super::pay::unless(x, c, t))?;
                 t.lines.push(format!("EQ {r}, {r}, #0"));
                 r
             }
@@ -699,6 +697,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
         // CR 732.1: the game's designation, read as the instruction runs.
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
+        C::FlipWon => cmps::flip_won(t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) => return cmps::not_built(),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.

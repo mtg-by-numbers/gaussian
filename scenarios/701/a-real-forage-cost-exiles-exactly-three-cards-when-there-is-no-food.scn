@@ -1,0 +1,57 @@
+# CR 701.61a: with no Food, forage as a cost is exile three cards from your
+# graveyard. A real legendary Squirrel (Oracle id
+# 312c7a7b-2084-42b0-9b13-0a6d3e43a73d) has an ability whose cost is {2} and a forage and whose effect
+# puts a +1/+1 counter on each other Squirrel. Three graveyard cards and no Food: the
+# ability is offered, each of the three is a pick, and all three leave. Four
+# seats.
+scenario a-real-forage-cost-exiles-exactly-three-cards-when-there-is-no-food
+cites 701.61a
+source cr-rule 701.61a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Forage Boss" oracle 312c7a7b-2084-42b0-9b13-0a6d3e43a73d
+def "Small Squirrel" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Forage Boss" as @boss
+card p1 battlefield "Small Squirrel" as @sq
+card p1 graveyard "Ash Bear" as @g1
+card p1 graveyard "Ash Bear" as @g2
+card p1 graveyard "Ash Bear" as @g3
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @boss
+
+[actions]
+p1 activate @boss
+
+[expect]
+decision p1 choose
+offered choose @g1
+offered choose @g2
+offered choose @g3
+not-offered choose @boss
+
+[actions]
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+counter @sq +1/+1 1

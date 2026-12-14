@@ -55,7 +55,7 @@ events MarkDamage 1
 p1 op GAIN_LIFE p1 1
 
 [expect]
-# The cleric's definition: "if you would gain life, you gain that much plus 1".
+# The cleric's definition: a replacement that raises its controller's life gain by 1.
 life p1 22
 
 [actions]

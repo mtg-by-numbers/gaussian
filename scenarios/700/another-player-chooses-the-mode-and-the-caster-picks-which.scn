@@ -1,0 +1,53 @@
+# Four seats. A stand-in "choose one" sorcery whose modes another player
+# chooses (CR 700.2e): the first mode draws a card, the second gains 3 life.
+# With three other players the caster first decides which of them chooses
+# (CR 700.2e); that player, not the caster, is then asked for the mode, as the
+# caster would be at 601.2b. The caster's life gain shows the mode taken.
+scenario another-player-chooses-the-mode-and-the-caster-picks-which
+cites 700.2e
+source cr-rule 700.2e
+seats 4
+format commander
+tag cast modes multiplayer
+def "Stand-in Verdict" sorcery cost {0} modes 2 modes-chosen-by another does "MODE r1; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #6; DRAW ctx.controller, #1; DIV r1, r1, #2; DIV r2, r1, #2; MUL r2, r2, #2; NE r2, r1, r2; JUMP_IF_NOT r2, #12; GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Stand-in Verdict" as @verdict
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verdict
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+not-offered mode 0
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p3 choose
+offered mode 0
+offered mode 1
+not-offered mode done
+
+[actions]
+p3 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @verdict graveyard
+life p1 43
+decision p1 priority main1

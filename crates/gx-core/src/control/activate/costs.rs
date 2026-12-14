@@ -45,11 +45,14 @@ mod counters;
 mod discard_hand;
 mod energy;
 mod evidence;
+mod exert;
 pub(super) use energy::most as energy_most;
 mod grant;
 pub(super) use counters::remove_reps;
 pub(super) use grant::KEY as GRANT_KEY;
 mod identity_life;
+mod kw;
+pub(super) use kw::takes;
 mod life;
 
 /// The life a `LIFE_IDENTITY` leg pays (CR 903.4), for the Phyrexian search.
@@ -57,6 +60,7 @@ pub(super) use identity_life::of as identity_amount;
 mod lost;
 mod loyalty;
 mod moved;
+mod outer;
 mod pick;
 mod power_x;
 mod random;
@@ -248,8 +252,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
             spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
             spell_legs::UNTAP_SELF => {}
-            // CR 601.2h: the discard legs are tested together below.
-            leg::DISCARD_RANDOM => {}
+            // CR 601.2h: discards are tested together below; CR 701.43a: exert always pays.
+            leg::DISCARD_RANDOM | spell_legs::EXERT_SELF => {}
             // CR 118.3, 701.9a: an empty hand pays it, so it is always payable.
             spell_legs::DISCARD_HAND if !discard_hand::payable(cx, seat) => return false,
             // CR 107.14, 118.3: every energy leg together, summed.
@@ -297,6 +301,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     return false;
                 }
             }
+            spell_legs::FORAGE if !kw::forage_payable(cx, who, l) => return false,
+            spell_legs::FORAGE => {}
             k if chosen(k) => picks += 1,
             _ => return false,
         }
@@ -321,9 +327,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             let mut k = 0u16;
             each_unordered(cx, l, who, |_| {
                 k += 1;
-                k < l.n
+                k < kw::picks(l)
             });
-            k >= l.n
+            k >= kw::picks(l)
         }),
         _ => (0..4).all(|c| pool_ok(cx, who, ab.costs, c)),
     }
@@ -429,6 +435,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         spell_legs::PAY_ENERGY => return energy::pay(cx, f, seat, l.n, nx),
         // CR 107.6: the source untaps.
         spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
+        spell_legs::EXERT_SELF => return exert::pay(cx, f, src, (seat, nx)),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
         // CR 606.4, 107.3a: `n` times the announced X.
@@ -471,7 +478,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF => {
             return counters::pay(cx, f, src, l, nx);
         }
-        _ if k >= l.n => cx.set(at + PART, 1, next(i))?,
+        _ if k >= kw::picks(l) => cx.set(at + PART, 1, next(i))?,
         _ => return ask(cx, f, ab, (l, k), seat),
     }
     Ok(Paid::On(Flow::Continue))
@@ -489,7 +496,7 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (l, k): (&Leg, u16),
     seat: u8,
 ) -> Result<Paid, StepError> {
-    let need = l.n - k;
+    let need = kw::need(l, k);
     let (mut have, w) = (0u16, who(cx, f, ab));
     each_unordered(cx, l, w, |_| {
         have += 1;
@@ -546,29 +553,6 @@ fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// CR 701.4a, 701.20a: a beheld card in hand is revealed to every player; a
-/// beheld permanent is only chosen.
-fn behold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    o: ObjRef,
-) -> Result<(), StepError> {
-    let n = cx.g.regions().n;
-    let on_bf =
-        cx.g.regions()
-            .slots
-            .get(usize::from(o.slot))
-            .is_some_and(|s| s.zone == zone::battlefield(n));
-    if on_bf {
-        return Ok(());
-    }
-    let all = (1u32 << n) - 1;
-    let ev = Event::new(gx_state::event::EventKind::Reveal, 0)
-        .with_a(o.to_u32())
-        .with_b(all);
-    emit(cx, f, &ev).map(|_| ())
-}
-
 /// The leg the frame's `part` names, if it is a chosen one.
 fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -597,6 +581,10 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let seat = who(cx, f, ab);
     if matches!(l.kind, leg::TAP_POWER | spell_legs::COLLECT_EVIDENCE) {
         tap::list(cx, f, &l, seat, sink);
+        return Ok(());
+    }
+    if l.kind == spell_legs::FORAGE {
+        kw::list(cx, f, &l, seat, sink);
         return Ok(());
     }
     each(cx, &l, seat, |si| {
@@ -632,6 +620,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !fits(cx, &l, seat, si) {
         return Err(StepError::OutOfRange);
     }
+    kw::check(cx, &l, part, si)?;
     // CR 400.7j: the number a paid card or tapped creature hands the effect.
     power_x::record_paid(cx, f, ab, &l, si)?;
     if tap::taps(l.kind) {
@@ -643,7 +632,13 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         incarnation: inc,
     };
     let before = picked(cx, f, &l, part);
+    if l.kind == spell_legs::FORAGE {
+        return kw::forage(cx, f, o, (&l, part, before));
+    }
     count_pick(cx, f, &l, part)?;
+    if kw::pays(l.kind) {
+        return kw::pay(cx, f, o, &l);
+    }
     if l.kind == leg::DISCARD {
         let to = pack_dest(zone::graveyard(usize::from(seat.0)), Pos::Top);
         // CR 702.29c: a discard paid as a cycling cost is marked.
@@ -654,7 +649,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 701.4a: the beheld object stays where it is; a card in hand is
     // revealed to every player.
     if l.kind == spell_legs::BEHOLD {
-        return behold(cx, f, o);
+        return yard::behold(cx, f, o);
     }
     // CR 118.3, 602.2b, 400.3, 406.2: chosen move legs (battlefield, graveyard, hand).
     if moved::pay_chosen(cx, f, o, l.kind)? {
@@ -678,7 +673,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// [`NIBBLE`] objects, as "sacrifice X" and "tap X" make with a large X
 /// (CR 107.3a). A [`leg::TAP_POWER`] leg keeps its power total elsewhere.
 fn counts_in_word(l: &Leg) -> bool {
-    usize::from(l.n) > NIBBLE && l.kind != leg::TAP_POWER && (chosen(l.kind) || tap::taps(l.kind))
+    usize::from(l.n) > NIBBLE
+        && l.kind != leg::TAP_POWER
+        && l.kind != spell_legs::REMOVE_COUNTERS_FROM
+        && (chosen(l.kind) || tap::taps(l.kind))
 }
 
 /// The picks leg `l` has made, given the frame's `part` byte.
@@ -731,8 +729,8 @@ fn count_pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(f.at as usize + PART, 1, u64::from(moved))
 }
 
-/// The frame's activator, source slot, and whether the source is sacrificed
-/// as "this" (no candidate for another leg).
+/// The frame's activator, source slot, whether the source is sacrificed as "this"
+/// (no candidate for another leg), and the source an enclosing activation keeps.
 fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -744,7 +742,7 @@ fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.read(at + SEAT, 1) as u8,
         src.slot,
         removes_self(ab),
-        None,
+        outer::reserved(cx, f, ab),
         None,
     )
 }

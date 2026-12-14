@@ -1,10 +1,10 @@
-# Four seats. A blitz creature has haste and "When this creature dies, draw a
-# card" only "as long as this permanent's blitz cost was paid" (CR
-# 702.152a). A real 3/1 creature with "When this creature dies, create a
-# Treasure token" and blitz {2}{R} (Oracle id
+# Four seats. A blitz creature has haste and a draw-a-card death trigger only
+# while its blitz cost was paid (CR 702.152a). A real 3/1 creature with a
+# death trigger that creates a Treasure token and blitz {2}{R} (Oracle id
 # 469f25de-c180-47e9-9b1b-e23269139bbd), mana cost {1}{R}: p1 declines the
-# blitz cost, payable with its three mana, and pays {1}{R}. It enters without haste; a real "destroy target
-# creature" instant (Oracle id 938b4e2c-88d9-4637-bc00-e228920c9a78) cast by
+# blitz cost, payable with its three mana, and pays {1}{R}. It enters without
+# haste; a real destroy-target-creature instant (Oracle id
+# 938b4e2c-88d9-4637-bc00-e228920c9a78) cast by
 # p2 destroys it: p1 gets a Treasure and draws no card.
 scenario a-real-blitz-creature-cast-for-its-mana-cost-dies-without-a-draw
 cites 702.152a

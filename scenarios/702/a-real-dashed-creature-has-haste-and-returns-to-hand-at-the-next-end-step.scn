@@ -1,9 +1,8 @@
-# Four seats. "Dash [cost]" means "You may cast this spell by paying [cost]
-# rather than its mana cost," "If this spell's dash cost was paid, return the
-# permanent this spell becomes to its owner's hand at the beginning of the
-# next end step," and "As long as this permanent's dash cost was paid, it has
-# haste." (CR 702.109a). A real 3/1 creature with dash {1}{R} (Oracle id
-# c18ab011-c5e0-4174-b623-d89e4d745ce6), mana cost {R}{R}: p1 chooses the dash
+# Four seats. Dash is an alternative cost (CR 702.109a): a spell cast for it
+# returns its permanent to its owner's hand at the beginning of the next end
+# step, and while the dash cost was paid the permanent has haste. A real 3/1
+# creature with dash {1}{R} (Oracle id c18ab011-c5e0-4174-b623-d89e4d745ce6),
+# mana cost {R}{R}: p1 chooses the dash
 # cost with {R}{R}{R} and one mana stays. It enters with haste, and at the
 # beginning of the end step its return trigger goes on the stack and puts it
 # into p1's hand.

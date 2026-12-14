@@ -31,6 +31,12 @@ group! {
     /// Airbend only exiles the permanent: its owner gets no permission to
     /// cast it (wrong, CR 701.65a).
     AirbendOnlyExiles,
+    /// Airbending several targets exiles only the first (wrong, CR 701.65a,
+    /// 608.2f).
+    AirbendFirstTargetOnly,
+    /// A fight emits no fight event, so fight triggers never fire (wrong,
+    /// CR 701.14a).
+    FightNotAnAct,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -85,6 +91,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.65a"],
         &["a-real-airbend-exiles-a-creature-its-owner-casts-for-two"],
     ),
+    (
+        M::AirbendFirstTargetOnly,
+        &["701.65a"],
+        &["a-real-airbend-up-to-two-targets-are-both-castable-for-two"],
+    ),
+    (
+        M::FightNotAnAct,
+        &["701.14a"],
+        &["a-real-fight-trigger-counters-the-fighter-at-the-next-end-step"],
+    ),
 ];
 
 /// The module each wrong compile or engine point breaks.
@@ -104,6 +120,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::trigger::program::keyword",
     ),
     (M::AirbendOnlyExiles, "gx-compile::routine::keyword_act"),
+    (M::AirbendFirstTargetOnly, "gx-compile::routine::keyword_act"),
+    (M::FightNotAnAct, "gx-core::exec::damage::fight"),
 ];
 
 /// The `gx_state::mutant::on` names the engine points turn on.
@@ -113,6 +131,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::ConniveTriggerNeedsLivePermanent,
         "connive-trigger-needs-live-permanent",
     ),
+    (M::FightNotAnAct, "fight-not-an-act"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle` (`None`: point).
@@ -124,7 +143,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::BecomeNightIsDay => Some("become-night-is-day"),
         M::NightReadsAsDay => Some("night-reads-as-day"),
         M::ConniveNoEvent => Some("connive-no-event"),
-        M::BecomesMonstrousDropped | M::ConniveTriggerNeedsLivePermanent => None,
+        M::BecomesMonstrousDropped
+        | M::ConniveTriggerNeedsLivePermanent
+        | M::FightNotAnAct => None,
         M::AirbendOnlyExiles => Some("airbend-only-exiles"),
+        M::AirbendFirstTargetOnly => Some("airbend-first-target-only"),
     }
 }

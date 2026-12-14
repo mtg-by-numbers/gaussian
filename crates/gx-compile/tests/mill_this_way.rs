@@ -113,13 +113,14 @@ fn a_milled_choice_reads_the_set_register() {
         choose_milled(PlayerRef::You),
     ])
     .expect("compiles");
-    let text = format!("{:?}", got.ops);
     let choose = assemble_text("CHOOSE_HAND r0, #0, r0").expect("assembles")[0].code();
     let k = codes(&got);
     assert!(k.contains(&choose), "{k:?}");
     assert!(
-        text.contains("c: 49408"),
-        "the set bit of the count word: {text}"
+        got.words
+            .contains(&gx_prog::op::choose_hand::pack(1, 1, gx_prog::op::choose_hand::SET)),
+        "the SET mode word: {:?}",
+        got.words
     );
 }
 

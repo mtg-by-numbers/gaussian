@@ -310,4 +310,54 @@ pub enum TriggerEvent {
         /// What the created token must be.
         objects: Filter,
     },
+    // #5229 (D-LABEL, appended)
+    /// [`Self::CastTargeting`] for a spell with exactly one target, a single
+    /// object passing `targets` (CR 115.9c, 601.2c, 707.10d): "whenever you cast
+    /// a spell that targets only a single creature you control". A spell that
+    /// names the same object for each of its targets has one target; two
+    /// different targets, a player target or none do not pass.
+    CastTargetingOnly {
+        /// Who casts it.
+        players: PlayerSet,
+        /// What the spell must be.
+        spells: Filter,
+        /// What its one target object must be.
+        targets: Filter,
+    },
+    // #2394 (D-LABEL, appended)
+    /// Linked trigger for the face's own optional attack exert static ability
+    /// (CR 701.43d, 607.2h): fires only when exerted through that static.
+    ExertedAsAttacks,
+    /// A player of `players` exerts a permanent passing `objects` (CR 701.43,
+    /// 603.2).
+    Exerts {
+        /// Who exerts the permanent.
+        players: PlayerSet,
+        /// What the exerted permanent must be.
+        objects: Filter,
+    },
+    // SIGN: #5159 list 096 PR b (D-LABEL append)
+    /// A creature passing the filter fights (CR 701.14a, 603.2): "whenever a
+    /// creature you control fights". Each of the two creatures of a fight is
+    /// its own occurrence; a creature that fights itself is one (CR 701.14c).
+    Fights(Filter),
+    /// A creature passing the filter becomes blocked by a creature, once per
+    /// blocker (CR 509.3d): "whenever this creature becomes blocked by a
+    /// creature". The filter reads the blocked attacker, not the blocker.
+    BecomesBlockedBy(Filter),
+    // SIGN: #5159 deck 117 (appended)
+    /// A Vehicle passing the filter becomes crewed (CR 702.122e, 603.2): a crew
+    /// ability of it resolves.
+    Crewed(Filter),
+    /// A creature passing the filter blocks a creature, and the body's "that
+    /// creature" is the attacker it blocks, not the blocker (CR 509.3a,
+    /// 603.2): `Blocks` for a body that names the pair's other creature.
+    BlocksAttacker(Filter),
+    // SIGN: #2394 (D-LABEL append)
+    /// A block pair whose other creature must pass the filter (CR 509.3a,
+    /// 509.3d, 603.2): "whenever this creature blocks or becomes blocked by
+    /// a white creature". The inner event is `Blocks`, `BlocksAttacker` or
+    /// `BecomesBlockedBy`; the filter reads the creature of the pair that the
+    /// inner event's own filter does not.
+    PairOther(Box<TriggerEvent>, Filter),
 }

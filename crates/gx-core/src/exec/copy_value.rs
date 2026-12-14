@@ -49,6 +49,8 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
+        // CR 709.5b: what is copied of a Room is both halves and no door open.
+        let v = super::super::faces::door::copy(self.work.derive.prog, v);
         let [lo, hi, _] = copy_val::to_regs(v);
         self.set(a, u32::from(lo as u16));
         if let Arg::Reg(r) = a

@@ -117,6 +117,19 @@ impl super::sacrifice::ThisWay {
     }
 }
 
+/// The offset of a look's take among the recorded moves: effect `k`'s take is
+/// recorded at `TAKEN + k`, its rest at `k`.
+const TAKEN: usize = 64;
+
+/// Notes that the look being compiled put the cards it took in set register
+/// `reg`, when a later `MovedWhere` of it reads them (CR 608.2c, 701.20a).
+pub(super) fn record_taken(t: &mut Text<'_>, reg: u8) {
+    if t.this_way.read() {
+        let at = (TAKEN + t.this_way.at, reg, t.lines.len());
+        t.this_way.moves.push(at);
+    }
+}
+
 /// `Count(MovedWhere(k, f))`: how many of the cards effect `k` milled pass `f`.
 pub(super) fn count(
     k: u8,
@@ -124,7 +137,19 @@ pub(super) fn count(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let reg = sacrifice::moved_reg(k, t)?;
+    // A look that took cards: `MovedWhere` is the cards it took (CR 701.20a),
+    // recorded at `TAKEN + k`. Test-only wrong compile (CR 608.2c): the count
+    // reads the rest of the look.
+    let took = t
+        .this_way
+        .moves
+        .iter()
+        .any(|m| m.0 == TAKEN + usize::from(k));
+    let reg = if took && !crate::toggle::on("look-taken-reads-rest") {
+        sacrifice::moved_reg(k + TAKEN as u8, t)?
+    } else {
+        sacrifice::moved_reg(k, t)?
+    };
     // Test-only wrong compile: the card test is dropped, every milled card counts.
     let f = if crate::toggle::on("milled-count-ignores-filter") {
         &Filter::Any

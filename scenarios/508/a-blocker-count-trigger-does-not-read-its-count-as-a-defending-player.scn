@@ -1,9 +1,9 @@
 # A blocker-count trigger stores the number of blockers in its event-amount
 # word, not a defending seat (CR 508.5, 509.3e). In a four-seat game, p1
 # attacks p4 and p4 blocks with two creatures (amount 2); when the attacker is
-# removed from combat before the trigger resolves, reading its defending player
-# returns nobody rather than seat 1 (p2, amount minus 1), so every seat keeps
-# its starting life.
+# removed from combat before the trigger resolves, its defending player is the
+# one it was attacking (p4, CR 508.5), not seat 1 (p2, amount minus 1): p4
+# loses 5 and every other seat keeps its starting life.
 scenario a-blocker-count-trigger-does-not-read-its-count-as-a-defending-player
 cites 508.5 509.3e
 source cr-rule 508.5
@@ -55,4 +55,4 @@ out-of-combat @raider
 life p1 40
 life p2 40
 life p3 40
-life p4 40
+life p4 35

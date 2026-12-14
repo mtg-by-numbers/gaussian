@@ -1,6 +1,6 @@
-# "If counters would be put on a permanent you control, twice that many":
-# a resolving effect puts one counter on a creature of its controller; the
-# replacement applies to the effect's event (CR 614.16) and two arrive. A
+# A replacement that doubles the counters put on a permanent its controller
+# controls: a resolving effect puts one counter on a creature of its controller;
+# the replacement applies to the effect's event (CR 614.16) and two arrive. A
 # permanent another player controls is not doubled.
 scenario counters-are-doubled-by-an-effect
 cites 614.16

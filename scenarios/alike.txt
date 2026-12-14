@@ -44,7 +44,6 @@ FightEachNeverFights FightEachPairsTheTokens FightEachNeverFights: fight is a no
 FinalChapterIsChapterCount SagaFinalIsFirstChapter FinalChapterIsChapterCount: final chapter is the count of chapters; SagaFinalIsFirstChapter: final chapter is the lowest number
 FlankingExtraInstanceDropped FlankingOneInstance FlankingExtraInstanceDropped: one instance dropped when several; FlankingOneInstance: always counts one instance
 FlashListedOnlyInMainPhases NoFlash FlashListedOnlyInMainPhases: flash cast hidden outside main phases; NoFlash: card table drops flash
-ForManaTriggerUsesStack PotentialMissesForManaTrigger ForManaTriggerUsesStack: mana trigger row loses its marker, uses the stack; PotentialMissesForManaTrigger: potential leaves out the trigger extra mana
 FrontUpShowsBackSize PutDfcEntersBackFace FrontUpShowsBackSize: front face shows the back face size; PutDfcEntersBackFace: put double-faced card enters back face
 GrantTriggerOnRole SorcererNoScry GrantTriggerOnRole: role scope filter grants the trigger wrongly; SorcererNoScry: sorcerer role grants nothing
 HeldEndsWithTurn HeldForTheOwner HeldEndsWithTurn: held permission expires at end of turn; HeldForTheOwner: held permission goes to the owner

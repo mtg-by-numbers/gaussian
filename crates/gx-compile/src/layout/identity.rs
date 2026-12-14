@@ -74,7 +74,9 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                     Effect::AddManaWhenSpent(x) => spent_types(x, choices),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
                     Effect::AddManaCountedEach { colours, .. } => colours.clone(),
-                    Effect::CreateTokens(t) | Effect::CreateTokensTapped(t) => {
+                    Effect::CreateTokens(t)
+                    | Effect::CreateTokensTapped(t)
+                    | Effect::CreateTokensSized(t, _) => {
                         out |= abilities_produced(
                             &t.face.abilities,
                             subtype_lands(&t.face.subtypes),

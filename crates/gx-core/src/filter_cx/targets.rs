@@ -56,15 +56,10 @@ pub(crate) fn fill_resolving<
     set_targets(g, d, f, fx, &chosen);
 }
 
-/// The targets of stack object `q` that are chosen objects, 0 for the rest.
+/// The targets of stack object `q` as the run holds them: an object, a seat
+/// (below [`SEAT_LIMIT`]) or `UNCHOSEN` ([`set_targets`] reads each).
 fn chosen_of<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, q: u32, n: usize) -> [u32; 8] {
-    let mut out = cast::targets_of(g, ObjRef::from_u32(q), n);
-    for v in &mut out {
-        if *v < SEAT_LIMIT || *v == crate::exec::UNCHOSEN {
-            *v = 0;
-        }
-    }
-    out
+    cast::targets_of(g, ObjRef::from_u32(q), n)
 }
 
 /// The one place a filter's earlier targets are set: `fx.targets` and the name
@@ -81,7 +76,20 @@ pub(crate) fn set_targets<
     targets: &[u32],
 ) {
     for (to, &v) in fx.targets.iter_mut().zip(targets) {
-        *to = v;
+        // A player, or a target not chosen yet, is no object (CR 115.3): 0.
+        *to = if v < SEAT_LIMIT || v == crate::exec::UNCHOSEN {
+            0
+        } else {
+            v
+        };
+    }
+    // CR 108.3, 115.1: a target that is a player names its seat, for a filter
+    // that reads the owner it chose; every other entry names none.
+    for (to, &v) in fx.target_seats.iter_mut().zip(targets) {
+        *to = u8::try_from(v)
+            .ok()
+            .filter(|&s| u32::from(s) < SEAT_LIMIT && !gx_state::mutant::on("target-owner-unread"))
+            .unwrap_or(gx_prog::filter::NO_TARGET_SEAT);
     }
     fill_names(g, d, f, fx);
 }

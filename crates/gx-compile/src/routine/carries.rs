@@ -33,6 +33,9 @@ pub fn carries_group(on: &On) -> bool {
         | On::PhasesOut
         | On::BecomesMonstrous
         | On::Connives
+        | On::Exerts
+        | On::Fights
+        | On::Crewed
         | On::Sacrifice
         | On::LeaveGraveyard
         | On::Damage
@@ -52,6 +55,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Room
         | On::Unlock
         | On::FullyUnlock
+        | On::ExertAttack
         | On::Unblocked
         | On::ClassLevel
         | On::DayNightChanges

@@ -32,11 +32,13 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
-mod arith;
+pub(crate) mod arith;
 mod attach;
 pub(crate) mod choice;
 mod codes;
+pub(crate) mod copy_order;
 mod copy_original;
+mod copy_to;
 pub(crate) mod counters;
 mod damage;
 mod discard;
@@ -260,7 +262,12 @@ impl<'w> Exec<'w> {
                 // The op did not complete: the pc stays on it and `iter`
                 // counts its batches, so the run restarts there past them
                 // once the `Replace` frame finishes (D4).
-                Err(e @ (ExecError::Suspended { .. } | ExecError::Cast { .. })) => {
+                Err(
+                    e @ (ExecError::Suspended { .. }
+                    | ExecError::Cast { .. }
+                    | ExecError::Legal { .. }
+                    | ExecError::Order { .. }),
+                ) => {
                     self.pc = pc;
                     return Err(e);
                 }
@@ -626,7 +633,9 @@ impl<'w> Exec<'w> {
             }
             Opcode::RemoveDamage => self.remove_damage(g, routine, ins, pc)?,
             // ---------------- coins and dice (CR 705, 706)
-            Opcode::Flip | Opcode::Roll => self.dice_op(g, chance, routine, op, [a, b, c], pc)?,
+            Opcode::Flip | Opcode::Roll => {
+                self.dice_op::<J, L, G, C>((g, d, log, chance), routine, (op, [a, b, c], pc))?
+            }
             Opcode::LoseGame => {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 self.lose_game(g, d, s, pc)?;
@@ -658,7 +667,8 @@ impl<'w> Exec<'w> {
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 701.3: attach and unattach (`attach`).
             Opcode::AttachTo | Opcode::Unattach => self.attach_step(g, d, routine, ins, pc)?,
-            Opcode::CopyStackObjectSame => {
+            Opcode::OrderCopies => self.copy_order(routine, ins, pc)?,
+            Opcode::CopyStackObjectSame | Opcode::CopyStackObjectTo => {
                 self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc)?
             }
             // CR 608.2c, 608.2d: a test or a choice inside a resolution

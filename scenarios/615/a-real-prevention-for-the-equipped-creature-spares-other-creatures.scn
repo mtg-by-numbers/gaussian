@@ -1,9 +1,9 @@
-# Four seats. A real Equipment: "if a source would deal damage to equipped
-# creature, prevent 2 of that damage" (Oracle id
-# d669ed30-efe9-4455-813a-c747b123333f), attached to one of p1's two 2/2
-# creatures. The prevention applies only to damage dealt to the creature it
-# is attached to, 2 of each event (CR 615.10, 301.5f): p3's 3 damage to the
-# equipped creature marks 1, and the same 3 to the other creature marks 3.
+# Four seats. A real Equipment (Oracle id d669ed30-efe9-4455-813a-c747b123333f)
+# prevents 2 of the damage any source would deal to the creature it equips; it
+# is attached to one of p1's two 2/2 creatures. The prevention applies only to
+# damage dealt to the creature it is attached to, 2 of each event
+# (CR 615.10, 301.5f): p3's 3 damage to the equipped creature marks 1, and the
+# same 3 to the other creature marks 3.
 scenario a-real-prevention-for-the-equipped-creature-spares-other-creatures
 cites 615.10
 source cr-rule 615.10

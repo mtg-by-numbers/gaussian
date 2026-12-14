@@ -154,6 +154,16 @@ pub const ATTACKING_SEAT_OR_WALKER: u8 = 33;
 /// [`FilterCx::names`](super::FilterCx::names); a target that is not chosen,
 /// not an object or nameless matches nothing (`EQ` false, `NE` true).
 pub const SHARES_NAME: u8 = 34;
+/// The candidate's owner is the player chosen as earlier target `value`
+/// (`value < MAX_TARGET_REFS`; CR 108.3, 115.1, 115.3): `EQ` is, `NE` is not.
+/// Reads the candidate's owner signature bits against
+/// [`FilterCx::target_seats`](super::FilterCx::target_seats); a target that is
+/// not chosen or not a player matches nothing (`EQ` false, `NE` true).
+pub const OWNER_TARGET_PLAYER: u8 = 35;
+/// The candidate is attached to some object (CR 301.5, 303.4, 702.151a):
+/// `EQ` it is, `NE` it is not. Read against
+/// [`Candidate::attached_to`](super::Candidate::attached_to).
+pub const ATTACHED_ANY: u8 = 36;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -194,6 +204,8 @@ pub const ALL: &[(u8, &str)] = &[
     (FAMILY, "FAMILY"),
     (ATTACKING_SEAT_OR_WALKER, "ATTACKING_SEAT_OR_WALKER"),
     (SHARES_NAME, "SHARES_NAME"),
+    (OWNER_TARGET_PLAYER, "OWNER_TARGET_PLAYER"),
+    (ATTACHED_ANY, "ATTACHED_ANY"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

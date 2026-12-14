@@ -1,5 +1,5 @@
-# CR 702.163a: "For Mirrodin!" means "When this Equipment enters, create a
-# 2/2 red Rebel creature token, then attach this Equipment to it." The real
+# CR 702.163a: the keyword is an enters trigger that creates a 2/2 red Rebel
+# creature token and attaches the Equipment to it. The real
 # Equipment (Oracle id 4c35f41a-55e4-49ca-b211-f57d7b1b90f6) gives the
 # equipped creature +0/+1, so the Rebel is 2/3 only while it is attached.
 scenario a-real-for-mirrodin-equipment-makes-a-rebel-and-attaches

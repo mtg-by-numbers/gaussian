@@ -11,7 +11,7 @@
 //! | Routine | Op text |
 //! |---|---|
 //! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
-//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
+//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
 //!
 //! A shuffled-in `Move` of a word of the controller's own cards loops the move
 //! to the library top and shuffles once after `BATCH_CLOSE` (exec `NeedsFlush`).
@@ -45,12 +45,16 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         | Effect::Untap(s)
         | Effect::Move(s, _) => Some(s),
         Effect::AddCounters { on, .. } => Some(on),
+        // CR 707.2, 608.2f: "for each of those creatures, create a token that's a copy".
+        Effect::CreateTokenCopiesEach(k) => Some(&mut k.of),
         Effect::Continuous(c) => match &mut c.on {
             Recipient::Objects(s) => Some(s),
             _ => None,
         },
         Effect::KeywordAct(a) => match &mut **a {
-            gx_ir::effect::KeywordAct::PhaseOut(s) => Some(s),
+            gx_ir::effect::KeywordAct::PhaseOut(s) | gx_ir::effect::KeywordAct::AirbendEach(s) => {
+                Some(s)
+            }
             _ => None,
         },
         _ => None,
@@ -167,6 +171,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Res
     let k = t.words.iter().position(|x| *x == w)?;
     let first = w[0];
     *s = ObjSet::One(ObjRef::Target(first));
+    // Scoped wrong compile (CR 707.2, 608.2f): only the first target is copied.
+    if matches!(arm, Effect::CreateTokenCopiesEach(_))
+        && crate::toggle::on("token-copy-word-first-only")
+    {
+        return Some(super::line(&arm, c, t));
+    }
     Some(each(&arm, first, k, c, t))
 }
 

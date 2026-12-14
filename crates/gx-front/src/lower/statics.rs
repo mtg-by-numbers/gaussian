@@ -296,6 +296,12 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Landwalk") => {
             super::mech::landwalk(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
         }
+        // CR 702.21a, 613.1f: granted ward, a mana or life cost.
+        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Ward") => {
+            super::ability::ward::ward(a)
+                .unwrap_or_else(|| Err("Keyword::Ward".into()))
+                .map(Change::GrantKeyword)
+        }
         Some("GrantKeyword") => {
             let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;

@@ -1,11 +1,11 @@
-# CR 702.58, 702.58a: "Graft N" means "This permanent enters with N +1/+1
-# counters on it" and "Whenever another creature enters, if this permanent has
-# a +1/+1 counter on it, you may move a +1/+1 counter from this permanent onto
-# that creature." A real land with graft 1 (Oracle id
-# 92acb789-0e42-465c-ac16-40fefec48805) enters with one counter, moves it onto
-# an entering 2/2, stays with zero counters, and does not trigger when a real
-# graft 2 creature (Oracle id cea79fa0-2a76-41f3-846f-4d1a6ff5f629) enters
-# (intervening "if", CR 603.4). That 0/0 enters 2/2 without triggering on
+# CR 702.58, 702.58a: graft N makes the permanent enter with N +1/+1 counters
+# and adds a trigger on another creature entering: if this permanent has a
+# +1/+1 counter, its controller may move one onto that creature. A real land
+# with graft 1 (Oracle id 92acb789-0e42-465c-ac16-40fefec48805) enters with
+# one counter, moves it onto an entering 2/2, stays with zero counters, and
+# does not trigger when a real graft 2 creature (Oracle id
+# cea79fa0-2a76-41f3-846f-4d1a6ff5f629) enters (intervening condition,
+# CR 603.4). That 0/0 enters 2/2 without triggering on
 # itself, moves one of its two counters onto the next entering creature (1/1
 # and 3/3), and declines on the third (stays 1/1 and 2/2).
 scenario a-real-graft-creature-moves-a-counter-to-an-entering-creature

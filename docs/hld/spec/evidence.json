@@ -555,6 +555,137 @@
     "tried": 6
    },
    "parity": null
+  },
+  {
+   "bench": {
+    "against": "fe19b9779eba",
+    "baseline": "cafe92577cef",
+    "drift_pct": {
+     "blob@4": 0.108,
+     "cast_resolve@4": 0.192,
+     "derive_dirty1@4": 0.0,
+     "derive_dirty1@8": 0.0,
+     "fork@4": 0.0,
+     "legal@4": 0.295,
+     "legal@8": 0.293,
+     "real_cmdr_game@4": -0.444,
+     "replace_choice@4": -0.23,
+     "search_mark@4": -0.232,
+     "search_mark@8": -0.339,
+     "transition@4": 0.049,
+     "transition@8": -0.038,
+     "trigger_wipe@4": 0.846,
+     "undo_1@4": 0.0
+    },
+    "rows": {
+     "blob@4": 2282330.0,
+     "cast_resolve@4": 200462.2,
+     "derive_dirty1@4": 1033.5,
+     "derive_dirty1@8": 1051.5,
+     "fork@4": 52377.0,
+     "legal@4": 2038.0,
+     "legal@8": 2057.0,
+     "real_cmdr_game@4": 17450.4,
+     "replace_choice@4": 8671.0,
+     "search_mark@4": 16757.9,
+     "search_mark@8": 18724.5,
+     "transition@4": 6546.6,
+     "transition@8": 5471.2,
+     "trigger_wipe@4": 657178.2,
+     "undo_1@4": 1013.0
+    },
+    "tolerance_pct": 2.0
+   },
+   "census": {
+    "cards": 32722,
+    "compiled": 20385
+   },
+   "commit": "855cb3f029071fe004dc534e33277405d34b7c64",
+   "date": "2026-12-14T03:12:08-07:00",
+   "four_seat": {
+    "deccap": 0,
+    "games": 1600,
+    "stalled": 0
+   },
+   "ledger": {
+    "deferred": 331,
+    "ids": 3330,
+    "na": 469,
+    "not_impl": 642,
+    "partial": 164,
+    "proven": 1724,
+    "sections": {
+     "1": {
+      "deferred": 43,
+      "na": 87,
+      "not_impl": 51,
+      "partial": 25,
+      "proven": 324
+     },
+     "2": {
+      "deferred": 1,
+      "na": 61,
+      "not_impl": 12,
+      "partial": 3,
+      "proven": 57
+     },
+     "3": {
+      "deferred": 1,
+      "na": 59,
+      "not_impl": 14,
+      "partial": 5,
+      "proven": 101
+     },
+     "4": {
+      "deferred": 6,
+      "na": 21,
+      "not_impl": 7,
+      "partial": 4,
+      "proven": 49
+     },
+     "5": {
+      "deferred": 3,
+      "na": 20,
+      "not_impl": 12,
+      "partial": 7,
+      "proven": 123
+     },
+     "6": {
+      "deferred": 0,
+      "na": 27,
+      "not_impl": 61,
+      "partial": 29,
+      "proven": 219
+     },
+     "7": {
+      "deferred": 39,
+      "na": 179,
+      "not_impl": 479,
+      "partial": 87,
+      "proven": 793
+     },
+     "8": {
+      "deferred": 145,
+      "na": 8,
+      "not_impl": 2,
+      "partial": 3,
+      "proven": 25
+     },
+     "9": {
+      "deferred": 93,
+      "na": 7,
+      "not_impl": 4,
+      "partial": 1,
+      "proven": 33
+     }
+    },
+    "shared": 50
+   },
+   "mutants": {
+    "killed": 10,
+    "tried": 11
+   },
+   "parity": null
   }
  ],
  "schema": 1

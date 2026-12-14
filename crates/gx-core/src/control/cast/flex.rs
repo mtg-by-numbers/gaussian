@@ -406,7 +406,7 @@ impl<'p> Judge<'p> {
         let mut cells = super::super::activate::try_potential(cx, seat)?;
         let admit = super::super::admit::admit(cx, f)?;
         let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
-        let (inc, red, only) = super::costmods::at_total(cx, o)?;
+        let (inc, red, only) = super::costmods::at_total(cx, f, o)?;
         let mut base = super::origin::base(cx, f, o, spell);
         // The reductions engine point breaks payment, not this filter.
         let on = base.is_some()

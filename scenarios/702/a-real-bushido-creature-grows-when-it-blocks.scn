@@ -1,7 +1,7 @@
-# CR 702.45a: "Bushido N" means "Whenever this creature blocks or becomes
-# blocked, it gets +N/+N until end of turn." The real 1/1 with bushido 1
+# CR 702.45a: bushido N is a trigger on the creature blocking or becoming
+# blocked that gives it +N/+N until end of turn. The real 1/1 with bushido 1
 # (Oracle id 54970935-b3d3-4f65-a262-c4975f2787e5) blocks an attacking
-# vanilla 2/2: its "blocks" half triggers once and it is a 2/2 before combat
+# vanilla 2/2: its blocks half triggers once and it is a 2/2 before combat
 # damage. Four seats: p2 attacks p1.
 scenario a-real-bushido-creature-grows-when-it-blocks
 cites 702.45 702.45a

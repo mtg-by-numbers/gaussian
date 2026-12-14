@@ -1,0 +1,39 @@
+# Four seats. A real enchantment (Oracle id 8f933fae-6c0c-42d7-a817-14760d8285cd) gives its
+# controller as much life as an opponent just lost. One opponent loses four points and the
+# controller gains four, not one; the controller's own loss starts no trigger (CR 119.3).
+scenario a-real-trigger-on-an-opponents-life-lost-gains-the-life-that-much
+cites 119.3
+source cr-rule 119.3
+seats 4
+format commander
+tag trigger life oracle multiplayer
+def "Stand-in Siphon" oracle 8f933fae-6c0c-42d7-a817-14760d8285cd
+
+[setup]
+card p1 battlefield "Stand-in Siphon" as @siphon
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p1 44
+life p3 40
+life p4 40
+
+[actions]
+p1 op LOSE_LIFE p1 2
+
+[expect]
+life p1 42
+count p1 stack 0

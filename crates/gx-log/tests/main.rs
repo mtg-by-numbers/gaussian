@@ -29,6 +29,7 @@ files! {
     replay = "replay.rs",
     replay_lost = "replay_lost.rs",
     replay_payloads = "replay_payloads.rs",
+    search_record = "search_record.rs",
     staged_framing = "staged_framing.rs",
     train_record = "train_record.rs",
 }

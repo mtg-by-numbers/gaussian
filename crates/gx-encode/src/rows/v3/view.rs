@@ -5,9 +5,9 @@ use gx_view::chars::kw;
 use gx_view::seat_view;
 
 use super::{
-    ATTACHMENTS3, EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OptCtx, OutV3,
-    SEAT3_DIM, SEATS3, SeatSummary, check_out_v3, clamp7, on, pool_group_3, write_object_ext,
-    write_option_v3, write_seat_ext,
+    ATTACHMENTS3, EdgesV3, EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OptCtx,
+    OutV3, SEAT3_DIM, SEATS3, SeatSummary, check_edges_v3, check_out_v3, clamp7, on, pool_group_3,
+    write_object_ext, write_option_v3, write_seat_ext,
 };
 use crate::encoder::EncodeError;
 use crate::facts::{CardFacts, FaceFacts};
@@ -45,44 +45,115 @@ struct LiveCounts {
     seat_targeted: [u16; SEATS3],
     obj_blockers: [u8; MAX_OBJECTS as usize],
     obj_targeted: [u8; MAX_OBJECTS as usize],
+    n_targets: usize,
+    n_target_seats: usize,
 }
 
 impl LiveCounts {
-    fn collect(v: &SeatView<'_>, seats: usize, objs: usize) -> Self {
+    fn collect(
+        v: &SeatView<'_>,
+        seats: usize,
+        objs: usize,
+        mut edges: Option<&mut EdgesV3<'_>>,
+    ) -> Self {
         let mut c = LiveCounts {
             seat_attackers: [0; SEATS3],
             seat_targeted: [0; SEATS3],
             obj_blockers: [0; MAX_OBJECTS as usize],
             obj_targeted: [0; MAX_OBJECTS as usize],
+            n_targets: 0,
+            n_target_seats: 0,
         };
+        if let Some(e) = edges.as_deref_mut() {
+            e.obj_attached[..objs].fill(NO_OBJ);
+            e.obj_blocking[..objs].fill(NO_OBJ);
+            e.obj_attack_seat[..objs].fill(NO_SEAT);
+        }
+        c.collect_attacks(v, seats, objs, edges.as_deref_mut());
+        c.collect_blocks(v, objs, edges.as_deref_mut());
+        c.collect_targets(v, seats, objs, edges);
+        c
+    }
+
+    fn collect_attacks(
+        &mut self,
+        v: &SeatView<'_>,
+        seats: usize,
+        objs: usize,
+        mut edges: Option<&mut EdgesV3<'_>>,
+    ) {
         for a in v.attacks() {
-            if let Named::Seat(r) = a.target
-                && usize::from(r) < seats
+            let Named::Seat(r) = a.target else {
+                continue;
+            };
+            let ru = usize::from(r);
+            if ru < seats {
+                self.seat_attackers[ru] = self.seat_attackers[ru].saturating_add(1);
+            }
+            if let Some(e) = edges.as_deref_mut()
+                && ru < SEATS3
+                && usize::from(a.attacker) < objs
             {
-                c.seat_attackers[usize::from(r)] =
-                    c.seat_attackers[usize::from(r)].saturating_add(1);
+                e.obj_attack_seat[usize::from(a.attacker)] = r;
             }
         }
+    }
+
+    fn collect_blocks(
+        &mut self,
+        v: &SeatView<'_>,
+        objs: usize,
+        mut edges: Option<&mut EdgesV3<'_>>,
+    ) {
         for b in v.blocks() {
             let i = usize::from(b.attacker);
             if i < objs {
-                c.obj_blockers[i] = c.obj_blockers[i].saturating_add(1);
+                self.obj_blockers[i] = self.obj_blockers[i].saturating_add(1);
+            }
+            if let Some(e) = edges.as_deref_mut() {
+                let blk = usize::from(b.blocker);
+                if blk < objs && i < objs && e.obj_blocking[blk] == NO_OBJ {
+                    e.obj_blocking[blk] = b.attacker;
+                }
             }
         }
+    }
+
+    fn collect_targets(
+        &mut self,
+        v: &SeatView<'_>,
+        seats: usize,
+        objs: usize,
+        mut edges: Option<&mut EdgesV3<'_>>,
+    ) {
         for t in v.stack_targets() {
+            let src = usize::from(t.source);
             match t.target {
                 Named::Object(i) if usize::from(i) < objs => {
-                    c.obj_targeted[usize::from(i)] =
-                        c.obj_targeted[usize::from(i)].saturating_add(1);
+                    self.obj_targeted[usize::from(i)] =
+                        self.obj_targeted[usize::from(i)].saturating_add(1);
+                    if let Some(e) = edges.as_deref_mut()
+                        && src < objs
+                        && self.n_targets < e.targets.len()
+                    {
+                        e.targets[self.n_targets] = (t.source, i);
+                        self.n_targets += 1;
+                    }
                 }
                 Named::Seat(r) if usize::from(r) < seats => {
-                    c.seat_targeted[usize::from(r)] =
-                        c.seat_targeted[usize::from(r)].saturating_add(1);
+                    self.seat_targeted[usize::from(r)] =
+                        self.seat_targeted[usize::from(r)].saturating_add(1);
+                    if let Some(e) = edges.as_deref_mut()
+                        && src < objs
+                        && self.n_target_seats < e.target_seats.len()
+                    {
+                        e.target_seats[self.n_target_seats] = (t.source, r);
+                        self.n_target_seats += 1;
+                    }
                 }
                 _ => {}
             }
         }
-        c
     }
 }
 
@@ -97,10 +168,7 @@ pub fn encode_view_v3(
     facts: Option<&CardFacts>,
     out: &mut OutV3<'_>,
 ) -> Result<EncodedV3, EncodeError> {
-    let facts = facts
-        .or_else(|| v.facts())
-        .or_else(|| p.and_then(|p| p.facts));
-    encode_view_v3_with(v, p, facts, out)
+    encode_view_v3_edges(v, p, facts, out, None)
 }
 
 /// [`encode_view_v3`] with `facts` alone: `None` encodes no card fact,
@@ -110,6 +178,37 @@ pub fn encode_view_v3_with(
     p: Option<&Pending<'_>>,
     facts: Option<&CardFacts>,
     out: &mut OutV3<'_>,
+) -> Result<EncodedV3, EncodeError> {
+    encode_view_v3_with_edges(v, p, facts, out, None)
+}
+
+/// Like [`encode_view_v3`], also populating caller-owned relation edge buffers
+/// when `edges` is `Some`. Zero heap allocation.
+pub fn encode_view_v3_edges(
+    v: &SeatView<'_>,
+    p: Option<&Pending<'_>>,
+    facts: Option<&CardFacts>,
+    out: &mut OutV3<'_>,
+    edges: Option<&mut EdgesV3<'_>>,
+) -> Result<EncodedV3, EncodeError> {
+    let facts = facts
+        .or_else(|| v.facts())
+        .or_else(|| p.and_then(|p| p.facts));
+    encode_view_v3_with_edges(v, p, facts, out, edges)
+}
+
+fn copy_attached_edges(objs: usize, attached: &[u16], e: &mut EdgesV3<'_>) {
+    for (dst, &h) in e.obj_attached[..objs].iter_mut().zip(&attached[..objs]) {
+        *dst = if usize::from(h) < objs { h } else { NO_OBJ };
+    }
+}
+
+fn encode_view_v3_with_edges(
+    v: &SeatView<'_>,
+    p: Option<&Pending<'_>>,
+    facts: Option<&CardFacts>,
+    out: &mut OutV3<'_>,
+    mut edges: Option<&mut EdgesV3<'_>>,
 ) -> Result<EncodedV3, EncodeError> {
     let objs = v.object_count();
     if objs > usize::from(MAX_OBJECTS) {
@@ -127,14 +226,19 @@ pub fn encode_view_v3_with(
         });
     }
     check_out_v3(seats, objs, n_opts, out)?;
+    if let Some(e) = edges.as_deref() {
+        check_edges_v3(objs, e)?;
+    }
 
     write_live_game(v, seats, objs, out.game);
 
     let mut seat_f = [SeatFacts::default(); SEATS3];
+    let mut seat_ids = [NO_SEAT; SEATS3];
     let mut summary = SeatSummary::default();
     for (r, sf) in seat_f.iter_mut().enumerate().take(seats) {
         let f = v.seat_facts(r as u8);
         *sf = f;
+        seat_ids[r] = r as u8;
         summary.life[r] = f.life;
         summary.left[r] = f.left;
         summary.mana_pool[r] = f
@@ -143,9 +247,12 @@ pub fn encode_view_v3_with(
             .fold(f.mana_other, |a, &b| a.saturating_add(b));
     }
 
-    let counts = LiveCounts::collect(v, seats, objs);
+    let counts = LiveCounts::collect(v, seats, objs, edges.as_deref_mut());
     let mut cache = LiveObjCache::new();
     write_live_objects(v, objs, facts, &counts, &mut summary, &mut cache, out);
+    if let Some(e) = edges {
+        copy_attached_edges(objs, &cache.attached, e);
+    }
     summary.compute_ranks(seats);
 
     for (r, f) in seat_f.iter().enumerate().take(seats) {
@@ -158,10 +265,19 @@ pub fn encode_view_v3_with(
         write_live_options(p, &opts, (seats, objs), (&cache, &summary), facts, out);
     }
 
+    let posing_obj = p
+        .and_then(|p| v.posing_context(p).source_object)
+        .filter(|&i| usize::from(i) < objs)
+        .unwrap_or(NO_OBJ);
+
     Ok(EncodedV3 {
         seats,
         objects: objs,
         options: n_opts,
+        posing_obj,
+        seat_ids,
+        n_targets: counts.n_targets,
+        n_target_seats: counts.n_target_seats,
     })
 }
 

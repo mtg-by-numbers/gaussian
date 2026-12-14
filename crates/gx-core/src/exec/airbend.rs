@@ -9,7 +9,8 @@
 //! on the new object (the next incarnation of the slot, as `HIDEAWAY` marks
 //! it), valued
 //! [`airbend_value`](crate::control::cast::origin::exile_permit::airbend_value):
-//! the owner, cast only, paying {2}. The permission has no window: the turn
+//! the owner, cast only, paying {2}. Several permanents (a set, CR 608.2f) are
+//! exiled in one batch, each marked as above. The permission has no window: the turn
 //! sweep frees it when the card is no longer the object it marked (CR 611.2a,
 //! 400.7). An object that has left the battlefield is a new one or gone, and
 //! nothing is exiled or marked (CR 608.2b).
@@ -51,7 +52,6 @@ impl Exec<'_> {
             }
             (s.owner(), zone::exile(rg.n))
         };
-        self.need_flush(pc)?;
         let after = ObjRef {
             slot: r.slot,
             incarnation: zone::next_incarnation(r.incarnation),
@@ -60,6 +60,10 @@ impl Exec<'_> {
             Event::zone_move(0, o, pack_dest(exile, Pos::Top), Cause::Exile),
             pc,
         )?;
+        // Scoped wrong engine (CR 701.65a): a batch of several gets no permission.
+        if self.open && gx_state::mutant::on("airbend-batch-no-permit") {
+            return Ok(());
+        }
         self.stage(
             Event::new(K::LinkSet, 0)
                 .with_a(after.to_u32())

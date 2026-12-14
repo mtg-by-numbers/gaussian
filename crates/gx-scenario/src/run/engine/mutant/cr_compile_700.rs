@@ -28,6 +28,11 @@ group! {
     /// "Pay {cost}. If you don't, ..." keeps its payment mandatory: the mana
     /// window opens with no question and no way out (wrong, CR 118.12, 118.3c).
     PayIfYouDontForced,
+    /// A mandatory payment that is not mana (a card returned from a graveyard)
+    /// may be declined like one of mana: the seat is asked, and declining takes
+    /// the "if you can't" result (wrong, CR 118.12; only mana alone may be left
+    /// unpaid, 118.3c).
+    MustPaymentDeclined,
     /// A keyword counter compiles to an id below the keyword counters', so
     /// "put a flying counter on it" gives no flying (wrong, CR 122.1b).
     KeywordCountersPlain,
@@ -77,6 +82,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["pay-or-lose-the-game-may-be-declined"],
     ),
     (
+        M::MustPaymentDeclined,
+        &["118.12"],
+        &["a-real-required-return-is-made-with-no-question"],
+    ),
+    (
         M::KeywordCountersPlain,
         &["601.2c"],
         &["a-real-spell-puts-a-flying-counter-on-its-target"],
@@ -97,6 +107,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlainCountersShareOneId, "gx-compile::routine::counter"),
     (M::ProliferateListedKindsOnly, "gx-compile::routine::proliferate"),
     (M::PayIfYouDontForced, "gx-compile::routine::pay"),
+    (M::MustPaymentDeclined, "gx-compile::routine::pay"),
     (M::KeywordCountersPlain, "gx-compile::routine::counter"),
     (M::CreatureLeftAnyPermanent, "gx-front::lower::lanes::sb_draws"),
     (M::CreatureDiedAnyControl, "gx-front::lower::lanes::m1p_history"),
@@ -111,6 +122,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PlainCountersShareOneId => "plain-counters-share-one-id",
         M::ProliferateListedKindsOnly => "proliferate-listed-kinds-only",
         M::PayIfYouDontForced => "pay-if-you-dont-forced",
+        M::MustPaymentDeclined => "must-payment-declined",
         M::KeywordCountersPlain => "keyword-counters-plain",
         M::CreatureLeftAnyPermanent => "creature-left-any-permanent",
         M::CreatureDiedAnyControl => "creature-died-under-any-control",

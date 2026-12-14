@@ -1,8 +1,8 @@
 //! `gx-front::lower::evsubj`: the object a single-object trigger fired for,
 //! named inside its own body (CR 603.2, 603.10a, 120.3).
 //!
-//! "Whenever a creature enters / attacks, it deals X damage" names the event's
-//! object as the damage source (`DamageFrom { source: EventSubject }`), and
+//! A trigger on a creature entering or attacking whose body has it deal damage
+//! names the event's object as the damage source (`DamageFrom { source: EventSubject }`), and
 //! "that player" for the controller of the object an event is about names the
 //! seat the event recorded (`ControllerOf(EventSubject)` lowers to
 //! [`PlayerRef::EventSubject`], the controller the object had at the event).
@@ -32,10 +32,16 @@ std::thread_local! {
     /// Whether the body belongs to a trigger of the source's own attack
     /// (`On::Attacks`, whose stack object keeps the defending seat, CR 508.5).
     static SOURCE_ATTACKS: Cell<bool> = const { Cell::new(false) };
+    /// Whether the body belongs to a trigger of some creature's attack, whose
+    /// event subject is the attacker (its defending seat is kept the same way).
+    static ANY_ATTACKS: Cell<bool> = const { Cell::new(false) };
+    /// The block pair the body belongs to, as `(it is a "blocks" row, its
+    /// creature is the source alone)` (CR 509.3a, 509.3d); [`pair`].
+    static PAIR: Cell<Option<(bool, bool)>> = const { Cell::new(None) };
 }
 
 /// Restores the previous flags when dropped.
-struct Guard(bool, bool, bool, bool, bool);
+struct Guard(bool, bool, bool, bool, bool, bool);
 
 impl Drop for Guard {
     fn drop(&mut self) {
@@ -44,6 +50,7 @@ impl Drop for Guard {
         IN_TARGET_BODY.with(|c| c.set(self.2));
         SUBJECT_IS_SOURCE.with(|c| c.set(self.3));
         SOURCE_ATTACKS.with(|c| c.set(self.4));
+        ANY_ATTACKS.with(|c| c.set(self.5));
     }
 }
 
@@ -65,7 +72,9 @@ pub(crate) fn is_self_source(f: &Filter) -> bool {
 fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
     loop {
         match ev {
-            TriggerEvent::OnceEachTurn(inner) | TriggerEvent::NthEachTurn(inner, _) => ev = inner,
+            TriggerEvent::OnceEachTurn(inner)
+            | TriggerEvent::NthEachTurn(inner, _)
+            | TriggerEvent::PairOther(inner, _) => ev = inner,
             _ => return ev,
         }
     }
@@ -86,8 +95,11 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::AttacksDefender { .. }
         | TriggerEvent::Blocks(_)
+        | TriggerEvent::BlocksAttacker(_)
+        | TriggerEvent::BecomesBlockedBy(_)
         | TriggerEvent::BecomesMonstrous(_)
         | TriggerEvent::Connives(_)
+        | TriggerEvent::Fights(_)
         | TriggerEvent::Cast { .. }
         | TriggerEvent::CastGiven { .. } => true,
         // The group names the dealing source for a source's trigger (one
@@ -117,8 +129,11 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::AttacksAlone(_)
             | TriggerEvent::AttacksDefender { .. }
             | TriggerEvent::Blocks(_)
+            | TriggerEvent::BlocksAttacker(_)
+            | TriggerEvent::BecomesBlockedBy(_)
             | TriggerEvent::BecomesMonstrous(_)
             | TriggerEvent::Connives(_)
+            | TriggerEvent::Fights(_)
     ) || matches!(
         ev,
         TriggerEvent::Damage(d)
@@ -133,14 +148,32 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         ev,
         TriggerEvent::Attacks(f) | TriggerEvent::AttacksAlone(f) if is_self_source(f)
     );
+    let any_attacks = matches!(ev, TriggerEvent::Attacks(_) | TriggerEvent::AttacksAlone(_));
     let _guard = Guard(
         IN_BODY.with(|c| c.replace(zc)),
         IN_OBJ_BODY.with(|c| c.replace(obj)),
         IN_TARGET_BODY.with(|c| c.replace(target)),
         SUBJECT_IS_SOURCE.with(|c| c.replace(self_subj)),
         SOURCE_ATTACKS.with(|c| c.replace(source_attacks)),
+        ANY_ATTACKS.with(|c| c.replace(any_attacks)),
     );
-    f()
+    let pair = match ev {
+        TriggerEvent::Blocks(o) | TriggerEvent::BlocksAttacker(o) => {
+            Some((true, is_self_source(o)))
+        }
+        TriggerEvent::BecomesBlockedBy(o) => Some((false, is_self_source(o))),
+        _ => None,
+    };
+    let before = PAIR.with(|c| c.replace(pair));
+    let out = f();
+    PAIR.with(|c| c.set(before));
+    out
+}
+
+/// The block pair of the body being lowered: `(a "blocks" row, its creature
+/// is the source alone)` (CR 509.3a, 509.3d); `None` outside one.
+pub fn pair() -> Option<(bool, bool)> {
+    PAIR.with(Cell::get)
 }
 
 /// Whether the body being lowered is a single-object trigger's (group-carrying).
@@ -176,4 +209,11 @@ pub fn subject_is_source() -> bool {
 /// object keeps after the source leaves combat (CR 508.5, 113.7a).
 pub fn source_attacks() -> bool {
     SOURCE_ATTACKS.with(Cell::get)
+}
+
+/// Whether the body being lowered is the trigger of one creature's attack
+/// ("whenever a creature you control attacks"), whose event subject is that
+/// attacker and whose stack object keeps its defending seat (CR 508.5).
+pub fn attacker_event() -> bool {
+    ANY_ATTACKS.with(Cell::get)
 }

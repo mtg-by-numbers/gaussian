@@ -37,22 +37,7 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             format!("r{r}")
         }
         PlayerRef::ActivePlayer => "ctx.active".into(),
-        // CR 506.2, 508.5: the source's defending player, from the live
-        // combat row or, once it has left combat, the attack trigger's saved
-        // seat; a dead register (nobody) makes the effect do nothing, never
-        // fall back to the controller (CR 608.2b).
-        PlayerRef::DefendingPlayerOf(ObjRef::Source) => {
-            let r = t.reg()?;
-            // Wrong compile (scenario mutant): the seat after the controller.
-            if crate::toggle::on("defending-player-is-next-opponent") {
-                t.lines.push(format!("ADD r{r}, ctx.controller, #1"));
-                return Ok(format!("r{r}"));
-            }
-            t.lines
-                .push(format!("GET r{r}, ctx.self, #{}", prop::DEFENDING));
-            format!("r{r}")
-        }
-        PlayerRef::DefendingPlayerOf(_) => return Err("engine:defending player of object".into()),
+        PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER
@@ -199,4 +184,83 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
         // (`crate::enter`).
         Value::When(..) => Err("engine:conditional amount".into()),
     }
+}
+
+/// The operand of "defending player" of `o` (CR 506.2, 508.5). The source's
+/// own seat comes from the live combat row or, once it has left combat, the
+/// attack trigger's saved seat; the event's attacker is read from the event
+/// group the same way. A dead register (nobody) makes the effect do nothing,
+/// never fall back to the controller (CR 608.2b).
+fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let event = match o {
+        ObjRef::Source => false,
+        ObjRef::EventSubject if t.trigger => true,
+        _ => return Err("engine:defending player of object".into()),
+    };
+    let r = t.reg()?;
+    // Wrong compile (scenario mutant): the seat after the controller.
+    if crate::toggle::on("defending-player-is-next-opponent") {
+        t.lines.push(format!("ADD r{r}, ctx.controller, #1"));
+        return Ok(format!("r{r}"));
+    }
+    if !event {
+        t.lines
+            .push(format!("GET r{r}, ctx.self, #{}", prop::DEFENDING));
+        return Ok(format!("r{r}"));
+    }
+    let m = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("GET r{r}, r{m}, #{}", prop::DEFENDING));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{m}, #@EG, #{end}");
+    }
+    Ok(format!("r{r}"))
+}
+
+/// The ops that put a trigger's read target count (`Body::read`, CR 603.3d,
+/// 601.2c) into a register, in the routine's prologue: the engine runs them alone
+/// as the trigger's targets are chosen (`Compiled::count_read`). They use the
+/// registers a gathered word leaves and give them back (the routine never reads
+/// the result). A count of one site only: a spell or an ability that is not
+/// triggered refuses.
+pub(super) fn prologue(
+    b: &gx_ir::effect::Body,
+    trigger: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    super::created::prologue(b, c, t)?;
+    count_prefix(b, trigger, c, t)
+}
+
+fn count_prefix(
+    b: &gx_ir::effect::Body,
+    trigger: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(r) = &b.read else {
+        return Ok(());
+    };
+    if !trigger {
+        return Err("compile:target read outside a trigger".into());
+    }
+    let (base, from) = (t.next, t.lines.len());
+    let v = amount(&r.max, c, t)?;
+    let k = t.reg()?;
+    t.lines.push(format!("LOAD r{k}, {v}"));
+    let to = u16::try_from(t.lines.len()).map_err(|_| "compile:target read size")?;
+    let from = u16::try_from(from).map_err(|_| "compile:target read size")?;
+    c.count_read = Some(gx_prog::spell::CountRead {
+        start: r.start,
+        from,
+        to,
+        reg: k,
+    });
+    t.next = base;
+    Ok(())
 }
