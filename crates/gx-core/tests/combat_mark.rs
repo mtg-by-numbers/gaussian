@@ -483,3 +483,135 @@ fn unpayable_attack_and_block_taxes_roll_back_and_reopen_marks_cleanly() {
     assert_eq!(w.g.regions().mb.open_marks(), 0);
     assert_replays(&w);
 }
+
+/// Regression test for mid-combat search (`Child::Mark`): opening a caller
+/// `Undo` mark at a `DeclareAttackers` or `DeclareBlockers` decision (where the
+/// 508.1a / 509.1a mark is already open), finishing combat under `Undo`, and
+/// rolling back the caller mark restores the root store byte-for-byte.
+#[test]
+fn search_undo_mark_over_open_combat_mark_closes_and_rolls_back_cleanly() {
+    use gx_state::event::{open_mark, rollback};
+    use gx_state::fork::n4 as fk;
+    use gx_state::journal::{MarkError, Undo};
+
+    let done = code(class::DONE, 0);
+    let mut p = Plain::logged(51);
+    let a = p.active();
+    let def = cs::next_seat(a);
+    let atk_obj = p.put_bear(a);
+    let blk_obj = p.put_bear(def);
+    let atk = cs::attack_code(atk_obj, u32::from(def));
+
+    let o = p.step();
+    let d_atk = dec(p.advance(o, |p, d| {
+        d.kind == DecisionKind::DeclareAttackers && d.seat == a && p.codes(d).contains(&atk)
+    }));
+    assert_eq!(p.g.regions().mb.open_marks(), 1);
+
+    // Search `Child::Mark` at `DeclareAttackers` root: apply `DONE`, roll back.
+    let before_atk = Box::new(*p.g);
+    let h = open_mark::<Undo, (), cs::St>(&mut *p.g, &()).unwrap();
+    let idx = p.codes(&d_atk).iter().position(|&c| c == done).unwrap() as u16;
+    {
+        let mut src = cs::StoreRng;
+        let mut env = cs::Env::new(&mut src, &PlainBook, &mut *p.x);
+        let armed = gx_alloc::check::arm();
+        let o = cs::apply::<Undo, (), cs::St, cs::StoreRng>(
+            &mut p.g,
+            &mut p.d,
+            &mut (),
+            &mut env,
+            d_atk.tag,
+            idx,
+        )
+        .unwrap();
+        assert_eq!(armed.disarm(), 0, "undo apply allocated");
+        assert_eq!(dec(o).kind, DecisionKind::Priority);
+    }
+    let mut keeps = [cs::Event::ZERO; 4];
+    rollback::<Undo, (), cs::St>(&mut p.g, &mut p.d, &mut (), h, &mut keeps, &[]).unwrap();
+    assert!(fk::live_eq(&p.g, &before_atk), "attack root restored");
+    assert_eq!(p.g.regions().mb.open_marks(), 1);
+
+    // Re-pose and finish DeclareAttackers normally, then advance to DeclareBlockers.
+    let d_atk = dec(p.step());
+    let o = p.pick(&d_atk, atk);
+    let d_blk = dec(p.advance(o, |_, d| d.kind == DecisionKind::DeclareBlockers));
+    assert_eq!((d_blk.seat, p.g.regions().mb.open_marks()), (def, 1));
+
+    // Search `Child::Mark` at `DeclareBlockers` root: apply `BLOCK`, roll back.
+    let before_blk = Box::new(*p.g);
+    let blk = cs::block_code(&p.g, blk_obj, atk_obj);
+    let h = open_mark::<Undo, (), cs::St>(&mut *p.g, &()).unwrap();
+    let idx = p.codes(&d_blk).iter().position(|&c| c == blk).unwrap() as u16;
+    {
+        let mut src = cs::StoreRng;
+        let mut env = cs::Env::new(&mut src, &PlainBook, &mut *p.x);
+        let o = cs::apply::<Undo, (), cs::St, cs::StoreRng>(
+            &mut p.g,
+            &mut p.d,
+            &mut (),
+            &mut env,
+            d_blk.tag,
+            idx,
+        )
+        .unwrap();
+        assert_eq!(dec(o).kind, DecisionKind::Priority);
+    }
+    rollback::<Undo, (), cs::St>(&mut p.g, &mut p.d, &mut (), h, &mut keeps, &[]).unwrap();
+    assert!(fk::live_eq(&p.g, &before_blk), "block root restored");
+    assert_eq!(p.g.regions().mb.open_marks(), 1);
+
+    // Unpayable attack tax under a caller `Undo` mark refuses to wipe out the
+    // caller mark (`NotNewest`) so the caller's rollback still restores the root.
+    let mut w = W::logged(52);
+    let a = w.active();
+    let def = cs::next_seat(a);
+    let (boar, pain) = (w.put(cs::TOLL_BOAR_W, a), w.put(cs::PAIN_WR, a));
+    let atk = cs::attack_code(boar, u32::from(def));
+    let o = w.step();
+    let d = dec(w.until(o, |w, d| {
+        d.kind == DecisionKind::DeclareAttackers && w.codes(d).contains(&atk)
+    }));
+    let before_tax = Box::new(*w.g);
+    let h = open_mark::<Undo, (), cs::St>(&mut *w.g, &()).unwrap();
+    let atk_i = w.codes(&d).iter().position(|&c| c == atk).unwrap() as u16;
+    let d_mana = {
+        let mut src = cs::StoreRng;
+        let mut env = cs::Env::new(&mut src, &w.book, &mut *w.x);
+        dec(cs::apply::<Undo, (), cs::St, cs::StoreRng>(
+            &mut w.g,
+            &mut w.d,
+            &mut (),
+            &mut env,
+            d.tag,
+            atk_i,
+        )
+        .unwrap())
+    };
+    let red = code(
+        class::MANA,
+        gx_core::control::activate::operand(pain.slot, 1),
+    );
+    let red_i = w.codes(&d_mana).iter().position(|&c| c == red).unwrap() as u16;
+    let err = {
+        let mut src = cs::StoreRng;
+        let mut env = cs::Env::new(&mut src, &w.book, &mut *w.x);
+        cs::apply::<Undo, (), cs::St, cs::StoreRng>(
+            &mut w.g,
+            &mut w.d,
+            &mut (),
+            &mut env,
+            d_mana.tag,
+            red_i,
+        )
+        .unwrap_err()
+    };
+    assert_eq!(
+        err,
+        cs::StepError::Emit(gx_state::event::EmitError::Mark(MarkError::NotNewest))
+    );
+    rollback::<Undo, (), cs::St>(&mut w.g, &mut w.d, &mut (), h, &mut keeps, &[]).unwrap();
+    assert!(fk::live_eq(&w.g, &before_tax), "tax root restored intact");
+    assert_eq!(w.g.regions().mb.open_marks(), 1);
+}
