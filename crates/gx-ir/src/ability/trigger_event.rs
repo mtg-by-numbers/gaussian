@@ -360,4 +360,23 @@ pub enum TriggerEvent {
     /// `BecomesBlockedBy`; the filter reads the creature of the pair that the
     /// inner event's own filter does not.
     PairOther(Box<TriggerEvent>, Filter),
+    // #4403 part 2 (D-LABEL append)
+    /// "Whenever one or more creatures attack one of your opponents or a
+    /// planeswalker they control": once for each player the declaration
+    /// attacks, a planeswalker's controller included when `walkers`, with
+    /// `min` or more attackers passing `attackers` against that player
+    /// (CR 508.3b, 603.2c). `opponents` leaves out the trigger's controller and
+    /// their planeswalkers. A battle is never a defender here (CR 310.9d), and
+    /// a creature put onto the battlefield attacking was never declared (CR
+    /// 508.4). `AttacksPlayer` is this with neither flag.
+    AttacksEachDefender {
+        /// What each counted attacking creature must be.
+        attackers: Filter,
+        /// The least number of such attackers of one player, 1 or more.
+        min: u8,
+        /// Only the controller's opponents count as defenders.
+        opponents: bool,
+        /// A planeswalker's controller is attacked when it is.
+        walkers: bool,
+    },
 }

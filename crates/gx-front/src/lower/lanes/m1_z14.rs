@@ -52,7 +52,10 @@ fn min(count: &Value) -> Result<u8, Refusal> {
 fn event(v: &Value) -> Answer<TriggerEvent> {
     let b = v.get("Batch")?;
     let a = at(b, "event").get("Attack")?;
-    if at(a, "by").is_null() || super::m1p_combat::single_defender_batch(b).is_some() {
+    if at(a, "by").is_null()
+        || super::m1p_combat::single_defender_batch(b).is_some()
+        || super::m1p_combat::per_player(b)
+    {
         return None;
     }
     Some(attacks_with(b, a))

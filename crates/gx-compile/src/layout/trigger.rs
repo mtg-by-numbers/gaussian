@@ -397,9 +397,10 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
         T::FullyUnlocks(_) | T::Mutates(_) => return Err(pending::trigger(ev)),
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
-        T::AttacksDefender { .. } | T::AttacksPlayer { .. } | T::AttacksWith { .. } => {
-            attack_parts(ev)?
-        }
+        T::AttacksDefender { .. }
+        | T::AttacksPlayer { .. }
+        | T::AttacksEachDefender { .. }
+        | T::AttacksWith { .. } => attack_parts(ev)?,
     })
 }
 
@@ -419,6 +420,18 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // CR 508.3b: no seat relation; the attackers' own filter says whose
         // creatures count, and `atkwith::cond` counts them per player.
         T::AttacksPlayer { attackers, .. } => (On::Attacks, seat::ANY, attackers),
+        // CR 508.3a, 508.3b: the defender bits say whose seat or planeswalker
+        // the row hears; `atkwith::cond` counts the attackers of that defender.
+        T::AttacksEachDefender {
+            attackers,
+            opponents,
+            walkers,
+            ..
+        } => (
+            On::Attacks,
+            if *opponents { seat::OTHERS } else { 0 } | if *walkers { seat::WALKERS } else { 0 },
+            attackers,
+        ),
         T::AttacksWith {
             players, attackers, ..
         } => (

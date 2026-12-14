@@ -170,6 +170,11 @@ fn attacking(players: &Value, walkers: bool) -> Result<Filter, Refusal> {
             Ok(Filter::AttackingPlayerOrWalker(Relation::You))
         }
         PlayerSet::One(PlayerRef::You) => Ok(Filter::AttackingPlayer(Relation::You)),
+        // "One of your opponents": a seat other than the controller's. An
+        // opponent's planeswalker has no defender code, so only the narrow key.
+        PlayerSet::Opponents(PlayerRef::You) if !walkers => {
+            Ok(Filter::AttackingPlayer(Relation::Opponent))
+        }
         _ => Err(shape("attacking defender")),
     }
 }
