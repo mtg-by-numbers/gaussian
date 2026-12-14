@@ -155,7 +155,9 @@ pub(super) fn printed_lines(
             continue;
         }
         let (lines, special) = match a {
-            Ability::ColourIndicator(_) | Ability::CanBeCommander => continue,
+            Ability::ColourIndicator(_) | Ability::CanBeCommander | Ability::DeckCopies(_) => {
+                continue;
+            }
             Ability::Keyword(_) if skip > 0 => {
                 skip -= 1;
                 if let Some(last) = out.last_mut()

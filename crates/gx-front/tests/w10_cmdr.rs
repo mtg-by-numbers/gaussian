@@ -32,6 +32,8 @@ fn cmdr_registers_its_kind() {
             "DeckRule::ChooseBackground",
             "DeckRule::DoctorsCompanion",
             "DeckRule::CanBeCommander",
+            "DeckRule::AnyNumberOfCopies",
+            "DeckRule::UpToCopies",
             "PartnerKind::Any",
             "PartnerKind::CharacterSelect",
             "PartnerKind::FatherAndSon",
@@ -76,4 +78,16 @@ fn the_state_hook_lowers_the_commander_only() {
     let t = json(r#"{"kind":"State","args":"Tapped"}"#);
     assert!(cmdr::state(&t).is_none());
     assert_eq!(refusal(filter::filter(&t)), "ObjectFilter::State");
+}
+
+/// CR 113.6n: a card's own "any number" and "up to N" deck copies lower to
+/// its deck-copy ability; a count outside a byte, or none, is refused.
+#[test]
+fn a_cards_own_copy_limit_lowers() {
+    use gx_ir::ability::Ability;
+    let rule = |s: &str| cmdr::deck_rule(&json(&format!(r#"{{"kind":"DeckRule","args":{s}}}"#)));
+    assert_eq!(rule(r#""AnyNumberOfCopies""#), Some(Ok(Ability::DeckCopies(None))));
+    let up = |n: u32| rule(&format!(r#"{{"UpToCopies":{{"kind":"Constant","args":{n}}}}}"#));
+    assert_eq!(up(7), Some(Ok(Ability::DeckCopies(Some(7)))));
+    assert!(matches!(up(300), Some(Err(_))) && matches!(up(0), Some(Err(_))));
 }

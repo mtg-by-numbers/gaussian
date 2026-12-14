@@ -138,8 +138,26 @@ pub fn deck_facts_named(
     if let Some(front) = faces.first() {
         f.pairings = pairings(front, lookup);
         f.kinds = kinds_of(front);
+        f.copy_limit = copy_limit(front);
     }
     f
+}
+
+/// A card's own copy limit (CR 113.6n, 100.2a): the printed "any number" or
+/// "up to N" of the front face, else the row's.
+fn copy_limit(c: &Card) -> gx_prog::card::CopyLimit {
+    use gx_prog::card::CopyLimit;
+    if crate::toggle::on("deck-copies-dropped") {
+        return CopyLimit::Row;
+    }
+    c.abilities
+        .iter()
+        .find_map(|a| match a {
+            Ability::DeckCopies(None) => Some(CopyLimit::Any),
+            Ability::DeckCopies(Some(n)) => Some(CopyLimit::UpTo(*n)),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 /// The deck check's pairings of a front face's partner abilities, at most

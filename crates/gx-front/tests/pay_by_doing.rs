@@ -213,6 +213,53 @@ fn a_move_or_a_pick_of_other_objects_stays_refused() {
     assert!(refused(&[pay(&part, true, YOU), if_paid(&then, &[])]).contains("CostPart::PlayerAction"));
 }
 
+fn search(owner: &str, result: u32) -> String {
+    let choice = r#"{"constraints":[],"count":{"UpTo":{"kind":"Constant","args":1}},"filter":{"kind":"CardType","args":"Land"}}"#;
+    eff(
+        "Search",
+        &format!(
+            r#"{{"also":[],"choices":[{choice}],"either":false,"library_owner":{owner},"outside":false,"searcher":{YOU},"top":null}}"#
+        ),
+        result,
+    )
+}
+
+fn found_to_hand(result: u32) -> String {
+    let dest = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
+    let objects = format!(r#"{{"kind":"Selected","args":{result}}}"#);
+    eff("Move", &format!(r#"{{"destination":{dest},"objects":{objects},"qualifiers":[]}}"#), 1)
+}
+
+fn shuffle_you() -> String {
+    eff("Shuffle", &format!(r#"{{"excluding":null,"players":{}}}"#, one(YOU)), NONE - 2)
+}
+
+/// "You may search your library ...; if you do, [effect]" (CR 118.12b): the
+/// search is the optional action, so the rest follows only the choice to
+/// search and sits inside the one question, as the plain "you may" spelling
+/// of the search and the rest lowers.
+#[test]
+fn a_search_payment_is_one_may_over_the_search_and_the_rest() {
+    let body = [search(YOU, 0), found_to_hand(0), shuffle_you()];
+    let part = action_part(&body, YOU);
+    let got = lowered(&[pay(&part, true, YOU), if_paid(&[of_you("GainLife", 2)], &[])]).expect("lowers");
+    let [Effect::May(steps)] = got.as_slice() else { panic!("one May: {got:?}") };
+    assert_eq!(steps.len(), 4, "the search, the put, the shuffle and the gain: {steps:?}");
+    let mut plain = body.to_vec();
+    plain.push(of_you("GainLife", 2));
+    assert_eq!(got, may(&plain));
+    // a payment that is not optional, and a search of another player's library
+    let part = action_part(&body, YOU);
+    assert!(refused(&[pay(&part, false, YOU), if_paid(&[of_you("GainLife", 2)], &[])]).contains("CostPart::PlayerAction"));
+    let theirs = [search(r#"{"kind":"One","args":{"kind":"Opponent"}}"#, 0), found_to_hand(0), shuffle_you()];
+    let part = action_part(&theirs, YOU);
+    assert!(refused(&[pay(&part, true, YOU), if_paid(&[of_you("GainLife", 2)], &[])]).contains("CostPart::PlayerAction"));
+    // a put of cards the search did not find
+    let other = found_to_hand(0).replace(r#""args":0}"#, r#""args":3}"#);
+    let part = action_part(&[search(YOU, 0), other, shuffle_you()], YOU);
+    assert!(refused(&[pay(&part, true, YOU), if_paid(&[of_you("GainLife", 2)], &[])]).contains("CostPart::PlayerAction"));
+}
+
 fn refused(ins: &[String]) -> String {
     lowered(ins).err().unwrap_or_else(|| panic!("lowers, but should not"))
 }
