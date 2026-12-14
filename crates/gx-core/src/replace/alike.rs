@@ -6,6 +6,7 @@
 //! applies and nobody is asked (07 "Replace frame step").
 
 use super::{Bits, EmitStore, NIL, ReplEntry, ReplIndex, View, controller_of, repl_index, slot_of};
+use gx_state::event::emit::shield_flag;
 use gx_view::repl_index::{flags, routine};
 
 /// Whether a routine's result is a function of the event, the source's card
@@ -30,7 +31,8 @@ fn stateless(id: u16) -> bool {
 /// one ability several times over: equal entries but for their source, whose
 /// sources are the same card under the same controller; mandatory, not for one
 /// use, and [`stateless`]. Regeneration shields of one permanent also count:
-/// equal but for the row each one spends (CR 701.19a).
+/// equal but for the row each one spends (CR 701.19a). So do effects that each
+/// prevent all of the damage, whoever made them ([`prevents_all`]).
 ///
 /// Most choices are between two different effects, so the second entry's
 /// routine is compared before anything else is read.
@@ -63,6 +65,16 @@ fn same<G: EmitStore + ?Sized>(
     rest: Bits,
     e: &ReplEntry,
 ) -> bool {
+    if prevents_all(g, e) {
+        let mut m = rest;
+        while let Some(j) = repl_index::first(&m) {
+            repl_index::remove(&mut m, j);
+            if !prevents_all(g, &idx.entry(j)) {
+                return false;
+            }
+        }
+        return !gx_state::mutant::on("prevent-all-always-asked");
+    }
     let regen = routine::form(e.routine) == routine::REGENERATE
         && !gx_state::mutant::on("regeneration-shields-always-asked");
     if (e.shield != NIL && !regen)
@@ -99,6 +111,20 @@ fn same<G: EmitStore + ?Sized>(
         }
     }
     true
+}
+
+/// Whether `e` prevents all of the event's damage and nothing else: no amount is
+/// spent, nothing rides on it and it is not for one use. The event is gone
+/// whichever of several such effects applies (CR 615.1, 615.6, 616.1f).
+fn prevents_all<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
+    let row = g.regions().shields.get(usize::from(e.shield)).copied();
+    let all = match routine::form(e.routine) {
+        routine::PREVENT => routine::arg(e.routine) == routine::ALL,
+        routine::SHIELD => row.is_some_and(|s| s.remaining == u16::MAX),
+        _ => false,
+    };
+    all && e.flags() & (flags::OPTIONAL | flags::ONCE) == 0
+        && row.is_none_or(|s| s.flags & shield_flag::ONCE == 0)
 }
 
 /// The card and the controller of the object at `source`.
