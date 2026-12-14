@@ -4,6 +4,7 @@
 use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::ability::{DelayedTrigger, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
 use gx_ir::filter::PlayerSet;
 use gx_ir::flow::DayNight;
@@ -95,6 +96,16 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// "Become the monarch" (CR 726.2) and "venture into the dungeon" (CR 701.49a; naming a
 /// dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    // CR 701.66a, 701.63a, 701.70a: earthbend, endure and recruit.
+    if let Some(x) = act.get("Earthbend") {
+        return Some(earthbend(a, x));
+    }
+    if let Some(x) = act.get("Endure") {
+        return Some(endure(a, x));
+    }
+    if act.str() == Some("Recruit") {
+        return Some(recruit(a));
+    }
     if let Some(x) = act.get("GainEnergy") {
         return Some(gain_energy(a, x));
     }
@@ -284,4 +295,195 @@ fn learn(who: gx_ir::filter::PlayerRef) -> Vec<Effect> {
         return rummage;
     }
     vec![Effect::May(rummage)]
+}
+
+/// "Earthbend N" (CR 701.66a): the target land becomes a 0/0 land creature with
+/// haste in addition to its other types, with no end; N +1/+1 counters go on
+/// it; and when that land dies or is put into exile, it returns to the
+/// battlefield tapped under its controller's control. The two returns are two
+/// delayed triggers naming the target, each firing once (CR 603.7c); a land
+/// that went elsewhere (hand, library) is not returned. Only "you" earthbends a
+/// target of the ability (CR 701.66a: "target land you control").
+pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::cda::{Cda, CdaChange};
+    use gx_ir::change::Change;
+    use gx_ir::continuous::{Continuous, Duration};
+    use gx_ir::effect::{Body, Recipient};
+    use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
+    use gx_ir::keyword::Keyword;
+    use gx_ir::value::Value as Num;
+    super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape("earthbend"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("earthbend actor"));
+    }
+    let ObjRef::Target(i) = obj_ref(field(x, "object"))? else {
+        return Err(shape("earthbend object"));
+    };
+    let n = number(field(x, "amount"))?;
+    let cda = |change| Change::Cda(Box::new(Cda { change, cda: false }));
+    let mut changes = vec![
+        cda(CdaChange::AddTypes(vec![CardType::Creature])),
+        cda(CdaChange::SetBasePt(0, 0)),
+    ];
+    // Mutant: the land is not given haste.
+    if !crate::toggle::on("earthbend-no-haste") {
+        changes.push(Change::GrantKeyword(Keyword::Haste));
+    }
+    let target = ObjSet::One(ObjRef::Target(i));
+    let mut out = vec![
+        Effect::Continuous(Continuous {
+            duration: Duration::Indefinite,
+            changes,
+            on: Recipient::Target(i),
+        }),
+        Effect::AddCounters {
+            on: target,
+            counter: gx_ir::effect::Counter::PlusOne,
+            count: n,
+        },
+    ];
+    // Mutant: the land is never returned.
+    if crate::toggle::on("earthbend-no-return") {
+        return Ok(out);
+    }
+    let tapped = !crate::toggle::on("earthbend-returns-untapped");
+    for to in [Zone::Graveyard, Zone::Exile] {
+        out.push(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+            event: TriggerEvent::ZoneChange {
+                from: Some(Zone::Battlefield),
+                to,
+                objects: Filter::Any,
+            },
+            body: Body {
+                effects: vec![Effect::PutOntoBattlefieldWithCounters {
+                    set: ObjSet::One(ObjRef::EventDestination),
+                    controller: PlayerRef::You,
+                    tapped,
+                    counter: gx_ir::effect::Counter::PlusOne,
+                    count: Num::Fixed(0),
+                }],
+                ..Default::default()
+            },
+            subject: Some(i),
+            once: true,
+            next: true,
+            hold: None,
+            player: None,
+        })));
+    }
+    Ok(out)
+}
+
+/// "Recruit" (CR 701.70a): draw a card, then discard a card; if the card
+/// discarded is not a land, create a 1/1 white Human Soldier creature token.
+/// The discard reads what this instruction discarded (`ObjSet::MovedWhere` of
+/// its index, CR 608.2c): with an empty hand nothing is discarded and no token
+/// is made. Only "you" recruits.
+pub(super) fn recruit(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::discard::Discard;
+    use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef};
+    use gx_ir::flow::Cond;
+    use gx_ir::tokens::{CreateTokens, TokenFace};
+    use gx_ir::value::{Cmp, Value as Num};
+    if !is_you(field(a, "actor")) {
+        return Err(shape("recruit actor"));
+    }
+    let who = PlayerRef::You;
+    let face = TokenFace {
+        types: vec![CardType::Creature],
+        supertypes: Vec::new(),
+        subtypes: vec!["Human".to_owned(), "Soldier".to_owned()],
+        colours: vec![Colour::W],
+        pt: Some((1, 1)),
+        abilities: Vec::new(),
+        name: None,
+        back: None,
+    };
+    let token = Effect::CreateTokens(Box::new(CreateTokens {
+        count: Num::Fixed(1),
+        who,
+        face,
+    }));
+    // Mutant: the token is made whatever was discarded.
+    let nonland = if crate::toggle::on("recruit-any-discard") {
+        Filter::Any
+    } else {
+        Filter::Not(Box::new(Filter::Type(CardType::Land)))
+    };
+    Ok(vec![
+        Effect::Draw(PlayerSet::One(who), Num::Fixed(1)),
+        Effect::Discard(Box::new(Discard::Cards {
+            players: PlayerSet::One(who),
+            count: Num::Fixed(1),
+            random: false,
+        })),
+        Effect::If {
+            cond: Cond::Compare(
+                Num::Count(Box::new(ObjSet::MovedWhere(1, Box::new(nonland)))),
+                Cmp::Ge,
+                Num::Fixed(1),
+            ),
+            // Mutant: the token is never made.
+            then: if crate::toggle::on("recruit-no-token") {
+                Vec::new()
+            } else {
+                vec![token]
+            },
+            otherwise: Vec::new(),
+        },
+    ])
+}
+
+/// "Endure N" (CR 701.63a): the permanent's controller puts N +1/+1 counters on
+/// it or creates an N/N white Spirit creature token, their choice. Endure 0
+/// does nothing (CR 701.63b). The token's size is a printed number, so an
+/// amount that is not a constant (an X, a count) refuses `shape:endure amount`;
+/// only "you" endures.
+pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::filter::{CardType, Colour, ObjSet, PlayerRef};
+    use gx_ir::tokens::{CreateTokens, TokenFace};
+    use gx_ir::value::Value as Num;
+    super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape("endure"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("endure actor"));
+    }
+    let obj = obj_ref(field(x, "object"))?;
+    let Num::Fixed(n) = number(field(x, "amount"))? else {
+        return Err(shape("endure amount"));
+    };
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    let size = i16::try_from(n).map_err(|_| shape("endure amount"))?;
+    // Mutant: the counter branch puts no counter on the permanent.
+    let put = if crate::toggle::on("endure-no-counters") {
+        0
+    } else {
+        n
+    };
+    let counters = vec![Effect::AddCounters {
+        on: ObjSet::One(obj),
+        counter: gx_ir::effect::Counter::PlusOne,
+        count: Num::Fixed(put),
+    }];
+    // Mutant: the controller gets no choice, only the counters.
+    if crate::toggle::on("endure-counters-only") {
+        return Ok(counters);
+    }
+    let face = TokenFace {
+        types: vec![CardType::Creature],
+        supertypes: Vec::new(),
+        subtypes: vec!["Spirit".to_owned()],
+        colours: vec![Colour::W],
+        pt: Some((size, size)),
+        abilities: Vec::new(),
+        name: None,
+        back: None,
+    };
+    let token = vec![Effect::CreateTokens(Box::new(CreateTokens {
+        count: Num::Fixed(1),
+        who: PlayerRef::You,
+        face,
+    }))];
+    Ok(vec![Effect::ChooseOne(Box::new([counters, token]))])
 }
