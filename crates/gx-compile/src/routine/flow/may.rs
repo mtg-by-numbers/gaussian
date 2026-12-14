@@ -8,6 +8,7 @@ use super::{fill, hole, try_may_pick};
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::effect::{Effect, TargetBase, TargetKind};
+use gx_ir::filter::PlayerSet;
 
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
@@ -71,6 +72,7 @@ pub(super) fn line_once(
         None if became_first(steps) && !crate::toggle::on("may-became-asks") => {
             became_guard(steps, inverted, c, t)?
         }
+        None if mill_first(steps) => mill_guard(steps, inverted, c, t)?,
         None => may_targets(steps, t).and_then(|regs| {
             let at = t.pc() + regs.len() + 1 + usize::from(inverted);
             for r in &regs {
@@ -167,6 +169,41 @@ fn became_first(steps: &[Effect]) -> bool {
             _
         ))
     )
+}
+
+/// Whether the first step of a "you may" is a mill of one player's library, which that player
+/// can choose only when the library holds the cards (CR 701.17b), unless the wrong compile
+/// `may-mill-asked-short` asks it anyway.
+fn mill_first(steps: &[Effect]) -> bool {
+    !crate::toggle::on("may-mill-asked-short")
+        && matches!(steps.first(), Some(Effect::Mill(PlayerSet::One(_), _)))
+}
+
+/// The skip of a "you may" that begins with a mill (CR 701.17b, 608.2d): a player can't choose to
+/// mill more cards than their library holds. `TAKE_TOP` takes what is there up to `n`, `LT` is 1
+/// when that is short, and `JUMP_IF_NOT` takes the question only when it is not. The hole it
+/// leaves is returned unless `inverted`.
+fn mill_guard(
+    steps: &[Effect],
+    inverted: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<usize>, Refusal> {
+    let Some(Effect::Mill(PlayerSet::One(who), n)) = steps.first() else {
+        return Err("compile:may mill".into());
+    };
+    let s = crate::routine::sacrifice::free_set(t, "may mill")?;
+    let mark = t.next;
+    let (taken, short) = (t.reg()?, t.reg()?);
+    let seat = crate::routine::player(who, t)?;
+    let n = crate::routine::amount(n, c, t)?;
+    t.lines.push(format!("TAKE_TOP s{s}, {seat}, {n}"));
+    t.lines.push(format!("COUNT_SET r{taken}, s{s}, #0"));
+    t.lines.push(format!("LT r{short}, r{taken}, {n}"));
+    let at = t.pc() + 2 + usize::from(inverted);
+    t.lines.push(format!("JUMP_IF_NOT r{short}, #{at}"));
+    t.release(mark, c);
+    Ok((!inverted).then(|| hole(t)))
 }
 
 /// The link of a "you may" whose one step plays the card exiled under it.

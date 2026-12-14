@@ -13,6 +13,7 @@ use super::part::{self, copy_val, layer};
 use super::quiet::{cond_reserve, cond_state};
 use super::{ID, head, hone, part_of, push_static_parts, zone_bit_of};
 use crate::derive::{DeriveError, Facts, Program};
+use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
@@ -75,7 +76,7 @@ pub(crate) fn source_face(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: us
             crate::chars::printed_face(prog, slot.card, slot.face),
         )
     };
-    entry_copy(f, slot, si).map_or_else(own, |v| {
+    entry_copy(f, prog, slot, si).map_or_else(own, |v| {
         let card = copy_val::card(v);
         (
             card,
@@ -90,10 +91,11 @@ pub(crate) fn entry_face(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &CeE
     source_face(f, prog, slot, e.src as u16 as usize)
 }
 
-/// The copy value of the newest live entry copy record scoped to slot `si`, if any and if it
-/// names a card face (a face-down profile does not).
+/// The copy value of the newest live copy record (a layer-1a part: an entry copy's, or a
+/// resolved spell's "becomes a copy", CR 707.2, 613.2a) whose scope holds slot `si`, if any and
+/// if it names a card face (a face-down profile does not).
 #[inline(never)]
-fn entry_copy(f: &Facts<'_>, slot: &Slot, si: usize) -> Option<u32> {
+fn entry_copy(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> Option<u32> {
     // Wrong engine (debug builds only): the copy's statics are the printed card's (CR 707.2).
     if gx_state::mutant::on("entry-copy-statics-printed") {
         return None;
@@ -103,6 +105,7 @@ fn entry_copy(f: &Facts<'_>, slot: &Slot, si: usize) -> Option<u32> {
         incarnation: slot.incarnation,
     }
     .to_u32();
+    let stride = f.locked.len() / ce_scope::SETS as usize;
     let mut best: Option<(u32, u32)> = None;
     // Only the live rows: a board with no record reads the free mask alone.
     for (w, &free) in f.ce_free.iter().enumerate() {
@@ -110,17 +113,34 @@ fn entry_copy(f: &Facts<'_>, slot: &Slot, si: usize) -> Option<u32> {
         while live != 0 {
             let k = w * 32 + live.trailing_zeros() as usize;
             live &= live - 1;
-            if let Some(r) = f.ce.get(k)
-                && r.routine == BUILTIN_ENTRY_COPY_ROUTINE
-                && r.scope == me
-                && best.is_none_or(|(ts, _)| r.ts >= ts)
-            {
+            let Some(r) = f.ce.get(k) else { continue };
+            let scoped = r.scope == me
+                || ce_scope::set(r.scope).is_some_and(|set| {
+                    crate::derive::has(
+                        f.locked
+                            .get(set * stride..(set + 1) * stride)
+                            .unwrap_or(&[]),
+                        si,
+                    )
+                });
+            // CR 707.2: a resolved spell's copy effect, as an entry copy, gives the statics of
+            // the card it copies. Wrong engine: only an entry copy does.
+            let copying = r.routine == BUILTIN_ENTRY_COPY_ROUTINE
+                || (!gx_state::mutant::on("copy-statics-entry-record-only")
+                    && copies_part(prog, r));
+            if scoped && best.is_none_or(|(ts, _)| r.ts >= ts) && copying {
                 best = Some((r.ts, copy_val::from_regs(r.regs)));
             }
         }
     }
     let (_, v) = best?;
     (copy_val::face(v) & copy_val::PROFILE == 0).then_some(v)
+}
+
+/// Whether record `r`'s first part is a layer-1a copy.
+fn copies_part(prog: &dyn Program, r: &gx_state::store::d06_layers::CeRecord) -> bool {
+    part_of(prog, r.routine, r.part)
+        .is_some_and(|p| p.layer == layer::L1A && p.op == part::Op::Copy)
 }
 
 /// The characteristics (`chars::SETS_*`) a copy exception gives a value for
@@ -134,7 +154,7 @@ fn exception_sets(
     copying: bool,
 ) -> u8 {
     let entry = if copying {
-        entry_copy(f, slot, si)
+        entry_copy(f, prog, slot, si)
     } else {
         None
     };
