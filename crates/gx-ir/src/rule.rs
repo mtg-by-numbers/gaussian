@@ -78,6 +78,10 @@ pub enum Rule {
     /// The objects assign combat damage equal to their toughness rather than
     /// their power (CR 510.1c, 609.4).
     ToughnessDamage,
+    // SIGN: #5223 PR 2 (detain), appended
+    /// The objects' activated abilities can't be activated, mana abilities
+    /// and loyalty abilities among them (CR 701.35a).
+    CantActivate,
 }
 
 impl Rule {
@@ -87,7 +91,7 @@ impl Rule {
     /// player rules, 10 for [`Self::MustBeBlockedByAll`], 11 for
     /// [`Self::MustBeBlocked`], 12 for [`Self::MustBeBlockedByAllMatching`],
     /// 13 for [`Self::MustAttackHostController`], 14 and 15 for
-    /// [`Self::CantAttackYou`] and [`Self::CantAttackUnless`], 16 for [`Self::Goad`], 17 and 18 for [`Self::IgnoreDefender`] and [`Self::ToughnessDamage`]: 16 is the one
+    /// [`Self::CantAttackYou`] and [`Self::CantAttackUnless`], 16 for [`Self::Goad`], 17 and 18 for [`Self::IgnoreDefender`] and [`Self::ToughnessDamage`], 19 for [`Self::CantActivate`]: 16 is the one
     /// number whose low nibble is 0, so no tax's word can equal it), and for a payload the whole
     /// value above it (or in the second word), so two rules with different
     /// payloads differ.
@@ -116,6 +120,7 @@ impl Rule {
             Self::Goad => return (16, 0),
             Self::IgnoreDefender => return (17, 0),
             Self::ToughnessDamage => return (18, 0),
+            Self::CantActivate => return (19, 0),
             Self::AttackTax { cost, walkers } => (3u64, *cost, *walkers),
             Self::BlockTax(cost) => (4u64, *cost, false),
             Self::MustAttack => return (5, 0),

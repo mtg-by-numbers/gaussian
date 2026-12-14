@@ -241,6 +241,7 @@ pub(super) fn abilities<'a>(
     let mut spell_body = None;
     for (idx, a) in c.abilities.iter().enumerate() {
         let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
+        row.keywords |= super::ability_bit(a);
         match a {
             Ability::Keyword(k) => {
                 crate::cycling::unearth::keyword(k, c, row, st, (&mut ta, &mut ea))?;
