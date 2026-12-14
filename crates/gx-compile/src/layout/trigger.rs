@@ -101,14 +101,6 @@ fn once_cond(
     }
 }
 
-/// CR 508.1: the source's own attack counts its declared attacks.
-fn own_attack(ev: &TriggerEvent) -> bool {
-    matches!(
-        ev,
-        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
-    )
-}
-
 pub(super) fn trigger_row_with(
     ev: &TriggerEvent,
     body: &Body,
@@ -154,7 +146,11 @@ pub(super) fn trigger_row_with(
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     this |= event_bits(ev, batch, nth, c.reads_group && !held);
-    let own_attack = own_attack(ev);
+    // CR 508.1: the source's own attack counts its declared attacks.
+    let own_attack = matches!(
+        ev,
+        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
+    );
     let first_attack = own_attack && nth == Some(1) && !once;
     let got = atkwith::cond(
         ev,
