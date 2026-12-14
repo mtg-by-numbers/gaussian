@@ -72,7 +72,9 @@ pub(crate) fn is_self_source(f: &Filter) -> bool {
 fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
     loop {
         match ev {
-            TriggerEvent::OnceEachTurn(inner) | TriggerEvent::NthEachTurn(inner, _) => ev = inner,
+            TriggerEvent::OnceEachTurn(inner)
+            | TriggerEvent::NthEachTurn(inner, _)
+            | TriggerEvent::PairOther(inner, _) => ev = inner,
             _ => return ev,
         }
     }

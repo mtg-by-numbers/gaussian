@@ -38,6 +38,12 @@ group! {
     /// blocker instead, so "that creature" is the trigger's own source (CR
     /// 509.3a, 603.2 broken).
     BlockGroupNamesTheBlocker,
+    /// A block pair's "a [quality] creature" is never tested, so the trigger
+    /// hears every pair (CR 509.3a, 509.3d broken).
+    BlockPairOtherIgnored,
+    /// The quality is tested on the row's own creature, not on the other one
+    /// of the pair (CR 509.3a, 509.3d broken).
+    BlockPairOtherReadsOwn,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -66,6 +72,8 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::BlocksHearsEntered, "blocks-hears-entered"),
     (M::BlockGroupNamesTheBlocker, "block-group-names-the-blocker"),
+    (M::BlockPairOtherIgnored, "block-pair-other-ignored"),
+    (M::BlockPairOtherReadsOwn, "block-pair-other-reads-own"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -128,6 +136,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-block-pair-body-reads-the-other-creatures-toughness",
         ],
     ),
+    (
+        M::BlockPairOtherIgnored,
+        &["509.3d"],
+        &["a-real-block-pair-trigger-tests-the-other-creature"],
+    ),
+    (
+        M::BlockPairOtherReadsOwn,
+        &["509.3d"],
+        &["a-real-block-pair-trigger-tests-the-other-creature"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -141,4 +159,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartedBlockerCountUnstaged, "gx-core::act"),
     (M::BlocksHearsEntered, "gx-core::trigger"),
     (M::BlockGroupNamesTheBlocker, "gx-core::trigger"),
+    (M::BlockPairOtherIgnored, "gx-core::trigger"),
+    (M::BlockPairOtherReadsOwn, "gx-core::trigger"),
 ];

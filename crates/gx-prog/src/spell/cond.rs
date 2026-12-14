@@ -196,6 +196,11 @@ pub const OPP_COUNT: u8 = 44;
 /// was not cast) compares by `cmp` with `value` (CR 603.4): "if X is 5 or
 /// more" on an enters trigger.
 pub const CAST_X: u8 = 45;
+/// The other creature of the block pair the event names passes the filter
+/// (CR 509.3a, 509.3d, 603.2): "whenever this creature blocks or becomes
+/// blocked by a white creature". `value` 0 reads the attacker (the row's own
+/// creature blocked), 1 the blocker (the row's own creature was blocked).
+pub const BLOCK_PAIR_OTHER: u8 = 46;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -246,4 +251,5 @@ pub const ALL: &[(u8, &str)] = &[
     (LOWEST_LIFE, "LOWEST_LIFE"),
     (OPP_COUNT, "OPP_COUNT"),
     (CAST_X, "CAST_X"),
+    (BLOCK_PAIR_OTHER, "BLOCK_PAIR_OTHER"),
 ];

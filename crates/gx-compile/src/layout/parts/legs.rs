@@ -593,16 +593,9 @@ pub(crate) fn exert_leg() -> spell::Leg {
 }
 
 /// `{Q}` beside `{T}` (a cost that taps then untaps the source) and `{Q}` in a
-/// mana ability are not built: they refuse by name.
+/// mana ability are not built: they refuse by name. "Exert this" in a mana
+/// ability's cost is built (CR 605.1a, 701.43a): it is paid like any cost part.
 pub(crate) fn check_untap(legs: &[spell::Leg], tap: bool, mana: bool) -> Result<(), Refusal> {
-    // CR 605.1a, 701.43a: exert in a mana ability's cost is not built.
-    if mana
-        && legs
-            .iter()
-            .any(|l| l.kind == gx_prog::spell_legs::EXERT_SELF)
-    {
-        return Err("engine:cost exert in a mana ability".into());
-    }
     if !legs
         .iter()
         .any(|l| l.kind == gx_prog::spell_legs::UNTAP_SELF)
