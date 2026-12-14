@@ -321,6 +321,7 @@ impl Program for OracleBook {
         fn has_statics(&self) -> bool;
         fn statics_off_field(&self) -> Option<&[u64]>;
         fn layout(&self, card: u16) -> u8;
+        fn meld_pair(&self, card: u16) -> Option<(u16, u16)>;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
         fn has_chance_rows(&self) -> bool;

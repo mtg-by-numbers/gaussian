@@ -49,6 +49,8 @@ pub const MAX_DECK: u32 = match FORMATS[FormatId::Commander as usize].deck_max {
 
 /// The reason for a lowered card whose cache entry cannot be read.
 pub const UNREADABLE: &str = "pool:unreadable";
+/// The reason for a melded card: it exists only as the result of a meld, never in a deck.
+pub const MELD_RESULT: &str = "pool:meld_result";
 /// The reason for a card the release's pool does not hold.
 pub const ABSENT: &str = "pool:absent";
 /// The reason for a list holding more than [`MAX_DECK`] cards.
@@ -159,6 +161,10 @@ impl Pool {
             let Some(l) = self.lowered(i) else {
                 return vec![UNREADABLE.to_owned()];
             };
+            // CR 712.1, 701.42a: a melded card is no card of a deck.
+            if l.is_meld_result() {
+                return vec![MELD_RESULT.to_owned()];
+            }
             let st = gx_compile::filter::Subtypes::default();
             return gx_compile::layout::compile(&l.card, &st)
                 .err()

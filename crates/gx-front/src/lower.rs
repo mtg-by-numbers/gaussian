@@ -371,6 +371,20 @@ pub struct Lowered {
     /// Where a Case's to-solve trigger and solved abilities sit in
     /// `card.abilities` (CR 720.3a, 720.3c); `None` for any other layout.
     pub case: Option<CaseMarks>,
+    /// A meld card's partner and the card the pair makes, by name (CR 701.42b, 712.1);
+    /// `None` for any other card and for the melded card itself.
+    pub meld: Option<(String, String)>,
+}
+
+impl Lowered {
+    /// Whether this card exists only as the result of a meld: a `meld`-layout
+    /// record that names no partner (CR 701.42a, 712.1). It is never a card of a
+    /// deck or a pool; every list of cards to deal, pick or count leaves it out
+    /// through this one test.
+    #[must_use]
+    pub fn is_meld_result(&self) -> bool {
+        self.layout == Layout::Meld && self.meld.is_none()
+    }
 }
 
 /// Per-card front-end refusal kinds by Oracle id (empty when lowered).
@@ -590,6 +604,7 @@ pub(crate) fn judge_as(
             faces: Vec::new(),
             levels,
             case,
+            meld: None,
         })
         .map_err(|r| vec![r])
 }
