@@ -1,0 +1,53 @@
+# A hybrid symbol is a cost that either of its halves pays (CR 107.4e). A real
+# filter land, "{B/R}, {T}: Add {B}{B}, {B}{R}, or {R}{R}" (Oracle id
+# 5004b84a-33b7-4f6f-b2c2-7086b9087535), compiles to its three pairs once for
+# each half. Beside a source of {G} alone it pays no {B}{B} spell: neither half
+# is there. Beside a source of {R} it does, though {B} is the half printed
+# first: the red mana pays the land's cost and the land makes {B}{B} (CR
+# 601.2g, 605.1a). A spell that needs {U} is castable neither way.
+scenario a-filter-lands-hybrid-cost-is-paid-by-either-colour
+cites 107.4e 601.2g
+source cr-rule 107.4e
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Filter" oracle 5004b84a-33b7-4f6f-b2c2-7086b9087535
+def "Stand-in Red Source" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Green Source" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Two Black" oracle 9456c5b6-946d-403a-8ed0-dff9f921d98c
+def "Stand-in One Blue" oracle 434e720f-2bfa-49b6-a5ac-fe0c0b24764d
+
+[setup]
+card p1 battlefield "Stand-in Filter" as @filter
+card p1 battlefield "Stand-in Green Source" as @green
+card p1 hand "Stand-in Red Source" as @red
+card p1 hand "Stand-in Two Black" as @dark
+card p1 hand "Stand-in One Blue" as @blue
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @dark
+
+[actions]
+p1 play @red
+
+[expect]
+castable @dark
+not-castable @blue
+
+[actions]
+p1 cast @dark
+p1 activate @red
+p1 activate @filter ability 4
+
+[expect]
+decision p1 choose
+zone @dark stack
+tapped @filter
+untapped @green
+pool p1 2

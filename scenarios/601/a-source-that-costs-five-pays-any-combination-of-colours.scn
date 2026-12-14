@@ -1,0 +1,35 @@
+# A real land whose second ability takes {5} and its tap for five units, each of
+# a colour of its own (Oracle id d98b4250-3492-4864-9c4c-42db09b3ccd4): a mana
+# ability though it costs mana, so five colourless sources and the land pay a
+# {B}{B} spell, each unit's colour picked by itself (CR 106.1b). With four
+# sources its cost cannot be paid and the spell is not listed (CR 601.2g).
+scenario a-source-that-costs-five-pays-any-combination-of-colours
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Five" oracle d98b4250-3492-4864-9c4c-42db09b3ccd4
+def "Stand-in Source" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Stand-in Two Black" oracle 9456c5b6-946d-403a-8ed0-dff9f921d98c
+
+[setup]
+card p1 battlefield "Stand-in Five" as @five
+card p1 battlefield "Stand-in Source" x 4
+card p1 hand "Stand-in Source" as @fifth
+card p1 hand "Stand-in Two Black" as @dark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @dark
+
+[actions]
+p1 play @fifth
+
+[expect]
+castable @dark
