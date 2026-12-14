@@ -36,7 +36,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{ADDL_AT, abandon, ask, costs, kick};
+use super::{ADDL_AT, abandon, ask, blight_leg, costs, kick};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// A bit of the frame's `addl` word past the kick flags (`kick::MASK`): the
@@ -268,7 +268,7 @@ fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.kind == leg::LIFE {
         return Ok(super::super::pay::can_pay_life(cx, seat, i32::from(l.n)));
     }
-    Ok(costs::count(cx, o, seat, l)? >= l.n)
+    Ok(costs::count(cx, o, seat, l)? >= blight_leg::owed(l))
 }
 
 /// Whether the card in `slot`, listed for `seat`, has a required additional cost

@@ -1,0 +1,45 @@
+# CR 701.68a, 118.8: a real sorcery has the additional cost "blight 1 or pay {3}" (Oracle id
+# 21695c70-f746-4d77-b6d3-e2713a5c929e). With only its own mana, its caster pays by blighting: a
+# creature they control (never an opponent's) gets a -1/-1 counter as the spell is cast. With no
+# creature (CR 701.68b) and mana for both, the {3} is the way and no question is asked. Four seats.
+scenario a-real-blight-or-pay-additional-cost-puts-a-counter-on-a-creature-you-choose
+cites 701.68a
+source cr-rule 701.68a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Blight Sorcery" oracle 21695c70-f746-4d77-b6d3-e2713a5c929e
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Blight Sorcery" as @spell
+card p1 battlefield "Ash Bear" as @bear
+card p1 battlefield "Ash Bear" as @bear2
+card p2 battlefield "Ash Bear" as @foe
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose @foe
+
+[expect]
+decision p1 choose
+offered choose @bear
+offered choose @bear2
+not-offered choose @foe
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @spell stack
+counter @bear -1/-1 1
+counter @bear2 -1/-1 0
+counter @foe -1/-1 0
+pool p1 0

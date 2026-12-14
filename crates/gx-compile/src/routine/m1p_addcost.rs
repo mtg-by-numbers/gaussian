@@ -6,7 +6,8 @@
 //! mana only ("sacrifice a creature or pay {3}{B}"), becomes one
 //! [`flag::CHOICE`] record: the sacrifice as its `alt` leg, the mana as its
 //! `pips`; a behold of one object with a quality ("behold a Goblin or pay
-//! {2}", CR 701.4a) is the leg the same way (`spell_legs::BEHOLD`). The
+//! {2}", CR 701.4a) is the leg the same way (`spell_legs::BEHOLD`), and so is
+//! "blight N or pay {M}" (CR 701.68a, `spell_legs::BLIGHT`). The
 //! caster chooses as the spell is announced; stage `TOTAL` adds
 //! the pips when the mana was chosen, stage `COSTS` pays the leg when the
 //! sacrifice was (`gx-core::control::cast::required_cost`).
@@ -49,8 +50,14 @@ pub(crate) fn choice(
         return Err(bad());
     };
     let (sac, mana) = match (&a.parts[..], &b.parts[..]) {
-        ([s @ (CostPart::Sacrifice { .. } | CostPart::Behold(_))], [CostPart::Mana(m)])
-        | ([CostPart::Mana(m)], [s @ (CostPart::Sacrifice { .. } | CostPart::Behold(_))]) => (s, m),
+        (
+            [s @ (CostPart::Sacrifice { .. } | CostPart::Behold(_) | CostPart::Blight(_))],
+            [CostPart::Mana(m)],
+        )
+        | (
+            [CostPart::Mana(m)],
+            [s @ (CostPart::Sacrifice { .. } | CostPart::Behold(_) | CostPart::Blight(_))],
+        ) => (s, m),
         _ => return Err(bad()),
     };
     if m_unplain(mana) {
@@ -69,9 +76,14 @@ pub(crate) fn choice(
             set: ObjSet::Zone { .. },
             count,
         } if *count > 0 => crate::layout::parts::leg(sac, st)?,
+        // CR 701.68a: blight N, N counters on one creature the caster controls.
+        CostPart::Blight(n) if *n > 0 => crate::layout::parts::leg(sac, st)?,
         _ => return Err(bad()),
     };
-    if !matches!(l.kind, leg::SACRIFICE | gx_prog::spell_legs::BEHOLD) {
+    if !matches!(
+        l.kind,
+        leg::SACRIFICE | gx_prog::spell_legs::BEHOLD | gx_prog::spell_legs::BLIGHT
+    ) {
         return Err(bad());
     }
     Ok(prog::Casting {
