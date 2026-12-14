@@ -126,6 +126,13 @@ class Check(unittest.TestCase):
             P.main(["check", "--bin", "x", "--lists", "/nowhere/lists"])
         self.assertIn("/nowhere/lists", str(e.exception))
 
+    def test_a_list_played_with_standins_says_so(self):
+        a = GAME.format("a" * 16)
+        line, ok = P.verdict("t", (0, a + "stand-ins: 2 0 2 2\n" + VIEWS, ""))
+        self.assertTrue(ok)
+        self.assertIn("played with stand-ins: 2, 0, 2, 2 a seat", line)
+        self.assertNotIn("stand-ins", P.verdict("t", (0, a + VIEWS, ""))[0])
+
     def test_a_failed_comparison_or_another_game_is_a_difference(self):
         a, b = GAME.format("a" * 16), GAME.format("b" * 16)
         self.assertTrue(P.verdict("t", (0, a + VIEWS, ""))[1])
