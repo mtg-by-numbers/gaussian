@@ -43,6 +43,10 @@ pub const KINDS: &[&str] = &[
     "PlayerRef::DefendingPlayerOf",
     "KeywordAction::AdditionalPhase",
     "KeywordAction::BecomeBlocked",
+    "ObjectRef::BlockPair",
+    "BlockRole::Attacker",
+    "BlockRole::Blocker",
+    "BlockRole::Other",
     "AddedPhases::Combat",
 ];
 
@@ -50,6 +54,7 @@ pub const KINDS: &[&str] = &[
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     relation: Some(relation),
+    obj_ref: Some(obj_ref),
     effect: Some(effect),
     trigger_event: Some(trigger_event),
     exempt: Some(exempt),
@@ -120,6 +125,49 @@ fn block_pair(p: &Value) -> Answer<TriggerEvent> {
             _ => TriggerEvent::BecomesBlockedBy(objects),
         })
     }))
+}
+
+/// "That creature" of a block pair's body (CR 509.3a, 509.3d, 603.2): the
+/// pair's blocker, attacker or the other one of the two. The trigger's
+/// subject is the creature the body names but the row's own is not, so the
+/// row's own is the source (a creature the filter names more widely refuses).
+fn obj_ref(v: &Value) -> Answer<ObjRef> {
+    if kind(v) != Some("BlockPair") {
+        return None;
+    }
+    let (blocks, own) = crate::lower::evsubj::pair()?;
+    let is_own = match args(v).str()? {
+        "Blocker" => blocks,
+        "Attacker" => !blocks,
+        "Other" => false,
+        _ => return None,
+    };
+    Some(match (is_own, own) {
+        (false, _) => Ok(ObjRef::EventSubject),
+        (true, true) => Ok(ObjRef::Source),
+        (true, false) => Err("shape:block pair role".into()),
+    })
+}
+
+/// The `Blocks` event of `ev` read as the attacker's: a body that names the
+/// attacker blocked ("that creature") needs the row whose subject it is (CR
+/// 509.3a, 603.2); any other event, or a body that does not, is unchanged.
+pub(crate) fn pair_subject(ev: TriggerEvent, body: Option<&Value>) -> TriggerEvent {
+    match ev {
+        TriggerEvent::Blocks(o) if body.is_some_and(names_attacker) => {
+            TriggerEvent::BlocksAttacker(o)
+        }
+        _ => ev,
+    }
+}
+
+/// Whether `v` names a block pair's attacker, or its other creature.
+fn names_attacker(v: &Value) -> bool {
+    if kind(v) == Some("BlockPair") {
+        return matches!(args(v).str(), Some("Attacker" | "Other"));
+    }
+    v.arr().is_some_and(|xs| xs.iter().any(names_attacker))
+        || v.obj().is_some_and(|kv| kv.iter().any(|(_, x)| names_attacker(x)))
 }
 
 /// Whole `by: null` `Attack` batch on `Any`, or uncounted single-defender batch on you.

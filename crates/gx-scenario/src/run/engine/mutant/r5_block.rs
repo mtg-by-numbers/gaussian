@@ -34,6 +34,10 @@ group! {
     /// creature an effect puts onto the block, which was never declared as a
     /// blocker (CR 509.3b, 509.4 broken).
     BlocksHearsEntered,
+    /// A "blocks a creature" trigger whose body names the attacker reads the
+    /// blocker instead, so "that creature" is the trigger's own source (CR
+    /// 509.3a, 603.2 broken).
+    BlockGroupNamesTheBlocker,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -61,6 +65,7 @@ pub const POINTS: &[(M, &str)] = &[
         "departed-blocker-count-unstaged",
     ),
     (M::BlocksHearsEntered, "blocks-hears-entered"),
+    (M::BlockGroupNamesTheBlocker, "block-group-names-the-blocker"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -115,6 +120,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.3b"],
         &["a-creature-put-onto-the-block-never-blocks-a-creature"],
     ),
+    (
+        M::BlockGroupNamesTheBlocker,
+        &["509.3d"],
+        &["a-real-block-pair-trigger-names-the-other-creature"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -127,4 +137,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlockerChangeRefiresHeldCount, "gx-core::trigger"),
     (M::DepartedBlockerCountUnstaged, "gx-core::act"),
     (M::BlocksHearsEntered, "gx-core::trigger"),
+    (M::BlockGroupNamesTheBlocker, "gx-core::trigger"),
 ];
