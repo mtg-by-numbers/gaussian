@@ -1,0 +1,45 @@
+# A door is a half (CR 709.5j, 709.5h): a real Room (Oracle id
+# f7574379-d10e-4bbf-b0b1-13feee753d8b) cast as its right half enters with only
+# that door unlocked, so the left half's unlock ability, which makes a creature
+# token, does not trigger. Four seats.
+scenario a-real-rooms-door-trigger-is-the-half-that-holds-it
+cites 709.5j 709.5h
+source cr-rule 709.5j
+seats 4
+format commander
+tag faces layouts trigger oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+
+[setup]
+card p1 hand "Hall Alpha" as @room
+mana p1 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 2 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+tokens p1 0 creature

@@ -111,9 +111,24 @@ pub(in crate::control) fn cost_ability<
     ability_of(cx.env.derive.prog, card, u8::from(key == COST_KEY_DOOR.1))
 }
 
-/// Whether `seat` may unlock door `door` of the permanent in `slot` now and
-/// can pay its half's cost (CR 116.2m, 709.5e). `pot` caches the seat's mana
-/// potential across a listing.
+/// Whether `seat` is offered an unlock at this moment, whichever permanent:
+/// a main phase of their own turn with the stack empty (CR 116.2m). Asked once
+/// per listing, before any permanent is read.
+fn timed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    let r = cx.g.regions();
+    let main = matches!(r.turn_plan.cursor, MAIN1 | MAIN2);
+    let empty = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty();
+    // Engine point (CR 116.2m): offered at any time its controller has
+    // priority, whoever's turn and whatever is on the stack.
+    (main && empty && r.turn_plan.active == seat) || gx_state::mutant::on("unlock-any-time")
+}
+
+/// Whether `seat` may unlock door `door` of the permanent in `slot` and can
+/// pay its half's cost, the moment already being right ([`timed`]; CR 116.2m,
+/// 709.5e). `pot` caches the seat's mana potential across a listing.
 fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -126,19 +141,13 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(s) = r.slots.get(usize::from(slot)) else {
             return Ok(false);
         };
-        let main = matches!(r.turn_plan.cursor, MAIN1 | MAIN2);
-        let empty = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty();
-        // Engine point (CR 116.2m): offered at any time its controller has
-        // priority, whoever's turn and whatever is on the stack.
-        let timed = (main && empty && r.turn_plan.active == seat)
-            || gx_state::mutant::on("unlock-any-time");
         let bit = if door == 0 { DOOR_0 } else { DOOR_1 };
         let w = r.facts.get(usize::from(slot)).copied().unwrap_or(0);
         // Engine point (CR 709.5e): an unlocked half is offered again.
         let locked =
             facts::get(w, bit) == 0 || gx_state::mutant::on("unlock-offered-when-unlocked");
         let mine = s.zone == zone::battlefield(r.n) && s.controller() == seat;
-        (s.card, timed && locked && mine)
+        (s.card, locked && mine && has_halves(s.status))
     };
     if !ok || prog.layout(card) != gx_view::ce::part::layout::ROOM {
         return Ok(false);
@@ -152,14 +161,37 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     affordable_legs(cx, seat, (slot, half.cost, &[]), pot)
 }
 
+/// Whether a permanent of status `status` has halves to unlock: a phased-out
+/// permanent is treated as though it does not exist (CR 702.26b) and a
+/// face-down one has no halves and no mana cost (CR 708.2a).
+fn has_halves(status: u16) -> bool {
+    let hidden = zone::status::PHASED_OUT | zone::status::FACE_DOWN;
+    // Engine points (CR 702.26b, 708.2a): the status is not read.
+    status & hidden == 0
+        || (status & zone::status::PHASED_OUT != 0
+            && gx_state::mutant::on("unlock-offered-phased-out"))
+        || (status & zone::status::FACE_DOWN != 0
+            && gx_state::mutant::on("unlock-offered-face-down"))
+}
+
 /// Appends to `out[*n..]` the unlock codes `seat` may take now, in slot order.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (out, n): (&mut [u32], &mut usize),
 ) -> Result<(), StepError> {
-    let mut pot = None;
-    for slot in 0..cx.g.regions().slots.len() as u16 {
+    if !timed(cx, seat) {
+        return Ok(());
+    }
+    let (start, mut pot) = (*n, None);
+    let bf = zone::battlefield(cx.g.regions().n);
+    let mut k = 0;
+    loop {
+        let r = cx.g.regions();
+        let Some(&slot) = zone::segment(r.order, r.zones, r.index, bf).get(k) else {
+            break;
+        };
+        k += 1;
         for kind in land::action::UNLOCK_LEFT..=land::action::UNLOCK_RIGHT {
             if now(cx, seat, (slot, door_of(kind)), &mut pot)? {
                 let at = out.get_mut(*n).ok_or_else(super::suspend::full)?;
@@ -167,6 +199,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 *n += 1;
             }
         }
+    }
+    // The battlefield's order is not the slot order the listing keeps.
+    if let Some(added) = out.get_mut(start..*n) {
+        added.sort_unstable();
     }
     Ok(())
 }
@@ -180,7 +216,7 @@ pub(in crate::control) fn act<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     kind: u8,
 ) -> Result<(), StepError> {
     let door = door_of(u32::from(kind));
-    if !now(cx, seat, (slot, door), &mut None)? {
+    if !timed(cx, seat) || !now(cx, seat, (slot, door), &mut None)? {
         return Err(StepError::OutOfRange);
     }
     let inc =

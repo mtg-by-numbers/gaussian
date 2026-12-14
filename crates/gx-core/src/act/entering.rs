@@ -102,6 +102,7 @@ pub(super) mod own;
 mod prepared;
 mod remove_all;
 pub(crate) mod retype;
+mod room;
 mod spell_entry;
 mod spell_fact;
 pub(crate) mod stamps;
@@ -391,6 +392,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
             if to_bf && flags & Scan::AURA == 0 && aura::is_entry(g, prog, events, ev) {
                 flags |= Scan::AURA;
             }
+            flags |= u8::from(to_bf && room::uncast(g, prog, ev)) * room::FLAG;
         }
         if to_bf && events.len() > 1 {
             seen.see(g, ev);
@@ -466,7 +468,8 @@ where
                 }
             }
         }
-        rows.push(Event { batch, ..*ev })?;
+        let ev = room::staged(g, pcx.prog, ev, scan.0 & room::FLAG != 0);
+        rows.push(Event { batch, ..ev })?;
     }
     if scan.has_entries() {
         return Ok(apply(g, d, pcx, rows, scan.has_grants())? || hosting);

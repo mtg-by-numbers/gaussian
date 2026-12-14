@@ -18,6 +18,9 @@ use crate::filter::{Refusal, Subtypes};
 /// card's faces are `[combined, left, right]` (CR 709.4): fuse and aftermath
 /// are face-0 facts, so they leave the halves before they compile and face 0's
 /// `split` byte carries them ([`fused`]); with fuse face 0 is the fused spell.
+/// A Room's faces are `[combined, left, right, shared]`: the fourth row is the
+/// shared type line a Room shows while neither door is unlocked (CR 709.5,
+/// 709.5a), its types and subtypes and nothing else ([`room_shared`]).
 pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Vec<Row>, Refusal> {
     let split = layout == Layout::Split && faces.len() == 3;
     let stripped: Vec<Card> = if split {
@@ -66,6 +69,9 @@ pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Ve
     if let Some(first) = rows.first_mut() {
         first.identity = identity_of(faces);
     }
+    if layout == Layout::Room && faces.len() == 3 {
+        rows.push(compile(&room_shared(faces[0]), st)?);
+    }
     if split {
         let byte = fused::split_byte(faces[1], faces[2])?;
         if byte & fused::FUSE != 0 {
@@ -75,6 +81,23 @@ pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Ve
         rows[0].split = byte;
     }
     Ok(rows)
+}
+
+/// The shared type line of a Room whose combined face is `combined` (CR 709.5,
+/// 709.5a): the types, supertypes and subtypes both halves have, with no name
+/// text, cost or ability, as a Room shows with neither door unlocked.
+fn room_shared(combined: &Card) -> Card {
+    let drop = crate::toggle::on("room-shared-line-types-dropped");
+    Card {
+        types: if drop {
+            Vec::new()
+        } else {
+            combined.types.clone()
+        },
+        supertypes: combined.supertypes.clone(),
+        subtypes: combined.subtypes.clone(),
+        ..Card::default()
+    }
 }
 
 /// Compiles a lowered card's faces with its Class level bars or Case marks

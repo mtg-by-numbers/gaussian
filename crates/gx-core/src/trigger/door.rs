@@ -102,7 +102,12 @@ fn pend_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             let Some(t) = prog.trigger(card, face, k).filter(|t| t.on == on) else {
                 continue;
             };
-            if door.is_none_or(|w| prog.trigger_door(card, face, k) == w) {
+            // Engine point (CR 709.5j): a door is not the half that holds the
+            // ability, so every half's unlock row answers any door.
+            if door.is_none_or(|w| {
+                prog.trigger_door(card, face, k) == w
+                    || gx_state::mutant::on("room-door-not-the-half")
+            }) {
                 pend_row::<J, L, G>((g, d, log), (src, ctl, t.effect.routine), batch)?;
             }
         }

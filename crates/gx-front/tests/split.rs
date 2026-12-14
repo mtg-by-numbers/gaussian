@@ -1,6 +1,6 @@
 //! Split cards lower as whole cards (CR 709): face 0 combines the halves
-//! (CR 709.4), the halves ride in `Lowered::faces`; a Room (CR 709.5) keeps
-//! its layout refusal.
+//! (CR 709.4), the halves ride in `Lowered::faces`; a Room (CR 709.5) lowers
+//! the same way as `Layout::Room`.
 
 gx_alloc::install!();
 
@@ -15,7 +15,7 @@ const INSTANTS: &str = "087018b6-6355-4534-9a35-9336b4b7fccc";
 /// An instant/sorcery split card.
 const MIXED: &str = "19053c47-97ce-4a25-a92c-1f4061e85bf3";
 /// A Room (CR 709.5).
-const ROOM: &str = "2b46394e-d337-4b1a-88e6-7fdac2ee4ac4";
+const ROOM: &str = "f7574379-d10e-4bbf-b0b1-13feee753d8b";
 
 fn release() -> Option<Release> {
     let Some(dir) = ogram::default_dir() else {
@@ -75,10 +75,15 @@ fn a_mixed_split_card_has_both_types() {
 }
 
 #[test]
-fn a_room_refuses_its_layout() {
+fn a_room_lowers_as_two_enchantment_halves() {
     let Some(rel) = release() else { return };
-    let v = lower::verdicts_shared(&rel).expect("verdicts");
-    assert_eq!(v[ROOM], vec!["Layout::room".to_owned()]);
+    let l = lowered(&rel, ROOM);
+    assert_eq!(l.layout, Layout::Room);
+    assert_eq!(l.faces.len(), 2);
+    assert!(l.card.is(CardType::Enchantment));
+    assert!(l.faces.iter().all(|h| h.is(CardType::Enchantment)));
+    let m = l.card.cost.expect("a combined cost");
+    assert_eq!((m.generic, m.pips[0]), (3, 2));
 }
 
 #[test]

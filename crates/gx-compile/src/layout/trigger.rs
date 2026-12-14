@@ -354,10 +354,16 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::Chapter(_) => (On::Chapter, seat::ANY, &ME),
         // CR 701.27f: "whenever this transforms" is about the transformed object.
         T::Transforms(f) => (On::Transforms, seat::ANY, f),
-        // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
-        T::UnlocksThisDoor | T::FullyUnlocks(_) | T::Mutates(_) => {
-            return Err(pending::trigger(ev));
+        // CR 709.5h: the door is the half that holds the ability; the engine
+        // pends the half's row when its door opens (`gx-core::trigger::door`).
+        T::UnlocksThisDoor => (On::Unlock, seat::ANY, &ME),
+        // CR 709.5i: only the Room's own "fully unlock this Room" is pended; one
+        // that hears another Room becoming fully unlocked is not built.
+        T::FullyUnlocks(Filter::SameObject(gx_ir::filter::ObjRef::Source)) => {
+            (On::FullyUnlock, seat::ANY, &ME)
         }
+        // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
+        T::FullyUnlocks(_) | T::Mutates(_) => return Err(pending::trigger(ev)),
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
         // CR 508.1a, 508.3a: the attacker's controller is the attacking
         // player; `atkwith::cond` counts the declaration.

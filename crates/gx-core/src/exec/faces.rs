@@ -174,7 +174,7 @@ impl Exec<'_> {
                 .pull(&*g, d, gx_view::derive::ViewId::Chars)
                 .map_err(derive_err(pc))?;
             gx_view::chars::get(&d.view(), si)
-                .map(|e| e.copy)
+                .map(|e| door::copy(self.work.derive.prog, e.copy))
                 .map(|v| match gx_state::mutant::on("token-copy-face-dropped") {
                     true => copy_val::pack(copy_val::card(v), 0, copy_val::patch(v)),
                     false => v,

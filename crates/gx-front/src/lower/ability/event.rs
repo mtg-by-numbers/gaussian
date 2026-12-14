@@ -157,6 +157,24 @@ fn class_level(a: &Value) -> Result<TriggerEvent, Refusal> {
     Ok(TriggerEvent::ClassLevel { level, objects })
 }
 
+/// "When you unlock this door" (CR 709.5h), a player event: the door is the
+/// half that holds the ability, and only its controller's unlock counts.
+fn unlocks_door(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let a = v
+        .get("Player")
+        .filter(|a| field(a, "event").str() == Some("UnlocksDoor"))?;
+    let you = PlayerSet::One(PlayerRef::You);
+    Some(
+        match (filter(field(a, "objects")), player_set(field(a, "players"))) {
+            (Ok(o), Ok(p)) if o == Filter::SameObject(ObjRef::Source) && p == you => {
+                Ok(TriggerEvent::UnlocksThisDoor)
+            }
+            (Err(e), _) | (_, Err(e)) => Err(e),
+            _ => Err(shape("unlocks door")),
+        },
+    )
+}
+
 /// "Whenever you copy a spell" (CR 707.10): the copy's controller and what the
 /// copied spell must be.
 fn copies(a: &Value) -> Result<TriggerEvent, Refusal> {
@@ -170,7 +188,7 @@ fn copies(a: &Value) -> Result<TriggerEvent, Refusal> {
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     // An M1 lane's event (SEAM-M1), else today's arms.
-    if let Some(r) = crate::lower::lanes::trigger_event(v) {
+    if let Some(r) = crate::lower::lanes::trigger_event(v).or_else(|| unlocks_door(v)) {
         return r;
     }
     let Some([(k, a)]) = v.obj() else {

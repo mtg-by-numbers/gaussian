@@ -76,6 +76,8 @@ pub const LOWERED: &[&str] = &[
     // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.
     "PlayerEvent::CommitsCrime",
     "PlayerEvent::Draws",
+    // "When you unlock this door" (CR 709.5h), `TriggerEvent::UnlocksThisDoor`.
+    "PlayerEvent::UnlocksDoor",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",
     // "Whenever you copy a spell" (CR 707.10), `TriggerEvent::Copies`.

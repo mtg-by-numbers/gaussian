@@ -16,6 +16,16 @@ group! {
     /// The unlock is offered at any time, whoever's turn and whatever is on
     /// the stack (CR 116.2m).
     UnlockAnyTime,
+    /// A phased-out Room is offered an unlock (CR 702.26b).
+    UnlockOfferedPhasedOut,
+    /// A face-down Room is offered an unlock (CR 708.2a).
+    UnlockOfferedFaceDown,
+    /// A Room that enters uncast shows its halves, not its shared type line (CR 709.5).
+    RoomUncastShowsHalves,
+    /// A copy of a Room keeps the doors the Room had unlocked (CR 709.5b).
+    RoomCopyKeepsDoors,
+    /// A door is not the half that holds the ability: any unlock fires every half's rows (CR 709.5j).
+    RoomDoorNotTheHalf,
     /// A Room that enters with its cast half's door unlocked triggers nothing
     /// for that door (CR 709.5h).
     UnlockTriggerSkippedOnEntry,
@@ -30,6 +40,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnlockCostUnpaid, "unlock-cost-unpaid"),
     (M::UnlockOfferedWhenUnlocked, "unlock-offered-when-unlocked"),
     (M::UnlockAnyTime, "unlock-any-time"),
+    (M::RoomUncastShowsHalves, "room-uncast-shows-halves"),
+    (M::RoomDoorNotTheHalf, "room-door-not-the-half"),
+    (M::RoomCopyKeepsDoors, "room-copy-keeps-doors"),
+    (M::UnlockOfferedPhasedOut, "unlock-offered-phased-out"),
+    (M::UnlockOfferedFaceDown, "unlock-offered-face-down"),
     (M::UnlockTriggerSkippedOnEntry, "unlock-trigger-skipped-on-entry"),
     (M::FullyUnlockNever, "fully-unlock-never"),
 ];
@@ -64,6 +79,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-unlock-waits-for-its-controllers-main-phase-and-an-empty-stack"],
     ),
     (
+        M::RoomUncastShowsHalves,
+        &["709.5"],
+        &["a-real-room-that-enters-uncast-has-only-its-shared-type-line"],
+    ),
+    (
+        M::RoomCopyKeepsDoors,
+        &["709.5b"],
+        &["a-copy-of-a-real-room-has-both-halves-and-no-door-unlocked"],
+    ),
+    (
+        M::RoomDoorNotTheHalf,
+        &["709.5j"],
+        &["a-real-rooms-door-trigger-is-the-half-that-holds-it"],
+    ),
+    (
+        M::UnlockOfferedPhasedOut,
+        &["709.5e"],
+        &["a-phased-out-or-face-down-room-offers-no-door-to-unlock"],
+    ),
+    (
+        M::UnlockOfferedFaceDown,
+        &["709.5e"],
+        &["a-phased-out-or-face-down-room-offers-no-door-to-unlock"],
+    ),
+    (
         M::UnlockTriggerSkippedOnEntry,
         &["709.5h"],
         &["a-room-triggers-as-a-door-unlocks-and-when-it-is-fully-unlocked"],
@@ -82,6 +122,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnlockCostUnpaid, "gx-core::control::special::room"),
     (M::UnlockOfferedWhenUnlocked, "gx-core::control::special::room"),
     (M::UnlockAnyTime, "gx-core::control::special::room"),
+    (M::RoomUncastShowsHalves, "gx-core::act::entering::room"),
+    (M::RoomDoorNotTheHalf, "gx-core::trigger::door"),
+    (M::RoomCopyKeepsDoors, "gx-core::exec::faces"),
+    (M::UnlockOfferedPhasedOut, "gx-core::control::special::room"),
+    (M::UnlockOfferedFaceDown, "gx-core::control::special::room"),
     (M::UnlockTriggerSkippedOnEntry, "gx-core::trigger::door"),
     (M::FullyUnlockNever, "gx-core::trigger::door"),
 ];

@@ -43,8 +43,6 @@ const KEPT: &[(&str, &str)] = &[
     ("has_ascend", "the front builds no Ascend permanent, so no row has one: the same test"),
     ("has_mutate", "mutate and a mutates trigger are refused by the compiler: the same test"),
     ("mutate_target", "as `has_mutate`"),
-    ("has_rooms", "a Room layout and the door triggers lower to nothing: the same test"),
-    ("trigger_door", "as `has_rooms`"),
     ("has_bands", "a counter band is refused by the compiler: the same test"),
     ("trigger_band", "as `has_bands`"),
     ("ability_band", "as `has_bands`"),
