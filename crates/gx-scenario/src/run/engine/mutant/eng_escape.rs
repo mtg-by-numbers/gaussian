@@ -32,7 +32,7 @@ pub const POINTS: &[(M, &str)] = &[
 /// The compile toggle a wrong compile of this group turns on.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
-        M::CountsItself => Some("escape-counts-itself"),
+        M::CountsItself => Some("escape-exiles-any-card"),
         _ => None,
     }
 }

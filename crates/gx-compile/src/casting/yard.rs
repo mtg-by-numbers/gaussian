@@ -24,7 +24,7 @@ pub(super) fn escape(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &mut Rows) -> R
     }
     // Wrong compile (CR 702.138a): the exile leg takes any card, the escaping
     // card too, not only the others.
-    if crate::toggle::on("escape-counts-itself") {
+    if crate::toggle::on("escape-exiles-any-card") {
         r.alt.filter = gx_prog::filter::Filter::ANY;
     }
     push_unique(
