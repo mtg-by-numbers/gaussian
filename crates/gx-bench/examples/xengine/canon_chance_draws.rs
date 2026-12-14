@@ -1,7 +1,9 @@
 //! The random results of one step, read off the chance log for the second run of
 //! the step (`canon_chance_step.rs`).
 
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::FullMark;
+use gx_state::store::ObjRef;
 
 use super::{ChanceLog, LibOp, Row, apply_op};
 
@@ -58,7 +60,7 @@ impl ChanceLog {
                     l.extend_from_slice(order);
                 }
                 Row::Lib(op) => apply_op(&mut libs, *op),
-                Row::Chance(_) | Row::Placed(_) => {}
+                Row::Chance(_) | Row::Placed(_) | Row::Looked(_) => {}
             }
         }
         for d in &mut out {
@@ -71,6 +73,27 @@ impl ChanceLog {
             }
         }
         Some(out)
+    }
+
+    /// "Look at a card at random in target player's hand": a pick whose card a player then looks at leaves the game as it
+    /// was (a look moves nothing, CR 701.20e), so it excludes no game, as long as no later event of the step moves that
+    /// card.
+    pub(super) fn looked_card(&mut self, ev: &Event) {
+        let card = ObjRef::from_u32(ev.a).slot;
+        let at = self.rows.len();
+        if ev.event_kind() == Some(EventKind::LookAt) {
+            if let Some(r @ Row::Chance(Some(_))) = self.rows.last_mut() {
+                *r = Row::Looked(card);
+                (self.chances, self.looks) = (self.chances - 1, self.looks + 1);
+            }
+        } else if matches!(
+            ev.event_kind(),
+            Some(EventKind::ZoneMove | EventKind::PushSpell)
+        ) && let Some(i) = (0..at).rfind(|&i| self.rows[i] == Row::Looked(card))
+        {
+            self.rows[i] = Row::Chance(None);
+            (self.chances, self.looks) = (self.chances + 1, self.looks - 1);
+        }
     }
 
     /// The picks logged since `from` were the partner's, so both engines share them.
@@ -126,5 +149,30 @@ mod tests {
         // Only the step's own pick is shared; the one before it still excludes.
         l.share_picks(from);
         assert_eq!(l.chances(), 1);
+    }
+
+    /// A card picked at random and only looked at is shared; one that moves afterwards is not, and a rollback takes the
+    /// look back.
+    #[test]
+    fn a_look_at_a_random_card_is_no_random_result() {
+        let pick = Event::chance(0, Purpose::Pick, 4, 1, SourceFlag::Rng).with_seat(0);
+        let card = ObjRef {
+            slot: 10,
+            incarnation: 1,
+        };
+        let look = Event::new(EventKind::LookAt, 0).with_a(card.to_u32());
+        let mut l = ChanceLog::default();
+        let start = l.mark();
+        l.append(&pick);
+        assert_eq!((l.chances(), l.explained()), (1, 0));
+        l.append(&look);
+        assert_eq!((l.chances(), l.explained()), (0, 1));
+        l.append(&Event::new(EventKind::ZoneMove, 0).with_a(card.to_u32()));
+        assert_eq!((l.chances(), l.explained()), (1, 0));
+        l.restore(start).unwrap();
+        l.append(&pick);
+        l.append(&look);
+        l.restore(start).unwrap();
+        assert_eq!((l.chances(), l.explained()), (0, 0));
     }
 }

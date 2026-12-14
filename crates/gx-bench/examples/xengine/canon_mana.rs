@@ -39,7 +39,8 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::CanonSession;
-use life::{LifeBudget, life_cost, never_paid};
+pub(in crate::canon_adapter) use life::never_paid;
+use life::{LifeBudget, life_cost};
 use multi::{Multi, SlotYield, best_over};
 use objects::object_cost;
 use slot::SlotMech;

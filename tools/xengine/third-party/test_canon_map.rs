@@ -1418,6 +1418,15 @@ fn a_payment_for_an_effect_is_a_may() {
     }
 }
 
+/// A payment of no mana that does something when made ("remove a counter? If you do, you gain 1 life") is a `YES` / `NO`.
+#[test]
+fn a_payment_of_no_mana_for_an_effect_is_a_may() {
+    assert!(does_something_then("remove a vitality counter from this Aura?", "If you do, you gain 1 life"));
+    assert!(does_something_then("sacrifice a creature?", "When you do, draw a card"));
+    assert!(!does_something_then("remove a counter?", "Otherwise it is destroyed"));
+    assert!(!does_something_then("pay {2}?", "If you do, draw a card"));
+}
+
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
 /// the lowest of those (`canon.rs`, grain rule 2).
 #[test]
