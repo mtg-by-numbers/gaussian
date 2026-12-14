@@ -39,13 +39,22 @@ GATE_SLOPES = os.path.join(ROOT, "tools", "bench", "gate-slopes.json")
 MODES = ("report", "enforce")
 
 
+# The board every pair starts from: the sweep's base, and no used link row.
+BASE = dict(scale.BASE, **{f: 0 for f in scale.GATED_FIELDS})
+
+
+def point_key(pt):
+    """A point's name: the sweep's key and the gated-only fields."""
+    return ",".join(str(pt[f]) for f in scale.FIELDS + scale.GATED_FIELDS)
+
+
 def key(row):
     return f"{row['op']}@{row['axis']}"
 
 
 def axis_ends(axis):
     """(low, high) sweep points for `axis` on gaussian."""
-    vals = scale.AXES[axis]
+    vals = scale.GATED_AXES[axis] if axis in scale.GATED_AXES else scale.AXES[axis]
     vals = vals["gaussian"] if isinstance(vals, dict) else vals
     return vals[0], vals[-1]
 
@@ -249,7 +258,7 @@ def callgrind_point(op_name, n, pt):
         cmd = [
             "nice", "-n", "19", "valgrind", "--tool=callgrind", "--vgdb=no",
             f"--callgrind-out-file={out}", "./gx-bench", "--scale", op_name, str(n),
-        ] + [str(pt[f]) for f in scale.FIELDS]
+        ] + [str(pt[f]) for f in scale.FIELDS + scale.GATED_FIELDS]
         try:
             p = subprocess.run(
                 cmd,
@@ -295,9 +304,9 @@ def measure_pairs(rows, jobs=None):
         lo, hi = row.get("from"), row.get("to")
         if lo is None or hi is None:
             lo, hi = axis_ends(axis)
-        lo_pt = dict(scale.BASE, **{axis: lo})
-        hi_pt = dict(scale.BASE, **{axis: hi})
-        k_lo, k_hi = scale.key(lo_pt), scale.key(hi_pt)
+        lo_pt = dict(BASE, **{axis: lo})
+        hi_pt = dict(BASE, **{axis: hi})
+        k_lo, k_hi = point_key(lo_pt), point_key(hi_pt)
         pts[k_lo], pts[k_hi] = lo_pt, hi_pt
         needed.add((op, k_lo))
         needed.add((op, k_hi))

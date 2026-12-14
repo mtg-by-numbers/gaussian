@@ -253,10 +253,20 @@ pub(crate) fn entering_read<G: EmitStore + ?Sized>(
     let si = gx_state::store::ObjRef::from_u32(ev.a).slot as usize;
     let down = super::face_down_profile(staged, ev);
     let mut ent = entering_info(g, prog, staged, si, ev, down)?;
+    let mut face = super::meld::face(staged, ev);
+    // CR 616.1c, 614.12a, 707.5: the copy its controller chose is applied before any other
+    // replacement effect, so the object is read as the copied card it enters as.
+    if down.is_none()
+        && let Some(v) = super::copying::staged_copy(staged, ev)
+        && copy_val::face(v) & copy_val::PROFILE == 0
+    {
+        let f = (copy_val::card(v), copy_val::face(v));
+        ent = Entering::face(prog, f, ent.ctl);
+        face = Some(f);
+    }
     if ent.printed
         && !gx_state::mutant::on("repl-entering-read-printed")
-        && let Some((p, _)) =
-            super::remove_all::project_in(g, prog, ch, (si, super::meld::face(staged, ev)), ev)
+        && let Some((p, _)) = super::remove_all::project_in(g, prog, ch, (si, face), ev)
     {
         ent.project(p);
     }

@@ -166,6 +166,20 @@ fn copies(a: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
+/// The life, draw or energy event of `players` (CR 119.3, 121.1, 107.14),
+/// which names no object.
+fn player_only(e: &str, p: PlayerSet, a: &Value) -> Result<TriggerEvent, Refusal> {
+    if !null(a.get("objects")) {
+        return Err(shape("player event objects"));
+    }
+    Ok(match e {
+        "GainsLife" => TriggerEvent::GainsLife(p),
+        "LosesLife" => TriggerEvent::LosesLife(p),
+        "GetsEnergy" => TriggerEvent::GetsEnergy(p),
+        _ => TriggerEvent::Draws(p),
+    })
+}
+
 /// One `EventSpec` (externally tagged): the trigger events of
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
@@ -229,16 +243,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             players: players()?,
             objects: objects()?,
         },
-        ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws"))) => {
-            if !null(a.get("objects")) {
-                return Err(shape("player event objects"));
-            }
-            let p = players()?;
-            match e {
-                "GainsLife" => TriggerEvent::GainsLife(p),
-                "LosesLife" => TriggerEvent::LosesLife(p),
-                _ => TriggerEvent::Draws(p),
-            }
+        ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws" | "GetsEnergy"))) => {
+            player_only(e, players()?, a)?
         }
         // "Enters under your control": a move onto the battlefield whose
         // object filter names its controller (CR 603.6a).

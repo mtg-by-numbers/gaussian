@@ -325,6 +325,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
         // CR 700.13: the criminal is the `Act` row's seat; no object.
         T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
+        // CR 107.14: the seat that gets the energy is the row's seat relation.
+        T::GetsEnergy(p) => (On::GetsEnergy, seat_of(p)?, &ANY),
         // CR 309.4: an inert row; the engine pends a room's ability itself.
         T::Room { .. } => (On::Room, seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,

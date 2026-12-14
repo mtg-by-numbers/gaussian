@@ -349,6 +349,9 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // CR 715.2b: a chapter ability waits for lore counters put on its
             // Saga; the qualifier drops every other counter kind.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
+            // CR 107.14: the seat counter row; its id is the qualifier (the
+            // row's own test tells it from an object's counter of that id).
+            On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
             // Engine point: the bucket also hears a face change.
             On::TurnedFaceUp if gx_state::mutant::on("face-up-hears-set-face") => {
                 (EventKind::SetFace, 0)

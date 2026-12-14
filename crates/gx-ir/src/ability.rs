@@ -314,6 +314,11 @@ pub enum TriggerEvent {
     },
     /// [`Self::Cast`] of an ability a permanent gives to spells: the spell is its source.
     CastGiven { players: PlayerSet, spells: Filter },
+    // #4986 (D-LABEL, appended)
+    /// A player of the set gets energy (CR 107.14, 122.1, 603.2): "whenever you
+    /// get {E}". The counters one instruction gives are one occurrence, and its
+    /// amount is what the ability reads as the amount of the event.
+    GetsEnergy(PlayerSet),
     // #2378 (D-LABEL, appended)
     /// The game changes from day to night or from night to day (CR 732.1,
     /// 603.2): "whenever day becomes night or night becomes day". Becoming day

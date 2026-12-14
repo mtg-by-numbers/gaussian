@@ -23,10 +23,11 @@
 //! "Per-event cost").
 
 pub(crate) mod chapter;
+mod energy;
 
 use super::{Seen, condition_holds, dmgtrig, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::spell::{cond, seat, this};
+use gx_prog::spell::{On, cond, seat, this};
 use gx_state::event::emit::{act_kind, face_change};
 use gx_state::event::{EmitStore, EventKind as K, SEAT_NONE};
 use gx_state::store::d08_triggers::TrigEntry;
@@ -490,10 +491,10 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::SetFace) if ev.cause == face_change::CLASS_LEVEL => {
             return class_level_ok(g, d, prog, t, e, at);
         }
-        // CR 715.2b: a chapter row fires on the lore counters put on its Saga.
-        Some(K::AddCounters) if t.on == gx_prog::spell::On::Chapter => {
-            return chapter::fires(g, d, prog, t, e, at);
-        }
+        // CR 715.2b: a chapter row fires on the lore counters put on its Saga;
+        // CR 107.14: an energy row, on those put on a seat.
+        Some(K::AddCounters) if t.on == On::Chapter => return chapter::fires(g, d, prog, t, e, at),
+        Some(K::AddCounters) if t.on == On::GetsEnergy => return energy::gets(g, t.seat, ev, ctl),
         // CR 732.1: a looking-back row, so the store still holds the old one.
         Some(K::SetFace) if t.on.hears_day_night() => return super::daynight::changed(g, ev),
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class

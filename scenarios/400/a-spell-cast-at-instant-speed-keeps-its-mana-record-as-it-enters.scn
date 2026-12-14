@@ -1,0 +1,57 @@
+# Mana spent to cast a spell is carried onto the permanent it becomes (CR 400.7,
+# 601.2h). A creature spell cast in another seat's turn is controlled by a seat
+# that is not the active player; its move onto the battlefield and the rows
+# that copy its mana record to the new object are one batch, and the move comes
+# first: the record names an object that exists only after the move. The
+# creature enters tapped, so a replacement hears the batch and puts it in
+# order of its deciders (CR 101.4); the record rows must stay behind the move.
+scenario a-spell-cast-at-instant-speed-keeps-its-mana-record-as-it-enters
+cites 400.7
+source cr-rule 400.7
+seats 4
+format commander
+tag cast mana entry
+def "Verdant Leyline" enchantment player-rule flash-for "creature"
+def "Gloom Hound" creature 2/2 colour B cost {B} enters-tapped activated {0} "GET r0, ctx.self, #16149; GAIN_LIFE ctx.controller, r0; RET"
+
+[setup]
+card p1 battlefield "Verdant Leyline" as @leyline
+card p1 hand "Gloom Hound" as @hound
+card p3 battlefield "Stub May Enter" as @gate
+mana p1 {B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p1
+
+[actions]
+p1 cast @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @gate
+
+[expect]
+zone @hound battlefield
+tapped @hound
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41

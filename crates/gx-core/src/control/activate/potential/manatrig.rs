@@ -237,7 +237,7 @@ pub(super) fn bonus<
     seat: u8,
     skip: S,
     lost: Option<&crate::control::activate::bar::Lost>,
-    extra_life: u32,
+    (extra_life, extra_energy): (u32, u32),
     cells: &mut [u32; unit::CELLS],
 ) -> Result<Option<Option<[u32; SLOT_WORDS]>>, StepError> {
     // A program with no such card pays this one test.
@@ -250,7 +250,15 @@ pub(super) fn bonus<
         return Ok(None);
     }
     let mut gain = [0u32; unit::CELLS];
-    let mut budget = super::legs::Budget::with_skip(extra_life, &skip);
+    // CR 118.10, 107.14: the energy an ability's own cost takes is not there
+    // for a mana ability to pay here either.
+    let mut budget = super::legs::Budget::with_skip(extra_life, &skip).spent_energy(
+        if gx_state::mutant::on("energy-bonus-not-reserved") {
+            0
+        } else {
+            extra_energy
+        },
+    );
     each(cx, seat, true, |cx, slot| {
         if skip.skipped(slot) {
             return Ok(true);
@@ -332,6 +340,6 @@ pub(in crate::control::activate) fn alone<
         *w &= !(1 << (slot % 32));
     }
     let mut gain = [0u32; unit::CELLS];
-    bonus(cx, seat, skip, None, 0, &mut gain)?;
+    bonus(cx, seat, skip, None, (0, 0), &mut gain)?;
     Ok(gain)
 }

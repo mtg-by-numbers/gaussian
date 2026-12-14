@@ -26,6 +26,8 @@ use gx_encode::rows::v3::OBJ3_DIM;
 use gx_encode::view::Pending;
 use gx_encode::{Rows, Schema, SeatView};
 
+pub use crate::scratch::Scratch;
+
 /// The pot a value head shares out: the search leaf's unit
 /// (`gx_search::sim::leaf::POT`).
 pub const POT: i32 = 65_536;
@@ -109,6 +111,8 @@ pub struct ModelInfo {
     pub exact: bool,
     /// `i32` cells of [`Scratch`] one `eval` needs.
     pub scratch: u32,
+    /// Bytes of [`Scratch`] one `eval` needs.
+    pub scratch_bytes: u32,
     /// The golden digests of the kit's two fixed observations
     /// (`gx_infer::kit::gold`), from the file's optional `GOLD` section.
     pub gold: Option<[u64; 2]>,
@@ -303,7 +307,7 @@ pub(crate) struct ObjCache {
 }
 
 impl ObjCache {
-    fn new() -> ObjCache {
+    pub(super) fn new() -> ObjCache {
         let max_objs = gx_encode::rows::ROWS_2.blocks[2].rows.max();
         ObjCache {
             digest: None,
@@ -398,92 +402,6 @@ pub(crate) fn hash_obj_row(row: &[u8]) -> u64 {
     h ^ (h >> 31)
 }
 
-/// Caller-owned working memory, sized once from [`ModelInfo::scratch`]:
-/// that many `i32` cells and four times as many bytes (a net's `u8`
-/// activations), plus an optional Stage 1 entity embedding cache for `attn/1`.
-#[derive(Clone, Debug, Default)]
-pub struct Scratch {
-    cells: Vec<i32>,
-    bytes: Vec<u8>,
-    obj_cache: Option<Box<ObjCache>>,
-    opt_refs: Vec<[u16; 3]>,
-    opt_seats: Vec<[u8; 2]>,
-}
-
-impl Scratch {
-    /// Scratch for `info`'s model.
-    pub fn new(info: &ModelInfo) -> Scratch {
-        let is_attn = info.arch == crate::attn::NAME;
-        let obj_cache = is_attn.then(|| Box::new(ObjCache::new()));
-        let max_opts = if is_attn {
-            gx_encode::rows::ROWS_2.options.rows.max()
-        } else {
-            0
-        };
-        Scratch {
-            cells: vec![0; info.scratch as usize],
-            bytes: vec![0; 4 * info.scratch as usize],
-            obj_cache,
-            opt_refs: vec![[gx_encode::rows::v3::NO_OBJ; 3]; max_opts],
-            opt_seats: vec![[gx_encode::rows::v3::NO_SEAT; 2]; max_opts],
-        }
-    }
-
-    /// Its cells.
-    pub fn cells(&mut self) -> &mut [i32] {
-        &mut self.cells
-    }
-
-    /// Its cells and its bytes.
-    pub fn parts(&mut self) -> (&mut [i32], &mut [u8]) {
-        (&mut self.cells, &mut self.bytes)
-    }
-
-    /// Its cells, bytes, optional Stage 1 entity cache, and option ref/seat scratch.
-    #[allow(clippy::type_complexity)]
-    pub(crate) fn parts_with_cache(
-        &mut self,
-    ) -> (
-        &mut [i32],
-        &mut [u8],
-        Option<&mut ObjCache>,
-        &mut [[u16; 3]],
-        &mut [[u8; 2]],
-    ) {
-        (
-            &mut self.cells,
-            &mut self.bytes,
-            self.obj_cache.as_deref_mut(),
-            &mut self.opt_refs,
-            &mut self.opt_seats,
-        )
-    }
-
-    /// Cumulative `(hits, misses)` of the Stage 1 entity cache (`(0, 0)` if unused).
-    pub fn cache_stats(&self) -> (u64, u64) {
-        self.obj_cache
-            .as_deref()
-            .map_or((0, 0), |c| (c.hits, c.misses))
-    }
-
-    /// Resets the Stage 1 entity cache hit/miss counters without clearing cached entries.
-    pub fn reset_cache_stats(&mut self) {
-        if let Some(c) = self.obj_cache.as_deref_mut() {
-            c.hits = 0;
-            c.misses = 0;
-        }
-    }
-
-    /// Clears all entries and counters in the Stage 1 entity cache.
-    pub fn clear_cache(&mut self) {
-        if let Some(c) = self.obj_cache.as_deref_mut() {
-            c.clear(None);
-            c.hits = 0;
-            c.misses = 0;
-        }
-    }
-}
-
 impl ModelInfo {
     /// The first output cell of head `i`.
     pub fn offset(&self, i: usize) -> usize {
@@ -532,7 +450,9 @@ impl ModelInfo {
                 have: out.cells.len(),
             });
         }
-        if s.cells().len() < self.scratch as usize {
+        if s.cells().len() < self.scratch as usize
+            || s.parts().1.len() < self.scratch_bytes as usize
+        {
             return Err(EvalError::Scratch);
         }
         Ok(())
@@ -644,6 +564,7 @@ impl Uniform {
             heads: Uniform::heads(seats, s),
             exact: true,
             scratch: 0,
+            scratch_bytes: 0,
             gold: None,
         };
         let b = Uniform::write(&info);

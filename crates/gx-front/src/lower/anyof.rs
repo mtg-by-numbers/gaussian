@@ -324,7 +324,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 707.10: a copy is never cast, so it is its own occurrence.
         T::Copies { .. } => Class::Other(26),
         // CR 732.1: a change of the day and night designation is its own occurrence.
-        T::DayNightChanges => Class::Other(27),
+        T::DayNightChanges => Class::Other(28),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
         // CR 603.9, 603.10b: each its own occurrence.
@@ -334,6 +334,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::BecomesTarget { .. } => Class::Other(22),
         // CR 700.13: a crime is its own occurrence.
         T::CommitsCrime(_) => Class::Other(24),
+        // CR 107.14: getting energy is its own occurrence.
+        T::GetsEnergy(_) => Class::Other(27),
         // CR 309.4: a room's ability is its own occurrence.
         T::Room { .. } => Class::Other(25),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is

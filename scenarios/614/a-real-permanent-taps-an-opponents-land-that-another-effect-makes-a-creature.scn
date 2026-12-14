@@ -1,0 +1,30 @@
+# Four seats. A real creature (Oracle id 4bba3663-7f3c-4589-88aa-cf0bfe36b171) says creatures
+# its controller's opponents control enter tapped; a real enchantment
+# (0df0503b-25e7-499b-a703-a867f2da790c) makes every land a creature. A land an opponent puts
+# onto the battlefield is read as it would exist there (CR 614.12, 613.1d): a creature, so it
+# enters tapped. The controller's own land is no opponent's creature and enters untapped.
+scenario a-real-permanent-taps-an-opponents-land-that-another-effect-makes-a-creature
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag replace entry oracle
+def "Stand-in Warden" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Stand-in Revolt" oracle 0df0503b-25e7-499b-a703-a867f2da790c
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Stand-in Warden" as @warden
+card p2 battlefield "Stand-in Revolt" as @revolt
+card p1 hand "Stand-in Waste" as @mine
+card p3 hand "Stand-in Waste" as @theirs
+turn p1 main1
+priority p1
+
+[actions]
+p3 op MOVE @theirs battlefield
+p1 op MOVE @mine battlefield
+
+[expect]
+tapped @theirs
+untapped @mine
