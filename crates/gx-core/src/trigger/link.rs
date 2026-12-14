@@ -38,6 +38,9 @@ pub const NAMED: u8 = 8;
 /// `Delayed.flags` bit 4: the record owns held-object rows in the links pool
 /// under [`HELD_ID`] with `value == row` (CR 603.7c, 400.7; `trigger::held`).
 pub const HELD: u8 = 16;
+/// `Delayed.flags` bit 5: the record lasts until its controller's next turn begins
+/// (CR 611.2a, 603.7; `gx_prog::delayed::UNTIL_TURN`).
+pub const UNTIL_TURN: u8 = 32;
 /// The engine link id under which a [`HELD`] delayed record stores each owned
 /// object in the links pool (`marks::link::HELD`).
 pub const HELD_ID: u16 = crate::marks::link::HELD;

@@ -16,7 +16,7 @@
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
-//! The key (`gx_prog::delayed`) sets `THIS_TURN` when `!d.next`, `NAMED` when
+//! The key (`gx_prog::delayed`) sets `UNTIL_TURN` for `d.next` without `d.once` (CR 611.2a), `THIS_TURN` when `!d.next`, `NAMED` when
 //! `d.subject.is_some()`, `HELD` when `d.hold.is_some()`, `PLAYER` (with the seat's
 //! register) when `d.player.is_some()`, and `ONCE` when `d.once`. The record
 //! stores the seat; the trigger's pending row names it as its event player, which
@@ -68,6 +68,12 @@ fn event_subject_held(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal>
 fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
     Ok(match &d.hold {
         None => None,
+        // Wrong engine (scenario mutant): the trigger holds no token.
+        Some(ObjSet::Created(_)) if crate::toggle::on("held-created-empty") => {
+            let reg = super::sacrifice::free_set(t, "delay")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            Some(reg)
+        }
         Some(ObjSet::Created(_)) => {
             super::created::ready(t)?;
             Some(0)
@@ -100,6 +106,24 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
             t.lines.push(format!("SET_ADD s{reg}, {src}, #0"));
             Some(reg)
         }
+        // CR 400.7, 603.7c: the card the source became, found in the zone it went
+        // to (a loop over that zone, as `routine::follow` reads it), kept as it is now.
+        Some(ObjSet::One(ObjRef::SourceBecame)) if !t.batched => {
+            let reg = super::sacrifice::free_set(t, "delay")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            // Wrong engine (scenario mutant): the trigger holds no card.
+            if crate::toggle::on("held-source-card-empty") {
+                return Ok(Some(reg));
+            }
+            super::each_obj::each_obj_ops(
+                &ObjSet::One(ObjRef::SourceBecame),
+                (false, false, false),
+                t,
+                c,
+                |r, lines| lines.push(format!("SET_ADD s{reg}, {r}, #0")),
+            )?;
+            Some(reg)
+        }
         // CR 400.7j, 603.7c: what the payment made of the object it moved; an
         // activated ability has no event subject, so the word is free.
         Some(ObjSet::One(ObjRef::Paid(_))) if !t.batched && !t.trigger => {
@@ -118,7 +142,11 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
 }
 
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !supported_event(&d.event) || (d.next && !d.once) {
+    // `next` without `once` is "until your next turn": it repeats until the controller's
+    // next turn begins (CR 611.2a, 603.7), so it cannot follow an object or keep a player
+    // (their key bits are the link id's).
+    let until_turn = d.next && !d.once;
+    if !supported_event(&d.event) || (until_turn && (d.subject.is_some() || d.player.is_some())) {
         return Err("engine:delayed trigger next occurrence".into());
     }
     if d.subject.is_some() && d.hold.is_some() {
@@ -146,6 +174,9 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
     }
     let once = d.once && !crate::toggle::on("delayed-fires-every-time");
     let mut key = delayed::key(!d.next, d.subject.is_some(), once);
+    if until_turn {
+        key |= delayed::UNTIL_TURN;
+    }
     if let Some(reg) = held_reg {
         key |= delayed::held(reg);
     }

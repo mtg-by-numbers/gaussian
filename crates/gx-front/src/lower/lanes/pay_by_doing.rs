@@ -293,5 +293,6 @@ fn pairs(v: &Value) -> usize {
 /// The two cost parts are lowered only in an ability holding a pair this lane
 /// takes; a part left over keeps the shared lowering's refusal.
 fn exempt(a: &Value, k: &str) -> bool {
-    matches!(k, "CostPart::Draw" | "CostPart::PlayerAction") && pairs(a) > 0
+    (matches!(k, "CostPart::Draw" | "CostPart::PlayerAction") && pairs(a) > 0)
+        || (k == "CostPart::PlayerAction" && crate::lower::pay::holds_any_energy(a))
 }

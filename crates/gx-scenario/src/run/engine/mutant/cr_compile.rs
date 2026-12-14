@@ -203,6 +203,7 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
+            Self::LookCount(m) => Some(super::look_count::toggle(m)),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::EnterSum(m) => Some(super::enter_sum::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),

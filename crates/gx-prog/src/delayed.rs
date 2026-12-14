@@ -17,6 +17,7 @@
 //! | 3 to 5 | the set register `0..=5` when [`HELD`] is set ([`HELD_SHIFT`]) |
 //! | 6 | [`PLAYER`]: the record keeps the seat in the register bits 8 to 15 name ([`with_player`], [`player_of`]); invalid with [`NAMED`] (CR 603.7c) |
 //! | 7 | [`ONCE`]: it triggers only once (CR 603.7b) |
+//! | 8 | [`UNTIL_TURN`]: ends as the controller's next turn begins (without [`NAMED`] and [`PLAYER`]) |
 //! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]), or with [`PLAYER`] the register of the seat |
 //!
 //! A reflexive trigger (CR 603.12) is one of those rows too: `REFLEX
@@ -52,6 +53,9 @@ pub const HELD_SHIFT: u16 = 3;
 pub const PLAYER: u16 = 0x40;
 /// Key bit: the trigger fires once (CR 603.7b).
 pub const ONCE: u16 = 0x80;
+/// Key bit 8: the trigger lasts until its controller's next turn begins (CR 611.2a,
+/// 603.7); valid only with neither [`NAMED`] nor [`PLAYER`], which fill bits 8 to 15.
+pub const UNTIL_TURN: u16 = 0x100;
 /// The card-ability link id (CR 607 range) the compiled routine writes the
 /// named object under, read back by the `DELAY` that follows it.
 pub const LINK: u8 = 0xD7;

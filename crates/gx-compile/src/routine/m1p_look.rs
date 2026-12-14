@@ -6,6 +6,7 @@
 //! |---|---|---|
 //! | `LookArrange { n, pick, take, reveal, to, tapped, rest }` | `TAKE_TOP s1, ctx.controller, #n \| ctx.x`; a `LOOK_AT` of each, one batch; `LOAD rK, #k \| 0x8000` (`k` the up-to count, 255 for any number); `SEARCH rK, #pick, ctx.controller` (the look's choice among `s1`, into `s0`); `SET_OP s1, s0, #3`; a `REVEAL` of each pick, one batch, when `reveal`; the picks to `to`; then the rest | 701.20e, 701.20a, 400.6 |
 //! | `RevealArrange { player, .. }` | the same, from `player`'s library (`TAKE_TOP s1, <player>, ..`), with a `REVEAL rK, #255` of every card taken from the top in place of the `LOOK_AT` (no second reveal of the picks); `player` chooses and the picks enter under their control | 701.20a, 110.2a |
+//! | `n` a number the game gives (a mana value, a power) | `TAKE_TOP s1, ctx.controller, rN`, `rN` computed once before it (CR 608.2h); a pick that compares against X in a triggered ability's body reads `ADD rM, ctx.x, #0` (CR 107.3m) | 107.1b, 701.20a |
 //! | take `Exactly(k)` | `LOAD rK, #k \| k << 8 \| 0x8000`: the choice's minimum is `k`, cut to the cards that pass | 701.20a |
 //! | rest `Bottom` | `MOVE_SET s1, #1024, #0` (the library at position 4, random) | 401.4 |
 //! | rest `Graveyard` | `MOVE_SET s1, #3, #0`, its set kept for a later `Count(Moved(k))` of the look (the rest, never the cards taken) | 701.20a, 608.2c, 614.6 |
@@ -23,6 +24,7 @@
 //! order`, the same reason); the rest to exile (`engine:look arrange rest
 //! exile`: no lowering makes it).
 
+use super::super::operand::filter_ref_regs_x;
 use super::super::{Compiled, Text, filter_ref, filter_ref_regs, player};
 use crate::filter::Refusal;
 use crate::routine::library::look::{ALL, LOOK, TAKE_MAX, each_in, guard, random_bottom};
@@ -80,7 +82,10 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
             c.x = true;
             "ctx.x".into()
         }
-        _ => return Err("engine:look amount".into()),
+        // CR 107.1b: a number the game gives (a mana value, a power); `TAKE_TOP`
+        // takes what is there up to it, and none for a number below one.
+        _ if crate::toggle::on("look-count-is-one") => "#1".into(),
+        v => crate::routine::value::amount(v, c, t)?,
     };
     if *rest == Rest::Exile {
         return Err("engine:look arrange rest exile".into());
@@ -104,7 +109,7 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Take::Exactly(k) => (u16::from(*k), u16::from(*k)),
     };
     if most > 0 {
-        let f = filter_ref_regs(c, pick, t)?;
+        let f = pick_ref(pick, c, t)?;
         let k = t.reg()?;
         t.lines
             .push(format!("LOAD r{k}, #{}", most | least << 8 | LOOK));
@@ -136,6 +141,16 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Rest::Exile => {}
     }
     Ok(())
+}
+
+/// The filter of the pick. CR 107.3m: a triggered ability keeps its X in
+/// `ctx.x` only, so a compare against X reads a register that holds it.
+fn pick_ref(pick: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if t.trigger {
+        filter_ref_regs_x(c, pick, t)
+    } else {
+        filter_ref_regs(c, pick, t)
+    }
 }
 
 /// Puts the cards of `s1` (the looked-at cards not taken) back at `zone` (top

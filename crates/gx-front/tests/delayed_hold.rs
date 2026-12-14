@@ -316,3 +316,53 @@ fn held_second(a: Result<Ability, String>) -> Result<(Option<ObjSet>, Vec<Effect
         other => Err(format!("{other:?}")),
     }
 }
+
+/// An Aura's host leaving to a graveyard.
+const HOST_DIES: &str = r#"{"ZoneChange":{"from":"Battlefield",
+    "objects":{"kind":"SameObject","args":{"kind":"AttachedTo","args":{"kind":"Source"}}},"to":"Graveyard"}}"#;
+const AURA_CARD: &str = r#"{"kind":"AuraAfterEnchantedLeft","args":{
+    "aura":{"kind":"Source"},"host":{"kind":"EventSubject"}}}"#;
+
+/// CR 603.7c, 400.7, 704.5m: "when enchanted creature dies, return this card at the
+/// next end step" holds the card the Aura became, read as the host's trigger resolves.
+#[test]
+fn the_card_an_aura_became_is_held() {
+    let (hold, body) = of_trigger(HOST_DIES, AURA_CARD, ANY).expect("lowers");
+    assert_eq!(hold, Some(ObjSet::One(ObjRef::SourceBecame)));
+    assert!(is_held_move(&body), "{body:?}");
+}
+
+/// The Aura's own card is the only one read that way: another host reference refuses.
+#[test]
+fn an_aura_read_for_another_host_refuses() {
+    let other = AURA_CARD.replace("EventSubject", "Source");
+    let got = of_trigger(HOST_DIES, &other, ANY);
+    assert!(got.is_err(), "{got:?}");
+}
+
+/// "Populate; ... sacrifice it at the next end step": the token the populate
+/// made is the one the delayed trigger holds, by its result, as a token creation's.
+#[test]
+fn the_token_a_populate_made_is_held() {
+    let populate = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Keyword","args":{
+        "action":{"Populate":{"times":null}},"actor":{"kind":"One","args":{"kind":"AbilityController"}}}}}}"#;
+    let created = r#"{"kind":"Created","args":0}"#;
+    let sacrifice = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Sacrifice","args":{{
+        "choose":null,"objects":{created},"players":{YOU}}}}}}}}}"#
+    );
+    let delayed = delayed(ANY, &[sacrifice]);
+    let a = ability::ability(&triggered(
+        r#"{"Turn":{"players":{"kind":"All"},"point":"CombatBegins"}}"#,
+        &[populate.to_owned(), delayed],
+    ))
+    .expect("lowers");
+    let Ability::Triggered { body, .. } = a else {
+        panic!("not a trigger");
+    };
+    let Some(Effect::DelayedTrigger(d)) = body.effects.last() else {
+        panic!("{:?}", body.effects);
+    };
+    assert!(matches!(d.hold, Some(ObjSet::Created(_))), "{:?}", d.hold);
+    assert!(d.once, "{d:?}");
+}

@@ -239,6 +239,30 @@ fn rest_in_the_lookers_order() {
     assert!(compile(&x, &Subtypes::default()).is_ok());
 }
 
+/// CR 107.1b, 608.2h: a number the game gives is computed once into a
+/// register and is the count of cards taken from the top; a compare against X in
+/// the pick of a spell still reads the announced X.
+#[test]
+fn a_number_the_game_gives_is_the_count() {
+    let n = Value::Expr(Box::new(gx_ir::arith::Expr::Most(
+        Prop::ManaValue,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Type(CardType::Artifact),
+        },
+    )));
+    let b = body(vec![arrange(n, Take::UpTo(1), HAND, Rest::BottomChosen)]);
+    let c = compile(&b, &Subtypes::default()).expect("a counted look compiles");
+    assert!(!c.x, "the count reads the game, not X");
+    let mut x = arrange(Value::X, Take::Any, HAND, Rest::Bottom);
+    if let Library::LookArrange { pick, .. } = &mut x {
+        *pick = Filter::Compare(Prop::ManaValue, Cmp::Le, Value::X);
+    }
+    let c = compile(&body(vec![x]), &Subtypes::default()).expect("compiles");
+    assert!(c.x, "reads X");
+}
+
 #[test]
 fn each_refusal_is_named() {
     let many = arrange(Value::Fixed(256), Take::UpTo(1), HAND, Rest::Bottom);
