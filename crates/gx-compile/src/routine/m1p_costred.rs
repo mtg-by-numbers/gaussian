@@ -169,6 +169,16 @@ pub(crate) fn conditional(
     })
 }
 
+/// CR 702.125a: a reduction counted by the caster's living opponents.
+pub(crate) fn per_opponent(m: &gx_ir::casting::Pips) -> Result<prog::Casting, Refusal> {
+    Ok(prog::Casting {
+        flags: flag::REDUCE | flag::SEAT_COUNTER,
+        pips: pips_of(m)?,
+        subtype: gx_prog::spell::tally::ANY_OPPONENT | prog::LIVING_OPPONENTS,
+        ..Default::default()
+    })
+}
+
 /// The refusal of a count the record cannot hold.
 pub(crate) const COUNT: &str = "engine:conditional cast cost count";
 

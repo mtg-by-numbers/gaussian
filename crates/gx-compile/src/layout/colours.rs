@@ -208,6 +208,7 @@ fn casting_colours(c: &Casting) -> u8 {
     match c {
         Casting::Flashback(FlashCost::Mana(m))
         | Casting::ReduceSelf(m)
+        | Casting::ReducePerOpponent(m)
         | Casting::AdditionalMana(m)
         | Casting::Kicker(m)
         | Casting::Multikicker(m)

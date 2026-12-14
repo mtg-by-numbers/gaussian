@@ -149,6 +149,13 @@ fn seat_counter_max<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
         return read(g, seat, kind);
     }
     let n = crate::exec::seats(g).min(8) as u8;
+    // CR 702.125a-b: undaunted counts the opponents still in the game.
+    if u16::from(kind) == gx_prog::casting::LIVING_OPPONENTS {
+        let counts_left = gx_state::mutant::on("undaunted-counts-departed");
+        return (0..n)
+            .filter(|&s| s != seat && (counts_left || !crate::exec::each::left(g, s)))
+            .count() as i32;
+    }
     let mut best = 0i32;
     for s in 0..n {
         if s != seat && !crate::exec::each::left(g, s) {
