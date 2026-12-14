@@ -113,6 +113,8 @@ pub(super) struct Row {
     pub(super) suspend: Option<(u8, Pips)>,
     /// How many modes it chooses (`Program::mode_pick`); `cr2_costs` fills it.
     pub(super) mode_pick: gx_prog::spell::ModePick,
+    /// Who chooses its modes (`Program::mode_chooser`); `cr2_costs` fills it.
+    pub(super) mode_chooser: u8,
     /// Its modes' weights, own costs and repeat marks (`Program::mode_weights`,
     /// `mode_costs`, `mode_same`); `cr2_costs` fills them.
     pub(super) mode_extra: (Vec<u8>, Vec<Pips>, u32),

@@ -272,9 +272,8 @@ pub trait Program {
     /// Whether any card of the program has hybrid or Phyrexian pips in its
     /// optional side-list (CR 107.4e, 107.4f). False by default, so ordinary
     /// programs never read [`flex_pips`](Self::flex_pips).
-    fn has_flex_pips(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]
+    fn has_flex_pips(&self) -> bool { false }
     /// Optional side-list of hybrid and Phyrexian mana symbols for face `face`
     /// of card `card` (CR 107.4e, 107.4f, 118.13). Empty for ordinary cards.
     fn flex_pips(&self, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
@@ -283,9 +282,8 @@ pub trait Program {
     }
     /// Whether some face changes what spells cost ([`cost_mods`](Self::cost_mods)):
     /// casting reads no modifier when false (CR 601.2f). False by default.
-    fn has_cost_mods(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]
+    fn has_cost_mods(&self) -> bool { false }
     /// The cost modifiers of face `face` of card `card` (CR 601.2f; the
     /// w10-costred brief fills it). None by default.
     fn cost_mods(&self, card: u16, face: u8) -> &[gx_prog::costmod::CostMod] {
@@ -306,9 +304,8 @@ pub trait Program {
     /// Whether any counted P/T part counts untapped objects
     /// ([`COUNT_UNTAPPED`](crate::ce::part::COUNT_UNTAPPED)); false keeps a
     /// tap-only refresh on the status patch (CR 110.5, 604.3).
-    fn has_count_status(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]
+    fn has_count_status(&self) -> bool { false }
     /// Target index bounds per mode of modal spell `routine` (CR 700.2a,
     /// 601.2c); empty when not modal.
     fn mode_targets(&self, _: u16) -> &[u8] {
@@ -335,6 +332,9 @@ pub trait Program {
     fn mode_pick(&self, _: u16) -> gx_prog::spell::ModePick {
         gx_prog::spell::ModePick::ONE
     }
+    /// Who chooses modal spell `routine`'s modes (CR 700.2e): a `gx_prog::spell::mode_chooser` code; the controller by default.
+    #[rustfmt::skip]
+    fn mode_chooser(&self, _: u16) -> u8 { gx_prog::spell::mode_chooser::CONTROLLER }
     /// Whether modal spell `routine` takes its extra modes only while its
     /// caster controls a commander as it is cast (CR 700.2, 903.3).
     fn mode_commander(&self, _: u16) -> bool {

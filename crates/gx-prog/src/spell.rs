@@ -247,6 +247,15 @@ impl Default for ModePick {
 
 pub mod mode_history;
 
+/// Who chooses a modal spell's modes (`Program::mode_chooser`, CR 700.2e).
+pub mod mode_chooser {
+    /// The spell's controller, as 700.2a says.
+    pub const CONTROLLER: u8 = 0;
+    /// A player other than the controller; the controller decides which one
+    /// when there are several (CR 700.2e).
+    pub const ANOTHER: u8 = 1;
+}
+
 /// Whether an activated ability is a mana ability (CR 605.1a): it has no
 /// target, it could add mana, it is not a loyalty ability, and neither its
 /// cost nor its effect moves a card to or from a library. The compiler sets

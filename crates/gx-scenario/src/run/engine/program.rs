@@ -400,12 +400,12 @@ impl Program for ScenarioProgram {
     fn has_triggers(&self) -> bool { self.triggers }
     #[rustfmt::skip]
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { cr2_costs::mode_pick(self, routine) }
-    fn mode_weights(&self, routine: u16) -> &[u8] {
-        cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.0)
-    }
-    fn mode_costs(&self, routine: u16) -> &[Pips] {
-        cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.1)
-    }
+    #[rustfmt::skip]
+    fn mode_chooser(&self, routine: u16) -> u8 { cr2_costs::mode_chooser(self, routine) }
+    #[rustfmt::skip]
+    fn mode_weights(&self, routine: u16) -> &[u8] { cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.0) }
+    #[rustfmt::skip]
+    fn mode_costs(&self, routine: u16) -> &[Pips] { cr2_costs::mode_extra(self, routine).map_or(&[], |e| &e.1) }
     #[rustfmt::skip]
     fn mode_same(&self, routine: u16) -> u32 { cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2) }
     #[rustfmt::skip]
