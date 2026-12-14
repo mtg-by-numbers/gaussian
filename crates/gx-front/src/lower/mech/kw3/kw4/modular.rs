@@ -1,7 +1,7 @@
-//! Modular (CR 702.43a): "Modular N" means "This permanent enters with N
-//! +1/+1 counters on it" and "When this permanent is put into a graveyard
-//! from the battlefield, you may put a +1/+1 counter on target artifact
-//! creature for each +1/+1 counter on this permanent." One printed ability
+//! Modular (CR 702.43a): "Modular N" means the permanent enters with N
+//! +1/+1 counters, and when it goes from the battlefield to a graveyard, it may
+//! move a +1/+1 counter to a target artifact creature for each +1/+1 counter it
+//! had. One printed ability
 //! is two: the entry counters (`Ability::Enter`, CR 614.1c, 122.6) and the
 //! dies trigger, whose amount is the count the creature had as it last
 //! existed (`Expr::SubjectCountersLki`, CR 603.10a), kept when it died, since

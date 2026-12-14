@@ -28,7 +28,7 @@ pub(super) fn controls_where(f: &Value, n: u8) -> Result<StaticCond, Refusal> {
     })
 }
 
-/// "As long as an opponent (or any player) controls a [filter]" (CR 611.3a,
+/// A condition that an opponent (or any player) controls a matching object (CR 611.3a,
 /// 109.4, 102.1): an `ExistsPlayer` over all players or the controller's
 /// opponents whose bound player controls at least one permanent of a filter
 /// becomes one `StaticCond::ControlsWhere` over the battlefield, with an
@@ -75,7 +75,7 @@ fn names_controller(f: &Filter) -> bool {
     }
 }
 
-/// "As long as `n` or more [things] happened this turn" (CR 611.3a, 500.4): an
+/// A condition that `n` or more events happened this turn (CR 611.3a, 500.4): an
 /// `EventHistory` count compared with a constant lowers, through the tally the
 /// activation condition reads (`lanes::m1p_history::activation`), to
 /// `StaticCond::TurnHistory` of the controller's own tally. `None` when `left`
@@ -103,7 +103,7 @@ pub(super) fn turn_history(left: &Value, n: u8) -> Option<Result<StaticCond, Ref
     }))
 }
 
-/// "As long as `n` or more [cards] are in your graveyard" (CR 611.3a, 404.1):
+/// A condition that `n` or more cards are in your graveyard (CR 611.3a, 404.1):
 /// a `CountObjects` over the cards in the ability controller's own graveyard
 /// becomes `StaticCond::YardAtLeast` over the cards its filter accepts.
 /// `None` when `v` counts any other set (the caller keeps its own reading);
@@ -154,8 +154,8 @@ fn own_cards(set: &Value, zone: &str) -> Option<bool> {
     )
 }
 
-/// "As long as there are `n` or more card types among cards in your
-/// graveyard" (CR 611.3a, 205.2a, 709.4): a `CountDistinct` of `CardTypes`
+/// A condition that `n` or more card types are among the cards in your
+/// graveyard (CR 611.3a, 205.2a, 709.4): a `CountDistinct` of `CardTypes`
 /// over every card of the ability controller's own graveyard becomes
 /// `StaticCond::YardTypesAtLeast`. `None` for any other count (the caller
 /// keeps its refusal); a graveyard narrowed by a filter, or another player's,

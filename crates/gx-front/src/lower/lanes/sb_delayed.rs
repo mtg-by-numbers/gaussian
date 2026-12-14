@@ -6,9 +6,9 @@
 //! |---|---|
 //! | `CreateTrigger { duration: EndOfTurn, event, body, once, .. }` | [`Effect::DelayedTrigger`] of the event and body a printed triggered ability of the same shape lowers to |
 //!
-//! "When that creature dies this turn, create a 3/2 Spirit token", "until end
-//! of turn, whenever a creature you control dies, draw a card", "whenever you
-//! cast a creature spell this turn, draw a card". The event names the creating
+//! A token made when that creature dies this turn, a draw whenever a creature of
+//! yours dies until end of turn, a draw whenever you cast a creature spell
+//! this turn. The event names the creating
 //! ability's target through one `SameObject(Target)` (the event's object, or a
 //! member of its top-level `AllOf`): that member is taken out of the event and
 //! kept as [`DelayedTrigger::subject`] (CR 603.7c: the trigger follows that

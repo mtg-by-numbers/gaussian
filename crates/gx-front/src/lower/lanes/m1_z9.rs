@@ -1,5 +1,5 @@
-//! `gx-front::lower::lanes::m1_z9`: the M1Z-9 lane's lowering. "You may tap
-//! any number of untapped [permanents] you control" as an effect resolves,
+//! `gx-front::lower::lanes::m1_z9`: the M1Z-9 lane's lowering. An optional tap of
+//! any number of your untapped permanents as an effect resolves,
 //! the number tapped then used by the rest of the body (CR 118.12, 701.26a,
 //! 608.2c).
 //!

@@ -1,8 +1,8 @@
 //! `gx-front::lower::lanes::sb_trig`: two trigger events the single-blocker
 //! census ranked (sb-run4).
 //!
-//! "Whenever you cast a spell that targets this creature" (heroic) and
-//! "whenever you cast a spell that targets a creature you control" (CR 601.2,
+//! A trigger on casting a spell that targets this creature (heroic) and one on
+//! casting a spell that targets a creature you control (CR 601.2,
 //! 115.9b): the release spells the spell filter `TargetsAny(Objects(set))`,
 //! alone or as one member of a top-level `AllOf` ("an Aura spell that targets
 //! this creature"). The event lowers to [`TriggerEvent::CastTargeting`]: the

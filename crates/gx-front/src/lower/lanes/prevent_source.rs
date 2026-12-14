@@ -3,8 +3,8 @@
 //! `Operation::CreateReplacement` with `ReplacementLimit::NextOccurrence` and
 //! `Duration::EndOfTurn` (CR 608.2d, 615.1, 615.6, 615.7, 615.9).
 //!
-//! "The next time a [filtered] source of your choice would deal damage [to
-//! recipient] this turn, prevent that damage" lowers to
+//! Preventing the next damage a chosen source (of a filter) would deal this
+//! turn, to a recipient or not, lowers to
 //! [`Effect::PreventNextFromChosenSource`], across source filters (`Any`,
 //! `Color`, `CardType`, `AnyOf`, `Chosen(Color)`) and recipients (`Any`,
 //! `Target`, `Objects` `SameObject`, `Players` `One(You | Target)`).

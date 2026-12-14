@@ -7,9 +7,9 @@
 //! | `attachments: Targets(i)` (one target spec) | `what: Target(i)` |
 //! | `attachments: One(EventSubject)` or `host: EventSubject`, in a zone-change trigger's body | `ObjRef::EventSubject` (CR 603.2, 608.2h) |
 //!
-//! "When this Equipment enters, attach it to target creature you control",
-//! "whenever a creature you control enters, attach this Equipment to it",
-//! "attach target Aura you control to target creature". Refused by name: a
+//! An Equipment that attaches itself to a creature of yours as it enters, one
+//! that attaches to each creature of yours that enters, and an Aura moved
+//! onto a target creature. Refused by name: a
 //! set of attachments (`shape:attach set`: "attach all Equipment"), the event's
 //! object outside a zone-change trigger (`shape:attach event object`), and a
 //! host the object references do not name (a returned object keeps its

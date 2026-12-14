@@ -2,8 +2,8 @@
 //! 611.2a).
 //!
 //! A resolving ability that lets its controller cast one card from its
-//! graveyard until end of turn — "{T}: You may cast target Zombie creature
-//! card from your graveyard this turn" — is one `CreateContinuousEffect`
+//! graveyard until end of turn (a tap ability to cast a target Zombie card
+//! from it) is one `CreateContinuousEffect`
 //! over the controller with one `PlayerRule::PlayPermission` of `CastSpell`
 //! for exactly one target card, `filter` `Any`, `origins` `["Graveyard"]`,
 //! `duration` `EndOfTurn` and source the ability's itself. It lowers to

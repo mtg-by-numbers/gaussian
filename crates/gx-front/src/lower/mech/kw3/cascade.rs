@@ -1,9 +1,6 @@
-//! Cascade (CR 702.85a): "When you cast this spell, exile cards from the top
-//! of your library until you exile a nonland card whose mana value is less
-//! than this spell's mana value. You may cast that card without paying its
-//! mana cost if the resulting spell's mana value is less than this spell's
-//! mana value. Then put all cards exiled this way that weren't cast on the
-//! bottom of your library in a random order."
+//! Cascade (CR 702.85a): on cast, exile from the top of the library to the
+//! first nonland card of lesser mana value, which may be cast free; the rest
+//! of the exiled cards go to the bottom at random.
 //!
 //! One cast trigger of the spell itself (`TriggerEvent::Cast` of
 //! `SameObject(Source)`, which functions on the stack, CR 113.6c) whose

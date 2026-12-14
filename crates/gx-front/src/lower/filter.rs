@@ -211,8 +211,8 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
     }
 }
 
-/// The cost part index of "the object that paid cost part `k` of this
-/// activated ability" (CR 400.7j), when `v` is exactly that query:
+/// The cost part index of the object that paid cost part `k` of this
+/// activated ability (CR 400.7j), when `v` is exactly that query:
 /// `Query{index: 0, objects: CostObjects{component: [k], payment: Activation,
 /// phase, view}}`: `Before, Inputs` as it was paid, `After, Performed` what the
 /// payment made of it. Any other `Query` or `CostObjects` form is `None`.
@@ -269,7 +269,7 @@ fn same_object(v: &Value) -> Result<Filter, Refusal> {
     }
 }
 
-/// The zone of "the one object the triggering event's subject became here",
+/// The zone of the one object the triggering event's subject became here,
 /// when `v` is exactly that query: `Query{index: 0, objects: InZone{objects:
 /// One(EventDestination), zone: Z}}`. Anything else is `None`.
 fn source_card_zone(v: &Value) -> Option<Zone> {

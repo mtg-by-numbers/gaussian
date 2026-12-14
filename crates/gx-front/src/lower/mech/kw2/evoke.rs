@@ -1,6 +1,5 @@
-//! Evoke (CR 702.74a): "Evoke [cost]" means "You may cast this spell by
-//! paying [cost] rather than its mana cost" and "When this permanent enters,
-//! if its evoke cost was paid, its controller sacrifices it." One printed
+//! Evoke (CR 702.74a): "Evoke [cost]" means an alternative cost to cast the
+//! spell, and an enters trigger that sacrifices it if that cost was paid. One printed
 //! ability is two: the alternative cost (`Casting::AlternativeCost`, lowered
 //! by `lower::casting::alternative`, so a cost part it does not take refuses
 //! by that family's name) and an enters trigger whose intervening "if" is
@@ -47,8 +46,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     }))
 }
 
-/// "When this permanent enters, if its evoke cost was paid, its controller
-/// sacrifices it" (CR 702.74a, 603.4): the object's current controller, not
+/// The evoke sacrifice on entering (CR 702.74a, 603.4): the object's current controller, not
 /// the trigger's, who differs once control has changed.
 fn sacrificed() -> Ability {
     let sacrifice = Effect::Sacrifice {

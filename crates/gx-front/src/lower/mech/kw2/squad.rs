@@ -1,7 +1,5 @@
-//! Squad (CR 702.157a): "As an additional cost to cast this spell, you may pay
-//! [cost] any number of times" and "When this permanent enters, if its squad
-//! cost was paid, create a token that is a copy of it for each time its squad
-//! cost was paid." The repeatable cost is the multikicker record and the
+//! Squad (CR 702.157a): an optional additional cost payable any number of
+//! times, and an enters trigger that makes a token copy of it for each payment. The repeatable cost is the multikicker record and the
 //! trigger is built in [`super::kickcopy`], counting the permanent's own kicks.
 //! The wrong compile (`cr_compile_kw2b`) makes one copy however often it was
 //! paid.
