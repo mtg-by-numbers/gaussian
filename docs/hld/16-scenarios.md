@@ -535,16 +535,14 @@ name carries the fingerprint of the card pool it was recorded on.
   seed, so a card change elsewhere in the four decks cannot move it.
 - **A file this build cannot read** (another store schema or file format, a
   truncated file, a blob that does not decode, cards that no longer link or
-  take the recorded ids) fails the gate with the command that records again,
-  never a silent pass. The file keeps the `IR_VERSION` (a hash of the gx-ir
+  take the recorded ids) fails the gate, never a silent pass. The file keeps the `IR_VERSION` (a hash of the gx-ir
   sources, [02](02-ir-program-filters.md#ir-version)) it was recorded at as
   information only: the program is rebuilt from the Oracle ids by this build's
   compiler, and a moved outcome names the version change.
-- **The recorder** (`the_sweeps_seeds_replay`, ignored) plays every case from
-  its seed over the live card pool and must match each recorded outcome. The
-  pool fingerprint it prints is information: a pool change moves the seed
-  games (a stall that is gone becomes `Ends`) and leaves the blob gate as it
-  was. `STALL_RECORD=1` rewrites the repro files.
+- **No recorder.** The sweep that cut the files from seed games played them
+  through `play` and is gone with it (#5091); `pair` names a stalling game by
+  seed and rotation, and a recorder on its game is left. After a layout change
+  the files are migrated (`tools/bench/stall_repro_migrate.py`), not cut again.
 
 #### Decisions
 

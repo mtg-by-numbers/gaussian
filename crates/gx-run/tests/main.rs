@@ -28,6 +28,7 @@ files! {
     outside_bot = "outside_bot.rs",
     pair_batch = "pair_batch.rs",
     regret_walk = "regret_walk.rs",
+    seat_balance = "seat_balance.rs",
     seat_fair = "seat_fair.rs",
     train_record = "train_record.rs",
     two_seat_net = "two_seat_net.rs",
