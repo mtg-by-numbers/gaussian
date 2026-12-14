@@ -225,6 +225,16 @@ fn cost_classes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((super::super::super::admit::source_mask(cx, slot)? >> 64) as u64)
 }
 
+/// The `admit` mask of the cost of a mana ability of `slot` (CR 106.6): the
+/// classes any source's cost admits, and the subtype classes `slot` admits as an
+/// ability ([`cost_classes`]).
+pub(crate) fn own_cost_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<u128, StepError> {
+    Ok(crate::mana::coupled::COST_ADMIT | u128::from(cost_classes(cx, slot)?) << 64)
+}
+
 /// The other half of `ab0`'s hybrid symbol (CR 107.4e): a `{T}` source with one
 /// compiles to its yields once for each half, so the next group among `cmask`
 /// is the same but for one pip of the cost, and is taken out of it. 0 for none.
