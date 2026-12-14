@@ -9,6 +9,7 @@
 //! proven, and a wrong-compile toggle (`gx_front::toggle`, `gx_compile::toggle`)
 //! can break the producer itself.
 
+mod facts;
 mod lines;
 pub(super) mod printed;
 mod program;
@@ -24,7 +25,6 @@ use gx_front::ir::filter::CardType;
 use gx_front::lower::{Lowered, Verdicts, index::Index};
 use gx_front::ogram::{self, Release};
 use gx_prog::card::DeckFacts;
-use gx_prog::table::NameId;
 use gx_view::ce::part::Program;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -551,11 +551,7 @@ pub(super) fn build(
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let vehicle_subtype = subtypes.get("Vehicle").copied();
-        let facts = cards
-            .iter()
-            .enumerate()
-            .map(|(i, l)| facts_of(i, l))
-            .collect();
+        let facts = facts::all(&cards);
         let face_names = face_names(&cards, &opened.index, &book, rows as u16);
         let printed_loyalty = cards.iter().map(card_loyalty).collect();
         Ok(OracleBook {
@@ -652,16 +648,6 @@ fn program_subtypes(book: &RealBook) -> BTreeMap<String, u16> {
     (1..Program::subtype_id_end(book))
         .filter_map(|id| Some((Program::subtype_name(book, id)?.to_string(), id)))
         .collect()
-}
-
-/// The deck check's facts of def `i`: identity, produced colours and land
-/// types from the compiler (CR 903.4), kinds from the card's types.
-fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
-    // Every face counts (CR 903.4d, 903.4e): the back face or the inset joins the front.
-    let faces: Vec<&gx_front::ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
-    let mut f = gx_compile::layout::deck_facts(NameId(i as u32), &faces);
-    f.legality = gx_prog::format::Legality::ALL_LEGAL;
-    f
 }
 
 fn card_loyalty(l: &Lowered) -> Vec<Option<u8>> {

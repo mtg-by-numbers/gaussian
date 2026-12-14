@@ -28,6 +28,9 @@ group! {
     /// "Whenever you get energy" hears an object's counter that has the energy
     /// counter's id (wrong, CR 107.14, 122.1).
     EnergyTriggerHearsObjectCounter,
+    /// A replacement of getting energy hears every counter put on a seat, so
+    /// it doubles poison too (wrong, CR 107.14, 122.1).
+    EnergyReplHearsAnySeatCounter,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -41,6 +44,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::EnergyTriggerHearsObjectCounter,
         "energy-trigger-hears-object-counter",
+    ),
+    (
+        M::EnergyReplHearsAnySeatCounter,
+        "energy-repl-hears-any-seat-counter",
     ),
 ];
 
@@ -95,6 +102,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.14"],
         &["a-loyalty-counter-is-not-an-energy-counter"],
     ),
+    (
+        M::EnergyReplHearsAnySeatCounter,
+        &["107.14", "122.1"],
+        &["a-real-doubler-of-energy-doubles-only-the-energy-its-controller-gets"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -106,4 +118,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergyAnyPaysOne, "gx-core::control::activate"),
     (M::EnergyBonusNotReserved, "gx-core::control::activate"),
     (M::EnergyTriggerHearsObjectCounter, "gx-core::trigger"),
+    (M::EnergyReplHearsAnySeatCounter, "gx-core::replace"),
 ];

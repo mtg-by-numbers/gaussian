@@ -203,6 +203,7 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
     let kind = match d.kind {
         c::kind::DAMAGE_DEALT => EventKind::DamageDealt,
         c::kind::GAIN_LIFE => EventKind::GainLife,
+        c::kind::ADD_COUNTERS => EventKind::AddCounters,
         c::kind::ZONE_MOVE => EventKind::ZoneMove,
         c::kind::SEAT_LEAVES => EventKind::SeatLeaves,
         c::kind::GAME_OVER => EventKind::GameOver,

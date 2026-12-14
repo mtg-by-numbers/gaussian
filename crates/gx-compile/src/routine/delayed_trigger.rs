@@ -16,7 +16,7 @@
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
-//! The key (`gx_prog::delayed`) sets `THIS_TURN` when `!d.next`, `NAMED` when
+//! The key (`gx_prog::delayed`) sets `UNTIL_TURN` for `d.next` without `d.once` (CR 611.2a), `THIS_TURN` when `!d.next`, `NAMED` when
 //! `d.subject.is_some()`, `HELD` when `d.hold.is_some()`, `PLAYER` (with the seat's
 //! register) when `d.player.is_some()`, and `ONCE` when `d.once`. The record
 //! stores the seat; the trigger's pending row names it as its event player, which
@@ -118,7 +118,11 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
 }
 
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !supported_event(&d.event) || (d.next && !d.once) {
+    // `next` without `once` is "until your next turn": it repeats until the controller's
+    // next turn begins (CR 611.2a, 603.7), so it cannot follow an object or keep a player
+    // (their key bits are the link id's).
+    let until_turn = d.next && !d.once;
+    if !supported_event(&d.event) || (until_turn && (d.subject.is_some() || d.player.is_some())) {
         return Err("engine:delayed trigger next occurrence".into());
     }
     if d.subject.is_some() && d.hold.is_some() {
@@ -146,6 +150,9 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
     }
     let once = d.once && !crate::toggle::on("delayed-fires-every-time");
     let mut key = delayed::key(!d.next, d.subject.is_some(), once);
+    if until_turn {
+        key |= delayed::UNTIL_TURN;
+    }
     if let Some(reg) = held_reg {
         key |= delayed::held(reg);
     }

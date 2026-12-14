@@ -37,6 +37,17 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
+# `gx-spellbench`: SpellBench v2 NDJSON stdin/stdout engine server (28 §4).
+rust_binary(
+    name = "gx-spellbench",
+    srcs = ["src/bin/gx-spellbench.rs"],
+    deps = [
+        ":gx_server",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl); the session tests play the
 # real Commander decks of gx-bench through the pinned release.
 gx_tests(

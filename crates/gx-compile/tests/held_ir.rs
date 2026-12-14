@@ -30,8 +30,9 @@ fn end_step() -> TriggerEvent {
     }
 }
 
-/// CR 603.7a, 603.7b: a one-shot `next: true` delayed trigger compiles;
-/// a repeating `next: true, once: false` delayed trigger refuses by name.
+/// CR 603.7a, 603.7b, 611.2a: a one-shot `next: true` delayed trigger compiles; a repeating
+/// `next: true, once: false` one is "until your next turn" and compiles, unless it follows
+/// an object, which refuses by name.
 #[test]
 fn a_next_occurrence_delayed_trigger_refuses_by_name() {
     let ok = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
@@ -44,10 +45,20 @@ fn a_next_occurrence_delayed_trigger_refuses_by_name() {
         player: None,
     })));
     assert_eq!(ok, None);
-    let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+    let until = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
         event: end_step(),
         body: Body::default(),
         subject: None,
+        once: false,
+        next: true,
+        hold: None,
+        player: None,
+    })));
+    assert_eq!(until, None);
+    let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+        event: end_step(),
+        body: Body::default(),
+        subject: Some(0),
         once: false,
         next: true,
         hold: None,

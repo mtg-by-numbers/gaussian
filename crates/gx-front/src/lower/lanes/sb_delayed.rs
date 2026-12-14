@@ -196,6 +196,7 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
 /// The delayed trigger of `a` for the one `event`, which follows target `subject`.
 fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, Refusal> {
     let dur = at(a, "duration").str();
+    let until_turn = crate::lower::effects::your_next_turn(at(a, "duration"));
     let once = match at(a, "once") {
         Value::Bool(b) => *b,
         _ => return Err(shape("delayed trigger once")),
@@ -206,8 +207,14 @@ fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, 
         // control of it") waits without an end-of-turn expiry (`next: true`);
         // checked below to be a control-change event.
         (Some("Indefinite"), true) => true,
+        // CR 611.2a, 603.7: "until your next turn" repeats until that turn begins
+        // (`next` without `once`, the compile's `UNTIL_TURN`).
+        (_, false) if until_turn => true,
         _ => return Err(shape("delayed trigger duration")),
     };
+    if until_turn && subject.is_some() {
+        return Err(shape("delayed trigger duration"));
+    }
     let own = at(at(a, "announcement"), "targets")
         .arr()
         .map_or(0, <[Value]>::len);
@@ -222,7 +229,7 @@ fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, 
     let x = with(a, "event", event.clone());
     match crate::lower::ability::triggered(&x, event)? {
         Ability::Triggered { event, body } => {
-            if next && !matches!(event, gx_ir::ability::TriggerEvent::ControlChange { .. }) {
+            if next && once && !matches!(event, gx_ir::ability::TriggerEvent::ControlChange { .. }) {
                 return Err(shape("delayed trigger duration"));
             }
             Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {

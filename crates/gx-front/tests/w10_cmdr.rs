@@ -37,6 +37,7 @@ fn cmdr_registers_its_kind() {
             "PartnerKind::FatherAndSon",
             "PartnerKind::FriendsForever",
             "PartnerKind::Survivors",
+            "PartnerKind::With",
         ]
     );
     assert!(families::lowered("ManaProduction::CommanderIdentity"));

@@ -1,0 +1,39 @@
+# Four seats. "Partner with [name]" pairs two commanders only when each names
+# the other (CR 702.124j), and it never combines with plain partner
+# (CR 702.124f). p1's commanders name each other (Oracle ids
+# f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39, red, and
+# 0b620775-70a5-4423-8453-e403a5b79554, black): legal. p2 and p3 each pair one
+# of them with a plain partner (4daa7b7d-e410-4bcf-b3e2-2751774bef47, white):
+# both refused.
+scenario a-partner-with-commander-pairs-only-with-the-card-it-names
+cites 702.124j 702.124f
+source cr-rule 702.124j
+seats 4
+format commander
+tag commander deck oracle
+def "Red Pair" oracle f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39
+def "Black Pair" oracle 0b620775-70a5-4423-8453-e403a5b79554
+def "Steel Partner" oracle 4daa7b7d-e410-4bcf-b3e2-2751774bef47
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Grey Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+commander p1 "Red Pair"
+commander p1 "Black Pair"
+card p1 library "Red Peak" x 49
+card p1 library "Black Mire" x 49
+commander p2 "Red Pair"
+commander p2 "Steel Partner"
+card p2 library "Grey Waste" x 98
+commander p3 "Black Pair"
+commander p3 "Steel Partner"
+card p3 library "Grey Waste" x 98
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 pairing
+deck p3 pairing

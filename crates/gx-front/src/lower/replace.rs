@@ -16,6 +16,10 @@
 //!   [`Repl::GainLifePlus`](gx_ir::ability::Repl::GainLifePlus)
 //!   ([`Repl::GainLifeTimes`](gx_ir::ability::Repl::GainLifeTimes)).
 //!
+//! - Getting N times as much energy (CR 107.14, 614.1a): the event is `Player` `GetEnergy`
+//!   of you, and the body is `ModifyEvent` `Cancel` then the keyword action `GainEnergy` of
+//!   `N * EventAmount` for you. It lowers to
+//!   [`Repl::GetEnergyTimes`](gx_ir::ability::Repl::GetEnergyTimes).
 //! - An opponent's nontoken creature that would die is exiled and a token is
 //!   created instead: the event is `ZoneChange` battlefield to
 //!   graveyard of exactly `Creature`, `ControlledBy(OpponentsOf You)`,
@@ -47,6 +51,7 @@ pub const KINDS: &[&str] = &[
     "DamageSubject::Recipient",
     "DamageRecipients::Objects",
     "ReplacedPlayerEvent::GainLife",
+    "ReplacedPlayerEvent::GetEnergy",
     "Operation::ModifyEvent",
     "EventChange::PreventDamage",
     "DamagePrevention::All",
@@ -59,7 +64,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/5";
+pub const VERSION: &str = "replace/6";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -92,7 +97,12 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     } else if let Some(zone) = event.get("ZoneChange") {
         dies_exile_instead(zone, x)?
     } else {
-        gain_life_plus(event.get("Player")?, x)?
+        let player = event.get("Player")?;
+        if field(player, "event").str() == Some("GetEnergy") {
+            get_energy_times(player, x)?
+        } else {
+            gain_life_plus(player, x)?
+        }
     };
     Some(Ok(Ability::Replacement(r)))
 }
@@ -307,6 +317,32 @@ fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
         return Some(Repl::GainLifeTimes(n));
     }
     add_constant(amount).map(Repl::GainLifePlus)
+}
+
+/// A replacement of the energy a player gets that multiplies it by `n`
+/// (CR 107.14, 614.1a): the event is the controller's `GetEnergy`; the body
+/// cancels it and gets the event's amount times a constant, for the controller.
+fn get_energy_times(player: &Value, x: &Value) -> Option<Repl> {
+    if filter::player_set(field(player, "players")).ok()? != PlayerSet::One(PlayerRef::You) {
+        return None;
+    }
+    let ins = x.get("body")?.get("instructions")?.arr()?;
+    let [cancel, gain] = ins else {
+        return None;
+    };
+    if change(cancel)?.str() != Some("Cancel") {
+        return None;
+    }
+    let op = args(gain).get("operation").unwrap_or(&Value::Null);
+    let act = args(op).get("action")?.get("GainEnergy")?;
+    let actor = field(args(op), "actor");
+    if kind(gain) != Some("Effect") || kind(op) != Some("Keyword") {
+        return None;
+    }
+    if filter::player_set(actor).ok()? != PlayerSet::One(PlayerRef::You) {
+        return None;
+    }
+    times_constant(field(act, "amount")).map(Repl::GetEnergyTimes)
 }
 
 /// `Multiply(Constant n, EventAmount)` (either order) as `n`, from 2 on:
