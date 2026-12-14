@@ -98,6 +98,7 @@ impl Setup {
 pub struct Table {
     libraries: [Vec<u16>; 4],
     commanders: [Option<u16>; 4],
+    partners: [Option<u16>; 4],
     colours: [u8; 4],
     names: Vec<String>,
     facts: Vec<DeckFacts>,
@@ -138,14 +139,16 @@ pub fn link_table(
             r.by_reason.len()
         )
     })?;
-    if let Some(k) = l.commanders.iter().position(|c| c.len() > 1) {
-        return Err(format!("seat {k}: two commanders are not supported yet"));
+    if let Some(k) = l.commanders.iter().position(|c| c.len() > 2) {
+        return Err(format!("seat {k}: more than two commanders (CR 702.124g)"));
     }
     let cmdr = |k: usize| l.commanders.get(k).and_then(|c| c.first()).copied();
+    let partner = |k: usize| l.commanders.get(k).and_then(|c| c.get(1)).copied();
     let cards = Cards::of(pool, four, &l.book);
     let table = Table {
         libraries: core::array::from_fn(|k| l.decks.get(k).cloned().unwrap_or_default()),
         commanders: core::array::from_fn(cmdr),
+        partners: core::array::from_fn(partner),
         colours: core::array::from_fn(|k| {
             cmdr(k)
                 .and_then(|c| l.facts.get(usize::from(c)))
@@ -373,6 +376,7 @@ impl Table {
                 }
             }),
             commanders: if two { [None; 4] } else { self.commanders },
+            partners: if two { [None; 4] } else { self.partners },
             seed,
             commander: !two,
             options: setup.options,
@@ -394,7 +398,13 @@ impl Table {
     /// Folds the ledger of a clean game of the first `seats` seats into `t`.
     pub fn ledger_add(&self, t: &ledger::Shared, g: &ledger::Game, seats: usize) {
         let dealt = (0..seats.min(4))
-            .flat_map(|k| self.libraries[k].iter().copied().chain(self.commanders[k]))
+            .flat_map(|k| {
+                self.libraries[k]
+                    .iter()
+                    .copied()
+                    .chain(self.commanders[k])
+                    .chain(self.partners[k])
+            })
             .collect();
         let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
         t.add(&self.cards, &dealt, g);
