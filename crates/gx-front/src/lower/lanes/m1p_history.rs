@@ -36,8 +36,8 @@
 //! [`Cond::OpponentHistory`]). Any other spell or object filter, player set,
 //! measure or window refuses by shape.
 //!
-//! "If you attacked with creatures with total power N or greater this combat"
-//! (CR 603.4, 508.1, 508.4, 207.2c) is a `PlayerDid` condition for the
+//! The condition that you attacked with creatures of total power N or greater
+//! this combat (CR 603.4, 508.1, 508.4, 207.2c) is a `PlayerDid` condition for the
 //! controller with window `ThisCombat` and event `AttackedWithTotalPower`
 //! comparing with a constant; [`player_did`] lowers it to `Cond::OnEvent` over
 //! `Expr::Sum(Prop::Power, ...)` of attacking creatures the controller
@@ -646,8 +646,8 @@ pub fn opponent_active(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
     Ok(Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You))))
 }
 
-/// "If you attacked with creatures with total power N or greater this combat"
-/// (CR 603.4, 508.1, 508.4, 207.2c): a `PlayerDid` whose event is
+/// The condition that you attacked with creatures of total power N or greater
+/// this combat (CR 603.4, 508.1, 508.4, 207.2c): a `PlayerDid` whose event is
 /// `AttackedWithTotalPower` for `AbilityController` in `ThisCombat` against a
 /// constant lowers to an event-time sum of powers of attacking creatures the
 /// controller controls. `None` for any other `PlayerDid` event (which keeps

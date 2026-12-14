@@ -20,14 +20,7 @@ gx_alloc::install!();
 use std::path::{Path, PathBuf};
 
 /// Files (relative to `src/`) that still quote text; reword one and remove it here.
-const KNOWN: &[&str] = &[
-    "lower/enter.rs",
-    "lower/lanes/m1p_dmgrepl.rs",
-    "lower/lanes/m1p_history.rs",
-    "lower/lanes/m1p_zonerepl.rs",
-    "lower/mech.rs",
-    "lower/replace.rs",
-];
+const KNOWN: &[&str] = &[];
 
 /// Longest quoted run, in words, that is allowed whatever its form.
 const MAX_WORDS: usize = 8;
