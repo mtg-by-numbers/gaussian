@@ -8,9 +8,7 @@
 //! [`super::split`]) layouts with exactly two faces lower, a split card of two
 //! Room enchantments as [`Layout::Room`] (CR 709.5), an `adventure` whose
 //! inset carries the Omen subtype as [`Layout::Omen`] (CR 721.1); every other
-//! multi-face layout keeps its one `Layout::<layout>` refusal. A `meld` record lowers as
-//! [`Layout::Meld`] (CR 701.42, 712.1) with its partner and melded card named
-//! ([`Lowered::meld`]).
+//! multi-face layout keeps its one `Layout::<layout>` refusal.
 //! A `prepare` layout with two faces lowers as [`Layout::Prepare`] (CR 723.1): the
 //! card is its main face, and face 1 is the prepare spell, never cast from the
 //! card (CR 723.3, 723.4).
@@ -33,15 +31,7 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
         return Err(vec!["Layout::missing".into()]);
     };
     if rest.is_empty() {
-        // CR 701.42, 712.1: a meld card, and the card two of them make, is one record each;
-        // the partner and the melded card come from the record's context.
-        let meld = front.layout == "meld";
-        let mut one = judge_as(schema, front, meld)?;
-        if meld {
-            one.layout = Layout::Meld;
-            one.meld = front.meld.clone();
-        }
-        return Ok(one);
+        return judge_as(schema, front, false);
     }
     let layout = match (front.layout.as_str(), rest.len()) {
         ("transform", 1) => Layout::Transforming,

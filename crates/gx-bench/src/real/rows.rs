@@ -161,9 +161,6 @@ macro_rules! rare_methods {
         fn has_rooms(&$s) -> bool {
             $s.dfc.has_rooms()
         }
-        fn meld_pair(&$s, card: u16) -> Option<(u16, u16)> {
-            $s.dfc.meld_pair(card)
-        }
         // CR 709.5h: a half's unlock row belongs to that half's own door.
         fn trigger_door(&$s, card: u16, face: u8, i: u8) -> u8 {
             let unlock = $s.trigger(card, face, i).is_some_and(|t| t.on == gx_prog::spell::On::Unlock);

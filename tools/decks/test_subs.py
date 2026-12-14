@@ -1132,17 +1132,6 @@ class TestSubs(unittest.TestCase):
         self.assertNotIn(fid(32), ids)
         self.assertNotIn(fid(51), ids)
 
-    def test_a_melded_card_is_outside_the_pool(self):
-        """CR 701.42a, 712.1: a card only a meld makes is in no deck, whatever else it is."""
-        card = subs.Card(
-            oracle_id="id", name="n", layout="meld", primary="Creature", types=frozenset(),
-            supertypes=frozenset(), subtypes=frozenset(), legendary=False, basic=False, mv=0.0,
-            identity=frozenset(), legal=True, mana_cost_text="", role="other", chance=False,
-            gap=False, meld_result=True,
-        )
-        why = subs.reasons_outside_pool(card, {"id"}, [], True, True)
-        self.assertEqual(why, ("meld_result",))
-
 
 if __name__ == "__main__":
     unittest.main()

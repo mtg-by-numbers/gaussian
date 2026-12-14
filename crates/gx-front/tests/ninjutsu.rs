@@ -58,7 +58,6 @@ fn ninjutsu_presentation_face_and_real_face_lower() {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
-        meld: None,
         card: json(&body),
     };
     assert!(

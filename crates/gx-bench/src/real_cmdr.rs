@@ -302,8 +302,6 @@ pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
     let pool: Vec<PoolCard<'_>> = all
         .iter()
         .filter(|l| legality::is_commander_legal(legal.get(&l.oracle_id)))
-        // CR 712.1, 701.42a: a melded card is no card of a deck.
-        .filter(|l| !l.is_meld_result())
         .filter_map(|l| {
             let row = compile(&l.card, &st).ok()?;
             Some(PoolCard {

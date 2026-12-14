@@ -48,7 +48,6 @@ fn face(ability: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
-        meld: None,
         card: parse(card.as_bytes()).expect("sample JSON parses"),
     }
 }

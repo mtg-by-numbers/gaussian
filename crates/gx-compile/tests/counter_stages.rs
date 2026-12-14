@@ -32,7 +32,6 @@ fn face(abilities: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
-        meld: None,
         card: json::parse(src.as_bytes()).expect("valid json"),
     }
 }

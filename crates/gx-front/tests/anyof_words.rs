@@ -47,7 +47,6 @@ fn judge(card: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
-        meld: None,
         card: json::parse(card.as_bytes()).expect("sample JSON parses"),
     };
     Some(lower::judge(&schema, &rec))

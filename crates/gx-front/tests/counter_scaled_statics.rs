@@ -62,7 +62,6 @@ fn face(ability: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "None".into(),
-        meld: None,
         card: parse(&card),
     }
 }

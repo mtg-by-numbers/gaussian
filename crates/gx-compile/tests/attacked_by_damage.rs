@@ -97,7 +97,6 @@ fn the_whole_face_compiles() {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
-        meld: None,
         card: json::parse(FACE.as_bytes()).expect("sample JSON parses"),
     };
     let card = lower::lower(&f).expect("the whole face lowers");

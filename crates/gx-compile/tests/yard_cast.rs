@@ -71,7 +71,6 @@ fn face() -> FaceRec {
         status: "unique".into(),
         readings: 1,
         printed_pt: "Known".into(),
-        meld: None,
         pool: true,
         card,
     }

@@ -48,7 +48,6 @@ fn sorcery_face(instructions: &str) -> FaceRec {
         status: "unique".into(),
         readings: 1,
         printed_pt: "NotCreature".into(),
-        meld: None,
         pool: true,
         card,
     }
@@ -196,7 +195,6 @@ fn lowered_landcycling_search_reveal_compiles() {
         status: "unique".into(),
         readings: 1,
         printed_pt: "Known".into(),
-        meld: None,
         pool: true,
         card,
     };

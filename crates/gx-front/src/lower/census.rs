@@ -9,7 +9,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{CensusRun, Lowered, Refusal, Verdicts, cache, faces::judge_card, index, tokens};
+use super::{
+    CensusRun, Lowered, Refusal, Verdicts, cache, faces::judge_card, index, judge, tokens,
+};
 use crate::census::{Census, Schema};
 use crate::ogram::{Error, FaceRec, Release};
 use std::collections::BTreeMap;
@@ -149,7 +151,7 @@ fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<Cens
                 group = Some(Group {
                     oracle_id: f.oracle_id.clone(),
                     lines: vec![line.to_vec()],
-                    first: judge_card(&schema, &[f]),
+                    first: judge(&schema, f),
                 });
             }
         }

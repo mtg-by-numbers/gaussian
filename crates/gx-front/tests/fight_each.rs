@@ -55,7 +55,6 @@ fn lowered(instructions: &[String]) -> Result<Vec<Effect>, String> {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
-        meld: None,
         card: json(&card(instructions)),
     };
     let card = lower::lower(&f)?;

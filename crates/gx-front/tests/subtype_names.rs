@@ -42,7 +42,6 @@ fn face(card_json: &str) -> FaceRec {
         readings: 1,
         card: json(card_json),
         printed_pt: "Known".to_owned(),
-        meld: None,
         name: "Stub".to_owned(),
     }
 }

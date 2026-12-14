@@ -62,7 +62,6 @@ fn umbra_armor_presentation_lowers() {
         readings: 1,
         face_index: 0,
         printed_pt: "Absent".into(),
-        meld: None,
         card: json(&body),
     };
     let card = lower::lower(&rec).expect("umbra armor face lowers");

@@ -620,10 +620,6 @@ pub struct FaceRec {
     pub printed_pt: String,
     /// The face's name, for gitignored deck lists only.
     pub name: String,
-    /// A meld card's partner and the card the pair makes, by name
-    /// (`context.meld {partner, result}`, CR 701.42b, 712.1); `None` for a card that
-    /// names no partner, the melded card included.
-    pub meld: Option<(String, String)>,
 }
 
 impl FaceRec {
@@ -693,16 +689,8 @@ impl FaceRec {
             card,
             printed_pt: s(&v, &["context", "printed_power_toughness", "kind"]),
             name: s(&v, &["name"]),
-            meld: meld_names(&v),
         }
     }
-}
-
-/// The partner and result names of a face line's `context.meld`.
-fn meld_names(v: &Value) -> Option<(String, String)> {
-    let m = v.get("context")?.get("meld")?;
-    let name = |k: &str| m.get(k)?.str().filter(|n| !n.is_empty()).map(str::to_owned);
-    Some((name("partner")?, name("result")?))
 }
 
 /// Whether every reading of the parsed line `v` holds the same `card`.

@@ -399,7 +399,6 @@ fn with_only(
             readings: 1,
             card,
             printed_pt: f.printed_pt.clone(),
-            meld: None,
             name: String::new(),
         };
         out = Some(lower::lower(&g));

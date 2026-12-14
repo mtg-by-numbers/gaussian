@@ -23,7 +23,6 @@ fn lowered(card: &str) -> Result<String, String> {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
-        meld: None,
         card: json::parse(card.as_bytes()).expect("the IR parses"),
     };
     lower::lower(&f).map(|c| format!("{c:?}"))

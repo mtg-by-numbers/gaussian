@@ -137,7 +137,6 @@ fn spell_face(instructions: &str) -> FaceRec {
         status: "unique".into(),
         readings: 1,
         printed_pt: "NotCreature".into(),
-        meld: None,
         pool: true,
         card,
     }

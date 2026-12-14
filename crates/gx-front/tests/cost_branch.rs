@@ -77,7 +77,6 @@ fn lowered(types: &str, ability: &str) -> Result<gx_ir::card::Card, String> {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
-        meld: None,
         card: json::parse(card.as_bytes()).expect("valid json"),
     })
 }

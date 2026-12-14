@@ -325,7 +325,6 @@ fn attachment(
             readings: f.readings,
             card,
             printed_pt: f.printed_pt.clone(),
-            meld: None,
             name: String::new(),
         };
         let Ok(l) = lower::judge(&schema, &g) else {

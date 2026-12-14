@@ -206,8 +206,6 @@ class Card:
     chance: bool
     gap: bool
     face_names: tuple[str, ...] = ()
-    # A card that exists only as the result of a meld (CR 701.42a, 712.1): never in a deck.
-    meld_result: bool = False
 
 
 @dataclass(frozen=True)
@@ -460,7 +458,6 @@ def load_release(release_dir: Path, ir_ids: set[str] | None = None) -> dict[str,
 
     ir_roles: dict[str, set[str]] = {}
     ir_chance: set[str] = set()
-    meld_results: set[str] = set()
     with open_jsonl(faces_path) as fh:
         for line in fh:
             line = line.strip()
@@ -473,10 +470,6 @@ def load_release(release_dir: Path, ir_ids: set[str] | None = None) -> dict[str,
             oid = ident.get("provider_id")
             if not isinstance(oid, str) or oid not in raw_facts:
                 continue
-            # CR 701.42a, 712.1: a meld record that names no partner is the melded card.
-            ctx = face.get("context")
-            if ident.get("layout") == "meld" and not (isinstance(ctx, dict) and ctx.get("meld")):
-                meld_results.add(oid)
             if ir_ids is not None and oid not in ir_ids:
                 continue
             readings = face.get("readings")
@@ -539,7 +532,6 @@ def load_release(release_dir: Path, ir_ids: set[str] | None = None) -> dict[str,
             chance=kw_chance or (oid in ir_chance),
             gap=gap,
             face_names=face_names,
-            meld_result=oid in meld_results,
         )
     return cards
 
@@ -728,8 +720,6 @@ def reasons_outside_pool(
         reasons.append("compiled")
     if not card.legal:
         reasons.append("legal")
-    if card.meld_result:
-        reasons.append("meld_result")
     for name, id_set in allows:
         if card.oracle_id not in id_set:
             reasons.append(f"allow:{name}")
