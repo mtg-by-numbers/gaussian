@@ -364,6 +364,24 @@ pub fn face_of_patched(prog: &dyn Program, patches: &[Patch], v: u32) -> Face {
     f
 }
 
+/// The face a copy value names with its copy exceptions applied, and its subtypes with the
+/// exceptions' (CR 707.9b, 707.9d): what a permanent entering as that copy has (CR 614.12).
+pub fn values_patched(
+    prog: &dyn Program,
+    patches: &[Patch],
+    v: u32,
+) -> (Face, [u16; OBJECT_SUBTYPE_CELLS]) {
+    let mut f = face_of(prog, v);
+    let mut x = ChEntry::ZERO;
+    if copy_val::face(v) & copy_val::PROFILE == 0 {
+        x.subtypes = object_subtypes(prog.subtypes(copy_val::card(v), copy_val::face(v)));
+    }
+    if copy_val::patch(v) != 0 {
+        apply_patch_face(prog, patches, v, &mut f, Some(&mut x));
+    }
+    (f, x.subtypes)
+}
+
 /// Sublayer 1a: `x`'s copiable values become `v` (CR 707.2, 613.2a); its
 /// zone, status, controller and owner stay. A face-down member keeps its
 /// profile, which 1b applies after 1a (708.10): it is the copy once turned

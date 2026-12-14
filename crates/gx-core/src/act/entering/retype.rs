@@ -97,7 +97,7 @@ where
 {
     if ent.is_printed()
         && !gx_state::mutant::on("entry-grant-reads-printed-only")
-        && let Some((p, _)) = remove_all::project(g, d, pcx, target, ev)?
+        && let Some((p, _)) = remove_all::project(g, d, pcx, (target.0, target.1, ent.patch()), ev)?
     {
         ent.project(p);
     }

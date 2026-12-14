@@ -27,6 +27,15 @@ pub(crate) fn create_owner(ev: &Event) -> u8 {
     }
 }
 
+/// The copy-exception patch a created token holds (`CREATE_PATCH`, CR 707.9b), `0` for none.
+pub(crate) fn create_patch(ev: &Event) -> u8 {
+    if ev.cause == Cause::Create as u8 && ev.flags() & gx_state::event::emit::CREATE_PATCH != 0 {
+        (ev.b >> 24) as u8
+    } else {
+        0
+    }
+}
+
 /// The entry of `(card, face)`, if non-empty and active at Class level 1
 /// (CR 717.2a). Normalizes prototyped faces (`face == 1`, `layout::PROTOTYPE`)
 /// via `chars::printed_face` so prototyped permanents and token copies of them
