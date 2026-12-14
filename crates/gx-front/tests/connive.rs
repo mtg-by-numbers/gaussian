@@ -43,3 +43,17 @@ fn a_count_is_the_number_of_cards() {
 fn another_actor_refuses_by_its_shape() {
     assert!(effects_of(&op("null", "Target")).is_err());
 }
+
+#[test]
+fn connives_event_lowers() {
+    let ev = parse(
+        br#"{"Object":{"event":"Connives","objects":{"kind":"CardType","args":"Creature"}}}"#,
+    )
+    .expect("sample JSON parses");
+    assert_eq!(
+        gx_front::lower::ability::trigger_event(&ev),
+        Ok(gx_front::ir::ability::TriggerEvent::Connives(
+            gx_front::ir::filter::Filter::Type(gx_front::ir::filter::CardType::Creature)
+        ))
+    );
+}

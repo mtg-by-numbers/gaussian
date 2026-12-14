@@ -1,7 +1,8 @@
-// group: CrCompileKeywordAct + HOMES + SCOPED
+// group: CrCompileKeywordAct + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::cr_compile_keyword_act`: the wrong
-//! compiles of the keyword actions of `KeywordAct` (CR 500.7, 701.37a, 702.26a), each a `toggle::on("name")` branch in `gx-compile` ([`toggle`]
-//! names it), turned on while the scenario's `oracle` card table is built.
+//! compiles and engine points of the keyword actions of `KeywordAct` (CR 500.7,
+//! 701.37a, 701.50b, 701.50f, 702.26a), each a `toggle::on("name")` branch in
+//! `gx-compile` ([`toggle`]) or an engine point in `gx-core` ([`POINTS`]).
 
 group! {
     CrCompileKeywordAct;
@@ -18,6 +19,15 @@ group! {
     BecomeNightIsDay,
     /// "If it's night" is tested as "if it's day" (wrong, CR 732.1).
     NightReadsAsDay,
+    /// A becomes-monstrous trigger never matches its designation event
+    /// (wrong, CR 701.37a).
+    BecomesMonstrousDropped,
+    /// A completed connive emits no connive event, so connive triggers never
+    /// fire (wrong, CR 701.50f).
+    ConniveNoEvent,
+    /// A connive trigger requires the conniving permanent to still be on the
+    /// battlefield, ignoring last known information (wrong, CR 701.50b).
+    ConniveTriggerNeedsLivePermanent,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -32,7 +42,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MonstrosityRepeats,
         &["701.37a"],
-        &["a-real-monstrosity-puts-its-counters-once"],
+        &[
+            "a-real-monstrosity-puts-its-counters-once",
+            "a-real-becomes-monstrous-trigger-fires-once",
+        ],
     ),
     (
         M::PhaseOutOneByOne,
@@ -49,24 +62,59 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["732.1"],
         &["a-real-night-condition-shrinks-a-creature-more"],
     ),
+    (
+        M::BecomesMonstrousDropped,
+        &["701.37a"],
+        &["a-real-becomes-monstrous-trigger-fires-once"],
+    ),
+    (
+        M::ConniveNoEvent,
+        &["701.50f"],
+        &["a-real-connive-trigger-fires-for-live-and-gone-creatures"],
+    ),
+    (
+        M::ConniveTriggerNeedsLivePermanent,
+        &["701.50b"],
+        &["a-real-connive-trigger-fires-for-live-and-gone-creatures"],
+    ),
 ];
 
-/// The module each wrong compile breaks.
+/// The module each wrong compile or engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ExtraTurnForController, "gx-compile::routine::keyword_act"),
     (M::MonstrosityRepeats, "gx-compile::routine::keyword_act"),
     (M::PhaseOutOneByOne, "gx-compile::routine::keyword_act"),
     (M::BecomeNightIsDay, "gx-compile::routine::keyword_act"),
     (M::NightReadsAsDay, "gx-compile::routine::keyword_act"),
+    (
+        M::BecomesMonstrousDropped,
+        "gx-core::trigger::program::keyword",
+    ),
+    (M::ConniveNoEvent, "gx-compile::routine::keyword_act"),
+    (
+        M::ConniveTriggerNeedsLivePermanent,
+        "gx-core::trigger::program::keyword",
+    ),
 ];
 
-/// The toggle name a wrong compile turns on in `gx_compile::toggle`.
-pub const fn toggle(m: M) -> &'static str {
+/// The `gx_state::mutant::on` names the engine points turn on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::BecomesMonstrousDropped, "becomes-monstrous-dropped"),
+    (
+        M::ConniveTriggerNeedsLivePermanent,
+        "connive-trigger-needs-live-permanent",
+    ),
+];
+
+/// The toggle name a wrong compile turns on in `gx_compile::toggle` (`None`: point).
+pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
-        M::ExtraTurnForController => "extra-turn-for-controller",
-        M::MonstrosityRepeats => "monstrosity-repeats",
-        M::PhaseOutOneByOne => "phase-out-one-by-one",
-        M::BecomeNightIsDay => "become-night-is-day",
-        M::NightReadsAsDay => "night-reads-as-day",
+        M::ExtraTurnForController => Some("extra-turn-for-controller"),
+        M::MonstrosityRepeats => Some("monstrosity-repeats"),
+        M::PhaseOutOneByOne => Some("phase-out-one-by-one"),
+        M::BecomeNightIsDay => Some("become-night-is-day"),
+        M::NightReadsAsDay => Some("night-reads-as-day"),
+        M::ConniveNoEvent => Some("connive-no-event"),
+        M::BecomesMonstrousDropped | M::ConniveTriggerNeedsLivePermanent => None,
     }
 }

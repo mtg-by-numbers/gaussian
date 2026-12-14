@@ -43,6 +43,7 @@ fn it_draws_then_discards_then_counts_the_set() {
     assert!(at("CHOOSE_HAND r") < at("MOVE_SET #"), "{text}");
     assert!(at("MOVE_SET #") < at("FOR_EACH_IN r"), "{text}");
     assert!(at("FOR_EACH_IN r") < at("ADD_COUNTERS ctx.self"), "{text}");
+    assert!(at("ADD_COUNTERS ctx.self") < at("DESIGNATE ctx.self, #19"), "{text}");
 }
 
 /// The count is read from the discard's set, never from the graveyard.
@@ -60,9 +61,34 @@ fn a_count_of_two_picks_two_cards() {
 }
 
 #[test]
-fn several_permanents_at_once_refuse_by_name() {
-    let got = compile(connive(ObjRef::EventSubject, Value::Fixed(1)));
-    assert_eq!(got, Err("engine:connive several".to_owned()));
+fn event_subject_connive_compiles_single_and_refuses_batch() {
+    let text = compile(connive(ObjRef::EventSubject, Value::Fixed(1))).expect("compiles");
+    assert!(text.contains("FOR_EACH_OBJ r"), "{text}");
+    assert!(text.contains("DESIGNATE r"), "{text}");
+    let batch = TriggerEvent::Batch(Box::new(TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Battlefield,
+        objects: Filter::Any,
+    }));
+    let b = Body {
+        effects: vec![connive(ObjRef::EventSubject, Value::Fixed(1))],
+        ..Default::default()
+    };
+    assert!(layout::trigger_row(&batch, &b, &Subtypes::default()).is_err());
+}
+
+#[test]
+fn connives_trigger_compiles_to_on_connives() {
+    let ev = TriggerEvent::Connives(Filter::Any);
+    let b = Body {
+        effects: vec![Effect::Draw(
+            gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
+            Value::Fixed(1),
+        )],
+        ..Default::default()
+    };
+    let row = layout::trigger_row(&ev, &b, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.on, gx_prog::spell::On::Connives);
 }
 
 #[test]

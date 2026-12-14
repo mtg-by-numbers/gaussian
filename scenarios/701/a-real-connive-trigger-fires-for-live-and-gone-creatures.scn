@@ -1,0 +1,81 @@
+# Four seats. Real Villain c91e64d4-e687-4ccd-a56e-796cff6e052c lets another
+# entering Villain connive; 7324d8c0-3a30-452b-b05d-ec7b6a98666c puts a +1/+1
+# counter on each Villain p1 controls whenever a creature p1 controls connives
+# (CR 701.50f). Both live connive and a gone creature's LKI connive
+# (4e60c38c-cbf5-4ff7-8fff-634f7e3086cc destroyed by 03df6a57-37c9-46d3-83b3-4a6240100714)
+# fire the trigger (CR 701.50b, 701.50f).
+scenario a-real-connive-trigger-fires-for-live-and-gone-creatures
+cites 701.50b 701.50f
+source cr-rule 701.50f
+seats 4
+format commander
+tag keyword trigger discard choose lki counters oracle multiplayer
+def "Scheme Boss" oracle c91e64d4-e687-4ccd-a56e-796cff6e052c
+def "Villain Watcher" oracle 7324d8c0-3a30-452b-b05d-ec7b6a98666c
+def "Alley Schemer" oracle 4e60c38c-cbf5-4ff7-8fff-634f7e3086cc
+def "Grim Ending" oracle 03df6a57-37c9-46d3-83b3-4a6240100714
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Scheme Boss" as @boss
+card p1 hand "Villain Watcher" as @watcher
+card p1 hand "Alley Schemer" as @schemer
+card p1 hand "Grim Ending" as @kill
+card p1 hand "Plain Forest" as @land1
+card p1 hand "Plain Forest" as @land2
+card p1 library "Plain Forest" as @draw1
+card p1 library "Plain Forest" as @draw2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @watcher
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @land1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @boss 3 3
+stats @watcher 3 3
+
+[actions]
+p1 cast @schemer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @kill target @schemer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @land2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @schemer graveyard
+stats @boss 4 4
+stats @watcher 4 4
