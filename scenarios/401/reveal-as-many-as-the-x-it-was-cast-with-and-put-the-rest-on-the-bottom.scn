@@ -1,0 +1,65 @@
+# A real creature (Oracle id 55adf2f0-f023-4f41-ae9d-3c002e9e6e8d) is cast for
+# X = 2 and, as it enters, reveals the top two cards of its controller's
+# library: the number is the X it was cast with (CR 107.3m, 701.20a), so the
+# third card is not revealed, and every seat sees the two. An Aura card
+# among them with a mana value of 2 or less may go onto the battlefield; the
+# Aura of mana value 4 is not offered. The card that did not go is put on the
+# bottom (CR 401.4).
+scenario reveal-as-many-as-the-x-it-was-cast-with-and-put-the-rest-on-the-bottom
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag multiplayer decision oracle
+def "Stand-in Sprout" oracle 55adf2f0-f023-4f41-ae9d-3c002e9e6e8d
+def "Stand-in Wing" oracle 6a4068b0-fb4f-429c-a94e-47849f3eb7ef
+def "Stand-in Might" oracle 274d89b8-1e59-4992-9299-dc793b7f6752
+
+[setup]
+card p1 hand "Stand-in Sprout" as @sprout
+mana p1 {2}{G}
+card p1 library "Stand-in Wing" as @wing
+card p1 library "Stand-in Might" as @might
+card p1 library "Filler Card" as @c
+card p1 library "Filler Card" as @d
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sprout x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @wing
+not-offered choose @might
+events Reveal 2
+known @wing p2
+known @might p3
+not-known @c p4
+
+[actions]
+p1 choose @wing
+
+[expect]
+decision p1 choose
+offered choose @sprout
+
+[actions]
+p1 choose @sprout
+
+[expect]
+decision p1 priority main1
+zone @wing battlefield
+library p1 @c @d @might

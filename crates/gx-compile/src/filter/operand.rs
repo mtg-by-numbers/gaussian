@@ -25,6 +25,11 @@ pub(super) fn place(
     sx: &Scratch<'_>,
 ) -> Result<(u8, i16), Refusal> {
     let (o, k) = match v {
+        // CR 107.3m: X copied into a register by the routine (a triggered
+        // ability's own X), read there and not off the stack object.
+        Value::X if site == Site::Routine && sx.regs.iter().any(|(w, _)| *w == Value::X) => {
+            super::operand_reg::compile(v, sx)?
+        }
         // CR 107.3a, 601.2b: the announced X.
         Value::X => {
             super::operand_x::compile(site)?;

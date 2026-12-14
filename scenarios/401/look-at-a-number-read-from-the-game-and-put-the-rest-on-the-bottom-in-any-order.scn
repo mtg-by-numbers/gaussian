@@ -1,0 +1,72 @@
+# A real creature (Oracle id fc2768a5-621b-48de-9160-4dbaeddb3de1) looks at as
+# many cards as the greatest mana value among artifacts its controller has: the
+# number is read as the ability resolves (CR 107.1b, 608.2h), three here, so
+# the fourth card is not looked at. Only the looker knows the three (CR
+# 701.20e); the artifact card among them goes onto the battlefield and the
+# other two go to the bottom, one at a time in the order the looker picks
+# (CR 401.4), shown to nobody.
+scenario look-at-a-number-read-from-the-game-and-put-the-rest-on-the-bottom-in-any-order
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag multiplayer decision oracle
+def "Stand-in Artificer" oracle fc2768a5-621b-48de-9160-4dbaeddb3de1
+def "Stand-in Idol" oracle 1ce6ae30-33c3-4f05-9286-69b0871b1c2d
+def "Stand-in Trinket" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Artificer" as @art
+card p1 battlefield "Stand-in Idol"
+mana p1 {3}{U}
+card p1 library "Filler Card" as @a
+card p1 library "Stand-in Trinket" as @t
+card p1 library "Filler Card" as @b
+card p1 library "Filler Card" as @c
+card p1 library "Filler Card" as @d
+card p1 library "Filler Card" as @e
+card p1 library "Filler Card" as @f
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @t
+not-offered choose @c
+events LookAt 3
+known @a p1
+known @t p1
+known @b p1
+not-known @a p2
+not-known @t p3
+not-known @c p1
+
+[actions]
+p1 choose @t
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+zone @t battlefield
+not-known @a p4
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 priority main1
+zone @t battlefield
+library p1 @c @d @e @f @a @b
+not-known @b p2
+events Reveal 0

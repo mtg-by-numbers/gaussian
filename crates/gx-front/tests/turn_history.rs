@@ -484,14 +484,15 @@ fn tokens_created_lowers_for_the_controller_only() {
 
 /// CR 602.5b, 603.4, 608.2h, 603.2: the three faces that ask for the count
 /// lower (an activation condition, an end step "if", an amount read at
-/// resolution); the fourth (ca5ecc26) keeps only its refusal of a computed
-/// look count; the four trigger faces lower to `CreatesToken` (and 0c4e2c90
+/// resolution); the fourth (ca5ecc26) looks at that many cards (a computed
+/// look count, CR 701.20e); the four trigger faces lower to `CreatesToken` (and 0c4e2c90
 /// keeps only `StoryCounter`, not `CreatesToken`).
 #[test]
 fn the_real_faces_read_the_count_and_the_triggers_lower() {
     if let Some(r) = real("ca5ecc26") {
-        let why = r.expect_err("ca5ecc26");
-        assert!(why.iter().all(|w| !w.contains("CreatesToken")), "{why:?}");
+        let l = r.unwrap_or_else(|why| panic!("ca5ecc26: {why:?}"));
+        let dbg = format!("{:?}", l.card.abilities);
+        assert!(dbg.contains("n: Expr(TurnHistory(One(You), TokensCreated))"), "{dbg}");
     }
     for id in ["c232d974", "17bd7ef7", "77cf4fb1"] {
         let Some(r) = real(id) else { return };

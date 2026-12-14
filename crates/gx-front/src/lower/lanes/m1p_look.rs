@@ -196,11 +196,6 @@ fn top_take(v: &Value) -> Option<&Value> {
     top_take_of(v).and_then(|(n, p)| is_you(p).then_some(n))
 }
 
-/// A count of a constant or X.
-pub(crate) fn count_node(c: &Value) -> bool {
-    kind(c) == Some("AnnouncedX") || (kind(c) == Some("Constant") && args(c).int().is_some())
-}
-
 /// A plain destination's arrival (no counters, no states).
 fn plain(d: &Value) -> bool {
     let arr = d.get("arrival").unwrap_or(d);
