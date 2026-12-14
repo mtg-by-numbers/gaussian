@@ -75,8 +75,8 @@ pub struct Attn {
     facts: Option<Arc<CardFacts>>,
 }
 
-/// Computes the `i32` scratch cell count required for `cfg`.
-pub fn scratch_cells(c: &Cfg) -> usize {
+/// Computes the scratch byte count required for `cfg`.
+pub fn scratch_bytes(c: &Cfg) -> usize {
     let d = c.d_model;
     let k = c.k_latents;
     let ds = c.d_seat;
@@ -105,7 +105,17 @@ pub fn scratch_cells(c: &Cfg) -> usize {
         + do_ // opt_mean
         + MAX_OPTS * c.pol1_in() // pol1_in
         + MAX_OPTS * dp; // pol1_h
+    bytes
+}
 
+/// Computes the `i32` scratch cell count required for `cfg`.
+pub fn scratch_cells(c: &Cfg) -> usize {
+    let d = c.d_model;
+    let ds = c.d_seat;
+    let ht = c.h_trunk;
+    let do_ = c.d_opt;
+    let dp = c.d_pol;
+    let k = c.k_latents;
     let acc_len = (MAX_OBJS * d)
         .max(k * 2 * d)
         .max(MAX_SEATS * ht)
@@ -120,7 +130,7 @@ pub fn scratch_cells(c: &Cfg) -> usize {
         + MAX_SEATS // val_logits
         + do_; // opt_sum
 
-    bytes.div_ceil(4).max(cells)
+    cells
 }
 
 #[inline]
@@ -248,6 +258,7 @@ impl Attn {
         level: Level,
     ) -> Attn {
         info.scratch = scratch_cells(&l.cfg) as u32;
+        info.scratch_bytes = scratch_bytes(&l.cfg) as u32;
         Attn {
             info,
             level,
