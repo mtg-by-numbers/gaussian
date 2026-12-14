@@ -29,7 +29,9 @@ pub mod frenzy;
 pub mod kw4;
 pub mod mobilize;
 pub mod ravenous;
+pub mod recover;
 pub mod scavenge;
+pub mod transmute;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
@@ -116,6 +118,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| bestow::mechanic(name, x))
                 .or_else(|| cumulative::mechanic(name, x))
                 .or_else(|| scavenge::mechanic(name, x))
+                .or_else(|| transmute::mechanic(name, x))
+                .or_else(|| recover::mechanic(name, x))
                 .or_else(|| embalm::mechanic(name, x))
                 .or_else(|| encore::mechanic(name, x))
                 .or_else(|| trig::mechanic(name, x))
@@ -144,6 +148,8 @@ pub fn lowers(m: &str) -> bool {
         || bestow::MECHANICS.contains(&m)
         || cumulative::MECHANICS.contains(&m)
         || scavenge::MECHANICS.contains(&m)
+        || transmute::MECHANICS.contains(&m)
+        || recover::MECHANICS.contains(&m)
         || embalm::MECHANICS.contains(&m)
         || encore::MECHANICS.contains(&m)
         || trig::MECHANICS.contains(&m)
