@@ -1,8 +1,10 @@
 //! The rebound trigger (CR 702.88a, 702.88b): "At the beginning of your next
 //! upkeep, you may cast this card from exile without paying its mana cost."
 //!
-//! A rebound spell cast from its owner's hand is exiled as it resolves
-//! (`control::cast::origin::rebound::leave`), which writes the delayed
+//! A rebound spell cast from its owner's hand is exiled as it resolves by the
+//! rebound replacement entry (`gx_view::repl_index::rebound`), one candidate of
+//! the spell's move with any other replacement of it (CR 616.1e); its mark on
+//! the card in exile makes [`delay_cast`] write the delayed
 //! record [`record`] makes: a once-only `StepBegin` upkeep trigger of the
 //! spell's controller (filter `YOUR_SEAT`: their next upkeep, not another
 //! player's), naming the card the move makes in exile. Its built-in routine
@@ -127,4 +129,33 @@ pub fn record(controller: u8, named: u32) -> Delayed {
         player: 0,
         reserve: [0; 3],
     }
+}
+
+/// CR 702.88a, 603.7: writes the delayed upkeep trigger of the rebound spell
+/// whose exile made the card `named` (still in exile, CR 400.7), controlled by
+/// the seat `controller` that controlled the spell (CR 603.7f).
+pub fn delay_cast<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    named: u32,
+    controller: u8,
+    batch: u16,
+) -> Result<(), TrigError> {
+    let r = g.regions();
+    let exile = gx_state::zone::exile(r.n);
+    let in_exile = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(named))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| s.zone == exile);
+    if !in_exile {
+        return Ok(());
+    }
+    // The wrong engine (scoped point `ReboundDelayedControllerActive`) gives
+    // the delayed trigger to the active player instead.
+    let controller = if gx_state::mutant::on("rebound-delayed-controller-active") {
+        g.regions().turn_plan.active
+    } else {
+        controller
+    };
+    delay::<J, L, G>(g, d, log, &record(controller, named), batch)
 }

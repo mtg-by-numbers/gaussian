@@ -18,7 +18,7 @@ const MAX: usize = 16;
 
 /// Whether the entries listed for slot `si` (chain head `head`) are the ones a
 /// rebuild writes now. Conservative (`false`) for a commander or an unearthed
-/// permanent, for a can't-lose entry (it reads the source's controller, which
+/// permanent or a rebound spell, for a can't-lose entry (it reads the source's controller, which
 /// the entries do not hold), and for a source of more than [`MAX`] entries.
 pub(super) fn entries_kept(
     prog: &dyn Program,
@@ -31,7 +31,10 @@ pub(super) fn entries_kept(
     let Some(slot) = facts.slots.get(si) else {
         return false;
     };
-    if commander_here(slot, facts.n) || super::unearth::unearth_here(facts, slot, si) {
+    if commander_here(slot, facts.n)
+        || super::unearth::unearth_here(facts, slot, si)
+        || super::rebound::here(prog, facts, slot, si)
+    {
         return false;
     }
     let src = ObjRef {
