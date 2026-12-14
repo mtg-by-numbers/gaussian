@@ -12,6 +12,19 @@ pub const PILE_MERGE: u8 = 2;
 pub const MAX_COMPONENTS: usize = 10;
 pub const MAX_EXTRA: usize = MAX_COMPONENTS - 1;
 pub const REVERSE_ORDER: u32 = 1;
+/// `ZoneMove.b` bit: bits 8..32 hold the destination the move had before a
+/// replacement sent it to the command zone (`pack_dest`, 24 bits). A pile
+/// component that is not a commander goes there (CR 903.9c).
+pub const ORIG_DEST: u32 = 2;
+/// `b` of a move redirected to the command zone, remembering `c`, the packed
+/// destination it had (CR 903.9b, 903.9c); `b` itself when one is already kept.
+pub const fn with_orig_dest(b: u32, c: u32) -> u32 {
+    if b & ORIG_DEST != 0 {
+        b
+    } else {
+        (b & 0xFF) | ORIG_DEST | (c & 0xFF_FFFF) << 8
+    }
+}
 const COMP_BAD_MELD: u8 = 0b0011;
 const _: () = assert!(Pile::SIZE == 48);
 
@@ -206,14 +219,32 @@ impl<B: MarkOps> Regions<'_, B> {
             && to != zone::battlefield(self.n)
             && ev.b & REVERSE_ORDER != 0
             && comp_owner(pile.comp_1) == cur.owner();
-        let first = if rev { pile.comp_1 } else { pile.comp_0_top };
-        let mut l = PileLeave(row, first, 0, [Default::default(); MAX_EXTRA]);
+        // CR 903.9c: into the command zone by 903.9b, only a component that
+        // is a commander goes there; the others go where the move was going.
+        let cmd = zone::kind(to, self.n) == ZoneKind::Command
+            && ev.b & ORIG_DEST != 0
+            && !crate::mutant::on("meld-all-components-to-command");
+        let is_cmdr = |i: usize| (pile_comp(&pile, i) >> 30) & 3 != 0;
+        let len = usize::from(pile.len);
+        let mut order = [0usize; MAX_COMPONENTS];
+        for (i, o) in order.iter_mut().enumerate() {
+            *o = i;
+        }
+        if rev {
+            order.swap(0, 1);
+        }
+        if cmd && let Some(p) = (0..len).find(|&k| order.get(k).is_some_and(|&i| is_cmdr(i))) {
+            order.swap(0, p);
+        }
+        let at_ord = |k: usize| pile_comp(&pile, order.get(k).copied().unwrap_or(0));
+        let mut l = PileLeave(row, at_ord(0), 0, [Default::default(); MAX_EXTRA]);
         if to == zone::NONE {
             return Ok(l);
         }
-        let (extra, mut start, mut high) = (usize::from(pile.len - 1), 0usize, false);
+        let (orig, opos) = zone::unpack_dest(ev.b >> 8);
+        let (extra, mut start, mut high) = (len - 1, 0usize, false);
         for j in 0..extra {
-            let comp = pile_comp(&pile, if rev { 0 } else { j + 1 });
+            let comp = at_ord(j + 1);
             let own = usize::from(comp_owner(comp));
             if own >= self.n {
                 return Err(bad);
@@ -223,11 +254,16 @@ impl<B: MarkOps> Regions<'_, B> {
             if self.slots.get(s).is_none_or(|x| x.incarnation == u16::MAX) {
                 return Err(incarnation_wrap());
             }
-            let to_j = match zone::kind(to, self.n) {
+            let (dest, pos) = if cmd && (comp >> 30) & 3 == 0 {
+                (orig, opos)
+            } else {
+                (to, pos)
+            };
+            let to_j = match zone::kind(dest, self.n) {
                 ZoneKind::Library => zone::library(own),
                 ZoneKind::Hand => zone::hand(own),
                 ZoneKind::Graveyard => zone::graveyard(own),
-                _ => to,
+                _ => dest,
             };
             let ht = zone::header_of(self.index, to_j).ok_or(MoveError::BadZone)?;
             let pt = self.extra_pos(plan, l.3.get(..j).unwrap_or(&[]), ht, pos);

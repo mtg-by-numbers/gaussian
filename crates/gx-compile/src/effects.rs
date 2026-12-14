@@ -38,7 +38,7 @@ mod grant;
 mod merge;
 use grant::{grant_part, granted_keyword, with_more};
 mod live;
-use dynamic::{DynPump, has_double, load_size, operand, signed_amount, x_pump};
+use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
@@ -514,15 +514,9 @@ fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
                 c.x |= p == Amount::X || ta == Amount::X;
                 (operand(p), operand(ta))
             }
-            DynPump::Expr(p, ta) => {
-                let po = signed_amount(p, c, t)?;
-                let to = if p == ta {
-                    po.clone()
-                } else {
-                    signed_amount(ta, c, t)?
-                };
-                (po, to)
-            }
+            DynPump::Expr(p, ta) => dynamic::operands(p, ta, false, c, t)?,
+            // A set base size keeps a negative number (CR 107.1b).
+            DynPump::Set(p, ta) => dynamic::operands(p, ta, true, c, t)?,
         };
         if t.next > rp {
             return Err("engine:effect X registers".into());

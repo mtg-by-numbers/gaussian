@@ -187,3 +187,50 @@ fn the_own_cast_trigger_copies_its_spell_by_a_count() {
         Err("engine:copy spell from a trigger".to_string())
     );
 }
+
+/// CR 707.10, 608.2h: a cast trigger copies its triggering spell (`EventSubject`)
+/// through its event group (retargetable, same targets, or counted); outside a
+/// trigger it refuses by name.
+#[test]
+fn a_cast_trigger_copies_the_triggering_spell() {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::PlayerSet;
+    let in_trigger = |times, retarget| {
+        let mut c = card(vec![Effect::CopySpell(Box::new(CopySpell {
+            spell: ObjRef::EventSubject,
+            controller: PlayerRef::You,
+            times,
+            retarget,
+        }))]);
+        let [Ability::Spell(body)] = c.abilities.as_slice() else {
+            panic!("one spell");
+        };
+        let event = TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells: Filter::Any,
+        };
+        let mut body = body.clone();
+        body.targets.clear();
+        c.abilities = vec![Ability::Triggered { event, body }];
+        let row = layout::compile(&c, &Subtypes::default())?;
+        Ok::<String, String>(format!("{:?}", row.triggers[0].ops))
+    };
+    assert_eq!(
+        in_trigger(Num::Fixed(1), true),
+        Ok(want(
+            "FOR_EACH_OBJ r0, #0, #3\nCOPY_STACK_OBJECT r1, r0, ctx.controller\nNEXT #0\nRET"
+        ))
+    );
+    assert_eq!(
+        in_trigger(Num::Fixed(1), false),
+        Ok(want(
+            "FOR_EACH_OBJ r0, #0, #3\nCOPY_STACK_OBJECT_SAME r1, r0, ctx.controller\nNEXT #0\nRET"
+        ))
+    );
+    let cmdr = Num::Expr(Box::new(Expr::CommanderCasts(PlayerRef::You)));
+    assert!(in_trigger(cmdr, true).is_ok());
+    assert_eq!(
+        compile(vec![copy(ObjRef::EventSubject, PlayerRef::You, 1, true)]),
+        Err("engine:event subject outside a trigger".to_string())
+    );
+}

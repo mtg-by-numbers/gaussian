@@ -41,3 +41,29 @@ fn the_proliferate_mutants_fail_the_one_choice_scenario() {
         );
     }
 }
+
+#[test]
+fn the_listed_kinds_wrong_compile_fails_the_real_card_scenario() {
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let file = "122/proliferate-adds-every-kind-the-permanent-holds.scn";
+    let path = root.join("scenarios").join(file);
+    let clean = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(clean.outcome, run::Outcome::Pass, "{file}");
+    let m = mutation("ProliferateListedKindsOnly");
+    let r = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+    assert!(matches!(r.outcome, run::Outcome::Fail(_)), "{:?}", r.outcome);
+}
+
+#[test]
+fn a_forced_pay_or_lose_fails_the_real_card_scenario() {
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let file = "118/pay-or-lose-the-game-may-be-declined.scn";
+    let path = root.join("scenarios").join(file);
+    let clean = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(clean.outcome, run::Outcome::Pass, "{file}");
+    let m = mutation("PayIfYouDontForced");
+    let r = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+    assert!(matches!(r.outcome, run::Outcome::Fail(_)), "{:?}", r.outcome);
+}

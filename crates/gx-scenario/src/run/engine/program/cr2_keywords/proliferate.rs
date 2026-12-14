@@ -59,6 +59,13 @@ fn add_objects(out: &mut Vec<String>, m: Option<M>) {
     } else {
         out.push(":ao_loop FOR_EACH_IN r0, s0, @ao_end".into());
     }
+    if m != Some(M::ProliferateOnlyOneKind) {
+        // CR 701.34a: id 0 is one counter of every kind the permanent holds.
+        out.push("ADD_COUNTERS r0, #0, #1".into());
+        out.push(":ao_next NEXT @ao_loop".into());
+        out.push(":ao_end".into());
+        return;
+    }
     for (i, &id) in OBJ_COUNTERS.iter().enumerate() {
         out.push(format!("COUNT_COUNTERS r1, r0, #{id}"));
         out.push(format!("JUMP_IF_NOT r1, @ao_k{i}"));
@@ -81,6 +88,12 @@ fn add_seats(out: &mut Vec<String>, m: Option<M>) {
     out.push("MUL r5, r5, #2".into());
     out.push("SUB r4, r4, r5".into());
     out.push("JUMP_IF_NOT r4, @as_next".into());
+    if m != Some(M::ProliferateOnlyOneKind) {
+        out.push("ADD_COUNTERS r0, #0, #1".into());
+        out.push(":as_next NEXT @as_loop".into());
+        out.push(":as_end".into());
+        return;
+    }
     for (i, &id) in SEAT_COUNTERS.iter().enumerate() {
         out.push(format!("COUNT_COUNTERS r1, r0, #{id}"));
         out.push(format!("JUMP_IF_NOT r1, @as_k{i}"));
