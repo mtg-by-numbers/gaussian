@@ -263,3 +263,90 @@ fn a_card_moved_by_the_script_is_a_zone_change_with_its_triggers() {
     assert_eq!(v, Verdict::NotExpressible);
     assert!(note.contains("a move to Library is not a word of this runner"), "{note}");
 }
+
+// ---- the state compared whole
+
+/// Four seats: p3 holds a tapped bear with two counters, a relic and a spare in hand.
+fn state_case(state: &str) -> String {
+    format!(
+        r#"{{"id":"s","seats":4,"defs":{{"Stand-in Bear":"creature 2/2","Stand-in Relic":"artifact"}},
+"setup":{{"p3":{{"life":11,"battlefield":["Stand-in Bear","Stand-in Relic"],"hand":["Stand-in Relic"],
+"tapped":["Stand-in Bear"],"counters":{{"Stand-in Bear":{{"+1/+1":2}}}}}}}},"steps":[],
+"expect":[{{"state":{state}}}]}}"#
+    )
+    .replace('\n', "")
+}
+
+const WHOLE: &str = r#"{"p3":{"life":11,"battlefield":["Stand-in Bear","Stand-in Relic"],"hand":["Stand-in Relic"],
+"graveyard":[],"exile":[],"stack":[],"tapped":["Stand-in Bear"],"untapped":["Stand-in Relic"],
+"counters":{"Stand-in Bear":{"+1/+1":2}},"pt":{"Stand-in Bear":[4,4]},"damage":{"Stand-in Bear":0}}}"#;
+
+fn state_run(state: &str) -> known::Result {
+    known::run_lines(&state_case(&state.replace('\n', "")), 1).remove(0)
+}
+
+#[test]
+fn a_state_the_engine_holds_passes_on_four_seats() {
+    let r = state_run(WHOLE);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+}
+
+#[test]
+fn each_kind_of_fact_that_differs_is_a_line_of_its_own() {
+    let wrong = r#"{"p3":{"life":12,"battlefield":["Stand-in Bear"],"hand":["Stand-in Relic","Stand-in Relic"],
+"tapped":["Stand-in Relic"],"untapped":["Stand-in Bear"],"counters":{"Stand-in Bear":{"+1/+1":3}},
+"pt":{"Stand-in Bear":[2,2]},"damage":{"Stand-in Bear":1}}}"#;
+    let r = state_run(wrong);
+    assert_eq!(r.verdict, Verdict::Different, "{}", r.note);
+    let lines: Vec<&str> = r.note.lines().collect();
+    for fact in [
+        "Life", "Count(Seat(3), Battlefield, 1)", "Count(Seat(3), Hand, 2)", "Tapped", "Untapped",
+        "Counter", "Power", "Damage",
+    ] {
+        assert!(lines.iter().any(|l| l.contains(fact)), "no line for {fact}: {}", r.note);
+    }
+    // every line names one fact: the card named by count, the pair of P/T that holds, and so on.
+    assert!(lines.iter().all(|l| l.starts_with("line ")), "{}", r.note);
+    assert!(lines.len() >= 9, "{}", r.note);
+}
+
+#[test]
+fn a_zone_list_is_the_whole_zone() {
+    let r = state_run(r#"{"p3":{"hand":[]}}"#);
+    assert_eq!(r.verdict, Verdict::Different, "{}", r.note);
+    assert_eq!(r.note.lines().count(), 1, "{}", r.note);
+}
+
+#[test]
+fn a_fact_the_runner_cannot_read_refuses_the_case_by_name() {
+    let r = state_run(r#"{"p3":{"library":["Stand-in Bear"]}}"#);
+    assert_eq!(r.verdict, Verdict::NotExpressible);
+    assert_eq!(r.note, "unknown key `library` in the state of p3");
+    let r = state_run(r#"{"p4":{"life":1}}"#);
+    assert_eq!(r.note, "unknown key `p4` in the state");
+    let r = state_run(r#"{"p3":{"hand":["Stand-in Nobody"]}}"#);
+    assert_eq!(r.note, "`Stand-in Nobody` in `hand` is no card of the case");
+    let r = state_run(r#"{"p3":{"tapped":["Stand-in Nobody"]}}"#);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+}
+
+#[test]
+fn a_case_that_leaves_facts_out_is_counted() {
+    let whole = state_run(WHOLE);
+    assert!(whole.unread, "p0 to p2 are not given");
+    let seats = |s: &str| format!(r#"{{"p0":{s},"p1":{s},"p2":{s},"p3":{s}}}"#);
+    let full = r#"{"life":0,"battlefield":[],"hand":[],"graveyard":[],"exile":[],"stack":[]}"#;
+    let all = known::run_lines(&state_case(&seats(full)), 1).remove(0);
+    assert!(!all.unread, "{}", all.note);
+    let part = known::run_lines(&state_case(r#"{"p3":{"life":11}}"#), 1).remove(0);
+    assert_eq!(part.verdict, Verdict::Passed, "{}", part.note);
+    assert!(part.unread);
+    let report = known::report(&[part, whole]);
+    assert!(report.lines().next().unwrap().ends_with(r#""unread":true}"#), "{report}");
+    assert!(
+        report.trim_end().ends_with(
+            "2 of 2 supported passed, 0 unsupported (0 different, 0 not compiled, 0 not expressible), 2 with facts the case does not give (not looked at)"
+        ),
+        "{report}"
+    );
+}
