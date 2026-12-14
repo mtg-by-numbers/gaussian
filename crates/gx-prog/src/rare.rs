@@ -19,7 +19,7 @@ pub const STATE: u32 = 1 << 3;
 pub const SAGA: u32 = 1 << 4;
 /// The program names a Siege subtype (CR 310).
 pub const SIEGE: u32 = 1 << 5;
-/// Some card has madness (CR 702.35).
+/// Some card has madness or rebound (CR 702.35, 702.88): the mark both leave.
 pub const MADNESS: u32 = 1 << 6;
 /// Some card has suspend (CR 702.62).
 pub const SUSPEND: u32 = 1 << 7;
