@@ -136,6 +136,12 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         {
             CostPart::Untap
         }
+        // CR 107.3a, 602.2b: "sacrifice X permanents" takes the announced X.
+        "Sacrifice" if field(a, "choose").get("Exactly").and_then(kind) == Some("AnnouncedX") => {
+            CostPart::SacrificeX {
+                set: set(field(a, "objects"))?,
+            }
+        }
         "Sacrifice" => CostPart::Sacrifice {
             set: set(field(a, "objects"))?,
             count: count_one(field(a, "choose"))?,

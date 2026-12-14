@@ -75,6 +75,14 @@ impl OracleBook {
         }
         s
     }
+    /// `CostLegsDropped` (CR 602.2b): the ability's cost parts besides its mana
+    /// are not paid, so a real card's tap or sacrifice leg is no cost.
+    fn mutate_ability<'a>(&self, mut a: Ability<'a>) -> Ability<'a> {
+        if self.mutation == Mutation::CostLegsDropped {
+            a.costs = &[];
+        }
+        a
+    }
     fn mutate_trigger<'a>(&self, mut t: Trigger<'a>) -> Trigger<'a> {
         if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
             t.on = gx_prog::spell::On::Blocks;
@@ -140,6 +148,18 @@ impl Program for OracleBook {
             .and_then(|fs| fs.get(usize::from(face)))
             .and_then(|v| *v)
             .map_or(0, i16::from)
+    }
+
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
+        self.book
+            .ability(card, face, i)
+            .map(|a| self.mutate_ability(a))
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        self.book
+            .ability_by_routine(routine)
+            .map(|a| self.mutate_ability(a))
     }
 
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
@@ -304,8 +324,6 @@ impl Program for OracleBook {
         fn has_faces(&self) -> bool;
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
-        fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
-        fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_triggers(&self) -> bool;
         fn has_flex_mana(&self) -> bool;
         fn features(&self) -> Features;

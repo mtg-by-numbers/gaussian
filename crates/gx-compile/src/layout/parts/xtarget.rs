@@ -19,7 +19,10 @@ const NUMBER: &str = "engine:filter number";
 pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
     matches!(
         l.kind,
-        leg::X_MANA | gx_prog::spell_legs::LOYALTY_REMOVE_X | gx_prog::spell_legs::TAP_UNTAPPED_X
+        leg::X_MANA
+            | gx_prog::spell_legs::LOYALTY_REMOVE_X
+            | gx_prog::spell_legs::TAP_UNTAPPED_X
+            | gx_prog::spell_legs::SACRIFICE_X
     )
 }
 
