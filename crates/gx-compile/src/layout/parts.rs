@@ -513,14 +513,22 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
             | [gx_ir::effect::Effect::ModalPick(_) | gx_ir::effect::Effect::ModalCommander(_)]
             | [gx_ir::effect::Effect::ModalWeighted(_)]
     );
-    let (ts, extra) = xtarget::spell_targets(&b.targets, in_modal, st)?;
+    let promoted = super::kicked::promote(b);
+    let tgts = promoted.as_deref().unwrap_or(&b.targets);
+    // The wrong compile (`cr_keywords_4`) builds the slot plain, so an unbargained cast asks for it.
+    let built = if crate::toggle::on("bargained-target-always-chosen") {
+        &b.targets
+    } else {
+        tgts
+    };
+    let (ts, extra) = xtarget::spell_targets(built, in_modal, st)?;
     row.targets = ts;
-    row.up_to = super::upto::mask(&b.targets) | extra;
+    row.up_to = super::upto::mask(tgts) | extra;
     row.counts = super::upto::counts(b)?;
     if row.counts != 0 && row.x == 0 {
         return Err("compile:target count without {X}".into());
     }
-    super::kicked::check(b)?;
+    super::kicked::check(b, tgts)?;
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
     let r = routine::compile(b, st)?;

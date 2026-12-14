@@ -220,7 +220,7 @@ fn if_effect(a: &Value) -> Result<Effect, Refusal> {
 /// `intervening_if` condition `c` lowers to (CR 603.4), or `None` for
 /// today's `shape:intervening if` refusal (`super::ability::triggered`).
 pub fn intervening(c: &Value) -> Option<Result<Effect, Refusal>> {
-    Some(condition(c).map(Effect::Intervening))
+    Some(condition(c).map(|k| Effect::Intervening(super::mech::kw3::bargain::linked(k))))
 }
 
 /// A `Filtered` trigger event `ev` (`{"Filtered": {"condition", "event"}}`):
