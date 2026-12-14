@@ -12,9 +12,11 @@
 //! | the word | `SET_OP s0, s0, #0`; `SET_ADD s0, r<i>, #0` for each target `i` (a dead register adds nothing, CR 608.2b); `MOVE_SET s0, #zone, #0` |
 //! | the order | [`put_from_hand::order_in_library`]'s loop over `s0`, the owner's pick of one card at a time (no choice for 0 or 1 cards) |
 //!
-//! Only a word of the controller's own cards is read this way: the owner is
-//! then the one seat the loop names. A word of cards that may have several
-//! owners moves as it did (each owner would arrange their own, 401.4).
+//! Only a word whose cards share one owner is read this way: the controller's
+//! own cards, or the cards of one target player ("from target player's
+//! graveyard"), so the owner is the one seat the loop names. A word of cards
+//! that may have several owners moves as it did (each owner would arrange
+//! their own, 401.4).
 //! A body that already names `s0` or `s1` moves as it did too. A word of seven
 //! or eight targets is gathered into a set register of its own ([`super::word`]):
 //! [`gathered`] moves that set and copies it into `s0` for the same loop.
@@ -68,15 +70,11 @@ pub(super) fn line(
 ) -> Option<Result<(), Refusal>> {
     let zone = zone_of(d)?;
     let word = word_of(s)?;
-    if t.batched
-        || t.this_way.read()
-        || sacrifice::names_set(t, 0)
-        || sacrifice::names_set(t, 1)
-        || !word.iter().all(|&i| dest::owner_is_you(i, t))
-    {
+    if t.batched || t.this_way.read() || sacrifice::names_set(t, 0) || sacrifice::names_set(t, 1) {
         return None;
     }
-    Some(put(&word, zone, c, t))
+    let owner = common_owner(&word, t)?;
+    Some(put(&word, zone, owner, c, t))
 }
 
 /// [`line`] for a word [`super::word`] gathered into set register `s@W<k>@`,
@@ -89,20 +87,31 @@ pub(super) fn gathered(
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
     let zone = zone_of(d)?;
-    if t.this_way.read()
-        || sacrifice::names_set(t, 0)
-        || sacrifice::names_set(t, 1)
-        || !dest::owner_is_you(first, t)
-    {
+    if t.this_way.read() || sacrifice::names_set(t, 0) || sacrifice::names_set(t, 1) {
         return None;
     }
+    let owner = common_owner(&[first], t)?;
     c.library = true;
     t.lines.push(format!("MOVE_SET s@W{k}@, #{zone}, #0"));
     if crate::toggle::on("target-word-library-no-order") {
         return Some(Ok(()));
     }
     t.lines.push(format!("SET_OP s0, s@W{k}@, #1"));
-    Some(order(zone, c, t))
+    Some(order(zone, owner, c, t))
+}
+
+/// The one player who owns every target of `word` (CR 108.3): "you", or the
+/// player chosen as target `k` when every filter requires that owner.
+fn common_owner(word: &[u8], t: &Text<'_>) -> Option<PlayerRef> {
+    let of = |i: u8| {
+        if dest::owner_is_you(i, t) {
+            return Some(PlayerRef::You);
+        }
+        let f = &t.targets.get(usize::from(i))?.filter;
+        dest::filter_owner_target(f).map(PlayerRef::Target)
+    };
+    let first = of(*word.first()?)?;
+    word.iter().all(|&i| of(i) == Some(first)).then_some(first)
 }
 
 /// The `MOVE_SET` zone operand of the top or bottom of a library.
@@ -115,13 +124,19 @@ fn zone_of(d: Destination) -> Option<u16> {
 }
 
 /// The owner's order choice over the cards of `s0` just moved (CR 401.4).
-fn order(zone: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let seat = super::player(&PlayerRef::You, t)?;
+fn order(zone: u16, owner: PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let seat = super::player(&owner, t)?;
     let k = t.reg()?;
     put_from_hand::order_in_library(zone, 0, &seat, k, c, t)
 }
 
-fn put(word: &[u8], zone: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn put(
+    word: &[u8],
+    zone: u16,
+    owner: PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     c.library = true;
     t.lines.push("SET_OP s0, s0, #0".into());
     for i in word {
@@ -132,5 +147,5 @@ fn put(word: &[u8], zone: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     if crate::toggle::on("target-word-library-no-order") {
         return Ok(());
     }
-    order(zone, c, t)
+    order(zone, owner, c, t)
 }
