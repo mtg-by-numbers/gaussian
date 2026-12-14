@@ -26,6 +26,7 @@
 //! refuses the case (the expectation words are in `known/expect.rs`). [`regressions`] compares two reports.
 
 mod answers;
+mod cast;
 mod compare;
 mod expect;
 mod library;
@@ -38,6 +39,8 @@ use crate::run::{self, Engine, Failure, Outcome};
 use gx_front::json::{self, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write;
+
+use cast::{CAST_AS, cast_args, resolves_all};
 
 /// What one case came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,7 +120,7 @@ const STEP_KEYS: [(&str, &[&str]); 11] = [
     (
         "cast",
         &[
-            "seat", "card", "as", "targets", "x", "kicks", "modes", "answers",
+            "seat", "card", "face", "as", "targets", "x", "kicks", "modes", "answers",
         ],
     ),
     (
@@ -125,7 +128,7 @@ const STEP_KEYS: [(&str, &[&str]); 11] = [
         &["seat", "card", "targets", "ability", "answers"],
     ),
     ("pass", &["seat"]),
-    ("resolve", &["all", "answers"]),
+    ("resolve", &["all", "seat", "answers"]),
     ("choose", &["seat", "answer"]),
     ("attack", &["seat", "card", "at"]),
     ("block", &["seat", "card", "blocks"]),
@@ -257,7 +260,12 @@ fn text_of(case: &Value, expects: bool) -> Res<String> {
         answers::lines(step, &handles, &acting, &mut t)?;
         // A choice answered mid-resolution: the rest of the stack resolves after it.
         if resolves_all(step)? && step.get("answers").is_some() {
-            writeln!(t, "{active} pass-to {active} empty").unwrap();
+            let who = if step.get("seat").is_some() {
+                handles.seat(step, "seat")?
+            } else {
+                active.clone()
+            };
+            writeln!(t, "{who} pass-to {who} empty").unwrap();
         }
     }
     if !in_expect {
@@ -454,55 +462,25 @@ fn setup_block(case: &Value, seats: u8, t: &mut String) -> Res<Handles> {
     Ok(handles)
 }
 
-/// The words after a `cast` or `activate`: its `x`, kicks, modes and targets.
-fn cast_args(step: &Value, h: &Handles) -> Res<String> {
-    let mut out = String::new();
-    if let Some(a) = step.get("as") {
-        let w = a.str().filter(|w| CAST_AS.contains(w));
-        write!(out, " as {}", w.ok_or("`as` is not a way to cast")?).unwrap();
+/// A `move` step: the card goes to a zone the runner has a word for.
+fn move_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
+    let to = Zone::parse(str_of(step, "to")).ok_or("`to` is not a zone")?;
+    if !matches!(
+        to,
+        Zone::Graveyard | Zone::Exile | Zone::Hand | Zone::Battlefield
+    ) {
+        return Err(format!("a move to {to:?} is not a word of this runner"));
     }
-    // A label or any other value is no index: dropping it would run the first ability.
-    if let Some(a) = step.get("ability") {
-        let n = a.int().filter(|n| *n >= 0);
-        write!(out, " ability {}", n.ok_or("`ability` is not an index")?).unwrap();
-    }
-    if let Some(x) = step.get("x") {
-        write!(
-            out,
-            " x {}",
-            x.int().filter(|n| *n >= 0).ok_or("`x` is not a number")?
-        )
-        .unwrap();
-    }
-    for (key, word) in [("kicks", "kick"), ("modes", "mode")] {
-        for n in step.get(key).and_then(Value::arr).unwrap_or(&[]) {
-            write!(
-                out,
-                " {word} {}",
-                n.int()
-                    .filter(|n| *n >= 0)
-                    .ok_or(format!("`{key}` holds a non-number"))?
-            )
-            .unwrap();
-        }
-    }
-    for tg in list(step.get("targets")) {
-        write!(out, " target {}", h.target(tg)?).unwrap();
-    }
-    Ok(out)
+    let to = format!("{to:?}").to_lowercase();
+    writeln!(
+        t,
+        "{} op MOVE {} {to}",
+        h.seat(step, "seat")?,
+        h.get(str_of(step, "card"))?
+    )
+    .unwrap();
+    Ok(())
 }
-
-/// Whether a `resolve` step runs until the stack is empty (`"all": true`).
-fn resolves_all(step: &Value) -> Res<bool> {
-    match step.get("all") {
-        None => Ok(false),
-        Some(Value::Bool(b)) if str_of(step, "op") == "resolve" => Ok(*b),
-        Some(_) => Err("`all` is not true or false on a `resolve` step".into()),
-    }
-}
-
-/// The permissions a `cast` may name in `as`: the engine's own words for them.
-pub(super) const CAST_AS: [&str; 6] = ["free", "flashback", "yard", "turn", "impulse", "top"];
 
 fn step_line(step: &Value, h: &Handles, active: &str, t: &mut String) -> Res<()> {
     let op = str_of(step, "op");
@@ -514,7 +492,9 @@ fn step_line(step: &Value, h: &Handles, active: &str, t: &mut String) -> Res<()>
     only_keys(step, &ok, &format!("a `{op}` step"))?;
     let card = |k: &str| h.get(str_of(step, k));
     match op {
-        "resolve" if resolves_all(step)? => writeln!(t, "{active} pass-to {active} empty").unwrap(),
+        "resolve" if resolves_all(step)? || step.get("seat").is_some() => {
+            cast::resolve_all_line(step, h, active, t)?
+        }
         "resolve" => (1..=h.1).for_each(|s| writeln!(t, "p{s} pass").unwrap()),
         "pass" => writeln!(t, "{} pass", h.seat(step, "seat")?).unwrap(),
         "play" => writeln!(t, "{} play {}", h.seat(step, "seat")?, card("card")?).unwrap(),
@@ -542,23 +522,7 @@ fn step_line(step: &Value, h: &Handles, active: &str, t: &mut String) -> Res<()>
             card("blocks")?
         )
         .unwrap(),
-        "move" => {
-            let to = Zone::parse(str_of(step, "to")).ok_or("`to` is not a zone")?;
-            if !matches!(
-                to,
-                Zone::Graveyard | Zone::Exile | Zone::Hand | Zone::Battlefield
-            ) {
-                return Err(format!("a move to {to:?} is not a word of this runner"));
-            }
-            let to = format!("{to:?}").to_lowercase();
-            writeln!(
-                t,
-                "{} op MOVE {} {to}",
-                h.seat(step, "seat")?,
-                card("card")?
-            )
-            .unwrap();
-        }
+        "move" => move_line(step, h, t)?,
         "pass-to" => {
             let to = str_of(step, "step");
             if !dsl::STEPS.contains(&to) {
@@ -614,6 +578,7 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
     // The case's own cites are free text for the report; the scenario checks need a pin of one id.
     let mut engine = library::engine(case);
     let (outcome, why) = run::run_traced(&sc, &Pin::parse("100.1\n"), &mut engine);
+    let outcome = no_counters_elsewhere(outcome);
     let first = |ps: &[dsl::Problem]| ps.first().map(ToString::to_string).unwrap_or_default();
     let lines = |ps: &[dsl::Problem]| {
         ps.iter()
@@ -645,6 +610,23 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
         (Outcome::NotImpl(ps), _) => (Verdict::NotCompiled, first(&ps)),
         (Outcome::Invalid(ps), _) => not_said(first(&ps)),
         (Outcome::Dry, _) => not_said("the engine observed nothing".into()),
+    }
+}
+
+/// A card that is not a live object (it left the battlefield) has no counters (CR 122.2, 400.7): a case
+/// that expects none of a kind on it agrees with the engine, which says only that no object is there.
+fn no_counters_elsewhere(outcome: Outcome) -> Outcome {
+    let Outcome::Fail(mut ps) = outcome else {
+        return outcome;
+    };
+    let none = |p: &dsl::Problem| {
+        p.msg.starts_with("expected Counter(") && p.msg.contains(", 0), engine has no live object")
+    };
+    ps.retain(|p| !none(p));
+    if ps.is_empty() {
+        Outcome::Pass
+    } else {
+        Outcome::Fail(ps)
     }
 }
 
