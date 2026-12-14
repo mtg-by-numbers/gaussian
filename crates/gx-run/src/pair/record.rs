@@ -160,7 +160,9 @@ impl Tape {
 
 /// A run's record file, written a frame per game.
 pub struct Writer {
-    file: File,
+    /// `None` for a buffered writer: its frames wait in `held`.
+    file: Option<File>,
+    held: Vec<u8>,
     path: PathBuf,
     games: u64,
     bytes: u64,
@@ -179,7 +181,8 @@ impl Writer {
         rec::header(h, &mut b);
         file.write_all(&b).map_err(at)?;
         Ok(Writer {
-            file,
+            file: Some(file),
+            held: Vec::new(),
             path: path.to_owned(),
             games: 0,
             bytes: b.len() as u64,
@@ -187,12 +190,43 @@ impl Writer {
         })
     }
 
+    /// A writer that keeps its frames in memory, for one seed of a parallel
+    /// run; [`Writer::merge`] appends them to the run's file.
+    pub fn buffered_like(&self) -> Writer {
+        Writer {
+            file: None,
+            held: Vec::new(),
+            path: self.path.clone(),
+            games: 0,
+            bytes: 0,
+            err: None,
+        }
+    }
+
+    /// Appends the frames `other` (a [`Writer::buffered_like`]) holds.
+    pub fn merge(&mut self, other: Writer) {
+        if let Some(e) = other.err {
+            self.err.get_or_insert(e);
+            return;
+        }
+        self.put(&other.held, other.games);
+    }
+
     fn write(&mut self, g: &Game) {
         let mut b = Vec::new();
         rec::frame(g, &mut b);
-        match self.file.write_all(&b) {
+        self.put(&b, 1);
+    }
+
+    fn put(&mut self, b: &[u8], games: u64) {
+        let Some(file) = self.file.as_mut() else {
+            self.held.extend_from_slice(b);
+            self.games += games;
+            return;
+        };
+        match file.write_all(b) {
             Ok(()) => {
-                self.games += 1;
+                self.games += games;
                 self.bytes += b.len() as u64;
             }
             Err(e) => {
@@ -226,6 +260,25 @@ pub struct Sinks {
 }
 
 impl Sinks {
+    /// In-memory sinks for one seed of a parallel run, one for each of
+    /// `self`'s.
+    pub fn buffered_like(&self) -> Sinks {
+        Sinks {
+            game: self.game.as_ref().map(Writer::buffered_like),
+            train: self.train.as_ref().map(Trainer::buffered_like),
+        }
+    }
+
+    /// Appends what `other` (a [`Sinks::buffered_like`]) took.
+    pub fn merge(&mut self, other: Sinks) {
+        if let (Some(w), Some(o)) = (self.game.as_mut(), other.game) {
+            w.merge(o);
+        }
+        if let (Some(t), Some(o)) = (self.train.as_mut(), other.train) {
+            t.merge(o);
+        }
+    }
+
     /// The game record `w` alone.
     pub fn game(w: Writer) -> Sinks {
         Sinks {

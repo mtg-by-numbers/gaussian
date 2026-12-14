@@ -11,7 +11,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use gx_policy::Policies;
 
 use super::game::{self, Played};
-use super::train::Trainer;
 use super::{Args, arm, record, stats};
 
 /// One game of the two-arm schedule, and what it scored.
@@ -79,17 +78,17 @@ pub(super) fn seed_rows(
     Ok(rows)
 }
 
-type SeedOut<T> = Result<(T, Option<Trainer>), String>;
+type SeedOut<T> = Result<(T, record::Sinks), String>;
 
 /// Runs `f(seed, &mut local_sinks)` for every `seed` in `seeds.0..=seeds.1`
 /// across up to `jobs` worker threads, returning each seed's output and
-/// optional buffered [`Trainer`] in ascending seed order.
+/// buffered [`record::Sinks`] in ascending seed order.
 pub(super) fn run_seeds<T: Send>(
     seeds: (u64, u64),
     jobs: usize,
-    train: Option<&Trainer>,
+    sinks: &record::Sinks,
     f: impl Fn(u64, &mut record::Sinks) -> Result<T, String> + Sync,
-) -> Result<(Vec<T>, Vec<Option<Trainer>>), String> {
+) -> Result<(Vec<T>, Vec<record::Sinks>), String> {
     let count = (seeds.1 - seeds.0 + 1) as usize;
     let workers = jobs.clamp(1, count.max(1));
     let next = AtomicUsize::new(0);
@@ -119,11 +118,8 @@ pub(super) fn run_seeds<T: Send>(
                         break;
                     }
                     let seed = seeds.0 + idx as u64;
-                    let mut local = record::Sinks {
-                        game: None,
-                        train: train.map(Trainer::buffered_like),
-                    };
-                    let res = f(seed, &mut local).map(|v| (v, local.train));
+                    let mut local = sinks.buffered_like();
+                    let res = f(seed, &mut local).map(|v| (v, local));
                     *slots[idx].lock().unwrap_or_else(|e| e.into_inner()) = Some(res);
                 }
             });
@@ -131,14 +127,14 @@ pub(super) fn run_seeds<T: Send>(
     });
 
     let mut outs = Vec::with_capacity(count);
-    let mut trainers = Vec::with_capacity(count);
+    let mut locals = Vec::with_capacity(count);
     for slot in slots {
         let Some(res) = slot.into_inner().unwrap_or_else(|e| e.into_inner()) else {
             return Err("pair --jobs: missing seed result".to_owned());
         };
-        let (v, tr) = res?;
+        let (v, local) = res?;
         outs.push(v);
-        trainers.push(tr);
+        locals.push(local);
     }
-    Ok((outs, trainers))
+    Ok((outs, locals))
 }
