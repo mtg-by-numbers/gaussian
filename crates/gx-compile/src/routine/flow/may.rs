@@ -13,7 +13,21 @@ use gx_ir::filter::PlayerSet;
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
 pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    line_once(steps, None, c, t)
+    line_once(steps, None, None, c, t)
+}
+
+/// `MayElse([steps, otherwise])` (CR 608.2d, 608.2c): the question of a plain
+/// "you may", and `otherwise` when the answer is no, or when the steps cannot
+/// be chosen (nothing to act on, 608.2d): "if you don't" holds for a player who
+/// could not. A "may" that is one pick list (no yes or no) has no answer to
+/// read and keeps the refusal.
+pub(super) fn line_else(
+    arms: &[Vec<Effect>; 2],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let [steps, otherwise] = arms;
+    line_once(steps, None, Some(otherwise), c, t)
 }
 
 /// `May([PlayCards])` of one card of a zone (CR 608.2d): "you may cast a spell
@@ -36,10 +50,19 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
 pub(super) fn line_once(
     steps: &[Effect],
     once: Option<u8>,
+    otherwise: Option<&[Effect]>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if otherwise.is_some()
+        && (may_cast_shape(steps)
+            || super::up_to_one(steps).is_some()
+            || super::may_pay(steps).is_some())
+    {
+        return Err("compile:may else pick".into());
+    }
     if once.is_none()
+        && otherwise.is_none()
         && let Some(res) = may_cast(steps, c, t).or_else(|| try_may_pick(steps, c, t))
     {
         return res;
@@ -124,13 +147,35 @@ pub(super) fn line_once(
         }
         _ => crate::routine::created::lines(steps, c, t)?,
     }
-    t.found_live |= found_before;
-    let end = t.pc();
-    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+    let Some(other) = otherwise else {
+        t.found_live |= found_before;
+        let end = t.pc();
+        fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+        if let Some(skip) = none {
+            fill(t, skip, format!("JUMP #{end}"));
+        }
+        return Ok(());
+    };
+    // CR 608.2c: a no, and a question that could not be asked, both run the
+    // second list; a yes runs the steps alone.
+    let found_first = t.found_live;
+    let past = hole(t);
+    let at_else = t.pc();
+    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{at_else}"));
     if let Some(skip) = none {
-        fill(t, skip, format!("JUMP #{end}"));
+        fill(t, skip, format!("JUMP #{at_else}"));
     }
+    t.found_live = found_before;
+    crate::routine::created::lines(other, c, t)?;
+    t.found_live |= found_first | found_before;
+    let end = t.pc();
+    fill(t, past, format!("JUMP #{end}"));
     Ok(())
+}
+
+/// Whether a "may" over `steps` is one `CAST` pick list (no yes or no).
+fn may_cast_shape(steps: &[Effect]) -> bool {
+    matches!(steps, [Effect::PlayCards(_)])
 }
 
 /// The skip of a "you may" that begins by moving the card its trigger's source

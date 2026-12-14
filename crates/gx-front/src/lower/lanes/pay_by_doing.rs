@@ -18,8 +18,18 @@
 //! comes: the compile then asks nothing and runs no step (118.3, 608.2d). A
 //! chosen, observed or recorded object outside that one pick, or the event's
 //! subject, keeps its refusal, as do a payment that is not optional, another
-//! payer or doer, a second cost part, an else arm and a second payment (or a
-//! read of one) in the list.
+//! payer, a second cost part and a second payment (or a read of one) in the
+//! list.
+//!
+//! "If you don't" is the same pair read the other way: the `If` is a `Not` of
+//! the payment, or has an `otherwise` arm of its own. The lane lowers that to
+//! one [`Effect::MayElse`] whose second list is what a no does, which also runs
+//! when nothing could be chosen (608.2d). A discard or a pick of cards among
+//! the actions has no else arm: the steps after it read what it moved.
+//!
+//! The doer may be a player the ability targets ("you may have target player
+//! lose 3 life"): the controller makes the choice, the actions on that player
+//! alone are one `May` as before.
 
 use super::Hooks;
 use crate::json::Value;
@@ -94,10 +104,12 @@ fn one_you(v: &Value) -> bool {
     kind(v) == Some("One") && is_you(args(v))
 }
 
-/// What the lane read: the action's instructions and the `If`'s `then`.
+/// What the lane read: the action's instructions, what follows "if you do" and
+/// what follows "if you don't" (empty when the text has none).
 struct Plan<'a> {
     action: Vec<Value>,
     then: &'a [Value],
+    declined: &'a [Value],
 }
 
 /// Whether `v` holds a node of one of `ks` other than a `Selected` of `pick`.
@@ -138,18 +150,27 @@ fn hand_pick(body: &[Value]) -> bool {
 }
 
 /// One instruction of an action: an effect of the controller on nothing but
-/// the source and the ability's targets.
-fn action_ok(inst: &Value) -> bool {
+/// the source and the ability's targets. When the doer is a target player
+/// (`aimed`: "you may have target player lose 3 life"), the instruction is one
+/// of a few that act on that player alone.
+fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
     if kind(inst) != Some("Effect") {
         return false;
     }
     let op = field(args(inst), "operation");
     let a = args(op);
     // A destroy or a move acts on a target: any other set may be empty.
-    let aimed = !matches!(kind(op), Some("Destroy" | "Move")) || holds(op, "Target");
+    let aimed_at = !matches!(kind(op), Some("Destroy" | "Move")) || holds(op, "Target");
+    let who = |p: &Value| match aimed {
+        None => one_you(p),
+        Some(t) => kind(p) == Some("One") && args(p) == t,
+    };
+    // A target doer acts on itself alone: a change of its life or its cards.
+    let own = aimed.is_none() || matches!(kind(op), Some("LoseLife" | "GainLife" | "Draw"));
     kind(op).is_some_and(|k| ACTIONS.contains(&k))
-        && aimed
-        && a.get("players").is_none_or(one_you)
+        && own
+        && aimed_at
+        && a.get("players").is_none_or(who)
         && !holds_other(op, OBJECTS, None)
 }
 
@@ -171,11 +192,14 @@ fn action(a: &Value) -> Option<Vec<Value>> {
         return Some(vec![eff]);
     }
     let pa = part.get("PlayerAction")?;
-    if !is_you(field(pa, "player")) {
+    let doer = field(pa, "player");
+    let aimed = (kind(doer) == Some("Target")).then_some(doer);
+    if !is_you(doer) && aimed.is_none() {
         return None;
     }
     let body = instrs(field(pa, "body"));
-    let ok = hand_pick(body) || (!body.is_empty() && body.iter().all(action_ok));
+    let own = aimed.is_none() && hand_pick(body);
+    let ok = own || (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed)));
     ok.then(|| body.to_vec())
 }
 
@@ -193,10 +217,20 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
     let result = field(args(pay), "result");
     let a = args(iff);
     let cond = field(a, "condition");
-    if kind(cond) != Some("PaymentChosen")
-        || args(cond) != result
-        || !instrs(field(a, "otherwise")).is_empty()
-    {
+    let chosen = |c: &Value| kind(c) == Some("PaymentChosen") && args(c) == result;
+    // "If you do": the `then` arm. "If you don't": a `Not` of the same
+    // condition, whose `then` arm is what a no does (CR 608.2c).
+    let (then, declined) = if chosen(cond) {
+        (field(a, "then"), field(a, "otherwise"))
+    } else if kind(cond) == Some("Not") && chosen(args(cond)) {
+        (field(a, "otherwise"), field(a, "then"))
+    } else {
+        return None;
+    };
+    let (then, declined) = (instrs(then), instrs(declined));
+    // A pick of cards or a count of them, a discard among them, is read by
+    // the steps that follow it: only a plain "may" has no else arm.
+    if !declined.is_empty() && (action.iter().any(|i| holds(i, "Discard") || holds(i, "ChooseObjects"))) {
         return None;
     }
     // One payment in the list: a later `Paid` number counts the payments in
@@ -205,11 +239,9 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
         .iter()
         .enumerate()
         .any(|(i, x)| i != at && i != at + 1 && (holds(x, "PayCost") || holds(x, "PaymentChosen")));
-    let then = field(a, "then");
-    (!others && !holds(then, "PayCost") && !holds(then, "PaymentChosen")).then_some(Plan {
-        action,
-        then: instrs(then),
-    })
+    let inner = |x: &Value| holds(x, "PayCost") || holds(x, "PaymentChosen");
+    (!others && !then.iter().any(inner) && !declined.iter().any(inner))
+        .then_some(Plan { action, then, declined })
 }
 
 /// `v` with each `Transition` of the discard `result` marked as the effect
@@ -245,6 +277,7 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
     let p = matched(ins, at)?;
     // Wrong lowering (scenario mutant): the action is forced, never asked.
     let forced = crate::toggle::on("pay-by-doing-not-asked");
+    // Wrong lowering (scenario mutant `else-dropped`, below): "if you don't" is lost.
     // Wrong lowering (scenario mutant): the rest happens on a no too.
     let beside = crate::toggle::on("pay-by-doing-rest-unconditional");
     // A later step that reads what a discard took names the "may"'s own index.
@@ -264,8 +297,11 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
     }
     let res = if forced {
         instructions(&inner)
-    } else {
+    } else if p.declined.is_empty() || crate::toggle::on("pay-by-doing-else-dropped") {
         instructions(&inner).map(|e| vec![Effect::May(e)])
+    } else {
+        // CR 608.2c: what "if you don't" says is a list of its own.
+        instructions(&inner).and_then(|e| Ok(vec![Effect::MayElse(Box::new([e, instructions(p.declined)?]))]))
     };
     let res = res.and_then(|mut e| {
         if beside {
