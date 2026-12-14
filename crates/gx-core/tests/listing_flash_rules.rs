@@ -39,6 +39,8 @@ struct Book {
     plays: bool,
     /// Whether the program says it has casting records (`Program::has_casting`).
     casting: bool,
+    /// Whether the program has a rule that grants flash (`Program::has_flash_for`).
+    grants: bool,
 }
 
 impl Program for Book {
@@ -77,6 +79,9 @@ impl Program for Book {
     fn has_player_rules(&self) -> bool {
         true
     }
+    fn has_flash_for(&self) -> bool {
+        self.grants
+    }
     fn has_play_permits(&self) -> bool {
         self.plays
     }
@@ -100,6 +105,16 @@ fn list_once(permit: bool, n: u16) -> (u32, (usize, usize)) {
 /// [`list_once`] with the permit's rule of kind `rule` over creature cards, in
 /// a program that has casting records or none.
 fn list_once_with((rule, casting): (u8, bool), permit: bool, n: u16) -> (u32, (usize, usize)) {
+    list_once_grants((rule, casting, true), permit, n)
+}
+
+/// [`list_once_with`] in a program that says it has a rule that grants flash,
+/// or says it has none.
+fn list_once_grants(
+    (rule, casting, grants): (u8, bool, bool),
+    permit: bool,
+    n: u16,
+) -> (u32, (usize, usize)) {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let (mut x, mut ops) = (Box::new(Scratch::ZERO), [Op::ZERO; 1]);
     assemble("RET", &mut ops).unwrap();
@@ -121,6 +136,7 @@ fn list_once_with((rule, casting): (u8, bool), permit: bool, n: u16) -> (u32, (u
         walks: Cell::new(0),
         plays: kind::is_permit(rule),
         casting,
+        grants,
     };
     g.set_rng(&Xoshiro256::from_seed(7));
     let (mut src, mut log) = (StoreRng, ());
@@ -214,4 +230,17 @@ fn a_listing_looks_for_play_permissions_once() {
             }
         }
     }
+}
+
+/// CR 601.3e: a program with player rules but none that grants flash is asked
+/// no permanent's rules at a sorcery-timed card outside its window, and
+/// offers no cast; one with such a rule asks and still offers the casts.
+#[test]
+fn a_program_with_no_flash_rule_asks_no_permanent() {
+    for (permit, n) in [(false, 1), (false, 5), (true, 5)] {
+        let none = list_once_grants((kind::EXTRA_LANDS, false, false), permit, n);
+        assert_eq!(none, (0, (0, 0)), "no rule, permit {permit}, {n} each");
+    }
+    let some = list_once_grants((kind::FLASH_FOR, false, true), true, 5);
+    assert_eq!(some, (1, (5, 0)));
 }

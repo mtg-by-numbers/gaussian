@@ -340,6 +340,9 @@ macro_rules! forward_program {
         fn has_retain_mana(&$s) -> bool {
             $inner.has_retain_mana()
         }
+        fn has_flash_for(&$s) -> bool {
+            $inner.has_flash_for()
+        }
         fn has_mana_spent(&$s) -> bool {
             $inner.has_mana_spent()
         }
