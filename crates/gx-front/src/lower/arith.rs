@@ -14,6 +14,7 @@
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group | 603.2, 608.2h, 208.1, 202.3 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `ColorCount` of `EventSubject` ("the number of that spell's colors"; no other object) | `Expr::Sum(Prop::ColorCount, EventGroup)` | 603.2, 105.2, 202.2 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
+//! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of a `Result` after an earlier move of one target (`ObjRef::TargetBecame`) | `Expr::Of` | 608.2c, 400.7, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
@@ -79,7 +80,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/17";
+pub const VERSION: &str = "arith/18";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -262,12 +263,14 @@ fn object_property(a: &Value) -> Option<Expr> {
         return Some(Expr::Sum(p, s));
     }
     let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
-        o @ (ObjRef::Source | ObjRef::Target(_) | ObjRef::Paid(_)) => o,
+        // `TargetBecame`: the object an earlier move of target `i` made (CR 400.7,
+        // 608.2c); the compiler reads the register that move left.
+        o @ (ObjRef::Source | ObjRef::Target(_) | ObjRef::Paid(_) | ObjRef::TargetBecame(_)) => o,
         // Neither is a routine operand: the source's card is a filter atom,
         // and no routine holds the object the source is attached to.
         ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki | ObjRef::SourceCard => return None,
         // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
-        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => return None,
+        ObjRef::SourceBecame | ObjRef::EventDestination => return None,
         // SK-E1 (seam 12-04): read above as the one-member event group.
         ObjRef::EventSubject => return None,
     };

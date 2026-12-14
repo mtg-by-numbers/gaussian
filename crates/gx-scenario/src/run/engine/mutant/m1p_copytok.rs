@@ -18,6 +18,9 @@ group! {
     /// A granted ward carries no cost code, so the creature has the keyword and
     /// no ward trigger (wrong, CR 702.21a, 613.1f).
     GrantedWardNoCost,
+    /// "For each of those creatures, create a token copy" over a word of
+    /// several targets copies the first target only (wrong, CR 707.2, 608.2f).
+    TokenCopyWordFirstOnly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -42,6 +45,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.21a"],
         &["a-real-artifact-lord-grants-ward-two-to-other-artifacts-you-control"],
     ),
+    (
+        M::TokenCopyWordFirstOnly,
+        &["603.7c"],
+        &["a-real-spell-copies-each-of-two-targets-and-exiles-the-tokens-at-the-end-step"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -49,6 +57,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TokenCopyMadeOnce, "gx-compile::routine::m1p_copytok"),
     (M::TokenCopyEachLost, "gx-compile::routine::m1p_copytok"),
     (M::GrantedWardNoCost, "gx-compile::layout::keyword"),
+    (M::TokenCopyWordFirstOnly, "gx-compile::routine::word"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -58,6 +67,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::TokenCopyMadeOnce => "token-copy-made-once",
         M::TokenCopyEachLost => "token-copy-each-lost",
         M::GrantedWardNoCost => "granted-ward-no-cost",
+        M::TokenCopyWordFirstOnly => "token-copy-word-first-only",
     }
 }
 
