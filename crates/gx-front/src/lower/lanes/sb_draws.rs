@@ -1,5 +1,5 @@
-//! `gx-front::lower::lanes::sb_draws`: "the number of cards you've drawn this
-//! turn" (CR 121.2, 500.4), a reason the single-blocker census ranked
+//! `gx-front::lower::lanes::sb_draws`: the count of cards a player drew this
+//! turn (CR 121.2, 500.4), a reason the single-blocker census ranked
 //! (sb-run16).
 //!
 //! | Number | Lowers to |
@@ -10,18 +10,18 @@
 //!
 //! Each card drawn is one draw (CR 121.2), so the count of this turn's draw
 //! events is the seat's `DRAWS` tally, which the engine already keeps. The
-//! player is the controller ("you've drawn", CR 109.5) or one the ability
-//! names ("the number of cards they've drawn", a target player): whatever
-//! `filter::player_ref` lowers. "If you've drawn two or more cards this turn"
+//! player is the controller (CR 109.5) or one the ability
+//! names (a target player): whatever
+//! `filter::player_ref` lowers. A test of two or more draws this turn
 //! is a `Compare` of that number, so it needs no hook of its own. Any other
 //! measure, window, player set or an object filter refuses by shape; another
 //! event is left to the other lanes.
 //!
-//! Revolt's "a permanent you controlled left the battlefield this turn" (CR
+//! Revolt's test that a permanent you controlled left the battlefield this turn (CR
 //! 400.7) is the count of those departures, the controller's
 //! `LEFT_BATTLEFIELD` tally, which gx-core's `act` writes beside each move off
-//! the battlefield for the seat that controlled the permanent; "a creature you
-//! controlled" reads `CREATURE_LEFT_BATTLEFIELD`, written beside it for a
+//! the battlefield for the seat that controlled the permanent; a creature of
+//! theirs reads `CREATURE_LEFT_BATTLEFIELD`, written beside it for a
 //! permanent that was a creature there. Any other object filter refuses by
 //! shape.
 //!

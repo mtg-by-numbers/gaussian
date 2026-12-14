@@ -95,7 +95,7 @@ fn binding(v: &Value) -> Result<u8, Refusal> {
 
 /// A `ForEachPlayer`'s arguments `a` (CR 608.2c, 101.4).
 fn for_each(a: &Value) -> Result<Effect, Refusal> {
-    // CR 613.1b, 108.3: "each player gains control of all ... they own".
+    // CR 613.1b, 108.3: every player gains control of the objects they own.
     if let Some(r) = super::owners::regain(a) {
         return r;
     }

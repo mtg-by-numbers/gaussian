@@ -1,6 +1,5 @@
-//! Recover (CR 702.59a): "When a creature is put into your graveyard from the
-//! battlefield, you may pay [cost]. If you do, return this card from your
-//! graveyard to your hand. Otherwise, exile this card."
+//! Recover (CR 702.59a): when a creature of yours goes from the battlefield to
+//! the graveyard, pay the cost to return this card to hand, or else exile it.
 //!
 //! Lowers to [`Ability::Scoped`] with [`ScopeZone::Graveyard`] around an
 //! [`Ability::Triggered`] on a creature owned by the card's controller going from the

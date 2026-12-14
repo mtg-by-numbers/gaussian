@@ -1,7 +1,7 @@
 //! `gx-front::lower::lanes::m1_z14`: the M1Z-14 lane's lowering. A player's
-//! declaration of attackers, counted (CR 508.1, 508.3a, 508.3d): "whenever you
-//! attack with two or more creatures", "whenever another player attacks with
-//! two or more creatures", "whenever you attack with one or more Elves". The
+//! declaration of attackers, counted (CR 508.1, 508.3a, 508.3d): a trigger on
+//! you attacking with two or more creatures, on another player doing so, or on
+//! you attacking with one or more Elves. The
 //! release spells it `Batch { count, event: Attack { attackers, by, defenders:
 //! Any }, per: Whole, including: null }` with `by` set; it lowers to
 //! [`TriggerEvent::AttacksWith`] with `min` the count (1 when the count is

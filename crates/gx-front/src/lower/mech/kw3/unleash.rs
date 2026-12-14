@@ -1,6 +1,5 @@
-//! Unleash (CR 702.98a): "You may have this permanent enter with an additional
-//! +1/+1 counter on it." plus "This permanent can't block as long as it has a
-//! +1/+1 counter on it." A static ability that is a replacement on how the
+//! Unleash (CR 702.98a): an optional extra +1/+1 counter as it enters, and it
+//! can't block while it has one. A static ability that is a replacement on how the
 //! permanent enters (CR 614.1c), so it lowers to the face's own entry with the
 //! unleash choice ([`Choose::Unleash`]); the engine asks the choice as it
 //! enters and keeps the mark its block check reads (`gx_core::chosen`,

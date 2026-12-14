@@ -82,8 +82,8 @@ fn attacks(p: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
-/// Whether intervening "if" `c` is "if they attacked you and/or a planeswalker
-/// you control" about the attacking player of the event, this combat, at least
+/// Whether intervening "if" `c` is that the attacking player of the event attacked you
+/// and/or a planeswalker you control, this combat, at least
 /// once (CR 508.1b, 506.4, 603.4): `Compare(EventHistory(Attack { attackers
 /// Any, by EventSubject, defenders PlayersAndPlaneswalkers(You) }, Occurrences,
 /// ThisCombat), GreaterOrEqual 1)`.
@@ -111,8 +111,8 @@ fn attacked_you(c: &Value) -> bool {
         && at(args(t), "value").get("args").and_then(Value::int) == Some(1)
 }
 
-/// "Whenever an opponent attacks, if they attacked you and/or a planeswalker
-/// you control" (CR 508.3d, 508.1b, 603.4): the declaration of attackers by a
+/// A trigger on an opponent attacking you and/or a planeswalker you control
+/// (CR 508.3d, 508.1b, 603.4): the declaration of attackers by a
 /// player of the set, with one or more of the attackers attacking the
 /// controller or a planeswalker they control ([`Filter::AttackingPlayerOrWalker`]).
 /// The history is of the declaration and nothing undoes it, so it is asked as

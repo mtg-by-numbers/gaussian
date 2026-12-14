@@ -4,24 +4,24 @@
 //! `cache::LOWER_SOURCES`); no shared lowering file changes.
 //!
 //! `PlayerRef::DefendingPlayerOf` of the ability's own source, as the
-//! relation of a filter ("a creature defending player controls": a target
+//! relation of a filter (a creature the defending player controls: a target
 //! filter `ControlledBy(One(DefendingPlayerOf(Source)))`) lowers to
 //! [`Relation::DefendingPlayerOfSource`] (CR 506.2, 508.1b). Any other
 //! object of `DefendingPlayerOf` keeps its refusal.
 //!
 //! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
-//! One(AbilityController) }` ("after this phase, there is an additional
-//! combat phase") lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
+//! One(AbilityController) }` (an additional combat phase after this phase)
+//! lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
 //! Any other actor refuses `shape:additional phase actor`; any other phase
 //! list keeps its `AddedPhases::<name>` refusal.
 //!
-//! "Whenever one or more creatures you control attack" (CR 508.3d, 603.2c:
+//! A trigger on one or more creatures of yours attacking (CR 508.3d, 603.2c:
 //! one batch for the declaration) is the release's `Batch { count: null,
 //! event: Attack { attackers, by: null, defenders: Any }, per: Whole,
 //! including: null }`; it lowers to [`TriggerEvent::AttacksWith`] by any
 //! player with the attackers' own filter and a minimum of one, so it fires
 //! once when the first passing attacker is declared, never once per creature.
-//! "Whenever one or more creatures you control attack a player" is the same
+//! The same trigger on attacking a player is the same
 //! batch with `per: Defender` and `defenders: Players(All | OpponentsOf(you))`
 //! (CR 508.3b, 603.2c); it lowers to [`TriggerEvent::AttacksPlayer`] with the
 //! count as `min`, once for each player attacked. A set `by`, an `including` or a

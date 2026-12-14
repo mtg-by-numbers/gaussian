@@ -1,6 +1,6 @@
 //! `lower::statics::yard`: a static ability that says it works from its
-//! owner's graveyard (CR 113.6b, 604.2): "as long as this card is in your
-//! graveyard and you control a [filter], [objects] have [keyword]".
+//! owner's graveyard (CR 113.6b, 604.2): while the card is in its owner's
+//! graveyard and they control a matching object, some objects have a keyword.
 //!
 //! The `Scoped` node's own condition is the static's condition (CR 611.3a):
 //! it lowers onto the inner static's [`StaticCond`] through the same reading a

@@ -4,9 +4,9 @@
 //!
 //! | Instructions | Lowers to |
 //! |---|---|
-//! | `Destroy` (result `r`), then `ChooseObjects { player: you, count: AsManyAsCan 1, objects: the cards of every graveyard that pass a filter and `InSet(Transition { After, r })` }`, then `Move { Selected(c) -> Battlefield under you, arrival states: [Changes [..]] }` | `ChooseCards { player: You, set: MovedWhere(i, filter), n: 1, to: None }` and one `Continuous` on `Created(j)` per change set ("it's a black Zombie in addition to its other colors and types"), `i` the destroy's effect index, `j` the choice's | 608.2c, 608.2d, 400.7, 611.2c |
+//! | `Destroy` (result `r`), then `ChooseObjects { player: you, count: AsManyAsCan 1, objects: the cards of every graveyard that pass a filter and `InSet(Transition { After, r })` }`, then `Move { Selected(c) -> Battlefield under you, arrival states: [Changes [..]] }` | `ChooseCards { player: You, set: MovedWhere(i, filter), n: 1, to: None }` and one `Continuous` on `Created(j)` per change set (a change that makes it a black Zombie as well), `i` the destroy's effect index, `j` the choice's | 608.2c, 608.2d, 400.7, 611.2c |
 //!
-//! The release writes "a creature card put into a graveyard this way" as a
+//! The release writes a creature card put into a graveyard by the destroy as a
 //! zone set of graveyard cards tested for membership of the destroy's
 //! transition; the IR names the destroyed cards by the destroy's effect index
 //! (`ObjSet::MovedWhere`), as `m1_thisway` does for a mill. The change to the

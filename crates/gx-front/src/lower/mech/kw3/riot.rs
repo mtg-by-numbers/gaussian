@@ -1,5 +1,4 @@
-//! Riot (CR 702.136a): "You may have this permanent enter with an additional
-//! +1/+1 counter on it. If you don't, it gains haste." A static ability that
+//! Riot (CR 702.136a): as it enters, an extra +1/+1 counter or else haste. A static ability that
 //! is a replacement on how the permanent enters (CR 614.1c), so it lowers to
 //! the face's own entry with the riot choice ([`Choose::Riot`]); the engine
 //! asks the choice as it enters and grants the haste (`gx_core::chosen`,

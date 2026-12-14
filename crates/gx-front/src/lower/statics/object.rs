@@ -1,10 +1,10 @@
 //! `lower::statics::object`: a static's `ObjectMatches` condition (CR 611.3a).
-//! The source's own state ("as long as this is untapped", CR 110.5; "as long
-//! as this is attacking", CR 506.4) and the characteristics of the object the
-//! source is attached to ("as long as enchanted creature is red", "as long as
-//! equipped creature is legendary", CR 303.4, 301.5), which lower to
+//! The source's own state (untapped, CR 110.5; attacking, CR 506.4) and the
+//! characteristics of the object the source is attached to (an enchanted
+//! creature that is red, an equipped creature that is legendary, CR 303.4,
+//! 301.5), which lower to
 //! `StaticCond::HostMatches` over the host's filter; any other test of the
-//! source itself ("as long as this has four or more counters") lowers to
+//! source itself (a count of four or more counters on it) lowers to
 //! `StaticCond::SourceMatches`.
 
 use super::super::filter::filter;

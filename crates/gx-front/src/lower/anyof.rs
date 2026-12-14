@@ -50,7 +50,7 @@ fn triggered(a: &Value) -> Option<&Value> {
     (kind(a) == Some("Triggered")).then(|| args(a))
 }
 
-/// "Whenever A or B, under a condition on the event" (`Filtered { c, AnyOf
+/// An either-or trigger with a condition on the event (`Filtered { c, AnyOf
 /// [a, b] }`, CR 603.2, 603.4): the condition goes with each event, so the
 /// alternatives are `Filtered { c, a }` and `Filtered { c, b }` (`None` for a
 /// filter over any other event, which keeps today's path). Wrong lowering
@@ -79,7 +79,7 @@ fn filtered(f: &Value) -> Option<Vec<Value>> {
     )
 }
 
-/// "At the beginning of each of your main phases" (CR 505.1, 603.2): the turn
+/// The trigger on the start of each of its controller's main phases (CR 505.1, 603.2): the turn
 /// event `t` at `MainPhaseBegins` as two alternatives, the precombat and the
 /// postcombat main phase (`None` for any other turn point). The steps are
 /// different classes, so the split is disjoint (CR 603.2c).

@@ -353,9 +353,9 @@ fn explore(x: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::Explore(super::filter::obj_ref(field(x, "object"))?))
 }
 
-/// Lowers `KeywordAction::Amass` (CR 701.47a) into its two halves: "if you
-/// don't control an Army creature, create a 0/0 black [subtype] Army creature
-/// token", then [`Effect::Amass`] (choose an Army, counters, the subtype).
+/// Lowers `KeywordAction::Amass` (CR 701.47a) into its two halves: a 0/0 black
+/// Army token of the subtype when you control no Army, then [`Effect::Amass`]
+/// (choose an Army, counters, the subtype).
 fn amass(x: &Value) -> Result<Vec<Effect>, Refusal> {
     use gx_ir::filter::{Colour, Filter, Relation, Zone};
     let sub = match field(x, "creature_type").str() {
@@ -717,8 +717,8 @@ pub fn census(
     Ok(rows)
 }
 
-/// A `FightEach` operation `a` (CR 701.14a): "each of those tokens fights a
-/// different one of those creatures". The fighters are the tokens of the
+/// A `FightEach` operation `a` (CR 701.14a): each of those tokens fights a
+/// different one of those creatures. The fighters are the tokens of the
 /// instruction `prev` just before it, one `CreateTokens` of one recipe made
 /// for one player, whose `result` the fighters name. Identical tokens fight
 /// in any pairing to the same game, so the fixed pairing is exact; any other

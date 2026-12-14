@@ -509,7 +509,7 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         }
         // CR 102.1: "during your turn" (the history lane).
         Some("PlayerIsActive") => return super::lanes::m1p_history::active(a),
-        // CR 603.4, 508.1, 508.4: "if you attacked with creatures with total power N or greater this combat".
+        // CR 603.4, 508.1, 508.4: the total power of the creatures you attacked with this combat is at least N.
         Some("PlayerDid") => {
             return super::lanes::m1p_history::player_did(a)
                 .unwrap_or_else(|| Err("Condition::PlayerDid".to_owned()));
@@ -575,7 +575,7 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     if super::lanes::m1_l22::had_counters(a) {
         return Ok(Cond::SubjectHadCounters);
     }
-    // CR 702.105a, 508.1: "if it's attacking a player with the most life".
+    // CR 702.105a, 508.1: the creature attacks a player whose life is the greatest.
     if kind(o) == Some("Source") && super::mostlife::is_defender_filter(f) {
         return Ok(Cond::DefenderHasMostLife);
     }
@@ -675,7 +675,7 @@ fn colours_of_result(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
     })())
 }
 
-/// "If you cast this spell during your main phase": it was cast, the active
+/// The condition that the spell was cast in its controller's main phase: it was cast, the active
 /// player is its controller, and the phase is a main phase. No cast-time
 /// fact is kept, because a phase cannot end while the stack holds an object
 /// (CR 500.2): a spell resolves in the step or phase it was cast in, and an

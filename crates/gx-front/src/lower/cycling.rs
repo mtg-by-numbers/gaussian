@@ -4,8 +4,8 @@
 //! |---|---|---|
 //! | `Ability::Scoped` of the hand wrapping an `Activated` ability | `Ability::Scoped` (`Scoped { zone: Hand, .. }`) | 113.6b |
 //! | `Ability::Scoped` of the graveyard wrapping an `Activated` ability | `Scoped { zone: Graveyard, .. }` | 113.6b, 602.2 |
-//! | `Ability::Scoped` of the graveyard wrapping a `Static` over objects ("as long as this card is in your graveyard and you control a [filter], ...") | `Scoped { zone: Graveyard, .. }` around that `Ability::Static`, its condition on the static | 113.6b, 604.2, 611.3a |
-//! | `Ability::Scoped` of the graveyard wrapping a `Triggered` ability ("whenever ..., return this card from your graveyard ...") | `Scoped { zone: Graveyard, .. }` around that `Ability::Triggered`, listed while the card is in its owner's graveyard | 113.6b |
+//! | `Ability::Scoped` of the graveyard wrapping a `Static` over objects (a condition on the graveyard and on what its controller has) | `Scoped { zone: Graveyard, .. }` around that `Ability::Static`, its condition on the static | 113.6b, 604.2, 611.3a |
+//! | `Ability::Scoped` of the graveyard wrapping a `Triggered` ability (one that returns its own card from the graveyard) | `Scoped { zone: Graveyard, .. }` around that `Ability::Triggered`, listed while the card is in its owner's graveyard | 113.6b |
 //! | `ActivationOrigin::Cycling` (a search included: typecycling) | `Scoped.cycling` | 702.29a, 702.29e |
 //! | `DiscardKind::Cycling` | a kind this family owns; the event itself is the discard family's | 702.29c |
 //! | `Ability::Scoped` of the stack wrapping a `Triggered` ability on its own source's cast ("when you cast this spell") | that `Ability::Triggered`, listed while the spell is on the stack | 113.6k |

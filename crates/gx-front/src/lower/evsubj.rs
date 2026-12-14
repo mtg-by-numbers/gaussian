@@ -1,8 +1,8 @@
 //! `gx-front::lower::evsubj`: the object a single-object trigger fired for,
 //! named inside its own body (CR 603.2, 603.10a, 120.3).
 //!
-//! "Whenever a creature enters / attacks, it deals X damage" names the event's
-//! object as the damage source (`DamageFrom { source: EventSubject }`), and
+//! A trigger on a creature entering or attacking whose body has it deal damage
+//! names the event's object as the damage source (`DamageFrom { source: EventSubject }`), and
 //! "that player" for the controller of the object an event is about names the
 //! seat the event recorded (`ControllerOf(EventSubject)` lowers to
 //! [`PlayerRef::EventSubject`], the controller the object had at the event).

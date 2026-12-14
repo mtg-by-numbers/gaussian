@@ -8,7 +8,7 @@
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped, states: [Attacking { player: null, or_planeswalker: false }]] (you control) }` | `Effect::PutAttacking { from: filter }` (CR 508.4, 506.3) |
 //! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
 //! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
-//! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` ("a creature card from among the cards milled this way") | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
+//! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` (a creature card among the cards milled by the earlier instruction) | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: UpTo n }` then `SetTapped { Selected(r), tapped: false }` | `Effect::Untap(ObjSet::ChosenUpTo { player: You, set, n })` (CR 608.2d, 609.3, 701.26b) |
 //!
 //! Two more shapes ride the same hooks, each accepted by [`exempt`] only where
@@ -241,8 +241,8 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     // CR 608.2d, 400.3: cards a player chooses from their own hand or
     // graveyard go anywhere `ability::destination` lowers, or onto the
     // battlefield under the controller's control.
-    // CR 608.2c, 701.17a: "a creature card from among the cards milled this
-    // way" is the controller's pick of an earlier instruction's cards, moved
+    // CR 608.2c, 701.17a: a creature card among the cards milled by the ability
+    // is the controller's pick of an earlier instruction's cards, moved
     // to any zone `ability::destination` lowers or onto the battlefield.
     if you && milled(objects) {
         let to = match plain_arrival(dest) {

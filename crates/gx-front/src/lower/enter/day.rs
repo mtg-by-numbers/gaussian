@@ -1,5 +1,5 @@
-//! `gx-front::lower::enter::day`: "if it's neither day nor night, it becomes
-//! day (night) as this enters" (CR 732.1, 614.1c), an entry of its own.
+//! `gx-front::lower::enter::day`: a permanent that makes it day (or night) as it
+//! enters when it is neither yet (CR 732.1, 614.1c), an entry of its own.
 
 use super::super::{Refusal, args, kind, shape};
 use crate::json::Value;
