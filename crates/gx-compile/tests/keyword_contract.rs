@@ -137,6 +137,9 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Megamorph(_) => None, // 702.37b: the turn-face-up mana cost
         K::Annihilator(_) => None, // 702.86a: the sacrifice count
         K::StartYourEngines => None, // 702.179a: Start your engines!
+        // #5218: markers the front end pushes beside the expansion of a
+        // printed kicker, prowess, cascade or cumulative upkeep.
+        K::Kicker | K::Prowess | K::Cascade | K::CumulativeUpkeep => None,
     }
 }
 
