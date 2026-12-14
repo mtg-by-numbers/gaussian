@@ -225,6 +225,31 @@ impl TrigTables {
     }
 }
 
+/// Whether `b` is the row for "no type to produce" (CR 106.7) and the face has
+/// no room for it: it is the row a face does without, and never takes the place
+/// of another's. `(idx, rows)` is the ability being compiled and the rows so far.
+fn no_room_for_twin(c: &Card, (idx, rows): (usize, usize), b: &Body, st: &Subtypes) -> bool {
+    super::split::is_none(b) && rows + 1 + rows_after(c, idx, st) > MAX_ABILITIES
+}
+
+/// The rows the abilities of `c` after the one at `idx` can take, counted
+/// high: two for a keyword or scoped one, a split ability's own for an
+/// activated one.
+fn rows_after(c: &Card, idx: usize, st: &Subtypes) -> usize {
+    c.abilities
+        .iter()
+        .skip(idx + 1)
+        .map(|a| match a {
+            Ability::Activated { cost, limits, body } => mana_split(cost, limits, body, st)
+                .ok()
+                .flatten()
+                .map_or(1, |v| v.len()),
+            Ability::Keyword(_) | Ability::Scoped(_) => 2,
+            _ => 0,
+        })
+        .sum()
+}
+
 /// Compiles a face's keyword, activated, triggered and static abilities
 /// into `row` and returns its spell body. The token and effect tables stay
 /// row-aligned with `row.abilities`: a row a keyword adds (equip, fortify)
@@ -269,6 +294,9 @@ pub(super) fn abilities<'a>(
                 let parts = split.iter().flatten().cloned();
                 for (cost, b, id) in parts.chain(whole) {
                     let (cost, b) = (&cost, &b);
+                    if split.is_some() && no_room_for_twin(c, (idx, row.abilities.len()), b, st) {
+                        continue;
+                    }
                     if row.abilities.len() == MAX_ABILITIES {
                         return Err("engine:ability count".into());
                     }

@@ -93,7 +93,16 @@ pub const DISCARD_HAND: u8 = 41;
 /// that could add mana of type `n` (a `mana` type nibble, W U B R G C = 0..5),
 /// costs, timing and tapped state ignored (CR 106.7, 602.5b). A permanent whose
 /// own ability carries this leg is followed once; a cycle adds nothing.
+///
+/// With [`COULD_NONE`] set in `n` the leg is the ability's twin for a source
+/// with nothing to produce: it holds only when no permanent passing the filter
+/// could add any type whose bit (`1 << type`) is set in the low bits of `n`,
+/// and its body adds no mana (CR 106.7: "there's no type of mana it could
+/// produce"; the activation is still legal).
 pub const COULD_PRODUCE: u8 = 42;
+/// The bit of a [`COULD_PRODUCE`] leg's `n` that turns it into the "none of
+/// these types" twin; the low bits are a set of mana types, one bit each.
+pub const COULD_NONE: u16 = 0x100;
 /// Tap as many untapped permanents of the filter as the announced X (CR 602.2b,
 /// 107.3a), which no mana symbol shows. `n` is how many each X taps (1); the
 /// cost stage pays it as the [`crate::spell::leg::TAP_UNTAPPED`] leg of `n` times X.

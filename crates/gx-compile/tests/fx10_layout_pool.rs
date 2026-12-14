@@ -25,7 +25,7 @@ fn yard_trigger(a: &Ability) -> bool {
 /// How many ability rows `a` compiles to, and whether it is a keyword that
 /// adds one (equip, fortify), or a scoped ability, which carries its wrapped
 /// activated ability's tables.
-fn rows_of(a: &Ability) -> usize {
+fn rows_of(a: &Ability, twins: bool) -> usize {
     match a {
         a if yard_trigger(a) => 0,
         Ability::Keyword(
@@ -41,7 +41,10 @@ fn rows_of(a: &Ability) -> usize {
         Ability::Activated { cost, limits, body } => {
             gx_compile::layout::mana_split(cost, limits, body, &Subtypes::default())
                 .expect("compiled")
-                .map_or(1, |v| v.len())
+                .map_or(1, |v| {
+                    // CR 106.7: the row for no type to produce, when the face has room.
+                    v.len() - v.iter().filter(|p| !twins && gx_compile::layout::is_could_none(&p.1)).count()
+                })
         }
         _ => 0,
     }
@@ -49,7 +52,7 @@ fn rows_of(a: &Ability) -> usize {
 
 /// The tables each row must carry, in row order, as text: empty for a
 /// keyword row (unearth's: its haste grant), the source ability's for an activated or scoped one.
-fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
+fn expected(c: &Card, st: &Subtypes, twins: bool) -> Vec<(String, String)> {
     let tok = tokens::rows(c, st).expect("compiled");
     let eff = effects::rows(c, st).expect("compiled");
     let (mut t, mut e) = (tok.abilities.iter(), eff.abilities.iter());
@@ -93,7 +96,7 @@ fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
                 format!("{:?}", Vec::<()>::new()),
             ),
         };
-        out.extend(std::iter::repeat_n(own, rows_of(a)));
+        out.extend(std::iter::repeat_n(own, rows_of(a, twins)));
     }
     out
 }
@@ -173,7 +176,13 @@ fn every_row_carries_its_own_ability_tables() {
                     // The identity before the fix also took every choice's colours.
                     off_before += usize::from(now | choice_bits(&l.card) != want);
                 }
-                let want = expected(&l.card, &st);
+                // A face with no room for every twin row (CR 106.7) does without them.
+                let full = expected(&l.card, &st, true);
+                let want = if full.len() > gx_compile::layout::MAX_ABILITIES {
+                    expected(&l.card, &st, false)
+                } else {
+                    full
+                };
                 let own_ab = row.abilities.len() - usize::from(row.granted_abilities);
                 let got: Vec<(String, String)> = row
                     .tokens
