@@ -693,7 +693,7 @@ fn compile_at(
         t.lines.push(format!("LOAD r{k}, r{i}"));
         t.copies[usize::from(i)] = k;
     }
-    counters_on::pre_count(b, &mut t)?;
+    created::prologue(b, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
     for (i, e) in b.effects.iter().enumerate() {
