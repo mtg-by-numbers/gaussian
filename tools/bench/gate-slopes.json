@@ -100,6 +100,14 @@
    "baseline": 252.8,
    "ceiling": 278.1,
    "note": "known, recover"
+  },
+  {
+   "op": "legal",
+   "axis": "links",
+   "from": 0,
+   "to": 256,
+   "baseline": 58.5,
+   "ceiling": 73.1
   }
  ]
 }

@@ -148,7 +148,8 @@ fn main() -> ExitCode {
     }
 }
 
-/// `--scale <op> <n> <seats> <perms> <effects> <triggers> <replacements> <yard>`.
+/// `--scale <op> <n> <seats> <perms> <effects> <triggers> <replacements> <yard> [links]`
+/// (`links` defaults to 0, so the sweep's eight-argument form is unchanged).
 fn scale(a: &[String]) -> ExitCode {
     use gx_bench::scale_prog::{Point, ScaleOp};
     let num = |i: usize| a.get(i).and_then(|x| x.parse::<u64>().ok());
@@ -173,7 +174,7 @@ fn scale(a: &[String]) -> ExitCode {
     )
     else {
         eprintln!(
-            "usage: gx-bench --scale <op> <n> <seats> <perms> <effects> <triggers> <replacements> <yard>"
+            "usage: gx-bench --scale <op> <n> <seats> <perms> <effects> <triggers> <replacements> <yard> [links]"
         );
         return ExitCode::from(2);
     };
@@ -185,6 +186,7 @@ fn scale(a: &[String]) -> ExitCode {
         triggers: small(triggers),
         replacements: small(repl),
         yard: small(yard),
+        links: small(a.get(8).and_then(|x| x.parse::<u64>().ok()).unwrap_or(0)),
     };
     let r = if seats <= 4 {
         gx_bench::transition::n4::scale_run(op, &p, n)
