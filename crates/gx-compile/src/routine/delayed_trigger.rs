@@ -68,6 +68,12 @@ fn event_subject_held(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal>
 fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
     Ok(match &d.hold {
         None => None,
+        // Wrong engine (scenario mutant): the trigger holds no token.
+        Some(ObjSet::Created(_)) if crate::toggle::on("held-created-empty") => {
+            let reg = super::sacrifice::free_set(t, "delay")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            Some(reg)
+        }
         Some(ObjSet::Created(_)) => {
             super::created::ready(t)?;
             Some(0)
@@ -98,6 +104,24 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
             let src = super::guards::resolve_obj(*o, t)?;
             t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
             t.lines.push(format!("SET_ADD s{reg}, {src}, #0"));
+            Some(reg)
+        }
+        // CR 400.7, 603.7c: the card the source became, found in the zone it went
+        // to (a loop over that zone, as `routine::follow` reads it), kept as it is now.
+        Some(ObjSet::One(ObjRef::SourceBecame)) if !t.batched => {
+            let reg = super::sacrifice::free_set(t, "delay")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            // Wrong engine (scenario mutant): the trigger holds no card.
+            if crate::toggle::on("held-source-card-empty") {
+                return Ok(Some(reg));
+            }
+            super::each_obj::each_obj_ops(
+                &ObjSet::One(ObjRef::SourceBecame),
+                (false, false, false),
+                t,
+                c,
+                |r, lines| lines.push(format!("SET_ADD s{reg}, {r}, #0")),
+            )?;
             Some(reg)
         }
         // CR 400.7j, 603.7c: what the payment made of the object it moved; an
