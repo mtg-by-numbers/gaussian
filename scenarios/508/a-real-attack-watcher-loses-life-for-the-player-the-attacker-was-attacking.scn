@@ -1,0 +1,47 @@
+# The enchantment of Oracle id 627e9668-5e1c-4ab6-83f4-612a42d0afce watches the
+# creatures its controller attacks with: one attacks p3, another attacks p4,
+# and the first is destroyed in response to its trigger. The player read is the
+# one the event's attacker was attacking (CR 508.5, 603.2, 113.7a), not the
+# watcher's own: p3 and p4 each lose 1 life and the controller gains 2.
+scenario a-real-attack-watcher-loses-life-for-the-player-the-attacker-was-attacking
+cites 508.5 508.5a 506.2
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Rally Banner" oracle 627e9668-5e1c-4ab6-83f4-612a42d0afce
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Rally Banner"
+card p1 battlefield "Fire Pup" as @first
+card p1 battlefield "Fire Pup" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @first p3
+p1 attack @second p4
+p1 op DESTROY @first
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p2 40
+life p3 39
+life p4 39
