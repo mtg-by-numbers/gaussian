@@ -12,6 +12,7 @@ use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
 use gx_state::store::d09_sba::SbaFrame;
 use gx_view::{ce::part::Program, sba_cand::obj as sba};
 
+use super::combat::{CombatChoice, skip_type};
 use super::state::{Vh, ref_str, seat_id, word};
 use crate::json::Out;
 
@@ -123,6 +124,53 @@ pub(crate) fn write(o: &mut Out, v: Vh<'_, '_>, p: &dyn Program, d: Decision, cs
         }
         if a.value >= 0 && !matches!(a.class, class::DONE | class::BLOCK) {
             o.int("value", a.value as i64);
+        }
+        o.end_obj();
+    }
+    o.end_arr().end_obj();
+}
+pub(crate) fn write_combat(
+    o: &mut Out,
+    v: Vh<'_, '_>,
+    d: Decision,
+    raw: &[u32],
+    choices: &[CombatChoice],
+) {
+    let Ok(opts) = v.0.options(&Pending::of(&d, raw)) else {
+        o.raw("decision", "null");
+        return;
+    };
+    let focus = choices.iter().find_map(|ch| match *ch {
+        CombatChoice::Code { code, .. } => Some(opts.decode_code(code).subject),
+        CombatChoice::Skip(_) => None,
+    });
+    o.obj_at("decision").str("kind", word(DKINDS, d.kind as u8));
+    o.str("decider", seat_id(d.answerer)).arr_at("actions");
+    let mut b = [0u8; 17];
+    for (id, &ch) in choices.iter().enumerate() {
+        o.obj().uint("id", id as u64);
+        match ch {
+            CombatChoice::Skip(_) => {
+                o.str("type", skip_type(d.kind));
+                if let Some(s) = focus.and_then(|n| ref_str(v, n, &mut b)) {
+                    o.str("object_id", s);
+                }
+            }
+            CombatChoice::Code { code, .. } => {
+                let a = opts.decode_code(code);
+                o.str("type", act_type(d, "", code));
+                if let Some(s) = ref_str(v, a.subject, &mut b) {
+                    o.str("object_id", s);
+                }
+                let tgt = if matches!(a.target, Named::None | Named::Unlisted) {
+                    a.attacker
+                } else {
+                    a.target
+                };
+                if let Some(t) = ref_str(v, tgt, &mut b) {
+                    o.str("target_id", t);
+                }
+            }
         }
         o.end_obj();
     }

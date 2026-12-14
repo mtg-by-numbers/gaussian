@@ -6,7 +6,7 @@ use gx_core::control::{
 };
 use gx_core::legal::{self, Sink};
 use gx_encode::view::{Board, SeatView, ViewerHandles};
-use gx_policy::mode::{AutoDecision, ElideCounts, PlayMode};
+use gx_policy::mode::{AutoDecision, ElideCounts, ElideReason, PlayMode};
 use gx_state::journal::{Full, NoJournal};
 use gx_state::store::n2::{Derived, Store};
 use gx_state::{event::EventKind, rng::Xoshiro256, scratch::n2::Scratch};
@@ -14,14 +14,23 @@ use gx_view::{ce::part::Program, derive::Buffer};
 
 use crate::{json::Out, record::Collect};
 
+mod combat;
 mod decision;
 pub mod proto;
 mod state;
+
+use combat::{CombatChoice, CombatGroup, CombatStep};
 
 type FullCx<'a, 'b> = Ctx<'a, 'b, Full, Collect, Store, StoreRng>;
 type ReadCx<'a, 'b> = Ctx<'a, 'b, NoJournal, (), Store, StoreRng>;
 type Posed = (Option<Decision>, Vec<u32>, Vec<u16>);
 type Res<T> = Result<T, StepError>;
+
+enum CombatAction {
+    Ask,
+    Done(u16),
+    Elide(u16),
+}
 
 /// Summary of the session's current resting point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +60,7 @@ pub struct Session<P: Program> {
     handles: [ViewerHandles; 2],
     elide: ElideCounts,
     posed: Posed,
+    combat: Option<CombatGroup>,
 }
 
 impl<P: Program> Session<P> {
@@ -80,6 +90,7 @@ impl<P: Program> Session<P> {
             handles: [ViewerHandles::new(s, 0), ViewerHandles::new(s, 1)],
             elide: ElideCounts::default(),
             posed: Posed::default(),
+            combat: None,
         };
         if let Some(decks) = ds {
             let setup = game::Setup {
@@ -104,7 +115,10 @@ impl<P: Program> Session<P> {
             decider: self.posed.0.map(|d| d.answerer),
             winner: self.winner(),
             elide_counts: self.elide,
-            action_count: self.posed.2.len(),
+            action_count: self
+                .combat
+                .as_ref()
+                .map_or(self.posed.2.len(), CombatGroup::len),
         }
     }
     /// Winning seat (`Some(0)` or `Some(1)`) when `done` and not a draw, else `None`.
@@ -115,22 +129,45 @@ impl<P: Program> Session<P> {
     /// Applies dense `action_id` and advances through auto-elisions without mutating on error.
     pub fn step(&mut self, a: usize) -> Result<Frame, StepError> {
         let d = self.posed.0.ok_or(StepError::GameOver)?;
-        let &idx = self.posed.2.get(a).ok_or(StepError::InvalidAction(a))?;
-        self.step_one(Some((d.tag, idx)))?;
+        if let Some(grp) = self.combat.as_mut() {
+            let &ch = grp.choices().get(a).ok_or(StepError::InvalidAction(a))?;
+            match ch {
+                CombatChoice::Skip(slot) => grp.skip(slot),
+                CombatChoice::Code { raw_idx, .. } => self.step_one(Some((d.tag, raw_idx)))?,
+            }
+        } else {
+            let &idx = self.posed.2.get(a).ok_or(StepError::InvalidAction(a))?;
+            self.step_one(Some((d.tag, idx)))?;
+        }
         self.advance_auto()?;
         Ok(self.frame())
     }
     /// Concedes the game for `seat` (`0` or `1`) and advances to the resulting terminal frame.
     pub fn concede(&mut self, s: u8) -> Frame {
         if self.posed.0.is_some() && s < 2 && self.run(|c| game::leave(c, 1 << s)) == Ok(true) {
+            self.combat = None;
             let _ = self.step_one(None).and_then(|()| self.advance_auto());
         }
         self.frame()
     }
-    /// Runs `PlayMode::auto_decision` until terminal or a non-elided agent decision.
+    /// Runs `PlayMode::auto_decision` and sequential combat group steps until terminal or an ask.
     pub fn advance_auto(&mut self) -> Result<(), StepError> {
         for _ in 0..4096 {
             let Some(d) = self.posed.0 else { return Ok(()) };
+            if combat::is_combat(d.kind) {
+                match self.sync_combat(d)? {
+                    CombatAction::Ask => return Ok(()),
+                    CombatAction::Done(idx) => {
+                        self.combat = None;
+                        self.step_one(Some((d.tag, idx)))?;
+                    }
+                    CombatAction::Elide(idx) => {
+                        self.elide.record(ElideReason::ForcedSingle);
+                        self.step_one(Some((d.tag, idx)))?;
+                    }
+                }
+                continue;
+            }
             let ((g, dr, x, _), mut src, mut log) = (&mut *self.buf, StoreRng, ());
             let mut env = Env::new(&mut src, &self.prog, x);
             let mut cx = ReadCx::new(g, dr, &mut log, &mut env);
@@ -146,6 +183,27 @@ impl<P: Program> Session<P> {
         }
         Err(StepError::AutoLimit)
     }
+    fn sync_combat(&mut self, d: Decision) -> Result<CombatAction, StepError> {
+        let grp = self.combat.get_or_insert_with(|| CombatGroup::new(d));
+        let ((g, dr, x, _), mut src, mut log) = (&mut *self.buf, StoreRng, ());
+        let mut env = Env::new(&mut src, &self.prog, x);
+        let mut cx = ReadCx::new(g, dr, &mut log, &mut env);
+        match grp
+            .rebuild(&mut cx, d, &self.posed.1)
+            .map_err(StepError::Engine)?
+        {
+            CombatStep::AutoDone(idx) => Ok(CombatAction::Done(idx)),
+            CombatStep::Focused => {
+                if self.mode.elide_forced
+                    && grp.len() == 1
+                    && let Some(&CombatChoice::Code { raw_idx, .. }) = grp.choices().first()
+                {
+                    return Ok(CombatAction::Elide(raw_idx));
+                }
+                Ok(CombatAction::Ask)
+            }
+        }
+    }
     /// Writes the complete SpellBench v2 JSON frame for the current decider (or `p0` when `done`).
     pub fn write_frame_json<'a>(&mut self, out: &mut Out, name: impl Fn(u16) -> &'a str) {
         self.write_frame_json_for(self.posed.0.map_or(0, |d| d.answerer), out, name);
@@ -154,12 +212,20 @@ impl<P: Program> Session<P> {
     pub fn write_frame_json_for<'a>(&mut self, seat: u8, o: &mut Out, nm: impl Fn(u16) -> &'a str) {
         let (vw, winner, dec, e) = (seat.min(1), self.winner(), self.posed.0, self.elide);
         let (raw, vis) = (&self.posed.1, &self.posed.2);
-        let cs: Vec<u32> = vis.iter().map(|&i| raw[usize::from(i)]).collect();
+        let cs: Vec<u32> = vis
+            .iter()
+            .filter_map(|&i| raw.get(usize::from(i)).copied())
+            .collect();
         let ((g, d, x, _), p) = (&mut *self.buf, &self.prog);
-        let m = dec.and_then(|d| (d.answerer == vw).then(|| decision::meta(g, p, d, &cs)));
+        let m = dec.and_then(|d| {
+            (d.answerer == vw && self.combat.is_none()).then(|| decision::meta(g, p, d, &cs))
+        });
         let ok = gx_view::chars::pull(&*g, d, p, x).is_ok();
         let v = SeatView::new(Board::new(g, ok.then(|| d.view())), vw);
-        let vh = (&v, &self.handles[usize::from(vw)]);
+        let Some(h) = self.handles.get(usize::from(vw)) else {
+            return;
+        };
+        let vh = (&v, h);
         o.obj().bool("done", dec.is_none());
         state::opt_str(o, "decider", dec.map(|d| state::seat_id(d.answerer)));
         state::opt_str(o, "winner", winner.map(state::seat_id));
@@ -169,8 +235,11 @@ impl<P: Program> Session<P> {
         o.uint("combat_damage", e.combat_damage);
         o.uint("total", e.total()).end_obj();
         state::write_state(o, vh, &nm);
-        match (dec, m) {
-            (Some(d), Some(m)) => decision::write(o, vh, p, d, &cs, m),
+        match (dec, &self.combat, m) {
+            (Some(d), Some(grp), _) if d.answerer == vw => {
+                decision::write_combat(o, vh, d, raw, grp.choices())
+            }
+            (Some(d), None, Some(m)) => decision::write(o, vh, p, d, &cs, m),
             _ => _ = o.raw("decision", "null"),
         }
         o.end_obj();
@@ -196,6 +265,7 @@ impl<P: Program> Session<P> {
             .map_err(StepError::Engine)?;
         let Outcome::Decision(d) = out else {
             self.posed = Posed::default();
+            self.combat = None;
             return match out {
                 Outcome::Halt(k) => Err(StepError::Halt(k)),
                 _ => Ok(()),
@@ -217,6 +287,9 @@ impl<P: Program> Session<P> {
         let mut idx = vec![0u16; cs.len()];
         let n = self.mode.filter_codes(d.kind, &cs, &mut idx);
         idx.truncate(n);
+        if !combat::is_combat(d.kind) {
+            self.combat = None;
+        }
         self.posed = (Some(d), cs, idx);
         Ok(())
     }
