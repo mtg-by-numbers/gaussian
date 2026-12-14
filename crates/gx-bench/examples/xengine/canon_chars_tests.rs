@@ -131,4 +131,12 @@ fn a_permanent_layer_result_changes_the_chars_record_and_only_it() {
     assert_eq!(h1, chars_hash(&[small]));
     assert_ne!(h0, h1);
     assert_ne!(s0, s1);
+
+    // Phased out, it is treated as though it does not exist (CR 702.26b):
+    // no entry, as partner B's battlefield holds none.
+    let out = Event::new(EventKind::PhaseOut, 302).with_a(obj.to_u32());
+    emit::<NoJournal, (), St>(sess.g, sess.d, &mut (), &out, &[]).expect("phase out");
+    sess.emit_sync();
+    let (h2, bytes2) = last_chars(&sess.out.trace);
+    assert_eq!((h2, bytes2.as_str()), (chars_hash(&[]), "0000"));
 }

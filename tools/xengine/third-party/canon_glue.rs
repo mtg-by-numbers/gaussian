@@ -43,6 +43,22 @@ pub(crate) fn owner_of(game: &Game, id: ObjectId) -> Option<u8> {
 }
 
 /// Whether `id` is currently a creature on the battlefield (`canon.rs`, grain rule 2a).
+/// Partner B's card types as the BotView's type bits (`canon::view_types`, CR 205.2a); kindred has no bit.
+fn view_type_bits(t: TypeSet) -> u8 {
+    use canon::view_types as v;
+    let map = [
+        (CardType::Land, v::LAND),
+        (CardType::Creature, v::CREATURE),
+        (CardType::Artifact, v::ARTIFACT),
+        (CardType::Enchantment, v::ENCHANTMENT),
+        (CardType::Planeswalker, v::PLANESWALKER),
+        (CardType::Instant, v::INSTANT),
+        (CardType::Sorcery, v::SORCERY),
+        (CardType::Battle, v::BATTLE),
+    ];
+    map.iter().filter(|(c, _)| t.has(*c)).fold(0, |a, (_, b)| a | b)
+}
+
 fn is_creature(game: &Game, id: ObjectId) -> bool {
     game.state.zone(Zone::BATTLEFIELD).contains(&id) && game.chars(id).types.has(CardType::Creature)
 }
@@ -1099,7 +1115,8 @@ impl Canon {
                 refs.deal(id, deal.ref_of(seat, i));
             }
         }
-        let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
+        let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
+        sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
         Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
     }
 
@@ -1207,6 +1224,21 @@ impl Canon {
         for o in fresh {
             self.refs.get_or_create(o, 0);
         }
+    }
+
+    /// The `C` record of a sync point (`Session::chars`, #5174): each battlefield permanent's characteristics after
+    /// partner B's own layers, power and toughness after layer 7 (CR 613.4), card types and colours (CR 613.1d,
+    /// 613.1e). Names never enter it. Read only, as gaussian reads its `chars` pull; nothing when the flag is off.
+    pub(crate) fn sync_chars(&mut self, game: &Game) {
+        if !self.sess.trace_chars {
+            return;
+        }
+        let mut rows: Vec<crate::trace::PermChars> = Vec::new();
+        for &o in game.state.zone(Zone::BATTLEFIELD).iter() {
+            let c = game.chars(o);
+            rows.push(perm_chars(self.refs.get(o).unwrap_or(REF_NONE), view_type_bits(c.types), c.colors.0, c.power, c.toughness));
+        }
+        self.sess.chars(&mut rows);
     }
 
     /// ASSUMPTION A6: an object made during play off the battlefield gets its ref the first time a request shows
@@ -2106,6 +2138,10 @@ impl Canon {
                     self.left_out(game, p, me, o, &OptRec { kind: k, ability, kicked: true, ..OptRec::default() });
                 }
             }
+        }
+        // A priority decision posed is a sync point, as gaussian's (`canon_adapter.rs` `emit_sync`).
+        if !recs.is_empty() && !elides(recs.len()) {
+            self.sync_chars(game);
         }
         let i = self.sess.decide(me.0, kind::PRIORITY, purpose(act::PASS, 0), &recs, &at).unwrap_or(0);
         let Some(o) = from[i] else { return Answer::Pass };
