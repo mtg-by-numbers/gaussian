@@ -671,6 +671,18 @@ pub enum Effect {
     /// set is acted on together: "each player chooses an artifact, a creature,
     /// ... then sacrifices the rest" (CR 608.2d, 101.4).
     ChooseKinds(Box<ChooseKinds>),
+    // #2366 (D-LABEL append)
+    /// One mana for each of a counted amount, each unit of a type its
+    /// controller picks among `colours` as the effect resolves: "add X mana in
+    /// any combination of colours", "add {B} or {G} for each permanent"
+    /// (CR 106.1, 106.4, 605.3b). The count is read when the ability resolves;
+    /// 0 adds nothing (CR 106.5). 2 to 5 distinct colours.
+    AddManaCountedEach {
+        /// The types a unit may be.
+        colours: Vec<Mana>,
+        /// The count, a number of units.
+        count: Value,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

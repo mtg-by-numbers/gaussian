@@ -60,6 +60,7 @@ mod game_seats_tests;
 #[cfg(test)]
 mod game_standin_tests;
 pub(crate) mod json;
+mod list;
 pub mod live;
 mod par;
 pub mod record;
@@ -70,6 +71,9 @@ pub mod share;
 mod slots;
 pub mod stall;
 pub mod stats;
+pub mod tally;
+#[cfg(test)]
+mod tally_tests;
 #[cfg(test)]
 mod tests;
 pub mod train;
@@ -89,6 +93,12 @@ struct Args {
     field: String,
     seeds: (u64, u64),
     cap: u64,
+    /// `--turns N`: the turn after which a game counts as capped.
+    turns: Option<u32>,
+    /// `--count-allocs`: count the engine's allocations in every apply.
+    count_allocs: bool,
+    /// `--summary`: the one-line JSON summary of the games, last.
+    summary: bool,
     out: Option<PathBuf>,
     commit: String,
     lists: Option<PathBuf>,
@@ -327,11 +337,12 @@ fn table(a: &Args) -> Result<game::Tables, String> {
         Some(dir) => game::lists_for(Path::new(dir), a.decks.as_deref(), a.game_seats, a.standins)?,
         None => game::fixed()?,
     };
-    if t.seats == a.game_seats {
-        Ok(t)
+    let t = if t.seats == a.game_seats {
+        t
     } else {
-        t.with_seats(a.game_seats)
-    }
+        t.with_seats(a.game_seats)?
+    };
+    Ok(t.with_counts(a.turns, a.count_allocs))
 }
 
 /// `pair`'s run: the schedule, the statistics, the document and the summary.
@@ -342,10 +353,17 @@ fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), St
             .unwrap_or_else(|| vec![a.candidate.clone(), a.field.clone()]),
         argv,
     )?;
+    if share::batch() && a.summary {
+        return Err("--summary counts the process: not in a batch".into());
+    }
     if !share::batch() {
         cost::enable(a.cpu_limit, argv);
+        tally::reset();
     }
     let r = execute(policies, a, argv);
+    if a.summary && r.is_ok() {
+        println!("{}", tally::summary());
+    }
     if let Some(line) = cost::report().filter(|_| r.is_ok() && !share::batch()) {
         println!("{line}");
     }

@@ -35,6 +35,12 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --seeds A..B      the seed range, both ends included
   --commit SHA      the commit measured; the harness runs no git
   --cap N           decisions after which a game counts as capped (20000)
+  --turns N         turn after which a game counts as capped (default: none)
+  --count-allocs    count the engine's allocations in every apply (the summary's
+                    `allocs`; the apply of a search seat's own worlds is not armed)
+  --summary         last, one JSON line: games, ended, deccap, turncap, stalled
+                    (an error or a halt), capacity_stalled (games with a capacity
+                    stall, D6 and D9) and allocs. Counts the process: not in a batch
   --rotations N     rotations per seed, 1..=S (default S, the game's seats)
   --game-seats S    seats in the game, 2..=4 (default 4): the first S fixed decks,
                     or S stems of --decks; S rotations; nulls 1/S and (S+1)/2
@@ -179,6 +185,9 @@ struct RawFlags {
     field: Option<String>,
     seeds: Option<(u64, u64)>,
     cap: u64,
+    turns: Option<u32>,
+    count_allocs: bool,
+    summary: bool,
     out: Option<PathBuf>,
     commit: Option<String>,
     lists: Option<PathBuf>,
@@ -213,6 +222,9 @@ impl Default for RawFlags {
             field: None,
             seeds: None,
             cap: 20_000,
+            turns: None,
+            count_allocs: false,
+            summary: false,
             out: None,
             commit: None,
             lists: None,
@@ -254,6 +266,13 @@ fn parse_cpu_limit(value: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("--cpu-limit {value}: CPU seconds > 0 expected"))
 }
 
+/// `--turns`'s turn.
+fn parse_turns(value: &str) -> Result<u32, String> {
+    let turn = value.parse::<u32>().ok();
+    turn.filter(|&n| n >= 1)
+        .ok_or_else(|| format!("--turns {value}: integer >= 1 expected"))
+}
+
 fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<(), String> {
     match flag {
         "--candidate" => raw.candidate = Some(value.clone()),
@@ -265,6 +284,7 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
                 .parse()
                 .map_err(|_| format!("--cap {value}: not a count"))?
         }
+        "--turns" => raw.turns = Some(parse_turns(value)?),
         "--live" => raw.live = Some(parse_secs(value)?),
         "--cpu-limit" => raw.cpu_limit = Some(parse_cpu_limit(value)?),
         "--jobs" => {
@@ -404,24 +424,27 @@ fn validate_raw(raw: &RawFlags, self_check: bool, seats: Option<&[String]>) -> R
     Ok(())
 }
 
+/// The switch `flag` turns on, for a flag that takes no value.
+fn toggle<'a>(raw: &'a mut RawFlags, flag: &str) -> Option<&'a mut bool> {
+    Some(match flag {
+        "--train-all-seats" => &mut raw.train_all_seats,
+        "--train-all-views" => &mut raw.train_all_views,
+        "--train-capped-no-winner" => &mut raw.train_capped_no_winner,
+        "--count-allocs" => &mut raw.count_allocs,
+        "--summary" => &mut raw.summary,
+        "--seats-self-check" => &mut raw.seats_self_check,
+        _ => return None,
+    })
+}
+
+/// The arguments. `--self-check` reads no sequence: the null is its only verdict.
 pub(super) fn parse(args: &[String]) -> Result<Args, String> {
     let mut raw = RawFlags::default();
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
-        let toggle = match flag {
-            "--train-all-seats" => Some(&mut raw.train_all_seats),
-            "--train-all-views" => Some(&mut raw.train_all_views),
-            "--train-capped-no-winner" => Some(&mut raw.train_capped_no_winner),
-            _ => None,
-        };
-        if let Some(on) = toggle {
+        if let Some(on) = toggle(&mut raw, flag) {
             *on = true;
-            i += 1;
-            continue;
-        }
-        if flag == "--seats-self-check" {
-            raw.seats_self_check = true;
             i += 1;
             continue;
         }
@@ -447,13 +470,15 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         raw.defaults.as_deref(),
     )?;
     validate_raw(&raw, self_check.is_some(), seats.as_deref())?;
-    // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {
         candidate,
         field,
         seeds,
         cap: raw.cap,
+        turns: raw.turns,
+        count_allocs: raw.count_allocs,
+        summary: raw.summary,
         out: raw.out,
         commit,
         lists: raw.lists,
