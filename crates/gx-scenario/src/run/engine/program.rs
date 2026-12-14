@@ -644,9 +644,8 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .map_or(&[], |r| r.grants.as_slice())
     }
-    fn has_class_levels(&self) -> bool {
-        self.has.class_levels
-    }
+    #[rustfmt::skip]
+    fn has_class_levels(&self) -> bool { self.has.class_levels }
     fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
         self.face_at(card, face)
             .map_or(0, |r| r.class_levels.static_min(i))

@@ -100,9 +100,10 @@ pub(super) fn castable_card<
 /// Whether the cast of the card in `slot` has a target with no legal candidate
 /// once its card is on the stack (CR 601.2a, 601.2c; [`on_stack::judged`]). Only
 /// a spell with a target asks, and only a program with a static that reads a
-/// hand or the stack (`Env::reads_hand_stack`, one bool) and a board that does
+/// hand or the stack (`Env::reads_hand_stack`, one bool, tested by the caller) and a board that does
 /// (one header bit) put the card there.
-#[inline(always)]
+#[cold]
+#[inline(never)]
 fn refused_on_stack<
     J: Journal,
     L: FullLog + ?Sized,
@@ -115,7 +116,7 @@ fn refused_on_stack<
     (card, face): (u16, u8),
     spell: &gx_prog::spell::Spell<'_>,
 ) -> Result<bool, StepError> {
-    if spell.targets.is_empty() || !cx.env.reads_hand_stack || !on_stack::board_reads(cx)? {
+    if spell.targets.is_empty() || !on_stack::board_reads(cx)? {
         return Ok(false);
     }
     judged_on_stack::<_, _, _, _, CASTING>(cx, (seat, slot), (card, face), spell).map(|ok| !ok)
@@ -223,7 +224,8 @@ fn printed<
     let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
         return Ok(false);
     };
-    if in_hand
+    if cx.env.reads_hand_stack
+        && in_hand
         && !command
         && refused_on_stack::<_, _, _, _, CASTING>(cx, (seat, slot), (card, face), spell)?
     {
