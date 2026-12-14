@@ -433,11 +433,12 @@ fn count_per(
 }
 
 /// The "as it enters" choices battlefield grants pose to an entering object,
-/// one for each instance of riot (CR 702.136b); read ahead is redundant when
-/// repeated (CR 702.155c).
+/// one for each instance of riot or unleash (CR 702.136b, 702.98a); read ahead
+/// is redundant when repeated (CR 702.155c).
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct Asked {
     pub riot: u8,
+    pub unleash: u8,
     pub ahead: bool,
     /// The object asks read ahead already (its own, or one a grant posed).
     held: bool,
@@ -446,15 +447,20 @@ pub(crate) struct Asked {
 impl Asked {
     /// Whether no choice was posed.
     pub(crate) const fn none(&self) -> bool {
-        self.riot == 0 && !self.ahead
+        self.riot == 0 && self.unleash == 0 && !self.ahead
     }
 
     /// Poses the choice of a grant with `flags` to `ent`; whether the grant's
-    /// counter is added (riot's, not read ahead's).
+    /// counter is added (riot's or unleash's, not read ahead's).
     fn pose(&mut self, flags: u8, ent: &Entering, prog: &dyn Program) -> bool {
         if flags & grant_flags::CHOICE != grant_flags::READ_AHEAD {
             // CR 702.136b: each instance works separately, so each asks.
-            self.riot = self.riot.saturating_add(1);
+            let n = if flags & grant_flags::CHOICE == grant_flags::UNLEASH {
+                &mut self.unleash
+            } else {
+                &mut self.riot
+            };
+            *n = n.saturating_add(1);
             return true;
         }
         // CR 702.155b: a Saga with no chapter has nothing to choose; read ahead
@@ -469,8 +475,8 @@ impl Asked {
 
 /// Adds to `out` the entering counters granted to an object entering as `ent`
 /// (CR 614.1c, 614.12, 122.6) by the batch's `granters`, and returns it with
-/// the "as it enters" choices they grant (riot, read ahead, CR 614.1c):
-/// each riot instance asks, read ahead only when `ahead` says the
+/// the "as it enters" choices they grant (riot, unleash, read ahead, CR 614.1c):
+/// each riot or unleash instance asks, read ahead only when `ahead` says the
 /// object does not ask it already.
 pub(super) fn counters<G: EmitStore + ?Sized>(
     g: &mut G,

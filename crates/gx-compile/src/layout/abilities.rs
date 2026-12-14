@@ -370,7 +370,7 @@ fn static_row(
     row: &mut Row,
     granted: &mut Vec<super::granted::Granted>,
 ) -> Result<(), Refusal> {
-    if let Some(r) = crate::enter::choice_grant(s, st, &mut row.enter) {
+    if let Some(r) = crate::enter::choice_grant(s, st, (&mut row.enter, &mut row.combat)) {
         return r;
     }
     if row.statics.len() == crate::statics::MAX_STATICS {

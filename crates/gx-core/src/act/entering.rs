@@ -647,7 +647,7 @@ where
             }
         }
         if let Some(gs) = granters.as_mut() {
-            let k = (si, mf, me, at, down);
+            let k = (si, mf, me, at, down, own_entry.is_some_and(|e| e.unleash));
             let (a, c) = own::granted((g, d, pcx), (rows, gs, &mut acc), k, &ev)?;
             (at, choosing) = (a, choosing | c);
         }

@@ -122,6 +122,9 @@ pub mod fills {
     /// A blocking restriction, as blockers are declared (CR 509.1b): the
     /// source's attachment is read (CR 301.5).
     pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED;
+    /// The blocker side of a blocking restriction: [`COMBAT`], and the
+    /// blocker's counters are counted as blockers are declared (CR 122.1).
+    pub const COMBAT_BLOCKER: u16 = COMBAT | counters::AT_COMBAT;
     /// A blocking restriction a resolving effect makes: it has no source
     /// permanent to read an attachment from.
     pub const COMBAT_EFFECT: u16 = operand_read::AT_COMBAT;

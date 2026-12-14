@@ -24,6 +24,11 @@ pub(super) const AT_ROUTINE: u16 = needs::COUNTERS;
 /// slot input, so the walk reaches it again.
 pub(super) const AT_SCOPE: u16 = needs::COUNTERS;
 
+/// The [`needs`] bit a blocking restriction's blocker side fills for this atom
+/// (CR 509.1b, 122.1): `gx-core::control::combat::checks` counts the blocker's
+/// counters as blockers are declared.
+pub(super) const AT_COMBAT: u16 = needs::COUNTERS;
+
 /// The [`needs`] bit a state trigger's condition fills for this atom (CR 603.8,
 /// 122.1): `gx-core::trigger::cond` counts the source's counters.
 pub(super) const AT_STATE: u16 = needs::COUNTERS;

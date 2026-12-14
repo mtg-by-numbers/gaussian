@@ -522,6 +522,7 @@ fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let mut c = chars::candidate(prog, &e, u.obj.to_u32(), f, r.slots.get(si));
     crate::facts::fill_turn_history(&mut c, f, &r, si);
+    chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
     pf::test(f, &c, &fcx)
 }
 
