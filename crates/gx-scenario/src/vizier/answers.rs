@@ -6,7 +6,7 @@
 
 use super::Driver;
 use crate::dsl::{Arg, Verb};
-use crate::run::engine::ShieldGroup;
+use crate::run::engine::{GameRead, ObjectRead, ShieldGroup};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::Target;
 
@@ -115,5 +115,88 @@ impl Driver<'_> {
         });
         self.auto_choice.shields.used |= taken;
         Ok(taken)
+    }
+}
+
+pub(super) fn plus_one_count(o: &ObjectRead) -> u32 {
+    o.counters
+        .iter()
+        .find(|(k, _)| k == "+1/+1")
+        .map_or(0, |(_, v)| *v)
+}
+
+pub(super) fn is_army_creature(o: &ObjectRead, by: usize) -> bool {
+    o.controller == by as u8
+        && o.types & (1 << 3) != 0
+        && (o.all_creature_types || o.subtypes.iter().any(|s| s == "Army"))
+}
+
+impl Driver<'_> {
+    pub(super) fn consume_singleton_army(
+        &mut self,
+        by: usize,
+        read: &GameRead,
+        alias: &str,
+    ) -> bool {
+        let Some(handle) = self.handles.get(alias).cloned() else {
+            return false;
+        };
+        let Some(bf) = read
+            .zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Battlefield)
+        else {
+            return false;
+        };
+        let armies: Vec<&ObjectRead> = bf.2.iter().filter(|o| is_army_creature(o, by)).collect();
+        let [only] = armies.as_slice() else {
+            return false;
+        };
+        if !only.handles.iter().any(|h| h == &handle) {
+            return false;
+        }
+        let now = plus_one_count(only);
+        let prev = self.auto_choice.plus_one.get(&handle).copied().unwrap_or(0);
+        if now <= prev {
+            return false;
+        }
+        self.auto_choice.plus_one.insert(handle, now);
+        true
+    }
+
+    /// The pick of a manifest dread that had one card to look at: the engine
+    /// put it onto the battlefield face down without posing a choice, so the
+    /// named card is a face-down permanent of the chooser's that no earlier
+    /// answer took (CR 701.62a, 701.40a).
+    pub(super) fn consume_sole_manifest(
+        &mut self,
+        by: usize,
+        read: &GameRead,
+        alias: &str,
+    ) -> bool {
+        let Some(handle) = self.handles.get(alias).cloned() else {
+            return false;
+        };
+        let Some(slot) = self.eng.handle_slot(&handle) else {
+            return false;
+        };
+        let Some(bf) = read
+            .zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Battlefield)
+        else {
+            return false;
+        };
+        let manifested = bf.2.iter().any(|o| {
+            o.slot == slot
+                && o.controller == by as u8
+                && o.face_down()
+                && o.handles.contains(&handle)
+        });
+        if !manifested || self.auto_choice.consumed_slots.contains(&slot) {
+            return false;
+        }
+        self.auto_choice.consumed_slots.push(slot);
+        true
     }
 }

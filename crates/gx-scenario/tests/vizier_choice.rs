@@ -29,6 +29,12 @@ const CART: &str = "73da9297-4c7c-4388-820f-1189b5aa0b98";
 /// A 1-power creature; two crew it.
 const PILOT: &str = "c623bc4b-7fc1-4bc1-84e9-71c301dd402f";
 
+/// A spell that manifests dread (CR 701.62a); with one card in the library the
+/// engine manifests it without a choice.
+const DREAD: &str = "df5a66d1-61f6-44d9-b464-3ee739e78dce";
+/// The sole library card the dread manifests.
+const DREAD_CARD: &str = "3212e47a-5492-4c50-9d4a-6ea562f1a6e1";
+
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
         return true;
@@ -301,4 +307,24 @@ fn adventure_amass_and_two_army_choice_and_negative_priority_choose() {
     let burn = format!("mana A = {{ red: 1 }};\ncard oracle \"{BURN}\" as $jab {{ owner = A; zone = hand; }}");
     assert_eq!(run(&burn, "A cast $jab targeting B;\nA choose for $jab choice 0 = $jab;").0, Code::Illegal);
     assert_eq!(run(&burn, "B choose for $jab choice 0 = [];").0, Code::Illegal);
+}
+
+#[test]
+fn a_dread_pick_of_the_sole_library_card_is_taken_once() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ colorless: 1, green: 1 }};\n\
+         card oracle \"{DREAD}\" as $spell {{ owner = A; zone = hand; }}\n\
+         card oracle \"{DREAD_CARD}\" as $first {{ owner = A; zone = library; }}"
+    );
+    let pick = "A cast $spell;\nA choose for $spell choice 0 = $first;";
+    let (code, out) = run(&state, pick);
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$first.zone = battlefield"]);
+    // The pick is spent: repeating it at priority is not an answer.
+    assert_eq!(run(&state, &format!("{pick}\nA choose for $spell choice 0 = $first;")).0, Code::Illegal);
+    // A card nobody manifested is no pick.
+    assert_eq!(run(&state, "A cast $spell;\nA choose for $spell choice 0 = $spell;").0, Code::Illegal);
 }
