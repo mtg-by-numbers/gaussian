@@ -1,7 +1,7 @@
-# "A player may concede the game at any time. That player leaves the game
-# immediately" (CR 405.6g, 104.3a): the seat holding priority concedes. It is
-# out of the game as the action ends, with a `SeatLeaves` row and no wait for
-# the next state-based check; the others stay in.
+# Any player may concede at any time, and a conceding player leaves the game
+# at once (CR 405.6g, 104.3a): the seat holding priority concedes. It is out of
+# the game as the action ends, with a `SeatLeaves` row and no wait for the next
+# state-based check; the others stay in.
 scenario a-conceding-seat-leaves-the-game-immediately
 cites 405.6g
 source cr-rule 405.6g

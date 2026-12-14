@@ -94,12 +94,15 @@ fn carries_group(on: On) -> bool {
         | On::TurnedFaceUp
         | On::Countered
         | On::PhasesOut
+        | On::BecomesMonstrous
+        | On::Connives
         | On::Sacrifice
         | On::LeaveGraveyard
         | On::Damage
         | On::BecomesTarget
         | On::Unattached
-        | On::ControlChange => true,
+        | On::ControlChange
+        | On::CreatesToken => true,
         On::Step(_)
         | On::Draw
         | On::GainLife

@@ -9,8 +9,9 @@
 //!   object or player of the event in `b`. A shield's source is the object
 //!   that made it (its row's `source`), not its recipient; two regeneration
 //!   shields of one source are one option (CR 701.19a). A decline (an optional
-//!   effect, CR 614.1), an amount split (CR 615.7) or two other candidates of
-//!   one source have no form, so they stop the game `X unencodable`.
+//!   effect, CR 614.1) or two other candidates of one source have no form, so
+//!   they stop the game `X unencodable`; a shield's amount split (CR 615.7) is
+//!   `canon_shield.rs`.
 
 use gx_core::control::{Decision, FrameKind, replace};
 use gx_core::legal::operand::{Action, decode};

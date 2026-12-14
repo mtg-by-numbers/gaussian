@@ -1,4 +1,4 @@
-# "Whenever a creature becomes blocked by two or more creatures" counts the
+# A trigger on a creature becoming blocked by two or more creatures counts the
 # blockers at the declaration (CR 509.3e): the Grim Brute is blocked by two
 # Watch Oxen and its trigger fires once, while the Filler Bear blocked by one
 # does not fire at all. The count is the attack's blocker count, not the number

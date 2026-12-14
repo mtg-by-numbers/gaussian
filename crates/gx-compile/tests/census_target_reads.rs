@@ -406,6 +406,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(&k.count, seen);
             at.iter().for_each(|p| player_ref(*p, seen));
         }
+        Effect::CreateTokenCopiesAttacking(k, at) => {
+            obj_ref(k.of, seen);
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
+        }
         Effect::PutAttached {
             set,
             controller,
@@ -487,6 +493,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p) => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
+            gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

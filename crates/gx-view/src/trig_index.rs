@@ -186,7 +186,7 @@ pub fn zone_classes(on: On) -> u16 {
         1 << c as u16
     }
     match on {
-        On::Enter => b(ZoneClass::Enter),
+        On::Enter | On::CreatesToken => b(ZoneClass::Enter),
         On::Die => b(ZoneClass::Die),
         // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
         // subject test keeps only the moves whose cause is a sacrifice.
@@ -320,6 +320,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     } else {
         match t.on {
             On::Enter
+            | On::CreatesToken
             | On::Die
             | On::Leave
             | On::LeaveToExile
@@ -345,8 +346,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // CR 702.29c-d: a discard is a move to a graveyard (`zone_classes`).
             On::Discard => (EventKind::ZoneMove, 0),
             On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
-            // CR 715.2b: a chapter ability waits for lore counters put on its
-            // Saga; the qualifier drops every other counter kind.
+            // CR 715.2b: chapter waits for lore counters on its Saga.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
             // CR 107.14: the seat counter row (not an object's counter of that id).
             On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
@@ -366,6 +366,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::ControlChange => (EventKind::ControlChange, 0),
             // CR 615.13: a prevention effect applied to one source's damage.
             On::DamagePrevented => (prevented_kind(), 0),
+            On::BecomesMonstrous => (EventKind::Designate, 0),
             // Returned above: a state trigger has no event.
             On::State
             | On::ManifestDread
@@ -376,12 +377,11 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::FullyUnlock
             | On::Unblocked
             | On::BlockersDeclared
-            | On::BecomesTarget => (EventKind::Act, 0),
+            | On::BecomesTarget
+            | On::Connives => (EventKind::Act, 0),
         }
     };
-    // CR 603.6c: a card's own "put into a graveyard from anywhere" row is never
-    // a leaves-the-battlefield ability, even from the battlefield: it reads the
-    // card where it is after the event and does not look back (603.10a).
+    // CR 603.6c: "put into a graveyard from anywhere" is never a leaves trigger.
     // Engine point (CR 603.6c): every "put into a graveyard" row looks back.
     let wrong = t.on == On::ToGraveyard && gx_state::mutant::on("to-graveyard-looks-back");
     // Engine point (CR 603.6c): a card's own row looks back from the battlefield.

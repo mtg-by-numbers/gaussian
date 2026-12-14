@@ -1,0 +1,44 @@
+# When the combat phase itself is skipped, the point named by an ability that
+# may be used "only before the combat damage step" does not exist, so it may be
+# used only before the precombat main phase ends (CR 506.8e; one window check
+# serves a spell and an ability, 506.8g). p1 skips its next combat phase in the
+# first main phase: the ability is offered there and not in the second main
+# phase. Four seats.
+scenario before-combat-damage-closes-when-the-combat-phase-is-skipped
+cites 506.8e
+source cr-rule 506.8e
+seats 4
+format commander
+tag combat cast timing skip oracle multiplayer
+def "Mist Keeper" oracle d5e6ac6b-5786-4d98-8037-0867e365fc93
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Cove" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Mist Keeper" as @keeper
+card p1 battlefield "Red Ridge" as @r1
+card p1 battlefield "Red Ridge" as @r2
+card p1 battlefield "Green Glade" as @g1
+card p1 battlefield "White Meadow" as @w1
+card p1 battlefield "Blue Cove" as @u1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SKIP_NEXT p1 3
+
+[expect]
+offered activate @keeper
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+not-offered activate @keeper

@@ -292,4 +292,22 @@ pub enum TriggerEvent {
         to: PlayerSet,
         objects: Filter,
     },
+    /// A permanent passing the filter becomes monstrous (CR 701.37a, 603.2):
+    /// "when this creature becomes monstrous".
+    BecomesMonstrous(Filter),
+    /// A permanent passing the filter connives (CR 701.50f, 603.2): "whenever a
+    /// creature you control connives". Reads last known information when the
+    /// permanent left the battlefield before conniving (CR 701.50b).
+    Connives(Filter),
+    // #4658 (D-LABEL, appended)
+    /// A player of `players` creates a token passing `objects` (CR 111.2,
+    /// 603.2): matched on `Cause::Create` rows for the creator. A copy of a
+    /// permanent spell that becomes a token on resolution is not created
+    /// (CR 608.3f, 707.10f).
+    CreatesToken {
+        /// Who creates it, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the created token must be.
+        objects: Filter,
+    },
 }

@@ -362,7 +362,7 @@ fn plain(a: &Value) -> bool {
 /// to [`super::counter::kind`] and [`number`].
 fn bf_arrival(b: &Value) -> Result<(bool, Option<(Counter, Amount)>), Refusal> {
     let arr = field(b, "arrival");
-    if !null(arr.get("controller")) || !empty(arr.get("states")) {
+    if !null(arr.get("controller")) {
         return Err(shape("arrival"));
     }
     let tapped = match arr.get("tapped") {
@@ -537,10 +537,39 @@ const OWNER_EACH: PlayerRef = PlayerRef::OwnerOf(ObjRef::SourceCard);
 
 /// A `Move` of a non-selected object set onto the battlefield (CR 400.6,
 /// 110.2a, 122.1, 122.6, 614.1d).
+fn bf_attacking(b: &Value) -> Result<Option<Option<PlayerRef>>, Refusal> {
+    let states = field(b, "arrival").get("states");
+    if empty(states) {
+        return Ok(None);
+    }
+    let Some([s]) = states.and_then(Value::arr) else {
+        return Err(shape("arrival"));
+    };
+    let Some(atk) = s.get("Attacking").filter(|v| v.obj().is_some()) else {
+        return Err(shape("arrival"));
+    };
+    super::lanes::token_attacking::defender(atk)
+        .map(Some)
+        .map_err(|_| shape("arrival"))
+}
+
 fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
+    let attacking = bf_attacking(b)?;
     let (tapped, counters) = bf_arrival(b)?;
     let from = object_set(field(a, "objects"))?;
     let (to, controller) = bf_controller(field(b, "controller"), &from)?;
+    if let Some(at) = attacking {
+        if to != Dest::Battlefield {
+            return Err(shape("arrival"));
+        }
+        return Ok(Effect::Library(Box::new(Library::PutAttacking {
+            from: Chosen::Set(from),
+            controller,
+            tapped,
+            counters,
+            at,
+        })));
+    }
     // CR 122.6: held exile returns with a single +1/+1 or -1/-1 counter under owner.
     if let Some((counter, count)) = &counters
         && to == Dest::BattlefieldUnderOwner

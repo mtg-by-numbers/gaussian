@@ -102,6 +102,12 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     if act.str() == Some("Recruit") {
         return Some(recruit(a));
     }
+    if let Some(x) = act.get("Airbend") {
+        return Some(airbend(a, x));
+    }
+    if act.str() == Some("Forage") {
+        return Some(forage(a));
+    }
     if let Some(x) = act.get("GainEnergy") {
         return Some(gain_energy(a, x));
     }
@@ -132,6 +138,72 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
         (Ok(_), "Venture") => Err(super::shape("venture actor")),
         (Ok(_), _) => Err(super::shape("monarch actor")),
     })
+}
+
+/// "Airbend" (CR 701.65a): the one permanent named is exiled, and its owner may
+/// cast it for {2} while it stays exiled. The actor is the ability's controller.
+fn airbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("airbend"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("airbend actor"));
+    }
+    Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Airbend(
+        obj_ref(field(x, "object"))?,
+    )))])
+}
+
+/// "Forage" as an instruction (CR 701.61a): exile three cards from your graveyard or
+/// sacrifice a Food, one payment of the two ways (CR 118.8). The actor is the
+/// ability's controller; the cost form (a part of an activation's cost) is not built.
+fn forage(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::cost::{Cost, CostPart};
+    use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
+    if !is_you(field(a, "actor")) {
+        return Err(shape("forage actor"));
+    }
+    let yard = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(gx_ir::filter::PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    let food = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        // Mutant: any permanent you control.
+        filter: Filter::AllOf(if crate::toggle::on("forage-sacrifices-any") {
+            vec![Filter::Controller(Relation::You)]
+        } else {
+            vec![
+                Filter::Subtype("Food".into()),
+                Filter::Controller(Relation::You),
+            ]
+        }),
+    };
+    let exile = CostPart::Move {
+        set: yard,
+        // Mutant: two cards, not three.
+        count: if crate::toggle::on("forage-exiles-two") {
+            2
+        } else {
+            3
+        },
+        to: gx_ir::effect::Destination::Exile,
+    };
+    let sac = CostPart::Sacrifice {
+        set: food,
+        count: 1,
+    };
+    let one = |p| Cost { parts: vec![p] };
+    // Mutant: the exile is the only way.
+    let ways = if crate::toggle::on("forage-exile-only") {
+        vec![one(exile.clone()), one(exile)]
+    } else {
+        vec![one(exile), one(sac)]
+    };
+    let cost = Cost {
+        parts: vec![CostPart::OneOf(ways)],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
 }
 
 /// "Get {E}..." (CR 107.14): the actors each put that many energy counters on
@@ -168,9 +240,9 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
 /// shape.
 pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    // A goad of a set (CR 701.15a) is one effect (`lanes::goad`).
+    // A goad of a set or target union (CR 701.15a) (`lanes::goad`).
     if field(field(a, "action"), "Goad").obj().is_some() {
-        return super::lanes::goad::each(a).map(|e| vec![e]);
+        return super::lanes::goad::each(a);
     }
     let phase = field(field(a, "action"), "PhaseOut");
     if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {

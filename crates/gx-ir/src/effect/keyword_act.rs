@@ -53,6 +53,12 @@ pub enum KeywordAct {
     /// that one, from neither or from the other; when it already is, nothing
     /// happens and nothing is heard.
     BecomeDayNight(crate::flow::DayNight),
+    // #5223 (appended)
+    /// The permanent is airbent (CR 701.65a): it is exiled, and for as long as
+    /// it stays exiled its owner may cast it by paying {2} rather than its
+    /// mana cost. A permanent that is gone is not exiled and gets no permission
+    /// (CR 608.2b); an airbent spell is not built.
+    Airbend(ObjRef),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

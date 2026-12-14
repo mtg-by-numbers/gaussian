@@ -35,6 +35,7 @@ pub(super) const ALL: &[(u8, &str)] = &[
     (super::escape::CAST_AS, "escape::CAST_AS"),
     (exile_permit::HELD_CAST_AS, "HELD_CAST_AS"),
     (exile_permit::HELD_CAST_AS_COLOUR, "HELD_CAST_AS_COLOUR"),
+    (exile_permit::HELD_CAST_AS_TWO, "HELD_CAST_AS_TWO"),
 ];
 
 #[cfg(test)]

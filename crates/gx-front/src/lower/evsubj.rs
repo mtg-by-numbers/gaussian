@@ -86,6 +86,8 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::AttacksDefender { .. }
         | TriggerEvent::Blocks(_)
+        | TriggerEvent::BecomesMonstrous(_)
+        | TriggerEvent::Connives(_)
         | TriggerEvent::Cast { .. }
         | TriggerEvent::CastGiven { .. } => true,
         // The group names the dealing source for a source's trigger (one
@@ -115,6 +117,8 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::AttacksAlone(_)
             | TriggerEvent::AttacksDefender { .. }
             | TriggerEvent::Blocks(_)
+            | TriggerEvent::BecomesMonstrous(_)
+            | TriggerEvent::Connives(_)
     ) || matches!(
         ev,
         TriggerEvent::Damage(d)

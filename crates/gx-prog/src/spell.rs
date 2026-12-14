@@ -373,6 +373,17 @@ pub enum On {
     /// Control of a permanent changes (CR 603.10d): a `ControlChange` row;
     /// looks back when matching control loss. Appended.
     ControlChange,
+    /// A permanent becomes monstrous (CR 701.37a, 603.2): a `Designate` row of
+    /// `MONSTROUS` on an object (`seat == SEAT_NONE`). Appended.
+    BecomesMonstrous,
+    /// A permanent completes a connive (CR 701.50f, 603.2): an `Act` row of
+    /// action `CONNIVED`, `a` the permanent and `seat` its controller. Appended.
+    Connives,
+    /// A player creates a token on the battlefield (CR 111.2, 603.2): a
+    /// `ZoneMove` with `Cause::Create` and `CREATE_TOKEN`, matched post-batch
+    /// for the creator seat, never on a resolved spell copy (CR 608.3f,
+    /// 707.10f). Appended.
+    CreatesToken,
 }
 
 impl On {

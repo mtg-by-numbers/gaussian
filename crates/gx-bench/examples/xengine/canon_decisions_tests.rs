@@ -59,6 +59,7 @@ pub(in crate::canon_adapter) fn test_session<'a, P: Program>(
         atk_chosen: Vec::new(),
         blk_rows: Vec::new(),
         divide_plan: Vec::new(),
+        shield_plan: Vec::new(),
         combat_plans: Vec::new(),
         trig_rows: Vec::new(),
         kick: Default::default(),
@@ -695,6 +696,9 @@ mod encoding;
 
 #[path = "canon_sync_tests.rs"]
 pub(in crate::canon_adapter) mod sync_tests;
+
+#[path = "canon_chars_tests.rs"]
+mod chars_tests;
 
 /// The contract's creature-type list (`creature_types.tsv`, gap G1): the
 /// program's creature names in byte order, tab-separated on one line, and the rank the

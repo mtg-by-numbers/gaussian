@@ -59,6 +59,10 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::LeavesGraveyard",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
     "ObjectEvent::PhasesOut",
+    // "When this creature becomes monstrous" (CR 701.37a), `TriggerEvent::BecomesMonstrous`.
+    "ObjectEvent::BecomesMonstrous",
+    // "Whenever a creature connives" (CR 701.50f), `TriggerEvent::Connives`.
+    "ObjectEvent::Connives",
     // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
@@ -76,6 +80,8 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::ControlChanges",
     // "Whenever you sacrifice a permanent" (CR 701.21a), `TriggerEvent::Sacrifices`.
     "PlayerEvent::Sacrifices",
+    // "Whenever you create a token" (CR 111.2, 603.2), `TriggerEvent::CreatesToken`.
+    "PlayerEvent::CreatesToken",
     // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.
     "PlayerEvent::CommitsCrime",
     // "Whenever you get {E}" (CR 107.14), `TriggerEvent::GetsEnergy`.
@@ -267,6 +273,8 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Learn",
     "KeywordAction::Recruit",
     "KeywordAction::Endure",
+    "KeywordAction::Forage",
+    "KeywordAction::Airbend",
     "ActivatedKeyword::Exhaust",
     "ActivatedKeyword::Boast",
     "ManaProduction::Amount",

@@ -133,7 +133,7 @@ impl super::Mutation {
             Self::CrCompileD(m) => Some(super::cr_compile_d::toggle(m)),
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
-            Self::CrCompileKeywordAct(m) => Some(super::cr_compile_keyword_act::toggle(m)),
+            Self::CrCompileKeywordAct(m) => super::cr_compile_keyword_act::toggle(m),
             Self::CrCompileManifest(m) => Some(super::cr_compile_manifest::toggle(m)),
             Self::CrCompilePopulate(m) => Some(super::cr_compile_populate::toggle(m)),
             Self::CrCompileRedirect(m) => Some(super::cr_compile_redirect::toggle(m)),

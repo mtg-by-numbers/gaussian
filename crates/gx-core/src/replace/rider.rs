@@ -63,7 +63,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     e: &ReplEntry,
 ) -> Result<(), ReplError> {
     if routine::form(e.routine) == routine::MADNESS {
-        return madness(g, rows, at);
+        return madness(g, ch, rows, at, e);
     }
     if routine::form(e.routine) == routine::SHIELD_GAIN {
         return shield_gain(g, rows, at, e);
@@ -113,8 +113,10 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
 /// CR 400.7), which `trigger::madness` pends the madness trigger from.
 fn madness<G: EmitStore + ?Sized>(
     g: &mut G,
+    ch: &View<'_>,
     rows: &mut Rows<'_>,
     at: usize,
+    e: &ReplEntry,
 ) -> Result<(), ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let n = g.regions().n;
@@ -131,9 +133,18 @@ fn madness<G: EmitStore + ?Sized>(
         slot: o.slot,
         incarnation: zone::next_incarnation(o.incarnation),
     };
+    // CR 702.88a: a rebound entry's mark holds one more than the seat that
+    // controls the spell (the delayed trigger's controller, CR 603.7f), where
+    // a madness mark holds 0.
+    let value = if routine::arg(e.routine) == gx_view::repl_index::rebound::ARG {
+        let seat = controller_of(g, ch, ev.a).ok_or(ReplError::Staging)?;
+        u32::from(seat) + 1
+    } else {
+        0
+    };
     let mark = Event::new(K::LinkSet, ev.batch)
         .with_a(made.to_u32())
-        .with_b(u32::from(crate::marks::link::MADNESS));
+        .with_b(u32::from(crate::marks::link::MADNESS) | value << 16);
     rows.insert_child(at, mark)?;
     rows.set_applied(at + 1, EMPTY)
 }

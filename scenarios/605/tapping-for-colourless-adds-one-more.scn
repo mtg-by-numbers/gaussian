@@ -1,5 +1,6 @@
-# Deck-004's artifact, reduced to its tap-for-mana trigger: "Whenever you tap
-# a permanent for {C}, add an additional {C}". The trigger is a triggered mana
+# Deck-004's artifact, reduced to its tap-for-mana trigger: it adds an
+# additional {C} whenever its controller taps a permanent for {C}. The trigger
+# is a triggered mana
 # ability (CR 605.1b), so the mana it adds is part of the potential the listing
 # reads (CR 601.2g): two {C} lands are four colourless mana of potential, not
 # two, and a {C}{C}{C} spell is offered. The mana arrives at once, with nothing

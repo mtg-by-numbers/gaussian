@@ -1,6 +1,6 @@
-# Four seats. A real creature (Oracle id 82b6a283-9897-4ce1-8de3-e7579cc9b75b):
-# "When this creature enters, you may sacrifice another creature. When you do,
-# destroy target nonland permanent." The reflexive trigger is made only when
+# Four seats. A real creature (Oracle id 82b6a283-9897-4ce1-8de3-e7579cc9b75b)
+# has an enters trigger: its controller may sacrifice another creature, and when
+# they do, a target nonland permanent is destroyed. The reflexive trigger is made only when
 # the sacrifice was done (CR 603.12). The first copy sacrifices another
 # creature; its trigger goes on the stack and its target is chosen then (CR
 # 601.2c): the first copy itself is chosen and destroyed, the other candidate

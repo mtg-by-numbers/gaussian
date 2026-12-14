@@ -14,9 +14,9 @@
 //! flexible units, then the exact matching on what is left plus the yields; an activation first
 //! takes that cost-free word out of the supply, so a source never adds both nor pays its own cost.
 //! Exact within its limits, which only ever refuse: a yield pays the cost being paid and never
-//! another such ability's cost, a unit restricted to anything but abilities or a multi-unit
-//! alternative pays no such cost (a source of several alternatives pays it with its one
-//! unrestricted unit), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
+//! another such ability's cost, a unit restricted to anything but the abilities its source meets
+//! pays no such cost (a source of several alternatives pays it with one unit of one alternative,
+//! the rest of that alternative lost), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
 //! allocation (D2).
 
 use gx_prog::spell::{GENERIC, Pips};
@@ -70,6 +70,10 @@ pub struct Coupled {
     /// (the high half of the `admit` mask of its activation, CR 106.6): which
     /// restricted units may pay its cost beside the [`COST_ADMIT`] classes.
     pub pays: [u64; COUPLED],
+    /// The ability uses of its card types each entry's source admits, bit `c`
+    /// for use code `c` (1 to 7): the card-type classes (1 to 63) whose
+    /// ability use is among them may pay its cost too.
+    pub uses: [u8; COUPLED],
 }
 
 /// The [`Coupled::half`] of two costs that differ in one typed pip: `cost`
@@ -129,6 +133,7 @@ impl Coupled {
             count: [0; COUPLED],
             half: [0; COUPLED],
             pays: [0; COUPLED],
+            uses: [0; COUPLED],
         }
     }
 
@@ -163,17 +168,20 @@ impl Coupled {
     }
 
     /// [`push_entry`](Self::push_entry) for a source that admits the classes
-    /// the high classes `pays` as an ability; entries merge only when `pays` is equal too.
+    /// `pays` (a source's `admit` mask) as an ability; entries merge only
+    /// when the classes it keeps are equal too.
     pub fn push_for(
         &mut self,
         (cost, half): (Pips, u8),
         mut words: [u32; COUPLED_WORDS],
         (free, count): (u32, u8),
-        pays: u64,
+        pays: u128,
     ) -> bool {
         if count == 0 {
             return true;
         }
+        // The ability uses are the classes of the first row, spell use 0.
+        let (pays, uses) = ((pays >> 64) as u64, (pays & 0xfe) as u8);
         let [a, b] = words;
         if a == 0 {
             words = [b, 0];
@@ -193,6 +201,7 @@ impl Coupled {
             key == (Some(&cost), Some(&words), Some(&free))
                 && s.half.get(*i) == Some(&half)
                 && s.pays.get(*i) == Some(&pays)
+                && s.uses.get(*i) == Some(&uses)
         };
         if let Some(i) = (0..n).find(|i| same(self, i)) {
             return match self.count.get_mut(i) {
@@ -214,9 +223,10 @@ impl Coupled {
             self.count.get_mut(n),
             self.half.get_mut(n),
             self.pays.get_mut(n),
+            self.uses.get_mut(n),
         ) {
-            (Some(c), Some(w), Some(f), Some(k), Some(h), Some(a)) => {
-                (*c, *w, *f, *k, *h, *a) = (cost, words, free, count, half, pays);
+            (Some(c), Some(w), Some(f), Some(k), Some(h), Some(a), Some(u)) => {
+                (*c, *w, *f, *k, *h, *a, *u) = (cost, words, free, count, half, pays, uses);
                 self.len += 1;
                 true
             }
@@ -343,17 +353,39 @@ fn refuted(s: &Supply, pips: &WidePips, admit: u128) -> bool {
         && !pays_base(&free, pips, admit)
 }
 
+/// The card-type classes (1 to 63) whose ability use is among `uses` (bit `c`
+/// for use code `c`): the class of spell use `s` and ability use `c` is
+/// `s << 3 | c`, so each code is one column of eight.
+fn use_classes(uses: u8) -> u64 {
+    (0..8).fold(0u64, |m, c| {
+        m | (u64::from(uses >> c & 1) * (0x0101_0101_0101_0101 << c))
+    })
+}
+
 type After<'a> = (&'a Pips, &'a [u32; mana::CELLS]);
 
 /// Whether `s` pays `a`'s cost then, with its units, pays `p` (CR 601.2g).
-pub(crate) fn pays_after(s: &Supply, a: After, p: &impl PipCost, admit: u128) -> bool {
-    try_after(s, a, p, admit) == Some(true)
+/// `own` is the classes the cost's source admits ([`COST_ADMIT`] and its own
+/// subtype classes, CR 106.6): the units that may pay that cost.
+pub(crate) fn pays_after(
+    s: &Supply,
+    a: After,
+    p: &impl PipCost,
+    (admit, own): (u128, u128),
+) -> bool {
+    try_after(s, a, p, (admit, own)) == Some(true)
 }
 
 /// [`pays_after`]; `None`, which proves nothing, when the search ran out of steps.
-pub(crate) fn try_after(s: &Supply, a: After, p: &impl PipCost, admit: u128) -> Option<bool> {
+pub(crate) fn try_after(
+    s: &Supply,
+    a: After,
+    p: &impl PipCost,
+    (admit, own): (u128, u128),
+) -> Option<bool> {
     let pips = p.wide();
     let (base, mut search) = Search::new(s, &pips, admit);
+    search.after = own;
     let cur = Yields(*a.1, [(0, 0, 0); COUPLED], 0);
     let st = (&base, &Yields::EMPTY, &cur, s.coupled.count);
     let ok = search.cost((usize::MAX, 0), st, *a.0, 0, None);
@@ -366,6 +398,9 @@ struct Search<'a> {
     pips: &'a WidePips,
     admit: u128,
     budget: u32,
+    /// The classes whose units pay the cost of the ability the search begins
+    /// with ([`try_after`]); [`COST_ADMIT`] for a coupled entry's own cost.
+    after: u128,
 }
 
 impl<'a> Search<'a> {
@@ -377,6 +412,7 @@ impl<'a> Search<'a> {
             pips,
             admit,
             budget: BUDGET,
+            after: COST_ADMIT,
         };
         (base, search)
     }
@@ -512,15 +548,17 @@ impl<'a> Search<'a> {
             *p -= 1;
         }
         let same = rest.get(pip_of(g)).is_some_and(|&p| p > 0);
-        // The classes the source being paid for admits (CR 106.6); a payment
-        // after another ability's cost knows only the any-ability classes.
+        // The classes the source being paid for admits (CR 106.6); the cost
+        // of the ability a payment follows ([`try_after`]) has its own.
         let pay = self
             .c
             .pays
             .get(step.0)
-            .copied()
+            .zip(self.c.uses.get(step.0))
             .filter(|_| !gx_state::mutant::on("coupled-cost-source-mask-ignored"))
-            .map_or(COST_ADMIT, |hi| COST_ADMIT | u128::from(hi) << 64);
+            .map_or(self.after, |(&hi, &uses)| {
+                COST_ADMIT | u128::from(hi) << 64 | u128::from(use_classes(uses))
+            });
         let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX) + multi_nodes(sup);
         let ex = usize::from(!avail.empty()) * (mana::CELLS + usize::from(avail.2).min(COUPLED));
         for node in from..sn + ex {
@@ -628,11 +666,12 @@ fn multi_nodes(sup: &Supply) -> usize {
 }
 
 /// Takes the source of bucket `b` of `out.multi` out of it when one of its
-/// alternatives is one unrestricted unit that pays a pip of group `g` (CR
-/// 605.3a: the source's one `{T}` makes that unit or another alternative, and
-/// the cost is paid with that unit; CR 106.6: a restricted alternative is
-/// not one that pays, so a land with a restricted second ability still pays
-/// with its plain one).
+/// alternatives holds a unit that pays a pip of group `g` and that `pay`
+/// admits (CR 605.3a: the source's one `{T}` makes that alternative, and the
+/// cost is paid with one of its units, the others lost; CR 106.6: a unit
+/// restricted to a use the paid-for ability does not meet is not one that
+/// pays, so a land with a restricted second ability still pays with its plain
+/// one).
 fn take_multi(out: &mut Supply, b: usize, (g, pay): (usize, u128)) -> bool {
     let n = usize::from(out.multi.n_alts.get(b).copied().unwrap_or(0)).min(multi::ALTS);
     let (Some(&keys), Some(&amts), Some(&masks)) = (
@@ -653,7 +692,7 @@ fn take_multi(out: &mut Supply, b: usize, (g, pay): (usize, u128)) -> bool {
             } else {
                 type_mask(k)
             };
-            a == 1
+            (a == 1 || a > 1 && !gx_state::mutant::on("coupled-cost-one-unit-alts"))
                 && pays_cost(k, pay)
                 && m & !(TYPE_BITS | multi::GEN_ONLY) == 0
                 && if m & multi::GEN_ONLY != 0 {

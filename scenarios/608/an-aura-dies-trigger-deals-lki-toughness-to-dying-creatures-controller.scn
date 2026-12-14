@@ -1,6 +1,6 @@
-# An Aura (by Oracle id; the name here is invented): "When enchanted creature
-# dies, this Aura deals damage equal to that creature's toughness to that
-# creature's controller" (CR 303.4, 603.10a, 608.2h). p1's 2/2 carrying a
+# An Aura (by Oracle id; the name here is invented) whose dies trigger on the
+# creature it enchants deals damage equal to that creature's toughness to that
+# creature's controller (CR 303.4, 603.10a, 608.2h). p1's 2/2 carrying a
 # +1/+1 counter (toughness 3) is controlled by p2 via a control Aura and
 # enchanted by p1's dies-trigger Aura. When the creature dies, both Auras go to
 # the graveyard as SBAs, and the trigger still deals 3 damage (LKI toughness) to

@@ -1,0 +1,30 @@
+# Four seats. A real creature with a plain {T} ability for one mana of any
+# colour and a second {T} ability for two mana that only a Lesson spell may use
+# (Oracle id 9928773d-3f35-4b0e-965d-4233e04398fb), beside a land that taps for
+# {G}. A {1}{U} spell (Oracle id 584fe1e4-029d-43fe-8c9e-6995dd392d65) is paid
+# by the creature's plain ability for the {U} and the land for the {1}: the
+# restricted pair does not shadow the plain ability when the colour needed is
+# not the land's (CR 106.1, 106.6, 601.2g, 605.3a).
+scenario an-any-colour-ability-beside-a-restricted-pair-pays-the-colour-the-land-lacks
+cites 106.6 601.2g
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana oracle multiplayer
+def "Stand-in Grower" oracle 9928773d-3f35-4b0e-965d-4233e04398fb
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Blue Spell" oracle 584fe1e4-029d-43fe-8c9e-6995dd392d65
+
+[setup]
+card p1 battlefield "Stand-in Grower" as @grower
+card p1 battlefield "Stand-in Forest" as @forest
+card p1 hand "Stand-in Blue Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell

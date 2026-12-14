@@ -10,7 +10,7 @@ stopped. This tool only reads traces; it never runs an engine. Output is determi
 keys, no clock). A measured parity.json or report is never committed.
 
 Classes of the first divergence (a game's pair record stream is its D, S, B, E and X lines in file
-order; O, P, U, M and R lines are side data keyed by game and stream index):
+order; O, P, U, C, F, M and R lines are side data keyed by game and stream index):
 
   start        the first S (k = 0) differs
   sequence     a different record kind, k, seat, kind or purpose at the same place
@@ -21,6 +21,8 @@ order; O, P, U, M and R lines are side data keyed by game and stream index):
   payment      a projection whose differing fields are only tapped flags or pool
   follow       an `X follow` at or before the divergence: a follower could not take the leader's
                payment step (detail `<side>:<token>`, e.g. `b:not-offered 0114`)
+  chars        D and S agree and a `C` differs: a permanent's power, toughness, types or colours after
+               the layers (with F: the differing field names and `detail.permanents`); keywords are later
   terminal     the E record differs, or one trace ends where the other goes on
 
 An `M` record (the payment a leader made) is read into `game["M"][(k, n)]`, side data like `O`,
@@ -75,6 +77,7 @@ if _HERE not in sys.path:
 
 from botview_diff import (BF_FIELDS, PERM_FIELDS, VIEW_VERSION, _decode_projection,
                           _decode_view, _diff_projection, projection_fields, view_fields)
+from chars_diff import chars_detail, chars_fields
 
 __all__ = ("BF_FIELDS", "PERM_FIELDS", "VIEW_VERSION", "_decode_projection",
            "_decode_view", "_diff_projection", "projection_fields", "view_fields")
@@ -87,7 +90,7 @@ I16_BOUND = (32767, -32768)
 # the follower goes on): the same game, excluded as `i16-bound` (owner A31 a, 12-06).
 LIFE_BOUND = -32000
 CLASSES = ("start", "sequence", "options", "policy", "projection", "botview", "payment", "follow",
-           "terminal")
+           "chars", "terminal")
 X_CLASSES = ("chance", "stall", "unencodable", "error", "panic", "follow")
 KEEP = 10
 SCHEMA = "parity/1"
@@ -168,6 +171,15 @@ def _projection(f):
     if len(raw) % 2 or any(c not in "0123456789abcdef" for c in raw):
         raise ValueError("invalid lowercase hex field")
     return ("P", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), bytes.fromhex(raw))
+
+
+def _chars_hash(f):
+    return ("C", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _hex(f[2]))
+
+
+def _chars_bytes(f):
+    rec = _projection(f)
+    return ("F",) + rec[1:]
 
 
 def _botview(f):
@@ -289,6 +301,7 @@ def _left_out(f):
 # optional trailing fields (`M`'s `offer`).
 RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _exception),
            "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
+           "C": (3, _chars_hash), "F": (3, _chars_bytes),
            "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle),
            "G": (5, _given), "N": (9, _left_out)}
 
@@ -347,7 +360,7 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "R": [], "G": [], "N": [],
+            "M": {}, "R": [], "G": [], "N": [], "C": {}, "F": {}, "C_at": {}, "F_at": {},
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
@@ -359,15 +372,16 @@ def parse_trace(path, text=None):
             game[rec[0]].append(rec)
             continue
         pend, tag = pending.setdefault(rec[1], {}), rec[0]
-        if tag in ("O", "P", "U"):
+        if tag in ("O", "P", "U", "C", "F"):
             k, payload, stream = rec[2], rec[3], game["stream"]
             game[tag][k] = payload
-            if tag == "P":
-                idx = _find_owner(stream, "S", k, game["P_at"])
+            if tag in ("P", "C", "F"):
+                # Side data of the S of the same k (`C` and `F`: its layer results, #5174).
+                idx = _find_owner(stream, "S", k, game[tag + "_at"])
                 if idx is not None:
-                    game["P_at"][idx] = payload
+                    game[tag + "_at"][idx] = payload
                 else:
-                    pend[("P", k)] = payload
+                    pend[(tag, k)] = payload
             elif tag == "O":
                 idx = _find_owner(stream, "D", k, game["O_at"], after=_last_tag(stream, "B", k))
                 if idx is not None:
@@ -386,8 +400,10 @@ def parse_trace(path, text=None):
         else:
             idx = len(game["stream"])
             game["stream"].append(rec)
-            if tag == "S" and ("P", rec[2]) in pend:
-                game["P_at"][idx] = pend.pop(("P", rec[2]))
+            if tag == "S":
+                for side in ("P", "C", "F"):
+                    if (side, rec[2]) in pend:
+                        game[side + "_at"][idx] = pend.pop((side, rec[2]))
             elif tag == "B" and ("U", rec[2]) in pend:
                 # U before B: the B gets it too; it stays pending for the D at this k
                 game["U_at"][idx] = pend[("U", rec[2])]
@@ -621,12 +637,37 @@ def _plays_left_out(game):
     return [len(found), sum(found.values())]
 
 
+def _chars_walk(ga, gb, limit):
+    """Stream index of the first S whose `C` (layer results) hashes differ on the two sides, before index
+    `limit` (None: no limit), or None. A sync point is read only when both sides wrote a `C` for it, and a
+    game-over one is not (its object lists are not compared, `GAME_OVER_ZONES`)."""
+    ca, cb = ga.get("C_at") or {}, gb.get("C_at") or {}
+    for i in sorted(ca.keys() & cb.keys()):
+        if limit is not None and i >= limit:
+            return None
+        if ca[i] != cb[i] and not _game_over_chars(ga, gb, i):
+            return i
+    return None
+
+
+def _game_over_chars(ga, gb, i):
+    pa, pb = _side(ga, "P", i, ga["stream"][i][2]), _side(gb, "P", i, gb["stream"][i][2])
+    try:
+        return _game_over(_decode_projection(pa)[0]) and _game_over(_decode_projection(pb)[0])
+    except Exception:
+        return False
+
+
 def _compare(ga, gb):
     sa, sb = ga["stream"], gb["stream"]
     i = _walk(sa, sb)
     while i is not None and _game_over_zones_only(
             ga, gb, sa[i] if i < len(sa) else None, sb[i] if i < len(sb) else None, i):
         i = _walk(sa, sb, i + 1)
+    # D and S agree up to i, so a `C` that differs before it is a layer fault alone: class `chars`.
+    ci = _chars_walk(ga, gb, i)
+    if ci is not None:
+        i = ci
     ex = _exclusion((sa, sb), i)
     if ex:
         return {"status": "excluded", "reason": ex[1], "detail": ex[2], "_idx": ex[0]}
@@ -644,7 +685,9 @@ def _compare(ga, gb):
     rb = sb[i] if i < len(sb) else None
     tag = (ra or rb)[0]
     found = _pair_field(tag, ra, rb, ga, gb, i)
-    if found is None:
+    if ci is not None:
+        cls, field = "chars", _chars_field(ga, gb, i, ra[2])
+    elif found is None:
         cls, field = _sync_class(ga, gb, ra, i)
     else:
         cls, field = found
@@ -658,6 +701,8 @@ def _compare(ga, gb):
         detail = _option_detail(ga, gb, ra, rb, i)
     elif cls == "policy":
         detail = _policy_detail(ga, gb, ra, rb, i)
+    elif cls == "chars":
+        detail = _chars_detail(ga, gb, i, k)
     else:
         detail = None
     if detail:
@@ -665,6 +710,18 @@ def _compare(ga, gb):
     res["depth"] = round(min(1.0, k / _total(sa, sb)), 6)
     res["_idx"] = i
     return res
+
+
+def _chars_field(ga, gb, i, k):
+    fa, fb = _side(ga, "F", i, k), _side(gb, "F", i, k)
+    if fa is None or fb is None:
+        return "chars_hash"
+    return ",".join(chars_fields(fa, fb)) or "bytes"
+
+
+def _chars_detail(ga, gb, i, k):
+    fa, fb = _side(ga, "F", i, k), _side(gb, "F", i, k)
+    return {"permanents": chars_detail(fa, fb)} if fa is not None and fb is not None else None
 
 
 def _option_detail(ga, gb, ra, rb, i=None):

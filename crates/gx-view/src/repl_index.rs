@@ -63,6 +63,7 @@ mod defs;
 pub mod everywhere;
 pub mod permanent;
 pub mod program;
+pub mod rebound;
 mod same;
 
 pub mod unearth;
@@ -354,10 +355,10 @@ pub mod qual {
     /// row, [`COMBAT`] or [`WON`], is no cause row: the probe reads the
     /// event).
     pub fn row(q: u8) -> Option<Row> {
-        let causes = if q == DISCARDED {
-            1 << Cause::Discard as u32
-        } else {
-            *CAUSES.get(usize::from(q.checked_sub(1)?))?
+        let causes = match q {
+            DISCARDED => 1 << Cause::Discard as u32,
+            super::rebound::RESOLVED => 1 << Cause::Resolve as u32,
+            _ => *CAUSES.get(usize::from(q.checked_sub(1)?))?,
         };
         let (from, to) = (ALL, ALL);
         Some(Row { causes, from, to })

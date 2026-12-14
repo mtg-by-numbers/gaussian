@@ -52,3 +52,12 @@ fn ring_ids_are_the_engine_ones() {
         gx_core::control::combat::require::RING_TEMPT_ACT
     );
 }
+
+/// The compile writes connive's completion event (CR 701.50f) with the engine's id.
+#[test]
+fn connived_id_is_the_engine_one() {
+    assert_eq!(
+        gx_compile::routine::keyword_act::OBJ_CONNIVED,
+        gx_core::control::combat::require::OBJ_CONNIVED
+    );
+}
