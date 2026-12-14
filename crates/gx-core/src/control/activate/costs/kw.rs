@@ -8,6 +8,9 @@
 //! passing the filter, a Food, in one pick that ends the leg; once a card is
 //! exiled only graveyard cards are offered.
 //!
+//! [`spell_legs::REMOVE_COUNTERS_FROM`] removes counters from one permanent the
+//! activator controls and chooses ([`remove_from`], CR 118.3, 602.2b, 122.8).
+//!
 //! Cost: one walk of the battlefield and one of the graveyard per payable test.
 
 use gx_prog::spell::{Leg, leg};
@@ -16,23 +19,50 @@ use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone;
-use gx_view::sba_cand::counter::MINUS_ONE;
+use gx_view::sba_cand::counter::{self, MINUS_ONE};
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{PART, SLOT_BASE, Who, each, each_unordered, emit, moved};
 use crate::legal::{Sink, class, code};
 
-/// How many objects leg `l` picks: one creature for a blight of any count.
+/// Whether leg kind `k` is paid by one pick that takes its counters: a blight, or a
+/// counter removal from a chosen permanent.
+pub(super) const fn pays(k: u8) -> bool {
+    matches!(k, spell_legs::BLIGHT | spell_legs::REMOVE_COUNTERS_FROM)
+}
+
+/// Pays the pick `o` of a leg [`pays`] names.
+pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    l: &Leg,
+) -> Result<(), StepError> {
+    if l.kind == spell_legs::BLIGHT {
+        blight(cx, f, o, l.n).map(|_| ())
+    } else {
+        remove_from(cx, f, o, l).map(|_| ())
+    }
+}
+
+/// How many objects leg `l` picks: one creature for a blight of any count, one
+/// permanent for a counter removal of any amount.
 pub(super) fn picks(l: &Leg) -> u16 {
     // Mutant: a blight is payable with no creature to take the counters (CR 701.68b).
     if l.kind == spell_legs::BLIGHT && gx_state::mutant::on("blight-no-creature-needed") {
         0
-    } else if l.kind == spell_legs::BLIGHT {
+    } else if pays(l.kind) {
         1
     } else {
         l.n
     }
+}
+
+/// How many objects leg `l` takes, a count of at least one.
+pub(in super::super) fn takes(l: &Leg) -> u16 {
+    picks(l).max(1)
 }
 
 /// How many more picks leg `l` asks for after `k`: a forage the first time
@@ -185,4 +215,53 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         };
         skip || sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
     });
+}
+
+/// Whether slot `s` holds the counters leg `l` removes (CR 122.8, 602.2b): the
+/// leg's amount of its kind, or of any kind together.
+pub(super) fn holds(l: &Leg, pool: &[CounterCell], s: &Slot) -> bool {
+    let (amount, kind) = super::counters::amount_kind(l);
+    // Mutant: a permanent with no counter is offered.
+    if gx_state::mutant::on("remove-counters-from-needs-none") {
+        return true;
+    }
+    let held = if kind == gx_prog::filter::atom::ANY_COUNTER {
+        counter::counters_total(pool, s)
+    } else {
+        counter::counters_in(pool, s, kind)
+    };
+    amount != 0 && kind != 0 && held >= u32::from(amount)
+}
+
+/// Pays the pick `o` of a remove-from leg: `n` counters leave it in one row
+/// (CR 122.8, 118.3). A leg of any kind takes the kind with the lowest id the
+/// permanent holds.
+pub(super) fn remove_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    l: &Leg,
+) -> Result<bool, StepError> {
+    // Mutant: the removal takes no counter.
+    if gx_state::mutant::on("remove-counters-from-takes-none") {
+        return Ok(true);
+    }
+    let (amount, mut kind) = super::counters::amount_kind(l);
+    if kind == gx_prog::filter::atom::ANY_COUNTER {
+        let r = cx.g.regions();
+        let Some(s) = r.slots.get(usize::from(o.slot)) else {
+            return Ok(false);
+        };
+        kind = (1..=u8::MAX)
+            .find(|&k| counter::counters_in(r.counter_spill, s, k) > 0)
+            .ok_or(StepError::OutOfRange)?;
+    }
+    let word = u32::from(kind) | u32::from(amount) << 8;
+    emit(
+        cx,
+        f,
+        &Event::new(EventKind::RemoveCounters, 0)
+            .with_a(o.to_u32())
+            .with_c(word),
+    )
 }

@@ -52,6 +52,7 @@ pub(super) use counters::remove_reps;
 pub(super) use grant::KEY as GRANT_KEY;
 mod identity_life;
 mod kw;
+pub(super) use kw::takes;
 mod life;
 
 /// The life a `LIFE_IDENTITY` leg pays (CR 903.4), for the Phyrexian search.
@@ -635,8 +636,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return kw::forage(cx, f, o, (&l, part, before));
     }
     count_pick(cx, f, &l, part)?;
-    if l.kind == spell_legs::BLIGHT {
-        return kw::blight(cx, f, o, l.n).map(|_| ());
+    if kw::pays(l.kind) {
+        return kw::pay(cx, f, o, &l);
     }
     if l.kind == leg::DISCARD {
         let to = pack_dest(zone::graveyard(usize::from(seat.0)), Pos::Top);
@@ -672,7 +673,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// [`NIBBLE`] objects, as "sacrifice X" and "tap X" make with a large X
 /// (CR 107.3a). A [`leg::TAP_POWER`] leg keeps its power total elsewhere.
 fn counts_in_word(l: &Leg) -> bool {
-    usize::from(l.n) > NIBBLE && l.kind != leg::TAP_POWER && (chosen(l.kind) || tap::taps(l.kind))
+    usize::from(l.n) > NIBBLE
+        && l.kind != leg::TAP_POWER
+        && l.kind != spell_legs::REMOVE_COUNTERS_FROM
+        && (chosen(l.kind) || tap::taps(l.kind))
 }
 
 /// The picks leg `l` has made, given the frame's `part` byte.

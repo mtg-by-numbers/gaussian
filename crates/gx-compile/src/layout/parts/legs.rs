@@ -334,7 +334,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
-        CostPart::Blight(n) if *n > 0 => blight_leg(*n, st)?,
+        CostPart::Blight(_) | CostPart::RemoveCountersFrom { .. } => kw_leg(part, st)?,
         CostPart::OneOf(opts) => forage_leg(opts, st)?,
         CostPart::Behold(f) => behold_leg(f, st)?,
         other => return Err(part_reason(other).into()),
@@ -352,6 +352,20 @@ fn behold_leg(f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     })
 }
 
+/// A blight cost or a counter removal from a chosen permanent; any other part is
+/// the census reason of its variant.
+fn kw_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    match part {
+        CostPart::Blight(n) if *n > 0 => blight_leg(*n, st),
+        CostPart::RemoveCountersFrom {
+            filter: f,
+            counter,
+            count,
+        } => remove_from_leg(f, *counter, *count, st),
+        other => Err(part_reason(other).into()),
+    }
+}
+
 /// A blight cost (CR 701.68a): `n` counters on one creature the payer controls.
 fn blight_leg(n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     let creature = Filter::Type(gx_ir::filter::CardType::Creature);
@@ -359,6 +373,31 @@ fn blight_leg(n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         kind: gx_prog::spell_legs::BLIGHT,
         n: u16::from(n),
         filter: filter::compile_with(&creature, Site::Cost, st, filter::fills::COST)?,
+    })
+}
+
+/// A cost of removing counters from one permanent the payer controls and
+/// chooses (CR 118.3, 602.2b, 122.8). The amount rides in bits 0 to 7 of `n`
+/// and the kind in bits 8 to 15; counters of any kind are one counter only, as
+/// the engine takes the kind itself.
+fn remove_from_leg(
+    f: &Filter,
+    counter: Option<gx_ir::effect::Counter>,
+    count: u8,
+    st: &Subtypes,
+) -> Result<spell::Leg, Refusal> {
+    let kind = match counter {
+        Some(c) => counter_id(c)?,
+        None if count == 1 => gx_prog::filter::atom::ANY_COUNTER,
+        None => return Err("engine:cost remove counters any kind".into()),
+    };
+    if count == 0 {
+        return Err("compile:counter count".into());
+    }
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::REMOVE_COUNTERS_FROM,
+        n: u16::from(count) | u16::from(kind) << 8,
+        filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
     })
 }
 

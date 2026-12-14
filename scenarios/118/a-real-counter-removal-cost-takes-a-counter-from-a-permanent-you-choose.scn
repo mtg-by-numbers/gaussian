@@ -1,0 +1,60 @@
+# CR 118.3, 602.2b: removing a counter from a permanent you choose is a cost,
+# paid as the ability is activated. A real artifact creature (Oracle id
+# ba48a1a6-a53f-4e7e-881a-472637a3a007) has an ability whose cost is {1} and a
+# counter removed from a creature its controller controls other than itself, and
+# whose effect puts a +1/+1 counter on it. Its controller has one other creature
+# with a counter and one without; an opponent has one with counters. Only the
+# controller's creature that holds a counter is offered; the pick pays, and the
+# effect resolves after. Four seats.
+scenario a-real-counter-removal-cost-takes-a-counter-from-a-permanent-you-choose
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost counters oracle multiplayer
+def "Counter Construct" oracle ba48a1a6-a53f-4e7e-881a-472637a3a007
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Counter Construct" as @hex counter +1/+1 6
+card p1 battlefield "Ash Bear" as @marked counter +1/+1 1
+card p1 battlefield "Ash Bear" as @bare
+card p2 battlefield "Ash Bear" as @theirs counter +1/+1 2
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hex 1
+
+[actions]
+p1 activate @hex ability 1
+
+[expect]
+decision p1 choose
+offered choose @marked
+not-offered choose @bare
+not-offered choose @theirs
+not-offered choose @hex
+
+[actions]
+p1 choose @marked
+
+[expect]
+counter @marked +1/+1 0
+counter @hex +1/+1 6
+counter @theirs +1/+1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @hex +1/+1 7
+counter @marked +1/+1 0
