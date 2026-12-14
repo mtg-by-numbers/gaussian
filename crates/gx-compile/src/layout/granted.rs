@@ -110,6 +110,30 @@ fn grant_keyword_trigger(tr: TriggerRow, list: &mut Vec<Granted>) -> Result<Vec<
     Ok(vec![Op::GrantTrigger(trig_idx)])
 }
 
+/// A granted static that is only rules about its grantee ("this creature can't
+/// be blocked", CR 113.10, 509.1b): one rules part for each rule. A rule bit of
+/// the flags byte is marked [`crate::rule::GRANTED`], so the layer walk puts it
+/// in layer 6, where a later "loses all abilities" removes it (CR 613.1f,
+/// 613.7); any other rule is the plain rules part.
+fn granted_rules(s: &gx_ir::statics::StaticAbility) -> Result<Vec<Op>, Refusal> {
+    if s.cond.is_some() || s.scope != gx_ir::statics::Scope::This || s.changes.is_empty() {
+        return Err("engine:granted ability kind".into());
+    }
+    s.changes
+        .iter()
+        .map(|c| match c {
+            gx_ir::change::Change::Rule(x) => match crate::rule::op(x) {
+                Some(Op::Rule(b)) if b & !crate::rule::FLAG_BITS == 0 => {
+                    Ok(Op::Rule(b | crate::rule::GRANTED))
+                }
+                Some(op) => Ok(op),
+                None => Err("engine:granted ability kind".into()),
+            },
+            _ => Err("engine:granted ability kind".into()),
+        })
+        .collect()
+}
+
 pub(crate) fn grant_all(
     a: &Ability,
     st: &Subtypes,
@@ -120,6 +144,9 @@ pub(crate) fn grant_all(
     }
     if let Ability::Keyword(gx_ir::keyword::Keyword::Myriad) = a {
         return grant_myriad(list);
+    }
+    if let Ability::Static(s) = a {
+        return granted_rules(s);
     }
     let body = match a {
         Ability::Triggered { body, .. } | Ability::Activated { body, .. } => body,

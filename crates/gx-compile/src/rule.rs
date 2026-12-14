@@ -54,6 +54,13 @@ pub const CANT_ACTIVATE: u16 = 1024;
 /// (`ch_flag::spare::CREW_BONUS << ch_flag::RULE_SPARE_SHIFT`, CR 702.122a).
 pub const CREW_BONUS: u16 = 2048;
 
+/// The rule bits that live in the flags byte (`ch_flag::RULE_BITS >> 4`).
+pub const FLAG_BITS: u16 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATTACK;
+/// A rule the object has as a granted ability (CR 113.10, 613.1f): the part is
+/// a layer-6 one, so a later "loses all abilities" removes it (CR 613.7). It
+/// rides beside [`FLAG_BITS`] and sets no bit of the view.
+pub const GRANTED: u16 = 1 << 14;
+
 /// One part of an effect's Ring-bearer designation (CR 701.54a, 701.54c): the
 /// program's part table marks it with the Ring-bearer marker
 /// (`gx_core::control::combat::require::RING_BEARER`).
