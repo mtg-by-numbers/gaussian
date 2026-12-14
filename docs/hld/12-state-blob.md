@@ -541,6 +541,7 @@ finished trace. That is lockstep by replay, and it is what makes a run reproduci
 | `botview` | the bot's input differs | a characteristic or a combat flag |
 | `payment` | only tapped flags or the pool differ | the payment rule; in a followed pair, a driver defect |
 | `follow` | the follower could not take the leader's payment step | an offered-source rule (CR 302.6, 106.6) |
+| `chars` | `D` and `S` agree and a permanent's power, toughness, types or colours after the layers differ (`C` record, `F` bytes with `--trace-verbose`; written with `XENGINE_TRACE_CHARS=1`, battlefield only, never in the digest) | the layer rules (CR 613.1d, 613.1e, 613.4); keywords are a later change |
 | `terminal` | the end record differs, or one trace stops early | the game-end rules |
 
 </details>
