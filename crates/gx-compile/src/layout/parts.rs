@@ -240,6 +240,12 @@ pub(super) fn has_modal_pick(effects: &[gx_ir::effect::Effect]) -> bool {
 /// or a surcharge with `{X}` or flex pips (`engine:modes surcharge`).
 pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Result<(), Refusal> {
     use gx_ir::effect::Effect;
+    if b.modes_by_other {
+        if !matches!(b.effects.as_slice(), [Effect::Modal(_)]) {
+            return Err("engine:modes chooser".into());
+        }
+        row.mode_chooser = spell::mode_chooser::ANOTHER;
+    }
     match b.effects.as_slice() {
         [Effect::Modal(m)] => {
             if m.modes.iter().any(|(_, v)| has_modal_pick(v)) {

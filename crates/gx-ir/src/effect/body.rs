@@ -27,6 +27,11 @@ pub struct Body {
     /// The words of `targets` whose number the announced X sets (CR 601.2c,
     /// 107.3a); empty for constants.
     pub counts: Vec<TargetCount>,
+    // #4971
+    /// A modal spell's modes are chosen by a player other than its controller,
+    /// who picks which when there are several (CR 700.2e). `false` for the
+    /// controller, as 700.2a says.
+    pub modes_by_other: bool,
 }
 
 /// A target word spread over `places` optional targets from `start` whose
