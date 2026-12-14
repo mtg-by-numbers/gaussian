@@ -22,6 +22,8 @@ use gx_prog::spell::ModePick;
 pub struct Modes {
     by_card: Vec<Vec<u8>>,
     picks: Vec<ModePick>,
+    /// Each card's spell chooses several modes only with a commander.
+    commander: Vec<bool>,
     extra: Vec<(Vec<u8>, Vec<gx_prog::spell::Pips>, u32)>,
     costs: bool,
     by_trigger: Vec<Vec<Vec<u8>>>,
@@ -37,6 +39,7 @@ impl Modes {
         Self {
             by_card: rows.iter().map(|r| r.mode_targets.clone()).collect(),
             picks: rows.iter().map(|r| r.mode_pick).collect(),
+            commander: rows.iter().map(|r| r.mode_commander).collect(),
             extra: rows.iter().map(|r| r.mode_extra.clone()).collect(),
             costs: rows.iter().any(|r| !r.mode_extra.1.is_empty()),
             by_trigger: rows
@@ -93,6 +96,17 @@ impl Modes {
             .unwrap_or(ModePick::ONE)
     }
 
+    /// Whether the spell whose routine is `routine` chooses several modes only
+    /// with a commander (`Program::mode_commander`).
+    pub fn commander_of_routine(&self, routine: u16) -> bool {
+        routine < statics::BASE
+            && usize::from(routine)
+                .checked_sub(1)
+                .and_then(|k| self.commander.get(k))
+                .copied()
+                .unwrap_or(false)
+    }
+
     pub fn any_costs(&self) -> bool {
         self.costs
     }
@@ -131,6 +145,9 @@ macro_rules! mode_methods {
     ($s:ident) => {
         fn has_mode_costs(&$s) -> bool {
             $s.modes.any_costs()
+        }
+        fn mode_commander(&$s, r: u16) -> bool {
+            $s.modes.commander_of_routine(r)
         }
         fn mode_weights(&$s, r: u16) -> &[u8] {
             $s.modes.extra_of_routine(r).map_or(&[], |e| &e.0)

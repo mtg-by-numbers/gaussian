@@ -63,7 +63,7 @@ fn effects_mut(list: &mut [Effect]) -> Vec<&mut Effect> {
     for e in list {
         match e {
             Effect::Modal(m) => out.extend(m.modes.iter_mut().flat_map(|(_, v)| v.iter_mut())),
-            Effect::ModalPick(m) => {
+            Effect::ModalPick(m) | Effect::ModalCommander(m) => {
                 out.extend(m.modal.modes.iter_mut().flat_map(|(_, v)| v.iter_mut()))
             }
             Effect::ModalWeighted(m) => out.extend(

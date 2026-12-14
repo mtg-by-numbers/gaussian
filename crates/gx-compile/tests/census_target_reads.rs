@@ -444,7 +444,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
-        Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        Effect::ModalPick(p) | Effect::ModalCommander(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
         Effect::ModalWeighted(p) => p.pick.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),

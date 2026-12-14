@@ -816,6 +816,8 @@ are always offered.
   at `max`. Each choice writes the stack object's mode word with the bits so far.
   A spell is castable when `min` of its modes can be completed. The one extra
   cost for every modal spell is the `mode_pick` compare per mode decision.
+  `Program::mode_commander(routine)` marks a spell whose `max` holds only while the
+  caster controls a commander on the battlefield (903.3); otherwise `max` is `min`.
 - **Cursor.** Choosing the last mode writes the frame's cursor to the first
   target of the chosen modes; the target stage skips the targets of the modes
   not chosen and ends past the last chosen one. Target `i` keeps its index

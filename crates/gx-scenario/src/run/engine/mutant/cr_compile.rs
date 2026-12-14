@@ -23,6 +23,12 @@ group! {
     /// "Can't attack unless defending player controls [a permanent]" lowers
     /// with no permanent filter: any permanent will do (wrong, CR 508.1c).
     AttackUnlessFilterDropped,
+    /// "That much" in the body of a trigger on life gained reads one, whatever
+    /// the amount (wrong, CR 119.3).
+    LifeThatMuchReadsOne,
+    /// "Attacked with three or more creatures this turn" counts the creatures
+    /// that entered, not those declared as attackers (wrong, CR 508.1a).
+    AttackedCountReadsEntries,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -60,6 +66,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-aura-bars-attacking-you-and-your-planeswalkers"],
     ),
     (
+        M::LifeThatMuchReadsOne,
+        &["119.3"],
+        &["a-real-trigger-on-life-gained-loses-the-life-that-much"],
+    ),
+    (
+        M::AttackedCountReadsEntries,
+        &["508.1a"],
+        &["a-real-land-plays-its-card-after-three-creatures-attacked"],
+    ),
+    (
         M::AttackUnlessFilterDropped,
         &["802.3a"],
         &["a-real-creature-attacks-only-a-player-who-controls-an-island"],
@@ -73,6 +89,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::VehicleSizeDropped, "gx-front::lower"),
     (M::AttackWalkersAsPlayers, "gx-front::lower::rule"),
     (M::AttackUnlessFilterDropped, "gx-front::lower::rule"),
+    (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
+    (M::AttackedCountReadsEntries, "gx-front::lower::lanes::attacked_count"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -84,6 +102,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::VehicleSizeDropped => "vehicle-size-dropped",
         M::AttackWalkersAsPlayers => "attack-walkers-as-players",
         M::AttackUnlessFilterDropped => "attack-unless-filter-dropped",
+        M::LifeThatMuchReadsOne => "life-trigger-amount-one",
+        M::AttackedCountReadsEntries => "attacked-count-reads-entries",
     }
 }
 

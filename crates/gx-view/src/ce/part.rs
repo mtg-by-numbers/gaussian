@@ -119,8 +119,7 @@ pub trait Program {
         None
     }
     /// The activated ability whose effect routine is `routine`. None by default.
-    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
-        let _ = routine;
+    fn ability_by_routine(&self, _: u16) -> Option<gx_prog::spell::Ability<'_>> {
         None
     }
     /// Whether any card has a triggered ability: a game with none never asks
@@ -205,8 +204,7 @@ pub trait Program {
     }
     /// The triggered ability whose effect routine is `routine` (the pending
     /// row's and stack object's `ability`). None by default.
-    fn trigger_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
-        let _ = routine;
+    fn trigger_by_routine(&self, _: u16) -> Option<gx_prog::spell::Trigger<'_>> {
         None
     }
     /// Whether some face has an entry ([`entry`](Self::entry)), so entering
@@ -306,8 +304,7 @@ pub trait Program {
     }
     /// Target index bounds per mode of modal spell `routine` (CR 700.2a,
     /// 601.2c); empty when not modal.
-    fn mode_targets(&self, routine: u16) -> &[u8] {
-        let _ = routine;
+    fn mode_targets(&self, _: u16) -> &[u8] {
         &[]
     }
     /// The up-to target mask of spell or ability `routine` (CR 115.1,
@@ -323,15 +320,18 @@ pub trait Program {
     /// more than X are chosen and bit `8 + i` when no fewer than X may be (the
     /// word is found by [`Program::up_to_targets`]'s continuation bits). 0 by
     /// default: every word's number is its places.
-    fn target_counts(&self, routine: u16) -> u16 {
-        let _ = routine;
+    fn target_counts(&self, _: u16) -> u16 {
         0
     }
     /// Modes chosen and per-extra-mode surcharge for modal spell `routine`
     /// (CR 700.2, 700.2d, 702.120a). [`gx_prog::spell::ModePick::ONE`] by default.
-    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
-        let _ = routine;
+    fn mode_pick(&self, _: u16) -> gx_prog::spell::ModePick {
         gx_prog::spell::ModePick::ONE
+    }
+    /// Whether modal spell `routine` takes its extra modes only while its
+    /// caster controls a commander as it is cast (CR 700.2, 903.3).
+    fn mode_commander(&self, _: u16) -> bool {
+        false
     }
     /// The weight of each mode of modal spell `routine` toward its
     /// `ModePick::budget` (CR 107.18, 700.2i), by mode bit; empty (every

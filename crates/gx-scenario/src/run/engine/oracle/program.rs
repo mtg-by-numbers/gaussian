@@ -352,6 +352,7 @@ impl Program for OracleBook {
         fn target_counts(&self, routine: u16) -> u16;
         fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips];
         fn mode_same(&self, routine: u16) -> u32;
+        fn mode_commander(&self, routine: u16) -> bool;
         fn mode_history(&self, routine: u16) -> u8;
         fn once_with_prev(&self, routine: u16) -> bool;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];

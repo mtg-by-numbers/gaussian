@@ -402,7 +402,7 @@ fn tests_source(e: &Effect) -> bool {
         Effect::ChooseAmong(a) => a.iter().flatten().any(tests_source),
         Effect::Intervening(c) => cond(c),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| v.iter().any(tests_source)),
-        Effect::ModalPick(p) => p
+        Effect::ModalPick(p) | Effect::ModalCommander(p) => p
             .modal
             .modes
             .iter()

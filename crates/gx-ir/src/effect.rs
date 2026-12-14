@@ -671,6 +671,11 @@ pub enum Effect {
     /// set is acted on together: "each player chooses an artifact, a creature,
     /// ... then sacrifices the rest" (CR 608.2d, 101.4).
     ChooseKinds(Box<ChooseKinds>),
+    // #4988 (D-LABEL append)
+    /// A modal spell that chooses one mode, or up to `max` of them when its
+    /// controller controls a commander as it is cast (CR 700.2, 700.2a,
+    /// 903.3); `min` is 1 and no surcharge is carried.
+    ModalCommander(Box<crate::modal::ModalPick>),
 }
 
 /// An ability's announced targets and its effects in order.

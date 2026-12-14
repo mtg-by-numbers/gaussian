@@ -657,7 +657,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => exclusive_modes(&m.modes, seen),
-        Effect::ModalPick(p) => modal_pick(p, seen),
+        Effect::ModalPick(p) | Effect::ModalCommander(p) => modal_pick(p, seen),
         Effect::ModalWeighted(p) => modal_pick(&p.pick, seen),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => paid_by::reads(p, seen),

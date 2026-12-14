@@ -391,7 +391,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             put_counter::effect(e, c, t)?
         }
         Effect::Modal(x) => modal::line(x, c, t)?,
-        Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
+        Effect::ModalPick(x) | Effect::ModalCommander(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
             pay::dispatch(e, c, t)?
         }

@@ -19,8 +19,10 @@
 //! (CR 603.2, 700.2c).
 //!
 //! Refused by name: invalid or non-constant counts (`shape:modes count`:
-//! `min < 1`, `min > max`, `max > modes`, conditional count, or triggered
-//! count other than 1), an unsupported surcharge (`shape:modes surcharge`:
+//! `min < 1`, `min > max`, `max > modes`, a conditional count other than
+//! [`lanes::cmdr_modes`]'s (a spell's second mode while its caster controls a
+//! commander, lowered to [`Effect::ModalCommander`]), or triggered count other
+//! than 1), an unsupported surcharge (`shape:modes surcharge`:
 //! non-mana or multi-part surcharge, `{X}`/flex pips, or surcharge with
 //! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`: not a constant, or a mode that fits no copy,
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
@@ -61,7 +63,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/11";
+pub const VERSION: &str = "modal/12";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -93,6 +95,19 @@ fn constant(v: Option<&Value>) -> Option<i64> {
         return None;
     }
     args(v).int()
+}
+
+/// The fewest and most modes `count` names, and the most a commander allows
+/// (CR 700.2, 903.3, [`lanes::cmdr_modes::max`]: spells only), when each is
+/// a constant or that one conditional.
+fn counts(count: Option<&Value>, allow_pick: bool) -> Option<(u8, u8, Option<u8>)> {
+    let at = |k: &str| count.and_then(|c| c.get(k));
+    let commander = at("maximum")
+        .and_then(lanes::cmdr_modes::max)
+        .filter(|_| allow_pick);
+    let min = constant(at("minimum")).and_then(|n| u8::try_from(n).ok())?;
+    let max = constant(at("maximum")).and_then(|n| u8::try_from(n).ok());
+    Some((min, max.or(commander)?, commander))
 }
 
 /// The budget `v` names (CR 107.18, 700.2i), 0 for none; a budget that is not a
@@ -131,14 +146,21 @@ fn surcharge(v: Option<&Value>) -> Result<Option<ManaCost>, Refusal> {
     Ok(Some(m))
 }
 
+/// Whether the ability has instructions or targets beside its modes, which
+/// are the modes' alone.
+fn has_outer(x: &Value) -> bool {
+    let some = |a: &str, b: &str| {
+        x.get(a)
+            .and_then(|a| a.get(b))
+            .is_some_and(|i| !empty(Some(i)))
+    };
+    some("body", "instructions") || some("announcement", "targets")
+}
+
 /// One modal spell (`allow_pick: true`) or "choose one" triggered ability
 /// (`allow_pick: false`): its `modes` checked and each mode lowered.
 fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
-    let count = modes.get("count");
-    let (Some(min), Some(max)) = (
-        constant(count.and_then(|c| c.get("minimum"))).and_then(|n| u8::try_from(n).ok()),
-        constant(count.and_then(|c| c.get("maximum"))).and_then(|n| u8::try_from(n).ok()),
-    ) else {
+    let Some((min, max, commander)) = counts(modes.get("count"), allow_pick) else {
         return Err(shape("modes count"));
     };
     let budget = budget(modes.get("budget"))?;
@@ -168,19 +190,13 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         return Err(shape("modes rules"));
     }
     let surcharge = surcharge(rules.and_then(|r| r.get("surcharge")))?;
+    if commander.is_some() && (min != 1 || budget > 0 || repeat || surcharge.is_some()) {
+        return Err(shape("modes count"));
+    }
     if surcharge.is_some() && (!allow_pick || min != 1 || max == 1 || budget > 0 || repeat) {
         return Err(shape("modes surcharge"));
     }
-    // The ability's own targets and instructions are the modes' alone.
-    let outer = x
-        .get("body")
-        .and_then(|b| b.get("instructions"))
-        .is_some_and(|i| !empty(Some(i)));
-    let own = x
-        .get("announcement")
-        .and_then(|a| a.get("targets"))
-        .is_some_and(|t| !empty(Some(t)));
-    if outer || own {
+    if has_outer(x) {
         return Err(shape("modes outer"));
     }
     let options = modes.get("options").and_then(Value::arr).unwrap_or(&[]);
@@ -220,12 +236,16 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     } else if min == 1 && max == 1 {
         Effect::Modal(Box::new(modal))
     } else {
-        Effect::ModalPick(Box::new(ModalPick {
+        let pick = Box::new(ModalPick {
             modal,
             min,
             max,
             surcharge: surcharge.unwrap_or_default(),
-        }))
+        });
+        match commander {
+            Some(_) => Effect::ModalCommander(pick),
+            None => Effect::ModalPick(pick),
+        }
     };
     Ok(Body {
         targets,

@@ -30,10 +30,49 @@ use super::pick::{Picked, Ranges};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// The spell's pick when it is not "choose one": `None` sends the mode
-/// stage down its one-mode path (one compare per mode decision).
-pub(crate) fn of(prog: &dyn Program, spell: &Spell<'_>) -> Option<ModePick> {
-    let pick = prog.mode_pick(spell.routine);
-    (pick != ModePick::ONE).then_some(pick)
+/// stage down its one-mode path (one compare per mode decision). A spell
+/// whose extra modes need a commander (CR 700.2, 903.3) keeps its pick only
+/// while `seat` controls one; otherwise it chooses one mode.
+pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    seat: u8,
+) -> Result<Option<ModePick>, StepError> {
+    let mut pick = prog.mode_pick(spell.routine);
+    // Engine point `commander-modes-ignore-commander` (wrong, CR 700.2, 903.3).
+    if prog.mode_commander(spell.routine)
+        && !gx_state::mutant::on("commander-modes-ignore-commander")
+        && !controls_commander(cx, seat)?
+    {
+        pick.max = pick.min;
+    }
+    Ok((pick != ModePick::ONE).then_some(pick))
+}
+
+/// Whether `seat` controls a phased-in commander on the battlefield (CR 903.3,
+/// 702.26b), by the controller layer 2 gives (CR 613.1b).
+#[cold]
+#[inline(never)]
+fn controls_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    use gx_state::zone::{self, status};
+    use gx_view::chars;
+    use gx_view::derive::{Buffer, ViewId};
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    let r = cx.g.regions();
+    let bf = zone::battlefield(r.n);
+    Ok(zone::segment(r.order, r.zones, r.index, bf)
+        .iter()
+        .filter_map(|&si| r.slots.get(usize::from(si)).map(|s| (si, s)))
+        .any(|(si, s)| {
+            s.status & status::PHASED_OUT == 0
+                && chars::is_commander(s)
+                && chars::controller_at(&v, usize::from(si)) == Some(seat)
+        }))
 }
 
 /// The modes `spell` may name: its count, at most a mode word's.

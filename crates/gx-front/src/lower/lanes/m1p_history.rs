@@ -565,7 +565,7 @@ fn watch_part(v: &Value) -> bool {
 /// subtypes, token or not, and at most the one `AnyOf` of them; any other
 /// clause (a name, a power, a state, another owner or controller) refuses by
 /// shape.
-fn watched(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
+pub(super) fn watched(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     let refuse = || shape("history zone change");
     if kind(o) != Some("AllOf") {
         return Err(refuse());
