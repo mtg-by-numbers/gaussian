@@ -3,8 +3,8 @@
 # c97361b5-af16-4a7b-af85-a429dbaf4ad2 (twice) and bd9e416a-89b3-4912-be9b-49fce6a93dc9 are the others.
 # With mana for {4} X runs to 3, not 4: the source taps by its own symbol. X = 2 taps two of them.
 scenario a-real-ability-taps-x-artifacts-for-its-x
-cites 602.3
-source cr-rule 602.3
+cites 602.2b
+source cr-rule 602.2b
 seats 4
 format commander
 tag activate cost x tap oracle multiplayer

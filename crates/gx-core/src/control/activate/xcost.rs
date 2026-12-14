@@ -77,7 +77,7 @@ pub(super) fn announces(ab: &Ability<'_>) -> bool {
     count(ab) > 0 || loyalty_x(ab) || tap_x(ab)
 }
 
-/// `costs::NIBBLE`: most legs in a cost, and most permanents a tap leg takes.
+/// `costs::NIBBLE`: most legs in a cost.
 const LEGS: usize = 15;
 
 /// `body` on `ab` with each [`spell_legs::TAP_UNTAPPED_X`] or
@@ -223,7 +223,7 @@ fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut af = Afford::new();
     let fixed = ab.cost.get(GENERIC).copied().unwrap_or(0);
     let by_mana = (u8::MAX - fixed).checked_div(count(ab)).unwrap_or(u8::MAX);
-    let (mut lo, mut hi) = (0u8, by_mana.min(if taps { LEGS as u8 } else { u8::MAX }));
+    let (mut lo, mut hi) = (0u8, by_mana);
     while lo < hi {
         let mid = lo + (hi - lo).div_ceil(2);
         if pays_at(cx, (seat, src.slot), ab, mid, &mut af)? {

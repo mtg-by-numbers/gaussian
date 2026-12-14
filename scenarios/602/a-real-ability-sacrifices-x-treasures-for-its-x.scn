@@ -4,8 +4,8 @@
 # X is announced first and runs from 0 to the Treasures there are (3 here, so 4 is not offered). X = 2
 # sacrifices two of them, not one, and the 2/2 target dies of -2/-2.
 scenario a-real-ability-sacrifices-x-treasures-for-its-x
-cites 602.3
-source cr-rule 602.3
+cites 602.2b
+source cr-rule 602.2b
 seats 4
 format commander
 tag activate cost x sacrifice oracle multiplayer

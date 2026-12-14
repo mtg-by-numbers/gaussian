@@ -134,8 +134,6 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
 }
 
 /// A sacrifice cost's set as a leg (CR 602.2b, 701.5a): "another" drops the
-/// source as a candidate, and a set that is anything but the activator's own
-/// battlefield permanents is not compiled.
 /// A sacrifice of X: one `SACRIFICE_X` leg, the announced X setting how many
 /// (CR 107.3a, 602.2b); "another" stays refused.
 fn sacrifice_x_leg(set: &ObjSet, st: &Subtypes) -> Result<spell::Leg, Refusal> {
@@ -148,6 +146,9 @@ fn sacrifice_x_leg(set: &ObjSet, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     }
 }
 
+/// A sacrifice cost's set as a leg (CR 602.2b, 701.5a): "another" drops the
+/// source as a candidate, and a set that is anything but the activator's own
+/// battlefield permanents is not compiled.
 fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
     // CR 301.5, 303.4, 701.21a: the object the source is attached to now, when
