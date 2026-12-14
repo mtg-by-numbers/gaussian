@@ -283,6 +283,11 @@ Pass `--game-seats S` (`2..=4`, default `4`) to play fewer seats on the same `n4
 first `S` fixed decks (or `S` `--lists` decks), `S` rotations, and nulls `1/S` and `(S + 1) / 2`
 (`0.5` and `1.5` at two seats). `--candidate` and `--field` work as before and cannot be
 combined with `--seats`.
+Pass `--turns N` to end a game still going past turn `N` as capped (no cap by default),
+`--count-allocs` to count the engine's allocations in every apply, and `--summary` to print,
+as the last line, one JSON object of the run's games: `games`, `ended`, `deccap`, `turncap`,
+`stalled` (an error or a halt), `capacity_stalled` (games in which the engine counted a
+capacity stall) and `allocs`. `--summary` counts the process, so a `--batch` refuses it.
 
 ### A6. Where else the name works
 
