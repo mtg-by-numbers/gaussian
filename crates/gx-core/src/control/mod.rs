@@ -341,6 +341,8 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     kept: Option<cast::autopay::kept::Kept>,
     /// What each permanent could make (`activate::costs::could`).
     could: Option<activate::could_board::Board>,
+    /// What `could::holds` answered this transition.
+    asked: Option<activate::could_board::Asked>,
     j: PhantomData<J>,
 }
 
@@ -362,6 +364,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             asks: 0,
             kept: None,
             could: None,
+            asked: None,
             j: PhantomData,
         }
     }
