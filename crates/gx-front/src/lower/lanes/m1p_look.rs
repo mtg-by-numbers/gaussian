@@ -207,7 +207,7 @@ fn plain(d: &Value) -> bool {
     empty(arr.get("counters")) && empty(arr.get("states"))
 }
 
-/// `LookAt(Take 1 of your library)` then `Optional(MoveTopCard to hand)`.
+/// `LookAt(Take 1 of your library)` then `Optional(MoveTopCard to hand or the battlefield)`.
 fn match_top_card(ins: &[Value], at: usize) -> Option<(usize, Value)> {
     let (_, "LookAt", la) = effect_op(ins.get(at)?)? else {
         return None;
@@ -229,20 +229,40 @@ fn match_top_card(ins: &[Value], at: usize) -> Option<(usize, Value)> {
     let (_, "MoveTopCard", m) = effect_op(only)? else {
         return None;
     };
-    let hand = field(m, "destination").get("OwnersHand")?;
-    if !one_you(field(m, "actor")) || !plain(hand) {
+    let d = field(m, "destination");
+    if !one_you(field(m, "actor")) {
         return None;
     }
+    // Hand, or the battlefield under its owner (CR 701.20e, 110.2a), tapped or not.
+    let (to, tapped, permanent) = if let Some(b) = d.get("Battlefield") {
+        let arr = field(b, "arrival");
+        let tapped = match arr.get("tapped") {
+            None | Some(Value::Null | Value::Bool(false)) => false,
+            Some(Value::Bool(true)) => true,
+            Some(_) => return None,
+        };
+        if field(b, "controller").str() != Some("Owner")
+            || !null(arr.get("controller"))
+            || !plain(b)
+        {
+            return None;
+        }
+        ("Battlefield", tapped, true)
+    } else if d.get("OwnersHand").is_some_and(plain) {
+        ("Hand", false, false)
+    } else {
+        return None;
+    };
     let reveal = matches!(m.get("reveal"), Some(Value::Bool(true)));
     let a = obj(vec![
         ("n", count.clone()),
         ("pick", field(m, "cards").clone()),
         ("take", Value::Int(1)),
         ("reveal", Value::Bool(reveal)),
-        ("to", Value::Str("Hand".into())),
-        ("tapped", Value::Bool(false)),
+        ("to", Value::Str(to.into())),
+        ("tapped", Value::Bool(tapped)),
         ("rest", Value::Str("Top".into())),
-        ("permanent", Value::Bool(false)),
+        ("permanent", Value::Bool(permanent)),
     ]);
     Some((2, synthetic(LOOK, a)))
 }

@@ -292,7 +292,10 @@ pub(super) fn abilities<'a>(
                 trig.push_triggered(event, body, st, (row, idx))?;
                 link_exert(event, row)?;
             }
-            Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
+            Ability::Static(s)
+                if matches!(s.scope, gx_ir::statics::Scope::Players(_))
+                    || crate::player_rule::untap_others(s) =>
+            {
                 crate::player_rule::seat_static(s, st, row)?;
             }
             // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an

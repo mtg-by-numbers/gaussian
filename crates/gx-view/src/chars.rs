@@ -129,7 +129,7 @@ pub use protect::{face_entry, protected_from, types_entry};
 mod rules;
 pub use rules::{
     attack_player, block_reqs, cant_activate, cant_activate_of, cant_untap, combat_damage,
-    ignore_defender, toughness_damage,
+    crew_bonus, ignore_defender, toughness_damage,
 };
 mod scope;
 #[cfg(debug_assertions)]

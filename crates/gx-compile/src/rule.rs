@@ -50,6 +50,9 @@ pub const TOUGHNESS_DAMAGE: u16 = 256;
 /// The object's activated abilities can't be activated
 /// (`ch_flag::spare::CANT_ACTIVATE << ch_flag::RULE_SPARE_SHIFT`, CR 701.35a).
 pub const CANT_ACTIVATE: u16 = 1024;
+/// The object crews Vehicles as though its power were 2 greater
+/// (`ch_flag::spare::CREW_BONUS << ch_flag::RULE_SPARE_SHIFT`, CR 702.122a).
+pub const CREW_BONUS: u16 = 2048;
 
 /// One part of an effect's Ring-bearer designation (CR 701.54a, 701.54c): the
 /// program's part table marks it with the Ring-bearer marker
@@ -79,6 +82,9 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         Rule::IgnoreDefender => IGNORE_DEFENDER,
         Rule::ToughnessDamage => TOUGHNESS_DAMAGE,
         Rule::CantActivate => CANT_ACTIVATE,
+        // The amount is the engine's `ch_flag::spare::CREW_BONUS_POWER`; the front end
+        // lowers no other.
+        Rule::CrewBonus(_) => CREW_BONUS,
         Rule::AttackTax { .. }
         | Rule::BlockTax(_)
         | Rule::MustBeBlockedByAll
@@ -93,7 +99,10 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         | Rule::Goad => return None,
         // A rule of a seat is no layer bit: it is a player rule
         // (`crate::player_rule`, CR 402.2, 305.2, 702.11c).
-        Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof => return None,
+        Rule::NoMaxHandSize
+        | Rule::ExtraLands(_)
+        | Rule::Hexproof
+        | Rule::UntapEachOtherStep => return None,
     })
 }
 

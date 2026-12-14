@@ -293,14 +293,6 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
         // CR 506.5: the plain attack row; `atkwith::cond` adds the alone test.
         T::Attacks(f) | T::AttacksAlone(f) => (On::Attacks, seat::ANY, f),
-        // CR 508.3a: the row's defender bits say whom the creature must
-        // attack; `gx-core::trigger::attack` tests them against the event's
-        // target.
-        T::AttacksDefender { attackers, walkers } => (
-            On::Attacks,
-            seat::DEFENDER | if *walkers { seat::WALKERS } else { 0 },
-            attackers,
-        ),
         T::Blocks(f) | T::BecomesBlockedBy(f) => (On::Blocks, block_seat(ev), f),
         // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
         T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
@@ -329,10 +321,10 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
         // CR 603.10b: the phasing permanent is the event's subject.
         T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
-        // CR 701.37a: the permanent becoming monstrous is the event's subject.
-        T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f),
+        T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
         // CR 701.50f, 701.43, 701.43d, 607.2h: connive, exert and linked attack-exert.
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
+        T::Crewed(f) => (On::Crewed, seat::ANY, f),
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
@@ -390,6 +382,23 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
         T::FullyUnlocks(_) | T::Mutates(_) => return Err(pending::trigger(ev)),
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
+        T::AttacksDefender { .. } | T::AttacksPlayer { .. } | T::AttacksWith { .. } => {
+            attack_parts(ev)?
+        }
+    })
+}
+
+/// The row of an attack trigger with a player condition (CR 508.3a, 508.1b).
+fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    use TriggerEvent as T;
+    Ok(match ev {
+        // CR 508.3a: the defender bits say whom the creature must attack;
+        // `gx-core::trigger::attack` tests them against the event's target.
+        T::AttacksDefender { attackers, walkers } => (
+            On::Attacks,
+            seat::DEFENDER | if *walkers { seat::WALKERS } else { 0 },
+            attackers,
+        ),
         // CR 508.1a, 508.3a: the attacker's controller is the attacking
         // player; `atkwith::cond` counts the declaration.
         // CR 508.3b: no seat relation; the attackers' own filter says whose
@@ -406,6 +415,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
             },
             attackers,
         ),
+        _ => unreachable!(),
     })
 }
 
