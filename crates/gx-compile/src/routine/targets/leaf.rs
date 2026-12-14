@@ -37,7 +37,8 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } => obj_set(set, seen),
-            CostPart::Discard { filter: f, .. } => filter(f, seen),
+            CostPart::Discard { filter: f, .. }
+            | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
             // A tap of other permanents reads its set, so a target the set

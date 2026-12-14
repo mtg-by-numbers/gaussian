@@ -61,6 +61,7 @@ fn phasing_keyword_node_and_presentation_lower_and_dedup() {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json(&body),
     };
     let card = lower::lower(&rec).expect("phasing face lowers");

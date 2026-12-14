@@ -98,6 +98,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     } else {
         crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
     }
+    crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
 }
 
@@ -351,6 +352,7 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::choose::set::begin(cx, frame, f.at, reg)?;
+    crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
 }
 

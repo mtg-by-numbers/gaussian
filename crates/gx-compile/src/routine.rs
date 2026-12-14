@@ -36,15 +36,6 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
 
-mod counter_test;
-mod guards;
-mod mana_choices;
-mod operand;
-mod sacrifice_special;
-mod seats;
-mod tokens;
-// The lowering families' routine shapes (`gx-front::lower::families`):
-// stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
 mod attach;
 mod carries;
@@ -54,6 +45,7 @@ mod choose_among;
 mod choose_type;
 mod chosen;
 pub(crate) mod copy_spell;
+mod counter_test;
 mod counters_each;
 mod counters_on;
 pub(crate) mod created;
@@ -68,6 +60,12 @@ mod evmember;
 mod fight;
 mod flow;
 mod follow;
+mod guards;
+mod mana_choices;
+mod operand;
+mod sacrifice_special;
+mod seats;
+mod tokens;
 mod turn_rule;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
@@ -110,6 +108,7 @@ mod door;
 mod transform;
 pub mod untap_next;
 pub mod until;
+pub mod validate;
 mod value;
 mod word;
 mod word_library;
@@ -120,7 +119,7 @@ pub(crate) use guards::{
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
-pub(crate) use operand::filter_ref_regs;
+pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs};
 use seats::each_seat;
 pub(crate) use value::amount;
 pub(super) use value::player;
@@ -175,6 +174,9 @@ pub struct Compiled {
     pub copy_names: Vec<String>,
     /// The watched filters it reads ([`gx_prog::spell::tally::watch_local`]).
     pub watches: Vec<gx_prog::spell::tally::Watch>,
+    /// A trigger's read target count: its word's first target, the ops that
+    /// compute it (the routine's first) and the register they leave it in.
+    pub count_read: Option<gx_prog::spell::CountRead>,
 }
 
 impl Compiled {
@@ -677,11 +679,7 @@ fn compile_at(
         once: held_once.1,
         words: plan.map(|p| p.words.clone()).unwrap_or_default(),
     };
-    // CR 608.2h: take each read target's original reference before the first
-    // effect, so a read after the target moves uses the stale reference (the
-    // `Resolve` frame's target LKI) instead of the followed register. A target
-    // the body never moves keeps its followed register and needs no copy, so a
-    // body without a moving effect gains no register.
+    // CR 608.2h: a target read after it moves keeps its original reference (its LKI).
     follow::check_late(b)?;
     reflexive::check(&b.effects)?;
     word::gather(&mut t);
@@ -697,7 +695,7 @@ fn compile_at(
         t.lines.push(format!("LOAD r{k}, r{i}"));
         t.copies[usize::from(i)] = k;
     }
-    created::prologue(b, &mut c, &mut t)?;
+    value::prologue(b, trigger, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
     for (i, e) in b.effects.iter().enumerate() {
@@ -745,6 +743,5 @@ fn compile_at(
     }
     c.regs = c.regs.max(t.peak).max(t.next).max(1) | crate::effects::sets(&t.lines);
     c.reads_event_subject = t.reads_event_subject;
-    c.ops = assemble_text(text.trim_end())?;
-    Ok(c)
+    validate::finish(c, text.trim_end())
 }

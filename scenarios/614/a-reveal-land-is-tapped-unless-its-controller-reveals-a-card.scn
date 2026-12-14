@@ -12,7 +12,7 @@ seats 4
 format commander
 tag entry choice
 def "Stand-in AW" land enters-tapped-unless-reveal "Island"
-def "Stand-in Hearth Survey" sorcery cost {0} filter "land in-hand" does "CHOOSE_HAND r0, #0, ctx.controller; BATCH_OPEN; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #2; BATCH_CLOSE; RET"
+def "Stand-in Hearth Survey" sorcery cost {0} filter "land in-hand" does "LOAD r2, #256; MUL r2, r2, #256; ADD r2, r2, ctx.controller; CHOOSE_HAND r0, #0, r2; BATCH_OPEN; FOR_EACH_IN r1, s0, #8; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #5; BATCH_CLOSE; RET"
 def "Stand-in Isle Scrap" land subtype Island
 def "Stand-in Wood Scrap" land subtype Forest
 

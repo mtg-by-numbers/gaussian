@@ -34,6 +34,7 @@ pub use who::Players;
 mod keyword_act;
 pub use keyword_act::{KeywordAct, ManifestKind};
 mod body;
+pub use body::TargetRead;
 pub use body::{Body, TargetCount};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};

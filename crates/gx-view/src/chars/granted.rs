@@ -543,7 +543,7 @@ fn unchanged(b: &[u8], run: &[u32], (hw, head, count): (usize, u16, u8)) -> bool
 /// The routines of the committed chain at `head` holding `count`, in walk
 /// order: granted triggers and granted activated abilities alike, told
 /// apart by the routine window the program serves them from.
-pub(crate) fn routines(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u16> + '_ {
+pub fn routines(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u16> + '_ {
     chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_TRIGGER)
         .map(|(_, r)| r)
@@ -552,7 +552,7 @@ pub(crate) fn routines(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item
 /// The protection filter ids of the committed chain at `head` holding `count`,
 /// in walk order (CR 702.16a, 613.1f): what `Program::granted_protection_filter`
 /// serves.
-pub(crate) fn protections(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u8> + '_ {
+pub fn protections(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u8> + '_ {
     chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_PROTECTION)
         .map(|(_, id)| id as u8)
