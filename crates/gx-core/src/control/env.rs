@@ -50,8 +50,10 @@ pub struct Env<'a, C> {
     pub mana_approx: u32,
     /// A potential walk met a mana ability whose cost includes mana (CR
     /// 605.1a): the walk then reads the coupled sources
-    /// (`activate::potential::coupled`). Scratch, set and read within a walk.
-    pub coupled_seen: bool,
+    /// (`activate::potential::coupled`). Scratch, set and read within a walk:
+    /// `!lowest` and `highest + 1` of the slots it was noted for (zero: none),
+    /// so `fill` reads only the slots between.
+    pub coupled_seen: [u16; 2],
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
@@ -143,7 +145,7 @@ macro_rules! core_scratch {
                     },
                     stalls: 0,
                     mana_approx: 0,
-                    coupled_seen: false,
+                    coupled_seen: [0; 2],
                     restricted_mana: prog.has_restricted_mana(),
                     // Engine point: the side-list is read as absent (CR 107.4e broken).
                     flex_pips: prog.has_flex_pips()

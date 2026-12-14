@@ -47,7 +47,7 @@ pub(crate) fn potential_cells_only<
     let note = super::coupled::begin(cx);
     let ok = potential_cells_only_nonempty(cx, seat, cells);
     let seen = super::coupled::end(cx, note);
-    Ok(ok? && !seen)
+    Ok(ok? && seen == [0; 2])
 }
 
 /// The one word a plain ability (`plain::is_plain`) adds whatever its source
