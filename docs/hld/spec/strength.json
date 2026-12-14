@@ -318,6 +318,11 @@
     {"absent": 0, "commit": "b717f8b52aeef764388159caa7591b03cb20cadd", "date": "2026-12-12T07:49:03-07:00", "kind": "measured", "pr": 4609, "red": 0, "unrevertable": 2, "vacuous": 0, "verdict": "unrevertable"},
     {"absent": 0, "commit": "fe19b9779ebafe34950f6959ac4c9444b780e485", "date": "2026-12-12T18:19:24-07:00", "kind": "no-scenario", "pr": 4780, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
     {"absent": 5, "commit": "37fec232b7e5d259108f0015f8cb7a012c920faa", "date": "2026-12-13T15:10:20-07:00", "kind": "measured", "pr": 5057, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "none-red"},
-    {"absent": 0, "commit": "825c96e225cfa41a9e3b4c57756c4994d186ca58", "date": "2026-12-13T17:01:20-07:00", "kind": "no-scenario", "pr": 5068, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"}
+    {"absent": 0, "commit": "825c96e225cfa41a9e3b4c57756c4994d186ca58", "date": "2026-12-13T17:01:20-07:00", "kind": "no-scenario", "pr": 5068, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
+    {"absent": 0, "commit": "cafe92577cefec368da7e511c3709c44052248c1", "date": "2026-12-13T22:39:58-07:00", "kind": "no-scenario", "pr": 5127, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
+    {"absent": 2, "commit": "7b76dd70d9c997a03c294856e757cb47ddbcf2d5", "date": "2026-12-14T01:16:07-07:00", "kind": "measured", "pr": 5158, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "none-red"},
+    {"absent": 4, "commit": "f773f2b1bc379cc4a9fcf5dd921efe9b22f684ff", "date": "2026-12-14T01:38:06-07:00", "kind": "measured", "pr": 5166, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "none-red"},
+    {"absent": 0, "commit": "cdb51a2b8d666bd93ff66ae9f9f715eee2d96ba1", "date": "2026-12-14T01:56:07-07:00", "kind": "no-scenario", "pr": 5168, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
+    {"absent": 4, "commit": "a68e7680d9f31c0b47e0ac4c0cce6d3743ce4d78", "date": "2026-12-14T02:16:07-07:00", "kind": "measured", "pr": 5178, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "none-red"}
   ]
 }

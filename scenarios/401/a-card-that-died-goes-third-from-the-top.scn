@@ -1,6 +1,6 @@
-# A real card (by Oracle id; the name here is invented): "when this dies or is
-# put into exile from the battlefield, you may put it into its owner's library
-# third from the top". It dies; the trigger finds the card it became in the
+# A real card (by Oracle id; the name here is invented) triggers when it dies
+# or is exiled from the battlefield, letting its controller put it third from
+# the top of its owner's library. It dies; the trigger finds the card it became in the
 # graveyard, a public zone (CR 400.7e), and on yes puts it under the top two
 # cards of a four-card library. Four cards are not fewer than three, so the
 # card is not put on the bottom (CR 401.7).

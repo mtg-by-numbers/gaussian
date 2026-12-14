@@ -1,7 +1,7 @@
 # A granted ability keeps its activation instructions (CR 113.10a), even
-# where the same static removes every other ability. A real Aura: "Enchanted
-# permanent is a colorless land with '{T}: Add {C}' and loses all other card
-# types and abilities." (Oracle id 339a7418-9a29-4eae-a3c2-ea590d175936). p1's
+# where the same static removes every other ability. A real Aura turns the
+# enchanted permanent into a colourless land that taps for {C}, stripping all
+# other types and abilities (Oracle id 339a7418-9a29-4eae-a3c2-ea590d175936). p1's
 # Aura enchants p2's creature: it is no creature now, and p2 may tap it for
 # {C}, so a {1} artifact is castable from it alone and its payment taps it.
 scenario a-real-aura-makes-a-land-with-only-its-granted-mana-ability

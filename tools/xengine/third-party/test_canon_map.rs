@@ -521,6 +521,34 @@ fn order_occurrence_renumbers_over_the_unplaced() {
     assert_eq!(order_occurrences(&refs, &[2, 3]), [0, 0]);
 }
 
+/// CR 509.1c: attacker 10 must be blocked if able, 11 may be: blocking 11 with the only blocker leaves the requirement
+/// unmet, with one more blocker it does not. An attacker with menace (702.111b) takes two.
+#[test]
+fn a_block_is_listed_only_if_the_requirements_can_still_be_met() {
+    let obeyed = |b: &[(u8, u8)]| u32::from(b.iter().any(|p| p.1 == 10));
+    let reach = |allowed: &[(u8, u8)], chosen: &[(u8, u8)], limits: &[(u8, u32, u32)]| blocks_reach(allowed, chosen, limits, &obeyed, 1, &mut 100);
+    let one = [(1, 10), (1, 11)];
+    assert_eq!([reach(&one, &[], &[]), reach(&one, &[(1, 11)], &[]), reach(&one, &[(1, 10)], &[])], [Some(true), Some(false), Some(true)]);
+    let two = [(1, 10), (1, 11), (2, 10), (2, 11)];
+    assert_eq!(reach(&two, &[(1, 11)], &[]), Some(true));
+    let menace = [(10, 2, u32::MAX)];
+    assert_eq!([reach(&two, &[(1, 10)], &menace), reach(&two, &[(1, 11)], &menace)], [Some(true), Some(false)]);
+    assert_eq!(blocks_reach(&two, &[(1, 11)], &[], &obeyed, 1, &mut 0), None);
+}
+
+/// CR 603.3b, 113.2c: one source's triggers are numbered as printed, a keyword's at its keyword (702.74a, 702.157a).
+#[test]
+fn a_triggers_place_is_the_line_that_prints_it() {
+    let evoked = "Flash\nWhen this creature enters, exile a card.\nEvoke\u{2014}Discard a card.";
+    assert_eq!(printed_line(evoked, "When Alpha enters, if its evoke cost was paid, its controller sacrifices it."), 2);
+    assert_eq!(printed_line(evoked, "When Alpha enters, exile a card."), 1);
+    let squad = "Squad {2} (When this creature enters, create that many tokens.)\nOath \u{2014} When this creature enters, draw a card.";
+    assert_eq!(printed_line(squad, "Squad: When this creature enters, if its squad cost was paid, create tokens."), 0);
+    assert_eq!(printed_line(squad, "Oath \u{2014} When this creature enters, draw a card."), 1);
+    let two = "Whenever this creature attacks, draw a card.\nWhenever this creature blocks, gain 1 life.";
+    assert_eq!([printed_line(two, "Whenever Alpha blocks, you gain 1 life."), printed_line(two, "Whenever Alpha attacks, draw.")], [1, 0]);
+}
+
 #[test]
 fn observed_shuffle_is_an_r_line_and_relabels_the_library() {
     // The library before the answer, top first, by ref; a search took 17, then the engine shuffled.
@@ -670,6 +698,9 @@ fn counted_yield_nouns() {
 #[test]
 fn a_cost_names_the_card_it_takes() {
     let land = "This land enters tapped.\n{T}: Add {B}.\n{1}{B}, {T}, Exile a creature card from your graveyard: Create a token.";
+    let cost_card = |text, ordinal| cost_cards(text, ordinal).map(|c| c.0);
+    assert_eq!(cost_cards("{4}{B}, Exile another creature card from your graveyard: Return this.", 0), Some((CostCard::GraveyardCreature, 1, true)));
+    assert_eq!(cost_cards("{B}, Exile three creature cards from your graveyard: Draw a card.", 0), Some((CostCard::GraveyardCreature, 3, false)));
     assert_eq!(cost_card(land, 0), Some(CostCard::GraveyardCreature));
     assert_eq!(cost_card(land, 1), None);
     assert_eq!(cost_card("{2}, {T}, Discard a card at random: Regenerate target creature.", 0), Some(CostCard::Hand));
@@ -677,6 +708,9 @@ fn a_cost_names_the_card_it_takes() {
     assert_eq!(cost_card("{T}: Draw a card, then discard a card.", 0), None);
     assert_eq!(cost_card("{G}, Discard a creature card: Seven Goats gain 9 life.", 0), Some(CostCard::HandCreature));
     assert_eq!(cost_life("{T}: Add {B}.\n{B}, Pay 7 life: Seven Goats untap.", 0), Some(7));
+    // A station line is the first ability of its text (CR 702.184a).
+    let station = "{T}: Add {B}.\nStation (Tap another Goat you control: Put charge counters on this.)\n9+ | {B}, Pay 2 life: Draw a card.";
+    assert_eq!([cost_life(station, 0), cost_life(station, 1)], [None, Some(2)]);
     assert!(taps_untapped("Tap seven untapped Goats you control: Add {U}{R}."));
     assert!(!taps_untapped("Sacrifice seven Goats: Untap five Goats."));
     assert_eq!(cost_life("{B}: You may pay 7 life. If you do, seven Goats untap.", 0), None);
@@ -697,6 +731,42 @@ fn a_printed_yield_is_one_line_of_symbols() {
     ] {
         assert_eq!(printed_yield(none), None, "{none}");
     }
+}
+
+/// Mana whose colours are picked one by one is read with the colours each unit may take (CR 106.1b, 605.3b).
+#[test]
+fn a_combined_yield_is_read_off_the_ability() {
+    let (wu, rg) = (color_bit(W) | color_bit(U), color_bit(R) | color_bit(G));
+    assert_eq!(combined_yield("{W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}."), Some(vec![wu; 2]));
+    assert_eq!(combined_yield("{5}, {T}: Add five mana in any combination of colors"), Some(vec![0b1_1111; 5]));
+    assert_eq!(combined_yield("{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}."), Some(vec![rg; 3]));
+    let three = color_bit(U) | color_bit(2) | color_bit(R);
+    assert_eq!(combined_yield("{T}: Add 2 mana in any combination of {U}, {B}, and/or {R}."), Some(vec![three; 2]));
+    for none in ["{1}, {T}: Add {W}{U}.", "{T}: Add {W}, {U}, or {B}.", "{T}: Add {W} or {U}.", "{T}: Add X mana in any combination of colors, where X is 2."] {
+        assert_eq!(combined_yield(none), None, "{none}");
+    }
+}
+
+/// A two-colour filter land (`{W/U}, {T}`) is a costed source for each half of its symbol (CR 107.4e), taps once, and
+/// makes the pair the payment needs, the first printed where any does.
+#[test]
+fn a_two_colour_filter_land_makes_the_pair_the_cost_needs() {
+    let wu = color_bit(W) | color_bit(U);
+    let half = |c: usize| CostedSource { cost: Owed { colored: std::array::from_fn(|i| u8::from(i == c)), ..Owed::default() }, ..costed(0x15, 0, &[wu; 2]) };
+    let (filter, owed) = ([half(W), half(U)], |w, u| Owed { colored: [w, u, 0, 0, 0], ..Owed::default() });
+    for (w, u, makes) in [(2, 0, [0, 0]), (1, 1, [0, 1]), (0, 2, [1, 1]), (1, 0, [0, 0]), (0, 1, [0, 1])] {
+        for pays in [W, U] {
+            assert_eq!(costed_taps(owed(w, u), &filter, &[src(0x10, &[pays])]).is_some(), true, "{w}{u}");
+        }
+        assert_eq!(spread_units(&[color_bit(W), color_bit(U)], 2, &[0; 6], &[], &|s| plan_payment(&owed(w, u), s)), makes);
+    }
+    // Two lands pay a cost of two before one creature that makes both.
+    let (elf, big) = (PaySource { creature: true, ..src(0x10, &[G]) }, costed(0x15, 2, &[color_bit(W); 3]));
+    let both = [elf, PaySource { source: EXTRA_REF, ..elf }, src(0x11, &[G]), src(0x12, &[G])];
+    assert_eq!(costed_taps(owed(3, 0), &[big], &both), Some(vec![(0x11, false), (0x12, false), (0x15, true)]));
+    // No other colour pays for it, and it does not tap twice.
+    assert_eq!(costed_taps(owed(1, 0), &filter, &[src(0x10, &[R])]), None);
+    assert_eq!(costed_taps(owed(2, 1), &filter, &[src(0x10, &[W])]), None);
 }
 
 /// A spell whose text ties `X` to a target's mana value takes the mana values of its candidate targets (CR 601.2b-c).
@@ -1348,6 +1418,15 @@ fn a_payment_for_an_effect_is_a_may() {
     }
 }
 
+/// A payment of no mana that does something when made ("remove a counter? If you do, you gain 1 life") is a `YES` / `NO`.
+#[test]
+fn a_payment_of_no_mana_for_an_effect_is_a_may() {
+    assert!(does_something_then("remove a vitality counter from this Aura?", "If you do, you gain 1 life"));
+    assert!(does_something_then("sacrifice a creature?", "When you do, draw a card"));
+    assert!(!does_something_then("remove a counter?", "Otherwise it is destroyed"));
+    assert!(!does_something_then("pay {2}?", "If you do, draw a card"));
+}
+
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
 /// the lowest of those (`canon.rs`, grain rule 2).
 #[test]
@@ -1573,4 +1652,13 @@ fn a_sacrifice_that_a_listener_adds_to_pays_alone() {
     assert_eq!(best_units(&[perm(16, &[0])], &need(2)), None, "its own mana alone does not pay");
     let units: Vec<usize> = (0..own + listened).collect();
     assert_eq!(best_units(&[perm(16, &units)], &need(2)).unwrap(), [0, 1]);
+}
+
+/// Modes that cost pawprints and may repeat: the budget and each mode's weight, in printed order (CR 700.2d, 700.2i).
+#[test]
+fn pawprint_modes_are_read_from_the_text() {
+    let text = "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} \u{2014} Make a Goat.\n{P}{P} \u{2014} Exile target Goat.\n{P}{P}{P} \u{2014} Return a Goat.";
+    assert_eq!(pawprint_modes(text), Some((5, vec![1, 2, 3])));
+    assert_eq!(pawprint_modes("Choose up to five {P} worth of modes.\n{P} \u{2014} Make a Goat."), None, "a mode chosen once only");
+    assert_eq!(pawprint_modes("Choose one \u{2014}\n\u{2022} Make a Goat."), None);
 }

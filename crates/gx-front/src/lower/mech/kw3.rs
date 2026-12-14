@@ -25,14 +25,17 @@ pub mod cumulative;
 pub mod embalm;
 pub mod encore;
 pub mod ent_counters;
+pub mod frenzy;
 pub mod kw4;
 pub mod mobilize;
 pub mod ravenous;
+pub mod recover;
 pub mod scavenge;
+pub mod transmute;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 16] = [
+pub const MECHANICS: [&str; 17] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
@@ -49,6 +52,7 @@ pub const MECHANICS: [&str; 16] = [
     "JumpStart",
     "Fading",
     "Ravenous",
+    "Escape",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -100,6 +104,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.133a: a graveyard cast permission with a discard cost.
         "JumpStart" if unit => Ok(Ability::Casting(Box::new(Casting::JumpStart))),
         "JumpStart" => Err(refused()),
+        // CR 702.138a: a graveyard cast for a cost of mana and other cards.
+        "Escape" => escape(x).unwrap_or_else(|| Err(refused())),
         // CR 702.91a: each instance is its own triggered ability (702.91b).
         "BattleCry" if unit => Ok(battle_cry()),
         // CR 702.85a: the spell's own cast trigger.
@@ -115,9 +121,12 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| bestow::mechanic(name, x))
                 .or_else(|| cumulative::mechanic(name, x))
                 .or_else(|| scavenge::mechanic(name, x))
+                .or_else(|| transmute::mechanic(name, x))
+                .or_else(|| recover::mechanic(name, x))
                 .or_else(|| embalm::mechanic(name, x))
                 .or_else(|| encore::mechanic(name, x))
-                .or_else(|| trig::mechanic(name, x));
+                .or_else(|| trig::mechanic(name, x))
+                .or_else(|| frenzy::mechanic(name, x));
         }
     })
 }
@@ -142,9 +151,12 @@ pub fn lowers(m: &str) -> bool {
         || bestow::MECHANICS.contains(&m)
         || cumulative::MECHANICS.contains(&m)
         || scavenge::MECHANICS.contains(&m)
+        || transmute::MECHANICS.contains(&m)
+        || recover::MECHANICS.contains(&m)
         || embalm::MECHANICS.contains(&m)
         || encore::MECHANICS.contains(&m)
         || trig::MECHANICS.contains(&m)
+        || frenzy::MECHANICS.contains(&m)
 }
 
 /// A positive constant `amount`.
@@ -333,6 +345,21 @@ fn battle_cry() -> Ability {
             ..Default::default()
         },
     }
+}
+
+/// Escape's one casting ability (CR 702.138a): the node carries only its cost,
+/// which the alternative-cost family reads (its parts are mana and one move).
+fn escape(x: &Value) -> Option<Result<Ability, Refusal>> {
+    if !null(x.get("amount")) || !null(x.get("filter")) {
+        return None;
+    }
+    let cost = x.get("cost").filter(|c| !c.is_null())?;
+    Some(
+        crate::lower::casting::alternative(cost).and_then(|c| match c {
+            Casting::AlternativeCost(c) => Ok(Ability::Casting(Box::new(Casting::Escape(c)))),
+            _ => Err("engine:mechanic Escape".to_owned()),
+        }),
+    )
 }
 
 /// "It is still on the battlefield": the source, the same object, is one of

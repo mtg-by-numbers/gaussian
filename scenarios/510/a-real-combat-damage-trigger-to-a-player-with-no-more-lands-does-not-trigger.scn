@@ -1,0 +1,64 @@
+# Four seats. Two copies of the same real flier (Oracle id
+# ac8cf699-f67b-44da-bb79-eb95cfc0026d) attack: one hits p2, who controls as
+# many lands as p1 and no more, the other hits p3, who controls more (CR 603.2,
+# 510.2). Only the second damage event matches: one trigger is put on the
+# stack, the creature that hit p2 stays on the battlefield and the one that hit
+# p3 returns to its owner's hand.
+scenario a-real-combat-damage-trigger-to-a-player-with-no-more-lands-does-not-trigger
+cites 510.1a
+source cr-rule 510.1a
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Map Hawk" oracle ac8cf699-f67b-44da-bb79-eb95cfc0026d
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Map Hawk" as @same
+card p1 battlefield "Map Hawk" as @more
+card p1 battlefield "Chalk Flat"
+card p2 battlefield "Chalk Flat"
+card p3 battlefield "Chalk Flat" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @same p2
+p1 attack @more p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 38
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @more hand
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @same battlefield
+zone @more hand

@@ -17,8 +17,9 @@ use gx_policy::{Ctx as PolCtx, Policies};
 use gx_run::pair::arm::{self, Arm, Pos};
 use gx_run::pair::game::{self, N};
 
-/// The arm in every seat.
-const ARM: &str = "heuristic";
+/// The arms the balance holds for: `hbot` (#5125) and the old `hbot-v1`
+/// beside `heuristic`.
+const ARMS: [&str; 2] = ["heuristic", "hbot"];
 
 /// One answered decision.
 struct Line {
@@ -79,7 +80,7 @@ struct Tally {
     listed: u32,
 }
 
-fn tally(seeds: u64) -> Option<Tally> {
+fn tally(arm_name: &str, seeds: u64) -> Option<Tally> {
     let table = match game::fixed() {
         Ok(t) => t,
         Err(e) if e.contains("absent") => {
@@ -95,7 +96,7 @@ fn tally(seeds: u64) -> Option<Tally> {
             let lines = Rc::new(RefCell::new(Vec::new()));
             let mut arms: Vec<Box<dyn Arm + '_>> = (0..N)
                 .map(|_| {
-                    let inner = arm::arm(&policies, ARM, &table.book, &table.facts).expect("an arm");
+                    let inner = arm::arm(&policies, arm_name, &table.book, &table.facts).expect("an arm");
                     Box::new(Watch {
                         inner,
                         lines: lines.clone(),
@@ -144,10 +145,20 @@ fn tally(seeds: u64) -> Option<Tally> {
 /// Games per seat order: 4 orders x 12 seeds = 48 games.
 const SEEDS: u64 = 12;
 
-/// The batch, played once for every test (`None`: the card data is absent).
-fn batch() -> Option<&'static Tally> {
-    static T: OnceLock<Option<Tally>> = OnceLock::new();
-    T.get_or_init(|| tally(SEEDS)).as_ref()
+/// The batch of arm `i` of [`ARMS`], played once for every test (`None`: the
+/// card data is absent).
+fn batch(i: usize) -> Option<&'static Tally> {
+    static T: [OnceLock<Option<Tally>>; 2] = [OnceLock::new(), OnceLock::new()];
+    T[i].get_or_init(|| tally(ARMS[i], SEEDS)).as_ref()
+}
+
+/// Runs `check` over every arm that has a batch.
+fn each(check: impl Fn(&str, &Tally)) {
+    for (i, name) in ARMS.iter().enumerate() {
+        if let Some(t) = batch(i) {
+            check(name, t);
+        }
+    }
 }
 
 /// CR 802.1, 508.1: each attacker may attack any opponent. Before the fix
@@ -157,27 +168,28 @@ fn batch() -> Option<&'static Tally> {
 /// expected; the seeds are fixed, so the counts are exact, not a draw).
 #[test]
 fn attacks_spread_over_every_opponent() {
-    let Some(t) = batch() else { return };
-    println!("attacks: {:?}", t.attacks);
-    for (a, row) in t.attacks.iter().enumerate() {
-        let n: u32 = row.iter().sum();
-        assert!(
-            n >= 100,
-            "seat {a} declared {n} attackers only: {:?}",
-            t.attacks
-        );
-        for (d, &k) in row.iter().enumerate() {
-            if d == a {
-                assert_eq!(k, 0, "seat {a} never attacks itself");
-            } else {
-                assert!(
-                    8 * k >= n,
-                    "seat {a} -> seat {d}: {k} of {n}: {:?}",
-                    t.attacks
-                );
+    each(|arm, t| {
+        println!("{arm} attacks: {:?}", t.attacks);
+        for (a, row) in t.attacks.iter().enumerate() {
+            let n: u32 = row.iter().sum();
+            assert!(
+                n >= 100,
+                "seat {a} declared {n} attackers only: {:?} ({arm})",
+                t.attacks
+            );
+            for (d, &k) in row.iter().enumerate() {
+                if d == a {
+                    assert_eq!(k, 0, "seat {a} never attacks itself");
+                } else {
+                    assert!(
+                        8 * k >= n,
+                        "seat {a} -> seat {d}: {k} of {n}: {:?}",
+                        t.attacks
+                    );
+                }
             }
         }
-    }
+    });
 }
 
 /// CR 601.2c, 115.1: a target names any legal player. Before the fix the
@@ -190,27 +202,28 @@ fn attacks_spread_over_every_opponent() {
 /// are out), and naming itself is then the one legal answer.
 #[test]
 fn player_targets_name_an_opponent() {
-    let Some(t) = batch() else { return };
-    println!("player targets: {:?}", t.players);
-    let all: u32 = t.players.iter().flatten().sum();
-    assert_eq!(
-        t.listed, all,
-        "every player target records the seats it listed"
-    );
-    for (c, &n) in t.own_beside_opponent.iter().enumerate() {
+    each(|arm, t| {
+        println!("{arm} player targets: {:?} ({arm})", t.players);
+        let all: u32 = t.players.iter().flatten().sum();
         assert_eq!(
-            n, 0,
-            "seat {c} targeted itself beside a listed opponent: {:?}",
+            t.listed, all,
+            "every player target records the seats it listed"
+        );
+        for (c, &n) in t.own_beside_opponent.iter().enumerate() {
+            assert_eq!(
+                n, 0,
+                "seat {c} targeted itself beside a listed opponent: {:?}",
+                t.players
+            );
+        }
+        let others: u32 = t.players[1..].iter().flatten().sum();
+        let zero: u32 = t.players[1..].iter().map(|r| r[0]).sum();
+        assert!(
+            2 * zero <= others,
+            "seat 0 took {zero} of {others}: {:?}",
             t.players
         );
-    }
-    let others: u32 = t.players[1..].iter().flatten().sum();
-    let zero: u32 = t.players[1..].iter().map(|r| r[0]).sum();
-    assert!(
-        2 * zero <= others,
-        "seat 0 took {zero} of {others}: {:?}",
-        t.players
-    );
+    });
 }
 
 /// The policy is the same in every seat and the decks rotate, so no seat
@@ -219,14 +232,15 @@ fn player_targets_name_an_opponent() {
 /// (a quarter expected).
 #[test]
 fn every_seat_position_wins_its_share() {
-    let Some(t) = batch() else { return };
-    println!("wins: {:?} starts: {:?} of {}", t.wins, t.starts, t.games);
-    for (s, &w) in t.wins.iter().enumerate() {
-        assert!(
-            8 * w >= t.games,
-            "seat {s} won {w} of {}: {:?}",
-            t.games,
-            t.wins
-        );
-    }
+    each(|arm, t| {
+        println!("{arm} wins: {:?} starts: {:?} of {}", t.wins, t.starts, t.games);
+        for (s, &w) in t.wins.iter().enumerate() {
+            assert!(
+                8 * w >= t.games,
+                "seat {s} won {w} of {}: {:?}",
+                t.games,
+                t.wins
+            );
+        }
+    });
 }

@@ -7,6 +7,7 @@ use gx_core::control::{Ctx, Env};
 use gx_core::legal::operand::{Action, decode};
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{Ability, leg};
+use gx_prog::spell_legs;
 use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
@@ -17,6 +18,19 @@ use super::CanonSession;
 use super::objects::object_cost;
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
+
+/// Whether a cost part is a condition on beginning the activation and is never
+/// paid (CR 602.5b, 106.7): a window offers only an ability that meets it.
+pub(in crate::canon_adapter) fn never_paid(kind: u8) -> bool {
+    matches!(kind, leg::REQUIRES_CONTROL | leg::REQUIRES_SAME_NAME)
+        || [
+            spell_legs::COULD_PRODUCE,
+            spell_legs::REQUIRES_POWER_SUM,
+            spell_legs::REQUIRES_POWERS,
+            spell_legs::REQUIRES_YARD,
+        ]
+        .contains(&kind)
+}
 
 /// Total life cost of `ab`'s fixed `leg::LIFE` legs (0 when none).
 pub(super) fn life_cost(ab: &Ability<'_>) -> u32 {

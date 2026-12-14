@@ -304,7 +304,16 @@ impl Search<'_> {
                 (rem[rn], rn) = (p, rn + 1);
             }
         }
-        rn = s.add_altpay((d, codes, pips), (&mut rem, &mut rm), rn, &st.3.0[..st.3.1]);
+        // A creature whose mana ability taps nothing may still be tapped for convoke (CR 702.51a, 602.2b).
+        let untapped = |&(r, ab): &(u16, u8)| {
+            let costed = self.2.iter().find(|c| (c.0, c.3) == (r, ab));
+            costed.is_some_and(|c| c.1 & (F_TAP | F_SAC) == 0)
+        };
+        let (mut gone, mut ng) = ([(0u16, 0u8); MAX_CANDS], 0);
+        for &step in st.3.0[..st.3.1].iter().filter(|s| !untapped(s)) {
+            (gone[ng], ng) = (step, ng + 1);
+        }
+        rn = s.add_altpay((d, codes, pips), (&mut rem, &mut rm), rn, &gone[..ng]);
         let (mut ch, mut asg) = ([false; MAX_CANDS], [unit::NO_TYPE; MAX_CANDS]);
         let (rs, cs, ag) = (&mut rem[..rn], &mut ch[..rn], &mut asg[..rn]);
         if rm.over
@@ -404,20 +413,25 @@ impl<P: Program> CanonSession<'_, P> {
                     si,
                     &ab,
                 );
-                let Some(ly) = (cap > 0)
-                    .then(|| self.linear_yield(seat, si, &ab, admit))
-                    .flatten()
-                else {
+                if cap == 0 {
                     continue;
-                };
-                for t in 0..unit::TYPES {
-                    want |= u8::from(ab.cost[t] > 0) << t;
                 }
-                if nc < MAX_C {
-                    let fl = (u8::from(cr) * F_CR)
-                        | (u8::from(ab.tap) * F_TAP)
-                        | (u8::from(sac_s) * F_SAC);
-                    (out[nc], nc) = (Costed(rf, fl, cap, i, ab.cost, ly), nc + 1);
+                let before = nc;
+                let fl =
+                    (u8::from(cr) * F_CR) | (u8::from(ab.tap) * F_TAP) | (u8::from(sac_s) * F_SAC);
+                let mut note = |y| {
+                    if nc < MAX_C {
+                        (out[nc], nc) = (Costed(rf, fl, cap, i, ab.cost, y), nc + 1);
+                    }
+                };
+                // Units of a type each picked on its own: one entry for each way worth it.
+                if let Some(e) = self.each_unit(si, &ab, admit) {
+                    super::each::ways(e, pips, note);
+                } else if let Some(y) = self.linear_yield(seat, si, &ab, admit) {
+                    note(y);
+                }
+                for t in (0..unit::TYPES).filter(|_| nc > before) {
+                    want |= u8::from(ab.cost[t] > 0) << t;
                 }
             }
         }

@@ -433,12 +433,29 @@ impl<G: Layout> Game<G> {
         let [Arg::Seat(s), Arg::Word(w)] = a.args.as_slice() else {
             return Err(refused("pass-to SEAT STEP"));
         };
-        let step = crate::dsl::STEPS
-            .iter()
-            .position(|x| x == w)
-            .ok_or_else(|| refused(format!("no step {w}")))?;
+        // `pass-to SEAT empty`: until the stack is empty and SEAT holds priority (CR 117.3b, 405.5).
+        let empty = w == "empty";
+        let step = if empty {
+            0
+        } else {
+            crate::dsl::STEPS
+                .iter()
+                .position(|x| x == w)
+                .ok_or_else(|| refused(format!("no step {w}")))?
+        };
         for n in 0..PASS_TO_LIMIT {
-            let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
+            let Some(dec) = self.pending()? else {
+                // A game that ended with the stack's last object has nothing left to resolve.
+                return if empty {
+                    Ok(n)
+                } else {
+                    Err(refused("the game is over"))
+                };
+            };
+            // A choice on the way ends this pass-to: the scenario answers it, then says it again.
+            if empty && dec.kind != ctl::DecisionKind::Priority {
+                return Ok(n);
+            }
             if dec.kind != ctl::DecisionKind::Priority {
                 return Err(refused(format!(
                     "pass-to met a {} decision of p{}",
@@ -447,7 +464,12 @@ impl<G: Layout> Game<G> {
                 )));
             }
             let plan = self.g.regions().turn_plan;
-            if plan.active == s.0 && usize::from(plan.cursor) == step {
+            let there = if empty {
+                self.stack_len() == 0 && dec.answerer == s.0
+            } else {
+                plan.active == s.0 && usize::from(plan.cursor) == step
+            };
+            if there {
                 return Ok(n);
             }
             let pass = Action {
@@ -525,6 +547,32 @@ impl<G: Layout> Game<G> {
         legal::posed(&*self.walk, &*self.g, dec)
     }
 
+    /// What an activation that was refused could have asked for: the
+    /// `mana` and `activate` entries of the pending list as `slot.index`
+    /// operands (`gx_core::control::activate::split`), so a wrong index
+    /// names the ones the engine offers (CR 602.2).
+    fn offered_abilities(&mut self, dec: &ctl::Decision) -> Result<String, Refusal> {
+        let mut out = String::new();
+        for (cls, name) in [(class::MANA, "mana"), (class::ACTIVATE, "activate")] {
+            let ops: Vec<String> = self
+                .legal_codes(dec)?
+                .into_iter()
+                .filter(|&c| legal::class_of(c) == cls)
+                .map(|c| {
+                    let (slot, i) = gx_core::control::activate::split(c & 0x00ff_ffff);
+                    format!("{slot}.{i}")
+                })
+                .collect();
+            if !ops.is_empty() {
+                out.push_str(&format!(
+                    "; offered {name} (slot.ability): {}",
+                    ops.join(" ")
+                ));
+            }
+        }
+        Ok(out)
+    }
+
     /// Enters the turn if need be, finds the pending decision and answers it.
     pub(super) fn answer(&mut self, a: &Action, ans: Answer) -> Result<u32, Refusal> {
         let (want, alt) = (ans.want, ans.alt);
@@ -573,12 +621,17 @@ impl<G: Layout> Game<G> {
                 Ok(find_code(&mut cx, posing, dec, want, alt))
             })?,
         };
-        let index = index.ok_or_else(|| {
-            refused(format!(
-                "{:?} is not legal at this {:?} decision",
+        let Some(index) = index else {
+            let offered = if a.verb == Verb::Activate {
+                self.offered_abilities(&dec)?
+            } else {
+                String::new()
+            };
+            return Err(refused(format!(
+                "{:?} is not legal at this {:?} decision{offered}",
                 a.verb, dec.kind
-            ))
-        })?;
+            )));
+        };
         let index = self.mutate_choice(index, u32::from(dec.count), source.is_some(), ans.kind);
         let index = if dec.topic == ctl::Topic::Replacement {
             let index = self.mutate_shield_choice(index, u32::from(dec.count));

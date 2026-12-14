@@ -14,6 +14,7 @@
 
 pub(super) mod count;
 pub(super) mod entries;
+mod hand;
 mod host;
 mod locked;
 mod negate;

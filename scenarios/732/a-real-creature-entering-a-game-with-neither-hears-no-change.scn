@@ -1,0 +1,37 @@
+# A real creature (Oracle id 7af23925-6d32-407d-9a99-a57b2ebb63ac) with a trigger for day becoming night or night becoming day is already on the battlefield when another one enters a game that is neither and makes it day: neither to day is no such change (CR 732.1, 603.2), so the trigger is not heard and no player takes its damage.
+scenario a-real-creature-entering-a-game-with-neither-hears-no-change
+cites 732.1
+source cr-rule 732.1
+seats 4
+format commander
+tag designation trigger oracle
+def "Stand-in Imp" oracle 7af23925-6d32-407d-9a99-a57b2ebb63ac
+
+[setup]
+card p2 battlefield "Stand-in Imp" as @w
+card p1 hand "Stand-in Imp" as @i
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @i battlefield
+day-night day
+life p2 40
+life p3 40
+life p4 40

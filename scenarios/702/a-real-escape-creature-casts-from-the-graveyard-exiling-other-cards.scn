@@ -1,0 +1,57 @@
+# Four seats. A card with escape may be cast from its owner's graveyard for the
+# escape cost, which is mana and the exile of other cards of that graveyard
+# (CR 702.138a). A real creature with escape {2}{R}{R} and three other cards
+# to exile (Oracle id 0ad557fc-6b7e-4f7e-b060-e3c8ec8acf6d) is offered from
+# p1's graveyard with four other cards there, and the copy in p2's graveyard is
+# not offered to p1. Casting it asks p1 for three of the four cards (a real
+# basic land, Oracle id b2c6aa39-2d2a-459c-a555-fb48ba993373), exiles them and
+# takes the escape cost, not the printed one, so no mana is left over.
+scenario a-real-escape-creature-casts-from-the-graveyard-exiling-other-cards
+cites 702.138 702.138a
+source cr-rule 702.138a
+seats 4
+format commander
+tag keyword escape oracle multiplayer
+def "Cinder Bird" oracle 0ad557fc-6b7e-4f7e-b060-e3c8ec8acf6d
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 graveyard "Cinder Bird" as @bird
+card p2 graveyard "Cinder Bird" as @foreign
+card p1 graveyard "Tide Flat" as @g1
+card p1 graveyard "Tide Flat" as @g2
+card p1 graveyard "Tide Flat" as @g3
+card p1 graveyard "Tide Flat" as @g4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @bird escape
+not-castable-as @foreign escape
+
+[actions]
+p1 cast @bird as escape
+
+[expect]
+decision p1 choose
+not-offered choose @bird
+offered choose @g1
+offered choose @g4
+
+[actions]
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+zone @g4 graveyard
+zone @bird stack
+pool p1 0

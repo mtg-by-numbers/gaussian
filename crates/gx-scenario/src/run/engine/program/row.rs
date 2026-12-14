@@ -124,6 +124,8 @@ pub(super) struct Row {
     pub(super) counter_limit: Option<(u8, u16)>,
     /// Its Saga facts (`program::saga`).
     pub(super) saga: super::saga::SagaRow,
+    /// Its meld pair: `(partner_row, melded_card_id)` (`meld-with`; CR 713).
+    pub(super) meld: Option<(usize, u16)>,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.

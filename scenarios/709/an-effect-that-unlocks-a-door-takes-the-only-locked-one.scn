@@ -1,0 +1,62 @@
+# An effect that unlocks a locked door (CR 709.5f) fits only a locked door, so
+# with one door open it takes the other and asks nothing. A real flier (Oracle id
+# ec86a45f-046c-4aab-9b82-422c6f39142e) that unlocks a door of a Room its
+# controller controls when it deals combat damage to a player, and a real Room
+# (Oracle id f7574379-d10e-4bbf-b0b1-13feee753d8b) with its left door open: the
+# right door opens and the Room shows both halves. Four seats.
+scenario an-effect-that-unlocks-a-door-takes-the-only-locked-one
+cites 709.5f
+source cr-rule 709.5f
+seats 4
+format commander
+tag faces layouts combat oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Key Wisp" oracle ec86a45f-046c-4aab-9b82-422c6f39142e
+
+[setup]
+card p1 graveyard "Hall Alpha" as @room
+card p1 battlefield "Key Wisp" as @wisp
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @room battlefield
+p1 play @room unlock-left
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wisp p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @room
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+mana-value @room 5
+decision p1 choose

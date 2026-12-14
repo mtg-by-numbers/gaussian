@@ -335,7 +335,21 @@ pub struct Hbot {
     m: Memory,
     /// `heuristic-v0`: the answer of every stage HB2 has not ported.
     fallback: Heuristic,
+    /// `hbot-v1`: a tie between players goes to the lowest listed, as before
+    /// #5125.
+    first_listed: bool,
 }
+
+/// `hbot-v1`'s description: `hbot` as it was before a tie between players
+/// went to the seat next in turn order, kept so that old figures can be
+/// repeated.
+pub static INFO_V1: Info = Info {
+    name: "hbot-v1",
+    tier: Tier::Experimental,
+    needs_autopay: true,
+    needs_chars: true,
+    memory_bytes: core::mem::size_of::<Memory>() as u16,
+};
 
 /// `hbot`'s description.
 pub static INFO: Info = Info {
@@ -352,7 +366,15 @@ impl Hbot {
         Hbot {
             m: Memory::NEW,
             fallback: Heuristic::new(),
+            first_listed: false,
         }
+    }
+
+    /// `hbot-v1`: `hbot` with a tie between players going to the lowest listed.
+    pub const fn v1() -> Self {
+        let mut h = Self::new();
+        h.first_listed = true;
+        h
     }
 
     /// CR 103.5: keep 2 to 5 lands, else mulligan once (as `heuristic-v0`;
@@ -497,7 +519,9 @@ impl Hbot {
                 DecisionKind::Priority => self.priority(v, p, &b),
                 DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
                 DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
-                DecisionKind::Choose => target::choose(v, p, &b, &mut self.m.aims),
+                DecisionKind::Choose => {
+                    target::choose(v, p, &b, &mut self.m.aims, !self.first_listed)
+                }
                 DecisionKind::TriggerOrder => choose::choose(v, p, &b),
                 DecisionKind::Mulligan => unreachable!(),
             }
@@ -591,7 +615,7 @@ fn fallback_mutates_state(p: &Pending<'_>) -> bool {
 
 impl Policy for Hbot {
     fn info(&self) -> &'static Info {
-        &INFO
+        if self.first_listed { &INFO_V1 } else { &INFO }
     }
 
     fn reset(&mut self, _seed: u64, _seat: u8) {

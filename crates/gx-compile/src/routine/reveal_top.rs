@@ -96,7 +96,7 @@ fn mutant(reg: u8, seat: &str, n: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
 pub(super) fn play(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x.set {
         ObjSet::Moved(_) | ObjSet::MovedWhere(..) => cast(x, c, t),
-        _ => crate::effects::play_cards(x, c, t),
+        _ => crate::effects::play_cards(x, false, c, t),
     }
 }
 

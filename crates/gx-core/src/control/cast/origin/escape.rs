@@ -1,0 +1,135 @@
+//! `gx-core::control::cast::origin::escape`: casting a card with escape from
+//! its owner's graveyard (CR 702.138a, 601.2b, 601.2h, 118.9).
+//!
+//! Escape is a static ability functioning in the graveyard: the owner may cast
+//! the card from there for the escape cost, mana and the exile of other cards
+//! of that graveyard. Like [`super::jumpstart`] the operand is `(FACE, YARD)`,
+//! rewritten by [`begin`] to face 0 with cast-as mode [`CAST_AS`], so stage
+//! `COSTS` pays the exile leg only for this cast. Unlike it, the spell is not
+//! exiled afterwards, and `COMMIT` designates the cast as an alternative-cost
+//! one, which is what a permanent that "escaped" is read from (CR 702.138b).
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#algorithms).
+
+use gx_prog::casting::Casting;
+use gx_prog::spell::{Leg, Pips, Spell};
+use gx_state::event::EmitStore;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::chars;
+use gx_view::derive::Program;
+
+use super::super::costs;
+use super::{Listing, YARD, printed_testable};
+use crate::control::{Ctx, GameStore, StepError};
+
+/// The cast-as mode of a spell cast with escape (CR 702.138a).
+pub const CAST_AS: u8 = 25;
+
+/// Face nibble marking a [`YARD`] cast operand as an escape cast (jump-start's
+/// is 2).
+pub(super) const FACE: u8 = 3;
+
+/// Rewrites `(FACE, YARD)` into printed face `0` with cast-as mode
+/// [`CAST_AS`]; leaves every other pair unchanged.
+pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
+    if cast_as == YARD && face == FACE {
+        (0, CAST_AS)
+    } else {
+        (face, cast_as)
+    }
+}
+
+/// Whether stack object `o` was cast with escape, so `COMMIT` designates it
+/// (CR 702.138b).
+pub(in crate::control::cast) fn cast_with<G: GameStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    o: ObjRef,
+) -> bool {
+    let Some(s) = g.regions().slots.get(usize::from(o.slot)) else {
+        return false;
+    };
+    // CR 601.3, 118.9: a graveyard cast for a cost of its own is no escape.
+    if s.cast_as == CAST_AS && record(prog, s.card, s.face).is_some_and(|c| c.yard_cost()) {
+        return false;
+    }
+    // Wrong engines: `escape-not-marked` never designates the cast;
+    // `escape-marked-from-hand` designates a cast from the hand too.
+    (s.cast_as == CAST_AS && !gx_state::mutant::on("escape-not-marked"))
+        || (s.cast_as != CAST_AS && gx_state::mutant::on("escape-marked-from-hand"))
+}
+
+/// The face's escape record, or its graveyard cast for a cost of mana and one
+/// other part, if its permission is active (CR 702.138a, 601.3, 118.9).
+fn record(prog: &dyn Program, card: u16, face: u8) -> Option<Casting> {
+    chars::casting_active(prog, card, face)
+        .find(|c| c.legged())
+        .copied()
+}
+
+/// The mana the escape cast costs (CR 118.9: it replaces the mana cost).
+pub(super) fn cost(prog: &dyn Program, card: u16, face: u8, spell: &Spell<'_>) -> Option<Pips> {
+    let c = record(prog, card, face)?;
+    // The wrong engine (point `escape-printed-cost`) pays the printed cost.
+    Some(if gx_state::mutant::on("escape-printed-cost") {
+        spell.cost
+    } else {
+        c.pips
+    })
+}
+
+/// The exile leg for `slot` when cast with escape (CR 702.138a, 406.2).
+pub(in crate::control::cast) fn leg<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+) -> Option<Leg> {
+    let (card, face, as_) = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map(|s| (s.card, s.face, s.cast_as))?;
+    // The wrong engine (point `escape-no-exile`) exiles no card.
+    if as_ != CAST_AS || gx_state::mutant::on("escape-no-exile") {
+        return None;
+    }
+    record(prog, card, face).map(|c| c.alt)
+}
+
+/// Whether `seat` may cast the graveyard card `(slot, card)` with escape now:
+/// the cast's tests pass at the escape cost, and the graveyard holds enough
+/// other cards to exile (CR 702.138a, 118.6, 601.2b, 601.2f, 601.2g).
+pub(super) fn castable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    memo: &mut Listing<MODS, FLEX>,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let (Some(mut spell), Some(rec)) = (prog.spell(card, 0), record(prog, card, 0)) else {
+        return Ok(false);
+    };
+    let inc =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .map_or(0, |s| s.incarnation);
+    let o = ObjRef {
+        slot,
+        incarnation: inc,
+    };
+    if costs::count(cx, o, seat, &rec.alt)? < rec.alt.n {
+        return Ok(false);
+    }
+    spell.cost = rec.pips;
+    printed_testable(cx, seat, (slot, card), &spell, memo, false, 0)
+}

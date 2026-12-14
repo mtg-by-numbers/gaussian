@@ -22,6 +22,7 @@ use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips, leg};
 
+mod yard;
 pub use prog::MAX_PER_FACE;
 
 /// Whether `cast/total.rs` locks the cost a flashback permission names
@@ -288,18 +289,19 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // Convoke, improvise, delve, retrace and dash's, blitz's, warp's or
-        // buyback's rider write `rows` themselves.
+        // These write `rows` themselves (`pushed`).
         Casting::Convoke
         | Casting::Improvise
         | Casting::Delve
         | Casting::Retrace
         | Casting::JumpStart
+        | Casting::Escape(_)
+        | Casting::YardCost(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider => {
-            return pushed(x, rows);
+            return pushed(x, st, rows);
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
@@ -319,10 +321,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::FlashFor(m) => flash_for(m, rows)?,
         Casting::OnlyAfterTurn(n) => after_turn(*n, rows)?,
         // CR 601.3, 508.1: a restriction that every way to cast the card reads.
-        Casting::OnlyWhenAttacked => prog::Casting {
-            flags: flag::WHEN_ATTACKED,
-            ..Default::default()
-        },
+        Casting::OnlyWhenAttacked => flag_only(flag::WHEN_ATTACKED, 0),
+        Casting::OnlyCombatWindow(w) => combat_window_row(*w),
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());
@@ -338,7 +338,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 /// dash's, blitz's or buyback's rider, which names the face's one alternative
 /// or kicker record, compiled before it, and adds no record (CR 702.109a,
 /// 702.152a, 702.27a).
-fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
+fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     match x {
         Casting::Convoke => tap_pay(
             rows,
@@ -358,57 +358,12 @@ fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             },
         ),
-        Casting::Retrace => retrace(rows),
-        Casting::JumpStart => jump_start(rows),
+        Casting::Retrace => yard::retrace(rows),
+        Casting::JumpStart => yard::jump_start(rows),
+        Casting::Escape(c) => yard::escape(c, st, rows),
+        Casting::YardCost(c) => yard::yard_cost(c, st, rows),
         _ => rider(x, rows),
     }
-}
-
-/// CR 702.81a: retrace grants a graveyard cast permission with a required
-/// discard-a-land additional cost. Multiple instances are redundant; never
-/// combined with an alternative cost or another non-mana cost leg (stage
-/// `COSTS` pays one leg per cast).
-fn retrace(rows: &mut Rows) -> Result<(), Refusal> {
-    if rows
-        .records
-        .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0)
-    {
-        return Err("engine:retrace cost".into());
-    }
-    if crate::toggle::on("retrace-not-compiled") {
-        return Ok(());
-    }
-    push_unique(
-        rows,
-        prog::Casting {
-            flags: flag::RETRACE,
-            ..Default::default()
-        },
-    )
-}
-
-/// CR 702.133a: jump-start grants a graveyard cast permission with a required
-/// discard-a-card additional cost, like retrace's; refused beside an
-/// alternative cost or another leg, and a second instance is redundant.
-fn jump_start(rows: &mut Rows) -> Result<(), Refusal> {
-    if rows
-        .records
-        .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
-    {
-        return Err("engine:jump-start cost".into());
-    }
-    if crate::toggle::on("jump-start-not-compiled") {
-        return Ok(());
-    }
-    push_unique(
-        rows,
-        prog::Casting {
-            flags: flag::JUMP_START,
-            ..Default::default()
-        },
-    )
 }
 
 /// The face's one flash-for permission at the surcharge `m` (CR 601.3c,
@@ -746,4 +701,31 @@ pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
         return Err("engine:entwine".into());
     }
     Ok(())
+}
+
+/// A `Casting` record holding only `flags` and `at_least`.
+fn flag_only(flags: u32, at_least: u8) -> prog::Casting {
+    prog::Casting {
+        flags,
+        at_least,
+        ..Default::default()
+    }
+}
+
+/// A `Casting` record holding a combat timing window (CR 506.8, 506.8a-506.8e).
+fn combat_window_row(w: gx_ir::casting::CombatWindow) -> prog::Casting {
+    flag_only(flag::COMBAT_WINDOW, combat_window_code(w))
+}
+
+/// The engine's `combat_window` code for an IR [`gx_ir::casting::CombatWindow`]
+/// (CR 506.8, 506.8a-506.8e, 506.8g).
+pub(crate) const fn combat_window_code(w: gx_ir::casting::CombatWindow) -> u8 {
+    use gx_ir::casting::CombatWindow as W;
+    use prog::combat_window as C;
+    match w {
+        W::DuringCombat => C::DURING_COMBAT,
+        W::DuringCombatBeforeBlockers => C::DURING_COMBAT_BEFORE_BLOCKERS,
+        W::YourTurnBeforeAttackers => C::YOUR_TURN_BEFORE_ATTACKERS,
+        W::BeforeCombatDamage => C::BEFORE_COMBAT_DAMAGE,
+    }
 }

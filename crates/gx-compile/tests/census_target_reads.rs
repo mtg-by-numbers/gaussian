@@ -529,6 +529,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
+        | Effect::CreateEmblemOf(_)
         | Effect::LoseGame(_)
         | Effect::WinGame(_)
         | Effect::ModesUnchosen { .. }

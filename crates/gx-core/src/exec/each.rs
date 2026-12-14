@@ -491,7 +491,14 @@ impl Exec<'_> {
         let Some(e) = gx_view::chars::get(&d.view(), si) else {
             return Ok(None);
         };
-        let (card, face) = (copy_val::card(e.copy), copy_val::face(e.copy));
+        let (mut card, mut face) = (copy_val::card(e.copy), copy_val::face(e.copy));
+        // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): devotion
+        // reads the slot's own card, before any copy effect.
+        if gx_state::mutant::on("devotion-before-copy")
+            && let Some(s) = g.regions().slots.get(si)
+        {
+            (card, face) = (s.card, s.face);
+        }
         let prog = self.work.derive.prog;
         let has = |colour: u8| u32::from(mask >> colour & 1);
         let Some(spell) = prog
@@ -531,6 +538,15 @@ impl Exec<'_> {
         let (f, prog) = (g.facts(), self.work.derive.prog);
         let ends = gx_view::ce::ending::control_ends_on(&f, &d.view(), prog, si);
         Ok(Some(u32::from(ends)))
+    }
+
+    /// `GET` of `DAMAGE` (CR 120.3e): the damage marked on slot `si` now. The
+    /// wrong engine (point `marked-damage-unread`) reads none.
+    fn marked<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u32> {
+        if gx_state::mutant::on("marked-damage-unread") {
+            return Some(0);
+        }
+        g.regions().slots.get(si).map(|s| u32::from(s.damage))
     }
 
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
@@ -611,6 +627,9 @@ impl Exec<'_> {
         };
         if p == prop::OWNER {
             return Ok(g.regions().slots.get(si).map(|s| u32::from(s.owner())));
+        }
+        if p == prop::DAMAGE {
+            return Ok(Self::marked(g, si));
         }
         // CR 613.1b, 611.2a: whether a control effect that can end reaches it.
         if p == prop::CONTROL_ENDS {

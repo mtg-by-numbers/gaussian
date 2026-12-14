@@ -36,7 +36,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::Damage
         | On::BecomesTarget
         | On::BlockersDeclared
-        | On::Unattached => true,
+        | On::Unattached
+        | On::ControlChange => true,
         On::Step(_)
         | On::Draw
         | On::GainLife

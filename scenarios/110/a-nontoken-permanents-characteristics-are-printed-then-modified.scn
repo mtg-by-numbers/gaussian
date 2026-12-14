@@ -1,5 +1,5 @@
-# "A nontoken permanent's characteristics are the same as those printed on its
-# card, as modified by any continuous effects" (CR 110.3). The hound is a 2/2
+# A nontoken permanent starts with its card's printed characteristics, then
+# continuous effects alter them (CR 110.3). The hound is a 2/2
 # green creature as printed; a spell gives it +2/+2 until end of turn, so it is
 # a 4/4 while the effect lasts, and the second hound, which the effect does not
 # reach, stays as printed.

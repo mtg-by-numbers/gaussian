@@ -624,7 +624,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             d
         }
         C::Is(o, f) => {
-            if let Some(r) = super::counter_test::source_read(*o, f, c, t)? {
+            if let Some(r) = super::counters_on::answered(*o, f, c, t)? {
                 return Ok(r);
             }
             super::counter_test::guard(*o, f, &t.lines, t.targets.len())?;

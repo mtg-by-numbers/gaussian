@@ -421,7 +421,7 @@ pub(super) struct ThisWay {
     pub(super) at: usize,
     /// Each recorded move: (effect index, set register, the pc after its
     /// `MOVE_SET`).
-    moves: Vec<(usize, u8, usize)>,
+    pub(super) moves: Vec<(usize, u8, usize)>,
     /// Each recorded move of one target: (effect index, target index).
     pub(super) of_target: Vec<(usize, u8)>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
@@ -572,6 +572,7 @@ pub(super) fn destroy_this_way(
     each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
     t.lines.push(format!("MOVE_SET s{reg}, #3, #1"));
     record_this_way(t);
+    t.this_way.note_yours(); // CR 608.2c
     Ok(())
 }
 

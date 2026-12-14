@@ -44,7 +44,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.1a | Abilities that watch for a state are triggers | `gx-view::trig_index` state bucket: a state trigger is pended and waits on the stack (scenario `a-state-trigger-waits-once-on-the-stack`, mutant `StateWatcherActsAtOnce`, `cr_703_7`) | `index` | follows; gx partial: proven on the engine through the scenario word `Stub No Creatures`; lowering emits a state trigger over the source's own counters and over a count of permanents (`gx-front::lower::lanes::m1_state`, scenario `a-state-trigger-over-a-count-pends-once-and-still-resolves`); other state conditions refuse by name |
 | 704.2 | Checked throughout the game, controlled by no one | `gx-core::control::sba` pushed by `control::priority` | `frame` | follows; gx follows (1 scn) |
 | 704.3 | All at once, repeated until none, then triggers | `gx-core::control::sba` gather, choose, emit loop | `frame` | follows; gx follows (1 scn) |
-| 704.4 | Ignored during resolution | `gx-core::control::sba` never pushed mid-routine | `frame` | follows; gx unbuilt |
+| 704.4 | Ignored during resolution | `gx-core::control::sba` never pushed mid-routine | `frame` | follows; gx follows (scenario `a-real-hand-size-creature-survives-the-wheel-that-empties-the-hand-for-a-moment`, engine point `state-actions-between-instructions`) |
 | 704.5 | The list of state-based actions | `gx-view::sba_cand` SBA checks | `view` | follows; gx unproven |
 | 704.5a | 0 or less life: loses | `gx-view::sba_cand` seat SBA check on `LIFE` | `check` | follows; gx follows (2 scn) |
 | 704.5b | Drew from an empty library: loses | `gx-view::sba_cand` seat SBA check on `SEAT_STATUS` (the drew-from-empty flag) | `check` | follows; gx follows (1 scn) |

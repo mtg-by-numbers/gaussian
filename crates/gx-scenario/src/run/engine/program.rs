@@ -306,12 +306,12 @@ impl Program for ScenarioProgram {
             Face::FACE_DOWN
         }
     }
-    fn layout(&self, card: u16) -> u8 {
-        self.at(card).map_or(0, |r| r.layout)
-    }
-    fn split_flags(&self, card: u16) -> u8 {
-        self.at(card).map_or(0, |r| r.split)
-    }
+    #[rustfmt::skip]
+    fn layout(&self, card: u16) -> u8 { self.at(card).map_or(0, |r| r.layout) }
+    #[rustfmt::skip]
+    fn split_flags(&self, card: u16) -> u8 { self.at(card).map_or(0, |r| r.split) }
+    #[rustfmt::skip]
+    fn meld_pair(&self, card: u16) -> Option<(u16, u16)> { faces::meld_pair(self, card) }
     fn has_suspend(&self) -> bool {
         self.rows.iter().any(|r| r.suspend.is_some())
     }

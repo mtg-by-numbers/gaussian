@@ -325,6 +325,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Copies { .. } => Class::Other(26),
         // CR 732.1: a change of the day and night designation is its own occurrence.
         T::DayNightChanges => Class::Other(28),
+        // CR 603.10d: a control change is its own occurrence.
+        T::ControlChange { .. } => Class::Other(29),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
         // CR 603.9, 603.10b: each its own occurrence.
@@ -359,7 +361,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::TurnedFaceUp(f)
         | T::PhasesOut(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
-        T::CountersPut { objects, .. } => Some(objects),
+        T::CountersPut { objects, .. } | T::ControlChange { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),
         T::Batch(inner) => objects(inner),
         _ => None,

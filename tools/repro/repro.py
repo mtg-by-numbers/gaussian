@@ -120,11 +120,11 @@ def build(out=None, full=False, profile="fast"):
         rows.append(manifest_line(crate, name, dst, sha))
 
     # The games and the bench binary, in the profile asked for (cargo puts them under target/<profile>/).
-    rel = cargo(["build", "--profile", profile, "-p", "gx-bench", "--bin", "gx-bench", "--example", "play"])
+    rel = cargo(["build", "--profile", profile, "-p", "gx-bench", "--bin", "gx-bench", "-p", "gx-run", "--bin", "pair"])
     if rel.returncode:
         raise RuntimeError(f"{profile} build failed")
     keep("gx-bench", "bin:gx-bench", os.path.join(ROOT, "target", profile, "gx-bench"))
-    keep("gx-bench", "bin:play", os.path.join(ROOT, "target", profile, "play"))
+    keep("gx-run", "bin:pair", os.path.join(ROOT, "target", profile, "pair"))
     # Test profile: every test binary. The release dir is for cost.sh alone and holds the two bench binaries.
     if profile == "fast":
         p = cargo(["test", "--workspace", "--no-run", "--message-format=json"],
@@ -213,63 +213,42 @@ def flake(crate, test, n=40, load=None, manifest=None):
 
 # ---- seed ----------------------------------------------------------------------------
 
-def seed_runfile(seed, turns):
-    # The play runner takes the turn cap as a decision cap (`cap`); a turn limit is its fixed TURNS (240).
-    cap = turns * 400 if turns else 20000
-    d = os.path.join(OUT, "seed")
-    os.makedirs(d, exist_ok=True)
-    path = os.path.join(d, f"seed{seed}.toml")
-    with open(path, "w") as f:
-        f.write(f'''[run]
-name = "seed{seed}"
-decks = ["001", "002", "004", "005"]
-lists = "ids"
-standins = true
-orders = ["0123"]
-seeds = [{seed}, {seed}]
-cap = {cap}
-out = "seed{seed}.jsonl"
-
-[[seat]]
-policy = "commander"
-''')
-    return path, os.path.join(d, f"seed{seed}.jsonl"), cap
-
-
 def seed(seed_n, seats=4, turns=None, timeout=300, manifest=None):
+    """One four-seat game of the fixed Commander decks on `pair`, one rotation, on this one thread."""
     if seats != 4:
-        raise Usage("the play runner seats four only (--seats 4)")
+        raise Usage("seed plays four seats (--seats 4)")
     mf = manifest or ensure_manifest()
-    _, _, binary, _ = find(read_manifest(mf), "gx-bench", "bin:play")
-    run, out, cap = seed_runfile(seed_n, turns)
-    if os.path.exists(out):
-        os.remove(out)
+    _, _, binary, _ = find(read_manifest(mf), "gx-run", "bin:pair")
+    d = os.path.join("target", "pair", "repro")  # pair writes results under target/ only
+    os.makedirs(os.path.join(ROOT, d), exist_ok=True)
+    out = os.path.join(d, f"seed{seed_n}.json")
+    cmd = [binary, "--seats", ",".join(["fixed-commander"] * 4), "--seeds", f"{seed_n}..{seed_n}",
+           "--rotations", "1", "--commit", head_sha(), "--summary", "--jobs", "1", "--out", out]
+    if turns:
+        cmd += ["--turns", str(turns)]
     t = time.time()
     try:
-        p = subprocess.run([binary, run, "--workers", "1"], cwd=ROOT, text=True, timeout=timeout,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    except subprocess.TimeoutExpired as e:
-        log = os.path.join(os.path.dirname(out), f"seed{seed_n}.timeout.log")
-        with open(log, "wb") as f:
-            f.write(e.stdout or b"")
-        print(f"seed: {seed_n} no result in {timeout}s; the runner writes a row only when a game ends,"
-              f" so a loop between decisions shows no turns (output {log}); lower --turns to hit the cap")
+        p = subprocess.run(cmd, cwd=ROOT, text=True, timeout=timeout, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT)
+    except subprocess.TimeoutExpired:
+        print(f"seed: {seed_n} no result in {timeout}s; pair counts a game only when it ends or is capped,"
+              f" so a loop inside one decision shows nothing; lower --turns to hit the cap")
         return 1
     row = None
-    if os.path.exists(out):
-        with open(out) as f:
-            lines = [json.loads(x) for x in f if x.strip()]
-        row = lines[-1] if lines else None
+    for line in p.stdout.splitlines():
+        if line.startswith('{"games"'):
+            row = json.loads(line)
     if not row:
         print(p.stdout[-2000:])
-        print(f"seed: {seed_n} no row written, runner exit {p.returncode}")
+        print(f"seed: {seed_n} no summary, pair exit {p.returncode}")
         return 1
+    with open(os.path.join(ROOT, out)) as f:
+        decisions = json.load(f).get("decisions")
     print(json.dumps(row))
-    oc = row.get("outcome")
-    verdict = (f"seed: {seed_n} {oc} turns={row.get('turns')} decisions={row.get('decisions')} "
-               f"winners={row.get('winners')} hash={row.get('hash')} in {time.time() - t:.0f}s")
+    oc = "ended" if row["ended"] else "turncap" if row["turncap"] else "deccap" if row["deccap"] else "stalled"
+    verdict = f"seed: {seed_n} {oc} decisions={decisions} in {time.time() - t:.0f}s"
     if oc in ("deccap", "turncap"):
-        verdict += f" (loop: cap {cap} decisions; the row above is the last progress the runner records)"
+        verdict += " (a loop: capped before the game ended)"
     print(verdict)
     return 0 if oc == "ended" else 1
 
@@ -342,7 +321,7 @@ def main(argv):
     b = sub.add_parser("build")
     b.add_argument("--out")
     b.add_argument("--profile", choices=PROFILES, default="fast",
-                   help="cargo profile of the bench binary and play (default fast; release is what cost.sh reads)")
+                   help="cargo profile of the bench binary and pair (default fast; release is what cost.sh reads)")
     b.add_argument("--full", action="store_true", help="keep test debug info (line numbers in backtraces)")
     f = sub.add_parser("flake")
     f.add_argument("crate")

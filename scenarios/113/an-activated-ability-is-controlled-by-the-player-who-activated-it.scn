@@ -1,6 +1,6 @@
-# "The controller of an activated ability on the stack is the player who
-# activated it" (CR 113.8). p2 controls an artifact p1 owns and activates it:
-# the ability on the stack is p2's, so "you gain 3 life" gives the life to
+# Whoever activates an ability controls that ability on the stack (CR 113.8).
+# p2 controls an artifact p1 owns and activates it: the ability on the stack
+# is p2's, so its 3-life gain goes to
 # p2, not to the artifact's owner.
 scenario an-activated-ability-is-controlled-by-the-player-who-activated-it
 cites 113.8

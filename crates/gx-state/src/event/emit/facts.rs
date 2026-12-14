@@ -189,6 +189,9 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         if s.cast_as != crate::event::emit::faces::cast_as::HALF
             || crate::mutant::on("cast-half-enters-locked")
+            // Engine point (CR 709.5d, 707.10): a copy of the spell loses the half.
+            || (s.status & crate::zone::status::COPY != 0
+                && crate::mutant::on("room-spell-copy-enters-locked"))
         {
             return 0;
         }

@@ -39,6 +39,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::CanonSession;
+pub(in crate::canon_adapter) use life::never_paid;
 use life::{LifeBudget, life_cost};
 use multi::{Multi, SlotYield, best_over};
 use objects::object_cost;
@@ -75,6 +76,8 @@ pub(super) struct ManaPlan {
     pub(super) expect: u32,
     /// The payment whose plan counts the extra mana of a tap (`canon_mana_extra.rs`).
     pub(super) trial: Option<Decision>,
+    /// The payment window being planned, to try a source in (`canon_mana_extra.rs`).
+    pub(super) window: Option<Decision>,
     /// The types of the units its sources choose (`canon_mana_each.rs`).
     pub(super) each: each::Choosing,
 }
@@ -91,6 +94,7 @@ impl ManaPlan {
             taking: None,
             expect: u32::MAX,
             trial: None,
+            window: None,
             each: each::Choosing::NONE,
         }
     }
@@ -129,7 +133,7 @@ fn branch_unit_only(ab: &Ability<'_>) -> Option<u16> {
     branch_unit_of(ab)
 }
 
-/// Whether the ability costs nothing past `{T}` except control restrictions or
+/// Whether the ability costs nothing past `{T}` except conditions or
 /// fixed life payments (CR 118.3, 119.4, 605.1a); one that sacrifices itself
 /// (with or without `{T}`; CR 701.21a) is admitted only when `sacrifice` is set
 /// (the second pass, CR 601.2g).
@@ -140,7 +144,8 @@ fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
             || (sacrifice && ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)))
         && ab.cost == [0; 8]
         && ab.costs.iter().all(|l| {
-            matches!(l.kind, leg::REQUIRES_CONTROL | leg::LIFE)
+            l.kind == leg::LIFE
+                || never_paid(l.kind)
                 || (sacrifice && l.kind == leg::SACRIFICE_SELF)
         })
 }
@@ -339,7 +344,10 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if self.mana_plan.frame != d.frame {
             self.mana_plan.clear();
-            if let Err(stage) = self.compute_mana_plan(&d, codes) {
+            self.mana_plan.window = Some(d);
+            let planned = self.compute_mana_plan(&d, codes);
+            self.mana_plan.window = None;
+            if let Err(stage) = planned {
                 self.note_mana_fallback(d.frame, stage);
             }
         }
@@ -496,7 +504,9 @@ impl<P: Program> CanonSession<'_, P> {
                 }
                 (Some(k), Some(LinearYield::single(k, 1)))
             } else if !ab.effect.ops.iter().any(|&op| is_flow(op)) {
-                let Some(ly) = self.linear_yield(seat, slot, &ab, admit) else {
+                let read = self.read_yield(seat, slot, &ab, admit);
+                let read = read.or_else(|| self.tried_yield(idx, &ab, admit));
+                let Some(ly) = read.filter(|y| y.len > 0) else {
                     continue;
                 };
                 (ly.single_unit(), Some(ly))

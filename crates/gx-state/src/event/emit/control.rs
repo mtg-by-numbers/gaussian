@@ -468,7 +468,11 @@ impl<B: MarkOps> Regions<'_, B> {
                 attacked |= 1 << s;
             }
         }
-        if attacked != 0 {
+        let has_phase = self
+            .combat
+            .get(super::combat::at::PHASE_IX)
+            .is_some_and(|&x| x != 0);
+        if attacked != 0 || has_phase {
             self.save_combat_header(ev)?;
         }
         Ok((tallies, attacked))
@@ -516,6 +520,9 @@ impl<B: MarkOps> Regions<'_, B> {
             {
                 *b = 0;
             }
+        }
+        if let Some(p) = self.combat.get_mut(super::combat::at::PHASE_IX) {
+            *p = 0;
         }
     }
 

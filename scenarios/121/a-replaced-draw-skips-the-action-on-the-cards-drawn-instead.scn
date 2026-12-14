@@ -1,5 +1,5 @@
-# "If the draw is replaced, the additional action is not performed on any
-# cards that are drawn as a result of that replacement effect" (CR 121.6c,
+# Replacing a draw skips any follow-up action on cards drawn through that
+# replacement (CR 121.6c,
 # 614.11b). The draw is replaced by two draws: both cards reach the hand, and
 # the follow-up action that would have put the drawn card into the graveyard
 # is performed on neither.

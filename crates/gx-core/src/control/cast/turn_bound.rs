@@ -3,6 +3,8 @@
 //! attacked this step" (CR 601.3, 508.1), as a face's casting records name
 //! them, read by `castable_card` in the parent module.
 
+use gx_prog::casting::combat_window;
+use gx_state::event::emit::{combat_at, combat_header_flag};
 use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -10,18 +12,63 @@ use gx_view::chars;
 
 use super::super::{Ctx, GameStore, StepError};
 use super::Listing;
-use crate::control::step::id;
+use crate::control::step::{self, id};
 
 /// The first turn this face may be cast from (the largest turn bound among its
-/// casting records, 0 for none) and whether one holds the cast to the step in
-/// which the caster was attacked. Cold: only a program with a
-/// casting record reaches it, and a program without one never pays for it.
+/// casting records, 0 for none), whether one holds the cast to the step in
+/// which the caster was attacked, and any combat timing window code (CR 506.8).
+/// Cold: only a program with a casting record reaches it.
 #[cold]
 #[inline(never)]
-fn bounds(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> (u8, bool) {
-    chars::casting_active(prog, card, face).fold((0, false), |(n, at), c| {
-        (n.max(c.after_turn()), at || c.when_attacked())
+fn bounds(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> (u8, bool, u8) {
+    chars::casting_active(prog, card, face).fold((0, false, 0), |(n, at, w), c| {
+        (
+            n.max(c.after_turn()),
+            at || c.when_attacked(),
+            if w != 0 { w } else { c.combat_window() },
+        )
     })
+}
+
+/// Whether `seat` is inside combat timing window `code` (CR 506.8, 506.8a-e, 506.8g).
+#[cold]
+#[inline(never)]
+pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> bool {
+    let r = g.regions();
+    let (cur, px) = (
+        r.turn_plan.cursor,
+        r.combat.get(combat_at::PHASE_IX).copied().unwrap_or(0),
+    );
+    let fl = r.combat.get(combat_at::FLAGS).copied().unwrap_or(0);
+    let skipped_end = cur == id::END_COMBAT
+        && fl & combat_header_flag::ATTACKERS == 0
+        && gx_state::mutant::on("before-skipped-allows-end-combat");
+    let before_first = |step: u8| {
+        (px == 0 && cur < id::MAIN2)
+            || ((px == 1 || gx_state::mutant::on("first-combat-allows-later-combat")) && cur < step)
+    };
+    match code {
+        combat_window::DURING_COMBAT => (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cur),
+        combat_window::DURING_COMBAT_BEFORE_BLOCKERS => {
+            if px > 1 && gx_state::mutant::on("during-combat-first-phase-only") {
+                return false;
+            }
+            (id::BEGIN_COMBAT..=id::ATTACKERS).contains(&cur)
+                || skipped_end
+                || (cur == id::BLOCKERS
+                    && fl & combat_header_flag::BLOCKERS == 0
+                    && gx_state::mutant::on("before-blockers-allows-zero-declared"))
+        }
+        combat_window::YOUR_TURN_BEFORE_ATTACKERS => {
+            step::active(g) == seat
+                && (before_first(id::ATTACKERS)
+                    || (cur == id::ATTACKERS
+                        && fl & combat_header_flag::ATTACKERS == 0
+                        && gx_state::mutant::on("before-attackers-allows-zero-declared")))
+        }
+        combat_window::BEFORE_COMBAT_DAMAGE => before_first(id::DAMAGE) || skipped_end,
+        _ => true,
+    }
 }
 
 /// Whether a creature was declared as an attacker against `seat` in the
@@ -70,8 +117,14 @@ where
     G: GameStore,
     C: ChanceSource,
 {
-    let (n, when_attacked) = bounds(cx.env.derive.prog, card, face);
+    let (n, when_attacked, window) = bounds(cx.env.derive.prog, card, face);
     if when_attacked && !attacked_now(cx.g, seat) {
+        return Ok(false);
+    }
+    if window != combat_window::NONE
+        && !gx_state::mutant::on("cast-combat-window-ignored")
+        && !combat_window_ok(cx.g, seat, window)
+    {
         return Ok(false);
     }
     if n == 0 {

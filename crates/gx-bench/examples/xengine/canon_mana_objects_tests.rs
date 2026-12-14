@@ -3,6 +3,7 @@
 
 use gx_compile::layout::types;
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome};
+use gx_prog::casting::{self, Casting};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -22,6 +23,8 @@ const SP_3: u16 = 4;
 const SP_WR: u16 = 5;
 const SP_3WU: u16 = 6;
 const SP_UUR: u16 = 9;
+/// `{1}{W}` with convoke.
+const SP_HERD: u16 = 33;
 const FILLER: u16 = 7;
 /// Artifact: sacrifice an artifact: add `{C}{C}`.
 const SMELTER: u16 = 10;
@@ -29,6 +32,8 @@ const SMELTER: u16 = 10;
 const PYRE: u16 = 11;
 /// Artifact: `{T}`, tap an untapped creature you control: add `{G}`.
 const HARNESS: u16 = 12;
+/// Artifact creature: `{1}`: add `{W}`.
+const MASCOT: u16 = 34;
 /// Artifact creature with no ability.
 const DRONE: u16 = 13;
 /// Creature: `{T}`: add `{R}`.
@@ -166,10 +171,10 @@ impl Book {
 impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
-            SP_1..=SP_3WU | SP_UUR => types::INSTANT,
+            SP_1..=SP_3WU | SP_UUR | SP_HERD => types::INSTANT,
             SMELTER | FUSE | LISTEN | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON | VIAL
             | SHELL => types::ARTIFACT,
-            DRONE | TEAM => types::ARTIFACT | types::CREATURE,
+            DRONE | TEAM | MASCOT => types::ARTIFACT | types::CREATURE,
             STOKER | GIANT | WALL | BRAID | SAGE => types::CREATURE,
             _ => types::LAND,
         };
@@ -191,6 +196,18 @@ impl Program for Book {
             triggers: true,
             ..Features::NONE
         }
+    }
+    fn has_casting(&self) -> bool {
+        true
+    }
+    fn casting(&self, c: u16, _: u8) -> &[Casting] {
+        const CONVOKE: &[Casting] = &[Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [1, 1, 1, 1, 1, 0, 0, 1],
+            per_types: types::CREATURE,
+            ..Casting::NONE
+        }];
+        if c == SP_HERD { CONVOKE } else { &[] }
     }
     fn has_restricted_mana(&self) -> bool {
         true
@@ -240,6 +257,7 @@ impl Program for Book {
             SP_WR => [1, 0, 0, 1, 0, 0, 0, 0],
             SP_3WU => [1, 1, 0, 0, 0, 0, 0, 3],
             SP_UUR => [0, 2, 0, 1, 0, 0, 0, 0],
+            SP_HERD => [1, 0, 0, 0, 0, 0, 0, 1],
             _ => return None,
         };
         Some(Spell {
@@ -267,6 +285,7 @@ impl Program for Book {
             (SAGE, 0) => (true, &[], &U_ABILITIES),
             (WASTE | STABLE, 0) => (true, &[], &C),
             (DEPTH, 0) => (true, &[], &CC),
+            (MASCOT, 0) => (false, &[], &W),
             (TEAM, 0) => (false, &self.tap_two, &C),
             (VIAL, 0) => (true, &[], &W),
             (VIAL, 1) => (true, &self.counters[1..], &CC),
@@ -286,7 +305,7 @@ impl Program for Book {
         };
         Some(Ability {
             cost: match c {
-                SLUICE | CONFLUX => [0, 0, 0, 0, 0, 0, 0, 1],
+                SLUICE | CONFLUX | MASCOT => [0, 0, 0, 0, 0, 0, 0, 1],
                 _ if mana => [0; 8],
                 _ => [0, 0, 0, 0, 0, 0, 0, 2],
             },
@@ -531,6 +550,13 @@ fn mana_for_abilities_pays_a_sources_cost() {
         pay(SP_2, &[SAGE, SLUICE, WASTE], false),
         paid(&[1, 2], &[], 0)
     );
+}
+
+/// A creature whose mana ability costs `{1}` and no `{T}` makes the `{W}` and is tapped for convoke's generic mana (CR
+/// 702.51a, 602.2b).
+#[test]
+fn a_creature_that_made_mana_untapped_still_convokes() {
+    assert_eq!(pay(SP_HERD, &[WASTE, MASCOT], false).tapped, [0, 1]);
 }
 
 /// The second source's `{1}` takes the colour the spell can spare, whichever comes first in the pool (CR 601.2g,

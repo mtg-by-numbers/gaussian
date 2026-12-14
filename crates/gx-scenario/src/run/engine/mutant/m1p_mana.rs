@@ -80,6 +80,15 @@ group! {
     /// Coupled potential counts only the first bundle of a source whose peers
     /// are each a whole bundle of mana (wrong, CR 106.1, 605.1a, 601.2g).
     CoupledBundlesFirstOnly,
+    /// Coupled potential counts only the first half of a source whose cost is
+    /// a hybrid symbol (wrong, CR 107.4e, 601.2g, 605.1a).
+    CoupledHybridFirstHalfOnly,
+    /// A source's first ability that adds a type of mana names its
+    /// restriction, though another adds it with none (wrong, CR 106.6, 605.1a).
+    FirstAbilityNamesTheRestriction,
+    /// Coupled potential lets only the any-ability classes pay a mana ability's
+    /// cost, not the classes its source admits (wrong, CR 106.6, 702.73a).
+    CoupledCostSourceMaskIgnored,
     /// Coupled potential leaves out a paid mana ability that costs life
     /// (wrong, CR 118.3, 119.4, 605.1a).
     CoupledFilterLifeIgnored,
@@ -93,6 +102,14 @@ group! {
     /// A source that costs mana and adds a count from the board is listed as
     /// adding one (wrong, CR 605.3b, 608.2h).
     CoupledCountedAddsOne,
+    /// The mana potential counts a source with an each-unit ability and others
+    /// by its first ability alone (wrong, CR 106.1, 605.1a, 605.3a). Engine
+    /// point `potential-each-alts-unread` in
+    /// `gx-core::control::activate::potential::alts`.
+    PotentialEachAltsUnread,
+    /// A creature tapped to convoke pays a mana ability's own mana cost as well
+    /// as the spell's (wrong, CR 702.51a, 601.2g).
+    ConvokePaysManaAbilityCost,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
     /// A permanent tapped for another source's cost still pays its own mana
@@ -141,6 +158,18 @@ pub const POINTS: &[(M, &str)] = &[
         "coupled-bundles-first-only",
     ),
     (
+        M::CoupledHybridFirstHalfOnly,
+        "coupled-hybrid-first-half-only",
+    ),
+    (
+        M::FirstAbilityNamesTheRestriction,
+        "first-ability-names-the-restriction",
+    ),
+    (
+        M::CoupledCostSourceMaskIgnored,
+        "coupled-cost-source-mask-ignored",
+    ),
+    (
         M::CoupledFilterLifeIgnored,
         "coupled-filter-life-ignored",
     ),
@@ -153,6 +182,11 @@ pub const POINTS: &[(M, &str)] = &[
         "coupled-cost-skips-ability-mana",
     ),
     (M::CoupledCountedAddsOne, "coupled-counted-adds-one"),
+    (
+        M::ConvokePaysManaAbilityCost,
+        "convoke-pays-mana-ability-cost",
+    ),
+    (M::PotentialEachAltsUnread, "potential-each-alts-unread"),
     (
         M::CounterManaPotentialIgnored,
         "counter-mana-potential-ignored",
@@ -190,10 +224,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PotentialEachUnitCountsOne,
-        &["106.6"],
+        &["106.6", "601.2g"],
         &[
             "two-mana-in-any-combination-pays-a-spell",
             "two-mana-in-any-combination-pays-an-ability",
+            "a-source-that-costs-five-pays-any-combination-of-colours",
         ],
     ),
     (
@@ -276,6 +311,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-paid-source-of-whole-bundles-pays-a-cast-with-any-of-them"],
     ),
     (
+        M::CoupledHybridFirstHalfOnly,
+        &["107.4e"],
+        &["a-filter-lands-hybrid-cost-is-paid-by-either-colour"],
+    ),
+    (
+        M::FirstAbilityNamesTheRestriction,
+        &["106.6"],
+        &["a-land-given-an-unrestricted-ability-pays-any-spell"],
+    ),
+    (
+        M::CoupledCostSourceMaskIgnored,
+        &["106.6"],
+        &["mana-of-one-creature-type-pays-the-ability-of-a-creature-of-every-type"],
+    ),
+    (
         M::CoupledFilterLifeIgnored,
         &["605.3a", "601.2g"],
         &["a-paid-filter-that-costs-life-pays-a-cast"],
@@ -297,6 +347,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CoupledCountedAddsOne,
         &["605.3b", "601.2g"],
         &["a-paid-source-that-adds-one-for-each-land-pays-a-cast"],
+    ),
+    (
+        M::PotentialEachAltsUnread,
+        &["106.6", "601.2g"],
+        &["a-source-with-a-plain-and-a-restricted-ability-counts-the-restricted-two"],
+    ),
+    (
+        M::ConvokePaysManaAbilityCost,
+        &["702.51"],
+        &["convoke-never-pays-a-mana-abilitys-own-cost"],
     ),
     (
         M::CounterManaPotentialIgnored,
@@ -356,6 +416,18 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::coupled",
     ),
     (
+        M::CoupledHybridFirstHalfOnly,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
+        M::FirstAbilityNamesTheRestriction,
+        "gx-core::control::activate::potential::alts",
+    ),
+    (
+        M::CoupledCostSourceMaskIgnored,
+        "gx-core::mana::coupled",
+    ),
+    (
         M::CoupledFilterLifeIgnored,
         "gx-core::control::activate::potential::coupled",
     ),
@@ -370,6 +442,11 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::CoupledCountedAddsOne,
         "gx-core::control::activate::potential::coupled",
+    ),
+    (M::ConvokePaysManaAbilityCost, "gx-core::mana::coupled"),
+    (
+        M::PotentialEachAltsUnread,
+        "gx-core::control::activate::potential::alts",
     ),
     (
         M::CounterManaPotentialIgnored,
@@ -405,7 +482,12 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostSkipsMulti
         | M::CoupledCostSkipsAbilityMana
         | M::CoupledBundlesFirstOnly
+        | M::CoupledHybridFirstHalfOnly
+        | M::FirstAbilityNamesTheRestriction
+        | M::CoupledCostSourceMaskIgnored
         | M::CoupledCountedAddsOne
+        | M::ConvokePaysManaAbilityCost
+        | M::PotentialEachAltsUnread
         | M::CounterManaPotentialIgnored
         | M::TapCostSourceKeepsMana
         | M::AnyZoneFlagIgnored => None,

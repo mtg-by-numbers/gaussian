@@ -30,7 +30,7 @@ use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
     is_flow_op, life_cost, lost_ab, try_ready, walk, yield_chosen,
 };
-use crate::mana::coupled::{INDEPENDENT, REPEAT, flex_word};
+use crate::mana::coupled::{INDEPENDENT, REPEAT, flex_word, half_word};
 use crate::mana::{COUPLED_WORDS, Supply};
 
 /// Whether `ab` has the coupled shape: a mana ability with a mana cost,
@@ -170,6 +170,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let self_sac = costs::sacrifices_self(&ab0);
+        let half = other_half(cx, (seat, slot), (chosen, snow), (&ab0, words), &mut cmask);
         if (ab0.tap && used_tap) || (self_sac && used_sac) {
             continue;
         }
@@ -201,13 +202,56 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         life.charge(u32::from(cap).saturating_mul(lc));
-        if !s.coupled.push_entry(ab0.cost, words, fw, cap) {
+        let pays = cost_classes(cx, slot)?;
+        if !s.coupled.push_for((ab0.cost, half), words, (fw, cap), pays) {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
         (used_tap, used_sac) = (used_tap | ab0.tap, used_sac | self_sac);
         spent = spent.saturating_add(u32::from(cap).saturating_mul(per));
     }
     Ok(())
+}
+
+/// The subtype classes (64 to 127) the abilities of `slot` admit, whose units
+/// may pay the cost of its coupled mana ability (CR 106.6); 0 with no
+/// restricted mana in the program.
+fn cost_classes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<u64, StepError> {
+    if !cx.env.restricted_mana {
+        return Ok(0);
+    }
+    Ok((super::super::super::admit::source_mask(cx, slot)? >> 64) as u64)
+}
+
+/// The other half of `ab0`'s hybrid symbol (CR 107.4e): a `{T}` source with one
+/// compiles to its yields once for each half, so the next group among `cmask`
+/// is the same but for one pip of the cost, and is taken out of it. 0 for none.
+fn other_half<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    src: (u16, bool),
+    (ab0, words): (&Ability<'_>, [u32; COUPLED_WORDS]),
+    cmask: &mut u64,
+) -> u8 {
+    if *cmask == 0 || !ab0.tap || gx_state::mutant::on("coupled-hybrid-first-half-only") {
+        return 0;
+    }
+    let j = cmask.trailing_zeros() as u8;
+    let half = match ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, j) {
+        Some(ab) if ab.tap && ab.costs == ab0.costs => (half_word(&ab0.cost, &ab.cost), ab),
+        _ => return 0,
+    };
+    if half.0 == 0 {
+        return 0;
+    }
+    let mut rest = *cmask & (*cmask - 1);
+    if group_yield(cx, (seat, slot), src, &half.1, &mut rest) != Some(words) {
+        return 0;
+    }
+    *cmask = rest;
+    half.0
 }
 
 fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -329,8 +373,8 @@ fn bundle_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (k >= 2 && ways == len && distinct).then(|| flex_word(rest, mask, total) | INDEPENDENT)
 }
 
-/// The words `ab0` adds: constants, else (with no `peers` of the same cost) one
-/// amount counted from the board, read as the ability resolves (CR 605.3b,
+/// The words `ab0` adds: constants, else (with no `peers` of the same cost)
+/// units of a type each picked on its own, or one amount counted from the board, read as the ability resolves (CR 605.3b,
 /// 608.2h); a peer of the same cost keeps today's answer.
 fn first_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -341,7 +385,11 @@ fn first_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Option<[u32; COUPLED_WORDS]> {
     match const_words(ab0, src) {
         Some(w) => Some(w),
-        None if !peers => counted_words(cx, seat, slot, ab0, src.1),
+        // "Add five mana in any combination of colors": units chosen one by one (CR 106.1b).
+        None if !peers => match super::each::shape(ab0, src.1) {
+            Some(e) => Some([flex_word(e.key, e.mask, e.n) | INDEPENDENT, 0]),
+            None => counted_words(cx, seat, slot, ab0, src.1),
+        },
         None => None,
     }
 }

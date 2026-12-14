@@ -200,14 +200,9 @@ fn layouts_two_variants_refuse_by_name() {
     );
     // CR 723.3a: "enters prepared" compiles (the entry row carries it).
     assert_eq!(face(Ability::EntersPrepared), None);
-    assert_eq!(
-        refusal(Effect::UnlockDoor(this())),
-        want("engine:door effect")
-    );
-    assert_eq!(
-        refusal(Effect::LockOrUnlockDoor(this())),
-        want("engine:door effect")
-    );
+    // CR 709.5f, 709.5g: a door effect of the source compiles.
+    assert_eq!(refusal(Effect::UnlockDoor(this())), None);
+    assert_eq!(refusal(Effect::LockOrUnlockDoor(this())), None);
     // CR 723.3a: "becomes prepared" of the source compiles; a set refuses by name.
     assert_eq!(refusal(Effect::Prepare(this())), None);
     assert_eq!(

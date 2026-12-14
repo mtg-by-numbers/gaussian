@@ -8,11 +8,26 @@ use super::{fill, hole, try_may_pick};
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::effect::{Effect, TargetBase, TargetKind};
+use gx_ir::filter::PlayerSet;
 
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
 pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     line_once(steps, None, c, t)
+}
+
+/// `May([PlayCards])` of one card of a zone (CR 608.2d): "you may cast a spell
+/// from your hand without paying its mana cost" is one `CAST` with `ONE | MAY`,
+/// one pick list with none on it and no yes or no before it; `None` otherwise.
+fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    use gx_ir::filter::ObjSet;
+    let [Effect::PlayCards(x)] = steps else {
+        return None;
+    };
+    let wrong =
+        crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped");
+    (!t.batched && !wrong && x.count == 1 && matches!(x.set, ObjSet::Zone { .. }))
+        .then(|| crate::effects::play_cards(x, true, c, t))
 }
 
 /// [`line`] for "you may do it, but only once each turn" (`once`, the ability
@@ -25,7 +40,7 @@ pub(super) fn line_once(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     if once.is_none()
-        && let Some(res) = try_may_pick(steps, c, t)
+        && let Some(res) = may_cast(steps, c, t).or_else(|| try_may_pick(steps, c, t))
     {
         return res;
     }
@@ -54,6 +69,10 @@ pub(super) fn line_once(
             t.release(mark, c);
             (!inverted).then(|| hole(t))
         }
+        None if became_first(steps) && !crate::toggle::on("may-became-asks") => {
+            became_guard(steps, inverted, c, t)?
+        }
+        None if mill_first(steps) => mill_guard(steps, inverted, c, t)?,
         None => may_targets(steps, t).and_then(|regs| {
             let at = t.pc() + regs.len() + 1 + usize::from(inverted);
             for r in &regs {
@@ -62,38 +81,38 @@ pub(super) fn line_once(
             (!inverted).then(|| hole(t))
         }),
     };
+    let found_before = t.found_live;
+    // CR 118.12, 603.2h, 608.2d: an action that begins with a payment is the
+    // payment's own choice (yes or no, or one pick list), and is taken when the
+    // payment is made: the mark follows it and reads whether it was.
+    if let (Some(idx), [Effect::Pay(p) | Effect::PayMust(p), rest @ ..]) = (once, steps) {
+        let n = u8::try_from(crate::routine::pay::ordinal(t))
+            .map_err(|_| Refusal::from("compile:payment number"))?;
+        crate::routine::created::lines(&[Effect::Pay(p.clone())], c, t)?;
+        let m = t.next;
+        let paid = crate::routine::pay::cond(n, c, t)?;
+        let skip = hole(t);
+        t.release(m, c);
+        t.lines.push(format!("ONCE_MARK #{idx}"));
+        let at = t.pc();
+        fill(t, skip, format!("JUMP_IF_NOT {paid}, #{at}"));
+        crate::routine::created::lines(rest, c, t)?;
+        t.found_live |= found_before;
+        if let Some(skip) = none {
+            let end = t.pc();
+            fill(t, skip, format!("JUMP #{end}"));
+        }
+        return Ok(());
+    }
     let mark = t.next;
     let d = t.reg()?;
     t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
     let jump = hole(t);
     t.release(mark, c);
-    // CR 118.12, 603.2h: an action that begins with a payment is taken when the
-    // payment is made, so the mark follows it and reads whether it was.
-    let paid_first = match (once, steps) {
-        (Some(_), [Effect::Pay(_) | Effect::PayMust(_), ..]) => true,
-        (Some(idx), _) => {
-            t.lines.push(format!("ONCE_MARK #{idx}"));
-            false
-        }
-        _ => false,
-    };
-    let found_before = t.found_live;
+    if let Some(idx) = once {
+        t.lines.push(format!("ONCE_MARK #{idx}"));
+    }
     match steps {
-        [first, rest @ ..] if paid_first => {
-            let n = u8::try_from(crate::routine::pay::ordinal(t))
-                .map_err(|_| Refusal::from("compile:payment number"))?;
-            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
-            let m = t.next;
-            let paid = crate::routine::pay::cond(n, c, t)?;
-            let skip = hole(t);
-            t.release(m, c);
-            if let Some(idx) = once {
-                t.lines.push(format!("ONCE_MARK #{idx}"));
-            }
-            let at = t.pc();
-            fill(t, skip, format!("JUMP_IF_NOT {paid}, #{at}"));
-            crate::routine::created::lines(rest, c, t)?;
-        }
         // CR 608.2c: "discard [cards], then draw that many": the later steps
         // read what the discard moved, and none of them is read itself.
         [first @ Effect::Discard(_), rest @ ..] if !rest.is_empty() && t.this_way.read() => {
@@ -112,6 +131,79 @@ pub(super) fn line_once(
         fill(t, skip, format!("JUMP #{end}"));
     }
     Ok(())
+}
+
+/// The skip of a "you may" that begins by moving the card its trigger's source
+/// became (CR 400.7, 608.2d): "you may exile it" is not asked once that card is
+/// no longer where the trigger's event left it (an earlier trigger of the same
+/// event moved it). The set of such cards is counted and the question jumped
+/// past on 0; the hole it leaves is returned unless `inverted`.
+fn became_guard(
+    steps: &[Effect],
+    inverted: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<usize>, Refusal> {
+    let Some(Effect::Move(set, _)) = steps.first() else {
+        return Err("compile:may became".into());
+    };
+    let s = crate::routine::sacrifice::free_set(t, "may move")?;
+    let mark = t.next;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    crate::routine::each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+    let at = t.pc() + 2 + usize::from(inverted);
+    t.lines.push(format!("JUMP_IF r{n}, #{at}"));
+    t.release(mark, c);
+    Ok((!inverted).then(|| hole(t)))
+}
+
+/// Whether a "you may" begins by moving the card its trigger's source became
+/// (`ObjRef::SourceBecame`, CR 400.7e): "when this dies, you may exile it".
+fn became_first(steps: &[Effect]) -> bool {
+    matches!(
+        steps.first(),
+        Some(Effect::Move(
+            gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::SourceBecame),
+            _
+        ))
+    )
+}
+
+/// Whether the first step of a "you may" is a mill of one player's library, which that player
+/// can choose only when the library holds the cards (CR 701.17b), unless the wrong compile
+/// `may-mill-asked-short` asks it anyway.
+fn mill_first(steps: &[Effect]) -> bool {
+    !crate::toggle::on("may-mill-asked-short")
+        && matches!(steps.first(), Some(Effect::Mill(PlayerSet::One(_), _)))
+}
+
+/// The skip of a "you may" that begins with a mill (CR 701.17b, 608.2d): a player can't choose to
+/// mill more cards than their library holds. `TAKE_TOP` takes what is there up to `n`, `LT` is 1
+/// when that is short, and `JUMP_IF_NOT` takes the question only when it is not. The hole it
+/// leaves is returned unless `inverted`.
+fn mill_guard(
+    steps: &[Effect],
+    inverted: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<usize>, Refusal> {
+    let Some(Effect::Mill(PlayerSet::One(who), n)) = steps.first() else {
+        return Err("compile:may mill".into());
+    };
+    let s = crate::routine::sacrifice::free_set(t, "may mill")?;
+    let mark = t.next;
+    let (taken, short) = (t.reg()?, t.reg()?);
+    let seat = crate::routine::player(who, t)?;
+    let n = crate::routine::amount(n, c, t)?;
+    t.lines.push(format!("TAKE_TOP s{s}, {seat}, {n}"));
+    t.lines.push(format!("COUNT_SET r{taken}, s{s}, #0"));
+    t.lines.push(format!("LT r{short}, r{taken}, {n}"));
+    let at = t.pc() + 2 + usize::from(inverted);
+    t.lines.push(format!("JUMP_IF_NOT r{short}, #{at}"));
+    t.release(mark, c);
+    Ok((!inverted).then(|| hole(t)))
 }
 
 /// The link of a "you may" whose one step plays the card exiled under it.

@@ -119,9 +119,11 @@ impl super::Mutation {
             Self::M1pReveal(m) => super::m1p_reveal::toggle(m),
             Self::CrCompileC(m) => Some(super::cr_compile_c::toggle(m)),
             Self::CrCompile700(m) => Some(super::cr_compile_700::toggle(m)),
+            Self::CrCompileSortE2(m) => Some(super::cr_compile_sort_e2::toggle(m)),
             Self::CrCompilePrepare(m) => Some(super::cr_compile_prepare::toggle(m)),
             Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),
             Self::CrCompileKw2b(m) => Some(super::cr_compile_kw2b::toggle(m)),
+            Self::CrCompileWordLibrary(m) => Some(super::cr_compile_word_library::toggle(m)),
             Self::CrCompileUnblocked(m) => Some(super::cr_compile_unblocked::toggle(m)),
             Self::CrCompileAttacksAlone(m) => Some(super::cr_compile_attacks_alone::toggle(m)),
             Self::CrCompileMayBy(m) => Some(super::cr_compile_mayby::toggle(m)),
@@ -143,10 +145,12 @@ impl super::Mutation {
             Self::Mobilize(m) => super::mobilize::toggle(m),
             Self::Encore(m) => super::encore::toggle(m),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
+            Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
             Self::Cr701RealB(m) => Some(super::cr_701_real_b::toggle(m)),
             Self::DrawUpTo(m) => Some(super::draw_up_to::toggle(m)),
+            Self::MayBecame(m) => Some(super::may_became::toggle(m)),
             Self::SecondInstance(m) => Some(super::second_instance::toggle(m)),
             Self::EnterCounters(m) => Some(super::enter_counters::toggle(m)),
             Self::EngEventSubject(m) => Some(super::eng_event_subject::toggle(m)),
@@ -171,13 +175,25 @@ impl super::Mutation {
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::RealKw702(m) => super::real_kw_702::toggle(m),
+            Self::EngEscape(m) => super::eng_escape::toggle(m),
+            Self::EngYardCost(m) => super::eng_yard_cost::toggle(m),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
+            _ => self.later_toggle(),
+        }
+    }
+
+    /// [`Self::compile_toggle`] for the rest of the groups: a new group's line
+    /// goes here, so that no one function outgrows the length cap.
+    const fn later_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
             Self::M1pEmblem(m) => Some(super::m1p_emblem::toggle(m)),
             Self::CrReal5(m) => super::cr_real_5::toggle(m),
             Self::EngDefendingPlayer(m) => Some(super::eng_defending_player::toggle(m)),
             Self::PayByDoing(m) => Some(super::pay_by_doing::toggle(m)),
+            Self::CrKeywords6(m) => Some(super::cr_keywords_6::toggle(m)),
             Self::CrRealKwSix(m) => super::cr_real_kw_six::toggle(m),
             Self::ChooseWhenYouDo(m) => Some(super::choose_when_you_do::toggle(m)),
             Self::RevealTop(m) => Some(super::reveal_top::toggle(m)),
@@ -185,9 +201,12 @@ impl super::Mutation {
             Self::CrLeftC(m) => super::cr_left_c::toggle(m),
             Self::CrLeftB(m) => super::cr_left_b::toggle(m),
             Self::Cr702RealB(m) => super::cr_702_real_b::toggle(m),
+            Self::PutEffect(m) => Some(super::put_effect::toggle(m)),
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),
             Self::CrKeywords1(m) => super::cr_keywords_1::toggle(m),
+            Self::Deck096A2(m) => super::deck_096_a_2::toggle(m),
             Self::CrKeywords3(m) => super::cr_keywords_3::toggle(m),
+            Self::Deck096A(m) => super::deck_096_a::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }
@@ -197,11 +216,15 @@ impl super::Mutation {
     const fn rule_wide_toggle(self) -> Option<&'static str> {
         match self {
             Self::CrKeywords4(m) => super::cr_keywords_4::toggle(m),
+            Self::CrKeywords7(m) => super::cr_keywords_7::toggle(m),
+            Self::CrKeywords8(m) => super::cr_keywords_8::toggle(m),
             // The rule-wide "restricted mana carries no restriction" (CR 106.6)
             // breaks a real card's restricted unit the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
             }
+            // The rule-wide "no emblem is made" (CR 114.1) breaks a real emblem the same way.
+            Self::Cr2Tokens(super::cr2_tokens::M::EmblemNoneMade) => Some("emblem-none-made"),
             // The rule-wide populate mutants (CR 701.36a, 701.36b) break a real
             // populate the same way (`gx-compile::routine::populate`): nothing is
             // copied, or a blank token is made without looking for one to copy.

@@ -503,6 +503,11 @@ impl<G: Layout> Game<G> {
         r.turn_plan.turn_no = number.max(1);
         r.turn_plan.active = seat;
         r.turn_plan.cursor = cursor as u8;
+        if cursor >= 4
+            && let Some(p) = r.combat.get_mut(gx_state::event::emit::combat_at::PHASE_IX)
+        {
+            *p = 1;
+        }
         r.header.seat_fields[1] = seat;
         r.header.seat_fields[2] = seat;
         r.header.seat_fields[3] = seat;

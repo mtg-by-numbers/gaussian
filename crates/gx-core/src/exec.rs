@@ -48,6 +48,7 @@ pub(crate) mod faces;
 mod follow;
 mod library;
 mod mana;
+mod mid_sba;
 mod obj_ops;
 mod party_size;
 pub(crate) mod pay;
@@ -466,7 +467,9 @@ impl<'w> Exec<'w> {
             }
             // ---------------- zone moves (CR 400, 701)
             Opcode::Move => {
-                if let Some((obj, shuffle)) = self.move_stage(g, routine, ins, pc)? {
+                if !self.sacrifice_rechecked(g, d, routine, ins, pc)?
+                    && let Some((obj, shuffle)) = self.move_stage(g, routine, ins, pc)?
+                {
                     if let Some(owner) = shuffle {
                         self.flush::<J, L, G>(g, d, log, pc)?;
                         self.shuffle(g, chance, owner, pc)?;

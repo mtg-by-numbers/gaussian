@@ -155,4 +155,29 @@ pub enum Casting {
     /// CR 702.125a, 702.125b: this spell costs this much less to cast for each
     /// opponent its caster has; a player who has left the game is not one.
     ReducePerOpponent(Pips),
+    /// Escape (CR 702.138a): its owner may cast it from their graveyard for
+    /// this cost, mana and one move of other graveyard cards to exile; the
+    /// spell is not exiled after, and what enters came by escape (CR 702.138b).
+    Escape(Box<crate::cost::Cost>),
+    // SIGN: #5159 deck 094 (D-LABEL append)
+    /// CR 601.3, 118.9: its owner may cast it from their graveyard for this
+    /// cost instead of its mana cost, mana and one other part (a sacrifice,
+    /// say); unlike escape the permanent is not marked, and the spell is not
+    /// exiled after.
+    YardCost(Box<crate::cost::Cost>),
+    /// CR 506.8, 506.8a-506.8e: cast only during this combat timing window (#4924 D-LABEL).
+    OnlyCombatWindow(CombatWindow),
+}
+
+/// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CombatWindow {
+    /// "Only during combat" (CR 506.8c).
+    DuringCombat,
+    /// "Only during combat before blockers are declared" (CR 506.8b, 506.8c, 506.8e).
+    DuringCombatBeforeBlockers,
+    /// "Only during your turn, before attackers are declared" (CR 506.8a, 506.8d, 506.8e).
+    YourTurnBeforeAttackers,
+    /// "Only before the combat damage step" (CR 506.8d, 506.8e).
+    BeforeCombatDamage,
 }

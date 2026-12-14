@@ -15,13 +15,16 @@
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{filter, player_set};
-use super::{Refusal, shape};
+use super::flow::condition;
+use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::arith::Expr;
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -43,7 +46,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/6";
+pub const VERSION: &str = "dmgtrig/7";
 
 /// [`IN_BODY`]: not a damage trigger's body.
 const NONE: u8 = 0;
@@ -124,6 +127,55 @@ pub fn members(args: &Value) -> Option<ObjSet> {
 pub fn event(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
     let a = ev.get("Damage")?;
     Some(damage(a).map(|d| TriggerEvent::Damage(Box::new(d))))
+}
+
+/// A damage event `ev` whose recipients are "a player who <condition>"
+/// (`Players(Matching)`, CR 603.2, 510.2): the same event to any player, as
+/// JSON, and the leading effect that tests that player at the event and never
+/// again (it is no intervening "if", CR 603.4). The player the loop names by its
+/// binding is the event's player; or `None` for any other event.
+pub fn matching(ev: &Value) -> Option<Result<(Value, Effect), Refusal>> {
+    let d = ev.get("Damage")?;
+    let m = d.get("recipients")?.get("Players")?;
+    if kind(m) != Some("Matching") {
+        return None;
+    }
+    Some(matching_of(d, args(m)))
+}
+
+fn matching_of(d: &Value, m: &Value) -> Result<(Value, Effect), Refusal> {
+    let n = m
+        .get("binding")
+        .and_then(Value::int)
+        .ok_or_else(|| shape("damage recipients"))?;
+    let cond = condition(&rebound(field(m, "condition"), n))?;
+    let Value::Obj(members) = d else {
+        return Err(shape("damage recipients"));
+    };
+    let any = Value::Obj(vec![("kind".into(), Value::Str("All".into()))]);
+    let members = members
+        .iter()
+        .map(|(k, v)| match k.as_str() {
+            "recipients" => (k.clone(), Value::Obj(vec![("Players".into(), any.clone())])),
+            _ => (k.clone(), v.clone()),
+        })
+        .collect();
+    let ev = Value::Obj(vec![("Damage".into(), Value::Obj(members))]);
+    Ok((ev, Effect::Intervening(Cond::OnEvent(Box::new(cond)))))
+}
+
+/// `v` with the loop player numbered `n` read as the event's player.
+fn rebound(v: &Value, n: i64) -> Value {
+    match v {
+        Value::Obj(_)
+            if kind(v) == Some("Bound") && v.get("args").and_then(Value::int) == Some(n) =>
+        {
+            Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))])
+        }
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), rebound(x, n))).collect()),
+        Value::Arr(a) => Value::Arr(a.iter().map(|x| rebound(x, n)).collect()),
+        _ => v.clone(),
+    }
 }
 
 fn damage(a: &Value) -> Result<DamageEvent, Refusal> {

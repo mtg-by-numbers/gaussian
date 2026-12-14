@@ -239,13 +239,14 @@ impl Driver<'_> {
         src: &Arg,
         args: Vec<Arg>,
         manual_pay: bool,
-        no_costs: bool,
+        (no_costs, modes, late): (bool, &[u32], &[Arg]),
     ) -> Result<(), Refusal> {
         if manual_pay {
             self.eng.set_autopay(false);
         }
         let res = (|| {
             self.apply(by, Verb::Activate, args)?;
+            self.answer_activation(by, modes, late)?;
             if self.open_stage()?.1 {
                 self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])?;
             }
@@ -502,6 +503,7 @@ impl Driver<'_> {
         if tr.is_some_and(|t| t.seat != by) {
             return Err(Refusal::illegal("wrong player for payment"));
         }
+        self.ask_payment(by, kind, tr.map(|t| (t.explicit, t.produced)))?;
         let res_to = tr.and_then(|t| t.res_to);
         let explicit = tr.map_or([0; 6], |t| t.explicit);
         let produced = tr.map_or([0; 6], |t| t.produced);
@@ -531,6 +533,7 @@ impl Driver<'_> {
             (Payment::Auto, PaymentPending::None) if paid.is_some() => {}
             (Payment::Auto, PaymentPending::Ask(s)) if usize::from(s) == by => {
                 self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+                self.pick_pay_half(by)?;
             }
             (Payment::Auto, PaymentPending::Window { seat, .. }) if usize::from(seat) == by => {
                 self.named_then_auto(at, by, (&explicit, &produced))?;

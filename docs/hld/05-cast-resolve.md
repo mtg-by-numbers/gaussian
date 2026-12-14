@@ -496,7 +496,10 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   refuses past its limits (a yield pays no other such ability's cost; a
   restricted or multi-unit unit pays no such cost; 512 search steps), so no
   listed cast is unpayable. `Supply::units` adds each entry's net gain, an
-  upper bound. The window activates such an ability like any other: its
+  upper bound. A hybrid symbol in such a cost compiles to the ability once per
+  half; the entry holds the second half beside the first (`Coupled::half`) and
+  the search pays either (CR 107.4e). A yield whose units are each of a colour
+  picked on its own is held as flexible units (CR 106.1b). The window activates such an ability like any other: its
   `Activate` frame pays its cost from the pool. Paid filters without `{T}`
   (repeatable, `REPEAT`), split colour-choice rows (folded into a type `mask`),
   and `SACRIFICE_SELF` / `REMOVE_COUNTERS_SELF` / `LIFE` / `ONCE_PER_TURN` /
@@ -1138,7 +1141,10 @@ and counts it as no target, `TargetCount` skips it, and a view lists none.
 `CHANGE_TARGETS` runs during resolution too: it pushes `Choose` of kind targets
 over the stack object's targets pool, checks only the final set (115.7e) with
 `gx-core::target`, and writes each change by `StackWord`; a copy that may
-choose new targets is the same op after `COPY_STACK_OBJECT` (707.10c).
+choose new targets is the same op after `COPY_STACK_OBJECT` (707.10c). A
+copy's decision lists, beside the legal candidates, the target the copy has,
+even one that became illegal (707.10c, 115.7d), and a target so kept is not
+judged again; a changed target (115.7a) is only ever offered legal ones.
 
 **Rollback (CR 734, 601.2e).** At 601.2a the frame asks the journal for an
 undo mark and stores it in `mark`; every event since then sits in the

@@ -126,7 +126,6 @@ is registered (part 1, section 5).
 | `seed.sh SEED` | what does one four-seat game of this seed do? |
 | `flake.sh CRATE TEST N` | does this test fail under load? |
 | `cost.sh ROW@SEATS` | where do a bench row's instructions go? |
-| `cpu.sh` | where does a four-seat Commander game spend its CPU? |
 | `fast.sh` | what is the fastest `play` binary this commit builds, and does it play the same games? |
 
 </details>

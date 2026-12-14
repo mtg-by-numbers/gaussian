@@ -491,6 +491,64 @@ pub fn printed_yield(text: &str) -> Option<Vec<u8>> {
     (!units.is_empty() && rest.starts_with('.') && !line.contains(" instead")).then_some(units)
 }
 
+/// The units of a yield whose colours are picked one by one as the mana is added (CR 106.1b, 605.3b), each as the colour
+/// bits it may take: "Add {W}{W}, {W}{U}, or {U}{U}" and "Add five mana in any combination of colors" (or of `{R}` and/or
+/// `{G}`). `None` for any other text of an ability.
+pub fn combined_yield(text: &str) -> Option<Vec<u8>> {
+    let adds = text.split_once(": Add ")?.1;
+    if let Some((n, of)) = adds.split_once(" mana in any combination of ") {
+        const WORDS: [&str; 4] = ["two", "three", "four", "five"];
+        let n = WORDS.iter().position(|w| *w == n).map(|i| i + 2).or_else(|| n.parse().ok())?;
+        let of = of.split('.').next()?;
+        let named = of.split(", ").flat_map(|s| s.split(" and/or ")).try_fold(0, |m, s| Some(m | symbol_units(s.trim_start_matches("and/or ")).filter(|u| u.1.is_empty())?.0.first()?));
+        return Some(vec![if of == "colors" { 0b1_1111 } else { named? }; n]);
+    }
+    let (aa, rest) = symbol_units(adds)?;
+    let (ab, rest) = symbol_units(rest.strip_prefix(", ")?)?;
+    let (bb, rest) = symbol_units(rest.strip_prefix(", or ")?)?;
+    let (&[a, a2], &[b, b2]) = (aa.as_slice(), bb.as_slice()) else { return None };
+    (a == a2 && b == b2 && ab == [a, b] && rest.trim_end_matches('.').is_empty()).then(|| vec![a | b; 2])
+}
+
+/// The budget and the weight of each mode of a spell whose modes cost pawprints and may be chosen again ("Choose up to
+/// five {P} worth of modes. You may choose the same mode more than once.", CR 700.2d, 700.2i, 107.18), in printed order.
+/// `None` for any other text.
+pub fn pawprint_modes(text: &str) -> Option<(u32, Vec<u32>)> {
+    const WORDS: [&str; 6] = ["one", "two", "three", "four", "five", "six"];
+    let lo = text.to_ascii_lowercase();
+    let rest = lo.split_once("choose up to ")?.1;
+    let (n, rest) = rest.split_once(" {p} worth of modes")?;
+    if !rest.contains("same mode more than once") {
+        return None;
+    }
+    let budget = WORDS.iter().position(|w| *w == n).map(|i| i as u32 + 1).or_else(|| n.parse().ok())?;
+    let weights: Vec<u32> = text
+        .lines()
+        .map(|l| l.trim_start_matches(['\u{2022}', ' ']))
+        .filter(|l| l.starts_with("{P}"))
+        .map(|l| l.split('\u{2014}').next().unwrap_or("").matches("{P}").count() as u32)
+        .collect();
+    (!weights.is_empty()).then_some((budget, weights))
+}
+
+/// Which of `choices` colour bits each of `n` units of one activation takes: the first spread, most of the first colour
+/// first (gaussian's order: "{W}{W}, {W}{U}, or {U}{U}"), that with `pool` and what is to come (`later`) pays `plan`, else
+/// the first of all. Indices into `choices`.
+pub fn spread_units(choices: &[u8], n: usize, pool: &[u32; 6], later: &[PaySource], plan: Plan) -> Vec<usize> {
+    let mut at = vec![0; n];
+    loop {
+        let mut srcs = floating((0..6).flat_map(|i| std::iter::repeat_n(1u8 << i, pool[i] as usize)));
+        srcs.extend(floating(at.iter().map(|&i| choices[i])));
+        srcs.extend(later);
+        if plan(&srcs).is_some() {
+            return at;
+        }
+        let Some(i) = at.iter().rposition(|&c| c + 1 < choices.len()) else { return vec![0; n] };
+        let next = at[i] + 1;
+        at[i..].fill(next);
+    }
+}
+
 /// The mana symbols (`{G}`, `{C}`) a text starts with, a colour bit each, and what follows them. `None` for a symbol that
 /// names no one colour or `{C}`.
 fn symbol_units(mut rest: &str) -> Option<(Vec<u8>, &str)> {
@@ -571,18 +629,22 @@ pub enum CostCard {
     GraveyardCreature,
 }
 
-/// The card the cost of the `ordinal`-th activated ability a text prints takes, mana abilities not counted; `None` for a
-/// cost that takes none, or a text with fewer abilities written out ("{cost}: effect").
-pub fn cost_card(text: &str, ordinal: u16) -> Option<CostCard> {
+/// The cards the cost of the `ordinal`-th activated ability a text prints takes, mana abilities not counted: of which kind,
+/// how many, and whether the ability's own card is none of them ("exile another creature card from your graveyard").
+/// `None` for a cost that takes none, or a text with fewer abilities written out ("{cost}: effect").
+pub fn cost_cards(text: &str, ordinal: u16) -> Option<(CostCard, usize, bool)> {
     let cost = printed_cost(text, ordinal)?;
-    [
-        ("discard a card", CostCard::Hand),
-        ("discard a creature card", CostCard::HandCreature),
-        ("exile a creature card from your graveyard", CostCard::GraveyardCreature),
-        ("exile a card from your graveyard", CostCard::Graveyard),
-    ]
-    .into_iter()
-    .find_map(|(words, card)| cost.contains(words).then_some(card))
+    let many = |verb: &str, noun: &str, from: &str| {
+        let numbers = [("a", 1), ("another", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
+        numbers.into_iter().find(|(w, n)| cost.contains(&format!("{verb} {w} {noun}card{}{from}", if *n > 1 { "s" } else { "" })))
+    };
+    let kinds = [
+        ("discard", "creature ", "", CostCard::HandCreature),
+        ("discard", "", "", CostCard::Hand),
+        ("exile", "creature ", " from your graveyard", CostCard::GraveyardCreature),
+        ("exile", "", " from your graveyard", CostCard::Graveyard),
+    ];
+    kinds.into_iter().find_map(|(verb, noun, from, kind)| many(verb, noun, from).map(|(w, n)| (kind, n, w == "another")))
 }
 
 /// The life the same cost takes, which a player with less cannot pay (CR 118.3b, 119.4).
@@ -595,9 +657,11 @@ pub fn taps_untapped(text: &str) -> bool {
     text.lines().filter_map(|l| l.split_once(": ")).any(|(cost, _)| !cost.contains(['"', '(']) && cost.to_ascii_lowercase().contains(" untapped "))
 }
 
-/// The cost of the `ordinal`-th activated ability `text` prints, as [`cost_card`] counts them, in lower case.
+/// The cost of the `ordinal`-th activated ability `text` prints, as [`cost_cards`] counts them, in lower case.
 fn printed_cost(text: &str, ordinal: u16) -> Option<String> {
-    let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(|(cost, effect)| !effect.starts_with("Add ") && !cost.contains(['"', '(']));
+    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
+    let printed = |(cost, effect): &(&str, &str)| cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '(']);
+    let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(printed);
     Some(abilities.nth(usize::from(ordinal))?.0.to_ascii_lowercase())
 }
 
@@ -979,6 +1043,12 @@ pub fn pays_for_an_effect(ask: &str) -> bool {
     !(rest.is_empty() || rest == "?" || rest.starts_with("to avoid ") || ask.contains(", or "))
 }
 
+/// Whether partner B's payment question `ask`, of no mana ("remove a vitality counter from this Aura?"), is a "you may;
+/// if you do" by its `detail`: `YES` / `NO`, as [`pays_for_an_effect`].
+pub fn does_something_then(ask: &str, detail: &str) -> bool {
+    !ask.contains("pay ") && ["If you do, ", "When you do, "].iter().any(|w| detail.starts_with(w))
+}
+
 /// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either
 /// order; CR 601.2b, 118.8).
 pub fn mana_or_another_cost(text: &str) -> bool {
@@ -1231,7 +1301,8 @@ impl Paying {
         spent.into_iter().map(made).collect()
     }
 
-    /// The payments with the fewest more permanents tapped that can pay `cost`; like permanents count as one.
+    /// The payments with the fewest more permanents tapped that can pay `cost`, and with more of them where that spares a
+    /// creature; like permanents count as one.
     fn funded(&self, cost: &Owed) -> Vec<Paying> {
         let total = usize::try_from(owed_needs(cost).1).unwrap_or(0);
         let mut kinds: Vec<(bool, Vec<u8>, usize)> = Vec::new();
@@ -1253,14 +1324,19 @@ impl Paying {
         // What floats already pays: the new taps must pay it alone.
         let from = if pays(self, 0) { kept } else { 0 };
         let mut level: Vec<(usize, Paying)> = vec![(0, self.clone())];
+        let mut found: Vec<Paying> = Vec::new();
         for _ in 0..total {
             level = level.iter().flat_map(|(from, p)| (*from..cands.len()).map(|i| { let mut n = p.clone(); n.tap(cands[i]); (i + 1, n) })).collect();
-            let able: Vec<Paying> = level.iter().filter(|(_, p)| pays(p, from)).map(|(_, p)| p.clone()).collect();
-            if !able.is_empty() {
-                return able;
+            let (able, short): (Vec<_>, Vec<_>) = level.into_iter().partition(|(_, p)| pays(p, from));
+            found.extend(able.into_iter().map(|(_, p)| p));
+            // More permanents rank first only where they are fewer creatures.
+            let fewest = found.iter().map(|p| p.creatures).min().unwrap_or(usize::MAX);
+            level = short.into_iter().filter(|(_, p)| p.creatures < fewest).collect();
+            if fewest == self.creatures || level.is_empty() {
+                break;
             }
         }
-        Vec::new()
+        found
     }
 }
 
@@ -1268,12 +1344,14 @@ struct CostedSearch<'a> {
     costed: &'a [CostedSource],
     plan: Plan<'a>,
     budget: u32,
+    /// The first payment found will do.
+    any: bool,
     best: Option<(usize, usize, Vec<u16>, Vec<ManaTap>)>,
 }
 
 impl CostedSearch<'_> {
     fn run(&mut self, at: &Paying) {
-        if self.budget == 0 || self.best.as_ref().is_some_and(|b| (at.creatures, at.taps.len()) >= (b.0, b.1)) {
+        if self.budget == 0 || (self.any && self.best.is_some()) || self.best.as_ref().is_some_and(|b| (at.creatures, at.taps.len()) >= (b.0, b.1)) {
             return;
         }
         self.budget -= 1;
@@ -1352,10 +1430,21 @@ pub fn costed_plan(costed: &[CostedSource], plain: &[PaySource], plan: Plan) -> 
         if s.source == POOL_REF { pool.push((s.produces, usize::MAX)) } else { rest.push((r, *s)) }
     }
     rest.sort_by_key(|s| s.0);
-    let caps = costed.iter().map(|c| c.cap).collect();
-    let mut search = CostedSearch { costed, plan, budget: COSTED_BUDGET, best: None };
-    search.run(&Paying { pool, rest, caps, taps: Vec::new(), creatures: 0, costed: 0 });
-    search.best.map(|b| b.3)
+    let run = |costed: &[CostedSource], any: bool| {
+        let caps = costed.iter().map(|c| c.cap).collect();
+        let mut search = CostedSearch { costed, plan, budget: COSTED_BUDGET, any, best: None };
+        search.run(&Paying { pool: pool.clone(), rest: rest.clone(), caps, taps: Vec::new(), creatures: 0, costed: 0 });
+        (search.budget, search.best.map(|b| b.3))
+    };
+    match run(costed, false) {
+        // Too many ways to try them all: any payment, those that make the most first.
+        (0, None) => {
+            let mut most = costed.to_vec();
+            most.sort_by_key(|c| i64::from(owed_needs(&c.cost).1) - c.yields.len() as i64);
+            run(&most, true).1
+        }
+        (_, found) => found,
+    }
 }
 
 /// Which floating mana (an index into `pool`, `W, U, B, R, G, C`) pays a costed source's own cost: the first of
@@ -1720,6 +1809,25 @@ pub fn hex16(v: u64) -> String {
     s
 }
 
+/// The line (from 0) of a card's text that prints triggered ability `ability`, whose own text may name the keyword it
+/// comes from or the card for "this creature": the line that holds it, else the line of its keyword ("Evoke", "Squad
+/// {2}"), else the "when" line that shares the most words with it.
+pub fn printed_line(card: &str, ability: &str) -> usize {
+    let words = |s: &str| s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_ascii_lowercase).collect::<Vec<_>>();
+    let said = words(ability);
+    let lines: Vec<&str> = card.lines().collect();
+    if let Some(at) = lines.iter().position(|l| l.contains(ability)) {
+        return at;
+    }
+    let is_trigger = |w: &str| matches!(w, "when" | "whenever" | "at");
+    let keyword = |l: &&str| words(l).first().is_some_and(|w| w.len() > 4 && !is_trigger(w) && !matches!(w.as_str(), "other" | "creatures") && said.contains(w));
+    let shared = |l: &str| words(l).iter().filter(|w| said.contains(w)).count();
+    lines.iter().position(|l| keyword(l) && !words(l).iter().any(|w| is_trigger(w) && !l.contains('('))).unwrap_or_else(|| {
+        let triggers = lines.iter().enumerate().filter(|(_, l)| words(l).iter().any(|w| is_trigger(w)));
+        triggers.max_by_key(|&(i, l)| (shared(l), std::cmp::Reverse(i))).map_or(0, |(i, _)| i)
+    })
+}
+
 /// Each still-unplaced trigger's occurrence among the same source's triggers in `left` (CR 603.3b), counted
 /// from 0 in `left` order: `refs[i]` is trigger `i`'s source ref, `left` the indexes not yet placed. gaussian
 /// renumbers from 0 at every `ORDER` decision, so this is recomputed after each placement.
@@ -1728,6 +1836,25 @@ pub fn order_occurrences(refs: &[u16], left: &[u32]) -> Vec<u16> {
         .enumerate()
         .map(|(k, &i)| left[..k].iter().filter(|&&j| refs[j as usize] == refs[i as usize]).count() as u16)
         .collect()
+}
+
+/// Whether some legal declaration that keeps the blocks `chosen` obeys `most` requirements (CR 509.1c): the open pairs
+/// that obey one more, or give a menace attacker its next blocker, are tried in turn. `None` after `tries` of them.
+pub fn blocks_reach<T: Copy + Eq>(allowed: &[(T, T)], chosen: &[(T, T)], limits: &[(T, u32, u32)], obeyed: &dyn Fn(&[(T, T)]) -> u32, most: u32, tries: &mut u32) -> Option<bool> {
+    let least = |a: T| limits.iter().find(|l| l.0 == a).map_or(1, |l| l.1);
+    let owed = chosen.iter().any(|c| (chosen.iter().filter(|d| d.1 == c.1).count() as u32) < least(c.1));
+    let now = obeyed(chosen);
+    if now >= most && !owed {
+        return Some(true);
+    }
+    for pair in filter_block_pairs(allowed, chosen, limits) {
+        *tries = tries.checked_sub(1)?;
+        let with = [chosen, &[pair]].concat();
+        if (owed || least(pair.1) > 1 || obeyed(&with) > now) && blocks_reach(allowed, &with, limits, obeyed, most, tries)? {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 /// Open `(blocker, attacker)` pairs for the next incremental `BLOCK` pick (CR 509.1b, 702.111b): drops already-used

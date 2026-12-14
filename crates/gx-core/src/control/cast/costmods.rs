@@ -589,7 +589,8 @@ pub(super) fn pays_with<
     };
     // CR 903.3, 702.66a: when any modifier filters on commanderness, or the
     // card is in the graveyard (a delve copy there has one fewer card to exile
-    // than a copy in hand), never share `memo.paid`.
+    // than a copy in hand), never share `memo.paid`; nor does what another way
+    // to cast the card costs (CR 118.9): a second copy reads the printed cost's.
     let in_yard = cx.env.has_casting
         && super::delve::has_delve(prog, card, face)
         && cx
@@ -598,7 +599,9 @@ pub(super) fn pays_with<
             .slots
             .get(usize::from(slot))
             .is_some_and(|s| s.zone == gx_state::zone::graveyard(usize::from(seat)));
-    let skip_memo = opt.command || in_yard || memo.active.as_ref().is_some_and(|a| a.commanders);
+    let other_way = !opt.printed_cost && !gx_state::mutant::on("other-ways-answer-kept");
+    let skip_memo =
+        opt.command || in_yard || other_way || memo.active.as_ref().is_some_and(|a| a.commanders);
     if FLEX
         && opt.face_down.is_none()
         && opt.printed_cost

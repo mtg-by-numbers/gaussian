@@ -1,0 +1,29 @@
+# A real creature whose power and toughness equal the cards in its controller's
+# hand (Oracle id 0fbe3805-b59b-47fc-ab21-f05a4aa4cfe0) beside a real
+# Adventurer card (04fbb7aa-0dd4-4ac6-837d-822227fb6356). The card is printed
+# with two sets of characteristics but is one card (CR 716.2c): a hand of the
+# Adventurer and two plain cards is three cards, and drawing it draws one.
+scenario a-real-adventurer-in-hand-is-one-card-in-the-count
+cites 716.2c
+source cr-rule 716.2c
+seats 4
+format commander
+tag layouts adventure oracle
+def "Stand-in Hand Count" oracle 0fbe3805-b59b-47fc-ab21-f05a4aa4cfe0
+def "Stand-in Adventurer" oracle 04fbb7aa-0dd4-4ac6-837d-822227fb6356
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hand Count" as @counter
+card p1 hand "Stand-in Adventurer" as @adv
+card p1 hand "Ash Bear" x 2
+card p1 library "Ash Bear" x 9
+card p2 library "Ash Bear" x 9
+card p3 library "Ash Bear" x 9
+card p4 library "Ash Bear" x 9
+turn p1 main1
+priority p1
+
+[expect]
+count p1 hand 3
+power @counter 3

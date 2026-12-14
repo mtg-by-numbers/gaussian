@@ -267,6 +267,11 @@ pub enum CostPart {
         /// The objects chosen from.
         set: ObjSet,
     },
+    // SIGN: #5159 list 096 PR a, appended
+    /// Pay this mana cost with the `{X}` the payer picks as the payment is
+    /// made, from 0 up to what they can pay ("you may pay {X}{R}", CR 107.3f,
+    /// 118.1, 118.12): the X is the payment's number, not an announced one.
+    ManaChosenX(ManaCost),
 }
 
 /// A cost: its parts in printed order.

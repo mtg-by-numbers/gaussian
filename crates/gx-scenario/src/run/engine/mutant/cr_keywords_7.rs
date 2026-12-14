@@ -1,0 +1,106 @@
+// group: CrKeywords7 + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::cr_keywords_7`: a wrong engine of its own
+//! for the keyword actions built in #4858's seventh batch (learn, recruit, endure). Each is a
+//! wrong lowering behind `toggle::on("name")` ([`toggle`] names it); debug
+//! builds only.
+
+group! {
+    CrKeywords7;
+    /// Learn is not optional: the discard and the draw always happen (wrong,
+    /// CR 701.48a).
+    LearnForced,
+    /// Learn discards the card and draws none (wrong, CR 701.48a).
+    LearnNoDraw,
+    /// Recruit makes the token whatever it discarded, a land included (wrong,
+    /// CR 701.70a).
+    RecruitAnyDiscard,
+    /// Recruit never makes the token (wrong, CR 701.70a).
+    RecruitNoToken,
+    /// Endure always puts the counters: the controller is not asked (wrong,
+    /// CR 701.63a).
+    EndureCountersOnly,
+    /// Endure asks for the counters or the token even when the permanent is
+    /// gone (wrong, CR 701.63a, 608.2d).
+    EndureAsksWhenGone,
+    /// Recruit's test reads the card it drew, not the card it discarded, when
+    /// it is inside another effect (wrong, CR 608.2c, 701.70a).
+    RecruitReadsTheDraw,
+    /// Endure's counter branch puts no counter (wrong, CR 701.63a).
+    EndureNoCounters,
+}
+
+/// The toggle name a wrong lowering turns on in `gx_front::toggle`.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::LearnForced => Some("learn-forced"),
+        M::LearnNoDraw => Some("learn-no-draw"),
+        M::RecruitAnyDiscard => Some("recruit-any-discard"),
+        M::RecruitNoToken => Some("recruit-no-token"),
+        M::EndureCountersOnly => Some("endure-counters-only"),
+        M::EndureNoCounters => Some("endure-no-counters"),
+        M::EndureAsksWhenGone => Some("endure-asks-when-gone"),
+        M::RecruitReadsTheDraw => Some("recruit-reads-the-draw"),
+    }
+}
+
+/// No wrong engine is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Each wrong engine, its CR id and the scenario stem it must fail.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::LearnForced,
+        &["701.48a"],
+        &["a-real-learn-creature-may-be-declined-and-then-does-nothing"],
+    ),
+    (
+        M::LearnNoDraw,
+        &["701.48a"],
+        &["a-real-learn-creature-may-discard-a-card-and-draws-one"],
+    ),
+    (
+        M::RecruitAnyDiscard,
+        &["701.70a"],
+        &["a-real-recruit-after-a-counter-spell-discards-a-land-and-makes-no-soldier"],
+    ),
+    (
+        M::RecruitNoToken,
+        &["701.70a"],
+        &["a-real-recruit-after-a-counter-spell-discards-a-nonland-and-makes-a-soldier"],
+    ),
+    (
+        M::EndureCountersOnly,
+        &["701.63a"],
+        &["a-real-endure-may-make-a-spirit-token-instead"],
+    ),
+    (
+        M::EndureNoCounters,
+        &["701.63a"],
+        &["a-real-endure-may-put-its-counters-on-the-creature"],
+    ),
+    (
+        M::EndureAsksWhenGone,
+        &["701.63a"],
+        &["a-real-endure-with-the-creature-gone-makes-the-token-and-asks-nothing"],
+    ),
+    (
+        M::RecruitReadsTheDraw,
+        &["701.70a"],
+        &[
+            "a-real-recruit-after-a-counter-spell-discards-a-land-and-makes-no-soldier",
+            "a-real-recruit-after-a-counter-spell-discards-a-nonland-and-makes-a-soldier",
+        ],
+    ),
+];
+
+/// The module each wrong engine breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::LearnForced, "gx-front::lower::keyword_act"),
+    (M::LearnNoDraw, "gx-front::lower::keyword_act"),
+    (M::RecruitAnyDiscard, "gx-front::lower::keyword_act"),
+    (M::RecruitNoToken, "gx-front::lower::keyword_act"),
+    (M::EndureCountersOnly, "gx-front::lower::keyword_act"),
+    (M::EndureNoCounters, "gx-front::lower::keyword_act"),
+    (M::EndureAsksWhenGone, "gx-front::lower::keyword_act"),
+    (M::RecruitReadsTheDraw, "gx-compile::routine::value"),
+];

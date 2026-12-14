@@ -22,9 +22,13 @@
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
-use super::multi;
 use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_mask};
+use super::{flex, multi};
 use crate::cost::{PipCost, WidePips};
+
+mod cost;
+pub use cost::COST_ADMIT;
+pub(crate) use cost::{pays_cost, tap_pay_key};
 
 /// Distinct coupled sources a supply holds (identical ones are counted).
 pub const COUPLED: usize = 4;
@@ -59,6 +63,46 @@ pub struct Coupled {
     pub free: [u32; COUPLED],
     /// Identical sources in each entry.
     pub count: [u8; COUPLED],
+    /// The other half of a hybrid symbol in each entry's cost
+    /// ([`half_word`], CR 107.4e); 0 for none.
+    pub half: [u8; COUPLED],
+    /// The subtype classes (64 to 127) each entry's source admits as an ability
+    /// (the high half of the `admit` mask of its activation, CR 106.6): which
+    /// restricted units may pay its cost beside the [`COST_ADMIT`] classes.
+    pub pays: [u64; COUPLED],
+}
+
+/// The [`Coupled::half`] of two costs that differ in one typed pip: `cost`
+/// pays its low four bits' type where `other` pays the type one less than its
+/// high ones. 0 where they differ in any other way.
+pub(crate) fn half_word(cost: &Pips, other: &Pips) -> u8 {
+    let mut out = [0u8; 2];
+    for (t, (&a, &b)) in (0u8..).zip(cost.iter().zip(other)) {
+        let of = match (a == b, usize::from(t) < mana::TYPES) {
+            (true, _) => continue,
+            (false, true) if a == b + 1 => 0,
+            (false, true) if b == a + 1 => 1,
+            _ => return 0,
+        };
+        match out.get_mut(of) {
+            Some(h) if *h == 0 => *h = t + 1,
+            _ => return 0,
+        }
+    }
+    match out {
+        [a, b] if a > 0 && b > 0 => (a - 1) | b << 4,
+        _ => 0,
+    }
+}
+
+/// `cost` with its hybrid symbol paid by the other half.
+fn other_half(cost: &Pips, half: u8) -> Option<Pips> {
+    let mut out = *cost;
+    let to = usize::from(half >> 4).checked_sub(1)?;
+    let from = out.get_mut(usize::from(half & 0xf))?;
+    *from = from.checked_sub(1)?;
+    *out.get_mut(to)? += 1;
+    Some(out)
 }
 
 /// Encodes a colour-choice word of `n` units of one chosen type for
@@ -83,6 +127,8 @@ impl Coupled {
             words: [[0; COUPLED_WORDS]; COUPLED],
             free: [0; COUPLED],
             count: [0; COUPLED],
+            half: [0; COUPLED],
+            pays: [0; COUPLED],
         }
     }
 
@@ -101,17 +147,29 @@ impl Coupled {
     /// mana ability merged `free` into the cells (0: none); entries merge
     /// only when `free` is equal too.
     pub fn push_with_free(&mut self, cost: Pips, words: [u32; COUPLED_WORDS], free: u32) -> bool {
-        self.push_entry(cost, words, free, 1)
+        self.push_entry((cost, 0), words, free, 1)
     }
 
     /// Adds a coupled entry with forfeited `free` word and activation budget
-    /// `count` (`1..255` or [`REPEAT`]).
+    /// `count` (`1..255` or [`REPEAT`]); its cost comes with its [`Self::half`].
     pub fn push_entry(
         &mut self,
-        cost: Pips,
-        mut words: [u32; COUPLED_WORDS],
+        ch: (Pips, u8),
+        words: [u32; COUPLED_WORDS],
         free: u32,
         count: u8,
+    ) -> bool {
+        self.push_for(ch, words, (free, count), 0)
+    }
+
+    /// [`push_entry`](Self::push_entry) for a source that admits the classes
+    /// the high classes `pays` as an ability; entries merge only when `pays` is equal too.
+    pub fn push_for(
+        &mut self,
+        (cost, half): (Pips, u8),
+        mut words: [u32; COUPLED_WORDS],
+        (free, count): (u32, u8),
+        pays: u64,
     ) -> bool {
         if count == 0 {
             return true;
@@ -130,32 +188,35 @@ impl Coupled {
             }
         }
         let n = usize::from(self.len).min(COUPLED);
-        for i in 0..n {
-            if self.cost.get(i) == Some(&cost)
-                && self.words.get(i) == Some(&words)
-                && self.free.get(i) == Some(&free)
-            {
-                return match self.count.get_mut(i) {
-                    Some(c) if *c == REPEAT || count == REPEAT => {
-                        *c = REPEAT;
-                        true
-                    }
-                    Some(c) if c.checked_add(count).is_some_and(|s| s < REPEAT) => {
-                        *c += count;
-                        true
-                    }
-                    _ => false,
-                };
-            }
+        let same = |s: &Self, i: &usize| {
+            let key = (s.cost.get(*i), s.words.get(*i), s.free.get(*i));
+            key == (Some(&cost), Some(&words), Some(&free))
+                && s.half.get(*i) == Some(&half)
+                && s.pays.get(*i) == Some(&pays)
+        };
+        if let Some(i) = (0..n).find(|i| same(self, i)) {
+            return match self.count.get_mut(i) {
+                Some(c) if *c == REPEAT || count == REPEAT => {
+                    *c = REPEAT;
+                    true
+                }
+                Some(c) if c.checked_add(count).is_some_and(|s| s < REPEAT) => {
+                    *c += count;
+                    true
+                }
+                _ => false,
+            };
         }
         match (
             self.cost.get_mut(n),
             self.words.get_mut(n),
             self.free.get_mut(n),
             self.count.get_mut(n),
+            self.half.get_mut(n),
+            self.pays.get_mut(n),
         ) {
-            (Some(c), Some(w), Some(f), Some(k)) => {
-                (*c, *w, *f, *k) = (cost, words, free, count);
+            (Some(c), Some(w), Some(f), Some(k), Some(h), Some(a)) => {
+                (*c, *w, *f, *k, *h, *a) = (cost, words, free, count, half, pays);
                 self.len += 1;
                 true
             }
@@ -339,6 +400,9 @@ impl<'a> Search<'a> {
                 want |= u8::from(p > 0) << t;
             }
         }
+        for &h in self.c.half.iter().filter(|&&h| h > 0) {
+            want |= 1u8 << (h >> 4) >> 1;
+        }
         let other = m & !want;
         let one = other.isolate_lowest_one();
         (m & want) | if generic { one } else { 0 }
@@ -410,10 +474,13 @@ impl<'a> Search<'a> {
                 *l -= u8::from(*l != REPEAT);
             }
             let (alts, len) = self.alts(ws);
+            let other = other_half(&cost, self.c.half.get(i).copied().unwrap_or(0));
             return alts.iter().take(len).any(|&w| {
                 let mut nc = *cur;
                 nc.add(w);
-                self.cost((i, passes), (&rest, avail, &nc, nl), cost, min_first, None)
+                let st = (&rest, avail, &nc, nl);
+                self.cost((i, passes), st, cost, min_first, None)
+                    || other.is_some_and(|c| self.cost((i, passes), st, c, min_first, None))
             });
         }
         false
@@ -445,6 +512,15 @@ impl<'a> Search<'a> {
             *p -= 1;
         }
         let same = rest.get(pip_of(g)).is_some_and(|&p| p > 0);
+        // The classes the source being paid for admits (CR 106.6); a payment
+        // after another ability's cost knows only the any-ability classes.
+        let pay = self
+            .c
+            .pays
+            .get(step.0)
+            .copied()
+            .filter(|_| !gx_state::mutant::on("coupled-cost-source-mask-ignored"))
+            .map_or(COST_ADMIT, |hi| COST_ADMIT | u128::from(hi) << 64);
         let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX) + multi_nodes(sup);
         let ex = usize::from(!avail.empty()) * (mana::CELLS + usize::from(avail.2).min(COUPLED));
         for node in from..sn + ex {
@@ -453,7 +529,7 @@ impl<'a> Search<'a> {
             }
             let next_from = if same { node } else { 0 };
             let next_first = first.or(Some(node));
-            if let Some((ns, na)) = take_any(sup, avail, sn, node, g)
+            if let Some((ns, na)) = take_any(sup, avail, (sn, node), (g, pay))
                 && self.cost(step, (&ns, &na, cur, left), rest, next_from, next_first)
             {
                 return true;
@@ -485,12 +561,11 @@ fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
 fn take_any(
     sup: &Supply,
     avail: &Yields,
-    sn: usize,
-    node: usize,
-    g: usize,
+    (sn, node): (usize, usize),
+    (g, pay): (usize, u128),
 ) -> Option<(Supply, Yields)> {
     if node < sn {
-        return take(sup, node, g).map(|s| (s, *avail));
+        return take(sup, node, (g, pay)).map(|s| (s, *avail));
     }
     let (mut a, rel) = (*avail, node - sn);
     if let Some(c) = a.0.get_mut(rel) {
@@ -512,12 +587,12 @@ fn take_any(
 
 /// `sup` less one unrestricted unit of node `node` (a cell, then a flexible
 /// bucket) that pays a pip of group `g`, or None when it has none.
-fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
+fn take(sup: &Supply, node: usize, (g, pay): (usize, u128)) -> Option<Supply> {
     let mut out = *sup;
     if node < mana::CELLS {
         let c = out.cells.get_mut(node)?;
         let (key, n) = (mana::key_of(*c), mana::count(*c));
-        if n == 0 || !pays_cost(key) || !accepts(g, key, type_mask(key)) {
+        if n == 0 || !pays_cost(key, pay) || !accepts(g, key, type_mask(key)) {
             return None;
         }
         *c = u32::from(key) | u32::from(n - 1) << 16;
@@ -526,41 +601,23 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
     let b = node - mana::CELLS;
     let fl = usize::from(out.flex.len).min(FLEX);
     if b >= fl {
-        return take_multi(&mut out, b - fl, g).then_some(out);
+        return take_multi(&mut out, b - fl, (g, pay)).then_some(out);
     }
     let key = *out.flex.keys.get(b)?;
-    let mask = out.flex.masks.get(b)? & TYPE_BITS;
+    let raw = *out.flex.masks.get(b)?;
+    let mask = raw & TYPE_BITS;
     let n = out.flex.counts.get_mut(b)?;
-    if *n == 0 || mask == 0 || !pays_cost(key) || !accepts(g, key, mask) {
+    if *n == 0
+        || mask == 0
+        || cost::refuses(raw & flex::TAP != 0)
+        || !pays_cost(key, pay)
+        || !accepts(g, key, mask)
+    {
         return None;
     }
     *n -= 1;
     Some(out)
 }
-
-/// Whether a unit of `key` may pay a mana ability's cost (CR 106.6, 605.1a):
-/// an unrestricted unit does, and so does one that may be spent on any
-/// activated ability (ability use `Any`, [`admit`](crate::control::admit)
-/// class code `c & 7 == 1`), since the cost is an ability's. A unit for spells
-/// only, or for the abilities of one kind of source, pays none: the search
-/// only refuses.
-pub(crate) fn pays_cost(key: u16) -> bool {
-    let c = super::typed::class_or_max(key);
-    c == 0 || (c < 64 && c & 7 == 1 && !gx_state::mutant::on("coupled-cost-skips-ability-mana"))
-}
-
-/// The `admit` mask of a mana ability's cost: the classes [`pays_cost`] lets
-/// pay beside the unrestricted units.
-pub const COST_ADMIT: u128 = {
-    let (mut m, mut c) = (0u128, 1u32);
-    while c < 64 {
-        if c & 7 == 1 {
-            m |= 1 << c;
-        }
-        c += 1;
-    }
-    m
-};
 
 /// Multi-source buckets a cost's search may take a unit from.
 fn multi_nodes(sup: &Supply) -> usize {
@@ -576,7 +633,7 @@ fn multi_nodes(sup: &Supply) -> usize {
 /// the cost is paid with that unit; CR 106.6: a restricted alternative is
 /// not one that pays, so a land with a restricted second ability still pays
 /// with its plain one).
-fn take_multi(out: &mut Supply, b: usize, g: usize) -> bool {
+fn take_multi(out: &mut Supply, b: usize, (g, pay): (usize, u128)) -> bool {
     let n = usize::from(out.multi.n_alts.get(b).copied().unwrap_or(0)).min(multi::ALTS);
     let (Some(&keys), Some(&amts), Some(&masks)) = (
         out.multi.alt_key.get(b),
@@ -597,7 +654,7 @@ fn take_multi(out: &mut Supply, b: usize, g: usize) -> bool {
                 type_mask(k)
             };
             a == 1
-                && pays_cost(k)
+                && pays_cost(k, pay)
                 && m & !(TYPE_BITS | multi::GEN_ONLY) == 0
                 && if m & multi::GEN_ONLY != 0 {
                     g == super::G_GENERIC
@@ -612,222 +669,4 @@ fn take_multi(out: &mut Supply, b: usize, g: usize) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const U: u8 = 1;
-    const C: u8 = 5;
-
-    const fn key(ty: u8) -> u16 {
-        mana::key(0, ty, mana::GENERIC)
-    }
-
-    /// `n` units of type `ty` in the first cells, and a coupled source that
-    /// pays `{U}` to add `{C}{C}{C}`.
-    fn board(units: &[(u8, u8)]) -> Supply {
-        let mut s = Supply::of([0; mana::CELLS]);
-        for &(ty, n) in units {
-            super::super::merge(&mut s.cells, mana::word(key(ty), n));
-        }
-        let mut cost: Pips = [0; 8];
-        cost[usize::from(U)] = 1;
-        assert!(s.coupled.push(cost, mana::word(key(C), 3)));
-        s
-    }
-
-    fn pips(u: u8, generic: u8) -> Pips {
-        let mut p: Pips = [0; 8];
-        p[usize::from(U)] = u;
-        p[gx_prog::spell::GENERIC] = generic;
-        p
-    }
-
-    /// CR 106.6, 605.3a: a source of two alternatives, `{C}` or one restricted
-    /// unit, pays the `{1}` of a source that converts it.
-    #[test]
-    fn a_multi_source_pays_a_filters_cost_with_its_plain_unit() {
-        let mut s = Supply::of([0; mana::CELLS]);
-        let restricted = mana::key(1, U, mana::GENERIC);
-        assert!(s.multi.push(&[key(C), restricted], &[1, 1]));
-        let mut cost: Pips = [0; 8];
-        cost[GENERIC] = 1;
-        assert!(s.coupled.push(cost, mana::word(key(U), 2)));
-        assert!(super::super::pays(&s, &pips(2, 0), 0));
-        assert!(!super::super::pays(&s, &pips(3, 0), 0));
-    }
-
-    /// CR 601.2g, 605.3a: one `{U}` into the source, `{C}{C}{C}` and two
-    /// `{U}` out; the unit it spends pays nothing else.
-    #[test]
-    fn a_coupled_source_converts_and_spends_its_cost() {
-        let s = board(&[(U, 3)]);
-        assert!(super::super::pays(&s, &pips(1, 3), 0), "{{3}}{{U}}");
-        assert!(
-            !super::super::pays(&s, &pips(1, 5), 0),
-            "{{5}}{{U}}: five at most"
-        );
-        assert!(
-            !super::super::pays(&s, &pips(3, 1), 0),
-            "{{1}}{{U}}{{U}}{{U}}"
-        );
-        assert_eq!(s.units(), 5);
-    }
-
-    /// A yield never pays its own cost: with no other mana nothing is added.
-    #[test]
-    fn a_yield_pays_not_its_own_cost() {
-        let s = board(&[]);
-        assert!(!super::super::pays(&s, &pips(0, 1), 0));
-        let s = board(&[(C, 1)]);
-        assert!(
-            !super::super::pays(&s, &pips(0, 2), 0),
-            "{{C}} pays no {{U}}"
-        );
-        let (one, mut b, mut ww) = (pips(0, 1), Supply::of([0; mana::CELLS]), [0; mana::CELLS]);
-        super::super::merge(&mut b.cells, mana::word(key(2), 1));
-        ww[0] = mana::word(key(0), 2);
-        assert!(!pays_after(&b, (&one, &ww), &[1, 0, 1, 0, 0, 0, 0, 0], 0));
-        assert!(pays_after(&b, (&one, &ww), &[2, 0, 0, 0, 0, 0, 0, 0], 0));
-    }
-
-    /// CR 601.2g, 605.1a: `{1}, {T}: Add {U}{B}` beside two `{G}` pays `{U}`,
-    /// `{2}{U}`, and `{1}{U}{B}`, not `{3}{U}`; beside one `{G}` it never pays `{G}{U}`.
-    #[test]
-    fn a_two_word_filter_land_pays_exact_costs() {
-        let mut one: Pips = [0; 8];
-        one[gx_prog::spell::GENERIC] = 1;
-        let ub = [mana::word(key(U), 1), mana::word(key(2), 1)];
-        let mk = |g: u8| {
-            let mut s = Supply::of([0; mana::CELLS]);
-            super::super::merge(&mut s.cells, mana::word(key(4), g));
-            assert!(s.coupled.push_words(one, ub));
-            s
-        };
-        let two_g = mk(2);
-        assert_eq!(two_g.units(), 3);
-        assert!(super::super::pays(&two_g, &pips(1, 0), 0));
-        assert!(super::super::pays(&two_g, &pips(1, 2), 0));
-        assert!(!super::super::pays(&two_g, &pips(1, 3), 0));
-        assert!(super::super::pays(&two_g, &[0, 1, 1, 0, 0, 0, 0, 1], 0));
-        assert!(!super::super::pays(&mk(1), &[0, 1, 0, 0, 1, 0, 0, 0], 0));
-    }
-
-    /// CR 601.2g, 605.3a (#3820): two `{G}` and one `{W}` sources, and two
-    /// sources each with `{T}: Add {G}` or `{2}{G}{G}, {T}: Add` six `{G}`
-    /// only creature spells spend. One of the two converts, its own `{G}`
-    /// forfeited and the other four paying its cost: `{4}{G}{G}` for a
-    /// creature, never for anything else, never `{5}{G}{G}`, and both never.
-    #[test]
-    fn a_source_that_converts_forfeits_its_own_free_unit() {
-        const G: u8 = 4;
-        let gx = mana::word(key(G), 1);
-        let mut cost: Pips = [0; 8];
-        (cost[usize::from(G)], cost[gx_prog::spell::GENERIC]) = (2, 2);
-        let six = mana::word(mana::key(1, G, mana::GENERIC), 6);
-        let mut s = Supply::of([0; mana::CELLS]);
-        super::super::merge(&mut s.cells, mana::word(key(G), 4));
-        super::super::merge(&mut s.cells, mana::word(key(0), 1));
-        assert!(s.coupled.push_with_free(cost, [six, 0], gx));
-        assert!(s.coupled.push_with_free(cost, [six, 0], gx));
-        assert_eq!((s.coupled.len, s.coupled.count[0]), (1, 2));
-        assert_eq!(s.units(), 7, "an upper bound: 5 + 2 x (6 - 4 - 1)");
-        let mut want: Pips = [0; 8];
-        (want[usize::from(G)], want[gx_prog::spell::GENERIC]) = (2, 4);
-        assert!(super::super::pays(&s, &want, 1 << 1), "creature");
-        assert!(!super::super::pays(&s, &want, 0), "not a creature");
-        want[gx_prog::spell::GENERIC] = 5;
-        assert!(!super::super::pays(&s, &want, 1 << 1), "seven from five");
-        // Without the forfeit, the converting source's own {G} would make
-        // {5}{G}{G} look payable; with one ramp source and three others, the
-        // cost takes all four and nothing else is left.
-        let mut one = Supply::of([0; mana::CELLS]);
-        super::super::merge(&mut one.cells, mana::word(key(G), 3));
-        super::super::merge(&mut one.cells, mana::word(key(0), 1));
-        assert!(one.coupled.push_with_free(cost, [six, 0], gx));
-        want[gx_prog::spell::GENERIC] = 4;
-        assert!(
-            !super::super::pays(&one, &want, 1 << 1),
-            "its own {{G}} pays no cost"
-        );
-        assert!(super::super::pays(&one, &pips(0, 4), 0), "four as they are");
-    }
-
-    /// [`search`] without [`refuted`] before it.
-    fn plain(s: &Supply, pips: &WidePips) -> (bool, u32) {
-        let (base, mut search) = Search::new(s, pips, 0);
-        let st = (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count);
-        let ok = search.entry((0, 1), 0, st, false);
-        (ok, BUDGET - search.budget)
-    }
-
-    /// The tests before the search never refuse what it finds, over every small
-    /// supply of three types of unit, one flexible unit and one or two sources
-    /// of each shape, and every small cost; and they settle most of what cannot
-    /// be paid (CR 601.2g, 605.3a).
-    #[test]
-    fn what_is_refuted_is_never_found() {
-        const G: u8 = 4;
-        let word = |ty, n| mana::word(key(ty), n);
-        let (one, two, u) = (pips(0, 1), pips(0, 2), pips(1, 0));
-        let any = key(0);
-        let shapes = [
-            (one, [word(U, 1), word(G, 1)], 0, 1),
-            (two, [word(G, 3), 0], word(C, 1), 1),
-            (u, [word(C, 3), 0], 0, 2),
-            (one, [flex_word(any, 0b1_0010, 1), 0], 0, REPEAT),
-            (one, [flex_word(any, 0b1_0010, 2), 0], 0, 1),
-            (two, [flex_word(any, 0b1_0010, 3) | INDEPENDENT, 0], 0, 1),
-        ];
-        let (mut no, mut refused, mut yes) = (0, 0, 0);
-        for code in 0..3 * 3 * 2 * 6 * 7 {
-            let mut left = code;
-            let mut next = |n: usize| {
-                let v = left % n;
-                left /= n;
-                v
-            };
-            let mut s = Supply::of([0; mana::CELLS]);
-            super::super::merge(&mut s.cells, word(C, next(3) as u8));
-            super::super::merge(&mut s.cells, word(U, next(3) as u8));
-            if next(2) == 1 {
-                assert!(s.flex.push_counted(any, 0b1_0010));
-            }
-            for k in [next(6), next(7)] {
-                if let Some(&(cost, ws, free, n)) = shapes.get(k) {
-                    super::super::merge(&mut s.cells, free);
-                    assert!(s.coupled.push_entry(cost, ws, free, n));
-                }
-            }
-            for (u, g, n) in
-                (0..3).flat_map(|u| (0..3).flat_map(move |g| (0..4).map(move |n| (u, g, n))))
-            {
-                let mut want = pips(u, n);
-                want[usize::from(G)] = g;
-                let want = want.wide();
-                let (found, steps) = plain(&s, &want);
-                let refused_now = refuted(&s, &want, 0);
-                assert!(!(found && refused_now), "{want:?} from {s:?}");
-                if steps < BUDGET {
-                    assert_eq!(search(&s, &want, 0).0, found, "{want:?} from {s:?}");
-                }
-                yes += u32::from(found);
-                no += u32::from(!found);
-                refused += u32::from(refused_now);
-            }
-        }
-        assert!(yes > 1000 && refused * 10 > no * 7, "{yes} {no} {refused}");
-    }
-
-    /// A cost of more pips than there are units, and one of a type nothing
-    /// adds, take no step of the search.
-    #[test]
-    fn a_hopeless_cost_is_not_searched() {
-        let s = board(&[(U, 3)]);
-        for cost in [pips(1, 5), [0, 0, 0, 1, 0, 0, 0, 1]] {
-            let cost = cost.wide();
-            assert_eq!(search(&s, &cost, 0), (false, 0), "{cost:?}");
-            assert!(plain(&s, &cost).1 > 1);
-        }
-        assert!(search(&s, &pips(1, 3).wide(), 0).1 > 0);
-    }
-}
+mod tests;

@@ -1,6 +1,6 @@
 # A real artifact creature (Oracle id 3ed41d2d-211b-4013-8562-8c64d54cc43a)
-# has "whenever you cast a spell, put a +1/+1 counter on this creature for each
-# of that spell's colors". A spell with green and white mana symbols is
+# triggers on each spell its controller casts, adding a +1/+1 counter per
+# colour of that spell. A spell with green and white mana symbols is
 # multicolored, two of the five colours (CR 105.2, 105.2b): two counters. A
 # spell with only generic mana in its cost is colorless (CR 105.2c): none.
 # Each opponent passes with the trigger on the stack. Once on the

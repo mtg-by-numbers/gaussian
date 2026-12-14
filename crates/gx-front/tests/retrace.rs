@@ -107,3 +107,21 @@ fn jump_start_lowers_and_refuses_parameters() {
         Some(Err("engine:mechanic JumpStart".to_owned()))
     );
 }
+
+#[test]
+fn escape_lowers_its_cost_and_refuses_parameters() {
+    assert!(mech::kw3::MECHANICS.contains(&"Escape"));
+    let cost = r#"{"parts":[{"Mana":[{"Generic":2},{"Color":"Red"}]},{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"args":3,"kind":"Constant"}},"objects":{"args":{"filter":{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]}"#;
+    let ok = format!(
+        r#"{{"kind":"Mechanic","args":{{"mechanic":"Escape","filter":null,"amount":null,"cost":{cost}}}}}"#
+    );
+    assert!(matches!(
+        mech::ability(&json(&ok)),
+        Some(Ok(Ability::Casting(c))) if matches!(*c, Casting::Escape(_))
+    ));
+    let bare = r#"{"kind":"Mechanic","args":{"mechanic":"Escape","filter":null,"amount":null,"cost":null}}"#;
+    assert_eq!(
+        mech::ability(&json(bare)),
+        Some(Err("engine:mechanic Escape".to_owned()))
+    );
+}

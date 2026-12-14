@@ -17,7 +17,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, copy_val, layout};
 use gx_view::derive::{Buffer, Source};
 
-mod door;
+pub(crate) mod door;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 
 /// Card types that cannot enter the battlefield face up or be turned to by a
@@ -118,18 +118,7 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 // 02 `SET_FACE`: `b` the face-change code, `c` the face (F12).
-                let code = Self::imm(b) as u8;
-                let want = Self::imm(c) as u8;
-                match self.face_target(g, &d.view(), si, code, want) {
-                    Some((o, face)) => self.stage(
-                        Event::new(K::SetFace, 0)
-                            .with_a(o.to_u32())
-                            .with_c(u32::from(face))
-                            .with_cause(code),
-                        pc,
-                    ),
-                    None => Ok(()),
-                }
+                self.set_face(g, &d.view(), si, (b, c), pc)
             }
             _ => Err(ExecError::Unsupported(op)),
         }
@@ -559,9 +548,6 @@ impl Exec<'_> {
         }
         let r = g.regions();
         let s = r.slots.get(si)?;
-        if code == face_change::UNLOCK {
-            return door::target(self.work.derive.prog.layout(s.card), si, s, r.facts, want);
-        }
         let face = match code {
             // CR 712.12a, 713.1c: face-down permanents, meld cards and piled
             // permanents cannot transform or convert.

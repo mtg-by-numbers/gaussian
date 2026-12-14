@@ -107,11 +107,13 @@ mod seam;
 mod shield;
 pub(crate) mod targets;
 pub use carries::carries_group;
+mod door;
 mod transform;
 pub mod untap_next;
 pub mod until;
 mod value;
 mod word;
+mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
@@ -246,7 +248,7 @@ pub(crate) struct Text<'s> {
     prologue: usize,
     /// The registers the prologue counted a moved lone target's counters
     /// into, `(kind, target, register)` (`routine::counters_on`).
-    pub(super) pre_counts: Vec<(Option<gx_ir::effect::Counter>, u8, u8)>,
+    pub(super) pre_counts: counters_on::PreReads,
     /// The one register every `CREATE_TOKEN` of `tokens::line` writes its
     /// new token to (no compiled routine reads it), taken on first use.
     pub(super) token_dest: Option<u8>,
@@ -327,7 +329,7 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let Some(r) = word::line(e, c, t) {
+    if let Some(r) = word::line(e, c, t).or_else(|| word_library::effect(e, c, t)) {
         return r;
     }
     if t.batched && !t.after_batch.is_empty() && dest::reads_or_moves_library(e) {
@@ -360,9 +362,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
         Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
         Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
-        Effect::UnlockDoor(_) | Effect::LockOrUnlockDoor(_) | Effect::Unprepare(_) => {
-            return Err(seam::unbuilt(e));
-        }
+        Effect::UnlockDoor(s) => door::line(s, false, alone, t, c)?,
+        Effect::LockOrUnlockDoor(s) => door::line(s, true, alone, t, c)?,
+        Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
         Effect::Prepare(s) => prepared::line(s, t)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
         Effect::AddCounters { .. }
@@ -444,7 +446,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
         }
-        Effect::CreateEmblem(_) => emblem::line(t)?,
+        Effect::CreateEmblem(_) | Effect::CreateEmblemOf(_) => emblem::line(t)?,
         Effect::CopySpell(x) => copy_spell::line(x, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
@@ -658,7 +660,7 @@ fn compile_at(
         after_batch: Vec::new(),
         copies: [NO_COPY; 8],
         prologue: 0,
-        pre_counts: Vec::new(),
+        pre_counts: Default::default(),
         token_dest: None,
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
@@ -692,7 +694,7 @@ fn compile_at(
         t.lines.push(format!("LOAD r{k}, r{i}"));
         t.copies[usize::from(i)] = k;
     }
-    counters_on::pre_count(b, &mut t)?;
+    created::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
     for (i, e) in b.effects.iter().enumerate() {

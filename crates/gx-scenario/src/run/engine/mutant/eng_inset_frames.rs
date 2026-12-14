@@ -30,6 +30,8 @@ group! {
     /// Drawing a card with a prepare spell counts it as two cards drawn
     /// (wrong, CR 723.2c).
     PrepareDrawCountsTwo,
+    /// Drawing an Adventurer card counts it as two cards drawn (wrong, CR 716.2c).
+    AdventureDrawCountsTwo,
     /// A card with no Omen lists an inset to cast (wrong, CR 721.2a).
     InsetOfferedWithoutOmen,
     /// A card with no prepare spell becomes prepared (wrong, CR 723.2a).
@@ -47,6 +49,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnprepareKeepsDesignation, "unprepare-keeps-designation"),
     (M::OmenDrawCountsTwo, "omen-draw-counts-two"),
     (M::PrepareDrawCountsTwo, "prepare-draw-counts-two"),
+    (M::AdventureDrawCountsTwo, "adventure-draw-counts-two"),
     (M::InsetOfferedWithoutOmen, "inset-offered-without-omen"),
     (M::PrepareSpellOnAnyCard, "prepare-spell-on-any-card"),
 ];
@@ -106,6 +109,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-prepare-card-drawn-is-one-card"],
     ),
     (
+        M::AdventureDrawCountsTwo,
+        &["716.2c"],
+        &["an-adventurer-card-drawn-is-one-card"],
+    ),
+    (
         M::InsetOfferedWithoutOmen,
         &["721.2a"],
         &["only-a-card-with-an-omen-lists-an-inset-to-cast"],
@@ -128,6 +136,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnprepareKeepsDesignation, "gx-core::exec::prepare"),
     (M::OmenDrawCountsTwo, "gx-core::exec"),
     (M::PrepareDrawCountsTwo, "gx-core::exec"),
+    (M::AdventureDrawCountsTwo, "gx-core::exec"),
     (M::InsetOfferedWithoutOmen, "gx-core::control::cast::faces"),
     (M::PrepareSpellOnAnyCard, "gx-core::exec::prepare"),
 ];

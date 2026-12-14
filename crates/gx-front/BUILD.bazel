@@ -80,6 +80,7 @@ gx_tests(
     bundle_size = 20,
     heavy = ["source_cache"],
     card_data = [
+        "finish_decks_095",
         "anytype",
         "anyof_words",
         "attacked_by_damage",
@@ -222,6 +223,7 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "finish_decks_095",
         "activate_only_if",
         "additional_cost_parts",
         "backup",

@@ -1,5 +1,5 @@
-# "If an Aura enchants an object, changing control of the object doesn't
-# change control of the Aura" (CR 303.4e). Four seats: the first seat's Aura
+# A control change on an enchanted object leaves control of its Aura
+# unchanged (CR 303.4e). Four seats: the first seat's Aura
 # gives its own creature +1/+1. The second seat casts an Aura that gives it
 # control of that creature. The creature is now the second seat's; the
 # first seat's Aura stays the first seat's, still attached, and still gives

@@ -95,6 +95,13 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// "Become the monarch" (CR 726.2) and "venture into the dungeon" (CR 701.49a; naming a
 /// dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    // CR 701.63a, 701.70a: endure and recruit.
+    if let Some(x) = act.get("Endure") {
+        return Some(endure(a, x));
+    }
+    if act.str() == Some("Recruit") {
+        return Some(recruit(a));
+    }
     if let Some(x) = act.get("GainEnergy") {
         return Some(gain_energy(a, x));
     }
@@ -113,10 +120,12 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
             Err(shape("day or night actor"))
         });
     }
-    let k @ ("BecomeMonarch" | "Venture") = act.str()? else {
+    let k @ ("BecomeMonarch" | "Venture" | "Learn") = act.str()? else {
         return None;
     };
     Some(match (player_set(field(a, "actor")), k) {
+        (Ok(PlayerSet::One(p)), "Learn") => Ok(learn(p)),
+        (Ok(_), "Learn") => Err(super::shape("learn actor")),
         (Err(e), _) => Err(e),
         (Ok(PlayerSet::One(p)), "Venture") => Ok(vec![Effect::Venture(p)]),
         (Ok(PlayerSet::One(p)), _) => Ok(vec![Effect::BecomeMonarch(p)]),
@@ -259,4 +268,193 @@ pub(super) fn ring_tempts(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, 
     } else {
         Err(shape("ring tempts actor"))
     })
+}
+
+/// "Learn" (CR 701.48a): the player may discard a card, and draws one if they
+/// did. The format has no cards from outside the game, so the first choice the
+/// rule gives (a Lesson fetched into hand) is never on offer. With an empty
+/// hand there is nothing to discard, so the optional pair is not asked.
+fn learn(who: gx_ir::filter::PlayerRef) -> Vec<Effect> {
+    use gx_ir::discard::Discard;
+    use gx_ir::value::Value as Num;
+    let mut rummage = vec![Effect::Discard(Box::new(Discard::Cards {
+        players: PlayerSet::One(who),
+        count: Num::Fixed(1),
+        random: false,
+    }))];
+    // Mutant: the discard is made and nothing is drawn for it.
+    if !crate::toggle::on("learn-no-draw") {
+        rummage.push(Effect::Draw(PlayerSet::One(who), Num::Fixed(1)));
+    }
+    // Mutant: the rummage is not optional.
+    if crate::toggle::on("learn-forced") {
+        return rummage;
+    }
+    vec![Effect::May(rummage)]
+}
+
+/// Moves the effect indices a keyword action's effects read (`ObjSet::Moved`,
+/// `ObjSet::MovedWhere` in an `If`'s test) from "in this list" to "in the body"
+/// (CR 608.2c): `at(i)` is the index the list's effect `i` has. The compile
+/// numbers the top-level effects of a body, and an effect inside a nested one
+/// takes its enclosing top-level effect's number. Called where the list is
+/// appended to a body, so every keyword action that reads its own earlier effect
+/// writes the index within its list and none holds a fixed body index.
+pub(super) fn rebase(list: &mut [Effect], at: &dyn Fn(u8) -> usize) -> Result<(), Refusal> {
+    use gx_ir::filter::ObjSet;
+    use gx_ir::flow::Cond;
+    use gx_ir::value::Value as Num;
+    for e in list {
+        if let Effect::If {
+            cond,
+            then,
+            otherwise,
+        } = e
+        {
+            if let Cond::Compare(Num::Count(set), _, _) = cond
+                && let ObjSet::Moved(i) | ObjSet::MovedWhere(i, _) = &mut **set
+            {
+                *i = u8::try_from(at(*i)).map_err(|_| shape("effect index"))?;
+            }
+            rebase(then, at)?;
+            rebase(otherwise, at)?;
+        }
+    }
+    Ok(())
+}
+
+/// "Recruit" (CR 701.70a): draw a card, then discard a card; if the card
+/// discarded is not a land, create a 1/1 white Human Soldier creature token.
+/// The discard reads what this instruction discarded (`ObjSet::MovedWhere` of
+/// its index in this list, CR 608.2c; `rebase` moves it to the body): with an empty hand nothing is discarded and no token
+/// is made. Only "you" recruits.
+pub(super) fn recruit(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::discard::Discard;
+    use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef};
+    use gx_ir::flow::Cond;
+    use gx_ir::tokens::{CreateTokens, TokenFace};
+    use gx_ir::value::{Cmp, Value as Num};
+    if !is_you(field(a, "actor")) {
+        return Err(shape("recruit actor"));
+    }
+    let who = PlayerRef::You;
+    let face = TokenFace {
+        types: vec![CardType::Creature],
+        supertypes: Vec::new(),
+        subtypes: vec!["Human".to_owned(), "Soldier".to_owned()],
+        colours: vec![Colour::W],
+        pt: Some((1, 1)),
+        abilities: Vec::new(),
+        name: None,
+        back: None,
+    };
+    let token = Effect::CreateTokens(Box::new(CreateTokens {
+        count: Num::Fixed(1),
+        who,
+        face,
+    }));
+    // Mutant: the token is made whatever was discarded.
+    let nonland = if crate::toggle::on("recruit-any-discard") {
+        Filter::Any
+    } else {
+        Filter::Not(Box::new(Filter::Type(CardType::Land)))
+    };
+    Ok(vec![
+        Effect::Draw(PlayerSet::One(who), Num::Fixed(1)),
+        Effect::Discard(Box::new(Discard::Cards {
+            players: PlayerSet::One(who),
+            count: Num::Fixed(1),
+            random: false,
+        })),
+        Effect::If {
+            cond: Cond::Compare(
+                Num::Count(Box::new(ObjSet::MovedWhere(1, Box::new(nonland)))),
+                Cmp::Ge,
+                Num::Fixed(1),
+            ),
+            // Mutant: the token is never made.
+            then: if crate::toggle::on("recruit-no-token") {
+                Vec::new()
+            } else {
+                vec![token]
+            },
+            otherwise: Vec::new(),
+        },
+    ])
+}
+
+/// "Endure N" (CR 701.63a): the permanent's controller puts N +1/+1 counters on
+/// it or creates an N/N white Spirit creature token, their choice. Endure 0
+/// does nothing (CR 701.63b). The token's size is a printed number, so an
+/// amount that is not a constant (an X, a count) refuses `shape:endure amount`;
+/// only "you" endures.
+pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, Zone};
+    use gx_ir::flow::Cond;
+    use gx_ir::tokens::{CreateTokens, TokenFace};
+    use gx_ir::value::{Cmp, Value as Num};
+    super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape("endure"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("endure actor"));
+    }
+    let obj = obj_ref(field(x, "object"))?;
+    let Num::Fixed(n) = number(field(x, "amount"))? else {
+        return Err(shape("endure amount"));
+    };
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    let size = i16::try_from(n).map_err(|_| shape("endure amount"))?;
+    // Mutant: the counter branch puts no counter on the permanent.
+    let put = if crate::toggle::on("endure-no-counters") {
+        0
+    } else {
+        n
+    };
+    let counters = vec![Effect::AddCounters {
+        on: ObjSet::One(obj),
+        counter: gx_ir::effect::Counter::PlusOne,
+        count: Num::Fixed(put),
+    }];
+    // Mutant: the controller gets no choice, only the counters.
+    if crate::toggle::on("endure-counters-only") {
+        return Ok(counters);
+    }
+    let face = TokenFace {
+        types: vec![CardType::Creature],
+        supertypes: Vec::new(),
+        subtypes: vec!["Spirit".to_owned()],
+        colours: vec![Colour::W],
+        pt: Some((size, size)),
+        abilities: Vec::new(),
+        name: None,
+        back: None,
+    };
+    let token = vec![Effect::CreateTokens(Box::new(CreateTokens {
+        count: Num::Fixed(1),
+        who: PlayerRef::You,
+        face,
+    }))];
+    let choice = Effect::ChooseOne(Box::new([counters, token.clone()]));
+    // The counters cannot be put on a permanent that has left the battlefield,
+    // so the choice is not offered and the token is made (CR 701.63a, 608.2d).
+    // Mutant: the choice is asked whether or not the permanent is there.
+    if crate::toggle::on("endure-asks-when-gone") {
+        return Ok(vec![choice]);
+    }
+    Ok(vec![Effect::If {
+        // The same object, one of the battlefield's: a read of the permanent
+        // itself sees it as it last existed (CR 400.7, 608.2h).
+        cond: Cond::Compare(
+            Num::Count(Box::new(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::SameObject(obj),
+            })),
+            Cmp::Ge,
+            Num::Fixed(1),
+        ),
+        then: vec![choice],
+        otherwise: token,
+    }])
 }

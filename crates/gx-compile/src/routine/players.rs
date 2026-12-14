@@ -40,8 +40,13 @@ use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 use gx_prog::spell::cond;
 
+mod together;
+
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if together::line(x, c, t)? {
+        return Ok(());
+    }
     let code = match x.seats {
         Seats::All => seats::ALL,
         Seats::Opponents => seats::OPPONENTS,

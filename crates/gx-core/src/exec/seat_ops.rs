@@ -58,6 +58,11 @@ impl Exec<'_> {
         if each::left(g, s) {
             return Ok(());
         }
+        // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): the
+        // state-based check runs here, in the middle of a resolving routine.
+        if gx_state::mutant::on("state-actions-between-instructions") {
+            self.sweep_dead_creatures::<J, L, G>(g, d, log, pc)?;
+        }
         // A count past every slot only repeats drawing from an empty library;
         // capped so a draw loop stays inside the op budget.
         let mut count = amount(n).min(g.regions().slots.len() as u32 + 1);
@@ -84,7 +89,7 @@ impl Exec<'_> {
             // Engine point (`gx-scenario` `mutant::eng_split_one_card`): a
             // split card drawn counts as two cards drawn.
             // Likewise an Omen card or a card with a prepare spell (CR 721.2c,
-            // 723.2c; `mutant::eng_inset_frames`).
+            // 723.2c; `mutant::eng_inset_frames`) or an Adventurer card (CR 716.2c).
             if top.is_some_and(|o| {
                 let card = g.regions().slots.get(o.slot as usize).map(|sl| sl.card);
                 card.is_some_and(|c| {
@@ -93,6 +98,7 @@ impl Exec<'_> {
                         layout::SPLIT => gx_state::mutant::on("split-draw-counts-two"),
                         layout::OMEN => gx_state::mutant::on("omen-draw-counts-two"),
                         layout::PREPARE => gx_state::mutant::on("prepare-draw-counts-two"),
+                        layout::ADVENTURE => gx_state::mutant::on("adventure-draw-counts-two"),
                         _ => false,
                     }
                 })

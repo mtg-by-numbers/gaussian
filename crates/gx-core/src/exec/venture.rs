@@ -108,7 +108,7 @@ impl Exec<'_> {
 
     /// The option picked among `n`: the answer back from a choice, the only one
     /// unasked, else a suspension on the choice (CR 101.3).
-    fn pick_of(
+    pub(in crate::exec) fn pick_of(
         &mut self,
         pick: Option<u32>,
         n: usize,
@@ -141,7 +141,7 @@ impl Exec<'_> {
 
     /// Takes the pick out of the answer register when the op is back from its
     /// choice, putting the routine's own value back.
-    fn take_pick(&mut self) -> Option<u32> {
+    pub(in crate::exec) fn take_pick(&mut self) -> Option<u32> {
         if self.aux & ASKED == 0 {
             return None;
         }

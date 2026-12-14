@@ -28,6 +28,9 @@ group! {
     /// The copy of a sorcery prepare spell is cast at instant timing (wrong,
     /// CR 723.1, 601.3).
     PrepareSpellTimingIgnored,
+    /// The copy of the prepare spell made as a prepared permanent phases in
+    /// reads its own card, not the copiable values' (wrong, CR 723.3c, 723.2b).
+    RemakeReadsSlotCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -45,6 +48,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::PrepareSpellTimingIgnored,
         "prepare-spell-timing-ignored",
     ),
+    (M::RemakeReadsSlotCard, "remake-reads-slot-card"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -95,6 +99,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["723.1"],
         &["a-prepare-spell-is-an-instant-or-sorcery-and-is-timed-as-one"],
     ),
+    (
+        M::RemakeReadsSlotCard,
+        &["723.3c"],
+        &["a-prepared-copy-of-a-prepare-card-has-its-spell-copy-again-as-it-phases-in"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -114,6 +123,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::EntersPreparedLate, "gx-core::act::entering"),
     (M::PrepareReadsSlotCard, "gx-core::exec::prepare"),
+    (M::RemakeReadsSlotCard, "gx-core::exec::prepare"),
     (
         M::PrepareSpellTimingIgnored,
         "gx-core::control::cast::origin::prepared",

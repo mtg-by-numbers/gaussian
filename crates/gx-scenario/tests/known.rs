@@ -412,3 +412,325 @@ fn an_answer_with_a_key_or_a_pick_the_runner_cannot_read_is_refused_by_name() {
     let r = tithe(r#"{"op":"resolve","answers":[{"pick":["Stand-in Nobody!"]}]}"#, LIFE);
     assert_eq!((r.verdict, r.note.as_str()), (Verdict::NotExpressible, "no card `Stand-in Nobody!` in the setup"));
 }
+
+// ---- a resolve until the stack is empty, an activation by its index, a cast that pays nothing
+
+/// Four seats: p2 and p3 each hold a creature that gains its controller 3 life as it dies.
+fn two_dying(resolve: &str, expect: &str) -> (Verdict, String) {
+    let body = format!(
+        r#""setup":{{"p2":{{"battlefield":["Stand-in Mourner"]}},"p3":{{"battlefield":["Stand-in Mourner"]}}}},"steps":[{{"op":"move","seat":2,"card":"Stand-in Mourner","to":"graveyard"}},{{"op":"move","seat":3,"card":"Stand-in Mourner#2","to":"graveyard"}},{resolve}],"expect":[{expect}]"#
+    );
+    four(&body)
+}
+
+#[test]
+fn a_resolve_of_all_runs_until_the_stack_is_empty() {
+    let both = r#"{"life":2,"is":23},{"life":3,"is":23}"#;
+    assert_eq!(two_dying(r#"{"op":"resolve","all":true}"#, both), (Verdict::Passed, String::new()));
+    // The plain resolve takes one stack object only: the other trigger is still waiting.
+    let (v, note) = two_dying(r#"{"op":"resolve"}"#, both);
+    assert_eq!(v, Verdict::Different, "{note}");
+    // And the all-resolve does not run on past the empty stack: the case wanting 20 differs.
+    let (v, _) = two_dying(r#"{"op":"resolve","all":true}"#, r#"{"life":2,"is":20}"#);
+    assert_eq!(v, Verdict::Different);
+    let (v, note) = two_dying(r#"{"op":"resolve","all":1}"#, "");
+    assert_eq!((v, note.as_str()), (Verdict::NotExpressible, "`all` is not true or false on a `resolve` step"));
+}
+
+/// Four seats; p0 holds a stand-in artifact whose first ability adds {C} and whose second adds {R} and costs 1 life.
+fn talisman(ability: &str, life: i64) -> (Verdict, String) {
+    let defs = r#""defs":{"Stand-in Talisman":"artifact activated {T} \"ADD_MANA ctx.controller, k0; RET\" adds {C} activated {T} \"ADD_MANA ctx.controller, k0; LOSE_LIFE ctx.controller, #1; RET\" adds {R}"}"#;
+    let body = format!(
+        r#"{{"id":"m","seats":4,{defs},"setup":{{"p0":{{"battlefield":["Stand-in Talisman"]}}}},"steps":[{{"op":"activate","seat":0,"card":"Stand-in Talisman","ability":{ability}}}],"expect":[{{"pool":0,"is":1}},{{"life":0,"is":{life}}}]}}"#
+    );
+    let r = known::run_lines(&body, 1).remove(0);
+    (r.verdict, r.note)
+}
+
+#[test]
+fn a_mana_ability_is_activated_by_its_index_with_all_its_effect() {
+    assert_eq!(talisman("1", 19), (Verdict::Passed, String::new()));
+    // The first ability costs no life: the same expectation differs.
+    let (v, note) = talisman("0", 19);
+    assert_eq!(v, Verdict::Different, "{note}");
+    assert_eq!(talisman("0", 20), (Verdict::Passed, String::new()));
+}
+
+#[test]
+fn an_ability_that_is_not_an_index_refuses_the_case_instead_of_running_the_first_one() {
+    let (v, note) = talisman(r#""add r""#, 19);
+    assert_eq!((v, note.as_str()), (Verdict::NotExpressible, "`ability` is not an index"));
+}
+
+/// Four seats; p0 holds a stand-in enchantment that lets its controller cast from hand for nothing, and a creature.
+fn free_cast(as_: &str, rule: &str) -> (Verdict, String) {
+    let defs = format!(r#""defs":{{"Stand-in Boon":"enchantment {rule}","Stand-in Giant":"creature cost {{4}} 4/4"}}"#);
+    let body = format!(
+        r#"{{"id":"f","seats":4,{defs},"setup":{{"p0":{{"battlefield":["Stand-in Boon"],"hand":["Stand-in Giant"]}}}},"steps":[{{"op":"cast","seat":0,"card":"Stand-in Giant"{as_}}},{{"op":"resolve","all":true}}],"expect":[{{"zone":"Stand-in Giant","is":"battlefield"}}]}}"#
+    );
+    let r = known::run_lines(&body, 1).remove(0);
+    (r.verdict, r.note)
+}
+
+#[test]
+fn a_cast_that_pays_nothing_takes_the_free_option() {
+    let free = r#","as":"free""#;
+    assert_eq!(free_cast(free, r#"player-rule cast-from-hand-free \"\""#), (Verdict::Passed, String::new()));
+    // The permission is not there: the free cast is not offered, a difference.
+    let (v, note) = free_cast(free, "");
+    assert_eq!(v, Verdict::Different, "{note}");
+    let (v, note) = free_cast(r#","as":"for-a-song""#, r#"player-rule cast-from-hand-free \"\""#);
+    assert_eq!((v, note.as_str()), (Verdict::NotExpressible, "`as` is not a way to cast"));
+}
+
+#[test]
+fn a_fact_read_after_a_choice_the_case_leaves_open_is_no_difference() {
+    // The open choice comes first: the wrong life total after it says nothing about the engine.
+    let r = tithe(r#"{"op":"resolve","all":true}"#, r#"{"life":0,"is":3}"#);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+    assert_eq!(r.note, "the case gives no answer to the open p1 choose decision");
+    // Answered, the same wrong fact is a difference again.
+    let step = format!(r#"{{"op":"resolve","all":true,"answers":[{}]}}"#, PICKS.replace('\n', ""));
+    let r = tithe(&step, r#"{"life":0,"is":3}"#);
+    assert_eq!(r.verdict, Verdict::Different, "{}", r.note);
+}
+
+#[test]
+fn a_counter_is_read_on_the_permanent_a_cast_made() {
+    let case = |loyalty: u32| {
+        let body = format!(
+            r#"{{"id":"l","seats":4,"defs":{{"Stand-in Seer":"planeswalker cost {{2}} loyalty 4"}},"setup":{{"p0":{{"hand":["Stand-in Seer"],"mana":"CC"}}}},"steps":[{{"op":"cast","seat":0,"card":"Stand-in Seer"}},{{"op":"resolve","all":true}}],"expect":[{{"counter":"Stand-in Seer","kind":"loyalty","is":{loyalty}}}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0)
+    };
+    let r = case(4);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+    assert_eq!(case(5).verdict, Verdict::Different);
+}
+
+// ---- expectation words the scenario language already has, and mid-step expect
+
+#[test]
+fn castable_and_not_castable_read_printed_and_as_casts() {
+    let jab = |mana: &str, exp: &str| {
+        let body = format!(
+            r#"{{"id":"c","defs":{{"Stand-in Jab":"instant cost {{R}} target player does \"LOSE_LIFE r0, #3; RET\""}},"setup":{{"p0":{{"hand":["Stand-in Jab"],"mana":"{mana}"}},"p1":{{}}}},"steps":[],"expect":[{exp}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0).verdict
+    };
+    assert_eq!(jab("R", r#"{"castable":"Stand-in Jab"}"#), Verdict::Passed);
+    assert_eq!(jab("R", r#"{"not-castable":"Stand-in Jab"}"#), Verdict::Different);
+    assert_eq!(jab("", r#"{"not-castable":"Stand-in Jab"}"#), Verdict::Passed);
+    assert_eq!(jab("", r#"{"castable":"Stand-in Jab"}"#), Verdict::Different);
+
+    let free = |rule: &str, exp: &str| {
+        let body = format!(
+            r#"{{"id":"f","seats":4,"defs":{{"Stand-in Boon":"enchantment {rule}","Stand-in Giant":"creature cost {{4}} 4/4"}},"setup":{{"p0":{{"battlefield":["Stand-in Boon"],"hand":["Stand-in Giant"]}}}},"steps":[],"expect":[{exp}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0).verdict
+    };
+    assert_eq!(free(r#"player-rule cast-from-hand-free \"\""#, r#"{"castable":"Stand-in Giant","as":"free"}"#), Verdict::Passed);
+    assert_eq!(free(r#"player-rule cast-from-hand-free \"\""#, r#"{"not-castable":"Stand-in Giant","as":"free"}"#), Verdict::Different);
+    assert_eq!(free("", r#"{"not-castable":"Stand-in Giant","as":"free"}"#), Verdict::Passed);
+    assert_eq!(free("", r#"{"castable":"Stand-in Giant","as":"free"}"#), Verdict::Different);
+    assert_eq!(
+        refused(r#"{"id":"x","setup":{"p0":{"hand":["Stand-in Giant"]}},"expect":[{"castable":"Stand-in Giant","as":"bogus"}]}"#),
+        "`as` is not a way to cast"
+    );
+    for (how, want) in [
+        ("flashback", "offered cast @c0 as flashback"),
+        ("yard", "castable-yard @c0"),
+        ("turn", "castable-turn @c0"),
+        ("impulse", "castable-impulse @c0"),
+        ("top", "castable-as @c0 top"),
+    ] {
+        let t = translate(&format!(r#"{{"id":"t","setup":{{"p0":{{"hand":["Stand-in Giant"]}}}},"expect":[{{"castable":"Stand-in Giant","as":"{how}"}}]}}"#)).unwrap();
+        assert!(t.lines().any(|l| l == want), "{want} in\n{t}");
+    }
+}
+
+#[test]
+fn offered_and_not_offered_check_actions_and_refuse_unknown_ones() {
+    let talisman_off = |tapped: &str, exp: &str| {
+        let body = format!(
+            r#"{{"id":"o","seats":4,"defs":{{"Stand-in Talisman":"artifact activated {{T}} \"ADD_MANA ctx.controller, k0; RET\" adds {{C}} activated {{T}} \"ADD_MANA ctx.controller, k0; RET\" adds {{R}}"}},"setup":{{"p0":{{"battlefield":["Stand-in Talisman"]{tapped}}}}},"steps":[],"expect":[{exp}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0).verdict
+    };
+    assert_eq!(talisman_off("", r#"{"offered":"activate","card":"Stand-in Talisman","ability":1}"#), Verdict::Passed);
+    assert_eq!(talisman_off("", r#"{"not-offered":"activate","card":"Stand-in Talisman","ability":1}"#), Verdict::Different);
+    assert_eq!(talisman_off(r#","tapped":["Stand-in Talisman"]"#, r#"{"not-offered":"activate","card":"Stand-in Talisman"}"#), Verdict::Passed);
+    assert_eq!(talisman_off(r#","tapped":["Stand-in Talisman"]"#, r#"{"offered":"activate","card":"Stand-in Talisman"}"#), Verdict::Different);
+
+    let play = |steps: &str, exp: &str| {
+        let body = format!(
+            r#"{{"id":"p","defs":{{"Stand-in Meadow":"land"}},"setup":{{"p0":{{"hand":["Stand-in Meadow","Stand-in Meadow"]}}}},"steps":[{steps}],"expect":[{exp}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0).verdict
+    };
+    assert_eq!(play("", r#"{"offered":"play","card":"Stand-in Meadow"}"#), Verdict::Passed);
+    assert_eq!(play("", r#"{"not-offered":"play","card":"Stand-in Meadow"}"#), Verdict::Different);
+    assert_eq!(play(r#"{"op":"play","seat":0,"card":"Stand-in Meadow"}"#, r#"{"not-offered":"play","card":"Stand-in Meadow#2"}"#), Verdict::Passed);
+
+    let combat = |atk_exp: &str, blk_exp: &str| {
+        let body = format!(
+            r#"{{"id":"cb","defs":{{"Stand-in Bear":"creature 2/2","Stand-in Wall":"creature 0/4 keywords defender"}},"setup":{{"p0":{{"battlefield":["Stand-in Bear","Stand-in Wall"]}},"p1":{{"battlefield":["Stand-in Bear","Stand-in Wall"],"tapped":["Stand-in Wall#2"]}}}},"steps":[{{"op":"pass-to","seat":0,"active":0,"step":"begin-combat"}},{{"op":"resolve"}},{{"op":"expect","facts":[{atk_exp}]}},{{"op":"attack","seat":0,"card":"Stand-in Bear","at":1}},{{"op":"resolve"}},{{"op":"expect","facts":[{blk_exp}]}},{{"op":"block","seat":1,"card":"Stand-in Bear#2","blocks":"Stand-in Bear"}},{{"op":"pass-to","seat":0,"active":0,"step":"main2"}}],"expect":[{{"life":1,"is":20}}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0)
+    };
+    let atk_ok = r#"{"offered":"attack","card":"Stand-in Bear","at":1},{"not-offered":"attack","card":"Stand-in Wall","at":1}"#;
+    let blk_ok = r#"{"offered":"block","card":"Stand-in Bear#2","blocks":"Stand-in Bear"},{"not-offered":"block","card":"Stand-in Wall#2","blocks":"Stand-in Bear"}"#;
+    let r = combat(atk_ok, blk_ok);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+    assert_eq!(combat(r#"{"offered":"attack","card":"Stand-in Wall","at":1}"#, blk_ok).verdict, Verdict::Different);
+    assert_eq!(combat(atk_ok, r#"{"not-offered":"block","card":"Stand-in Bear#2","blocks":"Stand-in Bear"}"#).verdict, Verdict::Different);
+
+    // Offered target at an open target choice, then answered and resolved.
+    let target = |fact: &str| {
+        let body = format!(
+            r#"{{"id":"tg","defs":{{"Stand-in Smite":"instant cost {{0}} target creature does \"DESTROY r0; RET\"","Stand-in Bear":"creature 2/2","Stand-in Relic":"artifact"}},"setup":{{"p0":{{"hand":["Stand-in Smite"]}},"p1":{{"battlefield":["Stand-in Bear","Stand-in Relic"]}}}},"steps":[{{"op":"cast","seat":0,"card":"Stand-in Smite"}},{{"op":"expect","facts":[{fact}]}},{{"op":"choose","seat":0,"answer":"Stand-in Bear"}},{{"op":"resolve"}}],"expect":[{{"zone":"Stand-in Bear","is":"graveyard"}}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0).verdict
+    };
+    assert_eq!(target(r#"{"offered":"target","card":"Stand-in Bear"},{"not-offered":"target","card":"Stand-in Relic"}"#), Verdict::Passed);
+    assert_eq!(target(r#"{"offered":"target","card":"Stand-in Relic"}"#), Verdict::Different);
+    assert!(refused(r#"{"id":"x","setup":{"p0":{"battlefield":["Stand-in Bear"]}},"expect":[{"offered":"juggle","card":"Stand-in Bear"}]}"#).contains("offered `juggle`"));
+    assert!(refused(r#"{"id":"x","setup":{"p0":{"battlefield":["Stand-in Bear"]}},"expect":[{"offered":"activate","card":"Stand-in Bear","blocks":"Stand-in Bear"}]}"#).contains("unknown key `blocks`"));
+}
+
+#[test]
+fn attached_unattached_and_controller_are_read() {
+    let equip = |steps: &str, exp: &str| {
+        let body = format!(
+            r#"{{"id":"a","seats":4,"defs":{{"Stand-in Spur":"artifact equipment equip {{1}}","Stand-in Bear":"creature 2/2","Stand-in Cub":"creature 1/1"}},"setup":{{"p0":{{"battlefield":["Stand-in Spur","Stand-in Bear","Stand-in Cub"],"mana":"C"}},"p2":{{"battlefield":["Stand-in Cub"]}}}},"steps":[{steps}],"expect":[{exp}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0).verdict
+    };
+    assert_eq!(equip("", r#"{"attached":"Stand-in Spur","to":null},{"unattached":"Stand-in Spur"},{"controller":"Stand-in Bear","is":0},{"controller":"Stand-in Cub#2","is":2}"#), Verdict::Passed);
+    assert_eq!(equip("", r#"{"attached":"Stand-in Spur","to":"Stand-in Bear"}"#), Verdict::Different);
+    assert_eq!(equip("", r#"{"controller":"Stand-in Bear","is":2}"#), Verdict::Different);
+    let do_equip = r#"{"op":"activate","seat":0,"card":"Stand-in Spur","targets":["Stand-in Bear"]},{"op":"resolve"}"#;
+    assert_eq!(equip(do_equip, r#"{"attached":"Stand-in Spur","to":"Stand-in Bear"}"#), Verdict::Passed);
+    assert_eq!(equip(do_equip, r#"{"attached":"Stand-in Spur","to":"Stand-in Cub"}"#), Verdict::Different);
+    assert_eq!(equip(do_equip, r#"{"unattached":"Stand-in Spur"}"#), Verdict::Different);
+    assert!(refused(r#"{"id":"x","setup":{"p0":{"battlefield":["Stand-in Bear"]}},"expect":[{"controller":"Stand-in Bear","is":4}]}"#).contains("not a seat below 2"));
+}
+
+#[test]
+fn colours_subtypes_and_mana_value_are_read() {
+    let props = |exp: &str| {
+        let body = format!(
+            r#"{{"id":"p","seats":4,"defs":{{"Stand-in Elf":"creature cost {{2}}{{G}}{{U}} 2/2 colour G colour U subtype Elf subtype Druid","Stand-in Relic":"artifact cost {{0}}"}},"setup":{{"p3":{{"battlefield":["Stand-in Elf","Stand-in Relic"]}}}},"steps":[],"expect":[{exp}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0)
+    };
+    assert_eq!(props(r#"{"colours":"Stand-in Elf","is":["G","U"]},{"colours":"Stand-in Relic","is":[]},{"subtypes":"Stand-in Elf","has":["Elf","Druid"],"lacks":["Goblin"]},{"mana-value":"Stand-in Elf","is":4},{"mana-value":"Stand-in Relic","is":0}"#).verdict, Verdict::Passed);
+    assert_eq!(props(r#"{"colours":"Stand-in Elf","is":["G"]}"#).verdict, Verdict::Different);
+    assert_eq!(props(r#"{"colours":"Stand-in Relic","is":["W"]}"#).verdict, Verdict::Different);
+    assert_eq!(props(r#"{"subtypes":"Stand-in Elf","has":["Goblin"]}"#).verdict, Verdict::Different);
+    assert_eq!(props(r#"{"subtypes":"Stand-in Elf","lacks":["Elf"]}"#).verdict, Verdict::Different);
+    assert_eq!(props(r#"{"mana-value":"Stand-in Elf","is":3}"#).verdict, Verdict::Different);
+    let bad_c = props(r#"{"colours":"Stand-in Elf","is":["Z"]}"#);
+    assert_eq!(bad_c.verdict, Verdict::NotExpressible);
+    assert!(bad_c.note.contains("`Z` is not a colour"), "{}", bad_c.note);
+    let bad_s = props(r#"{"subtypes":"Stand-in Elf","has":["NoSuchType"]}"#);
+    assert_eq!(bad_s.verdict, Verdict::NotExpressible);
+    assert!(bad_s.note.contains("`NoSuchType` is not a subtype"), "{}", bad_s.note);
+    assert_eq!(props(r#"{"subtypes":"Stand-in Elf"}"#).verdict, Verdict::NotExpressible);
+}
+
+#[test]
+fn stack_count_and_lost_or_won_seats_are_read() {
+    let jab = r#""Stand-in Jab":"instant cost {R} target player does \"LOSE_LIFE r0, #3; RET\"""#;
+    let multi = |exp_mid: &str, exp_end: &str| {
+        let body = format!(
+            r#"{{"id":"s","seats":4,"defs":{{{jab}}},"setup":{{"p0":{{"hand":["Stand-in Jab"],"mana":"R"}},"p1":{{"hand":["Stand-in Jab"],"mana":"R","life":3}}}},"steps":[{{"op":"cast","seat":0,"card":"Stand-in Jab","targets":["p1"]}},{{"op":"pass","seat":0}},{{"op":"cast","seat":1,"card":"Stand-in Jab#2","targets":["p0"]}},{{"op":"expect","facts":[{exp_mid}]}},{{"op":"resolve","all":true}}],"expect":[{exp_end}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0).verdict
+    };
+    assert_eq!(multi(r#"{"stack":2}"#, r#"{"stack":0},{"lost":1}"#), Verdict::Passed);
+    assert_eq!(multi(r#"{"stack":1}"#, r#"{"stack":0}"#), Verdict::Different);
+    assert_eq!(multi(r#"{"stack":2}"#, r#"{"stack":1}"#), Verdict::Different);
+    assert_eq!(multi(r#"{"stack":2}"#, r#"{"won":0}"#), Verdict::Different);
+
+    let duel = |exp: &str| {
+        let body = format!(
+            r#"{{"id":"d","defs":{{{jab}}},"setup":{{"p0":{{"hand":["Stand-in Jab"],"mana":"R"}},"p1":{{"life":3}}}},"steps":[{CAST}],"expect":[{exp}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0).verdict
+    };
+    assert_eq!(duel(r#"{"lost":1},{"won":0}"#), Verdict::Passed);
+    assert_eq!(duel(r#"{"lost":0}"#), Verdict::Different);
+    assert_eq!(duel(r#"{"won":1}"#), Verdict::Different);
+    assert_eq!(refused(r#"{"id":"x","expect":[{"stack":-1}]}"#), "`stack` is not a count");
+}
+
+#[test]
+fn an_expect_step_checks_facts_mid_way_and_refuses_bad_ones() {
+    let mid = |mid_life: i64| {
+        verdict(
+            &format!(r#"{{"op":"cast","seat":0,"card":"Stand-in Jab","targets":["p1"]}},{{"op":"expect","facts":[{{"stack":1}},{{"life":1,"is":{mid_life}}},{{"zone":"Stand-in Jab","is":"stack"}}]}},{{"op":"resolve"}}"#),
+            r#"{"stack":0},{"life":1,"is":17},{"zone":"Stand-in Jab","is":"graveyard"}"#,
+        )
+    };
+    assert_eq!(mid(20), (Verdict::Passed, String::new()));
+    assert_eq!(mid(17).0, Verdict::Different);
+    // A case whose only facts sit inside `expect` steps still runs and passes.
+    let only_mid = verdict(
+        r#"{"op":"cast","seat":0,"card":"Stand-in Jab","targets":["p1"]},{"op":"resolve"},{"op":"expect","facts":[{"life":1,"is":17}]}"#,
+        "",
+    );
+    assert_eq!(only_mid, (Verdict::Passed, String::new()));
+    assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":[]}]}"#), "an `expect` step names no facts");
+    assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":1}]}"#), "`facts` is not a list");
+    assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":[{"life":0,"is":20}],"zap":1}]}"#), "unknown key `zap` in an `expect` step");
+    assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":[{"zap":1}]}]}"#), "unknown key `zap` in an expectation");
+}
+
+// ---- cast attackers blocked, drawn cards named, open choices when another seat acts
+
+#[test]
+fn a_creature_that_entered_by_cast_can_be_blocked() {
+    let body = r#"{"id":"blk","defs":{"Stand-in Sprinter":"creature cost {R} 2/2 keywords haste","Stand-in Guard":"creature 2/3"},"setup":{"p0":{"hand":["Stand-in Sprinter"],"mana":"R"},"p1":{"battlefield":["Stand-in Guard"]}},"steps":[{"op":"cast","seat":0,"card":"Stand-in Sprinter"},{"op":"resolve","all":true},{"op":"pass-to","seat":0,"active":0,"step":"begin-combat"},{"op":"pass","seat":0},{"op":"pass","seat":1},{"op":"attack","seat":0,"card":"Stand-in Sprinter","at":1},{"op":"pass","seat":0},{"op":"pass","seat":1},{"op":"block","seat":1,"card":"Stand-in Guard","blocks":"Stand-in Sprinter"},{"op":"pass-to","seat":0,"active":0,"step":"main2"}],"expect":[{"life":1,"is":20},{"zone":"Stand-in Sprinter","is":"graveyard"},{"damage":"Stand-in Guard","is":2}]}"#;
+    let r = known::run_lines(body, 1).remove(0);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+}
+
+#[test]
+fn a_card_drawn_in_the_game_can_be_cast_played_and_activated() {
+    // Drawn by an effect, then cast.
+    let cast_drawn = r#"{"id":"dc","defs":{"Stand-in Draw":"sorcery cost {0} does \"DRAW ctx.controller, #1; RET\"","Stand-in Bolt":"instant cost {R} target player does \"LOSE_LIFE r0, #3; RET\""},"setup":{"p0":{"hand":["Stand-in Draw"],"library":["Stand-in Bolt"],"mana":"R"},"p1":{}},"steps":[{"op":"cast","seat":0,"card":"Stand-in Draw"},{"op":"resolve","all":true},{"op":"cast","seat":0,"card":"Stand-in Bolt","targets":["p1"]},{"op":"resolve","all":true}],"expect":[{"life":1,"is":17},{"zone":"Stand-in Bolt","is":"graveyard"}]}"#;
+    let r = known::run_lines(cast_drawn, 1).remove(0);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+    // Drawn in the draw step, then played as a land.
+    let play_drawn = r#"{"id":"dp","defs":{"Stand-in Meadow":"basic land"},"setup":{"p0":{},"p1":{"library":["Stand-in Meadow"]}},"steps":[{"op":"pass-to","seat":0,"active":1,"step":"main1"},{"op":"play","seat":1,"card":"Stand-in Meadow"}],"expect":[{"zone":"Stand-in Meadow","is":"battlefield"}]}"#;
+    let r = known::run_lines(play_drawn, 1).remove(0);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+    // Drawn by an effect, then activated from hand (cycling).
+    let act_drawn = r#"{"id":"da","defs":{"Stand-in Draw":"sorcery cost {0} does \"DRAW ctx.controller, #1; RET\"","Stand-in Notes":"sorcery cost {3} cycling {1}"},"setup":{"p0":{"hand":["Stand-in Draw"],"library":["Stand-in Notes"],"mana":"C"},"p1":{}},"steps":[{"op":"cast","seat":0,"card":"Stand-in Draw"},{"op":"resolve","all":true},{"op":"activate","seat":0,"card":"Stand-in Notes","ability":0,"answers":[{"pick":["Stand-in Notes"]}]},{"op":"resolve","all":true}],"expect":[{"zone":"Stand-in Notes","is":"graveyard"},{"count":0,"zone":"hand","is":1}]}"#;
+    let r = known::run_lines(act_drawn, 1).remove(0);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+}
+
+#[test]
+fn another_seat_acting_over_an_open_choice_is_not_expressible_but_priority_and_choose_differ() {
+    // p1 has two simultaneous dies triggers (trigger-order open for p2); p0 passes over it.
+    let trig = r#"{"id":"to","defs":{"Stand-in Bear":"creature 2/2","Stand-in Watcher":"creature 1/1 triggered dies \"GAIN_LIFE ctx.controller, #1; RET\"","Stand-in Scribe":"creature 1/1 triggered dies \"GAIN_LIFE ctx.controller, #2; RET\""},"setup":{"p0":{"battlefield":["Stand-in Bear"]},"p1":{"battlefield":["Stand-in Watcher","Stand-in Scribe"]}},"steps":[{"op":"move","seat":0,"card":"Stand-in Bear","to":"graveyard"},{"op":"resolve"}],"expect":[{"life":1,"is":23}]}"#;
+    let r = known::run_lines(trig, 1).remove(0);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+    assert_eq!(r.note, "the case gives no answer to the open p2 trigger-order decision");
+    // p1 has an open choose decision (after p0 answers its own); p0 passes over it.
+    let step = r#"{"op":"resolve","answers":[{"seat":0,"kind":"choose","pick":["Stand-in Cub"]}]},{"op":"pass","seat":0}"#;
+    let r = tithe(step, LIFE);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+    assert_eq!(r.note, "the case gives no answer to the open p2 choose decision");
+    // Priority mismatch (p1 acts while p0 holds priority) stays different.
+    let (v, note) = verdict(r#"{"op":"pass","seat":1}"#, LIFE);
+    assert_eq!(v, Verdict::Different, "{note}");
+    assert!(note.contains("p2 acts but p1 decides"), "{note}");
+    // An explicit choose by the wrong seat stays different.
+    let wrong_seat = r#"{"op":"resolve","answers":[{"seat":0,"kind":"choose","pick":["Stand-in Cub"]},{"seat":0,"kind":"choose","pick":["Stand-in Cub#3"]}]}"#;
+    let r = tithe(wrong_seat, LIFE);
+    assert_eq!(r.verdict, Verdict::Different, "{}", r.note);
+    assert!(r.note.contains("p1 acts but p2 decides"), "{r:?}");
+}
