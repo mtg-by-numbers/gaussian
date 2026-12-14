@@ -123,23 +123,20 @@ pub const MADNESS: u8 = 16;
 /// this one, past the nibble like [`MADNESS`].
 pub const TOP_GRANT: u8 = 20;
 
-/// The cast-as mode of a spell cast from its owner's graveyard with retrace
-/// (CR 702.81a, [`retrace`]): the operand's mode is [`YARD`] with face nibble
-/// [`retrace::FACE`], and only `cast::begin` writes this one, past the nibble
-/// like [`TOP_GRANT`]. The spell costs its own mana cost plus discarding a
-/// land card from hand, and is not exiled when it leaves the stack.
+/// The cast-as mode of a retrace cast (CR 702.81a, [`retrace`]): face nibble
+/// [`retrace::FACE`] under [`YARD`], which only `cast::begin` writes, past the
+/// nibble like [`TOP_GRANT`]. It costs a land discard; the spell is not exiled.
 pub const RETRACE: u8 = 21;
 
-/// The cast-as mode of a spell cast from its owner's graveyard with
-/// jump-start (CR 702.133a, [`jumpstart`]): the operand's mode is [`YARD`]
-/// with face nibble [`jumpstart::FACE`], rewritten by `cast::begin` like
-/// [`RETRACE`]. The spell costs its own mana cost plus discarding a card from
-/// hand, and is exiled when it leaves the stack.
+/// The cast-as mode of a jump-start cast (CR 702.133a, [`jumpstart`]): face
+/// nibble [`jumpstart::FACE`] under [`YARD`], rewritten by `cast::begin` like
+/// [`RETRACE`]; it costs a discard from hand, and the spell is exiled after.
 pub const JUMP_START: u8 = 24;
 
 mod aftermath;
 mod alt_ask;
 pub(super) mod alt_cast;
+pub(in crate::control::cast) mod escape;
 pub(crate) mod exile_permit;
 pub(crate) mod foretell;
 pub(in crate::control::cast) mod jumpstart;
@@ -333,8 +330,9 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
             x.status & (status::TOKEN | status::COPY) == 0
                 && ((casting
-                    && chars::casting_active(prog, x.card, 0)
-                        .any(|c| c.flashback() || c.yard() || c.retrace() || c.jump_start()))
+                    && chars::casting_active(prog, x.card, 0).any(|c| {
+                        c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.escape()
+                    }))
                     || (after && aftermath::has(prog, x.card)))
         });
         if record {
@@ -377,7 +375,12 @@ fn record_codes<
     }
     // CR 702.133a: jump-start from the owner's graveyard (face nibble 2).
     let jump = jumpstart::castable(cx, seat, (slot, card), memo).unwrap_or(false);
-    !jump || sink.push(code(class::CAST, operand(slot, jumpstart::FACE, YARD)))
+    if jump && !sink.push(code(class::CAST, operand(slot, jumpstart::FACE, YARD))) {
+        return false;
+    }
+    // CR 702.138a: escape from the owner's graveyard (face nibble 3).
+    let esc = escape::castable(cx, seat, (slot, card), memo).unwrap_or(false);
+    !esc || sink.push(code(class::CAST, operand(slot, escape::FACE, YARD)))
 }
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard with
@@ -691,6 +694,9 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     if as_ == foretell::CAST_AS {
         return foretell::cost(prog, card, spell);
+    }
+    if as_ == escape::CAST_AS {
+        return escape::cost(prog, card, face, spell);
     }
     // CR 601.2b, 118.9: the alternative cost replaces the mana cost.
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0

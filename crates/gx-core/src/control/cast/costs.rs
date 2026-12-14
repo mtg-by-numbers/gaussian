@@ -131,7 +131,8 @@ fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .or_else(|| flashback_leg(cx.g, prog, o.slot))
             .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
             .or_else(|| super::origin::retrace::leg(cx.g, o.slot))
-            .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot));
+            .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot))
+            .or_else(|| super::origin::escape::leg(cx.g, prog, o.slot));
     }
     alt_leg(cx.g, prog, o.slot)
 }
@@ -179,8 +180,11 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         zone::battlefield(n)
     };
     let non_bf = (z == hand && (hand_only || behold)) || (z == yard && yard_only);
-    let itself =
-        si == usize::from(o.slot) && !(behold && gx_state::mutant::on("behold-counts-itself"));
+    // Wrong engines (points `behold-counts-itself`, `escape-counts-itself`): the
+    // spell itself is a candidate for a behold leg, or for escape's exile leg.
+    let itself = si == usize::from(o.slot)
+        && !(behold && gx_state::mutant::on("behold-counts-itself"))
+        && !(yard_only && gx_state::mutant::on("escape-counts-itself"));
     if (z != from && !non_bf)
         || (non_bf && itself)
         || st & status::PHASED_OUT != 0
@@ -724,6 +728,7 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                     .is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
                     || super::origin::retrace::leg(cx.g, o.slot).is_some()
                     || super::origin::jumpstart::leg(cx.g, o.slot).is_some()
+                    || super::origin::escape::leg(cx.g, prog, o.slot).is_some()
                     || flashback_leg(cx.g, prog, o.slot).is_some()))
     };
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
