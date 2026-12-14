@@ -75,6 +75,8 @@ pub(super) struct ManaPlan {
     pub(super) expect: u32,
     /// The payment whose plan counts the extra mana of a tap (`canon_mana_extra.rs`).
     pub(super) trial: Option<Decision>,
+    /// The payment window being planned, to try a source in (`canon_mana_extra.rs`).
+    pub(super) window: Option<Decision>,
     /// The types of the units its sources choose (`canon_mana_each.rs`).
     pub(super) each: each::Choosing,
 }
@@ -91,6 +93,7 @@ impl ManaPlan {
             taking: None,
             expect: u32::MAX,
             trial: None,
+            window: None,
             each: each::Choosing::NONE,
         }
     }
@@ -340,7 +343,10 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if self.mana_plan.frame != d.frame {
             self.mana_plan.clear();
-            if let Err(stage) = self.compute_mana_plan(&d, codes) {
+            self.mana_plan.window = Some(d);
+            let planned = self.compute_mana_plan(&d, codes);
+            self.mana_plan.window = None;
+            if let Err(stage) = planned {
                 self.note_mana_fallback(d.frame, stage);
             }
         }
@@ -497,7 +503,9 @@ impl<P: Program> CanonSession<'_, P> {
                 }
                 (Some(k), Some(LinearYield::single(k, 1)))
             } else if !ab.effect.ops.iter().any(|&op| is_flow(op)) {
-                let Some(ly) = self.linear_yield(seat, slot, &ab, admit) else {
+                let read = self.read_yield(seat, slot, &ab, admit);
+                let read = read.or_else(|| self.tried_yield(idx, &ab, admit));
+                let Some(ly) = read.filter(|y| y.len > 0) else {
                     continue;
                 };
                 (ly.single_unit(), Some(ly))

@@ -249,7 +249,7 @@ impl<P: Program> CanonSession<'_, P> {
                 continue;
             };
             if let Some(i) = cands[..n].iter().position(|c| c.key == u32::from(r)) {
-                if multi.contains(i) || !base_covers(&cands[i], mask, cg) {
+                if multi.contains(i) || multi.taps_others(i) || !base_covers(&cands[i], mask, cg) {
                     multi.push_alt(i, cands[i], tap);
                 }
             } else {

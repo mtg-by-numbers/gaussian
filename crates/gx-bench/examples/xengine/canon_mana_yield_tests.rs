@@ -1,6 +1,7 @@
 //! Zero-allocation regression tests for unbranched rider-bearing and
 //! board-counted dynamic `ADD_MANA` planning (CR 601.2g, 605.3a; part of #3776).
 
+use gx_prog::casting::{self, Casting};
 use gx_prog::filter::{self as pf, Clause, Filter};
 use gx_prog::op::assemble;
 
@@ -24,6 +25,19 @@ const S_RIDER_FLEX: u16 = 21;
 const S_RIDER_UB: u16 = 22;
 const S_COUNTED_G: u16 = 23;
 const S_SAC_NOTAP: u16 = 24;
+/// Creature of power 2: `{T}`: add `{G}` for each of its power.
+const S_POWER_G: u16 = 25;
+/// `{W}`, tap two untapped permanents: nothing.
+const S_SPELL_TAP: u16 = 9;
+const TAPS_TWO: [Casting; 1] = [Casting {
+    flags: casting::flag::ADDITIONAL,
+    alt: Leg {
+        kind: leg::TAP_UNTAPPED,
+        n: 2,
+        filter: Filter::ANY,
+    },
+    ..Casting::NONE
+}];
 
 const W_1: u32 = unit::word(unit::key(0, 0, unit::GENERIC), 1);
 const B_1: u32 = unit::word(unit::key(0, 2, unit::GENERIC), 1);
@@ -82,6 +96,7 @@ struct YieldBook {
     life_ops: Vec<Op>,
     two_life_ops: Vec<Op>,
     counted_ops: Vec<Op>,
+    power_ops: Vec<Op>,
     counted_consts: Vec<u32>,
 }
 
@@ -102,6 +117,10 @@ impl YieldBook {
             counted_ops: asm(
                 "COUNT r0, #2\nMUL r1, r0, #1\nMIN r1, r1, #255\nMUL r1, r1, k1\nADD r1, r1, k0\nADD_MANA ctx.controller, r1\nRET",
             ),
+            power_ops: asm(&format!(
+                "GET r0, ctx.self, #{}\nMUL r1, r0, k1\nADD r1, r1, k0\nADD_MANA ctx.controller, r1\nRET",
+                pf::prop::POWER
+            )),
             counted_consts,
         }
     }
@@ -110,7 +129,8 @@ impl YieldBook {
 impl Program for YieldBook {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (types, pt) = match card {
-            S_SPELL_2W..=S_SPELL_1 | S_SPELL_MODAL => (types::INSTANT, 0),
+            S_SPELL_2W..=S_SPELL_1 | S_SPELL_MODAL | S_SPELL_TAP => (types::INSTANT, 0),
+            S_POWER_G => (types::CREATURE, 2),
             S_CREATURE | S_SAC_NOTAP => (types::CREATURE, 1),
             S_LAND_W | S_LAND_G | S_RIDER_CC | S_RIDER_FLEX | S_RIDER_UB | S_COUNTED_G => {
                 (types::LAND, 0)
@@ -129,7 +149,7 @@ impl Program for YieldBook {
     fn spell(&self, card: u16, _face: u8) -> Option<Spell<'_>> {
         let cost = match card {
             S_SPELL_2W => [1, 0, 0, 0, 0, 0, 0, 2],
-            S_SPELL_W => [1, 0, 0, 0, 0, 0, 0, 0],
+            S_SPELL_W | S_SPELL_TAP => [1, 0, 0, 0, 0, 0, 0, 0],
             S_SPELL_G => [0, 0, 0, 0, 1, 0, 0, 0],
             S_SPELL_1G => [0, 0, 0, 0, 1, 0, 0, 1],
             S_SPELL_UB => [0, 1, 1, 0, 0, 0, 0, 0],
@@ -145,6 +165,14 @@ impl Program for YieldBook {
             modes: if card == S_SPELL_MODAL { 2 } else { 0 },
             ..Spell::EMPTY
         })
+    }
+
+    fn has_casting(&self) -> bool {
+        true
+    }
+
+    fn casting(&self, card: u16, _face: u8) -> &[Casting] {
+        if card == S_SPELL_TAP { &TAPS_TWO } else { &[] }
     }
 
     fn has_flex_pips(&self) -> bool {
@@ -173,6 +201,7 @@ impl Program for YieldBook {
             (S_RIDER_FLEX, 1) => mana_ab(&self.life_ops, &[BLUE_1], &[], true, r),
             (S_RIDER_UB, 0) => mana_ab(&self.two_life_ops, &[BLUE_1, B_1], &[], true, r),
             (S_COUNTED_G, 0) => mana_ab(&self.counted_ops, &self.counted_consts, &[], true, r),
+            (S_POWER_G, 0) => mana_ab(&self.power_ops, &self.counted_consts, &[], true, r),
             (S_SAC_NOTAP, 0) => mana_ab(&self.add_ops, &[C_1], &SAC_SELF, false, r),
             _ => return None,
         })
@@ -281,4 +310,47 @@ fn the_hybrid_cost_of_a_modal_spell_is_settled_after_its_mode() {
             assert!(slot.status & status::TAPPED != 0);
         },
     );
+}
+
+/// CR 106.4, 605.3b: an amount the planner does not read off the ops is read off a copy of the game.
+#[test]
+fn an_amount_equal_to_its_power_plans_without_fallback() {
+    let res = run_yield(S_SPELL_1G, &[(300, S_POWER_G), (301, S_LAND_W)]);
+    assert!(
+        !res.stopped && !res.trace.contains("mana plan fallback"),
+        "{}",
+        res.trace
+    );
+    assert_eq!(res.tapped, [true, false]);
+}
+
+/// CR 601.2g before 601.2h: the land that pays the mana is no choice for the cost that taps two, and the two others are
+/// then all there are. With one more there is a choice.
+#[test]
+fn a_tap_cost_leaves_out_what_the_mana_taps() {
+    let picks = |board: &[(u32, u16)]| {
+        with_book_cast(
+            &YieldBook::new(),
+            S_SPELL_TAP,
+            board,
+            (false, true),
+            |_, _, _| {},
+            |sess, mut o, b| {
+                while let Outcome::Decision(dec) = o
+                    && dec.kind != DecisionKind::Priority
+                {
+                    o = sess.handle_decision(dec).expect("handle decision");
+                }
+                assert!(!sess.stopped, "{}", sess.out.trace);
+                let r = EmitStore::regions(sess.g);
+                let tapped = |&&s: &&u16| r.slots[usize::from(s)].status & status::TAPPED != 0;
+                let tapped = b.slots.iter().filter(tapped).count();
+                let asked = |l: &&str| l.starts_with("D\t") && l.contains("\tb0");
+                (sess.out.trace.lines().filter(asked).count(), tapped)
+            },
+        )
+    };
+    let lands = [300, 301, 302, 303].map(|at| (at, S_LAND_W));
+    assert_eq!(picks(&lands[..3]), (0, 3));
+    assert_eq!(picks(&lands), (2, 3));
 }
