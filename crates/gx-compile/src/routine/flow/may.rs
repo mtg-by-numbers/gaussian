@@ -54,17 +54,7 @@ pub(super) fn line_once(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if otherwise.is_some()
-        && (may_cast_shape(steps)
-            || super::up_to_one(steps).is_some()
-            || super::may_pay(steps).is_some())
-    {
-        return Err("compile:may else pick".into());
-    }
-    if once.is_none()
-        && otherwise.is_none()
-        && let Some(res) = may_cast(steps, c, t).or_else(|| try_may_pick(steps, c, t))
-    {
+    if let Some(res) = shortcut(steps, once, otherwise, c, t) {
         return res;
     }
     // A mana ability refuses a `May` in `layout` (CR 605.1a).
@@ -147,6 +137,63 @@ pub(super) fn line_once(
         }
         _ => crate::routine::created::lines(steps, c, t)?,
     }
+    close(
+        Close {
+            jump,
+            d,
+            none,
+            found_before,
+        },
+        otherwise,
+        c,
+        t,
+    )
+}
+
+/// The "may" forms that are one pick list and no yes or no, which have no
+/// answer for an else arm to read (refused there); `None` for a plain "may".
+fn shortcut(
+    steps: &[Effect],
+    once: Option<u8>,
+    otherwise: Option<&[Effect]>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    if otherwise.is_some() {
+        let pick = may_cast_shape(steps) || super::up_to_one(steps).is_some();
+        return (pick || super::may_pay(steps).is_some())
+            .then(|| Err("compile:may else pick".into()));
+    }
+    if once.is_some() {
+        return None;
+    }
+    may_cast(steps, c, t).or_else(|| try_may_pick(steps, c, t))
+}
+
+/// What the question of a "may" left open for [`close`]: the jump a no takes,
+/// its answer register, the jump of a question not asked, and `found_live`
+/// before the steps.
+struct Close {
+    jump: usize,
+    d: u8,
+    none: Option<usize>,
+    found_before: bool,
+}
+
+/// Ends a "may": a no (or a question not asked) goes to the end, or to
+/// `otherwise` when it has one (CR 608.2c); a yes runs the steps alone.
+fn close(
+    x: Close,
+    otherwise: Option<&[Effect]>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Close {
+        jump,
+        d,
+        none,
+        found_before,
+    } = x;
     let Some(other) = otherwise else {
         t.found_live |= found_before;
         let end = t.pc();
@@ -156,8 +203,6 @@ pub(super) fn line_once(
         }
         return Ok(());
     };
-    // CR 608.2c: a no, and a question that could not be asked, both run the
-    // second list; a yes runs the steps alone.
     let found_first = t.found_live;
     let past = hole(t);
     let at_else = t.pc();

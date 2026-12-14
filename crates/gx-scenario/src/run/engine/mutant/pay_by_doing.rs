@@ -3,6 +3,8 @@
 //! "you may [do something]; if you do, ..." where the thing done is an action
 //! (CR 608.2c, 608.2d): a wrong branch in `gx-front` behind `toggle::on`.
 
+#![allow(clippy::enum_variant_names)]
+
 group! {
     PayByDoing;
     /// The action is forced: no yes or no is asked and the draw always happens

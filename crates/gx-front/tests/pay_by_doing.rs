@@ -341,7 +341,7 @@ fn a_discard_or_a_pick_with_an_else_arm_stays_refused() {
     let act = pay(&action_part(&[of_you("GainLife", 1)], YOU), true, YOU);
     let again = [act.clone(), if_not_paid(&no, &[]), act.clone()];
     assert!(refused(&again).contains("CostPart::PlayerAction"));
-    let inner = if_not_paid(&[act.clone()], &[]);
+    let inner = if_not_paid(std::slice::from_ref(&act), &[]);
     assert!(refused(&[act, inner]).contains("CostPart::PlayerAction"));
 }
 
