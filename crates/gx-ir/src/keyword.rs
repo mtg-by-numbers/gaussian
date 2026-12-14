@@ -230,6 +230,10 @@ pub enum Keyword {
     Cascade,
     /// 702.24a: the face prints cumulative upkeep.
     CumulativeUpkeep,
+    // Deck-reasons batch D (D-LABEL append): the partner ability that names its
+    // partner; the deck check resolves the name against the deck's table.
+    /// 702.124j: "partner with [name]", the other card's name as printed.
+    PartnerWith(String),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],
