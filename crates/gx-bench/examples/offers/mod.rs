@@ -9,10 +9,12 @@
 //! budget is counted as over the limit, never as a pass or a failure. A report only: the exit
 //! status is 0 whatever it finds, except with `--strict`. An engine error while answering is its
 //! own count and line (`ERROR`), never an over-the-limit path. `--lists DIR`: the `.ids.tsv`
-//! lists of DIR, four at a time (`lists.rs`), instead of the fixed decks.
+//! lists of DIR, four at a time (`lists.rs`), instead of the fixed decks. `--under`: the other
+//! direction, an action the seat can pay for that is not listed (`under.rs`, issue #5170).
 
 mod hand;
 mod lists;
+pub mod under;
 
 use std::collections::BTreeSet;
 
@@ -28,6 +30,11 @@ pub trait Arena {
     fn restore(&mut self, from: &Self);
     /// The legal list of `d`.
     fn list(&mut self, d: &Decision) -> Vec<u32>;
+    /// The legal list of `d` over a copy of the position with a large pool of every type of
+    /// mana added for `d`'s seat (`--under`); the plain list for a game without a pool.
+    fn flooded(&mut self, d: &Decision) -> Vec<u32> {
+        self.list(d)
+    }
     /// Answers `d` with entry `i`; the error text on an engine error.
     fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String>;
     /// Whether the two stores are equal.
@@ -46,6 +53,11 @@ impl Arena for RealWorld {
         let mut buf = [0u32; 512];
         let n = self.posed(d, &mut buf).3;
         buf[..n].to_vec()
+    }
+    fn flooded(&mut self, d: &Decision) -> Vec<u32> {
+        let (g, dv) = self.position();
+        let (g, dv) = (Box::new(*g), Box::new(*dv));
+        under::flood(&g, &dv, &self.real.book, d)
     }
     fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
         self.play_at::<gx_state::journal::NoJournal>(d, i)
@@ -180,6 +192,9 @@ pub struct Report {
     pub errors: Vec<Fault>,
     /// The `--lists` table being played, if any.
     pub table: Option<usize>,
+    /// `--under`: the priority decisions to check in a game, and its counts.
+    pub under_cap: Option<u64>,
+    pub under: under::Under,
 }
 
 /// Tries every listed cast and activation of priority decision `d` of `live`.
@@ -244,7 +259,11 @@ fn play_seed(
     else {
         return Ok(false);
     };
-    play_from(seed, knobs, only, r, (&mut w, &mut work, d))?;
+    let Some((mut aux, _, _)) = RealWorld::commander_game(seed, Options::DEFAULT).map_err(e)?
+    else {
+        return Ok(false);
+    };
+    play_from(seed, knobs, only, r, (&mut w, [&mut work, &mut aux], d))?;
     Ok(true)
 }
 
@@ -255,12 +274,23 @@ fn play_from(
     (every, turns, budget): (u64, u32, u32),
     only: Option<u64>,
     r: &mut Report,
-    (w, work, mut d): (&mut RealWorld, &mut RealWorld, Decision),
+    (w, [work, aux], mut d): (&mut RealWorld, [&mut RealWorld; 2], Decision),
 ) -> Result<(), String> {
-    let mut offers = 0u64;
+    let (mut offers, mut checked) = (0u64, 0u64);
     while w.stats.turns <= turns {
         let at = w.stats.decisions;
-        if d.kind == DecisionKind::Priority && only.is_none_or(|n| n == at) {
+        if let Some(cap) = r.under_cap
+            && d.kind == DecisionKind::Priority
+            && only.is_none_or(|n| n == at)
+        {
+            // `--under`: a decision where a mana ability is listed, at most `cap` a game.
+            let mana = w.list(&d).iter().any(|&c| class_of(c) == class::MANA);
+            offers += u64::from(mana);
+            if mana && checked < cap && (only.is_some() || offers.is_multiple_of(every)) {
+                checked += 1;
+                under::check_decision((w, work, aux), &d, (seed, at), budget, r);
+            }
+        } else if d.kind == DecisionKind::Priority && only.is_none_or(|n| n == at) {
             let codes = w.list(&d);
             let any = codes
                 .iter()
@@ -283,7 +313,9 @@ fn dbg<E: std::fmt::Debug>(e: E) -> String {
 }
 
 fn print(r: &Report, dir: Option<&str>) {
+    let under = r.under_cap.is_some();
     let replay = |f: &Fault| match (f.seed, f.table, dir) {
+        (u64::MAX, ..) if under => "offers --hand --under [--filter|--sac]".to_owned(),
         (u64::MAX, ..) => "offers --hand".to_owned(),
         (seed, Some(t), Some(d)) => {
             format!(
@@ -293,6 +325,9 @@ fn print(r: &Report, dir: Option<&str>) {
         }
         (seed, ..) => format!("offers --seed {seed} --decision {}", f.decision),
     };
+    if under {
+        return under::print(r, replay);
+    }
     for f in &r.faults {
         println!(
             "FAIL seed={} decision={} action={:#010x} card={} board=[{}]\n  replay: {}",
@@ -333,6 +368,23 @@ pub fn run_hand(budget: u32, r: &mut Report) {
     let (mut live, d) = hand::Hand::start();
     let (mut work, _) = hand::Hand::start();
     check_decision(&mut live, &mut work, &d, (u64::MAX, 0), budget, r);
+}
+
+/// The hand-made position of `--under`: see `hand.rs`.
+pub fn run_hand_under(budget: u32, which: &str, r: &mut Report) {
+    let start = match which {
+        "filter" => hand::Hand::filter,
+        "sac" => hand::Hand::sac,
+        _ => hand::Hand::under,
+    };
+    let ((mut live, d), (mut work, _), (mut aux, _)) = (start(), start(), start());
+    under::check_decision(
+        (&mut live, &mut work, &mut aux),
+        &d,
+        (u64::MAX, 0),
+        budget,
+        r,
+    );
 }
 
 /// `--seeds N` games from seed `--first`.
@@ -382,7 +434,13 @@ fn run_tables(
         };
         for seed in range {
             let d = t.start(seed)?;
-            play_from(seed, knobs, only, r, (&mut t.live, &mut t.work, d))?;
+            play_from(
+                seed,
+                knobs,
+                only,
+                r,
+                (&mut t.live, [&mut t.work, &mut t.aux], d),
+            )?;
         }
     }
     Ok(())
@@ -405,11 +463,17 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     let knobs = (
         get("--every", 16).max(1),
         get("--turns", 6) as u32,
-        get("--budget", 300) as u32,
+        get("--budget", if has("--under") { 3000 } else { 300 }) as u32,
     );
     let mut r = Report::default();
     let only = has("--decision").then(|| get("--decision", 0));
-    if has("--hand") {
+    r.under_cap = has("--under").then(|| get("--decisions", 5));
+    if has("--hand") && has("--under") {
+        let which = ["filter", "sac"]
+            .into_iter()
+            .find(|w| has(&format!("--{w}")));
+        run_hand_under(knobs.2, which.unwrap_or("tap"), &mut r);
+    } else if has("--hand") {
         run_hand(knobs.2, &mut r);
     } else if let Some(dir) = dir {
         let mut go = || -> Result<bool, String> {
