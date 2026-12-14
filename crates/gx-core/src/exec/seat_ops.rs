@@ -295,28 +295,18 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        let raw_b = Self::imm(b);
-        let entering = op == Opcode::AddCounters && raw_b & ENTERING_COUNTER != 0;
-        let id = if entering {
-            raw_b & !ENTERING_COUNTER
-        } else {
-            raw_b
-        };
+        let (entering, id) = Self::counter_id(op, Self::imm(b));
         let count = amount(n);
-        if id == 0 || id > 0xff || count > 0xFFFF {
+        // CR 701.34a: counter id 0 of an `ADD_COUNTERS` is "one of each kind
+        // the target already has" (proliferate), staged one row per kind.
+        let every = id == 0 && op == Opcode::AddCounters && !entering;
+        if (id == 0 && !every) || id > 0xff || count > 0xFFFF {
             return Err(ExecError::Operand { pc, op });
         }
         if count == 0 {
             return Ok(());
         }
-        // Engine point (CR 608.2f, 122.1): a counter put after another event
-        // is staged in the open batch is dropped, so a second placement of
-        // one instruction never happens.
-        if op == Opcode::AddCounters
-            && self.open
-            && self.staged > 0
-            && gx_state::mutant::on("second-placement-dropped")
-        {
+        if op == Opcode::AddCounters && self.second_dropped() {
             return Ok(());
         }
         let cw = u32::from(id) | count << 8;
@@ -328,12 +318,17 @@ impl Exec<'_> {
         } else {
             K::RemoveCounters
         };
+        let mut kinds = [0u8; 256];
+        let mut held = 0usize;
         let ev = if o < SEAT_LIMIT {
             let s = Self::seat(g, o, pc, op)?;
             // CR 800.4a, 101.3: a departed seat takes no counters. An object
             // operand keeps its own `live` test below.
             if each::left(g, s) {
                 return Ok(());
+            }
+            if every {
+                held = super::counters::seat_kinds_on(g, usize::from(s), &mut kinds);
             }
             let ev = Event::new(kind, 0).with_seat(s).with_c(cw);
             // Provenance (CR 122.6): the object that puts them rides in `b`.
@@ -352,6 +347,9 @@ impl Exec<'_> {
                         .is_none_or(|s| s.stack_source != 0)
                     {
                         return Ok(());
+                    }
+                    if every {
+                        held = super::counters::kinds_on(g, si, &mut kinds);
                     }
                     let ev = Event::new(kind, 0).with_a(o).with_c(cw);
                     if kind == K::AddCounters {
@@ -372,7 +370,32 @@ impl Exec<'_> {
                 None => return Ok(()),
             }
         };
-        self.stage(ev, pc)?;
+        if !every {
+            self.stage(ev, pc)?;
+            return Ok(());
+        }
+        for &k in kinds.get(..held).unwrap_or(&[]) {
+            self.stage(ev.with_c(u32::from(k) | count << 8), pc)?;
+        }
         Ok(())
+    }
+
+    /// Splits the counter operand `raw` into the entering flag and the id.
+    fn counter_id(op: Opcode, raw: u16) -> (bool, u16) {
+        let entering = op == Opcode::AddCounters && raw & ENTERING_COUNTER != 0;
+        (
+            entering,
+            if entering {
+                raw & !ENTERING_COUNTER
+            } else {
+                raw
+            },
+        )
+    }
+
+    /// The engine point `second-placement-dropped` (CR 608.2f, 122.1): a counter
+    /// put after another event is staged in the open batch is dropped.
+    fn second_dropped(&self) -> bool {
+        self.open && self.staged > 0 && gx_state::mutant::on("second-placement-dropped")
     }
 }

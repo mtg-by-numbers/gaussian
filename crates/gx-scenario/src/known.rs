@@ -5,7 +5,7 @@
 //!
 //! A case is one JSON object, read as data; nothing of the source's own
 //! text is kept in this repository. It becomes an ordinary scenario, runs on
-//! [`CoreEngine`], and gets one [`Verdict`]: `passed`, `different` (the
+//! [`CoreEngine`](crate::run::CoreEngine), and gets one [`Verdict`]: `passed`, `different` (the
 //! engine does something else than the case says), `not-compiled` (a card
 //! or part is not built yet) or `not-expressible` (this runner cannot say
 //! the case as a scenario). A case that is not passed is counted, never
@@ -28,12 +28,13 @@
 mod answers;
 mod compare;
 mod expect;
+mod library;
 mod state;
 pub use compare::{Regression, regressions, render};
 
 use crate::dsl::{self, Zone};
 use crate::ledger::Pin;
-use crate::run::{self, CoreEngine, Engine, Failure, Outcome};
+use crate::run::{self, Engine, Failure, Outcome};
 use gx_front::json::{self, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -98,7 +99,7 @@ fn only_keys(v: &Value, ok: &[&str], at: &str) -> Res<()> {
 }
 
 /// The keys each setup seat, step (by op) and expectation (by its first key) may carry.
-const SEAT_KEYS: [&str; 10] = [
+const SEAT_KEYS: [&str; 11] = [
     "life",
     "battlefield",
     "hand",
@@ -109,6 +110,7 @@ const SEAT_KEYS: [&str; 10] = [
     "tapped",
     "counters",
     "tokens",
+    "library_exact",
 ];
 const STEP_KEYS: [(&str, &[&str]); 11] = [
     ("move", &["seat", "card", "to"]),
@@ -221,7 +223,7 @@ fn text_of(case: &Value, expects: bool) -> Res<String> {
     only_keys(
         case,
         &[
-            "id", "cites", "cards", "defs", "seats", "setup", "steps", "expect",
+            "id", "cites", "cards", "defs", "seats", "setup", "shuffles", "steps", "expect",
         ],
         "the case",
     )?;
@@ -234,6 +236,7 @@ fn text_of(case: &Value, expects: bool) -> Res<String> {
     };
     let mut t = header(case, n)?;
     let handles = setup_block(case, n, &mut t)?;
+    library::tape_lines(case, n, &mut t)?;
     t.push_str("turn p1 main1\npriority p1\n[actions]\n");
     let (mut acting, mut active) = ("p1".to_string(), "p1".to_string());
     let mut in_expect = false;
@@ -443,7 +446,9 @@ fn setup_block(case: &Value, seats: u8, t: &mut String) -> Res<Handles> {
                 "`{n}` is tapped or has counters but is not on p{p}'s battlefield"
             ));
         }
-        writeln!(t, "card p{} library \"Filler Card\" x 5", p + 1).unwrap();
+        if !library::exact(setup)? {
+            writeln!(t, "card p{} library \"Filler Card\" x 5", p + 1).unwrap();
+        }
         mana_lines(str_of(setup, "mana"), p, t)?;
     }
     Ok(handles)
@@ -607,7 +612,7 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
         Err(p) => return not_said(p.to_string()),
     };
     // The case's own cites are free text for the report; the scenario checks need a pin of one id.
-    let mut engine = CoreEngine::new();
+    let mut engine = library::engine(case);
     let (outcome, why) = run::run_traced(&sc, &Pin::parse("100.1\n"), &mut engine);
     let first = |ps: &[dsl::Problem]| ps.first().map(ToString::to_string).unwrap_or_default();
     let lines = |ps: &[dsl::Problem]| {
@@ -632,7 +637,7 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
             // Each difference is a line of its own in the note, unless the
             // steps alone end on a choice the case leaves open: the facts
             // that follow it were read at the wrong point.
-            None => match left_open(case) {
+            None => match left_open(case).or_else(|| library::unshuffled(case, &sc, &ps[0].msg)) {
                 Some(m) => not_said(m),
                 None => (Verdict::Different, lines(&ps)),
             },
@@ -646,7 +651,7 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
 /// The open choice the case's steps end on, when the case leaves it unanswered; its expectations are not read.
 fn left_open(case: &Value) -> Option<String> {
     let sc = dsl::parse(&text_of(case, false).ok()?).ok()?;
-    let (outcome, _) = run::run_traced(&sc, &Pin::parse("100.1\n"), &mut CoreEngine::new());
+    let (outcome, _) = run::run_traced(&sc, &Pin::parse("100.1\n"), &mut library::engine(case));
     match outcome {
         Outcome::Fail(ps) => answers::unanswered(&ps.first()?.msg),
         _ => None,

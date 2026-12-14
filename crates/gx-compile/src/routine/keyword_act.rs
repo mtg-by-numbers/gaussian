@@ -8,6 +8,7 @@
 //! | `KeywordAct::BecomeDayNight(d)` | `DESIGNATE ctx.controller, #DESIGNATE_DAY_NIGHT, #1` (day) or `#2` (night) | 732.1 |
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
+//! | `KeywordAct::Airbend(o)` | `AIRBEND o` | 701.65a |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
@@ -54,7 +55,21 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
         KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
         KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
+        KeywordAct::Airbend(o) => airbend(*o, t),
     }
+}
+
+/// The permanent `o` is airbent (CR 701.65a): `AIRBEND o` exiles it and marks
+/// it, on its new object, for its owner to cast for {2} while it stays in
+/// exile (`gx-core::exec::airbend`). A scoped wrong compile only exiles it.
+fn airbend(o: ObjRef, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let card = resolve_obj(o, t)?;
+    if crate::toggle::on("airbend-only-exiles") {
+        t.lines.push(format!("EXILE {card}"));
+    } else {
+        t.lines.push(format!("AIRBEND {card}"));
+    }
+    Ok(())
 }
 
 /// It becomes day or night (CR 732.1): `DESIGNATE ctx.controller, DAY_NIGHT, #v`.
@@ -240,11 +255,53 @@ fn monstrosity(n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
     Ok(())
 }
 
-/// The connive of the permanent `o` names, `n` times at once (CR 701.50a).
-fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if o == ObjRef::EventSubject {
-        return Err("engine:connive several".into());
+/// `DESIGNATE`'s object id of a completed connive (CR 701.50f):
+/// `gx_core::control::combat::require::OBJ_CONNIVED`.
+pub const OBJ_CONNIVED: u8 = 19;
+
+/// An open `FOR_EACH_OBJ` loop: its register, the object operand and the
+/// line it starts at.
+type OpenLoop = (u8, String, usize);
+
+/// Opens a `FOR_EACH_OBJ` over `EVENT_GROUP` when `on` is `EventSubject`.
+fn connive_subject(
+    on: ObjRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(String, Option<OpenLoop>), Refusal> {
+    if on != ObjRef::EventSubject {
+        return Ok((resolve_obj(on, t)?, None));
     }
+    c.reads_group = true;
+    t.reads_event_subject = true;
+    let gf = super::event_group_filter_ref(c);
+    let r = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    Ok((format!("r{r}"), Some((r, gf, head))))
+}
+
+/// Optional wrong-compile seat shift for `connive-gone-next-seat`.
+fn connive_shift(on: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
+    if on == ObjRef::EventSubject || !crate::toggle::on("connive-gone-next-seat") {
+        return Ok(None);
+    }
+    let (here, off) = (t.reg()?, t.reg()?);
+    let live = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::SameObject(on),
+    ]);
+    let live = super::filter_ref_regs(c, &live, t)?;
+    t.lines.push(format!("LOAD r{off}, #1"));
+    let at = t.lines.len();
+    t.lines
+        .push(format!("FOR_EACH_OBJ r{here}, {live}, #{}", at + 2));
+    t.lines.push(format!("LOAD r{off}, #0"));
+    Ok(Some(off))
+}
+
+/// The connive of the permanent `o` names, `n` times at once (CR 701.50a, 701.50b, 701.50f).
+fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let n = match n {
         Value::Fixed(n) if (1..=PICK_MAX).contains(n) => *n,
         _ => return Err("engine:connive count".into()),
@@ -253,7 +310,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         return Err("engine:connive in a batch".into());
     }
     let on = o;
-    let o = resolve_obj(o, t)?;
+    let (o, subj_loop) = connive_subject(on, c, t)?;
     c.library = true;
     let reg = free_set(t, "connive")?;
     let any = filter_ref(c, &Filter::Any, t.st)?;
@@ -269,7 +326,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     // Scoped wrong compile (CR 701.50c): a permanent gone from the battlefield
     // does not connive at all (the body runs for the permanent only while it
     // is there).
-    if crate::toggle::on("connive-needs-permanent") {
+    if on != ObjRef::EventSubject && crate::toggle::on("connive-needs-permanent") {
         let live = Filter::AllOf(vec![
             Filter::Zone(Zone::Battlefield),
             Filter::SameObject(on),
@@ -280,23 +337,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     }
     t.lines
         .push(format!("GET r{w}, {o}, #{}", prop::CONTROLLER));
-    // Wrong compile (`cr_701_real_b`): the seat after the last controller of a
-    // permanent gone from the battlefield is the one who discards.
-    let mut shift = None;
-    if crate::toggle::on("connive-gone-next-seat") {
-        let (here, off) = (t.reg()?, t.reg()?);
-        shift = Some(off);
-        let live = Filter::AllOf(vec![
-            Filter::Zone(Zone::Battlefield),
-            Filter::SameObject(on),
-        ]);
-        let live = super::filter_ref_regs(c, &live, t)?;
-        t.lines.push(format!("LOAD r{off}, #1"));
-        let at = t.lines.len();
-        t.lines
-            .push(format!("FOR_EACH_OBJ r{here}, {live}, #{}", at + 2));
-        t.lines.push(format!("LOAD r{off}, #0"));
-    }
+    let shift = connive_shift(on, c, t)?;
     t.lines.push(format!("DRAW r{w}, #{n}"));
     if let Some(off) = shift {
         t.lines.push(format!("ADD r{w}, r{w}, r{off}"));
@@ -318,10 +359,21 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     t.lines.push(format!("JUMP_IF_NOT r{acc}, #{}", done + 2));
     t.lines
         .push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, r{acc}"));
+    if !crate::toggle::on("connive-no-event") {
+        t.lines
+            .push(format!("DESIGNATE {o}, #{OBJ_CONNIVED}, r{w}"));
+    }
     if let Some((at, live)) = gone {
         let end = t.pc();
         if let Some(l) = t.lines.get_mut(at) {
             *l = format!("FOR_EACH_OBJ r{yes}, {live}, #{end}");
+        }
+    }
+    if let Some((r, gf, head)) = subj_loop {
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(head) {
+            *l = format!("FOR_EACH_OBJ r{r}, {gf}, #{end}");
         }
     }
     Ok(())

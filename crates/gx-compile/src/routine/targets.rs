@@ -7,6 +7,7 @@
 //! belong to the token's own abilities rather than the enclosing routine
 //! (CR 111.1, 115.1).
 
+pub(super) mod history;
 mod leaf;
 mod paid_by;
 use gx_ir::arith::Expr;
@@ -59,6 +60,8 @@ struct Seen {
     outer: bool,
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
     counted: Vec<(Option<Counter>, u8)>,
+    /// The history tests a condition makes of a target ([`history`]).
+    history: Vec<(u8, Filter)>,
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
@@ -492,9 +495,12 @@ fn cond(c: &Cond, seen: &mut Seen) {
             obj_ref(*o, seen);
             if let ObjRef::Target(i) = *o {
                 note_info(i, seen);
+                history::note(i, f, seen);
             }
             filter(f, seen);
         }
+        // `routine::flow::test` pushes the negation into the filter.
+        Cond::Not(x) if matches!(&**x, Cond::Is(ObjRef::Target(_), _)) => history::not_is(x, seen),
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -689,6 +695,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 player_ref(*p, seen)
             }
             gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
+            gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

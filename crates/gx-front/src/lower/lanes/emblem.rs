@@ -9,7 +9,8 @@
 //! "could produce" scope. Its `Source` names the emblem and a target index
 //! names the emblem ability's own announcement.
 //!
-//! Two abilities, another player as the actor (CR 114.1 names the
+//! Several abilities are one emblem with all of them, [`Effect::CreateEmblemOf`].
+//! Another player as the actor (CR 114.1 names the
 //! controller), or any other ability kind (a conditional, a replacement, a
 //! keyword) refuse `shape:emblem`. What the compiler takes of an emblem is
 //! `gx-compile::routine::emblem`'s.
@@ -47,10 +48,7 @@ fn controller(v: &Value) -> bool {
 fn emblem(a: &Value) -> Result<Effect, Refusal> {
     let abilities = a.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     let actor = a.get("actor").unwrap_or(&Value::Null);
-    let [one] = abilities else {
-        return Err(shape("emblem"));
-    };
-    if !controller(actor) || !is_one_of(one) {
+    if abilities.is_empty() || !controller(actor) || !abilities.iter().all(is_one_of) {
         return Err(shape("emblem"));
     }
     // A neutral event resets every trigger-body flag of the maker; no
@@ -59,14 +57,19 @@ fn emblem(a: &Value) -> Result<Effect, Refusal> {
         step: Step::Upkeep,
         players: PlayerSet::All,
     };
-    let lowered = crate::lower::evsubj::body(&none, || {
-        crate::lower::atkdef::body(&none, || {
-            crate::lower::dmgtrig::body(&none, || {
-                let _moved = crate::lower::filter::self_moved_to(None);
-                crate::lower::ability::ability(one)
+    let lowered = abilities
+        .iter()
+        .map(|one| {
+            crate::lower::evsubj::body(&none, || {
+                crate::lower::atkdef::body(&none, || {
+                    crate::lower::dmgtrig::body(&none, || {
+                        let _moved = crate::lower::filter::self_moved_to(None);
+                        crate::lower::ability::ability(one)
+                    })
+                })
             })
         })
-    })?;
+        .collect::<Result<Vec<_>, _>>()?;
     // Wrong lowerings (scenario mutants): no emblem is made (a draw of none);
     // the emblem's ability does nothing (a static with no change).
     if crate::toggle::on("emblem-none-made") {
@@ -80,7 +83,17 @@ fn emblem(a: &Value) -> Result<Effect, Refusal> {
         };
         return Ok(Effect::CreateEmblem(Box::new(Ability::Static(inert))));
     }
-    Ok(Effect::CreateEmblem(Box::new(lowered)))
+    // Wrong lowering (scenario mutant): only the first ability is kept.
+    let lowered = if crate::toggle::on("emblem-keeps-first-ability") {
+        lowered.into_iter().take(1).collect()
+    } else {
+        lowered
+    };
+    // CR 114.1, 114.3: one emblem holds all of the abilities.
+    Ok(match <[Ability; 1]>::try_from(lowered) {
+        Ok([one]) => Effect::CreateEmblem(Box::new(one)),
+        Err(many) => Effect::CreateEmblemOf(many),
+    })
 }
 
 /// Whether `v` is a static, triggered or activated ability, through any
@@ -102,12 +115,7 @@ mod tests {
     }
 
     #[test]
-    fn two_abilities_or_another_actor_refuse() {
-        let two = parse(
-            r#"{"abilities":[{"kind":"Static","args":{}},{"kind":"Static","args":{}}],
-                "actor":{"kind":"One","args":{"kind":"AbilityController"}}}"#,
-        );
-        assert_eq!(effect("CreateEmblem", &two), Some(Err("shape:emblem".into())));
+    fn another_actor_refuses() {
         let other = parse(
             r#"{"abilities":[{"kind":"Static","args":{}}],
                 "actor":{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}}"#,

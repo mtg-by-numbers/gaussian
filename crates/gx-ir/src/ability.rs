@@ -152,6 +152,8 @@ pub enum ActCond {
         /// What each counted card must be.
         filter: Filter,
     },
+    /// Activate only during this combat timing window (CR 506.8, 506.8g; #4924 D-LABEL).
+    CombatWindow(crate::casting::CombatWindow),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

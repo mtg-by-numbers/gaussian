@@ -133,7 +133,7 @@ impl super::Mutation {
             Self::CrCompileD(m) => Some(super::cr_compile_d::toggle(m)),
             Self::CrCompileFramesA(m) => Some(super::cr_compile_frames_a::toggle(m)),
             Self::CrCompileR8(m) => Some(super::cr_compile_r8::toggle(m)),
-            Self::CrCompileKeywordAct(m) => Some(super::cr_compile_keyword_act::toggle(m)),
+            Self::CrCompileKeywordAct(m) => super::cr_compile_keyword_act::toggle(m),
             Self::CrCompileManifest(m) => Some(super::cr_compile_manifest::toggle(m)),
             Self::CrCompilePopulate(m) => Some(super::cr_compile_populate::toggle(m)),
             Self::CrCompileRedirect(m) => Some(super::cr_compile_redirect::toggle(m)),
@@ -204,6 +204,7 @@ impl super::Mutation {
             Self::PutEffect(m) => Some(super::put_effect::toggle(m)),
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),
             Self::CrKeywords1(m) => super::cr_keywords_1::toggle(m),
+            Self::Deck096A2(m) => super::deck_096_a_2::toggle(m),
             Self::CrKeywords3(m) => super::cr_keywords_3::toggle(m),
             Self::Deck096A(m) => super::deck_096_a::toggle(m),
             _ => self.rule_wide_toggle(),
@@ -222,6 +223,8 @@ impl super::Mutation {
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
             }
+            // The rule-wide "no emblem is made" (CR 114.1) breaks a real emblem the same way.
+            Self::Cr2Tokens(super::cr2_tokens::M::EmblemNoneMade) => Some("emblem-none-made"),
             // The rule-wide populate mutants (CR 701.36a, 701.36b) break a real
             // populate the same way (`gx-compile::routine::populate`): nothing is
             // copied, or a blank token is made without looking for one to copy.

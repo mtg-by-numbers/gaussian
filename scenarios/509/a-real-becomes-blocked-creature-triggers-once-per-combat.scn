@@ -1,4 +1,4 @@
-# "Whenever this creature becomes blocked, you gain 2 life" on a real card
+# The becomes-blocked trigger that gains 2 life, on a real card
 # (Oracle id 3b31a9a7-6c97-4e82-bf72-de83034f81a9, a 2/4) triggers once per
 # combat (CR 509.3c): one copy blocked by two vanilla 2/2s gains 2 life once,
 # not once for each blocker, and a second copy nothing blocks gains nothing.

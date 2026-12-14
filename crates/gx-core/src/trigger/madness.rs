@@ -14,6 +14,10 @@
 //! exile before the trigger resolves is a new object (CR 400.7): nothing
 //! happens.
 //!
+//! A rebound spell's exile (CR 702.88a) rides the same mark with a value (the
+//! seat that controlled the spell, plus one), and writes the delayed upkeep
+//! trigger of `trigger::rebound` instead of pending this one.
+//!
 //! Cost: a program with no madness card ([`Program::has_madness`] false) pays
 //! one flag test per batch that is not quiet; otherwise one pass over the
 //! batch's rows.
@@ -112,11 +116,17 @@ fn is_mark(ev: &Event) -> bool {
     ev.event_kind() == Some(K::LinkSet) && ev.b & 0xFFFF == MARK
 }
 
+/// The seat a rebound mark names (the mark's value less one), `None` for a
+/// madness mark, whose value is 0.
+fn rebound_seat(ev: &Event) -> Option<u8> {
+    ((ev.b >> 16) as u8).checked_sub(1)
+}
+
 /// Whether `rows` holds a madness mark, so the batch is never quiet: one flag
 /// test when the program has no madness card.
 #[inline]
 pub fn any(prog: &dyn Program, rows: &[Event]) -> bool {
-    prog.has_madness() && rows.iter().any(is_mark)
+    (prog.has_madness() || prog.has_rebound()) && rows.iter().any(is_mark)
 }
 
 /// Phase 4: one [`MADNESS`] trigger for each card a madness mark of `rows`
@@ -129,10 +139,19 @@ pub fn pend_exiled<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     prog: &dyn Program,
     (rows, batch): (&[Event], u16),
 ) -> Result<(), TrigError> {
-    if !prog.has_madness() {
+    if !prog.has_madness() && !prog.has_rebound() {
         return Ok(());
     }
     for ev in rows.iter().filter(|e| is_mark(e)) {
+        // CR 702.88a: a rebound mark (its value is the spell's controller + 1)
+        // writes the delayed upkeep trigger instead.
+        if let Some(seat) = rebound_seat(ev) {
+            super::rebound::delay_cast::<J, L, G>(g, d, log, ev.a, seat, batch)?;
+            continue;
+        }
+        if !prog.has_madness() {
+            continue;
+        }
         let owner = {
             let r = g.regions();
             let exile = zone::exile(r.n);

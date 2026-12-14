@@ -1,5 +1,5 @@
-# "Whenever you attack, target creature you control gets +1/+0 and gains
-# menace until end of turn" (CR 508.3d): a real card's trigger hears its
+# A trigger on you attacking gives a target creature you control +1/+0 and
+# menace until end of turn (CR 508.3d): a real card's trigger hears its
 # controller's whole declaration of attackers once. The first seat declares
 # two creatures at two different players; the trigger is put on the stack
 # once, its target chosen after the declaration, and it pumps that creature.

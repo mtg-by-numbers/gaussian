@@ -12,7 +12,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{CardType, Colour};
+use crate::filter::{CardType, Colour, Supertype};
 
 /// Whether a change sets or adds (CR 613.1d, 613.1e).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -79,6 +79,9 @@ pub enum CdaChange {
         /// Which, by name.
         types: Vec<String>,
     },
+    // SIGN: #5159 list 096 PR a, appended
+    /// Layer 4: these supertypes are added (CR 205.4, 613.1d).
+    AddSupertypes(Vec<Supertype>),
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.
@@ -160,6 +163,10 @@ impl Cda {
                     s.bytes().for_each(&mut eat);
                     eat(0);
                 }
+            }
+            CdaChange::AddSupertypes(v) => {
+                eat(13);
+                v.iter().for_each(|s| eat(*s as u8));
             }
         }
         ((h >> 32) as i32, h as i32)

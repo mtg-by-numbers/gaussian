@@ -545,24 +545,27 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// A combat phase begins (`StepBegin` of [`BEGIN_COMBAT`], CR 507.1):
-    /// the header's declared flags and `defending` from an earlier combat
-    /// return to 0, journalled. Nothing is written when they are already 0;
-    /// returns whether the header was written (`emit` bumps `COMBAT` then).
+    /// A combat phase begins (`StepBegin` of [`BEGIN_COMBAT`], CR 507.1,
+    /// 506.8c-506.8d): `phase_ix` advances by one and any prior combat's
+    /// declared flags and `defending` return to 0, journalled. Returns whether
+    /// an earlier combat's flags or defending mask were cleared (`emit` bumps
+    /// `COMBAT` only then, since no derived view reads `phase_ix`).
     pub(super) fn combat_begins(&mut self, ev: &Event) -> Result<bool, EmitError> {
         let set = [at::DEFENDING, at::FLAGS]
             .iter()
             .any(|&f| self.combat.get(f).is_some_and(|&b| b != 0));
-        if !set {
-            return Ok(false);
-        }
         self.save_combat_header(ev.batch)?;
-        for f in [at::DEFENDING, at::FLAGS] {
-            if let Some(b) = self.combat.get_mut(f) {
-                *b = 0;
+        if let Some(p) = self.combat.get_mut(at::PHASE_IX) {
+            *p = p.saturating_add(1);
+        }
+        if set {
+            for f in [at::DEFENDING, at::FLAGS] {
+                if let Some(b) = self.combat.get_mut(f) {
+                    *b = 0;
+                }
             }
         }
-        Ok(true)
+        Ok(set)
     }
 
     /// Whether removing `row` empties the table.

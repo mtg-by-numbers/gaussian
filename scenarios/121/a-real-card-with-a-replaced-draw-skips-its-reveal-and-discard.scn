@@ -1,7 +1,7 @@
-# "If the draw is replaced, the additional action is not performed on any
-# cards that are drawn as a result of that replacement effect" (CR 121.6c,
-# 614.11b). A real creature (Oracle id 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed):
-# "{T}: Draw a card and reveal it. If it isn't a land card, discard it."
+# Replacing a draw skips any follow-up action on cards drawn through that
+# replacement (CR 121.6c, 614.11b). A real creature (Oracle id
+# 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed) taps to draw and reveal a card,
+# discarding it if it is not a land card.
 # With a draw-two replacement on the battlefield, both nonland cards are drawn
 # into hand, neither is revealed, and neither is discarded.
 scenario a-real-card-with-a-replaced-draw-skips-its-reveal-and-discard

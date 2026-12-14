@@ -192,6 +192,10 @@ pub fn bit(k: Keyword) -> u64 {
         // CR 702.73a: the face's signature bit; layer 4 reads it in every zone.
         Keyword::Changeling => kw::CHANGELING,
         Keyword::HexproofFrom(_) => kw::HEXPROOF_FROM,
+        // CR 702.168a: disguise is a static ability of the card, so the face
+        // up permanent has it; the face-down face has no keywords (708.2a).
+        // The wrong compile leaves the bit off.
+        Keyword::Disguise(_) if !crate::toggle::on("disguise-bit-not-compiled") => kw::DISGUISE,
         _ => 0,
     }
 }

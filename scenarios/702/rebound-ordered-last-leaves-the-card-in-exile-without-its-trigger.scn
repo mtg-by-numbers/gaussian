@@ -1,0 +1,52 @@
+# Four seats. The same resolution as in the sibling scenario (a rebound spell
+# beside three effects that exile a card put into a graveyard): its controller
+# orders another effect first (CR 616.1e). The card is exiled by that effect and
+# rebound no longer applies (CR 616.1f), so no delayed trigger is made and p1's
+# next upkeep puts nothing on the stack. Stand-in cards as in the sibling:
+# Oracle ids 0fd57894-b917-41c8-a394-360d1d31b236 and
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418.
+scenario rebound-ordered-last-leaves-the-card-in-exile-without-its-trigger
+cites 702.88a
+source cr-rule 702.88a
+seats 4
+format commander
+tag replace keyword oracle multiplayer
+def "Stand-in Blink" oracle 0fd57894-b917-41c8-a394-360d1d31b236
+def "Stand-in Void" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Stub Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Blink" as @blink
+card p1 battlefield "Stub Bear" as @bear
+card p2 battlefield "Stand-in Void" as @void1
+card p2 battlefield "Stand-in Void" as @void2
+card p3 battlefield "Stand-in Void" as @void3
+mana p1 {W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @blink target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @void1
+
+[expect]
+zone @blink exile
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+count p1 stack 0

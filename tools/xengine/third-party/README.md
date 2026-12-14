@@ -118,7 +118,7 @@ source ref and its owner seat — and every other decision carries `0`, an attac
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
 keep every hand), colors with a count over one, the payment-free announce of an ability's
-`{X}`, replacement choices, and the `S` sync-point lines (no projection yet). A creature type is `MODE` over
+`{X}`, and the `S` sync-point lines (no projection yet). Which replacement or prevention effect applies first (CR 616.1) is `REPLACE`, one option per effect, none asked where gaussian's equal-effects rule asks none (`canon_choose::replacement`, `canon_glue::alike`); whose damage a shield prevents (CR 615.7) is one `NUMBER` per source, of the splits an order of whole sources reaches (`canon_choose::shield_split`). A creature type is `MODE` over
 the contract's list (`canon_map::CREATURE_TYPES`, the golden file's copy); cards looked at
 and split among places are one `PICK` per card of each place but the one that takes the rest, with `DONE` once the
 fewest are chosen, then one `PICK` per card for the order of the rest where the card says "in any order" (CR 401.4;

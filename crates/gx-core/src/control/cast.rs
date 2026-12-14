@@ -76,7 +76,7 @@ mod target_pay;
 mod targets;
 mod timing;
 mod total;
-mod turn_bound;
+pub(crate) mod turn_bound;
 mod walk;
 use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of, unkicked_mask};

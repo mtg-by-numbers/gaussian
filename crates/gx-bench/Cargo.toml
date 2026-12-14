@@ -29,6 +29,11 @@ path = "examples/xengine.rs"
 name = "offers"
 path = "examples/offers.rs"
 
+# The audit of decisions whose answers all lead to one position, and of game invariants (#5172); sources under examples/audit/.
+[[bin]]
+name = "audit"
+path = "examples/audit.rs"
+
 # A one-off probe, called by tools/bench/policy_cost.py and docs/policy-cost.md only.
 [[example]]
 name = "policy_cost"

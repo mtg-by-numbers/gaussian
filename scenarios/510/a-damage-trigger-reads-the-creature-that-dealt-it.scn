@@ -1,5 +1,5 @@
-# "Whenever a creature you control deals combat damage to a player, put a +1/+1
-# counter on that creature": each occurrence of damage names its own source
+# A trigger on a creature you control dealing combat damage to a player puts a
+# +1/+1 counter on that creature: each occurrence of damage names its own source
 # (CR 603.2, 510.2), so the two triggers put one counter each on the creature
 # that dealt the damage and none on a creature that dealt none. At four seats
 # p1's two 2/2 creatures hit p2 and p3 (unblocked); the third stays home.

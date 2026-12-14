@@ -27,7 +27,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
-use gx_ir::casting::Casting;
+use gx_ir::casting::{Casting, CombatWindow};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): the rule
 /// and the caster's turns-begun number. The `NumberTest::AnyOf` its own test
@@ -69,6 +69,10 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// exempted only inside this exact ability (CR 601.3, 117.1a).
 fn exempt(a: &Value, k: &str) -> bool {
     let a = presented(a);
+    if WINDOW_KINDS.contains(&k) {
+        return kind(a) == Some("Casting")
+            && one(args(a)).is_some_and(|(r, c)| r == "Require" && combat_window(c).is_some());
+    }
     if matches!(k, "Condition::PlayerState" | "PlayerState::BeingAttacked") {
         return kind(a) == Some("Casting")
             && one(args(a)).is_some_and(|(r, c)| r == "Require" && when_attacked(c));
@@ -83,6 +87,37 @@ fn exempt(a: &Value, k: &str) -> bool {
         return false;
     };
     kind(condition) == Some("Not") && kind(args(condition)) == Some("Compare")
+}
+
+/// Lowered `TurnWindow::*` kind names exempted inside `Casting` / `Activated` limits.
+pub(super) const WINDOW_KINDS: &[&str] = &[
+    "TurnWindow::Combat",
+    "TurnWindow::BeforeBlockersDeclared",
+    "TurnWindow::BeforeCombatDamage",
+    "TurnWindow::BeforeAttackersDeclared",
+];
+
+/// Lowered combat timing window (CR 506.8, 506.8a-506.8e, 506.8g), shared with `m1_t2`.
+pub(super) fn combat_window(c: &Value) -> Option<CombatWindow> {
+    let win = |v: &Value, n: &str| kind(v) == Some("Window") && args(v).str() == Some(n);
+    let own =
+        |v: &Value| kind(v) == Some("PlayerIsActive") && kind(args(v)) == Some("AbilityController");
+    if win(c, "Combat") {
+        return Some(CombatWindow::DuringCombat);
+    }
+    if win(c, "BeforeCombatDamage") {
+        return Some(CombatWindow::BeforeCombatDamage);
+    }
+    let [a, b] = (kind(c) == Some("AllOf")).then(|| args(c).arr()).flatten()? else {
+        return None;
+    };
+    if (win(a, "BeforeBlockersDeclared") && win(b, "Combat"))
+        || (win(a, "Combat") && win(b, "BeforeBlockersDeclared"))
+    {
+        return Some(CombatWindow::DuringCombatBeforeBlockers);
+    }
+    ((win(a, "BeforeAttackersDeclared") && own(b)) || (own(a) && win(b, "BeforeAttackersDeclared")))
+        .then_some(CombatWindow::YourTurnBeforeAttackers)
 }
 
 /// Whether `c` is "during the declare attackers step and you've been attacked
@@ -113,6 +148,9 @@ fn ability(a: &Value) -> Answer<Ability> {
     };
     if when_attacked(condition) {
         return Some(Ok(Ability::Casting(Box::new(Casting::OnlyWhenAttacked))));
+    }
+    if let Some(w) = combat_window(condition) {
+        return Some(Ok(Ability::Casting(Box::new(Casting::OnlyCombatWindow(w)))));
     }
     // `Not` is what makes it a refusal of those turns; a bare comparison
     // requires them, and any other condition is not this shape.

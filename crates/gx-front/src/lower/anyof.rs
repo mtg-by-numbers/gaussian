@@ -275,7 +275,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::ZoneChange {
             to: Zone::Battlefield,
             ..
-        } => Class::Enter,
+        }
+        | T::CreatesToken { .. } => Class::Enter,
         // CR 701.21a: a sacrifice is a move off the battlefield.
         T::ZoneChange { .. } | T::Leaves(_) | T::Sacrifices { .. } | T::LeavesGraveyard { .. } => {
             Class::Moves
@@ -325,6 +326,11 @@ fn class(e: &TriggerEvent) -> Class {
         T::Copies { .. } => Class::Other(26),
         // CR 732.1: a change of the day and night designation is its own occurrence.
         T::DayNightChanges => Class::Other(28),
+        // CR 603.10d: a control change is its own occurrence.
+        T::ControlChange { .. } => Class::Other(29),
+        // CR 701.37a, 701.50f: becoming monstrous and conniving are each their own occurrence.
+        T::BecomesMonstrous(_) => Class::Other(30),
+        T::Connives(_) => Class::Other(31),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
         // CR 603.9, 603.10b: each its own occurrence.
@@ -357,9 +363,13 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::BecomesBlocked(f)
         | T::AttacksUnblocked(f)
         | T::TurnedFaceUp(f)
-        | T::PhasesOut(f) => Some(f),
+        | T::PhasesOut(f)
+        | T::BecomesMonstrous(f)
+        | T::Connives(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
-        T::CountersPut { objects, .. } => Some(objects),
+        T::CountersPut { objects, .. }
+        | T::ControlChange { objects, .. }
+        | T::CreatesToken { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),
         T::Batch(inner) => objects(inner),
         _ => None,

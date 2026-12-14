@@ -220,7 +220,7 @@ impl OpGroup {
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xB4, 0xFF);
+pub const FREE: (u8, u8) = (0xB5, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -567,6 +567,8 @@ ops! {
     OnceTaken = 0xB2 "ONCE_TAKEN" Overflow [Dst Index None] reads [LINK] chars [] emits [];
     // The action was taken: record it for the source's tag (CR 603.2h, 400.7).
     OnceMark = 0xB3 "ONCE_MARK" Overflow [Index None None] reads [LINK] chars [] emits [LinkSet];
+    // CR 701.65a: exile the permanent and mark it for its owner to cast for {2}.
+    Airbend = 0xB4 "AIRBEND" Overflow [Obj None None] reads [ZONE] chars [] emits [ZoneMove LinkSet];
 }
 
 const NO_ROW: u8 = 0xFF;

@@ -334,6 +334,7 @@ fn reduces_each(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
         .any(|l| matches!(l.kind, leg::REDUCE_EACH | leg::REDUCE_IF))
+        || costs::reduce::is_boast(ab)
 }
 
 /// Whether a walk that started at `mana_approx` `before` and ended at `after`

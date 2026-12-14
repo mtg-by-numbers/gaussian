@@ -370,6 +370,20 @@ pub enum On {
     /// Day becomes night or night becomes day (CR 732.1, 603.2): a `SetFace` of change
     /// `DAY_NIGHT` from one of the two, never from neither. Appended.
     DayNightChanges,
+    /// Control of a permanent changes (CR 603.10d): a `ControlChange` row;
+    /// looks back when matching control loss. Appended.
+    ControlChange,
+    /// A permanent becomes monstrous (CR 701.37a, 603.2): a `Designate` row of
+    /// `MONSTROUS` on an object (`seat == SEAT_NONE`). Appended.
+    BecomesMonstrous,
+    /// A permanent completes a connive (CR 701.50f, 603.2): an `Act` row of
+    /// action `CONNIVED`, `a` the permanent and `seat` its controller. Appended.
+    Connives,
+    /// A player creates a token on the battlefield (CR 111.2, 603.2): a
+    /// `ZoneMove` with `Cause::Create` and `CREATE_TOKEN`, matched post-batch
+    /// for the creator seat, never on a resolved spell copy (CR 608.3f,
+    /// 707.10f). Appended.
+    CreatesToken,
 }
 
 impl On {
@@ -393,6 +407,8 @@ impl On {
                 | Self::LeaveGraveyard
                 // CR 732.1: it reads the designation the batch changes, as it was.
                 | Self::DayNightChanges
+                // CR 603.10d: control-loss triggers look back to the prior controller.
+                | Self::ControlChange
         )
     }
 
@@ -406,7 +422,11 @@ impl On {
         self.looks_back()
             && !matches!(
                 self,
-                Self::Unattached | Self::PlayerLoses | Self::PhasesOut | Self::DayNightChanges
+                Self::Unattached
+                    | Self::PlayerLoses
+                    | Self::PhasesOut
+                    | Self::DayNightChanges
+                    | Self::ControlChange
             )
     }
 }
@@ -542,6 +562,9 @@ pub mod leg {
     /// With [`YOUR_TURN`]: the step cursor must be the upkeep too, "activate
     /// only during your upkeep" (CR 602.5b, 503.1).
     pub const YOUR_UPKEEP: u16 = 0x0001;
+    /// With [`YOUR_TURN`]: test the combat timing window in `n & 0x000F`
+    /// (`crate::casting::combat_window`; CR 506.8, 506.8g).
+    pub const COMBAT_WINDOW: u16 = 0x0080;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that counts every card in
     /// the activator's graveyard, or their hand with [`IN_HAND`]: at least
     /// `n & 0xFF` cards, or exactly that many with [`EXACT`] (CR 602.5b,

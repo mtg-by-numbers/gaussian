@@ -1,5 +1,5 @@
-# "Whenever a player casts a spell, if it's not their turn, this creature
-# deals 4 damage to them" (Oracle id 8c653a0d) compares the active seat with
+# A watcher (Oracle id 8c653a0d) that deals 4 damage to a player who casts a
+# spell outside their own turn compares the active seat with
 # the caster (CR 102.1, 603.4), not with the watcher's controller. On seat 1's
 # turn, seat 1 casting does not trigger, while seat 2 casting triggers and
 # resolves to deal 4 damage to seat 2. On seat 2's turn (after seat 2 draws as

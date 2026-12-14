@@ -72,6 +72,7 @@ fn is_creation(e: &Effect) -> bool {
             | Effect::CreateTokensAttached(..)
             | Effect::CreateTokensAttacking(..)
             | Effect::CreateTokenCopies(_)
+            | Effect::CreateTokenCopiesAttacking(..)
             | Effect::Populate(_)
     )
 }
@@ -132,9 +133,15 @@ pub(crate) fn gate(doubles: bool, t: &Text<'_>) -> Result<bool, Refusal> {
 }
 
 /// The routine's lines ahead of its first instruction: the counts of a moved
-/// target ([`super::counters_on::pre_count`]), then [`reserve`].
-pub(super) fn prologue(b: &gx_ir::effect::Body, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// target ([`super::counters_on::pre_count`]) and the history tests of one
+/// ([`super::counters_on::pre_test`]), then [`reserve`].
+pub(super) fn prologue(
+    b: &gx_ir::effect::Body,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     super::counters_on::pre_count(b, t)?;
+    super::counters_on::pre_test(b, c, t)?;
     reserve(&b.effects, t);
     Ok(())
 }
@@ -156,6 +163,7 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
             .and_then(|r| key(r).map(|k| (false, k)))
             .or_else(|| {
                 l.strip_prefix("CREATE_TOKEN_COPY ")
+                    .or_else(|| l.strip_prefix("CREATE_TOKEN_COPY_TAPPED "))
                     .and_then(|r| key(r).map(|k| (true, k)))
             })
             .or_else(|| {

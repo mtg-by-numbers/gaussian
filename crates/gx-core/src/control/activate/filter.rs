@@ -36,6 +36,7 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::potential::coupled::own_cost_admit;
 use super::{
     Bar, Ctx, GameStore, SLOT_WORDS, StepError, ability_of, costs, coupled_ready,
     potential::{chosen_ty, coupled, free, life_cost, merge_all},
@@ -99,13 +100,6 @@ pub(crate) fn try_first_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     admit: u128,
 ) -> Result<Option<At>, StepError> {
     let pool = mana::pool(cx.g, seat);
-    // A restricted unit is spent by rules this step does not model, unless
-    // it may pay an ability's cost (`mana::coupled::pays_cost`).
-    if pool.iter().any(|&c| {
-        unit::count(c) > 0 && !mana::coupled::pays_cost(unit::key_of(c), mana::coupled::COST_ADMIT)
-    }) {
-        return Ok(None);
-    }
     let mut full = Supply::of([0; unit::CELLS]);
     try_potential_into_without(
         cx,
@@ -138,6 +132,15 @@ pub(crate) fn try_first_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     for &(slot, i, cap) in filters.iter().take(n_filters) {
         let f = (slot, i, cap);
         kept.no = None;
+        // A restricted unit is spent by rules this step does not model, unless
+        // it may pay the filter's cost (`mana::coupled::pays_cost`, CR 106.6).
+        let own = own_cost_admit(cx, slot)?;
+        if pool
+            .iter()
+            .any(|&c| unit::count(c) > 0 && !mana::coupled::pays_cost(unit::key_of(c), own))
+        {
+            continue;
+        }
         if kept.holds(slot) && refuted(cx, &p, f, &mut kept)? {
             continue;
         }
@@ -274,7 +277,9 @@ fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(false);
     }
-    let no = mana::coupled::try_after(s, (&ab.cost, &added), p.total, p.admit) == Some(false);
+    let own = own_cost_admit(cx, slot)?;
+    let no =
+        mana::coupled::try_after(s, (&ab.cost, &added), p.total, (p.admit, own)) == Some(false);
     kept.no = Some(no);
     Ok(no)
 }
@@ -312,7 +317,7 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
         return Ok(None);
     };
-    let state = (&pool, mana::coupled::COST_ADMIT);
+    let state = (&pool, own_cost_admit(cx, slot)?);
     if mana::plan(&pool, &ab.cost, state.1).is_some() {
         if way(cx, p, (slot, &ab, cap), state, (&*floated, n))?.is_some() {
             return Ok(Some((slot, i)));

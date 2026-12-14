@@ -296,6 +296,10 @@ impl<G: Layout> Game<G> {
         // the engine refuses it. An index past the card's abilities is the
         // engine's refusal too (16 "Failure modes").
         // A granted ability counts as the face's (CR 113.10a).
+        // Whether ability `i` is a mana ability (CR 605.1a): the engine lists it
+        // as `MANA`, any other as `ACTIVATE`, never both; `None` when the
+        // card table does not say (the face has no such ability to read).
+        let mut mana = None;
         if let Some(at) = self.ability_face(slot as usize) {
             let v = gx_view::derive::Buffer::view(&*self.d);
             let has = self.prog.ability(at.0, at.1, 0).is_some()
@@ -310,13 +314,21 @@ impl<G: Layout> Game<G> {
             if let Some(ab) =
                 gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
             {
+                mana = Some(ab.mana);
                 cast_costs::strip_self_costs(ab.costs, slot, &mut costs);
             }
         }
         let o = gx_core::control::activate::operand(slot as u16, i8);
+        // The class follows the ability asked for; only when the table does not
+        // say is either class taken, and never another index (602.2, 605.1a).
+        let (want, alt) = match mana {
+            Some(true) => (code(class::MANA, o), None),
+            Some(false) => (code(class::ACTIVATE, o), None),
+            None => (code(class::ACTIVATE, o), Some(code(class::MANA, o))),
+        };
         let mut out = vec![Answer {
-            want: code(class::ACTIVATE, o),
-            alt: Some(code(class::MANA, o)),
+            want,
+            alt,
             kind: Kind::Verb,
         }];
         out.extend(

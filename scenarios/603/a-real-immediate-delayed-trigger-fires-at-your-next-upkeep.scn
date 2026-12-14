@@ -1,9 +1,10 @@
-# A real instant (Oracle id 67c4b1d5-757c-46cf-8bb1-9889d9ed1a1f): "{0}: Destroy
-# target nonblack creature. At the beginning of your next upkeep, pay {2}{B}. If
-# you don't, you lose the game." On p1's precombat main phase, p1 casts it
-# targeting p2's creature: the creature is destroyed, p2's upkeep does not trigger
-# the delayed ability ("your next upkeep", CR 603.7a), p1's next upkeep puts the
-# delayed trigger on the stack, p1 pays {2}{B} and survives, and p1's following
+# A real instant (Oracle id 67c4b1d5-757c-46cf-8bb1-9889d9ed1a1f) that costs
+# {0}, destroys a target nonblack creature, and sets up a delayed upkeep payment
+# of {2}{B} that loses the game if it is not made. On p1's precombat main phase,
+# p1 casts it targeting p2's creature: the creature is destroyed, p2's upkeep
+# does not trigger the delayed ability (it waits for its controller's next
+# upkeep, CR 603.7a), p1's next upkeep puts the
+# delayed trigger on the stack, p1 is asked (CR 118.12, 118.3c), pays {2}{B} and survives, and p1's following
 # upkeep does not trigger it again (CR 603.7b).
 scenario a-real-immediate-delayed-trigger-fires-at-your-next-upkeep
 cites 603.7b
@@ -55,6 +56,12 @@ p1 activate @b2
 p1 activate @b3
 p1 pass
 p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
 
 [expect]
 count p1 stack 0

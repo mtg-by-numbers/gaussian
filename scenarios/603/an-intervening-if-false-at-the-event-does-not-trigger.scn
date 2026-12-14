@@ -1,5 +1,5 @@
-# "At the beginning of your end step, if you control two or more artifacts,
-# you gain 2 life": with one artifact when the end step begins, the ability
+# An end step trigger that gains its controller 2 life when they control two or
+# more artifacts: with one artifact when the end step begins, the ability
 # does not trigger at all (603.4), so nothing goes on the stack.
 scenario an-intervening-if-false-at-the-event-does-not-trigger
 cites 603.4

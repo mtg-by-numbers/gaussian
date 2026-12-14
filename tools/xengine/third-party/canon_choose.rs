@@ -236,6 +236,68 @@ impl Canon {
         Answer::Order(placed)
     }
 
+    /// Which of several replacement or prevention effects applies first (CR 616.1), as gaussian's `REPLACE`: one option
+    /// per effect, its source in `a` and the affected object in `b` (the asked player where the event is about none;
+    /// `canon.rs` "Replacement order"). Partner B asks it of the affected player; it was answered natively, off the record.
+    /// Effects gaussian leaves unasked ([`crate::canon_glue::alike`]) are not asked here either (the first applies); a
+    /// set of identical effects partner B shows as one option, where gaussian would list each, stops the game.
+    pub(crate) fn replacement(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> Answer {
+        if crate::canon_glue::alike(game, sources, hints, subject) {
+            return Answer::Index(0);
+        }
+        if hints.iter().any(|h| h.ends_with(" identical effects)")) {
+            self.sess.exception(ExceptionClass::Unencodable, "replacement order: equal effects shown as one");
+            return Answer::Index(0);
+        }
+        self.follow(game);
+        let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
+        let recs: Vec<OptRec> =
+            sources.iter().map(|&s| OptRec { kind: act::REPLACE, source: self.r(Some(s)), target: b, owner: owner_of(game, s), ..OptRec::default() }).collect();
+        let i = self.sess.decide(me.0, kind::REPLACE, 0, &recs, &at(game)).unwrap_or(0);
+        Answer::Index(i as u8)
+    }
+
+    /// Whose damage a prevention shield prevents (CR 615.7), as gaussian asks it (`canon.rs` "Replacement order"): one
+    /// `NUMBER` per source in ascending ref, how much of its damage the shield prevents. Partner B asks which source's
+    /// damage it prevents whole first, then the next, so only what such an order reaches is listed; the order that reaches
+    /// the split chosen answers this ask and the later ones of the same shield in this step, each with what is left. `None` when the damage is not known.
+    pub(crate) fn shield_split(&mut self, game: &Game, me: PlayerId, by: ObjectId, left: u32, cards: &[ObjectId], request: &Request) -> Option<Answer> {
+        let now = (at(game).turn, at(game).step, by, left);
+        if let Some((key, order)) = self.shield_order.as_mut().filter(|(key, _)| *key == now)
+            && let Some(i) = order.iter().position(|c| cards.contains(&c.0))
+        {
+            let (c, dealt) = order[i];
+            order.drain(..=i);
+            key.3 -= dealt.min(left);
+            return Some(Answer::Cards(vec![c]));
+        }
+        let dealt = shield_damage(game, request, by, cards).filter(|_| cards.len() <= 6)?;
+        let mut src: Vec<(u16, usize)> = cards.iter().enumerate().map(|(i, &c)| (self.r(Some(c)), i)).collect();
+        src.sort_unstable();
+        let mut ways: Vec<(Vec<usize>, Vec<u32>)> = crate::canon_glue::orders(cards.len())
+            .into_iter()
+            .map(|p| {
+                let (mut l, mut x) = (left, vec![0; cards.len()]);
+                for &i in &p {
+                    x[i] = dealt[i].min(l);
+                    l -= x[i];
+                }
+                (p, x)
+            })
+            .collect();
+        for (r, i) in src {
+            let mut xs: Vec<u32> = ways.iter().map(|w| w.1[i]).collect();
+            xs.sort_unstable();
+            xs.dedup();
+            let owner = owner_of(game, cards[i]);
+            let recs: Vec<OptRec> = xs.iter().map(|&x| OptRec { kind: act::NUMBER, source: r, mode: x as u16, owner, ..OptRec::default() }).collect();
+            let k = self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game))?;
+            ways.retain(|w| w.1[i] == xs[k]);
+        }
+        self.shield_order = Some((now, ways.first()?.0.iter().map(|&i| (cards[i], dealt[i])).collect()));
+        self.shield_split(game, me, by, left, cards, request)
+    }
+
     /// A "you may" as gaussian's `YES` / `NO` choose.
     pub(crate) fn may(&mut self, game: &Game, me: PlayerId, purpose: u64) -> Option<Answer> {
         let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
@@ -568,6 +630,34 @@ impl Canon {
         }
         Some(Answer::Shares(shares))
     }
+}
+
+/// The damage each of `cards` would deal to what shield source `by` protects, read from a copy of the game that answers
+/// this ask and the shield's next ones with their first source (CR 615.7: what is dealt and what is prevented of it).
+fn shield_damage(game: &Game, request: &Request, by: ObjectId, cards: &[ObjectId]) -> Option<Vec<u32>> {
+    let (mut g, mut id, mut who, mut pick) = (game.clone(), request.id, request.player, *cards.first()?);
+    let from = g.log.len();
+    loop {
+        g.answer(id, who, Answer::Cards(vec![pick])).ok()?;
+        match g.pending().map(|r| (r.id, r.player, &r.kind)) {
+            Some((i, p, RequestKind::ChooseCards { purpose: Purpose::PreventDamageFrom(_), cards: c, .. })) => (id, who, pick) = (i, p, *c.first()?),
+            _ => break,
+        }
+    }
+    let log = g.log.get(from..)?;
+    let to = log.iter().find_map(|r| match &r.event {
+        Event::DamagePrevented { target, by: b, .. } if *b == by => Some(*target),
+        _ => None,
+    })?;
+    let dealt = |c: ObjectId| -> u32 {
+        log.iter()
+            .map(|r| match &r.event {
+                Event::Damage { source, target, amount, .. } | Event::DamagePrevented { source, target, amount, .. } if *source == c && *target == to => *amount,
+                _ => 0,
+            })
+            .sum()
+    };
+    Some(cards.iter().map(|&c| dealt(c)).collect())
 }
 
 /// Answers the pending request of `me`; whether the engine took it.

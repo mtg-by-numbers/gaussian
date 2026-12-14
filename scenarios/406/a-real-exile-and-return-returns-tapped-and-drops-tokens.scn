@@ -1,6 +1,7 @@
-# A real creature (9b1f552a-bddc-4fcb-ac67-b4a65b2f48ba) with "{2}{C}: Exile
-# another target creature, then return it to the battlefield tapped under its
-# owner's control." Four seats (Commander).
+# A real creature (9b1f552a-bddc-4fcb-ac67-b4a65b2f48ba) with an activated
+# ability that exiles another target creature, then returns it to the
+# battlefield tapped under its owner's control, for {2}{C}. Four seats
+# (Commander).
 # Activating it on p2's creature card exiles it (CR 406.1) and returns it as a
 # new object tapped under p2's control (CR 400.7, 614.1d, 110.2a); activating it
 # on p2's creature token exiles the token, which cannot return from exile and

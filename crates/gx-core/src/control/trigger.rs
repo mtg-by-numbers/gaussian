@@ -30,7 +30,7 @@
 //! canonical (D1), so a fork or a rollback at a `TriggerOrder` decision
 //! poses the same list.
 
-use gx_state::event::emit::trig_put;
+use gx_state::event::emit::{pflag, trig_put};
 use gx_state::event::{EmitError, Event, EventKind as K, commit_guard, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 use gx_state::rng::ChanceSource;
@@ -69,7 +69,8 @@ fn used(free: &[u32], len: usize) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// One scan of the pending area (W4B-7 item 5): each seat's row count and
-/// lowest row, and the lowest row whose controller left the game.
+/// lowest row, and the lowest row whose controller left the game (an
+/// "until" return, a one-shot effect, is no such row).
 struct Census {
     count: [u16; 16],
     first: [u16; 16],
@@ -89,6 +90,11 @@ fn census<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for i in used(r.pending_free, r.pending.len()) {
         let Some(p) = r.pending.get(i) else { continue };
         let s = usize::from(p.controller & 15);
+        // A departed seat's "until" return still happens (CR 610.3, 800.4a):
+        // it is no trigger to drop (CR 800.4d); `until::returns` does it.
+        if live & (1 << s) == 0 && p.flags & pflag::ONE_SHOT != 0 {
+            continue;
+        }
         if live & (1 << s) == 0 {
             c.departed = c.departed.or(Some(i));
             continue;

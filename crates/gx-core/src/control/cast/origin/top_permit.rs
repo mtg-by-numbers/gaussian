@@ -61,6 +61,10 @@ use crate::cost::WidePips;
 use crate::legal::{Sink, class, code};
 use crate::marks::{link::PERMIT_TYPES as TYPES, used_rows};
 
+/// The bit of the per-turn allowance row the land of a graveyard permission
+/// spends (CR 305.2), above the [`TYPES_OF`] bits and below the limited rules'.
+const LAND_BIT: u16 = 1 << 5;
+
 /// Most permission sources one listing keeps.
 const MAX: usize = 8;
 
@@ -672,7 +676,7 @@ pub(in crate::control::cast) fn any_mana<
 mod grant;
 pub(in crate::control) use grant::entering;
 mod lands;
-pub(in crate::control) use lands::{land_ok, lands};
+pub(in crate::control) use lands::{land_ok, lands, spend_land};
 mod look;
 pub(in crate::control) use look::look;
 mod any_type;

@@ -115,7 +115,14 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 return sacrifice::count_this_way(k, t);
             }
             if let ObjSet::MovedWhere(k, f) = &**s {
-                if let Some(reg) = sacrifice::drawn_reg(*k, t) {
+                // A nested body's effects all carry its top-level effect's index
+                // (`this_way.at`): a move recorded at `k` is the later one, and
+                // a draw at the same index ("draw, then discard") is not read
+                // (CR 608.2c).
+                // Mutant: the draw is read even when a move is recorded at `k`.
+                let moved = t.this_way.moves.iter().any(|m| m.0 == usize::from(*k))
+                    && !crate::toggle::on("recruit-reads-the-draw");
+                if let Some(reg) = sacrifice::drawn_reg(*k, t).filter(|_| !moved) {
                     let f = filter_ref(c, f, t.st)?;
                     let yes = t.reg()?;
                     t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));

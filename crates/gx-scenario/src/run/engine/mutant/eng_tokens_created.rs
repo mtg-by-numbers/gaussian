@@ -14,6 +14,16 @@ group! {
     /// Only the first token a seat creates in a batch of moves counts; the
     /// tokens after it in the same batch do not (CR 111.2).
     TokensCreatedFirstOfABatch,
+    /// A resolved permanent spell copy triggers as a created token (CR 608.3f).
+    CreatesTokenTriggerHearsSpellCopies,
+    /// A token-creation trigger ignores the creator seat (CR 111.2).
+    CreatesTokenTriggerAnyPlayer,
+    /// A per-token creation trigger fires once per batch (CR 603.2c).
+    CreatesTokenTriggerOncePerBatch,
+    /// A token-creation trigger skips its token filter (CR 603.2).
+    CreatesTokenTriggerIgnoresFilter,
+    /// "First time you create tokens each turn" fires on every batch (CR 603.2).
+    FirstTokenCreatedCountsEveryBatch,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +36,11 @@ pub const POINTS: &[(M, &str)] = &[
         M::TokensCreatedFirstOfABatch,
         "tokens-created-first-of-a-batch",
     ),
+    (M::CreatesTokenTriggerHearsSpellCopies, "creates-token-trigger-hears-spell-copies"),
+    (M::CreatesTokenTriggerAnyPlayer, "creates-token-trigger-any-player"),
+    (M::CreatesTokenTriggerOncePerBatch, "creates-token-trigger-once-per-batch"),
+    (M::CreatesTokenTriggerIgnoresFilter, "creates-token-trigger-ignores-filter"),
+    (M::FirstTokenCreatedCountsEveryBatch, "first-token-created-counts-every-batch"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -44,10 +59,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["500.4"],
         &["two-tokens-from-one-instruction-make-two-on-the-reader"],
     ),
+    (M::CreatesTokenTriggerHearsSpellCopies, &["608.3f", "707.10f"], &["a-real-token-create-trigger-fires-per-token"]),
+    (M::CreatesTokenTriggerAnyPlayer, &["608.3f"], &["a-real-token-create-trigger-fires-per-token"]),
+    (M::CreatesTokenTriggerOncePerBatch, &["608.3f"], &["a-real-token-create-trigger-fires-per-token"]),
+    (M::CreatesTokenTriggerIgnoresFilter, &["603.4"], &["a-real-filtered-token-create-trigger-checks-if"]),
+    (M::FirstTokenCreatedCountsEveryBatch, &["603.2h"], &["a-real-first-token-creation-counts-turn-tally"]),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::TokensCreatedCountsSpellCopies, "gx-core::act::tally"),
     (M::TokensCreatedFirstOfABatch, "gx-core::act::tally"),
+    (M::CreatesTokenTriggerHearsSpellCopies, "gx-core::trigger::program"),
+    (M::CreatesTokenTriggerAnyPlayer, "gx-core::trigger::program"),
+    (M::CreatesTokenTriggerOncePerBatch, "gx-core::trigger::program"),
+    (M::CreatesTokenTriggerIgnoresFilter, "gx-core::trigger::program"),
+    (M::FirstTokenCreatedCountsEveryBatch, "gx-core::trigger::cond::nth"),
 ];

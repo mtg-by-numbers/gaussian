@@ -1,7 +1,8 @@
 //! The emblem lane (`gx_front::lower::lanes::emblem`): an effect that gives its
 //! controller an emblem with one static, triggered or activated ability lowers
-//! to `Effect::CreateEmblem` (CR 114.1, 114.2); two abilities, another actor or
-//! another kind of ability refuse `shape:emblem`. The shapes are those of real
+//! to `Effect::CreateEmblem` (CR 114.1, 114.2); two or more abilities lower to
+//! `Effect::CreateEmblemOf`; none, another actor or another kind of ability
+//! refuse `shape:emblem`. The shapes are those of real
 //! planeswalker ultimates, with invented content.
 
 gx_alloc::install!();
@@ -52,13 +53,15 @@ fn each_of_the_three_kinds_lowers_to_its_ability() {
 }
 
 #[test]
-fn two_abilities_or_none_refuse() {
-    for list in [&[STATIC, STATIC][..], &[][..]] {
-        assert_eq!(
-            ability::effect(&emblem(list, YOU)),
-            Err("shape:emblem".to_owned())
-        );
-    }
+fn two_abilities_are_one_emblem_and_none_refuses() {
+    assert!(matches!(
+        ability::effect(&emblem(&[STATIC, TRIGGERED], YOU)),
+        Ok(Effect::CreateEmblemOf(v)) if v.len() == 2
+    ));
+    assert_eq!(
+        ability::effect(&emblem(&[], YOU)),
+        Err("shape:emblem".to_owned())
+    );
 }
 
 #[test]

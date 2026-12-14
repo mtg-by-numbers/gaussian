@@ -1,5 +1,5 @@
-# "Whenever another creature dies, draw a card. This ability triggers only
-# once each turn" (CR 603.2h): two creatures dying together trigger it once,
+# A trigger on another creature dying draws a card, and triggers only once each
+# turn (CR 603.2h): two creatures dying together trigger it once,
 # a third death the same turn does not trigger it, and a death on the next
 # turn triggers it again.
 scenario a-dies-trigger-fires-only-once-each-turn

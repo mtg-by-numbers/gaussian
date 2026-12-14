@@ -211,6 +211,7 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
         c @ (ActCond::YourTurn
         | ActCond::YourUpkeep
+        | ActCond::CombatWindow(_)
         | ActCond::CardsIn { .. }
         | ActCond::TurnHistory { .. }
         | ActCond::MaxSpeed) => act_mode::leg(c),

@@ -6,7 +6,7 @@
 //! one word share a bit. Window operand: choose one 0, until 1-2, cast only 3,
 //! any type 4, controller plays 5, any colour 6, face down 7, watch plus one
 //! 8-12, result register plus one 13-15. Held value: seat 0-2, cast only 3, any type 4, any colour 5, watch plus
-//! one 6-10 (0 is no watch).
+//! one 6-10 (0 is no watch), pay {2} 11.
 
 /// One field of a packed word: its lowest bit and its width in bits.
 #[derive(Clone, Copy)]
@@ -77,8 +77,10 @@ pub mod held {
     pub const ANY_COLOUR: Field = f(5, 1);
     /// The watch plus one the permission is conditional on, 0 none.
     pub const WATCH: Field = f(6, 5);
+    /// The cast pays {2} rather than the card's mana cost (airbend, CR 701.65a).
+    pub const PAY_TWO: Field = f(11, 1);
     /// Every field.
-    pub const ALL: [Field; 5] = [SEAT, CAST_ONLY, ANY_TYPE, ANY_COLOUR, WATCH];
+    pub const ALL: [Field; 6] = [SEAT, CAST_ONLY, ANY_TYPE, ANY_COLOUR, WATCH, PAY_TWO];
 }
 
 /// Whether two fields of `all` share a bit, or one leaves its 16-bit word.

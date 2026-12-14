@@ -246,7 +246,7 @@ pub(crate) fn again(ins: &[Value], at_: usize) -> Option<(usize, Result<Effect, 
         }
         Read::Goad => {
             let node = with("KeywordEach", o, "objects", objects.clone(), false);
-            super::goad::each(args(&node))
+            super::goad::each(args(&node)).and_then(one)
         }
     };
     Some((1, lowered))

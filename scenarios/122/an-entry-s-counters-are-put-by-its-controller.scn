@@ -1,7 +1,7 @@
 # A counter put on a permanent as it enters is put by a player like any other
 # (CR 122.6, 122.6a): the counter row the entry stages names the player who
-# put it, so "whenever you put one or more +1/+1 counters on this creature"
-# hears the player who controls the entering permanent — here the player who
+# put it, so a trigger watching for its controller putting one or more +1/+1
+# counters on it hears the player who controls the entering permanent — here the player who
 # cast a card it does not own — and not the card's owner.
 scenario an-entry-s-counters-are-put-by-its-controller
 cites 122.6a 122.6
@@ -33,7 +33,7 @@ castable-turn @bulwark
 count p1 library 6
 
 # It resolves under p1's control with two +1/+1 counters, which p1 put: the
-# creature's own "whenever you put a +1/+1 counter on this creature" trigger
+# creature's own trigger for its controller putting a +1/+1 counter on it
 # fires for p1, and p1 draws (CR 122.6a).
 [actions]
 p1 cast @bulwark as turn

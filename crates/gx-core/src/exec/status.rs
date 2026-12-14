@@ -51,8 +51,8 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
-    EXERT_LINK, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED, OBJ_SKIP_UNTAP, OBJ_SUSPECT,
-    RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
+    EXERT_LINK, OBJ_CONNIVED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED, OBJ_SKIP_UNTAP,
+    OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
 };
 
 impl Exec<'_> {
@@ -126,6 +126,9 @@ impl Exec<'_> {
                     if id as u8 == OBJ_PREPARED {
                         return self.prepare(g, d, x, op == Opcode::Designate, pc);
                     }
+                    if op == Opcode::Designate && id as u8 == OBJ_CONNIVED {
+                        return self.stage_connived(g, x, v, pc);
+                    }
                     if id as u8 == OBJ_MONSTROUS || id as u8 == OBJ_RENOWNED {
                         let des = if id as u8 == OBJ_MONSTROUS {
                             designation::MONSTROUS
@@ -153,6 +156,25 @@ impl Exec<'_> {
                 self.designate(g, s, id as u8, v, op == Opcode::Designate, pc)
             }
         }
+    }
+
+    /// `DESIGNATE obj, OBJ_CONNIVED, seat` (CR 701.50b, 701.50f): stages `Act(CONNIVED)`.
+    fn stage_connived<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        seat: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let s = Self::seat(g, seat, pc, Opcode::Designate)?;
+        if each::left(g, s) {
+            return Ok(());
+        }
+        let ev = Event::new(K::Act, 0)
+            .with_a(obj)
+            .with_seat(s)
+            .with_cause(act_kind::CONNIVED);
+        self.stage(ev, pc)
     }
 
     /// The `DESIGNATE` ids of a seat that name an act, not a designation:

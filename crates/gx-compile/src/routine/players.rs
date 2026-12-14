@@ -278,10 +278,6 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
         Effect::Venture(p) => Effect::Venture(player(p, k, r)),
         Effect::Populate(p) => Effect::Populate(player(p, k, r)),
-        Effect::CopySpell(x) => Effect::CopySpell(Box::new(gx_ir::effect::CopySpell {
-            controller: player(&x.controller, k, r),
-            ..(**x).clone()
-        })),
         Effect::LookAtRandomInHand { player: p, n } => Effect::LookAtRandomInHand {
             player: player(p, k, r),
             n: *n,
@@ -399,6 +395,11 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             controller: player(controller, k, r),
             host: *host,
         },
+        Effect::CopySpell(x) => Effect::CopySpell(Box::new(gx_ir::effect::CopySpell {
+            controller: player(&x.controller, k, r),
+            times: number(&x.times, k, r),
+            ..(**x).clone()
+        })),
         _ => return None,
     })
 }

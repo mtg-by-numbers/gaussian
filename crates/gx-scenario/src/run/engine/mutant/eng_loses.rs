@@ -24,6 +24,12 @@ group! {
     /// A "damage is prevented" row hears every damage dealt, so unprevented
     /// damage triggers it (CR 615.13).
     PreventedHearsDamage,
+    /// Control-loss trigger reads new controller instead of prior (CR 603.10d).
+    ControlChangeReadsNewController,
+    /// Rebound gives its delayed trigger to active seat, not controller (CR 603.7f).
+    ReboundDelayedControllerActive,
+    /// Dash/blitz/warp gives its delayed trigger to active seat, not controller (CR 603.7g).
+    RiderDelayedControllerActive,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +40,18 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PhasesOutNoLookBack, "phases-out-no-look-back"),
     (M::PhasesOutHearsPhaseIn, "phases-out-hears-phase-in"),
     (M::PreventedHearsDamage, "prevented-hears-damage"),
+    (
+        M::ControlChangeReadsNewController,
+        "control-change-reads-new-controller",
+    ),
+    (
+        M::ReboundDelayedControllerActive,
+        "rebound-delayed-controller-active",
+    ),
+    (
+        M::RiderDelayedControllerActive,
+        "rider-delayed-controller-active",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -79,6 +97,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.13"],
         &["a-shield-preventing-two-sources-damage-triggers-a-watcher-twice"],
     ),
+    (
+        M::ControlChangeReadsNewController,
+        &["603.10d"],
+        &["a-real-control-change-trigger-looks-back-to-the-prior-controller"],
+    ),
+    (
+        M::ReboundDelayedControllerActive,
+        &["603.7f"],
+        &["a-real-rebound-instant-gives-its-delayed-trigger-to-its-controller"],
+    ),
+    (
+        M::RiderDelayedControllerActive,
+        &["603.7g"],
+        &["a-real-blitz-cast-on-another-turn-gives-its-delayed-trigger-to-its-controller"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -89,4 +122,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PhasesOutNoLookBack, "gx-view::trig_index"),
     (M::PhasesOutHearsPhaseIn, "gx-view::trig_index"),
     (M::PreventedHearsDamage, "gx-view::trig_index"),
+    (M::ControlChangeReadsNewController, "gx-core::trigger"),
+    (
+        M::ReboundDelayedControllerActive,
+        "gx-core::trigger::rebound",
+    ),
+    (
+        M::RiderDelayedControllerActive,
+        "gx-core::control::cast::origin::rider",
+    ),
 ];

@@ -261,22 +261,65 @@ pub(super) fn line_attacking(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if k.count == Value::Fixed(0) {
+        return Ok(());
+    }
+    line_attacking_with(at, "attacking-token-not-attacking", c, t, |c, t| {
+        line(k, c, t)
+    })
+}
+
+/// "Create N token copies that enter attacking" (CR 508.4, 707.2, 506.3).
+pub(super) fn line_copy_attacking(
+    k: &gx_ir::tokens::CopyTokens,
+    at: Option<&gx_ir::filter::PlayerRef>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if k.count == Value::Fixed(0) {
+        return Ok(());
+    }
+    line_attacking_with(at, "copy-token-attacking-not-attacking", c, t, |c, t| {
+        super::m1p::copytok::line(k, c, t)
+    })
+}
+
+fn line_attacking_with(
+    at: Option<&gx_ir::filter::PlayerRef>,
+    skip_toggle: &'static str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    emit: impl FnOnce(&mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
     if !c.adds.is_empty() {
         return Err("engine:token attacking in a mana ability".into());
     }
     if t.batched {
         return Err("engine:token attacking in a batch".into());
     }
-    if k.count == Value::Fixed(0) {
-        return Ok(());
-    }
     const COLLECT: &str = "COLLECT_NEXT s0";
     if t.lines.last().map(String::as_str) != Some(COLLECT) {
         t.lines.push(COLLECT.into());
     }
     let mark = t.next;
-    line(k, c, t)?;
+    emit(c, t)?;
     t.release(mark, c);
+    // Scoped wrong compile (CR 508.4): the token enters and never attacks.
+    if !crate::toggle::on(skip_toggle) {
+        enter_attacking_in(0, at, c, t)?;
+    }
+    Ok(())
+}
+
+/// Puts every object collected in set register `s{set_reg}` onto the attack
+/// (CR 508.4, 508.7): at `at` when given, else at the source's `#ATTACKED`
+/// target, falling back to the first live opponent, then `RESELECT`.
+pub(super) fn enter_attacking_in(
+    set_reg: u8,
+    at: Option<&gx_ir::filter::PlayerRef>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     // The first live opponent in turn order, ahead of the loop.
     let first = match at {
         Some(_) => None,
@@ -300,30 +343,27 @@ pub(super) fn line_attacking(
     let (r, seat) = (t.reg()?, at.map(|p| player(p, t)).transpose()?);
     let head = t.pc();
     t.lines.push(String::new());
-    // Scoped wrong compile (CR 508.4): the token enters and never attacks.
-    if !crate::toggle::on("attacking-token-not-attacking") {
-        match (seat, first) {
-            (Some(seat), _) => t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}")),
-            (None, f) => {
-                let d = t.reg()?;
-                t.lines
-                    .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
-                t.lines.push(format!("ENTER_ATTACKING r{r}, r{d}"));
-                if let Some(f) = f {
-                    t.lines.push(format!("ENTER_ATTACKING r{r}, r{f}"));
-                }
-                // Scoped wrong compile (CR 508.4): the token attacks what the
-                // source does; the controller is never asked.
-                if !crate::toggle::on("attacking-token-follows-source") {
-                    t.lines.push(format!("RESELECT r{r}"));
-                }
+    match (seat, first) {
+        (Some(seat), _) => t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}")),
+        (None, f) => {
+            let d = t.reg()?;
+            t.lines
+                .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
+            t.lines.push(format!("ENTER_ATTACKING r{r}, r{d}"));
+            if let Some(f) = f {
+                t.lines.push(format!("ENTER_ATTACKING r{r}, r{f}"));
+            }
+            // Scoped wrong compile (CR 508.4): the object attacks what the
+            // source does; the controller is never asked.
+            if !crate::toggle::on("attacking-token-follows-source") {
+                t.lines.push(format!("RESELECT r{r}"));
             }
         }
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+        *l = format!("FOR_EACH_IN r{r}, s{set_reg}, #{end}");
     }
     Ok(())
 }

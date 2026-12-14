@@ -157,6 +157,9 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         | E::CreateTokensTapped(t)
         | E::CreateTokensAttached(t, ..)
         | E::CreateTokensAttacking(t, ..) => value_mana_spent_colours(&t.count),
+        E::CreateTokenCopies(t) | E::CreateTokenCopiesAttacking(t, _) => {
+            value_mana_spent_colours(&t.count)
+        }
         E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
             gx_ir::change::Change::PumpExpr { power, toughness }
             | gx_ir::change::Change::SetBasePtExpr { power, toughness } => {
@@ -232,6 +235,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::Delve
         | Casting::OnlyAfterTurn(_)
         | Casting::OnlyWhenAttacked
+        | Casting::OnlyCombatWindow(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider

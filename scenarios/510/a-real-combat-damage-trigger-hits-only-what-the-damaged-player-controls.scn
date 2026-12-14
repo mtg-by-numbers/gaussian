@@ -1,6 +1,6 @@
-# A real creature (Oracle id 3d783beb-9ca6-4681-9276-fc3ad13b993f: "whenever
-# this deals combat damage to a player, it deals that much damage to each
-# creature that player controls") hits p3 in a four-seat game. "That player"
+# A real creature (Oracle id 3d783beb-9ca6-4681-9276-fc3ad13b993f) with a
+# trigger on combat damage to a player that deals that much damage to each
+# creature that player controls hits p3 in a four-seat game. That player
 # is the player the damage was dealt to (CR 510.1a, 603.2): both of p3's creatures
 # take the damage and die, while the creatures the other seats control, the
 # attacker's own included, are untouched.

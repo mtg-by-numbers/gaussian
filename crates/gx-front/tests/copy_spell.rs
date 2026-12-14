@@ -1,7 +1,8 @@
 //! A copy of a spell or ability on the stack lowers from the card data (CR 707.10,
-//! 707.10c, 112.2): `CopyOnStack` of a target or the source, new targets
-//! "May" be chosen, one to three copies, by one player. Every other shape
-//! refuses by name.
+//! 707.10c, 112.2): `CopyOnStack` of a target, the source or the triggering
+//! spell (`EventSubject`), new targets "May" be chosen or kept the "Same", one
+//! to three copies or a lowered count expression, by one player. Every other
+//! shape refuses by name.
 
 gx_alloc::install!();
 
@@ -9,6 +10,7 @@ use gx_front::json::{self, Value};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::effect::{CopySpell, Effect};
 use gx_ir::filter::{ObjRef, PlayerRef};
 use gx_ir::value::Value as Num;
@@ -98,16 +100,36 @@ fn the_source_is_copied_for_another_player() {
     assert_eq!(effects(&spell(&op)), vec![copy_of(ObjRef::Source, by, 3)]);
 }
 
+/// CR 707.10, 608.2h: the triggering spell (`EventSubject`), same targets, and
+/// a counted expression (times your commander was cast from the command zone).
+#[test]
+fn event_subject_same_targets_and_counted_times_lower() {
+    let ev = r#"{"kind":"EventSubject"}"#;
+    let cmdr = r#"{"kind":"EventHistory","args":{"event":{"Filtered":{"condition":
+        {"kind":"WasCastFrom","args":{"object":{"kind":"EventSubject"},"zone":"Command"}},
+        "event":{"Spell":{"event":"Cast","players":{"kind":"One","args":{"kind":"AbilityController"}},
+        "spells":{"kind":"State","args":"Commander"}}}}},"measure":"Occurrences","window":"ThisGame"}}"#;
+    let op = copy(YOU, ev, "Same", cmdr, "[]");
+    assert_eq!(
+        effects(&spell(&op)),
+        vec![Effect::CopySpell(Box::new(CopySpell {
+            spell: ObjRef::EventSubject,
+            controller: PlayerRef::You,
+            times: Num::Expr(Box::new(Expr::CommanderCasts(PlayerRef::You))),
+            retarget: false,
+        }))]
+    );
+}
+
 /// Every other shape refuses by name.
 #[test]
 fn other_shapes_refuse_by_name() {
     let bad = |t: &str| format!(r#"{{"kind":"Constant","args":{t}}}"#);
     let (x, no) = (r#"{"kind":"AnnouncedX"}"#.to_string(), r#"{"kind":"All"}"#);
     let cases = [
-        (copy(YOU, r#"{"kind":"EventSubject"}"#, "May", ONE, "[]"), "object"),
+        (copy(YOU, r#"{"kind":"EventStackObject"}"#, "May", ONE, "[]"), "object"),
         (copy(YOU, TARGET, "May", &bad("4"), "[]"), "times"),
         (copy(YOU, TARGET, "May", &x, "[]"), "times"),
-        (copy(YOU, TARGET, "Same", ONE, "[]"), "targets"),
         (copy(YOU, TARGET, "Each", ONE, "[]"), "targets"),
         (copy(YOU, TARGET, "May", ONE, r#"[{"kind":"NotLegendary"}]"#), "exceptions"),
         (copy(no, TARGET, "May", ONE, "[]"), "actor"),

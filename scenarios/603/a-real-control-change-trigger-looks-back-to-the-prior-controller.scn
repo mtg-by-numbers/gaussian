@@ -1,0 +1,73 @@
+# Four seats. A control-loss trigger looks back to the controller before the
+# change (CR 603.10d). Real card f267fb54-1881-464c-81af-9e03c3f3b41d triggers
+# whenever an opponent gains control of a permanent from you (Treasure token).
+# p2 steals it from p1 until end of turn (634d6357-af76-4e25-8c63-81522bc726f5):
+# p1 gets the trigger; at cleanup p1 regains it and p2 gets the trigger (514.3a).
+scenario a-real-control-change-trigger-looks-back-to-the-prior-controller
+cites 603.10d
+source cr-rule 603.10d
+seats 4
+format commander
+tag trigger control oracle multiplayer
+def "Guild Cutpurse" oracle f267fb54-1881-464c-81af-9e03c3f3b41d
+def "Sudden Seizure" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Guild Cutpurse" as @thief
+card p2 hand "Sudden Seizure" as @grab
+mana p2 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @grab target @thief
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @thief p2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 battlefield 1
+count p2 battlefield 1
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @thief p1
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 stack 0
+count p1 battlefield 2
+count p2 battlefield 1

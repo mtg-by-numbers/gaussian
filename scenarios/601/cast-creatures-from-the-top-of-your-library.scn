@@ -1,4 +1,4 @@
-# "You may cast creature spells from the top of your library" (CR 601.3): the
+# A permission to cast creature spells from the top of your library (CR 601.3): the
 # top card is offered as a cast when the permission's filter names it, and
 # only the top card is. A creature on top is castable from the library, with
 # the timing of any creature spell: not while a spell is on the stack. Once

@@ -1,0 +1,54 @@
+# Four seats. Real card 2a20530b triggers on the first batch of tokens you
+# create each turn (CR 111.2, 603.2, 603.2c, against 603.2h): a 2-token batch
+# fires once, its own Bird does not retrigger it, and a copy entering after an
+# earlier creation that turn does not fire.
+scenario a-real-first-token-creation-counts-turn-tally
+cites 603.2h
+source cr-rule 603.2
+seats 4
+format duel
+tag trigger token batch history oracle multiplayer
+def "Sky Herald" oracle 2a20530b-d1d6-4dac-8d08-f583bea55e6e
+def "Pair Muster" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Sprout Call" oracle 424c6f5e-b386-47e9-b3fe-25b263097d40
+
+[setup]
+card p1 battlefield "Sky Herald" as @h1
+card p1 hand "Pair Muster" as @pair1
+card p1 hand "Sky Herald" as @h2
+card p1 hand "Sprout Call" as @one1
+mana p1 {3}{U}{R}{W}{W}{G}
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @pair1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3
+events TriggerPend 1
+
+[actions]
+p1 cast @h2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h2
+p1 cast @one1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 4
+count p1 stack 0
