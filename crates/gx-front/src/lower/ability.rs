@@ -20,6 +20,7 @@ use gx_ir::keyword::Keyword;
 
 mod costs;
 mod event;
+mod nest;
 mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
@@ -372,6 +373,7 @@ fn excess_rider(
 /// reveal chains (`super::library::look`) before single-instruction arms.
 pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
     let _scope = super::library::SearchScope::enter();
+    let enclosing = nest::enclosing();
     let mut out = Vec::with_capacity(ins.len());
     let mut searched = Vec::new();
     let mut i = 0;
@@ -427,12 +429,13 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
                     i.checked_sub(1).map(|j| &ins[j]),
                 )?);
             } else {
-                out.extend(effects_of(op)?);
+                out.extend(nest::effects_at(op, out.len(), enclosing)?);
             }
         } else {
             // A conditional or a choice (CR 608.2c, 608.2d): the flow
             // family, else today's refusal by the instruction's kind.
-            let e = match super::flow::instruction(inst) {
+            let r = nest::nested(inst, out.len(), enclosing);
+            let e = match r {
                 Some(r) => r?,
                 None => return Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
             };
