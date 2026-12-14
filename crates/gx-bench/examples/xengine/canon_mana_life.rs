@@ -21,7 +21,7 @@ use crate::canon_state::CountingRng;
 
 /// Whether a cost part is a condition on beginning the activation and is never
 /// paid (CR 602.5b, 106.7): a window offers only an ability that meets it.
-pub(super) fn never_paid(kind: u8) -> bool {
+pub(in crate::canon_adapter) fn never_paid(kind: u8) -> bool {
     matches!(kind, leg::REQUIRES_CONTROL | leg::REQUIRES_SAME_NAME)
         || [
             spell_legs::COULD_PRODUCE,
