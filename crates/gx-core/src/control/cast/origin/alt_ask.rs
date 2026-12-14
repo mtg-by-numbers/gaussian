@@ -279,7 +279,7 @@ pub(in crate::control::cast) fn designate_alt<
             .and_then(|(card, face)| {
                 prog.casting(card, face)
                     .iter()
-                    .position(|c| c.alternative())
+                    .position(|c| c.alternative() || c.escape())
             })
             .and_then(|i| u32::try_from(i).ok())
     };

@@ -404,20 +404,25 @@ impl<P: Program> CanonSession<'_, P> {
                     si,
                     &ab,
                 );
-                let Some(ly) = (cap > 0)
-                    .then(|| self.linear_yield(seat, si, &ab, admit))
-                    .flatten()
-                else {
+                if cap == 0 {
                     continue;
-                };
-                for t in 0..unit::TYPES {
-                    want |= u8::from(ab.cost[t] > 0) << t;
                 }
-                if nc < MAX_C {
-                    let fl = (u8::from(cr) * F_CR)
-                        | (u8::from(ab.tap) * F_TAP)
-                        | (u8::from(sac_s) * F_SAC);
-                    (out[nc], nc) = (Costed(rf, fl, cap, i, ab.cost, ly), nc + 1);
+                let before = nc;
+                let fl =
+                    (u8::from(cr) * F_CR) | (u8::from(ab.tap) * F_TAP) | (u8::from(sac_s) * F_SAC);
+                let mut note = |y| {
+                    if nc < MAX_C {
+                        (out[nc], nc) = (Costed(rf, fl, cap, i, ab.cost, y), nc + 1);
+                    }
+                };
+                // Units of a type each picked on its own: one entry for each way worth it.
+                if let Some(e) = self.each_unit(si, &ab, admit) {
+                    super::each::ways(e, pips, note);
+                } else if let Some(y) = self.linear_yield(seat, si, &ab, admit) {
+                    note(y);
+                }
+                for t in (0..unit::TYPES).filter(|_| nc > before) {
+                    want |= u8::from(ab.cost[t] > 0) << t;
                 }
             }
         }

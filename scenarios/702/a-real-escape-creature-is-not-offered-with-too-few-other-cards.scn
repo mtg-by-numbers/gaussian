@@ -1,0 +1,30 @@
+# Four seats. Escape exiles other cards of the graveyard, never the card being
+# cast (CR 702.138a). A real creature with escape that needs three other cards
+# (Oracle id 0ad557fc-6b7e-4f7e-b060-e3c8ec8acf6d) is not offered from a
+# graveyard that holds it and two other cards (a real basic land, Oracle id
+# b2c6aa39-2d2a-459c-a555-fb48ba993373), however much mana p1 has; one more
+# card there offers it.
+scenario a-real-escape-creature-is-not-offered-with-too-few-other-cards
+cites 702.138a
+source cr-rule 702.138a
+seats 4
+format commander
+tag keyword escape oracle multiplayer
+def "Cinder Bird" oracle 0ad557fc-6b7e-4f7e-b060-e3c8ec8acf6d
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 graveyard "Cinder Bird" as @bird
+card p1 graveyard "Tide Flat" as @g1
+card p1 graveyard "Tide Flat" as @g2
+card p3 graveyard "Tide Flat" as @elsewhere
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @bird escape

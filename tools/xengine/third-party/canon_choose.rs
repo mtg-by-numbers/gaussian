@@ -544,20 +544,22 @@ fn state_mutated(before: &Game, after: &Game) -> bool {
     false
 }
 
-/// Every candidate of `request`, when the pick must take them all: each step can add every candidate not yet
-/// taken and the selection is complete only once all are taken.
+/// Every card `request` allows, when the pick must take them all: each step can add every one not yet taken and the
+/// selection is complete only once all are taken. Cards it lists and never allows (the rest of a graveyard) are none.
 fn forced_pick(game: &Game, request: &Request) -> Option<Vec<ObjectId>> {
     let mut chosen: Vec<ObjectId> = Vec::new();
+    let mut all: Option<Vec<ObjectId>> = None;
     loop {
         let (cards, v) = selection_verdict(game, request, &chosen)?;
-        let left: Vec<usize> = (0..cards.len()).filter(|&i| !chosen.contains(&cards[i])).collect();
-        if left.is_empty() {
-            return v.complete.then_some(chosen);
+        let open: Vec<ObjectId> = cards.iter().enumerate().filter(|&(i, c)| v.addable.get(i) && !chosen.contains(c)).map(|(_, &c)| c).collect();
+        let all = all.get_or_insert_with(|| open.clone());
+        if chosen.len() == all.len() {
+            return (v.complete && open.is_empty()).then_some(chosen);
         }
-        if v.complete || !left.iter().all(|&i| v.addable.get(i)) {
+        if v.complete || open.len() + chosen.len() != all.len() {
             return None;
         }
-        chosen.push(cards[left[0]]);
+        chosen.push(open[0]);
     }
 }
 

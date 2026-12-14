@@ -31,6 +31,8 @@ group! {
     NeitherScanSkipped,
     /// Nightbound alone makes it day, not night (CR 702.145g).
     NightboundAloneMakesDay,
+    /// The first day or night is heard as day becoming night or the reverse (CR 732.1, 603.2).
+    DayNightHearsTheFirst,
     /// The check turns a daybound permanent with its back face up and a nightbound one with its front face up, not the reverse (CR 702.145c, 702.145f).
     BoundTurnsTheWrongFace,
 }
@@ -49,6 +51,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BoundReadsPrintedFace, "bound-reads-printed-face"),
     (M::NeitherScanSkipped, "neither-scan-skipped"),
     (M::NightboundAloneMakesDay, "nightbound-alone-makes-day"),
+    (M::DayNightHearsTheFirst, "day-night-hears-the-first"),
     (M::BoundTurnsTheWrongFace, "bound-turns-the-wrong-face"),
 ];
 
@@ -124,6 +127,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-copy-of-a-nightbound-permanent-makes-it-night"],
     ),
     (
+        M::DayNightHearsTheFirst,
+        &["732.1"],
+        &["a-real-creature-entering-a-game-with-neither-hears-no-change"],
+    ),
+    (
         M::BoundTurnsTheWrongFace,
         &["702.145c"],
         &["a-copy-of-a-daybound-permanent-is-not-turned-back-and-forth-at-night"],
@@ -149,5 +157,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BoundReadsPrintedFace, "gx-core::control::daynight"),
     (M::NeitherScanSkipped, "gx-core::control::daynight"),
     (M::NightboundAloneMakesDay, "gx-core::control::daynight"),
+    (M::DayNightHearsTheFirst, "gx-core::trigger::program"),
     (M::BoundTurnsTheWrongFace, "gx-core::control::daynight"),
 ];
