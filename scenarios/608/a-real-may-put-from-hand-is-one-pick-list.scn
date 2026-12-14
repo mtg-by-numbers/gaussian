@@ -1,6 +1,6 @@
 # Four seats. A real creature (Oracle id b6801429-3995-4571-92f9-ef211675c5d5,
-# a Soldier): "Whenever this creature attacks, you may put a Soldier creature
-# card from your hand onto the battlefield tapped and attacking." The
+# a Soldier) whose attack trigger lets its controller put a Soldier creature
+# card from their hand onto the battlefield tapped and attacking. The
 # controller's one optional choice over the cards of their hand is posed as one
 # list: a pick per candidate and a done, never a yes or no that names no card
 # (CR 608.2d). Taking the done declines: nothing enters, both cards stay in

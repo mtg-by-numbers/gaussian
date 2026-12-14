@@ -72,6 +72,7 @@ fn is_creation(e: &Effect) -> bool {
             | Effect::CreateTokensAttached(..)
             | Effect::CreateTokensAttacking(..)
             | Effect::CreateTokenCopies(_)
+            | Effect::CreateTokenCopiesAttacking(..)
             | Effect::Populate(_)
     )
 }
@@ -162,6 +163,7 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
             .and_then(|r| key(r).map(|k| (false, k)))
             .or_else(|| {
                 l.strip_prefix("CREATE_TOKEN_COPY ")
+                    .or_else(|| l.strip_prefix("CREATE_TOKEN_COPY_TAPPED "))
                     .and_then(|r| key(r).map(|k| (true, k)))
             })
             .or_else(|| {

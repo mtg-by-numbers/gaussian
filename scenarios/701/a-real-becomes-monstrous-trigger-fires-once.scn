@@ -1,0 +1,60 @@
+# Four seats. A real 4/4 Dragon (Oracle id 7a770865-9383-45aa-883f-21ee649d1ea3)
+# grows to 7/7 on monstrosity 3 and triggers to deal each opponent damage equal
+# to their hand size; activating monstrosity again does nothing (CR 701.37a).
+scenario a-real-becomes-monstrous-trigger-fires-once
+cites 701.37a
+source cr-rule 701.37a
+seats 4
+format commander
+tag keyword activated trigger counters designation oracle multiplayer
+def "Red Drake" oracle 7a770865-9383-45aa-883f-21ee649d1ea3
+
+[setup]
+card p1 battlefield "Red Drake" as @drake
+card p2 hand "Filler Card" x 2
+card p3 hand "Filler Card" x 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {10}{R}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @drake ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monstrous @drake
+stats @drake 7 7
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 39
+life p4 40
+
+[actions]
+p1 activate @drake ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monstrous @drake
+stats @drake 7 7
+count p1 stack 0
+life p2 38
+life p3 39
+life p4 40

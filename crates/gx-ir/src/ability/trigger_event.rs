@@ -292,4 +292,11 @@ pub enum TriggerEvent {
         to: PlayerSet,
         objects: Filter,
     },
+    /// A permanent passing the filter becomes monstrous (CR 701.37a, 603.2):
+    /// "when this creature becomes monstrous".
+    BecomesMonstrous(Filter),
+    /// A permanent passing the filter connives (CR 701.50f, 603.2): "whenever a
+    /// creature you control connives". Reads last known information when the
+    /// permanent left the battlefield before conniving (CR 701.50b).
+    Connives(Filter),
 }

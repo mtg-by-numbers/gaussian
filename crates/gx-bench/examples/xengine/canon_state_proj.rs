@@ -10,6 +10,7 @@ use gx_core::control::GAME_OVER_FLAG;
 use gx_oracle::canon::{
     BattlefieldEntry, MAX_SEATS, Projection, REF_NONE, SeatProjection, fnv1a64,
 };
+use gx_oracle::trace::PermChars;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::commander as cmdr;
 use gx_state::store::ObjRef;
@@ -55,6 +56,8 @@ pub struct ProjBuffers {
     pub command: Vec<u16>,
     pub battlefield: Vec<BattlefieldEntry>,
     pub bf_slots: Vec<u16>,
+    /// Layer results parallel to `battlefield`, filled by `overlay_controllers`.
+    pub bf_chars: Vec<PermChars>,
     pub stack: Vec<u16>,
     gy_slots: Vec<u16>,
     ex_slots: Vec<u16>,

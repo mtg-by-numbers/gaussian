@@ -392,4 +392,20 @@ pub enum Library {
         /// How many cards from the top.
         n: u8,
     },
+    /// Put `from` onto the battlefield under `controller`, tapped if `tapped`,
+    /// with optional entering `counters`, and attacking `at` (or the
+    /// controller's choice of a player or planeswalker when `None`; CR 508.4,
+    /// 506.3, 400.6, 110.2a, 122.6). Appended variant.
+    PutAttacking {
+        /// What moves onto the battlefield.
+        from: Chosen,
+        /// Who controls it as it enters.
+        controller: PlayerRef,
+        /// It enters tapped (CR 614.1d).
+        tapped: bool,
+        /// Optional entering counter kind and count (CR 122.6).
+        counters: Option<(crate::effect::Counter, Value)>,
+        /// The player it attacks, or `None` for the controller's choice.
+        at: Option<PlayerRef>,
+    },
 }

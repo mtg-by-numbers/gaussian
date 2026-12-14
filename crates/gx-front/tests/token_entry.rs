@@ -87,3 +87,29 @@ fn several_recipes_or_players_stay_refused() {
     let all = r#"{"kind":"All"}"#;
     refused(&op(&attacking("null", false), true, all, RECIPE), "engine:token controller");
 }
+
+const COPY_RECIPE: &str = r#"{"amount":{"args":1,"kind":"Constant"},"recipe":{"Copy":{
+    "exceptions":[],"object":{"kind":"Source"}}},"words":"CreatingEffect"}"#;
+
+fn move_bf(tapped: bool, counters: &str, state: &str) -> Value {
+    let s = format!(
+        r#"{{"kind":"Move","args":{{"destination":{{"Battlefield":{{"arrival":{{
+        "controller":null,"counters":[{counters}],"states":[{state}],"tapped":{tapped}}},
+        "controller":{{"Player":{{"kind":"AbilityController"}}}}}}}},
+        "objects":{{"args":{{"kind":"Source"}},"kind":"One"}},"qualifiers":[]}}}}"#
+    );
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+#[test]
+fn token_copy_and_card_put_attacking_lower() {
+    use gx_front::ir::{effect::Counter, library::Library::PutAttacking};
+    let c = op(&attacking("null", false), true, ONE, COPY_RECIPE);
+    assert!(matches!(effects_of(&c).as_deref(), Ok([Effect::CreateTokenCopiesAttacking(k, None)]) if k.tapped));
+    refused(&op(&attacking(BOUND0, true), true, ONE, COPY_RECIPE), "engine:token entry");
+    let plain = move_bf(true, "", &attacking("null", false));
+    assert!(matches!(effects_of(&plain).as_deref(), Ok([Effect::Library(l)]) if matches!(&**l, PutAttacking { tapped: true, counters: None, at: None, .. })));
+    let plus = r#"[{"PowerToughness":[1,1]},{"args":1,"kind":"Constant"}]"#;
+    let ctr = move_bf(true, plus, &attacking("null", false));
+    assert!(matches!(effects_of(&ctr).as_deref(), Ok([Effect::Library(l)]) if matches!(&**l, PutAttacking { tapped: true, counters: Some((Counter::PlusOne, _)), at: None, .. })));
+}

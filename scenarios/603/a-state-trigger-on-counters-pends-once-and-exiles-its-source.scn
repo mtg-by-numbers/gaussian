@@ -1,6 +1,7 @@
-# A real card (by Oracle id; the name here is invented): "when there are four
-# or more page counters on this, exile it; if you do, you gain 4 life" is a
-# state trigger (CR 603.8). Three counters are not enough. The fourth makes it
+# A real card (by Oracle id; the name here is invented) has a state trigger (CR
+# 603.8): once four or more page counters sit on it, it exiles itself and, if it
+# did, its controller gains 4 life. Three counters are not enough. The fourth
+# makes it
 # trigger; while that trigger waits on the stack a fifth counter does not make
 # it trigger again (CR 603.8), so the exile and the four life happen once.
 scenario a-state-trigger-on-counters-pends-once-and-exiles-its-source

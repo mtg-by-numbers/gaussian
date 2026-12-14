@@ -314,6 +314,10 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
         // CR 603.10b: the phasing permanent is the event's subject.
         T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
+        // CR 701.37a: the permanent becoming monstrous is the event's subject.
+        T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f),
+        // CR 701.50f: the conniving permanent is the event's subject.
+        T::Connives(f) => (On::Connives, seat::ANY, f),
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),

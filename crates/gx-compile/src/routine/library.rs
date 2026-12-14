@@ -265,6 +265,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         } => split_found(*take, (*to, *tapped, controller), *rest, c, t)?,
         Library::ExileTop { player, n } => exile_top(player, n, c, t)?,
         Library::RevealTop { player, n } => super::reveal_top::line(player, *n, c, t)?,
+        Library::PutAttacking { .. } => put_attacking(x, c, t)?,
     }
     Ok(())
 }
@@ -326,6 +327,47 @@ fn put_set_battlefield(
     each_obj(set, t.batched, true, t, c, |o| {
         format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}")
     })
+}
+
+/// Compiles [`Library::PutAttacking`] (CR 508.4, 506.3, 400.6, 110.2a, 122.6).
+fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Library::PutAttacking {
+        from,
+        controller,
+        tapped,
+        counters,
+        at,
+    } = x
+    else {
+        return Err("engine:put attacking shape".into());
+    };
+    let tapped = *tapped;
+    if !c.adds.is_empty() || t.batched {
+        return Err("engine:put attacking in a mana ability or batch".into());
+    }
+    let set_reg = if t.lines.last().map(String::as_str) == Some("COLLECT_NEXT s0") {
+        0
+    } else {
+        let s = super::sacrifice::free_set(t, "put attacking")?;
+        t.lines.push(format!("COLLECT_NEXT s{s}"));
+        s
+    };
+    let mark = t.next;
+    let counters = counters
+        .as_ref()
+        .filter(|_| !crate::toggle::on("put-attacking-drops-counters"));
+    match (from, counters) {
+        (Chosen::Set(set), None) => put_set_battlefield(set, tapped, controller, false, c, t)?,
+        (Chosen::Set(set), Some((k, n))) => {
+            super::put_counter::line_with(set, (*controller, tapped), (*k, n), c, t)?;
+        }
+        _ => return Err("engine:put attacking shape".into()),
+    }
+    t.release(mark, c);
+    if !crate::toggle::on("put-card-attacking-not-attacking") {
+        super::tokens::enter_attacking_in(set_reg, at.as_ref(), c, t)?;
+    }
+    Ok(())
 }
 
 /// `MOVE_SET`'s zone operand: exile (`zone_code::EXILE`, 5), cards moved in

@@ -86,6 +86,13 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             }
             i += 1;
         }
+        // A rebound spell's 702.88a rules entry follows.
+        if repl_index::rebound::here(prog, &f, slot, si) {
+            if idx.entry(i) != repl_index::entry_of(&repl_index::rebound::def(), src, NIL) {
+                return false;
+            }
+            i += 1;
+        }
     }
     shields_numbered(g, &idx, i)
 }

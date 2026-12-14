@@ -1,5 +1,6 @@
-# "Whenever a creature you control enters, put a +1/+1 counter on that
-# creature": the ability refers to the entering creature through its trigger
+# An enters trigger puts a +1/+1 counter on each creature its controller puts
+# onto the battlefield: the ability refers to the entering creature through its
+# trigger
 # condition, so it still gets the counter when the ability resolves although
 # an effect made it a noncreature in the meantime (CR 608.2k).
 scenario a-trigger-object-is-still-acted-on-after-it-stops-being-a-creature

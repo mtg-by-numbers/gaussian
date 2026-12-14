@@ -1,6 +1,7 @@
 # Four seats. The same real creature (Oracle id
-# b6801429-3995-4571-92f9-ef211675c5d5): "you may put a Soldier creature card
-# from your hand onto the battlefield tapped and attacking". Its controller
+# b6801429-3995-4571-92f9-ef211675c5d5), whose attack trigger lets its
+# controller put a Soldier creature card from hand onto the battlefield tapped
+# and attacking. Its controller
 # holds no Soldier (a card that fails the filter is not a candidate), so the
 # choice over the set has nothing to pick: no list, no yes or no, and the
 # trigger resolves at once, leaving the hand as it was (CR 608.2d).

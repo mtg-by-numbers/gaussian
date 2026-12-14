@@ -242,6 +242,10 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
         // CR 603.10b: "when this phases out"; looks back at the permanent.
         ("Object", Some("PhasesOut")) => TriggerEvent::PhasesOut(objects()?),
+        // CR 701.37a: "when this creature becomes monstrous".
+        ("Object", Some("BecomesMonstrous")) => TriggerEvent::BecomesMonstrous(objects()?),
+        // CR 701.50f: "whenever a creature you control connives".
+        ("Object", Some("Connives")) => TriggerEvent::Connives(objects()?),
         // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the
         // graveyard's owner is the `InZone` member of the objects.
         ("Object", Some("LeavesGraveyard")) => graveyard_leaver(field(a, "objects"))?,

@@ -11,8 +11,9 @@ use gx_oracle::canon::{
     created_ref, dealt_ref, dealt_seat, options_hash, rolling, step as cstep,
 };
 use gx_oracle::trace::{
-    BotViewRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, OptionsRec, ProjectionBytesRec,
-    SyncRec, ViewBytesRec, is_digest_line,
+    BotViewRec, CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec,
+    OptionsRec, PermChars, ProjectionBytesRec, SyncRec, ViewBytesRec, chars_byte_len, chars_bytes,
+    chars_hash, is_digest_line,
 };
 use gx_state::event::emit::commander as cmdr;
 use gx_state::event::{EmitStore, Purpose, SourceFlag};
@@ -390,6 +391,10 @@ pub struct TraceOut {
     pub rolling: u64,
     pub record_trace: bool,
     pub verbose: bool,
+    /// `XENGINE_TRACE_CHARS=1`: a `C` record (and an `F` one when verbose)
+    /// follows each `S` (`gx_oracle::trace` `chars`). Off by default, so a
+    /// trace stays byte-identical.
+    pub chars: bool,
     pub trace: String,
     line: String,
     pbuf: Vec<u8>,
@@ -404,6 +409,8 @@ impl TraceOut {
             rolling: ROLLING_INIT,
             record_trace,
             verbose: record_trace && verbose,
+            chars: record_trace
+                && std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1"),
             // A recorded trace is output that grows with the game; one block up
             // front keeps a short window from allocating mid-game.
             trace: if record_trace {
@@ -467,7 +474,35 @@ impl TraceOut {
         // lists are not compared (gx-oracle `canon`, "Projection"; parity.py
         // `GAME_OVER_ZONES`), so it excludes no game.
         self.emit_sync_hash(k, hash);
+        if self.chars {
+            self.emit_chars(k, &pb.bf_chars);
+        }
         hash
+    }
+
+    /// Emits the `C` record (and, verbose, its `F` bytes) of one sync point:
+    /// side data, never in the rolling digest (`is_digest_line`).
+    fn emit_chars(&mut self, k: u32, chars: &[PermChars]) {
+        self.line.clear();
+        let rec = CharsRec {
+            game: self.game_idx,
+            k,
+            chars_hash: chars_hash(chars),
+        };
+        let _ = rec.write(&mut self.line);
+        self.emit_line();
+        if self.verbose {
+            self.pbuf.resize(chars_byte_len(chars.len()), 0);
+            let n = chars_bytes(chars, &mut self.pbuf);
+            self.line.clear();
+            let _ = CharsBytesRec {
+                game: self.game_idx,
+                k,
+                bytes: &self.pbuf[..n],
+            }
+            .write(&mut self.line);
+            self.emit_line();
+        }
     }
 
     /// Emits one `M` payment record (`--pay-trace`): a formatted line, so the

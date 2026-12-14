@@ -137,7 +137,8 @@ class ExtraFixtures(unittest.TestCase):
             for row in list(doc["pairs"].values()) + [doc["all"]]:
                 seen.update(row["class_histogram"])
                 skipped.update(row["excluded_by_reason"])
-        self.assertEqual(seen, set(parity.CLASSES))
+        # `chars` needs the C and F side records; test_chars.py builds its games.
+        self.assertEqual(seen, set(parity.CLASSES) - {"chars"})
         self.assertEqual(skipped, {"chance", "stall", "unencodable", "refused", "missing"})
 
 
@@ -881,7 +882,7 @@ class FollowAndPayFixtures(unittest.TestCase):
 
 # The gate's parity step names this file and test_parity_run.py only; the parity directory's other
 # test files ride along here, so a new one needs a line below and never a gate change.
-SIBLINGS = ("test_classes", "test_lockstep", "test_summary")
+SIBLINGS = ("test_chars", "test_classes", "test_lockstep", "test_summary")
 
 
 def load_tests(loader, tests, pattern):

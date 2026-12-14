@@ -25,6 +25,7 @@
 pub(crate) mod chapter;
 pub(crate) mod control_change;
 mod energy;
+mod keyword;
 
 use super::{Seen, condition_holds, dmgtrig, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
@@ -70,6 +71,7 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
             seat_ok(t.seat, event_seat(g, at.ev), ctl)
                 || gx_state::mutant::on("becomes-target-seat-ignored")
         }
+        (On::Connives, act_kind::CONNIVED) => true,
         _ => false,
     }
 }
@@ -78,7 +80,7 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
 fn declared_cause(cause: u8) -> bool {
     matches!(
         cause,
-        act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET
+        act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET | act_kind::CONNIVED
     )
 }
 
@@ -507,25 +509,18 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
         Some(K::SetFace) if t.on == gx_prog::spell::On::ClassLevel => return false,
-        // CR 508.3f, 509.3e, 509.3g: the declaration of blockers names each
-        // attacker it counts, so these rows fall through to the object path
-        // (subject, `this` relation, filter).
-        // CR 603.2, 115.1: a permanent becomes a target, the same way.
+        Some(K::Designate) if !keyword::monstrous_ok(t.on, ev) => return false,
+        // CR 508.3f, 509.3e, 509.3g, 115.1, 701.50f: object-naming `Act` rows
+        // fall through to the object path (subject, `this` relation, filter).
         Some(K::Act) if declared_cause(ev.cause) => {
             if !declared_ok(g, t, at, ctl) {
                 return false;
             }
         }
-        // CR 701.62b ("whenever a player manifests dread"), CR 701.54d
-        // ("whenever the Ring tempts you") and CR 700.13 (a crime).
+        // CR 701.62b, 701.54d, 700.13: seat-only `Act` rows.
         Some(K::Act) => {
-            let want = match t.on {
-                gx_prog::spell::On::ManifestDread => act_kind::MANIFEST_DREAD,
-                gx_prog::spell::On::RingTempts => act_kind::RING_TEMPTS,
-                gx_prog::spell::On::CommitsCrime => act_kind::CRIME,
-                _ => return false,
-            };
-            return ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl);
+            return keyword::seat_act_cause(t.on)
+                .is_some_and(|want| ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl));
         }
         // CR 603.2, 120.1, 615.13: damage dealt, or prevented, is the dmgtrig family's.
         Some(K::DamageDealt | K::ShieldUse) => return dmgtrig::matches(g, d, prog, t, e, at, ctl),
@@ -543,11 +538,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if (rel == this::SOURCE && !same && !any_blocker) || (rel == this::OTHER && same) {
         return false;
     }
-    // CR 603.10c: "whenever this becomes unattached" fires on leaving,
-    // unattaching, or re-attaching to a different host only if the permanent
-    // was attached before the batch (store is pre-batch in phase 2). Reading
-    // `s.attached` directly ensures SBA 704.5n/p unattaching after the host
-    // already left (stale `attached`) still triggers.
+    // CR 603.10c: "whenever this becomes unattached" requires prior attachment.
     if t.on == gx_prog::spell::On::Unattached {
         let prev = slot_of(g, at.subject)
             .and_then(|si| g.regions().slots.get(si))
@@ -561,7 +552,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     let v = d.view();
     let si = slot_of(g, filter_subject(t, at));
-    let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
+    let Some(ch) = keyword::subject_chars(g, &v, t.on, si, filter_subject(t, at)) else {
         return false;
     };
     // CR 122.6: counters seat is the placer; every other row's seat is the subject's controller.

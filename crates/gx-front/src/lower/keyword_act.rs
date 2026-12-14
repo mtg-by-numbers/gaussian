@@ -225,9 +225,9 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
 /// shape.
 pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    // A goad of a set (CR 701.15a) is one effect (`lanes::goad`).
+    // A goad of a set or target union (CR 701.15a) (`lanes::goad`).
     if field(field(a, "action"), "Goad").obj().is_some() {
-        return super::lanes::goad::each(a).map(|e| vec![e]);
+        return super::lanes::goad::each(a);
     }
     let phase = field(field(a, "action"), "PhaseOut");
     if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {

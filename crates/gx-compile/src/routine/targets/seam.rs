@@ -83,6 +83,12 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
+        Effect::CreateTokenCopiesAttacking(k, at) => {
+            obj_ref(k.of, seen);
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
+        }
         Effect::CreateTokensAttached(k, host, _) => {
             super::tokens(k, seen);
             obj_ref(*host, seen);

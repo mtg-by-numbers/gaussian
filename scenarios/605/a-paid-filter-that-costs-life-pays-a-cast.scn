@@ -1,4 +1,4 @@
-# "{1}, {T}, pay 1 life: add one mana of any colour" is a mana ability that
+# A mana ability that costs {1}, {T} and 1 life and adds one mana of any colour
 # converts: beside a blue land and a creature that taps for green, one of
 # them pays the `{1}` and the source adds the colour asked for, so `{R}{1}`
 # is castable and so is `{B}`; three units are one too many (CR 118.3, 119.4,
