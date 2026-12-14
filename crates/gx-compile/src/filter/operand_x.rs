@@ -16,7 +16,7 @@ pub(super) const AT_COST: u16 = 0;
 /// scope, a trigger subject and a combat filter refuse.
 pub(super) fn compile(site: Site) -> Result<(), Refusal> {
     match site {
-        Site::Routine | Site::SpellTarget | Site::Other => Ok(()),
+        Site::Routine | Site::SpellTarget | Site::SpellCost | Site::Other => Ok(()),
         Site::Cost | Site::Static | Site::TriggerSubject | Site::Combat => Err(NUMBER.into()),
     }
 }

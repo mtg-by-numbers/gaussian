@@ -123,3 +123,43 @@ fn a_given_cast_row_names_the_spell_as_its_source() {
     assert_eq!(row(&given).triggers[0].this & bit, bit);
     assert_eq!(row(&card(Zone::Hand)).triggers[0].this & bit, 0);
 }
+
+/// CR 601.2a, 601.2f: "spells you cast from your graveyard cost {1} less" is a cost
+/// modifier whose spell filter tests the zone the spell is cast from; the filter reads
+/// it, and no other site compiles the zone atom (it is filled only as a cost is set).
+#[test]
+fn a_cost_modifier_over_spells_cast_from_a_zone_reads_the_cast_zone() {
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_ir::filter::Relation;
+    let yard = Filter::AllOf(vec![
+        Filter::CastFrom(Zone::Graveyard),
+        Filter::Owner(Relation::You),
+    ]);
+    let c = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::CostMod(Box::new(CostMod {
+            who: Who::You,
+            spells: yard.clone(),
+            pips: vec![(None, 1)],
+            increase: false,
+            scale: Scale::Fixed,
+            coloured_only: false,
+        }))],
+        ..Card::default()
+    };
+    let r = row(&c);
+    let f = &r.cost_mods.mods[0].filter;
+    assert!(f.reads_cast_from());
+    assert!(!r.reads_cast_from());
+    // The same filter as a trigger's spell filter has no zone to read.
+    let mut t = card(Zone::Graveyard);
+    let Ability::Triggered { event: TriggerEvent::Cast { spells, .. }, .. } = &mut t.abilities[0]
+    else {
+        unreachable!()
+    };
+    *spells = yard;
+    assert_eq!(
+        compile(&t, &Subtypes::default()).err().as_deref(),
+        Some("engine:cast from filter site")
+    );
+}

@@ -223,7 +223,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
-        | Filter::HasFamily(_) => {}
+        | Filter::HasFamily(_)
+        | Filter::CastFrom(_) => {}
     }
 }
 

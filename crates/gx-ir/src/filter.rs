@@ -368,6 +368,11 @@ pub enum Filter {
     /// name the reference has as the effect applies. Only an earlier target
     /// is lowered.
     SharesNameWith(ObjRef),
+    // #2733 statics over the spells you cast (D-LABEL append)
+    /// The spell was cast from this zone (CR 601.2a): read where a spell is being
+    /// cast and its cost is set (a cost modifier's spell filter, CR 601.2f); a
+    /// copy was not cast (CR 707.10).
+    CastFrom(Zone),
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

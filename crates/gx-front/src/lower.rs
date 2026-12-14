@@ -70,6 +70,7 @@ pub mod modal;
 mod modeword;
 pub mod mostlife;
 // Wave 11.
+pub mod cast_filter;
 pub mod casting;
 pub mod cda;
 pub mod counter;
