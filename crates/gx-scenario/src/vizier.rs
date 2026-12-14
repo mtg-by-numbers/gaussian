@@ -17,6 +17,7 @@ mod choice;
 mod drive;
 mod library;
 mod observe;
+mod pay_pick;
 mod payment;
 mod reserve;
 mod settle;

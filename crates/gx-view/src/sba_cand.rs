@@ -256,6 +256,12 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
         b |= 1 << obj::COUNTERS;
     }
+    // CR 704.5r: more counters of a kind than the card states it may carry.
+    if prog.has_counter_limits()
+        && counter::over_limit(prog, v, (s, si), &e, |k| counters_of(f, s, k)).is_some()
+    {
+        b |= 1 << obj::COUNTERS;
+    }
     if types & ty::ENCHANTMENT != 0 && prog.has_sagas() {
         b |= saga::bit(f, v, prog, s, si, &e);
     }

@@ -77,3 +77,16 @@ fn cast_and_activate_cost_choices_read_and_refuse_bad_forms() {
         assert_eq!(run(&st, act), Err((u, kind)));
     }
 }
+
+#[test]
+fn an_activation_keeps_the_modes_it_names() {
+    let st = format!("card oracle \"{ID2}\" as $a {{ owner = A; zone = battlefield; }}");
+    let c = run(
+        &st,
+        "A activate $a ability printed 2 choosing { mode_group 1 = [mode 3]; };\n\
+         A activate $a ability printed 1;",
+    )
+    .expect("reads the modes");
+    assert!(matches!(&c.actions[0], Act::Activate { modes, .. } if modes == &[3]));
+    assert!(matches!(&c.actions[1], Act::Activate { modes, .. } if modes.is_empty()));
+}

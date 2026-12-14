@@ -122,6 +122,7 @@ impl Reader<'_> {
                         ability: small(*n, "ability")?,
                         creating: t.creating,
                         targets: t.targets,
+                        modes: t.modes,
                         costs: t.costs,
                         producing: t.producing,
                         x: t.x,
