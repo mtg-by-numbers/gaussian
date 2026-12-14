@@ -1,0 +1,79 @@
+# Four seats. Recover (CR 702.59a) is a triggered ability that works from the
+# graveyard (CR 113.6b): when a creature is put into its owner's graveyard from
+# the battlefield, the card's controller may pay the recover cost; if so the
+# card returns to the hand, otherwise it is exiled. A real instant with
+# recover {1}{G} (Oracle id 2c092ed4-4dbb-41ec-9e07-e59b9676802e) sits in p1's
+# graveyard twice, so each copy has its own trigger. A creature of p2 that
+# dies triggers neither copy; a creature of p1 that dies triggers both, one
+# paid and one declined.
+scenario a-real-recover-card-pays-to-return-or-is-exiled-when-your-creature-dies
+cites 702.59a
+source cr-rule 702.59a
+seats 4
+format commander
+tag keyword recover oracle zone
+def "Stand-in Recoverer" oracle 2c092ed4-4dbb-41ec-9e07-e59b9676802e
+def "Field Hound" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+
+[setup]
+card p1 graveyard "Stand-in Recoverer" as @rec_a
+card p1 graveyard "Stand-in Recoverer" as @rec_b
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Field Hound" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{G}{1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @theirs
+
+[expect]
+zone @theirs graveyard
+zone @rec_a graveyard
+zone @rec_b graveyard
+decision p1 priority main1
+
+[actions]
+p1 op DESTROY @mine
+
+[expect]
+zone @mine graveyard
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 hand 1
+count p1 graveyard 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 hand 1
+count p1 graveyard 1
+count p1 exile 1
