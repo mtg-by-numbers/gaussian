@@ -540,6 +540,15 @@ impl Exec<'_> {
         Ok(Some(u32::from(ends)))
     }
 
+    /// `GET` of `DAMAGE` (CR 120.3e): the damage marked on slot `si` now. The
+    /// wrong engine (point `marked-damage-unread`) reads none.
+    fn marked<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u32> {
+        if gx_state::mutant::on("marked-damage-unread") {
+            return Some(0);
+        }
+        g.regions().slots.get(si).map(|s| u32::from(s.damage))
+    }
+
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
     fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -618,6 +627,9 @@ impl Exec<'_> {
         };
         if p == prop::OWNER {
             return Ok(g.regions().slots.get(si).map(|s| u32::from(s.owner())));
+        }
+        if p == prop::DAMAGE {
+            return Ok(Self::marked(g, si));
         }
         // CR 613.1b, 611.2a: whether a control effect that can end reaches it.
         if p == prop::CONTROL_ENDS {
