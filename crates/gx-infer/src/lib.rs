@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod attn;
+pub mod batch;
 pub mod file;
 pub mod fixed;
 pub mod kit;
