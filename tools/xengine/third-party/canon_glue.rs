@@ -1740,12 +1740,19 @@ impl Canon {
             let mana = self.mana_taps_of_x(game, me, options, o);
             return bounds.map(|b| { let most = b.last().map_or(0, |&x| x.saturating_sub(mana)); b.into_iter().filter(|&x| x <= most).collect() });
         }
-        let cost = cost_of(game, o).filter(|c| c.x > 0).map(|c| changed_cost(game, me, o, c))?;
+        cost_of(game, o).filter(|c| c.x > 0)?;
         let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
         let tied = o.kind == ActionKind::CastSpell && o.source.is_some_and(|s| x_is_a_targets(game.cards.get(game.state.obj(s).card).text));
         let mut xs = Vec::new();
         for x in 0..=MAX_X {
-            if !self.can_pay(game, me, options, o, &[&cost], x, have)? {
+            // The total cost holds X's value before a reduction is taken off it (CR 601.2f, 107.3): a reduction
+            // larger than the generic part the card prints pays for X too.
+            let cost = cost_of(game, o).map(|mut c| {
+                c.generic += u32::from(c.x) * x;
+                c.x = 0;
+                changed_cost(game, me, o, c)
+            })?;
+            if !self.can_pay(game, me, options, o, &[&cost], 0, have)? {
                 break;
             }
             xs.push(x);
@@ -1910,14 +1917,13 @@ impl Canon {
         Answer::Divided(targets.iter().copied().zip(got).collect())
     }
 
-    fn filled(&mut self, game: &Game, me: PlayerId, o: &ActionOption, purpose: u64, at: &At) -> Action {
+    fn filled(&mut self, game: &Game, me: PlayerId, o: &ActionOption, left: Vec<Target>, purpose: u64, at: &At) -> Action {
         let mut a = Action::of(o);
-        if o.targets_required > 0 && !o.target_candidates.is_empty() {
+        if o.targets_required > 0 && !left.is_empty() {
             // `targets_required` is the maximum; the minimum is the same, or 0 when `targets_optional` (F5), and
             // then the records carry the decline record from the first pick on.
             let n = o.targets_required as usize;
             let least = if o.targets_optional { 0 } else { n };
-            let left: Vec<Target> = o.target_candidates.iter().copied().collect();
             a.targets = match self.pick_targets(game, me, purpose, left, least, n, false, at) {
                 Some(t) => t.into_iter().collect(),
                 None => first_filled(o).targets,
@@ -2079,7 +2085,25 @@ impl Canon {
                 self.x_announced = Some(x);
             }
         }
-        Answer::Act(self.filled(game, me, o, purpose, &at))
+        let left = self.payable_targets(game, me, options, o);
+        Answer::Act(self.filled(game, me, o, left, purpose, &at))
+    }
+
+    /// The candidate targets of cast `o` its cost can still be paid with, where a cost change reads the target
+    /// ("costs {3} less if it targets a tapped creature"): a target that leaves the cost unpaid makes the cast
+    /// illegal (CR 601.2c, 601.2f, 601.2h), so it is not offered. Every candidate otherwise, or when none pays.
+    fn payable_targets(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Vec<Target> {
+        let all: Vec<Target> = o.target_candidates.iter().copied().collect();
+        let Some(s) = o.source.filter(|_| o.kind == ActionKind::CastSpell && o.targets_required == 1) else { return all };
+        let with = |t: &[Target]| cost_of(game, o).filter(|c| c.x == 0).map(|c| changed_with(game, me, o, s, c, t));
+        let Some(plain) = with(&[]) else { return all };
+        if all.iter().all(|t| with(&[*t]).is_some_and(|c| total_of(&c) == total_of(&plain))) {
+            return all;
+        }
+        let have = i64::from(game.state.player(me).life);
+        let kept: Vec<Target> =
+            all.iter().copied().filter(|t| with(&[*t]).is_some_and(|c| self.can_pay(game, me, options, o, &[&c], 0, have) == Some(true))).collect();
+        if kept.is_empty() { all } else { kept }
     }
 
 /// An entry choice gaussian poses as two `MODE`s (0 yes, 1 no) where this engine asks a "may".
@@ -2856,7 +2880,8 @@ impl Canon {
                     self.mode_sets = None;
                 }
                 let eligible: Vec<u32> = eligible.iter().map(|&m| m as u32).collect();
-                self.native_unless(game, p, request, st, |c| c.modes(game, me, purpose, &eligible, *count as usize, *at_most as usize))
+                let paws = pawprint_modes(card.text);
+                self.native_unless(game, p, request, st, |c| c.modes(game, me, purpose, &eligible, *count as usize, *at_most as usize, paws))
             }
             RequestKind::UnlessPays { options, question, remaining, source, .. } => {
                 self.yields.clear();

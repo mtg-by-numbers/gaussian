@@ -96,6 +96,18 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
     if x.cda {
         return Ok(None);
     }
+    // Wrong compile (CR 613.1e): an added colour of a resolved effect adds none.
+    if crate::toggle::on("effect-colour-add-dropped")
+        && matches!(
+            x.change,
+            CdaChange::Colors {
+                mode: gx_ir::cda::Mode::Add,
+                ..
+            }
+        )
+    {
+        return Ok(Some(Op::AddColors(0)));
+    }
     op_of(x, st).map(Some)
 }
 

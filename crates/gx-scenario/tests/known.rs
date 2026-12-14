@@ -685,4 +685,51 @@ fn an_expect_step_checks_facts_mid_way_and_refuses_bad_ones() {
     assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":1}]}"#), "`facts` is not a list");
     assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":[{"life":0,"is":20}],"zap":1}]}"#), "unknown key `zap` in an `expect` step");
     assert_eq!(refused(r#"{"id":"x","steps":[{"op":"expect","facts":[{"zap":1}]}]}"#), "unknown key `zap` in an expectation");
+
+// ---- cast attackers blocked, drawn cards named, open choices when another seat acts
+
+#[test]
+fn a_creature_that_entered_by_cast_can_be_blocked() {
+    let body = r#"{"id":"blk","defs":{"Stand-in Sprinter":"creature cost {R} 2/2 keywords haste","Stand-in Guard":"creature 2/3"},"setup":{"p0":{"hand":["Stand-in Sprinter"],"mana":"R"},"p1":{"battlefield":["Stand-in Guard"]}},"steps":[{"op":"cast","seat":0,"card":"Stand-in Sprinter"},{"op":"resolve","all":true},{"op":"pass-to","seat":0,"active":0,"step":"begin-combat"},{"op":"pass","seat":0},{"op":"pass","seat":1},{"op":"attack","seat":0,"card":"Stand-in Sprinter","at":1},{"op":"pass","seat":0},{"op":"pass","seat":1},{"op":"block","seat":1,"card":"Stand-in Guard","blocks":"Stand-in Sprinter"},{"op":"pass-to","seat":0,"active":0,"step":"main2"}],"expect":[{"life":1,"is":20},{"zone":"Stand-in Sprinter","is":"graveyard"},{"damage":"Stand-in Guard","is":2}]}"#;
+    let r = known::run_lines(body, 1).remove(0);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+}
+
+#[test]
+fn a_card_drawn_in_the_game_can_be_cast_played_and_activated() {
+    // Drawn by an effect, then cast.
+    let cast_drawn = r#"{"id":"dc","defs":{"Stand-in Draw":"sorcery cost {0} does \"DRAW ctx.controller, #1; RET\"","Stand-in Bolt":"instant cost {R} target player does \"LOSE_LIFE r0, #3; RET\""},"setup":{"p0":{"hand":["Stand-in Draw"],"library":["Stand-in Bolt"],"mana":"R"},"p1":{}},"steps":[{"op":"cast","seat":0,"card":"Stand-in Draw"},{"op":"resolve","all":true},{"op":"cast","seat":0,"card":"Stand-in Bolt","targets":["p1"]},{"op":"resolve","all":true}],"expect":[{"life":1,"is":17},{"zone":"Stand-in Bolt","is":"graveyard"}]}"#;
+    let r = known::run_lines(cast_drawn, 1).remove(0);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+    // Drawn in the draw step, then played as a land.
+    let play_drawn = r#"{"id":"dp","defs":{"Stand-in Meadow":"basic land"},"setup":{"p0":{},"p1":{"library":["Stand-in Meadow"]}},"steps":[{"op":"pass-to","seat":0,"active":1,"step":"main1"},{"op":"play","seat":1,"card":"Stand-in Meadow"}],"expect":[{"zone":"Stand-in Meadow","is":"battlefield"}]}"#;
+    let r = known::run_lines(play_drawn, 1).remove(0);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+    // Drawn by an effect, then activated from hand (cycling).
+    let act_drawn = r#"{"id":"da","defs":{"Stand-in Draw":"sorcery cost {0} does \"DRAW ctx.controller, #1; RET\"","Stand-in Notes":"sorcery cost {3} cycling {1}"},"setup":{"p0":{"hand":["Stand-in Draw"],"library":["Stand-in Notes"],"mana":"C"},"p1":{}},"steps":[{"op":"cast","seat":0,"card":"Stand-in Draw"},{"op":"resolve","all":true},{"op":"activate","seat":0,"card":"Stand-in Notes","ability":0,"answers":[{"pick":["Stand-in Notes"]}]},{"op":"resolve","all":true}],"expect":[{"zone":"Stand-in Notes","is":"graveyard"},{"count":0,"zone":"hand","is":1}]}"#;
+    let r = known::run_lines(act_drawn, 1).remove(0);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+}
+
+#[test]
+fn another_seat_acting_over_an_open_choice_is_not_expressible_but_priority_and_choose_differ() {
+    // p1 has two simultaneous dies triggers (trigger-order open for p2); p0 passes over it.
+    let trig = r#"{"id":"to","defs":{"Stand-in Bear":"creature 2/2","Stand-in Watcher":"creature 1/1 triggered dies \"GAIN_LIFE ctx.controller, #1; RET\"","Stand-in Scribe":"creature 1/1 triggered dies \"GAIN_LIFE ctx.controller, #2; RET\""},"setup":{"p0":{"battlefield":["Stand-in Bear"]},"p1":{"battlefield":["Stand-in Watcher","Stand-in Scribe"]}},"steps":[{"op":"move","seat":0,"card":"Stand-in Bear","to":"graveyard"},{"op":"resolve"}],"expect":[{"life":1,"is":23}]}"#;
+    let r = known::run_lines(trig, 1).remove(0);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+    assert_eq!(r.note, "the case gives no answer to the open p2 trigger-order decision");
+    // p1 has an open choose decision (after p0 answers its own); p0 passes over it.
+    let step = r#"{"op":"resolve","answers":[{"seat":0,"kind":"choose","pick":["Stand-in Cub"]}]},{"op":"pass","seat":0}"#;
+    let r = tithe(step, LIFE);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+    assert_eq!(r.note, "the case gives no answer to the open p2 choose decision");
+    // Priority mismatch (p1 acts while p0 holds priority) stays different.
+    let (v, note) = verdict(r#"{"op":"pass","seat":1}"#, LIFE);
+    assert_eq!(v, Verdict::Different, "{note}");
+    assert!(note.contains("p2 acts but p1 decides"), "{note}");
+    // An explicit choose by the wrong seat stays different.
+    let wrong_seat = r#"{"op":"resolve","answers":[{"seat":0,"kind":"choose","pick":["Stand-in Cub"]},{"seat":0,"kind":"choose","pick":["Stand-in Cub#3"]}]}"#;
+    let r = tithe(wrong_seat, LIFE);
+    assert_eq!(r.verdict, Verdict::Different, "{}", r.note);
+    assert!(r.note.contains("p1 acts but p2 decides"), "{r:?}");
 }

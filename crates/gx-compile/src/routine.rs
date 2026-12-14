@@ -113,6 +113,7 @@ pub mod untap_next;
 pub mod until;
 mod value;
 mod word;
+mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
@@ -328,7 +329,7 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let Some(r) = word::line(e, c, t) {
+    if let Some(r) = word::line(e, c, t).or_else(|| word_library::effect(e, c, t)) {
         return r;
     }
     if t.batched && !t.after_batch.is_empty() && dest::reads_or_moves_library(e) {
@@ -693,7 +694,7 @@ fn compile_at(
         t.lines.push(format!("LOAD r{k}, r{i}"));
         t.copies[usize::from(i)] = k;
     }
-    counters_on::pre_count(b, &mut t)?;
+    created::prologue(b, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
     for (i, e) in b.effects.iter().enumerate() {

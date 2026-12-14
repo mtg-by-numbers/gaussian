@@ -11,7 +11,7 @@ use gx_state::event::emit::close_mark_logged;
 use gx_state::journal::MarkHandle;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{MARK, N_TGT, begin, stage};
+use super::{FLAGS, MARK, N_TGT, begin, stage};
 
 /// `Cast` frame `flags` bits (05-cast-frame.toml: no_stack, free, as_flash).
 pub mod flag {
@@ -297,6 +297,100 @@ fn new_targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         stage::TARGETS
     };
     cx.set_pc(top.at, pc)
+}
+
+/// Whether the frame at `at` is a copy's new targets (CR 707.10c), not the
+/// change of a spell's target (CR 115.7a: only to another legal target, and a
+/// target that cannot change stays as it is): the stack object `o` is a copy.
+pub(super) fn copys_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    o: ObjRef,
+) -> bool {
+    cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0
+        && cx
+            .g
+            .regions()
+            .slots
+            .get(usize::from(o.slot))
+            .is_some_and(|s| s.status & gx_state::zone::status::COPY != 0)
+}
+
+/// CR 707.10c, 115.7d: the answer that leaves target `i` of the copy `o` as
+/// it is, when the frame at `at` chooses new targets for it and it has one
+/// there: the seat or the slot + 16 its stored target names. The player may
+/// leave a target unchanged even if it is illegal, so the answer is offered
+/// beside the legal candidates and taken without the legality test.
+pub(super) fn kept_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    o: ObjRef,
+    i: usize,
+) -> Option<u32> {
+    if !copys_new_targets(cx, at, o) || gx_state::mutant::on("copy-target-must-change") {
+        return None;
+    }
+    let v = *super::targets_of(cx.g, o, i + 1).get(i)?;
+    if v == crate::exec::UNCHOSEN {
+        return None;
+    }
+    let seats = cx.seats() as u32;
+    Some(if v < seats {
+        v
+    } else {
+        super::SLOT_BASE + u32::from(ObjRef::from_u32(v).slot)
+    })
+}
+
+/// The target decision's candidates for target `i` of `o` (CR 601.2c): the
+/// listed legal ones, and for a copy's new targets the one it has (707.10c),
+/// in the order of the codes.
+pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    (o, i): (ObjRef, usize),
+    (specs, lookahead, by): (&[gx_prog::spell::Target], bool, u8),
+    sink: &mut crate::legal::Sink,
+) -> Result<(), StepError> {
+    use crate::legal::{class, code};
+    let mut keep = kept_answer(cx, at, o, i);
+    super::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
+        if let Some(k) = keep.filter(|&k| k <= c) {
+            if k < c {
+                sink.push(code(class::CHOOSE, k));
+            }
+            keep = None;
+        }
+        sink.push(code(class::CHOOSE, c));
+        true
+    })?;
+    if let Some(k) = keep {
+        sink.push(code(class::CHOOSE, k));
+    }
+    Ok(())
+}
+
+/// Stage 4 (CR 601.2e) of a `Cast` frame over `o`: a copy's new targets end
+/// here, each judged as it was chosen and the ones left as they were allowed
+/// to be illegal (707.10c); a changed target (115.7a) rolls back to the old
+/// one when illegal. `None` when the cast goes on to its payment.
+pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &gx_prog::spell::Spell<'_>,
+) -> Result<Option<Flow>, StepError> {
+    let at = f.at as usize;
+    if copys_new_targets(cx, at, o) {
+        return new_targets_chosen(cx, f).map(Some);
+    }
+    if !super::modes::targets_legal(cx, o, spell)? {
+        return super::abandon(cx, f).map(Some);
+    }
+    if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
+        return new_targets_chosen(cx, f).map(Some);
+    }
+    Ok(None)
 }
 
 /// The end of a copy's new targets: the mark closes and the frame pops
