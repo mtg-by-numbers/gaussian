@@ -201,6 +201,13 @@ pub const CAST_X: u8 = 45;
 /// blocked by a white creature". `value` 0 reads the attacker (the row's own
 /// creature blocked), 1 the blocker (the row's own creature was blocked).
 pub const BLOCK_PAIR_OTHER: u8 = 46;
+/// At least `value` (by `cmp`) creatures passing the filter were declared as
+/// attacking the defending player of the `DeclareAttacker` event, a seat or the
+/// controller of a planeswalker (CR 508.1b, 508.3b; never a battle, never one
+/// that entered attacking, CR 508.4): "whenever one or more creatures attack
+/// one of your opponents or a planeswalker they control". The row's seat bits
+/// say which defenders it hears; this counts the same ones.
+pub const ATTACKERS_ON_DEFENDER: u8 = 47;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -252,4 +259,5 @@ pub const ALL: &[(u8, &str)] = &[
     (OPP_COUNT, "OPP_COUNT"),
     (CAST_X, "CAST_X"),
     (BLOCK_PAIR_OTHER, "BLOCK_PAIR_OTHER"),
+    (ATTACKERS_ON_DEFENDER, "ATTACKERS_ON_DEFENDER"),
 ];

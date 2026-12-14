@@ -137,13 +137,18 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 .owner
                 .as_ref()
                 .is_some_and(|(p, _)| owner_needs_live_guard(p));
+            // The total comes first: the loop's own registers (the seat read,
+            // the guards' scratch, the member) are dead once it ends, so a
+            // second count in the same body reuses them.
+            let acc = t.reg()?;
+            let mark = t.next;
             let owner = match zs.owner {
                 Some((p, want_eq)) => Some((player(&p, t)?, want_eq)),
                 None => None,
             };
             let eval = eval_guards(&zs.guards, c, t)?;
             let f = filter_ref(c, &zs.filter, t.st)?;
-            let (acc, o) = (t.reg()?, t.reg()?);
+            let o = t.reg()?;
             t.lines.push(format!("LOAD r{acc}, #0"));
             let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
                 t.lines.push(format!("LOAD r{o}, #0"));
@@ -170,6 +175,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 *l = format!("JUMP_IF_NOT r{o}, #{end}");
             }
             patch_guards(&skips, next, t);
+            t.next = mark;
             Ok(format!("r{acc}"))
         }
         Value::Expr(x) => arith::amount(x, c, t),

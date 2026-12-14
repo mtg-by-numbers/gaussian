@@ -265,6 +265,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::MayBy(p, v) => Effect::MayBy(player(p, k, r), all(v)),
         Effect::Library(l) => Effect::Library(Box::new(bind_library(l, k, r))),
         Effect::ChooseOne(a) => Effect::ChooseOne(Box::new([all(&a[0]), all(&a[1])])),
+        Effect::MayElse(a) => Effect::MayElse(Box::new([all(&a[0]), all(&a[1])])),
         Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
             source: *source,

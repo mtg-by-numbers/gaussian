@@ -343,10 +343,8 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         out.push(m)?;
                     }
                 }
-                EntryMatch::GroupMember(ctl) => {
-                    group::append_continuation(
-                        &idx, out, i as u16, ri as u16, from, ctl, at.subject,
-                    )?;
+                EntryMatch::GroupMember(ctl, key) => {
+                    group::append_continuation(&idx, out, (i, ri), from, (ctl, key), at.subject)?;
                 }
                 EntryMatch::Fold => fold_counters(&idx, out, rows, (&e, ri)),
                 EntryMatch::None => {}
@@ -539,10 +537,11 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // for each player, so an attacker of a player no leader covers leads.
         if batch_in_matches(idx, e, m)
             && !(ev.kind == K::DeclareAttacker as u8
-                && super::attack::opens_new_player(g, prog, (idx, e), (ev, m)))
+                && super::attack::opens_new_player(g, d, prog, (idx, e), (ev, m)))
         {
             return if e.flags & flags::GROUP != 0 && !is_once {
-                EntryMatch::GroupMember(ctl)
+                // CR 603.2c: a per-player attack row's member names its defender.
+                EntryMatch::GroupMember(ctl, super::attack::member_key(prog, e, ev))
             } else {
                 EntryMatch::None
             };

@@ -1,0 +1,61 @@
+# CR 702.166d: a part of a spell that has its effect only if the spell was
+# bargained names its targets only then. The real sorcery that makes a land
+# of yours a 3/3 creature when bargained (Oracle id
+# 49d189dd-9ce7-434f-931b-7110cd5255e7) is cast twice. Unbargained, it is cast
+# with no target (p1 controls a land and a bystander, and neither is asked
+# for); bargained, the cast asks for a land and the land becomes a 3/3. Four
+# seats.
+scenario a-real-bargained-only-target-is-chosen-only-when-bargained
+cites 702.166d 702.166b
+source cr-rule 702.166d
+seats 4
+format commander
+tag keyword cost target oracle multiplayer
+def "Wild Stand-in" oracle 49d189dd-9ce7-434f-931b-7110cd5255e7
+def "Brass Relic" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+tape shuffle p1 5 4 3 2 1
+card p1 hand "Wild Stand-in" as @plain
+card p1 hand "Wild Stand-in" as @paid
+card p1 battlefield "Brass Relic" as @relic
+card p1 battlefield "Plain Forest" as @forest
+card p1 battlefield "Plain Forest" as @bystander
+mana p1 {G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plain kick 0
+
+[expect]
+not-offered target @forest
+zone @plain stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plain graveyard
+count p1 stack 0
+
+[actions]
+p1 cast @paid kick 1 target @forest
+p1 choose @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic graveyard
+stats @forest 3 3

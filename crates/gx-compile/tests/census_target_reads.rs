@@ -467,7 +467,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(*p, seen);
             effects(v, seen);
         }
-        Effect::ChooseOne(arms) => {
+        Effect::ChooseOne(arms) | Effect::MayElse(arms) => {
             effects(&arms[0], seen);
             effects(&arms[1], seen);
         }

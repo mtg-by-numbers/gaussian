@@ -42,7 +42,7 @@ fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
                 walk(v, ctx, out);
             }
             Effect::ForEachPlayer(x) => walk(&x.body, ctx, out),
-            Effect::ChooseOne(a) => a.iter().for_each(|v| walk(v, ctx, out)),
+            Effect::ChooseOne(a) | Effect::MayElse(a) => a.iter().for_each(|v| walk(v, ctx, out)),
             Effect::ChooseAmong(a) => a.iter().for_each(|v| walk(v, ctx, out)),
             Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| walk(v, ctx, out)),
             Effect::ModalPick(p) | Effect::ModalCommander(p) => {

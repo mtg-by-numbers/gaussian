@@ -563,7 +563,9 @@ impl Exec<'_> {
             face_change::TRANSFORM | face_change::CONVERT
                 if s.status & status::FACE_DOWN == 0
                     && s.pile == 0
-                    && self.work.derive.prog.layout(s.card) != layout::MELD
+                    && (self.work.derive.prog.layout(s.card) != layout::MELD
+                        // Engine point (CR 713.1c): wrong, a meld card transforms.
+                        || gx_state::mutant::on("meld-card-transforms"))
                     && !crate::control::daynight::bound(self.work.derive.prog, v, s, si) =>
             {
                 // Engine point (CR 701.28a): converting turns a permanent to its

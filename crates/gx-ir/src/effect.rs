@@ -725,6 +725,12 @@ pub enum Effect {
     /// opponent chooses a creature they control. Return those creatures"
     /// (CR 608.2d, 101.4).
     ChooseEach(Box<ChooseEach>),
+    // #4578 (appended)
+    /// The controller may do the first list, and does the second when they
+    /// choose not to, or cannot (CR 608.2d, 608.2c): "you may ...; if you
+    /// don't, ...". The first list holds the steps of the "may" and what
+    /// follows "if you do".
+    MayElse(Box<[Vec<Effect>; 2]>),
     // #3495, appended
     /// The player takes the initiative (CR 727.2, 727.3): the designation moves
     /// to them from its holder, and taking it again counts (CR 727.5).
