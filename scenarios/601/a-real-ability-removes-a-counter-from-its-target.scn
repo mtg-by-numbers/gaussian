@@ -1,4 +1,4 @@
-# "{3}, {T}: Remove a -1/-1 counter from target creature" (Oracle id
+# A real ability, {3} and a tap, removes a -1/-1 counter from a target creature (Oracle id
 # 02765930-e15e-4cc1-ac0d-040334a9c5bc): the counter leaves the creature the
 # ability targets (CR 601.2c, 122.1), and only that one. Two 2/2 creatures
 # each hold one -1/-1 counter; the ability targets the first.

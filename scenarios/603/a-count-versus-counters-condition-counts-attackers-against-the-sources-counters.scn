@@ -1,4 +1,4 @@
-# A real card (Oracle id 1b1bbad2-..., "Whenever you attack, if the number of attacking creatures is greater than the number of quest counters on this creature, put a quest counter on it"): p1 controls it with no counters and attacks with it and one other creature. Two attackers against none: the intervening "if" holds when the attack is declared, so the ability triggers and its counter is put (CR 603.4, 603.2, 122.1).
+# A real card (Oracle id 1b1bbad2-...) has an attack trigger that puts a quest counter on it if the number of attacking creatures is greater than the number of quest counters on it: p1 controls it with no counters and attacks with it and one other creature. Two attackers against none: the intervening "if" holds when the attack is declared, so the ability triggers and its counter is put (CR 603.4, 603.2, 122.1).
 scenario a-count-versus-counters-condition-counts-attackers-against-the-sources-counters
 cites 603.4
 source cr-rule 603.4
