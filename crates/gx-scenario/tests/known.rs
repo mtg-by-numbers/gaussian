@@ -350,3 +350,65 @@ fn a_case_that_leaves_facts_out_is_counted() {
         "{report}"
     );
 }
+
+// ---- answers to choices: a resolve, a cast or an activation
+
+/// Four seats; the caster's instant makes every seat sacrifice a creature it controls.
+fn tithe(steps: &str, expect: &str) -> known::Result {
+    let two = r#"["Stand-in Cub","Stand-in Cub"]"#;
+    let body = format!(
+        r#"{{"id":"t","seats":4,"defs":{{"Stand-in Tithe":"instant cost {{R}} does \"LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET\" filter \"creature\"","Stand-in Cub":"creature 1/1"}},
+"setup":{{"p0":{{"hand":["Stand-in Tithe"],"mana":"R","battlefield":{two}}},"p1":{{"battlefield":{two}}},"p2":{{"battlefield":{two}}},"p3":{{"battlefield":{two}}}}},
+"steps":[{{"op":"cast","seat":0,"card":"Stand-in Tithe"}},{steps}],"expect":[{expect}]}}"#
+    )
+    .replace('\n', "");
+    known::run_lines(&body, 1).remove(0)
+}
+
+const LIFE: &str = r#"{"life":0,"is":20}"#;
+
+// The cubs are, in order, p0: `Stand-in Cub` and `#2`; p1: `#3`, `#4`; p2: `#5`, `#6`; p3: `#7`, `#8`.
+const PICKS: &str = r#"{"seat":0,"kind":"choose","pick":["Stand-in Cub"]},{"seat":1,"kind":"choose","pick":["Stand-in Cub#3"]},
+{"seat":2,"kind":"choose","pick":["Stand-in Cub#6"]},{"seat":3,"kind":"choose","pick":["Stand-in Cub#8"]}"#;
+const KEPT: &str = r#"{"zone":"Stand-in Cub","is":"graveyard"},{"zone":"Stand-in Cub#2","is":"battlefield"},
+{"zone":"Stand-in Cub#3","is":"graveyard"},{"zone":"Stand-in Cub#4","is":"battlefield"},
+{"zone":"Stand-in Cub#6","is":"graveyard"},{"zone":"Stand-in Cub#5","is":"battlefield"},
+{"zone":"Stand-in Cub#8","is":"graveyard"},{"zone":"Stand-in Cub#7","is":"battlefield"}"#;
+
+#[test]
+fn answers_at_a_resolve_choose_for_four_seats_and_the_case_passes() {
+    let step = format!(r#"{{"op":"resolve","answers":[{}]}}"#, PICKS.replace('\n', ""));
+    let r = tithe(&step, &KEPT.replace('\n', ""));
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+}
+
+#[test]
+fn an_answer_the_engine_does_not_offer_is_a_difference() {
+    // p1's own cub is the only kind it may pick: this answer names a cub of p0's.
+    let picks = PICKS.replace(r#""Stand-in Cub#3""#, r#""Stand-in Cub#2""#).replace('\n', "");
+    let step = format!(r#"{{"op":"resolve","answers":[{picks}]}}"#);
+    let r = tithe(&step, LIFE);
+    assert_eq!(r.verdict, Verdict::Different, "{}", r.note);
+    assert!(r.note.contains("Choose is not legal at this Choose decision"), "{}", r.note);
+}
+
+#[test]
+fn a_choice_the_case_does_not_answer_refuses_the_case_by_name() {
+    let r = tithe(r#"{"op":"resolve"}"#, LIFE);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+    assert_eq!(r.note, "the case gives no answer to the open p1 choose decision");
+    // Another pass over the open choice: the same refusal, never a difference.
+    let r = tithe(r#"{"op":"resolve"},{"op":"resolve"}"#, LIFE);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+    assert!(r.note.starts_with("the case gives no answer to the open"), "{}", r.note);
+}
+
+#[test]
+fn an_answer_with_a_key_or_a_pick_the_runner_cannot_read_is_refused_by_name() {
+    let r = tithe(r#"{"op":"resolve","answers":[{"pick":["Stand-in Cub"],"why":1}]}"#, LIFE);
+    assert_eq!(r.note, "unknown key `why` in an answer");
+    let r = tithe(r#"{"op":"resolve","answers":[{"pick":["Stand-in Cub","Stand-in Cub#2"]}]}"#, LIFE);
+    assert_eq!(r.note, "an answer picks other than one item");
+    let r = tithe(r#"{"op":"resolve","answers":[{"pick":["Stand-in Nobody!"]}]}"#, LIFE);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::NotExpressible, "no card `Stand-in Nobody!` in the setup"));
+}

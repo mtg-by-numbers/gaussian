@@ -52,6 +52,60 @@ class Merge(unittest.TestCase):
         with self.assertRaises(ValueError):
             merge.merge([])
 
+    def test_keep_missing_keeps_the_old_line_marked_with_its_commit(self):
+        old = shard([("legal", 4, 2.0), ("blob", 4, 3.0), ("lex", 4, 5.0)], commit="old")
+        old["results"][2]["measured_at"] = "older"
+        new = shard([("legal", 4, 2.5)], commit="new")
+        doc, missing = merge.merge_keep([new], old)
+        self.assertEqual(missing, ["blob@4", "lex@4"])
+        self.assertEqual([merge.key(r) for r in doc["results"]], ["legal@4", "blob@4", "lex@4"])
+        by = {merge.key(r): r for r in doc["results"]}
+        self.assertEqual(by["legal@4"]["instructions"], 2.5)
+        self.assertNotIn("measured_at", by["legal@4"])
+        self.assertEqual((by["blob@4"]["instructions"], by["blob@4"]["measured_at"]), (3.0, "old"))
+        self.assertEqual(by["lex@4"]["measured_at"], "older")
+        self.assertEqual(doc["commit"], "new")
+        note = merge.missing_note(doc, missing)
+        self.assertIn("- blob@4, kept from old", note)
+        self.assertIn("- lex@4, kept from older", note)
+
+    def test_keep_missing_with_every_row_measured_is_the_plain_merge(self):
+        old = shard([("legal", 4, 2.0)])
+        doc, missing = merge.merge_keep([shard([("legal", 4, 2.1)])], old)
+        self.assertEqual(missing, [])
+        self.assertEqual(doc["results"][0]["instructions"], 2.1)
+
+    def test_keep_missing_with_no_new_part_still_fails(self):
+        old = shard([("legal", 4, 2.0)])
+        with self.assertRaisesRegex(ValueError, "no new part"):
+            merge.merge_keep([], old)
+        with self.assertRaisesRegex(ValueError, "no new part"):
+            merge.merge_keep([shard([])], old)
+
+    def test_cli_names_the_missing_rows_on_the_last_line(self):
+        with tempfile.TemporaryDirectory() as t:
+            paths = {}
+            for n, d in (("old", shard([("legal", 4, 2.0), ("blob", 4, 3.0)], commit="old")),
+                         ("s1", shard([("legal", 4, 2.0)], commit="new"))):
+                paths[n] = os.path.join(t, n + ".json")
+                with open(paths[n], "w") as f:
+                    json.dump(d, f)
+            out, note = os.path.join(t, "o.json"), os.path.join(t, "m.md")
+            import contextlib
+            import io
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = merge.main([out, paths["s1"], "--expect", paths["old"], "--keep-missing", "--missing-out", note])
+            self.assertEqual(rc, 0)
+            self.assertEqual(buf.getvalue().splitlines()[-1],
+                             "bench-merge: MISSING 1 rows kept from older runs: blob@4")
+            self.assertIn("blob@4", open(note).read())
+            with open(paths["s1"], "w") as f:
+                json.dump(shard([], commit="new"), f)
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = merge.main([out, paths["s1"], "--expect", paths["old"], "--keep-missing"])
+            self.assertEqual(rc, 1)
+
     def test_same_counts_ignores_commit_and_date(self):
         a = shard([("legal", 4, 2.0)])
         self.assertTrue(merge.same_counts(a, shard([("legal", 4, 2.0)], commit="def", date="later")))
