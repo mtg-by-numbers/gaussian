@@ -206,7 +206,9 @@ jobs:
 
   bench-merge:
     needs: [census, bench]
-    if: needs.census.outputs.bench == '1'
+    # Runs when a shard failed too (over its time limit): the merge keeps the old line of a row no shard
+    # measured (#5072). With no shard output at all the merge step fails.
+    if: ${{ always() && !cancelled() && needs.census.outputs.bench == '1' }}
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10
     outputs:
@@ -226,7 +228,10 @@ jobs:
           eval "$(tools/toolchain.sh env)"
           mkdir -p .spike
           ls shards/*/shard.json
-          python3 tools/bench/merge.py .spike/merged.json shards/*/shard.json --expect docs/hld/spec/bench-baseline.json
+          # A row no shard measured keeps its old line (measured_at = its commit) and is named in missing.md
+          # (the pull request body) and on the last line of the job; no shard output at all fails here.
+          python3 tools/bench/merge.py .spike/merged.json shards/*/shard.json --expect docs/hld/spec/bench-baseline.json \
+            --keep-missing --missing-out missing.md | tee .spike/merge.out
       - name: rewrite the baseline and the pages
         id: d
         run: |
@@ -249,6 +254,8 @@ jobs:
           # regression stays red until the owner acts. Exit 4 = written, with rows held.
           rc=0
           python3 tools/bench/regress.py --refresh --within-tolerance --held-out held.md --from .spike/merged.json | tee .spike/refresh.out || rc=$?
+          # The rows kept from older runs go into the pull request body beside the held rows.
+          [ ! -s missing.md ] || { [ ! -s held.md ] || echo; cat missing.md; } >> held.md
           if [ "$rc" = 4 ]; then echo "held=1" >> "$GITHUB_OUTPUT"; elif [ "$rc" != 0 ]; then exit "$rc"; fi
           { echo '## bench baseline re-measured'; echo '```'; cat .spike/refresh.out; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           python3 tools/bench/article_charts.py
@@ -273,6 +280,9 @@ jobs:
           echo "::error title=bench rows held::a gated row is over tolerance and kept its old pin; the owner must approve it"
           cat held.md
           exit 1
+      - name: missing rows
+        if: always()
+        run: grep '^bench-merge: ' .spike/merge.out | tail -n 1 || echo "bench-merge: no merge output"
 
   coverage:
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
