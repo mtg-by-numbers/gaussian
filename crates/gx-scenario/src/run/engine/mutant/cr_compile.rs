@@ -183,6 +183,7 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
+            Self::EnterSum(m) => Some(super::enter_sum::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
             Self::M1pEmblem(m) => Some(super::m1p_emblem::toggle(m)),
             Self::CrReal5(m) => super::cr_real_5::toggle(m),

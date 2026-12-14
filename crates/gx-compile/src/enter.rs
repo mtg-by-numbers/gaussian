@@ -224,6 +224,14 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             counted(rows, id, set, st, gx_prog::enter::counted::COUNT)?;
             continue;
         }
+        // CR 122.6, 614.1c: the sum of two counts, as "for each other Zombie you
+        // control and each Zombie card in your graveyard".
+        if let Value::Expr(x) = n
+            && let gx_ir::arith::Expr::Add(Value::Count(a), Value::Count(b)) = &**x
+        {
+            counted_sets(rows, id, &[&**a, &**b], st, gx_prog::enter::counted::COUNT)?;
+            continue;
+        }
         // CR 208.1, 614.12: "the greatest power among other creatures you control".
         if let Value::Expr(x) = n
             && let gx_ir::arith::Expr::Most(gx_ir::filter::Prop::Power, set) = &**x
@@ -265,6 +273,14 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 /// the source on the battlefield, or a filter that reads the source's own
 /// state refuses `engine:enter counted ...`.
 fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Result<(), Refusal> {
+    counted_sets(rows, id, &[set], st, mode)
+}
+
+/// One counted set's IR filter, zone included: a graveyard its controller
+/// owns (only when `mode` counts objects) or a battlefield set, with the
+/// source's own exclusion dropped there (CR 614.12: it is not on the
+/// battlefield as it enters).
+fn counted_part(set: &ObjSet, mode: u8) -> Result<Filter, Refusal> {
     let battlefield = match set {
         ObjSet::Zone {
             zone: Zone::Graveyard,
@@ -278,15 +294,45 @@ fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Re
         } => true,
         _ => return Err("engine:enter counted set".into()),
     };
+    let (f, excluded) = set_filter(set)?;
+    let source_only = excluded.iter().all(|o| *o == ObjRef::Source) && battlefield;
+    if !excluded.is_empty() && !source_only {
+        return Err("engine:enter counted filter".into());
+    }
+    Ok(f)
+}
+
+/// [`counted`] over one set or the sum of two ("for each other Zombie you
+/// control and each Zombie card in your graveyard", CR 122.6, 614.1c): the
+/// zones differ, so the two sets are one filter of two arms, each naming its
+/// zone, and no object passes both.
+fn counted_sets(
+    rows: &mut Rows,
+    id: u8,
+    sets: &[&ObjSet],
+    st: &Subtypes,
+    mode: u8,
+) -> Result<(), Refusal> {
+    let mut arms = Vec::new();
+    for set in sets {
+        arms.push(counted_part(set, mode)?);
+    }
     if rows.counted.is_some() || rows.counters[0].0 != 0 || rows.tapped_if.is_some() {
         return Err("engine:enter counted twice".into());
     }
-    let (f, excluded) = set_filter(set)?;
+    // Wrong on purpose under a toggle (CR 122.6): one arm of the sum is dropped.
+    if crate::toggle::on("enter-sum-first-arm") {
+        arms.truncate(1);
+    } else if crate::toggle::on("enter-sum-second-arm") && arms.len() == 2 {
+        arms.remove(0);
+    }
+    let f = if arms.len() == 1 {
+        arms.remove(0)
+    } else {
+        Filter::AnyOf(arms)
+    };
     let filter = crate::filter::compile(&f, Site::Other, st)?;
-    // CR 614.12: the permanent is not on the battlefield as it enters, so
-    // "other" (the source excluded) changes nothing there.
-    let source_only = excluded.iter().all(|o| *o == ObjRef::Source) && battlefield;
-    if (!excluded.is_empty() && !source_only) || filter.reads_attached() || filter.reads_chosen() {
+    if filter.reads_attached() || filter.reads_chosen() {
         return Err("engine:enter counted filter".into());
     }
     rows.counters[0] = (id, 0, false);

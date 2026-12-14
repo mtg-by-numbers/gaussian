@@ -13,8 +13,9 @@
 //!
 //! The shared lowering refuses this shape twice (`EffectEvaluation::LiveObjects`
 //! and `EffectSubjects::Players`), so this lane answers before either. It
-//! answers only for a rule it lowers: additional land plays. Every other rule
-//! keeps today's refusals, and so does any player but the controller.
+//! answers only for a rule it lowers: additional land plays, and hexproof for
+//! the controller (CR 702.11c, "you gain hexproof until end of turn"). Every
+//! other rule keeps today's refusals, and so does any player but the controller.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -43,13 +44,16 @@ fn controller(affected: &Value) -> bool {
         && kind(args(players)) == Some("AbilityController")
 }
 
-/// The one rule the change names, when it is `AdditionalLandPlays`.
-fn land_plays(c: &Value) -> Option<&Value> {
+/// The one rule the change names, when it is `AdditionalLandPlays`
+/// (its count) or `GrantKeyword` of hexproof (no count).
+fn named(c: &Value) -> Option<(&str, &Value)> {
     if kind(c) != Some("PlayerRule") {
         return None;
     }
     match args(c).obj()? {
-        [(k, v)] if k == "AdditionalLandPlays" => Some(v),
+        [(k, v)] if k == "AdditionalLandPlays" || (k == "GrantKeyword" && v.str() == Some("Hexproof")) => {
+            Some((k.as_str(), v))
+        }
         _ => None,
     }
 }
@@ -71,12 +75,15 @@ fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
     let [change] = a.get("changes").and_then(Value::arr)? else {
         return None;
     };
-    let n = land_plays(change)?;
+    let (name, n) = named(change)?;
     // A key this lane does not read would lower a broader rule: refuse by shape.
     if let Err(e) = super::super::statics::check_keys(a, &[
         "kind", "affected", "changes", "duration", "evaluation", "source",
     ]) {
         return Some(Err(e));
+    }
+    if name == "GrantKeyword" {
+        return Some(Ok(Effect::TurnRule(Rule::Hexproof)));
     }
     Some(super::super::player_rule::land_plays(n).map(|n| Effect::TurnRule(Rule::ExtraLands(n))))
 }
