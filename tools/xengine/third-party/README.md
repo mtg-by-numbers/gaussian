@@ -112,8 +112,11 @@ source ref and its owner seat — and every other decision carries `0`, an attac
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
 keep every hand), colors with a count over one, numbers, the payment-free announce of an ability's
 `{X}`, replacement choices, and the `S` sync-point lines (no projection yet). A creature type is `MODE` over
-the contract's list (`canon_map::CREATURE_TYPES`, the golden file's copy); a look that sets some cards aside
-and puts the rest on the bottom is one `PICK` per card set aside, then `DONE`; fabricate, unleash and a land
+the contract's list (`canon_map::CREATURE_TYPES`, the golden file's copy); cards looked at
+and split among places are one `PICK` per card of each place but the one that takes the rest, with `DONE` once the
+fewest are chosen, then one `PICK` per card for the order of the rest where the card says "in any order" (CR 401.4;
+partner B takes it from the answer); a "may enter as a copy" is one optional pick over both of partner B's questions;
+modes with costs of their own are offered while those chosen can be paid together; fabricate, unleash and a land
 that may reveal a card as it enters are two `MODE`s (0 yes, 1 no), the land's asked only when the hand holds a
 card it could reveal, and which card it reveals is not a decision. A gift is `TARGET` of the opponent or
 `DECLINE`. A pick that must take every candidate is no decision. A non-modal card's either-or additional

@@ -1430,6 +1430,45 @@ pub fn decide_optional_pick(
     (i < candidates.len()).then_some(i)
 }
 
+/// A prototyped spell's `x` in `CAST` (CR 718.3): its second face, as gaussian's adapter writes it.
+pub const PROTOTYPED: u16 = 65;
+
+/// Poses a choice of `lo` to `hi` of `cards` (ref and owner) as one `PICK` per card, `DONE` beside the rest once
+/// the fewest are chosen; a pick that must take every card left is none (grain rule 3). The indexes chosen, in order.
+pub fn pick_some(sess: &mut Session, seat: u8, purpose: u64, cards: &[(u16, Option<u8>)], lo: usize, hi: usize, at: &At) -> Vec<usize> {
+    let mut chosen: Vec<usize> = Vec::new();
+    while chosen.len() < hi.min(cards.len()) {
+        let left: Vec<usize> = (0..cards.len()).filter(|i| !chosen.contains(i)).collect();
+        if chosen.len() + left.len() <= lo {
+            chosen.extend(left);
+            break;
+        }
+        let mut recs: Vec<OptRec> = left.iter().map(|&i| OptRec { kind: act::PICK, source: cards[i].0, owner: cards[i].1, ..OptRec::default() }).collect();
+        if chosen.len() >= lo {
+            recs.push(OptRec::new(act::DONE));
+        }
+        match sess.decide(seat, kind::CHOOSE, purpose, &recs, at) {
+            Some(i) if i < left.len() => chosen.push(left[i]),
+            _ => break,
+        }
+    }
+    chosen
+}
+
+/// Poses the order in which `cards` (ref and owner) are put on one end of a library (CR 401.4): one `PICK` per
+/// card, the first put first, so that the last ends outermost; the last card is no decision. The indexes in order.
+pub fn put_in_order(sess: &mut Session, seat: u8, cards: &[(u16, Option<u8>)], at: &At) -> Vec<usize> {
+    let mut left: Vec<usize> = (0..cards.len()).collect();
+    let mut put = Vec::with_capacity(cards.len());
+    while left.len() > 1 {
+        let recs: Vec<OptRec> = left.iter().map(|&i| OptRec { kind: act::PICK, source: cards[i].0, owner: cards[i].1, ..OptRec::default() }).collect();
+        let i = sess.decide(seat, kind::CHOOSE, 0, &recs, at).unwrap_or(0);
+        put.push(left.remove(i));
+    }
+    put.extend(left);
+    put
+}
+
 /// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
 /// engine-neutral test checks the two agree): a chosen creature type's `MODE` is its place in it.
 pub const CREATURE_TYPES: &str = "Advisor|Aenar|Aetherborn|Alien|Ally|Andorian|Android|Angel|Antelope|Ape|Archer|Archon|Armadillo|Army|\
