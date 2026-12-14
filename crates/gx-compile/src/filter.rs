@@ -149,7 +149,7 @@ pub mod fills {
     /// probe reads no attachment.
     pub const REPLACEMENT: u16 = counters::AT_SCOPE;
     /// An activation condition on the ability's own source (CR 602.5b).
-    pub const ACTIVATION: u16 = counters::AT_ACTIVATION;
+    pub const ACTIVATION: u16 = counters::AT_ACTIVATION | needs::ATTACHED;
     /// A state trigger's condition on its own source (CR 603.8).
     pub const STATE: u16 = counters::AT_STATE;
 }
@@ -369,6 +369,11 @@ pub(super) fn literal(
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
         Filter::Equipped => worn_lit(atom::worn::EQUIPPED, neg),
         Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
+        // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
+        // (its own slot's attachment, read where the attachment is filled).
+        Filter::IsAttached => {
+            Lit::Atom(atom::ATTACHED_ANY, [cmp::EQ, cmp::NE][usize::from(neg)], 1)
+        }
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
         Filter::HasFamily(f) => Lit::Atom(

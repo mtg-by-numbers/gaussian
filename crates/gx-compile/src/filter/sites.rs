@@ -251,7 +251,7 @@ pub const SITES: &[Row] = &[
         name: "activation",
         site: Site::Other,
         fills: fills::ACTIVATION,
-        facts: &[Counters],
+        facts: &[Counters, Attached],
     },
     Row {
         name: "state",
