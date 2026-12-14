@@ -69,6 +69,8 @@ pub const LOWERED: &[&str] = &[
     // Attachment state (CR 301.5, 303.4, 700.9), `lower::transform::state`.
     "ObjectState::Equipped",
     "ObjectState::Enchanted",
+    // "Unblocked attacking creature" (CR 509.1h), `lower::transform::state`.
+    "ObjectState::Unblocked",
     "KeywordAction::Transform",
     "KeywordAction::Convert",
     "PlayerEvent::GainsLife",

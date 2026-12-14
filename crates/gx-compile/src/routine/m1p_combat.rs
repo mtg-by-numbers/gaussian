@@ -5,6 +5,8 @@
 //! | `Effect::AddCombatAfterThis` | `ADD_COMBAT #130, ctx.controller` | 500.8, 506.1 |
 //! | `Effect::PutAttacking { from }` | `CHOOSE_HAND r0, #f, ctx.controller`; `FOR_EACH_IN r0, s0, #end`; `PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1`; `GET r1, ctx.self, #ATTACKED`; `ENTER_ATTACKING r0, r1`; `RESELECT r0`; `NEXT` | 508.4, 506.3, 508.7 |
 //!
+//! | `Effect::BecomeBlocked(o)` | `BECOME_BLOCKED o` | 509.1h, 509.3c |
+//!
 //! `#130` is the combat phase (`PHASE | 2`); the op adds it right after the
 //! phase the turn is in when it runs (`gx-core::exec::m1p_combat`). Every
 //! other IR shape of the lane refuses `engine:m1p combat not built`.
@@ -29,6 +31,11 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
 /// card put from the controller's hand onto the battlefield tapped and
 /// attacking (CR 508.4).
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Effect::BecomeBlocked(o) = e {
+        let creature = crate::routine::guards::resolve_obj(*o, t)?;
+        t.lines.push(format!("BECOME_BLOCKED {creature}"));
+        return Ok(());
+    }
     if let Effect::PutAttacking { from } = e {
         return put_attacking(from, c, t);
     }

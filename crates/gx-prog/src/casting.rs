@@ -135,6 +135,8 @@ pub mod combat_window {
     pub const YOUR_TURN_BEFORE_ATTACKERS: u8 = 3;
     /// "Only before the combat damage step" (CR 506.8d, 506.8e).
     pub const BEFORE_COMBAT_DAMAGE: u8 = 4;
+    /// "Only during combat after blockers are declared" (CR 506.8c, 506.8f).
+    pub const DURING_COMBAT_AFTER_BLOCKERS: u8 = 5;
 }
 
 /// The seat-counter id (low byte of [`Casting::subtype`], with
