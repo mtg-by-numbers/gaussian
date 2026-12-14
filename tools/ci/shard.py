@@ -21,7 +21,8 @@ Callgrind seconds (shard-cost.json; 1 when not listed) and dealt the same way, i
 within a shard. The rows of one shard run in parallel, so the heaviest row is best alone.
 
 `bench-all`: every row of the baseline's results (the pins workflow measures them all, to rewrite the
-baseline), dealt the same way, with any gated row the baseline lacks, then any other row run.py ROWS lists and the baseline lacks, last.
+baseline), dealt by position, the rows kept from an older run (`measured_at`, tools/bench/merge.py) first so
+every shard measures its stale rows before the rest, with any gated row the baseline lacks, then any other row run.py ROWS lists and the baseline lacks, last.
 """
 import argparse
 import json
@@ -122,7 +123,8 @@ def all_rows(doc, extra=()):
     measured once to enter the baseline."""
     import regress  # noqa: E402  (tools/bench)
     import run  # noqa: E402  (tools/bench)
-    rows = [f"{r['bench']}@{r['seats']}" for r in doc.get("results", [])]
+    rows = [f"{r['bench']}@{r['seats']}" for r in doc.get("results", []) if r.get("measured_at")]
+    rows += [f"{r['bench']}@{r['seats']}" for r in doc.get("results", []) if not r.get("measured_at")]
     rows += [k for k in regress.gate_config(doc, extra)[2] if k not in rows]
     return rows + [k for k in (f"{n}@{s}" for n, s in run.ROWS) if k not in rows]
 

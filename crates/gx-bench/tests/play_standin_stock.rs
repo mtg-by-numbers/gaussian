@@ -69,7 +69,10 @@ fn lists_that_need_no_stand_in_lower_only_their_own_cards() {
 #[test]
 fn lists_with_a_blocked_card_are_stood_in_for() {
     let d = ["093", "094", "095", "096"];
-    let Some((lowered, _, stamp)) = prep(d, true) else { return };
+    let Some((_, lists, stamp)) = prep(d, true) else { return };
     assert_ne!(stamp.digest, 0);
-    assert!(lowered > 1000);
+    // The stock is on disk now: the same lists, and only their cards lowered.
+    let (lowered, again, _) = prep(d, true).expect("loads");
+    assert_eq!(lists, again);
+    assert!(lowered < 1000, "{lowered} lowered");
 }
