@@ -92,6 +92,8 @@ pub const GOAD_AURA: u16 = 126;
 /// An enchantment whose static gives its controller's creatures flying
 /// (CR 702.9, 613.1f).
 pub const FLY_GRANTER: u16 = 127;
+pub const SOLO_MENACE: u16 = 128;
+pub const CAP1_LURE: u16 = 129;
 
 const FLY_GRANT_ROUTINE: u16 = 0x2014;
 const MUST_ATK_ROUTINE: u16 = 0x2010;
@@ -281,6 +283,13 @@ const CHK_GOADED_ATTACHED: [Check; 1] = [Check {
     scope: Scope::Attached,
     ..Check::NONE
 }];
+const fn cap1_req(kind: Kind) -> [Check; 2] {
+    let mut pips = [0u8; 8];
+    pips[0] = 1;
+    [Check { kind, ..Check::NONE }, Check { kind: Kind::MaxBlockers, pips, ..Check::NONE }]
+}
+const CHK_SOLO_MENACE: [Check; 2] = cap1_req(Kind::BeBlockedRequire);
+const CHK_CAP1_LURE: [Check; 2] = cap1_req(Kind::LureRequire);
 const GOAD_AURA_STATIC: [Static; 1] = [Static {
     routine: GOAD_AURA_ROUTINE,
     parts: 1,
@@ -385,11 +394,12 @@ impl Program for Book {
             },
             BEAR | DUTY_GUARD | LURE_BEAST | MENACE_MUST | MENACE_PLAIN | MUST_PLAIN
             | TOLL_BOAR | TOLL_BOAR_W | TOLL_MUST_ATK | TOLL_GUARD | TOLL_GUARD_W
-            | TOLL_MUST_BLK | MUST_BOAR | MUST_FREE | GATE_GUARD => Face {
+            | TOLL_MUST_BLK | MUST_BOAR | MUST_FREE | GATE_GUARD
+            | SOLO_MENACE | CAP1_LURE => Face {
                 types: ty::CREATURE,
                 power: 2,
                 toughness: 2,
-                keywords: if matches!(card, MENACE_MUST | MENACE_PLAIN) {
+                keywords: if matches!(card, MENACE_MUST | MENACE_PLAIN | SOLO_MENACE) {
                     kw::MENACE
                 } else {
                     0
@@ -492,6 +502,8 @@ impl Program for Book {
             FLYING_LURE => &CHK_FLYING_LURE,
             HOST_MARK => &CHK_ATTACK_HOST_CTL,
             GOAD_AURA => &CHK_GOADED_ATTACHED,
+            SOLO_MENACE => &CHK_SOLO_MENACE,
+            CAP1_LURE => &CHK_CAP1_LURE,
             _ => &[],
         }
     }

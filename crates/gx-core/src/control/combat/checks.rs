@@ -286,19 +286,15 @@ impl Active {
         self.max_blockers
     }
 
-    /// Whether attacker `a`, the combat row `row`, may take another declared blocker
-    /// (CR 509.1b): the least [`Kind::MaxBlockers`] limit whose scope covers
-    /// `a` and whose `who` it passes must exceed the blockers already declared, and a menace
-    /// attacker with no blocker yet needs room for two, so both together make
-    /// it unblockable (CR 702.111b).
-    pub(super) fn room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    /// Remaining declared-blocker capacity of attacker `a` under
+    /// [`Kind::MaxBlockers`] checks (`u16::MAX` when uncapped, CR 509.1b).
+    pub(super) fn max_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         a: &Unit,
-        row: usize,
-    ) -> bool {
-        let have = super::block::blocker_counts(cx, row).1;
-        let mut max = usize::MAX;
+        have: usize,
+    ) -> u16 {
+        let mut max = u16::MAX;
         for r in self.rows.iter().take(self.n) {
             if r.check.kind != Kind::MaxBlockers
                 || !matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
@@ -314,11 +310,14 @@ impl Active {
                 continue;
             };
             if passes(cx, &c.who, a, (r.ctl, r.slot)) {
-                max = max.min(usize::from(r.check.pips[0]));
+                max = max.min(u16::from(r.check.pips[0]));
             }
         }
-        let need = if a.any(kw::MENACE) && have == 0 { 2 } else { 1 };
-        max >= have + need
+        if max == u16::MAX {
+            u16::MAX
+        } else {
+            max.saturating_sub(u16::try_from(have).unwrap_or(u16::MAX))
+        }
     }
 
     /// Total mana cost for creature `u` to attack `d` (CR 508.1g-508.1h).

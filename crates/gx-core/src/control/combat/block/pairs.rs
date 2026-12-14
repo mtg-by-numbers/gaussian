@@ -21,16 +21,16 @@ use gx_prog::spell::Pips;
 /// (bits 0..=4 basic land types, bits 5..=11 non-basic variants; 0 when no
 /// landwalk applies), and live Ring-bearers (CR 701.54a, 701.54c) for one
 /// declaration check.
-pub(super) struct Blockers {
-    pub(super) seat: u8,
-    pub(super) slots: SlotSet,
+pub(crate) struct Blockers {
+    pub(crate) seat: u8,
+    pub(crate) slots: SlotSet,
     pub(super) lands: u16,
     pub(super) bearers: super::super::require::RingBearers,
 }
 
 /// Builds the CR 509.1c requirement solver problem and its current tax-free
 /// maximum `M` for `seat`.
-pub(super) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     mine: &Blockers,
@@ -57,6 +57,9 @@ pub(super) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         if let Some(j) = prob.push_attacker(row, &a, counts, active)
             && let Some(dst) = a_units.get_mut(j)
         {
+            if active.has_max_blockers() {
+                prob.set_attacker_cap(j, active.max_cap(cx, &a, counts.1));
+            }
             *dst = Some(a);
         }
     }
@@ -75,7 +78,7 @@ pub(super) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         }
     }
     let m = prob
-        .max_reward(cx.env.nodes, cx.env.arcs, None, None)
+        .max_reward(cx.env.nodes, cx.env.arcs, 0, None)
         .unwrap_or(0);
     (prob, m)
 }
@@ -83,7 +86,7 @@ pub(super) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 /// Whether declaring `(u, row)` is affordable (including a second payable
 /// blocker for an unblocked menace attacker, CR 509.1d, 702.111b) and meets
 /// the CR 509.1c requirement maximum when `req` is `Some((prob, base_m))`.
-pub(super) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     row: usize,
@@ -150,7 +153,7 @@ pub(super) fn second_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 /// blocker and for the second blocker a menace attacker needs, so the two
 /// cannot drift apart and leave a seat owing a blocker it cannot name
 /// (CR 509.1, 509.1b, 613.11, 701.54c, 702.14c, 702.111b).
-pub(super) fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
     b: &Unit,
@@ -222,8 +225,20 @@ pub(super) fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     can_block_unit(cx, u, &a, row, mine, active)
 }
 
+/// Whether attacker `a` at `row` has room for another declared blocker (CR 509.1b).
+pub(crate) fn has_room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Unit,
+    row: usize,
+    active: &Active,
+) -> bool {
+    let have = blocker_counts(cx, row).1;
+    let need = if a.any(kw::MENACE) && have == 0 { 2 } else { 1 };
+    active.max_cap(cx, a, have) >= need
+}
+
 /// [`can_block`] with attacker `a`, which the caller read from row `row`.
-pub(super) fn can_block_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn can_block_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     a: &Unit,
@@ -234,7 +249,7 @@ pub(super) fn can_block_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if !pair_may_block(cx, a, u, mine, active) {
         return false;
     }
-    if active.has_max_blockers() && !active.room(cx, a, row) {
+    if active.has_max_blockers() && !has_room(cx, a, row, active) {
         return false;
     }
     if !(a.any(kw::MENACE) || menace_blocker_point(u)) || blockers_of(cx, row) > 0 {
@@ -314,7 +329,7 @@ impl Attackers {
 /// (CR 702.14a-c, 613.1f), and the live Ring-bearer set when rules exist
 /// (CR 701.54c), collected once per declaration pass.
 #[inline(never)]
-pub(super) fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Blockers {
@@ -356,7 +371,7 @@ pub(super) fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 
 /// Row `row`'s attacker when it is live and attacks `seat` or a permanent
 /// `seat` controls.
-pub(super) fn attacker_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn attacker_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     row: usize,
     seat: u8,
@@ -472,7 +487,7 @@ pub(super) fn blockers_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 
 /// A menace attacker attacking `seat` with exactly one blocker, declared
 /// rather than entered (CR 702.111b, 509.4b).
-pub(super) fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Option<usize> {
