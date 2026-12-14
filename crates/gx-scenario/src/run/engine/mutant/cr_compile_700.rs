@@ -22,6 +22,12 @@ group! {
     /// such kind's id, so "remove three spore counters" counts oil counters
     /// (wrong, CR 122.1).
     PlainCountersShareOneId,
+    /// Proliferate adds only the `+1/+1` and `-1/-1` kinds a permanent holds,
+    /// so a spore counter stays as it was (wrong, CR 701.34a).
+    ProliferateListedKindsOnly,
+    /// "Pay {cost}. If you don't, ..." keeps its payment mandatory: the mana
+    /// window opens with no question and no way out (wrong, CR 118.12, 118.3c).
+    PayIfYouDontForced,
     /// A keyword counter compiles to an id below the keyword counters', so
     /// "put a flying counter on it" gives no flying (wrong, CR 122.1b).
     KeywordCountersPlain,
@@ -61,6 +67,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-plain-counter-is-removed-as-a-cost"],
     ),
     (
+        M::ProliferateListedKindsOnly,
+        &["122.1"],
+        &["proliferate-adds-every-kind-the-permanent-holds"],
+    ),
+    (
+        M::PayIfYouDontForced,
+        &["118.12a"],
+        &["pay-or-lose-the-game-may-be-declined"],
+    ),
+    (
         M::KeywordCountersPlain,
         &["601.2c"],
         &["a-real-spell-puts-a-flying-counter-on-its-target"],
@@ -79,6 +95,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HistoricForgetsLegendaries, "gx-compile::filter::word"),
     (M::OutlawForgetsPirates, "gx-compile::filter::word"),
     (M::PlainCountersShareOneId, "gx-compile::routine::counter"),
+    (M::ProliferateListedKindsOnly, "gx-compile::routine::proliferate"),
+    (M::PayIfYouDontForced, "gx-compile::routine::pay"),
     (M::KeywordCountersPlain, "gx-compile::routine::counter"),
     (M::CreatureLeftAnyPermanent, "gx-front::lower::lanes::sb_draws"),
     (M::CreatureDiedAnyControl, "gx-front::lower::lanes::m1p_history"),
@@ -91,6 +109,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::HistoricForgetsLegendaries => "historic-forgets-legendaries",
         M::OutlawForgetsPirates => "outlaw-forgets-pirates",
         M::PlainCountersShareOneId => "plain-counters-share-one-id",
+        M::ProliferateListedKindsOnly => "proliferate-listed-kinds-only",
+        M::PayIfYouDontForced => "pay-if-you-dont-forced",
         M::KeywordCountersPlain => "keyword-counters-plain",
         M::CreatureLeftAnyPermanent => "creature-left-any-permanent",
         M::CreatureDiedAnyControl => "creature-died-under-any-control",

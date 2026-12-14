@@ -557,7 +557,9 @@ fn pair_one_of(
 }
 
 /// Marks payment `n`'s ask(s) with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
-/// (the caller compiles a `Not` around it); a must payment poses no ask.
+/// (the caller compiles a `Not` around it). A must payment whose "if you don't"
+/// is read here is asked too: the payer may decline, and the declined payment
+/// takes the consequence (CR 118.12, 118.3c), so [`PAY_MUST`] comes off its ask.
 pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
     let gx_ir::flow::Cond::Paid(n) = x else {
         return;
@@ -583,11 +585,17 @@ pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
         if !line.starts_with(&prefix) {
             continue;
         }
-        let Some(ix) = ops_ix(line).filter(|ix| ix & (PAY_PHASE | PAY_MUST | PAY_OR) == 0) else {
+        let Some(ix) = ops_ix(line).filter(|ix| ix & (PAY_PHASE | PAY_OR) == 0) else {
             continue;
         };
         let from = format!(", #{ix}, ");
-        *line = line.replacen(&from, &format!(", #{}, ", ix | PAY_UNLESS), 1);
+        // Wrong engine (scenario mutant): the payment stays mandatory.
+        let to = if crate::toggle::on("pay-if-you-dont-forced") {
+            ix
+        } else {
+            (ix & !PAY_MUST) | PAY_UNLESS
+        };
+        *line = line.replacen(&from, &format!(", #{to}, "), 1);
     }
 }
 
