@@ -1,0 +1,28 @@
+# A card with a prepare spell is one card though it has two faces (CR 723.2c):
+# drawing the real card (Oracle id 84bb960c-c34e-4979-8c0f-893c85cee27d) draws
+# one card, so the hand grows by one and one draw happens.
+scenario a-prepare-card-drawn-is-one-card
+cites 723.2c
+source cr-rule 723.2c
+seats 4
+format commander
+tag faces draw oracle
+def "Stand-in Collector" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+
+[setup]
+card p1 library "Stand-in Collector" as @real
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+zone @real hand
+count p1 hand 1
+count p1 library 4
+events Draw 1

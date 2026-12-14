@@ -222,6 +222,16 @@ that gaussian and a partner both support.
   The output directory receives sorted `ids.txt` (its sha256 is the pool hash, independent of input
   order) and `POOL.json` (pins, format, profile version, input digests and counts before and after
   each filter; never card names or paths).
+- **The pool of the build in use (`fuzz/poolnow.py`, #5105)**: no outside run reads a stored list of
+  cards that were supported, skipped or refused on an older build. `poolnow.py build --facts F --check C
+  --build SHA --out DIR` derives the pool from the two engines' answers of that build (gaussian's
+  `xengine --list-cards --facts-table`, and the other engine's refusals of those cards) and reads nothing
+  of an older pool; it writes `ids.txt` and `STAMP.json` (the build, the counts, the hash of `ids.txt`; no
+  names) and prints the build and the count. `poolnow.py check --pool DIR --build SHA` exits 1 for a pool
+  made on another build ("old"), a pool whose `ids.txt` is not the stamped one, or one with no stamp; a
+  run calls it before it reads a pool. A report that says "Z unsupported" names the build it was asked on
+  and marks one older than the build in use (`unsupported_label`). The two-face filter is still the
+  documented one-face rule here; measuring it again is the next part of #5105.
 - **Evidence and cross-check**: `pool.py partner-b --evidence FILE` reads a supported-card id list
   (plain text, TSV, JSON or JSONL) strictly as data and runs nothing of the partner's. `pool.py
   diff` is a warn-only cross-check of a facts TSV (or built pool) against `oracle-source.jsonl[.gz]`

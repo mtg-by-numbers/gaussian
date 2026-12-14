@@ -518,6 +518,7 @@ pub fn read<'a, 'r>(
         heads,
         exact,
         scratch: 0,
+        scratch_bytes: 0,
         gold: golden.map(gold).transpose()?,
     };
     Ok((

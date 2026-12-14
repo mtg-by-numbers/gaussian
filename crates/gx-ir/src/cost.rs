@@ -260,6 +260,13 @@ pub enum CostPart {
     /// payment is made, from none up to what they hold ("pay any amount of
     /// {E}", CR 107.14, 107.1b, 118.12).
     PayEnergyAnyAmount,
+    // #2728 (D-LABEL append)
+    /// Sacrifice as many objects of the set as the announced X, which no mana
+    /// symbol shows (CR 107.3a, 602.2b, 701.21a).
+    SacrificeX {
+        /// The objects chosen from.
+        set: ObjSet,
+    },
 }
 
 /// A cost: its parts in printed order.

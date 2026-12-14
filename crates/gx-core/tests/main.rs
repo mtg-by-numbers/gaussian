@@ -131,6 +131,7 @@ files! {
     end_turn_combat = "end_turn_combat.rs",
     end_turn_stack = "end_turn_stack.rs",
     energy_pay = "energy_pay.rs",
+    energy_trigger = "energy_trigger.rs",
     enter_attached = "enter_attached.rs",
     enter_blocking = "enter_blocking.rs",
     entry_choice = "entry_choice.rs",

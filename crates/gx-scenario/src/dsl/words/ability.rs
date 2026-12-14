@@ -72,6 +72,9 @@ pub enum LegWord {
     SacrificeThis,
     /// `cost sacrifice N "FILTER"`: N permanents its controller controls.
     Sacrifice(u16, FilterWords),
+    /// `cost sacrifice-x "FILTER"`: as many such permanents as the announced X
+    /// (CR 107.3a, 602.2b, 701.21a).
+    SacrificeX(FilterWords),
     /// `cost sacrifice-another-as-x "FILTER"`: sacrifice exactly one
     /// permanent other than the source, and its power as it is sacrificed is
     /// the ability's X (CR 602.2b, 400.7j, 608.2h).
@@ -548,6 +551,7 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         .flat_map(|a| &a.costs)
         .filter_map(|l| match l {
             LegWord::Sacrifice(_, f)
+            | LegWord::SacrificeX(f)
             | LegWord::SacrificeAnotherAsX(f)
             | LegWord::SacrificeAsX(_, f)
             | LegWord::Discard(_, f)

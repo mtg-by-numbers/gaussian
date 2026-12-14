@@ -9,6 +9,8 @@ gx_alloc::install!();
 
 #[path = "../examples/xengine/card_facts.rs"]
 mod card_facts;
+#[path = "../examples/xengine/names_cache.rs"]
+mod names_cache;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

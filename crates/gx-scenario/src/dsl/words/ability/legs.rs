@@ -48,6 +48,8 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             c.i += 1;
             LegWord::SacrificeThis
         }
+        // CR 107.3a, 602.2b: as many permanents as the announced X.
+        "sacrifice-x" => LegWord::SacrificeX(filter_words(line, &c.string("a filter")?)?),
         "sacrifice-another-as-x" => {
             LegWord::SacrificeAnotherAsX(filter_words(line, &c.string("a filter")?)?)
         }

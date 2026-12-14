@@ -4,6 +4,19 @@
 use super::*;
 use gx_ir::ability::ActCond;
 
+/// What keeps `effects` from being a mana ability's, if anything: a choice
+/// made on resolution, or a pick for each of a count, which is a loop and a
+/// mana ability keeps no register across a pick (CR 605.3b).
+fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
+    if has_mana_choice(effects) {
+        return Some("engine:may in a mana ability");
+    }
+    let each = crate::walk::all(effects)
+        .iter()
+        .any(|e| matches!(e, gx_ir::effect::Effect::AddManaCountedEach { .. }));
+    each.then_some("engine:counted pick in a mana ability")
+}
+
 fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
     crate::walk::all(effects).iter().any(|e| {
         matches!(
@@ -91,8 +104,8 @@ pub(crate) fn ability_row(
     }
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
-    if mana && has_mana_choice(&body.effects) {
-        return Err("engine:may in a mana ability".into());
+    if let (true, Some(why)) = (mana, mana_blocker(&body.effects)) {
+        return Err(why.into());
     }
     parts::check_announced(&legs, mana, paid)?;
     parts::check_untap(&legs, tap, mana)?;
@@ -280,14 +293,9 @@ pub(super) fn abilities<'a>(
             Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
                 crate::player_rule::seat_static(s, st, row)?;
             }
-            Ability::Static(s) => {
-                if row.statics.len() == crate::statics::MAX_STATICS {
-                    return Err("engine:static count".into());
-                }
-                let r = crate::statics::row_with(s, st, &mut row.combat, granted)?;
-                row.ascend |= r.ascend;
-                row.statics.push(r);
-            }
+            // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an
+            // entry grant of this face, not a layer part.
+            Ability::Static(s) => static_row(s, st, row, granted)?,
             Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
             // CR 607.2m: an ability anchored to a word is its trigger with the
             // word's own trigger-time condition (`crate::anchor`).
@@ -329,4 +337,24 @@ pub(super) fn abilities<'a>(
     row.effects.abilities = ea;
     trig.finish(row);
     Ok(spell_body)
+}
+
+/// A static ability's row; a static that gives its objects an "as it enters"
+/// choice is an entry grant of the face instead (CR 113.10, 614.1c).
+fn static_row(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<super::granted::Granted>,
+) -> Result<(), Refusal> {
+    if let Some(r) = crate::enter::choice_grant(s, st, &mut row.enter) {
+        return r;
+    }
+    if row.statics.len() == crate::statics::MAX_STATICS {
+        return Err("engine:static count".into());
+    }
+    let r = crate::statics::row_with(s, st, &mut row.combat, granted)?;
+    row.ascend |= r.ascend;
+    row.statics.push(r);
+    Ok(())
 }

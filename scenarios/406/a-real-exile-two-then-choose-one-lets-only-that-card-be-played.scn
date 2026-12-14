@@ -1,0 +1,55 @@
+# CR 608.2d, 406.1, 601.2: the real artifact that, sacrificed, exiles the top
+# two cards of its controller's library and lets them play one of them until the
+# end of their next turn (Oracle id 95ac482c-c6ad-49b4-937e-460241ae355f) asks
+# the controller which of the two. Both cards are exiled face up, but only the
+# chosen one is offered as a play; the other stays exiled with no permission.
+# A card already in exile is no part of the cards exiled this way. Every seat
+# sees both cards. Four seats; the others' libraries are untouched.
+scenario a-real-exile-two-then-choose-one-lets-only-that-card-be-played
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag cast exile decision oracle multiplayer
+def "Spark Trinket" oracle 95ac482c-c6ad-49b4-937e-460241ae355f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Spark Trinket" as @trinket
+mana p1 {1}{2}{2}{G}{G}{U}
+card p1 exile "Moss Bear" as @old
+card p1 library "Moss Bear" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Moss Bear" as @p2_top
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @trinket
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @a exile
+zone @b exile
+face-up @a
+face-up @b
+known-to @a p3
+known-to @b p4
+not-castable-impulse @old
+castable-impulse @b
+not-castable-impulse @a
+zone @p2_top library
+count p1 library 6

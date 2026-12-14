@@ -372,12 +372,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::DrawUpTo { player, n } => draw_up_to::line(player, n, c, t)?,
         // A mana ability splits into one ability per type first
         // ([`mana_choices`]); anywhere else the type is chosen on resolution.
-        Effect::AddManaChoice { .. }
-        | Effect::AddMana(_)
-        | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_)
-        | Effect::AddManaWhenSpent(_)
-        | Effect::AddManaCounted { .. } => mana::line_of(e, c, t)?,
+        e if mana::is_line(e) => mana::line_of(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
@@ -391,7 +386,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             put_counter::effect(e, c, t)?
         }
         Effect::Modal(x) => modal::line(x, c, t)?,
-        Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
+        Effect::ModalPick(x) | Effect::ModalCommander(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
             pay::dispatch(e, c, t)?
         }

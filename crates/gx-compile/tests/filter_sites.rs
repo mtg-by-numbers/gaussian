@@ -43,6 +43,8 @@ fn reading(fact: Fact) -> Filter {
         }),
         Fact::Printed => one(Filter::HasFamily(KeywordFamily::Convoke)),
         Fact::Attached => one(Filter::AttachedTo(ObjRef::Source)),
+        Fact::SourceCard => one(Filter::SameObject(ObjRef::SourceCard)),
+        Fact::Mark => one(Filter::DealtDamageToControllerBySource),
     }
 }
 

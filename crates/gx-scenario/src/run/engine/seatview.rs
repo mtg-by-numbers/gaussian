@@ -80,6 +80,17 @@ mod tests {
     use crate::ledger::{self, Pin};
     use crate::run::{CoreEngine, Outcome, run_traced};
 
+    /// `gx-blob` has no `gx-view` edge, so it restates the public link kinds:
+    /// the two lists are one rule and must stay equal.
+    #[test]
+    fn the_blob_and_the_view_keep_the_same_public_links() {
+        let mut blob = gx_blob::redact::PUBLIC_LINKS.to_vec();
+        let mut view = seat_view::PUBLIC_LINKS.to_vec();
+        blob.sort_unstable();
+        view.sort_unstable();
+        assert_eq!(blob, view);
+    }
+
     #[test]
     fn a_corrupted_redaction_is_named_by_seat_and_byte() {
         let viewed = vec![0xAAu8; 64];

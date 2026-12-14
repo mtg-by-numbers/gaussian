@@ -75,6 +75,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::Sacrifices",
     // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.
     "PlayerEvent::CommitsCrime",
+    // "Whenever you get {E}" (CR 107.14), `TriggerEvent::GetsEnergy`.
+    "PlayerEvent::GetsEnergy",
     "PlayerEvent::Draws",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",

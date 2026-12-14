@@ -33,6 +33,8 @@ mod canon_view;
 mod card_facts;
 #[path = "xengine/deal.rs"]
 mod deal;
+#[path = "xengine/names_cache.rs"]
+mod names_cache;
 #[path = "xengine/native.rs"]
 mod native;
 #[path = "xengine/out.rs"]
@@ -339,7 +341,7 @@ fn missing(e: gx_bench::real::Missing) -> String {
 fn pool() -> Result<(Pool, Names), String> {
     Ok((
         Pool::load().map_err(missing)?,
-        Names::load().map_err(missing)?,
+        names_cache::load().map_err(missing)?,
     ))
 }
 

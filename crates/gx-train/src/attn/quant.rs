@@ -152,6 +152,7 @@ fn build_file(
         ],
         exact: true,
         scratch: 0,
+        scratch_bytes: 0,
         gold,
     };
     let payloads: [Vec<u8>; LAYER_COUNT - 1] = [

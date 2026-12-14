@@ -42,9 +42,49 @@ impl Exec<'_> {
                     free: 0,
                 }),
             }),
-            Some((w, n, false)) if n != 0 => Ok(Some((w, n))),
+            Some((w, n, false)) if n != 0 => {
+                Self::check_gone(g, w.get(..n).unwrap_or(&[]), pc)?;
+                Ok(Some((w, n)))
+            }
             _ => Ok(None),
         }
+    }
+
+    /// Whether the object a record names (slot and incarnation) is the one in
+    /// its slot still or only changed zones since: a card keeps its slot for
+    /// the game (CR 400.7), so a card there is the one named; a slot free, or
+    /// held by a token or a copy of another incarnation, is an object that
+    /// ceased to exist (CR 111.7, 704.5d), which no slot holds any more.
+    fn still_held(slots: &[gx_state::store::d01_store_identity_zones::Slot], word: u32) -> bool {
+        let o = ObjRef::from_u32(word);
+        slots.get(usize::from(o.slot)).is_some_and(|s| {
+            s.incarnation == o.incarnation
+                || (s.zone != gx_state::zone::NONE
+                    && s.status & gx_state::zone::status::CARRIED == 0)
+        })
+    }
+
+    /// CR 608.2h, 113.7a: an attached object that has ceased to exist was
+    /// counted by what it was, and nothing keeps its characteristics: the
+    /// count stalls on the last-known record by name, never a wrong count.
+    fn check_gone<G: EmitStore + ?Sized>(
+        g: &mut G,
+        words: &[u32],
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let slots = g.regions().slots;
+        if words.iter().all(|&w| Self::still_held(slots, w)) {
+            return Ok(());
+        }
+        Err(ExecError::Emit {
+            pc,
+            row: 0,
+            err: gx_state::event::EmitError::Capacity(gx_state::journal::CapacityExceeded {
+                what: gx_state::journal::Capacity::Lki,
+                need: 1,
+                free: 0,
+            }),
+        })
     }
 
     /// The first slot from `from` whose object passes `f` for the
@@ -102,8 +142,18 @@ impl Exec<'_> {
             if unseen(s, cx.controller) {
                 continue;
             }
+            // The record names the object by slot and incarnation; a stale one
+            // stalled in `held_attached`, so a slot match is the object itself
+            // or a card that changed zones since.
             let was = held.as_ref().is_some_and(|(w, n)| {
-                s.zone != gx_state::zone::NONE && w.iter().take(*n).any(|&x| x as u16 == si as u16)
+                s.zone != gx_state::zone::NONE
+                    && w.iter().take(*n).any(|&x| {
+                        let o = ObjRef::from_u32(x);
+                        // Mutant: a card that changed zones is taken for a new object.
+                        o.slot == si as u16
+                            && (o.incarnation == s.incarnation
+                                || !gx_state::mutant::on("count-attached-incarnation-only"))
+                    })
             });
             let e = if was {
                 gx_view::chars::get(&v, si).map(gx_view::chars::as_on_battlefield)

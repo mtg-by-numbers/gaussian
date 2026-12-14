@@ -9,7 +9,9 @@
 //! their mask at the controller), writes the unknown card, no face, no
 //! copiable values, no commander marker, no subgame origin and the public
 //! status bits only; then blanks the value of every linked-ability record
-//! (CR 607) whose owner is so hidden (702.106b), and seals the header's hash
+//! (CR 607) whose owner is so hidden (702.106b), except a kind of
+//! [`PUBLIC_LINKS`] (foretelling and its kin are special actions everyone sees,
+//! CR 702.143a; which card lies face down stays hidden, 406.3), and seals the header's hash
 //! again. In the control stack it clears the bit of every hidden slot in a
 //! `Choose` frame's object picks and candidates and in a `Resolve` frame's
 //! set registers (CR 400.2: they name hidden cards); every other frame byte is
@@ -36,6 +38,19 @@ use gx_state::store::d01_store_identity_zones::slot_at;
 use gx_state::store::d04_control_stack::{Control, FrameChoose, FrameResolve};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone::{self, ZoneKind, status};
+
+/// The link ids whose value stays when the record's owner is hidden: the
+/// restatement of `gx_view::seat_view::PUBLIC_LINKS` (this crate reads bytes
+/// only and has no `gx-view` edge); `gx-scenario` pins the two equal. A kind
+/// not listed is blanked: a hidden object's named card lives there (CR 702.106b).
+pub const PUBLIC_LINKS: &[u16] = &[
+    0x7F5B, // FORETOLD
+    0x7F5A, // PLOTTED
+    0x7F6E, // WARPED
+    0x7F58, // EXILE_PERMIT
+    0x7F6F, // EXILE_HELD
+    0x7F69, // HELD
+];
 
 /// The card id written for an unknown object (12: the unknown card key).
 pub const UNKNOWN_CARD: u16 = 0;
@@ -170,7 +185,8 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
         let hid = slots
             .get(at..at + slot_at::SIZE)
             .is_some_and(|s| hidden(s, seat, n));
-        if (owner, inc) != (0, 0) && hid {
+        let link = u16_at(r, offset_of!(LinkedAbilityRecord, link));
+        if (owner, inc) != (0, 0) && hid && !PUBLIC_LINKS.contains(&link) {
             put(
                 r,
                 offset_of!(LinkedAbilityRecord, value),

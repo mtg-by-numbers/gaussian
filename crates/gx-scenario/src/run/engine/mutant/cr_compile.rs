@@ -23,6 +23,12 @@ group! {
     /// "Can't attack unless defending player controls [a permanent]" lowers
     /// with no permanent filter: any permanent will do (wrong, CR 508.1c).
     AttackUnlessFilterDropped,
+    /// "That much" in the body of a trigger on life gained reads one, whatever
+    /// the amount (wrong, CR 119.3).
+    LifeThatMuchReadsOne,
+    /// "Attacked with three or more creatures this turn" counts the creatures
+    /// that entered, not those declared as attackers (wrong, CR 508.1a).
+    AttackedCountReadsEntries,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -60,6 +66,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-aura-bars-attacking-you-and-your-planeswalkers"],
     ),
     (
+        M::LifeThatMuchReadsOne,
+        &["119.3"],
+        &["a-real-trigger-on-life-gained-loses-the-life-that-much"],
+    ),
+    (
+        M::AttackedCountReadsEntries,
+        &["508.1a"],
+        &["a-real-land-plays-its-card-after-three-creatures-attacked"],
+    ),
+    (
         M::AttackUnlessFilterDropped,
         &["802.3a"],
         &["a-real-creature-attacks-only-a-player-who-controls-an-island"],
@@ -73,6 +89,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::VehicleSizeDropped, "gx-front::lower"),
     (M::AttackWalkersAsPlayers, "gx-front::lower::rule"),
     (M::AttackUnlessFilterDropped, "gx-front::lower::rule"),
+    (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
+    (M::AttackedCountReadsEntries, "gx-front::lower::lanes::attacked_count"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -84,6 +102,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::VehicleSizeDropped => "vehicle-size-dropped",
         M::AttackWalkersAsPlayers => "attack-walkers-as-players",
         M::AttackUnlessFilterDropped => "attack-unless-filter-dropped",
+        M::LifeThatMuchReadsOne => "life-trigger-amount-one",
+        M::AttackedCountReadsEntries => "attacked-count-reads-entries",
     }
 }
 
@@ -151,7 +171,6 @@ impl super::Mutation {
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::RealKw702(m) => super::real_kw_702::toggle(m),
-            Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
@@ -251,6 +270,8 @@ impl super::Mutation {
             Self::M1pCopytok(m) => Some(super::m1p_copytok::toggle(m)),
             // M1P-19: the resolution-choice lane's wrong compiles.
             Self::M1pChoose(m) => Some(super::m1p_choose::toggle(m)),
+            Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
+            Self::M1pManaEach(m) => Some(super::m1p_mana_each::toggle(m)),
             Self::Tokens(super::tokens::M::CountIgnored) => Some("token-copy-made-once"),
             // The rule-wide "until" mutants (CR 610.3, 610.3b) break a real
             // card's "exile ... until this leaves the battlefield" the same

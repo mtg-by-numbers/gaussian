@@ -313,11 +313,13 @@ impl SlotPot {
             Ok(true)
         })?;
         self.overflowed |= budget.touched();
-        if coupled::end(cx, note) {
+        let seen = coupled::end(cx, note);
+        if seen != [0; 2] {
             coupled::fill(
                 cx,
                 seat,
                 ([skip, None], lost),
+                seen,
                 &mut budget.life,
                 &mut self.full,
             )?;
@@ -326,7 +328,8 @@ impl SlotPot {
         if cx.env.derive.prog.has_mana_trigger() {
             // CR 106.12a: a trigger in play prevents O(1) removal; `without_slot` recomputes.
             let cells = &mut self.full.cells;
-            self.overflowed |= manatrig::bonus(cx, seat, [skip, None], lost, 0, cells)?.is_some();
+            self.overflowed |=
+                manatrig::bonus(cx, seat, [skip, None], lost, (0, 0), cells)?.is_some();
         }
         Ok(())
     }
@@ -595,8 +598,8 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     try_potential_into_without_life(cx, seat, ([None, None], None), (0, 0), (s, Some(met)))
 }
 
-/// [`try_potential_into_without`] with `extra_life` already committed (CR 119.4)
-/// and `extra_energy` counters of the seat's one count (CR 118.10, 107.14: the
+/// [`try_potential_into_without`] with `extra`, the life already committed (CR 119.4)
+/// and the energy counters of the seat's one count (CR 118.10, 107.14: the
 /// energy an ability's own cost takes is not there for a mana ability to pay),
 /// and what the walk met into `met`, if the caller asks.
 #[inline]
@@ -610,13 +613,13 @@ pub(crate) fn try_potential_into_without_life<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (skip, lost): (S, Option<&super::bar::Lost>),
-    (extra_life, extra_energy): (u32, u32),
+    extra: (u32, u32),
     (s, met): (&mut Supply, Option<&mut Met>),
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
     (s.flex.len, s.multi.len, s.coupled.len) = (0, 0, 0);
     let note = coupled::begin(cx);
-    let mut budget = Budget::with_skip(extra_life, &skip).spent_energy(extra_energy);
+    let mut budget = Budget::with_skip(extra.0, &skip).spent_energy(extra.1);
     if !cx.env.derive.prog.features().flex_mana {
         let mut memo = super::plain::Memo::new();
         walk(cx, seat, true, true, |cx, slot, mut want| {
@@ -689,12 +692,13 @@ pub(crate) fn try_potential_into_without_life<
         })?;
     }
     budget.settle(cx, seat, lost, s)?;
-    if coupled::end(cx, note) {
-        coupled::fill(cx, seat, (skip, lost), &mut budget.life, s)?;
+    let seen = coupled::end(cx, note);
+    if seen != [0; 2] {
+        coupled::fill(cx, seat, (skip, lost), seen, &mut budget.life, s)?;
     }
     // CR 106.12a: each untapped source of a type a "tapped for mana" trigger of
     // `seat` hears adds that row's mana again; one test without such a card.
-    let triggers = manatrig::bonus(cx, seat, skip, lost, extra_life, &mut s.cells)?;
+    let triggers = manatrig::bonus(cx, seat, skip, lost, extra, &mut s.cells)?;
     Met::note(met, &budget, triggers);
     Ok(())
 }

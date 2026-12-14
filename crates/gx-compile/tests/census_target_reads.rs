@@ -384,7 +384,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
         | Effect::AddManaWhenSpent(_) => {}
-        Effect::AddManaCounted { count, .. } => value(count, seen),
+        Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
+            value(count, seen)
+        }
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
         | Effect::CreateTokensTapped(k) => {
@@ -444,7 +446,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
-        Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        Effect::ModalPick(p) | Effect::ModalCommander(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
         Effect::ModalWeighted(p) => p.pick.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),

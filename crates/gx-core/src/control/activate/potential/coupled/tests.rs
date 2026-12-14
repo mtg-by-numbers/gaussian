@@ -41,6 +41,9 @@ const UNREADY_FREE_AND_COUPLED: u16 = 5;
 /// Cost-free `{T}: Add {G}` alone (ab 0).
 const BASIC_G: u16 = 6;
 
+/// Every slot: the range `fill` reads when a caller met no better.
+const ALL: [u16; 2] = [u16::MAX, u16::MAX];
+
 const BASE_SLOT: u16 = 160;
 const ROUTINES: u16 = 100;
 const DECK: [u16; 20] = [1; 20];
@@ -259,7 +262,10 @@ fn filter_land_shaped_source_notes_coupled_and_forfeits_its_free_word() {
             let mut budget = Budget::new(0);
             let scanned = scan_source(cx, 0, slot, None, None, &mut budget).unwrap().0;
             assert!(scanned.is_some(), "card {card}: ready free ability found");
-            assert!(end(cx, prev), "card {card}: scan_source notes coupled");
+            assert!(
+                end(cx, prev) != [0; 2],
+                "card {card}: scan_source notes coupled"
+            );
         });
 
         // 2. `potential_cells_only` (non-flex): hands off to the full walk.
@@ -296,7 +302,15 @@ fn filter_land_shaped_source_notes_coupled_and_forfeits_its_free_word() {
         // 4. Direct `coupled::fill` pushes it with its free word.
         with_source(card, false, |cx, _, _| {
             let mut s = Supply::of([0; unit::CELLS]);
-            fill(cx, 0, ([None, None], None), &mut LifeBudget::new(0), &mut s).unwrap();
+            fill(
+                cx,
+                0,
+                ([None, None], None),
+                ALL,
+                &mut LifeBudget::new(0),
+                &mut s,
+            )
+            .unwrap();
             assert_eq!((s.coupled.len, s.coupled.free[0]), (1, ONE_C[0]));
         });
     }
@@ -369,7 +383,7 @@ fn coupled_only_and_unready_free_sources_note_coupled_and_fill() {
             let scanned = scan_source(cx, 0, slot, None, None, &mut budget).unwrap().0;
             assert!(scanned.is_none(), "card {card}: no ready free ability");
             assert!(
-                end(cx, prev),
+                end(cx, prev) != [0; 2],
                 "card {card}: scan_source must set coupled_seen true"
             );
         });
@@ -411,7 +425,15 @@ fn coupled_only_and_unready_free_sources_note_coupled_and_fill() {
         // 5. Direct `coupled::fill` pushes the coupled source.
         with_source(card, false, |cx, _, _| {
             let mut s = Supply::of([0; unit::CELLS]);
-            fill(cx, 0, ([None, None], None), &mut LifeBudget::new(0), &mut s).unwrap();
+            fill(
+                cx,
+                0,
+                ([None, None], None),
+                ALL,
+                &mut LifeBudget::new(0),
+                &mut s,
+            )
+            .unwrap();
             assert_eq!(s.coupled.len, 1);
         });
     }
@@ -464,6 +486,66 @@ fn paid_repeatable_legged_and_counter_filters() {
                 }
                 try_potential_into_without(cx, 0, ([None, None], None), &mut s).unwrap();
                 assert!(mana::pays(&s, &ps(ok), 0) && !mana::pays(&s, &ps(no), 0));
+            });
+        }
+    }
+}
+
+/// CR 605.1a: `fill` reads only the slots `note` was called for, and finds a
+/// coupled source at the lowest or the highest of them, and one whose cost-free
+/// ability is ready too (its `{C}` is forfeited).
+#[test]
+fn fill_finds_a_coupled_source_at_either_end() {
+    let boards: [(&[u16], u16); 4] = [
+        (&[COUPLED_ONLY, BASIC_G, BASIC_G], 0),
+        (&[BASIC_G, BASIC_G, COUPLED_ONLY], 2),
+        (&[BASIC_G, FILTER_FREE_FIRST, BASIC_G], 1),
+        (&[FILTER_COUPLED_FIRST, BASIC_G, COUPLED_ONLY], 0),
+    ];
+    for (cards, at) in boards {
+        for flex_mana in [false, true] {
+            with_sources(cards, flex_mana, |cx, book, last| {
+                let first = last + 1 - cards.len() as u16;
+                // The whole walk notes the slots and fills from their range.
+                let mut s = Supply::of([0; unit::CELLS]);
+                try_potential_into_without(cx, 0, ([None, None], None), &mut s).unwrap();
+                let want = cards.iter().filter(|&&c| c != BASIC_G).count();
+                assert_eq!(s.coupled.len as usize, want, "{cards:?} flex={flex_mana}");
+                // `fill` over the one slot finds it, and reads less than all.
+                let slot = first + at;
+                let mut one = Supply::of([0; unit::CELLS]);
+                book.reset_reads();
+                let range = [!slot, slot + 1];
+                fill(
+                    cx,
+                    0,
+                    ([None, None], None),
+                    range,
+                    &mut LifeBudget::new(0),
+                    &mut one,
+                )
+                .unwrap();
+                let narrow = book.reads();
+                assert_eq!(one.coupled.len, 1, "{cards:?} slot {slot}");
+                if cards[usize::from(at)] == FILTER_FREE_FIRST {
+                    assert_eq!(one.coupled.free[0], ONE_C[0], "its ready free word");
+                }
+                book.reset_reads();
+                let mut again = Supply::of([0; unit::CELLS]);
+                fill(
+                    cx,
+                    0,
+                    ([None, None], None),
+                    ALL,
+                    &mut LifeBudget::new(0),
+                    &mut again,
+                )
+                .unwrap();
+                assert!(
+                    narrow < book.reads(),
+                    "narrow {narrow} wide {}",
+                    book.reads()
+                );
             });
         }
     }

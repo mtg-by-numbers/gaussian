@@ -312,7 +312,7 @@ impl Quant {
             let (d, table) = (&self.deq.dims, &self.tables[t].1);
             let acc = sc.acc.chunks_exact_mut(d.tables()[t].1);
             for (row, acc) in cards::rows(d, t, input).zip(acc) {
-                table.add(row, acc);
+                table.add(lv, row, acc)?;
             }
         }
         let q = self.layer(l);

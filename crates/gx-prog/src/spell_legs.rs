@@ -107,3 +107,8 @@ pub const REQUIRES_YARD: u8 = 46;
 /// activator, a payment that cannot be made in full is never offered (CR 107.14,
 /// 118.3, 602.2b).
 pub const PAY_ENERGY: u8 = 47;
+/// Sacrifice as many permanents of the filter as the announced X (CR 602.2b,
+/// 107.3a, 701.21a), which no mana symbol shows. `n` is how many each X
+/// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
+/// leg of `n` times X.
+pub const SACRIFICE_X: u8 = 48;

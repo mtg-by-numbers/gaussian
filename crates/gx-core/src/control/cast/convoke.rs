@@ -407,7 +407,10 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         &choose::Spec {
             kind: kind::OBJECT,
             seat,
-            min: 0,
+            // One pick at least: a list closed with none changes nothing and
+            // poses the same window, which a seat could repeat without end
+            // inside the cast's one open mark (CR 601.2g).
+            min: 1,
             max,
             apnap: false,
             dest: f.at,

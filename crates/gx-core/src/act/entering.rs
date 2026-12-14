@@ -643,11 +643,10 @@ where
                 grant::add_counter(&mut acc, e.counters[0].0, n)?;
             }
         }
-        if let Some(gs) = granters.as_mut()
-            && let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, &ev, down)
-        {
-            retype::project(g, d, pcx, &mut ent, (si, mf), &ev)?;
-            acc = grant::counters(&mut *g, &*d, gs, pcx.prog, &ent, acc)?;
+        if let Some(gs) = granters.as_mut() {
+            let k = (si, mf, me, at, down);
+            let (a, c) = own::granted((g, d, pcx), (rows, gs, &mut acc), k, &ev)?;
+            (at, choosing) = (a, choosing | c);
         }
         for (id, n) in acc {
             if n == 0 {
@@ -699,7 +698,7 @@ pub(crate) fn names_moved(ev: &Event) -> bool {
     match ev.kind {
         k if k == K::Attach as u8 || k == K::TurnFaceDown as u8 => true,
         k if k == K::AddCounters as u8 || k == K::Designate as u8 => ev.a != 0,
-        k if k == K::LinkSet as u8 => chosen::is_mark(ev),
+        k if k == K::LinkSet as u8 => chosen::names_made_object(ev),
         k if k == K::SetFace as u8 => ev.cause == gx_state::event::emit::face_change::MELD,
         k if k == K::ZoneMove as u8 => ev.cause == Cause::Cease as u8 && ev.b != 0,
         _ => false,
@@ -723,7 +722,9 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
         Some(K::AddCounters | K::Designate) if ev.a != 0 => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
-        Some(K::LinkSet) if chosen::is_mark(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
+        Some(K::LinkSet) if chosen::names_made_object(ev) => {
+            live(g, ev.a) || made(g, rows, at, ev.a)
+        }
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
             g.regions().operands_resolve(ev, prev)
@@ -741,7 +742,7 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
             || (matches!(kind_of(ev.kind), Some(K::AddCounters | K::Designate))
                 && ev.a != 0
                 && made(g, rows, at, ev.a))
-            || (chosen::is_mark(ev) && made(g, rows, at, ev.a))
+            || (chosen::names_made_object(ev) && made(g, rows, at, ev.a))
             || meld::names_made(g, rows, at, ev)
     })
 }

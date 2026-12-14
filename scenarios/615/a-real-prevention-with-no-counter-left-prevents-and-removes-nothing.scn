@@ -1,0 +1,40 @@
+# Four seats. A real creature (Oracle id 1755b3d4-0e40-40c4-b913-0960d55d411b)
+# prevents damage to itself and removes a +1/+1 counter. It has none, and
+# lives only because a real enchantment (Oracle id
+# 3754dce0-3e97-406f-8807-a4942a222c41) gives creatures its controller
+# controls +1/+1: its base is 1/0. The damage is still prevented and there is
+# nothing to remove, so it stays on the battlefield with no counter and nothing
+# marked (CR 615.1, 615.5).
+scenario a-real-prevention-with-no-counter-left-prevents-and-removes-nothing
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage counters oracle
+def "Stand-in Tiger" oracle 1755b3d4-0e40-40c4-b913-0960d55d411b
+def "Stand-in Anthem" oracle 3754dce0-3e97-406f-8807-a4942a222c41
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Tiger" as @tiger
+card p1 battlefield "Stand-in Anthem" as @anthem
+card p3 battlefield "Ember Drake" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake @tiger 4
+
+[expect]
+zone @tiger battlefield
+damage @tiger 0
+counter @tiger +1/+1 0
+toughness @tiger 1
+
+[actions]
+p3 op DEAL_DAMAGE @drake @tiger 2
+
+[expect]
+zone @tiger battlefield
+damage @tiger 0
+counter @tiger +1/+1 0

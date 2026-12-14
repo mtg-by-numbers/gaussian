@@ -118,14 +118,22 @@ fn a_zero_count_still_compiles() {
     assert!(impulse(&b).is_ok());
 }
 
-/// The choice of one card is not built: refused by name, on every path.
+/// The choice of one card (CR 608.2d): the top `n` cards taken into `s1`, a look's
+/// `SEARCH` of one among them, then the op with the window's bit 0.
 #[test]
-fn choosing_one_refuses() {
-    let b = body(PlayerRef::You, Value::Fixed(2), true, PlayUntil::ThisTurn);
-    assert_eq!(
-        impulse(&b).err().as_deref(),
-        Some("engine:impulse choose one")
-    );
+fn choosing_one_picks_before_the_exile_and_marks_the_pick() {
+    let b = body(PlayerRef::You, Value::Fixed(2), true, PlayUntil::EndOfYourNextTurn);
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let ops: Vec<Opcode> = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok())
+        .map(|i| i.op)
+        .collect();
+    let at = ops.iter().position(|o| *o == Opcode::ImpulseExile).expect("the op");
+    assert_eq!(&ops[at - 3..at], &[Opcode::TakeTop, Opcode::Load, Opcode::Search], "{ops:?}");
+    let (args, _) = impulse(&b).expect("compiles");
+    assert_eq!(args[2], Arg::Imm(1 | 1 << 1), "bit 0 and the next-turn window");
 }
 
 fn held(

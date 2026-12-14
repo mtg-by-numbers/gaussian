@@ -151,3 +151,39 @@ mod effect_payments {
         assert_eq!(e, "engine:pay any amount part");
     }
 }
+
+mod gets_energy {
+    use gx_compile::filter::Subtypes;
+    use gx_compile::layout;
+    use gx_ir::ability::{Ability, TriggerEvent};
+    use gx_ir::card::Card;
+    use gx_ir::effect::Body;
+    use gx_ir::filter::{CardType, PlayerRef, PlayerSet};
+    use gx_prog::spell::{On, seat};
+
+    fn row(players: PlayerSet) -> layout::TriggerRow {
+        let card = Card {
+            types: vec![CardType::Enchantment],
+            abilities: vec![Ability::Triggered {
+                event: TriggerEvent::GetsEnergy(players),
+                body: Body::default(),
+            }],
+            ..Card::default()
+        };
+        layout::compile(&card, &Subtypes::default())
+            .expect("compiles")
+            .triggers[0]
+            .clone()
+    }
+
+    /// CR 107.14: the getting seat is the row's seat relation, "you" or an
+    /// opponent; a row for the energy is its own `On`, never a draw or a gain
+    /// of life.
+    #[test]
+    fn getting_energy_is_its_own_row_of_the_seat_that_gets_it() {
+        let you = row(PlayerSet::One(PlayerRef::You));
+        assert_eq!((you.on, you.seat), (On::GetsEnergy, seat::YOU));
+        let theirs = row(PlayerSet::Opponents(PlayerRef::You));
+        assert_eq!((theirs.on, theirs.seat), (On::GetsEnergy, seat::OPPONENT));
+    }
+}

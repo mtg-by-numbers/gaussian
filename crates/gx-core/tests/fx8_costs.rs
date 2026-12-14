@@ -347,19 +347,26 @@ fn legs_from_one_pool_need_distinct_objects() {
     assert!(!w.activations(&d).contains(&activate(at(d.seat, 0))));
 }
 
-/// 328-F4: a leg of more than 15 objects (or an ability of more than 15 legs)
-/// does not fit the cost frame's nibbles; it is not listed even with the
-/// objects, and never loops.
+/// 328-F4: a leg of more than 15 objects does not fit the cost frame's
+/// nibble, so it counts its picks in the cost plan's `legs[2]` word: it is
+/// listed with the objects to pay it (18 permanents for sixteen), not with too
+/// few (15), and never loops.
 #[test]
-fn a_leg_past_the_frame_nibbles_is_never_listed() {
-    let mut cards = [FILL; 18];
-    cards[0] = SIXTEEN;
-    let mut w = World::new(&cards, 20);
-    let armed = gx_alloc::check::arm();
-    let d = w.priority();
-    assert_eq!(armed.disarm(), 0);
-    let listed = w.activations(&d);
-    assert!(!listed.contains(&activate(at(d.seat, 0))), "{listed:x?}");
+fn a_leg_past_the_frame_nibble_is_listed_only_with_the_objects() {
+    for (n, listed_with) in [(18, true), (15, false)] {
+        let mut cards = vec![FILL; n];
+        cards[0] = SIXTEEN;
+        let mut w = World::new(&cards, 20);
+        let armed = gx_alloc::check::arm();
+        let d = w.priority();
+        assert_eq!(armed.disarm(), 0);
+        let listed = w.activations(&d);
+        assert_eq!(
+            listed.contains(&activate(at(d.seat, 0))),
+            listed_with,
+            "{n} permanents: {listed:x?}"
+        );
+    }
 }
 
 /// CR 602.2, 734.1, 118.3: an activation whose second life leg fails after

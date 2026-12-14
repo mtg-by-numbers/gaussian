@@ -231,7 +231,7 @@ pub(super) fn could_produce(
 #[rustfmt::skip]
 pub(super) fn has_modal_pick(effects: &[gx_ir::effect::Effect]) -> bool {
     use gx_ir::effect::Effect as E;
-    crate::walk::all(effects).iter().any(|e| matches!(e, E::ModalPick(_) | E::ModalWeighted(_)))
+    crate::walk::all(effects).iter().any(|e| matches!(e, E::ModalPick(_) | E::ModalCommander(_) | E::ModalWeighted(_)))
 }
 
 /// Populates a spell row's `modes`, `mode_targets` and `mode_pick` from `b`,
@@ -249,6 +249,10 @@ pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Resu
             row.mode_targets.push(row.targets.len() as u8);
         }
         [Effect::ModalPick(p)] => pick_modes(row, p, 0)?,
+        [Effect::ModalCommander(p)] => {
+            pick_modes(row, p, 0)?;
+            row.mode_commander = true;
+        }
         [Effect::ModalWeighted(w)] => {
             pick_modes(row, &w.pick, w.budget)?;
             if w.costs.iter().any(|c| c.x > 0 || !c.flex.is_empty()) {
@@ -452,7 +456,7 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                     walk_gift_targets(v, in_gift, outside);
                 }
             }
-            Effect::ModalPick(p) => {
+            Effect::ModalPick(p) | Effect::ModalCommander(p) => {
                 for (_, v) in &p.modal.modes {
                     walk_gift_targets(v, in_gift, outside);
                 }
@@ -499,7 +503,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     let in_modal = matches!(
         b.effects.as_slice(),
         [gx_ir::effect::Effect::Modal(_)]
-            | [gx_ir::effect::Effect::ModalPick(_)]
+            | [gx_ir::effect::Effect::ModalPick(_) | gx_ir::effect::Effect::ModalCommander(_)]
             | [gx_ir::effect::Effect::ModalWeighted(_)]
     );
     let (ts, extra) = xtarget::spell_targets(&b.targets, in_modal, st)?;

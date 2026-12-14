@@ -1,0 +1,39 @@
+# Four seats. A real enchantment (Oracle id 73089a39-a2f6-4aa2-a058-e6551475153d)
+# punishes its controller's life gain: the trigger takes a target opponent who
+# loses as many points as were gained. Its controller gains three, the chosen
+# opponent loses three and the other seats lose nothing (CR 119.3).
+scenario a-real-trigger-on-life-gained-loses-the-life-that-much
+cites 119.3
+source cr-rule 119.3
+seats 4
+format commander
+tag trigger life oracle multiplayer
+def "Stand-in Bond" oracle 73089a39-a2f6-4aa2-a058-e6551475153d
+
+[setup]
+card p1 battlefield "Stand-in Bond" as @bond
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 3
+
+[expect]
+life p1 43
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p2 40
+life p4 40

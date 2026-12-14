@@ -498,3 +498,39 @@ f32_tiers! {
     exp_all(x: &[f32], out: &mut [f32]);
     ln_all(x: &[f32], out: &mut [f32]);
 }
+
+/// The element-wise kernels at each tier: the scalar specification compiled
+/// inside a `#[target_feature]` function, so the compiler vectorises the same
+/// integer source and every level gives the scalar bits.
+macro_rules! elem_tiers {
+    ($($f:ident($($a:ident: $t:ty),*);)*) => {
+        $(
+            pub(crate) fn $f(level: Level, $($a: $t),*) {
+                #[target_feature(enable = "avx2")]
+                fn avx2($($a: $t),*) {
+                    scalar::$f($($a),*);
+                }
+                #[target_feature(enable = "avx512f,avx512bw,avx512vl")]
+                fn avx512($($a: $t),*) {
+                    scalar::$f($($a),*);
+                }
+                match level.tier() {
+                    Tier::Scalar => scalar::$f($($a),*),
+                    // SAFETY: as in `gemm`: the Level's tier was detected on
+                    // this CPU.
+                    Tier::Avx2 => unsafe { avx2($($a),*) },
+                    // SAFETY: as in `gemm`: the Level's tier was detected on
+                    // this CPU (AVX-512 F with BW, VL and VNNI).
+                    Tier::Avx512Vnni => unsafe { avx512($($a),*) },
+                }
+            }
+        )*
+    };
+}
+
+elem_tiers! {
+    requant(acc: &[i32], mult: i32, shift: u8, out: &mut [u8]);
+    narrow(x: &[i32], shift: u8, out: &mut [u8]);
+    pool_sum(x: &[u8], width: usize, group: &[u8], out: &mut [i32]);
+    add_row(w: &[i8], mult: i32, out: &mut [i32]);
+}

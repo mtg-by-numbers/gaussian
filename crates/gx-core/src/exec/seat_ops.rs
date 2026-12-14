@@ -83,14 +83,20 @@ impl Exec<'_> {
             self.flush::<J, L, G>(g, d, log, pc)?;
             // Engine point (`gx-scenario` `mutant::eng_split_one_card`): a
             // split card drawn counts as two cards drawn.
-            if gx_state::mutant::on("split-draw-counts-two")
-                && top.is_some_and(|o| {
-                    let card = g.regions().slots.get(o.slot as usize).map(|sl| sl.card);
-                    card.is_some_and(|c| {
-                        self.work.derive.prog.layout(c) == gx_view::ce::part::layout::SPLIT
-                    })
+            // Likewise an Omen card or a card with a prepare spell (CR 721.2c,
+            // 723.2c; `mutant::eng_inset_frames`).
+            if top.is_some_and(|o| {
+                let card = g.regions().slots.get(o.slot as usize).map(|sl| sl.card);
+                card.is_some_and(|c| {
+                    use gx_view::ce::part::layout;
+                    match self.work.derive.prog.layout(c) {
+                        layout::SPLIT => gx_state::mutant::on("split-draw-counts-two"),
+                        layout::OMEN => gx_state::mutant::on("omen-draw-counts-two"),
+                        layout::PREPARE => gx_state::mutant::on("prepare-draw-counts-two"),
+                        _ => false,
+                    }
                 })
-            {
+            }) {
                 count += 1;
             }
             // CR 121.6c, 614.11b: a draw a replacement touched leaves no

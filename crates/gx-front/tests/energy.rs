@@ -101,3 +101,25 @@ fn an_optional_payment_of_energy_names_its_counters() {
     }));
     assert_eq!(effects_of(&op), Ok(vec![want]));
 }
+
+/// CR 107.14: "whenever you get {E}" lowers to the one event of getting
+/// energy, with the players it names; an object in it is a shape the lowering
+/// does not take. On main it refused `PlayerEvent::GetsEnergy`.
+#[test]
+fn getting_energy_is_one_event_of_its_players() {
+    use gx_front::ir::ability::TriggerEvent;
+    use gx_front::lower::ability::trigger_event;
+    assert!(LOWERED.contains(&"PlayerEvent::GetsEnergy"));
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    let ev = json(&format!(
+        r#"{{"Player":{{"event":"GetsEnergy","objects":null,"players":{you}}}}}"#
+    ));
+    assert_eq!(
+        trigger_event(&ev),
+        Ok(TriggerEvent::GetsEnergy(PlayerSet::One(PlayerRef::You)))
+    );
+    let with_objects = json(&format!(
+        r#"{{"Player":{{"event":"GetsEnergy","objects":{{"kind":"Any"}},"players":{you}}}}}"#
+    ));
+    assert!(trigger_event(&with_objects).is_err());
+}

@@ -364,6 +364,9 @@ pub enum On {
     /// This Room becomes fully unlocked (CR 709.5i): pended like [`On::Unlock`]
     /// when the last locked door opens, or both open together. Appended.
     FullyUnlock,
+    /// A player gets energy (CR 107.14, 122.1): an `AddCounters` row of the
+    /// energy seat counter with a positive amount, `seat` the player. Appended.
+    GetsEnergy,
 }
 
 impl On {

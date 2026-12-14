@@ -274,7 +274,9 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
     // a counter put or removed dirties the slot's `COUNTERS`, a `chars` slot
     // input, so the walk re-tests it (FILT-14). No static sets counters, so a
     // scope that reads them is no layer dependency (CR 613.8).
-    let pf = crate::filter::compile_with(filter, Site::Other, st, crate::filter::fills::SCOPE)?;
+    // The history bit is let through only so the refusal below names the static.
+    let fills = crate::filter::fills::SCOPE | gx_prog::filter::needs::MARK;
+    let pf = crate::filter::compile_with(filter, Site::Other, st, fills)?;
     // CR 510.2: a scope is read with no seat mask, so a history atom would never hold.
     if pf.reads_mark() {
         return Err(HISTORY_IN_STATIC.into());

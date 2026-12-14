@@ -10,23 +10,37 @@ group! {
     /// The moved set is emptied once the chosen permanents moved, so a later
     /// read of how many moved counts none (wrong, CR 608.2c).
     ChosenMoveCountDropped,
+    /// An impulse exile "then choose one of them" never asks: it marks every
+    /// card it takes as playable (wrong, CR 608.2d).
+    ImpulseChooseSkipsThePick,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must fail.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::ChosenMoveCountDropped,
-    &["609.1"],
-    &["a-real-return-any-number-pumps-by-the-number-returned"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ChosenMoveCountDropped,
+        &["609.1"],
+        &["a-real-return-any-number-pumps-by-the-number-returned"],
+    ),
+    (
+        M::ImpulseChooseSkipsThePick,
+        &["406.1"],
+        &["a-real-exile-two-then-choose-one-lets-only-that-card-be-played"],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::ChosenMoveCountDropped, "gx-compile::routine::chosen")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::ChosenMoveCountDropped, "gx-compile::routine::chosen"),
+    (M::ImpulseChooseSkipsThePick, "gx-compile::routine::m1p_impulse"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ChosenMoveCountDropped => "chosen-move-count-dropped",
+        M::ImpulseChooseSkipsThePick => "impulse-choose-skips-the-pick",
     }
 }
