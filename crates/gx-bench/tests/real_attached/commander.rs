@@ -384,8 +384,9 @@ pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
     // other control Auras it was 1 at seed 1 and 0 at seeds 2..=8. Since the
     // policy draws its targets by seat (no first-listed seat), few seeds attach
     // a non-control Aura. Measured at 1555c3bca (meld lowered, the pool moved):
-    // seeds 5..=14 attach none, 15 and 17 attach one each, so shard b plays
-    // 11..=17.
+    // seeds 5..=14 attach none, 15 and 17 attach one each, so shard b played
+    // 11..=17; with a cost of counters of any kind lowered (the pool moved again)
+    // seed 11 plays 240 turns with no winner, so shard b plays 12..=18.
     assert!(
         aura_casts > 0,
         "CR 303.4a, 608.3c: seeds {seeds:?} cast no non-control Aura"
