@@ -702,7 +702,7 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
         reserve: 0,
         shield,
     };
-    e.set_class(def.class);
+    e.set_class(chance::build_class(def));
     e.set_flags(def.flags);
     e
 }

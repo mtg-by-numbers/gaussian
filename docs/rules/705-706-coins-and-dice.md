@@ -41,15 +41,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind (same scenario, `DieResultMisread`) | `front` | follows; gx partial (706.1a partial) |
 | 706.1b | An agreed alternate method is allowed | `gx-state::rng` the seeded stream is the method | `op` | follows; gx n/a |
 | 706.2 | The natural result and modified result | `gx-state::event` `Chance` (die) carries both | `event` | follows; gx partial (706.2 partial) |
-| 706.2a | Optional modifiers and their costs | `gx-core::control::replace` optional entry with a cost | `decision` | unknown; gx not-impl: no optional die-result modifier entries with costs found |
-| 706.2b | The roller orders several modifiers | `gx-core::control::replace` decider is the roller | `decision` | unknown; gx not-impl: no ordering of several die modifiers by the roller |
+| 706.2a | Optional modifiers and their costs | `gx-core::replace::chance` and `gx-core::control::replace::legal` (`die-modifiers-rerolls-costs-and-order`, `DieModNoManaWindow`) | `decision` | unknown; gx follows on stand-in cards (no real card of 706.2a compiles yet, measured at 287dd6484) |
+| 706.2b | The roller orders several modifiers | `gx-core::replace::chance` and `gx-core::replace` (`die-modifiers-rerolls-costs-and-order`, `DieAddBeforeReroll`) | `decision` | unknown; gx follows on stand-in cards (no real card of 706.2b compiles yet, measured at 287dd6484) |
 | 706.3 | Results tables | `gx-compile::routine` branch on the final result | `compile` | partial: results tables only |
 | 706.3a | Striations and their ranges | `gx-compile::routine` range table (`scenarios/706/a-die-roll-result-is-read-by-a-results-table.scn`, `DieResultMisread`) | `compile` | partial; gx follows (1 scn) |
 | 706.3b | The roll, its modifiers and the table are one ability | `gx-compile::routine` one routine | `compile` | partial; gx not-impl: no scenario cites it |
 | 706.3c | "Roll again" uses the same kind and number of dice | `gx-compile::routine` loop back to `ROLL` (`scenarios/706/a-roll-again-rolls-the-same-die-again.scn`, `RollAgainIgnored`) | `compile` | partial; gx follows (1 scn) |
 | 706.4 | Rolls with no results table | `gx-compile::routine` result register read by the routine | `compile` | follows; gx partial (706.4 partial) |
 | 706.5 | Celebr-8000: two dice with an added effect on a match | `gx-compile::routine` card-specific branch | `compile` | unknown; gx not-impl: no two-dice match effect |
-| 706.6 | An ignored roll never happened | `gx-core::control::replace` instead routine drops `Chance` (die) | `frame` | partial: drops results; gx not-impl: no scenario cites it |
+| 706.6 | An ignored roll never happened | `gx-core::replace::chance` drops `Chance` (die) (`an-ignored-die-roll-triggers-nothing`, `IgnoredDieStillTriggers`) | `frame` | partial: drops results; gx follows on stand-in cards (no real card of 706.6 compiles yet, measured at 287dd6484) |
 | 706.7 | Planechase: the planar die | `gx-core::exec` `ROLL` planar kind, a `Chance` (planar) event ([15](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 706.8 | Storing die results on a permanent | `gx-state::store` `HISTORY` (stored dice) on the object | `table` | unknown; gx not-impl: no stored die results on a permanent |
 | 706.8a | What storing means | `gx-state::event` `Act` (die stored) | `event` | unknown; gx not-impl: storing die results not built |

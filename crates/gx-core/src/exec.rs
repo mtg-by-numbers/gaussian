@@ -32,7 +32,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
-mod arith;
+pub(crate) mod arith;
 mod attach;
 pub(crate) mod choice;
 mod codes;

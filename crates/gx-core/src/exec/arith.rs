@@ -11,6 +11,9 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
 
+/// Tag in `FrameResolve::aux` marking a suspended `FLIP`/`ROLL` destination register.
+pub(crate) const CHANCE_TAG: u32 = 0x2000_0000;
+
 struct ChanceObs(Option<Event>);
 impl crate::act::observe::Observe for ChanceObs {
     fn look_back(
@@ -18,7 +21,9 @@ impl crate::act::observe::Observe for ChanceObs {
         ev: &Event,
         _: Option<&gx_state::store::d01_store_identity_zones::Slot>,
     ) {
-        if ev.event_kind() == Some(K::Chance) {
+        if ev.event_kind() == Some(K::Chance)
+            && ev.c() & gx_view::repl_index::chance::SUPERSEDED == 0
+        {
             self.0 = Some(*ev);
         }
     }
@@ -116,15 +121,21 @@ impl Exec<'_> {
         }
         self.set(a, res);
         if !self.open {
+            if let Arg::Reg(r) = a {
+                self.aux = CHANCE_TAG | u32::from(r);
+            }
             let mut obs = ChanceObs(None);
             let via = crate::act::shuffle::Via::new(chance);
             self.flush_by::<J, L, G>(g, d, log, pc, Some(&via), &mut obs)?;
+            self.aux = 0;
             if let Some(ev) = obs.0 {
                 let mut v = gx_view::repl_index::chance::result(&ev);
                 if !coin {
                     v = wrong_die(v, sides);
                 }
                 self.set(a, v);
+            } else if self.result & crate::replace::result::SKIPPED != 0 {
+                self.kill(a);
             }
         }
         Ok(())

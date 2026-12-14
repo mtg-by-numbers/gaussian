@@ -12,6 +12,7 @@ use super::{Off, load};
 use crate::act;
 use crate::legal::{Sink, class, code};
 use crate::replace::{self as repl, Chosen, DECLINE, Reads, ReplError, Rows};
+use gx_view::repl_index::chance;
 
 /// Upper bound on distinct shield entries in a store (eight-seat shield pool).
 const MAX_SHIELDS: usize = gx_state::store::n8::S / 16;
@@ -53,7 +54,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<(), StepError> {
     let cand = cand_of(cx.g, f);
     if !any_shield(&*cx.g) {
-        return enumerate_plain(cx, cand, sink);
+        return enumerate_plain(cx, f, cand, sink);
     }
     enumerate_shielded(cx, f, cand, sink)
 }
@@ -67,6 +68,11 @@ fn push_all_apply(cand: Bits, sink: &mut Sink) -> bool {
         }
     }
     true
+}
+
+pub(super) fn is_chance<G: EmitStore>(g: &mut G, f: FrameRef) -> bool {
+    super::decode::cursor_event(g, f)
+        .is_some_and(|e| e.kind == gx_state::event::EventKind::Chance as u8)
 }
 
 fn push_declines(declines: Bits, sink: &mut Sink) -> bool {
@@ -84,10 +90,12 @@ fn push_declines(declines: Bits, sink: &mut Sink) -> bool {
 /// optional declines, with no frame row decode.
 fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     cand: Bits,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if !push_all_apply(cand, sink) {
+    let ch = cx.env.derive.prog.has_chance_rows() && is_chance(cx.g, f);
+    if !ch && !push_all_apply(cand, sink) {
         return Ok(());
     }
     // A view-pool stall reaches `step`/`apply` counted, never a truncated list (D5).
@@ -98,6 +106,12 @@ fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         &mut cx.env.derive.work,
     )
     .map_err(crate::control::derive_error)?;
+    if ch {
+        let seat = cx.read(f.at as usize + Off::at(G::SLOTS).decider(), 1) as u8;
+        if !repl::chance::enumerate_apply(cx, seat, cand, sink)? {
+            return Ok(());
+        }
+    }
     let idx = repl_index::read(&*cx.d).map_err(crate::control::derive_error)?;
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
@@ -143,6 +157,10 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     rows: &mut Rows<'_>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    let seat = cx.read(f.at as usize + Off::at(G::SLOTS).decider(), 1) as u8;
+    if !repl::chance::list_mana(cx, seat, cand, sink)? {
+        return Ok(());
+    }
     let at = load(cx, f, rows).map_or(usize::MAX, |(_, c)| c);
     let dv: &G::Derived = &*cx.d;
     let idx = repl_index::read(dv).map_err(crate::control::derive_error)?;
@@ -165,7 +183,9 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
                 n_splits += 1;
                 max_amount = max_amount.max(max_a);
             }
-        } else if !sink.push(code(class::CHOOSE, i as u32)) {
+        } else if repl::chance::mana_pays(cx.g, seat, chance::mana_cost(&idx.entry(i)))
+            && !sink.push(code(class::CHOOSE, i as u32))
+        {
             return Ok(());
         }
     }
@@ -258,6 +278,37 @@ pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Ok(());
     }
     check_shield_entry(cx, f, i, chosen)
+}
+
+/// The generic mana a paid die modifier costs (CR 706.2a) and whether the frame holds a chance
+/// event; refuses an entry whose cost the decider cannot pay. `(0, false)` for any other frame.
+pub(super) fn chance_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    chosen: Chosen,
+) -> Result<(u16, bool), act::ActError> {
+    if !is_chance(cx.g, f) {
+        return Ok((0, false));
+    }
+    let derive = |e| act::ActError::Replace(ReplError::Derive(e));
+    repl_index::refresh_only(
+        &*cx.g,
+        &mut *cx.d,
+        &cx.env.derive.prog,
+        &mut cx.env.derive.work,
+    )
+    .map_err(derive)?;
+    let e = repl_index::read(&*cx.d)
+        .map_err(derive)?
+        .entry(usize::from(chosen.entry & !DECLINE));
+    let cost = chance::mana_cost(&e) * u16::from(chosen.entry & DECLINE == 0);
+    let seat = cx.read(f.at as usize + Off::at(G::SLOTS).decider(), 1) as u8;
+    if !repl::chance::mana_pays(cx.g, seat, cost) {
+        return Err(act::ActError::Replace(ReplError::NotCandidate(
+            chosen.entry,
+        )));
+    }
+    Ok((cost, true))
 }
 
 #[cold]
