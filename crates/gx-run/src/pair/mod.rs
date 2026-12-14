@@ -63,6 +63,9 @@ pub(crate) mod json;
 mod list;
 pub mod live;
 mod par;
+pub mod pool;
+#[cfg(test)]
+mod pool_tests;
 pub mod record;
 pub mod search_arm;
 mod seats;
@@ -80,9 +83,11 @@ pub mod train;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use gx_policy::Policies;
-use json::{Decks, Report, SeatRow};
+use json::{Decks, PoolMeta, Report, SeatRow};
+use pool::{DeckPool, DeckSchedule, DeckSplit, FixedTables, PoolConfig, PoolTables, TableSource};
 use stats::Estimate;
 
 use cli::parse;
@@ -104,6 +109,16 @@ struct Args {
     lists: Option<PathBuf>,
     /// `--decks A,B,C,D`: the four stems of `lists` to play, in seat order.
     decks: Option<Vec<String>>,
+    /// `--deck-pool DIR`: pool of `*.ids.tsv` deck lists sampled per seed.
+    deck_pool: Option<PathBuf>,
+    /// `--deck-schedule`: `random` or `round-robin`.
+    deck_schedule: DeckSchedule,
+    /// `--deck-split`: `all`, `train`, or `eval`.
+    deck_split: DeckSplit,
+    /// `--deck-holdout`: fraction routed to `eval`.
+    deck_holdout: f64,
+    /// `--seeds-per-pod`: consecutive seeds sharing one pod.
+    seeds_per_pod: u64,
     self_check: Option<String>,
     /// `--standins true`: stand in for a listed card that does not compile.
     standins: bool,
@@ -191,8 +206,9 @@ impl Args {
         let run = live::Run::new(live::Meta {
             arms,
             lists: self
-                .lists
+                .deck_pool
                 .as_ref()
+                .or(self.lists.as_ref())
                 .map_or("fixed".to_owned(), |p| p.display().to_string()),
             seeds: self.seeds,
             commit: self.commit.clone(),
@@ -226,19 +242,17 @@ impl Args {
             Ok(path)
         };
         let label = arms[0].clone();
-        let h = record::header(t, &self.commit, arms, self.cap);
         let mut sinks = record::Sinks::default();
-        if let Some(dir) = &self.record {
+        let digest = if let Some(dir) = &self.record {
+            let h = record::header(t, &self.commit, arms, self.cap);
             let path = place("--record", dir, "gxgame")?;
             sinks.game = Some(record::Writer::create(&path, &h)?);
-        }
+            gx_log::train::record_digest(&h)
+        } else {
+            0
+        };
         if let Some(dir) = &self.train {
             let path = place("--train-record", dir, "gxtrain")?;
-            let digest = if self.record.is_some() {
-                gx_log::train::record_digest(&h)
-            } else {
-                0
-            };
             let (enc, com) = (&self.encoder, &self.commit);
             let tr = train::Trainer::create(&path, enc, com, &label, digest, t.seats)?;
             sinks.train = Some(
@@ -266,11 +280,11 @@ use par::{Row, seed_rows};
 fn schedule(
     policies: &Policies,
     a: &Args,
-    t: &game::Tables,
+    tables: &dyn TableSource,
     w: &mut record::Sinks,
 ) -> Result<Vec<Row>, String> {
     if a.jobs > 1 && a.seq.is_none() {
-        let (batches, locals) = par::run_seeds(a.seeds, a.jobs, w, |seed, local| {
+        let (batches, locals) = par::run_seeds(a.seeds, a.jobs, tables, w, |seed, t, local| {
             seed_rows(policies, a, t, seed, local)
         })?;
         for local in locals {
@@ -281,7 +295,8 @@ fn schedule(
     let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * a.rotations);
     for seed in a.seeds.0..=a.seeds.1 {
         let _slot = slots::seed(seed == a.seeds.1);
-        rows.extend(seed_rows(policies, a, t, seed, w)?);
+        let t = tables.for_seed(seed)?;
+        rows.extend(seed_rows(policies, a, &t, seed, w)?);
         if let Some(delta) = a.seq
             && a.bounds.done(
                 &series(&rows, a, |r| r.share),
@@ -332,7 +347,47 @@ fn by_seat(rows: &[Row], seats: usize) -> Vec<SeatRow> {
         .collect()
 }
 
-fn table(a: &Args) -> Result<game::Tables, String> {
+/// Either one fixed 4-deck table (`--lists` or default) or a dynamic deck pool.
+enum TableProvider {
+    Fixed(FixedTables),
+    Pool(Box<PoolTables>, PoolMeta),
+}
+
+impl TableProvider {
+    fn source(&self) -> &dyn TableSource {
+        match self {
+            TableProvider::Fixed(f) => f,
+            TableProvider::Pool(p, _) => &**p,
+        }
+    }
+
+    fn decks(&self) -> Decks<'_> {
+        match self {
+            TableProvider::Fixed(f) => match &f.0.source {
+                game::Source::Fixed => Decks::Fixed(&f.0.standins),
+                game::Source::Lists(stems) => Decks::Lists(stems, &f.0.standins),
+            },
+            TableProvider::Pool(_, meta) => Decks::Pool(meta),
+        }
+    }
+}
+
+fn tables(a: &Args) -> Result<TableProvider, String> {
+    if let Some(dir) = &a.deck_pool {
+        let dp = DeckPool::load(PoolConfig {
+            dir: dir.clone(),
+            standins: a.standins,
+            schedule: a.deck_schedule,
+            split: a.deck_split,
+            holdout: a.deck_holdout,
+            base_seed: a.seeds.0,
+            seeds_per_pod: a.seeds_per_pod,
+            turns: a.turns,
+            count_allocs: a.count_allocs,
+        })?;
+        let meta = dp.meta();
+        return Ok(TableProvider::Pool(Box::new(PoolTables(dp)), meta));
+    }
     let t = match &a.lists {
         Some(dir) => game::lists_for(Path::new(dir), a.decks.as_deref(), a.game_seats, a.standins)?,
         None => game::fixed()?,
@@ -342,7 +397,8 @@ fn table(a: &Args) -> Result<game::Tables, String> {
     } else {
         t.with_seats(a.game_seats)?
     };
-    Ok(t.with_counts(a.turns, a.count_allocs))
+    let t = t.with_counts(a.turns, a.count_allocs);
+    Ok(TableProvider::Fixed(FixedTables(Arc::new(t))))
 }
 
 /// `pair`'s run: the schedule, the statistics, the document and the summary.
@@ -374,12 +430,19 @@ fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), St
     r.and_then(stall::verdict)
 }
 
-/// Reports the games of `rows` that ended in an engine error; how many.
-fn engine_errors(t: &game::Tables, rows: &[par::Row]) -> u64 {
-    let stalls = rows
-        .iter()
-        .filter_map(|r| Some((r.seed, r.rotation, r.stalled.as_deref()?)));
-    stall::report(&t.source, stalls)
+/// Reports the games of `stalls` that ended in an engine error; how many.
+fn engine_errors<'a>(
+    src: &dyn TableSource,
+    fallback: &game::Source,
+    stalls: impl Iterator<Item = (u64, usize, &'a str)>,
+) -> u64 {
+    let mut n = 0;
+    for (seed, rotation, why) in stalls.filter(|g| stall::is_error(g.2)) {
+        let per_seed = src.for_seed(seed).ok();
+        let source = per_seed.as_ref().map_or(fallback, |t| &t.source);
+        n += stall::report(source, core::iter::once((seed, rotation, why)));
+    }
+    n
 }
 
 /// `pair`'s run without the live status.
@@ -391,31 +454,33 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String
     }
     // The arm's own name is the label a result is compared by, so a registry
     // alias cannot make two runs of one arm look like two arms.
-    let t = table(a)?;
+    let provider = tables(a)?;
+    let src = provider.source();
+    let first = src.for_seed(a.seeds.0)?;
     for name in [&a.candidate, &a.field] {
-        arm::check_seats(name, t.seats)?;
+        arm::check_seats(name, first.seats)?;
     }
-    let candidate = arm::arm(policies, &a.candidate, &t.book, &t.facts)?
+    let candidate = arm::arm(policies, &a.candidate, &first.book, &first.facts)?
         .name()
         .to_owned();
-    let field = arm::arm(policies, &a.field, &t.book, &t.facts)?
+    let field = arm::arm(policies, &a.field, &first.book, &first.facts)?
         .name()
         .to_owned();
-    let listed: Vec<String> = (0..t.seats)
+    let listed: Vec<String> = (0..first.seats)
         .map(|s| if s == 0 { &candidate } else { &field }.clone())
         .collect();
-    let mut w = a.recorder(&t, listed)?;
-    let rows = schedule(policies, a, &t, &mut w)?;
+    let mut w = a.recorder(&first, listed)?;
+    let rows = schedule(policies, a, src, &mut w)?;
     let (win_seeds, place_seeds) = (series(&rows, a, |r| r.share), series(&rows, a, |r| r.place));
     let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
-    let (win_null, place_null) = stats::nulls(t.seats);
+    let (win_null, place_null) = stats::nulls(first.seats);
     let win_share = stats::estimate(&win_blocks, win_null);
     let place = stats::estimate(&place_blocks, place_null);
     let seq = a
         .seq
         .map(|d| seq::read(&win_seeds, &place_seeds, d, &a.bounds));
     let dropped = stats::dropped(rows.iter().filter(|r| r.played.is_none()).map(|r| r.seed));
-    let by_seat = by_seat(&rows, t.seats);
+    let by_seat = by_seat(&rows, first.seats);
     let games = rows.len() as u64;
     let stalled = rows.iter().filter(|r| r.played.is_none()).count() as u64;
     let capped = rows
@@ -423,15 +488,12 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String
         .filter(|r| r.played.as_ref().is_some_and(|p| p.capped))
         .count() as u64;
     let decisions = par::decisions(&rows);
-    let decks = match &t.source {
-        game::Source::Fixed => Decks::Fixed(&t.standins),
-        game::Source::Lists(stems) => Decks::Lists(stems, &t.standins),
-    };
+    let decks = provider.decks();
     let report = Report {
         commit: &a.commit,
         command: argv,
         rule: a.rule.as_ref(),
-        seats: t.seats,
+        seats: first.seats,
         decks,
         candidate: &candidate,
         field: &field,
@@ -472,7 +534,10 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String
     );
     println!("{}", detail(win_share, seq));
     stall::print(rows.iter().filter_map(|r| r.stalled.as_deref()));
-    let errors = engine_errors(&t, &rows);
+    let stalls = rows
+        .iter()
+        .filter_map(|r| Some((r.seed, r.rotation, r.stalled.as_deref()?)));
+    let errors = engine_errors(src, &first.source, stalls);
     if let Some(cost) = search_arm::report().filter(|_| !share::batch()) {
         println!("{cost}");
     }
