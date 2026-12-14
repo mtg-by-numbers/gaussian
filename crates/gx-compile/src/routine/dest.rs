@@ -139,6 +139,18 @@ fn filter_owner_is_you(f: &Filter) -> bool {
     }
 }
 
+/// The target `k` whose player `f` conjunctively requires as the owner
+/// (`Owner(Relation::TargetPlayer(k))`, CR 108.3, 115.1): every legal target of
+/// `f` is owned by the player chosen as target `k`, so that target's seat register
+/// is the owner.
+pub(super) fn filter_owner_target(f: &Filter) -> Option<u8> {
+    match f {
+        Filter::Owner(Relation::TargetPlayer(k)) => Some(*k),
+        Filter::AllOf(parts) => parts.iter().find_map(filter_owner_target),
+        _ => None,
+    }
+}
+
 /// Whether target `i` is a card of the controller's own cards (see
 /// [`filter_owner_is_you`]).
 pub(super) fn owner_is_you(i: u8, t: &super::Text<'_>) -> bool {
@@ -302,6 +314,19 @@ pub(super) fn shuffled(
                         .is_some_and(|spec| filter_owner_is_you(&spec.filter)) =>
                 {
                     "ctx.controller".into()
+                }
+                // CR 108.3: a card of "target player's graveyard" is that player's.
+                ObjRef::Target(i)
+                    if t.targets
+                        .get(usize::from(*i))
+                        .and_then(|spec| filter_owner_target(&spec.filter))
+                        .is_some() =>
+                {
+                    let k = t
+                        .targets
+                        .get(usize::from(*i))
+                        .and_then(|s| filter_owner_target(&s.filter));
+                    format!("r{}", k.unwrap_or(0))
                 }
                 _ => super::player(&PlayerRef::OwnerOf(*o), t)?,
             };

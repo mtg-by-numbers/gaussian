@@ -336,4 +336,9 @@ pub enum TriggerEvent {
         /// What the exerted permanent must be.
         objects: Filter,
     },
+    // SIGN: #5159 list 096 PR b (D-LABEL append)
+    /// A creature passing the filter fights (CR 701.14a, 603.2): "whenever a
+    /// creature you control fights". Each of the two creatures of a fight is
+    /// its own occurrence; a creature that fights itself is one (CR 701.14c).
+    Fights(Filter),
 }

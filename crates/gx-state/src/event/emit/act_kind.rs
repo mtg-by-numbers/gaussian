@@ -29,6 +29,10 @@ pub const CONNIVED: u8 = 6;
 /// A player exerted a permanent (CR 701.43a, 701.43b): `a` the permanent and
 /// `seat` the exerting player.
 pub const EXERTED: u8 = 7;
+/// A creature fought (CR 701.14a): one `Act` for each creature of a fight that
+/// both dealt damage to the other (CR 701.14b), `a` the creature and `seat` its
+/// controller; a creature that fights itself is one (CR 701.14c).
+pub const FOUGHT: u8 = 8;
 
 /// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
 /// twice, every id listed).
@@ -40,4 +44,5 @@ pub const ALL: &[(u8, &str)] = &[
     (CRIME, "CRIME"),
     (CONNIVED, "CONNIVED"),
     (EXERTED, "EXERTED"),
+    (FOUGHT, "FOUGHT"),
 ];

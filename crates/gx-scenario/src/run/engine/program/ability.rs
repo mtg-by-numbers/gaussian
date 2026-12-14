@@ -96,6 +96,7 @@ fn carries_group(on: On) -> bool {
         | On::PhasesOut
         | On::BecomesMonstrous
         | On::Connives
+        | On::Fights
         | On::Exerts
         | On::Sacrifice
         | On::LeaveGraveyard

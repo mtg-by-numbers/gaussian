@@ -10,7 +10,7 @@
 //! resolving object (CR 608.2b), so "a land other than target 0" compiles there.
 
 use gx_ir::effect::Target;
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{Filter, ObjRef, Relation};
 use gx_prog::filter::{MAX_TARGET_REFS, atom, cmp, needs};
 
 use super::{Lit, Refusal, Site};
@@ -42,6 +42,16 @@ pub(super) fn attached_to(i: u8, neg: bool) -> Result<Lit, Refusal> {
     Ok(Lit::Atom(atom::ATTACHED_TO_TARGET, op, i16::from(i)))
 }
 
+/// "Owned by target `i`", a player an earlier target chose (`neg`: "not owned
+/// by"): the `OWNER_TARGET_PLAYER` atom (CR 108.3, 115.1, 115.3).
+pub(super) fn owned_by_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
+    if usize::from(i) >= MAX_TARGET_REFS {
+        return Err("engine:filter owner target".into());
+    }
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::OWNER_TARGET_PLAYER, op, i16::from(i)))
+}
+
 /// "The same name as target `i`": the `SHARES_NAME` atom (CR 201.2a, 115.3,
 /// 608.2c). Only a target is lowered, and only the positive form: the atom's NE
 /// is "not the same name", true for an object with no name, while "a different
@@ -64,6 +74,7 @@ pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
         Filter::SameObject(ObjRef::Target(i))
         | Filter::AttachedTo(ObjRef::Target(i))
         | Filter::SharesNameWith(ObjRef::Target(i)) => usize::from(*i) >= k,
+        Filter::Owner(Relation::TargetPlayer(i)) => usize::from(*i) >= k,
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| forward_ref(x, k)),
         Filter::Not(x) => forward_ref(x, k),
         _ => false,

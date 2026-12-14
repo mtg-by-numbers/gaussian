@@ -131,7 +131,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
                 "a named player"
             }
-            atom::TARGET_REF => "a target",
+            atom::TARGET_REF | atom::OWNER_TARGET_PLAYER => "a target",
             _ => "another fact",
         })
     })

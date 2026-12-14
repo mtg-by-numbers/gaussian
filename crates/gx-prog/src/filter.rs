@@ -163,6 +163,8 @@ pub const NO_DEFENDING: u8 = u8::MAX;
 /// [`FilterCx::event_player`] of an ability whose event names no player (a
 /// seat is 0 to 7, CR 102.1).
 pub const NO_EVENT_PLAYER: u8 = u8::MAX;
+/// [`FilterCx::target_seats`] of an earlier target that is no chosen player.
+pub const NO_TARGET_SEAT: u8 = u8::MAX;
 
 /// Subtype id cells a face carries (CR 205.3): no card of the pinned release
 /// prints more than four; 0 is an empty cell (02 "Subtypes in faces and
@@ -642,6 +644,10 @@ pub struct FilterCx {
     pub targets: [u32; MAX_TARGET_REFS],
     /// The earlier targets' name ids (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
     pub names: [u32; MAX_TARGET_REFS],
+    /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for
+    /// none, for [`atom::OWNER_TARGET_PLAYER`]; a filter with no such atom never
+    /// reads them.
+    pub target_seats: [u8; MAX_TARGET_REFS],
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
     /// for a filter that [reads it](Filter::reads_mark).
     pub mark: u16,
@@ -673,6 +679,7 @@ impl FilterCx {
         x1: 0,
         targets: [0; MAX_TARGET_REFS],
         names: [0; MAX_TARGET_REFS],
+        target_seats: [NO_TARGET_SEAT; MAX_TARGET_REFS],
         mark: 0,
         defending: NO_DEFENDING,
         event_player: NO_EVENT_PLAYER,

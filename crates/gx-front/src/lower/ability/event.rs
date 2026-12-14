@@ -227,11 +227,7 @@ fn player_only(e: &str, p: PlayerSet, a: &Value) -> Result<TriggerEvent, Refusal
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     // An M1 lane's event (SEAM-M1), else today's arms.
-    let own = || {
-        day_night_event(v)
-            .or_else(|| unlocks_door(v))
-            .or_else(|| control_change_event(v))
-    };
+    let own = || own_event(v);
     if let Some(r) = crate::lower::lanes::trigger_event(v).or_else(own) {
         return r;
     }
@@ -363,6 +359,22 @@ fn day_night_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
             Err(shape("day night event"))
         }
     })
+}
+
+/// The events this file lowers on their own, before the arms of `trigger_event`.
+fn own_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    day_night_event(v)
+        .or_else(|| unlocks_door(v))
+        .or_else(|| control_change_event(v))
+        .or_else(|| fights_event(v))
+}
+
+/// CR 701.14a: "whenever a creature you control fights".
+fn fights_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let a = v
+        .get("Object")
+        .filter(|a| field(a, "event").str() == Some("Fights"))?;
+    Some(filter(field(a, "objects")).map(TriggerEvent::Fights))
 }
 
 /// Control-loss and control-change events (CR 603.10d).

@@ -39,6 +39,13 @@ group! {
     /// A delayed trigger made by an ability is controlled by the active
     /// player, not by the controller of the ability that made it (CR 603.7e).
     DelayedControllerActive,
+    /// A delayed trigger that follows one object reads a damage event as naming
+    /// no object, so it never hears that object's damage (CR 603.7c, 510.2).
+    DelayedDamageNamesNone,
+    /// The context holds no seat for an earlier target that is a player, so a
+    /// target filter on "that player's graveyard" matches no card (wrong,
+    /// CR 108.3, 701.24a).
+    TargetOwnerUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -53,6 +60,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MadnessSpellExiled, "madness-spell-exiled"),
     (M::DiesCountersReadZero, "dies-counters-read-zero"),
     (M::DelayedControllerActive, "delayed-controller-active"),
+    (M::DelayedDamageNamesNone, "delayed-damage-names-none"),
+    (M::TargetOwnerUnread, "target-owner-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -114,6 +123,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7e"],
         &["a-delayed-trigger-of-another-seats-ability-pays-that-seat"],
     ),
+    (
+        M::DelayedDamageNamesNone,
+        &["603.7c"],
+        &["a-real-this-turn-trigger-draws-for-the-chosen-creatures-combat-damage"],
+    ),
+    (
+        M::TargetOwnerUnread,
+        &["701.24a"],
+        &["a-real-enter-trigger-shuffles-the-chosen-players-graveyard-cards-in"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -128,4 +147,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MadnessSpellExiled, "gx-core::control::cast::origin"),
     (M::DiesCountersReadZero, "gx-core::trigger"),
     (M::DelayedControllerActive, "gx-core::exec::delay"),
+    (M::DelayedDamageNamesNone, "gx-core::trigger"),
+    (M::TargetOwnerUnread, "gx-core::filter_cx::targets"),
 ];

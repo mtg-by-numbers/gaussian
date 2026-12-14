@@ -63,6 +63,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::BecomesMonstrous",
     // "Whenever a creature connives" (CR 701.50f), `TriggerEvent::Connives`.
     "ObjectEvent::Connives",
+    // "Whenever a creature fights" (CR 701.14a), `TriggerEvent::Fights`.
+    "ObjectEvent::Fights",
     // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
