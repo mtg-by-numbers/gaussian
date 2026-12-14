@@ -4,9 +4,9 @@ Line coverage shows which lines of the engine the scenario corpus and sample gam
 Lines that neither scenarios nor games ever touch mark untested branches, dead code or missing scenarios.
 The history lives in [`coverage.json`](hld/spec/coverage.json), one row per measured commit; the design is [coverage](hld/25-coverage.md).
 
-Latest row: commit `855cb3f`, 2026-12-14 03:12; 320 rows of history since `fb1eb43`.
+Latest row: commit `046d9aa`, 2026-12-14 07:29; 321 rows of history since `fb1eb43`.
 
-<div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">81,050</span><span class="stat-u">of 98,130 (82.6%) in 4 core crates</span><span class="stat-c">+491 since <code>a68e768</code></span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">151,553</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">+1,073 since <code>a68e768</code></span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">9,487</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">vs <code>a68e768</code></span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">18</span><span class="stat-u">142,066 of 221,987 lines (64.0%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
+<div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">82,397</span><span class="stat-u">of 99,390 (82.9%) in 4 core crates</span><span class="stat-c">+1,347 since <code>855cb3f</code></span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">154,423</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">+2,870 since <code>855cb3f</code></span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">9,811</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">vs <code>855cb3f</code></span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">18</span><span class="stat-u">144,612 of 225,053 lines (64.3%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
 
 ![Line coverage by crate and input](img/coverage-by-crate.svg)
 
@@ -27,7 +27,7 @@ Source files with the most uncovered lines in the latest combined measurement, l
 | <code>crates/<wbr>gx-infer/<wbr>src/<wbr>attn/<wbr>model.rs</code> | 0 | 537 | 537 | 0.0% |
 | <code>crates/<wbr>gx-scenario/<wbr>src/<wbr>vizier/<wbr>choice.rs</code> | 0 | 494 | 494 | 0.0% |
 | <code>crates/<wbr>gx-search/<wbr>src/<wbr>tree/<wbr>select/<wbr>sim.rs</code> | 0 | 493 | 493 | 0.0% |
-| <code>crates/<wbr>gx-scenario/<wbr>src/<wbr>known.rs</code> | 0 | 467 | 467 | 0.0% |
+| <code>crates/<wbr>gx-scenario/<wbr>src/<wbr>known.rs</code> | 0 | 470 | 470 | 0.0% |
 | <code>crates/<wbr>gx-scenario/<wbr>src/<wbr>run/<wbr>engine/<wbr>snapshot.rs</code> | 0 | 450 | 450 | 0.0% |
 | <code>crates/<wbr>gx-core/<wbr>src/<wbr>control/<wbr>cast/<wbr>autopay.rs</code> | 7 | 448 | 441 | 1.6% |
 | <code>crates/<wbr>gx-search/<wbr>src/<wbr>tree/<wbr>select.rs</code> | 0 | 441 | 441 | 0.0% |
@@ -41,8 +41,8 @@ Each measurement builds the instrumented binaries once and runs the corpus input
 
 | Input | Status | Lines covered | What it runs |
 |---|---|---|---|
-| `scenarios` | `ok` | 138,990 of 221,823 (62.7%) | `gx-ledger --run-only` over the scenario corpus (`scenarios/**/*.scn`) |
-| `games` | `ok` | 48,169 of 181,279 (26.6%) | `gx-bench --random-game` over fixed seeded four-seat games (skips when the face release is absent) |
+| `scenarios` | `ok` | 141,762 of 224,889 (63.0%) | `gx-ledger --run-only` over the scenario corpus (`scenarios/**/*.scn`) |
+| `games` | `ok` | 48,796 of 183,745 (26.6%) | `gx-bench --random-game` over fixed seeded four-seat games (skips when the face release is absent) |
 
 ## How it is measured
 
