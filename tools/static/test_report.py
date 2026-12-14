@@ -603,6 +603,84 @@ class ReportMutants(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("mutants: no coverage data; survivors not classified", p.stdout)
 
+# Stub release binaries for the checkers: STUB_MODE picks what they print.
+STUB_TEMPLATE = """#!/usr/bin/env bash
+[ "$STUB_MODE" = skip ] && exit 0
+echo "rotate: finding scenarios/a/x.scn (Rotate(1)): life differs" >&2
+echo "rotate: 4 of 5 passed, 1 findings, 0 misfits, 2 not eligible"
+"""
+STUB_OFFERS = """#!/usr/bin/env bash
+if [ "$STUB_MODE" = skip ]; then echo "offers: SKIP: card data absent" >&2; exit 0; fi
+if [ "$1" = "--hand" ]; then echo "offers: decisions=1 tried=1 completed=1 failed=0 errored=0 over_limit=0 abilities=1"; exit 0; fi
+echo "FAIL seed=3 decision=7 action=0x40002800 card=2 board=[x y]"
+echo "  replay: offers --lists D --table 1 --seed 3 --decision 7"
+echo "offers: decisions=9 tried=9 completed=8 failed=1 errored=0 over_limit=0 abilities=4"
+"""
+STUB_BENCH = """#!/usr/bin/env bash
+if [ "$STUB_MODE" = skip ]; then echo "cmdr_table: SKIP: card data absent"; exit 0; fi
+echo "views: 10 decisions, chars equal a rebuild from zero at each"
+"""
+
+
+class ReportCheckers(unittest.TestCase):
+    """The three scheduled checkers: one summary line each, NEW against the last artifact, SKIP counted."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="report-test-", dir=spike())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.bins = os.path.join(self.d, "release")
+        os.makedirs(self.bins)
+        for name, text in (("gx-template", STUB_TEMPLATE), ("offers", STUB_OFFERS), ("gx-bench", STUB_BENCH)):
+            path = os.path.join(self.bins, name)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+        self.out = os.path.join(self.d, "out")
+        self.prev = os.path.join(self.d, "prev")
+
+    def run_report(self, cmd="checkers", **extra):
+        env = dict(os.environ, REPORT_NO_TOOLS="1", REPORT_NO_BUILD="1", REPORT_OUT=self.out,
+                   REPORT_BIN=self.bins, REPORT_PREV=self.prev, HOME=self.d, **extra)
+        return subprocess.run(["bash", REPORT, cmd], env=env, capture_output=True, text=True, timeout=60)
+
+    def test_findings_are_new_without_an_earlier_artifact(self):
+        p = self.run_report()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("NEW relations: rotate scenarios/a/x.scn Rotate(1)", p.stdout)
+        self.assertIn("NEW offers: FAIL seed=3 decision=7 action=0x40002800 card=2 table=1", p.stdout)
+        self.assertIn("checker relations: FINDINGS findings=1 new=1 (no earlier artifact)", p.stdout)
+        self.assertIn("checker cmdr: OK findings=0 new=0", p.stdout)
+        self.assertIn("checkers: 3 steps, 3 ran, 0 SKIP, 0 stopped, 0 not run, findings=2 new=2", p.stdout)
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "checkers", "offers.log")))
+
+    def test_a_key_in_the_last_artifact_is_not_new(self):
+        self.run_report()
+        os.makedirs(self.prev)
+        for k in ("relations", "offers"):
+            shutil.copy(os.path.join(self.out, "checkers", k + ".keys"), self.prev)
+        p = self.run_report()
+        self.assertNotIn("NEW ", p.stdout)
+        self.assertIn("checker relations: FINDINGS findings=1 new=0", p.stdout)
+        self.assertIn("findings=2 new=0", p.stdout)
+
+    def test_a_missing_release_is_a_counted_skip(self):
+        p = self.run_report(STUB_MODE="skip")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("checker offers: SKIP", p.stdout)
+        self.assertIn("checker cmdr: SKIP", p.stdout)
+        self.assertIn("checkers: 3 steps, 1 ran, 2 SKIP, 0 stopped, 0 not run", p.stdout)
+
+    def test_a_missing_binary_is_an_error_line_and_a_deadline_is_a_stop(self):
+        os.remove(os.path.join(self.bins, "gx-bench"))
+        p = self.run_report()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("checker cmdr: ERROR", p.stdout)
+        slow = os.path.join(self.bins, "gx-template")
+        with open(slow, "w", encoding="utf-8") as f:
+            f.write("#!/usr/bin/env bash\nexec sleep 30\n")
+        p = self.run_report("relations", RELATIONS_DEADLINE="1")
+        self.assertIn("checker relations: STOPPED", p.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
