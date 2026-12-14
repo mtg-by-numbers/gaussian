@@ -24,7 +24,7 @@ use gx_ir::ability::Ability;
 use gx_ir::casting::Pips;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Counter, Mana};
-use gx_ir::filter::{Colour, PlayerRef, PlayerSet};
+use gx_ir::filter::{Colour, Filter, PlayerRef, PlayerSet};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -37,10 +37,11 @@ pub const KINDS: &[&str] = &[
     "ManaSymbol::Generic",
     "ManaSymbol::Color",
     "Expr::CountCounters",
+    "Mechanic::Affinity",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/4";
+pub const VERSION: &str = "costred/5";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -208,11 +209,89 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
     })))
 }
 
+/// Whether `f` is the test "you cast it" with no zone (`Cast { by: you, from: null }`).
+fn is_cast_by_you(f: &Value) -> bool {
+    let a = args(f);
+    kind(f) == Some("Cast")
+        && a.get("from").is_none_or(|z| matches!(z, Value::Null))
+        && a.get("by")
+            .is_some_and(|w| kind(w) == Some("One") && kind(args(w)) == Some("AbilityController"))
+}
+
+/// "Spells you cast have affinity for artifacts" (CR 702.41a, 613.1f): a static that grants
+/// affinity for a card type to spells its controller casts is that many generic less for each
+/// permanent of the type the caster controls ([`Scale::PerControlled`]). The spell filter is the
+/// static's own, less the zoneless `Cast` test of "you cast" ([`Who::You`]; every spell whose
+/// cost is set was cast, a copy has none, CR 707.10). Affinity for a subtype refuses by name.
+fn granted_affinity(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let objs = x.get("affected")?.get("Objects")?;
+    let changes = x.get("changes")?.arr()?;
+    let [c] = changes else { return None };
+    let m = args(c)
+        .get("args")
+        .filter(|_| kind(c) == Some("GrantAbility"))?;
+    if m.get("mechanic").and_then(Value::str) != Some("Affinity") {
+        return None;
+    }
+    Some(granted_affinity_of(x, objs, m))
+}
+
+fn granted_affinity_of(x: &Value, objs: &Value, m: &Value) -> Result<Ability, Refusal> {
+    super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+    let zone = args(objs);
+    if kind(objs) != Some("Zone")
+        || zone.get("kind").and_then(Value::str) != Some("Spell")
+        || zone
+            .get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
+            != Some("Stack")
+    {
+        return Err(shape("granted affinity of"));
+    }
+    let of = m.get("filter").unwrap_or(&Value::Null);
+    let t = match kind(of) {
+        Some("CardType") => match filter(of)? {
+            gx_ir::filter::Filter::Type(t) => t,
+            _ => return Err(shape("granted affinity for")),
+        },
+        _ => return Err(shape("granted affinity for")),
+    };
+    let f = zone.get("filter").unwrap_or(&Value::Null);
+    let spells = if is_cast_by_you(f) {
+        Filter::Any
+    } else if kind(f) == Some("AllOf") {
+        let parts = args(f).arr().unwrap_or(&[]);
+        if parts.iter().filter(|p| is_cast_by_you(p)).count() != 1 {
+            return Err(shape("granted affinity cast"));
+        }
+        let rest = parts
+            .iter()
+            .filter(|p| !is_cast_by_you(p))
+            .map(filter)
+            .collect::<Result<Vec<_>, _>>()?;
+        Filter::AllOf(rest)
+    } else {
+        return Err(shape("granted affinity cast"));
+    };
+    Ok(Ability::CostMod(Box::new(CostMod {
+        who: Who::You,
+        spells,
+        pips: vec![(None, 1)],
+        increase: false,
+        scale: Scale::PerControlled(t),
+        coloured_only: false,
+    })))
+}
+
 /// The ability a `Static` ability's arguments `x` lower to when it changes
 /// spell costs, or `None` for today's path (`super::statics::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     if kind(x) != Some("Ordinary") {
         return None;
+    }
+    if let Some(r) = granted_affinity(x) {
+        return Some(r);
     }
     let changes = x.get("changes").and_then(Value::arr)?;
     let rules = changes.iter().map(spell_cost).collect::<Option<Vec<_>>>()?;

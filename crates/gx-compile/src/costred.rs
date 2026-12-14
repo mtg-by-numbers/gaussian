@@ -74,6 +74,12 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Scale::PerSourceCounter(Counter::PlusOne) => counter::PLUS_ONE,
         Scale::PerSourceCounter(Counter::MinusOne) => counter::MINUS_ONE,
         Scale::PerSourceCounter(_) => return Err("engine:cost modifier counter".into()),
+        Scale::PerControlled(_) => 0,
+    };
+    let per_type = match m.scale {
+        Scale::PerControlled(t) if !m.increase => 1u16 << crate::filter::type_bit(t),
+        Scale::PerControlled(_) => return Err("engine:cost modifier count increase".into()),
+        _ => 0,
     };
     // A coloured-only mark on an increase has no meaning: refused.
     if m.coloured_only && (m.increase || pips[GENERIC] != 0) {
@@ -88,6 +94,7 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 0
             },
         per_counter,
+        per_type,
         pips,
         filter,
     });

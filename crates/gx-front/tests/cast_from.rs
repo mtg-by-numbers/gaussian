@@ -209,3 +209,43 @@ fn a_cost_reduction_of_spells_cast_from_your_graveyard_lowers() {
         assert!(f.contains(&format!("{:?}", Filter::Owner(Relation::You))), "{f}");
     }
 }
+
+/// Real creature: "Spells you cast have affinity for artifacts."
+const AFFINITY_ALL: &str = "c4175a34-70bb-47e5-8406-efdc4d2cd079";
+/// Real artifact creature: "Artifact creature spells you cast have affinity for artifacts."
+const AFFINITY_ARTIFACT_CREATURE: &str = "ebcd864a-b7dd-4330-89e1-80576a9437ec";
+/// Real creature: "Instant and sorcery spells you cast have affinity for creatures."
+const AFFINITY_SPELLS: &str = "fbb04a21-e513-4317-aac8-fa6df91c3438";
+/// Real creature: "Enchantment spells you cast have affinity for Auras" (a subtype).
+const AFFINITY_SUBTYPE: &str = "9bdc1e63-1cf9-4ddb-a7d5-f2a2eb91bdfd";
+
+#[test]
+fn a_static_granting_affinity_for_a_type_lowers_to_a_counted_reduction() {
+    use gx_ir::costred::{Scale, Who};
+    use gx_ir::filter::CardType;
+    let Some(dir) = ogram::default_dir() else {
+        println!("cast_from: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+    for (oid, t) in [
+        (AFFINITY_ALL, CardType::Artifact),
+        (AFFINITY_ARTIFACT_CREATURE, CardType::Artifact),
+        (AFFINITY_SPELLS, CardType::Creature),
+    ] {
+        let abs = lowered(&ix, oid).unwrap_or_else(|| panic!("{oid} refused"));
+        let m = abs
+            .iter()
+            .find_map(|a| match a {
+                Ability::CostMod(m) => Some(m),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{oid}: {abs:?}"));
+        assert_eq!((m.who, m.scale), (Who::You, Scale::PerControlled(t)), "{oid}");
+        assert_eq!(m.pips, vec![(None, 1)], "{oid}");
+        assert!(!m.increase, "{oid}");
+    }
+    // A subtype is not a card type: refused by name, never counted as a type.
+    assert!(lowered(&ix, AFFINITY_SUBTYPE).is_none());
+}
