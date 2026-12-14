@@ -4,8 +4,6 @@
 
 Terms: [glossary](../glossary.md). Decisions [D1 to D31](00-decisions.md) win where any page disagrees. This page builds directly on [22 encoders](22-encoders.md), [26 policies](26-policies.md), and [27 decision API](27-decision-api.md).
 
-<div class="stats"><a class="stat" href="#architecture"><span class="stat-q">Core boundary</span><span class="stat-v">no_std</span><span class="stat-u">zero heap alloc in core crates</span><span class="stat-c">gx-state, gx-view, gx-core</span></a><a class="stat" href="#compliance-map"><span class="stat-q">Standard §1–§11</span><span class="stat-v">11 / 11</span><span class="stat-u">2 Built · 1 Proto · 6 Partial · 2 Plan</span><span class="stat-c">6 targeted amendments proposed</span></a><a class="stat" href="#5-search-support"><span class="stat-q">Fork ceiling</span><span class="stat-v">128 KB</span><span class="stat-u">max Copy store + derived at 4 seats</span><span class="stat-c">D6 undo marks · Scratch never forked</span></a><a class="stat" href="#delivery-roadmap"><span class="stat-q">Delivery plan</span><span class="stat-v">8 slices</span><span class="stat-u">Slice 1 built · 0 protected paths</span><span class="stat-c">&lt; 750 changed lines per standalone PR</span></a></div>
-
 ## Rules designed here
 
 None. This page homes no rule id. It specifies the outward interface contract over rules already homed in [04 control stack](04-control-stack.md), [10 combat](10-combat.md), [12 state blob](12-state-blob.md), [22 encoders](22-encoders.md), [26 policies](26-policies.md), and [27 decision API](27-decision-api.md).

@@ -18,8 +18,6 @@ point) sets the price of every try, and so how fast a bot can learn by playing i
 
 *Previously in this series: [How a search looks ahead](13-search-primer.md), a primer on tree search for a four-seat pod.*
 
-<div class="stats cols3"><a class="stat" href="#6-what-gaussian-chose-what-it-costs-what-is-open"><span class="stat-q">Trying one move by undo</span><span class="stat-v">16,637</span><span class="stat-u">instructions, against 804,365 for dirac (every decision posed) and 1,849,108 for gorge to copy, apply and drop</span><span class="stat-c">measured at 8a6fad5b92</span></a><a class="stat" href="#which-wins"><span class="stat-q">Where undo stops winning</span><span class="stat-v">D = 11</span><span class="stat-u">rollout decisions, under Callgrind; fork wins at every depth on the hardware counter</span><span class="stat-c">measured at 8a6fad5b92</span></a><a class="stat" href="#5-why-this-decides-learning-speed"><span class="stat-q">The search's share of a self-play game</span><span class="stat-v">99.5%</span><span class="stat-u">100 sims per move at depth 8; the game itself is the rest</span><span class="stat-c">estimate, measured at 8a6fad5b92</span></a></div>
-
 ## How to read the numbers
 
 Every number here is a count of machine instructions, taken two ways. Callgrind, a

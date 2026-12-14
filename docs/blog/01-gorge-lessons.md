@@ -70,9 +70,7 @@ mid-cast carries the open mark ([D6](https://github.com/mtg-by-numbers/gaussian/
 
 ## Speed: pointer-free state and a byte budget
 
-<div class="stats cols3"><div class="stat"><span class="stat-q">dirac State</span><span class="stat-v">42,576 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian store</span><span class="stat-v">129,728 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">the store's budget</span></div></div>
-
-The store tile is the size test's total, measured at 1f5d0c29c (it was 108,544 B at the article's pin; the layout grew since, [01 byte ledger](../hld/01-store-identity-zones.md#byte-ledger)).
+One four-seat game state takes 42,576 B in dirac (`State`) and 129,728 B in gaussian's store against a 131,072 B budget ceiling (the size test's total, measured at 1f5d0c29c; it was 108,544 B at the article's pin and the layout grew since, [01 byte ledger](../hld/01-store-identity-zones.md#byte-ledger)).
 
 One object: gorge's `Object` is 1,600 B; a gaussian slot is 64 B and its layered `chars` entry 48 B.
 

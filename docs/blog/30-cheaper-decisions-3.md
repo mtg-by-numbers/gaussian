@@ -31,8 +31,6 @@ Each bar is one cut, read on the measure it was taken with and against its own b
 are not added: the bases and seeds differ, and between bases the games can differ too
 ([section 5](#5-two-cuts-in-sequence-and-no-running-total)).
 
-<div class="stats"><a class="stat" href="#2-play-permits-by-reference-and-one-code-points-2592"><span class="stat-q">The search seat, #2592</span><span class="stat-v">&minus;8.44%</span><span class="stat-u">89.130 G to 81.603 G instructions, seeds 331 and 332</span><span class="stat-c">Callgrind, measured at 064db006a</span></a><a class="stat" href="#3-a-removal-of-all-abilities-walks-what-it-reaches-2620"><span class="stat-q">The search seat, #2620</span><span class="stat-v">&minus;7.43%</span><span class="stat-u">183.796 G to 170.142 G instructions, seeds 331 to 334</span><span class="stat-c">Callgrind, measured at fd337ac47</span></a><a class="stat" href="#4-two-cuts-on-a-decision-of-the-rg-mirror-2630-2643"><span class="stat-q">A decision, R/G mirror, #2643</span><span class="stat-v">&minus;6.08%</span><span class="stat-u">15,030.5 to 14,116.3 instructions a decision</span><span class="stat-c">perf stat, 1,600 games, measured at b91383edc</span></a><a class="stat" href="#how-the-numbers-were-taken"><span class="stat-q">Games any cut changed</span><span class="stat-v">0</span><span class="stat-u">32 of 32 search games per cut, 1,600 of 1,600 mirror games</span><span class="stat-c">per-game hashes and row hashes equal</span></a></div>
-
 ### How the numbers were taken
 
 Two workloads carry every number on this page. The **search seat** is the tree-search bot

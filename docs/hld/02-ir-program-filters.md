@@ -1491,9 +1491,9 @@ A routine names its trigger's event ("that creature", "that player", "the damage
 dealt"), objects an earlier instruction moved ("the card exiled this way") and their
 properties ("its power"). Three operand kinds serve all of them: the trigger's
 **event words**, **receipts** in registers and set registers, and `GET` with a
-last-known fallback. Nothing is added to the store, the frames or the event kinds.
-
-<div class="stats"><div class="stat"><span class="stat-q">Event references</span><span class="stat-v">1,028</span><span class="stat-u">cards in all 117 lists, the last blocker of 46</span></div><div class="stat"><span class="stat-q">Object properties</span><span class="stat-v">556</span><span class="stat-u">cards in all 117 lists, the last blocker of 31</span></div><div class="stat"><span class="stat-q">New bytes</span><span class="stat-v">0</span><span class="stat-u">store, frame or event; no allocation (D2)</span></div></div>
+last-known fallback. Across all 117 lists, event references appear on 1,028 cards
+(the last blocker of 46) and object properties on 556 (the last blocker of 31).
+Nothing is added to the store, the frames or the event kinds (D2).
 
 ![Event data flows from the trigger batch to the stack object to ctx at resolution, where GET reads chars or a held LKI row.](img/02-event-receipts.svg)
 
