@@ -1,8 +1,6 @@
 # As a player's precombat main phase begins, that player puts one lore counter
 # on each Saga they control that has at least one chapter ability (CR 715.3c,
-# 703.4f): "as a player's precombat main phase begins, that player puts one
-# lore counter on each Saga they control that has at least one chapter
-# ability. No stack". At the first priority of p1's main phase the counter is
+# 703.4f); it is a turn-based action and uses no stack. At the first priority of p1's main phase the counter is
 # already there and chapter II waits on the stack; nobody had priority between.
 scenario its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers
 cites 715.3c 703.4f 505.4

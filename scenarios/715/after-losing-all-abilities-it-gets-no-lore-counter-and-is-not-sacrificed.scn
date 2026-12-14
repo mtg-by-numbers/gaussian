@@ -1,9 +1,9 @@
 # A Saga's final chapter number is the greatest chapter number among the
-# chapter abilities it has now (CR 715.2d): "a Saga that lost all abilities
-# has none and its number is 0". With no chapter ability it gets no lore
-# counter as p1's precombat main phase begins (CR 715.3c: "each Saga they
-# control that has at least one chapter ability") and is not sacrificed
-# (CR 704.5s: "a Saga permanent with at least one chapter ability") though
+# chapter abilities it has now (CR 715.2d); one that lost all abilities
+# has none, so its number is 0. With no chapter ability it gets no lore
+# counter as p1's precombat main phase begins (CR 715.3c, which only counts
+# Sagas with a chapter ability) and is not sacrificed
+# (CR 704.5s, same condition) though
 # its three lore counters equal its printed final chapter.
 scenario after-losing-all-abilities-it-gets-no-lore-counter-and-is-not-sacrificed
 cites 715.2d 715.3c 704.5s
