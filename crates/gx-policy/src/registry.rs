@@ -52,6 +52,7 @@ pub fn names() -> &'static [&'static str] {
         "fixed-commander",
         "heuristic",
         "hbot",
+        "hbot-v1",
     ]
 }
 
@@ -64,6 +65,7 @@ pub fn baseline(name: &str) -> Option<Baseline> {
         "fixed-commander" => Some(Baseline::Fixed(Fixed::commander())),
         "heuristic" => Some(Baseline::Heuristic(Heuristic::new())),
         "hbot" => Some(Baseline::Hbot(Hbot::new())),
+        "hbot-v1" => Some(Baseline::Hbot(Hbot::v1())),
         _ => None,
     }
 }
@@ -77,6 +79,7 @@ pub fn info(name: &str) -> Option<&'static Info> {
         "fixed-commander" => Some(&fixed::COMMANDER_INFO),
         "heuristic" => Some(&heuristic::INFO),
         "hbot" => Some(&hbot::INFO),
+        "hbot-v1" => Some(&hbot::INFO_V1),
         _ => None,
     }
 }

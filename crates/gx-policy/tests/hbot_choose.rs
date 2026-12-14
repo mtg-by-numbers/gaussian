@@ -126,6 +126,8 @@ struct Cand {
     power: i32,
     creature: bool,
     face: bool,
+    /// The seat's place in turn order after the chooser, for a player.
+    rel: Option<u8>,
 }
 
 /// R3's threat: power and remaining toughness, an untapped bonus, and one per
@@ -178,10 +180,12 @@ fn ranks(v: &SeatView<'_>, p: &Pending<'_>) -> Vec<Cand> {
             power: 0,
             creature: false,
             face: false,
+            rel: None,
         };
         match a.target {
             Named::Seat(r) => {
                 c.ours = r == 0;
+                c.rel = Some(r);
                 if !c.ours {
                     c.face = true;
                     if dmg > 0 && v.seat_facts(r).life <= dmg {
@@ -229,7 +233,12 @@ fn expect_target(v: &SeatView<'_>, p: &Pending<'_>) -> Option<(usize, Rule, bool
         all.iter()
             .filter(|c| c.ours == ours)
             .fold(None::<&Cand>, |best, c| match best {
-                Some(b) if b.score >= c.score => Some(b),
+                // R7: a tie keeps the first listed, but of two players the
+                // one next in turn order.
+                Some(b) if b.score > c.score => Some(b),
+                Some(b) if b.score == c.score && !c.rel.is_some_and(|r| b.rel.is_some_and(|x| r < x)) => {
+                    Some(b)
+                }
                 _ => Some(c),
             })
             .map(|c| c.i)

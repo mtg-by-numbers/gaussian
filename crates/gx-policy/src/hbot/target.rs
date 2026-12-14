@@ -13,7 +13,7 @@
 //! | R2' | when the spell on the stack names a constant damage ([`gx_encode::facts::FaceFacts::face_damage`]): first an opposing creature that may kill this seat and that the damage kills, then a face the damage is lethal to, then the most powerful opposing creature it kills | the amount makes the kill provable, so it outranks the plain scale; an unreadable amount is never treated as lethal | 120.3 |
 //! | R3 | creatures rank by threat: power, remaining toughness, untapped, evasion keywords | a dying 4/1 is worth less than a healthy 3/3, and a tapped creature cannot block | 208.1, 509.1 |
 //! | R4 | an unreadable option ranks lowest | an option the view lists no fact for (an ability object, a departed source) is a 0 score, never a panic | 400.2 |
-//! | R7 | a tie goes to the lowest listed index | nothing here draws | 601.2c |
+//! | R7 | a tie goes to the lowest listed index; among tied players, to the seat next in turn order (`hbot-v1` keeps the lowest listed) | the list runs by seat number, so the first listed player is always seat 0 and a seat the bot has no reason to hit would be hit by every chooser alike; the next seat differs for each chooser, so the hits spread over the table (#5125) | 601.2c, 800.4 |
 //! | R8 | a card chosen eight times this turn goes behind every other target that R1 lets through | a ring of permanents that exile one another comes round for ever, and each player must break it by another choice | 733.3 |
 //! | — | when every option is the seat's own, its own most threatening creature | the only sensible aim of a boon | 601.2c |
 //!
@@ -169,12 +169,13 @@ pub(super) fn choose(
     p: &Pending<'_>,
     b: &Board,
     aims: &mut Aims,
+    next_seat: bool,
 ) -> Option<usize> {
     aims.turn(v.turn());
     let o = v.options(p).ok()?;
-    let (top, mut i) = best(v, b, &o, |_| true)?;
+    let (top, mut i) = best(v, b, &o, next_seat, |_| true)?;
     if aims.tired(v, o.get(i)?.target)
-        && let Some((other, j)) = best(v, b, &o, |n| !aims.tired(v, n))
+        && let Some((other, j)) = best(v, b, &o, next_seat, |n| !aims.tired(v, n))
         && (top.ours || !other.ours)
     {
         i = j;
@@ -188,6 +189,7 @@ fn best(
     v: &SeatView<'_>,
     b: &Board,
     o: &Options<'_, '_>,
+    next_seat: bool,
     open: impl Fn(Named) -> bool,
 ) -> Option<(Rank, usize)> {
     let mut best: Option<(Rank, usize)> = None;
@@ -198,9 +200,14 @@ fn best(
         }
         let r = rank(v, b, a.target);
         // R7: only a strictly better score moves the pick, so a tie keeps the
-        // lowest listed index.
+        // lowest listed index, except that of two tied players the one nearer
+        // in turn order goes first (unless `next_seat` is off: `hbot-v1`).
         let slot = if r.ours { &mut best_own } else { &mut best };
-        if slot.is_none_or(|(x, _)| r.score > x.score) {
+        let nearer = |at: usize| match (a.target, o.get(at).map(|x| x.target)) {
+            (Named::Seat(new), Some(Named::Seat(old))) => next_seat && new < old,
+            _ => false,
+        };
+        if slot.is_none_or(|(x, at)| r.score > x.score || (r.score == x.score && nearer(at))) {
             *slot = Some((r, i));
         }
     }
