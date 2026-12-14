@@ -174,7 +174,11 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(p) = Pay::build(cx, f, seat, spell, o)? else {
         return Ok(true);
     };
-    let hi = if rec.multikicker() {
+    // The answer refuses a kick that strands the target stage (F24), so the list
+    // offers none (CR 601.2b, 601.2c).
+    let hi = if announce::kick_dead_end(cx, spell, o, seat)? {
+        0
+    } else if rec.multikicker() {
         u32::from(p.max_multi(rec.pips))
     } else {
         u32::from(can_pay_single(cx, seat, o, spell, &rec, &p)?)
