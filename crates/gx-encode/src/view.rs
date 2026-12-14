@@ -44,6 +44,7 @@ use crate::facts::CardFacts;
 
 mod act;
 mod board;
+mod extra;
 mod facts;
 mod full;
 #[cfg(test)]
@@ -55,6 +56,7 @@ mod order;
 mod relations;
 pub use act::Paying;
 pub use board::Board;
+pub use extra::{ObjectExtra, PosingContext, StackKind, TurnHistory};
 pub use full::FullView;
 pub use options::Options;
 pub use relations::{Attack, Blocking, StackTarget};

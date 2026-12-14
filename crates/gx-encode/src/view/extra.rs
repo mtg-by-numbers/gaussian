@@ -1,0 +1,480 @@
+//! Extended read-only seat-view projections: extra per-object state
+//! ([`ObjectExtra`]), spilled counters ([`SeatView::spill_counters`]),
+//! posing-frame context ([`PosingContext`]), per-seat turn history
+//! ([`TurnHistory`]), and selectively known hidden-zone cards
+//! ([`SeatView::revealed_hand_objects`], [`SeatView::known_library_objects`]).
+//!
+//! Design: [22-encoders.md](../../../../docs/hld/22-encoders.md) ("The seat
+//! view an encoder reads"), [12-state-blob.md](../../../../docs/hld/12-state-blob.md)
+//! ("Redact"). Every method enforces the [`gx_view::seat_view::sees`] fence,
+//! hands out listed positions rather than raw store slots, and allocates
+//! nothing.
+
+use core::mem::offset_of;
+
+use gx_core::control::{FrameKind, FrameRef, Topic, choose, frame_at};
+use gx_state::event::emit::{SOURCELESS, frame};
+use gx_state::event::{push_ability, tally};
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
+use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::store::d10_combat::FrameDamage;
+use gx_state::store::{ObjRef, resolve};
+use gx_state::zone;
+use gx_view::{chars, seat_view};
+
+use super::{Listed, Object, Pending, Place, SeatView};
+
+/// Maximum parent-frame hops followed from a `Choose` frame when locating the
+/// posing object (cycle guard).
+const MAX_FRAME_HOPS: usize = 8;
+
+/// Target-stage `pc` base on a `TriggerOrder` frame (`control/trigger/targets.rs`).
+const TRIGGER_TARGET_PC_BASE: u16 = 0x100;
+
+/// What kind of stack object a listed object is (CR 405.1, 601, 602, 603).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum StackKind {
+    /// Not on the stack.
+    None = 0,
+    /// A spell on the stack (`stack_source == 0`).
+    Spell = 1,
+    /// An activated ability on the stack (`push_ability::ACTIVATED` set).
+    Activated = 2,
+    /// A triggered ability on the stack (`stack_source != 0`, `ACTIVATED` clear).
+    Triggered = 3,
+}
+
+/// Extended per-object fields of a listed object, read through the viewer's
+/// redaction fence (`seat_view::sees` and `seat_view::public_chars`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ObjectExtra {
+    /// Active face index when known, else `0`.
+    pub face: u8,
+    /// Cast-as mode (`gx_state::event::emit::cast_as`) when readable, else `0`.
+    pub cast_as: u8,
+    /// Full `Slot.status` when known, else `Slot.status & PUBLIC_STATUS`.
+    pub status_full: u16,
+    /// Layer-4 supertypes byte from `ChEntry.signature` bits `16..23` when
+    /// readable, else `0`.
+    pub supertypes: u8,
+    /// Layer-4 subtype ids compacted into the leading `n_sub` entries when
+    /// readable, else `[0; 8]`.
+    pub subtypes: [u16; 8],
+    /// Number of valid entries in `subtypes`, clamped `<= 8`.
+    pub n_sub: u8,
+    /// Whether `ch_flag::ALL_CREATURE_TYPES` is set when readable.
+    pub all_creature_types: bool,
+    /// `ChEntry.flags` when readable, else `0`.
+    pub ch_flags: u16,
+    /// Kind of object on the stack (`StackKind::None` off the stack).
+    pub stack_kind: StackKind,
+    /// Listed position of resolved `Slot.stack_source` when on the stack and
+    /// non-zero.
+    pub stack_source: Option<u16>,
+    /// `Slot.stack_ability` when on the stack and visible to the viewer.
+    pub stack_ability: u16,
+    /// `Slot.cast_x` when on the stack and visible to the viewer.
+    pub cast_x: u16,
+    /// Per-slot facts word (`Store.facts[slot]`) when known, else `0`.
+    pub facts_word: u64,
+}
+
+/// Context of the control frame posing an open decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct PosingContext {
+    /// Listed position of the spell, permanent, or ability posing the decision.
+    pub source_object: Option<u16>,
+    /// `FrameChoose.ckind` when the posing frame is `Choose`, else `u8::MAX`.
+    pub choose_kind: u8,
+    /// Target, mode, pick, or combat-damage row cursor if applicable, else `0`.
+    pub cursor: u8,
+}
+
+/// Current-turn history tallies for one seat (`gx_state::event::tally`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct TurnHistory {
+    /// Life gained this turn (`tally::LIFE_GAINED`).
+    pub life_gained: u16,
+    /// Life lost this turn (`tally::LIFE_LOST`).
+    pub life_lost: u16,
+    /// Cards drawn this turn (`tally::DRAWS`).
+    pub draws: u16,
+    /// Spells cast this turn (`tally::CASTS`).
+    pub casts: u16,
+    /// Creatures owned by this seat that died this turn (`tally::CREATURES_DIED`).
+    pub creatures_died: u16,
+    /// Damage dealt to this seat this turn (`tally::DAMAGE_TAKEN`).
+    pub damage_taken: u16,
+    /// Nonland permanents that entered under this seat's control this turn
+    /// (`tally::NONLAND_ENTERED`).
+    pub nonland_entered: u16,
+}
+
+impl SeatView<'_> {
+    /// Resolves listed position `at` to its listed zone descriptor and store slot.
+    fn listed_at(&self, at: u16) -> Option<(Listed, u16)> {
+        let offs = self.offs();
+        let (i, l) = self
+            .zones()
+            .enumerate()
+            .find(|&(i, _)| offs[i] <= at && at < offs[i + 1])?;
+        let l = *l;
+        let slot = *self.b.zone(l.zone).get(usize::from(at - offs[i]))?;
+        Some((l, slot))
+    }
+
+    /// Resolves a non-zero `ObjRef` word to its listed position, if live and listed.
+    fn resolve_listed(&self, raw: u32) -> Option<u16> {
+        if raw == 0 || raw == SOURCELESS {
+            return None;
+        }
+        resolve(self.b.slots, ObjRef::from_u32(raw)).and_then(|slot| self.position(slot))
+    }
+
+    fn frame_u8(&self, f: FrameRef, off: usize) -> Option<u8> {
+        if off + 1 > usize::from(f.size) {
+            return None;
+        }
+        self.b.frames.get(usize::from(f.at) + off).copied()
+    }
+
+    fn frame_u16(&self, f: FrameRef, off: usize) -> Option<u16> {
+        if off + 2 > usize::from(f.size) {
+            return None;
+        }
+        let a = usize::from(f.at) + off;
+        let b = self.b.frames.get(a..a + 2)?;
+        Some(u16::from_le_bytes([b[0], b[1]]))
+    }
+
+    fn frame_u32(&self, f: FrameRef, off: usize) -> Option<u32> {
+        if off + 4 > usize::from(f.size) {
+            return None;
+        }
+        let a = usize::from(f.at) + off;
+        let b = self.b.frames.get(a..a + 4)?;
+        Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    /// Extended fields of the listed object at position `at`, or `None` when
+    /// `at` is out of range.
+    pub fn object_extra(&self, at: u16) -> Option<ObjectExtra> {
+        let (l, slot) = self.listed_at(at)?;
+        let n = self.b.n;
+        let si = usize::from(slot);
+        let s = self.b.slots.get(si).unwrap_or(&Slot::ZERO);
+        let known = seat_view::sees(s, self.seat, n);
+        let readable = known || seat_view::public_chars(s, n);
+        let ch = if readable { self.b.chars(si) } else { None };
+        let supertypes = ch.map_or(0, |e| {
+            (u128::from_le_bytes(e.signature) >> chars::sig::SUPER) as u8
+        });
+        let (subtypes, n_sub) = match ch {
+            Some(e) => compact_subtypes(e.subtypes),
+            None => ([0; 8], 0),
+        };
+        let all_creature_types =
+            ch.is_some_and(|e| e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0);
+        let ch_flags = ch.map_or(0, |e| u16::from(e.flags));
+        let on_stack = l.place == Place::Stack;
+        let stack_kind = classify_stack(on_stack, s);
+        let stack_source = if on_stack {
+            self.resolve_listed(s.stack_source)
+        } else {
+            None
+        };
+        let stack_visible = on_stack && (known || stack_kind != StackKind::Spell);
+        Some(ObjectExtra {
+            face: if known { s.face } else { 0 },
+            cast_as: if readable { s.cast_as } else { 0 },
+            status_full: if known {
+                s.status
+            } else {
+                s.status & seat_view::PUBLIC_STATUS
+            },
+            supertypes,
+            subtypes,
+            n_sub,
+            all_creature_types,
+            ch_flags,
+            stack_kind,
+            stack_source,
+            stack_ability: if stack_visible { s.stack_ability } else { 0 },
+            cast_x: if stack_visible { s.cast_x } else { 0 },
+            facts_word: if known {
+                self.b.facts.get(si).copied().unwrap_or(0)
+            } else {
+                0
+            },
+        })
+    }
+
+    /// Walks the `counter_spill` chain of the listed object at position `at`,
+    /// emitting `(kind, count)` for each non-empty spilled cell with a cycle
+    /// guard.
+    pub fn spill_counters(&self, at: u16, mut f: impl FnMut(u8, u32)) {
+        let Some((_, slot)) = self.listed_at(at) else {
+            return;
+        };
+        let Some(s) = self.b.slots.get(usize::from(slot)) else {
+            return;
+        };
+        // CR 122.1: a stack ability holds no counters.
+        if s.stack_source != 0 {
+            return;
+        }
+        let pool = self.b.counter_spill;
+        let mut cell = s.spill;
+        let mut seen = [0u64; 4];
+        for _ in 0..pool.len() {
+            if cell == zone::END {
+                break;
+            }
+            let idx = usize::from(cell);
+            let Some(c) = pool.get(idx) else {
+                break;
+            };
+            if let Some(word) = seen.get_mut(idx / 64) {
+                let bit = 1u64 << (idx % 64);
+                if *word & bit != 0 {
+                    break;
+                }
+                *word |= bit;
+            }
+            let kind = (c.cell & 0xff) as u8;
+            let count = c.cell >> 8;
+            if kind != 0 && count != 0 {
+                f(kind, count);
+            }
+            cell = c.next;
+        }
+    }
+
+    /// Context of the control frame posing `p` (`p.frame`): its source object
+    /// as a listed position, `FrameChoose.ckind` (or `u8::MAX`), and active
+    /// cursor.
+    pub fn posing_context(&self, p: &Pending<'_>) -> PosingContext {
+        let empty = PosingContext {
+            source_object: None,
+            choose_kind: u8::MAX,
+            cursor: 0,
+        };
+        let Some(f) = frame_at(self.b.frames, self.b.used, p.frame) else {
+            return empty;
+        };
+        match f.kind {
+            FrameKind::Cast | FrameKind::Activate => PosingContext {
+                source_object: self
+                    .frame_u32(f, offset_of!(CastFrame, obj))
+                    .and_then(|r| self.resolve_listed(r)),
+                choose_kind: u8::MAX,
+                cursor: self.frame_u8(f, offset_of!(CastFrame, cursor)).unwrap_or(0),
+            },
+            FrameKind::Resolve => PosingContext {
+                source_object: self
+                    .frame_u32(f, offset_of!(FrameResolve, obj))
+                    .and_then(|r| self.resolve_listed(r)),
+                choose_kind: u8::MAX,
+                cursor: 0,
+            },
+            FrameKind::CombatDamage => {
+                let (source_object, cursor) = self.damage_frame_source(f);
+                PosingContext {
+                    source_object,
+                    choose_kind: u8::MAX,
+                    cursor,
+                }
+            }
+            FrameKind::TriggerOrder => self.trigger_order_context(f, p.topic),
+            FrameKind::Choose => self.choose_context(f),
+            _ => empty,
+        }
+    }
+
+    fn damage_frame_source(&self, f: FrameRef) -> (Option<u16>, u8) {
+        let row = self
+            .frame_u16(f, offset_of!(FrameDamage, cursor))
+            .unwrap_or(0);
+        let source = self
+            .b
+            .attacker_slot(u32::from(row))
+            .and_then(|s| self.position(s));
+        (source, row.min(u16::from(u8::MAX)) as u8)
+    }
+
+    fn trigger_order_context(&self, f: FrameRef, topic: Topic) -> PosingContext {
+        if !matches!(topic, Topic::Target | Topic::Announce) {
+            return PosingContext {
+                source_object: None,
+                choose_kind: u8::MAX,
+                cursor: 0,
+            };
+        }
+        let source_object = self
+            .b
+            .zone(zone::stack(self.b.n))
+            .first()
+            .copied()
+            .and_then(|s| self.position(s));
+        let cursor = if topic == Topic::Target {
+            f.pc.saturating_sub(TRIGGER_TARGET_PC_BASE)
+                .min(u16::from(u8::MAX)) as u8
+        } else {
+            0
+        };
+        PosingContext {
+            source_object,
+            choose_kind: u8::MAX,
+            cursor,
+        }
+    }
+
+    fn choose_context(&self, f: FrameRef) -> PosingContext {
+        let choose_kind = self
+            .frame_u8(f, offset_of!(FrameChoose, ckind))
+            .unwrap_or(u8::MAX);
+        let mut cursor = self
+            .frame_u8(f, offset_of!(FrameChoose, picked))
+            .unwrap_or(0);
+        let mut source_object = None;
+        let mut cur = f;
+        for _ in 0..MAX_FRAME_HOPS {
+            let next_at = if cur.kind == FrameKind::Choose {
+                match self.frame_u16(cur, offset_of!(FrameChoose, dest)) {
+                    Some(d) if d != frame::NONE_BELOW && d != cur.at => d,
+                    _ => cur.below,
+                }
+            } else {
+                cur.below
+            };
+            if next_at == frame::NONE_BELOW || next_at == cur.at {
+                break;
+            }
+            let Some(parent) = frame_at(self.b.frames, self.b.used, next_at) else {
+                break;
+            };
+            match parent.kind {
+                FrameKind::Resolve => {
+                    source_object = self
+                        .frame_u32(parent, offset_of!(FrameResolve, obj))
+                        .and_then(|r| self.resolve_listed(r));
+                    break;
+                }
+                FrameKind::Cast | FrameKind::Activate => {
+                    source_object = self
+                        .frame_u32(parent, offset_of!(CastFrame, obj))
+                        .and_then(|r| self.resolve_listed(r));
+                    break;
+                }
+                FrameKind::CombatDamage => {
+                    let (src, dmg_cur) = self.damage_frame_source(parent);
+                    source_object = src;
+                    if choose_kind & 0x0f == choose::kind::DAMAGE {
+                        cursor = dmg_cur;
+                    }
+                    break;
+                }
+                FrameKind::Choose => {
+                    cur = parent;
+                }
+                _ => break,
+            }
+        }
+        PosingContext {
+            source_object,
+            choose_kind,
+            cursor,
+        }
+    }
+
+    /// Current-turn history tallies for the seat at relative position `rel_seat`.
+    pub fn turn_history(&self, rel_seat: u8) -> TurnHistory {
+        if usize::from(rel_seat) >= self.seats() {
+            return TurnHistory::default();
+        }
+        let s = usize::from(self.abs(rel_seat));
+        let Some(row) = self.b.history.get(s) else {
+            return TurnHistory::default();
+        };
+        TurnHistory {
+            life_gained: row[tally::LIFE_GAINED],
+            life_lost: row[tally::LIFE_LOST],
+            draws: row[tally::DRAWS],
+            casts: row[tally::CASTS],
+            creatures_died: row[tally::CREATURES_DIED],
+            damage_taken: row[tally::DAMAGE_TAKEN],
+            nonland_entered: row[tally::NONLAND_ENTERED],
+        }
+    }
+
+    /// Walks an opponent's hand (`rel_seat != 0`) and invokes `f` only for cards
+    /// the viewer knows (`seat_view::sees`). Emitted objects carry `at = u16::MAX`
+    /// since opponent hands are outside the listed zone range.
+    pub fn revealed_hand_objects(&self, rel_seat: u8, mut f: impl FnMut(Object)) {
+        if rel_seat == 0 || usize::from(rel_seat) >= self.seats() {
+            return;
+        }
+        let abs_seat = usize::from(self.abs(rel_seat));
+        let z = zone::hand(abs_seat);
+        let n = self.b.n;
+        for &slot in self.b.zone(z) {
+            let Some(s) = self.b.slots.get(usize::from(slot)) else {
+                continue;
+            };
+            if !seat_view::sees(s, self.seat, n) {
+                continue;
+            }
+            f(self.object(u16::MAX, Place::Hand, Some(rel_seat), slot, false));
+        }
+    }
+
+    /// Walks `rel_seat`'s library top-first and invokes `f(pos, obj)` only for
+    /// cards the viewer knows (`seat_view::sees`). `pos` is the 0-based index
+    /// from the top of the library, and `obj.at` is `u16::MAX`.
+    pub fn known_library_objects(&self, rel_seat: u8, mut f: impl FnMut(u16, Object)) {
+        if usize::from(rel_seat) >= self.seats() {
+            return;
+        }
+        let abs_seat = usize::from(self.abs(rel_seat));
+        let z = zone::library(abs_seat);
+        let n = self.b.n;
+        for (pos, &slot) in self.b.zone(z).iter().enumerate() {
+            let Some(s) = self.b.slots.get(usize::from(slot)) else {
+                continue;
+            };
+            if !seat_view::sees(s, self.seat, n) {
+                continue;
+            }
+            let obj = self.object(u16::MAX, Place::Library, Some(rel_seat), slot, false);
+            f(pos.min(usize::from(u16::MAX)) as u16, obj);
+        }
+    }
+}
+
+/// Compacts non-zero subtype ids from `raw` into the leading `n_sub` slots.
+fn compact_subtypes(raw: [u16; 8]) -> ([u16; 8], u8) {
+    let mut out = [0u16; 8];
+    let mut n = 0usize;
+    for id in raw {
+        if id != 0 && n < out.len() {
+            out[n] = id;
+            n += 1;
+        }
+    }
+    (out, n as u8)
+}
+
+/// Classifies a listed slot's [`StackKind`].
+fn classify_stack(on_stack: bool, s: &Slot) -> StackKind {
+    if !on_stack {
+        StackKind::None
+    } else if s.stack_source == 0 {
+        StackKind::Spell
+    } else if s.cast_flags & push_ability::ACTIVATED != 0 {
+        StackKind::Activated
+    } else {
+        StackKind::Triggered
+    }
+}
