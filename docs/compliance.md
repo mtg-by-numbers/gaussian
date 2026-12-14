@@ -198,7 +198,10 @@ translated tests of other engines, states another engine reached). `gx-known CAS
 (`gx-scenario::known`) reads such cases as data, one JSON object a line: cards by Oracle id, a
 setup, steps and expectations (the tables `SEAT_KEYS`, `STEP_KEYS` and `EXPECT_KEYS` in
 `known.rs`: tapped, counters, tokens, P/T, damage, several targets, modes, X, kicks, blocks, up to eight
-seats). A key the runner does not know makes the case `not-expressible`, and the note names it.
+seats; a count of cards by name in a zone (`count`, `named`), the keywords and types a permanent has or
+lacks now (`keywords`, `types`; the `has-keyword` and `has-type` claims), and a card moved by the script
+(`move`, to the graveyard, exile, hand or battlefield: `op MOVE`, a zone change with its triggers); a
+keyword or type the engine has no bit or word for, and a move to another zone, are refused by name). A key the runner does not know makes the case `not-expressible`, and the note names it.
 Each becomes a scenario run on `CoreEngine`
 and gets one verdict: `passed`, `different`, `not-compiled` (a card or part is not built) or
 `not-expressible` (the runner cannot say it as a scenario). The last line is

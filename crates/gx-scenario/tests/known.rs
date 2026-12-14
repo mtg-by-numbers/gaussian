@@ -187,3 +187,79 @@ fn a_case_that_went_from_passed_to_another_verdict_is_a_regression() {
     assert!(known::render(&rs).starts_with("passed -> different: b n\n"));
     assert!(known::regressions(&now, &now).is_empty());
 }
+
+// ---- a count of cards by name, keywords, types and a card moved by the script (four seats)
+
+const WORDS_DEFS: &str = r#""defs":{"Stand-in Flier":"creature 1/1 keywords flying","Stand-in Relic":"artifact","Stand-in Mourner":"creature 1/1 triggered dies this \"GAIN_LIFE ctx.controller, #3; RET\""}"#;
+
+fn four(body: &str) -> (Verdict, String) {
+    let r = known::run_lines(&format!(r#"{{"id":"w","seats":4,{WORDS_DEFS},{body}}}"#), 1);
+    (r[0].verdict, r[0].note.clone())
+}
+
+#[test]
+fn a_count_of_cards_by_name_is_read_per_seat_and_zone() {
+    let body = |n: u32, seat: u32| {
+        format!(
+            r#""setup":{{"p3":{{"graveyard":["Stand-in Relic","Stand-in Relic"],"hand":["Stand-in Relic"]}}}},"steps":[],"expect":[{{"count":{seat},"zone":"graveyard","named":"Stand-in Relic","is":{n}}}]"#
+        )
+    };
+    assert_eq!(four(&body(2, 3)), (Verdict::Passed, String::new()));
+    let (v, note) = four(&body(1, 3));
+    assert_eq!(v, Verdict::Different);
+    assert!(note.ends_with("engine has count 2"), "{note}");
+    assert_eq!(four(&body(0, 0)), (Verdict::Passed, String::new()));
+}
+
+#[test]
+fn a_count_by_a_name_the_case_does_not_have_is_refused_by_name() {
+    let (v, note) = four(r#""steps":[],"expect":[{"count":0,"zone":"hand","named":"Stand-in Nobody","is":0}]"#);
+    assert_eq!(v, Verdict::NotExpressible);
+    assert!(note.contains("`named` `Stand-in Nobody` is no card of the case"), "{note}");
+}
+
+#[test]
+fn keywords_a_permanent_has_now_are_read() {
+    let body = |has: &str, lacks: &str| {
+        format!(
+            r#""setup":{{"p2":{{"battlefield":["Stand-in Flier"]}}}},"steps":[],"expect":[{{"keywords":"Stand-in Flier","has":[{has}],"lacks":[{lacks}]}}]"#
+        )
+    };
+    assert_eq!(four(&body(r#""flying""#, r#""trample""#)), (Verdict::Passed, String::new()));
+    assert_eq!(four(&body(r#""trample""#, "")).0, Verdict::Different);
+    assert_eq!(four(&body("", r#""flying""#)).0, Verdict::Different);
+    let (v, note) = four(&body(r#""no-such-word""#, ""));
+    assert_eq!(v, Verdict::NotExpressible);
+    assert!(note.contains("`no-such-word` is not a keyword of this runner"), "{note}");
+}
+
+#[test]
+fn types_a_permanent_has_now_are_read() {
+    let body = |has: &str, lacks: &str| {
+        format!(
+            r#""setup":{{"p3":{{"battlefield":["Stand-in Relic"]}}}},"steps":[],"expect":[{{"types":"Stand-in Relic","has":[{has}],"lacks":[{lacks}]}}]"#
+        )
+    };
+    assert_eq!(four(&body(r#""artifact""#, r#""creature""#)), (Verdict::Passed, String::new()));
+    assert_eq!(four(&body(r#""creature""#, "")).0, Verdict::Different);
+    assert_eq!(four(&body("", r#""artifact""#)).0, Verdict::Different);
+    let (v, note) = four(&body(r#""sorcerous""#, ""));
+    assert_eq!(v, Verdict::NotExpressible);
+    assert!(note.contains("`sorcerous` is not a card type of this runner"), "{note}");
+    assert!(four(r#""setup":{"p3":{"battlefield":["Stand-in Relic"]}},"steps":[],"expect":[{"types":"Stand-in Relic"}]"#).1.contains("names nothing"));
+}
+
+#[test]
+fn a_card_moved_by_the_script_is_a_zone_change_with_its_triggers() {
+    let body = |life: u32, to: &str| {
+        format!(
+            r#""setup":{{"p3":{{"battlefield":["Stand-in Mourner"]}}}},"steps":[{{"op":"move","seat":3,"card":"Stand-in Mourner","to":"{to}"}},{{"op":"resolve"}}],"expect":[{{"zone":"Stand-in Mourner","is":"{to}"}},{{"life":3,"is":{life}}}]"#
+        )
+    };
+    assert_eq!(four(&body(23, "graveyard")), (Verdict::Passed, String::new()));
+    assert_eq!(four(&body(20, "graveyard")).0, Verdict::Different);
+    assert_eq!(four(&body(20, "exile")), (Verdict::Passed, String::new()));
+    let (v, note) = four(&body(20, "library"));
+    assert_eq!(v, Verdict::NotExpressible);
+    assert!(note.contains("a move to Library is not a word of this runner"), "{note}");
+}
