@@ -89,7 +89,11 @@ fn remake_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     floor: &mut usize,
 ) -> Result<(), StepError> {
-    let Some((made, rows)) = crate::exec::remake_prepared_copy(cx.g, usize::from(slot), *floor)
+    // CR 723.2b: the card of the copiable values (the chars view is pulled).
+    let copied = chars::get(&cx.d.view(), usize::from(slot))
+        .map(|e| gx_view::ce::part::copy_val::card(e.copy));
+    let Some((made, rows)) =
+        crate::exec::remake_prepared_copy(cx.g, usize::from(slot), *floor, copied)
     else {
         return Ok(());
     };

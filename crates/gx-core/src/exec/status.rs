@@ -83,13 +83,13 @@ impl Exec<'_> {
         match op {
             Opcode::PhaseOut => {
                 if let Some(si) = live(g, x) {
-                    self.phase_with_attached(g, si, true, pc)?;
+                    self.phase_with_attached(g, d, si, true, pc)?;
                 }
                 Ok(())
             }
             Opcode::PhaseIn => {
                 if let Some(si) = live(g, x) {
-                    self.phase_with_attached(g, si, false, pc)?;
+                    self.phase_with_attached(g, d, si, false, pc)?;
                 }
                 Ok(())
             }
@@ -98,12 +98,12 @@ impl Exec<'_> {
                     if x >= SEAT_LIMIT
                         && let Some(si) = live(g, x)
                     {
-                        self.phase_with_attached(g, si, false, pc)?;
+                        self.phase_with_attached(g, d, si, false, pc)?;
                     }
                     return Ok(());
                 }
                 let s = Self::seat(g, x, pc, op)?;
-                self.phase_all(g, s, pc)
+                self.phase_all(g, d, s, pc)
             }
             _ => {
                 let id = Self::imm(b);
@@ -209,9 +209,10 @@ impl Exec<'_> {
     /// returning whether `si` needed to change state. When staging `PhaseIn`,
     /// also stages `DelayedEnd` in the same batch for any live `PHASE_UNTIL`
     /// delayed records naming the permanent (CR 610.4a).
-    fn phase_one<G: EmitStore + ?Sized>(
+    fn phase_one<G: EmitStore + Source, D: Buffer>(
         &mut self,
         g: &mut G,
+        d: &mut D,
         si: usize,
         out: bool,
         pc: u16,
@@ -245,7 +246,7 @@ impl Exec<'_> {
                 // `phased_indirect` bit goes with the phase-in (702.26g).
                 self.mark_indirect(g, si, false, pc)?;
                 // CR 723.3c: a prepared permanent has its copy again as it phases in.
-                self.prepare_again(g, si, pc)?;
+                self.prepare_again(g, d, si, pc)?;
             }
         }
         Ok(true)
@@ -291,9 +292,10 @@ impl Exec<'_> {
     /// host does not touch its attachments (702.26b, 702.26g), and when
     /// phasing in, an attachment waiting on its own "until" event stays phased
     /// out (610.4a).
-    fn phase_with_attached<G: EmitStore + ?Sized>(
+    fn phase_with_attached<G: EmitStore + Source, D: Buffer>(
         &mut self,
         g: &mut G,
+        d: &mut D,
         si: usize,
         out: bool,
         pc: u16,
@@ -301,7 +303,7 @@ impl Exec<'_> {
         if !out && crate::control::phasing::phased_indirect(g, si) {
             return Ok(());
         }
-        if !self.phase_one(g, si, out, pc)? {
+        if !self.phase_one(g, d, si, out, pc)? {
             return Ok(());
         }
         let mut at = [0usize; 16];
@@ -333,7 +335,7 @@ impl Exec<'_> {
                 continue;
             }
             // Phasing in, `phase_one` already clears the mark (702.26g).
-            if self.phase_one(g, *x, out, pc)? && out {
+            if self.phase_one(g, d, *x, out, pc)? && out {
                 self.mark_indirect(g, *x, true, pc)?;
             }
         }
@@ -341,9 +343,10 @@ impl Exec<'_> {
     }
 
     /// `PHASE_ALL seat`: everything the seat controls phases out.
-    fn phase_all<G: EmitStore + ?Sized>(
+    fn phase_all<G: EmitStore + Source, D: Buffer>(
         &mut self,
         g: &mut G,
+        d: &mut D,
         seat: u8,
         pc: u16,
     ) -> Result<(), ExecError> {
@@ -364,7 +367,7 @@ impl Exec<'_> {
                 .get(si)
                 .is_some_and(|s| s.controller() == seat);
             if mine {
-                self.phase_with_attached(g, si, true, pc)?;
+                self.phase_with_attached(g, d, si, true, pc)?;
             }
         }
         Ok(())

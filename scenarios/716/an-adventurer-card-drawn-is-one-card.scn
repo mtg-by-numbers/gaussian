@@ -1,0 +1,29 @@
+# An Adventurer card is one card though its inset gives it a second set of
+# characteristics (CR 716.2c): drawing the real card (Oracle id
+# 11ad6e75-9bbd-40ea-b04a-e6a61db3bcda) draws one card, so the hand grows by
+# one and one draw happens.
+scenario an-adventurer-card-drawn-is-one-card
+cites 716.2c
+source cr-rule 716.2c
+seats 4
+format commander
+tag faces draw oracle
+def "Wandering Squire" oracle 11ad6e75-9bbd-40ea-b04a-e6a61db3bcda
+
+[setup]
+card p1 library "Wandering Squire" as @real
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+zone @real hand
+count p1 hand 1
+count p1 library 4
+events Draw 1
