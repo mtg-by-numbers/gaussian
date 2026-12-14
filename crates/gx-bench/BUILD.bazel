@@ -294,7 +294,10 @@ gx_tests(
         "real_split_mechs": ["tests/real_faces_support/mod.rs"],
         "seat_balance": glob(["examples/play/*.rs"]),
         "stall_repro": glob(["examples/play/*.rs"]),
-        "xengine_facts": ["examples/xengine/card_facts.rs"],
+        "xengine_facts": [
+            "examples/xengine/card_facts.rs",
+            "examples/xengine/names_cache.rs",
+        ],
     },
     shards = {
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],

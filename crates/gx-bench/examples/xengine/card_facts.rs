@@ -252,7 +252,7 @@ pub fn check_decks_with(
 /// `--check [--format F] [--min-deck-size N] --decks DIR|FILE`.
 pub fn check_decks(path: &Path, opts: CheckOpts) -> Result<(String, bool), String> {
     let pool = Pool::load().map_err(missing)?;
-    let names = crate::names_cache::load().map_err(missing)?;
+    let names = super::names_cache::load().map_err(missing)?;
     check_decks_with(&pool, &names, path, opts)
 }
 
@@ -280,6 +280,6 @@ pub fn resolve_file(path: &Path) -> Result<String, String> {
     } else {
         std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?
     };
-    let names = crate::names_cache::load().map_err(missing)?;
+    let names = super::names_cache::load().map_err(missing)?;
     Ok(resolve_text(&names, &text))
 }
