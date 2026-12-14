@@ -6,8 +6,9 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::Library;
 use gx_ir::value::Value;
 
@@ -54,4 +55,29 @@ fn a_fixed_maximum_is_read_too() {
         format!("{:?}", c.ops),
         ops("MIN r0, #3, #254; SEARCH r0, #0, ctx.controller; SHUFFLE ctx.controller; RET")
     );
+}
+
+/// A number that can be below 0 is held at 0 before the cap (CR 107.1b): a
+/// creature's power can be negative, and `SEARCH` refuses a count word past
+/// 0xFFFF.
+#[test]
+fn a_power_that_can_be_negative_is_held_at_zero() {
+    let power = Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source)));
+    let c = compile(&body(power), &Subtypes::default()).expect("compiles");
+    assert_eq!(
+        format!("{:?}", c.ops),
+        ops("GET r0, ctx.self, #1; MAX r1, r0, #0; MIN r1, r1, #254; SEARCH r1, #0, ctx.controller; SHUFFLE ctx.controller; RET")
+    );
+}
+
+/// A number that cannot be below 0 gets no clamp: no extra op.
+#[test]
+fn a_count_gets_no_clamp() {
+    let count = Value::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    }));
+    let c = compile(&body(count), &Subtypes::default()).expect("compiles");
+    assert!(!format!("{:?}", c.ops).contains("Max"), "{:?}", c.ops);
 }
