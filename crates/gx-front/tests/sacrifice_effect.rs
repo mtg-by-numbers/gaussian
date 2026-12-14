@@ -214,6 +214,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
             **l,
             Library::Search { exact: true, .. }
                 | Library::SplitFound { .. }
+                | Library::ExilePlayable { choose_one: true, .. }
                 | Library::LookArrange { take: Take::Exactly(_), .. }
                 | Library::RevealArrange { take: Take::Exactly(_), .. }
         ),
@@ -278,7 +279,7 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 /// `Effect::AttachToChosen`,
 /// `Effect::PutFromHand { upto: 1, .. }`, `Effect::LookAtRandomInHand`, `Effect::PutAttacking`, an exact
 /// `Library::Search`, or a
-/// `Library::SplitFound`, or a look's mandatory take) in its IR,
+/// `Library::SplitFound`, an impulse exile's `choose_one`, or a look's mandatory take) in its IR,
 /// so the kind is never silently accepted under another parent.
 #[test]
 fn as_many_as_can_only_lowers_under_sacrifice_one() {

@@ -670,3 +670,77 @@ fn a_pass_that_changes_the_condition_refuses() {
     let got = effects(&[each(&poisoned(0, "PoisonCounter"), &[proliferate.to_owned()])]);
     assert_eq!(got.err().as_deref(), Some("shape:player set Matching"));
 }
+
+/// The pick of "choose one of them" over the exile's cards (result 0), by `who`,
+/// with the count node `count`, result 1.
+fn pick_of(who: &str, count: &str) -> String {
+    format!(
+        r#"{{"kind": "Effect", "args": {{"result": 1, "operation": {{"kind": "ChooseObjects", "args": {{
+            "constraints": [], "count": {count}, "objects": {MANY},
+            "player": {who}}}}}}}}}"#
+    )
+}
+
+const AS_ONE: &str = r#"{"AsManyAsCan": {"args": 1, "kind": "Constant"}}"#;
+const YOU: &str = r#"{"kind": "AbilityController"}"#;
+/// The permission's card: the one the pick (result 1) chose.
+const CHOSEN: &str = r#"{"args": {"args": {"index": 0, "phase": "After", "result": 1}, "kind": "Result"}, "kind": "One"}"#;
+
+fn chosen(n: i32, until: PlayUntil) -> Vec<Effect> {
+    let Effect::Library(l) = &impulse(n, until)[0] else {
+        unreachable!()
+    };
+    let Library::ExilePlayable { player, n, until, .. } = (**l).clone() else {
+        unreachable!()
+    };
+    let choose_one = true;
+    vec![Effect::Library(Box::new(Library::ExilePlayable { player, n, choose_one, until }))]
+}
+
+/// CR 608.2d, 406.1: "exile the top two cards, then choose one of them; you may
+/// play that card until the end of your next turn" is one exile with one card
+/// marked.
+#[test]
+fn choose_one_of_the_exiled_cards() {
+    let got = effects(&[
+        exile(2),
+        pick_of(YOU, AS_ONE),
+        permit("Either", CHOSEN, "Exile", NEXT_TURN),
+    ]);
+    assert_eq!(got, Ok(chosen(2, PlayUntil::EndOfYourNextTurn)));
+}
+
+/// The shapes next to it stay refused by name, never lowered as the plain exile.
+#[test]
+fn choose_one_shapes_that_stay_refused() {
+    let refused = |ins: &[String], what: &str| {
+        let e = effects(ins).expect_err("refused");
+        assert!(e.contains(what), "{e}");
+    };
+    // Another player chooses.
+    let other = r#"{"kind": "EventSubject"}"#;
+    refused(
+        &[exile(2), pick_of(other, AS_ONE), permit("Either", CHOSEN, "Exile", NEXT_TURN)],
+        "Operation::ChooseObjects",
+    );
+    // Two cards are chosen, not one.
+    let two = r#"{"AsManyAsCan": {"args": 2, "kind": "Constant"}}"#;
+    refused(
+        &[exile(3), pick_of(YOU, two), permit("Either", CHOSEN, "Exile", NEXT_TURN)],
+        "Operation::ChooseObjects",
+    );
+    // A face-down exile, a held window and another's library.
+    refused(
+        &[exile_down(2, CONTROLLER), pick_of(YOU, AS_ONE), permit("Either", CHOSEN, "Exile", NEXT_TURN)],
+        "impulse face down",
+    );
+    let held = r#"{"WhileExiled": {"args": {"index": 0, "phase": "After", "result": 1}, "kind": "Result"}}"#;
+    refused(
+        &[exile(2), pick_of(YOU, AS_ONE), permit("CastSpell", CHOSEN, "Exile", held)],
+        "impulse",
+    );
+    refused(
+        &[exile_from(r#"{"args": 2, "kind": "Constant"}"#, TARGET), pick_of(YOU, AS_ONE), permit("Either", CHOSEN, "Exile", NEXT_TURN)],
+        "impulse choose one",
+    );
+}
