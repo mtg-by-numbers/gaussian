@@ -29,7 +29,7 @@
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, ViewId, Work,
 };
-use gx_prog::spell::{On, Trigger};
+use gx_prog::spell::{On, Trigger, this};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
 use gx_state::mutant;
@@ -317,7 +317,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         };
         (EventKind::AddCounters, id)
     } else if for_mana {
-        (EventKind::Tap, MANA_C)
+        (EventKind::Tap, this::qualifier(t.this, MANA_C))
     } else {
         match t.on {
             On::Enter

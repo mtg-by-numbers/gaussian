@@ -160,7 +160,7 @@ pub(super) fn trigger_row_with(
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
     let cond = once_cond(cond, once_ix)?;
-    let this = manatrig::finish(this | once, cond, for_mana)?;
+    let this = manatrig::finish(this | once, cond, (for_mana, ev))?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     let this =
         this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
