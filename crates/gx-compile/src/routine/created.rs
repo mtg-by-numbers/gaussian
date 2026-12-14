@@ -71,6 +71,7 @@ fn is_creation(e: &Effect) -> bool {
             | Effect::CreateTokensTapped(_)
             | Effect::CreateTokensAttached(..)
             | Effect::CreateTokensAttacking(..)
+            | Effect::CreateTokensAttackingOrWalker(..)
             | Effect::CreateTokenCopies(_)
             | Effect::CreateTokenCopiesAttacking(..)
             | Effect::Populate(_)

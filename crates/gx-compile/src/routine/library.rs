@@ -365,7 +365,7 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     }
     t.release(mark, c);
     if !crate::toggle::on("put-card-attacking-not-attacking") {
-        super::tokens::enter_attacking_in(set_reg, at.as_ref(), c, t)?;
+        super::tokens::enter_attacking_in(set_reg, at.as_ref(), false, c, t)?;
     }
     Ok(())
 }

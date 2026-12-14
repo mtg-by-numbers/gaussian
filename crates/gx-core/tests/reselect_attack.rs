@@ -46,7 +46,7 @@ struct Book {
 impl Book {
     fn new() -> Self {
         let mut reselect = [Instr::ZERO; 3];
-        assemble("RESELECT r0\nRET", &mut reselect).unwrap();
+        assemble("RESELECT r0, #0\nRET", &mut reselect).unwrap();
         Self { reselect }
     }
 

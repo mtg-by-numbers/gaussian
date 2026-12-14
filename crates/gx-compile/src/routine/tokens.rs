@@ -258,13 +258,14 @@ pub(super) fn line_attached(
 pub(super) fn line_attacking(
     k: &CreateTokens,
     at: Option<&gx_ir::filter::PlayerRef>,
+    walker: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     if k.count == Value::Fixed(0) {
         return Ok(());
     }
-    line_attacking_with(at, "attacking-token-not-attacking", c, t, |c, t| {
+    line_attacking_with(at, walker, "attacking-token-not-attacking", c, t, |c, t| {
         line(k, c, t)
     })
 }
@@ -279,13 +280,19 @@ pub(super) fn line_copy_attacking(
     if k.count == Value::Fixed(0) {
         return Ok(());
     }
-    line_attacking_with(at, "copy-token-attacking-not-attacking", c, t, |c, t| {
-        super::m1p::copytok::line(k, c, t)
-    })
+    line_attacking_with(
+        at,
+        false,
+        "copy-token-attacking-not-attacking",
+        c,
+        t,
+        |c, t| super::m1p::copytok::line(k, c, t),
+    )
 }
 
 fn line_attacking_with(
     at: Option<&gx_ir::filter::PlayerRef>,
+    walker: bool,
     skip_toggle: &'static str,
     c: &mut Compiled,
     t: &mut Text<'_>,
@@ -306,17 +313,20 @@ fn line_attacking_with(
     t.release(mark, c);
     // Scoped wrong compile (CR 508.4): the token enters and never attacks.
     if !crate::toggle::on(skip_toggle) {
-        enter_attacking_in(0, at, c, t)?;
+        enter_attacking_in(0, at, walker, c, t)?;
     }
     Ok(())
 }
 
 /// Puts every object collected in set register `s{set_reg}` onto the attack
 /// (CR 508.4, 508.7): at `at` when given, else at the source's `#ATTACKED`
-/// target, falling back to the first live opponent, then `RESELECT`.
+/// target, falling back to the first live opponent, then `RESELECT`. With
+/// `walker`, `at` is then reselected among that player and their planeswalkers
+/// ("that player or a planeswalker they control", CR 508.4).
 pub(super) fn enter_attacking_in(
     set_reg: u8,
     at: Option<&gx_ir::filter::PlayerRef>,
+    walker: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -344,7 +354,15 @@ pub(super) fn enter_attacking_in(
     let head = t.pc();
     t.lines.push(String::new());
     match (seat, first) {
-        (Some(seat), _) => t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}")),
+        (Some(seat), _) => {
+            t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}"));
+            // Scoped wrong compile (CR 508.4): the planeswalkers are not offered.
+            if walker && !crate::toggle::on("attacking-walker-not-offered") {
+                let x = t.reg()?;
+                t.lines.push(format!("ADD r{x}, {seat}, #1"));
+                t.lines.push(format!("RESELECT r{r}, r{x}"));
+            }
+        }
         (None, f) => {
             let d = t.reg()?;
             t.lines
@@ -356,7 +374,7 @@ pub(super) fn enter_attacking_in(
             // Scoped wrong compile (CR 508.4): the object attacks what the
             // source does; the controller is never asked.
             if !crate::toggle::on("attacking-token-follows-source") {
-                t.lines.push(format!("RESELECT r{r}"));
+                t.lines.push(format!("RESELECT r{r}, #0"));
             }
         }
     }

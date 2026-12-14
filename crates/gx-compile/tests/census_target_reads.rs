@@ -406,6 +406,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(&k.count, seen);
             at.iter().for_each(|p| player_ref(*p, seen));
         }
+        Effect::CreateTokensAttackingOrWalker(k, _, at) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            player_ref(*at, seen);
+        }
         Effect::CreateTokenCopiesAttacking(k, at) => {
             obj_ref(k.of, seen);
             player_ref(k.who, seen);

@@ -95,6 +95,7 @@ fn makes_tokens(b: &Body) -> bool {
                 | Effect::CreateTokenAndAttach(_)
                 | Effect::CreateTokensAttached(..)
                 | Effect::CreateTokensAttacking(..)
+                | Effect::CreateTokensAttackingOrWalker(..)
                 | Effect::CreateEmblem(_)
                 | Effect::CreateEmblemOf(_)
         ) || matches!(e, Effect::KeywordAct(a) if matches!(**a, KeywordAct::RingTempts(_)))
@@ -251,7 +252,8 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
             Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => (k, false),
             Effect::CreateTokensTapped(k) => (k, true),
             Effect::CreateTokensAttached(k, _, tapped)
-            | Effect::CreateTokensAttacking(k, tapped, _) => (k, *tapped),
+            | Effect::CreateTokensAttacking(k, tapped, _)
+            | Effect::CreateTokensAttackingOrWalker(k, tapped, _) => (k, *tapped),
             _ => continue,
         };
         if k.count != Value::Fixed(0) {

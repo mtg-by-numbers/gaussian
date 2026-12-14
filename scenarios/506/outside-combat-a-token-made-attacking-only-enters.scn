@@ -11,7 +11,7 @@ seats 4
 format commander
 tag combat token multiplayer
 def "Ember Spawn" creature 1/1
-def "Rally Seed" sorcery cost {0} token 1 "Ember Spawn" does "COLLECT_NEXT s0; CREATE_TOKEN r0, #61439, ctx.controller; LOAD r0, #255; FOR_EACH_SEAT r1, #1, #8; EQ r2, r0, #255; JUMP_IF_NOT r2, #7; LOAD r0, r1; NEXT #3; FOR_EACH_IN r1, s0, #14; GET r2, ctx.self, #14; ENTER_ATTACKING r1, r2; ENTER_ATTACKING r1, r0; RESELECT r1; NEXT #8; RET"
+def "Rally Seed" sorcery cost {0} token 1 "Ember Spawn" does "COLLECT_NEXT s0; CREATE_TOKEN r0, #61439, ctx.controller; LOAD r0, #255; FOR_EACH_SEAT r1, #1, #8; EQ r2, r0, #255; JUMP_IF_NOT r2, #7; LOAD r0, r1; NEXT #3; FOR_EACH_IN r1, s0, #14; GET r2, ctx.self, #14; ENTER_ATTACKING r1, r2; ENTER_ATTACKING r1, r0; RESELECT r1, #0; NEXT #8; RET"
 
 [setup]
 card p1 hand "Rally Seed" as @seed

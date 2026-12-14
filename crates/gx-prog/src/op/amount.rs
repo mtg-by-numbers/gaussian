@@ -34,7 +34,8 @@ pub const AMOUNTS: [(Opcode, usize); 18] = [
 ];
 
 /// Ops with a `val` operand that is not an amount, each with the reason.
-pub const NOT_AMOUNTS: [(Opcode, &str); 26] = [
+pub const NOT_AMOUNTS: [(Opcode, &str); 27] = [
+    (Opcode::Reselect, "a seat plus one, 0 for every defender"),
     (Opcode::Return, "a result, signed"),
     (Opcode::JumpIf, "a truth value"),
     (Opcode::JumpIfNot, "a truth value"),
