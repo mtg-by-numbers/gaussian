@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="s28dr" viewBox="0 0 856 384" width="856" height="384" role="img" aria-label="Two-phase standalone PR delivery dependency graph from Slice 1 through Phase 2">
+<title>Two-phase standalone PR delivery dependency graph from Slice 1 through Phase 2</title>
+<style>.s28dr text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.s28dr .m{font-family:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,monospace}.s28dr .b{font-weight:600;font-size:12.5px}.s28dr .s{font-weight:600;font-size:11px}.s28dr .mu{fill:var(--svg-muted,#5d6570);font-size:10.5px}.s28dr .chip{fill:var(--svg-bg,#ffffff)}.s28dr .c1b{fill:color-mix(in srgb,#2f6fd6 5%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.s28dr .c2b{fill:color-mix(in srgb,#1f8a4c 5%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.s28dr .c3b{fill:color-mix(in srgb,#b07d00 6%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.s28dr .c4b{fill:color-mix(in srgb,#c9432c 5%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.2}.s28dr .tkb{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.5}.s28dr .prvb{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 3%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.s28dr .extb{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 2%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.s28dr .c1t{fill:color-mix(in srgb,#2f6fd6 80%,var(--svg-fg,#1c2128))}.s28dr .c2t{fill:color-mix(in srgb,#1f8a4c 80%,var(--svg-fg,#1c2128))}.s28dr .c3t{fill:color-mix(in srgb,#b07d00 76%,var(--svg-fg,#1c2128))}.s28dr .c4t,.s28dr .tr{fill:color-mix(in srgb,#c9432c 78%,var(--svg-fg,#1c2128))}.s28dr .kt{fill:var(--svg-accent,#0b6e69)}.s28dr .c1n{fill:color-mix(in srgb,#2f6fd6 13%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.s28dr .c2n{fill:color-mix(in srgb,#1f8a4c 13%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.s28dr .c3n{fill:color-mix(in srgb,#b07d00 13%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.s28dr .c4n,.s28dr .bad{fill:color-mix(in srgb,#c9432c 15%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.3}.s28dr .key{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 17%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.6}.s28dr .st0{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.s28dr .eng{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.s28dr .p1{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1}.s28dr .p2{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1}.s28dr .p3{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1}.s28dr .pk{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 16%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1}.s28dr .p0{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1}.s28dr .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.s28dr .lk{stroke:var(--svg-accent,#0b6e69);stroke-width:1.5;fill:none}.s28dr .lb{stroke:#2f6fd6;stroke-width:1.4;fill:none}.s28dr .la{stroke:#b07d00;stroke-width:1.4;fill:none}.s28dr .lr{stroke:#c9432c;stroke-width:1.5;fill:none}.s28dr .dsh{stroke-dasharray:5 3}.s28dr .wall{stroke:var(--svg-accent,#0b6e69);stroke-width:2;stroke-dasharray:6 4;fill:none}.s28dr .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.s28dr .ah{fill:var(--svg-muted,#5d6570)}.s28dr .ak{fill:var(--svg-accent,#0b6e69)}.s28dr .ab{fill:#2f6fd6}.s28dr .aa{fill:#b07d00}.s28dr .ar{fill:#c9432c}.s28dr .el{font-size:10.5px;fill:var(--svg-muted,#5d6570);paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:4px}@media (prefers-color-scheme: dark){.s28dr text{fill:#dde2e7}.s28dr .mu{fill:#9aa3ad}.s28dr .chip{fill:#111417}.s28dr .c1b{fill:#10192b;stroke:#5d90e8}.s28dr .c2b{fill:#0f1e16;stroke:#4eb879}.s28dr .c3b{fill:#1f190a;stroke:#d9a93a}.s28dr .c4b{fill:#24120e;stroke:#e06c56}.s28dr .tkb{fill:#0f2120;stroke:#5ec4bc}.s28dr .prvb{fill:#15191e;stroke:#7b848e}.s28dr .extb{fill:#14181c;stroke:#7b848e}.s28dr .c1t{fill:#7fa8ee}.s28dr .c2t{fill:#4eb879}.s28dr .c3t{fill:#d9a93a}.s28dr .c4t,.s28dr .tr{fill:#e06c56}.s28dr .kt{fill:#5ec4bc}.s28dr .c1n{fill:#1a2a45;stroke:#5d90e8}.s28dr .c2n{fill:#16301f;stroke:#4eb879}.s28dr .c3n{fill:#2c230f;stroke:#d9a93a}.s28dr .c4n,.s28dr .bad{fill:#3a1d17;stroke:#e06c56}.s28dr .key{fill:#15302e;stroke:#5ec4bc}.s28dr .st0{fill:#1c2126;stroke:#9aa3ad}.s28dr .eng{stroke:#9aa3ad}.s28dr .p1{fill:#1a2a45;stroke:#5d90e8}.s28dr .p2{fill:#16301f;stroke:#4eb879}.s28dr .p3{fill:#2c230f;stroke:#d9a93a}.s28dr .pk{fill:#15302e;stroke:#5ec4bc}.s28dr .p0{fill:#1c2126;stroke:#9aa3ad}.s28dr .ln{stroke:#9aa3ad}.s28dr .lk{stroke:#5ec4bc}.s28dr .lb{stroke:#5d90e8}.s28dr .la{stroke:#d9a93a}.s28dr .lr{stroke:#e06c56}.s28dr .wall{stroke:#5ec4bc}.s28dr .sep{stroke:#353c43}.s28dr .ah{fill:#9aa3ad}.s28dr .ak{fill:#5ec4bc}.s28dr .ab{fill:#5d90e8}.s28dr .aa{fill:#d9a93a}.s28dr .ar{fill:#e06c56}.s28dr .el{fill:#9aa3ad;stroke:#111417}}</style>
+<defs><marker id="s28dr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="s28dr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ak"/></marker><marker id="s28dr-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ab"/></marker><marker id="s28dr-am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker><marker id="s28dr-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text x="14" y="21" class="b" style="font-size:13.5px">Two-phase standalone delivery roadmap (&lt;750 lines/PR, 0 protected paths)</text>
+<text x="842" y="21" text-anchor="end" class="mu">No owner-ok required · Core PRs &lt;= +0.1% Callgrind drift</text>
+<rect x="14" y="38" width="612" height="296" rx="10" class="c2b"/>
+<rect x="26" y="30" width="264" height="16" rx="3" class="chip"/><text x="31" y="42" class="s c2t">phase 1 · core &amp; edge contract alignment</text>
+<rect x="654" y="38" width="188" height="296" rx="10" class="extb"/>
+<rect x="666" y="30" width="169" height="16" rx="3" class="chip"/><text x="671" y="42" class="s mu">phase 2 · harnesses &amp; GPU</text>
+<rect x="28" y="54" width="174" height="80" rx="6" class="key"/>
+<rect x="38" y="62" width="119" height="16" rx="4" class="pk"/><text x="97.5" y="73.0" text-anchor="middle" class="m s kt" style="font-size:10px">Built · 216bee5da</text>
+<text x="38" y="96" class="b">Slice 1 · §1</text>
+<text x="38" y="112" class="mu">DeclareBlocker closing batch</text>
+<text x="38" y="126" class="mu">CR 509.1i + 4-seat test</text>
+<path d="M202 94H228" class="lk" marker-end="url(#s28dr-k)"/>
+<rect x="228" y="54" width="176" height="80" rx="6" class="c1n"/>
+<text x="238" y="74" class="b">Slice 3a · §1 §5</text>
+<text x="238" y="91" class="mu">Always open D6 undo mark</text>
+<text x="238" y="106" class="mu">508.1a / 509.1a fast path</text>
+<text x="238" y="124" class="s c1t">~120–160 lines</text>
+<path d="M404 94H430" class="lb" marker-end="url(#s28dr-b)"/>
+<rect x="430" y="54" width="182" height="80" rx="6" class="c1n"/>
+<text x="440" y="74" class="b">Slice 3b · §1 §4 §5</text>
+<text x="440" y="91" class="mu">combat::can_skip +</text>
+<text x="440" y="106" class="mu">options_excluding + MaxBlockers</text>
+<text x="440" y="124" class="s c1t">~280–360 lines</text>
+<rect x="28" y="148" width="174" height="80" rx="6" class="c1n"/>
+<text x="38" y="168" class="b">Slice 2a · §1</text>
+<text x="38" y="185" class="mu">32-bit (seat, min, max, mode)</text>
+<text x="38" y="200" class="mu">CR 609.3 candidate clamp</text>
+<text x="38" y="218" class="s c1t">~450–500 lines</text>
+<path d="M202 188H228" class="lb" marker-end="url(#s28dr-b)"/>
+<rect x="228" y="148" width="176" height="80" rx="6" class="c1n"/>
+<text x="238" y="168" class="b">Slice 2b · §1 §4</text>
+<text x="238" y="185" class="mu">Expose min/max on gx-server</text>
+<text x="238" y="200" class="mu">wire decision + wire.txt</text>
+<text x="238" y="218" class="s c1t">~100–130 lines</text>
+<rect x="430" y="148" width="182" height="80" rx="6" class="c1n"/>
+<text x="440" y="168" class="b">Slice 2c · §1</text>
+<text x="440" y="185" class="mu">Refuse CHOOSE_MAY inside</text>
+<text x="440" y="200" class="mu">FOR_EACH_OBJ + census test</text>
+<text x="440" y="218" class="s c1t">~120–160 lines</text>
+<rect x="28" y="242" width="174" height="80" rx="6" class="key"/>
+<rect x="38" y="250" width="131" height="16" rx="4" class="pk"/><text x="103.5" y="261.0" text-anchor="middle" class="m s kt" style="font-size:10px">On main · 00cbe30f3</text>
+<text x="38" y="284" class="b">SeatView::extra · §3</text>
+<text x="38" y="300" class="mu">ObjectExtra, spill, pose,</text>
+<text x="38" y="314" class="mu">TurnHistory, knowns</text>
+<path d="M202 282H228" class="lk" marker-end="url(#s28dr-k)"/>
+<rect x="228" y="242" width="384" height="80" rx="6" class="c3n"/>
+<text x="240" y="262" class="b">Slice 4 · §2 §3 §10 §11</text>
+<text x="240" y="280" class="mu">• Clean autopay class::MANA suppression (§2) &amp; belief-pin Redeal (§11)</text>
+<text x="240" y="296" class="mu">• Layer-6 grants + CR 607 links (§3) &amp; CR 400.7 per-viewer handles (§10)</text>
+<text x="240" y="313" class="s c3t">Planned standalone PRs · zero store bloat</text>
+<rect x="668" y="54" width="160" height="80" rx="6" class="eng"/>
+<text x="678" y="74" class="b">SpellBench v2 (§4)</text>
+<text x="678" y="92" class="mu">Clean-room NDJSON codec</text>
+<text x="678" y="107" class="mu">n2 two-seat build (D30)</text>
+<text x="678" y="124" class="mu">N-seat extension path</text>
+<rect x="668" y="148" width="160" height="80" rx="6" class="eng"/>
+<text x="678" y="168" class="b">GPU UDS batcher (§7)</text>
+<text x="678" y="186" class="mu">Promote async ping-pong</text>
+<text x="678" y="201" class="mu">from experiments/entity-rl</text>
+<text x="678" y="218" class="mu">virtual-loss IS-MCTS</text>
+<rect x="668" y="242" width="160" height="80" rx="6" class="eng"/>
+<text x="678" y="262" class="b">gx-log stats (§8)</text>
+<text x="678" y="280" class="mu">Visits, root/Q-vals on</text>
+<text x="678" y="295" class="mu">gxgame/1 + gxtrain/1</text>
+<text x="678" y="312" class="mu">entity-graph shards</text>
+<path d="M626 188H640" class="ln"/>
+<path d="M640 94V282" class="ln"/>
+<path d="M640 94H668" class="ln dsh" marker-end="url(#s28dr-a)"/>
+<path d="M640 188H668" class="ln dsh" marker-end="url(#s28dr-a)"/>
+<path d="M640 282H668" class="ln dsh" marker-end="url(#s28dr-a)"/>
+<rect x="14" y="346" width="828" height="28" rx="6" class="st0"/>
+<text x="428" y="364" text-anchor="middle" class="s kt">Every slice: standalone PR &lt; 750 lines · 0 protected paths (.github/CODEOWNERS) · core drift &lt;= +0.1%</text>
+</svg>
