@@ -437,8 +437,9 @@ pub(super) struct ThisWay {
     captured: Vec<(usize, Prop, u8)>,
     /// Bit `k` set: effect `k` is a mill of the ability's controller.
     yours: u8,
-    /// Bit `k` set: effect `k` is a mill (of any player set).
-    milled: u8,
+    /// Bit `k` set: effect `k` is a mill (of any player set); bit `8 + k`: it is
+    /// a discard, whose set also holds a card a replacement sent on (CR 701.9c).
+    pub(super) milled: u16,
     /// Each recorded single-card draw: (effect index, register filled by `DRAWN`).
     drawn: Vec<(usize, u8)>,
     /// The steps being compiled only read the move of the one before them in
