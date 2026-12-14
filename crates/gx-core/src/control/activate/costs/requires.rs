@@ -78,8 +78,16 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.n & leg::LIFE_ABOVE_START != 0 {
         return life_over_start(cx, seat, l.n & !leg::LIFE_ABOVE_START);
     }
-    // CR 602.5b, 102.1: "activate only during your turn".
+    // CR 602.5b, 102.1: "activate only during your turn" or combat timing window (CR 506.8g).
     if l.n & leg::YOUR_TURN != 0 {
+        if l.n & leg::COMBAT_WINDOW != 0 {
+            return gx_state::mutant::on("activate-combat-window-ignored")
+                || crate::control::cast::turn_bound::combat_window_ok(
+                    cx.g,
+                    seat,
+                    (l.n & 0x000F) as u8,
+                );
+        }
         // CR 503.1: the upkeep is the activator's own, so the active seat is
         // tested with the step.
         return crate::control::step::active(cx.g) == seat

@@ -119,6 +119,22 @@ pub mod flag {
     /// leg (`alt`), like escape's but without the escaped mark (CR 601.3,
     /// 118.9): the spell stays on the normal path off the stack.
     pub const YARD_COST: u32 = 16777216;
+    /// Cast only during [`super::Casting::at_least`]'s combat window (CR 506.8).
+    pub const COMBAT_WINDOW: u32 = 33_554_432;
+}
+
+/// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
+pub mod combat_window {
+    /// None.
+    pub const NONE: u8 = 0;
+    /// "Only during combat" (CR 506.8c).
+    pub const DURING_COMBAT: u8 = 1;
+    /// "Only during combat before blockers are declared" (CR 506.8b, 506.8c, 506.8e).
+    pub const DURING_COMBAT_BEFORE_BLOCKERS: u8 = 2;
+    /// "Only during your turn, before attackers are declared" (CR 506.8a, 506.8d, 506.8e).
+    pub const YOUR_TURN_BEFORE_ATTACKERS: u8 = 3;
+    /// "Only before the combat damage step" (CR 506.8d, 506.8e).
+    pub const BEFORE_COMBAT_DAMAGE: u8 = 4;
 }
 
 /// The seat-counter id (low byte of [`Casting::subtype`], with
@@ -406,6 +422,16 @@ impl Casting {
     /// which the caster was attacked ([`flag::WHEN_ATTACKED`]).
     pub const fn when_attacked(&self) -> bool {
         self.flags & flag::WHEN_ATTACKED != 0
+    }
+
+    /// The combat timing window this record requires ([`combat_window`];
+    /// CR 506.8), 0 when none.
+    pub const fn combat_window(&self) -> u8 {
+        if self.flags & flag::COMBAT_WINDOW != 0 {
+            self.at_least
+        } else {
+            combat_window::NONE
+        }
     }
 
     /// The first turn the caster may cast from (CR 601.3, 117.1a); 0 when the

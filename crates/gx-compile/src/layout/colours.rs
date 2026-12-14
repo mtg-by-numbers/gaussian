@@ -232,6 +232,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::Delve
         | Casting::OnlyAfterTurn(_)
         | Casting::OnlyWhenAttacked
+        | Casting::OnlyCombatWindow(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
