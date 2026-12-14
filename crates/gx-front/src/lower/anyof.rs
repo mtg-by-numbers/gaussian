@@ -19,7 +19,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/9";
+pub const VERSION: &str = "anyof/10";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -220,6 +220,7 @@ fn is_pure_source_event(e: &TriggerEvent) -> bool {
         T::ZoneChange { objects, .. }
         | T::Leaves(objects)
         | T::Attacks(objects)
+        | T::AttacksAlone(objects)
         | T::Blocks(objects)
         | T::BecomesTapped(objects) => *objects == src,
         _ => false,
@@ -239,6 +240,7 @@ fn same_non_batch_kind(src_ev: &TriggerEvent, other: &TriggerEvent) -> bool {
         ) => st == ot && (sf.is_none() || sf == of),
         (T::Leaves(_), T::Leaves(_))
         | (T::Attacks(_), T::Attacks(_))
+        | (T::AttacksAlone(_), T::AttacksAlone(_))
         | (T::Blocks(_), T::Blocks(_))
         | (T::BecomesTapped(_), T::BecomesTapped(_)) => true,
         _ => false,
@@ -251,6 +253,7 @@ fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
         T::ZoneChange { objects, .. }
         | T::Leaves(objects)
         | T::Attacks(objects)
+        | T::AttacksAlone(objects)
         | T::Blocks(objects)
         | T::BecomesTapped(objects) => Some(objects),
         _ => None,
