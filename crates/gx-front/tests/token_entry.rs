@@ -60,14 +60,20 @@ fn a_token_attacking_the_loops_player_names_it() {
 }
 
 #[test]
-fn a_planeswalker_of_the_named_player_stays_refused() {
-    refused(&op(&attacking(BOUND0, true), true, ONE, RECIPE), "engine:token entry");
+fn a_named_player_or_a_planeswalker_they_control_lowers() {
+    let v = op(&attacking(BOUND0, true), true, ONE, RECIPE);
+    assert!(matches!(
+        effects_of(&v).as_deref(),
+        Ok([Effect::CreateTokensAttackingOrWalker(_, true, PlayerRef::Bound(0))])
+    ));
+    refused(&op(&attacking("null", true), true, ONE, RECIPE), "engine:token entry");
 }
 
 #[test]
-fn a_player_the_event_names_stays_refused() {
+fn a_player_the_event_names_lowers() {
     let ev = r#"{"args":null,"kind":"EventSubject"}"#;
-    refused(&op(&attacking(ev, false), true, ONE, RECIPE), "engine:token entry");
+    let v = op(&attacking(ev, false), true, ONE, RECIPE);
+    assert_eq!(made(&v), Ok((true, Some(PlayerRef::EventSubject))));
 }
 
 #[test]

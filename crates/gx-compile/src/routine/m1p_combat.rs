@@ -84,7 +84,7 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         t.lines
             .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
         t.lines.push(format!("ENTER_ATTACKING r{r}, r{d}"));
-        t.lines.push(format!("RESELECT r{r}"));
+        t.lines.push(format!("RESELECT r{r}, #0"));
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();

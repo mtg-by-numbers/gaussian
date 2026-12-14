@@ -8,7 +8,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
+use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use crate::value::Value;
 
 mod counter;
@@ -702,6 +702,8 @@ pub enum Effect {
     /// An unblocked attacking creature becomes blocked, though no creature
     /// blocks it (CR 509.1h, 509.3c). Appended variant.
     BecomeBlocked(ObjRef),
+    /// Tokens entering attacking a player or a planeswalker they control (CR 508.4, 508.7).
+    CreateTokensAttackingOrWalker(Box<crate::tokens::CreateTokens>, bool, PlayerRef),
 }
 
 /// An ability's announced targets and its effects in order.

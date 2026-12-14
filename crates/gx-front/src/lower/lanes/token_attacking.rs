@@ -6,9 +6,11 @@
 //! | `CreateTokens` of one `Defined` recipe, one player, `entry.states` of one `Attacking` naming no player | `Effect::CreateTokensAttacking(tokens, tapped, None)`: each token's controller chooses the player or planeswalker it attacks | 508.4 |
 //! | the same, `Attacking` naming the loop's `Bound` player (inside "for each opponent") | `Effect::CreateTokensAttacking(tokens, tapped, Some(Bound(n)))` | 508.4, 608.2c |
 //!
+//! | the same, `Attacking` naming a player the event names or the source's defending player | `Effect::CreateTokensAttacking(tokens, tapped, Some(p))` | 508.4, 603.2 |
+//! | `Attacking` naming a player and "or a planeswalker they control" | `Effect::CreateTokensAttackingOrWalker(tokens, tapped, p)`: the named player is attacked, then the controller may choose that player or one of their planeswalkers | 508.4, 508.7 |
+//!
 //! `tapped` is the entry's flag (CR 508.4). Refused as before (`engine:token
-//! entry`): a player the event names, "or a planeswalker" beside a named
-//! player, a second state, counters. Every other `CreateTokens` answers `None`.
+//! entry`): "or a planeswalker" with no player, a second state, counters. Every other `CreateTokens` answers `None`.
 //!
 //! Design: [10 combat](../../../../../docs/hld/10-combat.md).
 
@@ -17,7 +19,7 @@ use crate::json::Value;
 use crate::lower::filter::{number, player_ref, player_set};
 use crate::lower::{empty, kind, null, tokens, Refusal};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::tokens::CreateTokens;
 
 /// The parser kinds this lane lowers: none of its own (`Operation::CreateTokens`
@@ -45,7 +47,7 @@ fn move_attacking_dest(b: &Value) -> bool {
     let one = matches!(
         arr.get("states").and_then(Value::arr),
         Some([s]) if s.get("Attacking").and_then(Value::obj).is_some()
-            && defender(s.get("Attacking").unwrap()).is_ok()
+            && named_ok(s.get("Attacking").unwrap())
     );
     let ctrs = arr.get("counters").and_then(Value::arr).map_or(0, <[_]>::len);
     null(arr.get("controller")) && ctrs <= 1 && one
@@ -76,19 +78,50 @@ fn only_in_token_entry(v: &Value) -> bool {
     })
 }
 
+/// Whether an `Attacking` state names no player and no planeswalker option, or a
+/// player of a kind [`defender`] takes (read before the body's context is set).
+fn named_ok(s: &Value) -> bool {
+    let who = s.get("player");
+    let walker = matches!(s.get("or_planeswalker"), Some(Value::Bool(true)));
+    !walker
+        && (null(who)
+            || matches!(
+                who.and_then(kind),
+                Some("Bound" | "EventSubject" | "DefendingPlayerOf")
+            ))
+}
+
 fn entry() -> Refusal {
     "engine:token entry".to_owned()
 }
 
-/// The player an `Attacking` state names: none, or the loop's bound player.
-pub(in crate::lower) fn defender(s: &Value) -> Result<Option<PlayerRef>, Refusal> {
+/// The player an `Attacking` state names, and whether "or a planeswalker they
+/// control" follows: none, the loop's bound player, the player the event
+/// names, or the source's defending player (CR 508.4).
+pub(in crate::lower) fn defender_or_walker(
+    s: &Value,
+) -> Result<(Option<PlayerRef>, bool), Refusal> {
     let who = s.get("player").unwrap_or(&Value::Null);
     let walker = matches!(s.get("or_planeswalker"), Some(Value::Bool(true)));
     if null(Some(who)) {
-        return if walker { Err(entry()) } else { Ok(None) };
+        return if walker { Err(entry()) } else { Ok((None, false)) };
     }
-    match player_ref(who)? {
-        p @ PlayerRef::Bound(_) if !walker => Ok(Some(p)),
+    let who = match crate::lower::players::player(who) {
+        Some(p) => p?,
+        None => player_ref(who)?,
+    };
+    match who {
+        p @ (PlayerRef::Bound(_)
+        | PlayerRef::EventSubject
+        | PlayerRef::DefendingPlayerOf(ObjRef::Source)) => Ok((Some(p), walker)),
+        _ => Err(entry()),
+    }
+}
+
+/// [`defender_or_walker`] for a lowering that has no "or a planeswalker" form.
+pub(in crate::lower) fn defender(s: &Value) -> Result<Option<PlayerRef>, Refusal> {
+    match defender_or_walker(s)? {
+        (at, false) => Ok(at),
         _ => Err(entry()),
     }
 }
@@ -108,7 +141,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         if !(null(e.get("controller")) && empty(e.get("counters"))) || attacking.obj().is_none() {
             return Err(entry());
         }
-        let at = defender(attacking)?;
+        let (at, walker) = defender_or_walker(attacking)?;
         let PlayerSet::One(who) = player_set(a.get("players").unwrap_or(&Value::Null))? else {
             return Err("engine:token controller".into());
         };
@@ -125,6 +158,9 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             face: tokens::face(d)?,
         });
         let tapped = matches!(e.get("tapped"), Some(Value::Bool(true)));
-        Ok(Effect::CreateTokensAttacking(made, tapped, at))
+        Ok(match (walker, at) {
+            (true, Some(p)) => Effect::CreateTokensAttackingOrWalker(made, tapped, p),
+            _ => Effect::CreateTokensAttacking(made, tapped, at),
+        })
     })())
 }

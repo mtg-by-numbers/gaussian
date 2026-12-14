@@ -17,6 +17,6 @@ use gx_ir::filter::ObjRef;
 /// The routine of `Effect::ReselectAttack(o)`: `RESELECT o`.
 pub(super) fn line(o: ObjRef, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let creature = resolve_obj(o, t)?;
-    t.lines.push(format!("RESELECT {creature}"));
+    t.lines.push(format!("RESELECT {creature}, #0"));
     Ok(())
 }

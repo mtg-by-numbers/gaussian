@@ -23,6 +23,14 @@ group! {
     /// A card put onto the battlefield attacking with an entering counter
     /// enters without the counter (wrong, CR 122.6).
     PutCardDropsCounter,
+    /// "That player or a planeswalker they control": the token attacks the
+    /// player and its controller is never offered their planeswalkers (wrong,
+    /// CR 508.4, 508.7).
+    WalkerNotOffered,
+    /// Each opponent's token is created in its own batch, one after the
+    /// other, so a "one or more tokens enter" watcher triggers for each (wrong,
+    /// CR 603.2c, 508.4).
+    EachOpponentTokenInTurn,
 }
 
 const NO_DECLARED: &str = "a-token-entering-attacking-is-no-declared-attacker";
@@ -32,6 +40,8 @@ const EACH: &str = "each-opponent-gets-one-token-attacking-that-opponent";
 const COPY_ATK: &str = "a-token-copy-entering-attacking-chooses-its-defender";
 const PUT_ATK_CTR: &str = "a-graveyard-card-returns-attacking-with-a-counter";
 const PUT_ATK_TGT: &str = "a-targeted-graveyard-creature-returns-attacking";
+const WALKER: &str = "an-attacking-token-for-an-opponent-may-attack-their-planeswalker";
+const ONE_BATCH: &str = "an-attacking-token-for-each-opponent-is-created-as-one-batch";
 
 /// The `gx_state::mutant::on` name of each engine point.
 pub const POINTS: &[(M, &str)] = &[(M::DeclaredAttackerToken, "attacking-token-was-declared")];
@@ -65,6 +75,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[PUT_ATK_CTR, PUT_ATK_TGT],
     ),
     (M::PutCardDropsCounter, &["122.6"], &[PUT_ATK_CTR]),
+    (M::WalkerNotOffered, &["508.4"], &[WALKER]),
+    (M::EachOpponentTokenInTurn, &["508.4"], &[ONE_BATCH]),
 ];
 
 /// The module each wrong engine breaks.
@@ -75,6 +87,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyTokenStaysHome, "gx-compile::routine::tokens"),
     (M::PutCardStaysHome, "gx-compile::routine::library"),
     (M::PutCardDropsCounter, "gx-compile::routine::library"),
+    (M::WalkerNotOffered, "gx-compile::routine::players::attacking"),
+    (M::EachOpponentTokenInTurn, "gx-compile::routine::players::attacking"),
 ];
 
 /// The wrong-compile toggle a variant turns on (`None` for an engine point).
@@ -86,5 +100,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CopyTokenStaysHome => Some("copy-token-attacking-not-attacking"),
         M::PutCardStaysHome => Some("put-card-attacking-not-attacking"),
         M::PutCardDropsCounter => Some("put-attacking-drops-counters"),
+        M::WalkerNotOffered => Some("attacking-walker-not-offered"),
+        M::EachOpponentTokenInTurn => Some("each-opponent-token-in-turn"),
     }
 }

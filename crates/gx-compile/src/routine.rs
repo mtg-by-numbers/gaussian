@@ -458,6 +458,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         }
         Effect::CreateTokensAttached(..)
         | Effect::CreateTokensAttacking(..)
+        | Effect::CreateTokensAttackingOrWalker(..)
         | Effect::CreateTokenCopiesAttacking(..)
         | Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
