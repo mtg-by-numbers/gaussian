@@ -1,0 +1,52 @@
+# Four seats. A real sorcery (Oracle id 240e85d3-e495-4877-8609-4b4056c402f7) chooses two
+# target creature cards in its controller's graveyard, makes them sacrifice a creature and,
+# if they did, returns the chosen cards to the battlefield tapped. Two cards of p1's graveyard
+# are chosen: both return (CR 110.1, 608.2b), not the first alone, and a creature card in
+# p2's graveyard is not touched.
+scenario a-real-sorcery-returns-both-chosen-creature-cards-tapped-after-a-sacrifice
+cites 110.1
+source cr-rule 110.1
+seats 4
+format commander
+tag return graveyard target sacrifice oracle multiplayer
+def "Grave Rite" oracle 240e85d3-e495-4877-8609-4b4056c402f7
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rust Golem" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Grave Rite" as @rite
+card p1 graveyard "Reed Bear" as @bear
+card p1 graveyard "Rust Golem" as @golem
+card p2 graveyard "Reed Bear" as @other
+card p1 battlefield "Reed Bear" as @fodder
+mana p1 {2}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @rite target @bear target @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @fodder
+
+[actions]
+p1 choose @fodder
+
+[expect]
+zone @rite graveyard
+zone @bear battlefield
+zone @golem battlefield
+zone @fodder graveyard
+zone @other graveyard
+count p1 battlefield 2
+tapped @bear
+tapped @golem

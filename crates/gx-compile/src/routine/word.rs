@@ -11,7 +11,7 @@
 //! | Routine | Op text |
 //! |---|---|
 //! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
-//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
+//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
 //!
 //! A shuffled-in `Move` of a word of the controller's own cards loops the move
 //! to the library top and shuffles once after `BATCH_CLOSE` (exec `NeedsFlush`).
@@ -47,6 +47,15 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         Effect::AddCounters { on, .. } => Some(on),
         // CR 707.2, 608.2f: "for each of those creatures, create a token that's a copy".
         Effect::CreateTokenCopiesEach(k) => Some(&mut k.of),
+        // CR 400.6, 608.2f: "return two target creature cards to the battlefield".
+        Effect::Library(l) => match &mut **l {
+            gx_ir::library::Library::Put {
+                from: gx_ir::library::Chosen::Set(s),
+                to: gx_ir::library::Dest::Battlefield | gx_ir::library::Dest::BattlefieldUnderOwner,
+                ..
+            } => Some(s),
+            _ => None,
+        },
         Effect::Continuous(c) => match &mut c.on {
             Recipient::Objects(s) => Some(s),
             _ => None,
@@ -77,6 +86,13 @@ fn effects_mut(list: &mut [Effect]) -> Vec<&mut Effect> {
                     .iter_mut()
                     .flat_map(|(_, v)| v.iter_mut()),
             ),
+            // CR 608.2c: "if you do, return the chosen cards": the arms of a branch.
+            Effect::If {
+                then, otherwise, ..
+            } => {
+                out.extend(effects_mut(then));
+                out.extend(effects_mut(otherwise));
+            }
             e => out.push(e),
         }
     }
@@ -175,6 +191,10 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Res
     if matches!(arm, Effect::CreateTokenCopiesEach(_))
         && crate::toggle::on("token-copy-word-first-only")
     {
+        return Some(super::line(&arm, c, t));
+    }
+    // Scoped wrong compile (CR 608.2b, 400.6): only the first target is put onto the battlefield.
+    if matches!(arm, Effect::Library(_)) && crate::toggle::on("put-word-first-only") {
         return Some(super::line(&arm, c, t));
     }
     Some(each(&arm, first, k, c, t))

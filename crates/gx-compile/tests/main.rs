@@ -302,6 +302,7 @@ files! {
     put_battlefield_counters = "put_battlefield_counters.rs",
     put_from_hand = "put_from_hand.rs",
     put_then_change_cards = "put_then_change_cards.rs",
+    put_word = "put_word.rs",
     raid = "raid.rs",
     random_discard_payment = "random_discard_payment.rs",
     random_look_delayed_draw = "random_look_delayed_draw.rs",
