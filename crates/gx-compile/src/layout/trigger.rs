@@ -117,16 +117,7 @@ pub(super) fn trigger_row_with(
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
     let (on, seat, objects) = event_parts(ev)?;
-    if body.targets.len() > MAX_TARGETS {
-        return Err("compile:targets".into());
-    }
-    if parts::has_modal_pick(&body.effects) {
-        return Err("engine:modes pick".into());
-    }
-    // CR 603.3d: a trigger's X is its event's or source's, not announced.
-    if !body.counts.is_empty() {
-        return Err("engine:trigger target count X".into());
-    }
+    check_body_shape(body)?;
     let (modes, mode_targets) = parts::trigger_modes(body, body.targets.len())?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     let (mut this, rest) = this_of(objects);
@@ -194,6 +185,21 @@ pub(super) fn trigger_row_with(
         once_with_prev: false,
         count_read: c.count_read,
     })
+}
+
+/// Rejects trigger bodies whose targets, modal pick or X count cannot lower.
+fn check_body_shape(body: &Body) -> Result<(), Refusal> {
+    if body.targets.len() > MAX_TARGETS {
+        return Err("compile:targets".into());
+    }
+    if parts::has_modal_pick(&body.effects) {
+        return Err("engine:modes pick".into());
+    }
+    // CR 603.3d: a trigger's X is its event's or source's, not announced.
+    if !body.counts.is_empty() {
+        return Err("engine:trigger target count X".into());
+    }
+    Ok(())
 }
 
 /// A trigger event without its wrappers: the batch, "the Nth time this turn" and
