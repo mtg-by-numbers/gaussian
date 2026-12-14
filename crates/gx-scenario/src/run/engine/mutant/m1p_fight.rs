@@ -19,6 +19,9 @@ group! {
     /// The base size an effect sets to a number it works out is added to the
     /// size the object has, as a pump is (wrong, CR 613.4b against 613.4c).
     SetBasePtIsAPump,
+    /// The base size an effect sets to a number it works out is clamped at 0
+    /// as a pump's amount is: a negative one is lost (wrong, CR 107.1b).
+    SetBasePtClamps,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -53,6 +56,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-attack-trigger-sets-the-others-base-size-to-its-own",
         ],
     ),
+    (
+        M::SetBasePtClamps,
+        &["107.1b"],
+        &["a-real-attack-trigger-sets-the-others-base-size-to-a-negative-power"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -64,6 +72,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OtherOpponentsIncludeNamed, "gx-compile::routine::seats"),
     (M::WinGameLosesInstead, "gx-compile::routine::m1p_fight"),
     (M::SetBasePtIsAPump, "gx-compile::effects::dynamic"),
+    (M::SetBasePtClamps, "gx-compile::effects::dynamic"),
 ];
 
 /// The wrong-compile toggle each turns on in `gx_compile::toggle`.
@@ -73,6 +82,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OtherOpponentsIncludeNamed => "other-opponents-include-named",
         M::WinGameLosesInstead => "win-game-loses-instead",
         M::SetBasePtIsAPump => "set-base-pt-is-a-pump",
+        M::SetBasePtClamps => "set-base-pt-clamps",
     }
 }
 

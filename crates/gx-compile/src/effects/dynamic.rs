@@ -28,6 +28,8 @@ pub(super) fn operand(a: Amount) -> String {
 pub(super) enum DynPump<'a> {
     X(Amount, Amount),
     Expr(&'a Value, &'a Value),
+    /// A base size set to computed numbers: a negative one stays (CR 107.1b).
+    Set(&'a Value, &'a Value),
 }
 
 /// The one dynamic pump of an effect, if any; two different ones refuse.
@@ -38,9 +40,8 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
             Change::Pump { power, toughness } if *power == Amount::X || *toughness == Amount::X => {
                 Some(DynPump::X(*power, *toughness))
             }
-            Change::PumpExpr { power, toughness } | Change::SetBasePtExpr { power, toughness } => {
-                Some(DynPump::Expr(power, toughness))
-            }
+            Change::PumpExpr { power, toughness } => Some(DynPump::Expr(power, toughness)),
+            Change::SetBasePtExpr { power, toughness } => Some(DynPump::Set(power, toughness)),
             _ => None,
         };
         if let Some(cur) = cur {
@@ -101,6 +102,38 @@ pub(super) fn signed_amount(
     let r = t.reg()?;
     t.lines.push(format!("MAX r{r}, {d}, #0"));
     Ok(format!("r{r}"))
+}
+
+/// The power and toughness operands of a computed pump (`set` false: clamped
+/// at 0) or of a base size set to computed numbers (`set` true: kept).
+pub(super) fn operands(
+    p: &Value,
+    ta: &Value,
+    set: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(String, String), Refusal> {
+    let one = |v: &Value, c: &mut Compiled, t: &mut Text<'_>| {
+        if set {
+            set_amount(v, c, t)
+        } else {
+            signed_amount(v, c, t)
+        }
+    };
+    let po = one(p, c, t)?;
+    let to = if p == ta { po.clone() } else { one(ta, c, t)? };
+    Ok((po, to))
+}
+
+/// A number a base size is set to: a negative result is kept (CR 107.1b: an
+/// effect that sets power or toughness to a value may set it below 0), so no
+/// clamp as in [`signed_amount`].
+fn set_amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Scoped wrong compile (CR 107.1b): the set number is clamped as a pump's.
+    if crate::toggle::on("set-base-pt-clamps") {
+        return signed_amount(v, c, t);
+    }
+    delta(v, c, t)
 }
 
 /// [`signed_amount`] before the clamp: a negative multiplier negates its

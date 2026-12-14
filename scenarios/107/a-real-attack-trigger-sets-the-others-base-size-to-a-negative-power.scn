@@ -1,0 +1,80 @@
+# Four seats. A real creature (Oracle id 73c44cf5-a601-4625-9550-e722fba2ec0b)
+# sets its controller's other creatures' base size to its own when it attacks.
+# p1 gives it -4/-0 twice with a real instant (Oracle id
+# 7da64f81-64d0-4019-a208-9ee8b6782d85), so its power is below 0. An effect
+# that sets power to a value keeps a negative one (CR 107.1b): the other
+# creature (Oracle id 4caa8e68-e599-416f-b839-3d009569ff29) gets a negative
+# base power, not 0. Another seat's creature is untouched. A life total is a
+# game value, not the result of an effect, and stays below zero.
+scenario a-real-attack-trigger-sets-the-others-base-size-to-a-negative-power
+cites 107.1b
+source cr-rule 107.1b
+seats 4
+format commander
+tag arithmetic layers trigger oracle multiplayer
+def "Stand-in Surger" oracle 73c44cf5-a601-4625-9550-e722fba2ec0b
+def "Plain Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Stream" oracle 7da64f81-64d0-4019-a208-9ee8b6782d85
+
+[setup]
+card p1 battlefield "Stand-in Surger" as @lead counter +1/+1 1
+card p1 battlefield "Plain Myr" as @small
+card p3 battlefield "Plain Myr" as @theirs
+card p1 hand "Stand-in Stream" as @s1
+card p1 hand "Stand-in Stream" as @s2
+mana p1 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+p1 choose target @lead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s2
+p1 choose target @lead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @lead -3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lead p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+power @small -3
+toughness @small 5
+power @theirs 2
+toughness @theirs 1
+
+[actions]
+p1 op SET_LIFE p3 -2
+
+[expect]
+life p3 -2
