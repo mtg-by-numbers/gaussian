@@ -39,11 +39,15 @@ group! {
     /// blocked" (a rule about the grantee alone) lowers to no change, so the
     /// grant gives nothing (wrong, CR 613.1f, 113.10, 509.1b).
     GrantedSelfRuleDropped,
+    /// A rule a creature was granted ("can't be blocked") outlives a later
+    /// "loses all abilities" (wrong, CR 613.1f, 613.7, 113.10).
+    GrantedRuleSurvivesLoss,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tapped-state"),
     (M::FaceDownSourceTriggers, "face-down-source-triggers"),
+    (M::GrantedRuleSurvivesLoss, "granted-rule-survives-loss"),
     (M::SharedLimitCountsEachEvent, "shared-limit-counts-each-event"),
     (
         M::TriggerModeListedWithoutTarget,
@@ -105,6 +109,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.1b"],
         &["a-real-ogre-that-is-not-paid-off-cannot-be-blocked"],
     ),
+    (
+        M::GrantedRuleSurvivesLoss,
+        &["509.1b"],
+        &["a-granted-unblockable-rule-ends-with-a-later-loss-of-all-abilities"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -121,6 +130,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OrTriggerDropsTheCondition, "gx-front::lower::anyof"),
     (M::SharedLimitCountsEachEvent, "gx-core::trigger::group"),
     (M::GrantedSelfRuleDropped, "gx-front::lower::grant"),
+    (M::GrantedRuleSurvivesLoss, "gx-view::chars"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
