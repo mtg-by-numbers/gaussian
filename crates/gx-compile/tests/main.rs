@@ -247,6 +247,7 @@ files! {
     mana_when_spent = "mana_when_spent.rs",
     manifest_routine = "manifest_routine.rs",
     may_by = "may_by.rs",
+    may_else = "may_else.rs",
     may_move_target = "may_move_target.rs",
     mech_refusals = "mech_refusals.rs",
     meld = "meld.rs",

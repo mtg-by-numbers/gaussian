@@ -101,7 +101,7 @@ fn walk_kicked_targets(
                 }
                 walk_kicked_targets(v, in_kicked, kicked, uncond);
             }
-            Effect::ChooseOne(arms) => {
+            Effect::ChooseOne(arms) | Effect::MayElse(arms) => {
                 for v in arms.iter() {
                     walk_kicked_targets(v, in_kicked, kicked, uncond);
                 }
@@ -223,7 +223,7 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                 put(ctx, outside, with, routine::targets::player_mask(*p));
                 walk_only(v, ctx, outside, with);
             }
-            Effect::ChooseOne(arms) => {
+            Effect::ChooseOne(arms) | Effect::MayElse(arms) => {
                 for v in arms.iter() {
                     walk_only(v, ctx, outside, with);
                 }
@@ -270,7 +270,7 @@ fn has_modes(list: &[Effect]) -> bool {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),
         Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => has_modes(v),
-        Effect::ChooseOne(arms) => arms.iter().any(|v| has_modes(v)),
+        Effect::ChooseOne(arms) | Effect::MayElse(arms) => arms.iter().any(|v| has_modes(v)),
         Effect::ChooseAmong(lists) => lists.iter().any(|v| has_modes(v)),
         Effect::ForEachPlayer(x) => has_modes(&x.body),
         _ => false,

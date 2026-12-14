@@ -384,7 +384,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::May(_)
         | Effect::MayBy(..)
         | Effect::Intervening(_)
-        | Effect::ChooseOne(_) => flow::line(e, c, t)?,
+        | Effect::ChooseOne(_)
+        | Effect::MayElse(_) => flow::line(e, c, t)?,
         Effect::Library(x) => library::line(x, c, t)?,
         Effect::PutWithCounter { .. } | Effect::PutOntoBattlefieldWithCounters { .. } => {
             put_counter::effect(e, c, t)?
