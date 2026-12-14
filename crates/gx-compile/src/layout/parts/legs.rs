@@ -136,6 +136,18 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
 /// A sacrifice cost's set as a leg (CR 602.2b, 701.5a): "another" drops the
 /// source as a candidate, and a set that is anything but the activator's own
 /// battlefield permanents is not compiled.
+/// A sacrifice of X: one `SACRIFICE_X` leg, the announced X setting how many
+/// (CR 107.3a, 602.2b); "another" stays refused.
+fn sacrifice_x_leg(set: &ObjSet, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    match sacrifice_leg(set, 1, st)? {
+        l if l.kind == spell::leg::SACRIFICE => Ok(spell::Leg {
+            kind: gx_prog::spell_legs::SACRIFICE_X,
+            ..l
+        }),
+        _ => Err("engine:cost sacrifice X".into()),
+    }
+}
+
 fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
     // CR 301.5, 303.4, 701.21a: the object the source is attached to now, when
@@ -232,6 +244,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::Sacrifice { set, count } => sacrifice_leg(set, u16::from(*count), st)?,
+        CostPart::SacrificeX { set } => sacrifice_x_leg(set, st)?,
         CostPart::Discard {
             count,
             filter: f,
@@ -338,7 +351,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Mana(_) => "engine:cost part mana",
         CostPart::Tap => "engine:cost part tap",
         CostPart::Untap => "engine:cost part untap",
-        CostPart::Sacrifice { .. } => "engine:cost part sacrifice",
+        CostPart::Sacrifice { .. } | CostPart::SacrificeX { .. } => "engine:cost part sacrifice",
         CostPart::Discard { .. } => "engine:cost part discard",
         CostPart::DiscardHand => "engine:cost part discard hand",
         CostPart::PayLife(_) => "engine:cost part life",
@@ -450,7 +463,9 @@ pub(crate) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Re
     let announces = |l: &spell::Leg| {
         matches!(
             l.kind,
-            spell::leg::X_MANA | gx_prog::spell_legs::TAP_UNTAPPED_X
+            spell::leg::X_MANA
+                | gx_prog::spell_legs::TAP_UNTAPPED_X
+                | gx_prog::spell_legs::SACRIFICE_X
         )
     };
     if legs.iter().any(announces) && (mana || paid) {

@@ -220,3 +220,31 @@ fn a_tap_of_x_is_one_announcing_leg() {
     let err = compile_card(&activated(cost, body(mana), false), &st).err();
     assert_eq!(err.as_deref(), Some("engine:activated X"));
 }
+
+/// CR 107.3a, 602.2b, 701.21a: a sacrifice of X is one `SACRIFICE_X` leg whose X
+/// is announced; "another" is refused, and a mana ability refuses it too.
+#[test]
+fn a_sacrifice_of_x_is_one_announcing_leg() {
+    let part = |set| CostPart::SacrificeX { set };
+    let st = Subtypes::default();
+    let gain = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::X);
+    let body = |e| Body {
+        effects: vec![e],
+        ..Default::default()
+    };
+    let cost = Cost {
+        parts: vec![part(zone(Filter::Type(CardType::Artifact)))],
+    };
+    let row = compile_card(&activated(cost, body(gain.clone()), false), &st).expect("compiles");
+    let legs = &row.abilities[0].legs;
+    assert_eq!(
+        legs.iter().map(|l| (l.kind, l.n)).collect::<Vec<_>>(),
+        vec![(gx_prog::spell_legs::SACRIFICE_X, 1)]
+    );
+    let other = Filter::Not(Box::new(Filter::SameObject(gx_ir::filter::ObjRef::Source)));
+    let cost = Cost {
+        parts: vec![part(zone(other))],
+    };
+    let err = compile_card(&activated(cost, body(gain), false), &st).err();
+    assert_eq!(err.as_deref(), Some("engine:cost sacrifice X"));
+}

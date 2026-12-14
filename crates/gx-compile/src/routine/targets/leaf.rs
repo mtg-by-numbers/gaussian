@@ -32,7 +32,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::PayEnergyAnyAmount => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Sacrifice { set, .. } => obj_set(set, seen),
+            CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),

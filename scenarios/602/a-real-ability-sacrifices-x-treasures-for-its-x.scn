@@ -1,0 +1,52 @@
+# A real creature (Oracle id 89738595-dafb-400a-bfba-91a53a37e717; the Treasures are real artifacts
+# 56f5ed8d-ef53-4766-9ef3-1e24a10e267b, the target a real 2/2 14c8f55d-d177-4c25-a931-ebeb9e6062a0): {B} and a sacrifice of X Treasures you
+# control give a target creature -X/-X until end of turn, as a sorcery (CR 107.3a, 602.2b, 701.21a).
+# X is announced first and runs from 0 to the Treasures there are (3 here, so 4 is not offered). X = 2
+# sacrifices two of them, not one, and the 2/2 target dies of -2/-2.
+scenario a-real-ability-sacrifices-x-treasures-for-its-x
+cites 602.3
+source cr-rule 602.3
+seats 4
+format commander
+tag activate cost x sacrifice oracle multiplayer
+def "Stand-in HG" oracle 89738595-dafb-400a-bfba-91a53a37e717
+def "Stand-in Coin" oracle 56f5ed8d-ef53-4766-9ef3-1e24a10e267b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in HG" as @engine
+card p1 battlefield "Stand-in Coin" as @a
+card p1 battlefield "Stand-in Coin" as @b
+card p1 battlefield "Stand-in Coin" as @c
+card p2 battlefield "Plain Bear" as @bear
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine
+
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+p1 choose target @bear
+p1 choose @a
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @a graveyard
+zone @b graveyard
+zone @c battlefield

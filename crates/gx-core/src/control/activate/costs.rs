@@ -104,6 +104,7 @@ pub(super) fn records_x(ab: &Ability<'_>) -> bool {
             leg::X_MANA
                 | spell_legs::LOYALTY_REMOVE_X
                 | spell_legs::TAP_UNTAPPED_X
+                | spell_legs::SACRIFICE_X
                 | spell_legs::RECORD_PAID
         ) || power_x::records(l.kind).is_some()
     })
@@ -247,7 +248,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             spell_legs::DISCARD_HAND if !discard_hand::payable(cx, seat) => return false,
             // CR 107.14, 118.3: every energy leg together, summed.
             spell_legs::PAY_ENERGY if !energy::payable(cx, seat, ab.costs) => return false,
-            spell_legs::DISCARD_HAND | spell_legs::TAP_UNTAPPED_X | spell_legs::PAY_ENERGY => {}
+            spell_legs::DISCARD_HAND
+            | spell_legs::TAP_UNTAPPED_X
+            | spell_legs::SACRIFICE_X
+            | spell_legs::PAY_ENERGY => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
@@ -440,7 +444,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // reduction is not a part either: it lowered the total when that was
         // locked (CR 601.2f, 118.7).
         // Read as a `leg::TAP_UNTAPPED` of the announced X (`xcost::at_costs`).
-        spell_legs::TAP_UNTAPPED_X => return Ok(Paid::Fail),
+        spell_legs::TAP_UNTAPPED_X | spell_legs::SACRIFICE_X => return Ok(Paid::Fail),
         leg::INSTANT_ONLY
         | leg::REDUCE_EACH
         | leg::REDUCE_IF

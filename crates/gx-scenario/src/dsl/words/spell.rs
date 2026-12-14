@@ -20,6 +20,7 @@ fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         c.peek_word(),
         Some(
             "sacrifice"
+                | "sacrifice-x"
                 | "sacrifice-another-as-x"
                 | "sacrifice-as-x"
                 | "record-paid"

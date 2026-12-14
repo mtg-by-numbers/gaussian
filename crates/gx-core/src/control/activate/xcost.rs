@@ -18,7 +18,9 @@
 //! A tap of X permanents ([`spell_legs::TAP_UNTAPPED_X`], CR 107.3a, 602.2b)
 //! announces X likewise: at most what the whole cost leaves of the untapped
 //! permanents that pass ([`pays_at`]). The cost stage reads the leg as a
-//! [`leg::TAP_UNTAPPED`] of that X ([`at_costs`]).
+//! [`leg::TAP_UNTAPPED`] of that X ([`at_costs`]). A sacrifice of X permanents
+//! ([`spell_legs::SACRIFICE_X`], CR 701.21a) is the same, read as a
+//! [`leg::SACRIFICE`] of that X.
 //!
 //! Cost: an ability without the leg pays one scan of its legs.
 
@@ -55,11 +57,19 @@ pub(super) fn loyalty_x(ab: &Ability<'_>) -> bool {
         .any(|l| l.kind == spell_legs::LOYALTY_REMOVE_X)
 }
 
-/// Whether `ab` taps X permanents (CR 107.3a, 602.2b).
+/// The plain leg a leg that takes X permanents is paid as: a tap of X is a
+/// [`leg::TAP_UNTAPPED`], a sacrifice of X a [`leg::SACRIFICE`] (CR 107.3a).
+const fn plain(kind: u8) -> Option<u8> {
+    match kind {
+        spell_legs::TAP_UNTAPPED_X => Some(leg::TAP_UNTAPPED),
+        spell_legs::SACRIFICE_X => Some(leg::SACRIFICE),
+        _ => None,
+    }
+}
+
+/// Whether `ab` taps or sacrifices X permanents (CR 107.3a, 602.2b).
 pub(super) fn tap_x(ab: &Ability<'_>) -> bool {
-    ab.costs
-        .iter()
-        .any(|l| l.kind == spell_legs::TAP_UNTAPPED_X)
+    ab.costs.iter().any(|l| plain(l.kind).is_some())
 }
 
 /// Whether the activator announces an X for `ab` (CR 107.3a, 107.3k, 602.2b).
@@ -70,9 +80,9 @@ pub(super) fn announces(ab: &Ability<'_>) -> bool {
 /// `costs::NIBBLE`: most legs in a cost, and most permanents a tap leg takes.
 const LEGS: usize = 15;
 
-/// `body` on `ab` with each [`spell_legs::TAP_UNTAPPED_X`] leg as the
-/// [`leg::TAP_UNTAPPED`] leg of `n` times `x` (CR 107.3a, 602.2b); `ab` itself
-/// when it has none.
+/// `body` on `ab` with each [`spell_legs::TAP_UNTAPPED_X`] or
+/// [`spell_legs::SACRIFICE_X`] leg as the plain leg of `n` times `x` (CR 107.3a,
+/// 602.2b); `ab` itself when it has none.
 #[cold]
 #[inline(never)]
 pub(super) fn resolved<R>(ab: &Ability<'_>, x: u8, body: impl FnOnce(&Ability<'_>) -> R) -> R {
@@ -85,19 +95,18 @@ pub(super) fn resolved<R>(ab: &Ability<'_>, x: u8, body: impl FnOnce(&Ability<'_
     };
     let mut legs = [first; LEGS];
     for (d, l) in legs.iter_mut().zip(ab.costs) {
-        *d = if l.kind == spell_legs::TAP_UNTAPPED_X {
-            let x = if gx_state::mutant::on("x-tap-taps-one") {
-                x.min(1)
-            } else {
-                x
-            };
-            Leg {
-                kind: leg::TAP_UNTAPPED,
-                n: l.n.saturating_mul(u16::from(x)),
-                ..*l
+        *d = match plain(l.kind) {
+            Some(kind) => {
+                let one = (kind == leg::TAP_UNTAPPED && gx_state::mutant::on("x-tap-taps-one"))
+                    || (kind == leg::SACRIFICE && gx_state::mutant::on("x-sacrifice-takes-one"));
+                Leg {
+                    kind,
+                    n: l.n
+                        .saturating_mul(u16::from(if one { x.min(1) } else { x })),
+                    ..*l
+                }
             }
-        } else {
-            *l
+            None => *l,
         };
     }
     let one = Ability {
