@@ -119,8 +119,10 @@ mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
 mod granted;
-pub use granted::{high_water as granted_high_water, landwalks as granted_landwalks};
-pub(crate) use granted::{protections as granted_protections, routines as granted_routines};
+pub use granted::{
+    high_water as granted_high_water, landwalks as granted_landwalks,
+    protections as granted_protections, routines as granted_routines,
+};
 mod members;
 use members::{counter_pt_pass, seed_walk};
 #[cfg(debug_assertions)]

@@ -29,6 +29,7 @@ pub mod frenzy;
 pub mod kw4;
 pub mod mobilize;
 pub mod ravenous;
+pub mod reconfigure;
 pub mod recover;
 pub mod scavenge;
 pub mod transfigure;
@@ -125,10 +126,16 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| recover::mechanic(name, x))
                 .or_else(|| embalm::mechanic(name, x))
                 .or_else(|| encore::mechanic(name, x))
-                .or_else(|| trig::mechanic(name, x))
-                .or_else(|| frenzy::mechanic(name, x));
+                .or_else(|| later(name, x));
         }
     })
+}
+
+/// [`mechanic`] for the last of its children, kept apart for the length of one function.
+fn later(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
+    trig::mechanic(name, x)
+        .or_else(|| frenzy::mechanic(name, x))
+        .or_else(|| reconfigure::mechanic(name, x))
 }
 
 /// The abilities of a printed bushido, casualty or fading ability `a`, which lower to
@@ -154,6 +161,7 @@ pub fn lowers(m: &str) -> bool {
         || transmute::MECHANICS.contains(&m)
         || transfigure::MECHANICS.contains(&m)
         || recover::MECHANICS.contains(&m)
+        || reconfigure::MECHANICS.contains(&m)
         || embalm::MECHANICS.contains(&m)
         || encore::MECHANICS.contains(&m)
         || trig::MECHANICS.contains(&m)

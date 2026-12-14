@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    batched_mcts = "batched_mcts.rs",
     belief_pins = "belief_pins.rs",
     deal_rows = "deal_rows.rs",
     dup_rollouts = "dup_rollouts.rs",
