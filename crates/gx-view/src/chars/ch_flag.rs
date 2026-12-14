@@ -46,11 +46,17 @@ pub mod spare {
     pub const ATTACK_PLAYER: u8 = 32;
     /// The object's activated abilities can't be activated (CR 701.35a).
     pub const CANT_ACTIVATE: u8 = 64;
+    /// The object crews Vehicles as though its power were [`CREW_BONUS_POWER`] greater
+    /// (CR 702.122a).
+    pub const CREW_BONUS: u8 = 128;
+    /// How much greater its power counts for crewing.
+    pub const CREW_BONUS_POWER: i32 = 2;
     /// The bits an [`crate::chars::Op::Rule`] part may set.
     pub const ALL: u8 = CANT_UNTAP
         | BLOCK_REQS
         | IGNORE_DEFENDER
         | TOUGHNESS_DAMAGE
         | ATTACK_PLAYER
-        | CANT_ACTIVATE;
+        | CANT_ACTIVATE
+        | CREW_BONUS;
 }

@@ -64,6 +64,10 @@ pub enum KeywordAct {
     /// permanents", "all other creatures". A target that was not chosen, a
     /// member that is gone and one that is not a permanent are skipped.
     AirbendEach(ObjSet),
+    // SIGN: #5159 deck 117 (appended)
+    /// The source Vehicle becomes crewed (CR 702.122e): a crew ability of it
+    /// resolves, which a "whenever this becomes crewed" trigger hears.
+    BecomeCrewed,
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

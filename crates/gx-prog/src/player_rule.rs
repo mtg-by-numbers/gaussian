@@ -68,6 +68,10 @@ pub mod kind {
     /// [`PlayerRule::filter`] passes.
     pub const REDUCE_BOAST_EACH: u8 = 13;
 
+    /// The seat's creatures untap during each other player's untap step too
+    /// (CR 502.3, 611.3a).
+    pub const UNTAP_OTHERS: u8 = 14;
+
     /// Whether `k` is one of the play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {

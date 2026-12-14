@@ -267,6 +267,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("BecomesMonstrous")) => TriggerEvent::BecomesMonstrous(objects()?),
         // CR 701.50f: "whenever a creature you control connives".
         ("Object", Some("Connives")) => TriggerEvent::Connives(objects()?),
+        // CR 702.122e: "whenever this Vehicle becomes crewed".
+        ("Object", Some("Crewed")) => TriggerEvent::Crewed(objects()?),
         // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the
         // graveyard's owner is the `InZone` member of the objects.
         ("Object", Some("LeavesGraveyard")) => graveyard_leaver(field(a, "objects"))?,

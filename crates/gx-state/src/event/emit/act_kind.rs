@@ -33,6 +33,9 @@ pub const EXERTED: u8 = 7;
 /// both dealt damage to the other (CR 701.14b), `a` the creature and `seat` its
 /// controller; a creature that fights itself is one (CR 701.14c).
 pub const FOUGHT: u8 = 8;
+/// A Vehicle became crewed (CR 702.122e): a crew ability of it resolved. `a` the
+/// Vehicle and `seat` its controller.
+pub const CREWED: u8 = 9;
 
 /// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
 /// twice, every id listed).
@@ -45,4 +48,5 @@ pub const ALL: &[(u8, &str)] = &[
     (CONNIVED, "CONNIVED"),
     (EXERTED, "EXERTED"),
     (FOUGHT, "FOUGHT"),
+    (CREWED, "CREWED"),
 ];

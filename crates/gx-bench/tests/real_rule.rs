@@ -278,6 +278,10 @@ fn the_compiles_rule_bits_are_the_views() {
         gx_compile::rule::CANT_ACTIVATE >> spare,
         u16::from(ch_flag::spare::CANT_ACTIVATE)
     );
+    assert_eq!(
+        gx_compile::rule::CREW_BONUS >> spare,
+        u16::from(ch_flag::spare::CREW_BONUS)
+    );
 }
 
 /// CR 508.1d, 613.11: a printed "attacks each combat if able" static compiles

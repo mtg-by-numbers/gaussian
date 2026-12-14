@@ -394,6 +394,9 @@ pub enum On {
     /// A creature fights (CR 701.14a, 603.2): an `Act` row of action `FOUGHT`,
     /// `a` the creature and `seat` its controller. Appended.
     Fights,
+    /// A Vehicle becomes crewed (CR 702.122e, 603.2): an `Act` row of action
+    /// `CREWED`, `a` the Vehicle and `seat` its controller. Appended.
+    Crewed,
 }
 
 impl On {

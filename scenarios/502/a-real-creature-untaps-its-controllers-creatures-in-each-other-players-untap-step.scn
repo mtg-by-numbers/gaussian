@@ -1,0 +1,34 @@
+# CR 502.3, 611.3a: a real creature (Oracle id 03dee43b-6377-4f7b-956b-a384160322e4) untaps all
+# creatures its controller controls during each other player's untap step. Four seats: p1's two
+# tapped creatures untap in p2's untap step, but a tapped land of p1's does not (it is no
+# creature); and p3's tapped creature stays tapped through p2's untap step (the rule is p1's).
+scenario a-real-creature-untaps-its-controllers-creatures-in-each-other-players-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag turn untap oracle multiplayer
+def "Stand-in Drum" oracle 03dee43b-6377-4f7b-956b-a384160322e4
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Stand-in Drum" as @drum tapped
+card p1 battlefield "Ash Bear" as @bear tapped
+card p1 battlefield "Plain Forest" as @land tapped
+card p3 battlefield "Ash Bear" as @other tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @drum
+untapped @bear
+tapped @land
+tapped @other

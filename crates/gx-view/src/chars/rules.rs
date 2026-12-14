@@ -38,6 +38,12 @@ pub fn cant_activate(v: &View<'_>, slot: usize) -> bool {
     spare_bit(v, slot, ch_flag::spare::CANT_ACTIVATE)
 }
 
+/// Whether the object crews Vehicles as though its power were greater (CR 702.122a):
+/// bit 7 of the signature's spare byte.
+pub fn crew_bonus(v: &View<'_>, slot: usize) -> bool {
+    spare_bit(v, slot, ch_flag::spare::CREW_BONUS)
+}
+
 /// [`cant_activate`] of an entry already read.
 pub fn cant_activate_of(e: &ChEntry) -> bool {
     field(sig_of(e), sig::SPARE, 8) as u8 & ch_flag::spare::CANT_ACTIVATE != 0
