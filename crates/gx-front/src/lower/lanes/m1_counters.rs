@@ -171,10 +171,13 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
     let [p] = a.get("removals").and_then(Value::arr)? else {
         return None;
     };
-    if !controller_or_null(p.get("player"))
-        || !source_only(p.get("recipients").unwrap_or(&Value::Null))
-        || !null(p.get("selection"))
-    {
+    if !controller_or_null(p.get("player")) {
+        return None;
+    }
+    if !source_only(p.get("recipients").unwrap_or(&Value::Null)) {
+        return remove_from_chosen(p);
+    }
+    if !null(p.get("selection")) {
         return None;
     }
     // `CounterAmount::Count(Count)`, a non-adjacent enum: the count is under
@@ -193,6 +196,43 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
         from: ObjRef::Source,
         counter: Some(kind),
         count: Num::Fixed(i32::from(count)),
+    }))
+}
+
+/// One removal from a permanent its payer chooses (CR 118.3, 602.2b, 122.8):
+/// `recipients` are the battlefield permanents passing a filter and
+/// `selection` picks exactly one, by the ability's controller. The kind is one
+/// counter kind, or none for "a counter".
+fn remove_from_chosen(p: &Value) -> Option<Result<CostPart, Refusal>> {
+    let recipients = p.get("recipients").unwrap_or(&Value::Null);
+    let sel = p.get("selection").filter(|v| !v.is_null())?;
+    if kind(recipients) != Some("Objects")
+        || !controller_or_null(sel.get("player"))
+        || sel
+            .get("count")
+            .and_then(|c| c.get("Exactly"))
+            .is_none_or(|c| kind(c) != Some("Constant") || args(c).int() != Some(1))
+    {
+        return None;
+    }
+    let ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Battlefield,
+        players: None,
+        filter: f,
+    } = filter::set(args(recipients)).ok()?
+    else {
+        return None;
+    };
+    let counter = match p.get("kind") {
+        None | Some(Value::Null) => None,
+        Some(k) => Some(object_kind(k).ok()?),
+    };
+    let count = p.get("amount").and_then(|v| v.get("Count"))?;
+    let count = count.get("Exactly").unwrap_or(count);
+    Some(constant(count).map(|count| CostPart::RemoveCountersFrom {
+        filter: f,
+        counter,
+        count,
     }))
 }
 
