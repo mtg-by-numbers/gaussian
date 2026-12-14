@@ -1,5 +1,5 @@
-# Two seats. A real land: "{T}: Add one mana of any color. Spend this mana
-# only to cast a Dragon creature spell" (Oracle id
+# Two seats. A real land taps for one mana of any colour that can be spent
+# only to cast a Dragon creature spell (Oracle id
 # acc9c16a-5e72-43bd-87e1-56a16aa892f5). Its mana is of any one colour, the
 # colour the player picks by picking one of its mana abilities (CR 106.1), and
 # it pays only a spell that is both a creature spell and a Dragon (CR 106.6):

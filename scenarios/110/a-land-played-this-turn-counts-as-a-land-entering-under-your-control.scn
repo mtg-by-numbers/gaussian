@@ -1,4 +1,4 @@
-# "If you had a land enter the battlefield under your control this turn" (CR
+# A condition checking whether a land entered under your control this turn (CR
 # 603.4, 305.1, 603.6a): a land played enters the battlefield, so the tally of
 # lands that entered under its player's control holds it for the rest of that
 # turn, and it clears as the turn ends (CR 500.4). Real Oracle card, an instant

@@ -1,5 +1,5 @@
-# "The source of an activated ability on the stack is the object whose ability
-# was activated" (CR 113.7): two identical artifacts stand side by side and
+# An activated ability's source on the stack is the object whose ability was
+# activated (CR 113.7): two identical artifacts stand side by side and
 # the effect taps its own source. Activating one taps that one, never its
 # twin.
 scenario the-source-of-an-activated-ability-is-the-object-that-was-activated
