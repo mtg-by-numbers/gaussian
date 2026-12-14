@@ -1,0 +1,31 @@
+# Four seats. A real creature with a plain {T} ability for one mana of any
+# colour and a second {T} ability for two mana in any combination of colours
+# that only a Lesson spell may use (Oracle id
+# 9928773d-3f35-4b0e-965d-4233e04398fb), beside a land that taps for {R}. The Lesson sorcery (Oracle id
+# 547ab16c-b8d1-4357-9219-7cabde80f5ba) costs {1}{G}{G}: the restricted two
+# mana pay {G}{G} and the land pays the {1}. The plain ability alone adds
+# one mana, so a count that reads only the plain ability finds two mana in
+# all and does not list the spell (CR 605.1a, 106.6, 601.2g).
+scenario a-source-with-a-plain-and-a-restricted-ability-counts-the-restricted-two
+cites 106.6 601.2g
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana oracle multiplayer
+def "Stand-in Grower" oracle 9928773d-3f35-4b0e-965d-4233e04398fb
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Lesson" oracle 547ab16c-b8d1-4357-9219-7cabde80f5ba
+
+[setup]
+card p1 battlefield "Stand-in Grower" as @grower
+card p1 battlefield "Stand-in Mountain" as @mountain
+card p1 hand "Stand-in Lesson" as @lesson
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @lesson

@@ -63,6 +63,19 @@ pub(super) struct Alts {
     m_masks: [u8; ALTS],
     m_n: u8,
     mode: MultiMode,
+    /// The each-unit abilities read ([`super::each::shape`]): per ability its
+    /// restriction key, the units it adds and the types each unit may be.
+    e_keys: [u16; ALTS],
+    e_amts: [u8; ALTS],
+    e_masks: [u8; ALTS],
+    e_n: u8,
+    /// An each-unit ability adds two or more units: the single-unit and
+    /// constant trackers leave it out, so only [`each_alts`](Self::each_alts)
+    /// reads the source whole.
+    wide: bool,
+    /// Every ability read is a constant word or an each-unit ability, and all
+    /// of them fit [`ALTS`] places.
+    e_ok: bool,
 }
 
 impl Alts {
@@ -77,7 +90,63 @@ impl Alts {
             m_masks: [0; ALTS],
             m_n: 0,
             mode: MultiMode::Exact,
+            e_keys: [0; ALTS],
+            e_amts: [0; ALTS],
+            e_masks: [0; ALTS],
+            e_n: 0,
+            wide: false,
+            e_ok: true,
         }
+    }
+
+    /// Notes an each-unit ability for [`each_alts`](Self::each_alts): `n`
+    /// units of key `key`, each any type of `mask` (CR 106.1, 605.3a).
+    fn record_each(&mut self, key: u16, amt: u8, mask: u8) {
+        let n = usize::from(self.e_n);
+        if let (Some(k), Some(a), Some(m)) = (
+            self.e_keys.get_mut(n),
+            self.e_amts.get_mut(n),
+            self.e_masks.get_mut(n),
+        ) {
+            (*k, *a, *m) = (key, amt, mask);
+            self.e_n += 1;
+        } else {
+            self.e_ok = false;
+        }
+    }
+
+    /// The alternatives of a source whose every ability is a constant word or
+    /// an each-unit ability, at least one adding two or more units: `(key,
+    /// amount, mask)` per alternative, a constant word with mask `0` and an
+    /// each-unit ability with the types each of its units may be (CR 605.3a:
+    /// the source taps once and makes one of them; CR 106.6: each keeps its
+    /// own restriction key). `None` for any other source.
+    pub(super) fn each_alts(&self) -> Option<GroupedAlts> {
+        let e = usize::from(self.e_n);
+        if !self.e_ok
+            || !self.wide
+            || self.mode == MultiMode::Approx
+            || gx_state::mutant::on("potential-each-alts-unread")
+        {
+            return None;
+        }
+        let mut out = self.const_alts().unwrap_or(GroupedAlts {
+            keys: [0; ALTS],
+            amts: [0; ALTS],
+            masks: [0; ALTS],
+            len: 0,
+        });
+        if out.len + e > ALTS {
+            return None;
+        }
+        for i in 0..e {
+            let at = out.len + i;
+            *out.keys.get_mut(at)? = *self.e_keys.get(i)?;
+            *out.amts.get_mut(at)? = *self.e_amts.get(i)?;
+            *out.masks.get_mut(at)? = *self.e_masks.get(i)?;
+        }
+        out.len += e;
+        Some(out)
     }
 
     fn record_unit(&mut self, k: u16) {
@@ -301,8 +370,18 @@ impl Alts {
     /// single-unit multi-type groups as flexible masks, and multi-unit
     /// multi-type groups with [`mana::multi::ONE_TYPE`].
     pub(super) fn grouped_alts(&self) -> Option<GroupedAlts> {
+        if self.mode != MultiMode::Grouped || self.units || self.wide {
+            return None;
+        }
+        self.const_alts()
+    }
+
+    /// The recorded constant words as multi alternatives, `(key, amount,
+    /// mask)` each: exact keys as they are, grouped types as [`grouped_alts`]
+    /// encodes them. `None` past [`ALTS`], with no word, or in any other mode.
+    fn const_alts(&self) -> Option<GroupedAlts> {
         let len = usize::from(self.m_n);
-        if self.mode != MultiMode::Grouped || self.units || len == 0 || len > ALTS {
+        if self.mode == MultiMode::Approx || len == 0 || len > ALTS {
             return None;
         }
         let (mut keys, mut amts, mut masks) = ([0u16; ALTS], [0u8; ALTS], [0u8; ALTS]);
@@ -312,7 +391,9 @@ impl Alts {
             else {
                 return None;
             };
-            let (k, mk) = if mask.count_ones() == 1 {
+            let (k, mk) = if self.mode == MultiMode::Exact {
+                (rest, 0)
+            } else if mask.count_ones() == 1 {
                 (rest | u16::from(mask.trailing_zeros() as u8) << 8, 0)
             } else if amt == 1 {
                 (rest, mask)
@@ -343,9 +424,19 @@ impl Alts {
         ab: &Ability<'_>,
         src: (u16, bool),
     ) {
+        // An each-unit ability is read as before and also kept whole.
+        let each = super::each::shape(ab, src.1);
+        if let Some(e) = &each {
+            self.record_each(e.key, e.n, e.mask);
+            if e.n >= 2 {
+                self.wide = true;
+                return;
+            }
+        }
         match single_add(ab, src) {
             SingleAdd::Const(k, amt) => self.record_const(k, amt),
             SingleAdd::Branched => {
+                self.e_ok &= each.is_some();
                 // CR 605.3a: a proved arm that is one typed constant is that
                 // constant, at its amount (two units for "add two instead").
                 if let Some((k, amt)) = branched_const(cx, ab, seat, src) {
@@ -361,6 +452,7 @@ impl Alts {
                 }
             }
             SingleAdd::Other => {
+                self.e_ok &= each.is_some();
                 // CR 605.3b, 106.4: one `ADD_MANA` of a count read from the
                 // board is that count's word as it would resolve now, one
                 // alternative of its own (a number of mana of one chosen
@@ -379,7 +471,7 @@ impl Alts {
     /// adds; writes `(key, mask)` into `out` and returns how many. Zero when
     /// an alternative is not a single unit, or when there is no type at all.
     pub(super) fn buckets(&self, out: &mut [(u16, u8); unit::TYPES]) -> usize {
-        if self.units {
+        if self.units && !self.wide {
             buckets(self.mask, &self.keys, out)
         } else {
             0
@@ -391,7 +483,7 @@ impl Alts {
     /// appeared.
     pub(super) fn multi_alts(&self) -> Option<(&[u16], &[u8])> {
         let n = usize::from(self.m_n);
-        if self.mode != MultiMode::Exact || n == 0 || n > ALTS {
+        if self.mode != MultiMode::Exact || n == 0 || n > ALTS || self.wide {
             return None;
         }
         Some((self.m_keys.get(..n)?, self.m_amts.get(..n)?))

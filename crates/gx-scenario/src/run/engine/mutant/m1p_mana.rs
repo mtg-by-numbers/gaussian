@@ -96,6 +96,14 @@ group! {
     /// A source that costs mana and adds a count from the board is listed as
     /// adding one (wrong, CR 605.3b, 608.2h).
     CoupledCountedAddsOne,
+    /// The mana potential counts a source with an each-unit ability and others
+    /// by its first ability alone (wrong, CR 106.1, 605.1a, 605.3a). Engine
+    /// point `potential-each-alts-unread` in
+    /// `gx-core::control::activate::potential::alts`.
+    PotentialEachAltsUnread,
+    /// A creature tapped to convoke pays a mana ability's own mana cost as well
+    /// as the spell's (wrong, CR 702.51a, 601.2g).
+    ConvokePaysManaAbilityCost,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
     /// A permanent tapped for another source's cost still pays its own mana
@@ -160,6 +168,11 @@ pub const POINTS: &[(M, &str)] = &[
         "coupled-cost-skips-ability-mana",
     ),
     (M::CoupledCountedAddsOne, "coupled-counted-adds-one"),
+    (
+        M::ConvokePaysManaAbilityCost,
+        "convoke-pays-mana-ability-cost",
+    ),
+    (M::PotentialEachAltsUnread, "potential-each-alts-unread"),
     (
         M::CounterManaPotentialIgnored,
         "counter-mana-potential-ignored",
@@ -312,6 +325,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-paid-source-that-adds-one-for-each-land-pays-a-cast"],
     ),
     (
+        M::PotentialEachAltsUnread,
+        &["106.6", "601.2g"],
+        &["a-source-with-a-plain-and-a-restricted-ability-counts-the-restricted-two"],
+    ),
+    (
+        M::ConvokePaysManaAbilityCost,
+        &["702.51"],
+        &["convoke-never-pays-a-mana-abilitys-own-cost"],
+    ),
+    (
         M::CounterManaPotentialIgnored,
         &["605.3a", "601.2g"],
         &["a-counter-removing-mana-ability-pays-per-counter"],
@@ -388,6 +411,11 @@ pub const HOMES: &[(M, &str)] = &[
         M::CoupledCountedAddsOne,
         "gx-core::control::activate::potential::coupled",
     ),
+    (M::ConvokePaysManaAbilityCost, "gx-core::mana::coupled"),
+    (
+        M::PotentialEachAltsUnread,
+        "gx-core::control::activate::potential::alts",
+    ),
     (
         M::CounterManaPotentialIgnored,
         "gx-core::control::activate::potential::legs",
@@ -424,6 +452,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledBundlesFirstOnly
         | M::CoupledHybridFirstHalfOnly
         | M::CoupledCountedAddsOne
+        | M::ConvokePaysManaAbilityCost
+        | M::PotentialEachAltsUnread
         | M::CounterManaPotentialIgnored
         | M::TapCostSourceKeepsMana
         | M::AnyZoneFlagIgnored => None,

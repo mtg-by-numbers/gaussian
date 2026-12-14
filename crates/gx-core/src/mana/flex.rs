@@ -21,6 +21,12 @@ pub const FLEX: usize = 40;
 /// Valid mana-type bits in a flexible unit's mask (one per mana type).
 pub(super) const TYPE_BITS: u8 = (1 << mana::TYPES) - 1;
 
+/// Mask flag of a bucket of tap-pay units (convoke, improvise): a creature or
+/// artifact tapped pays the spell's own cost and never a mana ability's cost
+/// (CR 702.51a, 702.126a, 601.2g). Only [`Flex::push_tap`] sets it; every
+/// reader of the types masks with [`TYPE_BITS`], which drops it.
+pub(crate) const TAP: u8 = 0x40;
+
 /// A seat's flexible units, grouped into distinct `(key, mask)` buckets (05
 /// "Mana potential"): per bucket, its key (the restriction class and
 /// attributes; the type nibble is unused), its type mask (bit t: it can be
@@ -103,6 +109,31 @@ impl Flex {
         }
         // [`FLEX`] is 40: an index always fits a byte.
         Some(at as u8)
+    }
+
+    /// [`push_counted`](Self::push_counted) for a tap-pay unit: its bucket
+    /// carries [`TAP`], so no mana ability's cost takes it. Returns `false`,
+    /// adding nothing, at `u8::MAX` units or past [`FLEX`] buckets.
+    pub(crate) fn push_tap(&mut self, key: u16, mask: u8) -> bool {
+        let mask = mask & TYPE_BITS;
+        if mask == 0 {
+            return true;
+        }
+        let (stored, tagged) = (key | u16::from(mana::NO_TYPE) << 8, mask | TAP);
+        if let Some(i) = self.bucket_of(stored, tagged) {
+            return match self.counts.get_mut(i) {
+                Some(c) => c.checked_add(1).map(|n| *c = n).is_some(),
+                None => false,
+            };
+        }
+        let at = usize::from(self.len);
+        if !self.push(key, mask) {
+            return false;
+        }
+        if let Some(m) = self.masks.get_mut(at) {
+            *m = tagged;
+        }
+        true
     }
 
     /// Adds one counted unit of each `(key, mask)` in `buckets` (one source's

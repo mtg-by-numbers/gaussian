@@ -22,9 +22,13 @@
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
-use super::multi;
 use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_mask};
+use super::{flex, multi};
 use crate::cost::{PipCost, WidePips};
+
+mod cost;
+pub use cost::COST_ADMIT;
+pub(crate) use cost::{pays_cost, tap_pay_key};
 
 /// Distinct coupled sources a supply holds (identical ones are counted).
 pub const COUPLED: usize = 4;
@@ -572,38 +576,20 @@ fn take(sup: &Supply, node: usize, g: usize) -> Option<Supply> {
         return take_multi(&mut out, b - fl, g).then_some(out);
     }
     let key = *out.flex.keys.get(b)?;
-    let mask = out.flex.masks.get(b)? & TYPE_BITS;
+    let raw = *out.flex.masks.get(b)?;
+    let mask = raw & TYPE_BITS;
     let n = out.flex.counts.get_mut(b)?;
-    if *n == 0 || mask == 0 || !pays_cost(key) || !accepts(g, key, mask) {
+    if *n == 0
+        || mask == 0
+        || cost::refuses(raw & flex::TAP != 0)
+        || !pays_cost(key)
+        || !accepts(g, key, mask)
+    {
         return None;
     }
     *n -= 1;
     Some(out)
 }
-
-/// Whether a unit of `key` may pay a mana ability's cost (CR 106.6, 605.1a):
-/// an unrestricted unit does, and so does one that may be spent on any
-/// activated ability (ability use `Any`, [`admit`](crate::control::admit)
-/// class code `c & 7 == 1`), since the cost is an ability's. A unit for spells
-/// only, or for the abilities of one kind of source, pays none: the search
-/// only refuses.
-pub(crate) fn pays_cost(key: u16) -> bool {
-    let c = super::typed::class_or_max(key);
-    c == 0 || (c < 64 && c & 7 == 1 && !gx_state::mutant::on("coupled-cost-skips-ability-mana"))
-}
-
-/// The `admit` mask of a mana ability's cost: the classes [`pays_cost`] lets
-/// pay beside the unrestricted units.
-pub const COST_ADMIT: u128 = {
-    let (mut m, mut c) = (0u128, 1u32);
-    while c < 64 {
-        if c & 7 == 1 {
-            m |= 1 << c;
-        }
-        c += 1;
-    }
-    m
-};
 
 /// Multi-source buckets a cost's search may take a unit from.
 fn multi_nodes(sup: &Supply) -> usize {
