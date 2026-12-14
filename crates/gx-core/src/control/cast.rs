@@ -390,7 +390,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             let part = cx.read(at + PART, 1) as u8;
             if announcing(&spell, part).is_some() || flex::pending(cx, f, o).is_some() {
-                return Ok(ask(seat));
+                return Ok(ask(modes::chooser::asked(cx, f, (&spell, part), seat)));
             }
             cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)
         }
