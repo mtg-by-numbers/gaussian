@@ -428,6 +428,7 @@ impl Program for OracleBook {
         fn has_static_conds(&self) -> bool;
         fn static_cond(&self, card: u16, face: u8, i: u8) -> u8;
         fn has_dynamic_static_conds(&self) -> bool;
+        fn has_hand_stack_reads(&self) -> bool;
         fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8);
         fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
         fn has_ascend(&self) -> bool;

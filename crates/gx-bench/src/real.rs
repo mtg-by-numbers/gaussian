@@ -372,12 +372,12 @@ impl Program for RealBook {
     fn static_cond_filter(&self, card: u16, f: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.cond_filter_of(self.dfc.row_of(card, f), i)
     }
-    fn has_dynamic_static_conds(&self) -> bool {
-        self.statics.any_dynamic()
-    }
-    fn has_unless_rules(&self) -> bool {
-        self.statics.any_unless()
-    }
+    #[rustfmt::skip]
+    fn has_dynamic_static_conds(&self) -> bool { self.statics.any_dynamic() }
+    #[rustfmt::skip]
+    fn has_hand_stack_reads(&self) -> bool { self.statics.any_hand_stack() }
+    #[rustfmt::skip]
+    fn has_unless_rules(&self) -> bool { self.statics.any_unless() }
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.part_filter(routine, part)
     }

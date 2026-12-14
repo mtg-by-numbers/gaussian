@@ -665,9 +665,10 @@ impl Program for ScenarioProgram {
             .and_then(|r| r.static_conds.get(usize::from(i)).copied())
             .unwrap_or(0)
     }
-    fn has_dynamic_static_conds(&self) -> bool {
-        self.has.dynamic_static_conds
-    }
+    #[rustfmt::skip]
+    fn has_dynamic_static_conds(&self) -> bool { self.has.dynamic_static_conds }
+    #[rustfmt::skip]
+    fn has_hand_stack_reads(&self) -> bool { self.has.hand_stack }
     fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8) {
         self.face_at(card, face)
             .and_then(|r| r.static_args.get(usize::from(i)).copied())

@@ -199,6 +199,9 @@ macro_rules! forward_program {
         fn once_with_prev(&$s, routine: u16) -> bool {
             $inner.once_with_prev(routine)
         }
+        fn has_hand_stack_reads(&$s) -> bool {
+            $inner.has_hand_stack_reads()
+        }
         fn trigger_cond_members(&$s, routine: u16) -> [gx_prog::spell::Cond; 2] {
             $inner.trigger_cond_members(routine)
         }

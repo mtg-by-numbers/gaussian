@@ -1,4 +1,5 @@
-//! A triggered ability's once-each-turn limit shared by the events of one printed ability (CR 603.2h).
+//! A triggered ability's once-each-turn limit shared by the events of one printed ability (CR 603.2h),
+//! and whether any static reads a hand or the stack (CR 604.3, 611.3a).
 //!
 //! A group of `Program`'s methods, assembled into the one trait body by
 //! `part.rs` (`program.rs` explains the scheme).
@@ -11,6 +12,16 @@ macro_rules! items {
         fn once_with_prev(&self, routine: u16) -> bool {
             let _ = routine;
             false
+        }
+        /// Whether some static of the program may read cards in a hand or on the
+        /// stack: a counted size of a hand, or a condition that reads either zone
+        /// ([`features::static_reads_hand_or_stack`](super::super::features::static_reads_hand_or_stack)).
+        /// A cast's listing judges its targets with the card on the stack (CR 601.2c)
+        /// only when this is true, read once with the environment, so a program
+        /// without such a static pays no read per card. True by default: a program
+        /// that does not say is asked.
+        fn has_hand_stack_reads(&self) -> bool {
+            true
         }
     };
 }

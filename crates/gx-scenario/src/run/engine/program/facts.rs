@@ -5,8 +5,9 @@
 
 use super::ScenarioProgram;
 use gx_prog::enter::Entry;
+use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
 use gx_view::ce::part::layer;
-use gx_view::ce::part::static_cond::{DYNAMIC, UNLESS_OTHER_POWER};
+use gx_view::ce::part::static_cond::{DYNAMIC, TEN_PERMANENTS, UNLESS_OTHER_POWER};
 
 /// The facts of the rows' lane-filled fields: with none set the engine
 /// reads nothing (`ScenarioProgram::has_*`).
@@ -33,6 +34,9 @@ pub(super) struct Has {
     pub(super) class_levels: bool,
     pub(super) static_conds: bool,
     pub(super) dynamic_static_conds: bool,
+    /// Any static's count or condition may read a hand or the stack
+    /// (`Program::has_hand_stack_reads`, CR 604.3, 611.3a).
+    pub(super) hand_stack: bool,
     pub(super) ascend: bool,
     pub(super) hand_abilities: bool,
     /// Any def's ability any player may activate (`Program::has_any_player_abilities`).
@@ -57,6 +61,12 @@ impl ScenarioProgram {
     /// every lane's links are built: a rule part on any static or effect
     /// (layer [`layer::RULES`]) also sets `has_rules`.
     pub(super) fn facts(&mut self) {
+        self.set_facts();
+        self.has.hand_stack = self.reads_hand_stack();
+    }
+
+    /// The facts that read the rows one by one ([`Self::facts`]).
+    fn set_facts(&mut self) {
         let rows = &self.rows;
         let any = |f: fn(&super::Row) -> bool| rows.iter().any(f);
         let rule_part = self
@@ -114,10 +124,8 @@ impl ScenarioProgram {
                     .iter()
                     .any(|&c| c >= DYNAMIC && c != UNLESS_OTHER_POWER)
             }),
-            ascend: any(|r| {
-                r.static_conds
-                    .contains(&gx_view::ce::part::static_cond::TEN_PERMANENTS)
-            }),
+            ascend: any(|r| r.static_conds.contains(&TEN_PERMANENTS)),
+            hand_stack: false,
             hand_abilities: any(|r| r.hand_abilities != 0),
             any_player: any(|r| r.abilities.iter().any(|a| a.any_player)),
             flex_pips: any(|r| !r.flex.is_empty()),
@@ -168,4 +176,17 @@ fn enters(r: &super::Row) -> bool {
         || r.grants
             .iter()
             .any(|g| g.flags & gx_prog::enter::grant_flags::CHOICE != 0)
+}
+
+impl ScenarioProgram {
+    /// Whether some static's count or condition may read a hand or the stack
+    /// (`Program::has_hand_stack_reads`): the parts and the rows' conditions.
+    fn reads_hand_stack(&self) -> bool {
+        use gx_view::ce::part::{Op, static_cond::NONE};
+        self.parts.values().any(|p| reads(p.op, p.arg, NONE))
+            || self
+                .rows
+                .iter()
+                .any(|r| r.static_conds.iter().any(|&c| reads(Op::AddTypes, 0, c)))
+    }
 }
