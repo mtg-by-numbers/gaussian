@@ -171,6 +171,7 @@ impl super::Mutation {
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::RealKw702(m) => super::real_kw_702::toggle(m),
+            Self::EngEscape(m) => super::eng_escape::toggle(m),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),

@@ -111,6 +111,10 @@ pub mod flag {
     /// Jump-start (CR 702.133a): a graveyard cast for the card's own cost plus
     /// one discard of any card, and exile for the spell once off the stack.
     pub const JUMP_START: u32 = 4194304;
+    /// Escape (CR 702.138a): a graveyard cast for the record's mana (`pips`)
+    /// plus its one exile-from-graveyard leg (`alt`); the spell stays on the
+    /// normal path off the stack and what enters is marked as escaped.
+    pub const ESCAPE: u32 = 8388608;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -232,6 +236,11 @@ impl Casting {
     /// Whether this record is a jump-start permission (CR 702.133a).
     pub const fn jump_start(&self) -> bool {
         self.flags & flag::JUMP_START != 0
+    }
+
+    /// Whether this record is an escape permission (CR 702.138a).
+    pub const fn escape(&self) -> bool {
+        self.flags & flag::ESCAPE != 0
     }
 
     /// Whether this record is a flashback permission (CR 702.34a).

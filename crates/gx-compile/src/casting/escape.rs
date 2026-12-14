@@ -1,0 +1,35 @@
+//! `gx-compile::casting::escape`: escape's graveyard permission (CR 702.138a).
+//!
+//! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md#algorithms).
+
+use super::{Refusal, Rows, alternative, flag, prog, push_unique};
+use crate::filter::Subtypes;
+
+/// CR 702.138a: escape's one graveyard permission. The cost is mana and one
+/// move of other graveyard cards to exile; its mana is the record's `pips`, the
+/// move its one `alt` leg. Beside any other way to cast with a leg, or a
+/// second permission from the graveyard, it refuses `engine:escape cost`.
+pub(super) fn push(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    let bad = || "engine:escape cost".to_owned();
+    if rows.records.iter().any(|r| {
+        r.alternative() || r.alt.kind != 0 || r.flashback() || r.retrace() || r.jump_start()
+    }) {
+        return Err(bad());
+    }
+    let mut r = alternative(c, st)?;
+    if r.alt.kind != gx_prog::spell_legs::EXILE_FROM_GRAVEYARD {
+        return Err(bad());
+    }
+    // Wrong compile (CR 702.138a): the exile leg takes any card, the escaping
+    // card too, not only the others.
+    if crate::toggle::on("escape-counts-itself") {
+        r.alt.filter = gx_prog::filter::Filter::ANY;
+    }
+    push_unique(
+        rows,
+        prog::Casting {
+            flags: flag::ESCAPE,
+            ..r
+        },
+    )
+}

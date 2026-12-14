@@ -151,4 +151,8 @@ pub enum Casting {
     /// one discard of any card; wherever the spell would go from the stack, it
     /// goes to exile.
     JumpStart,
+    /// Escape (CR 702.138a): its owner may cast it from their graveyard for
+    /// this cost, mana and one move of other graveyard cards to exile; the
+    /// spell is not exiled after, and what enters came by escape (CR 702.138b).
+    Escape(Box<crate::cost::Cost>),
 }

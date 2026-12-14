@@ -22,6 +22,7 @@ use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips, leg};
 
+mod escape;
 pub use prog::MAX_PER_FACE;
 
 /// Whether `cast/total.rs` locks the cost a flashback permission names
@@ -287,18 +288,18 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // Convoke, improvise, delve, retrace and dash's, blitz's, warp's or
-        // buyback's rider write `rows` themselves.
+        // These write `rows` themselves (`pushed`).
         Casting::Convoke
         | Casting::Improvise
         | Casting::Delve
         | Casting::Retrace
         | Casting::JumpStart
+        | Casting::Escape(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider => {
-            return pushed(x, rows);
+            return pushed(x, st, rows);
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
@@ -337,7 +338,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 /// dash's, blitz's or buyback's rider, which names the face's one alternative
 /// or kicker record, compiled before it, and adds no record (CR 702.109a,
 /// 702.152a, 702.27a).
-fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
+fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     match x {
         Casting::Convoke => tap_pay(
             rows,
@@ -359,6 +360,7 @@ fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
         ),
         Casting::Retrace => retrace(rows),
         Casting::JumpStart => jump_start(rows),
+        Casting::Escape(c) => escape::push(c, st, rows),
         _ => rider(x, rows),
     }
 }
