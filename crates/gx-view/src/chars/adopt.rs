@@ -13,9 +13,9 @@
 //! or the slot itself, so those slots are pinned; a commander's marker moves
 //! with its card (CR 903.9b), so the pair must agree on the rest.
 
-use super::{codec, patch};
+use super::codec;
 use crate::ce::{self, part::zone_bit};
-use crate::derive::{self, Buffer, Facts, Source, View, ViewId};
+use crate::derive::{self, Buffer, Facts, Parts, Source, View, ViewId};
 use crate::{repl_index, trig_index};
 use gx_state::event::emit::ce_scope;
 use gx_state::event::facet::FacetSet;
@@ -54,7 +54,16 @@ fn pin(out: &mut [u32], slot: usize) {
 /// it not yet written (its bytes equal the root's). `d` is `&mut` for the
 /// dirty and owed reads. False, and nothing may move, unless `chars` is fresh, `out` holds a bit per
 /// slot, and both indexes read.
-pub fn pinned<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &mut D, out: &mut [u32]) -> bool {
+///
+/// A slot whose `ce` entries all go with its card (`ce::relocate`) is not
+/// pinned for them: it is set in `riders`, and who moves its row moves the
+/// entries too.
+pub fn pinned<G: Source + ?Sized, D: Buffer + ?Sized>(
+    g: &G,
+    d: &mut D,
+    out: &mut [u32],
+    riders: &mut [u32],
+) -> bool {
     let v = d.view();
     if d.fresh_mask() & ViewId::Chars.bit() as u32 == 0 || out.len() * 32 < v.s {
         return false;
@@ -65,13 +74,12 @@ pub fn pinned<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &mut D, out: &mu
     let f = g.facts();
     let w = v.s / 32;
     out.get_mut(..w).unwrap_or(&mut []).fill(0);
-    for i in 0..ce::count(&v) {
-        if let Some(e) = ce::entry(&v, i)
-            && let Some(s) = f.resolve(e.src)
-        {
-            pin(out, s);
+    riders.fill(0);
+    ce::relocate::sources(&v, |src, rides| {
+        if let Some(s) = f.resolve(src) {
+            pin(if rides { &mut *riders } else { &mut *out }, s);
         }
-    }
+    });
     for (i, rec) in f.ce.iter().enumerate() {
         if f.ce_free
             .get(i / 32)
@@ -182,18 +190,59 @@ pub fn row_moves_in(f: &Facts<'_>, pinned: &[u32], src: usize, dst: usize) -> bo
     !is_pinned(src) && !is_pinned(dst)
 }
 
-/// Writes `root`'s row of `src` as `d`'s row of `dst`, keeping `dst`'s `gen`
-/// and `changed` as `commit` does: an equal row writes nothing; else
-/// `changed` is the fields that differ, `gen` goes up by one and a wrap bumps
-/// the `chars` epoch. It sets neither `chars_moved` nor an owed set: the guard
-/// proved no dependent view holds anything for either slot. Returns whether a
-/// chars field changed; call [`adopted`] with the OR of them.
-pub fn adopt_row<D: Buffer + ?Sized>(root: &View<'_>, d: &mut D, src: usize, dst: usize) -> bool {
-    if src >= root.s {
-        return false;
+/// Fills `plain` and `hand`, for [`Pair::of`]: the slots in their owner's hand or
+/// library that are not in `pinned` and agree with that owner's first such slot
+/// in all [`same_frame`] reads (so any two of one owner agree), and which of
+/// them are in the hand. Asked once for a root, where the pair tests would ask
+/// each slot again in every world.
+pub fn plain_slots<G: Source + ?Sized>(g: &G, pinned: &[u32], plain: &mut [u32], hand: &mut [u32]) {
+    let f = g.facts();
+    plain.fill(0);
+    hand.fill(0);
+    let mut first = [None::<&Slot>; 16];
+    for (i, s) in f.slots.iter().enumerate().take(f.slot_high) {
+        let owner = usize::from(s.owner());
+        let held = s.zone == zone::hand(owner);
+        if (!held && s.zone != zone::library(owner)) || derive::has(pinned, i) {
+            continue;
+        }
+        let Some(of) = first.get_mut(owner) else {
+            continue;
+        };
+        if same_frame(of.get_or_insert(s), s) {
+            pin(plain, i);
+            if held {
+                pin(hand, i);
+            }
+        }
     }
-    let parts = d.parts();
-    if dst >= parts.dr.s {
+}
+
+/// [`row_moves_in`] for the pair (`src`, `dst`), from the bits of [`plain_slots`]
+/// when both slots are plain, else by the test itself.
+#[inline]
+pub fn pair_moves(
+    f: &Facts<'_>,
+    (pinned, plain, hand): (&[u32], &[u32], &[u32]),
+    src: usize,
+    dst: usize,
+) -> bool {
+    if derive::has(plain, src) && derive::has(plain, dst) {
+        return src != dst && derive::has(hand, src) == derive::has(hand, dst);
+    }
+    row_moves_in(f, pinned, src, dst)
+}
+
+/// Writes `root`'s row of `src` as `parts`' row of `dst`, keeping `dst`'s `gen`
+/// as `commit` does: an equal row writes nothing; else `gen` goes up by one, a
+/// wrap bumps the `chars` epoch, and `changed` names every field (a superset of
+/// those that differ: it is bookkeeping an image of a row clears). It sets
+/// neither `chars_moved` nor an owed set: the guard proved no dependent view
+/// holds anything for either slot. Returns whether the row changed; call
+/// [`adopted`] with the OR of them.
+#[inline]
+pub fn adopt_row(root: &View<'_>, parts: &mut Parts<'_>, src: usize, dst: usize) -> bool {
+    if src >= root.s || dst >= parts.dr.s {
         return false;
     }
     // The rows as bytes (the codec is a bijection, so byte equality is entry
@@ -206,16 +255,14 @@ pub fn adopt_row<D: Buffer + ?Sized>(root: &View<'_>, d: &mut D, src: usize, dst
     if eq56(&old, &new) {
         return false;
     }
-    let changed = patch::diff_bytes(&old, &new);
     let o_gen = u16::from_le_bytes([old[28], old[29]]);
     let (g, wrapped) = o_gen.overflowing_add(1);
-    codec::set_history(&mut new, if wrapped { 0 } else { g }, changed);
-    let mut parts = parts;
+    codec::set_history(&mut new, if wrapped { 0 } else { g }, u16::MAX);
     if wrapped {
         parts.dr.bump_view(derive::CHARS_EPOCH);
     }
     codec::put_bytes(parts.chars, dst, &new);
-    changed != 0
+    true
 }
 
 /// Inline 7-word equality over 56-byte `ChEntry` encodings (avoids libc `bcmp`).

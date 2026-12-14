@@ -2,7 +2,7 @@
 //! `Heuristic` at every seat, and roots edited from it through `emit`.
 
 use gx_bench::real::Missing;
-use gx_bench::real_cmdr::{self, RealCmdr};
+use gx_bench::real_cmdr::{self, RealCmdr, link};
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, commander, frame_at,
@@ -106,6 +106,39 @@ pub fn build() -> Option<Fixture> {
         }
         Err(Missing::Broken(why)) => panic!("fair: card release: {why}"),
     };
+    Some(build_with(cmdr))
+}
+
+/// Cards whose own ability sets their size (CR 604.3), by Oracle id.
+const SIZED: [&str; 3] = [
+    "27d98b94-a8a1-442b-8940-4ffab51b5164",
+    "2876e74f-a242-4995-9702-0b737a1ab67a",
+    "32083c9f-04c6-4b6f-9e24-cc8f3cae3e3e",
+];
+
+/// [`build`] with the cards of [`SIZED`] in every deck, in place of its first
+/// three.
+pub fn build_sized() -> Option<Fixture> {
+    let mut cmdr = match real_cmdr::load_fixed() {
+        Ok(c) => c,
+        Err(Missing::Absent) => return None,
+        Err(Missing::Broken(why)) => panic!("fair: card release: {why}"),
+    };
+    let mut lists = cmdr.lists();
+    for l in &mut lists {
+        for (line, id) in l.main.iter_mut().zip(SIZED) {
+            line.0 = id.to_owned();
+        }
+    }
+    let pool = link::Pool::load().expect("fair: the card pool");
+    let made = link::link(&pool, &lists).expect("fair: the sized decks link");
+    cmdr.decks = core::array::from_fn(|k| made.decks[k].clone());
+    cmdr.commanders = core::array::from_fn(|k| made.commanders[k][0]);
+    cmdr.book = made.book;
+    Some(build_with(cmdr))
+}
+
+fn build_with(cmdr: RealCmdr) -> Fixture {
     let mut roots: Vec<Root> = Vec::new();
     let mut x = Box::new(Scratch::ZERO);
     {
@@ -213,7 +246,7 @@ pub fn build() -> Option<Fixture> {
         !roots.is_empty(),
         "the game posed no decision with two or more options"
     );
-    Some(Fixture { cmdr, roots, x })
+    Fixture { cmdr, roots, x }
 }
 
 /// Plays up to `max` decisions of (`g`, `d`) with `Heuristic` at every seat

@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    deal_rows = "deal_rows.rs",
     dup_rollouts = "dup_rollouts.rs",
     eval_net = "eval_net.rs",
     fair = "fair.rs",
