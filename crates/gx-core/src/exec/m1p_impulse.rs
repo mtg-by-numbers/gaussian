@@ -115,7 +115,7 @@ impl Exec<'_> {
         } else {
             (
                 EXILE_PERMIT,
-                exile_permit::window(until, player, turn, active, cursor),
+                timed_mark(until, player, (turn, active, cursor), window),
             )
         };
         let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
@@ -180,6 +180,12 @@ fn chosen(frames: &[u8], picked: Option<usize>, si: u16) -> bool {
     })
 }
 
+/// A timed permit's mark: the window `until` of the player, cast only when the
+/// window says so (CR 601.2, 305.1).
+fn timed_mark(until: u8, player: u8, now: (u32, u8, u8), win: u16) -> u16 {
+    exile_permit::window(until, player, now, w::CAST_ONLY.get(win) != 0)
+}
+
 /// The held mark's value for `player` under window operand `win`.
 fn held_of(win: u16, player: u8) -> u16 {
     let spend = Spend::of(w::ANY_TYPE.get(win) != 0, w::ANY_COLOUR.get(win) != 0);
@@ -195,11 +201,8 @@ fn held_of(win: u16, player: u8) -> u16 {
 /// 12, any type with any colour, or a held window's flag on another window.
 fn unknown(win: u16) -> bool {
     let held = w::UNTIL.get(win) == 3;
-    let only_held = w::CAST_ONLY.mask()
-        | w::ANY_TYPE.mask()
-        | w::ANY_COLOUR.mask()
-        | w::FACE_DOWN.mask()
-        | w::WATCH.mask();
+    let only_held =
+        w::ANY_TYPE.mask() | w::ANY_COLOUR.mask() | w::FACE_DOWN.mask() | w::WATCH.mask();
     (w::CHOOSE.get(win) != 0 && held)
         || win >> WINDOW_END != 0
         || (w::ANY_TYPE.get(win) != 0 && w::ANY_COLOUR.get(win) != 0)

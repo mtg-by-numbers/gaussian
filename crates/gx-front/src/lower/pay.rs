@@ -36,11 +36,12 @@ pub const KINDS: &[&str] = &[
     "Operation::PayCost",
     "Operation::PayAnyAmount",
     "PaidResource::Energy",
+    "CostPart::ManaWithX",
     "Condition::PaymentChosen",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/5";
+pub const VERSION: &str = "pay/6";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -97,7 +98,10 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
         Some(Value::Bool(optional)) => *optional,
         _ => return Err(shape("pay mandatory")),
     };
-    let cost = super::ability::cost(field(a, "cost"))?;
+    let cost = match chosen_x(field(a, "cost")) {
+        Some(cost) => cost?,
+        None => super::ability::cost(field(a, "cost"))?,
+    };
     if cost.parts.is_empty() {
         return Err(shape("pay empty cost"));
     }
@@ -125,6 +129,30 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
     })
 }
 
+/// The cost "{X}{R}" whose X is the payer's to pick as it is paid (CR 107.3f,
+/// 118.12): one `ManaWithX` part with no defined value (`x` null), by the
+/// controller. A defined X (`x` set) or a second part keeps the refusal by its
+/// kind. `None` for any other cost.
+fn chosen_x(c: &Value) -> Option<Result<Cost, Refusal>> {
+    let [part] = c.get("parts")?.arr()? else {
+        return None;
+    };
+    let w = part.get("ManaWithX")?;
+    if !w.get("x").is_none_or(|x| matches!(x, Value::Null)) {
+        return Some(Err("CostPart::ManaWithX".into()));
+    }
+    Some(
+        super::ability::mana_cost(w.get("mana").unwrap_or(&Value::Null)).and_then(|m| {
+            if m.x == 0 || !m.flex.is_empty() {
+                return Err("CostPart::ManaWithX".into());
+            }
+            Ok(Cost {
+                parts: vec![CostPart::ManaChosenX(m)],
+            })
+        }),
+    )
+}
+
 /// The condition a `Condition` `c` that no other arm takes lowers to (a payment chosen or a player who did something, CR 608.2c), or `None` for today's `Condition::` refusal (`super::flow::condition`).
 pub fn cond(c: &Value) -> Option<Result<Cond, Refusal>> {
     if kind(c) != Some("PaymentChosen") {
@@ -133,4 +161,31 @@ pub fn cond(c: &Value) -> Option<Result<Cond, Refusal>> {
     // A malformed number keeps today's `Condition::PaymentChosen` refusal.
     let n = args(c).int().and_then(|n| u8::try_from(n).ok())?;
     Some(Ok(Cond::Paid(n)))
+}
+
+#[cfg(test)]
+mod chosen_x_tests {
+    use super::*;
+    use crate::json::parse;
+
+    fn cost(x: &str) -> Value {
+        parse(
+            format!(r#"{{"parts":[{{"ManaWithX":{{"mana":["X",{{"Color":"Red"}}],"x":{x}}}}}]}}"#)
+                .as_bytes(),
+        )
+        .expect("sample JSON parses")
+    }
+
+    /// CR 107.3f, 118.12: an X with no defined value is picked as the cost is
+    /// paid; a defined value keeps the refusal by kind.
+    #[test]
+    fn an_undefined_x_is_chosen_as_paid_and_a_defined_one_refuses() {
+        let got = chosen_x(&cost("null")).expect("a ManaWithX cost");
+        assert!(matches!(
+            got.expect("lowers").parts.as_slice(),
+            [CostPart::ManaChosenX(_)]
+        ));
+        let got = chosen_x(&cost(r#"{"args":2,"kind":"Constant"}"#)).expect("a ManaWithX cost");
+        assert_eq!(got.err().as_deref(), Some("CostPart::ManaWithX"));
+    }
 }

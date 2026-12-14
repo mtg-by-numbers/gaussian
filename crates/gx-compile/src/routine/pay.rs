@@ -254,7 +254,7 @@ fn entry(
             // CR 107.4e, 118.13b: each hybrid or Phyrexian symbol is a
             // `FLEX_PIP` leg the payment's frame announces just before it pays.
             CostPart::Mana(m) if !m.flex.is_empty() => flex_part(m, &mut p, &mut legs)?,
-            CostPart::Mana(m) => {
+            CostPart::Mana(m) | CostPart::ManaChosenX(m) => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
                 }

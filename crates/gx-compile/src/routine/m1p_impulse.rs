@@ -89,7 +89,8 @@ pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         HeldUntil::YourNextEndStep => 2,
         HeldUntil::WhileExiled => 3,
     };
-    let timed = cast_only || any_mana || any_colour || face_down;
+    // Cast only rides in the timed mark too (CR 601.2, 305.1).
+    let timed = any_mana || any_colour || face_down;
     if until != 3 && timed || any_mana && any_colour {
         return Err("engine:impulse held window".into());
     }

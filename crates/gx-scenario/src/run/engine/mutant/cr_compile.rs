@@ -204,6 +204,7 @@ impl super::Mutation {
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),
             Self::CrKeywords1(m) => super::cr_keywords_1::toggle(m),
             Self::CrKeywords3(m) => super::cr_keywords_3::toggle(m),
+            Self::Deck096A(m) => super::deck_096_a::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }
