@@ -13,6 +13,7 @@
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
 //! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | built |
 //! | `Change::RetainMana(c)` | [`kind::RETAIN_MANA`], `n` the colour's mana type | 500.5, 106.4 | built |
+//! | `Change::BoastCostLess { generic, each }` | [`kind::REDUCE_BOAST`] or [`kind::REDUCE_BOAST_EACH`] (the filter counts), `n` the generic mana | 702.142a, 601.2f, 118.7a | built |
 //! | `PlayFromTop`, `CastFromHandFree`, `PlayFromGraveyardPerType` | the play permissions of [`crate::routine::m1p::permit`] | 601.3, 118.9 | built |
 //!
 //! The subject must be the source's controller ("you"): the reader walks the
@@ -83,6 +84,24 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             n: *c as u8,
             ..PlayerRule::NONE
         },
+        // CR 702.142a, 601.2f, 118.7a: boast abilities cost generic mana less.
+        Change::BoastCostLess { generic, each } => {
+            if *generic == 0 {
+                return Err("engine:boast reduction amount".to_owned());
+            }
+            match each {
+                None => PlayerRule {
+                    kind: kind::REDUCE_BOAST,
+                    n: *generic,
+                    ..PlayerRule::NONE
+                },
+                Some(f) => PlayerRule {
+                    kind: kind::REDUCE_BOAST_EACH,
+                    n: *generic,
+                    filter: crate::filter::compile(f, Site::Other, st)?,
+                },
+            }
+        }
         // CR 601.3: the three play permissions (M1P-4).
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),

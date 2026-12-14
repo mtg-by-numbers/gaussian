@@ -446,7 +446,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
         }
-        Effect::CreateEmblem(_) => emblem::line(t)?,
+        Effect::CreateEmblem(_) | Effect::CreateEmblemOf(_) => emblem::line(t)?,
         Effect::CopySpell(x) => copy_spell::line(x, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,

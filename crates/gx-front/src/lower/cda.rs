@@ -39,6 +39,7 @@ use gx_ir::statics::{Scope, StaticAbility};
 pub const KINDS: &[&str] = &[
     "Change::SetBasePowerToughness",
     "Change::AddCardType",
+    "Change::AddSupertype",
     "Change::SetCardTypes",
     "Change::ReplaceCardTypes",
     "Change::Subtypes",
@@ -56,7 +57,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/10";
+pub const VERSION: &str = "cda/11";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -139,6 +140,9 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
     let a = args(c);
     let get = |k| a.get(k).unwrap_or(&Value::Null);
     Some(match kind(c)? {
+        // CR 205.4, 613.1d: "it becomes legendary" adds a supertype.
+        "AddSupertype" => super::filter::supertype(a.str().unwrap_or("?"))
+            .map(|s| CdaChange::AddSupertypes(vec![s])),
         "AddCardType" => card_type(a.str().unwrap_or("?")).map(|t| CdaChange::AddTypes(vec![t])),
         "SetCardTypes" | "ReplaceCardTypes" => strings(a)
             .ok_or_else(|| shape("card types"))

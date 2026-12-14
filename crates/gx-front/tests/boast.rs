@@ -96,3 +96,35 @@ fn real_boast_pool_faces_lower() {
         );
     }
 }
+
+/// A static ability that lowers a boast cost by one for each Dragon its
+/// controller has: `Change::BoastCostLess` with the filter (CR 702.142a,
+/// 601.2f, 118.7). A first-each-turn limit or another keyword refuses.
+const REDUCTION: &str = r#"{"kind":"Static","args":{"kind":"Ordinary","affected":{"Players":{"kind":"One","args":{"kind":"AbilityController"}}},"changes":[{"kind":"PlayerRule","args":{"KeywordCost":{"cards":{"kind":"Any"},"change":{"Reduce":{"kind":"List","args":[{"kind":"Term","args":{"family":"CostReductionSymbol","form":"CostReduceGeneric","operands":[{"kind":"Integer","args":1}]}}]}},"first_each_turn":FET,"keyword":"KW","per":{"kind":"CountObjects","args":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"Subtype","args":"Dragon"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}}}}}]}}"#;
+
+fn boast_reduction(keyword: &str, first_each_turn: bool) -> Result<Ability, String> {
+    let a = json(
+        &REDUCTION
+            .replace("KW", keyword)
+            .replace("FET", &first_each_turn.to_string()),
+    );
+    ability::ability(&a)
+}
+
+#[test]
+fn a_boast_cost_reduction_per_dragon_lowers() {
+    let got = boast_reduction("Boast", false).expect("lowers");
+    let Ability::Static(s) = got else {
+        panic!("a static ability");
+    };
+    assert!(matches!(
+        s.changes.as_slice(),
+        [gx_front::ir::change::Change::BoastCostLess { generic: 1, each: Some(_) }]
+    ));
+}
+
+#[test]
+fn another_keyword_or_a_first_each_turn_limit_refuses() {
+    assert!(boast_reduction("Cycling", false).is_err());
+    assert!(boast_reduction("Boast", true).is_err());
+}

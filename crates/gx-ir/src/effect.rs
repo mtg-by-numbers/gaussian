@@ -688,6 +688,10 @@ pub enum Effect {
     /// controller controls a commander as it is cast (CR 700.2, 700.2a,
     /// 903.3); `min` is 1 and no surcharge is carried.
     ModalCommander(Box<crate::modal::ModalPick>),
+    // SIGN: #5159 list 096 PR a, appended
+    /// The controller gets one emblem with all of these abilities (CR 114.1,
+    /// 114.3): two or more, in printed order; one is [`Effect::CreateEmblem`].
+    CreateEmblemOf(Vec<crate::ability::Ability>),
 }
 
 /// An ability's announced targets and its effects in order.
