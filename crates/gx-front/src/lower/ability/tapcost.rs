@@ -25,7 +25,9 @@
 use super::super::filter::set;
 use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
+use gx_ir::ability::Ability;
 use gx_ir::cost::CostPart;
+use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The cost part `k` with arguments `a` lowers to, or `None` for another
@@ -154,6 +156,23 @@ fn tap(a: &Value) -> Result<CostPart, Refusal> {
         count,
         set: tap_set(field(sel, "objects"), true)?,
     })
+}
+
+/// A crew ability's resolution ends with its Vehicle becoming crewed (CR 702.122e), which
+/// a "whenever this Vehicle becomes crewed" trigger hears; any other ability is unchanged.
+pub(super) fn crewed(a: Ability, crew: bool) -> Ability {
+    match a {
+        Ability::Activated {
+            cost,
+            limits,
+            mut body,
+        } if crew => {
+            body.effects
+                .push(Effect::KeywordAct(Box::new(KeywordAct::BecomeCrewed)));
+            Ability::Activated { cost, limits, body }
+        }
+        a => a,
+    }
 }
 
 /// Crew N's cost (CR 702.122a): "tap any number of untapped objects of the

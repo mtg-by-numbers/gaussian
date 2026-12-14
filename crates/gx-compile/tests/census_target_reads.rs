@@ -506,7 +506,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p) => player_ref(*p, seen),
-            gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
+            gx_ir::effect::KeywordAct::BecomeDayNight(_)
+            | gx_ir::effect::KeywordAct::BecomeCrewed => {}
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s)
@@ -514,6 +515,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
                 player_ref(*who, seen);
                 value(count, seen);
+            }
+            gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {
+                obj_set(what, seen);
+                player_ref(*player, seen);
+                obj_set(host, seen);
             }
         },
         Effect::BecomeMonarch(p) | Effect::Venture(p) => player_ref(*p, seen),

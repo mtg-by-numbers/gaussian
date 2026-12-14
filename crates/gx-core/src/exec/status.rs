@@ -51,9 +51,18 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
-    EXERT_LINK, OBJ_CONNIVED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED, OBJ_SKIP_UNTAP,
-    OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
+    EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED,
+    OBJ_SKIP_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
 };
+
+/// The `Act` cause a `DESIGNATE obj, id, seat` stages, for the ids that name one.
+fn obj_act_cause(id: u8) -> Option<u8> {
+    match id {
+        OBJ_CONNIVED => Some(act_kind::CONNIVED),
+        OBJ_CREWED => Some(act_kind::CREWED),
+        _ => None,
+    }
+}
 
 impl Exec<'_> {
     /// Runs one of PHASE_OUT, PHASE_IN, PHASE_ALL, DESIGNATE, UNDESIGNATE (CR 702.26, 726, 727).
@@ -126,8 +135,8 @@ impl Exec<'_> {
                     if id as u8 == OBJ_PREPARED {
                         return self.prepare(g, d, x, op == Opcode::Designate, pc);
                     }
-                    if op == Opcode::Designate && id as u8 == OBJ_CONNIVED {
-                        return self.stage_connived(g, x, v, pc);
+                    if let Some(c) = obj_act_cause(id as u8).filter(|_| op == Opcode::Designate) {
+                        return self.stage_obj_act(g, x, v, c, pc);
                     }
                     if id as u8 == OBJ_MONSTROUS || id as u8 == OBJ_RENOWNED {
                         let des = if id as u8 == OBJ_MONSTROUS {
@@ -158,22 +167,26 @@ impl Exec<'_> {
         }
     }
 
-    /// `DESIGNATE obj, OBJ_CONNIVED, seat` (CR 701.50b, 701.50f): stages `Act(CONNIVED)`.
-    fn stage_connived<G: EmitStore + ?Sized>(
+    /// `DESIGNATE obj, OBJ_CONNIVED | OBJ_CREWED, seat` (CR 701.50f, 702.122e): stages the
+    /// `Act` of `cause`, `a` the object and `seat` its controller.
+    fn stage_obj_act<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         obj: u32,
         seat: u32,
+        cause: u8,
         pc: u16,
     ) -> Result<(), ExecError> {
         let s = Self::seat(g, seat, pc, Opcode::Designate)?;
-        if each::left(g, s) {
+        if each::left(g, s)
+            || (cause == act_kind::CREWED && gx_state::mutant::on("crewed-not-heard"))
+        {
             return Ok(());
         }
         let ev = Event::new(K::Act, 0)
             .with_a(obj)
             .with_seat(s)
-            .with_cause(act_kind::CONNIVED);
+            .with_cause(cause);
         self.stage(ev, pc)
     }
 

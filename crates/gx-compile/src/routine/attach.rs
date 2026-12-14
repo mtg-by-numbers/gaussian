@@ -134,6 +134,90 @@ pub(super) fn choose_host(
     Ok(())
 }
 
+/// The pick list of one battlefield `set` for `who`, `word` the `CHOOSE_OBJS` count word, as
+/// the set register its picks are left in (the same parking `choose_host` does).
+fn pick(
+    set: &ObjSet,
+    who: &PlayerRef,
+    word: u32,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Err("engine:choose host set".into());
+    };
+    let parked = super::sacrifice::free_set(t, "choose host")?;
+    let into = if parked == 0 {
+        0
+    } else {
+        t.lines.push(format!("SET_OP s{parked}, s0, #1"));
+        super::sacrifice::free_set(t, "choose host")?
+    };
+    let mark = t.next;
+    let f = filter_ref_regs(c, filter, t)?;
+    let seat = player(who, t)?;
+    let (k, mask) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("ADD r{k}, {seat}, #{}", word << 8));
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
+    if parked != 0 {
+        t.lines.push(format!("SET_OP s{into}, s0, #1"));
+        t.lines.push(format!("SET_OP s0, s{parked}, #1"));
+    }
+    t.next = mark;
+    Ok(into)
+}
+
+/// The most permanents "any number" picks.
+const ANY_NUMBER: u32 = 250;
+
+/// Compiles `KeywordAct::AttachAnyToChosen { what, player, host }` (CR 701.3a, 608.2d): a
+/// `CHOOSE_OBJS` of exactly one host, a `CHOOSE_OBJS` of any number of `what`, then an
+/// `ATTACH_TO` of each pick to the host (an empty pick of either attaches nothing).
+pub(super) fn attach_any(
+    what: &ObjSet,
+    who: &PlayerRef,
+    host: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:choose host in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:choose host in a batch".into());
+    }
+    let hosts = pick(host, who, CHOOSE_OBJS_ONE, c, t)?;
+    let mut count = ANY_NUMBER;
+    if crate::toggle::on("attach-any-picks-one") {
+        count = 1;
+    }
+    let things = pick(what, who, count, c, t)?;
+    let mark = t.next;
+    let (h, w) = (t.reg()?, t.reg()?);
+    let outer = t.pc();
+    t.lines.push(String::new());
+    let inner = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("ATTACH_TO r{w}, r{h}"));
+    t.lines.push(format!("NEXT #{inner}"));
+    let in_end = t.pc();
+    t.lines.push(format!("NEXT #{outer}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(outer) {
+        *l = format!("FOR_EACH_IN r{h}, s{hosts}, #{end}");
+    }
+    if let Some(l) = t.lines.get_mut(inner) {
+        *l = format!("FOR_EACH_IN r{w}, s{things}, #{in_end}");
+    }
+    t.next = mark;
+    Ok(())
+}
+
 /// Compiles `Effect::PutAttached { set, controller, host }` (CR 303.4h, 303.4i,
 /// 400.6): puts each object of `set` onto the battlefield under `controller`'s
 /// control attached to `host` via `PUT_ATTACHED`.

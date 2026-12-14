@@ -673,7 +673,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             if !matches!(origin, Some("Ordinary" | "Crew")) {
                 return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
             }
-            activated(x)
+            activated(x).map(|a| tapcost::crewed(a, origin == Some("Crew")))
         }
         Some("Triggered") => triggered(x, field(x, "event")),
         // A cost modifier (CR 601.2f) is the costred family's; any other

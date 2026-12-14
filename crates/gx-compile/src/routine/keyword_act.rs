@@ -58,8 +58,25 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
         KeywordAct::Airbend(o) => airbend(*o, t),
         KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
+        KeywordAct::BecomeCrewed => become_crewed(t),
+        KeywordAct::AttachAnyToChosen { what, player, host } => {
+            super::attach::attach_any(what, player, host, c, t)
+        }
     }
 }
+
+/// The source Vehicle becomes crewed (CR 702.122e): `DESIGNATE ctx.self, #OBJ_CREWED,
+/// ctx.controller` stages `Act(CREWED)` when the crew ability resolves.
+fn become_crewed(t: &mut Text<'_>) -> Result<(), Refusal> {
+    let me = resolve_obj(ObjRef::Source, t)?;
+    t.lines
+        .push(format!("DESIGNATE {me}, #{OBJ_CREWED}, ctx.controller"));
+    Ok(())
+}
+
+/// `DESIGNATE`'s object id of a Vehicle becoming crewed (CR 702.122e):
+/// `gx_core::control::combat::require::OBJ_CREWED`.
+pub const OBJ_CREWED: u8 = 20;
 
 /// The permanent `o` is airbent (CR 701.65a): `AIRBEND o` exiles it and marks
 /// it, on its new object, for its owner to cast for {2} while it stays in

@@ -27,8 +27,9 @@ use super::super::{Compiled, Text, filter_ref, filter_ref_regs, player};
 use crate::filter::Refusal;
 use crate::routine::library::look::{ALL, LOOK, TAKE_MAX, each_in, guard, random_bottom};
 use crate::routine::library::{put_found, searched};
+use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, PlayerRef};
-use gx_ir::library::{Library, Rest, Take};
+use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::value::Value;
 
 /// `MOVE_SET`'s zone operand: the owner's graveyard.
@@ -113,6 +114,10 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
             each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
         }
         put_found(*to, *tapped, &seat, Some(r), t)?;
+        // CR 608.2c: a later "this way" test of the cards taken reads `s0`.
+        if matches!(to, Dest::Zone(Destination::Hand)) {
+            crate::routine::mill_this_way::record_taken(t, 0);
+        }
     }
     match rest {
         Rest::Bottom => random_bottom(t),

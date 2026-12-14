@@ -377,7 +377,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Connives
             | On::ExertAttack
             | On::Exerts
-            | On::Fights => (EventKind::Act, 0),
+            | On::Fights
+            | On::Crewed => (EventKind::Act, 0),
         }
     };
     // CR 603.6c: "put into a graveyard from anywhere" is never a leaves trigger.

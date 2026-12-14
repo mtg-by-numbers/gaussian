@@ -345,6 +345,10 @@ pub enum TriggerEvent {
     /// blocker (CR 509.3d): "whenever this creature becomes blocked by a
     /// creature". The filter reads the blocked attacker, not the blocker.
     BecomesBlockedBy(Filter),
+    // SIGN: #5159 deck 117 (appended)
+    /// A Vehicle passing the filter becomes crewed (CR 702.122e, 603.2): a crew
+    /// ability of it resolves.
+    Crewed(Filter),
     /// A creature passing the filter blocks a creature, and the body's "that
     /// creature" is the attacker it blocks, not the blocker (CR 509.3a,
     /// 603.2): `Blocks` for a body that names the pair's other creature.

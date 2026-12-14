@@ -210,6 +210,24 @@ fn untap_event<G: GameStore>(g: &mut G, o: ObjRef) -> Event {
     )
 }
 
+/// Whether the creature in `slot`, controlled by another seat `ctl`, untaps in the active
+/// seat's untap step: `ctl` has a rule that untaps its creatures in each other player's untap
+/// step (CR 502.3, 611.3a).
+fn also_untaps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ctl: u8,
+    slot: u16,
+) -> Result<bool, StepError> {
+    if !cx.env.derive.prog.has_player_rules() {
+        return Ok(false);
+    }
+    let creature = chars::get(&cx.d.view(), usize::from(slot))
+        .is_some_and(|e| chars::types(&e) & gx_view::sba_cand::ty::CREATURE != 0);
+    Ok(creature
+        && !gx_state::mutant::on("untap-others-steps-ignored")
+        && crate::control::player_rules::any(cx, ctl, gx_prog::player_rule::kind::UNTAP_OTHERS)?)
+}
+
 /// CR 502.3: the permanents the active seat controls untap, simultaneously
 /// (one event batch); control is the layer-2 controller from `chars` (D12,
 /// CR 613.1b). Phased-out permanents are treated as though
@@ -243,6 +261,12 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
         let ctl = chars::get(&cx.d.view(), usize::from(o.slot)).map_or(base, |e| e.controller());
         if ctl as usize != a {
+            // CR 502.3, 611.3a: a creature its controller's rule untaps in this step too.
+            if st & status::TAPPED != 0 && also_untaps(cx, ctl, o.slot)? {
+                let ev = untap_event(cx.g, o);
+                stage(cx, n, ev)?;
+                n += 1;
+            }
             continue;
         }
         if chars::cant_untap(&cx.d.view(), usize::from(o.slot)) {

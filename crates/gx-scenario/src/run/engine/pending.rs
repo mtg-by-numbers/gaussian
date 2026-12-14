@@ -28,6 +28,8 @@ pub struct PendingChoice {
     /// The opponent a per-opponent yes/no question is about (myriad asks once
     /// for each, CR 702.116a), when the open decision is one.
     pub seat: Option<u8>,
+    /// Whether the decision is an attacker's optional exert (CR 508.1g, 701.43d).
+    pub exert: bool,
 }
 
 /// A priority-decision action probed before settling the stack.
@@ -278,7 +280,7 @@ impl<G: Layout> Game<G> {
         Ok(Some(picked))
     }
 
-    fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
+    pub(super) fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
         use gx_core::control::{DecisionKind, Topic};
         let Some(dec) = self.pending()? else {
             return Ok(None);
@@ -337,7 +339,14 @@ impl<G: Layout> Game<G> {
             .and_then(|d| self.choose_frame_bounds(&d))
             .map_or(0, |(min, _, picked)| min.saturating_sub(picked));
         let seat = self.asked_seat(&dec);
+        let exert = {
+            let r = self.g.regions();
+            ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
+                f.kind == FrameKind::DeclareAttackers && f.pc == ctl::combat::attack::pc::EXERT
+            })
+        };
         Ok(Some(PendingChoice {
+            exert,
             topic,
             required,
             ckind,
