@@ -412,3 +412,98 @@ fn an_answer_with_a_key_or_a_pick_the_runner_cannot_read_is_refused_by_name() {
     let r = tithe(r#"{"op":"resolve","answers":[{"pick":["Stand-in Nobody!"]}]}"#, LIFE);
     assert_eq!((r.verdict, r.note.as_str()), (Verdict::NotExpressible, "no card `Stand-in Nobody!` in the setup"));
 }
+
+// ---- a resolve until the stack is empty, an activation by its index, a cast that pays nothing
+
+/// Four seats: p2 and p3 each hold a creature that gains its controller 3 life as it dies.
+fn two_dying(resolve: &str, expect: &str) -> (Verdict, String) {
+    let body = format!(
+        r#""setup":{{"p2":{{"battlefield":["Stand-in Mourner"]}},"p3":{{"battlefield":["Stand-in Mourner"]}}}},"steps":[{{"op":"move","seat":2,"card":"Stand-in Mourner","to":"graveyard"}},{{"op":"move","seat":3,"card":"Stand-in Mourner#2","to":"graveyard"}},{resolve}],"expect":[{expect}]"#
+    );
+    four(&body)
+}
+
+#[test]
+fn a_resolve_of_all_runs_until_the_stack_is_empty() {
+    let both = r#"{"life":2,"is":23},{"life":3,"is":23}"#;
+    assert_eq!(two_dying(r#"{"op":"resolve","all":true}"#, both), (Verdict::Passed, String::new()));
+    // The plain resolve takes one stack object only: the other trigger is still waiting.
+    let (v, note) = two_dying(r#"{"op":"resolve"}"#, both);
+    assert_eq!(v, Verdict::Different, "{note}");
+    // And the all-resolve does not run on past the empty stack: the case wanting 20 differs.
+    let (v, _) = two_dying(r#"{"op":"resolve","all":true}"#, r#"{"life":2,"is":20}"#);
+    assert_eq!(v, Verdict::Different);
+    let (v, note) = two_dying(r#"{"op":"resolve","all":1}"#, "");
+    assert_eq!((v, note.as_str()), (Verdict::NotExpressible, "`all` is not true or false on a `resolve` step"));
+}
+
+/// Four seats; p0 holds a stand-in artifact whose first ability adds {C} and whose second adds {R} and costs 1 life.
+fn talisman(ability: &str, life: i64) -> (Verdict, String) {
+    let defs = r#""defs":{"Stand-in Talisman":"artifact activated {T} \"ADD_MANA ctx.controller, k0; RET\" adds {C} activated {T} \"ADD_MANA ctx.controller, k0; LOSE_LIFE ctx.controller, #1; RET\" adds {R}"}"#;
+    let body = format!(
+        r#"{{"id":"m","seats":4,{defs},"setup":{{"p0":{{"battlefield":["Stand-in Talisman"]}}}},"steps":[{{"op":"activate","seat":0,"card":"Stand-in Talisman","ability":{ability}}}],"expect":[{{"pool":0,"is":1}},{{"life":0,"is":{life}}}]}}"#
+    );
+    let r = known::run_lines(&body, 1).remove(0);
+    (r.verdict, r.note)
+}
+
+#[test]
+fn a_mana_ability_is_activated_by_its_index_with_all_its_effect() {
+    assert_eq!(talisman("1", 19), (Verdict::Passed, String::new()));
+    // The first ability costs no life: the same expectation differs.
+    let (v, note) = talisman("0", 19);
+    assert_eq!(v, Verdict::Different, "{note}");
+    assert_eq!(talisman("0", 20), (Verdict::Passed, String::new()));
+}
+
+#[test]
+fn an_ability_that_is_not_an_index_refuses_the_case_instead_of_running_the_first_one() {
+    let (v, note) = talisman(r#""add r""#, 19);
+    assert_eq!((v, note.as_str()), (Verdict::NotExpressible, "`ability` is not an index"));
+}
+
+/// Four seats; p0 holds a stand-in enchantment that lets its controller cast from hand for nothing, and a creature.
+fn free_cast(as_: &str, rule: &str) -> (Verdict, String) {
+    let defs = format!(r#""defs":{{"Stand-in Boon":"enchantment {rule}","Stand-in Giant":"creature cost {{4}} 4/4"}}"#);
+    let body = format!(
+        r#"{{"id":"f","seats":4,{defs},"setup":{{"p0":{{"battlefield":["Stand-in Boon"],"hand":["Stand-in Giant"]}}}},"steps":[{{"op":"cast","seat":0,"card":"Stand-in Giant"{as_}}},{{"op":"resolve","all":true}}],"expect":[{{"zone":"Stand-in Giant","is":"battlefield"}}]}}"#
+    );
+    let r = known::run_lines(&body, 1).remove(0);
+    (r.verdict, r.note)
+}
+
+#[test]
+fn a_cast_that_pays_nothing_takes_the_free_option() {
+    let free = r#","as":"free""#;
+    assert_eq!(free_cast(free, r#"player-rule cast-from-hand-free \"\""#), (Verdict::Passed, String::new()));
+    // The permission is not there: the free cast is not offered, a difference.
+    let (v, note) = free_cast(free, "");
+    assert_eq!(v, Verdict::Different, "{note}");
+    let (v, note) = free_cast(r#","as":"for-a-song""#, r#"player-rule cast-from-hand-free \"\""#);
+    assert_eq!((v, note.as_str()), (Verdict::NotExpressible, "`as` is not a way to cast"));
+}
+
+#[test]
+fn a_fact_read_after_a_choice_the_case_leaves_open_is_no_difference() {
+    // The open choice comes first: the wrong life total after it says nothing about the engine.
+    let r = tithe(r#"{"op":"resolve","all":true}"#, r#"{"life":0,"is":3}"#);
+    assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
+    assert_eq!(r.note, "the case gives no answer to the open p1 choose decision");
+    // Answered, the same wrong fact is a difference again.
+    let step = format!(r#"{{"op":"resolve","all":true,"answers":[{}]}}"#, PICKS.replace('\n', ""));
+    let r = tithe(&step, r#"{"life":0,"is":3}"#);
+    assert_eq!(r.verdict, Verdict::Different, "{}", r.note);
+}
+
+#[test]
+fn a_counter_is_read_on_the_permanent_a_cast_made() {
+    let case = |loyalty: u32| {
+        let body = format!(
+            r#"{{"id":"l","seats":4,"defs":{{"Stand-in Seer":"planeswalker cost {{2}} loyalty 4"}},"setup":{{"p0":{{"hand":["Stand-in Seer"],"mana":"CC"}}}},"steps":[{{"op":"cast","seat":0,"card":"Stand-in Seer"}},{{"op":"resolve","all":true}}],"expect":[{{"counter":"Stand-in Seer","kind":"loyalty","is":{loyalty}}}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0)
+    };
+    let r = case(4);
+    assert_eq!((r.verdict, r.note.as_str()), (Verdict::Passed, ""));
+    assert_eq!(case(5).verdict, Verdict::Different);
+}

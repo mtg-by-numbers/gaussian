@@ -169,7 +169,13 @@ impl<G: Layout> Game<G> {
     }
 
     pub(super) fn counter(&mut self, h: &str, kind: &str, v: u32) -> Observed {
-        let Some(si) = self.live_slot(h) else {
+        // A card cast onto the battlefield is read as the permanent it became (CR 400.7, 306.5b: a
+        // planeswalker enters with its loyalty counters); one that left the game's board stays no live object.
+        let n = self.g.regions().n;
+        let on_bf = self
+            .follow(h)
+            .filter(|&i| self.g.regions().slots[i].zone == zone::battlefield(n));
+        let Some(si) = self.live_slot(h).or(on_bf) else {
             return Observed::Differs("no live object".into());
         };
         // A kind no statement named was never added: the live object has none.
