@@ -1,5 +1,5 @@
-# "Whenever you cast a spell that targets this creature, put a +1/+1 counter
-# on it" (heroic; CR 115.9b, 603.2): the trigger asks whether the cast spell
+# A heroic trigger on casting a spell that targets this creature puts a +1/+1
+# counter on it (CR 115.9b, 603.2): the trigger asks whether the cast spell
 # targets this creature, as it becomes cast (CR 601.2c, 601.2i). A pump spell
 # on another creature does not trigger it; the same spell on it does, and the
 # trigger resolves before the spell.

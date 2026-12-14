@@ -1,7 +1,7 @@
-# "Whenever a creature becomes blocked by one creature or fewer" is a count
+# A trigger on a creature becoming blocked by one creature or fewer is a count
 # ability too, and an effect that removes a blocker can make its condition
-# true (CR 509.3e, "Effects that add or remove blockers can also cause such
-# abilities to trigger"). The Grim Brute is blocked by two Watch Oxen at the
+# true (CR 509.3e: such effects can trigger these abilities too).
+# The Grim Brute is blocked by two Watch Oxen at the
 # declaration, which is not one or fewer: nothing fires. An effect removes one
 # blocker from combat: the count goes from two to one and the trigger fires
 # once. Removing the last blocker makes the count zero, which was already

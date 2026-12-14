@@ -1,6 +1,6 @@
 # Four seats. A real artifact creature (Oracle id
-# b46351cf-73c7-493c-b8a7-5d7bedc8b205): "When this creature enters, you may
-# pay 2 life. When you do, target creature gets -1/-1 until end of turn." The
+# b46351cf-73c7-493c-b8a7-5d7bedc8b205): an enters trigger lets its controller
+# pay 2 life, and when they do, a target creature gets -1/-1 until end of turn. The
 # reflexive trigger is made only when the life was paid (CR 603.12, 118.12):
 # the first copy's controller pays from 3 life, the trigger goes on the stack
 # and its target is chosen then (CR 601.2c); the second copy's controller,

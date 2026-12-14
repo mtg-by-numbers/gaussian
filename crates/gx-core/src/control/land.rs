@@ -359,6 +359,9 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         slot,
         incarnation: inc,
     };
+    if permitted {
+        super::cast::origin::top_permit::spend_land(cx, seat, slot)?;
+    }
     priority::after_action(cx, f)?;
     // Engine point (CR 405.6d): the land play is put on the stack.
     let to = if gx_state::mutant::on("land-play-uses-stack") {

@@ -1,4 +1,4 @@
-# A card's own trigger "when this is put into a graveyard from anywhere"
+# A card's own trigger on being put into a graveyard from anywhere
 # (CR 603.6c) still hears the card go there from the battlefield: the card is
 # the object that moved, and the row reads it as it is in the graveyard.
 scenario a-card-put-into-a-graveyard-from-anywhere-hears-its-own-move

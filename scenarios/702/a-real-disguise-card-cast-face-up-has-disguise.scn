@@ -1,0 +1,34 @@
+# A real card with disguise (Oracle id 07d830a7-f0a2-4d46-9a53-101dca681603) cast face up for its
+# mana cost is a face-up permanent, and disguise is a static ability of the card
+# (CR 702.168a): it has the keyword once it resolves. Four seats.
+scenario a-real-disguise-card-cast-face-up-has-disguise
+cites 702.168a
+source cr-rule 702.168a
+seats 4
+format commander
+tag faces cast oracle multiplayer
+def "Dusk Fang" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+
+[setup]
+card p1 hand "Dusk Fang" as @card
+mana p1 {W}{U}{B}{R}{G}{9}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @card
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+face-up @card
+has-keyword @card disguise

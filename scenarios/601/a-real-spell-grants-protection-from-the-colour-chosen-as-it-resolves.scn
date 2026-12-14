@@ -1,6 +1,6 @@
-# Four seats. A real instant (Oracle id c77c23bc-efde-43ce-bf6f-7a8531d81d89):
-# "Target creature gains protection from the color of your choice until end
-# of turn." Its target is the creature chosen as it was cast (CR 601.2c);
+# Four seats. A real instant (Oracle id c77c23bc-efde-43ce-bf6f-7a8531d81d89)
+# gives a target creature protection from a colour its controller chooses until
+# end of turn. Its target is the creature chosen as it was cast (CR 601.2c);
 # the colour is chosen as it resolves (CR 608.2d), one decision of the five
 # colours (CR 105.1), and that creature then has protection from that colour
 # (CR 702.16b): a real red sorcery (Oracle id

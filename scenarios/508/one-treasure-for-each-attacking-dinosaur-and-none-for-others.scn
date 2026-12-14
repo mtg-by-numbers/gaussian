@@ -1,5 +1,5 @@
-# "Whenever one or more Dinosaurs you control attack, create that many
-# Treasure tokens" (CR 508.3a, 603.2c): the trigger's group is the declared
+# A trigger on one or more Dinosaurs you control attacking creates that many
+# Treasure tokens (CR 508.3a, 603.2c): the trigger's group is the declared
 # attackers that pass its filter. Three creatures are declared, two of them
 # Dinosaurs and one not: the group is the two, so two Treasures are made.
 scenario one-treasure-for-each-attacking-dinosaur-and-none-for-others

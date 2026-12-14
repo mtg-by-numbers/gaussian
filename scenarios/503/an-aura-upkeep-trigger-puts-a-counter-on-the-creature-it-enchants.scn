@@ -1,7 +1,7 @@
-# "At the beginning of the upkeep of enchanted creature's controller, put a
-# -1/-1 counter on that creature" (CR 503.1a, 603.2, 303.4): a real Aura
-# (Oracle id 278b237e-9699-43eb-a03e-0b68eccc08b3; enchanted creature gets
-# +3/+3). "That creature" is the object the Aura is attached to, whoever
+# A trigger at the upkeep of the enchanted creature's controller puts a -1/-1
+# counter on that creature (CR 503.1a, 603.2, 303.4): a real Aura
+# (Oracle id 278b237e-9699-43eb-a03e-0b68eccc08b3; the enchanted creature gets
+# +3/+3). The counter goes on the object the Aura is attached to, whoever
 # controls the Aura. p1's Aura enchants p2's 2/2 and p4's Aura enchants p1's:
 # at p2's upkeep only the first triggers and p2's creature, 5/5 under it,
 # shrinks to 4/4; p1's stays 5/5 and p3's bare creature 2/2.
