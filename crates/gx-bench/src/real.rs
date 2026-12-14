@@ -337,6 +337,9 @@ impl Program for RealBook {
     fn entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
         self.enter.of_card(self.dfc.row_of(card, f))
     }
+    fn entry_bound(&self, card: u16, f: u8) -> u8 {
+        self.enter.bound_of_card(self.dfc.row_of(card, f))
+    }
     fn has_entry_sizes(&self) -> bool {
         self.enter.any_sizes()
     }

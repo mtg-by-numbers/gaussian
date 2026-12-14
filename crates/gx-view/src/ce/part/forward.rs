@@ -121,6 +121,9 @@ macro_rules! forward_program {
         fn has_entries(&$s) -> bool {
             $inner.has_entries()
         }
+        fn entry_bound(&$s, card: u16, face: u8) -> u8 {
+            $inner.entry_bound(card, face)
+        }
         fn has_entry_sizes(&$s) -> bool {
             $inner.has_entry_sizes()
         }
