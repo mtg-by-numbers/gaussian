@@ -170,6 +170,11 @@ pub(super) fn returns<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                     need: 1,
                     free: 0,
                 }),
+                ExecError::Slots(_) => StepError::Stall(gx_state::journal::CapacityExceeded {
+                    what: gx_state::journal::Capacity::Slots,
+                    need: 1,
+                    free: 0,
+                }),
                 _ => StepError::Exec(0),
             });
         }
