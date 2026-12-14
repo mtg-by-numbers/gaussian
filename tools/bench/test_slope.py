@@ -213,7 +213,7 @@ class Main(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)), "duplicate gated pairs")
         for r in rows:
             self.assertIn(r["op"], s.scale.OPS["gaussian"])
-            self.assertIn(r["axis"], s.scale.AXES)
+            self.assertIn(r["axis"], list(s.scale.AXES) + list(s.scale.GATED_AXES))
             self.assertIsNotNone(r.get("ceiling"))
             self.assertLess(r["from"], r["to"])
             if r["op"] == "pass":

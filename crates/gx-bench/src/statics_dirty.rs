@@ -6,24 +6,32 @@
 // status-only path a Tap or Untap takes (CR 613.4c, 122.1a).
 
 use crate::scale_prog::SHIELD;
-use crate::statics_prog::{ANTHEM, LORD, PUMP, StaticsBook, VANILLA};
+use crate::statics_prog::{ANTHEM, BANNER, GrantedBook, HUSH, LORD, PUMP, StaticsBook, VANILLA};
 use gx_view::sba_cand::counter::PLUS_ONE;
 
-/// A world over [`StaticsBook`]: store, `derived`, `Scratch` and program.
-pub struct StaticsWorld {
+/// A world over a program (default [`StaticsBook`]): store, `derived`,
+/// `Scratch` and the program.
+pub struct StaticsWorld<B = StaticsBook> {
     /// The store.
     pub g: Box<St>,
     /// `derived`.
     pub d: Box<Dv>,
     /// The thread's `Scratch`.
     pub x: Box<Scratch>,
-    /// The statics program.
-    pub book: StaticsBook,
+    /// The program.
+    pub book: B,
 }
 
 impl StaticsWorld {
     /// An empty store of `N` seats at 20 life with no frame.
     pub fn blank() -> Result<Self, Error> {
+        Self::blank_with(StaticsBook::new()?)
+    }
+}
+
+impl<B: gx_view::ce::part::Program> StaticsWorld<B> {
+    /// An empty store of `N` seats at 20 life with no frame, over `book`.
+    pub fn blank_with(book: B) -> Result<Self, Error> {
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(3));
         g.header.seat_fields[0] = N as u8;
@@ -34,7 +42,7 @@ impl StaticsWorld {
             g,
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: StaticsBook::new()?,
+            book,
         })
     }
 
@@ -254,6 +262,79 @@ pub fn repl_counter_source(n: u64) -> Result<Run, Error> {
         let work = 0u64;
         for i in 0..n {
             repl_counter_step(&mut b, shield, i)?;
+        }
+        Ok(work)
+    })
+}
+
+/// The board of `granted_marks`: twenty creatures (five per seat) under a hush
+/// (all abilities lost, CR 113.10b) and, newer, a banner that grants each two
+/// triggered abilities (113.10c, 613.1f), with `chars` built once, so the pool
+/// holds forty routines in twenty chains. A removal reaches every creature, so
+/// each walk covers all twenty and the walk records all forty grants again.
+pub struct GrantedBoard {
+    /// The world over [`GrantedBook`].
+    pub w: StaticsWorld<GrantedBook>,
+    /// The first creature of seat 0, the one the counter lands on.
+    pub host: ObjRef,
+}
+
+/// Creatures a seat holds on the `granted_marks` board.
+pub const GRANTED_PER_SEAT: usize = 5;
+
+/// Builds the `granted_marks` board and pulls `chars` once (unarmed setup).
+pub fn granted_world() -> Result<GrantedBoard, Error> {
+    let mut w = StaticsWorld::blank_with(GrantedBook::new()?)?;
+    let bf = zone::battlefield(N);
+    let mut host = None;
+    for seat in 0..N as u8 {
+        for _ in 0..GRANTED_PER_SEAT {
+            let o = w.create_in(seat, VANILLA, bf)?;
+            host = host.or(Some(o));
+        }
+    }
+    let host = host.ok_or_else(|| Error::at("granted_world", "no creature"))?;
+    w.create_in(0, HUSH, bf)?;
+    w.create_in(0, BANNER, bf)?;
+    gx_view::chars::pull(&*w.g, &mut *w.d, &w.book, &mut *w.x).map_err(Error::of("pull"))?;
+    Ok(GrantedBoard { w, host })
+}
+
+/// One measured step of `granted_marks`: a +1/+1 counter on (`i` even) or off
+/// (`i` odd) the host, then `chars` is pulled. The hush widens the walk to all
+/// twenty creatures, which are granted their two routines again; the grants
+/// are the same ones, so the pool check finds nothing changed.
+pub fn granted_marks_step(b: &mut GrantedBoard, i: u64) -> Result<(), Error> {
+    let kind = if i.is_multiple_of(2) {
+        K::AddCounters
+    } else {
+        K::RemoveCounters
+    };
+    let one_plus_one = u32::from(PLUS_ONE) | 1 << 8;
+    emit::<NoJournal, (), St>(
+        &mut b.w.g,
+        &mut b.w.d,
+        &mut (),
+        &Event::new(kind, 0)
+            .with_a(b.host.to_u32())
+            .with_c(one_plus_one),
+        &[],
+    )
+    .map_err(Error::of("emit"))?;
+    gx_view::chars::pull(&*b.w.g, &mut *b.w.d, &b.w.book, &mut *b.w.x)
+        .map_err(Error::of("pull"))?;
+    Ok(())
+}
+
+/// `granted_marks`: twenty creatures with two granted abilities each under a
+/// hush, one +1/+1 counter on and off one of them, then `chars` is pulled: the
+/// walk records forty grants and the pool check finds each chain as it was.
+pub fn granted_marks(n: u64) -> Result<Run, Error> {
+    let mut b = granted_world()?;
+    armed(|| {
+        let work = 0u64;
+        for i in 0..n {
+            granted_marks_step(&mut b, i)?;
         }
         Ok(work)
     })

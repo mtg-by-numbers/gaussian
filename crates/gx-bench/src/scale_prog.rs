@@ -155,9 +155,12 @@ pub struct Point {
     pub replacements: u16,
     /// Cards in graveyards and exile, dealt round the seats, alternating.
     pub yard: u16,
+    /// Used rows of the links pool, all on one permanent: the marks a game
+    /// of cast spells leaves (CR 400.7).
+    pub links: u16,
 }
 
-/// The fixed base: four seats, 10 creatures each, nothing else in play.
+/// The fixed base: four seats, 10 creatures each, nothing else in play, no used link rows.
 pub const BASE: Point = Point {
     seats: 4,
     perms: 10,
@@ -165,6 +168,7 @@ pub const BASE: Point = Point {
     triggers: 0,
     replacements: 0,
     yard: 0,
+    links: 0,
 };
 
 /// What one scaling unit does at a point's position.

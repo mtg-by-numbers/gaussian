@@ -49,6 +49,10 @@ AXES = {
     "yard": [0, 50, 200],
     "seats": {"gaussian": [2, 4, 6, 8], "dirac": [2, 3, 4]},
 }
+# Axes only the slope gate sweeps, gaussian only: `gx-bench --scale` takes them as a ninth argument, the
+# dirac sweep and the committed scaling tables do not know them (tools/bench/slope.py).
+GATED_AXES = {"links": [0, 256]}
+GATED_FIELDS = ["links"]
 # The common op names, and each engine's op that stands for it.
 OPS = {
     "gaussian": {"restore": "restore", "pass": "pass", "turn": "turn", "change": "tap", "anthem": "anthem",

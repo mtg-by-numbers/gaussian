@@ -69,6 +69,12 @@ impl ScaleWorld {
             .map_err(Error::of("act"))
     }
 
+    /// Rows of the links pool in use.
+    pub fn used_link_rows(&self) -> usize {
+        let r = &self.g;
+        gx_core::marks::used_rows(&r.links_free, r.links.len()).count()
+    }
+
     fn create_in(&mut self, owner: u8, card: u16, to: u8) -> Result<u32, Error> {
         let slot = {
             let r = EmitStore::regions(&mut *self.g);
@@ -374,6 +380,14 @@ pub fn scale_position(p: &Point) -> Result<(ScaleWorld, Decision, u32), Error> {
             zone::exile(N)
         };
         w.create_in(s, sp::VANILLA, to)?;
+    }
+    // One used row per (value): `LINK_BY_VALUE` keeps each its own row.
+    for i in 0..p.links {
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(tap)
+            .with_b(u32::from(gx_core::marks::link::SPENT_WU) | (u32::from(i) + 1) << 16)
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+        w.act(&[ev])?;
     }
     let d = w.step()?;
     if d.kind != DecisionKind::Priority {

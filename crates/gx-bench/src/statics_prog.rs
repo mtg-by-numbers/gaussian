@@ -153,3 +153,108 @@ impl Program for StaticsBook {
         self.inner.spell_by_routine(r)
     }
 }
+
+/// The banner's card id ("creatures have two triggered abilities").
+pub const BANNER: u16 = 6;
+/// The banner static's routine id.
+pub const BANNER_ROUTINE: u16 = 0x0110;
+/// The hush's card id ("creatures lose all abilities"), older than the banner.
+pub const HUSH: u16 = 7;
+/// The hush static's routine id.
+pub const HUSH_ROUTINE: u16 = 0x0111;
+/// The first and second granted routine ids.
+pub const GRANTED_ROUTINES: [u16; 2] = [0x0120, 0x0121];
+
+const BANNER_STATICS: [Static; 1] = [Static {
+    routine: BANNER_ROUTINE,
+    parts: 2,
+    zones: 0,
+}];
+
+const HUSH_STATICS: [Static; 1] = [Static {
+    routine: HUSH_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
+
+const ALL_CREATURES: Filter = Filter {
+    self_only: false,
+    types_any: CREATURE,
+    ctl: Rel::Any,
+    other: false,
+    attached: false,
+};
+
+const fn banner_part(routine: u16) -> Part {
+    Part {
+        ext: 0,
+        layer: layer::L6,
+        op: Op::GrantTrigger,
+        arg: routine as u64,
+        p: 0,
+        t: 0,
+        from_regs: false,
+        cda: false,
+        filter: ALL_CREATURES,
+    }
+}
+
+/// Program wrapping [`ScaleBook`] with a layer-6 banner that grants every
+/// creature two triggered abilities (CR 113.10, 613.1f) after a hush that
+/// removes all abilities (113.10b, 113.10c), for `granted_marks`.
+pub struct GrantedBook {
+    inner: ScaleBook,
+}
+
+impl GrantedBook {
+    /// Builds the wrapped program.
+    pub fn new() -> Result<Self, crate::suite::Error> {
+        Ok(Self {
+            inner: ScaleBook::new()?,
+        })
+    }
+}
+
+impl Program for GrantedBook {
+    /// No part of the program is rare (`gx_prog::rare`): no dungeon, Saga, state trigger and the like.
+    fn rare(&self) -> u32 {
+        0
+    }
+    fn face(&self, card: u16, face: u8) -> Face {
+        self.inner.face(card, face)
+    }
+
+    fn statics(&self, card: u16, _: u8) -> &[Static] {
+        match card {
+            BANNER => &BANNER_STATICS,
+            HUSH => &HUSH_STATICS,
+            _ => self.inner.statics(card, 0),
+        }
+    }
+
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        match (routine, part) {
+            (HUSH_ROUTINE, 0) => Some(Part {
+                ext: 0,
+                layer: layer::L6,
+                op: Op::RemoveAll,
+                arg: 0,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: ALL_CREATURES,
+            }),
+            (BANNER_ROUTINE, 0..=1) => Some(banner_part(GRANTED_ROUTINES[usize::from(part)])),
+            _ => self.inner.part(routine, part),
+        }
+    }
+
+    fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
+        self.inner.spell(card, face)
+    }
+
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        self.inner.spell_by_routine(r)
+    }
+}

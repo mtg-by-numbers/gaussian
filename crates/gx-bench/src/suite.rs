@@ -282,7 +282,7 @@ static P4: [Bench; 8] = [
     },
 ];
 
-static STATICS4: [Bench; 3] = [
+static STATICS4: [Bench; 4] = [
     Bench {
         name: "statics_dirty1",
         seats: 4,
@@ -305,6 +305,14 @@ static STATICS4: [Bench; 3] = [
         per: 1,
         unit: "A +1/+1 counter on and off a permanent holding a replacement entry, pull repl_index",
         run: n4::repl_counter_source,
+        waiting: "",
+    },
+    Bench {
+        name: "granted_marks",
+        seats: 4,
+        per: 1,
+        unit: "A +1/+1 counter on and off one of twenty creatures that hold two granted abilities each after a hush, pull chars",
+        run: n4::granted_marks,
         waiting: "",
     },
 ];
