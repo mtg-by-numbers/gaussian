@@ -1,0 +1,41 @@
+# A real infect creature (Oracle id 8462a2fa-944b-4fff-a161-10345690b56f) has a trigger when it becomes
+# blocked (CR 603.2, 509.1h). Four seats: it attacks p2, p2 blocks, the trigger goes on the stack. #5273: it
+# never did in 4,000 games (the seats rarely attack into a blocker with it).
+scenario a-real-becomes-blocked-trigger-fires-for-an-infect-attacker
+cites 509.3c
+source cr-rule 509.3c
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Stand-in Myr" oracle 8462a2fa-944b-4fff-a161-10345690b56f
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Myr" as @myr
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @myr p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @hound @myr
+
+[expect]
+blocked @myr
+events TriggerPend 1
