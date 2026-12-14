@@ -1,0 +1,49 @@
+# Four seats. A real Aura (Oracle id 15c63f9b-d071-4522-b9f0-a1f441a61b81) on a land
+# adds "two mana in any combination of colors" whenever that land is tapped for
+# mana, for the land's controller (CR 106.12a, 605.4a, 106.1b). Each unit is a
+# decision of its own: p1 taps the enchanted land for {G}, picks red, then green,
+# and holds {G}{R}{G}, with no stack. Before the tap the potential counts the two
+# units: a {R}{G}{G} creature is castable from the one land.
+scenario a-real-aura-adds-two-mana-in-any-combination-one-choice-each
+cites 605.4
+source cr-rule 605.4
+seats 4
+format commander
+tag mana trigger oracle multiplayer attach
+def "Festival Wrap" oracle 15c63f9b-d071-4522-b9f0-a1f441a61b81
+def "Lone Tree" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Triple Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+def "Heavy Elf" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+
+[setup]
+card p1 battlefield "Lone Tree" as @wrapped
+card p2 battlefield "Festival Wrap" as @wrap attached @wrapped
+card p1 hand "Triple Goblin" as @gob
+card p1 hand "Heavy Elf" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @elf
+
+[actions]
+p1 activate @wrapped
+p1 choose 3
+p1 choose 4
+
+[expect]
+tapped @wrapped
+pool p1 3
+count p1 stack 0
+castable @gob
+
+[actions]
+p1 cast @gob
+
+[expect]
+zone @gob stack
+pool p1 1

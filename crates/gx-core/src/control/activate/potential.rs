@@ -327,9 +327,9 @@ impl SlotPot {
         }
         if cx.env.derive.prog.has_mana_trigger() {
             // CR 106.12a: a trigger in play prevents O(1) removal; `without_slot` recomputes.
-            let cells = &mut self.full.cells;
+            let full = &mut self.full;
             self.overflowed |=
-                manatrig::bonus(cx, seat, [skip, None], lost, (0, 0), cells)?.is_some();
+                manatrig::bonus(cx, seat, [skip, None], lost, (0, 0), full)?.is_some();
         }
         Ok(())
     }
@@ -698,7 +698,7 @@ pub(crate) fn try_potential_into_without_life<
     }
     // CR 106.12a: each untapped source of a type a "tapped for mana" trigger of
     // `seat` hears adds that row's mana again; one test without such a card.
-    let triggers = manatrig::bonus(cx, seat, skip, lost, extra, &mut s.cells)?;
+    let triggers = manatrig::bonus(cx, seat, skip, lost, extra, s)?;
     Met::note(met, &budget, triggers);
     Ok(())
 }
