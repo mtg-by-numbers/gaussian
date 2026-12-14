@@ -621,6 +621,11 @@ fn gain(n: u8, players: &str) -> String {
 
 const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
 
+fn draw() -> String {
+    let n = constant(1);
+    format!(r#"{{"kind":"Draw","args":{{"amount":{n},"players":{YOU}}}}}"#)
+}
+
 fn dragon() -> String {
     format!(r#"{{"kind":"AllOf","args":[{CREATURE},{{"kind":"Subtype","args":"Dragon"}}]}}"#)
 }
@@ -678,6 +683,28 @@ fn a_rider_for_a_type_shared_with_your_commander_lowers_or_refuses() {
         shares("CreatureTypes", opp, "Commander"),
         shares("CreatureTypes", YOU, "Tapped"),
     ] {
+        assert_eq!(rider(&bad), Err(by.into()), "{bad}");
+    }
+}
+
+/// CR 106.6, 202.3 (Oracle id 4bda947d-493f-47a0-b0d2-516a6ef6b2c0): the rider's filter "a
+/// spell of mana value 6 or more" lowers to the one kind; another comparison or a
+/// property that is not the mana value does not.
+#[test]
+fn a_rider_for_a_mana_value_lowers_or_refuses() {
+    let (m, by) = (amount("Green", 1), "shape:mana rider filter");
+    let rider = |spells: &str| lower(&m, &spent(false, &draw(), spells));
+    let value = |property: &str, cmp: &str| {
+        format!(
+            r#"{{"kind":"Property","args":{{"property":"{property}","test":{{"kind":"Compare",
+            "args":{{"comparison":"{cmp}","value":{{"kind":"Constant","args":6}}}}}}}}}}"#
+        )
+    };
+    let Ok(Effect::AddManaWhenSpent(w)) = rider(&value("ManaValue", "GreaterOrEqual")) else {
+        panic!("expected a rider")
+    };
+    assert_eq!(w.spells, SpentOn::ManaValueAtLeast(6));
+    for bad in [value("ManaValue", "Equal"), value("Power", "GreaterOrEqual")] {
         assert_eq!(rider(&bad), Err(by.into()), "{bad}");
     }
 }

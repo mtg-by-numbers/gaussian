@@ -429,8 +429,9 @@ fn clause(
 }
 
 /// The spells a rider's trigger is made for (CR 106.6, 205.3): a creature spell
-/// of one subtype, or a creature spell that shares a creature type with a
-/// commander of its controller (CR 903.3, 205.3m). Any other filter is
+/// of one subtype, a creature spell that shares a creature type with a
+/// commander of its controller (CR 903.3, 205.3m), or a spell of a mana value
+/// or more (CR 202.3). Any other filter is
 /// `shape:mana rider filter`.
 fn spent_on(f: &Value) -> Result<SpentOn, Refusal> {
     if let Some([a, b]) = (kind(f) == Some("AllOf")).then(|| args(f).arr()).flatten() {
@@ -439,12 +440,33 @@ fn spent_on(f: &Value) -> Result<SpentOn, Refusal> {
             return Ok(SpentOn::SharesCommanderType);
         }
     }
+    if let Some(n) = mana_value_at_least(f) {
+        return Ok(SpentOn::ManaValueAtLeast(n));
+    }
     match creature_of(f)? {
         Some(name) => Ok(SpentOn::CreatureSubtype(
             super::filter::subtype(name).to_owned(),
         )),
         None => Err(shape("mana rider filter")),
     }
+}
+
+/// The `n` of the spell filter "a spell of mana value n or more" (CR 202.3, 106.6): a
+/// `ManaValue` property tested `GreaterOrEqual` against a constant. Any other
+/// comparison, property or operand is not it.
+fn mana_value_at_least(f: &Value) -> Option<u8> {
+    let a = args(f);
+    if kind(f) != Some("Property") || a.get("property").and_then(Value::str) != Some("ManaValue") {
+        return None;
+    }
+    let t = field(a, "test");
+    let (c, v) = (args(t), field(args(t), "value"));
+    let ok = kind(t) == Some("Compare")
+        && c.get("comparison").and_then(Value::str) == Some("GreaterOrEqual")
+        && kind(v) == Some("Constant");
+    ok.then(|| args(v).uint())
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok())
 }
 
 /// Whether `e` is an effect a rider's trigger may run: it reads its controller

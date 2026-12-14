@@ -84,6 +84,26 @@ fn a_rider_for_a_commander_type_is_its_own_test() {
     assert_eq!((r.test, r.arg, r.grant), (table::SHARES_COMMANDER_TYPE, 0, table::NO_GRANT));
 }
 
+/// The rider for a spell of a mana value or more is a row of its own whose operand is
+/// the value (CR 106.6, 202.3); two values are two rows.
+#[test]
+fn a_rider_for_a_mana_value_is_its_own_test_with_the_value() {
+    let with = |n: u8| {
+        let mut card = stone(2);
+        let Ability::Activated { body, .. } = &mut card.abilities[0] else {
+            unreachable!()
+        };
+        let Effect::AddManaWhenSpent(w) = &mut body.effects[0] else {
+            unreachable!()
+        };
+        w.spells = SpentOn::ManaValueAtLeast(n);
+        card
+    };
+    let row = compile(&with(6), &Subtypes::default()).expect("compiles");
+    let r = &row.riders[0];
+    assert_eq!((r.test, r.arg, r.grant), (table::MANA_VALUE_AT_LEAST, 6, table::NO_GRANT));
+}
+
 /// One mana of the commander's identity with a rider (CR 106.1, 903.4f): one ability
 /// for each colour, each limited to that colour's bit and sharing the one rider row.
 #[test]

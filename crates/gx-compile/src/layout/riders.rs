@@ -35,6 +35,9 @@ pub(super) fn finish(st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
             RiderKey::Trigger(SpentOn::SharesCommanderType, _) => {
                 (table::SHARES_COMMANDER_TYPE, None, table::NO_GRANT)
             }
+            RiderKey::Trigger(SpentOn::ManaValueAtLeast(_), _) => {
+                (table::MANA_VALUE_AT_LEAST, None, table::NO_GRANT)
+            }
             RiderKey::Haste(sub, until) => {
                 let grant = match until {
                     RiderUntil::EndOfTurn => table::HASTE_EOT,
@@ -59,7 +62,10 @@ pub(super) fn finish(st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
         row.riders.push(Rider {
             row: st.rider_class(&key)? & table::ROW_MASK,
             test,
-            arg: name.map_or(Ok(0), |n| st.id(n))?,
+            arg: match (&key, name) {
+                (RiderKey::Trigger(SpentOn::ManaValueAtLeast(n), _), _) => u16::from(*n),
+                (_, name) => name.map_or(Ok(0), |n| st.id(n))?,
+            },
             grant,
             trigger,
         });

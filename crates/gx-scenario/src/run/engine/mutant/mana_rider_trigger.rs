@@ -14,6 +14,8 @@ group! {
     RiderFirstCommanderOnly,
     /// A mana ability limited to the commander's identity makes any colour (wrong, CR 903.4f).
     IdentityManaLimitIgnored,
+    /// A rider for spells of a mana value or more ignores the value (wrong, CR 202.3, 106.6).
+    RiderManaValueIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +24,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RiderCommanderOnBattlefieldOnly, "mana-rider-reads-battlefield-commander-only"),
     (M::RiderFirstCommanderOnly, "mana-rider-reads-first-commander-only"),
     (M::IdentityManaLimitIgnored, "mana-identity-limit-ignored"),
+    (M::RiderManaValueIgnored, "mana-rider-mana-value-ignored"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -52,6 +55,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["106.6"],
         &["a-real-land-adds-only-a-colour-of-its-commanders-identity"],
     ),
+    (
+        M::RiderManaValueIgnored,
+        &["106.6"],
+        &["mana-spent-on-a-spell-below-the-mana-value-makes-no-trigger"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -59,4 +67,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RiderCommanderOnBattlefieldOnly, "gx-core::mana::rider"),
     (M::RiderFirstCommanderOnly, "gx-core::mana::rider"),
     (M::IdentityManaLimitIgnored, "gx-core::control::activate::identity"),
+    (M::RiderManaValueIgnored, "gx-core::mana::rider"),
 ];
