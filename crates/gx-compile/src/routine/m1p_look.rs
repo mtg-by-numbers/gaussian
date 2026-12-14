@@ -142,7 +142,12 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
 /// or bottom of the library) one at a time, in the order `seat` picks them
 /// (CR 401.4): `SEARCH` with the look-choice bit asks without showing the
 /// order to anyone else, and the last card is moved without a choice.
-fn order_rest(zone: u16, seat: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+pub(in crate::routine) fn order_rest(
+    zone: u16,
+    seat: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     // Test-only wrong compile (CR 401.4): the looker's order is not asked and
     // the cards stay where they are.
     if crate::toggle::on("look-order-ignored") {

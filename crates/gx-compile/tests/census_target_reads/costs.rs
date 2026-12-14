@@ -100,6 +100,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::Hideaway { .. } | Library::RevealTop { .. } => {}
+        Library::RevealPiles { player, .. } => player_ref(*player, seen),
         Library::PutAttacking {
             from,
             controller,

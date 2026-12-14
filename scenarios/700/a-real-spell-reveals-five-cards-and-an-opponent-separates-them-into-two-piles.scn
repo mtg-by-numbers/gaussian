@@ -1,0 +1,79 @@
+# CR 700.3: effects may group objects into piles; each object is in exactly one pile and a pile
+# may be empty (700.3a, 700.3d), and the objects stay in their zone while they are separated
+# (700.3c). A real instant (Oracle id 437b2dab-15e0-4b9a-a204-58622d37a3b3) has its controller
+# reveal the top five cards of their library; an opponent separates them; the controller puts
+# one pile into their hand and the other into their graveyard. Four seats: the controller picks
+# which opponent separates (p3), that opponent alone makes the split, the controller takes the
+# pile they pick.
+scenario a-real-spell-reveals-five-cards-and-an-opponent-separates-them-into-two-piles
+cites 700.3
+source cr-rule 700.3
+seats 4
+format commander
+tag spell library pile oracle multiplayer
+def "Stand-in Piles" oracle 437b2dab-15e0-4b9a-a204-58622d37a3b3
+
+[setup]
+card p1 hand "Stand-in Piles" as @spell
+card p1 library "Filler Card" as @c1
+card p1 library "Filler Card" as @c2
+card p1 library "Filler Card" as @c3
+card p1 library "Filler Card" as @c4
+card p1 library "Filler Card" as @c5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p3 choose
+offered choose @c1
+offered choose @c2
+offered choose @c3
+offered choose @c4
+offered choose @c5
+offered choose done
+zone @c1 library
+zone @c5 library
+
+[actions]
+p3 choose @c1
+p3 choose @c2
+p3 choose done
+
+[expect]
+decision p1 choose
+zone @c1 library
+zone @c3 library
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @c1 hand
+zone @c2 hand
+zone @c3 graveyard
+zone @c4 graveyard
+zone @c5 graveyard
+count p1 hand 2
+count p1 graveyard 4
