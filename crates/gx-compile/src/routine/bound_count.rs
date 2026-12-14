@@ -10,29 +10,60 @@
 //! else (a static filter, a target, a count outside a loop) keeps its
 //! `engine:bound player ...` refusal.
 
+use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjSet, Relation};
+use gx_ir::value::Value;
 
-/// `f` with the loop's player `k` read from seat register `r`.
-fn filter(f: &Filter, k: u8, r: u8) -> Filter {
+/// `f` with the loop's player `k` read as `to`.
+pub(super) fn filter(f: &Filter, k: u8, to: Relation) -> Filter {
     let rel = |x: &Relation| match x {
-        Relation::Bound(b) if *b == k => {
-            // Wrong compile (scenario mutant): the ability's controller's
-            // objects are counted at every seat.
-            if crate::toggle::on("bound-count-is-controllers") {
-                Relation::You
-            } else {
-                Relation::TargetPlayer(r)
-            }
-        }
+        Relation::Bound(b) if *b == k => to,
         other => *other,
     };
     match f {
-        Filter::AllOf(v) => Filter::AllOf(v.iter().map(|x| filter(x, k, r)).collect()),
-        Filter::AnyOf(v) => Filter::AnyOf(v.iter().map(|x| filter(x, k, r)).collect()),
-        Filter::Not(x) => Filter::Not(Box::new(filter(x, k, r))),
+        Filter::AllOf(v) => Filter::AllOf(v.iter().map(|x| filter(x, k, to)).collect()),
+        Filter::AnyOf(v) => Filter::AnyOf(v.iter().map(|x| filter(x, k, to)).collect()),
+        Filter::Not(x) => Filter::Not(Box::new(filter(x, k, to))),
         Filter::Controller(x) => Filter::Controller(rel(x)),
         Filter::Owner(x) => Filter::Owner(rel(x)),
+        // CR 608.2d: "the greatest power among creatures that player controls".
+        Filter::Compare(p, c, Value::Expr(e)) => match &**e {
+            Expr::Most(q, s) => Filter::Compare(
+                *p,
+                *c,
+                Value::Expr(Box::new(Expr::Most(*q, within(s, k, to)))),
+            ),
+            _ => f.clone(),
+        },
         other => other.clone(),
+    }
+}
+
+/// `s` with the loop's player `k` read as `to` in its filter.
+pub(super) fn within(s: &ObjSet, k: u8, to: Relation) -> ObjSet {
+    match s {
+        ObjSet::Zone {
+            zone,
+            players,
+            filter: f,
+        } => ObjSet::Zone {
+            zone: *zone,
+            players: *players,
+            filter: filter(f, k, to),
+        },
+        ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| within(x, k, to)).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The relation that reads seat register `r`.
+fn to(r: u8) -> Relation {
+    // Wrong compile (scenario mutant): the ability's controller's objects are
+    // counted at every seat.
+    if crate::toggle::on("bound-count-is-controllers") {
+        Relation::You
+    } else {
+        Relation::TargetPlayer(r)
     }
 }
 
@@ -46,7 +77,7 @@ pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
         } => ObjSet::Zone {
             zone: *zone,
             players: players.as_ref().map(|p| super::players::set(p, k, r)),
-            filter: filter(f, k, r),
+            filter: filter(f, k, to(r)),
         },
         ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| set(x, k, r)).collect()),
         other => other.clone(),

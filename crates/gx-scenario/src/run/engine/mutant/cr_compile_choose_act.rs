@@ -26,6 +26,12 @@ group! {
     /// "The greatest mana value among" is not read: every creature the chooser
     /// controls is offered (wrong, CR 608.2d).
     ChooseActGreatestIgnored,
+    /// The controller chooses at every opponent's turn, not the opponent (wrong,
+    /// CR 608.2d, 101.4).
+    ChooseEachControllerChooses,
+    /// The controller chooses among the first opponent's permanents only
+    /// (wrong, CR 608.2d).
+    ChooseEachFirstOpponent,
     /// Each player searches, puts and shuffles before the next one chooses
     /// (wrong, CR 101.4).
     EachSearchInTurn,
@@ -85,6 +91,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ChooseEachControllerChooses,
+        &["609.1"],
+        &["a-real-chapter-has-each-opponent-choose-their-own-greatest-value-and-return-them-together"],
+    ),
+    (
+        M::ChooseEachFirstOpponent,
+        &["609.1"],
+        &["a-real-arrival-trigger-has-the-controller-choose-each-opponents-greatest-power"],
+    ),
+    (
         M::EachSearchInTurn,
         &["101.4"],
         &["a-real-each-player-search-chooses-in-turn-order-then-all-put-together"],
@@ -101,6 +117,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseKindsOwnOnly, "gx-compile::routine::choose_act::kinds"),
     (M::ChooseKindsByKind, "gx-compile::routine::choose_act::kinds"),
     (M::ChooseActGreatestIgnored, "gx-front::lower::lanes::choose_act"),
+    (M::ChooseEachControllerChooses, "gx-compile::routine::choose_act::each"),
+    (M::ChooseEachFirstOpponent, "gx-compile::routine::choose_act::each"),
     (M::EachSearchInTurn, "gx-compile::routine::players::together"),
 ];
 
@@ -115,6 +133,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChooseKindsOwnOnly => "choose-kinds-own-only",
         M::ChooseKindsByKind => "choose-kinds-by-kind",
         M::ChooseActGreatestIgnored => "choose-act-greatest-ignored",
+        M::ChooseEachControllerChooses => "choose-each-controller-chooses",
+        M::ChooseEachFirstOpponent => "choose-each-first-opponent",
         M::EachSearchInTurn => "each-search-in-turn",
     }
 }
