@@ -220,15 +220,15 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Shared per-listing facts for `DeclareAttackers`.
-struct Scan {
-    seat: u8,
+pub(super) struct Scan {
+    pub(super) seat: u8,
     walkers: SlotSet,
-    active: Active,
+    pub(super) active: Active,
     base_cost: Pips,
 }
 
 impl Scan {
-    fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    pub(super) fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         field: &SlotSet,
@@ -297,7 +297,7 @@ fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Whether a CR 508.1d requirement can stand in the way at all: the program
 /// has a rule or active attack-requirement check, and the attacking seat has a
 /// live opponent to attack.
-fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     active: &Active,
@@ -308,7 +308,7 @@ fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// CR 508.1d: `u` must attack now, and has at least one tax-free legal target
 /// that obeys a requirement.
-fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     scan: &Scan,
@@ -395,7 +395,7 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// CR 508.1a: an untapped creature `seat` controls that is not attacking,
 /// has no defender, or a rule lets it attack although it has (702.3b, 609.4: it keeps the keyword) and is not summoning sick unless it has haste
 /// (302.6, 702.10b).
-fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     seat: u8,
@@ -428,7 +428,7 @@ fn wrong_range(from: u8, s: u8, n: usize) -> bool {
 
 /// Pushes `slot`'s `ATTACK` codes: each live opponent, then each planeswalker
 /// an opponent controls, in slot order (CR 508.1b).
-fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     scan: &Scan,
     u: &Unit,

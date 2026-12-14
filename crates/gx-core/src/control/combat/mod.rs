@@ -56,12 +56,15 @@ pub mod count;
 pub mod damage;
 pub mod declared;
 pub(crate) mod defended;
+mod exclude;
 mod exert;
 mod pay;
 pub mod require;
 pub(crate) mod reselect;
 mod rule;
 pub mod solver;
+
+pub use exclude::{can_skip, has_slot, options_excluding, set_slot};
 
 /// Card-type bits of `chars::types` (02-signature order).
 pub mod ty {

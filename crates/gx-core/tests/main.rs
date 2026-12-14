@@ -81,6 +81,7 @@ files! {
     class_layout = "class_layout.rs",
     class_sources = "class_sources.rs",
     combat_checks = "combat_checks.rs",
+    combat_exclude = "combat_exclude.rs",
     combat_frames = "combat_frames.rs",
     combat_list_once = "combat_list_once.rs",
     combat_mark = "combat_mark.rs",

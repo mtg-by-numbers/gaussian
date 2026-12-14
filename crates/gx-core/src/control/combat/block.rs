@@ -34,10 +34,9 @@ use crate::control::{
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 mod landwalk;
-mod pairs;
+pub(super) mod pairs;
 mod send;
 
-pub(super) use pairs::blocker_counts;
 pub use pairs::evasion_allows;
 use pairs::{
     Attackers, blockers, build_solver, can_block, can_block_unit, owed_menace, pair_allowed,
