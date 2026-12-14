@@ -1,6 +1,7 @@
-# "At the beginning of your end step, if a creature died under your control this
-# turn, draw a card" (Oracle id dd757328, with its enters trigger not in play),
-# an intervening "if" tested when the step begins (CR 603.4). A creature dies
+# An end step trigger (Oracle id dd757328, with its enters trigger not in play)
+# that draws a card if a creature died under its controller's control this turn,
+# an intervening condition tested when the step begins (CR 603.4). A creature
+# dies
 # under the control of the seat that controlled it on the battlefield (CR
 # 700.4), so a creature another seat controlled dying in the first seat's own
 # turn is no such death: no trigger. In its next turn one of its own creatures

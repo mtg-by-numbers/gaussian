@@ -1,7 +1,7 @@
-# An intervening "if" is checked when the trigger event happens (CR 603.4).
-# A real creature (Oracle id 525d1562-4fb6-4df3-ab6d-ab6a94c866e0): "When this
-# creature dies, if there's a Desert card in your graveyard or you control a
-# Desert, target opponent discards a card." Neither Desert: no trigger. A
+# An intervening condition is checked when the trigger event happens (CR 603.4).
+# A real creature (Oracle id 525d1562-4fb6-4df3-ab6d-ab6a94c866e0) whose dies
+# trigger makes a target opponent discard a card if a Desert card is in its
+# controller's graveyard or they control a Desert. Neither Desert: no trigger. A
 # Desert card in the graveyard alone: it triggers. A Desert on the battlefield
 # alone: it triggers (the land's own enters trigger counts once, too).
 scenario an-or-condition-holds-when-either-member-does

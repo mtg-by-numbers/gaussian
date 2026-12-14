@@ -1,4 +1,5 @@
-# "Whenever you gain life for the first time each turn" triggers once, on the
+# A trigger on the first time its controller gains life each turn fires once, on
+# the
 # first life gain of a turn, and not on a later gain (CR 603.2, 119.9): the
 # event's own points are counted, so one gain of two is the first gain.
 scenario first-life-gain-each-turn

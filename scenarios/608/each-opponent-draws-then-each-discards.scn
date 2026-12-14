@@ -1,6 +1,6 @@
 # CR 608.2e: the same two one-step actions over several players, but over the
-# caster's opponents only: "each opponent draws a card, then each opponent
-# discards a card". The caster is not one of them: they draw nothing and
+# caster's opponents only: each opponent draws a card, then each opponent
+# discards a card. The caster is not one of them: they draw nothing and
 # discard nothing. All three opponents have drawn before the first of them is
 # asked to discard, and the discards are chosen in APNAP order.
 scenario each-opponent-draws-then-each-discards
