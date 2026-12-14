@@ -29,6 +29,9 @@ group! {
     /// "Attacked with three or more creatures this turn" counts the creatures
     /// that entered, not those declared as attackers (wrong, CR 508.1a).
     AttackedCountReadsEntries,
+    /// "The exiled card's toughness" reads the spell's own toughness, not the
+    /// card an earlier instruction moved (wrong, CR 608.2h, 400.7).
+    MovedPropertyReadsSource,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -68,7 +71,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LifeThatMuchReadsOne,
         &["119.3"],
-        &["a-real-trigger-on-life-gained-loses-the-life-that-much"],
+        &[
+            "a-real-trigger-on-life-gained-loses-the-life-that-much",
+            "a-real-trigger-on-an-opponents-life-lost-gains-the-life-that-much",
+        ],
     ),
     (
         M::AttackedCountReadsEntries,
@@ -79,6 +85,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AttackUnlessFilterDropped,
         &["802.3a"],
         &["a-real-creature-attacks-only-a-player-who-controls-an-island"],
+    ),
+    (
+        M::MovedPropertyReadsSource,
+        &["608.2h"],
+        &["a-real-spell-reads-the-toughness-of-the-card-it-exiled"],
     ),
 ];
 
@@ -91,6 +102,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackUnlessFilterDropped, "gx-front::lower::rule"),
     (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
     (M::AttackedCountReadsEntries, "gx-front::lower::lanes::attacked_count"),
+    (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -104,6 +116,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttackUnlessFilterDropped => "attack-unless-filter-dropped",
         M::LifeThatMuchReadsOne => "life-trigger-amount-one",
         M::AttackedCountReadsEntries => "attacked-count-reads-entries",
+        M::MovedPropertyReadsSource => "moved-property-reads-source",
     }
 }
 
