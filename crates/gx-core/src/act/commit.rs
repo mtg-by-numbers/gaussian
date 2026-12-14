@@ -170,7 +170,7 @@ where
     } else {
         None
     };
-    crate::trigger::with_matches(rows.len(), |matches| -> Result<(), ActError> {
+    let mut body = |matches: &mut crate::trigger::Matches<'_>| -> Result<(), ActError> {
         let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, matches)
             .map_err(ActError::Trigger)?;
         let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
@@ -195,11 +195,31 @@ where
             )?;
         }
         Ok(())
-    })?;
+    };
+    with_lists(rows.len(), &mut body)?;
     for ev in rows {
         run.obs.after_write(&stamped(ev));
     }
     Ok(())
+}
+
+/// Runs `body` over the match list a batch of `rows` rows needs. A batch whose
+/// matches outgrew the in-place list starts again over the larger one: from
+/// before `look_back`, which emits nothing, and after `commit_phases` rolled
+/// its guard back (a phase-4 overflow), so the second run sees the store and
+/// log the first one did and every event is emitted once.
+fn with_lists(
+    rows: usize,
+    body: &mut impl FnMut(&mut crate::trigger::Matches<'_>) -> Result<(), ActError>,
+) -> Result<(), ActError> {
+    match crate::trigger::with_matches(rows, &mut *body) {
+        Err(ActError::Trigger(crate::trigger::TrigError::Matches(cap)))
+            if (cap as usize) < crate::trigger::MAX_MATCHES =>
+        {
+            crate::trigger::with_spill(body)
+        }
+        r => r,
+    }
 }
 
 /// Phases 3 and 4 under one undo guard: a refused row or phase-4 `TriggerPend`
