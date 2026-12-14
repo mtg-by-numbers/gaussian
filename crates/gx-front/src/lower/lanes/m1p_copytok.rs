@@ -4,6 +4,7 @@
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | `CreateTokens` of one `Copy { object, exceptions }` recipe, one player, plain or tapped entry | `Effect::CreateTokenCopies { count, who, of, except, tapped }` | 707.2, 701.7a, 111.2 |
+//! | `CreateTokens` of one `CopyEach { objects, exceptions }` recipe, amount 1 | `Effect::CreateTokenCopiesEach { who, of, except, tapped }` | 707.2, 701.7a, 608.2f |
 //!
 //! | Exception | `CopyExcept` field | CR |
 //! |---|---|---|
@@ -31,12 +32,13 @@ use crate::lower::{args, empty, kind, null, Refusal};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerSet;
 use gx_ir::keyword::Keyword;
-use gx_ir::tokens::{CopyExcept, CopyTokens};
+use gx_ir::tokens::{CopyEach, CopyExcept, CopyTokens};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): a card
 /// whose copy carries an exception refuses by the exception's kind.
 pub const KINDS: &[&str] = &[
     "TokenRecipe::Copy",
+    "TokenRecipe::CopyEach",
     "CopyException::SetPowerToughness",
     "CopyException::Colors",
     "CopyException::Subtypes",
@@ -136,7 +138,11 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         return None;
     }
     let tokens = a.get("tokens")?.arr()?;
-    let copy = tokens.first()?.get("recipe")?.get("Copy")?;
+    let recipe = tokens.first()?.get("recipe")?;
+    if let Some(each) = recipe.get("CopyEach") {
+        return Some(copy_each(tokens, each, a));
+    }
+    let copy = recipe.get("Copy")?;
     Some((|| {
         if tokens.len() != 1 {
             return Err("engine:token several".into());
@@ -171,4 +177,28 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             Some(at) => Effect::CreateTokenCopiesAttacking(made, at),
         })
     })())
+}
+
+/// `CreateTokens` of one `CopyEach` recipe: one copy of each member of the set (CR 707.2, 608.2f).
+fn copy_each(tokens: &[Value], each: &Value, a: &Value) -> Result<Effect, Refusal> {
+    if tokens.len() != 1 {
+        return Err("engine:token several".into());
+    }
+    let e = a.get("entry").unwrap_or(&Value::Null);
+    if !(null(e.get("controller")) && empty(e.get("counters")) && empty(e.get("states"))) {
+        return Err("engine:token entry".into());
+    }
+    let PlayerSet::One(who) = player_set(a.get("players").unwrap_or(&Value::Null))? else {
+        return Err("engine:token controller".into());
+    };
+    let amount = tokens.first().and_then(|t| t.get("amount"));
+    if !matches!(number(amount.unwrap_or(&Value::Null))?, gx_ir::value::Value::Fixed(1)) {
+        return Err("engine:token copy each amount".into());
+    }
+    Ok(Effect::CreateTokenCopiesEach(Box::new(CopyEach {
+        who,
+        of: crate::lower::filter::set(each.get("objects").unwrap_or(&Value::Null))?,
+        except: except(each.get("exceptions").unwrap_or(&Value::Null))?,
+        tapped: matches!(e.get("tapped"), Some(Value::Bool(true))),
+    })))
 }

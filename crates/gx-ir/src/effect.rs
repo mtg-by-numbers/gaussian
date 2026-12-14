@@ -9,7 +9,6 @@
 
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use crate::value::Value;
-
 mod counter;
 pub use counter::Counter;
 mod destination;
@@ -34,6 +33,8 @@ mod who;
 pub use who::Players;
 mod keyword_act;
 pub use keyword_act::{KeywordAct, ManifestKind};
+mod body;
+pub use body::{Body, TargetCount};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
@@ -707,44 +708,7 @@ pub enum Effect {
     CreateTokensBlocking(Box<crate::tokens::CreateTokens>, ObjRef),
     /// A copy of a spell for named objects, without asking (CR 707.10d, 707.10e).
     CopySpellTo(Box<CopySpellTo>),
-}
-
-/// An ability's announced targets and its effects in order.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Body {
-    /// Targets, one spec per target (CR 601.2c).
-    pub targets: Vec<Target>,
-    /// Effects, in order (CR 608.2c).
-    pub effects: Vec<Effect>,
-    // M1T-5
-    /// The divided form of the target word that `targets` spreads one spec per
-    /// target (CR 601.2d): `Some` only a [`TargetForm::Divided`]; its `total`
-    /// is what the controller divides as the spell is put on the stack, and
-    /// `Value::Share(i)` reads target `i`'s share. `None` for no division.
-    pub divided: Option<TargetForm>,
-    // M1S-11
-    /// The per-player form of the target word that `targets` spreads one spec
-    /// per target (CR 115.1c): `Some` only a [`TargetForm::PerPlayer`]; target
-    /// `i` is the one announced for the `i`-th player of its `players`, filtered
-    /// `Relation::OpponentSeat(i)`. `None` for no per-player word.
-    pub per_player: Option<TargetForm>,
-    // #2728
-    /// The words of `targets` whose number the announced X sets (CR 601.2c,
-    /// 107.3a); empty for constants.
-    pub counts: Vec<TargetCount>,
-}
-
-/// A target word spread over `places` optional targets from `start` whose
-/// number the announced X bounds: at most X (`max_x`), at least X too (`min_x`).
-/// No more than eight targets in all (the engine's limit).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TargetCount {
-    /// The word's first target.
-    pub start: u8,
-    /// The places it spreads over.
-    pub places: u8,
-    /// "X target ...": fewer than X may not be chosen.
-    pub min_x: bool,
-    /// More than X may not be chosen.
-    pub max_x: bool,
+    // SIGN: #5159 list 098 PR b, appended
+    /// One token copy of each object of a set (CR 707.2, 701.7a, 608.2f).
+    CreateTokenCopiesEach(Box<crate::tokens::CopyEach>),
 }
