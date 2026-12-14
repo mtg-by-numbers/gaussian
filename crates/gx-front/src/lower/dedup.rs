@@ -77,6 +77,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Changeling
         | Keyword::Partner
         | Keyword::PartnerText(_)
+        | Keyword::PartnerWith(_)
         | Keyword::ChooseBackground
         | Keyword::DoctorsCompanion
         | Keyword::Madness(_)

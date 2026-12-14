@@ -46,7 +46,7 @@ use colours::ability_colours;
 pub use faces::{compile_card, compile_lowered};
 mod identity;
 use identity::cost_colours;
-pub use identity::{deck_facts, identity, identity_of, kinds_of};
+pub use identity::{deck_facts, deck_facts_named, identity, identity_of, kinds_of};
 mod alt_targets;
 mod atkwith;
 mod blocked;

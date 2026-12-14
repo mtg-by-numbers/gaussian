@@ -235,6 +235,10 @@ pub enum Keyword {
     /// creature you control and an unattach, each at sorcery speed, and the
     /// Equipment is not a creature while attached.
     Reconfigure(ManaCost),
+    // Deck-reasons batch D (D-LABEL append): the partner ability that names its
+    // partner; the deck check resolves the name against the deck's table.
+    /// 702.124j: "partner with [name]", the other card's name as printed.
+    PartnerWith(String),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

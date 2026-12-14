@@ -14,8 +14,9 @@
 //! four "partner—[text]" abilities, choose a Background and Doctor's
 //! companion, each to its `Keyword`; `gx-compile::layout` writes the deck
 //! check's pairing from it. It lowers "can be your commander" (CR 903.3a)
-//! to `Ability::CanBeCommander`, which the deck check's kinds read. Refused by name: `PartnerKind::With` (a name
-//! needs the deck's name table, and its search trigger, CR 702.124j),
+//! to `Ability::CanBeCommander`, which the deck check's kinds read. `PartnerKind::With` lowers to
+//! `Keyword::PartnerWith` carrying the printed name (CR 702.124j); the compile
+//! resolves it against the deck's name table. Refused by name:
 //! `PartnerKind::NamedGroup`, and every other `DeckRule`.
 //! `PlayerNumber::CommanderColorIdentity` is the arith family's, which lowers
 //! it as the number of colours an identity life cost pays (`Expr::IdentityColours`,
@@ -46,10 +47,11 @@ pub const KINDS: &[&str] = &[
     "PartnerKind::FatherAndSon",
     "PartnerKind::FriendsForever",
     "PartnerKind::Survivors",
+    "PartnerKind::With",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cmdr/4";
+pub const VERSION: &str = "cmdr/5";
 
 /// The effect a `ManaProduction` `m` that no other arm takes lowers to, or
 /// `None` for today's `ManaProduction::` refusal (`super::ability`,
@@ -112,6 +114,9 @@ fn deck_keyword(r: &Value) -> Result<Keyword, Refusal> {
         Some("Survivors") => partner_text::SURVIVORS,
         Some(other) => return Err(format!("PartnerKind::{other}")),
         None => {
+            if let Some(n) = p.get("With").and_then(Value::str) {
+                return Ok(Keyword::PartnerWith(n.to_owned()));
+            }
             let name = p
                 .obj()
                 .and_then(|o| o.first())
