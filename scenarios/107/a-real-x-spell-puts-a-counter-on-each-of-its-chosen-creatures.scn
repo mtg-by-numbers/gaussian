@@ -1,0 +1,44 @@
+# Four seats. A real {X}{G} instant (Oracle id 6dbeeb49-55c6-4ceb-94dd-3e4110dff8c0): put a
+# +1/+1 counter on each of up to X target creatures you control. Cast with X = 2 at two of
+# the three creatures p1 controls: both get their counter and the third is left alone
+# (CR 601.2c, 608.2c), whatever the word's eight target places leave of the routine's registers.
+scenario a-real-x-spell-puts-a-counter-on-each-of-its-chosen-creatures
+cites 107.3
+source cr-rule 107.3
+seats 4
+format commander
+tag target counters x oracle multiplayer
+def "Stand-in Guard" oracle 6dbeeb49-55c6-4ceb-94dd-3e4110dff8c0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bronze Sentinel" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 hand "Stand-in Guard" as @guard
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Bronze Sentinel" as @sentinel
+card p1 battlefield "Moss Bear" as @idle
+card p2 battlefield "Moss Bear" as @foe
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @guard x 2 target @bear target @sentinel target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @guard graveyard
+power @bear 3
+toughness @bear 3
+power @sentinel 4
+toughness @sentinel 4
+power @idle 2
+toughness @idle 2
+power @foe 2
