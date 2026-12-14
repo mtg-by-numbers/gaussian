@@ -821,14 +821,15 @@ fn payment_found(game: &Game, p: &Policy, me: PlayerId, o: &ActionOption, kicked
 }
 
 /// The mana cost of the card's one kicker (CR 702.33a), for its kicked cast; `None` for no kicker, a
-/// multikicker, a second kicker or a waterbend kicker (no `FLAG_KICKED` form).
+/// multikicker, a second kicker or a waterbend kicker (no `FLAG_KICKED` form). Another optional cost paid once by a
+/// sacrifice (bargain, CR 702.166a; casualty, CR 702.153a) is listed in the same way.
 fn kicker_cost(game: &Game, me: PlayerId, o: &ActionOption) -> Option<ManaCost> {
     let s = o.source?;
     let card = game.cards.get(game.state.obj(s).card);
     // A kicker whose cost is not mana alone ("Kicker—Sacrifice an artifact or creature") is the card's one
     // optional kicker cost here.
     let Some(k) = card.kicker.as_ref() else {
-        let oc = card.optional_cost.as_ref().filter(|oc| oc.kicker && !oc.repeatable && !oc.flash)?;
+        let oc = card.optional_cost.as_ref().filter(|oc| !oc.repeatable && !oc.flash)?;
         return sacrifice_payable(game, me, s, &oc.cost).then_some(oc.cost.mana);
     };
     if k.multi || k.waterbend {
@@ -870,7 +871,13 @@ fn cast_x(game: &Game, o: &ActionOption) -> u16 {
         let ways = &game.cards.get(game.state.obj(s).card).ways;
         ways.get(usize::from(o.index) - 1).is_some_and(|w| w.from != ZoneKind::Hand)
     });
-    if printed && from_elsewhere { 0 } else { u16::from(o.index) }
+    match o.index {
+        // Overload is the card's alternative cost (CR 702.96a); a prototyped spell is cast as another face (CR 718.3).
+        WAY_OVERLOAD => 1,
+        WAY_PROTOTYPE => PROTOTYPED,
+        _ if printed && from_elsewhere => 0,
+        way => u16::from(way),
+    }
 }
 
 fn canon_step(s: Step) -> u8 {
@@ -944,6 +951,8 @@ pub struct Canon {
     second_way: Option<(ObjectId, bool)>,
     /// The payment of the cast or activation being made has begun: its targets are chosen (CR 601.2c, 601.2g).
     payment_begun: bool,
+    /// The sets of modes the cast just chosen can pay for ([`Self::payable_modes`]).
+    pub(crate) mode_sets: Option<Vec<u32>>,
     /// The answers [`payment_found`] has tried in this game.
     tried: usize,
     /// What [`Self::read_yield`] read since the last priority decision.
@@ -962,7 +971,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, tried: 0, yields: HashMap::new() }
+        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), taking: None, costed_run: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -1603,6 +1612,28 @@ impl Canon {
         (!xs.is_empty()).then_some(xs)
     }
 
+    /// The sets of modes (a bit each) of a cast whose modes have costs of their own (spree, CR 702.172a; tiered, CR
+    /// 702.183a) that the seat can pay for, with the rest of the cost (CR 601.2b, 601.2f); `None` for any other option.
+    fn payable_modes(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Option<Vec<u32>> {
+        if o.kind != ActionKind::CastSpell {
+            return None;
+        }
+        let modes = game.cards.get(game.state.obj(o.source?).card).modal?.modes;
+        if modes.len() > 8 || modes.iter().all(|m| m.cost.is_zero()) {
+            return None;
+        }
+        let cost = cost_of(game, o).map(|c| changed_cost(game, me, o, c))?;
+        let have = i64::from(game.state.player(me).life);
+        let mut sets = Vec::new();
+        for set in 1..1u32 << modes.len() {
+            let parts: Vec<&ManaCost> = std::iter::once(&cost).chain(modes.iter().enumerate().filter(|(i, _)| set >> i & 1 == 1).map(|(_, m)| &m.cost)).collect();
+            if self.can_pay(game, me, options, o, &parts, 0, have)? {
+                sets.push(set);
+            }
+        }
+        Some(sets)
+    }
+
     /// The announcement of a cast's `X` as gaussian poses it: a `NUMBER` pick over the values the seat can
     /// pay. `None` (answered natively) when no cast with an `{X}` was chosen.
     fn announce_x(&mut self, game: &Game, purpose: u64, me: PlayerId) -> Option<Answer> {
@@ -1806,7 +1837,8 @@ impl Canon {
             {
                 continue;
             }
-            if k != act::PLAY_LAND && !self.affordable(game, me, options, o) {
+            // A spell whose modes each cost something is listed where one of them can be paid (CR 702.172a).
+            if k != act::PLAY_LAND && (!self.affordable(game, me, options, o) || self.payable_modes(game, me, options, o).is_some_and(|sets| sets.is_empty())) {
                 self.left_out(game, p, me, o, &OptRec { kind: k, ability, ..OptRec::default() });
                 continue;
             }
@@ -1852,6 +1884,7 @@ impl Canon {
                 p.paying_act = k;
             }
         }
+        self.mode_sets = self.payable_modes(game, me, options, o);
         self.x_values = if matches!(recs[i].kind, act::CAST | act::ACTIVATE) { self.payable_x(game, me, options, o) } else { None };
         let purpose = self.paying_purpose(game, p);
         // X is announced before the targets the action names (CR 601.2b, 601.2c), as gaussian poses it.
@@ -2392,10 +2425,12 @@ impl Canon {
                 let purpose = self.asked_purpose(game, p, *source);
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
             }
-            RequestKind::DistributeCards { cards, destinations, source, .. } => {
+            RequestKind::DistributeCards { cards, destinations, source, may_shuffle } => {
                 let purpose = self.asked_purpose(game, p, *source);
+                // The text of what it is now: a land that entered as a copy has the copied land's.
+                let any_order = game.cards.get(game.chars(*source).card).text.to_ascii_lowercase().contains("in any order");
                 self.native_unless(game, p, request, st, |c| {
-                    c.put_on_top(cards, destinations).or_else(|| c.arrange(game, me, cards, destinations)).or_else(|| c.set_aside(game, me, purpose, cards, destinations))
+                    c.put_on_top(cards, destinations).or_else(|| c.arrange(game, me, cards, destinations)).or_else(|| c.looked(game, me, purpose, cards, destinations, *may_shuffle, any_order))
                 })
             }
             RequestKind::ChooseSubtype { choices, .. } => {
@@ -2442,10 +2477,10 @@ impl Canon {
                 // Partner B lists the two ways in either order: the one that leaves less mana to pay is the other cost.
                 Answer::Modes(eligible.iter().copied().min_by_key(|&m| (mana_asked(game, me, request, m), m)).into_iter().collect())
             }
-            // A kicker that is no mana ("Kicker—Sacrifice a creature", CR 702.33a): not paid, or paid, as chosen with
-            // the cast.
+            // A kicker that is no mana ("Kicker—Sacrifice a creature", CR 702.33a), bargain or casualty: not paid, or paid,
+            // as chosen with the cast.
             RequestKind::ChooseModes { additional_cost: true, source, eligible, .. }
-                if self.kick_pending && eligible.len() == 2 && game.cards.get(game.state.obj(*source).card).optional_cost.as_ref().is_some_and(|c| c.kicker) =>
+                if self.kick_pending && eligible.len() == 2 && game.cards.get(game.state.obj(*source).card).optional_cost.is_some() =>
             {
                 self.kick_pending = false;
                 Answer::Modes(vec![eligible[1]])
@@ -2582,6 +2617,9 @@ impl Canon {
                 } else {
                     0
                 };
+                if !paying {
+                    self.mode_sets = None;
+                }
                 let eligible: Vec<u32> = eligible.iter().map(|&m| m as u32).collect();
                 self.native_unless(game, p, request, st, |c| c.modes(game, me, purpose, &eligible, *count as usize, *at_most as usize))
             }
@@ -2684,6 +2722,12 @@ impl Canon {
             }
             // Unleash (CR 702.98a) is gaussian's entry choice: `MODE` 0 the counter, 1 none.
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "Unleash" => self.two_modes(game, me),
+            // "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4, 608.2d) is no "you may":
+            // gaussian's two options in printed order, `MODE` 0 the top, 1 the bottom.
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "PutOnTop" && (q.yes, q.no) == ("Top", "Bottom") && !q.ask.contains(" and ") => self.two_modes(game, me),
+            RequestKind::May { purpose: Purpose::Ask(q), source } if q.verb == "CopyAsEnters" => {
+                self.native_unless(game, p, request, st, |c| c.enter_as_copy(game, request, *source).or_else(|| c.may(game, me, 0)))
+            }
             // "You may discard a card. If you don't, you lose 5 life": declining has a consequence, so it is an `UNLESS`.
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.ask.contains(" instead of losing ") => {
                 let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
@@ -2742,6 +2786,11 @@ impl Canon {
                     return if paid { Answer::Yes } else { Answer::No };
                 }
                 self.native_unless(game, p, request, st, |c| c.may(game, me, purpose))
+            }
+            RequestKind::ChooseTarget { purpose: Purpose::CopyWhich, source, .. }
+                if let Some(which) = PendingPick::take_for(&mut self.pending_pick, me.0, *source) =>
+            {
+                Answer::Targets([Target::Object(which)].into_iter().collect())
             }
             RequestKind::ChooseTarget { candidates, least, count, optional, together, source, purpose: why, .. } if together.is_none() => {
                 // A cast with `{X}` announces X before its targets (CR 601.2b, 601.2c), as gaussian poses it.

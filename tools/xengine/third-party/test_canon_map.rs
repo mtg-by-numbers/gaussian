@@ -998,6 +998,42 @@ fn repro1_optional_sacrifice_one_pick_list() {
     assert!(s0.lines.is_empty());
 }
 
+/// Cards looked at go back to one end of the library in the order their owner picks (CR 401.4): one `PICK` per card with
+/// no `DONE`, the last card no decision.
+#[test]
+fn cards_put_on_one_end_of_a_library_are_ordered_one_pick_each() {
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let cards = [dealt_ref(0, 9), dealt_ref(0, 4), dealt_ref(0, 7)].map(|r| (r, Some(0)));
+    let mut s = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    let order = put_in_order(&mut s, 0, &cards, &at);
+    assert_eq!(order.len(), 3);
+    assert_eq!((s.k, s.elided), (2, 0), "{}", s.lines);
+    assert!(!s.lines.contains(&format!("{:016x}", pack(act::DONE, 0, 0, 0, 0))), "{}", s.lines);
+    assert_eq!(put_in_order(&mut s, 0, &cards[..1], &at), [0]);
+    assert_eq!(s.k, 2, "one card has one order");
+}
+
+/// "Put one into your hand" of two cards looked at is one `PICK`; "up to one" lists `DONE` beside them; a place that
+/// takes every card left, or none, asks nothing (grain rule 3).
+#[test]
+fn a_place_for_some_of_the_cards_is_one_pick_each() {
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let cards = [dealt_ref(0, 4), dealt_ref(0, 7)].map(|r| (r, Some(0)));
+    let done = format!("{:016x}", pack(act::DONE, 0, 0, 0, 0));
+    let mut one = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_some(&mut one, 0, 0, &cards, 1, 1, &at).len(), 1);
+    assert_eq!(one.k, 1);
+    assert!(!one.lines.contains(&done), "{}", one.lines);
+    let mut up_to = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    pick_some(&mut up_to, 0, 0, &cards, 0, 1, &at);
+    assert_eq!(up_to.k, 1);
+    assert!(up_to.lines.contains(&done), "{}", up_to.lines);
+    let mut none = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_some(&mut none, 0, 0, &cards, 2, 2, &at), [0, 1]);
+    assert!(pick_some(&mut none, 0, 0, &[], 0, 1, &at).is_empty());
+    assert_eq!(none.k, 0);
+}
+
 /// Issue #4186 repro 2 (CR 608.2d, 118.12): land with "sacrifice this unless you tap an untapped permanent
 /// you control", one untapped permanent in play. Poses `CHOOSE` (`PICK(perm) ; DONE`, purpose 0) rather than
 /// `UNLESS` (`PAY | DECLINE`); choosing `DONE` leaves `PendingPick` empty so the first request declines.

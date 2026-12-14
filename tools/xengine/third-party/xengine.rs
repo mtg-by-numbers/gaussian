@@ -271,6 +271,8 @@ fn cost_of(game: &Game, o: &ActionOption) -> Option<ManaCost> {
             match (o.index, def.split) {
                 (0, _) => Some(def.cost),
                 (WAY_BACK_FACE, _) => def.back.map(|b| b.cost),
+                (WAY_PROTOTYPE, _) => def.prototype.as_ref().map(|p| p.cost),
+                (WAY_OVERLOAD, _) => def.overload,
                 (WAY_SPLIT_LEFT, Some((left, _))) => Some(left.cost),
                 (WAY_SPLIT_RIGHT, Some((_, right))) => Some(right.cost),
                 (way, _) => def.ways.get(way as usize - 1).map(|w| w.cost.mana).or_else(|| def.inset_face(way).map(|f| f.cost)),

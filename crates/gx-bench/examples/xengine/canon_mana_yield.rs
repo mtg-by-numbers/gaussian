@@ -13,7 +13,7 @@ use gx_core::control::cast::autopay::plan::MAX_WORDS;
 use gx_core::mana;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{Arg, Instr, Opcode, Slot};
+use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode, Slot};
 use gx_prog::spell::Ability;
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::store::ObjRef;
@@ -21,6 +21,7 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::Buffer;
+use gx_view::sba_cand::counter;
 
 use super::{CanonSession, is_flow, yield_of};
 use crate::canon_adapter::{Dv, St};
@@ -140,6 +141,7 @@ impl<P: Program> CanonSession<'_, P> {
                     ops,
                     consts,
                     seat,
+                    me: slot,
                 };
                 counted_word(&mut cx, pc)?
             } else {
@@ -168,6 +170,8 @@ struct EvalCx<'a, P> {
     ops: &'a [Op],
     consts: &'a [u32],
     seat: u8,
+    /// The slot of the ability's source.
+    me: u16,
 }
 
 /// Evaluates a register `ADD_MANA` op at `at` when its word is computed from
@@ -216,6 +220,12 @@ fn op_value<P: Program>(cx: &mut EvalCx<'_, P>, ins: Instr, at: usize, depth: u8
             Arg::Imm(k) => count_matches(cx, usize::from(k)),
             _ => None,
         },
+        // CR 122.1: the counters on the source, of one kind or (0) of every kind, as the engine's
+        // potential reads them.
+        CountCounters => match (ins.args[1], ins.args[2]) {
+            (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) => counters_on_source(cx, u8::try_from(k).ok()?),
+            _ => None,
+        },
         Add | Sub | Mul | Min | Max | Eq | Ne | Lt | Le => {
             let x = arg_value(cx, ins.args[1], at, depth)?;
             let y = arg_value(cx, ins.args[2], at, depth)?;
@@ -234,6 +244,15 @@ fn op_value<P: Program>(cx: &mut EvalCx<'_, P>, ins: Instr, at: usize, depth: u8
         }
         _ => None,
     }
+}
+
+fn counters_on_source<P: Program>(cx: &mut EvalCx<'_, P>, kind: u8) -> Option<u32> {
+    let r = EmitStore::regions(cx.g);
+    let s = r.slots.get(usize::from(cx.me))?;
+    Some(match kind {
+        0 => counter::counters_total(r.counter_spill, s),
+        k => counter::counters_in(r.counter_spill, s, k),
+    })
 }
 
 fn count_matches<P: Program>(cx: &mut EvalCx<'_, P>, k: usize) -> Option<u32> {

@@ -29,7 +29,7 @@
 //! | `MULLIGAN` | `0x02` | — |
 //! | `PLAY_LAND` | `0x10` | `a` = card |
 //! | `SPECIAL` | `0x11` | `a` = object, `x` = special-action ordinal ([`special::TURN_UP`] `0`, [`special::PLOT`] `1`, [`special::FORETELL`] `2`; CR 116.2b, 116.2h, 116.2k) |
-//! | `CAST` | `0x30` | `a` = card, `x` = face (for a non-front face) or alternative-cost ordinal; a cast permitted from another zone (flashback, a graveyard or exile permission, the library's top) is not an alternative cost, so its `x` is the face (`0` for a front face) |
+//! | `CAST` | `0x30` | `a` = card, `x` = face (for a non-front face) or alternative-cost ordinal; a cast permitted from another zone (flashback, a graveyard or exile permission, the library's top) is not an alternative cost, so its `x` is the face (`0` for a front face); a prototyped spell (CR 718.3) is `65` |
 //! | `ACTIVATE` | `0x40` | `a` = source, `x` = ability ordinal: its own activated abilities in printed order, then those other effects gave it, in the order given (never a mana ability) |
 //! | `ORDER` | `0x60` | `a` = source, `x` = the trigger's index, from 0, among the same source's triggers still unplaced at that decision (CR 603.3b) |
 //! | `ATTACK` | `0x70` | `a` = creature, `b` = defender ref |
@@ -52,10 +52,8 @@
 //!
 //! `flags` bit `4` ([`FLAG_KICKED`]) marks a `CAST` that pays its one kicker
 //! (CR 601.2b, 702.33a): the kicked cast is its own option beside the plain
-//! cast of the same card, with the same `a` and `x`, and choosing it answers
-//! the engine's own kicker question (gaussian asks YES / NO after the spell is
-//! chosen; gorge lists the kicked cast as a cast option). A kicked option is
-//! listed only where the kicker can be paid.
+//! cast of the same card, with the same `a` and `x`, and choosing it answers the engine's own kicker
+//! question. It is listed only where the kicker can be paid; so are bargain (CR 702.166a) and casualty (702.153a).
 //!
 //! ## Arrange, division and unless
 //!
@@ -100,6 +98,8 @@
 //! purpose `0`, skipped when there is no candidate); `YES` / `NO` and `UNLESS` stay for payments
 //! that choose no object (mana, life, the source itself) or more than one, and for another player's
 //! payment.
+//! "You may have this enter as a copy of" (CR 614.1c, 707.2) is such a list. Cards their owner orders on one end of a library
+//! (CR 401.4) are one `PICK` each, the first put first, the last none; a library's top or bottom is `MODE` `0` or `1`.
 //! A pick of permanents to untap as an effect resolves ("untap up to two
 //! lands") lists tapped ones only: no other can be untapped (CR 701.26b,
 //! 608.2d). A target list ("untap up to two target lands") keeps every
