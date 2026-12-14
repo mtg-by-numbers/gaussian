@@ -1,0 +1,36 @@
+# A prepare spell is an instant or a sorcery (CR 723.1), so its copy is cast at
+# that type's timing (CR 601.3): in an upkeep the copy of a sorcery's is not
+# offered and the copy of an instant's is. Both cards are made up.
+scenario a-prepare-spell-is-an-instant-or-sorcery-and-is-timed-as-one
+cites 723.1
+source cr-rule 723.1
+seats 4
+format commander
+tag designation cast
+def "Dusk Lanternkeep" creature 2/2 cost {1}{W} back "Lanternkeep Rite" layout prepare
+def "Lanternkeep Rite" sorcery cost {W} target player does "LOSE_LIFE r0, #3; RET"
+def "Dawn Wardkeep" creature 2/2 cost {1}{W} back "Wardkeep Flash" layout prepare
+def "Wardkeep Flash" instant cost {W} target player does "LOSE_LIFE r0, #1; RET"
+def "Pale Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W}
+
+[setup]
+card p1 battlefield "Dusk Lanternkeep" as @sorc
+card p1 battlefield "Dawn Wardkeep" as @inst
+card p1 battlefield "Pale Spring" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 op DESIGNATE @sorc prepared 0
+p1 op DESIGNATE @inst prepared 0
+
+[expect]
+prepared @sorc
+prepared @inst
+count p1 exile 2
+not-castable-as @sorc prepared
+castable-as @inst prepared
