@@ -696,6 +696,9 @@ mod encoding;
 #[path = "canon_sync_tests.rs"]
 pub(in crate::canon_adapter) mod sync_tests;
 
+#[path = "canon_chars_tests.rs"]
+mod chars_tests;
+
 /// The contract's creature-type list (`creature_types.tsv`, gap G1): the
 /// program's creature names in byte order, tab-separated on one line, and the rank the
 /// adapter writes is the position. The follower's copy is checked against
