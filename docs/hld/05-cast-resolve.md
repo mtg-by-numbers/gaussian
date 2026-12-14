@@ -496,7 +496,10 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   refuses past its limits (a yield pays no other such ability's cost; a
   restricted or multi-unit unit pays no such cost; 512 search steps), so no
   listed cast is unpayable. `Supply::units` adds each entry's net gain, an
-  upper bound. The window activates such an ability like any other: its
+  upper bound. A hybrid symbol in such a cost compiles to the ability once per
+  half; the entry holds the second half beside the first (`Coupled::half`) and
+  the search pays either (CR 107.4e). A yield whose units are each of a colour
+  picked on its own is held as flexible units (CR 106.1b). The window activates such an ability like any other: its
   `Activate` frame pays its cost from the pool. Paid filters without `{T}`
   (repeatable, `REPEAT`), split colour-choice rows (folded into a type `mask`),
   and `SACRIFICE_SELF` / `REMOVE_COUNTERS_SELF` / `LIFE` / `ONCE_PER_TURN` /

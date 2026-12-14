@@ -78,6 +78,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | An activated cost's hybrid symbols are announced white or blue, and its Phyrexian symbol paid with 2 life | 107.4e, 107.4f |
 | A hybrid option that leaves the rest of the cost unpayable is not offered, for either symbol or beside an announced X | 107.4e, 107.4f, 107.3k |
 | A real spell costing only a hybrid symbol is not listed with no mana | 107.4e |
+| A real two-colour filter land's hybrid cost is paid by either half, so a red source beside it pays a spell of two black | 107.4e, 601.2g |
 | A spell's hybrid option the pool cannot pay is not announced | 107.4e |
 | Red, green and green pay {1}{R}{G} but not {R}{R} or {1}{R}{C} | 107.4 |
 | Each of the three loyalty symbols (+2, 0, -2) adds, leaves or removes loyalty counters as the ability is activated | 107.7 |
