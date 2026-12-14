@@ -107,6 +107,34 @@ pub struct ManaMore {
     /// is set (the compile refuses `compile:mana chosen type` otherwise). None,
     /// the default, is no such limit. Appended at IR 2366 (D-LABEL append).
     pub of_chosen: Option<ChosenUse>,
+    /// The mana pays only a spell with this property as it is on the stack while it is paid
+    /// for (CR 106.6, 601.2g): "spend this mana only to cast a colorless spell". With it
+    /// `spell` is [`Use::Any`], `ability` [`Use::None`] and no other flag is set (else
+    /// `compile:mana spell property`). `Use` has no code left, so it is a place of its own in
+    /// the restricted list (`MANA_SUB_PROP`). None is no such limit. Appended at IR 2366.
+    pub spell_prop: Option<SpellProp>,
+}
+
+/// A property of the spell itself that mana may be limited to (CR 106.6, 105.2, 702.114).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SpellProp {
+    /// A colorless spell (CR 105.2c).
+    Colourless,
+    /// A multicolored spell (CR 105.2b).
+    Multicoloured,
+    /// A spell with devoid (CR 702.114a), which is colorless.
+    Devoid,
+}
+
+impl SpellProp {
+    /// Its code in a list entry (1 to 3).
+    pub const fn code(self) -> u8 {
+        match self {
+            SpellProp::Colourless => 1,
+            SpellProp::Multicoloured => 2,
+            SpellProp::Devoid => 3,
+        }
+    }
 }
 
 /// What mana limited to the creature type its source chose may pay (CR 106.6).
@@ -204,6 +232,7 @@ mod tests {
             ability_any_zone: false,
             prohibition: false,
             of_chosen: None,
+            spell_prop: None,
         };
         assert_eq!(m(Use::Creature, Use::None).class(), 0b010_000);
         assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);

@@ -194,6 +194,7 @@ files! {
     mana_chosen_type = "mana_chosen_type.rs",
     mana_counted = "mana_counted.rs",
     mana_prohibition = "mana_prohibition.rs",
+    mana_prop = "mana_prop.rs",
     mana_spent = "mana_spent.rs",
     manifest = "manifest.rs",
     mech_refusals = "mech_refusals.rs",

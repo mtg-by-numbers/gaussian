@@ -145,11 +145,21 @@ pub fn asked_admit<G: EmitStore>(
                 || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN;
             if face_down {
                 let types = prog.face_down(s.down).types;
-                return crate::control::admit::mask(Some(types), None, &[], list);
+                return crate::control::admit::mask(Some(types), None, &[], list)
+                    | crate::control::admit::prop::bits(
+                        list,
+                        crate::control::admit::prop::Props::DOWN,
+                    );
             }
             let face = prog.face(s.card, s.face);
             let subs = prog.subtypes(s.card, s.face);
             let mut m = crate::control::admit::mask(Some(face.types), None, &subs, list);
+            m |= crate::control::admit::prop::spell_bits(
+                list,
+                ch.and_then(|v| gx_view::chars::get(v, usize::from(slot)))
+                    .as_ref(),
+                &face,
+            );
             let changeling = match ch.and_then(|v| gx_view::chars::get(v, usize::from(slot))) {
                 Some(e) => e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
                 None => face.keywords & gx_view::chars::kw::CHANGELING != 0,

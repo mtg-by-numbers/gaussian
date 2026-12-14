@@ -30,6 +30,7 @@ fn more(mana: Mana, of: ChosenUse) -> Effect {
         ability_any_zone: false,
         prohibition: false,
         of_chosen: Some(of),
+        spell_prop: None,
     }))
 }
 

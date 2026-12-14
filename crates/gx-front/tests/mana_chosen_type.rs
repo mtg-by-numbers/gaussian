@@ -59,6 +59,7 @@ fn more(mana: &[(Mana, u8)], ability: Use, of: ChosenUse) -> Effect {
         ability_any_zone: false,
         prohibition: false,
         of_chosen: Some(of),
+        spell_prop: None,
     }))
 }
 
