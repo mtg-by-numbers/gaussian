@@ -1,6 +1,6 @@
-# "If an event can't happen, a player can't choose to pay a cost that
-# includes that event" (CR 614.17b). Paying life is losing life (CR 119.4),
-# so under an opponent's "your opponents can't lose life" an ability that
+# When an event cannot happen, nobody can choose to pay a cost that includes
+# it (CR 614.17b). Paying life is losing life (CR 119.4), so under an
+# opponent's effect that stops its opponents from losing life an ability that
 # costs 2 life is not offered; once the effect is gone it is.
 scenario a-cost-that-includes-an-event-that-cant-happen-cannot-be-paid
 cites 614.17b

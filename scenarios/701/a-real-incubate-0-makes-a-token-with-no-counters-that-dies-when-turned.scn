@@ -1,6 +1,6 @@
-# Four seats. A real creature: "Whenever this creature enters or attacks, mill
-# two cards, then incubate X, where X is the number of creature cards in your
-# graveyard." (Oracle id f2c75577-c9be-48f3-8398-3020c79bd34e). p1 mills two
+# Four seats. A real creature (Oracle id f2c75577-c9be-48f3-8398-3020c79bd34e)
+# that, whenever it enters or attacks, mills two cards and then incubates by
+# the number of creature cards in its controller's graveyard. p1 mills two
 # basic lands, so X is 0: the Incubator token has no counters (CR 701.53a) and,
 # turned over, is a 0/0 creature that dies (CR 704.5f).
 scenario a-real-incubate-0-makes-a-token-with-no-counters-that-dies-when-turned

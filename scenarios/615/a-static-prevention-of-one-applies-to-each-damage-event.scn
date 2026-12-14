@@ -1,4 +1,4 @@
-# "If a source would deal damage to you, prevent 1 of that damage": such an
+# A static prevention of 1 of the damage any source would deal to you: such an
 # effect prevents only the indicated amount in any applicable damage event,
 # and applies separately to damage from other events (CR 615.10). Two 3-damage
 # events each lose 1 to the prevention, so 4 is dealt in all; the opponent,

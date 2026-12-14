@@ -1,6 +1,7 @@
 # Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws (CR 700.12).
-# A real "whenever another outlaw you control enters, deal 1 damage to target
-# opponent" creature hears a Pirate enter and does not hear a Bear enter.
+# A real creature that deals 1 damage to a target opponent whenever another
+# outlaw its controller controls enters hears a Pirate enter and does not hear
+# a Bear enter.
 scenario an-outlaw-is-an-assassin-mercenary-pirate-rogue-or-warlock
 cites 700.12
 source cr-rule 700.12

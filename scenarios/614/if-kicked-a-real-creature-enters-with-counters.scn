@@ -1,9 +1,8 @@
-# "Effects that read '[This permanent] enters with . . .' ... are replacement
-# effects" (CR 614.1c). A real creature with kicker reads "if this creature was
-# kicked, it enters with two +1/+1 counters on it"; "if a spell's controller
-# declares the intention to pay any of that spell's kicker costs, that spell
-# has been 'kicked'" (CR 702.33d). Cast without the kicker it enters with no
-# counters; cast with it, it enters with two.
+# An effect that makes a permanent enter with something is a replacement effect
+# (CR 614.1c). A real creature with kicker enters with two +1/+1 counters if it
+# was kicked; a spell is kicked when its controller declares the intention to
+# pay any of its kicker costs (CR 702.33d). Cast without the kicker it enters
+# with no counters; cast with it, it enters with two.
 scenario if-kicked-a-real-creature-enters-with-counters
 cites 614.1c 702.33d
 source cr-rule 614.1c

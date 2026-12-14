@@ -1,6 +1,6 @@
-# "Each opponent faces a villainous choice: lose 3 life, or lose 1 life":
-# each opponent in turn order chooses option A (yes) or option B (no), and
-# the chosen option is performed before the next opponent chooses.
+# Each opponent faces a villainous choice between losing 3 life and losing 1
+# life: each opponent in turn order chooses option A (yes) or option B (no),
+# and the chosen option is performed before the next opponent chooses.
 scenario a-villainous-choice-is-faced-one-seat-at-a-time
 cites 701.55 701.55a
 source cr-rule 701.55a

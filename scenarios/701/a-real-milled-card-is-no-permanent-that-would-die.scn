@@ -1,8 +1,8 @@
 # Milling moves the top cards of a library to its owner's graveyard (CR
 # 701.17a); a replacement effect of permanents being put into a graveyard
 # does not apply to them (CR 614.1a). A real creature (Oracle id
-# 6df6e834-1917-4bf4-b0b7-09834bf90fb2): "If a permanent would be put into a
-# graveyard, exile it instead." A destroyed creature of either player is
+# 6df6e834-1917-4bf4-b0b7-09834bf90fb2) exiles any permanent that would go to
+# a graveyard. A destroyed creature of either player is
 # exiled; two milled cards are no permanents and go to the graveyard.
 scenario a-real-milled-card-is-no-permanent-that-would-die
 cites 701.17a

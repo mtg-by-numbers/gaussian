@@ -1,6 +1,7 @@
-# Four seats. A real artifact (Oracle id 204b71fc-4d5f-40dd-903d-56c733171d84):
-# "{2}, {T}: You gain 5 life. Shuffle this artifact and your graveyard into
-# their owner's library." Both the artifact and the graveyard card move into
+# Four seats. A real artifact (Oracle id 204b71fc-4d5f-40dd-903d-56c733171d84)
+# has an ability that costs {2} and {T}, gains 5 life, and shuffles the artifact
+# and its controller's graveyard into their owner's library. Both the artifact
+# and the graveyard card move into
 # p1's library in one simultaneous batch, then p1's library is shuffled once
 # after the batch closes, randomizing its order (CR 701.24a).
 scenario batched-shuffle-puts-cards-in-library-then-shuffles
