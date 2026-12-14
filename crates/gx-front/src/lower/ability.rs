@@ -506,6 +506,14 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     };
     let (ev, lead) = cast_lead(ev, lead)?;
     let ev = &*ev;
+    // CR 603.2: "deals damage to a player who ...", that player tested at the event.
+    let matched = super::dmgtrig::matching(ev).transpose()?;
+    let (ev, lead) = match matched {
+        Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
+        Some((v, e)) => (std::borrow::Cow::Owned(v), Some(e)),
+        None => (std::borrow::Cow::Borrowed(ev), lead),
+    };
+    let ev = &*ev;
     // CR 702.105a, 508.1: "attacks a player with the most life" is the
     // source's attack with dethrone's test of the defender at the declaration.
     let (event, lead) = match super::atkdef::most_life(ev) {

@@ -140,6 +140,7 @@ files! {
     fields_ledger = "fields_ledger.rs",
     fight = "fight.rs",
     fight_each = "fight_each.rs",
+    finish_decks_095 = "finish_decks_095.rs",
     fixed_targets = "fixed_targets.rs",
     flashback_cost = "flashback_cost.rs",
     freerunning = "freerunning.rs",
