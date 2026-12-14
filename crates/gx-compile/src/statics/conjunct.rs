@@ -72,6 +72,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Spell => return Err(atom("spell")),
         Filter::Commander => return Err(atom("commander")),
         Filter::Named(_) => return Err(atom("name")),
+        Filter::SharesNameWith(_) => return Err(atom("shares name")),
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {

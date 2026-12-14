@@ -38,6 +38,7 @@ files! {
     op_roundtrip = "op_roundtrip.rs",
     printed_atom = "printed_atom.rs",
     sat_i16 = "sat_i16.rs",
+    shares_name_atom = "shares_name_atom.rs",
     smoke = "smoke.rs",
     table_names = "table_names.rs",
     turn_history_atom = "turn_history_atom.rs",

@@ -236,6 +236,7 @@ impl Exec<'_> {
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.
         crate::filter_cx::targets::fill_resolving(g, f, &mut cx, self.stack_obj);
+        crate::filter_cx::targets::fill_names(g, d, f, &mut cx);
         let mut c =
             gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
         // CR 508.1b: whom the creature attacks, from the combat table.

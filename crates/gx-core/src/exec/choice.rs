@@ -264,6 +264,7 @@ impl Exec<'_> {
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.
         crate::filter_cx::targets::fill_resolving(g, f, &mut cx, self.stack_obj);
+        crate::filter_cx::targets::fill_names(g, d, f, &mut cx);
         if let Some(si) = live(g, o) {
             if g.regions()
                 .slots

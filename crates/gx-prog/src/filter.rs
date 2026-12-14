@@ -397,19 +397,6 @@ impl Filter {
         self.needs & needs::PRINTED != 0
     }
 
-    /// Whether an atom tests the object the source is attached to now, so
-    /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
-    pub const fn reads_attached(&self) -> bool {
-        self.needs & needs::ATTACHED != 0
-    }
-
-    /// Whether an atom tests the new object the source became in its public
-    /// destination zone, so [`FilterCx::source_card`] must be filled
-    /// (CR 400.7e, 603.6): one bit test.
-    pub const fn reads_source_card(&self) -> bool {
-        self.needs & needs::SOURCE_CARD != 0
-    }
-
     /// The [`needs`] word of the atoms.
     const fn atom_needs(&self) -> u16 {
         let (mut n, mut left) = (0, self.atoms_n);
@@ -612,6 +599,8 @@ pub struct Candidate {
     pub worn: u8,
     /// Its [`atom::family`] bits, filled when `reads_family`, else 0.
     pub family: u8,
+    /// Its name id (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
+    pub name: u32,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms
@@ -651,6 +640,8 @@ pub struct FilterCx {
     /// The object references of the earlier targets (`ObjRef::to_u32`, CR 115.3),
     /// 0 for none, for [`atom::TARGET_REF`]; a filter with no such atom never reads them.
     pub targets: [u32; MAX_TARGET_REFS],
+    /// The earlier targets' name ids (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
+    pub names: [u32; MAX_TARGET_REFS],
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
     /// for a filter that [reads it](Filter::reads_mark).
     pub mark: u16,
@@ -681,6 +672,7 @@ impl FilterCx {
         x: 0,
         x1: 0,
         targets: [0; MAX_TARGET_REFS],
+        names: [0; MAX_TARGET_REFS],
         mark: 0,
         defending: NO_DEFENDING,
         event_player: NO_EVENT_PLAYER,

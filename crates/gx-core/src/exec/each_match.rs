@@ -128,6 +128,7 @@ impl Exec<'_> {
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.
         crate::filter_cx::targets::fill_resolving(g, f, &mut cx, self.stack_obj);
+        crate::filter_cx::targets::fill_names(g, d, f, &mut cx);
         // CR 113.7a, 608.2h: a source that is gone has the objects attached to
         // it as it left, whichever zone they are in now.
         let held = Self::held_attached(g, f, source, pc)?;
