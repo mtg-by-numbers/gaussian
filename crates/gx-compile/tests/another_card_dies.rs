@@ -22,7 +22,12 @@ fn obj(slot: u16, incarnation: u16) -> u32 {
 
 #[test]
 fn source_card_compiles_to_one_atom() {
-    let f = filter::compile(&not_the_source_card(), Site::Other, &Subtypes::default())
+    let f = filter::compile_with(
+        &not_the_source_card(),
+        Site::Other,
+        &Subtypes::default(),
+        gx_prog::filter::needs::SOURCE_CARD,
+    )
         .expect("the source's card compiles");
     assert_eq!(f.atoms_n, 1);
     assert_eq!(f.atoms[0].kind, atom::SOURCE_CARD);
@@ -35,7 +40,12 @@ fn source_card_compiles_to_one_atom() {
 /// carried in `FilterCx::source_card` (incarnation included).
 #[test]
 fn source_card_compares_full_identity_against_source_card_ref() {
-    let f = filter::compile(&not_the_source_card(), Site::Other, &Subtypes::default())
+    let f = filter::compile_with(
+        &not_the_source_card(),
+        Site::Other,
+        &Subtypes::default(),
+        gx_prog::filter::needs::SOURCE_CARD,
+    )
         .expect("the source's card compiles");
     // The source is the ability's object before the move; `source_card` is the
     // exact new object it became in the graveyard: same slot, next incarnation.
@@ -87,7 +97,12 @@ fn source_card_compares_full_identity_against_source_card_ref() {
 /// token's slot) is a different object and must NOT match `SOURCE_CARD`.
 #[test]
 fn source_card_rejects_different_incarnation_in_same_slot() {
-    let f = filter::compile(&not_the_source_card(), Site::Other, &Subtypes::default())
+    let f = filter::compile_with(
+        &not_the_source_card(),
+        Site::Other,
+        &Subtypes::default(),
+        gx_prog::filter::needs::SOURCE_CARD,
+    )
         .expect("the source's card compiles");
     let cx = FilterCx {
         controller: 0,
