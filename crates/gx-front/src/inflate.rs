@@ -224,9 +224,45 @@ fn dynamic(br: &mut Bits) -> Result<(Huff, Huff), Error> {
     Ok((Huff::new(&lens[..hlit])?, Huff::new(&lens[hlit..])?))
 }
 
-/// Inflates one raw DEFLATE stream from `b[at..]` onto `out`; returns the
-/// byte position after it.
-fn deflate(b: &[u8], at: usize, out: &mut Vec<u8>) -> Result<usize, Error> {
+/// The longest back-reference DEFLATE allows (RFC 1951): the window a flush keeps.
+const WINDOW: usize = 32768;
+/// The decoded bytes held before a flush hands them out.
+const CHUNK: usize = 256 * 1024;
+
+/// Where decoded bytes go: `f` gets each finished piece in order, and the
+/// member's CRC-32 and length run over the pieces.
+struct Sink<'f, E> {
+    f: &'f mut dyn FnMut(&[u8]) -> Result<(), E>,
+    table: [u32; 256],
+    crc: u32,
+    len: u32,
+}
+
+impl<E> Sink<'_, E> {
+    fn take(&mut self, piece: &[u8]) -> Result<(), E> {
+        for &x in piece {
+            self.crc = self.table[((self.crc ^ u32::from(x)) & 0xff) as usize] ^ (self.crc >> 8);
+        }
+        self.len = self.len.wrapping_add(piece.len() as u32);
+        (self.f)(piece)
+    }
+    /// Hands out all of `out` but the window.
+    fn flush(&mut self, out: &mut Vec<u8>) -> Result<(), E> {
+        let n = out.len().saturating_sub(WINDOW);
+        self.take(&out[..n])?;
+        out.drain(..n);
+        Ok(())
+    }
+}
+
+/// Inflates one raw DEFLATE stream from `b[at..]` into `sink` (with `out` as
+/// the window); returns the byte position after it, all of it handed out.
+fn deflate<E: From<Error>>(
+    b: &[u8],
+    at: usize,
+    out: &mut Vec<u8>,
+    sink: &mut Sink<E>,
+) -> Result<usize, E> {
     let mut br = Bits::new(b, at);
     loop {
         let last = br.get(1)? == 1;
@@ -237,7 +273,7 @@ fn deflate(b: &[u8], at: usize, out: &mut Vec<u8>) -> Result<usize, Error> {
                 let len = usize::from(u16::from_le_bytes([h[0], h[1]]));
                 let nlen = u16::from_le_bytes([h[2], h[3]]);
                 if nlen != !(len as u16) {
-                    return Err(Error::Block("stored length"));
+                    return Err(Error::Block("stored length").into());
                 }
                 let data = b.get(p + 4..p + 4 + len).ok_or(Error::Truncated)?;
                 out.extend_from_slice(data);
@@ -246,6 +282,9 @@ fn deflate(b: &[u8], at: usize, out: &mut Vec<u8>) -> Result<usize, Error> {
             t @ (1 | 2) => {
                 let (lit, dist) = if t == 1 { fixed()? } else { dynamic(&mut br)? };
                 loop {
+                    if out.len() >= WINDOW + CHUNK {
+                        sink.flush(out)?;
+                    }
                     let s = lit.decode(&mut br)?;
                     match s {
                         0..=255 => out.push(s as u8),
@@ -258,7 +297,7 @@ fn deflate(b: &[u8], at: usize, out: &mut Vec<u8>) -> Result<usize, Error> {
                             let dd = usize::from(*DIST_BASE.get(d).ok_or(Error::Block("dist"))?)
                                 + br.get(u32::from(DIST_EXTRA[d]))? as usize;
                             if dd > out.len() {
-                                return Err(Error::Block("distance"));
+                                return Err(Error::Block("distance").into());
                             }
                             let from = out.len() - dd;
                             if dd >= len {
@@ -273,10 +312,16 @@ fn deflate(b: &[u8], at: usize, out: &mut Vec<u8>) -> Result<usize, Error> {
                     }
                 }
             }
-            _ => return Err(Error::Block("type")),
+            _ => return Err(Error::Block("type").into()),
+        }
+        if out.len() >= WINDOW + CHUNK {
+            sink.flush(out)?;
         }
         if last {
-            return Ok(br.align());
+            let end = br.align();
+            sink.take(out)?;
+            out.clear();
+            return Ok(end);
         }
     }
 }
@@ -309,12 +354,35 @@ pub fn crc32(b: &[u8]) -> u32 {
 
 /// Decodes every member of a gzip file.
 pub fn gunzip(b: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut out = Vec::with_capacity(b.len() * 8);
+    let mut all = Vec::with_capacity(b.len() * 8);
+    gunzip_with(b, |piece| {
+        all.extend_from_slice(piece);
+        Ok::<(), Error>(())
+    })?;
+    Ok(all)
+}
+
+/// Decodes every member of a gzip file, handing the bytes to `f` in order as
+/// pieces of about a quarter megabyte, so a caller holds a window, never the
+/// whole text. A member's CRC-32 and length are checked after its last piece
+/// is out, so a piece of a damaged member can arrive before the error; a
+/// caller that must not use such a piece checks the packed bytes' hash first.
+pub fn gunzip_with<E: From<Error>>(
+    b: &[u8],
+    mut f: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut sink = Sink {
+        f: &mut f,
+        table: crc_table(),
+        crc: !0,
+        len: 0,
+    };
+    let mut out = Vec::with_capacity(WINDOW + CHUNK + 1024);
     let mut p = 0;
     while p < b.len() {
         let h = b.get(p..p + 10).ok_or(Error::Truncated)?;
         if h[0] != 0x1f || h[1] != 0x8b || h[2] != 8 || h[3] & 0xe0 != 0 {
-            return Err(Error::Header);
+            return Err(Error::Header.into());
         }
         let flg = h[3];
         p += 10;
@@ -331,16 +399,16 @@ pub fn gunzip(b: &[u8]) -> Result<Vec<u8>, Error> {
         if flg & 2 != 0 {
             p += 2;
         }
-        let start = out.len();
-        p = deflate(b, p, &mut out)?;
+        sink.crc = !0;
+        sink.len = 0;
+        p = deflate(b, p, &mut out, &mut sink)?;
         let t = b.get(p..p + 8).ok_or(Error::Truncated)?;
         let crc = u32::from_le_bytes([t[0], t[1], t[2], t[3]]);
         let isize = u32::from_le_bytes([t[4], t[5], t[6], t[7]]);
-        let member = &out[start..];
-        if crc32(member) != crc || member.len() as u32 != isize {
-            return Err(Error::Check);
+        if !sink.crc != crc || sink.len != isize {
+            return Err(Error::Check.into());
         }
         p += 8;
     }
-    Ok(out)
+    Ok(())
 }

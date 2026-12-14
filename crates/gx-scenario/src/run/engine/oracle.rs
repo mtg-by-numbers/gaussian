@@ -27,7 +27,7 @@ use gx_prog::card::DeckFacts;
 use gx_prog::table::NameId;
 use gx_view::ce::part::Program;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// The game's card table.
 pub enum Prog {
@@ -298,7 +298,7 @@ struct Membership {
     /// Every Oracle id present in the pinned release's snapshot.
     snapshot: BTreeSet<String>,
     /// Every Oracle id in the census pool.
-    pool: BTreeSet<String>,
+    pool: Arc<BTreeSet<String>>,
 }
 
 /// The opened release and its lowered-faces index.
@@ -312,7 +312,7 @@ struct Opened {
     /// not-lowered miss; `None` when the cache cannot be read.
     verdicts: OnceLock<Option<std::sync::Arc<Verdicts>>>,
     /// The rules text by Oracle id, loaded on the first face with two keywords.
-    texts: OnceLock<Option<BTreeMap<String, String>>>,
+    texts: OnceLock<Option<Arc<BTreeMap<String, String>>>>,
 }
 
 impl Opened {
@@ -322,11 +322,12 @@ impl Opened {
                 let err = |e| format!("oracle release at {}: {e:?}", self.release.dir().display());
                 let snapshot = self
                     .release
-                    .legalities()
+                    .legalities_shared()
                     .map_err(err)?
-                    .into_keys()
+                    .keys()
+                    .cloned()
                     .collect();
-                let pool = self.release.pool().map_err(err)?;
+                let pool = self.release.pool_shared().map_err(err)?;
                 Ok(Membership { snapshot, pool })
             })
             .as_ref()
@@ -349,7 +350,9 @@ impl Opened {
         if keywords.len() < 2 {
             return Vec::new();
         }
-        let texts = self.texts.get_or_init(|| self.release.rules_text().ok());
+        let texts = self
+            .texts
+            .get_or_init(|| self.release.rules_text_shared().ok());
         let Some(text) = texts.as_ref().and_then(|t| t.get(&l.oracle_id)) else {
             return Vec::new();
         };
@@ -486,11 +489,25 @@ pub(super) fn build(
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
         }
+        if mutation == Mutation::PreventionIgnored {
+            use gx_front::ir::ability::{Ability, Repl};
+            use gx_front::ir::shield::DamageHow;
+            // A card that also changes damage keeps those rows: only its prevention goes.
+            for l in &mut cards {
+                l.card.abilities.retain(|a| {
+                    !matches!(a, Ability::Replacement(Repl::DamageEdit(e)) if e.how == DamageHow::PreventHalfUp)
+                });
+            }
+        }
         if mutation == Mutation::InsteadIgnored {
             use gx_front::ir::ability::{Ability, Repl};
+            use gx_front::ir::shield::DamageHow;
             for l in &mut cards {
                 l.card.abilities.retain(|a| {
                     !matches!(
+                        a,
+                        Ability::Replacement(Repl::DamageEdit(e)) if matches!(e.how, DamageHow::Times(_))
+                    ) && !matches!(
                         a,
                         Ability::Replacement(
                             Repl::DamageMultiply { .. }

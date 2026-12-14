@@ -11,10 +11,26 @@ group! {
     /// "Another source you control" compiles without "another": the static's
     /// own permanent has its damage changed too (wrong, CR 609.7, 614.1a).
     ReplAnotherForgotten,
+    /// A multiplier of combat damage compiles as one of all damage: a creature's
+    /// other damage is changed too (wrong, CR 614.1a, 120.2).
+    DamageEditKindDropped,
+    /// "Prevent half that damage, rounded up" prevents the rounded-down half
+    /// (wrong, CR 615.1).
+    PreventHalfRoundedDown,
+    /// An object that enters is read as it is in the zone it leaves, not as it
+    /// would exist on the battlefield (wrong, CR 614.12).
+    ReplEnteringReadFromZone,
+    /// An entering object is read as printed, not as the battlefield makes it (wrong, CR 614.12).
+    ReplEnteringReadPrinted,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::ReplProgramFilterIgnored, "repl-program-filter-ignored")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::ReplProgramFilterIgnored, "repl-program-filter-ignored"),
+    (M::PreventHalfRoundedDown, "prevent-half-rounded-down"),
+    (M::ReplEnteringReadFromZone, "repl-entering-read-from-zone"),
+    (M::ReplEnteringReadPrinted, "repl-entering-read-printed"),
+];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -31,6 +47,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["609.7"],
         &["a-real-another-source-you-control-deals-one-more-damage"],
     ),
+    (
+        M::DamageEditKindDropped,
+        &["614.1a"],
+        &["a-real-aura-doubles-only-combat-damage-of-the-enchanted-creature"],
+    ),
+    (
+        M::PreventHalfRoundedDown,
+        &["615.1"],
+        &["a-real-creature-halves-damage-to-you-and-doubles-it-to-opponents"],
+    ),
+    (
+        M::ReplEnteringReadFromZone,
+        &["614.12"],
+        &["a-real-artifact-makes-creatures-enter-tapped"],
+    ),
+    (
+        M::ReplEnteringReadPrinted,
+        &["614.12"],
+        &["a-real-effect-making-lands-creatures-taps-an-entering-land"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -43,13 +79,21 @@ pub const HOMES: &[(M, &str)] = &[
         M::ReplAnotherForgotten,
         "gx-compile::routine::m1p_dmgrepl_any",
     ),
+    (M::DamageEditKindDropped, "gx-compile::routine::m1p_dmgrepl_any"),
+    (M::PreventHalfRoundedDown, "gx-core::replace::values"),
+    (
+        M::ReplEnteringReadFromZone,
+        "gx-core::replace::program_filter",
+    ),
+    (M::ReplEnteringReadPrinted, "gx-core::act::entering::grant"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
 /// built (`None` for an engine point).
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
-        M::ReplProgramFilterIgnored => None,
         M::ReplAnotherForgotten => Some("repl-another-forgotten"),
+        M::DamageEditKindDropped => Some("damage-edit-kind-dropped"),
+        _ => None,
     }
 }

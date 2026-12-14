@@ -459,3 +459,15 @@ fn held_heads_give_the_leaf_value_of_a_second_read() {
     assert_eq!(got, want);
     assert_eq!(once.evals(), 1, "value and prior from the one read");
 }
+
+/// A file named again is the net already read, and a file that changed under
+/// its name is read again (`Net::load` keeps nets by path, size and time).
+#[test]
+fn a_net_file_named_twice_is_one_net_and_a_changed_file_is_another() {
+    let path = file("by-file", &test_net(5, 4, None));
+    let (a, b) = (Net::load(&path).expect("loads"), Net::load(&path).expect("loads"));
+    assert_eq!(a.digest(), b.digest());
+    std::fs::write(&path, test_net(6, 2, None)).expect("writes");
+    let c = Net::load(&path).expect("loads the new file");
+    assert_ne!(a.digest(), c.digest());
+}

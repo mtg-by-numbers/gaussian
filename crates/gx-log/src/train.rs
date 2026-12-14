@@ -18,6 +18,7 @@
 //! file   = "gxtrain" major:u16 minor:u16 header frame*
 //! header = len:var commit:str cards:str label:str record:u64 encoder:str
 //!          hash:u64 seats:u8 one:var blocks:u8 shape*blocks options:shape
+//!          sight:str?
 //! shape  = name:str width:var max:var
 //! frame  = len:var game check:u64           check: FNV-1a 64 over `game`
 //! game   = seed:var rotation:u8 end:u8 turn:var place2:u8*seats
@@ -59,6 +60,14 @@
 //! only when its writer marks ([`Writer::marking`], [`header_marked`]); any
 //! other file is byte for byte a minor 0 file, and a reader of one sees
 //! `random == None`.
+//!
+//! **Minor 2** appends `sight:str` to the header, after the option block: what a
+//! search that saw the cards was given (`masked`, `hands` or `peek`; research
+//! arms, `pair`'s `clair-` names). The samples are what a seat may see, as in
+//! any file; the mark says only what the search that chose them was shown. A
+//! file of minor 2 holds minor 1 samples (each ends with `random`). A reader
+//! of minor 1 skips the field; [`sight`] reads it, and a file of minor 0 or 1
+//! has none. [`header_sighted`] writes the opening bytes of such a file.
 
 use crate::game::{Cur, End, fnv64, framed, text, var};
 
@@ -67,7 +76,7 @@ pub const MAGIC: [u8; 7] = *b"gxtrain";
 /// The major version: a reader refuses any other.
 pub const MAJOR: u16 = 1;
 /// The minor version: additions a version-1 reader may skip.
-pub const MINOR: u16 = 1;
+pub const MINOR: u16 = 2;
 
 /// A block's shape: its name, cells a row, and its row bound.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,7 +249,17 @@ pub fn header_marked(h: &Header, out: &mut Vec<u8>) {
     opening(h, 1, out);
 }
 
+/// The opening bytes of a file (minor 2) whose search saw the cards, `sight`
+/// naming how; its samples carry `random`, so pair it with [`Writer::marking`].
+pub fn header_sighted(h: &Header, sight: &str, out: &mut Vec<u8>) {
+    opening_with(h, 2, Some(sight), out);
+}
+
 fn opening(h: &Header, minor: u16, out: &mut Vec<u8>) {
+    opening_with(h, minor, None, out);
+}
+
+fn opening_with(h: &Header, minor: u16, sight: Option<&str>, out: &mut Vec<u8>) {
     out.extend_from_slice(&MAGIC);
     out.extend_from_slice(&MAJOR.to_le_bytes());
     out.extend_from_slice(&minor.to_le_bytes());
@@ -258,6 +277,9 @@ fn opening(h: &Header, minor: u16, out: &mut Vec<u8>) {
         shape(&mut b, s);
     }
     shape(&mut b, &h.options);
+    if let Some(sight) = sight {
+        text(&mut b, sight);
+    }
     framed(out, &b, false);
 }
 
@@ -448,6 +470,22 @@ fn parse_shape(c: &mut Cur<'_>) -> Option<Shape> {
 }
 
 fn parse_header(b: &[u8], minor: u16) -> Option<Header> {
+    parse_opening(b, minor).map(|(h, _)| h)
+}
+
+/// What a file's search saw (`masked`, `hands` or `peek`), when its header
+/// (minor 2) says it saw the cards; `None` for any other file or a refused one.
+pub fn sight(bytes: &[u8]) -> Option<String> {
+    let mut c = Cur { b: bytes, at: 0 };
+    (c.take(MAGIC.len())? == &MAGIC[..]).then_some(())?;
+    let major = u16::from_le_bytes(c.take(2)?.try_into().ok()?);
+    let minor = u16::from_le_bytes(c.take(2)?.try_into().ok()?);
+    let n: usize = c.small()?;
+    (major == MAJOR).then_some(())?;
+    parse_opening(c.take(n)?, minor)?.1
+}
+
+fn parse_opening(b: &[u8], minor: u16) -> Option<(Header, Option<String>)> {
     let mut c = Cur { b, at: 0 };
     let (commit, cards, label) = (c.text()?, c.text()?, c.text()?);
     let record = c.u64()?;
@@ -468,7 +506,12 @@ fn parse_header(b: &[u8], minor: u16) -> Option<Header> {
         blocks,
         options,
     };
-    ((c.done() || minor > MINOR) && h.options.width > 0).then_some(h)
+    let sight = if minor >= 2 && !c.done() {
+        Some(c.text()?)
+    } else {
+        None
+    };
+    ((c.done() || minor > MINOR) && h.options.width > 0).then_some((h, sight))
 }
 
 fn zzs<T: TryFrom<i64>>(c: &mut Cur<'_>, n: usize) -> Option<Vec<T>> {
@@ -658,6 +701,9 @@ pub fn inspect(bytes: &[u8]) -> Result<String, Refused> {
          encoder {} {:#018x}, seats {}, pot {}\n",
         h.commit, h.cards, h.label, h.record, h.encoder, h.hash, h.seats, h.one
     );
+    if let Some(s) = sight(bytes) {
+        out += &format!("the search saw the cards: {s}\n");
+    }
     let samples: Vec<&Sample> = r.games.iter().flat_map(|g| &g.samples).collect();
     let mean = |f: &dyn Fn(&Sample) -> usize| {
         let sum: usize = samples.iter().map(|s| f(s)).sum();

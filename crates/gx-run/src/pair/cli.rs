@@ -24,10 +24,14 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --batch FILE      many jobs in one process: one job per line of FILE (`-`: standard
                     input), each line what a command line above says for one job
                     (`#` starts a comment line); the card data is loaded once for
-                    them all. Alone on the command line, with an optional --jobs N
-                    that a line without its own --jobs takes. A job that fails ends
-                    its own document with the error; the others still run, and the
-                    exit status is 1 if any failed
+                    them all. Alone on the command line, with an optional --jobs N:
+                    the games at once for the whole process, so the last games of one
+                    job and the first of the next share the cores, and the cap of a
+                    line with no --jobs of its own (a line's own --jobs stays a cap
+                    for its job). A job that fails ends its own document with the
+                    error; the others still run, and the exit status is 1 if any
+                    failed. The search cost row, --cpu-limit and --report qgap count
+                    the process, and are left out of a batch
   --seeds A..B      the seed range, both ends included
   --commit SHA      the commit measured; the harness runs no git
   --cap N           decisions after which a game counts as capped (20000)

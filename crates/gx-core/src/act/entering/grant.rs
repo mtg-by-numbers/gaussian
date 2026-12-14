@@ -93,6 +93,9 @@ pub(crate) struct Entering {
     changeling: bool,
     /// The seat that will control it.
     ctl: u8,
+    /// The printed face's card and face index (0, 0 face down).
+    face: (u16, u8),
+    sig: Option<u128>,
 }
 
 impl Entering {
@@ -112,12 +115,32 @@ impl Entering {
         self.printed
     }
 
+    /// The object as a `chars` entry, for a filter row to test (CR 614.12):
+    /// its printed face (colours too) or, face down, only its types, under the
+    /// seat that will control it.
+    pub(crate) fn entry(&self, prog: &dyn Program) -> gx_state::store::d06_layers::ChEntry {
+        let mut e = if self.printed {
+            chars::face_entry(prog, self.face.0, self.face.1)
+        } else {
+            chars::types_entry(self.types)
+        };
+        if let Some(sig) = self.sig {
+            e.signature = sig.to_le_bytes();
+            e.subtypes = self.subtypes;
+            e.flags |= ch_flag::SUBTYPES;
+            e.flags |= u8::from(self.changeling) * ch_flag::ALL_CREATURE_TYPES;
+        }
+        e.set_controller(self.ctl);
+        e
+    }
+
     /// Takes the characteristics `p` the entering object has after the
     /// battlefield's continuous effects (CR 614.12, 701.7b, 613.1d).
     pub(super) fn project(&mut self, p: super::remove_all::Projected) {
         self.types = p.types;
         self.subtypes = p.subtypes;
         self.changeling = p.changeling;
+        self.sig = Some(p.sig);
     }
 
     /// Adds creature type `id` to what it enters as (CR 614.12, 205.3m): the
@@ -139,6 +162,8 @@ impl Entering {
             printed: false,
             changeling: false,
             ctl,
+            face: (0, 0),
+            sig: None,
         }
     }
 
@@ -151,6 +176,8 @@ impl Entering {
             printed: true,
             changeling: printed.keywords & kw::CHANGELING != 0,
             ctl,
+            face: (card, face),
+            sig: None,
         }
     }
 }
@@ -213,6 +240,27 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     }
     let face = super::enter_face_of(ev, slot);
     Some(Entering::face(prog, (slot.card, face), ctl))
+}
+
+/// What `ev` puts onto the battlefield as it would exist there (CR 614.12, 701.7b).
+pub(crate) fn entering_read<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    staged: &[Event],
+    ev: &Event,
+) -> Option<Entering> {
+    let si = gx_state::store::ObjRef::from_u32(ev.a).slot as usize;
+    let down = super::face_down_profile(staged, ev);
+    let mut ent = entering_info(g, prog, staged, si, ev, down)?;
+    if ent.printed
+        && !gx_state::mutant::on("repl-entering-read-printed")
+        && let Some((p, _)) =
+            super::remove_all::project_in(g, prog, ch, (si, super::meld::face(staged, ev)), ev)
+    {
+        ent.project(p);
+    }
+    Some(ent)
 }
 
 /// How many granters one batch keeps ([`Granters`]): a battlefield with more

@@ -251,9 +251,10 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
 /// blockers on their current characteristics, with the effect's controller
 /// as "you".
 pub fn blocked_by_effect(by: &IrFilter, st: &Subtypes) -> Result<Check, Refusal> {
-    let by = crate::filter::compile_with(by, Site::Combat, st, crate::filter::fills::COMBAT)?;
-    // An effect has no source permanent to read a value or an attachment from.
-    if by.needs & (gx_prog::filter::needs::OPERANDS | gx_prog::filter::needs::ATTACHED) != 0 {
+    let by =
+        crate::filter::compile_with(by, Site::Combat, st, crate::filter::fills::COMBAT_EFFECT)?;
+    // An effect has no source permanent to read a value from.
+    if by.needs & gx_prog::filter::needs::OPERANDS != 0 {
         return Err("engine:blocked by effect source".to_owned());
     }
     Ok(Check {

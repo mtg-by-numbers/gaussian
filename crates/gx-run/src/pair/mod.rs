@@ -67,6 +67,7 @@ pub mod search_arm;
 mod seats;
 mod seq;
 pub mod share;
+mod slots;
 pub mod stall;
 pub mod stats;
 #[cfg(test)]
@@ -272,6 +273,7 @@ fn schedule(
     }
     let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * a.rotations);
     for seed in a.seeds.0..=a.seeds.1 {
+        let _slot = slots::seed(seed == a.seeds.1);
         rows.extend(seed_rows(policies, a, t, seed, w)?);
         if let Some(delta) = a.seq
             && a.bounds.done(
@@ -343,9 +345,11 @@ fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), St
             .unwrap_or_else(|| vec![a.candidate.clone(), a.field.clone()]),
         argv,
     )?;
-    cost::enable(a.cpu_limit, argv);
+    if !share::batch() {
+        cost::enable(a.cpu_limit, argv);
+    }
     let r = execute(policies, a, argv);
-    if let Some(line) = cost::report().filter(|_| r.is_ok()) {
+    if let Some(line) = cost::report().filter(|_| r.is_ok() && !share::batch()) {
         println!("{line}");
     }
     if let Some((w, slot)) = live {
@@ -443,10 +447,10 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     );
     println!("{}", detail(win_share, seq));
     stall::print(rows.iter().filter_map(|r| r.stalled.as_deref()));
-    if let Some(cost) = search_arm::report() {
+    if let Some(cost) = search_arm::report().filter(|_| !share::batch()) {
         println!("{cost}");
     }
-    if a.qgap {
+    if a.qgap && !share::batch() {
         println!("{}", search_arm::qgap::report());
     }
     for line in w.finish()? {

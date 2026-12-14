@@ -83,8 +83,11 @@ pub enum TrigError {
     /// A `TriggerPend`, `DelayedAdd` or `DelayedEnd` was refused (a full
     /// pending area is a counted capacity stall, never a dropped trigger).
     Emit(EmitError),
-    /// More matches in one phase than [`MAX_MATCHES`].
+    /// Another working buffer is full (a counted stall).
     Full,
+    /// The match list of a batch phase, of the given capacity, is full: more
+    /// rows or matches than it holds ([`MATCHES_INLINE`] or [`MAX_MATCHES`]).
+    Matches(u32),
 }
 
 /// The control stack's view of a [`TrigError`]: an emit error as itself
@@ -92,6 +95,13 @@ pub enum TrigError {
 pub fn step_error(e: TrigError) -> crate::control::StepError {
     match e {
         TrigError::Emit(err) => err.into(),
+        TrigError::Matches(cap) => {
+            crate::control::StepError::Stall(gx_state::journal::CapacityExceeded {
+                what: gx_state::journal::Capacity::Matches,
+                need: cap + 1,
+                free: cap,
+            })
+        }
         TrigError::Full => crate::control::StepError::Stall(gx_state::journal::CapacityExceeded {
             what: gx_state::journal::Capacity::Matches,
             need: MAX_MATCHES as u32 + 1,
@@ -128,7 +138,7 @@ pub struct Match {
 }
 
 mod matches;
-pub use matches::{Matches, Spill, with_matches};
+pub use matches::{Matches, Spill, with_matches, with_spill};
 
 fn bits(b: &Bits) -> impl Iterator<Item = usize> + '_ {
     // Ascending, one step per set bit (not 64 tests per word).
@@ -192,7 +202,7 @@ where
     G::Derived: Buffer,
 {
     if rows.len() > out.capacity() {
-        return Err(TrigError::Full);
+        return Err(TrigError::Matches(out.capacity() as u32));
     }
     let mut any_kicks = false;
     let mut any_facts = false;

@@ -169,6 +169,12 @@ struct Inner {
 /// and kept, so a handle is a `'static` reference.
 static LOADED: Mutex<Vec<&'static Inner>> = Mutex::new(Vec::new());
 
+/// The nets `Net::load` read, by file: path, length, modification time and
+/// level, so a file named again is not read and parsed again (a `pair` run
+/// builds its arms from their names once a game).
+type File = (String, u64, Option<std::time::SystemTime>, Level, Net);
+static BY_FILE: Mutex<Vec<File>> = Mutex::new(Vec::new());
+
 /// A loaded net, shared read-only. Two are equal when their files' digests
 /// are.
 #[derive(Clone, Copy)]
@@ -178,8 +184,20 @@ impl Net {
     /// The net in file `path`, its kernels at the process's level.
     pub fn load(path: &str) -> Result<Net, String> {
         let level = Level::from_env().map_err(|e| e.to_string())?;
+        let meta = std::fs::metadata(path).map_err(|e| format!("`net` = {path:?}: {e}"))?;
+        let (len, at) = (meta.len(), meta.modified().ok());
+        let same = |r: &&File| r.0 == path && r.1 == len && r.2 == at && r.3 == level;
+        let seen = BY_FILE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(r) = seen.iter().find(same) {
+            return Ok(r.4);
+        }
+        drop(seen);
         let b = std::fs::read(path).map_err(|e| format!("`net` = {path:?}: {e}"))?;
-        Net::from_bytes(&b, level).map_err(|e| format!("`net` = {path:?}: {e}"))
+        let net = Net::from_bytes(&b, level).map_err(|e| format!("`net` = {path:?}: {e}"))?;
+        let mut seen = BY_FILE.lock().unwrap_or_else(|e| e.into_inner());
+        seen.retain(|r| r.0 != path);
+        seen.push((path.to_owned(), len, at, level, net));
+        Ok(net)
     }
 
     /// The net in `b`, its kernels at `level`: loaded by `gx_infer::load`,

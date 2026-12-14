@@ -1,0 +1,47 @@
+# Four seats. A real Aura (Oracle id 0afcc646-cb34-4c0e-b3f5-4115ad4faa8e):
+# if the enchanted creature would deal combat damage to a permanent or player,
+# it deals double that damage instead (CR 614.1a). The creature it enchants
+# attacks p2 beside another of its controller's creatures: its 2 combat damage
+# is 4, the other creature's 2 stays 2. Damage that is not combat damage
+# is not changed: the same creature's 2 damage from an effect is 2.
+scenario a-real-aura-doubles-only-combat-damage-of-the-enchanted-creature
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage combat oracle
+def "Stand-in Aura" oracle 0afcc646-cb34-4c0e-b3f5-4115ad4faa8e
+def "Grizzly Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grizzly Stand-in" as @host
+card p1 battlefield "Grizzly Stand-in" as @other
+card p1 battlefield "Stand-in Aura" attached @host as @aura
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @host p2
+p1 attack @other p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 36
+life p3 38
+
+[actions]
+p1 op DEAL_DAMAGE @host p4 2
+
+[expect]
+life p4 38

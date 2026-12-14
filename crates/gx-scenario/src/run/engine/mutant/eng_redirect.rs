@@ -35,7 +35,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RedirectDropped,
         &["614.9"],
-        &["a-damage-to-a-player-is-dealt-to-the-redirecting-creature-instead"],
+        &[
+            "a-damage-to-a-player-is-dealt-to-the-redirecting-creature-instead",
+            "a-real-aura-redirects-damage-to-you-to-the-enchanted-creature",
+        ],
     ),
     (
         M::DepartedSourceStillHit,

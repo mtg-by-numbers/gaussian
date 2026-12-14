@@ -10,7 +10,7 @@ use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
 use gx_core::act;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Env, Outcome, StoreRng, step};
-use gx_prog::filter::{Filter, MAX_WORDS};
+use gx_prog::filter::{Atom, Filter, MAX_WORDS, atom, cmp};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{On, Spell, Trigger, seat, this};
@@ -31,9 +31,40 @@ type Dv = n4::Derived;
 const FILL: u16 = 1;
 const VOLE: u16 = 10;
 const WATCH: u16 = 20;
+/// A watcher that pends one trigger per creature, not one for the batch.
+const EACH: u16 = 21;
+const RT_EACH: u16 = 102;
+/// The same two watchers of creatures that enter (phase 4's matches).
+const WATCH_IN: u16 = 22;
+const EACH_IN: u16 = 23;
+const RT_IN: u16 = 103;
+const RT_EACH_IN: u16 = 104;
 const RT: u16 = 101;
 /// More rows than the in-place list (`MATCHES_INLINE`) holds.
 const ROWS: usize = 360;
+
+/// Only creatures: the watchers themselves entering fire nothing.
+const CREATURES: Filter = Filter {
+    atoms: [
+        Atom {
+            kind: atom::TYPE_ANY,
+            cmp: cmp::EQ,
+            value: CREATURE as i16,
+            clauses: 0,
+        },
+        ZERO_ATOM,
+        ZERO_ATOM,
+        ZERO_ATOM,
+    ],
+    atoms_n: 1,
+    ..Filter::ANY
+};
+const ZERO_ATOM: Atom = Atom {
+    kind: 0,
+    cmp: 0,
+    value: 0,
+    clauses: 0,
+};
 
 struct Book {
     ops: [Instr; 6],
@@ -54,16 +85,22 @@ impl Book {
         }
     }
 
-    fn trig(&self) -> Trigger<'_> {
+    fn trig(&self, routine: u16) -> Trigger<'_> {
+        let each = matches!(routine, RT_EACH | RT_EACH_IN);
+        let enter = matches!(routine, RT_IN | RT_EACH_IN);
         Trigger {
-            on: On::Die,
+            on: if enter { On::Enter } else { On::Die },
             seat: seat::ANY,
-            this: this::ANY | this::BATCH | this::GROUP,
-            filter: Filter::ANY,
+            this: if each {
+                this::ANY
+            } else {
+                this::ANY | this::BATCH | this::GROUP
+            },
+            filter: CREATURES,
             effect: Spell {
                 ops: &self.ops,
                 consts: &self.consts[..self.consts_len],
-                routine: RT,
+                routine,
                 regs: 1,
                 ..Spell::EMPTY
             },
@@ -75,7 +112,7 @@ impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (types, power) = match card {
             VOLE => (CREATURE, 2),
-            WATCH => (ENCHANTMENT, 0),
+            WATCH | EACH | WATCH_IN | EACH_IN => (ENCHANTMENT, 0),
             _ => return Face::default(),
         };
         Face {
@@ -96,13 +133,20 @@ impl Program for Book {
         }
     }
     fn trigger(&self, card: u16, _face: u8, i: u8) -> Option<Trigger<'_>> {
-        (card == WATCH && i == 0).then(|| self.trig())
+        let routine = match card {
+            WATCH => RT,
+            EACH => RT_EACH,
+            WATCH_IN => RT_IN,
+            EACH_IN => RT_EACH_IN,
+            _ => return None,
+        };
+        (i == 0).then(|| self.trig(routine))
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
-        (routine == RT).then(|| self.trig())
+        matches!(routine, RT | RT_EACH | RT_IN | RT_EACH_IN).then(|| self.trig(routine))
     }
     fn trigger_batch(&self, routine: u16) -> bool {
-        routine == RT
+        matches!(routine, RT | RT_IN)
     }
 }
 
@@ -127,9 +171,7 @@ fn spawn(g: &mut St, d: &mut Dv, x: &mut Scratch, book: &Book, owner: u8, card: 
     }
 }
 
-#[test]
-fn a_batch_of_more_rows_than_the_inline_list_holds_is_watched() {
-    let book = Book::new();
+fn table(book: &Book) -> (Box<St>, Box<Dv>, Box<Scratch>) {
     let mut g = Box::new(St::EMPTY);
     g.set_rng(&Xoshiro256::from_seed(4865));
     let mut d = Box::new(Dv::ZERO);
@@ -139,7 +181,7 @@ fn a_batch_of_more_rows_than_the_inline_list_holds_is_watched() {
     let mut log = ();
     {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &book, &mut *x);
+        let mut env = Env::new(&mut src, book, &mut *x);
         let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
@@ -155,11 +197,18 @@ fn a_batch_of_more_rows_than_the_inline_list_holds_is_watched() {
         &mut g,
         &mut d,
         &mut (),
-        &mut Env::new(&mut StoreRng, &book, &mut *x),
+        &mut Env::new(&mut StoreRng, book, &mut *x),
     )
     .expect("step") else {
         panic!("expected decision");
     };
+    (g, d, x)
+}
+
+#[test]
+fn a_batch_of_more_rows_than_the_inline_list_holds_is_watched() {
+    let book = Book::new();
+    let (mut g, mut d, mut x) = table(&book);
     spawn(&mut g, &mut d, &mut x, &book, 0, WATCH);
     let mut evs = [Event::ZERO; ROWS];
     for ev in &mut evs {
@@ -181,4 +230,82 @@ fn a_batch_of_more_rows_than_the_inline_list_holds_is_watched() {
         .filter(|&i| !zone::bit(r.pending_free, i))
         .count();
     assert_eq!(pending, 1, "one grouped trigger for the one batch");
+}
+
+/// Rows that fit the in-place list, but more matches than it holds: a
+/// grouped watcher keeps its first row and up to 31 more (`MAX_RUN`), a
+/// per-creature watcher matches every row. Six grouped and four
+/// per-creature watchers over a wipe of 38 make 192 + 152 = 344 matches
+/// and pend 158 triggers (the store holds 160). (Grouped watchers alone cannot get there: their
+/// members share the 320-slot targets pool, so the pool fills first; four
+/// of them make at most 128 matches.)
+fn many_matches(watchers: [u16; 10], enter: bool) {
+    let book = Book::new();
+    let (mut g, mut d, mut x) = table(&book);
+    let mut evs = [Event::ZERO; 38];
+    for card in watchers {
+        spawn(&mut g, &mut d, &mut x, &book, 0, card);
+    }
+    if enter {
+        for (i, ev) in evs.iter_mut().enumerate() {
+            let slot = (0..g.slots.len())
+                .filter(|&k| zone::bit(&g.free, k))
+                .nth(i)
+                .expect("free slot");
+            *ev = Event::zone_move(
+                0,
+                slot as u32,
+                pack_dest(zone::battlefield(n4::N), Pos::Bottom),
+                Cause::Create,
+            )
+            .with_b(u32::from(VOLE) | (1 << 24))
+            .with_flags(CREATE_TOKEN);
+        }
+    } else {
+        for ev in &mut evs {
+            let o = spawn(&mut g, &mut d, &mut x, &book, 1, VOLE);
+            *ev = Event::zone_move(
+                0,
+                o.to_u32(),
+                pack_dest(zone::graveyard(1), Pos::Top),
+                Cause::Destroy,
+            );
+        }
+    }
+    let mut pcx = PullCx::new(&book, &mut *x);
+    act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &evs, &[], &[])
+        .expect("344 matches of 38 rows are one batch, not a stall");
+    let r = g.regions();
+    let pending = (0..r.pending.len())
+        .filter(|&i| !zone::bit(r.pending_free, i))
+        .count();
+    assert_eq!(pending, 6 + 4 * 38, "one trigger per grouped watcher, one per row for the others");
+}
+
+#[test]
+fn a_batch_with_more_matches_than_the_inline_list_holds_is_watched() {
+    let mut w = [WATCH; 10];
+    w[6..].fill(EACH);
+    many_matches(w, false);
+}
+
+/// The same count of matches in phase 4 (the creatures enter).
+#[test]
+fn matches_past_the_inline_list_after_the_write_are_watched() {
+    let mut w = [WATCH_IN; 10];
+    w[6..].fill(EACH_IN);
+    many_matches(w, true);
+}
+
+/// A stall names the list that was full.
+#[test]
+fn a_full_match_list_names_its_own_limit() {
+    use gx_core::trigger::{MATCHES_INLINE, MAX_MATCHES, TrigError, step_error};
+    use gx_core::control::StepError;
+    for cap in [MATCHES_INLINE, MAX_MATCHES] {
+        let StepError::Stall(c) = step_error(TrigError::Matches(cap as u32)) else {
+            panic!("a full match list is a stall");
+        };
+        assert_eq!((c.need, c.free), (cap as u32 + 1, cap as u32));
+    }
 }

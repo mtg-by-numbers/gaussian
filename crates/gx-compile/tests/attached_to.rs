@@ -197,10 +197,11 @@ fn attached_to_filter_atom_damage_target_count_and_owner_loop_compile() {
     let st = Subtypes::default();
 
     // Filter atom EQ / NE for SameObject(AttachedToSource).
-    let eq_f = filter::compile(
+    let eq_f = filter::compile_with(
         &Filter::SameObject(ObjRef::AttachedToSource),
         filter::Site::Other,
         &st,
+        filter::fills::SCOPE,
     )
     .expect("attached EQ compiles");
     assert!(eq_f.reads_attached());
@@ -208,10 +209,11 @@ fn attached_to_filter_atom_damage_target_count_and_owner_loop_compile() {
     assert_eq!(eq_f.atoms[0].kind, atom::ATTACHED);
     assert_eq!(eq_f.atoms[0].cmp, cmp::EQ);
 
-    let ne_f = filter::compile(
+    let ne_f = filter::compile_with(
         &Filter::Not(Box::new(Filter::SameObject(ObjRef::AttachedToSource))),
         filter::Site::Other,
         &st,
+        filter::fills::SCOPE,
     )
     .expect("attached NE compiles");
     assert!(ne_f.reads_attached());

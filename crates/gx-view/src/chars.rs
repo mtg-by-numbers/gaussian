@@ -125,7 +125,7 @@ use members::{counter_pt_pass, seed_walk};
 pub use {granted::pool_writes, granted::records_read, members::words_visited};
 mod patch;
 mod protect;
-pub use protect::{face_entry, protected_from};
+pub use protect::{face_entry, protected_from, types_entry};
 mod rules;
 pub use rules::{
     attack_player, block_reqs, cant_untap, combat_damage, ignore_defender, toughness_damage,

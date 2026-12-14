@@ -51,6 +51,8 @@ pub enum RedirectTo {
     Source,
     /// The controller of the replacement's source.
     Controller,
+    /// The permanent the replacement's source is attached to (#2726).
+    AttachedHost,
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
@@ -62,4 +64,29 @@ pub enum DamageClass {
     Combat,
     /// Noncombat damage only.
     Noncombat,
+}
+
+/// What a [`DamageEdit`] does to each damage event (CR 614.1a, 615.1). #2726.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DamageHow {
+    /// The damage is multiplied: "deals double that damage instead".
+    Times(u8),
+    /// Half of it is prevented, rounded up; the rest is dealt (CR 615.1).
+    PreventHalfUp,
+}
+
+/// A static change of damage of one class, over any source filter and
+/// recipients: [`Repl::DamageEdit`](crate::ability::Repl::DamageEdit). #2726.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DamageEdit {
+    /// The sources whose damage is changed.
+    pub sources: Filter,
+    /// The objects it applies to as recipients, if any.
+    pub objects: Option<Filter>,
+    /// The players it applies to as recipients, if any.
+    pub players: Option<crate::filter::PlayerSet>,
+    /// Combat damage, noncombat damage or both (CR 120.2).
+    pub kind: DamageClass,
+    /// The change.
+    pub how: DamageHow,
 }

@@ -49,7 +49,7 @@ fn census_into_writes_the_four_files_the_census_returns() {
     let ids: Vec<String> = lines(body)
         .map(|l| ogram::FaceRec::of(json::parse(l).expect("a lowered face")).oracle_id)
         .collect();
-    let (_, cards) = lower::census(&rel).expect("the faces decode");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
     // A multi-face card keeps all its face lines, consecutively (CR 712.1); a
     // split card's combined face 0 has no line of its own (CR 709.4).
     let faces: usize = cards.iter().map(lower::faces::records).sum();

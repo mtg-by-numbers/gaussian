@@ -42,11 +42,13 @@ pub enum Fact {
     /// The printed ability kinds and keyword families of the object's face
     /// (CR 702.29b, 702.51a).
     Printed,
+    /// The object the source is attached to (CR 301.5, 303.4).
+    Attached,
 }
 
 impl Fact {
     /// Every guarded fact, in the order of the walk.
-    pub const ALL: [Fact; 7] = [
+    pub const ALL: [Fact; 8] = [
         Fact::X,
         Fact::Operands,
         Fact::Targets,
@@ -54,6 +56,7 @@ impl Fact {
         Fact::EventPlayer,
         Fact::Counters,
         Fact::Printed,
+        Fact::Attached,
     ];
 
     /// The [`needs`] bit a filter that reads this fact carries.
@@ -66,6 +69,7 @@ impl Fact {
             Fact::EventPlayer => needs::EVENT_PLAYER,
             Fact::Counters => needs::COUNTERS,
             Fact::Printed => needs::PRINTED,
+            Fact::Attached => needs::ATTACHED,
         }
     }
 }
@@ -77,7 +81,6 @@ pub const UNGUARDED: u16 = needs::EVENT_GROUP
     | needs::DEFENDER
     | needs::SUBTYPES
     | needs::CHOSEN
-    | needs::ATTACHED
     | needs::SOURCE_CARD
     | needs::PROTECTOR
     | needs::MARK;
@@ -151,7 +154,7 @@ pub struct Row {
     pub facts: &'static [Fact],
 }
 
-use Fact::{Counters, Defending, EventPlayer, Operands, Printed, Targets, X};
+use Fact::{Attached, Counters, Defending, EventPlayer, Operands, Printed, Targets, X};
 
 /// Every filter site and the facts it fills. A site that fills nothing beyond
 /// the object ([`Site::Other`] through [`compile`](super::compile): a
@@ -175,36 +178,51 @@ pub const SITES: &[Row] = &[
             EventPlayer,
             Counters,
             Printed,
+            Attached,
         ],
     },
     Row {
         name: "cost",
         site: Site::Cost,
         fills: fills::COST,
-        facts: &[],
+        facts: &[Attached],
     },
     Row {
         name: "combat",
         site: Site::Combat,
         fills: fills::COMBAT,
+        facts: &[Operands, Attached],
+    },
+    // A restriction a resolving effect makes has no source permanent.
+    Row {
+        name: "combat effect",
+        site: Site::Combat,
+        fills: fills::COMBAT_EFFECT,
         facts: &[Operands],
     },
     Row {
         name: "routine",
         site: Site::Routine,
         fills: fills::ROUTINE,
-        facts: &[X, Operands, Targets, Counters, Printed],
+        facts: &[X, Operands, Targets, Counters, Printed, Attached],
     },
     Row {
         name: "trigger",
         site: Site::TriggerSubject,
         fills: fills::TRIGGER,
-        facts: &[Operands, Counters, Printed],
+        facts: &[Operands, Counters, Printed, Attached],
     },
     Row {
         name: "scope",
         site: Site::Static,
         fills: fills::SCOPE,
+        facts: &[Counters, Attached],
+    },
+    // The replacement probe reads no attachment (`ProgFilters::code`).
+    Row {
+        name: "replacement",
+        site: Site::Other,
+        fills: fills::REPLACEMENT,
         facts: &[Counters],
     },
     // A damage source that has left is read from its last-known characteristics,

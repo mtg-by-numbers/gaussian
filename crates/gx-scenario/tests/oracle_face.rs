@@ -103,8 +103,8 @@ fn missing_oracle_ids_separate_unknown_outside_pool_and_not_lowered() {
     );
     let rel = Release::open(&dir).expect("open release");
     let index = Index::open(&rel).expect("open index");
-    let legalities = rel.legalities().expect("legalities");
-    let pool = rel.pool().expect("pool");
+    let legalities = rel.legalities_shared().expect("legalities");
+    let pool = rel.pool_shared().expect("pool");
 
     let unknown = "00000000-0000-0000-0000-000000000000";
     assert!(!legalities.contains_key(unknown));

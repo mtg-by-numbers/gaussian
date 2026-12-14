@@ -229,6 +229,43 @@ fn without_the_base_share_every_recorded_prior_is_uniform() {
     }
 }
 
+/// A search that sees the cards records what the seat may see (issue #5032): a `-masked` arm
+/// with a net and `prior=net` records the plain arm's games, the header's mark apart, and a
+/// `-peek` arm's file says how its search saw the cards. One seat changed, three others `hbot`.
+#[test]
+fn a_clair_arm_records_the_fair_inputs_and_its_header_says_how_it_saw() {
+    let t = game::fixed().expect("the pinned card release is present");
+    let net = path("clair-net", "gxnet");
+    std::fs::write(&net, gx_infer::mlp::test_net(7, 4, None)).expect("a net file");
+    let block = format!(
+        "[leaf=mix;net={};signals=net:value;weights=64;prior=net]",
+        net.display()
+    );
+    let go = |name: &str, label: &str| run_as(&t, name, label, (label, false));
+    let (plain, masked, peek) = (
+        format!("search-tree-4{block}"),
+        format!("clair-tree-4{block}-masked"),
+        format!("clair-tree-4{block}-peek"),
+    );
+    let ((a, _, n), (b, _, m), (c, _, _)) = (
+        go("clair-plain", &plain),
+        go("clair-masked", &masked),
+        go("clair-peek", &peek),
+    );
+    let _ = std::fs::remove_file(&net);
+    assert!(n > 0 && n == m, "both searched the same decisions");
+    let sights = [&a, &b, &c].map(|x| tr::sight(x));
+    assert_eq!(sights, [None, Some("masked".into()), Some("peek".into())]);
+    let (ra, rb, rc) = (tr::read(&a), tr::read(&b), tr::read(&c));
+    let (ra, rb, rc) = (ra.expect("plain"), rb.expect("masked"), rc.expect("peek"));
+    assert_eq!(ra.games, rb.games, "the masked arm records the plain arm's games");
+    let (mut ha, mut hb) = (ra.header.clone(), rb.header.clone());
+    (ha.label, hb.label) = Default::default();
+    assert_eq!(ha, hb, "the headers differ in the label alone");
+    assert_eq!((rc.header.encoder.as_str(), rc.games.len()), ("rows/2", 2));
+    assert!(tr::inspect(&c).expect("inspects").contains("saw the cards: peek"));
+}
+
 fn pair_dir(name: &str) -> std::path::PathBuf {
     let base = std::env::var_os("TEST_TMPDIR")
         .map(std::path::PathBuf::from)

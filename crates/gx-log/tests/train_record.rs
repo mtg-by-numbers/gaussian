@@ -362,7 +362,8 @@ fn minor_version_allows_trailing_bytes_in_header_and_game() {
     let (h_len, h_start) = read_var(&b, 11);
     assert_eq!(h_start + h_len, at[0]);
     let mut h_body = b[h_start..at[0]].to_vec();
-    h_body.extend_from_slice(&[0xca, 0xfe]);
+    // Minor 2's `sight`, then a later minor's bytes.
+    h_body.extend_from_slice(&[4, b'p', b'e', b'e', b'k', 0xca, 0xfe]);
 
     let (g_len, g_start) = read_var(&b, at[0]);
     let g_orig = &b[g_start..g_start + g_len];
@@ -405,7 +406,7 @@ fn minor_version_allows_trailing_bytes_in_header_and_game() {
         read(&build(0, &b[h_start..at[0]], &g_sample_ext)),
         Err(Refused::Frame(0))
     );
-    let r = read(&build(2, &h_body, &g_sample_ext)).expect("a later minor skips trailing bytes");
+    let r = read(&build(3, &h_body, &g_sample_ext)).expect("a later minor skips trailing bytes");
     assert_eq!(r.header, head());
     assert_eq!(r.games.len(), 1);
     assert_eq!(r.games[0].result.place2, vec![2, 4]);
@@ -503,4 +504,25 @@ fn a_mark_that_does_not_fit_is_refused() {
         Writer::default().sample_marked(&h, &d, Some(0)),
         Err(Refused::Unfit("random"))
     );
+}
+
+#[test]
+fn a_sighted_header_says_how_the_search_saw_and_an_older_file_says_nothing() {
+    let h = head();
+    let mut sighted = Vec::new();
+    gx_log::train::header_sighted(&h, "peek", &mut sighted);
+    let mut w = Writer::marking();
+    for k in 0..3 {
+        w.sample(&h, &decision(&owned(k))).expect("fits");
+    }
+    w.finish(&h, &ending(1, End::Over), &mut sighted).expect("fits");
+    assert_eq!(&sighted[7..11], &[1, 0, 2, 0], "gxtrain/1.2");
+    assert_eq!(gx_log::train::sight(&sighted).as_deref(), Some("peek"));
+    let r = read(&sighted).expect("reads");
+    assert_eq!((r.header, r.games[0].samples.len()), (h, 3));
+    assert!(inspect(&sighted).expect("inspects").contains("saw the cards: peek"));
+    for old in [marked_file(false, None), marked_file(true, None)] {
+        assert_eq!(gx_log::train::sight(&old), None);
+    }
+    assert_eq!(gx_log::train::sight(&sighted[..12]), None, "a cut header");
 }

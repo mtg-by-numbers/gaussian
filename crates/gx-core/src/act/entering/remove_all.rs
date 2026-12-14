@@ -123,7 +123,7 @@ struct EnterInfo {
     prev_inc: u16,
 }
 
-type Target = (usize, Option<(u16, u8)>);
+pub(super) type Target = (usize, Option<(u16, u8)>);
 
 fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf): Target, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
@@ -680,6 +680,7 @@ pub(super) struct Projected {
     pub(super) types: u16,
     pub(super) subtypes: ObjectSubtypes,
     pub(super) changeling: bool,
+    pub(super) sig: u128,
 }
 
 /// The entering permanent in slot `si` under `ZoneMove` `ev` as it would exist
@@ -698,10 +699,19 @@ where
 {
     pcx.pull(&*g, d, ViewId::Ce).map_err(ReplError::Derive)?;
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let (ch, prog, si) = (d.view(), pcx.prog, target.0);
-    let Some(mut ent) = prospective(g, prog, target, ev) else {
-        return Ok(None);
-    };
+    Ok(project_in(g, pcx.prog, &d.view(), target, ev))
+}
+
+/// [`project`] over a view already pulled.
+pub(super) fn project_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    target: Target,
+    ev: &Event,
+) -> Option<(Projected, bool)> {
+    let si = target.0;
+    let mut ent = prospective(g, prog, target, ev)?;
     let r = g.regions();
     let left = r
         .header
@@ -713,8 +723,8 @@ where
     let mut multi = MultiTrack::EMPTY;
     let mut own = false;
     let mut lost = false;
-    for i in 0..ce::count(&ch) {
-        let Some(e) = ce::entry(&ch, i) else {
+    for i in 0..ce::count(ch) {
+        let Some(e) = ce::entry(ch, i) else {
             continue;
         };
         if e.layer >= layer::L6 && !own {
@@ -734,7 +744,7 @@ where
             continue;
         }
         let args = (si, &mut ent, &mut multi);
-        lost |= project_entry(prog, &r, &ch, (pfs, left), args, (&e, &part));
+        lost |= project_entry(prog, &r, ch, (pfs, left), args, (&e, &part));
     }
     if !own {
         project_own(prog, &mut ent, left);
@@ -743,6 +753,7 @@ where
         types: ent.types,
         subtypes: ent.subtypes,
         changeling: ent.changeling && !lost,
+        sig: ent.sig,
     };
-    Ok(Some((projected, lost)))
+    Some((projected, lost))
 }

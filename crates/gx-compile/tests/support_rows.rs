@@ -132,7 +132,7 @@ fn reasons_compiled_equals_census() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let run = lower::census_with_tokens(&rel).expect("the faces decode");
+    let run = lower::census_with_tokens_shared(&rel).expect("the faces decode");
     let rows = reason_rows(&run.verdicts, &run.cards);
     let compiled = rows
         .lines()

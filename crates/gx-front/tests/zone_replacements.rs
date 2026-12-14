@@ -186,11 +186,6 @@ fn every_other_shape_keeps_its_refusal() {
         // Enter untapped, or every creature, or the source's own entry.
         replacement_ability("Battlefield", &enter(CREATURE_OPP), &[untapped]),
         replacement_ability(
-            "Battlefield",
-            &enter(any_creature),
-            std::slice::from_ref(&tapped),
-        ),
-        replacement_ability(
             "SourceEntering",
             &enter(CREATURE_OPP),
             std::slice::from_ref(&tapped),

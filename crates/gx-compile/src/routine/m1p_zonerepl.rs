@@ -6,7 +6,9 @@
 //! - [`Repl::EntersTapped`] of exactly "a creature an opponent controls": the
 //!   entering move ([`ENTER`]) with affected filter
 //!   [`filter::ENTERING_OPPONENT_CREATURE`] and the routine
-//!   [`routine::ZONE_REPL`] argument [`TAPPED`];
+//!   [`routine::ZONE_REPL`] argument [`TAPPED`]; over any other filter that reads
+//!   only types, colours, subtypes, controller and owner, the row is a program
+//!   filter tested on the object as it would enter (issue 2726, CR 614.12);
 //! - [`Repl::ToGraveyardInstead`] of exactly "an instant or sorcery card, not a
 //!   token" to exile: every move to a graveyard ([`GRAVEYARD`]) of an object
 //!   passing [`filter::SPELL_CARD`], by `REDIRECT` to exile;
@@ -26,7 +28,7 @@
 //! Every other filter or destination refuses by name.
 
 use crate::filter::Refusal;
-use crate::replace::{ReplDef, class, filter, kind, qual, routine};
+use crate::replace::{ProgFilters, ReplDef, class, filter, kind, qual, routine};
 use gx_ir::ability::Repl;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{CardType, Filter, ObjRef, Relation, Zone};
@@ -56,6 +58,27 @@ pub const REVEALED_SHUFFLED: u16 = 1;
 /// The exec zone code of exile (`gx_core::exec::zone_code::EXILE`), the
 /// argument of `REDIRECT`.
 const EXILE: u16 = 5;
+
+/// Refuses a filter that reads what an object about to enter does not have yet
+/// (a token's status, counters, tapped or combat state, history); the engine
+/// builds only its types, colours, subtypes, controller and owner (CR 614.12).
+fn entering_reads(f: &Filter) -> Result<(), Refusal> {
+    match f {
+        Filter::Any
+        | Filter::Type(_)
+        | Filter::Subtype(_)
+        | Filter::Supertype(_)
+        | Filter::Colour(_)
+        | Filter::Colourless
+        | Filter::Multicoloured
+        | Filter::Controller(_)
+        | Filter::Owner(_)
+        | Filter::SameObject(_) => Ok(()),
+        Filter::AllOf(ps) | Filter::AnyOf(ps) => ps.iter().try_for_each(entering_reads),
+        Filter::Not(p) => entering_reads(p),
+        _ => Err("engine:zonerepl entering filter reads".into()),
+    }
+}
 
 /// "A creature an opponent controls", as the front lowers it.
 fn opponent_creature(f: &Filter) -> bool {
@@ -126,7 +149,7 @@ fn dies_instead(objects: &Filter, to: &Destination) -> Result<(u16, u16, u16), R
 }
 
 /// The row of `r`: one `ZoneMove` definition.
-fn def(r: &Repl) -> Result<ReplDef, Refusal> {
+fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     let (zq, routine, affected) = match r {
         Repl::EntersTapped(f) if opponent_creature(f) => (
             ENTER,
@@ -138,7 +161,16 @@ fn def(r: &Repl) -> Result<ReplDef, Refusal> {
             routine::code(routine::ZONE_REPL, TAPPED),
             filter::ANY,
         ),
-        Repl::EntersTapped(_) => return Err("engine:zonerepl entering objects".into()),
+        // Any other filter is a row of the card's filters, tested on the object
+        // as it would exist on the battlefield (CR 614.12).
+        Repl::EntersTapped(f) => {
+            entering_reads(f)?;
+            (
+                ENTER,
+                routine::code(routine::ZONE_REPL, TAPPED),
+                pf.code(f)?,
+            )
+        }
         Repl::ToGraveyardInstead { objects, to } => {
             // sb-run16: every card or token (CR 614.1a).
             let (zq, affected) = match objects {
@@ -201,14 +233,18 @@ const fn regenerate_self() -> ReplDef {
 }
 
 /// The M1P-8b lane's compile path for `r`, pushing its definition onto `out`.
-pub(crate) fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
+pub(crate) fn row(
+    r: &Repl,
+    out: &mut Vec<ReplDef>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(), Refusal> {
     if *r == Repl::RegenerateSelf {
         if !crate::toggle::on("regenerate-self-dropped") {
             out.push(regenerate_self());
         }
         return Ok(());
     }
-    out.push(def(r)?);
+    out.push(def(r, pf)?);
     Ok(())
 }
 
@@ -218,8 +254,10 @@ mod tests {
 
     #[test]
     fn enters_tapped_any_compiles() {
-        let mut out = Vec::new();
-        row(&Repl::EntersTapped(Filter::Any), &mut out).expect("compiles");
+        let (mut out, mut rows) = (Vec::new(), Vec::new());
+        let st = crate::filter::Subtypes::default();
+        let mut pf = ProgFilters::new(&st, &mut rows);
+        row(&Repl::EntersTapped(Filter::Any), &mut out, &mut pf).expect("compiles");
         let [d] = out.as_slice() else {
             panic!("one row")
         };

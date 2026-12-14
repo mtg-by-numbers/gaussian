@@ -223,6 +223,16 @@ pub fn seal(body: &[u8]) -> Vec<u8> {
     out
 }
 
+/// [`seal`] taking the body: the header goes in front in place, so a large body
+/// is not held twice.
+pub fn seal_owned(mut body: Vec<u8>) -> Vec<u8> {
+    let lines = body.iter().filter(|&&b| b == b'\n').count();
+    let hash = crate::sha256::hex(&body);
+    let header = format!("{HEADER_MAGIC} {HEADER_VERSION} {lines} {hash}\n");
+    body.splice(0..0, header.bytes());
+    body
+}
+
 /// Validates a file sealed with [`seal`] and returns the body slice on
 /// success. Returns `None` if the header is missing or malformed, the body's
 /// `\n` count does not match, or the SHA-256 digest fails.

@@ -53,6 +53,13 @@ pub fn with_matches<R>(rows: usize, f: impl FnOnce(&mut Matches<'_>) -> R) -> R 
     spilled(f)
 }
 
+/// Runs `f` with the match list over a [`Spill`], whatever the batch's rows:
+/// a batch whose matches outgrew the in-place list starts again here.
+#[inline(never)]
+pub fn with_spill<R>(f: impl FnOnce(&mut Matches<'_>) -> R) -> R {
+    spilled(f)
+}
+
 #[cold]
 #[inline(never)]
 fn spilled<R>(f: impl FnOnce(&mut Matches<'_>) -> R) -> R {
@@ -111,11 +118,12 @@ impl Matches<'_> {
             .unwrap_or(&mut [])
     }
     pub(super) fn push(&mut self, x: Match) -> Result<(), TrigError> {
+        let cap = self.capacity() as u32;
         let m = match &mut self.spill {
             Some(sp) => &mut sp.m[..],
             None => &mut self.m.get_or_insert([NO_MATCH; MATCHES_INLINE])[..],
         };
-        let slot = m.get_mut(self.n).ok_or(TrigError::Full)?;
+        let slot = m.get_mut(self.n).ok_or(TrigError::Matches(cap))?;
         *slot = x;
         self.n += 1;
         Ok(())

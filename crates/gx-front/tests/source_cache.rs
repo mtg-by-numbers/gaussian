@@ -10,6 +10,7 @@ use gx_front::ogram::{self, FaceRec, Release, SOURCE_SHA256, source_cache};
 use gx_front::sha256;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// The release's own files; `oracle-source.jsonl.gz` is left out when a test
 /// proves the warm path never opens it.
@@ -139,4 +140,25 @@ fn a_cache_keyed_by_another_sha_is_ignored() {
         std::fs::read(&other_path).expect("the other key is untouched"),
         seal(b"L\tcard\t0000000\nP\tcard\nC\tcard\t00\nR\tcard\ttext\n")
     );
+}
+
+/// One call or two, the maps are the process's one copy: a second call that
+/// copied the cards again would be another allocation.
+#[test]
+fn the_shared_maps_are_one_allocation() {
+    let Some(dir) = linked("source-cache-shared", true) else {
+        println!("source_cache: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let again = Release::open(&dir).expect("the pinned release checks");
+    let (a, b) = (rel.pool_shared().expect("pool"), again.pool_shared().expect("pool"));
+    assert!(Arc::ptr_eq(&a, &b), "the pool is copied per call");
+    let (a, b) = (rel.legalities_shared().expect("legalities"), again.legalities_shared().expect("legalities"));
+    assert!(Arc::ptr_eq(&a, &b), "the legalities are copied per call");
+    let (a, b) = (rel.rules_text_shared().expect("text"), again.rules_text_shared().expect("text"));
+    assert!(Arc::ptr_eq(&a, &b), "the rules text is copied per call");
+    let (a, b) = (rel.color_identities_shared().expect("colours"), again.color_identities_shared().expect("colours"));
+    assert!(Arc::ptr_eq(&a, &b), "the colour identities are copied per call");
+    assert_eq!(*rel.pool_shared().expect("pool"), rel.pool().expect("pool"));
 }
