@@ -14,7 +14,7 @@
 //! tree gives the one mathematical sum: **every level returns the scalar
 //! level's bits**, and the tests hold every level the host has to it. Rounding
 //! happens only in [`requant`] and [`narrow`], element-wise, in `i64`, the same
-//! code on every level.
+//! source on every level (vectorised at the tiers that have one).
 //!
 //! **Levels.** A [`Level`] is built only by [`Level::detect`] (what the CPU
 //! and the operating system support), [`Level::cap`] and [`Level::from_env`]
@@ -42,7 +42,7 @@ mod scalar;
 #[allow(unsafe_code)]
 mod x86;
 
-pub use elem::{argmax, narrow, pool_max, pool_sum, requant};
+pub use elem::{add_row, argmax, narrow, pool_max, pool_sum, requant};
 pub use gemm::{dot, gemm, pack, packed_len};
 pub use level::{EnvError, Level, Tier};
 

@@ -213,6 +213,9 @@ pub struct Pending<'a> {
     /// the driver attaches them ([`Pending::with_facts`], HB1b); `None` for
     /// a decision no policy needs them for.
     pub facts: Option<&'a CardFacts>,
+    /// The option rows the caller will read, by code index; `None`: all. A
+    /// net may leave the other rows' logits unwritten, so it only saves work.
+    pub wanted: Option<&'a [u16]>,
 }
 
 impl<'a> Pending<'a> {
@@ -227,7 +230,14 @@ impl<'a> Pending<'a> {
             names: &[],
             name_count: 0,
             facts: None,
+            wanted: None,
         }
+    }
+
+    /// Names the option rows the caller will read ([`Pending::wanted`]).
+    pub fn with_wanted(mut self, rows: &'a [u16]) -> Self {
+        self.wanted = Some(rows);
+        self
     }
 
     /// Attaches the printed card facts ([`CardFacts`]) for a policy that

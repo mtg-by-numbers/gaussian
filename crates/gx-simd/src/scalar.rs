@@ -51,6 +51,7 @@ pub(crate) fn dot(a: &[u8], w: &[i8]) -> i32 {
     dot4(a, w)
 }
 
+#[inline(always)]
 pub(crate) fn requant(acc: &[i32], mult: i32, shift: u8, out: &mut [u8]) {
     let half = 1i64 << (shift - 1);
     for (o, a) in out.iter_mut().zip(acc) {
@@ -59,12 +60,21 @@ pub(crate) fn requant(acc: &[i32], mult: i32, shift: u8, out: &mut [u8]) {
     }
 }
 
+#[inline(always)]
 pub(crate) fn narrow(x: &[i32], shift: u8, out: &mut [u8]) {
     for (o, v) in out.iter_mut().zip(x) {
         *o = (*v >> shift).clamp(0, 127) as u8;
     }
 }
 
+#[inline(always)]
+pub(crate) fn add_row(w: &[i8], mult: i32, out: &mut [i32]) {
+    for (s, v) in out.iter_mut().zip(w) {
+        *s += mult * i32::from(*v);
+    }
+}
+
+#[inline(always)]
 pub(crate) fn pool_sum(x: &[u8], width: usize, group: &[u8], out: &mut [i32]) {
     out.fill(0);
     if width == 0 {
@@ -116,5 +126,21 @@ pub(crate) mod portable {
 
     pub(crate) fn dot(_: Level, a: &[u8], w: &[i8]) -> i32 {
         super::dot(a, w)
+    }
+
+    pub(crate) fn requant(_: Level, acc: &[i32], mult: i32, shift: u8, out: &mut [u8]) {
+        super::requant(acc, mult, shift, out);
+    }
+
+    pub(crate) fn narrow(_: Level, x: &[i32], shift: u8, out: &mut [u8]) {
+        super::narrow(x, shift, out);
+    }
+
+    pub(crate) fn pool_sum(_: Level, x: &[u8], width: usize, group: &[u8], out: &mut [i32]) {
+        super::pool_sum(x, width, group, out);
+    }
+
+    pub(crate) fn add_row(_: Level, w: &[i8], mult: i32, out: &mut [i32]) {
+        super::add_row(w, mult, out);
     }
 }

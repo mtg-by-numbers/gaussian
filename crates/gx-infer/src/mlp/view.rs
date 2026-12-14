@@ -264,6 +264,15 @@ fn subject_key(subject: Named, keys: &[i32], facts: Option<&CardFacts>) -> i32 {
     }
 }
 
+/// The option rows a decision names ([`Pending::wanted`]) when that is fewer
+/// than all `n_opts` of them (`Some(None)`: all); `None` when one is past the
+/// options, which no logit answers.
+fn wanted_rows<'a>(p: &Pending<'a>, n_opts: usize) -> Option<Option<&'a [u16]>> {
+    let rows = p.wanted.filter(|w| w.len() < n_opts);
+    let past = rows.is_some_and(|r| r.iter().any(|&i| usize::from(i) >= n_opts));
+    (!past).then_some(rows)
+}
+
 impl Mlp {
     #[inline]
     fn eval_policy_view(
@@ -286,8 +295,15 @@ impl Mlp {
         let d = self.l.dims;
         let (emb, hid) = (d.emb, d.hid);
         let at = self.info.offset(pol);
-        let out_pol = &mut out.cells[at..at + n_opts];
-        for (a, row) in opts.iter().zip(w.opt_in.chunks_exact_mut(d.opt_in())) {
+        // Each option's row is its own: only the rows the caller reads are
+        // evaluated, packed, and their logits put back by index.
+        let Some(wanted) = wanted_rows(p, n_opts) else {
+            return Ok(n_opts);
+        };
+        let n_rows = wanted.map_or(n_opts, <[u16]>::len);
+        let code = |j: usize| wanted.map_or(j, |w| w.get(j).map_or(n_opts, |&i| usize::from(i)));
+        let acts = (0..n_rows).filter_map(|j| opts.get(code(j)));
+        for (a, row) in acts.zip(w.opt_in.chunks_exact_mut(d.opt_in())) {
             row.fill(0);
             let (f, rest) = row.split_at_mut(front::OPTION.len());
             write_option_view(&a, p, f);
@@ -318,17 +334,37 @@ impl Mlp {
         let (rows, facts) = (self.l.opts.rows(), v.facts().or(p.facts));
         let keys = core::mem::take(&mut w.keys);
         let row = |j: usize| {
-            let a = opts.get(j)?;
+            let a = opts.get(code(j))?;
             let key = subject_key(a.subject, &keys[..n_obj], facts);
             option_row(key, (a.class, a.ability, a.face, a.mode), rows)
         };
-        k(self.option_layer(n_opts, row, w))?;
-        k(self
-            .l
-            .policy
-            .acc(self.level, &w.opt_h[..n_opts * hid], n_opts, out_pol))?;
-        rescale_policy_logits(out_pol, self.l.policy.shift);
+        k(self.option_layer(n_rows, row, w))?;
+        let out_pol = &mut out.cells[at..at + n_opts];
+        self.put_logits(&w.opt_h[..n_rows * hid], wanted, (&mut w.acc, out_pol))?;
         Ok(n_opts)
+    }
+
+    /// The policy head over `h` (one row per option read, `rows` naming the
+    /// options in order, or all of them when `None`), the logits into
+    /// `out_pol` by option index; `acc` holds the sums of a named subset.
+    fn put_logits(
+        &self,
+        h: &[u8],
+        rows: Option<&[u16]>,
+        (acc, out_pol): (&mut [i32], &mut [i32]),
+    ) -> Result<(), EvalError> {
+        let Some(rows) = rows else {
+            k(self.l.policy.acc(self.level, h, out_pol.len(), out_pol))?;
+            rescale_policy_logits(out_pol, self.l.policy.shift);
+            return Ok(());
+        };
+        let logits = &mut acc[..rows.len()];
+        k(self.l.policy.acc(self.level, h, rows.len(), logits))?;
+        rescale_policy_logits(logits, self.l.policy.shift);
+        for (&i, &z) in rows.iter().zip(logits.iter()) {
+            out_pol[usize::from(i)] = z;
+        }
+        Ok(())
     }
 
     /// Fused direct evaluation from `v` (and optional `p`), matching

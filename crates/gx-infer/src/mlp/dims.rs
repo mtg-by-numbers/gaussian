@@ -19,7 +19,7 @@ use crate::mlp::front::PLACES;
 use crate::model::Obs;
 use gx_encode::Schema;
 use gx_encode::rows::{LIBRARY_CARD, ROWS_2, ROWS_4};
-use gx_simd::MAX_PRODUCT;
+use gx_simd::{Level, MAX_PRODUCT, ShapeError, add_row};
 
 /// The front end of a net with a card table: front end 1's features and the
 /// card keys of `rows/4`.
@@ -232,12 +232,10 @@ impl Table {
 
     /// Adds row `row` (when there is one) to a layer's sums `acc`.
     #[inline]
-    pub fn add(&self, row: Option<usize>, acc: &mut [i32]) {
-        let Some(w) = row.and_then(|r| self.w.get(r * self.width..(r + 1) * self.width)) else {
-            return;
-        };
-        for (a, &v) in acc.iter_mut().zip(w) {
-            *a += self.mult * i32::from(v);
+    pub fn add(&self, l: Level, row: Option<usize>, acc: &mut [i32]) -> Result<(), ShapeError> {
+        match row.and_then(|r| self.w.get(r * self.width..(r + 1) * self.width)) {
+            Some(w) => add_row(l, w, self.mult, acc),
+            None => Ok(()),
         }
     }
 
