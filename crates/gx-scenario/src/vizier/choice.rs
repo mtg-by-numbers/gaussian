@@ -5,10 +5,11 @@
 //! counters; `gx-core` counts from 0 (CR 105.1, 700.2a, 616.1, 702.136a).
 
 use super::Driver;
+use super::answers::plus_one_count;
 use super::drive::word_arg;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::{GameRead, ObjectRead, PendingChoice};
+use crate::run::engine::{GameRead, PendingChoice};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 use std::collections::BTreeMap;
@@ -203,8 +204,8 @@ impl Driver<'_> {
 pub(super) struct AutoChoiceSnap {
     log_tail: u64,
     resolutions: u32,
-    plus_one: BTreeMap<String, u32>,
-    consumed_slots: Vec<usize>,
+    pub(super) plus_one: BTreeMap<String, u32>,
+    pub(super) consumed_slots: Vec<usize>,
     explicit_slots: Vec<usize>,
     empty_consumed: u8,
     apnap_consumed: u8,
@@ -216,19 +217,6 @@ impl AutoChoiceSnap {
     pub(super) fn log_tail(&self) -> u64 {
         self.log_tail
     }
-}
-
-fn plus_one_count(o: &ObjectRead) -> u32 {
-    o.counters
-        .iter()
-        .find(|(k, _)| k == "+1/+1")
-        .map_or(0, |(_, v)| *v)
-}
-
-fn is_army_creature(o: &ObjectRead, by: usize) -> bool {
-    o.controller == by as u8
-        && o.types & (1 << 3) != 0
-        && (o.all_creature_types || o.subtypes.iter().any(|s| s == "Army"))
 }
 
 impl Driver<'_> {
@@ -320,7 +308,8 @@ impl Driver<'_> {
             return Ok(true);
         }
         if let [Target::Object(alias)] = named
-            && self.consume_singleton_army(by, &read, alias)
+            && (self.consume_singleton_army(by, &read, alias)
+                || self.consume_sole_manifest(by, &read, alias))
         {
             return Ok(true);
         }
@@ -432,33 +421,6 @@ impl Driver<'_> {
             return false;
         }
         self.auto_choice.consumed_slots.extend_from_slice(want);
-        true
-    }
-
-    fn consume_singleton_army(&mut self, by: usize, read: &GameRead, alias: &str) -> bool {
-        let Some(handle) = self.handles.get(alias).cloned() else {
-            return false;
-        };
-        let Some(bf) = read
-            .zones
-            .iter()
-            .find(|z| z.0 == crate::dsl::Zone::Battlefield)
-        else {
-            return false;
-        };
-        let armies: Vec<&ObjectRead> = bf.2.iter().filter(|o| is_army_creature(o, by)).collect();
-        let [only] = armies.as_slice() else {
-            return false;
-        };
-        if !only.handles.iter().any(|h| h == &handle) {
-            return false;
-        }
-        let now = plus_one_count(only);
-        let prev = self.auto_choice.plus_one.get(&handle).copied().unwrap_or(0);
-        if now <= prev {
-            return false;
-        }
-        self.auto_choice.plus_one.insert(handle, now);
         true
     }
 
