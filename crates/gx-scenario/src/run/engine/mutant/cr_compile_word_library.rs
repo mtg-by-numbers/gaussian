@@ -20,7 +20,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::TargetWordLibraryNoOrder,
     &["401.4"],
-    &["targeted-cards-put-on-top-together-are-ordered-by-their-owner"],
+    &[
+        "targeted-cards-put-on-top-together-are-ordered-by-their-owner",
+        "target-players-graveyard-cards-put-on-top-are-ordered-by-their-owner",
+    ],
 )];
 
 /// The module each wrong compile breaks.

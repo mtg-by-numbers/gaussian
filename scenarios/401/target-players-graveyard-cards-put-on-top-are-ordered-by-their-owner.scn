@@ -1,0 +1,47 @@
+# Four seats. A real instant (Oracle id 24a78116-d5e0-4e30-b192-d8bffe347a0c)
+# puts any number of target artifact cards from a target player's graveyard on
+# top of that player's library. The cards go in at the same time, so their
+# owner, p2, arranges them (CR 401.4), not the spell's controller: p2 is asked
+# the order, and the card chosen first goes deeper.
+scenario target-players-graveyard-cards-put-on-top-are-ordered-by-their-owner
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag choose library graveyard oracle multiplayer
+def "Mend Spell" oracle 24a78116-d5e0-4e30-b192-d8bffe347a0c
+def "Stand-in Trinket" oracle 17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24
+
+[setup]
+card p1 hand "Mend Spell" as @mend
+mana p1 {U}
+card p2 graveyard "Stand-in Trinket" as @c1
+card p2 graveyard "Stand-in Trinket" as @c2
+card p2 library "Filler Card" as @d1
+card p2 library "Filler Card" x 4
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mend target p2 target @c1 target @c2 target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @c1
+offered choose @c2
+
+[actions]
+p2 choose @c1
+
+[expect]
+decision p1 priority main1
+zone @c1 library
+zone @c2 library
+library p2 @c2 @c1 @d1

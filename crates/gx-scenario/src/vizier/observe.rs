@@ -160,9 +160,15 @@ impl Driver<'_> {
         obs.active = (!left).then_some(active);
         obs.phase = phase;
         obs.step = step;
-        // The queued extra turns, next first; normal turns follow the seat order
-        // and are not listed (CR 500.7).
+        // The queued extra turns, next first (CR 500.7). While any is queued the
+        // fixture's own normal turns follow them, the list the case declared
+        // (CR 500.1); with none queued the list is empty.
         obs.upcoming = r.extra_turns.iter().map(|&s| usize::from(s)).collect();
+        if !obs.upcoming.is_empty() && r.turn == self.case.turn_number {
+            let c = &self.case;
+            let k = super::turns::extra_turns(c.labels.len(), c.active, &c.upcoming).len();
+            obs.upcoming.extend_from_slice(&c.upcoming[k..]);
+        }
         if let Some((p, "priority")) = r.decision {
             let holder = usize::from(p);
             obs.priority = Some(holder);

@@ -333,7 +333,7 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | name, colours, supertypes, card types, subtypes, power, toughness | `chars` after the layers (CR 613) | name omitted when face down (CR 708.2); characteristics and size reported for face-down spells and permanents from the derived view, omitted for face-down cards in other zones (CR 406.3a) |
 | lands played, cards drawn, spells cast | the seat's this-turn tallies (CR 305.2) | this turn only |
 | attacks declared, defending players | what the driver declared | one count per non-empty declaration |
-| turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` is seat order from the active player |
+| turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` lists the queued extra turns, then the fixture's declared turns while one is queued (CR 500.7) |
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
 | library identity epochs | the event log's per-seat `Shuffle` counts (CR 701.24a) | kept shuffles since the first action; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
 | mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case |
