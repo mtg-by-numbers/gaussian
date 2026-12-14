@@ -341,6 +341,33 @@ stubs! {
         flags: flags::OPTIONAL,
         ..def(K::CopyStack, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// A coin flip of yours uses heads as its stated result (CR 705.3; test card set only).
+    COIN_ALWAYS_HEADS = 0xF701, "Stub Coin Always Heads" => [ReplDef {
+        qualifier: super::chance::QUAL_COIN,
+        ..def(K::Chance, routine::code(routine::ADD, 0), filter::YOU)
+    }];
+    /// Optional die modifier: pay {1} to add 2 to your die roll (CR 706.2a; test card set only).
+    DIE_PAY_ONE_PLUS_TWO = 0xF702, "Stub Die Pay One Plus Two" => [ReplDef {
+        qualifier: super::chance::QUAL_DIE,
+        flags: flags::OPTIONAL,
+        ..def(K::Chance, super::chance::die_mod(2, false, 1), filter::YOU)
+    }];
+    /// Reroll your die roll before numerical modifiers apply (CR 706.2b; test card set only).
+    DIE_REROLL = 0xF703, "Stub Die Reroll" => [ReplDef {
+        qualifier: super::chance::QUAL_DIE,
+        class: super::chance::CLASS_REROLL,
+        ..def(K::Chance, routine::code(routine::ADD, super::chance::REROLL_ARG), filter::YOU)
+    }];
+    /// Add 2 to your die roll (CR 706.2b; test card set only).
+    DIE_PLUS_TWO = 0xF704, "Stub Die Plus Two" => [ReplDef {
+        qualifier: super::chance::QUAL_DIE,
+        ..def(K::Chance, super::chance::die_mod(2, false, 0), filter::YOU)
+    }];
+    /// Ignore your die roll so nothing triggers or applies to it (CR 706.6; test card set only).
+    DIE_IGNORE = 0xF705, "Stub Die Ignore" => [ReplDef {
+        qualifier: super::chance::QUAL_DIE,
+        ..def(K::Chance, routine::code(routine::DROP, 0), filter::YOU)
+    }];
     /// "If this permanent would leave the battlefield for a hand or the
     /// command zone, you may exile it instead" (optional, affected SELF;
     /// CR 614.1a, 616.1; a commander's card replacement beside its 903.9b

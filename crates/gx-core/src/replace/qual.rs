@@ -17,6 +17,9 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     if !super::regen::shield_may_apply(e, ev) {
         return false;
     }
+    if ev.event_kind() == Some(K::Chance) && ev.c() & gx_view::repl_index::chance::SUPERSEDED != 0 {
+        return false;
+    }
     // Engine point (CR 614.17d): a "can't" effect of another permanent is not
     // read for a permanent entering the battlefield.
     if e.class() == gx_view::repl_index::class::CANT
@@ -41,6 +44,14 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
         // `super::affected_ok`, never a cause.
         if e.qualifier == qual::WON {
             return ev.event_kind() == Some(K::GameOver);
+        }
+        if e.qualifier == gx_view::repl_index::chance::QUAL_COIN {
+            return ev.event_kind() == Some(K::Chance)
+                && ev.cause == gx_state::event::Purpose::Coin as u8;
+        }
+        if e.qualifier == gx_view::repl_index::chance::QUAL_DIE {
+            return ev.event_kind() == Some(K::Chance)
+                && ev.cause == gx_state::event::Purpose::Die as u8;
         }
         let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
         return qual::row(e.qualifier).is_some_and(|r| r.causes & cause != 0);

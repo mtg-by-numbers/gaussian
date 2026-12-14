@@ -415,9 +415,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    _d: Decision,
+    d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
+    if class_of(action) == class::MANA {
+        return repl::chance::activate_mana(cx, f, d.seat, action);
+    }
     if class_of(action) != class::CHOOSE {
         return Err(StepError::OutOfRange);
     }
@@ -524,10 +527,10 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     chosen: Chosen,
 ) -> Result<act::Acted, act::ActError> {
-    check_entry(cx, f, chosen)?;
+    let cost = check_entry(cx, f, chosen)?;
     check_numbering(cx)?;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)?;
-    let out = answer_with(cx, f, chosen, &mut rows);
+    let out = answer_with(cx, f, chosen, cost, &mut rows);
     cx.env.derive.work.put_repl(rows.into_buf());
     out
 }
@@ -536,17 +539,30 @@ fn answer_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     chosen: Chosen,
+    cost: u16,
     rows: &mut Rows<'_>,
 ) -> Result<act::Acted, act::ActError> {
+    let decider = cx.read(f.at as usize + Off::at(G::SLOTS).decider(), 1) as u8;
     let (batch, cursor) = load(cx, f, rows).map_err(act::ActError::Frame)?;
-    let next = repl::phase1(
-        &mut *cx.g,
-        &mut *cx.d,
-        &mut cx.env.derive,
-        rows,
-        cursor,
-        Some(chosen),
-    )?;
+    let next = {
+        let env = &mut *cx.env;
+        let via = crate::act::shuffle::Via::new(&mut *env.chance);
+        repl::phase1_via(
+            &mut *cx.g,
+            &mut *cx.d,
+            &mut env.derive,
+            rows,
+            cursor,
+            Some(chosen),
+            Some(&via),
+        )?
+    };
+    if cost > 0 {
+        return under_mark(cx, |cx| {
+            repl::chance::spend_generic(cx, decider, cost).map_err(act::ActError::Frame)?;
+            carry_on(cx, rows, batch, next)
+        });
+    }
     carry_on(cx, rows, batch, next)
 }
 
@@ -611,6 +627,7 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                         rows,
                     )?;
                 }
+                repl::chance::settle(cx, rows).map_err(act::ActError::Frame)?;
                 Ok(done)
             }
         }

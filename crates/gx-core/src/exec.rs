@@ -32,7 +32,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
-mod arith;
+pub(crate) mod arith;
 mod attach;
 pub(crate) mod choice;
 mod codes;
@@ -626,7 +626,9 @@ impl<'w> Exec<'w> {
             }
             Opcode::RemoveDamage => self.remove_damage(g, routine, ins, pc)?,
             // ---------------- coins and dice (CR 705, 706)
-            Opcode::Flip | Opcode::Roll => self.dice_op(g, chance, routine, op, [a, b, c], pc)?,
+            Opcode::Flip | Opcode::Roll => {
+                self.dice_op::<J, L, G, C>((g, d, log, chance), routine, (op, [a, b, c], pc))?
+            }
             Opcode::LoseGame => {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 self.lose_game(g, d, s, pc)?;

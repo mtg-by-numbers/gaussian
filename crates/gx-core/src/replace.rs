@@ -20,6 +20,7 @@ use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flag
 
 mod alike;
 mod apnap;
+pub(crate) mod chance;
 mod counters;
 mod damage_amount;
 mod damage_to;
@@ -43,7 +44,7 @@ pub(crate) use filters::zone_class_of;
 pub use filters::{Affected, affected, decider, decider_in, source};
 use filters::{affected_ok, controller_of, owner_of, slot_of, source_ok, you_of};
 pub use numbering::numbering_ok;
-pub use phase1::phase1;
+pub use phase1::{phase1, phase1_via};
 use qual::qual_ok;
 pub use shield::add_event;
 pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested, zero_damage_stays};
@@ -315,13 +316,13 @@ pub fn narrow(idx: &ReplIndex<'_>, cand: &Bits) -> (Bits, bool) {
     let mut m = *cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        best = best.min(idx.entry(i).class());
+        best = best.min(chance::effective_class(&idx.entry(i)));
     }
     let mut out = EMPTY;
     let mut m = *cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        if idx.entry(i).class() == best {
+        if chance::effective_class(&idx.entry(i)) == best {
             repl_index::insert(&mut out, i);
         }
     }
@@ -431,9 +432,8 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
     rows: &mut Rows<'_>,
-    at: usize,
-    i: usize,
-    amount: u8,
+    (at, i, amount): (usize, usize, u8),
+    shuf: Option<&dyn crate::act::shuffle::ShuffleSource>,
 ) -> Result<(), ReplError> {
     let e = idx.entry(i);
     if let Some(a) = rows.applied.get_mut(at) {
@@ -442,6 +442,9 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     let prevent = e.flags() & flags::PREVENTION != 0;
     let unprev = prevent && shield::unpreventable(rows.ev.get(at)); // CR 615.12
     let bit = match routine::form(e.routine) {
+        _ if rows.ev.get(at).and_then(Event::event_kind) == Some(K::Chance) => {
+            chance::apply(g, rows, at, &e, shuf)?
+        }
         routine::SHIELD | routine::SHIELD_GAIN => use_shield(g, rows, at, &e, amount)?,
         _ if unprev
             && (counters::is_rider(e.routine)

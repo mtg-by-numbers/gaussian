@@ -11,6 +11,7 @@ use super::{
     Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, alike, apply_entry, narrow,
     owner_of, probe, protection, result, rider, shield_answer_ok,
 };
+use crate::act::shuffle::ShuffleSource;
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_view::derive::{Buffer, Source, View};
 use gx_view::repl_index::{self, Bits, ReplIndex, flags};
@@ -26,8 +27,24 @@ pub fn phase1<G: EmitStore + Source + ?Sized>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
+    cursor: usize,
+    chosen: Option<Chosen>,
+) -> Result<Phase1, ReplError>
+where
+    G::Derived: Buffer,
+{
+    phase1_via(g, d, pcx, rows, cursor, chosen, None)
+}
+
+/// [`phase1`] with an optional chance source for die rerolls (CR 706.2b).
+pub fn phase1_via<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
     mut cursor: usize,
     mut chosen: Option<Chosen>,
+    shuf: Option<&dyn ShuffleSource>,
 ) -> Result<Phase1, ReplError>
 where
     G::Derived: Buffer,
@@ -61,9 +78,8 @@ where
                 &idx,
                 &ch,
                 rows,
-                cursor,
-                &cand,
-                c,
+                (cursor, &cand, c),
+                shuf,
             )? {
                 rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(i))?;
             }
@@ -95,7 +111,7 @@ where
                 first,
             );
         if cant || lone || (n > 1 && alike::all(g, &idx, &ch, &sub, (first, &e))) {
-            apply_entry(g, &idx, &ch, rows, cursor, first, 0)?;
+            apply_entry(g, &idx, &ch, rows, (cursor, first, 0), shuf)?;
             rider::after(g, pcx.prog, &ch, rows, cursor, &e)?;
             continue;
         }
@@ -150,9 +166,8 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
     rows: &mut Rows<'_>,
-    at: usize,
-    cand: &Bits,
-    c: Chosen,
+    (at, cand, c): (usize, &Bits, Chosen),
+    shuf: Option<&dyn ShuffleSource>,
 ) -> Result<Option<usize>, ReplError> {
     let (sub, _) = narrow(idx, cand);
     let i = usize::from(c.entry & !DECLINE);
@@ -165,6 +180,6 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
         }
         return Ok(None);
     }
-    apply_entry(reads.g, idx, ch, rows, at, i, c.amount)?;
+    apply_entry(reads.g, idx, ch, rows, (at, i, c.amount), shuf)?;
     Ok(Some(i))
 }

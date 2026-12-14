@@ -12,6 +12,7 @@ use super::{Off, load};
 use crate::act;
 use crate::legal::{Sink, class, code};
 use crate::replace::{self as repl, Chosen, DECLINE, Reads, ReplError, Rows};
+use gx_view::repl_index::chance;
 
 /// Upper bound on distinct shield entries in a store (eight-seat shield pool).
 const MAX_SHIELDS: usize = gx_state::store::n8::S / 16;
@@ -53,7 +54,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<(), StepError> {
     let cand = cand_of(cx.g, f);
     if !any_shield(&*cx.g) {
-        return enumerate_plain(cx, cand, sink);
+        return enumerate_plain(cx, f, cand, sink);
     }
     enumerate_shielded(cx, f, cand, sink)
 }
@@ -67,6 +68,14 @@ fn push_all_apply(cand: Bits, sink: &mut Sink) -> bool {
         }
     }
     true
+}
+
+fn decider_of<G: EmitStore>(g: &mut G, f: FrameRef) -> u8 {
+    g.regions()
+        .frames
+        .get(f.at as usize + Off::at(G::SLOTS).decider())
+        .copied()
+        .unwrap_or(0)
 }
 
 fn push_declines(declines: Bits, sink: &mut Sink) -> bool {
@@ -84,10 +93,13 @@ fn push_declines(declines: Bits, sink: &mut Sink) -> bool {
 /// optional declines, with no frame row decode.
 fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     cand: Bits,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if !push_all_apply(cand, sink) {
+    let ch = super::cursor_event(cx.g, f)
+        .is_some_and(|e| e.event_kind() == Some(gx_state::event::EventKind::Chance));
+    if !ch && !push_all_apply(cand, sink) {
         return Ok(());
     }
     // A view-pool stall reaches `step`/`apply` counted, never a truncated list (D5).
@@ -98,6 +110,12 @@ fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         &mut cx.env.derive.work,
     )
     .map_err(crate::control::derive_error)?;
+    if ch {
+        let seat = decider_of(cx.g, f);
+        if !repl::chance::enumerate_apply(cx, seat, cand, sink)? {
+            return Ok(());
+        }
+    }
     let idx = repl_index::read(&*cx.d).map_err(crate::control::derive_error)?;
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
@@ -143,6 +161,10 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     rows: &mut Rows<'_>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    let seat = decider_of(cx.g, f);
+    if !repl::chance::list_mana(cx, seat, cand, sink)? {
+        return Ok(());
+    }
     let at = load(cx, f, rows).map_or(usize::MAX, |(_, c)| c);
     let dv: &G::Derived = &*cx.d;
     let idx = repl_index::read(dv).map_err(crate::control::derive_error)?;
@@ -165,7 +187,9 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
                 n_splits += 1;
                 max_amount = max_amount.max(max_a);
             }
-        } else if !sink.push(code(class::CHOOSE, i as u32)) {
+        } else if repl::chance::mana_pays(cx.g, seat, chance::mana_cost(&idx.entry(i)))
+            && !sink.push(code(class::CHOOSE, i as u32))
+        {
             return Ok(());
         }
     }
@@ -218,7 +242,7 @@ pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     chosen: Chosen,
-) -> Result<(), act::ActError> {
+) -> Result<u16, act::ActError> {
     let i = usize::from(chosen.entry & !DECLINE);
     if !repl_index::has(&cand_of(cx.g, f), i) {
         return Err(act::ActError::Frame(StepError::OutOfRange));
@@ -229,15 +253,10 @@ pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             chosen.entry,
         )));
     }
-    if !any_shield(&*cx.g) {
-        if chosen.amount != 0 {
-            return Err(act::ActError::Replace(ReplError::NotCandidate(
-                chosen.entry,
-            )));
-        }
-        if !decline {
-            return Ok(());
-        }
+    if !any_shield(&*cx.g) && chosen.amount != 0 {
+        return Err(act::ActError::Replace(ReplError::NotCandidate(
+            chosen.entry,
+        )));
     }
     repl_index::refresh_only(
         &*cx.g,
@@ -255,9 +274,17 @@ pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
                 chosen.entry,
             )));
         }
-        return Ok(());
+        let cost = if decline { 0 } else { chance::mana_cost(&e) };
+        let seat = decider_of(cx.g, f);
+        if cost > 0 && !repl::chance::mana_pays(cx.g, seat, cost) {
+            return Err(act::ActError::Replace(ReplError::NotCandidate(
+                chosen.entry,
+            )));
+        }
+        return Ok(cost);
     }
-    check_shield_entry(cx, f, i, chosen)
+    check_shield_entry(cx, f, i, chosen)?;
+    Ok(0)
 }
 
 #[cold]

@@ -433,6 +433,9 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return EntryMatch::None;
     }
+    if !crate::replace::chance::trig_ok(ev, e.qualifier) {
+        return EntryMatch::None;
+    }
     // CR 121.4: a draw from an empty library draws no card, so
     // nothing triggers; the row itself stays for 704.5b and draw replacements.
     if kind_of(ev.kind) == Some(K::Draw) && m.before().get(at.ri).is_some_and(|b| b.no_card()) {

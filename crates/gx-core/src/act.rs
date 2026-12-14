@@ -353,7 +353,7 @@ where
             .map_err(ActError::Frame)?;
         return Ok(Acted::Suspended { frame, batch });
     }
-    match replace::phase1(g, d, pcx, rows, 0, None)? {
+    match replace::phase1_via(g, d, pcx, rows, 0, None, run.shuf)? {
         Phase1::Choose {
             cursor,
             cand,
