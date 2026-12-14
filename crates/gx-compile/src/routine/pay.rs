@@ -217,7 +217,10 @@ fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spel
             filter: filter::compile(f, Site::Other, st)?,
         },
         // CR 701.59a: graveyard cards of total mana value `n` or more.
-        CostPart::CollectEvidence(_) => crate::layout::parts::leg(part, st)?,
+        // CR 701.68a, 701.61a: blight and forage, as an activation's cost makes them.
+        CostPart::CollectEvidence(_) | CostPart::Blight(_) | CostPart::OneOf(_) => {
+            crate::layout::parts::leg(part, st)?
+        }
         other => return Err(crate::layout::parts::part_reason(other).into()),
     })
 }

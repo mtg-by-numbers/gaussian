@@ -141,6 +141,9 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     if act.str() == Some("Forage") {
         return Some(forage(a));
     }
+    if let Some(x) = act.get("Blight") {
+        return Some(blight(a, x));
+    }
     if let Some(x) = act.get("CollectEvidence") {
         return Some(collect_evidence(a, x));
     }
@@ -200,18 +203,35 @@ fn forage(a: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
 }
 
+/// "Blight N" as an instruction (CR 701.68a): one payment of the cost part, by the ability's
+/// controller; another player's blight is not lowered.
+fn blight(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["amount"]).map_err(|_| shape("blight"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("blight actor"));
+    }
+    let cost = gx_ir::cost::Cost {
+        parts: vec![blight_cost(field(x, "amount"))?],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+}
+
+/// The cost part of "blight N" (CR 701.68a): a fixed amount of 1 to 255.
+fn blight_cost(amount: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
+    match number(amount)? {
+        gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => {
+            Ok(gx_ir::cost::CostPart::Blight(n as u8))
+        }
+        _ => Err(shape("blight amount")),
+    }
+}
+
 /// "Blight N" and "forage" as a part of a cost (CR 701.68a, 701.61a): the
 /// `Keyword` cost part; any other action refuses by name.
 pub(super) fn cost_part(x: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
-    use gx_ir::cost::CostPart;
     match field(x, "action").str() {
         Some("Forage") => Ok(forage_cost()),
-        Some("Blight") => match number(field(x, "amount"))? {
-            gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => {
-                Ok(CostPart::Blight(n as u8))
-            }
-            _ => Err(shape("blight amount")),
-        },
+        Some("Blight") => blight_cost(field(x, "amount")),
         Some(other) => Err(format!("CostPart::Keyword[{other}]")),
         None => Err(shape("keyword cost")),
     }

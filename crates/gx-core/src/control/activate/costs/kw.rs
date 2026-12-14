@@ -25,7 +25,14 @@ use crate::legal::{Sink, class, code};
 
 /// How many objects leg `l` picks: one creature for a blight of any count.
 pub(super) fn picks(l: &Leg) -> u16 {
-    if l.kind == spell_legs::BLIGHT { 1 } else { l.n }
+    // Mutant: a blight is payable with no creature to take the counters (CR 701.68b).
+    if l.kind == spell_legs::BLIGHT && gx_state::mutant::on("blight-no-creature-needed") {
+        0
+    } else if l.kind == spell_legs::BLIGHT {
+        1
+    } else {
+        l.n
+    }
 }
 
 /// How many more picks leg `l` asks for after `k`: a forage the first time
