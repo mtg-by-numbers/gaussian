@@ -99,7 +99,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/13";
+pub const VERSION: &str = "enter/14";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -279,6 +279,8 @@ fn own_entering(ev: Option<&Value>) -> bool {
     objects.is_some_and(|o| kind(o) == Some("SameObject") && kind(args(o)) == Some("Source"))
 }
 
+mod day;
+
 fn entry(x: &Value) -> Result<Entry, Refusal> {
     if !own_entering(x.get("event")) {
         return Err(shape("enter event"));
@@ -306,6 +308,10 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     }
     let mut e = Entry::default();
     body(ins, &mut e)?;
+    // It becomes day or night only when it is neither: `conditional`.
+    if e.neither_becomes.is_some() {
+        return Err(shape("enter day night"));
+    }
     Ok(e)
 }
 
@@ -384,6 +390,9 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
         return Err(shape("enter condition"));
     }
     let c = a.get("condition").ok_or_else(|| shape("enter condition"))?;
+    if let Some(d) = then.neither_becomes {
+        return day::conditional(&then, d, flow::condition(c)?);
+    }
     match (then.tapped, then.counters.is_empty()) {
         (true, true) => Ok(Entry {
             tapped_if: Some(flow::condition(c)?),
@@ -525,6 +534,7 @@ fn body(ins: &[Value], e: &mut Entry) -> Result<(), Refusal> {
             Some("PayCost") => return Err(shape("enter payment")),
             Some("ChooseValue") => choice(args(op), e)?,
             Some("ChooseObjects") => return Err(shape("enter choice")),
+            Some("Keyword") => day::action(args(op), e)?,
             other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
         }
     }

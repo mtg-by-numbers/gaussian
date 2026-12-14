@@ -6,6 +6,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
 use gx_ir::filter::PlayerSet;
+use gx_ir::flow::DayNight;
 
 /// The member `k` of an object, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -96,6 +97,21 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     if let Some(x) = act.get("GainEnergy") {
         return Some(gain_energy(a, x));
+    }
+    // CR 732.1: "it becomes day" and "it becomes night".
+    if let Some(d @ ("BecomeDay" | "BecomeNight")) = act.str() {
+        let d = if d == "BecomeDay" {
+            DayNight::Day
+        } else {
+            DayNight::Night
+        };
+        return Some(if is_you(field(a, "actor")) {
+            Ok(vec![Effect::KeywordAct(Box::new(
+                KeywordAct::BecomeDayNight(d),
+            ))])
+        } else {
+            Err(shape("day or night actor"))
+        });
     }
     let k @ ("BecomeMonarch" | "Venture") = act.str()? else {
         return None;

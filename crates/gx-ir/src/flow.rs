@@ -138,6 +138,23 @@ pub enum Cond {
     /// opponent has no cards in hand" is `(hand, Eq, Fixed(0))`. One
     /// opponent's count, never the sum of them; a seat that left has none.
     OpponentCount(Filter, Cmp, Value),
+    // #2378 (D-LABEL append)
+    /// The game's day and night designation is this one (CR 732.1): "if it's
+    /// neither day nor night", "if it's night". Read when the instruction
+    /// runs, never earlier.
+    DayNight(DayNight),
+}
+
+/// The game's day and night designation (CR 732.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DayNight {
+    /// Neither: the game starts so (CR 732.1) and stays so until a card
+    /// makes it day or night.
+    Neither,
+    /// It is day.
+    Day,
+    /// It is night.
+    Night,
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

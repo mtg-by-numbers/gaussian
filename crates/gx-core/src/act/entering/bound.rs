@@ -23,9 +23,10 @@ use crate::replace::{ReplError, Rows};
 pub(super) fn rows<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
-    (i, mut at, kw): (usize, usize, u8),
+    (i, mut at, bits): (usize, usize, u8),
 ) -> Result<usize, ReplError> {
     let now = g.regions().header.day_night;
+    let kw = bits & bound::KEYWORDS;
     let Some(ev) = rows.ev.get_mut(i) else {
         return Ok(at);
     };
@@ -46,7 +47,7 @@ pub(super) fn rows<G: EmitStore + ?Sized>(
         .any(|r| r.kind == K::SetFace as u8 && r.cause == face_change::DAY_NIGHT);
     if now == day_night::NEITHER && !named && !gx_state::mutant::on("first-daybound-leaves-neither")
     {
-        let to = if kw == bound::DAY {
+        let to = if kw == bound::DAY || (kw == 0 && bits & bound::NEITHER_DAY != 0) {
             day_night::DAY
         } else {
             day_night::NIGHT

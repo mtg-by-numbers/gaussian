@@ -67,7 +67,19 @@ pub mod bound {
     pub const DAY: u8 = 1;
     /// Nightbound: the face is the one that shows by night.
     pub const NIGHT: u8 = 2;
+    /// The two keyword bits: what the face's abilities have.
+    pub const KEYWORDS: u8 = 3;
+    /// Its own entry says it becomes day as it enters when it is neither day
+    /// nor night (CR 732.1, 614.1c). Not a keyword.
+    pub const NEITHER_DAY: u8 = 4;
+    /// The same for night.
+    pub const NEITHER_NIGHT: u8 = 8;
 }
+
+/// `DESIGNATE seat, DESIGNATE_DAY_NIGHT, v`: the game becomes day (`v` 1) or
+/// night (`v` 2), as `SetFace{day-night}` writes it (CR 732.1). The seat only
+/// names whose effect it is.
+pub const DESIGNATE_DAY_NIGHT: u8 = 19;
 
 /// The bits of [`Entry::flags`].
 pub mod flags {

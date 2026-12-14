@@ -50,6 +50,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::FullyUnlock
         | On::Unblocked
         | On::ClassLevel
+        | On::DayNightChanges
         | On::PlayerLoses
         | On::DamagePrevented
         | On::State

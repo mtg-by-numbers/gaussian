@@ -495,6 +495,8 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 107.14: an energy row, on those put on a seat.
         Some(K::AddCounters) if t.on == On::Chapter => return chapter::fires(g, d, prog, t, e, at),
         Some(K::AddCounters) if t.on == On::GetsEnergy => return energy::gets(g, t.seat, ev, ctl),
+        // CR 732.1: a looking-back row, so the store still holds the old one.
+        Some(K::SetFace) if t.on.hears_day_night() => return super::daynight::changed(g, ev),
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
