@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    activate_index = "activate_index.rs",
     adventures_mutants = "adventures_mutants.rs",
     aftermath_mutants = "aftermath_mutants.rs",
     alike_check = "alike_check.rs",
@@ -51,6 +52,7 @@ files! {
     groups_order = "groups_order.rs",
     indicator_mutant = "indicator_mutant.rs",
     known = "known.rs",
+    known_shuffle = "known_shuffle.rs",
     ledger = "ledger.rs",
     m1_t8_mutants = "m1_t8_mutants.rs",
     m1_z11_mutants = "m1_z11_mutants.rs",

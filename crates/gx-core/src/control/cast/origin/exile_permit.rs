@@ -48,6 +48,7 @@
 
 use gx_prog::spell::impulse_bits::held;
 use gx_prog::spell::tally::WATCH_FROM;
+use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -84,14 +85,39 @@ pub const HELD_FACE: u8 = 3;
 pub const HELD_CAST_AS: u8 = 22;
 pub const HELD_FACE_COLOUR: u8 = 4;
 pub const HELD_CAST_AS_COLOUR: u8 = 23;
+/// The same for an airbent card's cast, which pays {2} (CR 701.65a).
+pub const HELD_FACE_TWO: u8 = 6;
+pub const HELD_CAST_AS_TWO: u8 = 26;
+
+/// An airbent card's held value: its owner `seat` may cast it, never play it as a
+/// land, paying {2} (CR 701.65a). The positions are `impulse_bits::held`.
+pub(crate) const fn airbend_value(seat: u8) -> u16 {
+    held_value(seat, true, Spend::No, 0) | held::PAY_TWO.mask()
+}
+
+/// The {2} an airbent card's cast pays (CR 701.65a) in place of its mana cost
+/// `cost`. The wrong engine (`airbent-pays-mana-cost`) keeps the mana cost.
+pub(super) fn pay_two(cost: Pips) -> Pips {
+    if gx_state::mutant::on("airbent-pays-mana-cost") {
+        return cost;
+    }
+    let mut p = Pips::default();
+    p[GENERIC] = 2;
+    p
+}
 
 /// The land card type bit (02-signature order).
 const LAND: u16 = 1 << 8;
 
+/// The bit of a timed row's value that lets the card be cast but never played
+/// as a land ("you may cast spells from among those cards", CR 601.2, 305.1).
+const CAST_ONLY: u16 = 1 << 15;
+
 /// A row's value: the `seat` (3 bits) that may play the card, its `mode` (2
-/// bits) and the low 11 bits of the `turn` it is valid in.
+/// bits), the low 10 bits of the `turn` it is valid in and, in the top bit,
+/// whether it is cast only ([`CAST_ONLY`]).
 pub const fn value(seat: u8, mode: u8, turn: u32) -> u16 {
-    (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x7FF) as u16) << 5
+    (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x3FF) as u16) << 5
 }
 
 /// A held row's value: the `seat` (3 bits), `cast_only`, how mana is spent, and
@@ -126,21 +152,26 @@ fn held_now(v: u16, history: &[[u16; 64]]) -> bool {
 
 /// The mode and turn bits of a row's value.
 const fn parts(v: u16) -> (u8, u32) {
-    (((v >> 3) & 3) as u8, (v >> 5) as u32)
+    (((v >> 3) & 3) as u8, ((v >> 5) & 0x3FF) as u32)
 }
 
 /// The value a window opens with (CR 611.2a, 513.1): `until` is the
 /// `IMPULSE_EXILE` window operand (0 this turn, 1 the end of the seat's next
 /// turn, 2 its next end step), opened for `seat` in turn `turn` (the active
 /// seat `active`, at step `cursor`).
-pub const fn window(until: u8, seat: u8, turn: u32, active: u8, cursor: u8) -> u16 {
+pub const fn window(
+    until: u8,
+    seat: u8,
+    (turn, active, cursor): (u32, u8, u8),
+    cast_only: bool,
+) -> u16 {
     let mode = match until {
         1 => NEXT_TURN,
         2 if active == seat && cursor < step::id::END => TURN_END,
         2 => NEXT_END,
         _ => THIS_TURN,
     };
-    value(seat, mode, turn)
+    value(seat, mode, turn) | if cast_only { CAST_ONLY } else { 0 }
 }
 
 /// Whether a row's value `v` is a permission for `seat` now, in turn `turn`
@@ -154,8 +185,8 @@ fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
     }
     let (mode, t) = parts(v);
     match mode {
-        THIS_TURN => t == turn & 0x7FF,
-        TURN_END => t == turn & 0x7FF && cursor < step::id::END,
+        THIS_TURN => t == turn & 0x3FF,
+        TURN_END => t == turn & 0x3FF && cursor < step::id::END,
         _ => true,
     }
 }
@@ -221,7 +252,14 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let ok = match rec.link {
-            EXILE_PERMIT => valid(rec.value, seat, turn, cursor),
+            // A cast-only permission is no land play (CR 305.1).
+            EXILE_PERMIT => {
+                // Engine point (CR 305.1): wrong, a cast-only timed permission plays lands.
+                valid(rec.value, seat, turn, cursor)
+                    && !(lands
+                        && rec.value & CAST_ONLY != 0
+                        && !gx_state::mutant::on("cast-only-timed-permit-plays-lands"))
+            }
             // CR 611.2a: no window; a land play only without `cast only`.
             EXILE_HELD => {
                 (rec.value & 7) as u8 == seat
@@ -314,7 +352,12 @@ pub(super) fn push<
     // CR 609.4b: a held permission that lets mana of any type pay prices every
     // coloured pip as generic, and its cast says so.
     let any = held_any(cx, seat, slot);
-    spell.cost = generic(spell.cost, any);
+    let fixed = held_two(cx, seat, slot);
+    spell.cost = if fixed {
+        pay_two(spell.cost)
+    } else {
+        generic(spell.cost, any)
+    };
     let castable = super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
         .unwrap_or(false)
         || (prog.has_casting()
@@ -324,11 +367,38 @@ pub(super) fn push<
         return true;
     }
     let face = match any {
+        _ if fixed => HELD_FACE_TWO,
         Spend::No => 0,
         Spend::Colour => HELD_FACE_COLOUR,
         Spend::Type => HELD_FACE,
     };
     sink.push(code(class::CAST, operand(slot, face, super::EXILE_PERMIT)))
+}
+
+/// Whether a live `EXILE_HELD` row of the card in `slot` lets `seat` cast it for
+/// {2} (CR 701.65a). One bitmap test when none is held.
+fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    if !crate::marks::any_mark(cx.g, EXILE_HELD) {
+        return false;
+    }
+    let r = cx.g.regions();
+    let exile = zone::exile(r.n);
+    used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).is_some_and(|rec| {
+            let o = ObjRef::from_u32(rec.owner);
+            rec.link == EXILE_HELD
+                && (rec.value & 7) as u8 == seat
+                && rec.value & held::PAY_TWO.mask() != 0
+                && o.slot == slot
+                && r.slots
+                    .get(usize::from(o.slot))
+                    .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile)
+        })
+    })
 }
 
 /// How a live `EXILE_HELD` row of the card in `slot` lets `seat` spend mana to
@@ -382,7 +452,9 @@ pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> 
 /// A held cast with mana of any type (face nibble [`HELD_FACE`] under the
 /// impulse mode) is face 0 cast as [`HELD_CAST_AS`]; any other is unchanged.
 pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
-    if cast_as == super::EXILE_PERMIT && face == HELD_FACE {
+    if cast_as == super::EXILE_PERMIT && face == HELD_FACE_TWO {
+        (0, HELD_CAST_AS_TWO)
+    } else if cast_as == super::EXILE_PERMIT && face == HELD_FACE {
         (0, HELD_CAST_AS)
     } else if cast_as == super::EXILE_PERMIT && face == HELD_FACE_COLOUR {
         (0, HELD_CAST_AS_COLOUR)
@@ -459,16 +531,17 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let (mode, t) = parts(rec.value);
         let seat = (rec.value & 7) as u8;
         match mode {
-            THIS_TURN | TURN_END if t != turn & 0x7FF && !outlives() => {
+            THIS_TURN | TURN_END if t != turn & 0x3FF && !outlives() => {
                 return Some((i, None));
             }
-            NEXT_TURN | NEXT_END if seat == active && t != turn & 0x7FF => {
+            NEXT_TURN | NEXT_END if seat == active && t != turn & 0x3FF => {
                 let to = if mode == NEXT_TURN {
                     THIS_TURN
                 } else {
                     TURN_END
                 };
-                return Some((i, Some((rec.owner, value(seat, to, turn)))));
+                let kept = rec.value & CAST_ONLY;
+                return Some((i, Some((rec.owner, value(seat, to, turn) | kept))));
             }
             _ => {}
         }

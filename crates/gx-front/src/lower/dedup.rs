@@ -100,7 +100,8 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
 /// counter band (CR 722.2), a partner ability at deck construction
 /// (CR 702.124a).
 fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    super::replace::abilities(a)
+    super::lanes::core_word::anchored_split(a)
+        .or_else(|| super::replace::abilities(a))
         .or_else(|| super::statics::conditional_list(a))
         .or_else(|| super::stages::abilities(a))
         .or_else(|| super::cmdr::deck_rule(a).map(|r| r.map(|ab| vec![ab])))

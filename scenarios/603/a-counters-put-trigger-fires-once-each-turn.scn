@@ -1,5 +1,5 @@
-# "Whenever one or more +1/+1 counters are put on this creature, draw a card.
-# This ability triggers only once each turn" (CR 603.2, 603.2h, 122.1a): the
+# A trigger on one or more +1/+1 counters put on this creature draws a card and
+# triggers only once each turn (CR 603.2, 603.2h, 122.1a): the
 # first counters event of a turn draws, a second one the same turn does not,
 # and a counters event the next turn draws again.
 scenario a-counters-put-trigger-fires-once-each-turn

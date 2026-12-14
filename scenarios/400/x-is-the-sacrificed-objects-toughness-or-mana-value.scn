@@ -1,7 +1,7 @@
 # A cost that sacrifices a permanent can make X another number of it than
-# its power (CR 400.7j, 602.2b): "sacrifice a creature: you gain life equal to
-# the sacrificed creature's toughness" and "sacrifice an artifact: you gain
-# life equal to the sacrificed artifact's mana value". The number is the
+# its power (CR 400.7j, 602.2b): sacrificing a creature gains life equal to
+# its toughness, and sacrificing an artifact gains life equal to its mana
+# value. The number is the
 # object's as it is sacrificed (CR 608.2h). Neither cost says "another", so
 # a source that passes the filter may pay it itself: the creature that
 # sacrifices a creature, and the artifact that sacrifices an artifact, are

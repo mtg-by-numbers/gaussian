@@ -35,7 +35,9 @@ pub(super) fn is(x: &Pay) -> bool {
     x.cost.parts.iter().any(|p| {
         matches!(
             p,
-            CostPart::ManaAnyNumberOfTimes(_) | CostPart::PayEnergyAnyAmount
+            CostPart::ManaAnyNumberOfTimes(_)
+                | CostPart::ManaChosenX(_)
+                | CostPart::PayEnergyAnyAmount
         )
     })
 }
@@ -53,6 +55,13 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         }
         // CR 107.14: one energy a unit, the same pick of a number.
         [CostPart::PayEnergyAnyAmount] => {}
+        // CR 107.3f, 118.12: `{X}` picked as paid, the pick of a number shifted by one (below).
+        [CostPart::ManaChosenX(m)] => {
+            if m.x == 0 || !m.flex.is_empty() {
+                return Err("engine:pay X".into());
+            }
+            return line_x(x, c, t);
+        }
         _ => return Err("engine:pay any amount part".into()),
     }
     let n = t.reg()?;
@@ -85,5 +94,33 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         a
     };
     t.performed.record(at, read);
+    Ok(())
+}
+
+/// Compiles "you may pay {X}{R}" with the X picked as it is paid (CR 107.3f,
+/// 118.12) into `t`. The payer's pick `rN` is one more than the X: 0 declines
+/// (an X of 0 is a payment of the rest of the cost), so the ops are those of
+/// [`line`]; the X is `rN - rK`, 0 when nothing was paid, and a later
+/// instruction names it by the payment's number (`Value::Bound`).
+fn line_x(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let id = u8::try_from(super::pay::ordinal(t)).map_err(|_| "compile:pay count".to_owned())?;
+    let n = t.reg()?;
+    let k = entry_pair(
+        x,
+        c,
+        t,
+        PAY_SCALE | PAY_ANY | u16::from(n) << PAYER_SHIFT,
+        None,
+        |t, k| t.lines.push(format!("LE r{k}, #1, r{n}")),
+    )?;
+    let a = t.reg()?;
+    // Test-only wrong compile (`PayXOffByOne`): the pick itself is the X.
+    if crate::toggle::on("pay-x-off-by-one") {
+        t.lines.push(format!("MUL r{a}, r{n}, r{k}"));
+    } else {
+        t.lines.push(format!("SUB r{a}, r{n}, r{k}"));
+    }
+    t.pay_any = Some((k, a));
+    t.bound_values.push((id, a));
     Ok(())
 }

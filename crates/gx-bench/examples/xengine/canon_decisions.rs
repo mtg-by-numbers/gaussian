@@ -12,6 +12,8 @@ mod flex_announce;
 mod may;
 #[path = "canon_replace.rs"]
 mod replace_order;
+#[path = "canon_reselect.rs"]
+mod reselect;
 #[path = "canon_tap_cost.rs"]
 mod tap_cost;
 #[path = "canon_types.rs"]
@@ -329,7 +331,7 @@ impl<P: Program> CanonSession<'_, P> {
             .map(|s| ObjRef::from_u32(s.stack_source))
     }
 
-    fn frame_ref(&mut self, at: u16) -> Option<FrameRef> {
+    pub(super) fn frame_ref(&mut self, at: u16) -> Option<FrameRef> {
         let r = EmitStore::regions(self.g);
         frame_at(r.frames, r.control.used, at)
     }
@@ -355,6 +357,9 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if let Some(res) = self.altpay_pick_answer(&d, &buf[..n]) {
             return res;
+        }
+        if let Some(i) = self.shield_split(&d, &buf[..n]) {
+            return i.map_or(Ok(Outcome::Decision(d)), |i| self.apply_native(&d, i));
         }
         if let Some(i) = self.object_pick(&d, &buf[..n]) {
             return self.apply_native(&d, i);
@@ -624,7 +629,8 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if let Some(sp) = self.book.spell(card, face) {
             if sp.modes > 0 && part < 2 {
-                return self.encode_modes(codes);
+                let same = self.book.mode_same(sp.routine);
+                return self.encode_modes(codes).map(|()| self.printed_modes(same));
             }
             if sp.x != 0 && part < 3 {
                 return self.encode_numbers(codes, act::NUMBER);

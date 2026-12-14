@@ -331,7 +331,7 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             x.status & (status::TOKEN | status::COPY) == 0
                 && ((casting
                     && chars::casting_active(prog, x.card, 0).any(|c| {
-                        c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.escape()
+                        c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged()
                     }))
                     || (after && aftermath::has(prog, x.card)))
         });
@@ -692,11 +692,11 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if as_ == MADNESS {
         return madness::cost(prog, card, face, spell);
     }
-    if as_ == foretell::CAST_AS {
-        return foretell::cost(prog, card, spell);
-    }
-    if as_ == escape::CAST_AS {
-        return escape::cost(prog, card, face, spell);
+    match as_ {
+        foretell::CAST_AS => return foretell::cost(prog, card, spell),
+        escape::CAST_AS => return escape::cost(prog, card, face, spell),
+        exile_permit::HELD_CAST_AS_TWO => return Some(exile_permit::pay_two(spell.cost)),
+        _ => {}
     }
     // CR 601.2b, 118.9: the alternative cost replaces the mana cost.
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0

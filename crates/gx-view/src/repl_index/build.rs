@@ -18,8 +18,8 @@
 
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, counters, defs,
-    entry_from, entry_of, everywhere, filter, flags, put_u16, qual, regen_def, routine, same,
-    shield_def, u16_at, unearth,
+    entry_from, entry_of, everywhere, filter, flags, put_u16, qual, rebound, regen_def, routine,
+    same, shield_def, u16_at, unearth,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -314,6 +314,7 @@ fn has_entries(
     (commanders && commander_here(slot, facts.n))
         || counters::lists(facts, slot)
         || unearth::unearth_here(facts, slot, si)
+        || rebound::here(prog, facts, slot, si)
         || (visible(prog, facts, ch, si, slot) && !slot_defs(prog, copies, slot, ch, si).is_empty())
         || everywhere::lists(prog, copies, slot, ch, si)
 }
@@ -358,6 +359,9 @@ fn add_slot(
     }
     if unearth::unearth_here(facts, slot, si) {
         unearth::add(b, slot, si)?;
+    }
+    if rebound::here(prog, facts, slot, si) {
+        rebound::add(b, slot, si)?;
     }
     put_bit(b.buf, sources_at(&b.lay), si, b.n > first);
     Ok(())
@@ -596,6 +600,7 @@ fn lists(prog: &dyn Program, facts: &Facts<'_>, (chars, copies): (&[u8], bool), 
         commander_here(slot, facts.n)
             || counters::lists(facts, slot)
             || unearth::unearth_here(facts, slot, si)
+            || rebound::here(prog, facts, slot, si)
             || (visible(prog, facts, chars, si, slot)
                 && !slot_defs(prog, copies, slot, chars, si).is_empty())
             || everywhere::lists(prog, copies, slot, chars, si)
@@ -655,7 +660,7 @@ where
     let new = derive::owed_within(dr, SLOT_INPUTS, OWED, |si| {
         let f = facts.get_or_insert_with(|| g.facts());
         f.slots.get(si).is_some_and(|s| {
-            if commander_here(s, f.n) {
+            if commander_here(s, f.n) || rebound::here(prog, f, s, si) {
                 return true;
             }
             let on_bf = s.zone == bf;

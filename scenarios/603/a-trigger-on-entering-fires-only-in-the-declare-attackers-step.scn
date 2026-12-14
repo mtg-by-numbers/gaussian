@@ -1,4 +1,4 @@
-# "When this enters during the declare attackers step, ..." is a condition of
+# An enters trigger limited to the declare attackers step has a condition of
 # the event itself: it is checked when the object enters (CR 603.4, 500.1)
 # and never again. A flash permanent entering at the declare attackers step
 # (CR 508) triggers; one cast in the declare blockers step (CR 509) does not.

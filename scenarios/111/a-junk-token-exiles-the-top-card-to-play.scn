@@ -1,6 +1,6 @@
-# A Junk token is a colourless Junk artifact token with "{T}, Sacrifice this
-# token: Exile the top card of your library. You may play that card this turn.
-# Activate only as a sorcery" (CR 111.10, 111.10t).
+# A Junk token is a colourless Junk artifact token that taps and sacrifices
+# itself at sorcery speed to exile its controller's top library card so they
+# may play it this turn (CR 111.10, 111.10t).
 scenario a-junk-token-exiles-the-top-card-to-play
 cites 111.10 111.10t
 source cr-rule 111.10t

@@ -302,9 +302,10 @@ def as the card's face 1 (a double-faced card's back, an Adventurer's inset),
 (`split`, `transforming`, `modal`, `adventure`) is the card's 02-card-def
 layout, which says which faces a cast offers. A cast names its face with
 `face N` and its mode with `as half` or `as inset`. A handle whose card was
-cast, went on an adventure, or was put onto the battlefield follows the card
-to the stack, exile or the battlefield for `cast`, `activate`, `pay` and
-`target`; a card in any other zone is gone. A card no `def` names has a
+drawn or returned to a hand, cast, went on an adventure, or was put onto the
+battlefield follows the card to the hand, stack, exile or the battlefield for
+`cast`, `play`, `activate`, `pay` and `target` (and onto the battlefield for
+`attack` and `block`); a card in any other zone is gone. A card no `def` names has a
 blank face, as under `NoProgram`. `keywords K...` sets the face's printed
 keyword bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
 damage results and `exec` read them.
@@ -891,11 +892,21 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 - **A wrong engine that real cards reach.** Each template names one, and a test shows it fails
   under it at an `[expect]` fact, on cases that play real cards.
 
+<details>
+<summary>Templates, 8 rows</summary>
+
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
 | `block-matrix` | 509.1b, 702.9b, 702.13b, 702.28b, 702.31b, 702.36b, 702.118b | creatures whose abilities are all keywords, one an evasion keyword | `offered` / `not-offered block` against eight fixed blockers | `NoFlying` |
 | `short-pool` | 601.2h, 118.3, 107.4e | permanents with a plain cost and no cost-changing text | `castable` with the exact pool, `not-castable` one unit short | `RealFlexPipsUnread` |
 | `sacrifice-cost` | 118.8, 601.2b | instants and sorceries with a required sacrifice-one cost | `castable` / `not-castable`, from hand and with a free-cast permission | `OriginAdditionalCostUnchecked`, `AdditionalCostUnchecked` |
+| `x-symbols` | 107.3a, 601.2b, 601.2f, 601.2h | spells whose printed cost has one or more `{X}` symbols | `zone stack`, `pool 0`, `mana-value` counting every `{X}` at 2 | `XLeftOut` |
+| `lifelink-once` | 120.3f, 702.15e | lifelink creatures with power at least 2, double-blocked | `life` gained by power, `events TriggerPend 1`, one watcher counter | `LifelinkPerRecipient` |
+| `crewed-size` | 301.7b, 702.122a, 611.2a | Vehicles with printed P/T and one Crew ability | `has-type creature`, printed `stats`, `not-type creature` next turn | `VehicleSizeDropped` |
+| `flashback-exile` | 702.34a | instants and sorceries with a mana flashback cost, countered on the stack | `zone exile`, empty graveyard | `FlashbackStaysInGraveyard` |
+| `untap-lock` | 502.3, 611.2a | spells that lock a permanent's next untap step, paired with a control Aura | `tapped` after both the former and new controller's untap steps | `SkipUntapPinsController` |
+
+</details>
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an

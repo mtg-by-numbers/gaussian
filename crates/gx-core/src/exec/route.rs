@@ -16,6 +16,8 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
 
+#[path = "airbend.rs"]
+mod airbend;
 #[path = "copy_value.rs"]
 mod copy_value;
 #[path = "delay.rs"]
@@ -181,6 +183,8 @@ impl Exec<'_> {
             // CR 603.2h: the once-each-turn action's test and its record.
             Opcode::OnceTaken => self.once_taken_step(g, at)?,
             Opcode::OnceMark => self.once_mark_step(g, at)?,
+            // CR 701.65a: exile the permanent for its owner to cast for {2}.
+            Opcode::Airbend => self.airbend_step(g, at)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers

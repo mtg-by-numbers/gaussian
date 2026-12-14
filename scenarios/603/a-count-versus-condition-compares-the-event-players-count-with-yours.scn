@@ -1,4 +1,4 @@
-# A real card (Oracle id 49b9a3ac-..., "At the beginning of each opponent's end step, if that player controls more creatures than you, create a 1/1 token"): p1 controls the card, itself a creature, and p2 controls two creatures, more than p1's one. The intervening "if" holds when the end step begins, so the ability triggers and its token is made (CR 603.4, 603.2).
+# A real card (Oracle id 49b9a3ac-...) has an end-step trigger on each opponent's end step that makes a 1/1 token if that player controls more creatures than you: p1 controls the card, itself a creature, and p2 controls two creatures, more than p1's one. The intervening "if" holds when the end step begins, so the ability triggers and its token is made (CR 603.4, 603.2).
 scenario a-count-versus-condition-compares-the-event-players-count-with-yours
 cites 603.4
 source cr-rule 603.4

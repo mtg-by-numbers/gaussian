@@ -40,3 +40,18 @@ pub const ATTACKER_SIDE: u8 = 1 << 6;
 /// The relation bits (bits 0 and 1), which [`FIRST`] and [`EACH_PLAYER`]
 /// sit above: an object-event path reads the relation alone.
 pub const RELATION: u8 = 0x03;
+/// Shift for a `ControlChange` row's new-controller relation (bits 2 and 3;
+/// disjoint from `Attacks` defender bits; CR 603.10d).
+pub const TO_SHIFT: u8 = 2;
+/// Mask for a `ControlChange` row's new-controller relation (bits 2 and 3).
+pub const TO_MASK: u8 = RELATION << TO_SHIFT;
+/// `ControlChange` new controller is the trigger's controller ("you gain control").
+pub const TO_YOU: u8 = YOU << TO_SHIFT;
+/// `ControlChange` new controller is an opponent of the trigger's controller.
+pub const TO_OPPONENT: u8 = OPPONENT << TO_SHIFT;
+
+/// Packs the `from` (prior controller) and `to` (new controller) relations of
+/// a `ControlChange` trigger row (CR 603.10d).
+pub const fn control(from: u8, to: u8) -> u8 {
+    (from & RELATION) | ((to & RELATION) << TO_SHIFT)
+}

@@ -383,7 +383,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         }
         routine::REDIRECT => {
             if let Some(to) = redirect_zone(g, &ev, arg) {
-                set(rows, ev.with_c(pack_dest(to, Pos::Top)));
+                set(rows, values::redirected(g, &ev, to));
             }
             result::MODIFIED
         }

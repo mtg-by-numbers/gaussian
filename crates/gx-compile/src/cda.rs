@@ -69,7 +69,10 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         }
         CdaChange::SetPower(p) => Op::SetPower(*p),
         CdaChange::SetToughness(t) => Op::SetToughness(*t),
-        CdaChange::AddTypes(v) => Op::AddTypes(type_mask(v)),
+        CdaChange::AddTypes(v) => Op::AddTypes(u32::from(type_mask(v))),
+        CdaChange::AddSupertypes(v) => {
+            Op::AddTypes(v.iter().fold(0u32, |m, s| m | 1u32 << (16 + *s as u8)))
+        }
         CdaChange::SetTypes(v) => Op::SetTypes(type_mask(v)),
         CdaChange::Colors {
             mode: Mode::Set,
@@ -95,6 +98,18 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
 pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
     if x.cda {
         return Ok(None);
+    }
+    // Wrong compile (CR 613.1e): an added colour of a resolved effect adds none.
+    if crate::toggle::on("effect-colour-add-dropped")
+        && matches!(
+            x.change,
+            CdaChange::Colors {
+                mode: gx_ir::cda::Mode::Add,
+                ..
+            }
+        )
+    {
+        return Ok(Some(Op::AddColors(0)));
     }
     op_of(x, st).map(Some)
 }
@@ -130,7 +145,9 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
         });
     }
     Err(match x.change {
-        CdaChange::AddTypes(_) | CdaChange::SetTypes(_) => "engine:cda types",
+        CdaChange::AddTypes(_) | CdaChange::SetTypes(_) | CdaChange::AddSupertypes(_) => {
+            "engine:cda types"
+        }
         CdaChange::CreatureTypes { .. } => "engine:cda creature types",
         CdaChange::LandTypes { .. } => "engine:cda land types",
         CdaChange::Colors { .. } => "engine:cda colours",

@@ -3,7 +3,8 @@
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Templates and relations".
 //! Deterministic: Oracle-id order, a fixed hash, no clock and no random source.
 
-use super::face::{Face, Sym};
+use super::face::{Corpus, Face, Sym};
+use super::{Case, Expansion};
 use std::collections::BTreeMap;
 
 /// At most this many cards of one shape class.
@@ -96,6 +97,45 @@ pub fn pick<'a>(
         }
     }
     Picked { faces, unsupported }
+}
+
+/// Picks supported faces matching `want`, fills `tpl` for each, and returns the expansion.
+pub fn each(
+    corpus: &Corpus,
+    name: &str,
+    tpl: &str,
+    want: impl Fn(&Face) -> bool,
+    class: impl Fn(&Face) -> String,
+    mut make: impl FnMut(usize, usize, &Face) -> Option<Bindings>,
+) -> Expansion {
+    const LIBS: &str = "card p1 library \"Filler Card\" x 8\ncard p2 library \"Filler Card\" x 8\ncard p3 library \"Filler Card\" x 8\ncard p4 library \"Filler Card\" x 8";
+    let p = pick(
+        corpus.faces.iter().filter(|f| want(f)),
+        class,
+        |f| corpus.supported(&f.oracle_id),
+        PER_CLASS,
+        CAP,
+    );
+    let cases = p
+        .faces
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| {
+            let (c, s) = seats(i);
+            let mut b = make(c, s, f)?;
+            b.extend([
+                ("name", super::case_name(name, f, "")),
+                ("id", f.oracle_id.clone()),
+                ("c", c.to_string()),
+                ("libs", LIBS.into()),
+            ]);
+            Some(Case::new(name, &b, tpl))
+        })
+        .collect();
+    Expansion {
+        cases,
+        unsupported: p.unsupported,
+    }
 }
 
 /// The acting seat and a second seat of case `i`: `c = 1 + i % 4`, `s = (c + i / 4 % 3) % 4 + 1`.

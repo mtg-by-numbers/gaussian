@@ -1,6 +1,6 @@
 # A counter with no rules meaning of its own (CR 122.1) on a real card
-# (Oracle id 46abaabe-7015-4d82-a5aa-2706b1f51bed: "Remove three spore
-# counters from this creature: Create a 1/1 green Saproling creature token")
+# (Oracle id 46abaabe-7015-4d82-a5aa-2706b1f51bed, which removes three spore
+# counters from itself to create a 1/1 green Saproling token)
 # is removed as an activation cost (CR 122.6, 602.1a): the ability is not offered with two such
 # counters, is offered with three, removes all three as it is activated and
 # makes the token as it resolves. Four seats.

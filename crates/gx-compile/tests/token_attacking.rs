@@ -99,3 +99,25 @@ fn inside_another_batch_it_refuses() {
     let err = routine::compile(&body(vec![both]), &Subtypes::default()).unwrap_err();
     assert_eq!(err, "engine:token attacking in a batch");
 }
+
+#[test]
+fn token_copy_and_card_put_attacking_collect_and_reselect() {
+    use gx_ir::{effect::Counter, filter::{ObjRef, ObjSet}, library::{Chosen, Library}, tokens::{CopyExcept, CopyTokens}};
+    let tail = |b: u16| format!(
+        "LOAD r0, #255\nFOR_EACH_SEAT r1, #1, #{}\nEQ r2, r0, #255\nJUMP_IF_NOT r2, #{}\n\
+         LOAD r0, r1\nNEXT #{}\nFOR_EACH_IN r1, s0, #{}\nGET r2, ctx.self, #14\n\
+         ENTER_ATTACKING r1, r2\nENTER_ATTACKING r1, r0\nRESELECT r1\nNEXT #{}\nRET",
+        b + 6, b + 5, b + 1, b + 12, b + 6
+    );
+    let copy = Effect::CreateTokenCopiesAttacking(Box::new(CopyTokens {
+        count: Value::Fixed(1), who: PlayerRef::You, of: ObjRef::Source, except: CopyExcept::default(), tapped: true,
+    }), None);
+    assert_ops(vec![copy], &format!("COLLECT_NEXT s0\nCREATE_TOKEN_COPY_TAPPED r0, ctx.self, ctx.controller\n{}", tail(2)));
+    let put = Effect::Library(Box::new(Library::PutAttacking {
+        from: Chosen::Set(ObjSet::One(ObjRef::Source)), controller: PlayerRef::You,
+        tapped: true, counters: Some((Counter::PlusOne, Value::Fixed(1))), at: None,
+    }));
+    assert_ops(vec![put], &format!(
+        "COLLECT_NEXT s0\nLOAD r0, ctx.self\nBATCH_OPEN\nPUT_ONTO_BATTLEFIELD r0, ctx.controller, #1\nADD_COUNTERS r0, #257, #1\nBATCH_CLOSE\n{}", tail(6)
+    ));
+}

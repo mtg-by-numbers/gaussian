@@ -103,9 +103,10 @@ fn keyword(a: &Value) -> Answer<Effect> {
 }
 
 /// `Operation::KeywordEach` of `Goad` (CR 701.15a): the objects of the set are
-/// goaded until your next turn, by the ability's controller. The caller is
+/// goaded until your next turn, by the ability's controller. A multi-target
+/// union (`m1_t4`) lowers to one goad per target arm. The caller is
 /// `keyword_act::keyword_each`.
-pub(crate) fn each(a: &Value) -> Result<Effect, Refusal> {
+pub(crate) fn each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let x = at(at(a, "action"), "Goad");
     let plain = super::super::statics::check_keys(x, &["until"]).is_ok()
         && matches!(x.get("until"), None | Some(Value::Null));
@@ -123,12 +124,26 @@ pub(crate) fn each(a: &Value) -> Result<Effect, Refusal> {
         ObjSet::Zone {
             zone: Zone::Battlefield,
             ..
-        } if crate::toggle::on("set-goad-holds-later-creatures") => Ok(goaded(Recipient::Live(s))),
+        } if crate::toggle::on("set-goad-holds-later-creatures") => {
+            Ok(vec![goaded(Recipient::Live(s))])
+        }
         ObjSet::One(_)
         | ObjSet::Zone {
             zone: Zone::Battlefield,
             ..
-        } => Ok(goaded(recipient(s))),
+        } => Ok(vec![goaded(recipient(s))]),
+        ObjSet::Union(arms)
+            if arms
+                .iter()
+                .all(|x| matches!(x, ObjSet::One(gx_ir::filter::ObjRef::Target(_)))) =>
+        {
+            let mut out: Vec<Effect> = arms.into_iter().map(|arm| goaded(recipient(arm))).collect();
+            // Wrong lowering (CR 701.15a): only the first chosen target is goaded.
+            if crate::toggle::on("goad-targets-only-first") {
+                out.truncate(1);
+            }
+            Ok(out)
+        }
         _ => Err(shape("goad objects")),
     }
 }

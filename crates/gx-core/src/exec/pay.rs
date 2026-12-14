@@ -26,6 +26,11 @@
 //! scale's register; the pay op then pays the cost that many times (an
 //! unpaid 0 leaves `rK` 0). No yes or no is asked per unit.
 //!
+//! A payment of `{X}` picked as it is paid (CR 107.3f; `PAY_ANY` with an
+//! `X_MANA` leg) is the same pick of a number, one more than the X: 0 declines,
+//! 1 pays the rest of the cost with X 0. The pay op then pays X as that number
+//! less one, through the cost-only frame's `x` field.
+//!
 //! The ask's `PAY_UNLESS` bit (64) rides in `min` bit 4 of the `Choose` and
 //! lands in the frame's `ckind` as `choose::UNLESS` (`choose::is_unless`).
 //!
@@ -381,7 +386,12 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     // CR 107.3a, 118.12: "pays {X}" is the X the resolving object announced;
     // the cost-only frame carries it (`begin`) and adds it at its total.
-    let x = has_x(&ab).then(|| resolving_x(cx, f));
+    // A pick of the X (an any-amount ask with an `{X}`, `routine::pay_any`)
+    // is one more than the X: 0 declined (CR 107.3f).
+    let x = has_x(&ab).then(|| match n {
+        Some(n) => n.saturating_sub(1),
+        None => resolving_x(cx, f),
+    });
     let paid = match x {
         Some(x) => with_x(ab, x),
         None => n.map_or(Some(ab), |n| scaled(ab, n)),
@@ -510,7 +520,14 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        let ok = match scaled(ab, mid) {
+        // CR 107.3f: an `{X}` is picked as the cost is paid; the pick is the
+        // X plus one, so the first unit pays the rest of the cost with X 0.
+        let units = if has_x(&ab) {
+            with_x(ab, mid - 1)
+        } else {
+            scaled(ab, mid)
+        };
+        let ok = match units {
             Some(s) => activate::cost_only::ready(cx, seat, src.slot, &s)?,
             None => false,
         };

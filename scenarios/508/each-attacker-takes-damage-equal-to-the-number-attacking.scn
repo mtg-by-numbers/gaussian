@@ -1,5 +1,5 @@
-# "Whenever one or more creatures attack, this deals damage to each of those
-# creatures equal to the number of attacking creatures" (CR 508.3a, 603.2c):
+# A trigger on one or more creatures attacking deals damage to each of them,
+# equal to the number attacking (CR 508.3a, 603.2c):
 # the trigger reads the declaration's attackers as one group, counted and
 # visited. Two creatures (2/2) are declared of three: each takes 2 damage and
 # dies, and the one that stayed home is untouched.

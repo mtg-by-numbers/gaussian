@@ -105,11 +105,23 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     let you = |p: PlayerSet| p == PlayerSet::One(PlayerRef::You);
     let others =
         |p: PlayerSet| you(p) || matches!(p, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You));
+    let any_token = |f: &Filter| matches!(f, Filter::Any | Filter::Token);
     match &ev {
         TriggerEvent::Draws(p) if others(*p) => {}
         TriggerEvent::GainsLife(p) if you(*p) => {}
         TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
         TriggerEvent::Cast { spells, .. } if counted_spells(spells) => {}
+        // CR 111.2, 603.2: "the first time you create (one or more) tokens each
+        // turn", counted by the seat's tokens-created tally (any token only).
+        TriggerEvent::CreatesToken { players, objects }
+            if n == 1 && others(*players) && any_token(objects) => {}
+        TriggerEvent::Batch(inner)
+            if n == 1
+                && matches!(
+                    inner.as_ref(),
+                    TriggerEvent::CreatesToken { players, objects }
+                        if others(*players) && any_token(objects)
+                ) => {}
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
         // counted by the object's own declared attacks (CR 508.4).
         TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)) if n == 1 => {}
@@ -175,6 +187,19 @@ fn unlocks_door(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
     )
 }
 
+/// "Whenever you create a token" (CR 111.2, 603.2): the creator set and what
+/// the created token must be.
+fn creates_token(a: &Value) -> Result<TriggerEvent, Refusal> {
+    Ok(TriggerEvent::CreatesToken {
+        players: player_set(field(a, "players"))?,
+        objects: if null(a.get("objects")) {
+            Filter::Any
+        } else {
+            filter(field(a, "objects"))?
+        },
+    })
+}
+
 /// "Whenever you copy a spell" (CR 707.10): the copy's controller and what the
 /// copied spell must be.
 fn copies(a: &Value) -> Result<TriggerEvent, Refusal> {
@@ -202,7 +227,11 @@ fn player_only(e: &str, p: PlayerSet, a: &Value) -> Result<TriggerEvent, Refusal
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     // An M1 lane's event (SEAM-M1), else today's arms.
-    let own = || day_night_event(v).or_else(|| unlocks_door(v));
+    let own = || {
+        day_night_event(v)
+            .or_else(|| unlocks_door(v))
+            .or_else(|| control_change_event(v))
+    };
     if let Some(r) = crate::lower::lanes::trigger_event(v).or_else(own) {
         return r;
     }
@@ -238,6 +267,10 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
         // CR 603.10b: "when this phases out"; looks back at the permanent.
         ("Object", Some("PhasesOut")) => TriggerEvent::PhasesOut(objects()?),
+        // CR 701.37a: "when this creature becomes monstrous".
+        ("Object", Some("BecomesMonstrous")) => TriggerEvent::BecomesMonstrous(objects()?),
+        // CR 701.50f: "whenever a creature you control connives".
+        ("Object", Some("Connives")) => TriggerEvent::Connives(objects()?),
         // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the
         // graveyard's owner is the `InZone` member of the objects.
         ("Object", Some("LeavesGraveyard")) => graveyard_leaver(field(a, "objects"))?,
@@ -262,6 +295,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             players: players()?,
             objects: objects()?,
         },
+        ("Player", Some("CreatesToken")) => creates_token(a)?,
         ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws" | "GetsEnergy"))) => {
             player_only(e, players()?, a)?
         }
@@ -329,4 +363,23 @@ fn day_night_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
             Err(shape("day night event"))
         }
     })
+}
+
+/// Control-loss and control-change events (CR 603.10d).
+fn control_change_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let (from, to, obj) = if let Some(a) = v.get("ControlChanges") {
+        (field(a, "from"), Some(field(a, "to")), field(a, "objects"))
+    } else {
+        let a = v
+            .get("Player")
+            .filter(|a| field(a, "event").str() == Some("LosesControl"))?;
+        (field(a, "players"), None, field(a, "objects"))
+    };
+    Some((|| {
+        Ok(TriggerEvent::ControlChange {
+            from: player_set(from)?,
+            to: to.map_or(Ok(PlayerSet::All), player_set)?,
+            objects: filter(obj)?,
+        })
+    })())
 }

@@ -18,6 +18,13 @@ group! {
     /// discard cause, so no discard replacement or trigger sees it (wrong,
     /// CR 701.9a).
     DiscardThisWayNoCause,
+    /// A read of the cards a discard left also tests the graveyard, so a card a
+    /// replacement sent to exile is not counted (wrong, CR 701.9c, 400.7j).
+    DiscardThisWayReadsGraveyard,
+    /// A pump amount computed from a negative number stays negative: "gets
+    /// +X/+X where X is its power" subtracts when the power is below 0
+    /// (wrong, CR 107.1b).
+    PumpAmountKeepsNegative,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -42,6 +49,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.9a"],
         &["a-spell-reads-the-cards-it-discarded-this-way"],
     ),
+    (
+        M::DiscardThisWayReadsGraveyard,
+        &["701.9c"],
+        &["a-discard-replaced-to-exile-is-found-by-this-way"],
+    ),
+    (
+        M::PumpAmountKeepsNegative,
+        &["107.1b"],
+        &["a-negative-x-in-a-pump-is-zero"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -49,6 +66,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiscardAnyToExile, "gx-compile::routine::m1p_choose"),
     (M::SacrificeAnyPicksOne, "gx-compile::routine::sacrifice_any"),
     (M::DiscardThisWayNoCause, "gx-compile::routine::discard_this_way"),
+    (M::DiscardThisWayReadsGraveyard, "gx-compile::routine::sacrifice"),
+    (M::PumpAmountKeepsNegative, "gx-compile::effects::dynamic"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -58,6 +77,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::DiscardAnyToExile => "discard-any-to-exile",
         M::SacrificeAnyPicksOne => "sacrifice-any-one",
         M::DiscardThisWayNoCause => "discard-this-way-no-cause",
+        M::DiscardThisWayReadsGraveyard => "discard-this-way-reads-graveyard",
+        M::PumpAmountKeepsNegative => "pump-amount-keeps-negative",
     }
 }
 

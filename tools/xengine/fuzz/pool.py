@@ -6,12 +6,12 @@
         [--profile sister|partner-a|partner-b] [--pin KEY=VALUE ...]
     python3 -I tools/xengine/fuzz/pool.py partner-b --evidence FILE [--evidence FILE ...] [--out FILE]
     python3 -I tools/xengine/fuzz/pool.py diff --facts FACTS.tsv --oracle-source FILE \\
-        [--pool DIR | --ids FILE] [--compiled FILE] [--format FMT] [--json-out FILE]
+        [--pool DIR | --ids FILE] [--compiled FILE] [--format FMT] [--ledger FILE] [--json-out FILE]
 
 Design: docs/hld/12-state-blob.md (X13) and tools/xengine/README.md ("Fuzzed corpora").
 Pools live outside the repository and hold Oracle ids and counts only (never card names or paths).
 """
-import argparse, gzip, hashlib, json, re, sys
+import argparse, gzip, hashlib, json, re, sys, zipfile
 from pathlib import Path
 
 SCHEMA, PROFILE_VERSION = "fuzz/pool/1", 1
@@ -24,8 +24,15 @@ MULTI_FACE_LAYOUTS = frozenset({
     "adventure", "omen", "room", "reversible_card", "double_faced_token",
     "art_series", "prototype", "prepare", "station", "aftermath",
 })
-_LAYOUT_CANON = {"transforming": "transform", "modal": "modal_dfc"}
+_LAYOUT_CANON = {"transforming": "transform", "modal": "modal_dfc", "bestow": "normal"}
 _SYMBOL_RE, _TOKEN_RE = re.compile(r"\{([^{}]+)\}"), re.compile(r"[\s,;|/]+")
+_TYPE_BITS = {k: 1 << i for i, k in enumerate("artifact battle conspiracy creature dungeon enchantment instant kindred land phenomenon plane planeswalker scheme sorcery vanguard".split())}
+_TYPE_BITS["tribal"] = _TYPE_BITS["kindred"]
+_SUPER_BITS = {k: 1 << i for i, k in enumerate("basic legendary ongoing snow world".split())}
+_COLOUR_BITS, _COLOUR_ORDER = {c: 1 << i for i, c in enumerate("WUBRG")}, {c: i for i, c in enumerate("WUBRG")}
+# Exact 48 signature keyword bits (docs/hld/layouts/02-signature.toml).
+SIG_KEYWORDS = tuple(("flying reach first_strike double_strike deathtouch lifelink trample vigilance haste menace defender indestructible hexproof shroud flash infect wither ward protection landwalk fear intimidate shadow horsemanship skulk flanking banding hexproof_from toxic split_second phasing decayed changeling devoid prowess exalted morph disguise kicker convoke affinity suspend cumulative_upkeep unearth madness foretell cascade flashback").split())
+_SIG_KW_BIT = {k: i for i, k in enumerate(SIG_KEYWORDS)}
 
 
 def sha256_bytes(data):
@@ -119,10 +126,12 @@ def load_facts_tsv(path):
             if not oid or oid in rows:
                 raise ValueError(f"{path}:{lineno}: {'empty' if not oid else 'duplicate'} oracle_id {oid}")
             leg = _pick(m, "legality", "legality_word")
-            rows[oid] = {
+            mv = _pick(m, "mana_value")
+            row = {
                 "oracle_id": oid,
                 "face_count": _parse_int(_pick(m, "face_count", "faces"), 1),
                 "layout": (_pick(m, "layout", "layout_class") or "normal").lower(),
+                "mana_value": _parse_int(mv) if mv not in (None, "") else None,
                 "snow": _parse_int(_pick(m, "snow", "snow_pips", "snow_cost"), 0),
                 "hybrid": _parse_int(_pick(m, "hybrid", "hybrid_pips", "hybrid_count"), 0),
                 "phyrexian": _parse_int(_pick(m, "phyrexian", "phyrexian_pips", "phyrexian_count"), 0),
@@ -131,6 +140,13 @@ def load_facts_tsv(path):
                 "types": _pick(m, "types") or "",
                 "legality": _parse_int(leg) if leg not in (None, "") else None,
             }
+            for k in ("colours", "identity", "supertypes", "keywords"):
+                if k in m and m[k] != "":
+                    row[k] = _parse_int(m[k])
+            for k in ("mana_cost", "subtypes", "power_str", "toughness_str", "loyalty", "defense"):
+                if k in m:
+                    row[k] = m[k]
+            rows[oid] = row
     if header is None:
         raise ValueError(f"{path}: empty facts TSV")
     return rows
@@ -243,16 +259,144 @@ def _source_field(rec, key, default=""):
     return default
 
 
-def diff_against_public(facts, oracle_source_path, scope_ids=None, compiled_ids=None, fmt=None):
-    """Warn-only cross-check of facts TSV against oracle-source.jsonl[.gz] and optional compiled ids."""
-    source = {}
-    with open_text(oracle_source_path) as fh:
-        for raw in fh:
-            if raw.strip():
-                rec = json.loads(raw)
-                oid = _source_field(rec, "oracle_id", default=None)
-                if oid:
-                    source[oid] = rec
+_LANDWALK_KWS = frozenset("landwalk plainswalk islandwalk swampwalk mountainwalk forestwalk nonbasic_landwalk basic_landwalk legendary_landwalk artifact_landwalk desertwalk snow_landwalk snow_plainswalk snow_islandwalk snow_swampwalk snow_mountainwalk snow_forestwalk".split())
+
+
+def _canon_mana_cost(mana_cost):
+    syms = _SYMBOL_RE.findall(mana_cost or "")
+    if not syms:
+        return ""
+    generic, other = 0, []
+    for raw in syms:
+        p = [x.strip().upper() for x in raw.split("/") if x.strip()]
+        c = "/".join(sorted(p, key=lambda x: (0 if x.isdigit() else (1 if x in _COLOUR_ORDER else (3 if x == "P" else 2)), _COLOUR_ORDER.get(x, 0), x)))
+        if c.isdigit():
+            generic += int(c)
+        elif c:
+            other.append(c)
+    if not other and not generic:
+        return "{0}"
+    return "".join(["{X}"] * other.count("X") + ([f"{{{generic}}}"] if generic else []) + [f"{{{s}}}" for s in sorted(s for s in other if s != "X")])
+
+
+def _kw_mask(names):
+    m = 0
+    for raw in (names or ()):
+        s = raw.strip().lower().replace("-", "_").replace(" ", "_")
+        s = "landwalk" if s in _LANDWALK_KWS else ("hexproof_from" if s.startswith("hexproof_from") else s)
+        m |= (1 << _SIG_KW_BIT[s]) if s in _SIG_KW_BIT else 0
+    return m
+
+
+def _norm_atomic(faces):
+    faces = sorted(faces, key=lambda f: f.get("side") or "")
+    f0, lay = faces[0], (faces[0].get("layout") or "normal").lower()
+    src = faces if (lay in ("split", "aftermath") and len(faces) > 1) else [f0]
+    mv = f0.get("manaValue", 0) if len(src) > 1 else (f0["faceManaValue"] if f0.get("faceManaValue") is not None else f0.get("manaValue", 0))
+    fl = lambda k: [x for f in src for x in (f.get(k) or ())]
+    cb = lambda xs: sum(_COLOUR_BITS[n] for n in {x.strip().upper() for x in (xs or ())} if n in _COLOUR_BITS)
+    pt = lambda k: "" if f0.get(k) is None else str(f0[k]).strip()
+    nn = lambda xs, al=None: sorted({(al or {}).get(x.strip().lower(), x.strip().lower()) for x in xs if x and x.strip()})
+    return {
+        "source_kind": "atomic", "has_full": True, "has_mana_cost": True, "layout": lay, "face_count": len(faces),
+        "mana_cost": "".join(f.get("manaCost") or "" for f in src), "mana_value": int(round(mv)),
+        "colours": cb(fl("colors")), "colour_identity": cb([c for f in faces for c in (f.get("colorIdentity") or ())]),
+        "supertypes": nn(fl("supertypes")), "types": nn(fl("types"), {"tribal": "kindred"}),
+        "subtypes": sorted({s.strip() for s in fl("subtypes") if s and s.strip()}),
+        "power": pt("power"), "toughness": pt("toughness"), "loyalty": pt("loyalty"), "defense": pt("defense"),
+        "keywords": _kw_mask(fl("keywords")), "legalities": {k.lower(): str(v).lower() for k, v in (f0.get("legalities") or {}).items()},
+    }
+
+
+def _norm_lines(rec):
+    faces = rec.get("card_faces") if isinstance(rec.get("card_faces"), list) and rec["card_faces"] else None
+    lay = (rec.get("layout") or "normal").lower()
+    mc = "".join((f.get("mana_cost") or "") for f in faces) if (lay in ("split", "aftermath", "room") and faces) else _source_field(rec, "mana_cost")
+    return {
+        "source_kind": "lines", "has_full": False, "has_mana_cost": "mana_cost" in rec or faces is not None,
+        "layout": lay, "face_count": len(faces) if faces else 1, "mana_cost": mc or "",
+        "types": ["land"] if "land" in _source_field(rec, "type_line").lower() else [],
+        "legalities": {k.lower(): str(v).lower() for k, v in (rec.get("legalities") or {}).items()},
+    }
+
+
+def _ident_oid(ids):
+    """The oracle id in an identifiers map (the key whose name ends in OracleId)."""
+    return next((v for k, v in ids.items() if k.endswith("OracleId")), None)
+
+
+def load_public_table(path):
+    """Load printed card data (oracle-source.jsonl[.gz] or an atomic-cards .json[.gz|.zip]) by oracle_id."""
+    p = Path(path)
+    if zipfile.is_zipfile(p):
+        with zipfile.ZipFile(p) as zf:
+            text = zf.read(next((n for n in zf.namelist() if n.endswith(".json")), zf.namelist()[0])).decode("utf-8")
+    else:
+        with open_text(p) as fh:
+            text = fh.read()
+    if not text.strip():
+        return {}
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError:
+        return {oid: _norm_lines(r) for ln in text.splitlines() if ln.strip()
+                for r in (json.loads(ln),) if (oid := _source_field(r, "oracle_id", default=None))}
+    if isinstance(doc, dict) and isinstance(doc.get("data"), dict):
+        by_oid = {}
+        for faces in doc["data"].values():
+            grouped = {}
+            for f in (faces if isinstance(faces, list) else ()):
+                if oid := _ident_oid(f.get("identifiers") or {}):
+                    grouped.setdefault(oid, []).append(f)
+            for oid, group in grouped.items():
+                norm = _norm_atomic(group)
+                if oid not in by_oid or (by_oid[oid]["layout"] == "reversible_card" and norm["layout"] != "reversible_card"):
+                    by_oid[oid] = norm
+        return by_oid
+    return {oid: _norm_lines(doc)} if (isinstance(doc, dict) and (oid := _source_field(doc, "oracle_id", default=None))) else {}
+
+
+def load_ledger(path):
+    """Read a two-way explained-differences ledger TSV keyed by (oracle_id, field)."""
+    entries = {}
+    with open_text(path) as fh:
+        for lineno, raw in enumerate(fh, 1):
+            line = raw.rstrip("\r\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            cols = [c.strip() for c in line.split("\t")]
+            if lineno == 1 and len(cols) >= 2 and (cols[0].lower(), cols[1].lower()) == ("oracle_id", "field"):
+                continue
+            if len(cols) < 2 or not cols[0] or not cols[1] or (cols[0], cols[1]) in entries:
+                raise ValueError(f"{path}:{lineno}: invalid or duplicate ledger row")
+            entries[(cols[0], cols[1])] = {"owner": cols[2] if len(cols) > 2 else "", "reason": cols[3] if len(cols) > 3 else ""}
+    return entries
+
+
+def _diff_view_fields(oid, row, rec, warn):
+    mset = lambda mask, tbl: sorted({k for k, b in tbl.items() if (mask & b) and k != "tribal"})
+    if row["mana_value"] is not None and row["mana_value"] != rec["mana_value"]:
+        warn(oid, "mana_value", f"facts={row['mana_value']} public={rec['mana_value']}")
+    for rk, pk in (("colours", "colours"), ("identity", "colour_identity")):
+        if rk in row and row[rk] != rec[pk]:
+            warn(oid, pk, f"facts={','.join(mset(row[rk], _COLOUR_BITS)) or 'C'} public={','.join(mset(rec[pk], _COLOUR_BITS)) or 'C'}")
+    for rk, tbl in (("supertypes", _SUPER_BITS), ("types", _TYPE_BITS)):
+        if rk in row and (mask := row[rk] if isinstance(row[rk], int) else (int(row[rk].strip()) if row[rk].strip().isdigit() else None)) is not None:
+            if (got := mset(mask, tbl)) != rec[rk]:
+                warn(oid, rk, f"facts={','.join(got) or 'none'} public={','.join(rec[rk]) or 'none'}")
+    if "subtypes" in row and (got := sorted(s.strip() for s in row["subtypes"].split(",") if s.strip())) != rec["subtypes"]:
+        warn(oid, "subtypes", f"facts={','.join(got) or 'none'} public={','.join(rec['subtypes']) or 'none'}")
+    for rk, pk in (("power_str", "power"), ("toughness_str", "toughness"), ("loyalty", "loyalty"), ("defense", "defense")):
+        if rk in row and row[rk] != rec[pk]:
+            warn(oid, pk, f"facts={row[rk] or 'none'} public={rec[pk] or 'none'}")
+    if "keywords" in row and row["keywords"] != rec["keywords"]:
+        kw_s = lambda m: ",".join(SIG_KEYWORDS[i] for i in range(len(SIG_KEYWORDS)) if m & (1 << i)) or "none"
+        warn(oid, "keywords", f"facts={kw_s(row['keywords'])} public={kw_s(rec['keywords'])}")
+
+
+def diff_against_public(facts, oracle_source_path, scope_ids=None, compiled_ids=None, fmt=None, ledger=None):
+    """Cross-check facts TSV against printed card data."""
+    source = load_public_table(oracle_source_path)
 
     target_ids = sorted(scope_ids) if scope_ids is not None else sorted(facts)
     warnings, fmt_low = [], (fmt.lower() if fmt else None)
@@ -272,26 +416,39 @@ def diff_against_public(facts, oracle_source_path, scope_ids=None, compiled_ids=
         if rec is None:
             warn(oid, "oracle_source", "missing in public table")
             continue
-        src_layout = (rec.get("layout") or "normal").lower()
-        src_faces = len(rec["card_faces"]) if isinstance(rec.get("card_faces"), list) else 1
-        src_multi = src_faces > 1 or src_layout in MULTI_FACE_LAYOUTS
-        if is_multi_face(row) != src_multi or _LAYOUT_CANON.get(row["layout"], row["layout"]) != src_layout:
-            warn(oid, "layout", f"facts={row['layout']}({row['face_count']}) public={src_layout}({src_faces})")
+        f_lay, p_lay = _LAYOUT_CANON.get(row["layout"], row["layout"]), rec["layout"]
+        lay_ok = (f_lay == p_lay or (f_lay == "normal" and p_lay == "saga") or (f_lay == "room" and p_lay == "split" and "Room" in rec["subtypes"])
+                  or (f_lay == "omen" and p_lay == "adventure") or (f_lay == "split" and p_lay == "aftermath")) if rec["source_kind"] == "atomic" else (
+            is_multi_face(row) == (rec["face_count"] > 1 or p_lay in MULTI_FACE_LAYOUTS) and f_lay == p_lay)
+        if not lay_ok:
+            warn(oid, "layout", f"facts={row['layout']}({row['face_count']}) public={rec['layout']}({rec['face_count']})")
         if fmt_low in LEGALITY_FIELDS and row["legality"] is not None:
             got = legality_status(row["legality"], fmt_low)
-            leg = rec.get("legalities") if isinstance(rec.get("legalities"), dict) else {}
-            want = status_code.get(leg.get("commander" if fmt_low == "brawl" else fmt_low), 0)
+            want = status_code.get(rec["legalities"].get("commander" if fmt_low == "brawl" else fmt_low), 0)
             if got != want:
                 warn(oid, "legality", f"format={fmt_low} facts={got} public={want}")
-        if not src_multi and ("mana_cost" in rec or isinstance(rec.get("card_faces"), list)):
-            feats = _cost_features(_source_field(rec, "mana_cost"))
-            pub_land = "land" in _source_field(rec, "type_line").lower().split()
+        has_view = "mana_cost" in row
+        if has_view and rec["has_mana_cost"]:
+            got_mc, want_mc = _canon_mana_cost(row["mana_cost"]), _canon_mana_cost(rec["mana_cost"])
+            if got_mc != want_mc:
+                warn(oid, "mana_cost", f"facts={got_mc or 'none'} public={want_mc or 'none'}")
+        elif not (rec["face_count"] > 1 or rec["layout"] in MULTI_FACE_LAYOUTS) and rec["has_mana_cost"]:
+            feats = _cost_features(rec["mana_cost"])
             for key in ("snow", "hybrid", "phyrexian", "x"):
                 if (row[key] > 0) != (feats[key] > 0):
                     warn(oid, key, f"facts={row[key]} public={feats[key]}")
-            if not pub_land and not is_land(row) and row["no_cost"] != feats["no_cost"]:
+            if "land" not in (rec["types"] or ()) and not is_land(row) and row["no_cost"] != feats["no_cost"]:
                 warn(oid, "no_cost", f"facts={int(row['no_cost'])} public={int(feats['no_cost'])}")
-    return len(target_ids), warnings
+        if has_view and rec["has_full"]:
+            _diff_view_fields(oid, row, rec, warn)
+    if ledger is None:
+        return len(target_ids), warnings
+    seen = {(d["oracle_id"], d["field"]) for d in warnings}
+    unexp = [d for d in warnings if (d["oracle_id"], d["field"]) not in ledger]
+    exp = [d for d in warnings if (d["oracle_id"], d["field"]) in ledger]
+    stale = [{"oracle_id": o, "field": f, "detail": "stale ledger entry"}
+             for o, f in sorted(ledger) if (scope_ids is None or o in scope_ids) and (o, f) not in seen]
+    return len(target_ids), unexp, exp, stale
 
 
 def _parse_pins(items):
@@ -318,10 +475,10 @@ def main(argv=None):
     pb = sub.add_parser("partner-b", help="read partner-B supported-card evidence as data only")
     pb.add_argument("--evidence", action="append", required=True)
     pb.add_argument("--out")
-    df = sub.add_parser("diff", help="warn-only cross-check against public card-data tables")
+    df = sub.add_parser("diff", help="cross-check against public card-data tables (two-way with --ledger)")
     df.add_argument("--facts", required=True)
     df.add_argument("--oracle-source", required=True)
-    for flag in ("--pool", "--ids", "--compiled", "--format", "--json-out"):
+    for flag in ("--pool", "--ids", "--compiled", "--format", "--ledger", "--json-out"):
         df.add_argument(flag)
 
     a = ap.parse_args(argv)
@@ -358,13 +515,24 @@ def main(argv=None):
             facts = load_facts_tsv(a.facts)
             scope = load_id_list(Path(a.pool) / "ids.txt") if a.pool else (load_id_list(a.ids) if a.ids else None)
             compiled = load_id_list(a.compiled) if a.compiled else None
-            checked, warnings = diff_against_public(facts, a.oracle_source, scope_ids=scope, compiled_ids=compiled, fmt=a.format)
-            for w in warnings:
-                print(f"WARN {w['oracle_id']} {w['field']}: {w['detail']}")
+            if a.ledger:
+                checked, unexp, exp, stale = diff_against_public(
+                    facts, a.oracle_source, scope_ids=scope, compiled_ids=compiled, fmt=a.format, ledger=load_ledger(a.ledger))
+                for tag, items in (("DIFF", unexp), ("STALE", stale)):
+                    for w in items:
+                        print(f"{tag} {w['oracle_id']} {w['field']}: {w['detail']}")
+                payload, summary, rc = {"checked": checked, "unexplained": unexp, "explained": exp, "stale": stale}, (
+                    f"pool diff: {checked} checked, {len(unexp)} unexplained, {len(exp)} explained, {len(stale)} stale"), int(bool(unexp or stale))
+            else:
+                checked, warnings = diff_against_public(facts, a.oracle_source, scope_ids=scope, compiled_ids=compiled, fmt=a.format)
+                for w in warnings:
+                    print(f"WARN {w['oracle_id']} {w['field']}: {w['detail']}")
+                payload, summary, rc = {"checked": checked, "warnings": warnings}, f"pool diff: {checked} checked, {len(warnings)} warnings", 0
             if a.json_out:
                 Path(a.json_out).parent.mkdir(parents=True, exist_ok=True)
-                Path(a.json_out).write_text(json.dumps({"checked": checked, "warnings": warnings}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            print(f"pool diff: {checked} checked, {len(warnings)} warnings")
+                Path(a.json_out).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            print(summary)
+            return rc
     except (OSError, ValueError, json.JSONDecodeError) as err:
         print(f"pool {a.cmd}: {err}", file=sys.stderr)
         return 1

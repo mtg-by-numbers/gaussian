@@ -50,7 +50,10 @@ impl Text<'_> {
                 floor = floor.max(r + 1);
             }
         }
-        for &(_, _, r) in &self.pre_counts {
+        for &(_, _, r) in &self.pre_counts.counts {
+            floor = floor.max(r + 1);
+        }
+        for &(_, _, r) in &self.pre_counts.tests {
             floor = floor.max(r + 1);
         }
         for &(_, r) in &self.bound {

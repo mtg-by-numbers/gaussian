@@ -1,5 +1,5 @@
-# "Whenever a creature you control enters, it deals damage equal to its power
-# to target creature an opponent controls": the creature that entered is the
+# A trigger when a creature its controller controls enters has that creature
+# deal damage equal to its power to an opponent's target creature: the entering creature is the
 # source of the damage (CR 120.3, 603.2), so its lifelink gains its controller
 # that much life (CR 120.3f), though the trigger's own source has none.
 scenario an-enters-trigger-damage-comes-from-the-entering-creature

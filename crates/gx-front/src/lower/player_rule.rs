@@ -50,7 +50,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "player_rule/2";
+pub const VERSION: &str = "player_rule/3";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -61,12 +61,13 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 5] = [
+const OWNED: [&str; 6] = [
     "HandSize",
     "AdditionalLandPlays",
     "SpellTiming",
     "GrantKeyword",
     "RetainMana",
+    "KeywordCost",
 ];
 
 /// The arguments of a change that is one player rule this family lowers.
@@ -113,12 +114,81 @@ fn retained(v: &Value) -> Result<Vec<Change>, Refusal> {
         .collect()
 }
 
+/// The one `CostReduceGeneric` term of a keyword cost reduction: its amount
+/// (CR 118.7a), alone or as the only member of a list.
+fn reduce_generic(change: &Value) -> Option<u8> {
+    let (name, reduce) = only(change)?;
+    if name != "Reduce" {
+        return None;
+    }
+    let term = match (kind(reduce), args(reduce).arr()) {
+        (Some("List"), Some([one])) => one,
+        (Some("Term"), _) => reduce,
+        _ => return None,
+    };
+    let t = args(term);
+    if kind(term) != Some("Term")
+        || t.get("family").and_then(Value::str) != Some("CostReductionSymbol")
+        || t.get("form").and_then(Value::str) != Some("CostReduceGeneric")
+    {
+        return None;
+    }
+    let [n] = t.get("operands")?.arr()? else {
+        return None;
+    };
+    args(n)
+        .int()
+        .filter(|_| kind(n) == Some("Integer"))
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|n| *n > 0)
+}
+
+/// "Boast abilities you activate cost {N} less [for each permanent ...]"
+/// (CR 702.142a, 601.2f, 118.7a): a `KeywordCost` of the boast keyword over
+/// any cards, a generic reduction, with no first-each-turn limit, counted
+/// once or for each permanent of a battlefield set. Any other keyword, change
+/// or limit refuses `shape:keyword cost`.
+pub(crate) fn boast_cost(v: &Value) -> Result<Change, Refusal> {
+    let deny = || shape("keyword cost");
+    super::statics::check_keys(v, &["cards", "change", "first_each_turn", "keyword", "per"])
+        .map_err(|_| deny())?;
+    if v.get("keyword").and_then(Value::str) != Some("Boast")
+        || kind(v.get("cards").unwrap_or(&Value::Null)) != Some("Any")
+        || !matches!(v.get("first_each_turn"), Some(Value::Bool(false)))
+    {
+        return Err(deny());
+    }
+    let generic = reduce_generic(v.get("change").unwrap_or(&Value::Null)).ok_or_else(deny)?;
+    let each = match v.get("per").filter(|p| !p.is_null()) {
+        None => None,
+        Some(p) if kind(p) == Some("CountObjects") => match super::filter::set(args(p))? {
+            gx_ir::filter::ObjSet::Zone {
+                zone: gx_ir::filter::Zone::Battlefield,
+                players: None,
+                filter,
+            } => Some(Box::new(filter)),
+            _ => return Err(deny()),
+        },
+        Some(_) => return Err(deny()),
+    };
+    // Wrong lowering (scenario mutant): the count is dropped, one step only.
+    let each = if crate::toggle::on("boast-reduction-not-counted") {
+        None
+    } else {
+        each
+    };
+    Ok(Change::BoastCostLess { generic, each })
+}
+
 /// The changes one owned player rule lowers to (CR 402.2, 305.2, 601.3e,
 /// 702.11c, 500.5).
 fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
     let rule = owned(c).ok_or_else(|| shape("player rule change"))?;
     if let Some(("RetainMana", v)) = only(rule) {
         return retained(v);
+    }
+    if let Some(("KeywordCost", v)) = only(rule) {
+        return Ok(vec![boast_cost(v)?]);
     }
     Ok(vec![match only(rule) {
         Some(("HandSize", s)) if s.str() == Some("Unlimited") => {

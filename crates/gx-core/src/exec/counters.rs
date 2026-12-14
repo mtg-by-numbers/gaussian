@@ -63,6 +63,66 @@ pub(crate) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -
     total
 }
 
+/// The kinds of counter slot `si` holds (CR 122.1, 701.34a), each once, into
+/// `out`; returns how many. An ability holds none.
+pub(crate) fn kinds_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [u8; 256]) -> usize {
+    let r = g.regions();
+    let Some(s) = r.slots.get(si) else {
+        return 0;
+    };
+    if s.stack_source != 0 {
+        return 0;
+    }
+    let mut n = 0;
+    let mut put = |c: u32| {
+        let k = (c & 0xff) as u8;
+        if c != 0
+            && k != 0
+            && !out.get(..n).unwrap_or(&[]).contains(&k)
+            && let Some(o) = out.get_mut(n)
+        {
+            *o = k;
+            n += 1;
+        }
+    };
+    for c in [s.counters_0, s.counters_1, s.counters_2] {
+        put(c);
+    }
+    let (mut cell, mut steps) = (s.spill, 0);
+    while cell != zone::END && steps < r.counter_spill.len() {
+        let Some(&c) = r.counter_spill.get(cell as usize) else {
+            break;
+        };
+        put(c.cell);
+        cell = c.next;
+        steps += 1;
+    }
+    n
+}
+
+/// The kinds of counter seat `s` holds (CR 122.1f, 122.1g, 122.1i), into
+/// `out`; returns how many.
+pub(crate) fn seat_kinds_on<G: EmitStore + ?Sized>(
+    g: &mut G,
+    s: usize,
+    out: &mut [u8; 256],
+) -> usize {
+    use gx_state::event::counter::{ENERGY, POISON, RAD};
+    let Some(c) = g.regions().seats.get(s) else {
+        return 0;
+    };
+    let mut n = 0;
+    for (id, held) in [(POISON, c.poison), (RAD, c.rad), (ENERGY, c.energy)] {
+        if held != 0
+            && let Some(o) = out.get_mut(n)
+        {
+            *o = id;
+            n += 1;
+        }
+    }
+    n
+}
+
 /// Counters of kind `id` (capped by `cap`, `0` = all) that can legally move
 /// from `from` to `to` right now (CR 122.5, 122.1): `0` when either object is
 /// gone, phased out, an ability, the same object, the destination is off the

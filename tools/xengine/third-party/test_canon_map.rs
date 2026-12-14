@@ -1653,3 +1653,12 @@ fn a_sacrifice_that_a_listener_adds_to_pays_alone() {
     let units: Vec<usize> = (0..own + listened).collect();
     assert_eq!(best_units(&[perm(16, &units)], &need(2)).unwrap(), [0, 1]);
 }
+
+/// Modes that cost pawprints and may repeat: the budget and each mode's weight, in printed order (CR 700.2d, 700.2i).
+#[test]
+fn pawprint_modes_are_read_from_the_text() {
+    let text = "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} \u{2014} Make a Goat.\n{P}{P} \u{2014} Exile target Goat.\n{P}{P}{P} \u{2014} Return a Goat.";
+    assert_eq!(pawprint_modes(text), Some((5, vec![1, 2, 3])));
+    assert_eq!(pawprint_modes("Choose up to five {P} worth of modes.\n{P} \u{2014} Make a Goat."), None, "a mode chosen once only");
+    assert_eq!(pawprint_modes("Choose one \u{2014}\n\u{2022} Make a Goat."), None);
+}

@@ -78,6 +78,14 @@ pub const TOKENS_CREATED: u16 = 19;
 /// attack (CR 508.4). The number is not a count: a read carries
 /// [`BIT_COUNT`], which `GET_TALLY` answers with the bits set.
 pub const OPPONENTS_ATTACKED: u16 = 20;
+/// Spells the seat cast this turn from a graveyard (CR 601.2a, 601.2i): the
+/// row's id 21, written beside `CastCommitted` in `gx-core::act::tally`.
+pub const CAST_FROM_YARD: u16 = 21;
+/// Abilities of cards in a graveyard the seat activated this turn (CR 602.2):
+/// the row's id 22, written as the ability goes on the stack
+/// (`gx-core::control::activate`). A mana ability is no stack object and is
+/// not counted.
+pub const ACTIVATED_FROM_YARD: u16 = 22;
 /// Every this-turn tally id above, with its name: the registry the id
 /// test reads (no id twice, every constant listed, every id under
 /// [`WATCH_FROM`]). A new tally is a line here.
@@ -102,12 +110,18 @@ pub const ALL: &[(u16, &str)] = &[
     (DESCENDED, "DESCENDED"),
     (TOKENS_CREATED, "TOKENS_CREATED"),
     (OPPONENTS_ATTACKED, "OPPONENTS_ATTACKED"),
+    (CAST_FROM_YARD, "CAST_FROM_YARD"),
+    (ACTIVATED_FROM_YARD, "ACTIVATED_FROM_YARD"),
 ];
 
 /// The tallies `act` writes only for a program that reads them
 /// (`Program::tally_reads`), a mask by id: [`DESCENDED`], [`TOKENS_CREATED`],
-/// [`OPPONENTS_ATTACKED`].
-pub const GATED: u64 = 1 << DESCENDED | 1 << TOKENS_CREATED | 1 << OPPONENTS_ATTACKED;
+/// [`OPPONENTS_ATTACKED`], [`CAST_FROM_YARD`], [`ACTIVATED_FROM_YARD`].
+pub const GATED: u64 = 1 << DESCENDED
+    | 1 << TOKENS_CREATED
+    | 1 << OPPONENTS_ATTACKED
+    | 1 << CAST_FROM_YARD
+    | 1 << ACTIVATED_FROM_YARD;
 
 /// The ids whose stored number is a mask of seats, not a count: a read must
 /// carry [`BIT_COUNT`] (a read without it is a compile error).
@@ -136,7 +150,7 @@ pub fn assert_read(reads: u64, id: u16) {
 }
 
 /// The first id of the watched filters (#4400): watch `k` of the program counts
-/// in id `WATCH_FROM + k`. Ids 21 to 23 stay free; ids from
+/// in id `WATCH_FROM + k`. Id 23 stays free; ids from
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).

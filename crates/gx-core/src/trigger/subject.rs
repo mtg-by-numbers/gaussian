@@ -4,7 +4,7 @@
 use gx_state::event::EmitStore;
 use gx_state::event::emit::act_kind;
 use gx_state::event::emit::kind_of;
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{Event, EventKind as K, SEAT_NONE};
 use gx_state::store::ObjRef;
 
 /// The object a row names (`a` of a zone move, a tap, an attack or block
@@ -16,7 +16,7 @@ pub(super) fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: boo
     if !names_object(ev) {
         return 0;
     }
-    if back {
+    if back || (kind_of(ev.kind) == Some(K::Act) && ev.cause == act_kind::CONNIVED) {
         return ev.a;
     }
     let slot = ev.a as u16;
@@ -71,8 +71,11 @@ fn names_object(ev: &Event) -> bool {
     if kind_of(ev.kind) == Some(K::Act) {
         return matches!(
             ev.cause,
-            act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET
+            act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET | act_kind::CONNIVED
         ) && ev.a != 0;
+    }
+    if kind_of(ev.kind) == Some(K::Designate) {
+        return ev.seat() == SEAT_NONE && ev.a != 0;
     }
     matches!(
         kind_of(ev.kind),
@@ -88,6 +91,7 @@ fn names_object(ev: &Event) -> bool {
                 | K::Unattach
                 | K::Attach
                 | K::PhaseOut
+                | K::ControlChange
         )
     )
 }

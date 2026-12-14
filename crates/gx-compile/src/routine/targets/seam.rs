@@ -83,6 +83,12 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
+        Effect::CreateTokenCopiesAttacking(k, at) => {
+            obj_ref(k.of, seen);
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
+        }
         Effect::CreateTokensAttached(k, host, _) => {
             super::tokens(k, seen);
             obj_ref(*host, seen);
@@ -175,10 +181,11 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::Venture(p)
         | Effect::Populate(p)
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
-        // CR 707.10: the spell copied may be a target; its controller may be too.
+        // CR 707.10: the spell copied may be a target; its controller or copy count may be too.
         Effect::CopySpell(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
+            value(&x.times, seen);
         }
         Effect::FightEach { fighters, others } => {
             obj_set(fighters, seen);

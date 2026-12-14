@@ -98,8 +98,8 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             follow_seen::set(cx.d, stamp);
             return Ok(false);
         };
-        let mut batch = None;
-        let mut exiles = 0;
+        let mut changes = [Event::ZERO; ROWS];
+        let (mut m, mut exiles) = (0, 0);
         for &(obj, seat) in found {
             let departed = crate::exec::each::left(cx.g, seat);
             let wrong = gx_state::mutant::on("control-reverts-to-departed-seat");
@@ -117,30 +117,89 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 !departed || wrong,
                 "CR 800.4b: ControlChange for departed seat {seat}"
             );
-            let b = match batch {
-                Some(b) => b,
-                None => *batch.insert(cx.batch()?),
-            };
-            let ev = Event::new(K::ControlChange, b)
-                .with_a(obj)
-                .with_seat(seat)
-                .with_flags(flags);
-            cx.emit_with(&ev, &[])?;
-            // CR 702.30a: a permanent that comes under a new controller is
-            // due for that controller's echo.
-            if echo_face(cx, obj) {
-                echo::regain(cx, obj, seat, b)?;
+            if let Some(dst) = changes.get_mut(m) {
+                *dst = Event::new(K::ControlChange, 0)
+                    .with_a(obj)
+                    .with_seat(seat)
+                    .with_flags(flags);
+                m += 1;
             }
-            // CR 702.62a: suspend's haste ends as its controller loses control.
-            let prog = cx.env.derive.prog;
-            if let Some(ev) = super::cast::suspend::haste_lost(cx.g, prog, (obj, b)) {
-                cx.emit_with(&ev, &[])?;
+        }
+        if let Some(rows) = changes.get_mut(..m).filter(|r| !r.is_empty()) {
+            let b = cx.batch()?;
+            for ev in rows.iter_mut() {
+                ev.batch = b;
             }
+            emit_changes(cx, rows, b)?;
         }
         if exiles > 0 && exile(cx, exiles)? {
             return Ok(true);
         }
     }
+}
+
+/// Emits one batch of `ControlChange` rows (plus echo/suspend updates),
+/// observing triggers when `trig_index` can hear `ControlChange` (CR 603.10d).
+fn emit_changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    changes: &[Event],
+    b: u16,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    let may = prog.has_triggers() || {
+        let r = cx.g.regions();
+        !super::step::none_used(r.delayed_free, r.delayed.len())
+    };
+    let listen = may
+        && gx_view::trig_index::may_hear(&*cx.g, &mut *cx.d, prog)
+            .is_none_or(|k| k & K::ControlChange.mask() != 0);
+    if listen {
+        cx.pull(ViewId::TrigIndex)?;
+        let kinds = gx_view::trig_index::read(&*cx.d)
+            .map_err(super::derive_error)?
+            .kinds();
+        if kinds & K::ControlChange.mask() != 0 {
+            return crate::trigger::with_matches(
+                changes.len(),
+                |matches| -> Result<(), StepError> {
+                    crate::trigger::look_back(cx.g, cx.d, &mut cx.env.derive, changes, b, matches)
+                        .map_err(crate::trigger::step_error)?;
+                    emit_change_rows(cx, changes, b)?;
+                    crate::trigger::pend::<J, L, G>(cx.g, cx.d, cx.log, (changes, &[]), b, matches)
+                        .map_err(crate::trigger::step_error)?;
+                    crate::trigger::after_write::<J, L, G>(
+                        cx.g,
+                        cx.d,
+                        cx.log,
+                        &mut cx.env.derive,
+                        (changes, &[]),
+                        b,
+                        matches,
+                    )
+                    .map_err(crate::trigger::step_error)
+                },
+            );
+        }
+    }
+    emit_change_rows(cx, changes, b)
+}
+
+fn emit_change_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    changes: &[Event],
+    b: u16,
+) -> Result<(), StepError> {
+    for ev in changes {
+        cx.emit_with(ev, &[])?;
+        if echo_face(cx, ev.a) {
+            echo::regain(cx, ev.a, ev.seat(), b)?;
+        }
+        let prog = cx.env.derive.prog;
+        if let Some(ev) = super::cast::suspend::haste_lost(cx.g, prog, (ev.a, b)) {
+            cx.emit_with(&ev, &[])?;
+        }
+    }
+    Ok(())
 }
 
 /// Proposes the `n` staged 800.4c exiles as one batch through `act`, so the

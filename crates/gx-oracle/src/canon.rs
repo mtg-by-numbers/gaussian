@@ -37,8 +37,8 @@
 //! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |
 //! | `NO_BLOCK` | `0x81` | retired: no block decision lists it (the block declaration is one pick list of `BLOCK` pairs and `DONE`); the code stays reserved |
 //! | `TARGET` | `0x90` | `b` = target |
-//! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered; a chosen colour is 0..4 for W U B R G, a chosen creature type is its place in the contract's list of creature names in byte order (`tools/xengine/parity/golden/creature_types.tsv`) |
-//! | `NUMBER` | `0x92` | `x` = chosen number |
+//! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered, and for a mode chosen again (CR 700.2d); a chosen colour is 0..4 for W U B R G, a chosen creature type is its place in the contract's list of creature names in byte order (`tools/xengine/parity/golden/creature_types.tsv`) |
+//! | `NUMBER` | `0x92` | `x` = chosen number; for a shield split, `a` = the source ("Replacement order") |
 //! | `YES` | `0xA0` | — |
 //! | `NO` | `0xA1` | — |
 //! | `PICK` | `0xB0` | `a` = card |
@@ -99,7 +99,7 @@
 //! that choose no object (mana, life, the source itself) or more than one, and for another player's
 //! payment.
 //! "You may have this enter as a copy of" (CR 614.1c, 707.2) is such a list. Cards their owner orders on one end of a library
-//! (CR 401.4) are one `PICK` each, the first put first, the last none; a library's top or bottom is `MODE` `0` or `1`.
+//! (CR 401.4) are one `PICK` each, the first put first, the last none; a library's top or bottom is `MODE` `0` or `1`. What a creature put onto the battlefield attacking attacks (CR 508.4, 508.7) is one `TARGET` per defender (`b` as in `ATTACK`).
 //! A pick of permanents to untap as an effect resolves ("untap up to two
 //! lands") lists tapped ones only: no other can be untapped (CR 701.26b,
 //! 608.2d). A target list ("untap up to two target lands") keeps every
@@ -121,9 +121,28 @@
 //! in ascending source ref. After the chosen effect applies, the effects that still apply to the
 //! modified event (CR 616.1f) are posed again, and a lone one is elided (rule 3). Its `purpose` is
 //! `0`. Two regeneration shields of one source (CR 701.19a) are one option: whichever is used up,
-//! the same is left. Two other applicable effects of one source, an optional effect's decline (CR
-//! 614.1) and a prevention amount split (CR 615.7) have no form yet: the adapter stops with `X
-//! unencodable`. The commander's return (CR 903.9a) stays the `YES` / `NO` choose.
+//! the same is left. Two other applicable effects of one source and an optional effect's decline (CR
+//! 614.1) have no form yet: the adapter stops with `X unencodable`. The commander's return (CR
+//! 903.9a) stays the `YES` / `NO` choose.
+//!
+//! Nothing is asked, and the lowest-numbered effect applies, when two or more effects are left after
+//! CR 616.1a-d and either (a) each prevents all of the event's damage and does nothing else, none
+//! optional or for one use, whatever made them; or (b) they are one ability several times over:
+//! equal but for their sources, those sources one card under one controller, none optional or for
+//! one use and none spending anything of its source as it applies (a shield's amount, a counter, the
+//! source itself), regeneration shields of the event's permanent counting as one ability (CR
+//! 701.19a). Otherwise every effect is an option (`gx-core::replace::alike`). An adapter whose
+//! engine shows identical effects as one option where (b) lists each stops with `X unencodable`.
+//!
+//! A prevention shield of an amount (CR 615.7) that damage two or more sources deal one player or
+//! permanent at the same time would use up, without covering all of it, is split by that player
+//! (the permanent's controller): one `CHOOSE` per source in ascending source ref, purpose `0`, of
+//! `NUMBER` options, the source in `a` (its owner in `flags`) and in `x` how much of its damage to
+//! that recipient the shield prevents: every `x` from `left` less the later sources' damage (at
+//! least 0) to the lesser of its damage and `left`, `left` then falling by `x`. One value is elided
+//! (rule 3), so the last source asks nothing, nor does a shield that covers all the damage. An
+//! engine that reaches only some splits lists those. A "next time" shield (one use) two sources
+//! contend for still stops with `X unencodable`.
 //!
 //! ## Grain rules (adapters' obligations)
 //!
@@ -534,52 +553,7 @@ pub const fn rolling(state: u64, line: &[u8]) -> u64 {
 /// Seeding contract: matches `gx-policy::seed` bit-for-bit, verified against
 /// `crates/gx-policy/golden/seed.tsv`.
 pub mod seed {
-    /// SplitMix64 golden-ratio increment.
-    pub const GOLDEN: u64 = 0x9e37_79b9_7f4a_7c15;
-
-    /// One SplitMix64 step from state `x`.
-    pub const fn splitmix64(x: u64) -> u64 {
-        let z = x.wrapping_add(GOLDEN);
-        let z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        let z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Combining step: `splitmix64(a ^ splitmix64(b))`.
-    pub const fn mix(a: u64, b: u64) -> u64 {
-        splitmix64(a ^ splitmix64(b))
-    }
-
-    /// Seat seed: `game_seed ^ (seat + 1)`.
-    pub const fn seat_seed(game_seed: u64, seat: u8) -> u64 {
-        game_seed ^ (seat as u64 + 1)
-    }
-
-    /// Decision seed: `mix(seat_seed(game_seed, seat), ordinal)`.
-    pub const fn decision_seed(game_seed: u64, seat: u8, ordinal: u64) -> u64 {
-        mix(seat_seed(game_seed, seat), ordinal)
-    }
-
-    /// Domain-separated child stream: `mix(parent, tag)`.
-    pub const fn child(parent: u64, tag: u64) -> u64 {
-        mix(parent, tag)
-    }
-
-    /// `j`-th stream of a family: `child(child(parent, tag), j)`.
-    pub const fn stream(parent: u64, tag: u64, j: u64) -> u64 {
-        child(child(parent, tag), j)
-    }
-
-    /// Reduces a 64-bit hash `h` into `0..bound` by multiply-shift (`0` if `bound == 0`).
-    pub const fn reduce(h: u64, bound: u32) -> u32 {
-        (((h >> 32) * (bound as u64)) >> 32) as u32
-    }
-
-    /// Stateless salted draw matching `gx_policy::draw`.
-    pub const fn draw(game_seed: u64, seat: u8, ordinal: u64, salt: u64, bound: u32) -> u32 {
-        let d = decision_seed(game_seed, seat, ordinal);
-        reduce(child(d, salt), bound)
-    }
+    include!("canon/seed.rs");
 }
 
 /// One battlefield permanent in a sync-point [`Projection`].

@@ -1,5 +1,5 @@
-# A land with two {T} mana abilities, "{T}: add {C}" and "{T}: add one mana of
-# any colour, spend it only to cast a Dragon spell", taps once: the abilities
+# A land with two {T} mana abilities, one adding {C} and one adding a mana of
+# any colour that can be spent only on a Dragon spell, taps once: the abilities
 # share that one {T} cost, so the land makes one mana, never two (CR 605.3a,
 # 106.1). Alone on the battlefield it cannot pay a two-mana Dragon: the {C}
 # pays the generic part but the restricted mana is a second unit only the other

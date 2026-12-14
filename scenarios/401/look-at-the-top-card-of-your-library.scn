@@ -1,7 +1,7 @@
-# "You may look at the top card of your library any time" (CR 401.5): once the
-# seat whose permission it is gets priority it knows the top card, no other
-# seat does, and the card under it stays unknown until it is on top; after
-# the top card is drawn the next one is learned the same way.
+# The permission to look at the top card of your library at any time (CR
+# 401.5): once the seat whose permission it is gets priority it knows the top
+# card, no other seat does, and the card under it stays unknown until it is on
+# top; after the top card is drawn the next one is learned the same way.
 scenario look-at-the-top-card-of-your-library
 cites 401.5
 source cr-rule 401.5

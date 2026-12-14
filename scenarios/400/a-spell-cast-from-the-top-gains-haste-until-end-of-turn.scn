@@ -1,5 +1,5 @@
-# "You may cast creature spells from the top of your library. If you cast a
-# creature spell this way, it gains haste until end of turn." A creature cast
+# A permission lets its controller cast creature spells from the top of their
+# library and grants any creature cast that way haste until end of turn. A creature cast
 # by the granting permission has haste as the permanent it becomes. A creature
 # cast from the top by a permission that grants nothing, and one cast from the
 # hand, do not gain it (the grant belongs to that cast alone).

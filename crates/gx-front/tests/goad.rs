@@ -271,3 +271,23 @@ fn real_cards_with_a_static_goad_lower() {
         assert!(format!("{:?}", c.card.abilities).contains("Goad"), "{id}");
     }
 }
+
+#[test]
+fn goad_of_multiple_targets_lowers_to_one_goad_per_target() {
+    let spell = json(
+        r#"{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[{"chooser":null,
+        "constraints":[],"count":{"UpTo":{"kind":"Constant","args":2}},"distribute":null,
+        "filter":{"kind":"CardType","args":"Creature"},"kind":{"Object":{"kind":"Permanent",
+        "zones":["Battlefield"]}},"players":null,"slot":0}]},"body":{"instructions":[
+        {"kind":"Effect","result":4294967295,"args":{"operation":{"kind":"KeywordEach","args":{
+        "action":{"Goad":{"until":null}},"actor":{"kind":"One","args":{"kind":"AbilityController"}},
+        "objects":{"kind":"Targets","args":0}}}}}]}}}"#
+            .to_owned(),
+    );
+    let got = gx_front::lower::ability::ability(&spell);
+    let Ok(gx_front::ir::ability::Ability::Spell(b)) = got else {
+        panic!("multi-target goad should lower: {got:?}");
+    };
+    let s = format!("{:?}", b.effects);
+    assert!(s.contains("on: Target(0)") && s.contains("on: Target(1)"), "{s}");
+}

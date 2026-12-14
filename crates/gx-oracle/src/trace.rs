@@ -19,6 +19,7 @@
 //! | `E` | `E\tg\twinner\tturns\tcanonical-decisions\tnative-decisions\telided` |
 //! | `X` | `X\tg\tk\tclass\tdetail` (`class` is `chance`, `stall`, `unencodable`, `error`, or `follow`) |
 //! | `M` | `M\tg\tk\tseat\tpurpose\tn\tsteps\tcost\tpool[\toffer=…]` (side data: the payment a leader made, [`PayRec`]) |
+//! | `C` | `C\tg\tk\tchars-hash` (side data: each permanent's layer results, [`CharsRec`]; verbose extra `F\tg\tk\tbytes-hex`) |
 //! | `O` | `O\tg\tk\taction,action,...` (verbose extra: sorted options) |
 //! | `P` | `P\tg\tk\tprojection-bytes-hex` (verbose extra: raw projection bytes) |
 //! | `B` | `B\tg\tk\tview-hash` (bot view hash, before the `D` it informed) |
@@ -30,7 +31,7 @@
 //! Perf-mode rolling digests hash every `D`, `S`, and `E` line of a game
 //! (see `canon::rolling`). `rolling` stays over `D`, `S`, and `E` only:
 //! headers (`#`), exceptions (`X`), bot view records (`B`, `U`), verbose extras (`O`, `P`),
-//! payment scripts (`M`), and trace v2
+//! payment scripts (`M`), layer results (`C`, `F`), and trace v2
 //! observability records (`A`, `V`, `Q`, `K`, `W`, `R`, `H`, `T`, defined by
 //! `gx_policy::obs`) never enter it. Parity runs always use `view=masked`.
 //!
@@ -444,6 +445,13 @@ impl ProjectionBytesRec<'_> {
 #[path = "trace/pay.rs"]
 mod pay;
 pub use pay::{PayRec, parse_pay, write_pay};
+
+/// Layer results records (`C`, `F`): each permanent's characteristics.
+#[path = "trace/chars.rs"]
+mod chars;
+pub use chars::{
+    CharsBytesRec, CharsRec, PermChars, chars_byte_len, chars_bytes, chars_hash, parse_chars,
+};
 
 /// Parses one trace line (with or without a trailing `\n` or `\r\n`).
 pub fn parse_line(line: &str) -> Result<Record<'_>, TraceError> {

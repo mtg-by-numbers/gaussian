@@ -6,6 +6,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | a `CreateTokens` the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its creation ops | 111.1 |
+//! | a `Library::Put` of a zone set onto the battlefield the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its put loop: the objects that arrived | 400.7, 608.2c |
 //! | `AddCounters { on: Created(_) }` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c |
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
 //!
@@ -22,6 +23,9 @@ use crate::filter::Refusal;
 
 /// The refusal for a `Created` set this module cannot read.
 const AS_SET: &str = "compile:one object as a set";
+
+/// The key a put onto the battlefield has among the creation lines of a collect.
+const PUT: &str = "put";
 
 /// The collect line a `CreateTokens` read by its next instruction gets.
 const COLLECT: &str = "COLLECT_NEXT s0";
@@ -44,6 +48,23 @@ fn reads(e: &Effect) -> bool {
 }
 
 fn is_creation(e: &Effect) -> bool {
+    use gx_ir::library::{Chosen, Dest, Library};
+    // CR 400.7, 608.2c: cards a player chooses to put onto the battlefield
+    // make new objects.
+    if let Effect::ChooseCards(c) = e {
+        return c.to.is_none();
+    }
+    // CR 400.7, 608.2c: a zone set put onto the battlefield makes new objects.
+    if let Effect::Library(l) = e {
+        return matches!(
+            &**l,
+            Library::Put {
+                from: Chosen::Set(ObjSet::Zone { .. }),
+                to: Dest::Battlefield | Dest::BattlefieldUnderOwner,
+                ..
+            }
+        );
+    }
     matches!(
         e,
         Effect::CreateTokens(_)
@@ -51,6 +72,7 @@ fn is_creation(e: &Effect) -> bool {
             | Effect::CreateTokensAttached(..)
             | Effect::CreateTokensAttacking(..)
             | Effect::CreateTokenCopies(_)
+            | Effect::CreateTokenCopiesAttacking(..)
             | Effect::Populate(_)
     )
 }
@@ -65,11 +87,25 @@ pub(super) fn collects(list: &[Effect], i: usize) -> bool {
             .any(reads)
 }
 
+/// Names `s0` ahead of a collect that follows an earlier instruction of
+/// `list`, so that instruction's own set register is another one
+/// (`sacrifice::free_set`): `COLLECT_NEXT s0` empties its register, and a
+/// destroy a choice reads (CR 608.2c) would lose its set.
+pub(super) fn reserve(list: &[Effect], t: &mut Text<'_>) {
+    let later = |j: usize| {
+        j > 0 && matches!(list[j], Effect::ChooseCards(_) | Effect::Library(_)) && collects(list, j)
+    };
+    if (1..list.len()).any(later) {
+        t.lines.push("SET_OP s0, s0, #0".into());
+    }
+}
+
 /// Compiles the instructions of `list` in order, each `CreateTokens` the next
 /// one reads collecting its objects first ([`collects`]), releasing scratch
 /// registers after each instruction.
 pub(super) fn lines(list: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
+    reserve(list, t);
     for i in 0..list.len() {
         if collects(list, i) {
             t.lines.push(COLLECT.into());
@@ -77,6 +113,36 @@ pub(super) fn lines(list: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
         super::reflexive::step(list, i, c, t)?;
         t.release(mark, c);
     }
+    Ok(())
+}
+
+/// The creation key of a line's operands: its second one.
+fn key(r: &str) -> Option<&str> {
+    r.split(", ").nth(1)
+}
+
+/// Whether a `Created` recipient's effect is made: refuses a doubling and
+/// anything [`ready`] refuses. Wrong compile (CR 611.2c): the effect is
+/// skipped, so it applies to none.
+pub(crate) fn gate(doubles: bool, t: &Text<'_>) -> Result<bool, Refusal> {
+    if doubles {
+        return Err("engine:effect double created".into());
+    }
+    ready(t)?;
+    Ok(!crate::toggle::on("created-effect-skipped"))
+}
+
+/// The routine's lines ahead of its first instruction: the counts of a moved
+/// target ([`super::counters_on::pre_count`]) and the history tests of one
+/// ([`super::counters_on::pre_test`]), then [`reserve`].
+pub(super) fn prologue(
+    b: &gx_ir::effect::Body,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    super::counters_on::pre_count(b, t)?;
+    super::counters_on::pre_test(b, c, t)?;
+    reserve(&b.effects, t);
     Ok(())
 }
 
@@ -94,13 +160,21 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
     });
     let mut keys = t.lines[at + 1..].iter().filter_map(|l| {
         l.strip_prefix("CREATE_TOKEN ")
-            .map(|r| (false, r))
-            .or_else(|| l.strip_prefix("CREATE_TOKEN_COPY ").map(|r| (true, r)))
+            .and_then(|r| key(r).map(|k| (false, k)))
+            .or_else(|| {
+                l.strip_prefix("CREATE_TOKEN_COPY ")
+                    .or_else(|| l.strip_prefix("CREATE_TOKEN_COPY_TAPPED "))
+                    .and_then(|r| key(r).map(|k| (true, k)))
+            })
             .or_else(|| {
                 l.strip_prefix("CREATE_TOKEN_COPY_EXCEPT ")
-                    .map(|r| (true, r))
+                    .and_then(|r| key(r).map(|k| (true, k)))
             })
-            .and_then(|(c, r)| r.split(", ").nth(1).map(|k| (c, k)))
+            // CR 400.7, 608.2c: the objects a put onto the battlefield made.
+            .or_else(|| {
+                l.starts_with("PUT_ONTO_BATTLEFIELD ")
+                    .then_some((false, PUT))
+            })
     });
     let first = keys.next();
     if t.batched || touched || first.is_none() || keys.any(|k| Some(k) != first) {

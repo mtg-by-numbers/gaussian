@@ -23,6 +23,40 @@ const FREE_HAND: u8 = 14;
 /// `gx_state` `cast_as::FACE_DOWN`: a face-down cast (morph, disguise; CR
 /// 702.37c, 702.168a), the card's one alternative cost, ordinal 1.
 const FACE_DOWN: u8 = 6;
+/// `gx_core::control::cast::origin::YARD` and `TOP` (crate-private).
+const YARD: u8 = 9;
+const TOP: u8 = 13;
+
+/// The contract's `x` of a `CAST` from the operand's face nibble and cast-as
+/// mode. Casts permitted from another zone are not alternative costs (CR
+/// 601.3, 702.34a): their `x` is the face (`0` for a front face).
+/// `cast::origin`: FLASHBACK 8, YARD 9, TURN 10 (a graveyard permission until
+/// the turn ends), AFTERMATH 11, EXILE_PERMIT 12 (impulse draw), TOP 13 (the
+/// library's top). A nibble that marks how the front face is cast is face
+/// `0`: foretold 1, plotted 2 and held 3 and 4 under `EXILE_PERMIT` (CR
+/// 702.143a, 702.170d); retrace 1, jump-start 2 and escape 3 under `YARD`
+/// (CR 702.81a, 702.133a, 702.138a, cast from a graveyard like flashback);
+/// the granting top cast 1 under `TOP`. FREE_HAND 14 and MADNESS 16 are
+/// alternative costs; GRAVE_TYPE 15 keeps its mode, its face nibble is a
+/// type. FREE_HAND is a static permission's alternative cost (CR 118.9): the
+/// contract's ordinal for the card's first (here only) alternative cost is 1.
+const fn cast_x(face: u8, mode: u8) -> u16 {
+    let marker = matches!(
+        (mode, face),
+        (EXILE_PERMIT, FORETELL_FACE | PLOT_FACE | 3 | 4) | (YARD, 1..=3) | (TOP, 1)
+    );
+    let eff_face = if marker { 0 } else { face };
+    let eff_mode = match mode {
+        8..=13 => 0,
+        FREE_HAND | FACE_DOWN => 1,
+        m => m,
+    };
+    match (eff_face, eff_mode) {
+        (f, 0) => f as u16,
+        (0, m) => m as u16,
+        (f, m) => ((m as u16) << 4) | f as u16,
+    }
+}
 
 impl<P: Program> CanonSession<'_, P> {
     /// The contract's `x` of an `ACTIVATE`: how many activated, non-mana
@@ -82,35 +116,7 @@ impl<P: Program> CanonSession<'_, P> {
             }
             Action::Cast { slot, face, mode } => {
                 let r = self.refs.ref_of(self.g, slot).ok_or("spell has no ref")?;
-                // Casts permitted from another zone are not alternative costs
-                // (CR 601.3, 702.34a): their `x` is the face (`0` for a front
-                // face). `cast::origin`: FLASHBACK 8, YARD 9, TURN 10 (a
-                // graveyard permission until the turn ends), AFTERMATH 11,
-                // EXILE_PERMIT 12 (impulse draw, foretold face 1, plotted face
-                // 2), TOP 13 (the library's top). `foretell::begin` and
-                // `plot::begin` rewrite `(1 | 2, EXILE_PERMIT)` to front face
-                // `0` (CR 702.143a, 702.170d), so those markers encode `x = 0`.
-                // FREE_HAND 14 and MADNESS 16 are alternative costs;
-                // GRAVE_TYPE 15 keeps its mode, its face nibble is a type.
-                // FREE_HAND is a static permission's alternative cost (CR
-                // 118.9): the contract's ordinal for the card's first (here
-                // only) alternative cost is 1, as gorge's AltCostIndex.
-                let eff_face = if mode == EXILE_PERMIT && matches!(face, FORETELL_FACE | PLOT_FACE)
-                {
-                    0
-                } else {
-                    face
-                };
-                let eff_mode = match mode {
-                    8..=13 => 0,
-                    FREE_HAND | FACE_DOWN => 1,
-                    m => m,
-                };
-                let x = match (eff_face, eff_mode) {
-                    (f, 0) => u16::from(f),
-                    (0, m) => u16::from(m),
-                    (f, m) => (u16::from(m) << 4) | u16::from(f),
-                };
+                let x = cast_x(face, mode);
                 Ok(Some(pack(
                     act::CAST,
                     r,
@@ -214,3 +220,27 @@ impl<P: Program> CanonSession<'_, P> {
 #[cfg(test)]
 #[path = "canon_special_tests.rs"]
 mod special_tests;
+
+#[cfg(test)]
+mod cast_x_tests {
+    use super::cast_x;
+
+    /// Escape, jump-start and retrace (CR 702.138a, 702.133a, 702.81a) are
+    /// casts from a graveyard like flashback: the front face, `x` 0. So are
+    /// the held, foretold and plotted casts from exile and the granting top
+    /// cast; a back face from a graveyard stays 1, a free cast's ordinal 1.
+    #[test]
+    fn a_cast_marked_by_its_face_nibble_is_the_front_face() {
+        for yard in 1..=3 {
+            assert_eq!(cast_x(yard, 9), 0, "graveyard marker {yard}");
+        }
+        for exile in 1..=4 {
+            assert_eq!(cast_x(exile, 12), 0, "exile marker {exile}");
+        }
+        assert_eq!(cast_x(1, 13), 0, "granting top cast");
+        assert_eq!(cast_x(0, 9), 0);
+        assert_eq!(cast_x(1, 8), 1, "flashback back face");
+        assert_eq!(cast_x(0, 14), 1, "free cast from hand");
+        assert_eq!(cast_x(1, 6), (1 << 4) | 1, "face-down back face");
+    }
+}

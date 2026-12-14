@@ -202,13 +202,38 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         life.charge(u32::from(cap).saturating_mul(lc));
-        if !s.coupled.push_entry((ab0.cost, half), words, fw, cap) {
+        let pays = cost_classes(cx, slot)?;
+        if !s.coupled.push_for((ab0.cost, half), words, (fw, cap), pays) {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
         (used_tap, used_sac) = (used_tap | ab0.tap, used_sac | self_sac);
         spent = spent.saturating_add(u32::from(cap).saturating_mul(per));
     }
     Ok(())
+}
+
+/// The classes the abilities of `slot` admit, whose units may pay the cost of
+/// its coupled mana ability beside the any-ability ones (CR 106.6): the
+/// subtype classes (64 to 127) and the card-type classes (1 to 63), such as
+/// "abilities of artifact sources"; 0 with no restricted mana in the program.
+fn cost_classes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<u128, StepError> {
+    if !cx.env.restricted_mana {
+        return Ok(0);
+    }
+    super::super::super::admit::source_mask(cx, slot)
+}
+
+/// The `admit` mask of the cost of a mana ability of `slot` (CR 106.6): the
+/// classes any source's cost admits, and the subtype classes `slot` admits as an
+/// ability ([`cost_classes`]).
+pub(crate) fn own_cost_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<u128, StepError> {
+    Ok(crate::mana::coupled::COST_ADMIT | cost_classes(cx, slot)? & !u128::from(u64::MAX))
 }
 
 /// The other half of `ab0`'s hybrid symbol (CR 107.4e): a `{T}` source with one

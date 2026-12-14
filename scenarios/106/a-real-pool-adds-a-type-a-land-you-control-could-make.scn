@@ -1,5 +1,5 @@
-# Two seats. A real land: "{T}: Add one mana of any type that a land you
-# control could produce" (Oracle id 67f43ac6-2a58-4b53-b5d7-0330e2a252e2).
+# Two seats. A real land taps for one mana of any type that a land its
+# controller controls could produce (Oracle id 67f43ac6-2a58-4b53-b5d7-0330e2a252e2).
 # Types are the five colours and colourless, and only the controller's own
 # lands are read (CR 106.7): with a Plains beside it, {W}{W} is within reach
 # (the Plains and the land), while {G}{G} and {U} are not even though the
