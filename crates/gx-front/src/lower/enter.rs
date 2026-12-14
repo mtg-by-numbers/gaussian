@@ -7,7 +7,7 @@
 //! modifiers, a self-replacement (CR 614.12). A counter amount is a
 //! constant, the X its spell was cast with (CR 107.3m), a count of the cards
 //! of a graveyard its controller owns (CR 122.6), a count of the permanents of
-//! a battlefield set, or the greatest power among them (CR 614.12, 208.1).
+//! a battlefield set, or the greatest power among them (CR 614.12, 208.1) or the sum of two counts (`sums`).
 //!
 //! A `SourceEntering` replacement whose one instruction is `ModifyEvent` of the
 //! entry state `Prepared` lowers to `Ability::EntersPrepared` (CR 723.3a,
@@ -59,6 +59,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod escaped;
+mod sums;
 
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
@@ -103,7 +104,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/14";
+pub const VERSION: &str = "enter/15";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -717,6 +718,7 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
             Ok(n @ Num::Count(_)) if counts_own_yard(&n) || on_battlefield(&n) => Ok(n),
             _ => Err(shape("enter counter amount")),
         },
+        Some("Add") => sums::amount(v), // CR 122.6, 614.1c
         // CR 614.12, 208.1: "the greatest power among other creatures you
         // control", read as it enters (the permanent is not yet among them).
         Some("Aggregate") => match filter::number(v) {
