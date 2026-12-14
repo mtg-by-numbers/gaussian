@@ -283,7 +283,8 @@ jobs:
           exit 1
       - name: missing rows
         if: always()
-        run: grep '^bench-merge: ' .spike/merge.out | tail -n 1 || echo "bench-merge: no merge output"
+        run: |
+          grep '^bench-merge: ' .spike/merge.out | tail -n 1 || echo "bench-merge: no merge output"
 
   coverage:
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
