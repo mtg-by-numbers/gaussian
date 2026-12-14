@@ -117,3 +117,14 @@ pub const PAY_ENERGY: u8 = 47;
 /// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
 /// leg of `n` times X.
 pub const SACRIFICE_X: u8 = 48;
+/// Blight `n` as a cost (CR 701.68a): one `Choose` decision over the
+/// creatures the activator controls, the chosen one gaining `n` -1/-1 counters
+/// at once. `n` is the counters, never the picks (one creature): see
+/// `picks`.
+pub const BLIGHT: u8 = 49;
+/// Forage as a cost (CR 701.61a): exile `n` (three) cards from the
+/// activator's graveyard, one `Choose` decision each, or sacrifice one
+/// permanent passing the filter (a Food) in one decision. Once a card is
+/// exiled only graveyard cards are offered; a graveyard card passes whatever
+/// the filter says, which only tests a permanent (CR 701.61a).
+pub const FORAGE: u8 = 50;

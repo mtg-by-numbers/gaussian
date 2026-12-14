@@ -272,6 +272,11 @@ pub enum CostPart {
     /// made, from 0 up to what they can pay ("you may pay {X}{R}", CR 107.3f,
     /// 118.1, 118.12): the X is the payment's number, not an announced one.
     ManaChosenX(ManaCost),
+    // SIGN: #5223 PR 1, appended
+    /// Blight `n`: the payer puts `n` -1/-1 counters on one creature they
+    /// control, their choice (CR 701.68a); a cost, or a step a reflexive
+    /// trigger may follow (CR 701.68c).
+    Blight(u8),
 }
 
 /// A cost: its parts in printed order.

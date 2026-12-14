@@ -8,6 +8,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
         match p {
             CostPart::Mana(_)
             | CostPart::ManaChosenX(_)
+            | CostPart::Blight(_)
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
             | CostPart::Untap

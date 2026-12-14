@@ -1,0 +1,69 @@
+# CR 701.61a: forage as a cost with two cards in the graveyard can only be paid
+# by sacrificing a Food (the exile needs three). A real legendary Squirrel
+# (Oracle id 312c7a7b-2084-42b0-9b13-0a6d3e43a73d) has an ability whose cost is {2} and a forage and whose effect
+# puts a +1/+1 counter on each other Squirrel. The Food is the one candidate,
+# the graveyard cards stay, and the ability resolves. Four seats.
+scenario a-real-forage-cost-sacrifices-a-food-when-the-graveyard-is-short
+cites 701.61a
+source cr-rule 701.61a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Forage Boss" oracle 312c7a7b-2084-42b0-9b13-0a6d3e43a73d
+def "Small Squirrel" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+def "Food Stand-in" oracle 04a0382f-7e4e-4450-ae70-18999379d875
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Forage Boss" as @boss
+card p1 battlefield "Small Squirrel" as @sq
+card p1 battlefield "Food Stand-in" as @food
+card p1 graveyard "Ash Bear" as @g1
+card p1 graveyard "Ash Bear" as @g2
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @boss
+
+[actions]
+p1 activate @boss
+
+[expect]
+decision p1 choose
+offered choose @food
+not-offered choose @g1
+not-offered choose @boss
+
+[actions]
+p1 choose @food
+
+[expect]
+zone @food graveyard
+zone @g1 graveyard
+zone @g2 graveyard
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @sq +1/+1 1
+count p1 stack 0

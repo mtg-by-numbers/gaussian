@@ -137,15 +137,40 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     })
 }
 
-/// "Forage" as an instruction (CR 701.61a): exile three cards from your graveyard or
-/// sacrifice a Food, one payment of the two ways (CR 118.8). The actor is the
-/// ability's controller; the cost form (a part of an activation's cost) is not built.
+/// "Forage" as an instruction (CR 701.61a): one payment of the two ways (CR 118.8).
+/// The actor is the ability's controller.
 fn forage(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::cost::{Cost, CostPart};
-    use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
     if !is_you(field(a, "actor")) {
         return Err(shape("forage actor"));
     }
+    let cost = gx_ir::cost::Cost {
+        parts: vec![forage_cost()],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+}
+
+/// "Blight N" and "forage" as a part of a cost (CR 701.68a, 701.61a): the
+/// `Keyword` cost part; any other action refuses by name.
+pub(super) fn cost_part(x: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
+    use gx_ir::cost::CostPart;
+    match field(x, "action").str() {
+        Some("Forage") => Ok(forage_cost()),
+        Some("Blight") => match number(field(x, "amount"))? {
+            gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => {
+                Ok(CostPart::Blight(n as u8))
+            }
+            _ => Err(shape("blight amount")),
+        },
+        Some(other) => Err(format!("CostPart::Keyword[{other}]")),
+        None => Err(shape("keyword cost")),
+    }
+}
+
+/// Forage as one cost part (CR 701.61a): exile three cards from your graveyard
+/// or sacrifice a Food you control.
+fn forage_cost() -> gx_ir::cost::CostPart {
+    use gx_ir::cost::{Cost, CostPart};
+    use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
     let yard = ObjSet::Zone {
         zone: Zone::Graveyard,
         players: Some(PlayerSet::One(gx_ir::filter::PlayerRef::You)),
@@ -185,10 +210,7 @@ fn forage(a: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         vec![one(exile), one(sac)]
     };
-    let cost = Cost {
-        parts: vec![CostPart::OneOf(ways)],
-    };
-    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+    CostPart::OneOf(ways)
 }
 
 /// "Get {E}..." (CR 107.14): the actors each put that many energy counters on
