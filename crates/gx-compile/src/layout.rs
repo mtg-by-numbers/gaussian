@@ -204,6 +204,8 @@ pub struct TriggerRow {
     /// the previous row's: the two are events of one printed ability
     /// (`Program::once_with_prev`).
     pub once_with_prev: bool,
+    /// Its target count read from the game (`Program::trigger_count`).
+    pub count_read: Option<gx_prog::spell::CountRead>,
 }
 
 impl Default for TriggerRow {
@@ -234,6 +236,7 @@ impl Default for TriggerRow {
             copy_names: Vec::new(),
             watches: Vec::new(),
             once_with_prev: false,
+            count_read: None,
         }
     }
 }
