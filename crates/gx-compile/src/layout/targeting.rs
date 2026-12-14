@@ -31,6 +31,9 @@ pub(super) fn parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
     match ev {
         TriggerEvent::CastTargeting {
             players, spells, ..
+        }
+        | TriggerEvent::CastTargetingOnly {
+            players, spells, ..
         } => Ok((On::Cast, seat_of(players)?, spells)),
         TriggerEvent::TurnedFaceUp(f) => Ok((On::TurnedFaceUp, seat::ANY, f)),
         _ => Err("engine:trigger event not built".into()),
@@ -45,8 +48,10 @@ pub(super) fn cond(
     got: (Cond, u8),
     st: &Subtypes,
 ) -> Result<(Cond, u8), Refusal> {
-    let TriggerEvent::CastTargeting { targets, .. } = ev else {
-        return Ok(got);
+    let (targets, only) = match ev {
+        TriggerEvent::CastTargeting { targets, .. } => (targets, false),
+        TriggerEvent::CastTargetingOnly { targets, .. } => (targets, true),
+        _ => return Ok(got),
     };
     if got.0.kind != cond::NONE || got.1 != 0 {
         return Err("engine:spell targets with a condition".into());
@@ -66,7 +71,11 @@ pub(super) fn cond(
             kind: cond::SPELL_TARGETS,
             filter: filter::compile(&f, Site::Other, st)?,
             cmp: cmp::EQ,
-            value: 1,
+            value: if only && !crate::toggle::on("spell-targets-only-dropped") {
+                cond::ONLY_TARGET
+            } else {
+                1
+            },
         },
         0,
     ))

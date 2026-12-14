@@ -86,3 +86,19 @@ fn turned_face_up_is_its_own_row() {
     assert_eq!(row.this & this::RELATION_MASK, this::SOURCE);
     assert_eq!(row.cond.kind, cond::NONE);
 }
+
+/// CR 707.10d: "targets only a single" is the same cast row, its target test
+/// asking that every target be the one object that passes.
+#[test]
+fn only_a_single_target_is_the_same_row_with_the_only_value() {
+    let ev = TriggerEvent::CastTargetingOnly {
+        players: PlayerSet::One(PlayerRef::You),
+        spells: Filter::Any,
+        targets: Filter::SameObject(ObjRef::Source),
+    };
+    let row = layout::trigger_row(&ev, &body(vec![gain()]), &Subtypes::default())
+        .expect("the trigger compiles");
+    assert_eq!((row.on, row.seat), (On::Cast, seat::YOU));
+    assert_eq!(row.cond.kind, cond::SPELL_TARGETS);
+    assert_eq!(row.cond.value, cond::ONLY_TARGET);
+}

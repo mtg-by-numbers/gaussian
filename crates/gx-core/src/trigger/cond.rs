@@ -691,7 +691,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 702.179e, 603.4: max speed (`speed >= 4`) on the tested seat.
         cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),
         // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
-        cond::SPELL_TARGETS => ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e)),
+        cond::SPELL_TARGETS => {
+            let only = c.value == cond::ONLY_TARGET;
+            ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e, only))
+        }
         _ => false,
     }
 }

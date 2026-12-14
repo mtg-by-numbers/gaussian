@@ -276,9 +276,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
         T::Leaves(f) => (On::Leave, seat::ANY, f),
         T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
-        T::Attacks(f) => (On::Attacks, seat::ANY, f),
         // CR 506.5: the plain attack row; `atkwith::cond` adds the alone test.
-        T::AttacksAlone(f) => (On::Attacks, seat::ANY, f),
+        T::Attacks(f) | T::AttacksAlone(f) => (On::Attacks, seat::ANY, f),
         // CR 508.3a: the row's defender bits say whom the creature must
         // attack; `gx-core::trigger::attack` tests them against the event's
         // target.
@@ -299,6 +298,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
             }
         }
         T::CastTargeting { .. } | T::TurnedFaceUp(_) => targeting::parts(ev)?,
+        T::CastTargetingOnly { .. } => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } | T::CastGiven { players, spells } => {
             (On::Cast, seat_of(players)?, spells)
