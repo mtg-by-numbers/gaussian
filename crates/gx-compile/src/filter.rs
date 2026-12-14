@@ -113,21 +113,31 @@ pub mod fills {
         | counters::AT_TARGET
         | family::AT_TARGET
         | needs::DEFENDING
-        | needs::EVENT_PLAYER;
+        | needs::EVENT_PLAYER
+        | needs::ATTACHED;
     /// A cost leg's object filter, at payment (CR 601.2h).
-    pub const COST: u16 = operand_x::AT_COST;
-    /// A blocking restriction, as blockers are declared (CR 509.1b).
-    pub const COMBAT: u16 = operand_read::AT_COMBAT;
+    pub const COST: u16 = operand_x::AT_COST | needs::ATTACHED;
+    /// A blocking restriction, as blockers are declared (CR 509.1b): the
+    /// source's attachment is read (CR 301.5).
+    pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED;
+    /// A blocking restriction a resolving effect makes: it has no source
+    /// permanent to read an attachment from.
+    pub const COMBAT_EFFECT: u16 = operand_read::AT_COMBAT;
     /// A routine op's filter operand, once as the effect applies (CR 608.2h).
     pub const ROUTINE: u16 = needs::X
         | operand_reg::AT_ROUTINE
         | relation::AT_ROUTINE
         | counters::AT_ROUTINE
-        | family::AT_ROUTINE;
+        | family::AT_ROUTINE
+        | needs::ATTACHED;
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
-    pub const TRIGGER: u16 = operand_read::AT_TRIGGER | counters::AT_TRIGGER | family::AT_TRIGGER;
+    pub const TRIGGER: u16 =
+        operand_read::AT_TRIGGER | counters::AT_TRIGGER | family::AT_TRIGGER | needs::ATTACHED;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
-    pub const SCOPE: u16 = counters::AT_SCOPE;
+    pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED;
+    /// A replacement's affected filter, as the event is probed (CR 614.1): the
+    /// probe reads no attachment.
+    pub const REPLACEMENT: u16 = counters::AT_SCOPE;
     /// An activation condition on the ability's own source (CR 602.5b).
     pub const ACTIVATION: u16 = counters::AT_ACTIVATION;
     /// A state trigger's condition on its own source (CR 603.8).
@@ -137,6 +147,10 @@ pub mod fills {
 /// The refusal of "that player controls" (the triggering event's player, CR
 /// 603.2) anywhere but a triggered ability's target.
 pub const EVENT_PLAYER_SITE: &str = "engine:event player site";
+
+/// The refusal of a filter that reads the object the source is attached to
+/// (CR 301.5) at a site that does not fill it.
+pub const ATTACHED_SITE: &str = "engine:attachment site";
 
 /// The refusal of a counters atom at a site that does not count them.
 pub(crate) const COUNTER_SITE: &str = counters::SITE;
@@ -458,7 +472,8 @@ pub(crate) fn compile_in(
             | needs::DEFENDING
             | needs::COUNTERS
             | needs::PRINTED
-            | needs::EVENT_PLAYER)
+            | needs::EVENT_PLAYER
+            | needs::ATTACHED)
         & !fills;
     // CR 122.1: only a site that counts counters may test a count of them, and
     // one count serves one kind.
@@ -482,6 +497,11 @@ pub(crate) fn compile_in(
     // CR 603.2: only a triggered ability's target fills the event's player.
     if missing & needs::EVENT_PLAYER != 0 {
         return Err(EVENT_PLAYER_SITE.into());
+    }
+    // CR 301.5: the object the source is attached to is read only where the
+    // engine fills it.
+    if missing & needs::ATTACHED != 0 {
+        return Err(ATTACHED_SITE.into());
     }
     if missing != 0 {
         return Err(operand::NUMBER.into());
