@@ -1,16 +1,14 @@
 //! `gx-ir::effect`: the typed IR: targets and one-shot effects (CR 115,
 //! 608.2c, 701).
 //!
-//! A [`Body`] is the targets an ability announces and the effects it runs
-//! in order (CR 601.2c, 608.2c). Each [`Effect`] acts on an object set, a
-//! player set or a target; the engine's op patterns are in
-//! `gx-compile::routine`.
+//! A [`Body`] is the targets an ability announces and the effects it runs in order
+//! (CR 601.2c, 608.2c). Each [`Effect`] acts on an object set, a player set or a
+//! target; the engine's op patterns are in `gx-compile::routine`.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use crate::value::Value;
-
 mod counter;
 pub use counter::Counter;
 mod destination;
@@ -706,6 +704,9 @@ pub enum Effect {
     CreateTokensAttackingOrWalker(Box<crate::tokens::CreateTokens>, bool, PlayerRef),
     /// Tokens that enter blocking the attacker (CR 509.4, 111.1). Appended.
     CreateTokensBlocking(Box<crate::tokens::CreateTokens>, ObjRef),
+    // SIGN: #5159 list 098 PR b, appended
+    /// One token copy of each object of a set (CR 707.2, 701.7a, 608.2f).
+    CreateTokenCopiesEach(Box<crate::tokens::CopyEach>),
 }
 
 /// An ability's announced targets and its effects in order.

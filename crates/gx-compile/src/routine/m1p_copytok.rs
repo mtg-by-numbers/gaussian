@@ -19,7 +19,7 @@
 use crate::filter::{Refusal, Subtypes};
 use crate::routine::{Compiled, Text, amount, guards::resolve_obj, player};
 use gx_ir::filter::ObjRef;
-use gx_ir::tokens::{CopyExcept, CopyTokens};
+use gx_ir::tokens::{CopyEach, CopyExcept, CopyTokens};
 use gx_ir::value::Value;
 use gx_prog::copy::{self, CopyExcept as ProgCopyExcept};
 
@@ -166,4 +166,37 @@ fn make(k: &CopyTokens, of: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         }
     }
     Ok(())
+}
+
+/// Compiles `Effect::CreateTokenCopiesEach`: one `CREATE_TOKEN_COPY` per member of the
+/// set, in one batch, so the new tokens are not members of the loop (CR 707.2, 608.2f).
+pub(crate) fn each(k: &CopyEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Scoped wrong compile (CR 707.2, 608.2f): no token is made.
+    if crate::toggle::on("token-copy-each-lost") {
+        return Ok(());
+    }
+    let who = player(&k.who, t)?;
+    let d = match t.token_dest {
+        Some(d) => d,
+        None => {
+            let d = t.reg()?;
+            t.token_dest = Some(d);
+            d
+        }
+    };
+    let tapped = if k.tapped { "_TAPPED" } else { "" };
+    let ex = (!k.except.is_empty())
+        .then(|| {
+            let ex = compile_except(&k.except, t.st)?;
+            let tmpl = push_except(c, ex, k.except.name.as_deref().unwrap_or(""))?;
+            Ok::<_, Refusal>(copy::pack_op(d, k.tapped, tmpl))
+        })
+        .transpose()?;
+    let alone = t.batched;
+    crate::routine::each_obj_ops(&k.of, (alone, false, false), t, c, |of, lines| {
+        lines.push(match ex {
+            None => format!("CREATE_TOKEN_COPY{tapped} r{d}, {of}, {who}"),
+            Some(packed) => format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, {of}, {who}"),
+        });
+    })
 }

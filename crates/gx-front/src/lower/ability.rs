@@ -25,7 +25,7 @@ mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
 mod unions;
-mod ward;
+pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
 pub(in crate::lower) use costs::{cost_part, count_one};
