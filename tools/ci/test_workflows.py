@@ -106,6 +106,17 @@ class WorkflowRegressionTests(unittest.TestCase):
             self.assertIn(needle, branch)
         self.assertLess(branch.index("tools/bench/page.py"), branch.index("exit 0"))
 
+    def test_pins_bench_merge_keeps_missing_rows_and_runs_after_a_failed_shard(self):
+        """#5072: a shard over its time limit must not throw the whole baseline away."""
+        text = PINS_YML.read_text(encoding="utf-8")
+        job = job_block(text, "bench-merge")
+        self.assertIn("always()", job.split("steps:")[0])
+        run = step_run_block(job, "merge the shards")
+        for needle in ("set -o pipefail", "--keep-missing", "--missing-out missing.md"):
+            self.assertIn(needle, run)
+        self.assertIn("missing.md", step_run_block(job, "rewrite the baseline and the pages"))
+        self.assertIn("always()", job.split("name: missing rows")[1])
+
     def test_pins_coverage_skip_is_decided_by_coverage_skip_py(self):
         # #1575: the decision (push vs schedule backstop) lives in tools/ci/coverage_skip.py, tested there.
         text = PINS_YML.read_text(encoding="utf-8")
