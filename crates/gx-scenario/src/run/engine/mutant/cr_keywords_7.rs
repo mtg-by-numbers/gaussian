@@ -37,6 +37,8 @@ group! {
     /// Detain ends with the turn, not at the detainer's next turn (wrong,
     /// CR 701.35a).
     DetainEndsThisTurn,
+    /// Detain of several targets holds only the first (wrong, CR 701.35a).
+    DetainFirstTargetOnly,
     /// Collect evidence totals one less than printed (wrong, CR 701.59a).
     EvidenceShortByOne,
 }
@@ -56,6 +58,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::ForageExilesTwo => Some("forage-exiles-two"),
         M::DetainKeepsAbilities => Some("detain-keeps-abilities"),
         M::DetainEndsThisTurn => Some("detain-ends-this-turn"),
+        M::DetainFirstTargetOnly => Some("detain-first-target-only"),
         M::EvidenceShortByOne => Some("evidence-short-by-one"),
     }
 }
@@ -121,6 +124,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
     ),
     (
+        M::DetainFirstTargetOnly,
+        &["701.35a"],
+        &["a-real-detain-up-to-two-targets-holds-both-creatures"],
+    ),
+    (
         M::EvidenceShortByOne,
         &["701.59a"],
         &["a-real-collect-evidence-exiles-graveyard-cards-of-enough-mana-value"],
@@ -148,6 +156,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ForageExilesTwo, "gx-front::lower::keyword_act"),
     (M::DetainKeepsAbilities, "gx-front::lower::keyword_act"),
     (M::DetainEndsThisTurn, "gx-front::lower::keyword_act"),
+    (M::DetainFirstTargetOnly, "gx-front::lower::keyword_act"),
     (M::EvidenceShortByOne, "gx-front::lower::ability::costs"),
     (M::RecruitReadsTheDraw, "gx-compile::routine::value"),
 ];
