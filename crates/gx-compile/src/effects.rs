@@ -715,11 +715,11 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
 
 /// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
 /// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
-/// emits `CAST s0, #flags, #65535` (`flags = CAST_FREE` when `free`, else `0`,
-/// always with `CAST_ONE`: one card is cast, its caster's choice among the
-/// candidate set; never `MAY`, because "you may" is compiled by `Effect::May`).
+/// emits `CAST s0, #flags, #65535`: `CAST_FREE` when `free`, always `CAST_ONE`
+/// (one card, its caster's choice), `CAST_MAY` when `may` (a `May`'s one step).
 pub(crate) fn play_cards(
     x: &gx_ir::play::PlayCards,
+    may: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -744,7 +744,7 @@ pub(crate) fn play_cards(
         *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
     }
     patch_skips(&mut t.lines, &skips, nx);
-    let flags = if x.free { CAST_FREE } else { 0 } | CAST_ONE;
+    let flags = u16::from(x.free) * CAST_FREE | CAST_ONE | u16::from(may) * CAST_MAY;
     t.lines.push(format!("CAST s0, #{flags}, #65535"));
     Ok(())
 }

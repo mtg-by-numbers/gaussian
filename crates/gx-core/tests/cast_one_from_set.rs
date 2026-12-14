@@ -15,7 +15,7 @@
 //! - "Stub Call": `{0}` instant whose routine gathers `k0` and `k1` into `s0`
 //!   and runs `CAST` with `ONE` (`FREE | ONE`); "Stub Single" gathers `k0`
 //!   only; "Stub Capped" runs `CAST` with the cap `#1`; "Stub Urge" runs
-//!   `CAST` with `FREE | MAY | ONE`, which is not built.
+//!   `CAST` with `FREE | MAY | ONE`, one pick list with none on it.
 //!
 //! The passes that resolve a cast, and the step after a concession, run armed:
 //! zero allocations.
@@ -25,7 +25,7 @@ gx_alloc::install!();
 use gx_compile::layout::types::INSTANT;
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, Topic, apply, cast, step,
+    Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, cast, step,
 };
 use gx_core::legal::{Sink, class, code};
 use gx_prog::op::assemble;
@@ -269,12 +269,6 @@ impl World {
         apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i).unwrap()
     }
 
-    fn try_apply(&mut self, d: &Decision, i: u16) -> Result<Outcome, StepError> {
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
-    }
-
     fn until_step(&mut self, start: Option<Decision>, want: u8) -> Decision {
         let mut o = match start {
             Some(d) => self.apply(&d, 0),
@@ -495,29 +489,53 @@ fn a_departed_caster_casts_nothing() {
     assert_eq!(w.stack_len(), 0, "CR 800.4a: it cast nothing");
 }
 
-/// CR 608.2g: `MAY | ONE` is not built: "you may" is compiled by
-/// `Effect::May`, so the op refuses instead of guessing.
+/// CR 608.2d, 608.2g: `MAY | ONE` ("you may cast a spell") is one pick list
+/// with none on it: a pick per candidate and a done, no yes or no first, and
+/// one candidate is asked too. A pick casts that card only.
 #[test]
-fn may_with_one_is_unsupported() {
+fn may_with_one_is_one_pick_list_with_none_on_it() {
     let mut w = World::new();
-    let (_a, _b, caster) = armed(&mut w, URGE, PLAIN, OTHER);
+    let (a, b, caster) = armed(&mut w, URGE, PLAIN, OTHER);
     let d = w.main1();
-    let mut cur = w.cast_card(&d, caster);
-    // The passes resolve the caster; its `CAST` op then refuses.
-    for _ in 0..8 {
-        let next = match w.try_apply(&cur, 0) {
-            Ok(Outcome::Decision(next)) => next,
-            other => {
-                assert!(
-                    matches!(other, Err(StepError::Exec(_))),
-                    "CR 608.2g: FREE | MAY | ONE must be refused, got {other:?}"
-                );
-                return;
-            }
-        };
-        cur = next;
-    }
-    panic!("the resolution never reached the refusing op");
+    let p = w.cast_card(&d, caster);
+    let ch = w.pass_round(p);
+    assert_eq!((ch.kind, ch.topic), (DecisionKind::Choose, Topic::Library));
+    assert_eq!(
+        w.codes(&ch),
+        vec![
+            code(class::CHOOSE, u32::from(a.slot)),
+            code(class::CHOOSE, u32::from(b.slot)),
+            code(class::DONE, 0),
+        ],
+        "a pick per candidate and a done, the first question asked"
+    );
+    let q = w.pick(&ch, code(class::CHOOSE, u32::from(a.slot)));
+    assert_eq!(q.kind, DecisionKind::Priority, "no second question");
+    assert_eq!(w.zone(a), zone::stack(4));
+    assert_eq!(w.zone(b), zone::exile(4));
+    assert_eq!(w.stack_len(), 1);
+}
+
+/// CR 608.2d: with one candidate the list is still asked, and a done casts
+/// nothing.
+#[test]
+fn may_with_one_candidate_asks_and_done_casts_nothing() {
+    let mut w = World::new();
+    let (a, _b, caster) = armed(&mut w, URGE, PLAIN, FIELD);
+    let d = w.main1();
+    let p = w.cast_card(&d, caster);
+    let ch = w.pass_round(p);
+    assert_eq!(
+        w.codes(&ch),
+        vec![
+            code(class::CHOOSE, u32::from(a.slot)),
+            code(class::DONE, 0)
+        ]
+    );
+    let q = w.pick(&ch, code(class::DONE, 0));
+    assert_eq!(q.kind, DecisionKind::Priority);
+    assert_eq!(w.zone(a), zone::exile(4), "declined: still where it was");
+    assert_eq!(w.stack_len(), 0);
 }
 
 /// The `ONE` bit is `CAST`'s flag 64 and does not disturb the older flags.
