@@ -132,9 +132,15 @@ pub(crate) fn gate(doubles: bool, t: &Text<'_>) -> Result<bool, Refusal> {
 }
 
 /// The routine's lines ahead of its first instruction: the counts of a moved
-/// target ([`super::counters_on::pre_count`]), then [`reserve`].
-pub(super) fn prologue(b: &gx_ir::effect::Body, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// target ([`super::counters_on::pre_count`]) and the history tests of one
+/// ([`super::counters_on::pre_test`]), then [`reserve`].
+pub(super) fn prologue(
+    b: &gx_ir::effect::Body,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     super::counters_on::pre_count(b, t)?;
+    super::counters_on::pre_test(b, c, t)?;
     reserve(&b.effects, t);
     Ok(())
 }

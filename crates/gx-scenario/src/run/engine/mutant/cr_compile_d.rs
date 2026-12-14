@@ -51,6 +51,9 @@ group! {
     /// "The number of +1/+1 counters on that creature" counts its -1/-1
     /// counters instead (wrong, CR 122.1).
     CountersOnReadsOtherKind,
+    /// "If it was dealt damage this turn" of an exiled target is tested after
+    /// the move, where its history is gone (wrong, CR 608.2h, 400.7).
+    HistoryTestAfterMove,
     /// "Remove a counter" puts the counter on instead (wrong, CR 122.1).
     RemoveCountersAdds,
     /// "If this (a creature an opponent controls) would die, exile it
@@ -194,6 +197,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reads-the-counters-on-its-target"],
     ),
     (
+        M::HistoryTestAfterMove,
+        &["608.2h"],
+        &["an-exiled-target-was-dealt-damage-this-turn-by-last-known-information"],
+    ),
+    (
         M::RemoveCountersAdds,
         &["601.2c"],
         &["a-real-ability-removes-a-counter-from-its-target"],
@@ -325,6 +333,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachInstrToSource, "gx-compile::routine::attach"),
     (M::CountersDoubledByOne, "gx-compile::routine::counters_on"),
     (M::CountersOnReadsOtherKind, "gx-compile::routine::counters_on"),
+    (M::HistoryTestAfterMove, "gx-compile::routine::counters_on"),
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
@@ -368,6 +377,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttachInstrToSource => "attach-to-source",
         M::CountersDoubledByOne => "counters-doubled-by-one",
         M::CountersOnReadsOtherKind => "counters-on-reads-other-kind",
+        M::HistoryTestAfterMove => "history-test-after-move",
         M::RemoveCountersAdds => "remove-counters-adds",
         M::DiesInsteadAnyObject => "dies-instead-any-object",
         M::GainLifeTimesAdds => "gain-life-times-adds",
