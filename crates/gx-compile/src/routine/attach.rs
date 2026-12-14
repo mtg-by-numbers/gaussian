@@ -13,12 +13,14 @@
 //! event's object is the one member of the trigger's event group, so a
 //! member that left is a dead reference and nothing is attached.
 
-use super::sacrifice::{CHOOSE_OBJ_UPTO, CHOOSE_OBJS_ONE};
+use super::sacrifice::CHOOSE_OBJ_UPTO;
 use super::{
-    Compiled, Refusal, Text, each_obj, event_group_filter_ref, filter_ref_regs, player, resolve_obj,
+    Compiled, Refusal, Text, each_obj, emit_choose_objs_word, event_group_filter_ref,
+    filter_ref_regs, player, resolve_obj,
 };
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
+use gx_prog::op::choose_objs;
 
 /// Compiles `Effect::Attach { what, to }`.
 pub(super) fn line(
@@ -111,9 +113,9 @@ pub(super) fn choose_host(
     } else {
         // One pick of any controller's permanent (CR 608.2d, 701.3a): the
         // set's own filter, read from the ability's controller, says whose.
-        let word = if upto { 1 } else { CHOOSE_OBJS_ONE } << 8;
+        let min = u8::from(!upto);
         let mask = t.reg()?;
-        t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
+        emit_choose_objs_word(k, &seat, min, 1, choose_objs::PLAIN, c, t);
         t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
         if pick != 0 {
             t.lines.push(format!("SET_OP s{set_reg}, s0, #1"));
@@ -134,12 +136,12 @@ pub(super) fn choose_host(
     Ok(())
 }
 
-/// The pick list of one battlefield `set` for `who`, `word` the `CHOOSE_OBJS` count word, as
+/// The pick list of one battlefield `set` for `who`, `min..=max` picks, as
 /// the set register its picks are left in (the same parking `choose_host` does).
 fn pick(
     set: &ObjSet,
     who: &PlayerRef,
-    word: u32,
+    (min, max): (u8, u8),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<u8, Refusal> {
@@ -162,7 +164,7 @@ fn pick(
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(who, t)?;
     let (k, mask) = (t.reg()?, t.reg()?);
-    t.lines.push(format!("ADD r{k}, {seat}, #{}", word << 8));
+    emit_choose_objs_word(k, &seat, min, max, choose_objs::PLAIN, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     if parked != 0 {
         t.lines.push(format!("SET_OP s{into}, s0, #1"));
@@ -171,9 +173,6 @@ fn pick(
     t.next = mark;
     Ok(into)
 }
-
-/// The most permanents "any number" picks.
-const ANY_NUMBER: u32 = 250;
 
 /// Compiles `KeywordAct::AttachAnyToChosen { what, player, host }` (CR 701.3a, 608.2d): a
 /// `CHOOSE_OBJS` of exactly one host, a `CHOOSE_OBJS` of any number of `what`, then an
@@ -191,12 +190,13 @@ pub(super) fn attach_any(
     if t.batched {
         return Err("engine:choose host in a batch".into());
     }
-    let hosts = pick(host, who, CHOOSE_OBJS_ONE, c, t)?;
-    let mut count = ANY_NUMBER;
-    if crate::toggle::on("attach-any-picks-one") {
-        count = 1;
-    }
-    let things = pick(what, who, count, c, t)?;
+    let hosts = pick(host, who, (1, 1), c, t)?;
+    let max = if crate::toggle::on("attach-any-picks-one") {
+        1
+    } else {
+        u8::MAX
+    };
+    let things = pick(what, who, (0, max), c, t)?;
     let mark = t.next;
     let (h, w) = (t.reg()?, t.reg()?);
     let outer = t.pc();

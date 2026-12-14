@@ -13,10 +13,11 @@
 
 use crate::filter::Refusal;
 use crate::routine::sacrifice::free_set;
-use crate::routine::{Compiled, Text, filter_ref_regs, player};
+use crate::routine::{Compiled, Text, emit_choose_hand_word, filter_ref_regs, player};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, PlayerRef};
 use gx_prog::filter::prop;
+use gx_prog::op::choose_hand;
 
 /// The combat phase as a turn-plan entry id (`PHASE | phase::COMBAT`).
 const COMBAT_PHASE: u8 = 0x80 | 2;
@@ -73,7 +74,11 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let set_reg = free_set(t, "put attacking")?;
     let f = filter_ref_regs(c, from, t)?;
     let seat = player(&PlayerRef::You, t)?;
-    t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, {seat}"));
+    let mark = t.next;
+    let k = t.reg()?;
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
+    t.next = mark;
     let head = t.pc();
     t.lines.push(String::new());
     let (r, d) = (t.reg()?, t.reg()?);

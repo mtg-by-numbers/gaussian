@@ -38,30 +38,19 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, filter_ref, filter_ref_regs, player, sacrifice};
+use super::{
+    Compiled, Text, emit_choose_hand_word, filter_ref, filter_ref_regs, player, sacrifice,
+};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseCards, Destination};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
+use gx_prog::op::choose_hand;
 
 /// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
 const CHOOSE_N_MAX: u8 = 31;
-/// The seat word's "up to" bit: the chooser may pick fewer (gx-core
-/// `exec::choice`).
-const UPTO: u32 = 1 << 13;
-/// The seat word's zone bit: the chooser's graveyard, not their hand.
-const GRAVEYARD: u32 = 1 << 14;
-/// The seat word's set bit: only the cards a set register holds (gx-core
-/// `exec::choice`), in the chooser's graveyard.
-const AMONG_SET: u32 = 1 << 15;
 /// `SEARCH`'s counts word for picking exactly one card from `s1`: `max = 1`
 /// (bits 0-7), `min = 1` (bits 8-14), `SEARCH_LOOK` (bit 15).
 const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
-
-/// `CHOOSE_HAND`'s count word for `n` cards, `upto`, from the graveyard when
-/// `grave`.
-pub(super) const fn choose_word(n: u8, upto: bool, grave: bool) -> u32 {
-    (n as u32) << 8 | if upto { UPTO } else { 0 } | if grave { GRAVEYARD } else { 0 }
-}
 
 /// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`), and
 /// whether `n > 1` requires the owner's library-order loop (CR 401.4).
@@ -191,13 +180,18 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     } else {
         x.n
     };
-    let word = choose_word(n, x.upto, grave)
-        | if milled.is_some() && !crate::toggle::on("milled-choice-any-card") {
-            AMONG_SET
-        } else {
-            0
-        };
-    t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
+    let mode = if milled.is_some() && !crate::toggle::on("milled-choice-any-card") {
+        choose_hand::SET
+    } else {
+        [choose_hand::HAND, choose_hand::GRAVE][usize::from(grave)]
+    };
+    let (min, max) = match (n, x.upto) {
+        (0, true) => (0, u8::MAX),
+        (0, false) => (0, 1),
+        (n, true) => (0, n),
+        (n, false) => (n, n),
+    };
+    emit_choose_hand_word(k, &seat, min, max, mode, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     match to {
         Some((zone, cause, order)) => {
@@ -234,7 +228,11 @@ pub(super) fn line(
     let set_reg = sacrifice::free_set(t, "put from hand")?;
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
-    t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, {seat}"));
+    let mark = t.next;
+    let k = t.reg()?;
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
+    t.next = mark;
     put_loop(set_reg, &seat, tapped, t)
 }
 

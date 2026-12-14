@@ -443,7 +443,6 @@ impl<G: Layout> Game<G> {
         let byte = |off: usize| r.frames.get(at + off).copied().unwrap_or(0);
         if byte(offset_of!(FrameChoose, ckind)) != kind::OBJECT | MIXED
             || byte(offset_of!(FrameChoose, min)) != 0
-            || byte(offset_of!(FrameChoose, max)) != u8::MAX
         {
             return false;
         }
@@ -457,7 +456,7 @@ impl<G: Layout> Game<G> {
             return false;
         };
         ctl::resolve::effect_of(&self.prog, slot)
-            .is_some_and(|sp| prev_op_is_proliferate(sp.ops, usize::from(res.pc)))
+            .is_some_and(|sp| prev_op_is_proliferate(sp.ops, sp.consts, usize::from(res.pc)))
     }
 
     fn proliferate_unmarked(
@@ -621,13 +620,26 @@ fn battlefield_status(
     (s.zone == zone::battlefield(n) && s.status & status::PHASED_OUT == 0).then_some(s.status)
 }
 
-fn prev_op_is_proliferate(ops: &[gx_prog::op::d02_ir_program_filters::Op], pc: usize) -> bool {
-    use gx_prog::op::{Arg, Instr, Opcode};
-    let Some(w) = pc.checked_sub(1).and_then(|i| ops.get(i)) else {
+fn prev_op_is_proliferate(
+    ops: &[gx_prog::op::d02_ir_program_filters::Op],
+    consts: &[u32],
+    pc: usize,
+) -> bool {
+    use gx_prog::op::{Arg, Instr, Opcode, choose_objs};
+    let Some((add, ch)) = pc.checked_sub(2).and_then(|i| {
+        Some((
+            Instr::decode(*ops.get(i)?).ok()?,
+            Instr::decode(*ops.get(i + 1)?).ok()?,
+        ))
+    }) else {
         return false;
     };
-    matches!(
-        Instr::decode(*w),
-        Ok(ins) if ins.op == Opcode::ChooseObjs && matches!(ins.args[2], Arg::Ctx(_))
-    )
+    ch.op == Opcode::ChooseObjs
+        && add.op == Opcode::Add
+        && add.args[0] == ch.args[2]
+        && matches!(
+            add.args[2],
+            Arg::Const(k)
+                if consts.get(usize::from(k)).is_some_and(|&w| choose_objs::unpack(w).3 == choose_objs::COUNTERS)
+        )
 }
