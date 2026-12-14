@@ -334,8 +334,74 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
-        CostPart::OneOf(_) | CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
+        CostPart::Blight(n) if *n > 0 => blight_leg(*n, st)?,
+        CostPart::OneOf(opts) => forage_leg(opts, st)?,
+        CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
         other => return Err(part_reason(other).into()),
+    })
+}
+
+/// A blight cost (CR 701.68a): `n` counters on one creature the payer controls.
+fn blight_leg(n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::BLIGHT,
+        n: u16::from(n),
+        filter: filter::compile_with(&creature, Site::Cost, st, filter::fills::COST)?,
+    })
+}
+
+/// A forage cost (CR 701.61a, 118.8): one of exiling `n` cards from your
+/// graveyard or sacrificing one permanent, in either order, as `gx-front`
+/// lowers it. Any other choice of costs stays refused.
+fn forage_leg(opts: &[gx_ir::cost::Cost], st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let one = |c: &gx_ir::cost::Cost| match &c.parts[..] {
+        [p] => Some(p.clone()),
+        _ => None,
+    };
+    let pair = match opts {
+        [a, b] => one(a).zip(one(b)),
+        _ => None,
+    };
+    let ((
+        CostPart::Move {
+            set: yard,
+            count,
+            to: Destination::Exile,
+        },
+        CostPart::Sacrifice { set, count: 1 },
+    )
+    | (
+        CostPart::Sacrifice { set, count: 1 },
+        CostPart::Move {
+            set: yard,
+            count,
+            to: Destination::Exile,
+        },
+    )) = pair
+        .as_ref()
+        .map(|(a, b)| (a, b))
+        .ok_or(())
+        .or_else(|()| routine::m1p::addcost::not_built())?
+    else {
+        return routine::m1p::addcost::not_built();
+    };
+    let own_yard = matches!(
+        yard,
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            ..
+        }
+    );
+    let food = sacrifice_leg(set, 1, st)?;
+    if !own_yard || *count == 0 || food.kind != spell::leg::SACRIFICE {
+        return routine::m1p::addcost::not_built();
+    }
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::FORAGE,
+        n: u16::from(*count),
+        ..food
     })
 }
 

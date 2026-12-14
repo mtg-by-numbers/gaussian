@@ -169,6 +169,8 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
                 _ => return Err(shape("collect evidence amount")),
             }
         }
+        // CR 701.68a, 701.61a: blight and forage as parts of a cost.
+        "Keyword" => crate::lower::keyword_act::cost_part(a)?,
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         other => return Err(format!("CostPart::{other}")),
     })

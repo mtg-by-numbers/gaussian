@@ -277,6 +277,11 @@ pub enum CostPart {
     /// with total mana value N or greater (CR 701.59a); a graveyard whose
     /// cards total less cannot pay it (CR 701.59b).
     CollectEvidence(u8),
+    // SIGN: #5223 PR 1, appended
+    /// Blight `n`: the payer puts `n` -1/-1 counters on one creature they
+    /// control, their choice (CR 701.68a); a cost, or a step a reflexive
+    /// trigger may follow (CR 701.68c).
+    Blight(u8),
 }
 
 /// A cost: its parts in printed order.
