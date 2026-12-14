@@ -1,7 +1,7 @@
 // group: CrKeywords6 + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_keywords_6`: the wrong lowerings
 //! (`gx_front::toggle`) of transmute (CR 702.53a), recover (CR 702.59a) and
-//! transfigure (CR 702.71a).
+//! transfigure (CR 702.71a) and forecast (CR 702.57b).
 
 group! {
     CrKeywords6;
@@ -33,6 +33,12 @@ group! {
     /// Activation is allowed at any time, not only as a sorcery (wrong, CR
     /// 702.71a).
     TransfigureAnyTime,
+    /// A forecast ability is activated at any time its owner has priority,
+    /// not only in their upkeep (wrong, CR 702.57b).
+    ForecastAnyTime,
+    /// A forecast ability is activated again the same turn (wrong, CR
+    /// 702.57b).
+    ForecastEveryTime,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -43,6 +49,10 @@ const RECOVER: &str = "a-real-recover-card-pays-to-return-or-is-exiled-when-your
 const RECOVER_LIFE: &str = "a-real-recover-card-pays-half-your-life-to-return-or-is-exiled";
 const TRANSFIGURE: &str =
     "a-real-transfigure-creature-sacrifices-itself-to-find-a-creature-of-the-same-mana-value";
+
+const FORECAST: &str =
+    "a-real-forecast-card-is-revealed-from-hand-in-its-owners-upkeep-once-each-turn";
+const FORECAST_TIMING: &str = "a-real-forecast-card-is-not-offered-outside-its-owners-upkeep";
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -57,6 +67,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TransfigureFindsAnyCard, &["702.71a"], &[TRANSFIGURE]),
     (M::TransfigureKeepsOrder, &["702.71a"], &[TRANSFIGURE]),
     (M::TransfigureAnyTime, &["702.71a"], &[TRANSFIGURE]),
+    (M::ForecastAnyTime, &["702.57b"], &[FORECAST_TIMING]),
+    (M::ForecastEveryTime, &["702.57b"], &[FORECAST]),
 ];
 
 /// The module each mutation breaks.
@@ -72,6 +84,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TransfigureFindsAnyCard, "gx-front::lower::mech::kw3::transfigure"),
     (M::TransfigureKeepsOrder, "gx-front::lower::mech::kw3::transfigure"),
     (M::TransfigureAnyTime, "gx-front::lower::mech::kw3::transfigure"),
+    (M::ForecastAnyTime, "gx-front::lower::lanes::forecast"),
+    (M::ForecastEveryTime, "gx-front::lower::lanes::forecast"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -89,5 +103,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::TransfigureFindsAnyCard => "transfigure-any-card",
         M::TransfigureKeepsOrder => "transfigure-no-shuffle",
         M::TransfigureAnyTime => "transfigure-any-time",
+        M::ForecastAnyTime => "forecast-any-time",
+        M::ForecastEveryTime => "forecast-every-time",
     }
 }

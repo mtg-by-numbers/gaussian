@@ -336,8 +336,19 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
         CostPart::Blight(n) if *n > 0 => blight_leg(*n, st)?,
         CostPart::OneOf(opts) => forage_leg(opts, st)?,
-        CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
+        CostPart::Behold(f) => behold_leg(f, st)?,
         other => return Err(part_reason(other).into()),
+    })
+}
+
+/// A behold or reveal cost (CR 701.4a, 702.57b): one beheld object of a
+/// permanent the payer controls or a card in their hand (`gx-core`
+/// `activate::costs`).
+fn behold_leg(f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::BEHOLD,
+        n: 1,
+        filter: filter::compile(f, Site::Other, st)?,
     })
 }
 
