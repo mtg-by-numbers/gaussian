@@ -257,6 +257,7 @@ pub const LOWERED: &[&str] = &[
     "ManifestSource::TopOfLibrary",
     "KeywordAction::ManifestDread",
     "KeywordAction::RingTempts",
+    "KeywordAction::Learn",
     "ActivatedKeyword::Exhaust",
     "ActivatedKeyword::Boast",
     "ManaProduction::Amount",
