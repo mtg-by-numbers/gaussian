@@ -899,6 +899,44 @@ fn pays(game: &Game, fixed: &mut Policy, me: PlayerId, mut open: Vec<(Game, bool
     Some(false)
 }
 
+/// A cast's mana cost with the cheapest of its additional costs of a choice ("behold a Goblin or pay {2}", CR 601.2b,
+/// 601.2f) that can be paid: a behold needs that many permanents the caster controls or cards in their hand, the spell
+/// itself aside, since it is on the stack by then (CR 701.4a, 601.2a). `None` where no choice can be paid.
+fn with_choice(game: &Game, me: PlayerId, o: &ActionOption, cost: ManaCost) -> Option<ManaCost> {
+    let (ActionKind::CastSpell, Some(s)) = (o.kind, o.source) else { return Some(cost) };
+    let choices = game.cards.get(game.state.obj(s).card).additional_choice;
+    if choices.is_empty() {
+        return Some(cost);
+    }
+    let asker = Asker { source: s, controller: me, instance: None, by: None, spell: true };
+    let q: &dyn Query = game;
+    let mine = |p: &&ObjectId| game.state.obj(**p).controller == me;
+    let can = |c: &Cost| {
+        c.behold.is_none_or(|(n, filter, _)| {
+            let hand = game.state.zone(Zone::hand(me)).iter().filter(|&&h| h != s && filter(q, &asker, h)).count();
+            hand + game.state.zone(Zone::BATTLEFIELD).iter().filter(mine).filter(|&&p| filter(q, &asker, p)).count() >= usize::from(n)
+        })
+    };
+    let pick = choices.iter().filter(|c| can(&c.cost)).map(|c| c.cost.mana).min_by_key(total_of)?;
+    Some(cost.plus(&pick))
+}
+
+/// Whether play `o` may announce an X (CR 107.3a, 601.2b, 602.2b): `{X}` in its mana cost, or an ability's "-X" loyalty
+/// cost or cost sized by X ("tap X untapped artifacts", "sacrifice X creatures").
+fn announces_x(game: &Game, o: &ActionOption) -> bool {
+    if cost_of(game, o).is_some_and(|c| c.x > 0) {
+        return true;
+    }
+    let ability = o.source.and_then(|s| game.chars(s).abilities().nth(o.index as usize));
+    o.kind == ActionKind::ActivateAbility
+        && ability.is_none_or(|a| match game.cards.ability(a) {
+            AbilityDef::Activated(d) => {
+                d.cost.loyalty == Some(LOYALTY_MINUS_X) || d.cost.variable.is_some() || d.cost.components.iter().any(|c| c.variable.is_some())
+            }
+            _ => true,
+        })
+}
+
 /// The mana cost of the card's one kicker (CR 702.33a), for its kicked cast; `None` for no kicker, a
 /// multikicker, a second kicker or a waterbend kicker (no `FLAG_KICKED` form). Another optional cost paid once by a
 /// sacrifice (bargain, CR 702.166a; casualty, CR 702.153a) is listed in the same way.
@@ -1587,6 +1625,9 @@ impl Canon {
             Some(RequestKind::PayCosts { announcing: false, remaining, .. }) => Some(remaining.clone()),
             // The spell is cast with nothing asked (two triggers hear it, in the second case).
             Some(RequestKind::Priority { .. } | RequestKind::OrderTriggers { .. }) => Some(ManaCost::ZERO),
+            // A trigger that heard the cast asks for its target ("whenever a player casts a red spell, you may pay {3}. If
+            // you do, untap target permanent"): the spell is on the stack, nothing paid (a plotted card, CR 702.170d).
+            Some(RequestKind::ChooseTarget { source, .. }) if Some(*source) != o.source => Some(ManaCost::ZERO),
             _ => None,
         }
     }
@@ -1631,7 +1672,9 @@ impl Canon {
         let asked = (o.kind == ActionKind::CastSpell && o.index == 0 && o.granted_by.is_some() && !o.source.is_some_and(|s| game.state.zone(Zone::hand(me)).contains(&s)))
             .then(|| self.asked_cost(game, me, o))
             .flatten();
-        let Some(cost) = asked.or_else(|| cost_of(game, o).map(|c| changed_cost(game, me, o, c))) else { return false };
+        let Some(cost) = asked.or_else(|| cost_of(game, o).and_then(|c| with_choice(game, me, o, c)).map(|c| changed_cost(game, me, o, c))) else {
+            return false;
+        };
         self.plan_payable(game, me, options, o, cost, true)
     }
 
@@ -1719,6 +1762,11 @@ impl Canon {
     /// The values of `X` the pool and the mana abilities on offer can pay for the option's cost, only those with a
     /// target where the target's mana value is `X`; `None` when the cost has no `{X}` or is outside the rule.
     fn payable_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Option<Vec<u32>> {
+        // A play with no X to announce needs no copy of the game: the copies a long game's free abilities asked for
+        // here took longer than the game's time limit (a {0} ability activated some 180 times).
+        if !announces_x(game, o) {
+            return None;
+        }
         // The bounds of the announcement partner B asks for, on a copy of the game: no more than the legal targets of an
         // "X target" (CR 601.2c), and the X of a cost no mana symbol shows ("tap X untapped artifacts", CR 601.2b).
         let mut copy = game.clone();
@@ -2684,6 +2732,7 @@ impl Canon {
                 self.native_unless(game, p, request, st, |c| c.subtype(game, me, &names).map(|i| Answer::Subtype(choices[i])))
             }
             RequestKind::OrderTriggers { sources, abilities, .. } => self.order(game, p, request, sources, abilities, st),
+            RequestKind::ChooseReplacement { sources, subject, .. } => self.replacement(game, me, sources, *subject),
             RequestKind::ChooseColors { choices, count, .. } if let Some(a) = self.planned_colors(game, me, *choices, *count) => a,
             RequestKind::ChooseColors { choices, count: 1, .. } => {
                 let choices: Vec<Color> = choices.iter().collect();

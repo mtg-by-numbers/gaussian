@@ -236,6 +236,26 @@ impl Canon {
         Answer::Order(placed)
     }
 
+    /// Which of several replacement or prevention effects applies first (CR 616.1), as gaussian's `REPLACE`: one option
+    /// per effect, its source in `a` and the affected object in `b` (the asked player where the event is about none;
+    /// `canon.rs` "Replacement order"). Partner B asks it of the affected player; it was answered natively, off the record.
+    /// Effects all of one card under one controller that a printed ability makes leave the same game whichever applies
+    /// first, so gaussian does not ask them (one is applied): neither is this.
+    pub(crate) fn replacement(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], subject: Option<ObjectId>) -> Answer {
+        let card = |s: ObjectId| game.state.obj(s).card;
+        let one_ability = sources.windows(2).all(|w| card(w[0]) == card(w[1]) && game.state.obj(w[0]).controller == game.state.obj(w[1]).controller)
+            && sources.first().is_some_and(|&s| !game.cards.get(card(s)).replacements.is_empty());
+        if one_ability {
+            return Answer::Index(0);
+        }
+        self.follow(game);
+        let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
+        let recs: Vec<OptRec> =
+            sources.iter().map(|&s| OptRec { kind: act::REPLACE, source: self.r(Some(s)), target: b, owner: owner_of(game, s), ..OptRec::default() }).collect();
+        let i = self.sess.decide(me.0, kind::REPLACE, 0, &recs, &at(game)).unwrap_or(0);
+        Answer::Index(i as u8)
+    }
+
     /// A "you may" as gaussian's `YES` / `NO` choose.
     pub(crate) fn may(&mut self, game: &Game, me: PlayerId, purpose: u64) -> Option<Answer> {
         let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
