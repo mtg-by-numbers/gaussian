@@ -30,6 +30,7 @@ mod cast;
 mod compare;
 mod expect;
 mod library;
+mod setup;
 mod state;
 pub use compare::{Regression, regressions, render};
 
@@ -102,7 +103,8 @@ fn only_keys(v: &Value, ok: &[&str], at: &str) -> Res<()> {
 }
 
 /// The keys each setup seat, step (by op) and expectation (by its first key) may carry.
-const SEAT_KEYS: [&str; 11] = [
+const SEAT_KEYS: [&str; 12] = [
+    "loyalty",
     "life",
     "battlefield",
     "hand",
@@ -115,7 +117,8 @@ const SEAT_KEYS: [&str; 11] = [
     "tokens",
     "library_exact",
 ];
-const STEP_KEYS: [(&str, &[&str]); 11] = [
+const STEP_KEYS: [(&str, &[&str]); 12] = [
+    ("assign", &["seat", "amounts"]),
     ("move", &["seat", "card", "to"]),
     (
         "cast",
@@ -226,7 +229,8 @@ fn text_of(case: &Value, expects: bool) -> Res<String> {
     only_keys(
         case,
         &[
-            "id", "cites", "cards", "defs", "seats", "setup", "shuffles", "steps", "expect",
+            "id", "cites", "cards", "defs", "seats", "start", "setup", "shuffles", "steps",
+            "expect",
         ],
         "the case",
     )?;
@@ -240,7 +244,8 @@ fn text_of(case: &Value, expects: bool) -> Res<String> {
     let mut t = header(case, n)?;
     let handles = setup_block(case, n, &mut t)?;
     library::tape_lines(case, n, &mut t)?;
-    t.push_str("turn p1 main1\npriority p1\n[actions]\n");
+    setup::start_lines(case, &mut t)?;
+    t.push_str("[actions]\n");
     let (mut acting, mut active) = ("p1".to_string(), "p1".to_string());
     let mut in_expect = false;
     for step in case.get("steps").and_then(Value::arr).unwrap_or(&[]) {
@@ -372,6 +377,7 @@ fn counter_flags(setup: &Value) -> Res<BTreeMap<String, String>> {
         }
         out.insert(card.clone(), flags);
     }
+    setup::loyalty_flags(setup, &mut out)?;
     Ok(out)
 }
 
@@ -523,6 +529,7 @@ fn step_line(step: &Value, h: &Handles, active: &str, t: &mut String) -> Res<()>
         )
         .unwrap(),
         "move" => move_line(step, h, t)?,
+        "assign" => setup::assign_lines(step, h, t)?,
         "pass-to" => {
             let to = str_of(step, "step");
             if !dsl::STEPS.contains(&to) {
