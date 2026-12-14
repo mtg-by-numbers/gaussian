@@ -11,6 +11,12 @@
 //! then an act on a battlefield set that leaves out `Selected` (a `Not(InSet)`
 //! or `Not(SameObject(Result))` conjunct) lowers to `Effect::ChooseRest`.
 //!
+//! A "greatest `P` among" conjunct (`Extreme`, highest, `P` a power, toughness or
+//! mana value) reads as "`P` equals the greatest `P` of that set": the set's own
+//! conjuncts and a compare against `Aggregate(Maximum)` of it, so the chooser
+//! takes one of the tied (CR 608.2d). The lowest, and a set whose chooser is not
+//! the one that controls it, keep their refusal.
+//!
 //! The set's `ControlledBy(One(p))` conjunct is taken out: the choice offers only
 //! the chooser's own permanents. A set that does not say `p` controls them
 //! refuses `shape:choose another player's permanents`; a later read of either
@@ -164,14 +170,77 @@ fn without_control(objects: &Value, chooser: &Value) -> Option<Value> {
     })
 }
 
+fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![("kind".into(), Value::Str(k.into())), ("args".into(), a)])
+}
+
+/// `objects` with a "greatest `P` among" conjunct (`Extreme`, highest) read as
+/// the members of its set whose `P` equals the greatest `P` of that set
+/// (CR 608.2d: the chooser takes one of the tied ones): the set's conjuncts and
+/// `P == Aggregate(Maximum, P, set)`. `None` when no conjunct is one.
+fn superlative(objects: &Value) -> Option<Value> {
+    let is_extreme = |x: &Value| kind(x) == Some("Extreme");
+    let f = field(args(objects), "filter");
+    let mut conj: Vec<Value> = match kind(f) {
+        Some("AllOf") => args(f).arr()?.to_vec(),
+        _ => vec![f.clone()],
+    };
+    let at = conj.iter().position(is_extreme)?;
+    let x = args(&conj.remove(at)).clone();
+    let among = field(&x, "among");
+    let prop = field(&x, "property");
+    if !matches!(field(&x, "highest"), Value::Bool(true))
+        || !matches!(prop.str(), Some("Power" | "Toughness" | "ManaValue"))
+        || !battlefield(among)
+        || conj.iter().any(is_extreme)
+    {
+        return None;
+    }
+    let inner = field(args(among), "filter");
+    match kind(inner) {
+        Some("AllOf") => conj.extend(args(inner).arr()?.iter().cloned()),
+        _ => conj.push(inner.clone()),
+    }
+    let obj = |k: &str, v: Value| (k.to_owned(), v);
+    let max = node(
+        "Aggregate",
+        Value::Obj(vec![
+            obj("aggregation", Value::Str("Maximum".into())),
+            obj("objects", among.clone()),
+            obj("property", prop.clone()),
+        ]),
+    );
+    let test = node(
+        "Compare",
+        Value::Obj(vec![obj("comparison", Value::Str("Equal".into())), obj("value", max)]),
+    );
+    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
+    // greatest value is not read, every member of the set is offered.
+    if !crate::toggle::on("choose-act-greatest-ignored") {
+        conj.push(node(
+            "Property",
+            Value::Obj(vec![obj("property", prop.clone()), obj("test", test)]),
+        ));
+    }
+    let Value::Obj(kv) = args(objects) else { return None };
+    let kv = kv
+        .iter()
+        .map(|(k, v)| (k.clone(), if k == "filter" { node("AllOf", Value::Arr(conj.clone())) } else { v.clone() }))
+        .collect();
+    Some(node("Zone", Value::Obj(kv)))
+}
+
 /// Whether any filter node of `v` is a `ControlledBy`.
 fn has_control(v: &Value) -> bool {
+    // The set an `Aggregate` reads is its own: "among permanents they control"
+    // names whose permanents are measured, not whose the choice offers.
     kind(v) == Some("ControlledBy")
-        || match v {
+        || (kind(v) != Some("Aggregate")
+            && match v {
             Value::Obj(m) => m.iter().any(|(_, x)| has_control(x)),
             Value::Arr(xs) => xs.iter().any(has_control),
             _ => false,
-        }
+        })
 }
 
 fn lower(p: &Pair<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
@@ -180,7 +249,8 @@ fn lower(p: &Pair<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
     }
     let player = player_ref(p.player)?;
     let refused = || shape("choose another player's permanents");
-    let stripped = without_control(p.objects, p.player).ok_or_else(refused)?;
+    let objects = superlative(p.objects);
+    let stripped = without_control(objects.as_ref().unwrap_or(p.objects), p.player).ok_or_else(refused)?;
     if has_control(&stripped) {
         return Err(refused());
     }

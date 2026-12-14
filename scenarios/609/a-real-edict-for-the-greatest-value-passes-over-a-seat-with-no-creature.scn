@@ -1,0 +1,42 @@
+# Four-seat Commander: a real instant makes its target opponent exile a
+# creature they control with the greatest mana value among creatures they
+# control (Oracle id 9609cd5c-b537-4cb2-9dde-4b12795531f7). The target (fourth
+# seat) controls only a land, so it has nothing to choose and is not asked;
+# the other opponents' creatures are not its to give (CR 608.2d, 609.3).
+scenario a-real-edict-for-the-greatest-value-passes-over-a-seat-with-no-creature
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag multiplayer choose oracle
+def "Quiet Blot" oracle 9609cd5c-b537-4cb2-9dde-4b12795531f7
+def "Tri Drake" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p2 battlefield "Tri Drake" as @second
+card p3 battlefield "Tri Drake" as @third
+card p4 battlefield "Chalk Flat" as @land
+card p1 library "Chalk Flat" x 10
+card p1 hand "Quiet Blot" as @spell
+mana p1 {2}{B}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+zone @land battlefield
+zone @second battlefield
+zone @third battlefield
+decision p1 priority main1

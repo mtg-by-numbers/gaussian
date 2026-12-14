@@ -8,7 +8,8 @@
 gx_alloc::install!();
 
 use gx_front::ir::effect::{ChooseAct, ChooseActKind, Destination, Effect};
-use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, Zone};
+use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, Prop, Zone};
+use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 
@@ -108,6 +109,55 @@ fn the_library_and_untap_acts_lower() {
     assert_eq!((x.n, x.act), (2, ChooseActKind::Move(Destination::LibraryTop)));
     let x = one(&[choose(EVENT, &creature_of(EVENT), &n_of(1)), untap()]);
     assert_eq!((x.player, x.act), (PlayerRef::EventSubject, ChooseActKind::Untap));
+}
+
+/// "Target opponent exiles a creature they control with the greatest mana
+/// value among creatures they control": the greatest-value conjunct becomes a
+/// compare against the set's own maximum, the control conjunct goes (CR 608.2d).
+fn greatest(highest: bool, who: &str) -> String {
+    let among = format!(
+        r#"{{"kind":"Zone","args":{{"kind":"Permanent","filter":{},"scope":{{"Shared":"Battlefield"}}}}}}"#,
+        creature_of(who)
+    );
+    format!(
+        r#"{{"kind":"Extreme","args":{{"among":{among},"highest":{highest},"property":"ManaValue"}}}}"#
+    )
+}
+
+#[test]
+fn a_greatest_value_choice_compares_with_the_sets_maximum() {
+    let exile = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
+    let x = one(&[choose(TARGET, &greatest(true, TARGET), &n_of(1)), to(exile)]);
+    assert_eq!(x.player, PlayerRef::Target(0));
+    let ObjSet::Zone { filter: Filter::AllOf(outer), .. } = &x.set else {
+        panic!("a battlefield set: {:?}", x.set);
+    };
+    let [Filter::Permanent, Filter::AllOf(fs)] = outer.as_slice() else {
+        panic!("{outer:?}");
+    };
+    assert_eq!(fs[0], Filter::Type(CardType::Creature), "{fs:?}");
+    assert!(
+        matches!(&fs[1], Filter::Compare(Prop::ManaValue, Cmp::Eq, Num::Expr(_))),
+        "{fs:?}"
+    );
+    // The chooser's own set: no control conjunct on the choice, one in the maximum.
+    let text = format!("{fs:?}");
+    assert_eq!(text.matches("TargetPlayer(0)").count(), 1, "{text}");
+}
+
+/// The least value, another player's set and a set of the controller's own
+/// but another player choosing keep their refusal.
+#[test]
+fn a_superlative_of_another_shape_keeps_its_refusal() {
+    let exile = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
+    for (label, who, chooser, highest) in [
+        ("lowest", TARGET, TARGET, false),
+        ("the controller picks among theirs", TARGET, YOU, true),
+        ("another player chooses among yours", YOU, TARGET, true),
+    ] {
+        let got = body(&[choose(chooser, &greatest(highest, who), &n_of(1)), to(exile)]);
+        assert!(got.is_err(), "{label}: {got:?}");
+    }
 }
 
 /// A set that does not say the chooser controls it, or says another player does,
