@@ -39,7 +39,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::CanonSession;
-use life::{LifeBudget, life_cost};
+use life::{LifeBudget, life_cost, never_paid};
 use multi::{Multi, SlotYield, best_over};
 use objects::object_cost;
 use slot::SlotMech;
@@ -129,7 +129,7 @@ fn branch_unit_only(ab: &Ability<'_>) -> Option<u16> {
     branch_unit_of(ab)
 }
 
-/// Whether the ability costs nothing past `{T}` except control restrictions or
+/// Whether the ability costs nothing past `{T}` except conditions or
 /// fixed life payments (CR 118.3, 119.4, 605.1a); one that sacrifices itself
 /// (with or without `{T}`; CR 701.21a) is admitted only when `sacrifice` is set
 /// (the second pass, CR 601.2g).
@@ -140,7 +140,8 @@ fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
             || (sacrifice && ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)))
         && ab.cost == [0; 8]
         && ab.costs.iter().all(|l| {
-            matches!(l.kind, leg::REQUIRES_CONTROL | leg::LIFE)
+            l.kind == leg::LIFE
+                || never_paid(l.kind)
                 || (sacrifice && l.kind == leg::SACRIFICE_SELF)
         })
 }

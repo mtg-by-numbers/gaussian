@@ -491,6 +491,43 @@ pub fn printed_yield(text: &str) -> Option<Vec<u8>> {
     (!units.is_empty() && rest.starts_with('.') && !line.contains(" instead")).then_some(units)
 }
 
+/// The units of a yield whose colours are picked one by one as the mana is added (CR 106.1b, 605.3b), each as the colour
+/// bits it may take: "Add {W}{W}, {W}{U}, or {U}{U}" and "Add five mana in any combination of colors" (or of `{R}` and/or
+/// `{G}`). `None` for any other text of an ability.
+pub fn combined_yield(text: &str) -> Option<Vec<u8>> {
+    let adds = text.split_once(": Add ")?.1;
+    if let Some((n, of)) = adds.split_once(" mana in any combination of ") {
+        const WORDS: [&str; 4] = ["two", "three", "four", "five"];
+        let n = WORDS.iter().position(|w| *w == n).map(|i| i + 2).or_else(|| n.parse().ok())?;
+        let of = of.split('.').next()?;
+        let named = of.split(", ").flat_map(|s| s.split(" and/or ")).try_fold(0, |m, s| Some(m | symbol_units(s.trim_start_matches("and/or ")).filter(|u| u.1.is_empty())?.0.first()?));
+        return Some(vec![if of == "colors" { 0b1_1111 } else { named? }; n]);
+    }
+    let (aa, rest) = symbol_units(adds)?;
+    let (ab, rest) = symbol_units(rest.strip_prefix(", ")?)?;
+    let (bb, rest) = symbol_units(rest.strip_prefix(", or ")?)?;
+    let (&[a, a2], &[b, b2]) = (aa.as_slice(), bb.as_slice()) else { return None };
+    (a == a2 && b == b2 && ab == [a, b] && rest.trim_end_matches('.').is_empty()).then(|| vec![a | b; 2])
+}
+
+/// Which of `choices` colour bits each of `n` units of one activation takes: the first spread, most of the first colour
+/// first (gaussian's order: "{W}{W}, {W}{U}, or {U}{U}"), that with `pool` and what is to come (`later`) pays `plan`, else
+/// the first of all. Indices into `choices`.
+pub fn spread_units(choices: &[u8], n: usize, pool: &[u32; 6], later: &[PaySource], plan: Plan) -> Vec<usize> {
+    let mut at = vec![0; n];
+    loop {
+        let mut srcs = floating((0..6).flat_map(|i| std::iter::repeat_n(1u8 << i, pool[i] as usize)));
+        srcs.extend(floating(at.iter().map(|&i| choices[i])));
+        srcs.extend(later);
+        if plan(&srcs).is_some() {
+            return at;
+        }
+        let Some(i) = at.iter().rposition(|&c| c + 1 < choices.len()) else { return vec![0; n] };
+        let next = at[i] + 1;
+        at[i..].fill(next);
+    }
+}
+
 /// The mana symbols (`{G}`, `{C}`) a text starts with, a colour bit each, and what follows them. `None` for a symbol that
 /// names no one colour or `{C}`.
 fn symbol_units(mut rest: &str) -> Option<(Vec<u8>, &str)> {
@@ -597,7 +634,9 @@ pub fn taps_untapped(text: &str) -> bool {
 
 /// The cost of the `ordinal`-th activated ability `text` prints, as [`cost_card`] counts them, in lower case.
 fn printed_cost(text: &str, ordinal: u16) -> Option<String> {
-    let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(|(cost, effect)| !effect.starts_with("Add ") && !cost.contains(['"', '(']));
+    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
+    let printed = |(cost, effect): &(&str, &str)| cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '(']);
+    let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(printed);
     Some(abilities.nth(usize::from(ordinal))?.0.to_ascii_lowercase())
 }
 
@@ -1231,7 +1270,8 @@ impl Paying {
         spent.into_iter().map(made).collect()
     }
 
-    /// The payments with the fewest more permanents tapped that can pay `cost`; like permanents count as one.
+    /// The payments with the fewest more permanents tapped that can pay `cost`, and with more of them where that spares a
+    /// creature; like permanents count as one.
     fn funded(&self, cost: &Owed) -> Vec<Paying> {
         let total = usize::try_from(owed_needs(cost).1).unwrap_or(0);
         let mut kinds: Vec<(bool, Vec<u8>, usize)> = Vec::new();
@@ -1253,14 +1293,19 @@ impl Paying {
         // What floats already pays: the new taps must pay it alone.
         let from = if pays(self, 0) { kept } else { 0 };
         let mut level: Vec<(usize, Paying)> = vec![(0, self.clone())];
+        let mut found: Vec<Paying> = Vec::new();
         for _ in 0..total {
             level = level.iter().flat_map(|(from, p)| (*from..cands.len()).map(|i| { let mut n = p.clone(); n.tap(cands[i]); (i + 1, n) })).collect();
-            let able: Vec<Paying> = level.iter().filter(|(_, p)| pays(p, from)).map(|(_, p)| p.clone()).collect();
-            if !able.is_empty() {
-                return able;
+            let (able, short): (Vec<_>, Vec<_>) = level.into_iter().partition(|(_, p)| pays(p, from));
+            found.extend(able.into_iter().map(|(_, p)| p));
+            // More permanents rank first only where they are fewer creatures.
+            let fewest = found.iter().map(|p| p.creatures).min().unwrap_or(usize::MAX);
+            level = short.into_iter().filter(|(_, p)| p.creatures < fewest).collect();
+            if fewest == self.creatures || level.is_empty() {
+                break;
             }
         }
-        Vec::new()
+        found
     }
 }
 
