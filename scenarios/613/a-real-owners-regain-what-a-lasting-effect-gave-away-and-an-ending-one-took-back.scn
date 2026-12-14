@@ -1,0 +1,72 @@
+# Four seats, real cards by Oracle id. p2 owns a creature that p1 holds by a
+# lasting control effect (an instant, cast on p2's turn). p2 then takes it
+# back only until end of turn with a second effect. At p2's end step, each
+# player gains control of all creatures they own: p2's hold is the ending
+# effect's, so the instruction must give p2 lasting control (a later
+# timestamp, CR 611.2c, 613.7), or when the turn ends the earlier effect
+# hands the creature to p1 again. Expected: p2 controls it on p3's turn.
+scenario a-real-owners-regain-what-a-lasting-effect-gave-away-and-an-ending-one-took-back
+cites 613.1b
+source cr-rule 613.1b
+seats 4
+format commander
+tag layer control multiplayer oracle
+def "Stand-in Discord" oracle 9a2fdc0e-e0de-47fc-95e4-04e725ddf060
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Dominate" oracle 77db8db4-9fe4-478e-b919-5348b0b87b0d
+def "Stand-in Turn Against" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p2 battlefield "Stand-in Discord" as @legend
+card p2 battlefield "Stand-in Bear" as @a
+card p1 hand "Stand-in Dominate" as @lasting
+card p2 hand "Stand-in Turn Against" as @ending
+mana p1 {3}{U}{U}
+mana p2 {4}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @lasting x 2 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @a p1
+
+[actions]
+p2 cast @ending target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @a p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 main1
+
+[expect]
+controller @a p2
+controller @legend p2

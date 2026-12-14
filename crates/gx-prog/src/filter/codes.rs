@@ -85,6 +85,12 @@ pub mod prop {
     /// The times a seat cast a commander of its own from the command zone this
     /// game, both commanders added (CR 903.8, 601.2i); the operand is a seat.
     pub const CMDR_CASTS: u8 = 28;
+    /// 1 if a layer-2 control effect that can end reaches the object (a
+    /// static's, or a lasting effect with a duration), else 0 (CR 613.1b,
+    /// 611.2a): the ability that hands a permanent to its owner must also
+    /// cover one its owner holds only through such an effect, whose end gives
+    /// it back to an earlier holder. Over-reads a static with a filter.
+    pub const CONTROL_ENDS: u8 = 29;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in

@@ -510,6 +510,27 @@ impl Exec<'_> {
         Ok(Some(n))
     }
 
+    /// `GET #CONTROL_ENDS` of slot `si`: 1 when a layer-2 control effect that
+    /// can end reaches it, else 0 (`gx_view::ce::ending`).
+    fn control_ends<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        si: usize,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        let (f, prog) = (g.facts(), self.work.derive.prog);
+        let ends = gx_view::ce::ending::control_ends_on(&f, &d.view(), prog, si);
+        Ok(Some(u32::from(ends)))
+    }
+
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
     fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -588,6 +609,10 @@ impl Exec<'_> {
         };
         if p == prop::OWNER {
             return Ok(g.regions().slots.get(si).map(|s| u32::from(s.owner())));
+        }
+        // CR 613.1b, 611.2a: whether a control effect that can end reaches it.
+        if p == prop::CONTROL_ENDS {
+            return self.control_ends(g, d, si, pc);
         }
         // CR 301.5, 303.4, 603.10c, 702.26b: a resolving live `Unattach`/re-`Attach`
         // trigger reads its captured pre-batch host LKI; otherwise live, phased-in link.

@@ -77,6 +77,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|
 | A land-animating effect and a later "all lands are Forests"-style type change: dependency orders them | 613.8a, 613.8b |
 | A later layer-2 control Aura steals an earlier control Aura from seat 2 for seat 3: dependency orders them so seat 3 controls the enchanted creature (`a-later-control-effect-moves-an-earlier-control-aura`) | 613.8a, 613.1b, 613.7 |
+| "Each player gains control of all creatures they own" gives lasting control even to a creature its owner holds only through an ending effect (until end of turn, or an Aura), since the end hands it back to an earlier holder or the base controller: `GET #CONTROL_ENDS` (`gx-view::ce::ending`) in the loop of `gx-compile::routine::seam::owners` (`a-real-owners-regain-what-a-lasting-effect-gave-away-and-an-ending-one-took-back`, `a-real-owners-regain-what-entered-under-another-seat-and-an-ending-effect-took-back`) | 613.1b, 611.2c, 613.7 |
 | Three-effect dependency loop in layer 4 | 613.8b |
 | An effect that becomes independent after another applies changes the order mid-layer | 613.8c |
 | Switch P/T after +1/+1 counters and a pump | 613.4c, 613.4d |
