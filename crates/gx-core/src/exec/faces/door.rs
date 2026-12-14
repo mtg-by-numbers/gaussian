@@ -28,3 +28,19 @@ pub(super) fn target(
         want,
     ))
 }
+
+/// CR 709.5b: the copiable value of a copy of `v`. A copy of a Room has both
+/// halves whichever doors the Room has unlocked, and no door unlocked itself:
+/// it names the shared type line (face 3). Anything but a Room is `v`.
+#[inline]
+pub(super) fn copy(prog: &dyn gx_view::derive::Program, v: u32) -> u32 {
+    use gx_view::ce::part::copy_val;
+    if !prog.has_rooms()
+        || prog.layout(copy_val::card(v)) != gx_view::ce::part::layout::ROOM
+        // Engine point (CR 709.5b): the copy keeps the doors the Room had.
+        || gx_state::mutant::on("room-copy-keeps-doors")
+    {
+        return v;
+    }
+    copy_val::pack(copy_val::card(v), 3, copy_val::patch(v))
+}

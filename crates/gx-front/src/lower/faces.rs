@@ -5,10 +5,10 @@
 //! the back face is its own set of characteristics, so each face lowers as a
 //! normal face and the card carries the back face in [`Lowered::faces`].
 //! The `transform`, `modal_dfc`, `adventure` (CR 716.1) and `split` (CR 709,
-//! [`super::split`]) layouts with exactly two faces lower, an `adventure` whose
-//! inset carries the Omen subtype as [`Layout::Omen`] (CR 721.1); a Room (CR
-//! 709.5) and every other multi-face layout keep their one `Layout::<layout>`
-//! refusal.
+//! [`super::split`]) layouts with exactly two faces lower, a split card of two
+//! Room enchantments as [`Layout::Room`] (CR 709.5), an `adventure` whose
+//! inset carries the Omen subtype as [`Layout::Omen`] (CR 721.1); every other
+//! multi-face layout keeps its one `Layout::<layout>` refusal.
 //! A `prepare` layout with two faces lowers as [`Layout::Prepare`] (CR 723.1): the
 //! card is its main face, and face 1 is the prepare spell, never cast from the
 //! card (CR 723.3, 723.4).
@@ -57,14 +57,19 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
             Layout::Prepare
         }
         ("prepare", _) => return Err(vec![shape("prepare faces")]),
-        ("split", 1) => Layout::Split,
+        // CR 709.5: a split card whose halves are Room enchantments is a Room.
+        ("split", 1) => match faces
+            .iter()
+            .filter(|f| split::has_permanent_type(&f.card))
+            .count()
+        {
+            0 => Layout::Split,
+            2 if faces.iter().all(|f| split::is_room(&f.card)) => Layout::Room,
+            _ => return Err(vec![shape("room halves")]),
+        },
         ("split", _) => return Err(vec![shape("split faces")]),
         _ => return Err(vec![format!("Layout::{}", front.layout)]),
     };
-    // CR 709.5: a Room's halves are permanents; it keeps its layout refusal.
-    if layout == Layout::Split && faces.iter().any(|f| split::has_permanent_type(&f.card)) {
-        return Err(vec!["Layout::room".into()]);
-    }
     // CR 712.1: judge both faces, report the union of their refusals.
     let judged: Vec<_> = faces.iter().map(|f| judge_as(schema, f, true)).collect();
     let mut refusals = BTreeSet::new();
@@ -85,7 +90,7 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
         out.faces.push(back.card);
     }
     out.layout = layout;
-    if layout == Layout::Split {
+    if matches!(layout, Layout::Split | Layout::Room) {
         return split::combine_card(out, &back_name);
     }
     Ok(out)
@@ -94,7 +99,7 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
 /// How many release face records `l` lowered from: a split card's face 0 is
 /// built from its halves (CR 709.4) and has none of its own.
 pub fn records(l: &Lowered) -> usize {
-    if l.layout == Layout::Split {
+    if matches!(l.layout, Layout::Split | Layout::Room) {
         l.faces.len()
     } else {
         l.faces.len() + 1

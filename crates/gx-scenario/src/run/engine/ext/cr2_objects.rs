@@ -196,8 +196,6 @@ pub(in crate::run::engine) fn answers<G: Layout>(
     Some(play(g, a))
 }
 
-/// `play @h up`: the special action that turns the face-down card up (CR 116.2b,
-/// 708.7), or a refusal when the pending decision does not list it.
 /// The special-action kind of the word `unlock-left` or `unlock-right`.
 fn unlock(w: &str) -> Option<u32> {
     match w {
@@ -207,6 +205,8 @@ fn unlock(w: &str) -> Option<u32> {
     }
 }
 
+/// `play @h up`: the special action that turns the face-down card up (CR 116.2b,
+/// 708.7), or a refusal when the pending decision does not list it.
 fn turn_up<G: Layout>(g: &mut Game<G>, h: &str, kind: u32) -> Result<Vec<Answer>, Refusal> {
     // A handle follows its card onto the battlefield (a cloaked card included).
     let slot = g.slot_of(h)?;

@@ -67,7 +67,7 @@ fn abilities_of(c: &Card) -> impl Iterator<Item = &Ability> {
 }
 
 /// No card of the pool lowers to a layout, ability or keyword whose `RealBook` default is
-/// "none": a meld pair (`meld_pair`), a Room (`has_rooms`, `trigger_door`), a counter band
+/// "none": a meld pair (`meld_pair`), a counter band
 /// (`has_bands`, `trigger_band`, `ability_band`), mutate (`has_mutate`, `mutate_target`)
 /// and an Ascend permanent (`has_ascend`, CR 702.131b) all stay out of the compiled rows,
 /// by a refusal or because the front never builds them.
@@ -78,7 +78,7 @@ fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
     let st = Subtypes::default();
     let mut compiled = 0;
     for l in &pool {
-        assert!(!matches!(l.layout, Layout::Meld | Layout::Room), "{}: a {:?} lowers: `meld_pair`, `has_rooms`", l.oracle_id, l.layout);
+        assert!(!matches!(l.layout, Layout::Meld), "{}: a {:?} lowers: `meld_pair`", l.oracle_id, l.layout);
         let Ok(row) = compile_row(l, &st) else { continue };
         compiled += 1;
         assert!(!row.ascend, "{}: an Ascend permanent compiles: `has_ascend`", l.oracle_id);
@@ -88,10 +88,6 @@ fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
                     Ability::CounterBand(_) => "counter band: `has_bands`",
                     Ability::Keyword(Keyword::Mutate(_)) => "mutate: `has_mutate`",
                     Ability::Triggered { event: TriggerEvent::Mutates(_), .. } => "mutates trigger: `has_mutate`",
-                    Ability::Triggered {
-                        event: TriggerEvent::UnlocksThisDoor | TriggerEvent::FullyUnlocks(_),
-                        ..
-                    } => "door trigger: `has_rooms`, `trigger_door`",
                     _ => continue,
                 };
                 // A face is compiled alone by the program; its row must refuse.

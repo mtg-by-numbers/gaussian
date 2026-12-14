@@ -5,7 +5,7 @@
 //! the stack a split card has the combined characteristics of both halves;
 //! face 0 is that combination ([`combine`]). CR 709.3: a half's spell ability
 //! is that half's, so face 0 keeps none. CR 709.5: a Room's halves are
-//! permanents and keep their `Layout::room` refusal. CR 702.127a: Aftermath
+//! permanents; a Room lowers the same way, as `Layout::Room`. CR 702.127a: Aftermath
 //! on the left half refuses (it is a right-half ability).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
@@ -31,6 +31,20 @@ pub(super) fn has_permanent_type(card: &Value) -> bool {
                 "Artifact" | "Creature" | "Enchantment" | "Land" | "Planeswalker" | "Battle"
             )
         })
+}
+
+/// CR 709.5: whether a face's reading is an enchantment with the Room subtype.
+pub(super) fn is_room(card: &Value) -> bool {
+    let has = |key: &str, want: &str| {
+        card.get("characteristics")
+            .and_then(|c| c.get(key))
+            .and_then(Value::arr)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(Value::str)
+            .any(|t| t == want)
+    };
+    has("card_types", "Enchantment") && has("subtypes", "Room")
 }
 
 /// A judged split card (`out.card` is the left half, `out.faces` the right,
