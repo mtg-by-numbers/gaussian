@@ -23,8 +23,6 @@ Commander game, and what it costs.
 
 ![One simulation in five steps: deal a guessed world, walk down the tree, add one node, score it once, back the score up; repeat until the budget is spent, then play the root's most-visited option.](img/13-one-simulation.svg)
 
-<div class="stats cols3"><a class="stat" href="#3-what-400-sims-means"><span class="stat-q">Default budget</span><span class="stat-v">100</span><span class="stat-u">simulations per searched decision</span><span class="stat-c">gorge, read in code</span></a><a class="stat" href="#3-what-400-sims-means"><span class="stat-q">Commander pod bot</span><span class="stat-v">64</span><span class="stat-u">simulations per searched decision</span><span class="stat-c">gorge, read in code</span></a><a class="stat" href="#3-what-400-sims-means"><span class="stat-q">Research setting</span><span class="stat-v">400</span><span class="stat-u">simulations, "where time allows"</span><span class="stat-c">two seats, with a network; not a default</span></a><a class="stat" href="#5-how-deep-400-simulations-reach"><span class="stat-q">Tree growth</span><span class="stat-v">1 node</span><span class="stat-u">per simulation</span><span class="stat-c">gorge and dirac, read in code</span></a><a class="stat" href="#what-that-costs-in-time"><span class="stat-q">gorge, two seats</span><span class="stat-v">1.4 ms</span><span class="stat-u">per simulation at 100</span><span class="stat-c">measured by gorge, wall time</span></a><a class="stat" href="#what-that-costs-in-time"><span class="stat-q">dirac, two seats</span><span class="stat-v">52 µs</span><span class="stat-u">per simulation at 100</span><span class="stat-c">measured by gorge, wall time</span></a></div>
-
 Everything here is read from gorge's code and measurements; dirac is gorge's fast
 second engine, which runs the same search far cheaper. A number marked "toy" comes from
 a small model on this page, not from gorge. A note marked **Added** is a correction or
@@ -490,8 +488,6 @@ options. The Commander pod bot's 64-simulation search takes about 105 ms on aver
 
 <details>
 <summary>Engineering notes: what a search costs, 9 rows</summary>
-
-<div class="stats cols3"><div class="stat"><span class="stat-q">At 25 simulations</span><span class="stat-v">989 µs</span><span class="stat-u">per simulation</span><span class="stat-c">gorge, two seats, wall time</span></div><div class="stat"><span class="stat-q">At 100 simulations</span><span class="stat-v">1,411 µs</span><span class="stat-u">per simulation</span><span class="stat-c">gorge, two seats, wall time</span></div><div class="stat"><span class="stat-q">At 1,000 simulations</span><span class="stat-v">1,736 µs</span><span class="stat-u">per simulation</span><span class="stat-c">gorge, two seats, wall time</span></div></div>
 
 Cost per simulation grows with the budget, because a deeper tree means a longer
 replay ([`bots.md:60-67`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/site/performance/bots.md#L60-L67)). dirac's rows are 44.6, 52.4 and
