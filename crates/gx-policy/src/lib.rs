@@ -40,7 +40,7 @@
 //!
 //! [`seed`] is the seeding contract and [`draw`] the one draw; [`first`],
 //! [`random`], [`replay`], [`fixed`], [`heuristic`] and [`hbot`] are the baselines; [`registry`] finds the
-//! baselines by name; [`mode`] is the view mode; [`clairvoyant`] is the
+//! baselines by name; [`mode`] is the view and play mode; [`clairvoyant`] is the
 //! cheating trait and its call; [`obs`] is the generic observability sink and
 //! trace v2 record grammar.
 
@@ -75,7 +75,10 @@ pub use first::First;
 pub use fixed::Fixed;
 pub use hbot::Hbot;
 pub use heuristic::Heuristic;
-pub use mode::ViewMode;
+pub use mode::{
+    AutoDecision, CombatDamageMode, ElideCounts, ElideReason, ManaMode, PlayMode, PriorityPass,
+    ViewMode,
+};
 pub use random::Random;
 pub use registry::{Baseline, Policies, RegisterError, baseline, info, names};
 pub use replay::Replay;
