@@ -15,6 +15,7 @@ pub mod kit;
 pub mod mlp;
 pub mod model;
 pub mod net;
+mod scratch;
 pub mod tool;
 
 pub use file::{Arch, Archs, LoadError, Loaded, load};

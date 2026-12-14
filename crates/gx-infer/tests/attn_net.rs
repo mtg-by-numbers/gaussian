@@ -519,3 +519,25 @@ fn a_net_trained_without_facts_ignores_the_facts_of_the_view() {
     assert_eq!(value(5, Some(&facts)), blind, "front end 5 reads none");
     assert_eq!(value(5, None), blind);
 }
+
+#[test]
+fn one_fitted_scratch_serves_two_nets_like_their_own() {
+    let a = loaded(&test_net(23, 4, None), Level::detect()).expect("loads");
+    let b = loaded(&test_net(29, 4, None), Level::detect()).expect("loads");
+    let x = fixed(&ROWS_2, 0);
+    let mut shared = Scratch::default();
+    for m in [&a, &b, &a] {
+        let info = m.info();
+        assert!(!shared.fits(info) || shared.cells().len() >= info.scratch as usize);
+        shared.fit(info);
+        assert!(shared.fits(info));
+        let mut own = Scratch::new(info);
+        assert_eq!(own.parts().1.len(), info.scratch_bytes as usize);
+        let (mut got, mut want) = (vec![0i32; info.out_cells()], vec![0i32; info.out_cells()]);
+        m.eval(&x.obs(), info.all(), &mut shared, &mut Out { cells: &mut got })
+            .expect("shared");
+        m.eval(&x.obs(), info.all(), &mut own, &mut Out { cells: &mut want })
+            .expect("own");
+        assert_eq!(got, want, "a fitted scratch gives its own net's output");
+    }
+}

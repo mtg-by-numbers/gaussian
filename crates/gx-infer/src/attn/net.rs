@@ -221,6 +221,7 @@ pub fn test_net_cfg(seed: u64, seats: u8, cfg: Cfg, gold: Option<[u64; 2]>) -> V
         ],
         exact: true,
         scratch: 0,
+        scratch_bytes: 0,
         gold,
     };
     let shapes = cfg.shapes();

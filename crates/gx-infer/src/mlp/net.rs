@@ -235,6 +235,7 @@ pub fn header(d: &Dims, name: &str, seats: u8, gold: Option<[u64; 2]>) -> ModelI
         ],
         exact: true,
         scratch: 0,
+        scratch_bytes: 0,
         gold,
     }
 }

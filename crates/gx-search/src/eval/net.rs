@@ -36,6 +36,7 @@
 //! the node keeps the uniform prior. [`Read::both`] answers the value heads
 //! and the policy from one `eval` when the viewer is the deciding seat.
 
+use std::cell::RefCell;
 use std::sync::Mutex;
 
 use gx_encode::facts::CardFacts;
@@ -344,11 +345,29 @@ impl super::Evaluator {
     }
 }
 
-/// One evaluator's read of a net: the net, its scratch and buffers (sized
-/// once), the heads asked for, and each slot's cells in the output.
+thread_local! {
+    /// The working memory of the net reads this thread runs: one a thread,
+    /// not one a game or arm. A read holds nothing in it across a call, so
+    /// the games a worker plays take turns with it; it grows to the widest
+    /// net the thread has read and is kept for the thread's life.
+    static SCRATCH: RefCell<Scratch> = RefCell::new(Scratch::default());
+}
+
+/// Runs `f` on this thread's scratch, grown first to fit `info`'s net.
+fn with_scratch<R>(info: &gx_infer::ModelInfo, f: impl FnOnce(&mut Scratch) -> R) -> R {
+    SCRATCH.with_borrow_mut(|s| {
+        if !s.fits(info) {
+            s.fit(info);
+        }
+        f(s)
+    })
+}
+
+/// One evaluator's read of a net: the net, its buffers (sized once), the
+/// heads asked for, and each slot's cells in the output. Its working memory
+/// is the thread's ([`with_scratch`]).
 pub struct Read {
     net: Net,
-    scratch: Scratch,
     cells: Vec<i32>,
     rows: Vec<u16>,
     /// Option rows, the policy head's bound of them (empty without a prior).
@@ -404,9 +423,9 @@ impl Read {
             (Some(s), Some((_, _, most))) => s.option_cells(most),
             _ => 0,
         };
+        with_scratch(info, |_| ());
         Read {
             net: *net,
-            scratch: Scratch::new(info),
             cells: vec![0; cells],
             rows: vec![0; blocks],
             opts: vec![0; opts],
@@ -446,7 +465,10 @@ impl Read {
             let mut o = Out {
                 cells: &mut self.out,
             };
-            if let Some(res) = inner.model.eval_view(v, p, want, &mut self.scratch, &mut o) {
+            let info = inner.model.info();
+            if let Some(res) =
+                with_scratch(info, |sc| inner.model.eval_view(v, p, want, sc, &mut o))
+            {
                 let rows = res.map_err(|_| PriorError::Eval)?;
                 if let Some(p) = p {
                     let codes = p.codes.len();
@@ -485,10 +507,10 @@ impl Read {
         let mut o = Out {
             cells: &mut self.out,
         };
-        inner
-            .model
-            .eval(&x, want, &mut self.scratch, &mut o)
-            .map_err(|_| PriorError::Eval)?;
+        with_scratch(inner.model.info(), |sc| {
+            inner.model.eval(&x, want, sc, &mut o)
+        })
+        .map_err(|_| PriorError::Eval)?;
         Ok(n)
     }
 

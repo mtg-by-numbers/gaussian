@@ -72,8 +72,12 @@ fn cells(d: &Dims) -> [usize; 6] {
 
 /// The `i32` cells of scratch a model of `d` asks for.
 pub fn scratch(d: &Dims) -> usize {
-    let (b, c) = (bytes(d).iter().sum::<usize>(), cells(d).iter().sum());
-    b.div_ceil(4).max(c)
+    cells(d).iter().sum()
+}
+
+/// The bytes of scratch a model of `d` asks for.
+pub fn scratch_bytes(d: &Dims) -> usize {
+    bytes(d).iter().sum()
 }
 
 /// The layers, tables and shifts of an `mlp` net.
@@ -202,6 +206,7 @@ impl Mlp {
         level: Level,
     ) -> Mlp {
         info.scratch = scratch(&l.dims) as u32;
+        info.scratch_bytes = scratch_bytes(&l.dims) as u32;
         Mlp {
             info,
             level,
