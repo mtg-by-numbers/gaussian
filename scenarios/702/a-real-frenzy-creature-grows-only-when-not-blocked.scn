@@ -1,0 +1,72 @@
+# CR 702.68a: a creature with frenzy N that attacks and goes unblocked gets
+# +N/+0 until end of turn; a blocked one gets nothing. Two copies of the real creature
+# with frenzy (Oracle id d512d4ae-5db3-4fe5-8017-6a942004712d) attack p2, who
+# blocks one with a vanilla 2/2: the unblocked one gets the bonus on its power
+# and nothing on its toughness, the blocked one stays as printed. Four seats.
+scenario a-real-frenzy-creature-grows-only-when-not-blocked
+cites 702.68a 702.68b
+source cr-rule 702.68a
+seats 4
+format commander
+tag keyword combat trigger oracle multiplayer
+def "Rabid Hound" oracle d512d4ae-5db3-4fe5-8017-6a942004712d
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rabid Hound" as @free
+card p1 battlefield "Rabid Hound" as @held
+card p2 battlefield "Field Hound" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @free p2
+p1 attack @held p2
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @held
+
+[expect]
+blocked @held
+events TriggerPend 2
+decision p1 trigger-order
+power @free 1
+power @held 1
+toughness @free 1
+toughness @held 1
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @free 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @free 3
+power @held 1
+toughness @free 1
