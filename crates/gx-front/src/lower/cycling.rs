@@ -326,7 +326,7 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     }
     // A graveyard ability's cost need not move the card (CR 113.6b: it says
     // where it works, and a battlefield permanent is never in a graveyard).
-    if zone == ScopeZone::Hand && !discards_itself(&cost.parts) {
+    if zone == ScopeZone::Hand && !moves_itself(&cost.parts) {
         return Err(shape("scoped without discarding itself"));
     }
     Ok(Ability::Scoped(Box::new(Scoped {
@@ -335,6 +335,15 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
         reinforce: false,
         ability: lowered,
     })))
+}
+
+/// Whether a hand ability's cost discards its source or, as forecast does,
+/// reveals it (CR 702.57b).
+fn moves_itself(parts: &[CostPart]) -> bool {
+    discards_itself(parts)
+        || parts
+            .iter()
+            .any(|p| matches!(p, CostPart::Behold(Filter::SameObject(ObjRef::Source))))
 }
 
 /// The toggle `typecycling-draws` (a wrong compile, CR 702.29e): a cycling
