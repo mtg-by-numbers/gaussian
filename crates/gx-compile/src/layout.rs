@@ -362,6 +362,9 @@ pub struct Row {
     /// controller's control as it is cast (CR 700.2, 903.3;
     /// `Program::mode_commander`).
     pub mode_commander: bool,
+    /// Who chooses its spell's modes (CR 700.2e; `Program::mode_chooser`,
+    /// `gx_prog::spell::mode_chooser`).
+    pub mode_chooser: u8,
     /// Its spell's mode weights, own costs and repeat marks (CR 107.18,
     /// 700.2d, 700.2h; `Program::mode_weights`, `mode_costs`, `mode_same`).
     pub mode_extra: (Vec<u8>, Vec<spell::Pips>, u32),

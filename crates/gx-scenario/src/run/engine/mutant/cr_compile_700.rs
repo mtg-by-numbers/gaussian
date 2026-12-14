@@ -42,6 +42,9 @@ group! {
     /// "A creature died under your control this turn" reads every seat's
     /// creature deaths (wrong, CR 700.4).
     CreatureDiedAnyControl,
+    /// "An opponent chooses one" lowers with the controller as the chooser,
+    /// so the caster is asked for the mode (wrong, CR 700.2e).
+    ModesByOtherForgotten,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -97,6 +100,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["an-end-step-trigger-reads-only-a-creature-that-died-under-your-control"],
     ),
+    (
+        M::ModesByOtherForgotten,
+        &["700.2e"],
+        &["a-real-opponent-chooses-the-mode-of-a-sorcery-that-the-caster-picks-the-player-for"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -111,6 +119,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KeywordCountersPlain, "gx-compile::routine::counter"),
     (M::CreatureLeftAnyPermanent, "gx-front::lower::lanes::sb_draws"),
     (M::CreatureDiedAnyControl, "gx-front::lower::lanes::m1p_history"),
+    (M::ModesByOtherForgotten, "gx-front::lower::modal"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -126,5 +135,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::KeywordCountersPlain => "keyword-counters-plain",
         M::CreatureLeftAnyPermanent => "creature-left-any-permanent",
         M::CreatureDiedAnyControl => "creature-died-under-any-control",
+        M::ModesByOtherForgotten => "modes-by-other-forgotten",
     }
 }
