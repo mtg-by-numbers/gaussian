@@ -1,6 +1,6 @@
 // group: CrKeywords7 + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_keywords_7`: a wrong engine of its own
-//! for the keyword actions built in #4858's seventh batch (learn, recruit, endure). Each is a
+//! for the keyword actions built in #4858's seventh batch (learn, recruit, endure, forage). Each is a
 //! wrong lowering behind `toggle::on("name")` ([`toggle`] names it); debug
 //! builds only.
 
@@ -27,6 +27,11 @@ group! {
     RecruitReadsTheDraw,
     /// Endure's counter branch puts no counter (wrong, CR 701.63a).
     EndureNoCounters,
+    /// Forage sacrifices any permanent you control, not a Food (wrong,
+    /// CR 701.61a).
+    ForageSacrificesAny,
+    /// Forage exiles two cards, not three (wrong, CR 701.61a).
+    ForageExilesTwo,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -40,6 +45,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::EndureNoCounters => Some("endure-no-counters"),
         M::EndureAsksWhenGone => Some("endure-asks-when-gone"),
         M::RecruitReadsTheDraw => Some("recruit-reads-the-draw"),
+        M::ForageSacrificesAny => Some("forage-sacrifices-any"),
+        M::ForageExilesTwo => Some("forage-exiles-two"),
     }
 }
 
@@ -84,6 +91,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-endure-with-the-creature-gone-makes-the-token-and-asks-nothing"],
     ),
     (
+        M::ForageSacrificesAny,
+        &["701.61a"],
+        &["a-real-forage-creature-sacrifices-a-food-when-the-graveyard-is-short"],
+    ),
+    (
+        M::ForageExilesTwo,
+        &["701.61a"],
+        &["a-real-forage-creature-exiles-three-graveyard-cards-and-returns-a-card"],
+    ),
+    (
         M::RecruitReadsTheDraw,
         &["701.70a"],
         &[
@@ -102,5 +119,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EndureCountersOnly, "gx-front::lower::keyword_act"),
     (M::EndureNoCounters, "gx-front::lower::keyword_act"),
     (M::EndureAsksWhenGone, "gx-front::lower::keyword_act"),
+    (M::ForageSacrificesAny, "gx-front::lower::keyword_act"),
+    (M::ForageExilesTwo, "gx-front::lower::keyword_act"),
     (M::RecruitReadsTheDraw, "gx-compile::routine::value"),
 ];

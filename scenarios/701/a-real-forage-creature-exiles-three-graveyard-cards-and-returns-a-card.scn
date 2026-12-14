@@ -1,0 +1,79 @@
+# CR 701.61a: forage is exile three cards from your graveyard or sacrifice a Food.
+# A real creature (Oracle id 30af656a-99ab-4e0a-81fe-3cdb0ea6a0cc) may forage as it
+# enters; when it does, it returns a permanent card from the graveyard to its owner's hand.
+# With no Food, the controller exiles three of their four graveyard cards, then returns the
+# fourth. Four seats.
+scenario a-real-forage-creature-exiles-three-graveyard-cards-and-returns-a-card
+cites 701.61a
+source cr-rule 701.61a
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Forage Stand-in" oracle 30af656a-99ab-4e0a-81fe-3cdb0ea6a0cc
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Forage Stand-in" as @fg
+card p1 graveyard "Ash Bear" as @g1
+card p1 graveyard "Ash Bear" as @g2
+card p1 graveyard "Ash Bear" as @g3
+card p1 graveyard "Plain Forest" as @g4
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fg
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @g1
+offered choose @g4
+
+[actions]
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+decision p1 choose
+offered target @g4
+
+[actions]
+p1 choose target @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g4 hand
+count p1 graveyard 0
+count p1 stack 0
