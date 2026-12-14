@@ -197,6 +197,7 @@ impl super::Mutation {
     const fn rule_wide_toggle(self) -> Option<&'static str> {
         match self {
             Self::CrKeywords4(m) => super::cr_keywords_4::toggle(m),
+            Self::CrKeywords7(m) => super::cr_keywords_7::toggle(m),
             Self::CrKeywords8(m) => super::cr_keywords_8::toggle(m),
             // The rule-wide "restricted mana carries no restriction" (CR 106.6)
             // breaks a real card's restricted unit the same way.

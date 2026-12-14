@@ -1,0 +1,47 @@
+# CR 701.48a: to learn, a player may discard a card, and if they do, they draw a
+# card. The real {1}{W} 2/1 that learns when it enters (Oracle id
+# 1a8ae444-6237-4591-97ab-f43e181b2f4f) asks p1 to pick a card of their hand to
+# discard or to decline; declining keeps the hand and the library as they were. Four seats.
+scenario a-real-learn-creature-may-be-declined-and-then-does-nothing
+cites 701.48a
+source cr-rule 701.48a
+seats 4
+format commander
+tag keyword trigger choice oracle multiplayer
+def "Learn Stand-in" oracle 1a8ae444-6237-4591-97ab-f43e181b2f4f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Learn Stand-in" as @learner
+card p1 hand "Ash Bear" as @h1
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @learner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @h1
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @h1 hand
+count p1 hand 1
+count p1 library 5
