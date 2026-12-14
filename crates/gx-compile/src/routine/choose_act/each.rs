@@ -134,10 +134,15 @@ fn by_controller(
         let f = filter_ref_regs(c, &f, t)?;
         let seat = player(&PlayerRef::You, t)?;
         let (k, mask) = (t.reg()?, t.reg()?);
-        t.lines.push(format!(
-            "ADD r{k}, {seat}, #{}",
-            sacrifice::CHOOSE_OBJS_ONE << 8
-        ));
+        super::super::operand::emit_choose_objs_word(
+            k,
+            &seat,
+            1,
+            1,
+            gx_prog::op::choose_objs::PLAIN,
+            c,
+            t,
+        );
         t.lines.push("SET_OP s0, s0, #0".into());
         t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
         t.lines.push(format!("SET_OP s{picks}, s0, #2"));

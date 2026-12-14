@@ -307,11 +307,13 @@ fn each_opponent_chooses_in_a_seat_loop_and_the_picks_are_one_batch() {
 #[test]
 fn the_controller_chooses_once_for_each_opponent_offset() {
     let b = each(EachSeats::Opponents, EachChooser::Controller);
-    let ops = routine::compile(&b, &Subtypes::default()).expect("compiles").ops;
+    let compiled = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let mut asm = String::new();
-    gx_prog::op::disassemble(&ops, &mut asm).expect("disassembles");
+    gx_prog::op::disassemble(&compiled.ops, &mut asm).expect("disassembles");
     assert_eq!(asm.matches("CHOOSE_OBJS").count(), 7, "{asm}");
-    assert_eq!(asm.matches("#64768").count(), 7, "{asm}");
+    // Exactly one each: the packed (min 1, max 1, plain) choose word, once per offset.
+    let one = gx_prog::op::choose_objs::pack(1, 1, gx_prog::op::choose_objs::PLAIN);
+    assert_eq!(compiled.words.iter().filter(|w| **w == one).count(), 7, "{asm}");
 }
 
 /// The controller cannot choose for every player, and nothing is chosen in a batch.
