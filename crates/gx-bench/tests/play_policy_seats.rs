@@ -133,6 +133,21 @@ fn the_registry_names_are_the_ones_a_run_file_may_seat() {
 }
 
 #[test]
+fn a_game_that_breaks_fails_the_run_with_its_seed_whatever_the_file_expects() {
+    let text = suite(&scratch("broken.jsonl"), "[1, 1]", "[\"0123\"]", "hbot");
+    let rf = parse(&text).expect("a valid run file");
+    let o = Opts {
+        fault_panic_at: Some(30),
+        ..opts(1, false)
+    };
+    let Some(d) = run(&rf, &o) else { return };
+    let d = d.expect("played");
+    assert_eq!(d.code, 1, "{:?}", d.failures);
+    let named = d.failures.iter().any(|f| f.starts_with("FAIL panic seed 1 "));
+    assert!(named, "{:?}", d.failures);
+}
+
+#[test]
 fn policy_smoke_plays_and_every_expectation_holds() {
     let text = suite(&scratch("smoke.jsonl"), "[1, 2]", "\"cyclic\"", "hbot");
     let rf = parse(&text).expect("a valid run file");

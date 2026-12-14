@@ -7,7 +7,8 @@
 //! as its amount (CR 106.1, 106.4). A choice made for each unit
 //! (`EachUnit`) needs one choice per unit and is refused `shape:mana each unit`;
 //! a count of objects is `AddManaCounted` (read on resolution, CR 106.4; one choice of the five colours
-//! for the whole count is its `Mana::Any`); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
+//! for the whole count is its `Mana::Any`; a pick for each unit of a count is `AddManaCountedEach`,
+//! one loop in a routine that keeps its registers, so the compile refuses it in a mana ability); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
 //!
 //! [`restriction`] lowers a fixed production of mana that may be spent only
 //! to cast spells of a card type, to cast spells of one creature subtype, or
@@ -25,9 +26,9 @@
 //! "add {B} or one mana of the chosen colour"), once; a fixed colour lowers with any restriction,
 //! since the colour identity reads the production (`gx-compile` `layout::produced`).
 //!
-//! [`could_produce`] lowers "one mana of any colour (or type) that a permanent could produce"
+//! [`could::could_produce`] lowers "one mana of any colour (or type) that a permanent could produce"
 //! (CR 106.7) to a choice of types whose activated ability is gated by `ActCond::CouldProduce` of
-//! the permanents read; only an activated ability of one such mana body lowers ([`CouldGuard`]).
+//! the permanents read; only an activated ability of one such mana body lowers ([`could::CouldGuard`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -36,14 +37,17 @@ use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use commander::shares_commander_type;
 use gx_ir::effect::{Effect, Mana};
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn, Use};
 use gx_ir::value::Value as Num;
 
 mod chosen;
 mod commander;
+mod could;
 mod prohibit;
+
+pub use could::{CouldGuard, could_scope};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -64,7 +68,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/18";
+pub const VERSION: &str = "mana/20";
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -82,6 +86,9 @@ enum Prod {
     EachUnit(u8),
     /// One type, `per` units for each of a counted number (CR 106.4).
     Counted(Mana, u8, Num),
+    /// One unit for each of a counted number, each of a type picked among
+    /// the colours (CR 106.1, 106.4).
+    CountedEach(Vec<Mana>, Num),
 }
 
 /// One `Amount` of a mana type: its type and its constant count.
@@ -201,6 +208,11 @@ fn counted(r: &Value, c: Num, times: u8) -> Result<Prod, Refusal> {
             let per = n.checked_mul(times).ok_or_else(|| shape("mana amount"))?;
             return Ok(Prod::Counted(Mana::Any, per, c));
         }
+        // A pick for each unit, one unit each (CR 106.1, 106.4); a colour its
+        // source chose, or more than one unit a pick, keeps the refusal.
+        Prod::Choice(colours, 1) if !once && times == 1 && !colours.contains(&Mana::Chosen) => {
+            return Ok(Prod::CountedEach(colours, c));
+        }
         _ => return Err(shape("mana counted choice")),
     };
     match v.as_slice() {
@@ -267,73 +279,6 @@ fn repeat(r: &Value, times: u8) -> Result<Prod, Refusal> {
     Ok(p)
 }
 
-thread_local! {
-    /// While an activated ability lowers: `Some(None)` before its "could
-    /// produce" production is met, `Some(Some(f))` after (the permanents
-    /// read); `None` anywhere else, where the production refuses.
-    static COULD: std::cell::RefCell<Option<Option<Filter>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Allows a "could produce" production while an activated ability lowers
-/// (CR 106.7, 602.5b); [`CouldGuard::take`] ends it and gives the filter.
-pub struct CouldGuard(Option<Option<Filter>>);
-
-/// Opens the scope of an activated ability's body (see [`CouldGuard`]).
-pub fn could_scope() -> CouldGuard {
-    CouldGuard(COULD.with(|c| c.replace(Some(None))))
-}
-
-impl CouldGuard {
-    /// The permanents the body's production read, if it had one.
-    pub fn take(&self) -> Option<Filter> {
-        COULD.with(|c| c.borrow_mut().as_mut().and_then(Option::take))
-    }
-}
-
-impl Drop for CouldGuard {
-    fn drop(&mut self) {
-        COULD.with(|c| *c.borrow_mut() = self.0.take());
-    }
-}
-
-/// CR 106.7: "any colour (any type) that a permanent could produce" as the
-/// choice of types it names, and records the permanents read for the
-/// ability's gate. `None` when `m` is another production.
-fn could_produce(m: &Value) -> Option<Result<Effect, Refusal>> {
-    let c = m.get("CouldProduce")?;
-    Some((|| {
-        let colours_only = matches!(c.get("colors_only"), Some(Value::Bool(true)));
-        let f = battlefield(field(c, "objects"))?;
-        let open = COULD.with(|x| matches!(&*x.borrow(), Some(None)));
-        if !open {
-            return Err(shape("mana could produce"));
-        }
-        COULD.with(|x| *x.borrow_mut() = Some(Some(f)));
-        let mut colours = FIVE.to_vec();
-        if !colours_only {
-            colours.push(Mana::C);
-        }
-        Ok(Effect::AddManaChoice {
-            colours,
-            amount: 1,
-            identity: false,
-        })
-    })())
-}
-
-/// The filter of a set of battlefield permanents, nothing else.
-fn battlefield(v: &Value) -> Result<Filter, Refusal> {
-    match super::filter::set(v)? {
-        gx_ir::filter::ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter,
-        } => Ok(filter),
-        _ => Err(shape("mana could produce")),
-    }
-}
-
 /// The effect a `ManaProduction` `m` that no other arm takes lowers to, or `None` for today's `ManaProduction::` refusal (`add_mana`, before the commander-identity family).
 pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
     let r = m.get("Repeat")?;
@@ -355,6 +300,7 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
             of_chosen: None,
         })),
         Prod::Counted(mana, per, count) => Effect::AddManaCounted { mana, per, count },
+        Prod::CountedEach(colours, count) => Effect::AddManaCountedEach { colours, count },
     }))
 }
 
@@ -713,7 +659,7 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         };
     } else {
         if let Some(r) = production(m)
-            .or_else(|| could_produce(m))
+            .or_else(|| could::could_produce(m))
             .or_else(|| super::cmdr::mana(m))
         {
             return r;
@@ -740,7 +686,7 @@ pub(super) fn mana_of(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
         Prod::Choice(colours, n) if colours == FIVE => Ok(vec![(Mana::Any, n)]),
         Prod::Choice(..) => Err(shape("mana restricted choice")),
         Prod::EachUnit(n) => Ok(vec![(Mana::Any, 1); usize::from(n)]),
-        Prod::Counted(..) => Err(shape("mana counted restriction")),
+        Prod::Counted(..) | Prod::CountedEach(..) => Err(shape("mana counted restriction")),
         Prod::Fixed(v) if v.iter().any(|(c, _)| *c == Mana::Chosen) => {
             Err(shape("mana restricted colour"))
         }

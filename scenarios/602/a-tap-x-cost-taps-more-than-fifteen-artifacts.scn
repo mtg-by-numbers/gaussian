@@ -1,0 +1,91 @@
+# A tap of X artifacts with 17 of them in play (CR 107.3a, 602.2b): X is offered up to 17, not stopped at 15,
+# and 18 is not offered. X of 17 taps all 17, the engine itself and sixteen others, each chosen one at a time.
+scenario a-tap-x-cost-taps-more-than-fifteen-artifacts
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost x tap large
+def "Dial Engine" artifact activated {0} "DESTROY r0; RET" cost tap-x "artifact" target creature
+def "Brass Gear" artifact cost {0}
+def "Plain Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Dial Engine" as @engine
+card p1 battlefield "Brass Gear" as @g1
+card p1 battlefield "Brass Gear" as @g2
+card p1 battlefield "Brass Gear" as @g3
+card p1 battlefield "Brass Gear" as @g4
+card p1 battlefield "Brass Gear" as @g5
+card p1 battlefield "Brass Gear" as @g6
+card p1 battlefield "Brass Gear" as @g7
+card p1 battlefield "Brass Gear" as @g8
+card p1 battlefield "Brass Gear" as @g9
+card p1 battlefield "Brass Gear" as @g10
+card p1 battlefield "Brass Gear" as @g11
+card p1 battlefield "Brass Gear" as @g12
+card p1 battlefield "Brass Gear" as @g13
+card p1 battlefield "Brass Gear" as @g14
+card p1 battlefield "Brass Gear" as @g15
+card p1 battlefield "Brass Gear" as @g16
+card p2 battlefield "Plain Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine
+
+[expect]
+decision p1 choose
+offered mode 16
+offered mode 17
+not-offered mode 18
+
+[actions]
+p1 choose 17
+p1 choose target @hound
+p1 choose @engine
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 choose @g6
+p1 choose @g7
+p1 choose @g8
+p1 choose @g9
+p1 choose @g10
+p1 choose @g11
+p1 choose @g12
+p1 choose @g13
+p1 choose @g14
+p1 choose @g15
+p1 choose @g16
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hound graveyard
+tapped @engine
+tapped @g1
+tapped @g2
+tapped @g3
+tapped @g4
+tapped @g5
+tapped @g6
+tapped @g7
+tapped @g8
+tapped @g9
+tapped @g10
+tapped @g11
+tapped @g12
+tapped @g13
+tapped @g14
+tapped @g15
+tapped @g16

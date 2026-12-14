@@ -512,7 +512,7 @@ fn leaf_label(s: &Settings) -> Option<String> {
     if s.eval == Spec::DEFAULT {
         return Some("leaf=mix".into());
     }
-    Some(format!("leaf=mix;eval={:016x}", s.eval.resolve().hash()))
+    Some(format!("leaf=mix;eval={:016x}", s.eval.hash()))
 }
 
 /// Signal names: a list of words, or one word of names joined by commas.

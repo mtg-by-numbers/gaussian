@@ -336,3 +336,23 @@ fn tapping_x_artifacts_is_a_tap_of_the_announced_x() {
     };
     assert_eq!(cost_of(&activated(ordinary(&part(&mine)))).parts, vec![want]);
 }
+
+/// "Sacrifice X permanents" (CR 107.3a, 602.2b, 701.21a) is a `SacrificeX` of the set;
+/// a constant count stays a plain sacrifice.
+#[test]
+fn sacrificing_x_permanents_is_a_sacrifice_of_the_announced_x() {
+    let part = |choose: &str| {
+        format!(
+            r#"{{"Sacrifice":{{"choose":{choose},"objects":{{"args":{{"filter":{{"args":"Artifact",
+            "kind":"CardType"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}}}}}}"#
+        )
+    };
+    let x = part(r#"{"Exactly":{"kind":"AnnouncedX"}}"#);
+    let parts = cost_of(&activated(ordinary(&x))).parts.clone();
+    let [CostPart::SacrificeX { set: x }] = &parts[..] else {
+        panic!("{parts:?}");
+    };
+    let two = part(r#"{"Exactly":{"args":2,"kind":"Constant"}}"#);
+    let parts = cost_of(&activated(ordinary(&two))).parts.clone();
+    assert_eq!(parts, vec![CostPart::Sacrifice { set: x.clone(), count: 2 }]);
+}

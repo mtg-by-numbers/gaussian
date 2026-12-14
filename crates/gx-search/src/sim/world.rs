@@ -160,8 +160,8 @@ impl World {
             let n = self.held_n as usize;
             if let Some(h) = self.held[..n].iter().find(|h| h.ws == ws) {
                 fk::fork(&h.g, &h.d, &mut self.g, &mut self.d);
-                legal::clear_tag(&mut self.x.legal_tag);
                 self.copies += 1;
+                self.keep_list(root);
                 return Ok(root.dec);
             }
         }
@@ -193,7 +193,15 @@ impl World {
             self.held_n = (self.held_n + 1).min(self.held_k);
             self.held_next += 1;
         }
+        self.keep_list(root);
         Ok(dec)
+    }
+
+    /// The root's list, checked against this world's, as the list of the
+    /// decision it stands at, so the first `apply` does not list it again.
+    fn keep_list(&mut self, root: &Root<'_>) {
+        let list = (&mut self.x.legal[..], &mut self.x.legal_tag);
+        legal::keep(list, &*self.g, &root.dec, root.codes);
     }
 
     /// A plain copy of the seat root, with no redeal: the store the base

@@ -44,11 +44,15 @@ pub enum Fact {
     Printed,
     /// The object the source is attached to (CR 301.5, 303.4).
     Attached,
+    /// The new object the source became in its public zone (CR 400.7e).
+    SourceCard,
+    /// The seats the source dealt combat damage this turn (CR 510.2).
+    Mark,
 }
 
 impl Fact {
     /// Every guarded fact, in the order of the walk.
-    pub const ALL: [Fact; 8] = [
+    pub const ALL: [Fact; 10] = [
         Fact::X,
         Fact::Operands,
         Fact::Targets,
@@ -57,6 +61,8 @@ impl Fact {
         Fact::Counters,
         Fact::Printed,
         Fact::Attached,
+        Fact::SourceCard,
+        Fact::Mark,
     ];
 
     /// The [`needs`] bit a filter that reads this fact carries.
@@ -70,6 +76,8 @@ impl Fact {
             Fact::Counters => needs::COUNTERS,
             Fact::Printed => needs::PRINTED,
             Fact::Attached => needs::ATTACHED,
+            Fact::SourceCard => needs::SOURCE_CARD,
+            Fact::Mark => needs::MARK,
         }
     }
 }
@@ -81,9 +89,7 @@ pub const UNGUARDED: u16 = needs::EVENT_GROUP
     | needs::DEFENDER
     | needs::SUBTYPES
     | needs::CHOSEN
-    | needs::SOURCE_CARD
-    | needs::PROTECTOR
-    | needs::MARK;
+    | needs::PROTECTOR;
 
 /// The first fact `f` reads that an object walk does not fill, by its name.
 /// The walks are the counted reduction (`gx-core::control::cast::affinity`,
@@ -154,7 +160,9 @@ pub struct Row {
     pub facts: &'static [Fact],
 }
 
-use Fact::{Attached, Counters, Defending, EventPlayer, Operands, Printed, Targets, X};
+use Fact::{
+    Attached, Counters, Defending, EventPlayer, Mark, Operands, Printed, SourceCard, Targets, X,
+};
 
 /// Every filter site and the facts it fills. A site that fills nothing beyond
 /// the object ([`Site::Other`] through [`compile`](super::compile): a
@@ -179,13 +187,17 @@ pub const SITES: &[Row] = &[
             Counters,
             Printed,
             Attached,
+            SourceCard,
+            Mark,
         ],
     },
+    // A cost leg reads the card its source became (`yard::source_card`) and
+    // no damage history of it.
     Row {
         name: "cost",
         site: Site::Cost,
         fills: fills::COST,
-        facts: &[Attached],
+        facts: &[Attached, SourceCard],
     },
     Row {
         name: "combat",
@@ -204,7 +216,9 @@ pub const SITES: &[Row] = &[
         name: "routine",
         site: Site::Routine,
         fills: fills::ROUTINE,
-        facts: &[X, Operands, Targets, Counters, Printed, Attached],
+        facts: &[
+            X, Operands, Targets, Counters, Printed, Attached, SourceCard, Mark,
+        ],
     },
     Row {
         name: "trigger",

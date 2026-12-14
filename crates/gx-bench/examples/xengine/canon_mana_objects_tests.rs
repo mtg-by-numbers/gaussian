@@ -57,6 +57,8 @@ const ECHO: u16 = 20;
 const VIAL: u16 = 24;
 /// Artifact: remove a counter from this: add `{C}{C}`.
 const SHELL: u16 = 25;
+/// Land: `{T}`: add `{C}` for each counter of that kind on this.
+const HOARD: u16 = 32;
 /// The kind of those counters.
 const CHARGE: u32 = 9;
 /// Two picks between `k0` and `k1`, as `gx-compile` lays out a free pick for each mana.
@@ -105,11 +107,15 @@ const U_ABILITIES: [u32; 1] = [unit::word(unit::key(1, 1, unit::GENERIC), 1)];
 const C: [u32; 1] = made(5, 1);
 const CC: [u32; 1] = made(5, 2);
 
+/// `{C}`, none of it, and the step of its count.
+const PER_COUNTER: [u32; 2] = [made(5, 0)[0], 1 << 16];
+
 struct Book {
     ret: [Op; 1],
     add: [Op; 2],
     each: [Op; 13],
     add_two: [Op; 3],
+    per_counter: [Op; 5],
     sac_artifact: [Leg; 1],
     sac_self: [Leg; 1],
     sac_creature: [Leg; 1],
@@ -126,6 +132,9 @@ impl Book {
         assemble(two, &mut add_two).unwrap();
         assemble("RET", &mut ret).unwrap();
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+        let mut per_counter = [Op::ZERO; 5];
+        let count = "COUNT_COUNTERS r0, ctx.self, #9\nMUL r0, r0, k1\nADD r0, r0, k0\nADD_MANA ctx.controller, r0\nRET";
+        assemble(count, &mut per_counter).unwrap();
         let mut each = [Op::ZERO; 13];
         assemble(EACH, &mut each).unwrap();
         Self {
@@ -133,6 +142,7 @@ impl Book {
             add,
             each,
             add_two,
+            per_counter,
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
             sac_self: [takes(leg::SACRIFICE_SELF, 0)],
             sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
@@ -260,6 +270,7 @@ impl Program for Book {
             (TEAM, 0) => (false, &self.tap_two, &C),
             (VIAL, 0) => (true, &[], &W),
             (VIAL, 1) => (true, &self.counters[1..], &CC),
+            (HOARD, 0) => (true, &[], &PER_COUNTER),
             (SHELL, 0) => (false, &self.counters[..1], &CC),
             (PIT, 0) => (false, &self.sac_creature, &[]),
             (WAGON, 0) => (false, &self.tap_power, &[]),
@@ -269,6 +280,7 @@ impl Program for Book {
         let ops: &[Op] = match c {
             BRAID => &self.each,
             CONFLUX => &self.add_two,
+            HOARD => &self.per_counter,
             _ if mana => &self.add,
             _ => &self.ret,
         };
@@ -420,6 +432,15 @@ fn a_source_pays_with_its_counters() {
     let shell = [SHELL, WASTE, WASTE, WASTE];
     assert_eq!(pay_with(SP_3, &shell, false, 1), paid(&[1], &[], 0));
     assert_eq!(pay_with(SP_3, &shell, false, 2), paid(&[], &[], 0));
+}
+
+/// "Add {C} for each counter on this": as many as it holds now, and no source with none (CR 122.1, 605.3b, 608.2h).
+#[test]
+fn a_source_pays_one_mana_for_each_of_its_counters() {
+    let hoard = [HOARD, WASTE, WASTE];
+    assert_eq!(pay_with(SP_1, &hoard, false, 1), paid(&[0], &[], 0));
+    assert_eq!(pay_with(SP_2, &hoard, false, 2), paid(&[0], &[], 0));
+    assert_eq!(pay_with(SP_2, &hoard, false, 0), paid(&[1, 2], &[], 0));
 }
 
 /// `{3}` with two lands that add `{C}` each and a permanent that adds one more for each tap: the two lands pay, counted

@@ -130,13 +130,11 @@ pub mod filter {
 }
 
 /// The reads of a filter's [`needs`](gx_prog::filter::needs) the replacement probe
-/// does not fill: the event's group, the combat marks, the protector, the new
-/// object a move makes and the printed face. The object an ability is attached
-/// to is a fact of the site table (`fills::REPLACEMENT` does not fill it).
+/// does not fill: the event's group, the protector and the printed face. The
+/// object an ability is attached to, the new object a move makes and the
+/// combat marks are facts of the site table (`fills::REPLACEMENT` fills none).
 const UNFILLED: u16 = gx_prog::filter::needs::EVENT_GROUP
-    | gx_prog::filter::needs::MARK
     | gx_prog::filter::needs::PROTECTOR
-    | gx_prog::filter::needs::SOURCE_CARD
     | gx_prog::filter::needs::PRINTED;
 
 /// A face's compiled replacement filter rows, served by `Program::repl_filter`

@@ -357,6 +357,11 @@ pub enum Filter {
     // #3940 (D-LABEL append)
     /// The object's name is exactly `.0` (a name: vocabulary, not text).
     Named(String),
+    // #4988 shares a name with an earlier target (D-LABEL append)
+    /// The object has the same name as the referenced object (CR 201.2a): the
+    /// name the reference has as the effect applies. Only an earlier target
+    /// is lowered.
+    SharesNameWith(ObjRef),
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

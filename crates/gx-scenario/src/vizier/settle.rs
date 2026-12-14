@@ -92,8 +92,11 @@ impl Driver<'_> {
                 }
                 // Waiting triggers of one controller and one ability (myriad's
                 // exile of each copy, CR 702.116a) are placed in any order: the
-                // case names none, so they go in their row order (CR 603.3b).
-                Some((p, "trigger-order")) if in_combat && r.pending_alike => {
+                // case names none, so they go in their row order (CR 603.3b). A
+                // case whose next action is a choice orders them itself.
+                Some((p, "trigger-order"))
+                    if in_combat && r.pending_alike && !self.choice_follows() =>
+                {
                     let n = i64::try_from(r.pending_triggers).unwrap_or(0);
                     let mut args = vec![Arg::Word("ordered-ordinals".into())];
                     args.extend((1..=n).map(Arg::Int));
@@ -106,6 +109,23 @@ impl Driver<'_> {
             "drive:no-rest",
             "the combat did not end",
         ))
+    }
+
+    /// Whether the fixture action after the one being driven is a choice: it
+    /// answers what the engine asks next, so the reader leaves the question
+    /// to it.
+    fn choice_follows(&self) -> bool {
+        let next = self
+            .case
+            .actions
+            .get(self.at + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
+        matches!(
+            next,
+            Some(Act::Choose { .. } | Act::ChooseMany { .. } | Act::ChooseOrdered { .. })
+        )
     }
 
     /// Whether the next non-directive fixture action after `at` explicitly names

@@ -425,6 +425,36 @@ pub fn posed<'x, X: crate::control::CoreScratch + ?Sized, G: gx_view::derive::So
     }
 }
 
+/// Gives a `Scratch`'s `list` the legal list `codes` of the posed decision `d`, as if
+/// `step` had just posed it: for a caller that listed `d` itself (or copied the
+/// state it was listed in) and so knows the list, so `apply` reads its code
+/// there instead of listing again. `codes` must be `d`'s whole list in this
+/// state. A list over the buffer is not kept.
+pub fn keep<G: gx_view::derive::Source>(
+    (list, tag): (&mut [u32], &mut [u8; 16]),
+    g: &G,
+    d: &crate::control::Decision,
+    codes: &[u32],
+) {
+    clear_tag(tag);
+    let cap = list.len();
+    let Some(kept) = list.get_mut(..codes.len()) else {
+        return;
+    };
+    if codes.len() != usize::from(d.count) {
+        return;
+    }
+    kept.copy_from_slice(codes);
+    let id = Id {
+        addr: store_addr(g),
+        generation: d.tag,
+        frame: d.frame,
+        seat: d.seat,
+        kind: d.kind as u8,
+    };
+    set_tag(tag, id, d.count, cap);
+}
+
 /// Where an enumerator puts its codes.
 pub struct Sink<'a> {
     out: &'a mut [u32],

@@ -90,3 +90,6 @@ fn the_face_down_bit_is_the_held_windows() {
         assert!(matches!(r, Err(ExecError::Operand { .. })), "{window}");
     }
 }
+
+#[path = "foretold.rs"]
+mod foretold;

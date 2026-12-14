@@ -381,7 +381,7 @@ impl Mlp {
         l.option.acc(self.level, x, n, acc)?;
         if l.opts.rows() > 0 {
             for (j, a) in acc.chunks_exact_mut(d.hid).enumerate() {
-                l.opts.add(row(j), a);
+                l.opts.add(self.level, row(j), a)?;
             }
         }
         let out = &mut w.opt_h[..n * d.hid];

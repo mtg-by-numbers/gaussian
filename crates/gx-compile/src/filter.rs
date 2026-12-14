@@ -114,9 +114,11 @@ pub mod fills {
         | family::AT_TARGET
         | needs::DEFENDING
         | needs::EVENT_PLAYER
-        | needs::ATTACHED;
+        | needs::ATTACHED
+        | needs::SOURCE_CARD
+        | needs::MARK;
     /// A cost leg's object filter, at payment (CR 601.2h).
-    pub const COST: u16 = operand_x::AT_COST | needs::ATTACHED;
+    pub const COST: u16 = operand_x::AT_COST | needs::ATTACHED | needs::SOURCE_CARD;
     /// A blocking restriction, as blockers are declared (CR 509.1b): the
     /// source's attachment is read (CR 301.5).
     pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED;
@@ -129,7 +131,9 @@ pub mod fills {
         | relation::AT_ROUTINE
         | counters::AT_ROUTINE
         | family::AT_ROUTINE
-        | needs::ATTACHED;
+        | needs::ATTACHED
+        | needs::SOURCE_CARD
+        | needs::MARK;
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
     pub const TRIGGER: u16 =
         operand_read::AT_TRIGGER | counters::AT_TRIGGER | family::AT_TRIGGER | needs::ATTACHED;
@@ -151,6 +155,14 @@ pub const EVENT_PLAYER_SITE: &str = "engine:event player site";
 /// The refusal of a filter that reads the object the source is attached to
 /// (CR 301.5) at a site that does not fill it.
 pub const ATTACHED_SITE: &str = "engine:attachment site";
+
+/// The refusal of a filter that reads the card the source became (CR 400.7e)
+/// at a site that does not fill it.
+pub const SOURCE_CARD_SITE: &str = "engine:source card site";
+
+/// The refusal of a filter that reads the seats the source dealt damage to
+/// (CR 510.2) at a site that does not fill them.
+pub const MARK_SITE: &str = "engine:damage history site";
 
 /// The refusal of a counters atom at a site that does not count them.
 pub(crate) const COUNTER_SITE: &str = counters::SITE;
@@ -409,6 +421,7 @@ pub(super) fn literal(
         Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,
         Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
+        Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }
@@ -473,7 +486,9 @@ pub(crate) fn compile_in(
             | needs::COUNTERS
             | needs::PRINTED
             | needs::EVENT_PLAYER
-            | needs::ATTACHED)
+            | needs::ATTACHED
+            | needs::SOURCE_CARD
+            | needs::MARK)
         & !fills;
     // CR 122.1: only a site that counts counters may test a count of them, and
     // one count serves one kind.
@@ -502,6 +517,15 @@ pub(crate) fn compile_in(
     // engine fills it.
     if missing & needs::ATTACHED != 0 {
         return Err(ATTACHED_SITE.into());
+    }
+    // CR 400.7e: the card the source became is read only where the engine fills it.
+    if missing & needs::SOURCE_CARD != 0 {
+        return Err(SOURCE_CARD_SITE.into());
+    }
+    // CR 510.2: the seats the source dealt damage to are read only where the
+    // engine fills them.
+    if missing & needs::MARK != 0 {
+        return Err(MARK_SITE.into());
     }
     if missing != 0 {
         return Err(operand::NUMBER.into());

@@ -384,6 +384,13 @@ impl Spec {
         }
     }
 
+    /// [`Evaluator::hash`] of the evaluator this spec names, with no net
+    /// buffers made for it.
+    pub fn hash(&self) -> u64 {
+        let (core, net, facts) = (self.core(), None, None);
+        Evaluator { core, net, facts }.hash()
+    }
+
     /// The evaluator this spec names. With a net slot listed or a net prior
     /// it holds the net's read, its buffers allocated here, once
     /// ([`net::Read`]).

@@ -553,6 +553,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         },
         Some("SameObject") => same_object(a)?,
         Some("AttachedTo") => attached_to(a)?,
+        // CR 201.2a: "with the same name as" an earlier target; compile lowers only a target.
+        Some("SharesNameWith") => Filter::SharesNameWith(obj_ref(a)?),
         Some("Property") => {
             let p = a.get("property").unwrap_or(&Value::Null);
             let t = a.get("test").unwrap_or(&Value::Null);

@@ -60,6 +60,7 @@ mod game_seats_tests;
 #[cfg(test)]
 mod game_standin_tests;
 pub(crate) mod json;
+mod list;
 pub mod live;
 mod par;
 pub mod record;
@@ -70,6 +71,9 @@ pub mod share;
 mod slots;
 pub mod stall;
 pub mod stats;
+pub mod tally;
+#[cfg(test)]
+mod tally_tests;
 #[cfg(test)]
 mod tests;
 pub mod train;
@@ -89,6 +93,12 @@ struct Args {
     field: String,
     seeds: (u64, u64),
     cap: u64,
+    /// `--turns N`: the turn after which a game counts as capped.
+    turns: Option<u32>,
+    /// `--count-allocs`: count the engine's allocations in every apply.
+    count_allocs: bool,
+    /// `--summary`: the one-line JSON summary of the games, last.
+    summary: bool,
     out: Option<PathBuf>,
     commit: String,
     lists: Option<PathBuf>,
@@ -259,15 +269,12 @@ fn schedule(
     t: &game::Tables,
     w: &mut record::Sinks,
 ) -> Result<Vec<Row>, String> {
-    if a.jobs > 1 && a.seq.is_none() && w.game.is_none() {
-        let (batches, trainers) =
-            par::run_seeds(a.seeds, a.jobs, w.train.as_ref(), |seed, local| {
-                seed_rows(policies, a, t, seed, local)
-            })?;
-        if let Some(parent) = w.train.as_mut() {
-            for tr in trainers.into_iter().flatten() {
-                parent.merge(tr);
-            }
+    if a.jobs > 1 && a.seq.is_none() {
+        let (batches, locals) = par::run_seeds(a.seeds, a.jobs, w, |seed, local| {
+            seed_rows(policies, a, t, seed, local)
+        })?;
+        for local in locals {
+            w.merge(local);
         }
         return Ok(batches.into_iter().flatten().collect());
     }
@@ -330,11 +337,12 @@ fn table(a: &Args) -> Result<game::Tables, String> {
         Some(dir) => game::lists_for(Path::new(dir), a.decks.as_deref(), a.game_seats, a.standins)?,
         None => game::fixed()?,
     };
-    if t.seats == a.game_seats {
-        Ok(t)
+    let t = if t.seats == a.game_seats {
+        t
     } else {
-        t.with_seats(a.game_seats)
-    }
+        t.with_seats(a.game_seats)?
+    };
+    Ok(t.with_counts(a.turns, a.count_allocs))
 }
 
 /// `pair`'s run: the schedule, the statistics, the document and the summary.
@@ -345,10 +353,17 @@ fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), St
             .unwrap_or_else(|| vec![a.candidate.clone(), a.field.clone()]),
         argv,
     )?;
+    if share::batch() && a.summary {
+        return Err("--summary counts the process: not in a batch".into());
+    }
     if !share::batch() {
         cost::enable(a.cpu_limit, argv);
+        tally::reset();
     }
     let r = execute(policies, a, argv);
+    if a.summary && r.is_ok() {
+        println!("{}", tally::summary());
+    }
     if let Some(line) = cost::report().filter(|_| r.is_ok() && !share::batch()) {
         println!("{line}");
     }
@@ -356,11 +371,21 @@ fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), St
         drop(slot);
         w.finish();
     }
-    r
+    r.and_then(stall::verdict)
+}
+
+/// Reports the games of `rows` that ended in an engine error; how many.
+fn engine_errors(t: &game::Tables, rows: &[par::Row]) -> u64 {
+    let stalls = rows
+        .iter()
+        .filter_map(|r| Some((r.seed, r.rotation, r.stalled.as_deref()?)));
+    stall::report(&t.source, stalls)
 }
 
 /// `pair`'s run without the live status.
-fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String> {
+///
+/// `Ok` holds the games that ended in an engine error (not a capacity stall).
+fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String> {
     if let Some(names) = &a.seats {
         return seats::execute(policies, a, names, argv);
     }
@@ -447,6 +472,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     );
     println!("{}", detail(win_share, seq));
     stall::print(rows.iter().filter_map(|r| r.stalled.as_deref()));
+    let errors = engine_errors(&t, &rows);
     if let Some(cost) = search_arm::report().filter(|_| !share::batch()) {
         println!("{cost}");
     }
@@ -459,7 +485,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     if a.self_check.is_some() {
         self_check(&rows, a, win_share, place)?;
     }
-    Ok(())
+    Ok(errors)
 }
 
 /// `, read at a sequential stop after seed S` when `--seq` stopped the run

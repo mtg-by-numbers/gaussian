@@ -18,6 +18,10 @@ group! {
     /// board when the source is gone, not what was attached to it as it left
     /// (CR 113.7a, 608.2h).
     CountAttachedReadsLiveBoard,
+    /// A count of what was attached to a gone source takes an attached card
+    /// that changed zones since for a new object in its slot, and leaves it
+    /// out where the rule counts it (CR 400.7, 608.2h).
+    CountAttachedIncarnationOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LkiCountersDropped, "lki-counters-dropped"),
     (M::CountAllKindsFirstOnly, "count-all-kinds-first-only"),
     (M::CountAttachedReadsLiveBoard, "count-attached-reads-live-board"),
+    (M::CountAttachedIncarnationOnly, "count-attached-incarnation-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -54,6 +59,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-count-of-what-was-attached-counts-one-that-left-since",
         ],
     ),
+    (
+        M::CountAttachedIncarnationOnly,
+        &["608.2h"],
+        &["a-count-of-what-was-attached-counts-a-card-that-moved-beside-a-token"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -64,4 +74,5 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::CountAllKindsFirstOnly, "gx-core::exec::counters"),
     (M::CountAttachedReadsLiveBoard, "gx-core::exec::each"),
+    (M::CountAttachedIncarnationOnly, "gx-core::exec::each"),
 ];

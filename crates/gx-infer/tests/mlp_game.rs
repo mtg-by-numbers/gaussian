@@ -21,6 +21,9 @@ use gx_infer::kit::{Owned, check};
 use gx_infer::mlp::{Dims, MlpArch, test_net, test_net_dims};
 use gx_infer::model::{Heads, Model, Out, POT, Scratch};
 use gx_simd::Level;
+
+/// The options a decision may name rows of in the wanted-rows check.
+const OPTIONS_SEEN: usize = 64;
 use gx_state::scratch::n4::Scratch as Work;
 
 /// The answering seat's rows at one decision, or `None` when it does not
@@ -186,6 +189,32 @@ fn both_paths(m: &dyn Model, e: &dyn SeatEncoder, v: &SeatView<'_>, p: Option<&P
     assert_eq!(armed.disarm(), 0, "the live path allocated");
     assert_eq!(k.expect("a live path"), Ok(n));
     assert_eq!(a, b, "{}", info.name);
+    if let Some(p) = p {
+        wanted_rows(m, v, p, want, &b);
+    }
+}
+
+/// A decision's evaluation naming the option rows to read (`Pending::wanted`):
+/// over the full evaluation's cells, it writes the same logits at those rows
+/// and touches no other, for subsets of every shape (none, one, the last, every
+/// other, reversed, repeated, all; a row past the options writes nothing and
+/// leaves the refusal to the reader).
+fn wanted_rows(m: &dyn Model, v: &SeatView<'_>, p: &Pending<'_>, want: Heads, full: &[i32]) {
+    let n = p.codes.len().min(OPTIONS_SEEN) as u16;
+    let ends = [n.saturating_sub(1)];
+    let evens: Vec<u16> = (0..n).step_by(2).collect();
+    let rev: Vec<u16> = (0..n).rev().collect();
+    let twice = [0u16, 0, n.saturating_sub(1)];
+    let all: Vec<u16> = (0..n).collect();
+    let mut work = Scratch::new(m.info());
+    let sets: [&[u16]; 6] = [&[], &ends, &evens, &rev, &twice, &all];
+    for rows in sets {
+        let mut c = full.to_vec();
+        let q = p.with_wanted(rows);
+        let k = m.eval_view(v, Some(&q), want, &mut work, &mut Out { cells: &mut c });
+        assert!(k.expect("a live path").is_ok(), "{rows:?}");
+        assert_eq!(c, full, "{} rows {rows:?}", m.info().name);
+    }
 }
 
 #[test]

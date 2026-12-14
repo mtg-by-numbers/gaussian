@@ -27,6 +27,7 @@
 
 mod compare;
 mod expect;
+mod state;
 pub use compare::{Regression, regressions, render};
 
 use crate::dsl::{self, Zone};
@@ -63,6 +64,8 @@ pub struct Result {
     pub id: String,
     pub verdict: Verdict,
     pub note: String,
+    /// The case's `state` leaves a seat, a life or a zone out: facts the engine holds that the case does not give, not looked at.
+    pub unread: bool,
 }
 
 fn str_of<'v>(v: &'v Value, k: &str) -> &'v str {
@@ -118,7 +121,8 @@ const STEP_KEYS: [(&str, &[&str]); 10] = [
     ("play", &["seat", "card"]),
     ("pass-to", &["seat", "active", "step"]),
 ];
-const EXPECT_KEYS: [(&str, &[&str]); 13] = [
+const EXPECT_KEYS: [(&str, &[&str]); 14] = [
+    ("state", &[]),
     ("count", &["zone", "named", "is"]),
     ("keywords", &["has", "lacks"]),
     ("types", &["has", "lacks"]),
@@ -472,7 +476,15 @@ fn step_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
 pub fn run_case(case: &Value) -> Result {
     let id = str_of(case, "id").to_string();
     let (verdict, note) = verdict_of(case);
-    Result { id, verdict, note }
+    // Only a case that ran leaves facts unread.
+    let ran = matches!(verdict, Verdict::Passed | Verdict::Different);
+    let unread = ran && state::unread(case);
+    Result {
+        id,
+        verdict,
+        note,
+        unread,
+    }
 }
 
 fn verdict_of(case: &Value) -> (Verdict, String) {
@@ -489,13 +501,20 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
     let mut engine = CoreEngine::new();
     let (outcome, why) = run::run_traced(&sc, &Pin::parse("100.1\n"), &mut engine);
     let first = |ps: &[dsl::Problem]| ps.first().map(ToString::to_string).unwrap_or_default();
+    let lines = |ps: &[dsl::Problem]| {
+        ps.iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     match (outcome, why) {
         (Outcome::Pass, _) => (Verdict::Passed, String::new()),
         (Outcome::Fail(ps), Some(Failure::Setup)) if first(&ps).contains("oracle") => {
             (Verdict::NotCompiled, first(&ps))
         }
         (Outcome::Fail(ps), Some(Failure::Setup)) => not_said(first(&ps)),
-        (Outcome::Fail(ps), _) => (Verdict::Different, first(&ps)),
+        // Each difference is a line of its own in the note.
+        (Outcome::Fail(ps), _) => (Verdict::Different, lines(&ps)),
         (Outcome::NotImpl(ps), _) => (Verdict::NotCompiled, first(&ps)),
         (Outcome::Invalid(ps), _) => not_said(first(&ps)),
         (Outcome::Dry, _) => not_said("the engine observed nothing".into()),
@@ -522,6 +541,7 @@ pub fn run_lines(src: &str, threads: usize) -> Vec<Result> {
                                 id: format!("line {}", i + 1),
                                 verdict: Verdict::NotExpressible,
                                 note: "not JSON".into(),
+                                unread: false,
                             },
                         };
                         done.lock().unwrap().push((i, r));
@@ -541,9 +561,10 @@ pub fn run_lines(src: &str, threads: usize) -> Vec<Result> {
 pub fn report(results: &[Result]) -> String {
     let mut out = String::new();
     for r in results {
+        let unread = if r.unread { ",\"unread\":true" } else { "" };
         writeln!(
             out,
-            "{{\"id\":{},\"verdict\":\"{}\",\"note\":{}}}",
+            "{{\"id\":{},\"verdict\":\"{}\",\"note\":{}{unread}}}",
             quote(&r.id),
             r.verdict.word(),
             quote(&r.note)
@@ -554,6 +575,16 @@ pub fn report(results: &[Result]) -> String {
     let (pass, diff) = (n(Verdict::Passed), n(Verdict::Different));
     let unsupported = n(Verdict::NotCompiled) + n(Verdict::NotExpressible);
     writeln!(out, "{pass} of {} supported passed, {unsupported} unsupported ({diff} different, {} not compiled, {} not expressible)", pass + diff, n(Verdict::NotCompiled), n(Verdict::NotExpressible)).unwrap();
+    let unread = results.iter().filter(|r| r.unread).count();
+    if unread > 0 {
+        let end = out.trim_end().len();
+        out.truncate(end);
+        writeln!(
+            out,
+            ", {unread} with facts the case does not give (not looked at)"
+        )
+        .unwrap();
+    }
     out
 }
 
@@ -563,6 +594,7 @@ fn quote(s: &str) -> String {
         match c {
             '"' => o.push_str("\\\""),
             '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
             c if c.is_control() => o.push(' '),
             c => o.push(c),
         }

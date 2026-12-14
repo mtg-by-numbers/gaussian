@@ -5,8 +5,8 @@
 use std::mem::offset_of;
 
 use gx_core::control::{Ctx, Decision, Env, FrameKind, choose, frame_at};
-use gx_core::legal::operand::{Action, OBJECT_BASE, decode};
-use gx_oracle::canon::{act, pack};
+use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, target};
+use gx_oracle::canon::{act, owner_flag, pack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
@@ -56,6 +56,34 @@ impl<P: Program> CanonSession<'_, P> {
             .is_some_and(|f| choose::asks_host(&mut cx, f))
     }
 
+    /// The permanents one may enter as a copy of (CR 614.1c, 707.2) as the contract's optional pick: one
+    /// `PICK` each, and `DONE` for entering as itself.
+    fn encode_copy(&mut self, codes: &[u32]) -> Option<()> {
+        self.cands.clear();
+        for (i, &c) in codes.iter().enumerate() {
+            let code = match decode(c) {
+                Action::Choose { n: 0 } => pack(act::DONE, 0, 0, 0, 0),
+                Action::Choose { n } if let Ref::Object(sl) = target(n) => {
+                    let Some(r) = self.refs.ref_of(self.g, sl) else {
+                        self.stop_with(ExceptionClass::Unencodable, "pick object has no ref");
+                        return None;
+                    };
+                    pack(act::PICK, r, 0, 0, owner_flag(self.owner_of(sl)))
+                }
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "unexpected copy code");
+                    return None;
+                }
+            };
+            self.cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        Some(())
+    }
+
     /// A plain choose (CR 608.2d) by its kind: a damage or object count, an
     /// object pick, a colour or a creature type.
     pub(super) fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
@@ -79,6 +107,10 @@ impl<P: Program> CanonSession<'_, P> {
             Some(choose::kind::COLOUR | choose::kind::OPTION | choose::kind::WORD) => {
                 self.encode_numbers(codes, act::MODE)
             }
+            // What a permanent enters as a copy of (CR 614.1c, 707.2): no target, an optional pick.
+            Some(choose::kind::TYPE) if copy_list(codes) && self.asks_host(d) => {
+                self.encode_copy(codes)
+            }
             // What an Aura put onto the battlefield enchants (CR 303.4f) is
             // asked in the same frame: a permanent, as a cast Aura's target is.
             Some(choose::kind::TYPE) if self.asks_host(d) => self.encode_targets(codes),
@@ -91,6 +123,20 @@ impl<P: Program> CanonSession<'_, P> {
     }
 }
 
+/// Whether a listing of the creature-type kind's frame that asks for a permanent is the "may enter as
+/// a copy" choice: answer 0 is none and the rest are objects. An Aura's host list holds objects or
+/// seats, never one seat beside objects (CR 303.4f).
+pub(super) fn copy_list(codes: &[u32]) -> bool {
+    let picks = |c: &u32| match decode(*c) {
+        Action::Choose { n } => Some(n),
+        _ => None,
+    };
+    codes.iter().any(|c| picks(c) == Some(0))
+        && codes
+            .iter()
+            .all(|c| picks(c).is_some_and(|n| n == 0 || matches!(target(n), Ref::Object(_))))
+}
+
 /// The place of creature type `name` in the contract's list: the count of
 /// listed names that sort before it (the list is the program's creature names
 /// in byte order, so no table is built), or `None` for a name off the list.
@@ -101,4 +147,23 @@ pub(super) fn creature_type_rank(name: &str) -> Option<u16> {
         before += u16::from(n < name);
     }
     found.then_some(before)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_core::legal::{class, code};
+
+    /// CR 614.1c, 707.2: "you may have this enter as a copy of" lists none (0) beside objects, which is an optional pick; what
+    /// an Aura enchants (CR 303.4f) lists objects alone, or seats.
+    #[test]
+    fn only_a_copy_choice_lists_none_beside_objects() {
+        let list = |ns: &[u32]| {
+            let codes: Vec<u32> = ns.iter().map(|&n| code(class::CHOOSE, n)).collect();
+            copy_list(&codes)
+        };
+        assert!(list(&[0, OBJECT_BASE + 4, OBJECT_BASE + 9]));
+        assert!(!list(&[OBJECT_BASE + 4, OBJECT_BASE + 9]));
+        assert!(!list(&[0, 1]));
+    }
 }

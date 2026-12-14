@@ -21,7 +21,6 @@ use gx_bench::real_cmdr::standins::stand_in;
 use gx_bench::real_cmdr::{self};
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
-use gx_core::legal;
 use gx_encode::facts::{CardFacts, card_key};
 use gx_encode::view::{Board, FullView};
 use gx_policy::Ctx as PolCtx;
@@ -37,6 +36,7 @@ use gx_view::derive::Buffer;
 use crate::pair::arm::{Arm, Pos};
 use crate::pair::record::Tape;
 use crate::pair::share;
+use crate::pair::tally::{self, End};
 use crate::pair::train::{Asked, Trainer};
 use crate::pair::{cost, live as lv};
 
@@ -80,6 +80,10 @@ pub struct Tables {
     /// The printed card facts of every card of `book`, built once per run
     /// (SRCH-WALK1) and borrowed by every seat of every game.
     pub facts: CardFacts,
+    /// `--turns N`: a game still going past this turn counts as capped.
+    pub max_turns: u32,
+    /// `--count-allocs`: each apply runs armed, its allocations counted.
+    pub count_allocs: bool,
 }
 
 /// The facts table of `book`, built once for the run, with each card's
@@ -145,6 +149,8 @@ pub fn fixed() -> Result<Tables, String> {
         seats: N,
         source: Source::Fixed,
         standins: Stamp::none(N),
+        max_turns: u32::MAX,
+        count_allocs: false,
     })
 }
 
@@ -164,6 +170,14 @@ impl Tables {
             self.standins.commander.truncate(seats);
         }
         Ok(self)
+    }
+
+    /// These tables played to turn `turns` (`None`: no turn cap), the engine's
+    /// allocations in each apply counted when `allocs`.
+    pub fn with_counts(mut self, turns: Option<u32>, allocs: bool) -> Tables {
+        self.max_turns = turns.unwrap_or(u32::MAX);
+        self.count_allocs = allocs;
+        self
     }
 }
 
@@ -336,6 +350,8 @@ pub(crate) fn link_in(
         seats,
         source: Source::Lists(found.into_iter().map(|(stem, _)| stem).collect()),
         standins: Stamp::of(&stood_all.iter().map(Option::as_ref).collect::<Vec<_>>()),
+        max_turns: u32::MAX,
+        count_allocs: false,
     })
 }
 
@@ -399,31 +415,6 @@ fn refused(r: &link::Refused) -> String {
         r.by_reason.len(),
         top.join(" ")
     )
-}
-
-/// The legal list of `dec`: the `Scratch`'s posed list when it still holds
-/// it, else a fresh listing.
-fn list_codes(
-    x: &mut Scratch,
-    g: &mut St,
-    d: &mut Dv,
-    program: &dyn gx_view::ce::part::Program,
-    dec: &Decision,
-) -> Vec<u32> {
-    if let Some(codes) = legal::posed(&*x, &*g, dec) {
-        return codes.to_vec();
-    }
-    let mut src = StoreRng;
-    let mut env = Env::new(&mut src, program, &mut *x);
-    let mut log = ();
-    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
-    let Some(f) = cx.frame(dec.frame) else {
-        return Vec::new();
-    };
-    let mut out = vec![0u32; usize::from(dec.count)];
-    let mut sink = legal::Sink::all(&mut out);
-    legal::enumerate(&mut cx, f, dec.kind, &mut sink);
-    out
 }
 
 /// Starts `seed`'s game over `t`'s decks shifted by `deck_shift` (seat `i`
@@ -541,7 +532,7 @@ impl Live {
 
     /// The posed decision's legal list.
     pub fn codes(&mut self, t: &Tables) -> Vec<u32> {
-        list_codes(&mut self.x, &mut self.g, &mut self.d, &t.book, &self.dec)
+        super::list::codes(&mut self.x, &mut self.g, &mut self.d, &t.book, &self.dec)
     }
 
     /// Runs `f` over the clairvoyant view (every hand and library listed) of
@@ -599,9 +590,12 @@ impl Live {
         let mut src = StoreRng;
         let program: &dyn gx_view::ce::part::Program = &t.book;
         let mut env = Env::new(&mut src, program, &mut *self.x);
+        let armed = t.count_allocs.then(gx_alloc::check::arm);
         let o =
-            apply::<J, L, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env, self.dec.tag, i)
-                .map_err(|e| super::stall::refusal(decisions, &e))?;
+            apply::<J, L, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env, self.dec.tag, i);
+        tally::allocated(armed.map_or(0, gx_alloc::check::Armed::disarm));
+        tally::stalled(env.stalls);
+        let o = o.map_err(|e| super::stall::refusal(decisions, &e))?;
         note_left(&self.g, decisions, &mut self.left_at);
         match o {
             Outcome::Decision(next) => {
@@ -693,6 +687,12 @@ pub fn play_rotated(
         tp.end(&live.g);
     }
     let r = r.map(|()| live.played());
+    tally::done(match &r {
+        Err(why) => super::stall::end(why),
+        Ok(p) if p.over => End::Ended,
+        Ok(_) if live.g.turn_plan.turn_no > t.max_turns => End::TurnCap,
+        Ok(_) => End::DecisionCap,
+    });
     lv::game_over(r.is_err(), r.as_ref().is_ok_and(|p| p.capped));
     if let Some(tr) = train {
         tr.end(seed, &r, &live.g);
@@ -712,7 +712,7 @@ fn steps(
 ) -> Result<(), String> {
     let probe = lv::slot();
     let mut meter = cost::Meter::start();
-    while live.decisions < cap {
+    while live.decisions < cap && live.g.turn_plan.turn_no <= t.max_turns {
         let codes = meter.listing(live.decisions + 1, || live.codes(t));
         if codes.is_empty() {
             return Err(format!(

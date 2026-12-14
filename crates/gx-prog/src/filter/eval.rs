@@ -48,6 +48,17 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             ),
             1,
         )),
+        // CR 201.2a: the candidate's name is the name of earlier target `value`.
+        atom::SHARES_NAME => Some((
+            i16::from(
+                c.name != 0
+                    && cx
+                        .names
+                        .get(a.value as u16 as usize)
+                        .is_some_and(|&n| n == c.name),
+            ),
+            1,
+        )),
         // CR 702.51a: a keyword family of the candidate's face.
         atom::FAMILY => Some((i16::from(c.family & a.value as u8 != 0), 1)),
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.

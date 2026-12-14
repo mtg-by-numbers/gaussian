@@ -732,7 +732,7 @@ fn an_amount_read_from_the_source_or_a_set_lowers() {
 }
 
 /// A property that is no counted read stays refused by name: toughness of the
-/// source, and a colour for each unit.
+/// source. A colour for each unit of a counted read is its own effect.
 #[test]
 fn an_amount_that_is_not_a_board_read_still_refuses() {
     let m = repeat("Once", &property_of_source("Toughness"), &amount("Colorless", 1));
@@ -740,5 +740,8 @@ fn an_amount_that_is_not_a_board_read_still_refuses() {
     let m = repeat("Once", &property_of_source("ManaValue"), &amount("Colorless", 1));
     assert_eq!(lower(&m, "null"), Err("shape:mana repeat amount".into()));
     let m = repeat("EachUnit", counters_on_source(), &any_colour());
-    assert_eq!(lower(&m, "null"), Err("shape:mana counted choice".into()));
+    assert!(matches!(
+        lower(&m, "null"),
+        Ok(Effect::AddManaCountedEach { colours, .. }) if colours.len() == 5
+    ));
 }

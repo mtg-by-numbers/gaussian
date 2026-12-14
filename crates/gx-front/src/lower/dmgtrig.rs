@@ -6,7 +6,8 @@
 //! either, one occurrence for each source and recipient, one for each
 //! recipient (CR 510.2: several sources at once), or one for each source
 //! (CR 603.2c, 510.2: several recipients at once). In such a trigger's body,
-//! `EventAmount` ("that much") lowers to `Expr::EventAmount` (CR 603.2, 120.3);
+//! `EventAmount` ("that much") lowers to `Expr::EventAmount` (CR 603.2, 120.3),
+//! also in the body of a trigger on life gained or lost (CR 119.3);
 //! anywhere else it refuses by its kind as before. Refused by name: other
 //! groupings, kinds and source kinds, and a recipient that names a target or
 //! another event object (`shape:damage refers to event`).
@@ -42,7 +43,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/5";
+pub const VERSION: &str = "dmgtrig/6";
 
 /// [`IN_BODY`]: not a damage trigger's body.
 const NONE: u8 = 0;
@@ -51,6 +52,9 @@ const DAMAGE: u8 = 1;
 /// [`IN_BODY`]: the body of damage grouped by recipient about the source, whose
 /// "those creatures" is the batch's sources that hit the recipient ([`members`]).
 const MEMBERS: u8 = 2;
+/// [`IN_BODY`]: the body of a trigger on life gained or lost, whose "that
+/// much" is the event's points.
+const AMOUNT: u8 = 3;
 
 std::thread_local! {
     /// What kind of damage trigger's body is being lowered ([`NONE`], [`DAMAGE`], [`MEMBERS`]).
@@ -80,6 +84,8 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             MEMBERS
         }
         TriggerEvent::Damage(_) => DAMAGE,
+        // CR 119.3: the engine keeps the points of a gain or loss on the trigger.
+        TriggerEvent::GainsLife(_) | TriggerEvent::LosesLife(_) => AMOUNT,
         _ => NONE,
     };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
@@ -98,7 +104,12 @@ pub(super) fn outside<T>(f: impl FnOnce() -> T) -> T {
 /// recipient's group, CR 603.2, 120.3) inside a damage trigger's body, or
 /// `None` for today's `Expr::EventAmount` refusal anywhere else.
 pub fn amount() -> Option<Num> {
-    (IN_BODY.with(Cell::get) != NONE).then(|| Num::Expr(Box::new(Expr::EventAmount)))
+    let on = IN_BODY.with(Cell::get);
+    // Wrong lowering (CR 119.3, 603.2): "that much" of a life event reads one.
+    if on == AMOUNT && crate::toggle::on("life-trigger-amount-one") {
+        return Some(Num::Fixed(1));
+    }
+    (on != NONE).then(|| Num::Expr(Box::new(Expr::EventAmount)))
 }
 
 /// `ObjectSet::Damage` of the sources ("those creatures", CR 510.2, 603.2c, 608.2c):

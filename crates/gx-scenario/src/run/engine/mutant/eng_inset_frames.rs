@@ -25,6 +25,15 @@ group! {
     OmenShowsInsetOffStack,
     /// Unpreparing a permanent leaves its designation on it (wrong, CR 723.3b).
     UnprepareKeepsDesignation,
+    /// Drawing an Omen card counts it as two cards drawn (wrong, CR 721.2c).
+    OmenDrawCountsTwo,
+    /// Drawing a card with a prepare spell counts it as two cards drawn
+    /// (wrong, CR 723.2c).
+    PrepareDrawCountsTwo,
+    /// A card with no Omen lists an inset to cast (wrong, CR 721.2a).
+    InsetOfferedWithoutOmen,
+    /// A card with no prepare spell becomes prepared (wrong, CR 723.2a).
+    PrepareSpellOnAnyCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +45,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OmenSpellKeepsCardTypes, "omen-spell-keeps-card-types"),
     (M::OmenShowsInsetOffStack, "omen-shows-inset-off-stack"),
     (M::UnprepareKeepsDesignation, "unprepare-keeps-designation"),
+    (M::OmenDrawCountsTwo, "omen-draw-counts-two"),
+    (M::PrepareDrawCountsTwo, "prepare-draw-counts-two"),
+    (M::InsetOfferedWithoutOmen, "inset-offered-without-omen"),
+    (M::PrepareSpellOnAnyCard, "prepare-spell-on-any-card"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -79,6 +92,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["723.3b"],
         &["a-rule-that-unprepares-a-permanent-removes-its-designation"],
     ),
+    (
+        M::OmenDrawCountsTwo,
+        &["721.2c"],
+        &["an-omen-card-drawn-is-one-card"],
+    ),
+    (
+        M::PrepareDrawCountsTwo,
+        &["723.2c"],
+        &["a-prepare-card-drawn-is-one-card"],
+    ),
+    (
+        M::InsetOfferedWithoutOmen,
+        &["721.2a"],
+        &["only-a-card-with-an-omen-lists-an-inset-to-cast"],
+    ),
+    (
+        M::PrepareSpellOnAnyCard,
+        &["723.2", "723.2a"],
+        &["only-a-card-with-a-prepare-spell-becomes-prepared"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -90,4 +123,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OmenSpellKeepsCardTypes, "gx-view::chars"),
     (M::OmenShowsInsetOffStack, "gx-view::chars"),
     (M::UnprepareKeepsDesignation, "gx-core::exec::prepare"),
+    (M::OmenDrawCountsTwo, "gx-core::exec"),
+    (M::PrepareDrawCountsTwo, "gx-core::exec"),
+    (M::InsetOfferedWithoutOmen, "gx-core::control::cast::faces"),
+    (M::PrepareSpellOnAnyCard, "gx-core::exec::prepare"),
 ];

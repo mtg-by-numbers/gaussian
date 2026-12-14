@@ -89,19 +89,23 @@ impl Canon {
 
     /// Cards put together on top of a library, or on its bottom, are ordered by their owner (CR 401.4): one `PICK` per
     /// card, the first put first, so that the last ends outermost.
-    fn put_order(&mut self, game: &Game, me: PlayerId, why: &str, mut cards: Vec<ObjectId>) -> Vec<ObjectId> {
+    fn put_order(&mut self, game: &Game, me: PlayerId, why: &str, cards: Vec<ObjectId>) -> Vec<ObjectId> {
         if !matches!(why, "PutOnTop" | "PutOnBottom") {
             return cards;
         }
-        let mut put = Vec::with_capacity(cards.len());
-        while cards.len() > 1 {
-            let recs: Vec<OptRec> = cards.iter().map(|&c| OptRec { kind: act::PICK, source: self.r(Some(c)), owner: owner_of(game, c), ..OptRec::default() }).collect();
-            let i = self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)).unwrap_or(0);
-            put.push(cards.remove(i));
-        }
-        put.extend(cards);
+        let put = self.ordered(game, me, &cards);
         self.put_top = if why == "PutOnTop" { put.clone() } else { Vec::new() };
         put
+    }
+
+    /// `cards` in the order their owner puts them on one end of a library (`canon_map::put_in_order`).
+    fn ordered(&mut self, game: &Game, me: PlayerId, cards: &[ObjectId]) -> Vec<ObjectId> {
+        let recs = self.card_refs(game, cards);
+        put_in_order(&mut self.sess, me.0, &recs, &at(game)).into_iter().map(|i| cards[i]).collect()
+    }
+
+    fn card_refs(&mut self, game: &Game, cards: &[ObjectId]) -> Vec<(u16, Option<u8>)> {
+        cards.iter().map(|&c| (self.r(Some(c)), owner_of(game, c))).collect()
     }
 
     /// Partner B's second request for cards just ordered by [`Self::put_order`] (moved from a graveyard, say): where in
@@ -251,14 +255,17 @@ impl Canon {
     }
 
     /// The modes of a modal spell or ability (CR 700.2) as gaussian's: one `CHOOSE` of `MODE` options per mode,
-    /// `x` the mode's printed ordinal, a mode already chosen not offered again.
+    /// `x` the mode's printed ordinal, a mode already chosen not offered again, nor one whose own cost cannot be paid
+    /// beside those chosen (`mode_sets`).
     pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], least: usize, most: usize) -> Option<Answer> {
         let mut left: Vec<u32> = eligible.to_vec();
         left.sort_unstable();
         left.dedup();
         let mut chosen = Vec::new();
         for n in 0..most.max(least).min(left.len()) {
-            let mut recs: Vec<OptRec> = left.iter().map(|&m| OptRec { mode: m as u16, ..OptRec::new(act::MODE) }).collect();
+            let taken = chosen.iter().fold(0u32, |set, &m: &u32| set | 1 << m);
+            let offered: Vec<u32> = left.iter().copied().filter(|&m| self.mode_sets.as_ref().is_none_or(|sets| sets.contains(&(taken | 1 << m)))).collect();
+            let mut recs: Vec<OptRec> = offered.iter().map(|&m| OptRec { mode: m as u16, ..OptRec::new(act::MODE) }).collect();
             // "Choose one or more": the choice may stop once it has the fewest (CR 700.2d).
             if n >= least {
                 recs.push(OptRec::new(act::DONE));
@@ -267,7 +274,8 @@ impl Canon {
             if recs[i].kind == act::DONE {
                 break;
             }
-            chosen.push(left.remove(i));
+            chosen.push(offered[i]);
+            left.retain(|&m| m != offered[i]);
         }
         Some(Answer::Modes(chosen.into_iter().map(|m| m as u8).collect()))
     }
@@ -359,36 +367,74 @@ impl Canon {
             }
     }
 
-    /// A look at some cards that sets up to `max` of them aside (to the hand, exile or the graveyard: CR 702.75a
-    /// hideaway, an impulse dig) and puts the rest on the bottom, as gaussian's pick list: one `PICK` per card set
-    /// aside, `DONE` once the fewest are chosen. The rest keep their order. `None` (native) for any other shape.
-    pub(crate) fn set_aside(&mut self, game: &Game, me: PlayerId, purpose: u64, cards: &[ObjectId], dests: &[Destination]) -> Option<Answer> {
-        if dests.len() != 2 {
+    /// Cards looked at and split among places (CR 701.20a, 401.4, 701.62a manifest dread) as gaussian asks it: the
+    /// cards of each place but the one that takes the rest, in the request's order, one `PICK` per card and `DONE` once
+    /// the fewest are chosen; then, where the rest go back to the library "in any order" (`any_order`, or nothing else is
+    /// asked), that order, one `PICK` per card, the last put outermost; then "you may shuffle". Partner B takes the order
+    /// from the answer and does not say whether the card asks for one. `None` (native) for any other shape.
+    pub(crate) fn looked(&mut self, game: &Game, me: PlayerId, purpose: u64, cards: &[ObjectId], dests: &[Destination], may_shuffle: bool, any_order: bool) -> Option<Answer> {
+        use DestinationKind::{BattlefieldFaceDown, Exile, Graveyard, Hand, LibraryBottom, LibraryTop};
+        let rest = dests.iter().rposition(|d| d.max as usize >= cards.len() && cards.iter().all(|c| d.eligible.contains(c)))?;
+        let library = matches!(dests[rest].kind, LibraryTop | LibraryBottom);
+        if !library && (dests.len() == 1 || !matches!(dests[rest].kind, Graveyard | Exile | Hand)) {
             return None;
         }
-        let rest = dests.iter().position(|d| d.kind == DestinationKind::LibraryBottom && cards.iter().all(|c| d.eligible.contains(c)))?;
-        let pick = 1 - rest;
-        let (lo, hi) = (dests[pick].min as usize, dests[pick].max as usize);
-        self.follow(game);
-        let at = at(game);
-        let mut chosen: Vec<ObjectId> = Vec::new();
-        while chosen.len() < hi {
-            let left: Vec<ObjectId> = dests[pick].eligible.iter().copied().filter(|c| !chosen.contains(c)).collect();
-            let mut recs: Vec<OptRec> =
-                left.iter().map(|&c| OptRec { kind: act::PICK, source: self.r(Some(c)), owner: owner_of(game, c), ..OptRec::default() }).collect();
-            if chosen.len() >= lo {
-                recs.push(OptRec::new(act::DONE));
-            }
-            let Some(i) = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at) else { break };
-            if recs[i].kind == act::DONE {
-                break;
-            }
-            chosen.push(left[i]);
+        let one_place = |d: &Destination| matches!(d.kind, Hand | Exile | Graveyard | BattlefieldFaceDown) || d.max <= 1;
+        if !dests.iter().enumerate().all(|(i, d)| i == rest || one_place(d)) {
+            return None;
         }
-        let mut placements = vec![Vec::new(), Vec::new()];
-        placements[rest] = cards.iter().copied().filter(|c| !chosen.contains(c)).collect();
-        placements[pick] = chosen;
-        Some(Answer::Placements { placements, shuffle: false })
+        self.follow(game);
+        let mut left = cards.to_vec();
+        let mut placements = vec![Vec::new(); dests.len()];
+        for (i, d) in dests.iter().enumerate().filter(|&(i, _)| i != rest) {
+            let may: Vec<ObjectId> = d.eligible.iter().copied().filter(|c| left.contains(c)).collect();
+            let recs = self.card_refs(game, &may);
+            placements[i] = pick_some(&mut self.sess, me.0, purpose, &recs, d.min as usize, d.max as usize, &at(game)).into_iter().map(|j| may[j]).collect();
+            left.retain(|c| !placements[i].contains(c));
+        }
+        if library && (any_order || dests.len() == 1) {
+            left = self.ordered(game, me, &left);
+            // The card put on top last is the top one, which partner B names first.
+            if dests[rest].kind == LibraryTop {
+                left.reverse();
+            }
+        }
+        placements[rest] = left;
+        let shuffle = may_shuffle && matches!(self.may(game, me, purpose), Some(Answer::Yes));
+        Some(Answer::Placements { placements, shuffle })
+    }
+
+    /// "You may have this enter as a copy of" a permanent (CR 614.1c, 707.2): partner B asks whether, then which, and not
+    /// which when there is one. gaussian's is the optional pick of one object (`canon.rs`): the candidates are read off a
+    /// copy of the game that says yes, and the one picked answers the second question. `None` where they cannot be read.
+    pub(crate) fn enter_as_copy(&mut self, game: &Game, request: &Request, source: ObjectId) -> Option<Answer> {
+        let me = request.player;
+        let mut probe = game.clone();
+        probe.answer(request.id, me, Answer::Yes).ok()?;
+        let which = match probe.pending().map(|r| (r.player, &r.kind)) {
+            Some((p, RequestKind::ChooseTarget { purpose: Purpose::CopyWhich, candidates, .. })) if p == me => {
+                candidates.iter().filter_map(|t| t.object()).collect()
+            }
+            _ => {
+                // One candidate: the permanent whose card the copy now has.
+                let before = game.state.zone(Zone::BATTLEFIELD);
+                let entered = probe.state.zone(Zone::BATTLEFIELD).iter().copied().find(|o| !before.contains(o))?;
+                let card = probe.chars(entered).card;
+                before.iter().copied().filter(|&o| game.chars(o).card == card).collect::<Vec<_>>()
+            }
+        };
+        if which.is_empty() {
+            return None;
+        }
+        self.follow(game);
+        let recs = self.card_refs(game, &which);
+        Some(match decide_optional_pick(&mut self.sess, me.0, 0, &recs, &at(game)) {
+            Some(i) => {
+                self.pending_pick = Some(PendingPick { seat: me.0, source, card: which[i] });
+                Answer::Yes
+            }
+            None => Answer::No,
+        })
     }
 
     /// A chosen creature type (CR 205.3m) as gaussian's `MODE` over its place in the contract's creature-type

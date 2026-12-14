@@ -317,3 +317,59 @@ where
     }
     Ok((at, chose))
 }
+
+/// What battlefield permanents grant the object slot `si` entering by `ev`
+/// (CR 614.1c, 614.12): their counters into `acc`, and the mark rows of the
+/// choices they pose at `at` (riot, read ahead; CR 702.136a, 702.155a). Returns the next row and whether a
+/// choice was posed.
+pub(super) fn granted<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    (rows, gs, acc): (
+        &mut Rows<'_>,
+        &mut grant::Granters<'_>,
+        &mut grant::Counters,
+    ),
+    (si, mf, me, at, down): (usize, Option<(u16, u8)>, u32, usize, Option<u8>),
+    ev: &Event,
+) -> Result<(usize, bool), ReplError>
+where
+    G::Derived: Buffer,
+{
+    let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, ev, down) else {
+        return Ok((at, false));
+    };
+    super::retype::project(g, d, pcx, &mut ent, (si, mf), ev)?;
+    // Read ahead is redundant (CR 702.155c): an object that asks it already is
+    // not asked again. Each instance of riot works separately (CR 702.136b).
+    let ahead = chapter::ahead(g, pcx.prog, ev);
+    let asked;
+    (*acc, asked) = grant::counters(&mut *g, &*d, gs, pcx.prog, (&ent, ahead), *acc)?;
+    if asked.none() {
+        return Ok((at, false));
+    }
+    Ok((granted_marks(rows, at, (ev.batch, me), asked)?, true))
+}
+
+/// Stages the mark rows of the choices battlefield permanents grant the
+/// entering object `me` (riot, read ahead; CR 614.1c, 702.136a, 702.155a) at
+/// `at`, one row for each instance, before its counters: the entry stage lowers
+/// the +1/+1 counter row the grants added, or raises the Saga's lore row, by
+/// the answers. Returns the next row.
+pub(super) fn granted_marks(
+    rows: &mut Rows<'_>,
+    mut at: usize,
+    (batch, me): (u16, u32),
+    asked: grant::Asked,
+) -> Result<usize, ReplError> {
+    let ahead = u8::from(asked.ahead);
+    for (n, link) in [
+        (asked.riot, crate::chosen::RIOT_LINK),
+        (ahead, chapter::READ_AHEAD_LINK),
+    ] {
+        for _ in 0..n {
+            insert(rows, at, chosen::mark_row(batch, me, link))?;
+            at += 1;
+        }
+    }
+    Ok(at)
+}

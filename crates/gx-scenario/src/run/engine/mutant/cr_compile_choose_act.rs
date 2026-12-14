@@ -23,6 +23,9 @@ group! {
     ChooseKindsOwnOnly,
     /// The choices go round once per kind, not once per player (wrong, CR 101.4).
     ChooseKindsByKind,
+    /// "The greatest mana value among" is not read: every creature the chooser
+    /// controls is offered (wrong, CR 608.2d).
+    ChooseActGreatestIgnored,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -70,6 +73,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["101.4"],
         &["the-controller-picks-one-of-each-kind-for-every-player-and-the-rest-are-sacrificed"],
     ),
+    (
+        M::ChooseActGreatestIgnored,
+        &["609.1"],
+        &[
+            "a-real-edict-for-the-greatest-value-makes-the-target-choose-among-the-tied",
+            "a-real-edict-for-the-greatest-value-offers-only-the-one-that-is-greatest",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -81,6 +92,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseKindsFirstOnly, "gx-compile::routine::choose_act::kinds"),
     (M::ChooseKindsOwnOnly, "gx-compile::routine::choose_act::kinds"),
     (M::ChooseKindsByKind, "gx-compile::routine::choose_act::kinds"),
+    (M::ChooseActGreatestIgnored, "gx-front::lower::lanes::choose_act"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -93,5 +105,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChooseKindsFirstOnly => "choose-kinds-first-only",
         M::ChooseKindsOwnOnly => "choose-kinds-own-only",
         M::ChooseKindsByKind => "choose-kinds-by-kind",
+        M::ChooseActGreatestIgnored => "choose-act-greatest-ignored",
     }
 }

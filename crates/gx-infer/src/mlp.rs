@@ -182,7 +182,7 @@ pub(crate) fn embed(
     let rows = cards.rows();
     if rows > 0 {
         for (i, a) in acc.chunks_exact_mut(obj.n).enumerate() {
-            cards.add(dims::card_row(key(i), rows), a);
+            cards.add(l, dims::card_row(key(i), rows), a)?;
         }
     }
     requant(l, acc, obj.mult, obj.shift, emb)

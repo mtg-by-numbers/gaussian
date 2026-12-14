@@ -23,10 +23,11 @@
 //! a creature that entered this turn pays it like any other (CR 302.6).
 //!
 //! Where the progress lives: [`leg::TAP_UNTAPPED`] counts its picks in the
-//! frame's `part` byte high nibble, as every multi-object leg does. A
-//! [`leg::TAP_POWER`] leg may tap any number of creatures, past that nibble's
-//! 15, so its running total is a signed 16-bit word: the cost plan's `x`
-//! (05-cost-plan.toml, offset 14), read as the bits of an `i16` (a negative
+//! frame's `part` byte high nibble, as every multi-object leg does; a leg of
+//! more than 15 (a tap of a large X) counts them in the cost plan's
+//! `legs[2]` word (`costs::PICKS_AT`). A [`leg::TAP_POWER`] leg may tap any
+//! number of creatures, past that nibble's 15, so its running total is a
+//! signed 16-bit word: the cost plan's `x` (05-cost-plan.toml, offset 14), read as the bits of an `i16` (a negative
 //! power lowers the total, CR 107.1b), which an `Activate` frame never writes
 //! (a spell's announced X lives there; an ability's X is the stack object's
 //! `cast_x`, [`super::power_x`]). The nibble only marks the leg started.
@@ -398,11 +399,8 @@ pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     if l.kind == leg::TAP_UNTAPPED {
-        // The high nibble counts the picks; `payable` refuses a count the
-        // nibble cannot hold (328-F4), so this cannot carry into the leg.
-        let moved = part.checked_add(16).ok_or(StepError::OutOfRange)?;
-        debug_assert!(u32::from(moved >> 4) <= NIBBLE as u32);
-        cx.set(at + PART, 1, u64::from(moved))?;
+        // The high nibble counts the picks, or the word for a large leg.
+        super::count_pick(cx, f, l, part)?;
     } else {
         // CR 107.1b: a negative power lowers the total, so the word keeps its
         // sign; it saturates at the `i16` bounds, past which a total is over

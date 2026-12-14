@@ -119,6 +119,7 @@ pub(in super::super) fn legs(
                 filter: Filter::ANY,
             }),
             LegWord::Sacrifice(n, fw) => object_leg(leg::SACRIFICE, *n, fw, ids, m),
+            LegWord::SacrificeX(fw) => object_leg(spell_legs::SACRIFICE_X, 1, fw, ids, m),
             LegWord::RecordPaid(k, p) => Ok(cr2_costs::record_leg(*k, *p)),
             LegWord::Discard(n, fw) => object_leg(leg::DISCARD, *n, fw, ids, m),
             LegWord::DiscardRandom(n, fw) => random_leg(*n, fw, ids, m),

@@ -94,6 +94,15 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
                 ))),
                 n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
             },
+            // CR 614.1c, 702.136a, 702.98a, 702.155a: a granted "as it enters"
+            // choice lowers to the entry the mechanic prints; the compile reads
+            // it as a grant on how the objects of the static enter.
+            Some(Ok(ab @ (Ability::Enter(_) | Ability::Keyword(Keyword::ReadAhead)))) => {
+                match mechanic_name(a) {
+                    Some("Riot" | "ReadAhead") => Ok(Change::GrantAbility(Box::new(ab))),
+                    n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
+                }
+            }
             Some(Err(r)) => Err(r),
             _ => Err("Change::GrantAbility".to_owned()),
         },

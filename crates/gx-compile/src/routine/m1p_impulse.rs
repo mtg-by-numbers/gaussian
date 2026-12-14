@@ -33,13 +33,16 @@
 //! held condition`. The bit positions are `gx_prog::spell::impulse_bits`.
 
 use crate::filter::Refusal;
-use crate::routine::{Compiled, Text, player};
+use crate::routine::{Compiled, Text, filter_ref, player};
 use gx_ir::arith::Expr;
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{Filter, PlayerRef};
 use gx_ir::flow::Cond;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::impulse_bits::window as w;
+
+/// `SEARCH`'s counts flag for a look's choice among `s1`.
+const SEARCH_LOOK: u32 = 0x8000;
 
 /// Compiles `who` exiling the top `n` cards, playable until `until`.
 pub(crate) fn line(
@@ -135,7 +138,7 @@ fn emit(
     {
         return Err("engine:impulse amount".into());
     }
-    if choose_one {
+    if choose_one && (window >> 1) & 3 == 3 {
         return Err("engine:impulse choose one".into());
     }
     if !c.adds.is_empty() {
@@ -153,6 +156,22 @@ fn emit(
         other => crate::routine::value::amount(other, c, t)?,
     };
     c.library = true;
+    if choose_one {
+        // The pick is among the cards the exile takes, made as it runs.
+        let k = t.reg()?;
+        let f = filter_ref(c, &Filter::Any, t.st)?;
+        t.lines.push(format!("TAKE_TOP s1, {who}, {n}"));
+        t.lines
+            .push(format!("LOAD r{k}, #{}", SEARCH_LOOK | 1 << 8 | 1));
+        // Wrong compile (CR 608.2d): the player is never asked, the exile
+        // marks every card.
+        if crate::toggle::on("impulse-choose-skips-the-pick") {
+            t.lines.push("SET_OP s0, s1, #1".into());
+        } else {
+            t.lines.push(format!("SEARCH r{k}, {f}, ctx.controller"));
+        }
+    }
+    let window = window | u16::from(choose_one);
     t.lines.push(format!("IMPULSE_EXILE {who}, {n}, #{window}"));
     Ok(())
 }

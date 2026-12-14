@@ -261,7 +261,7 @@ impl Redeal {
     }
 
     /// Blanks the value of every linked-ability record (CR 607) whose owner
-    /// is hidden from `seat` (the rule of `seat_view::redact_links`, in the
+    /// is hidden from `seat`, but a kind of [`seat_view::PUBLIC_LINKS`] (the rule of `seat_view::redact_links`, in the
     /// same one pass that remembers the owners for [`Self::mark_derived`]).
     /// Returns how many records.
     pub fn blank_hidden_links(&mut self, g: &mut St, seat: u8) -> u32 {
@@ -271,7 +271,10 @@ impl Redeal {
         let mut k = 0;
         for l in r.links.iter_mut() {
             let owner = usize::from(l.owner as u16);
-            if l.owner != 0 && r.slots.get(owner).is_some_and(|s| self.deals(s, seat, n)) {
+            if l.owner != 0
+                && !seat_view::link_is_public(l.link)
+                && r.slots.get(owner).is_some_and(|s| self.deals(s, seat, n))
+            {
                 l.value = 0;
                 k += 1;
                 if let Some(x) = self.link_owners.get_mut(self.n_links) {

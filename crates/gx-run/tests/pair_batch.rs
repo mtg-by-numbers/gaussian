@@ -95,7 +95,7 @@ fn line(argv: &[String]) -> String {
 
 /// A batch of the two jobs (the four-seat one and the two-seat one) with a
 /// job that cannot start before them, played `width` games at once, against
-/// the same two jobs alone; `record` adds `--record`, which `--jobs` refuses.
+/// the same two jobs alone; `record` adds `--record`.
 fn same_as_alone(width: &str, record: bool) {
     if gx_run::pair::game::fixed().is_err() {
         eprintln!("skipped: the pinned card release is not linked (tools/cards/fetch.sh)");
@@ -163,23 +163,7 @@ fn a_batch_job_gives_what_the_same_job_gives_alone() {
 
 #[test]
 fn jobs_side_by_side_give_what_the_same_jobs_give_alone() {
-    same_as_alone("8", false);
-}
-
-#[test]
-fn record_with_parallel_jobs_is_refused_by_name() {
-    let e = run_pair(&[
-        "--candidate", "hbot", "--field", "hbot", "--seeds", "1..2", "--commit", "c", "--jobs",
-        "2", "--record", "target/x",
-    ])
-    .expect_err("--record with --jobs 2");
-    assert!(e.contains("--record") && e.contains("--jobs"), "{e}");
-    // Sequential reads and one job keep their meaning.
-    let ok = ["--candidate", "hbot", "--field", "hbot", "--seeds", "1..2", "--commit", "c"];
-    let mut a = ok.to_vec();
-    a.extend(["--record", "target/x", "--jobs", "1", "--out", "/not/under/the/target-dir"]);
-    let e = run_pair(&a).expect_err("a bad out path");
-    assert!(!e.contains("--jobs"), "{e}");
+    same_as_alone("8", true);
 }
 
 #[test]

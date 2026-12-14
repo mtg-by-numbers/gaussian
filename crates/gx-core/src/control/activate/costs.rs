@@ -83,6 +83,11 @@ pub(super) const SLOT_BASE: u32 = 16;
 /// the frame's `part` byte holds the leg in bits 0 to 3 and the count in
 /// bits 4 to 7 (328-F4).
 const NIBBLE: usize = 15;
+/// The picks of a leg of more than [`NIBBLE`] objects: the u16 at the cost
+/// plan's `legs[2]` (05-cost-plan.toml, offset 26), which an `Activate` frame
+/// leaves unused (its `{X}` choices, symbol cursor and X-done flag are `legs[0]`
+/// and `legs[1]`, offsets 22 to 25).
+const PICKS_AT: usize = offset_of!(CastFrame, plan) + 26;
 /// The most chosen legs of one pool [`pool_ok`] decides exactly (Hall's
 /// condition is one walk per subset, 2^4 - 1); no compiled card has more.
 const POOL_LEGS: usize = 4;
@@ -104,6 +109,7 @@ pub(super) fn records_x(ab: &Ability<'_>) -> bool {
             leg::X_MANA
                 | spell_legs::LOYALTY_REMOVE_X
                 | spell_legs::TAP_UNTAPPED_X
+                | spell_legs::SACRIFICE_X
                 | spell_legs::RECORD_PAID
         ) || power_x::records(l.kind).is_some()
     })
@@ -125,7 +131,7 @@ pub(super) fn instant_only(ab: &Ability<'_>) -> bool {
 /// 602.2b): the life legs together (119.4, 118.3), and for the chosen legs
 /// enough distinct candidates together, the source being no candidate when
 /// it is sacrificed as "this". An ability with more legs than the frame's
-/// nibble holds, or a leg of more objects, is never payable (328-F4).
+/// nibble holds is never payable (328-F4).
 pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -247,7 +253,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             spell_legs::DISCARD_HAND if !discard_hand::payable(cx, seat) => return false,
             // CR 107.14, 118.3: every energy leg together, summed.
             spell_legs::PAY_ENERGY if !energy::payable(cx, seat, ab.costs) => return false,
-            spell_legs::DISCARD_HAND | spell_legs::TAP_UNTAPPED_X | spell_legs::PAY_ENERGY => {}
+            spell_legs::DISCARD_HAND
+            | spell_legs::TAP_UNTAPPED_X
+            | spell_legs::SACRIFICE_X
+            | spell_legs::PAY_ENERGY => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
@@ -272,7 +281,6 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             k if power_x::records(k).is_some() && l.n != 1 => return false,
             // CR 602.2b, 702.122a: enough candidates, or enough total power.
             // A tap leg takes no pick of the sacrifice pool (`picks`).
-            leg::TAP_UNTAPPED if usize::from(l.n) > NIBBLE => return false,
             leg::TAP_UNTAPPED | leg::TAP_POWER => {
                 // CR 107.5, 601.2h: `{T}` taps the source before the cost
                 // stage, so it is no candidate for the leg it would pay, whichever
@@ -288,7 +296,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     return false;
                 }
             }
-            k if chosen(k) && usize::from(l.n) <= NIBBLE => picks += 1,
+            k if chosen(k) => picks += 1,
             _ => return false,
         }
     }
@@ -377,11 +385,12 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
     let part = cx.read(at + PART, 1) as u8;
-    let (i, k) = (part & 15, part >> 4);
+    let i = part & 15;
     let Some(l) = ab.costs.get(usize::from(i)) else {
         cx.set(at + PART, 1, 0)?;
         return Ok(Paid::Done);
     };
+    let (part, k) = begin_picks(cx, f, l, part)?;
     // The leg index moves on inside its nibble: past 15 is a failure (328-F4).
     let Some(nx) = i.checked_add(1).filter(|&x| usize::from(x) <= NIBBLE) else {
         return Ok(Paid::Fail);
@@ -440,7 +449,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // reduction is not a part either: it lowered the total when that was
         // locked (CR 601.2f, 118.7).
         // Read as a `leg::TAP_UNTAPPED` of the announced X (`xcost::at_costs`).
-        spell_legs::TAP_UNTAPPED_X => return Ok(Paid::Fail),
+        spell_legs::TAP_UNTAPPED_X | spell_legs::SACRIFICE_X => return Ok(Paid::Fail),
         leg::INSTANT_ONLY
         | leg::REDUCE_EACH
         | leg::REDUCE_IF
@@ -458,8 +467,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF => {
             return counters::pay(cx, f, src, l, nx);
         }
-        _ if u16::from(k) >= l.n => cx.set(at + PART, 1, next(i))?,
-        _ => return ask(cx, f, ab, (l, u16::from(k)), seat),
+        _ if k >= l.n => cx.set(at + PART, 1, next(i))?,
+        _ => return ask(cx, f, ab, (l, k), seat),
     }
     Ok(Paid::On(Flow::Continue))
 }
@@ -626,8 +635,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         slot: si as u16,
         incarnation: inc,
     };
-    let moved = part.checked_add(16).ok_or(StepError::OutOfRange)?;
-    cx.set(f.at as usize + PART, 1, u64::from(moved))?;
+    let before = picked(cx, f, &l, part);
+    count_pick(cx, f, &l, part)?;
     if l.kind == leg::DISCARD {
         let to = pack_dest(zone::graveyard(usize::from(seat.0)), Pos::Top);
         // CR 702.29c: a discard paid as a cycling cost is marked.
@@ -651,8 +660,67 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     if !sacrifice(cx, f, o)? {
         cx.set(f.at as usize + PART, 1, u64::from(part))?;
+        cx.set(f.at as usize + PICKS_AT, 2, u64::from(before))?;
     }
     Ok(())
+}
+
+/// Whether leg `l` counts its picks in the frame's word ([`PICKS_AT`]) and not
+/// in `part`'s high nibble, which holds 15 at most (328-F4): a leg of more than
+/// [`NIBBLE`] objects, as "sacrifice X" and "tap X" make with a large X
+/// (CR 107.3a). A [`leg::TAP_POWER`] leg keeps its power total elsewhere.
+fn counts_in_word(l: &Leg) -> bool {
+    usize::from(l.n) > NIBBLE && l.kind != leg::TAP_POWER && (chosen(l.kind) || tap::taps(l.kind))
+}
+
+/// The picks leg `l` has made, given the frame's `part` byte.
+fn picked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &Leg,
+    part: u8,
+) -> u16 {
+    if counts_in_word(l) {
+        cx.read(f.at as usize + PICKS_AT, 2) as u16
+    } else {
+        u16::from(part >> 4)
+    }
+}
+
+/// The picks of `l` at its first visit: a leg that counts in the word marks
+/// the nibble (as [`tap::run_power`] does) and zeroes the word, since an
+/// earlier leg may have left it set. Returns the `part` byte and the count.
+fn begin_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &Leg,
+    part: u8,
+) -> Result<(u8, u16), StepError> {
+    if counts_in_word(l) && part >> 4 == 0 {
+        let part = part | 0x10;
+        cx.set(f.at as usize + PART, 1, u64::from(part))?;
+        cx.set(f.at as usize + PICKS_AT, 2, 0)?;
+        return Ok((part, 0));
+    }
+    Ok((part, picked(cx, f, l, part)))
+}
+
+/// Records one more pick of `l`, in the nibble or the word ([`counts_in_word`]).
+fn count_pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &Leg,
+    part: u8,
+) -> Result<(), StepError> {
+    if counts_in_word(l) {
+        let k = picked(cx, f, l, part)
+            .checked_add(1)
+            .ok_or(StepError::OutOfRange)?;
+        return cx.set(f.at as usize + PICKS_AT, 2, u64::from(k));
+    }
+    // `payable` kept the count within the nibble, so this cannot carry into the leg.
+    let moved = part.checked_add(16).ok_or(StepError::OutOfRange)?;
+    cx.set(f.at as usize + PART, 1, u64::from(moved))
 }
 
 /// The frame's activator, source slot, and whether the source is sacrificed

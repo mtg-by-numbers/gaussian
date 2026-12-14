@@ -440,7 +440,7 @@ fn convoke_is_one_pick_list_not_a_choice_per_creature() {
     let enc = code(class::CHOOSE, convoke::encode(pale, 0));
     assert_eq!(w.pay_answer_raw(win, enc), Err(StepError::OutOfRange));
     let list = w.step_with(win, CV_OPEN);
-    assert_eq!(w.list(list), [pick(pale), pick(pale2), pick(moss), code(class::DONE, 0)]);
+    assert_eq!(w.list(list), [pick(pale), pick(pale2), pick(moss)]);
     for bad in [pick(tapped), pick(phased), pick(opp), pick(idol)] {
         assert_eq!(w.choose_raw(list, bad), Err(StepError::OutOfRange));
     }
@@ -451,6 +451,33 @@ fn convoke_is_one_pick_list_not_a_choice_per_creature() {
     let win = w.step_with(l3, code(class::DONE, 0));
     assert!(w.tapped(pale) && w.tapped(moss) && !w.tapped(pale2));
     assert_eq!(w.cast_plan(win.frame), [0, 0, 0, 0, 0, 0, 0, 1]);
+}
+
+/// A convoke list opened from the window takes a pick before it closes: with
+/// none, closing changes nothing and poses the same window, whose only action
+/// is the list again, so a seat that always closed would loop in the cast's
+/// one open mark until the undo buffer is full (CR 601.2g, 601.2h).
+#[test]
+fn convoke_list_needs_a_pick_before_it_closes() {
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let hymn = w.add_card(0, zone::hand(0), HYMN);
+    let pale = w.put_at(310, 0, bf, PALE);
+    let moss = w.put_at(350, 0, bf, MOSS);
+    w.add_mana(0, 5, 1);
+
+    let d = w.enter_main1();
+    w.apply_code(d, code(class::CAST, cast::operand(hymn, 0, 0)));
+    let win = w.step_dec();
+    assert_eq!(w.chooses(win), [CV_OPEN]);
+    let list = w.step_with(win, CV_OPEN);
+    assert_eq!(w.list(list), [pick(pale), pick(moss)]);
+    assert_eq!(
+        w.choose_raw(list, code(class::DONE, 0)),
+        Err(StepError::OutOfRange)
+    );
+    let l2 = w.step_with(list, pick(pale));
+    assert!(w.list(l2).contains(&code(class::DONE, 0)));
 }
 
 #[test]
@@ -553,7 +580,7 @@ fn improvise_is_one_pick_list_of_artifacts() {
     let win = w.step_dec();
     assert_eq!(w.chooses(win), [CV_OPEN]);
     let list = w.step_with(win, CV_OPEN);
-    assert_eq!(w.list(list), [pick(idol1), pick(idol2), code(class::DONE, 0)]);
+    assert_eq!(w.list(list), [pick(idol1), pick(idol2)]);
     assert_eq!(w.choose_raw(list, pick(pale)), Err(StepError::OutOfRange));
     assert_eq!(w.step_with(list, pick(idol1)).kind, DecisionKind::Priority);
     assert!(w.tapped(idol1) && !w.tapped(idol2));
@@ -628,26 +655,23 @@ fn delve_is_one_pick_list_not_a_choice_per_card() {
         .collect();
     assert_eq!(chooses, [OPEN], "the window poses delve per card");
 
-    // Closing the list with no pick pays nothing and poses the window again.
+    // A list opened from the window takes a pick before it closes: closing
+    // with none changes nothing and poses the same window, so a seat that
+    // always closed would never leave it (601.2g; the cast's one mark fills).
     w.apply_code(win, OPEN);
     let list = w.step_dec();
     assert_eq!(w.frame_kind(list), FrameKind::Choose);
+    assert_eq!(w.list(list), [pick(g1), pick(g2), pick(g3)]);
     assert_eq!(
-        w.list(list),
-        [pick(g1), pick(g2), pick(g3), code(class::DONE, 0)]
+        w.choose_raw(list, code(class::DONE, 0)),
+        Err(StepError::OutOfRange)
     );
     for bad in [pick(tok), pick(opp), pick(hand), pick(spell)] {
         assert_eq!(w.choose_raw(list, bad), Err(StepError::OutOfRange));
     }
-    w.apply_code(list, code(class::DONE, 0));
-    let win = w.step_dec();
-    assert_eq!(w.frame_kind(win), FrameKind::Cast);
-    assert!(w.list(win).contains(&OPEN));
 
     // A pick moves nothing; the second fills the generic part and the two
     // cards leave together.
-    w.apply_code(win, OPEN);
-    let list = w.step_dec();
     w.apply_code(list, pick(g1));
     let list = w.step_dec();
     assert_eq!(w.frame_kind(list), FrameKind::Choose);

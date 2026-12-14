@@ -1,0 +1,44 @@
+# Four seats. A real instant (Oracle id 75af4154-d873-45d0-9ff2-c977169012a3)
+# lets its caster take both of its two modes when a commander of theirs is on
+# the battlefield as it is cast. The caster controls one, so after the first
+# mode the second is offered too, and the spell goes on the stack once both
+# are chosen (CR 700.2a).
+scenario a-real-spell-offers-a-second-mode-only-to-a-commander-controller
+cites 700.2a
+source cr-rule 700.2a
+seats 4
+format commander
+tag cast modes commander oracle multiplayer
+def "Stand-in Override" oracle 75af4154-d873-45d0-9ff2-c977169012a3
+def "Stand-in Captain" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "Stand-in Captain" battlefield as @captain
+card p1 hand "Stand-in Override" as @spell
+mana p1 {2}{W}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode done
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode done
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @spell stack
+decision p1 priority main1

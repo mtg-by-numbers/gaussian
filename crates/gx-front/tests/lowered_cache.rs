@@ -259,6 +259,7 @@ fn eviction_keeps_the_newest_eight_keys_and_the_written_one() {
         touch(&dir.join(format!("lowered-k{i}.idx")), age);
         touch(&dir.join(format!("verdicts-k{i}.tsv")), age);
         touch(&dir.join(format!("cmdr-decks-v1-k{i}.tsv")), age);
+        touch(&dir.join(format!("names-k{i}.tsv")), age);
     }
     // The key just written is the oldest, and must survive.
     write_atomic(&dir.join("lowered-k0.jsonl"), &seal(b"a\n"));
@@ -280,5 +281,7 @@ fn eviction_keeps_the_newest_eight_keys_and_the_written_one() {
     write_atomic(&dir.join("cmdr-decks-v1-k11.tsv"), &seal(b"a\n"));
     assert!(!has("verdicts-k0.tsv") && !has("cmdr-decks-v1-k3.tsv"));
     assert!(has("verdicts-k5.tsv") && has("cmdr-decks-v1-k5.tsv"));
+    write_atomic(&dir.join("names-k11.tsv"), &seal(b"a\n"));
+    assert!(!has("names-k0.tsv") && !has("names-k3.tsv") && has("names-k5.tsv"));
     assert!(!has_tmp_file(&dir));
 }

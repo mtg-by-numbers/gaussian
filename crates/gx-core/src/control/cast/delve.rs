@@ -11,7 +11,7 @@
 //! pick list: an `OBJECT` `Choose` frame ([`kind::GRAVE_ZONE`]) above the
 //! `Cast` frame whose candidates are the caster's graveyard cards (never a
 //! token or a copy, CR 111.7, nor a card a `CANT` exile replacement keeps),
-//! `0` to the generic part's picks, then `DONE` (`choose/object.rs`). When it
+//! `1` to the generic part's picks, then `DONE` (`choose/object.rs`). When it
 //! closes, every picked card is exiled in one batch and each pays one generic
 //! ([`paid`]); the window is posed again. No choice is posed per card.
 //!
@@ -209,7 +209,8 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let spec = choose::Spec {
         kind: kind::OBJECT | kind::GRAVE_ZONE,
         seat,
-        min: 0,
+        // One card at least, as a convoke list ([`convoke::answer`]).
+        min: 1,
         max: generic,
         apnap: false,
         dest: f.at,

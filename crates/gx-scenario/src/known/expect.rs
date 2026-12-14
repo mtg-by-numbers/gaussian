@@ -3,7 +3,7 @@
 //! ([docs/compliance.md](../../../../docs/compliance.md), "Known results").
 //! A word half understood is refused by name here, never guessed.
 
-use super::{EXPECT_KEYS, Handles, Res, only_keys, str_of};
+use super::{EXPECT_KEYS, Handles, Res, only_keys, state, str_of};
 use crate::dsl::Zone;
 use gx_front::json::Value;
 use std::fmt::Write;
@@ -32,6 +32,7 @@ pub(super) fn line(e: &Value, h: &Handles, t: &mut String) -> Res<()> {
             writeln!(t, "zone {} {}", name()?, format!("{z:?}").to_lowercase()).unwrap();
         }
         "count" => count(e, h, n()?, t)?,
+        "state" => state::lines(e, h, t)?,
         "life" | "pool" => writeln!(t, "{key} {} {}", h.seat(e, key)?, n()?).unwrap(),
         "power" | "toughness" | "damage" => writeln!(t, "{key} {} {}", name()?, n()?).unwrap(),
         "pt" => {

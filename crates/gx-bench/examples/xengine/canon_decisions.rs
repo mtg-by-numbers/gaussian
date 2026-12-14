@@ -557,6 +557,10 @@ impl<P: Program> CanonSession<'_, P> {
             // (CR 603.3c, 700.2a): gorge poses it as a KModes ask, one MODE per
             // mode index.
             FrameKind::TriggerOrder => return self.encode_modes(codes),
+            // A modal activated ability's mode (CR 602.2b, 700.2a), in the printed order.
+            FrameKind::Activate if f.pc == activate::stage::MODE => {
+                return self.encode_modes(codes);
+            }
             // An activated ability's X (CR 602.2b, 107.3a): gorge poses it as
             // a NUMBER pick over the amounts.
             FrameKind::Activate => return self.encode_numbers(codes, act::NUMBER),

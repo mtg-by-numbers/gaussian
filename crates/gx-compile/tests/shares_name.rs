@@ -1,0 +1,61 @@
+//! "With the same name as target N" (CR 201.2a, 115.3, 608.2c): a routine set
+//! whose filter holds `SharesNameWith(Target(i))` compiles to the `SHARES_NAME`
+//! atom and reads the targets; any other reference refuses by name. Invented
+//! cards only.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::cost::ManaCost;
+use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+
+fn sorcery(share: Filter) -> Card {
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AnyOf(vec![
+            Filter::AllOf(vec![
+                Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(0)))),
+                share,
+            ]),
+            Filter::SameObject(ObjRef::Target(0)),
+        ]),
+    };
+    Card {
+        types: vec![CardType::Sorcery],
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        cost: Some(ManaCost { pips: [0, 0, 1, 0, 0, 0], generic: 1, ..ManaCost::default() }),
+        pt: None,
+        abilities: vec![Ability::Spell(Body {
+            targets: vec![Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            }],
+            effects: vec![Effect::Destroy(set)],
+            ..Default::default()
+        })],
+    }
+}
+
+#[test]
+fn a_name_shared_with_a_target_compiles() {
+    let row = layout::compile(
+        &sorcery(Filter::SharesNameWith(ObjRef::Target(0))),
+        &Subtypes::default(),
+    );
+    assert!(row.is_ok(), "{:?}", row.err());
+}
+
+#[test]
+fn a_name_shared_with_anything_else_refuses_by_name() {
+    for o in [ObjRef::Source, ObjRef::Target(4)] {
+        let row = layout::compile(&sorcery(Filter::SharesNameWith(o)), &Subtypes::default());
+        assert_eq!(row.err().as_deref(), Some("engine:filter shares name"), "{o:?}");
+    }
+}

@@ -51,12 +51,13 @@ offered choose @g
 not-offered choose @tapped
 not-offered choose @opp
 not-offered choose @idol
-offered choose done
+not-offered choose done
 [actions]
 p1 choose @g
 [expect]
 untapped @g
 not-offered choose @g
+offered choose done
 [actions]
 p1 choose @w1
 p1 choose @w2
