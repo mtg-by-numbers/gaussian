@@ -365,14 +365,27 @@ fn use_classes(uses: u8) -> u64 {
 type After<'a> = (&'a Pips, &'a [u32; mana::CELLS]);
 
 /// Whether `s` pays `a`'s cost then, with its units, pays `p` (CR 601.2g).
-pub(crate) fn pays_after(s: &Supply, a: After, p: &impl PipCost, admit: u128) -> bool {
-    try_after(s, a, p, admit) == Some(true)
+/// `own` is the classes the cost's source admits ([`COST_ADMIT`] and its own
+/// subtype classes, CR 106.6): the units that may pay that cost.
+pub(crate) fn pays_after(
+    s: &Supply,
+    a: After,
+    p: &impl PipCost,
+    (admit, own): (u128, u128),
+) -> bool {
+    try_after(s, a, p, (admit, own)) == Some(true)
 }
 
 /// [`pays_after`]; `None`, which proves nothing, when the search ran out of steps.
-pub(crate) fn try_after(s: &Supply, a: After, p: &impl PipCost, admit: u128) -> Option<bool> {
+pub(crate) fn try_after(
+    s: &Supply,
+    a: After,
+    p: &impl PipCost,
+    (admit, own): (u128, u128),
+) -> Option<bool> {
     let pips = p.wide();
     let (base, mut search) = Search::new(s, &pips, admit);
+    search.after = own;
     let cur = Yields(*a.1, [(0, 0, 0); COUPLED], 0);
     let st = (&base, &Yields::EMPTY, &cur, s.coupled.count);
     let ok = search.cost((usize::MAX, 0), st, *a.0, 0, None);
@@ -385,6 +398,9 @@ struct Search<'a> {
     pips: &'a WidePips,
     admit: u128,
     budget: u32,
+    /// The classes whose units pay the cost of the ability the search begins
+    /// with ([`try_after`]); [`COST_ADMIT`] for a coupled entry's own cost.
+    after: u128,
 }
 
 impl<'a> Search<'a> {
@@ -396,6 +412,7 @@ impl<'a> Search<'a> {
             pips,
             admit,
             budget: BUDGET,
+            after: COST_ADMIT,
         };
         (base, search)
     }
@@ -531,15 +548,15 @@ impl<'a> Search<'a> {
             *p -= 1;
         }
         let same = rest.get(pip_of(g)).is_some_and(|&p| p > 0);
-        // The classes the source being paid for admits (CR 106.6); a payment
-        // after another ability's cost knows only the any-ability classes.
+        // The classes the source being paid for admits (CR 106.6); the cost
+        // of the ability a payment follows ([`try_after`]) has its own.
         let pay = self
             .c
             .pays
             .get(step.0)
             .zip(self.c.uses.get(step.0))
             .filter(|_| !gx_state::mutant::on("coupled-cost-source-mask-ignored"))
-            .map_or(COST_ADMIT, |(&hi, &uses)| {
+            .map_or(self.after, |(&hi, &uses)| {
                 COST_ADMIT | u128::from(hi) << 64 | u128::from(use_classes(uses))
             });
         let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX) + multi_nodes(sup);
