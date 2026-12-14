@@ -1,0 +1,61 @@
+# CR 702.166c: the abilities that say what happens if a permanent was bargained
+# are linked to its bargain. The real creature whose enters trigger exiles an
+# artifact or enchantment an opponent controls, only if it was bargained
+# (Oracle id 16cdba97-73cf-44ba-9d64-f27009b829f8), is cast twice. Cast without
+# the bargain it enters and nothing goes on the stack; cast bargained, the
+# trigger exiles p2's artifact. Four seats.
+scenario a-real-bargained-enters-trigger-fires-only-for-a-bargained-permanent
+cites 702.166c 702.166b
+source cr-rule 702.166c
+seats 4
+format commander
+tag keyword cost trigger oracle multiplayer
+def "Pest Stand-in" oracle 16cdba97-73cf-44ba-9d64-f27009b829f8
+def "Brass Relic" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+
+[setup]
+card p1 hand "Pest Stand-in" as @plain
+card p1 hand "Pest Stand-in" as @paid
+card p1 battlefield "Brass Relic" as @relic
+card p2 battlefield "Brass Relic" as @theirs
+mana p1 {G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plain kick 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plain battlefield
+count p1 stack 0
+zone @theirs battlefield
+
+[actions]
+p1 cast @paid kick 1
+p1 choose @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @paid battlefield
+count p1 stack 1
+
+[actions]
+p1 choose @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs exile
