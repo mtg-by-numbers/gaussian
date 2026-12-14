@@ -44,7 +44,7 @@ pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> b
         && fl & combat_header_flag::ATTACKERS == 0
         && gx_state::mutant::on("before-skipped-allows-end-combat");
     let before_first = |step: u8| {
-        (px == 0 && cur < id::MAIN2)
+        (px == 0 && (cur < id::MAIN2 || gx_state::mutant::on("before-skipped-combat-allows-main2")))
             || ((px == 1 || gx_state::mutant::on("first-combat-allows-later-combat")) && cur < step)
     };
     match code {

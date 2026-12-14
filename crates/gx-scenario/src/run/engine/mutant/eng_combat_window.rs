@@ -15,6 +15,8 @@ group! {
     FirstCombatLater,
     /// Skipped blockers/damage leaves "before blockers" open in end of combat (CR 506.8e).
     SkippedEndCombat,
+    /// A skipped combat phase leaves "before combat damage" open in the second main phase (CR 506.8e).
+    SkippedCombatMain2,
     /// Activated ability combat timing window ignored (CR 506.8g).
     ActIgnored,
 }
@@ -28,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FirstCombatLater, "first-combat-allows-later-combat"),
     (M::SkippedEndCombat, "before-skipped-allows-end-combat"),
     (M::ActIgnored, "activate-combat-window-ignored"),
+    (M::SkippedCombatMain2, "before-skipped-combat-allows-main2"),
 ];
 
 /// No rule-wide mutants.
@@ -44,6 +47,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DuringCombatFirstOnly, &["506.8c"], &["during-combat-before-blockers-works-in-a-second-combat-phase"]),
     (M::FirstCombatLater, &["506.8d"], &["before-combat-damage-closes-after-the-first-combat-phase"]),
     (M::SkippedEndCombat, &["506.8e"], &["before-blockers-closes-at-end-of-combat-when-blockers-are-skipped"]),
+    (M::SkippedCombatMain2, &["506.8e"], &["before-combat-damage-closes-when-the-combat-phase-is-skipped"]),
     (M::ActIgnored, &["506.8g"], &[
         "before-attackers-declared-closes-even-with-no-attackers",
         "before-combat-damage-closes-after-the-first-combat-phase",
@@ -58,5 +62,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DuringCombatFirstOnly, "gx-core::control::cast::turn_bound"),
     (M::FirstCombatLater, "gx-core::control::cast::turn_bound"),
     (M::SkippedEndCombat, "gx-core::control::cast::turn_bound"),
+    (M::SkippedCombatMain2, "gx-core::control::cast::turn_bound"),
     (M::ActIgnored, "gx-core::control::activate::costs::requires"),
 ];
