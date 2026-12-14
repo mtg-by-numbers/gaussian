@@ -42,6 +42,9 @@ pub struct ShuffleScript {
     bottoms: Vec<((u32, u8, u32), Supplied)>,
     /// The cards that went from a hand to a graveyard (`R … c`), the same way.
     discards: Vec<((u32, u8, u32), Supplied)>,
+    /// The partner's `CHOOSE` decisions with no purpose, as `(game, k, seat)`:
+    /// the choices of something that resolves.
+    choices: Vec<(u32, u32, u8)>,
 }
 
 impl ShuffleScript {
@@ -49,8 +52,14 @@ impl ShuffleScript {
     /// skipped. A malformed `R` line is an error.
     pub fn parse(text: &str) -> Result<Self, String> {
         let (mut rows, mut bottoms, mut discards) = (Vec::new(), Vec::new(), Vec::new());
+        let mut choices = Vec::new();
         for (n, line) in text.lines().enumerate() {
             let f: Vec<&str> = line.split('\t').collect();
+            if let ["D", game, k, seat, "4", "0000000000000000", ..] = f[..]
+                && let (Ok(game), Ok(k), Ok(seat)) = (game.parse(), k.parse(), seat.parse())
+            {
+                choices.push((game, k, seat));
+            }
             if f.first() != Some(&"R") {
                 continue;
             }
@@ -100,7 +109,24 @@ impl ShuffleScript {
             rows,
             bottoms,
             discards,
+            choices,
         })
+    }
+
+    /// The decision whose records hold `seat`'s shuffle before decision `k`:
+    /// `k`, or a later one when `k` has none and only other seats chose between
+    /// ("each player searches their library ..., then shuffles": one engine
+    /// shuffles after each search, the other after all of them; CR 101.4).
+    fn decision_of(&self, game: u32, seat: u8, k: u32) -> u32 {
+        let has = |k: &u32| of_key(&self.rows, (game, seat, *k)).next().is_some();
+        let others = |k: u32| {
+            let at = self.choices.partition_point(|c| (c.0, c.1) < (game, k));
+            self.choices
+                .get(at)
+                .is_some_and(|c| (c.0, c.1) == (game, k) && c.2 != seat)
+        };
+        let later = (k + 1..k + 8).take_while(|&j| others(j - 1)).find(has);
+        if has(&k) { k } else { later.unwrap_or(k) }
     }
 
     /// The `nth` record for `seat`'s shuffle before decision `k` of `game`.
@@ -167,6 +193,7 @@ impl ShuffleFollow {
     /// The record for the next shuffle of `seat`'s library before decision
     /// `k`, when the script has one.
     pub fn take(&mut self, seat: u8, k: u32) -> Option<Supplied> {
+        let k = self.script.decision_of(self.game, seat, k);
         let nth = match self.seen.iter_mut().find(|e| e.0 == seat && e.1 == k) {
             Some(e) => {
                 e.2 += 1;
@@ -183,6 +210,7 @@ impl ShuffleFollow {
 
     /// Every shuffle record of `seat` before decision `k`; none is taken.
     pub fn shuffles(&self, seat: u8, k: u32) -> Vec<Supplied> {
+        let k = self.script.decision_of(self.game, seat, k);
         of_key(&self.script.rows, (self.game, seat, k))
             .cloned()
             .collect()
@@ -365,6 +393,23 @@ mod tests {
         assert_eq!([f.any(3), f.any(4), f.any(5)], [true, false, true]);
         install(None);
         assert!(armed(7).is_none());
+    }
+
+    /// "Each player searches, then shuffles": the partner's shuffles stand after
+    /// the last search, gaussian's after each player's own.
+    #[test]
+    fn a_shuffle_the_partner_makes_after_other_seats_chose_is_found() {
+        let d = |k: u32, seat: u8| format!("D\t7\t{k}\t{seat}\t4\t0000000000000000\t2\n");
+        let r = |seat: u8, p: &str| format!("R\t7\t40\t{seat}\t2\t{p}\t1,2\n");
+        let text = d(38, 0) + &d(39, 1) + &r(0, "1,0") + &r(1, "0,1");
+        install(Some(ShuffleScript::parse(&text).unwrap()));
+        let mut f = armed(7).unwrap();
+        assert_eq!(f.take(0, 38), None, "seat 0 chose at 38 itself");
+        assert_eq!(f.take(0, 39).unwrap().perm, [1, 0]);
+        assert_eq!(f.take(0, 40), None, "each record is taken once");
+        assert_eq!(f.take(1, 39), None, "seat 1 chose at 39 itself");
+        assert_eq!(f.take(1, 40).unwrap().perm, [0, 1]);
+        install(None);
     }
 
     /// Cards put on the bottom take the partner's order; the rest stays.

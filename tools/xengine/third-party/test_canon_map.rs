@@ -677,6 +677,9 @@ fn a_cost_names_the_card_it_takes() {
     assert_eq!(cost_card("{T}: Draw a card, then discard a card.", 0), None);
     assert_eq!(cost_card("{G}, Discard a creature card: Seven Goats gain 9 life.", 0), Some(CostCard::HandCreature));
     assert_eq!(cost_life("{T}: Add {B}.\n{B}, Pay 7 life: Seven Goats untap.", 0), Some(7));
+    // A station line is the first ability of its text (CR 702.184a).
+    let station = "{T}: Add {B}.\nStation (Tap another Goat you control: Put charge counters on this.)\n9+ | {B}, Pay 2 life: Draw a card.";
+    assert_eq!([cost_life(station, 0), cost_life(station, 1)], [None, Some(2)]);
     assert!(taps_untapped("Tap seven untapped Goats you control: Add {U}{R}."));
     assert!(!taps_untapped("Sacrifice seven Goats: Untap five Goats."));
     assert_eq!(cost_life("{B}: You may pay 7 life. If you do, seven Goats untap.", 0), None);
@@ -697,6 +700,42 @@ fn a_printed_yield_is_one_line_of_symbols() {
     ] {
         assert_eq!(printed_yield(none), None, "{none}");
     }
+}
+
+/// Mana whose colours are picked one by one is read with the colours each unit may take (CR 106.1b, 605.3b).
+#[test]
+fn a_combined_yield_is_read_off_the_ability() {
+    let (wu, rg) = (color_bit(W) | color_bit(U), color_bit(R) | color_bit(G));
+    assert_eq!(combined_yield("{W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}."), Some(vec![wu; 2]));
+    assert_eq!(combined_yield("{5}, {T}: Add five mana in any combination of colors"), Some(vec![0b1_1111; 5]));
+    assert_eq!(combined_yield("{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}."), Some(vec![rg; 3]));
+    let three = color_bit(U) | color_bit(2) | color_bit(R);
+    assert_eq!(combined_yield("{T}: Add 2 mana in any combination of {U}, {B}, and/or {R}."), Some(vec![three; 2]));
+    for none in ["{1}, {T}: Add {W}{U}.", "{T}: Add {W}, {U}, or {B}.", "{T}: Add {W} or {U}.", "{T}: Add X mana in any combination of colors, where X is 2."] {
+        assert_eq!(combined_yield(none), None, "{none}");
+    }
+}
+
+/// A two-colour filter land (`{W/U}, {T}`) is a costed source for each half of its symbol (CR 107.4e), taps once, and
+/// makes the pair the payment needs, the first printed where any does.
+#[test]
+fn a_two_colour_filter_land_makes_the_pair_the_cost_needs() {
+    let wu = color_bit(W) | color_bit(U);
+    let half = |c: usize| CostedSource { cost: Owed { colored: std::array::from_fn(|i| u8::from(i == c)), ..Owed::default() }, ..costed(0x15, 0, &[wu; 2]) };
+    let (filter, owed) = ([half(W), half(U)], |w, u| Owed { colored: [w, u, 0, 0, 0], ..Owed::default() });
+    for (w, u, makes) in [(2, 0, [0, 0]), (1, 1, [0, 1]), (0, 2, [1, 1]), (1, 0, [0, 0]), (0, 1, [0, 1])] {
+        for pays in [W, U] {
+            assert_eq!(costed_taps(owed(w, u), &filter, &[src(0x10, &[pays])]).is_some(), true, "{w}{u}");
+        }
+        assert_eq!(spread_units(&[color_bit(W), color_bit(U)], 2, &[0; 6], &[], &|s| plan_payment(&owed(w, u), s)), makes);
+    }
+    // Two lands pay a cost of two before one creature that makes both.
+    let (elf, big) = (PaySource { creature: true, ..src(0x10, &[G]) }, costed(0x15, 2, &[color_bit(W); 3]));
+    let both = [elf, PaySource { source: EXTRA_REF, ..elf }, src(0x11, &[G]), src(0x12, &[G])];
+    assert_eq!(costed_taps(owed(3, 0), &[big], &both), Some(vec![(0x11, false), (0x12, false), (0x15, true)]));
+    // No other colour pays for it, and it does not tap twice.
+    assert_eq!(costed_taps(owed(1, 0), &filter, &[src(0x10, &[R])]), None);
+    assert_eq!(costed_taps(owed(2, 1), &filter, &[src(0x10, &[W])]), None);
 }
 
 /// A spell whose text ties `X` to a target's mana value takes the mana values of its candidate targets (CR 601.2b-c).
