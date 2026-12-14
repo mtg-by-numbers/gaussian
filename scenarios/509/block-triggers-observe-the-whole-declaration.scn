@@ -1,0 +1,80 @@
+# Block triggers are observed once at the closing batch of blocker
+# declaration, after every defending player has declared blockers and
+# characteristics are derived (CR 509.1i, 509.2a, 509.3a). Here p2's first
+# blocker's trigger requires controlling a creature with power 4 or greater,
+# and p2's second blocker (base 3/3) only reaches power 4 once it is blocking
+# under a "blocking creatures you control get +1/+0" static. Declaring both
+# blockers — and waiting for p3's defending declaration — fires p2's first
+# blocker's trigger once the closing batch runs.
+scenario block-triggers-observe-the-whole-declaration
+cites 509.1i 509.2a 509.3a
+source cr-rule 509.1i
+seats 4
+format duel
+tag combat trigger multiplayer
+def "Bastion Banner" artifact static pump +1/+0 yours where blocking
+def "Bastion Guard" creature 2/2 triggered blocks this "GAIN_LIFE ctx.controller, #2; RET" intervening count "creature you-control power>=4" ge 1
+def "Bastion Hound" creature 3/3
+def "Ash Raider" creature 2/2
+def "Hill Sentry" creature 2/2
+
+[setup]
+card p1 battlefield "Ash Raider" as @raider1
+card p1 battlefield "Ash Raider" as @raider2
+card p2 battlefield "Bastion Banner"
+card p2 battlefield "Bastion Guard" as @guard
+card p2 battlefield "Bastion Hound" as @hound
+card p3 battlefield "Hill Sentry" as @sentry
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider1 p2
+p1 attack @raider2 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @guard @raider1
+
+# Mid-declaration: p2 chose the first blocker, but the closing batch has not
+# run yet so no block trigger has pended.
+[expect]
+events TriggerPend 0
+
+[actions]
+p2 block @hound @raider1
+
+# p2 finished blocking, but p3 has not yet declared blockers, so the closing
+# batch still has not run.
+[expect]
+blocking @guard
+blocking @hound
+power @hound 4
+decision p3 blockers blockers
+events TriggerPend 0
+
+[actions]
+p3 block @sentry @raider2
+
+# Every defending seat has now declared blockers: the closing batch fires
+# Bastion Guard's trigger once (Bastion Hound is 4/3 under Bastion Banner).
+[expect]
+blocking @sentry
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 22
