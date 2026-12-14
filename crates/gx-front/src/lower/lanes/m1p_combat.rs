@@ -36,12 +36,13 @@ use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
     "PlayerRef::DefendingPlayerOf",
     "KeywordAction::AdditionalPhase",
+    "KeywordAction::BecomeBlocked",
     "AddedPhases::Combat",
 ];
 
@@ -232,6 +233,9 @@ fn relation(v: &Value) -> Answer<Relation> {
 /// combat phase of `Keyword(AdditionalPhase)` by the ability's controller;
 /// `None` for every other operation.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    if let Some(x) = a.get("action").and_then(|x| x.get("BecomeBlocked")).filter(|_| k == "Keyword") {
+        return Some(become_blocked(x));
+    }
     let phases = a.get("action")?.get("AdditionalPhase")?.get("phases")?;
     if k != "Keyword" || phases.str() != Some("Combat") {
         return None;
@@ -241,4 +245,15 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         return Some(Err("shape:additional phase actor".into()));
     }
     Some(Ok(Effect::AddCombatAfterThis))
+}
+
+/// "Target unblocked attacking creature becomes blocked" (CR 509.1h, 509.3c):
+/// `Keyword(BecomeBlocked { object: Target(i) })` lowers to
+/// [`Effect::BecomeBlocked`]; any other object refuses.
+fn become_blocked(x: &Value) -> Result<Effect, Refusal> {
+    let object = x.get("object").unwrap_or(&Value::Null);
+    match crate::lower::filter::obj_ref(object) {
+        Ok(o @ ObjRef::Target(_)) => Ok(Effect::BecomeBlocked(o)),
+        _ => Err("shape:become blocked object".into()),
+    }
 }

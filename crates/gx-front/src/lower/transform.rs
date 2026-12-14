@@ -62,6 +62,7 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Transformed") => Some(Filter::Transformed),
         Some("Equipped") => Some(Filter::Equipped),
         Some("Enchanted") => Some(Filter::Enchanted),
+        Some("Unblocked") => Some(Filter::Unblocked),
         _ => None,
     }
 }

@@ -124,6 +124,8 @@ impl Exec<'_> {
                 return self.turns_step::<J, L, G, C>(g, d, log, chance, at);
             }
             Opcode::EnterBlocking => self.enter_blocking_step(g, d, at)?,
+            // CR 509.1h: an unblocked attacker becomes blocked.
+            Opcode::BecomeBlocked => self.become_blocked_step(g, at)?,
             // CR 508.7: choose again what an attacking creature attacks.
             Opcode::Reselect => self.reselect_step(g, d, at)?,
             Opcode::PhaseOut

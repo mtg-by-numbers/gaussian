@@ -52,7 +52,7 @@ fn one(v: &Value) -> Option<(&str, &Value)> {
 
 /// The ability under any presentation wrappers (CR 207.2c), as the shared
 /// `ability` unwraps it after this hook.
-fn presented(mut a: &Value) -> &Value {
+pub(super) fn presented(mut a: &Value) -> &Value {
     while kind(a) == Some("WithPresentation") {
         a = args(a).get("ability").unwrap_or(&Value::Null);
     }
@@ -95,6 +95,7 @@ pub(super) const WINDOW_KINDS: &[&str] = &[
     "TurnWindow::BeforeBlockersDeclared",
     "TurnWindow::BeforeCombatDamage",
     "TurnWindow::BeforeAttackersDeclared",
+    "TurnWindow::AfterBlockersDeclared",
 ];
 
 /// Lowered combat timing window (CR 506.8, 506.8a-506.8e, 506.8g), shared with `m1_t2`.
@@ -111,6 +112,11 @@ pub(super) fn combat_window(c: &Value) -> Option<CombatWindow> {
     let [a, b] = (kind(c) == Some("AllOf")).then(|| args(c).arr()).flatten()? else {
         return None;
     };
+    if (win(a, "AfterBlockersDeclared") && win(b, "Combat"))
+        || (win(a, "Combat") && win(b, "AfterBlockersDeclared"))
+    {
+        return Some(CombatWindow::DuringCombatAfterBlockers);
+    }
     if (win(a, "BeforeBlockersDeclared") && win(b, "Combat"))
         || (win(a, "Combat") && win(b, "BeforeBlockersDeclared"))
     {

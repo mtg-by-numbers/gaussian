@@ -19,6 +19,10 @@ group! {
     SkippedCombatMain2,
     /// Activated ability combat timing window ignored (CR 506.8g).
     ActIgnored,
+    /// An attacker made blocked by an effect is not marked blocked (CR 509.1h).
+    BecomeBlockedUnmarked,
+    /// An attacker an effect makes blocked announces no "becomes blocked" (CR 509.3c).
+    BecomeBlockedUnannounced,
 }
 
 /// Engine point names.
@@ -31,6 +35,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SkippedEndCombat, "before-skipped-allows-end-combat"),
     (M::ActIgnored, "activate-combat-window-ignored"),
     (M::SkippedCombatMain2, "before-skipped-combat-allows-main2"),
+    (M::BecomeBlockedUnmarked, "become-blocked-unmarked"),
+    (M::BecomeBlockedUnannounced, "become-blocked-unannounced"),
 ];
 
 /// No rule-wide mutants.
@@ -52,6 +58,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         "before-attackers-declared-closes-even-with-no-attackers",
         "before-combat-damage-closes-after-the-first-combat-phase",
     ]),
+    (M::BecomeBlockedUnmarked, &["506.8f"], &[
+        "a-spell-after-blockers-makes-an-unblocked-attacker-blocked",
+        "an-attacker-made-blocked-by-an-ability-after-blockers",
+    ]),
+    (M::BecomeBlockedUnannounced, &["509.3c"], &["an-attacker-made-blocked-by-a-spell-becomes-blocked"]),
 ];
 
 /// Module each engine point breaks.
@@ -64,4 +75,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SkippedEndCombat, "gx-core::control::cast::turn_bound"),
     (M::SkippedCombatMain2, "gx-core::control::cast::turn_bound"),
     (M::ActIgnored, "gx-core::control::activate::costs::requires"),
+    (M::BecomeBlockedUnmarked, "gx-state::event::emit::combat"),
+    (M::BecomeBlockedUnannounced, "gx-core::exec::enter_blocking"),
 ];
