@@ -37,6 +37,7 @@ files! {
     rows3 = "rows3.rs",
     rows4 = "rows4.rs",
     schema = "schema.rs",
+    seat_view_complete = "seat_view_complete.rs",
     seat_view_extra = "seat_view_extra.rs",
     seat_view_lazy = "seat_view_lazy.rs",
     seat_view_object_at = "seat_view_object_at.rs",
