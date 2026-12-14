@@ -1,6 +1,6 @@
 # While facing a villainous choice a player may pick an option they cannot
-# fully perform; they do as much of it as is possible (CR 701.55b). "Each
-# opponent faces a villainous choice: lose 5 life, or discard three cards":
+# fully perform; they do as much of it as is possible (CR 701.55b). Each
+# opponent faces a choice between losing 5 life and discarding three cards:
 # the opponent holds one card, picks the discard option and discards that one.
 scenario a-villainous-choice-may-pick-an-impossible-option
 cites 701.55b

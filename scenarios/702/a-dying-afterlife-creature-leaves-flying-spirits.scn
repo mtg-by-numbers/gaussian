@@ -1,7 +1,6 @@
-# CR 702.135a: "Afterlife N" means "When this permanent is put into a
-# graveyard from the battlefield, create N 1/1 white and black Spirit
-# creature tokens with flying." The real card has Afterlife 2: when it dies,
-# its controller gets two 1/1 flying Spirit tokens.
+# CR 702.135a: afterlife N is a trigger on the permanent's death that creates
+# N 1/1 white and black Spirit creature tokens with flying. The real card has
+# Afterlife 2: when it dies, its controller gets two 1/1 flying Spirit tokens.
 scenario a-dying-afterlife-creature-leaves-flying-spirits
 cites 702.135a
 source cr-rule 702.135a

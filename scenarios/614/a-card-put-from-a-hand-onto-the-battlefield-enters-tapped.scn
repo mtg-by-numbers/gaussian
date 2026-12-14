@@ -1,10 +1,10 @@
-# "You may put a land card from your hand onto the battlefield tapped": a
-# card the instruction puts enters tapped, as the instruction says, and a card
-# whose own replacement says so enters tapped through the same put (614.1d).
-# Around those two facts, the choice is the spell's controller's, made as it
-# resolves (608.2d), and it may be declined; a card that fails the filter is
-# not offered; and a hand with no matching card asks nothing at all. Only
-# 614.1d is cited: it is the fact a mutant breaks, and the other rows are
+# An instruction that puts a land card from a hand onto the battlefield
+# tapped: a card the instruction puts enters tapped, as the instruction
+# says, and a card whose own replacement says so enters tapped through the same
+# put (614.1d). Around those two facts, the choice is the spell's controller's,
+# made as it resolves (608.2d), and it may be declined; a card that fails the
+# filter is not offered; and a hand with no matching card asks nothing at all.
+# Only 614.1d is cited: it is the fact a mutant breaks, and the other rows are
 # guards (16 "Dry proves nothing").
 scenario a-card-put-from-a-hand-onto-the-battlefield-enters-tapped
 cites 614.1d

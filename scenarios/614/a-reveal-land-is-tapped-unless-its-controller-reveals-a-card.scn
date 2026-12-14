@@ -1,9 +1,10 @@
-# "As this enters, you may reveal an Island card from your hand. If you
-# don't, it enters tapped" (CR 614.1c, 614.12, 701.20a, 118.12). Its controller
-# is asked only while they hold an Island card; revealing enters it untapped,
-# declining enters it tapped. With no Island card in hand nothing is asked and
-# it enters tapped. The same holds for a land put onto the battlefield by a
-# spell. The stand-in lands carry the Island subtype only.
+# A land that, as it enters, lets its controller reveal an Island card from
+# their hand and enters tapped if they do not (CR 614.1c, 614.12, 701.20a,
+# 118.12). Its controller is asked only while they hold an Island card;
+# revealing enters it untapped, declining enters it tapped. With no Island card
+# in hand nothing is asked and it enters tapped. The same holds for a land put
+# onto the battlefield by a spell. The stand-in lands carry the Island subtype
+# only.
 scenario a-reveal-land-is-tapped-unless-its-controller-reveals-a-card
 cites 614.12
 source cr-rule 614.12

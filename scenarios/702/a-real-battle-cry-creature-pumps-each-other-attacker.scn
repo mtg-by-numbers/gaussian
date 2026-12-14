@@ -1,5 +1,5 @@
-# CR 702.91a: "Battle cry" means "Whenever this creature attacks, each other
-# attacking creature gets +1/+0 until end of turn." The real 2/2 with battle cry
+# CR 702.91a: battle cry is an attack trigger that gives each other attacking
+# creature +1/+0 until end of turn. The real 2/2 with battle cry
 # (Oracle id 10849bbb-50ca-4194-a7cb-fa872272b29b) attacks beside a vanilla
 # creature: the vanilla one gets +1/+0, the battle cry creature itself does not.
 scenario a-real-battle-cry-creature-pumps-each-other-attacker

@@ -1,8 +1,9 @@
-# Four seats. A real creature with "{1}, {T}, Sacrifice another creature or
-# artifact: Incubate 3." (Oracle id 65b8bb9b-91f9-44e2-aa6e-e82e3760a4d9; CR
-# 701.53a, 111.10i). The Incubator token has three +1/+1 counters; turned over
-# (CR 701.27a, 712.18) it is the same object, so a 3/3 with its summoning
-# sickness: it cannot attack this turn (CR 302.6) but can in p1's next turn.
+# Four seats. A real creature (Oracle id 65b8bb9b-91f9-44e2-aa6e-e82e3760a4d9)
+# with an ability that costs {1}, {T} and a sacrificed other creature or
+# artifact and incubates 3 (CR 701.53a, 111.10i). The Incubator token has three
+# +1/+1 counters; turned over (CR 701.27a, 712.18) it is the same object, so a
+# 3/3 with its summoning sickness: it cannot attack this turn (CR 302.6) but
+# can in p1's next turn.
 scenario a-real-incubate-3-makes-a-token-that-turns-into-a-3-3
 cites 701.53 701.53a 111.10i 302.6
 source cr-rule 701.53a

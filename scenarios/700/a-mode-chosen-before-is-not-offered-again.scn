@@ -1,10 +1,10 @@
-# Four seats. A real enchantment (Oracle id 19a2f0a0-9e68-4982-a5f5-b77d805befd7):
-# "At the beginning of your upkeep, choose one that hasn't been chosen" (four
-# modes, the last "you lose the game"). The card restricts its own mode choice,
-# so a mode chosen for it before cannot be chosen (CR 700.2b): at the first
-# upkeep every mode is offered and the third (draw two cards) is chosen; at the
-# controller's next upkeep the third is not offered again and the others are.
-# Choosing "you lose the game" makes the controller lose.
+# Four seats. A real enchantment (Oracle id 19a2f0a0-9e68-4982-a5f5-b77d805befd7)
+# whose upkeep trigger has its controller choose a mode not chosen before (four
+# modes, the last of them losing the game). The card restricts its own mode
+# choice, so a mode chosen for it before cannot be chosen (CR 700.2b): at the
+# first upkeep every mode is offered and the third (draw two cards) is chosen;
+# at the controller's next upkeep the third is not offered again and the others
+# are. Choosing the losing mode makes the controller lose.
 scenario a-mode-chosen-before-is-not-offered-again
 cites 700.2b
 source cr-rule 700.2b

@@ -1,8 +1,8 @@
-# Four seats. A real Equipment (Oracle id 25328cab-c7c0-4c55-99bb-a4149f6c511a):
-# "When this Equipment enters, attach it to target creature you control.
-# Equipped creature gets +2/+1." Its trigger attaches it to the target its
-# controller chose (CR 701.3a), not to another creature, and the static then
-# applies to that creature.
+# Four seats. A real Equipment (Oracle id 25328cab-c7c0-4c55-99bb-a4149f6c511a)
+# has an enters trigger that attaches it to a target creature its controller
+# controls, and its static gives the equipped creature +2/+1. The trigger
+# attaches it to the target its controller chose (CR 701.3a), not to another
+# creature, and the static then applies to that creature.
 scenario a-real-equipment-attaches-itself-to-a-target-as-it-enters
 cites 701.3
 source cr-rule 701.3

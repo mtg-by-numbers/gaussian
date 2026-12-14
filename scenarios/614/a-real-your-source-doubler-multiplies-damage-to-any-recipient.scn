@@ -1,8 +1,8 @@
-# Four seats. A real permanent (Oracle id 2d4976d4-649c-4d42-ac5a-ada4b46a480c):
-# "if a source you control would deal damage to a permanent or player, it deals
-# double that damage to that permanent or player instead" (CR 614.1a). A source
-# its controller controls deals 4 instead of 2 to an opponent's creature, to an
-# opponent, and to its own controller; an opponent's source is not doubled.
+# Four seats. A real permanent (Oracle id 2d4976d4-649c-4d42-ac5a-ada4b46a480c)
+# replaces damage from a source its controller controls, to a permanent or
+# player, with double that damage (CR 614.1a). A source its controller controls
+# deals 4 instead of 2 to an opponent's creature, to an opponent, and to its own
+# controller; an opponent's source is not doubled.
 scenario a-real-your-source-doubler-multiplies-damage-to-any-recipient
 cites 614.1a
 source cr-rule 614.1a

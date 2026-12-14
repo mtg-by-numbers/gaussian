@@ -1,6 +1,6 @@
-# CR 702.123a: "Fabricate N" means "When this permanent enters, you may put N
-# +1/+1 counters on it. If you don't, create N 1/1 colorless Servo artifact
-# creature tokens." The real creature (Oracle id
+# CR 702.123a: fabricate N is an enters trigger that lets the controller put N
+# +1/+1 counters on the permanent, and if they decline, create N 1/1
+# colorless Servo artifact creature tokens. The real creature (Oracle id
 # 31f54f88-85a6-43f4-a6de-fb6ef5f0c38d, a 4/3 with fabricate 1) is cast three
 # times: the first takes the counter and the second makes a Servo. The third
 # is destroyed in response to its trigger, so it has left the battlefield

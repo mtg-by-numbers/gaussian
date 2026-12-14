@@ -1,9 +1,10 @@
 # Behold (CR 701.4a) can be paid only with a permanent its player controls or
 # a card in their hand that has the stated quality. A real card's enters
-# trigger says "you may behold a Dragon. If you do, create a Treasure token":
-# with no Dragon among its controller's permanents or in their hand (only
-# another player's Dragon and creatures of another type), the cost cannot be
-# paid, so no payment is asked and no Treasure is created (CR 118.12, 608.2c).
+# trigger lets its controller behold a Dragon and, if they do, create a
+# Treasure token: with no Dragon among its controller's permanents or in their
+# hand (only another player's Dragon and creatures of another type), the cost
+# cannot be paid, so no payment is asked and no Treasure is created
+# (CR 118.12, 608.2c).
 scenario a-real-behold-with-nothing-to-behold-is-not-paid
 cites 701.4a
 source cr-rule 701.4a

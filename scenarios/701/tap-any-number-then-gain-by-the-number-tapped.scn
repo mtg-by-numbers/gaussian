@@ -1,4 +1,5 @@
-# "You may tap any number of untapped Pups you control; gain that much life"
+# An effect that lets its controller tap any number of untapped Pups they
+# control and gain that much life
 # taps the creatures as the effect resolves and counts them (CR 118.12,
 # 701.26a): each untapped Pup is offered in one list, a tapped Pup is not offered,
 # and a summoning-sick Pup is (tapping it is no {T} cost, CR 302.6, so

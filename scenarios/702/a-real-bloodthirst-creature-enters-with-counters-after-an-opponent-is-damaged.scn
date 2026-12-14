@@ -1,5 +1,5 @@
-# CR 702.54a: "Bloodthirst N" means "If an opponent was dealt damage this turn,
-# this permanent enters with N +1/+1 counters on it." A real 6/6 with
+# CR 702.54a: bloodthirst N makes the permanent enter with N +1/+1 counters if
+# an opponent was dealt damage this turn. A real 6/6 with
 # bloodthirst 3 is cast twice in one turn. The first enters before any damage:
 # a 6/6 with no counter. After a source deals damage to an opponent the second
 # enters with three counters: a 9/9.
