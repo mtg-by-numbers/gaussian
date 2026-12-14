@@ -1,8 +1,8 @@
 //! `gx-front::lower::library::look_read`: one reader of "look at (or reveal) the
 //! top N cards of your library, take some, put the rest somewhere" (CR 701.20a,
 //! 701.20e, 608.2d, 401.4), part by part, each refused by its name
-//! (`shape:look <part>`): `who` (you, from your library), `count` (a constant
-//! or X), `take` (`UpTo k`, `AnyNumber`, or `AsManyAsCan k` / `Exactly k`, a
+//! (`shape:look <part>`): `who` (you, from your library), `count` (a constant, X, or a number
+//! the game gives: a mana value, a power, a count of objects), `take` (`UpTo k`, `AnyNumber`, or `AsManyAsCan k` / `Exactly k`, a
 //! mandatory take), `constraint` (none, or `CanMoveTo` the take's own place),
 //! `to` (your hand, or the battlefield under your control, tapped or not) and
 //! `rest` (the graveyard, or the bottom at random).
@@ -22,8 +22,9 @@ use super::look::{
 use super::{field, plain};
 use crate::json::Value;
 use crate::lower::ability::instructions;
+use crate::lower::filter::number;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, with};
-use crate::lower::lanes::m1p_look::{count_node, top_take_of};
+use crate::lower::lanes::m1p_look::top_take_of;
 use crate::lower::{args, empty, kind, shape};
 use gx_ir::effect::Destination;
 use gx_ir::library::Dest;
@@ -237,6 +238,26 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
     }))
 }
 
+/// `v` with every "the X the source was cast with" read as X: the chain is the
+/// source's own enters trigger, whose X the compiler keeps in `ctx.x` and lets
+/// no other body read (CR 107.3m).
+fn cast_x(v: &Value) -> Value {
+    match v {
+        Value::Obj(_) if kind(v) == Some("CastX") && kind(args(v)) == Some("Source") => {
+            Value::Obj(vec![("kind".to_owned(), Value::Str("AnnouncedX".into()))])
+        }
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), cast_x(x))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(cast_x).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// Whether `n` is a number the engine reads: a constant, X, or a count of the
+/// game the shared lowering reads (a mana value, a power, a number of objects).
+fn counted(n: &Value) -> bool {
+    number(&cast_x(n)).is_ok()
+}
+
 /// "Put them back in any order": no take, the looked-at cards all go to the
 /// top or the bottom in the looker's order (CR 401.4).
 fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64) -> Read {
@@ -259,7 +280,7 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
     };
     let part = if !is_you(owner) || (head == "LookAt" && !is_you(field(h, "player"))) {
         Some("who")
-    } else if !count_node(n) {
+    } else if !counted(n) {
         Some("count")
     } else if !ok || rest.is_empty() {
         Some("rest")
@@ -271,7 +292,7 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
     }
     let s = |v: &str| Value::Str(v.into());
     let mut out = vec![
-        ("n", n.clone()),
+        ("n", cast_x(n)),
         ("pick", Value::Null),
         ("take", Value::Int(0)),
         ("reveal", Value::Bool(head == "Reveal")),
@@ -326,7 +347,7 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     if !is_you(owner) || (head == "LookAt" && !is_you(field(h, "player"))) {
         return Some((used, Err("who")));
     }
-    if !count_node(n) {
+    if !counted(n) {
         return Some((used, Err("count")));
     }
     let Some(rest) = rest_at.and_then(|i| rest_to(i, r0, take.moved)) else {
@@ -335,8 +356,8 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     let s = |v: &str| Value::Str(v.into());
     let (to, tapped) = take.to;
     let mut out = vec![
-        ("n", n.clone()),
-        ("pick", take.pick.cloned().unwrap_or(Value::Null)),
+        ("n", cast_x(n)),
+        ("pick", take.pick.map_or(Value::Null, cast_x)),
         ("take", take.count),
         ("reveal", Value::Bool(take.show || head == "Reveal")),
         ("to", s(to)),
