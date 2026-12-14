@@ -18,6 +18,7 @@ macro_rules! files {
 
 files! {
     activation_listing = "activation_listing.rs",
+    audit_controls = "audit_controls.rs",
     autopay_real_game = "autopay_real_game.rs",
     backup = "backup.rs",
     cda_statics = "cda_statics.rs",

@@ -70,6 +70,14 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
+rust_binary(
+    name = "audit",
+    srcs = ["examples/audit.rs"] + glob(["examples/audit/*.rs"]),
+    crate_root = "examples/audit.rs",
+    deps = DEPS + DEV_DEPS + [":gx_bench"],
+    visibility = ["//visibility:public"],
+)
+
 # The cross-engine driver (`xengine`). `canon_conformance_tests.rs` reads `decisions.tsv` with
 # include_str!.
 rust_binary(
@@ -97,6 +105,7 @@ gx_tests(
         "real_watches",
         "reset_commander_reach",
         "activation_listing",
+        "audit_controls",
         "autopay_real_game",
         "backup",
         "cmdr_set",
@@ -175,6 +184,7 @@ gx_tests(
     # Every data test in this crate reads the lowered table through the cache.
     census_data = [
         "activation_listing",
+        "audit_controls",
         "autopay_real_game",
         "backup",
         "cmdr_set",
@@ -267,6 +277,7 @@ gx_tests(
         "//runs:suites",
     ],
     extra_srcs = {
+        "audit_controls": glob(["examples/audit/*.rs"]),
         "offers_complete": glob(["examples/offers/*.rs"]),
         "play_evidence": glob(["examples/play/*.rs"]),
         "play_policy_seats": glob(["examples/play/*.rs"]),
