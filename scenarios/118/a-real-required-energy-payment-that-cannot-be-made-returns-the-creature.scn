@@ -3,7 +3,7 @@
 # giving one energy, when they cannot. Holding one energy, the payment cannot
 # be made in full (CR 107.14, 118.3): the creature goes back to hand and the
 # seat holds two. A second copy cast next has the two paid with no question
-# (CR 118.12): none are left and it stays.
+# (CR 118.12, 118.3c): the seat is asked whether to pay, and paying leaves none and it stays.
 scenario a-real-required-energy-payment-that-cannot-be-made-returns-the-creature
 cites 118.12 107.14 118.3
 source cr-rule 118.12
@@ -55,6 +55,12 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
 
 [expect]
 energy p1 0

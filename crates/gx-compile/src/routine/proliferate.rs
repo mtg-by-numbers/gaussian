@@ -3,7 +3,8 @@
 //!
 //! "Proliferate" makes the player choose any number of permanents and players
 //! with counters, then give each chosen one another counter of each kind it
-//! already has. The routine runs it in two phases (the scenario's hand-written
+//! already has (`ADD_COUNTERS` with counter id 0: one of every kind the target
+//! holds, whatever the kind). The routine runs it in two phases (the scenario's hand-written
 //! routine, `gx-scenario::run::engine::program::cr2_keywords`, mirrors it and
 //! keeps the mutants):
 //!
@@ -13,7 +14,7 @@
 //!    mask in `rM`.
 //! 2. One `BATCH_OPEN` .. `BATCH_CLOSE` (CR 701.34a: every chosen one at
 //!    once): `FOR_EACH_IN` over `s0` and `FOR_EACH_SEAT` over the mask, adding
-//!    one counter of each kind already present with `ADD_COUNTERS`.
+//!    one counter of each kind already present with `ADD_COUNTERS ..., #0`.
 //!
 //! The player is `ctx.controller` for `PlayerRef::You`; any other player
 //! refuses `compile:proliferate player`. A routine past its registers refuses
@@ -24,29 +25,6 @@ use crate::filter::Refusal;
 use gx_ir::filter::{Filter, PlayerRef};
 use gx_prog::filter::seats;
 use gx_prog::op::REGS;
-
-/// The object counter kinds checked on each battlefield permanent (CR 122.1):
-/// `±1/±1`, loyalty, defense, stun, page, lore (CR 715.2b), level and charge,
-/// the ids the checks read.
-const OBJ: &[u8] = &[
-    super::counter::PLUS_ONE,
-    super::counter::MINUS_ONE,
-    super::counter::LOYALTY,
-    super::counter::DEFENSE,
-    super::counter::STUN,
-    super::counter::PAGE,
-    super::counter::LORE,
-    super::counter::LEVEL,
-    super::counter::CHARGE,
-];
-
-/// The seat counter kinds checked on each live seat (CR 122.1f, 122.1g,
-/// 122.1i): poison, rad, energy.
-const SEAT: &[u8] = &[
-    super::counter::SEAT_POISON,
-    super::counter::SEAT_RAD,
-    super::counter::SEAT_ENERGY,
-];
 
 /// A line whose jump target is patched once the routine's length is known.
 /// `t.pc()` is the index of the line added next, so a placeholder records the
@@ -80,13 +58,18 @@ fn pow2(t: &mut Text<'_>, dst: u8, seat: u8, tmp: u8) {
     fill(t, tail, format!("JUMP_IF_NOT r{tmp}, #{end}"));
 }
 
-/// The per-kind `ADD_COUNTERS` for a chosen object or seat in `obj`, using `n`
-/// as the scratch register: one counter of each kind already present.
-fn add_present(t: &mut Text<'_>, n: u8, obj: &str, kinds: &[u8]) {
-    for &id in kinds {
-        t.lines.push(format!("COUNT_COUNTERS r{n}, {obj}, #{id}"));
+/// The `ADD_COUNTERS` of one chosen object or seat `r{o}`: one counter of every
+/// kind it holds (id 0). The wrong engine `proliferate-listed-kinds-only` adds
+/// the `+1/+1` and `-1/-1` kinds it holds and no other; `n` is its scratch.
+fn add_present(t: &mut Text<'_>, n: u8, o: u8) {
+    if !crate::toggle::on("proliferate-listed-kinds-only") {
+        t.lines.push(format!("ADD_COUNTERS r{o}, #0, #1"));
+        return;
+    }
+    for id in [super::counter::PLUS_ONE, super::counter::MINUS_ONE] {
+        t.lines.push(format!("COUNT_COUNTERS r{n}, r{o}, #{id}"));
         let skip = here(t);
-        t.lines.push(format!("ADD_COUNTERS {obj}, #{id}, #1"));
+        t.lines.push(format!("ADD_COUNTERS r{o}, #{id}, #1"));
         let after = t.pc();
         fill(t, skip, format!("JUMP_IF_NOT r{n}, #{after}"));
     }
@@ -100,7 +83,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let who = player(p, t)?;
     let f = filter_ref(c, &Filter::Any, t.st)?;
     let mark = t.next;
-    // `o` walks objects and seats, `n` is the scratch of one kind, `mask` the
+    // `o` walks objects and seats, `n` is the wrong engine's scratch, `mask` the
     // chosen seats, `p2` and `tmp` the power-of-two scratch.
     let o = t.reg()?;
     let n = t.reg()?;
@@ -118,7 +101,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());
-    add_present(t, n, &format!("r{o}"), OBJ);
+    add_present(t, n, o);
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     fill(t, head, format!("FOR_EACH_IN r{o}, s0, #{end}"));
@@ -131,7 +114,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     t.lines.push(format!("MUL r{p2}, r{p2}, #2"));
     t.lines.push(format!("SUB r{tmp}, r{tmp}, r{p2}"));
     let not = here(t);
-    add_present(t, n, &format!("r{o}"), SEAT);
+    add_present(t, n, o);
     let next = t.pc();
     fill(t, not, format!("JUMP_IF_NOT r{tmp}, #{next}"));
     t.lines.push(format!("NEXT #{head}"));
