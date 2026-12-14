@@ -33,7 +33,7 @@ pub use compare::{Regression, regressions, render};
 
 use crate::dsl::{self, Zone};
 use crate::ledger::Pin;
-use crate::run::{self, CoreEngine, Failure, Outcome};
+use crate::run::{self, CoreEngine, Engine, Failure, Outcome};
 use gx_front::json::{self, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -564,7 +564,11 @@ fn verdict_of(case: &Value) -> (Verdict, String) {
         }
         (Outcome::Fail(ps), Some(Failure::Setup)) => not_said(first(&ps)),
         // A choice the case leaves open says nothing about the engine.
-        (Outcome::Fail(ps), _) => match ps.first().and_then(|p| answers::unanswered(&p.msg)) {
+        (Outcome::Fail(ps), _) => match ps.first().and_then(|p| {
+            answers::unanswered(&p.msg).or_else(|| {
+                answers::unanswered_seat(p, &sc.steps, engine.open_decision().as_deref())
+            })
+        }) {
             Some(m) => not_said(m),
             // Each difference is a line of its own in the note, unless the
             // steps alone end on a choice the case leaves open: the facts
