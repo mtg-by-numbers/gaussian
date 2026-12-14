@@ -123,3 +123,45 @@ fn getting_energy_is_one_event_of_its_players() {
     ));
     assert!(trigger_event(&with_objects).is_err());
 }
+
+fn get_energy_replacement(actor: &str, amount: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Replacement","args":{{"active":"Battlefield",
+        "event":{{"Player":{{"event":"GetEnergy","players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}},
+        "body":{{"instructions":[
+        {{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"ModifyEvent","args":{{"change":"Cancel"}}}}}}}},
+        {{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"Keyword","args":{{
+        "action":{{"GainEnergy":{{"amount":{amount}}}}},
+        "actor":{{"kind":"One","args":{{"kind":"{actor}"}}}}}}}}}}}}]}}}}}}"#
+    ))
+}
+
+#[test]
+fn getting_n_times_the_energy_is_one_replacement() {
+    use gx_front::ir::ability::{Ability, Repl};
+    let twice = r#"{"kind":"Multiply","args":[{"kind":"Constant","args":2},{"kind":"EventAmount"}]}"#;
+    assert_eq!(
+        gx_front::lower::ability::ability(&get_energy_replacement("AbilityController", twice)),
+        Ok(Ability::Replacement(Repl::GetEnergyTimes(2)))
+    );
+    // Another actor, or an amount that is not a multiple of the event's, keeps the refusal.
+    assert!(gx_front::lower::ability::ability(&get_energy_replacement("TargetPlayer", twice)).is_err());
+    let plus = r#"{"kind":"Add","args":[{"kind":"Constant","args":2},{"kind":"EventAmount"}]}"#;
+    assert!(gx_front::lower::ability::ability(&get_energy_replacement("AbilityController", plus)).is_err());
+}
+
+#[test]
+fn an_optional_payment_of_one_or_more_energy_by_a_player_action_is_one_pay_of_the_unit() {
+    use gx_front::ir::cost::Cost;
+    use gx_front::ir::pay::Pay;
+    let op = r#"{"kind":"PayCost","args":{"optional":true,"player":{"kind":"AbilityController"},
+        "cost":{"parts":[{"PlayerAction":{"player":{"kind":"AbilityController"},"body":{"instructions":[
+        {"kind":"Effect","args":{"result":4294967294,"operation":{"kind":"PayAnyAmount","args":{
+        "actor":{"kind":"One","args":{"kind":"AbilityController"}},"resource":"Energy"}}}}]}}}]}}}"#;
+    let want = Effect::Pay(Box::new(Pay {
+        cost: Cost {
+            parts: vec![CostPart::PayEnergyAnyAmount],
+        },
+    }));
+    assert_eq!(effects_of(&json(op)), Ok(vec![want]));
+}

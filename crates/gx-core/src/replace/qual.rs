@@ -47,6 +47,16 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
         if e.qualifier == qual::WON {
             return ev.event_kind() == Some(K::GameOver);
         }
+        // "If you would get one or more {E}" (CR 107.14, 122.1): a seat counter
+        // row of the energy id, never an object's counter or another seat counter.
+        if e.qualifier == gx_view::repl_index::energy::QUAL {
+            return ev.event_kind() == Some(K::AddCounters)
+                && ev.a == 0
+                // Engine point (CR 122.1): any seat counter is heard, not just energy.
+                && ((ev.c() & 0xff) as u8 == gx_state::event::counter::ENERGY
+                    || gx_state::mutant::on("energy-repl-hears-any-seat-counter"))
+                && ev.c() >> 8 != 0;
+        }
         let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
         return match qual::row(e.qualifier) {
             Some(r) => r.causes & cause != 0,

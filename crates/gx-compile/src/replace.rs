@@ -28,6 +28,8 @@ pub mod kind {
     pub const DAMAGE_DEALT: u8 = 25;
     /// A life gain (`GainLife`).
     pub const GAIN_LIFE: u8 = 21;
+    /// A counter put on an object or a seat (`AddCounters`).
+    pub const ADD_COUNTERS: u8 = 19;
     /// A zone move (`ZoneMove`).
     pub const ZONE_MOVE: u8 = 0;
     /// A seat's departure (`SeatLeaves`, CR 104.3).
@@ -67,6 +69,9 @@ pub mod qual {
     /// Noncombat damage only (CR 120.2): a `DamageDealt` row with the combat
     /// flag clear.
     pub const NONCOMBAT: u8 = 7;
+    /// The energy a seat gets (`gx_view::repl_index::energy::QUAL`): an
+    /// `AddCounters` row of the seat energy counter (CR 107.14, 122.1).
+    pub const ENERGY: u8 = 12;
 }
 
 /// The affected and source filters (`gx_view::repl_index::filter`).
@@ -516,6 +521,28 @@ fn prevent_counters(
     })
 }
 
+/// The replacements of an amount: "you gain twice that much life instead"
+/// (sb-run16, CR 614.1a), "that much plus `n`", and "you get twice that many
+/// {E} instead" (CR 107.14), the seat's energy row.
+fn amount_def(r: &Repl) -> ReplDef {
+    let (kind, qualifier, form, n) = match r {
+        Repl::GainLifeTimes(n) => (kind::GAIN_LIFE, qual::ANY, routine::MULTIPLY, *n),
+        Repl::GetEnergyTimes(n) => (kind::ADD_COUNTERS, qual::ENERGY, routine::MULTIPLY, *n),
+        Repl::GainLifePlus(n) => (kind::GAIN_LIFE, qual::ANY, routine::ADD, *n),
+        _ => unreachable!("amount_def: not an amount replacement"),
+    };
+    ReplDef {
+        kind,
+        zq: 0,
+        qualifier,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(form, u16::from(n)),
+        affected: filter::YOU,
+        source: filter::ANY,
+    }
+}
+
 /// Compiles `r` into `out`, a face's replacement definitions in printed
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
@@ -583,27 +610,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             affected: filter::SELF,
             source: filter::ANY,
         },
-        // sb-run16: "you gain twice that much life instead" (CR 614.1a).
-        Repl::GainLifeTimes(n) => ReplDef {
-            kind: kind::GAIN_LIFE,
-            zq: 0,
-            qualifier: qual::ANY,
-            class: class::OTHER,
-            flags: 0,
-            routine: routine::code(routine::MULTIPLY, u16::from(*n)),
-            affected: filter::YOU,
-            source: filter::ANY,
-        },
-        Repl::GainLifePlus(n) => ReplDef {
-            kind: kind::GAIN_LIFE,
-            zq: 0,
-            qualifier: qual::ANY,
-            class: class::OTHER,
-            flags: 0,
-            routine: routine::code(routine::ADD, u16::from(*n)),
-            affected: filter::YOU,
-            source: filter::ANY,
-        },
+        Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
         // CR 702.89a, 614.1a: if enchanted permanent would be destroyed,
         // instead remove all damage marked on it and destroy this Aura.
         Repl::UmbraArmor => {

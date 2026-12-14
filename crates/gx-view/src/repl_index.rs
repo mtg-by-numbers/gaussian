@@ -61,12 +61,12 @@ pub mod chance;
 pub mod commander;
 mod counters;
 mod defs;
+pub mod energy;
 pub mod everywhere;
 pub mod permanent;
 pub mod program;
 pub mod rebound;
 mod same;
-
 pub mod unearth;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};

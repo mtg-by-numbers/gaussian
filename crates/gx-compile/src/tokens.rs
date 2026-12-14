@@ -299,6 +299,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 Repl::PreventCombatDamageToSelf
                 | Repl::GainLifePlus(_)
                 | Repl::GainLifeTimes(_)
+                | Repl::GetEnergyTimes(_)
                 | Repl::DamageMultiply { .. }
                 | Repl::DamagePlus { .. }
                 | Repl::PreventDamage { .. }
