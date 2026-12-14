@@ -46,10 +46,10 @@
 //! reveal and taps the land when they decline or hold none.
 //!
 //! A body of one `Optional` of its controller whose instructions are `ModifyEvent` of the entry
-//! change `CopyOf` (no exceptions, a permanent on the battlefield, no duration), and then maybe
-//! `SetTapped`, lowers to [`Entry::copy`]: it may enter as a copy of a permanent that passes the
-//! filter (CR 614.1c, 614.12, 707.2). Exceptions, another zone and a duration refuse
-//! `shape:enter copy exceptions`, `shape:enter copy zone` and `shape:enter copy until`.
+//! change `CopyOf` (no exception but "it has haste", a permanent on the battlefield, no duration but
+//! until end of turn), and then maybe `SetTapped`, lowers to [`Entry::copy`]: it may enter as a copy
+//! of a permanent that passes the filter (CR 614.1c, 614.12, 707.2, 707.9a). Another exception, zone
+//! or duration refuses `shape:enter copy exceptions`, `shape:enter copy zone`, `shape:enter copy until`.
 //!
 //! Refused by name: a condition of another shape (`shape:enter condition`), a payment
 //! (`shape:enter payment`), a choice of another shape (`shape:enter choice`), any other
@@ -59,7 +59,9 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod escaped;
+mod haste;
 mod sums;
+use sums::{counts_own_yard, on_battlefield};
 
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
@@ -67,7 +69,7 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, CopyEntry, Entry, Grant};
-use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
@@ -357,16 +359,12 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
     if !by_you {
         return Err(shape("enter copy"));
     }
-    if copy
-        .get("exceptions")
-        .and_then(Value::arr)
-        .is_none_or(|x| !x.is_empty())
-    {
-        return Err(shape("enter copy exceptions"));
-    }
-    if copy.get("until").is_some_and(|u| !matches!(u, Value::Null)) {
-        return Err(shape("enter copy until"));
-    }
+    let haste = haste::only(copy.get("exceptions"))?;
+    let until_end_of_turn = match copy.get("until") {
+        None | Some(Value::Null) => false,
+        Some(u) if u.str() == Some("EndOfTurn") => true,
+        Some(_) => return Err(shape("enter copy until")),
+    };
     let objects = copy.get("objects").ok_or_else(|| shape("enter copy"))?;
     let set = filter::set(objects)?;
     let ObjSet::Zone {
@@ -378,7 +376,12 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
         return Err(shape("enter copy zone"));
     };
     Ok(Entry {
-        copy: Some(CopyEntry { filter, tapped }),
+        copy: Some(CopyEntry {
+            filter,
+            tapped,
+            haste,
+            until_end_of_turn,
+        }),
         ..Entry::default()
     })
 }
@@ -660,42 +663,6 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
 /// named kinds the counter lowering knows (`lower::counter::kind`).
 fn counter(k: &Value) -> Result<Counter, Refusal> {
     super::counter::object_kind(k)
-}
-
-/// Whether `n` counts the cards of the entering permanent's controller's own
-/// graveyard.
-fn counts_own_yard(n: &Num) -> bool {
-    matches!(
-        n,
-        Num::Count(s) if matches!(
-            &**s,
-            ObjSet::Zone {
-                zone: Zone::Graveyard,
-                players: Some(PlayerSet::One(PlayerRef::You)),
-                ..
-            }
-        )
-    )
-}
-
-/// Whether `n` counts the permanents of a battlefield set, or is the
-/// greatest power among them (CR 122.6, 614.12, 208.1).
-fn on_battlefield(n: &Num) -> bool {
-    let bf = |s: &ObjSet| {
-        matches!(
-            s,
-            ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                ..
-            }
-        )
-    };
-    match n {
-        Num::Count(s) => bf(s),
-        Num::Expr(e) => matches!(&**e, Expr::Most(Prop::Power, s) if bf(s)),
-        _ => false,
-    }
 }
 
 /// A counter amount: a constant from 1 to 255, the X of the spell the

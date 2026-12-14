@@ -301,3 +301,39 @@ fn a_loop_over_some_players_reads_each_ones_library() {
     assert_eq!(ops[exile].args[0], ops[head].args[0], "each one's own library");
     assert_eq!(ops[exile].args[2], Arg::Imm(0b1110_0110));
 }
+
+/// CR 608.2c, 603.7c: a delayed trigger that holds what the exile took (`Moved(0)`, the exile's own
+/// effect) makes the op leave the cards in a set register (window bits 13 to 15, the register plus
+/// one) and `DELAY` holds that register; with no such reader the window has no result bits.
+#[test]
+fn a_held_reader_makes_the_exile_leave_its_cards_in_a_set_register() {
+    use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+    use gx_ir::filter::ObjSet;
+    use gx_prog::spell::impulse_bits::window as w;
+    let exile = Effect::Library(Box::new(Library::ExilePlayable {
+        player: PlayerRef::You,
+        n: Value::Fixed(2),
+        choose_one: false,
+        until: PlayUntil::YourNextEndStep,
+    }));
+    let delayed = Effect::DelayedTrigger(Box::new(DelayedTrigger {
+        event: TriggerEvent::Step {
+            step: Step::End,
+            players: PlayerSet::One(PlayerRef::You),
+        },
+        body: Body::default(),
+        subject: None,
+        once: true,
+        next: true,
+        hold: Some(ObjSet::Moved(0)),
+        player: None,
+    }));
+    let window = |effects: Vec<Effect>| {
+        let b = Body { targets: Vec::new(), effects, ..Default::default() };
+        let (args, _) = impulse(&b).expect("compiles");
+        let Arg::Imm(win) = args[2] else { panic!("an immediate window") };
+        win
+    };
+    assert_eq!(w::RESULT.get(window(vec![exile.clone(), delayed])), 1, "register 0, plus one");
+    assert_eq!(w::RESULT.get(window(vec![exile])), 0);
+}

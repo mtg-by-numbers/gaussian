@@ -58,6 +58,16 @@ pub mod counted {
     ];
 }
 
+/// The bits of a "may enter as a copy" row's `value` (CR 614.1d, 707.9a, 611.2a).
+pub mod copy {
+    /// It enters tapped when it is a copy.
+    pub const TAPPED: i16 = 1;
+    /// The copy has haste.
+    pub const HASTE: i16 = 2;
+    /// It is a copy only until end of turn.
+    pub const UNTIL_END_OF_TURN: i16 = 4;
+}
+
 /// The values of [`Entry::bound`]: which of the day and night keywords the face
 /// carries (CR 702.145a).
 pub mod bound {
@@ -218,8 +228,16 @@ impl Entry {
         if self.copy.kind == cond::NONE {
             None
         } else {
-            Some((&self.copy, self.copy.value != 0))
+            Some((&self.copy, self.copy.value & copy::TAPPED != 0))
         }
+    }
+
+    /// Whether its copy has haste, and whether it is a copy only until end of turn (CR 707.9a).
+    pub const fn copy_extras(&self) -> (bool, bool) {
+        (
+            self.copy.value & copy::HASTE != 0,
+            self.copy.value & copy::UNTIL_END_OF_TURN != 0,
+        )
     }
 
     /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the
