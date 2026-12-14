@@ -87,6 +87,7 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         | Rule::MustAttackHostController
         | Rule::CantAttackYou { .. }
         | Rule::CantAttackUnless(_)
+        | Rule::MayExert
         // A goad is an effect's alone, and its goader is its record's
         // controller: `effect_op` (CR 701.15a).
         | Rule::Goad => return None,

@@ -133,6 +133,12 @@ pub mod link {
     /// never asks the owner, so the row stays when the attacker leaves
     /// the battlefield (CR 400.7); the turn sweep frees it. Per-turn.
     pub const ATTACKED_SEATS: u16 = 0x7E09;
+    /// Id on a declared attacker chosen to be exerted as an optional attack
+    /// cost (CR 701.43d, 508.1g): bit 15 marks the choice and the low byte
+    /// holds the linked trigger index plus 1 (0 for none, CR 607.2h). Cleared
+    /// when paid at declaration close, and rolled back on an unpayable attack
+    /// tax (CR 508.1j). Per-turn.
+    pub const EXERT_ATTACK: u16 = 0x7E0A;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -286,6 +292,7 @@ pub mod link {
         (ONCE_TAKEN + 6, "ONCE_TAKEN_6"),
         (ONCE_TAKEN + 7, "ONCE_TAKEN_7"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
+        (EXERT_ATTACK, "EXERT_ATTACK"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
@@ -343,6 +350,7 @@ pub mod link {
         PERMIT_TYPES,
         TURN_RULE,
         ATTACKED_SEATS,
+        EXERT_ATTACK,
         MODES_GAME,
         MODES_TURN,
         ATTACKS_TURN,

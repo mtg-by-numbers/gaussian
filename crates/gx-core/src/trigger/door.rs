@@ -64,8 +64,8 @@ pub fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, rows: &[Event])
         })
 }
 
-/// Pends the triggered ability `routine` of the Room `source`, controlled by `ctl`.
-fn pend_row<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+/// Pends the triggered ability `routine` of `source`, controlled by `ctl`.
+pub(crate) fn pend_row<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     (g, d, log): (&mut G, &mut G::Derived, &mut L),
     (source, ctl, routine): (u32, u8, u16),
     batch: u16,

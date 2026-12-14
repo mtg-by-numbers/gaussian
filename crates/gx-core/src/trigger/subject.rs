@@ -71,7 +71,10 @@ fn names_object(ev: &Event) -> bool {
     if kind_of(ev.kind) == Some(K::Act) {
         return matches!(
             ev.cause,
-            act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET | act_kind::CONNIVED
+            act_kind::BLOCKERS_DECLARED
+                | act_kind::BECOMES_TARGET
+                | act_kind::CONNIVED
+                | act_kind::EXERTED
         ) && ev.a != 0;
     }
     if kind_of(ev.kind) == Some(K::Designate) {

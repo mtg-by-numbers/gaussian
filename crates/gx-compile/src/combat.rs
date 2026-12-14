@@ -73,7 +73,10 @@ pub const fn is_lure(x: &Rule) -> bool {
 /// or [`Rule::MustAttackHostController`]) that compiles to a [`Check`] rather
 /// than a layer part (CR 508.1d, 509.1c).
 pub const fn is_other_req(x: &Rule) -> bool {
-    matches!(x, Rule::MustBeBlocked | Rule::MustAttackHostController)
+    matches!(
+        x,
+        Rule::MustBeBlocked | Rule::MustAttackHostController | Rule::MayExert
+    )
 }
 
 /// Whether `x` is a rule on where a creature may attack ("can't attack you",
@@ -402,6 +405,11 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
         Rule::MustAttackHostController => (
             Kind::AttackHostController,
             req_scope(sc, "engine:attack host controller scope")?,
+            Filter::ANY,
+        ),
+        Rule::MayExert => (
+            Kind::MayExert,
+            req_scope(sc, "engine:may exert scope")?,
             Filter::ANY,
         ),
         _ => return Err("engine:combat req scope".to_owned()),

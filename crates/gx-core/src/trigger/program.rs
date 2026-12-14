@@ -59,6 +59,7 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
                 || gx_state::mutant::on("becomes-target-seat-ignored")
         }
         (On::Connives, act_kind::CONNIVED) => true,
+        (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
         _ => false,
     }
 }
@@ -67,7 +68,10 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
 fn declared_cause(cause: u8) -> bool {
     matches!(
         cause,
-        act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET | act_kind::CONNIVED
+        act_kind::BLOCKERS_DECLARED
+            | act_kind::BECOMES_TARGET
+            | act_kind::CONNIVED
+            | act_kind::EXERTED
     )
 }
 
@@ -76,7 +80,9 @@ fn declared_cause(cause: u8) -> bool {
 fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
     if matches!(
         t.on,
-        gx_prog::spell::On::BecomesTarget | gx_prog::spell::On::ControlChange
+        gx_prog::spell::On::BecomesTarget
+            | gx_prog::spell::On::ControlChange
+            | gx_prog::spell::On::Exerts
     ) {
         seat::ANY
     } else {

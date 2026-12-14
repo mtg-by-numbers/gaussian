@@ -624,18 +624,27 @@ impl Exec<'_> {
             (target, ok, prev)
         };
         let bit = 1u16 << s;
-        if !ok || (prev & bit != 0 && !gx_state::mutant::on("exert-twice-cancels")) {
+        if !ok {
             return Ok(());
         }
-        let mask = if prev & bit != 0 {
-            prev & !bit
-        } else {
-            prev | bit
-        };
+        if prev & bit == 0 || gx_state::mutant::on("exert-twice-cancels") {
+            let mask = if prev & bit != 0 {
+                prev & !bit
+            } else {
+                prev | bit
+            };
+            self.stage(
+                Event::new(K::LinkSet, 0)
+                    .with_a(target)
+                    .with_b(u32::from(EXERT_LINK) | (u32::from(mask) << 16)),
+                pc,
+            )?;
+        }
         self.stage(
-            Event::new(K::LinkSet, 0)
+            Event::new(K::Act, 0)
                 .with_a(target)
-                .with_b(u32::from(EXERT_LINK) | (u32::from(mask) << 16)),
+                .with_seat(s)
+                .with_cause(act_kind::EXERTED),
             pc,
         )
     }

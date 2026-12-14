@@ -324,4 +324,16 @@ pub enum TriggerEvent {
         /// What its one target object must be.
         targets: Filter,
     },
+    // #2394 (D-LABEL, appended)
+    /// Linked trigger for the face's own optional attack exert static ability
+    /// (CR 701.43d, 607.2h): fires only when exerted through that static.
+    ExertedAsAttacks,
+    /// A player of `players` exerts a permanent passing `objects` (CR 701.43,
+    /// 603.2).
+    Exerts {
+        /// Who exerts the permanent.
+        players: PlayerSet,
+        /// What the exerted permanent must be.
+        objects: Filter,
+    },
 }

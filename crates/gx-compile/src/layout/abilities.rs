@@ -289,7 +289,8 @@ pub(super) fn abilities<'a>(
                 }
             }
             Ability::Triggered { event, body } => {
-                trig.push_triggered(event, body, st, (row, idx))?
+                trig.push_triggered(event, body, st, (row, idx))?;
+                link_exert(event, row)?;
             }
             Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
                 crate::player_rule::seat_static(s, st, row)?;
@@ -338,6 +339,24 @@ pub(super) fn abilities<'a>(
     row.effects.abilities = ea;
     trig.finish(row);
     Ok(spell_body)
+}
+
+/// Links a face's `ExertedAsAttacks` trigger index onto its preceding
+/// `Kind::MayExert` combat check (CR 701.43d, 607.2h).
+fn link_exert(event: &gx_ir::ability::TriggerEvent, row: &mut Row) -> Result<(), Refusal> {
+    if matches!(event, gx_ir::ability::TriggerEvent::ExertedAsAttacks) {
+        let slot =
+            u8::try_from(row.triggers.len()).map_err(|_| "engine:triggers per face".to_owned())?;
+        if let Some(c) = row
+            .combat
+            .iter_mut()
+            .rev()
+            .find(|c| c.kind == gx_prog::combat::Kind::MayExert && c.pips[0] == 0)
+        {
+            c.pips[0] = slot;
+        }
+    }
+    Ok(())
 }
 
 /// A static ability's row; a static that gives its objects an "as it enters"
