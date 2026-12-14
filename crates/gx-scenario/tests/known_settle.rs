@@ -73,3 +73,57 @@ fn a_room_is_cast_as_the_half_the_case_names() {
     let (v, note) = room(r#","as":"half","face":"left""#, "R");
     assert_eq!((v, note.as_str()), (Verdict::NotExpressible, "`face` is not a number from 1"));
 }
+
+fn run(body: &str) -> (Verdict, String) {
+    let r = known::run_lines(body, 1);
+    (r[0].verdict, r[0].note.clone())
+}
+
+#[test]
+fn a_setup_planeswalker_gets_its_loyalty_from_the_loyalty_word() {
+    // CR 306.5b applies on entering only; a setup permanent did not enter, so the case says it.
+    let case = |seat: &str, is: u32| {
+        run(&format!(
+            r#"{{"id":"l","defs":{{"Stand-in Seer":"planeswalker loyalty 4"}},"setup":{{"p0":{{"battlefield":["Stand-in Seer"]{seat}}}}},"steps":[{{"op":"pass","seat":0}}],"expect":[{{"counter":"Stand-in Seer","kind":"loyalty","is":{is}}}]}}"#
+        ))
+    };
+    let with = r#","loyalty":{"Stand-in Seer":4}"#;
+    assert_eq!(case(with, 4), (Verdict::Passed, String::new()));
+    assert_eq!(case(with, 3).0, Verdict::Different);
+    assert_eq!(case("", 4).0, Verdict::Different);
+    let both = r#","loyalty":{"Stand-in Seer":4},"counters":{"Stand-in Seer":{"loyalty":2}}"#;
+    assert_eq!(case(both, 4).0, Verdict::NotExpressible);
+    let off = r#","loyalty":{"Stand-in Gone":4}"#;
+    assert_eq!(case(off, 4).0, Verdict::NotExpressible);
+}
+
+#[test]
+fn a_case_may_start_before_the_first_upkeep() {
+    // CR 503.1a, 603.2: a trigger of the beginning of upkeep fires only if the game passes through it.
+    let case = |start: &str, steps: &str| {
+        run(&format!(
+            r#"{{"id":"s",{start}"defs":{{"Stand-in Chime":"enchantment triggered upkeep \"GAIN_LIFE ctx.controller, #2; RET\""}},"setup":{{"p0":{{"battlefield":["Stand-in Chime"]}}}},"steps":[{steps}],"expect":[{{"life":0,"is":22}}]}}"#
+        ))
+    };
+    let up = r#"{"op":"pass-to","seat":0,"active":0,"step":"upkeep"},{"op":"resolve","all":true}"#;
+    assert_eq!(case(r#""start":"untap","#, up), (Verdict::Passed, String::new()));
+    assert_eq!(case(r#""start":"draw","#, r#"{"op":"pass","seat":0}"#).0, Verdict::Different);
+    assert_eq!(case("", r#"{"op":"pass","seat":0}"#).0, Verdict::Different);
+    assert_eq!(case(r#""start":"lunch","#, up).0, Verdict::NotExpressible);
+}
+
+#[test]
+fn a_combat_damage_assignment_is_answered_by_its_amount() {
+    // CR 510.1c, 702.19b: a trampler may put all its damage on its blocker.
+    let case = |assign: &str| {
+        run(&format!(
+            r#"{{"id":"a","defs":{{"Stand-in Stomper":"creature 6/6 keywords trample","Stand-in Cub":"creature 2/2"}},"setup":{{"p0":{{"battlefield":["Stand-in Stomper"]}},"p1":{{"battlefield":["Stand-in Cub"]}}}},"steps":[{{"op":"pass-to","seat":0,"active":0,"step":"begin-combat"}},{{"op":"pass","seat":0}},{{"op":"pass","seat":1}},{{"op":"attack","seat":0,"card":"Stand-in Stomper","at":1}},{{"op":"pass","seat":0}},{{"op":"pass","seat":1}},{{"op":"block","seat":1,"card":"Stand-in Cub","blocks":"Stand-in Stomper"}},{{"op":"pass","seat":0}},{{"op":"pass","seat":1}},{assign}{{"op":"pass-to","seat":0,"active":0,"step":"main2"}}],"expect":[{{"life":1,"is":20}},{{"zone":"Stand-in Cub","is":"graveyard"}}]}}"#
+        ))
+    };
+    let all = r#"{"op":"assign","seat":0,"amounts":[6]},"#;
+    assert_eq!(case(all), (Verdict::Passed, String::new()));
+    let some = r#"{"op":"assign","seat":0,"amounts":[2]},"#;
+    assert_eq!(case(some).0, Verdict::Different);
+    assert_eq!(case("").0, Verdict::NotExpressible);
+    assert_eq!(case(r#"{"op":"assign","seat":0,"amounts":["x"]},"#).0, Verdict::NotExpressible);
+}
