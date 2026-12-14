@@ -3,7 +3,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Search { max, exact, filter }` | `LOAD rK, #max \| min << 8`; `SEARCH rK, #filter, ctx.controller` | 701.23 |
-//! | `SearchUpTo { max, .. }` | the amount of `max` (read now, before the search); `MIN rK, <amount>, #254`; `SEARCH rK, #filter, ctx.controller` (the minimum is 0; an X of 0 poses no choice, and a `Shuffle` after it still runs) | 107.3, 701.23a, 701.24a |
+//! | `SearchUpTo { max, .. }` | the amount of `max` (read now, before the search); `MAX rK, <amount>, #0` where the number can be below 0; `MIN rK, <amount>, #254`; `SEARCH rK, #filter, ctx.controller` (the minimum is 0; an X of 0 poses no choice, and a `Shuffle` after it still runs) | 107.3, 701.23a, 701.24a |
 //! | `SearchPair { pair, .. }` | [`pair`]: `LOAD rK, #n`; `SET_OP s<n>, s<n>, #0`; `SEARCH rK, #head, ctx.controller` (header word, `n` filter rows) | 701.23b |
 //! | `Shuffle(players)` | `SHUFFLE p` per player | 701.24a |
 //! | `Put { Selected, Battlefield, tapped }` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 400.6, 614.1d |
@@ -39,8 +39,9 @@ mod pair;
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
+use gx_ir::arith::Expr;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 
@@ -114,6 +115,16 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     let k = t.reg()?;
     c.library = true;
     if let Some(n) = counted {
+        // A number below 0 is 0 (CR 107.1b): `SEARCH` refuses a count word
+        // past 0xFFFF, so a negative one must not reach it.
+        let n = if may_be_negative(max_of(x)) {
+            // Wrong compile (scenario mutant, CR 107.1b): below 0 reads as 1.
+            let floor = u8::from(crate::toggle::on("search-up-to-negative-reads-one"));
+            t.lines.push(format!("MAX r{k}, {n}, #{floor}"));
+            format!("r{k}")
+        } else {
+            n
+        };
         // 255 means any number: a count past 254 is 254. The minimum is 0.
         t.lines.push(format!("MIN r{k}, {n}, #{UP_TO_MOST}"));
     } else if let Library::Search { max, exact, .. } = x {
@@ -139,6 +150,33 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
 /// The most cards a counted search asks for: `SEARCH`'s count word 255 is
 /// "any number" (CR 701.23a).
 const UP_TO_MOST: u8 = 254;
+
+/// The maximum of a counted search.
+fn max_of(x: &Library) -> &Value {
+    match x {
+        Library::SearchUpTo { max, .. } => max,
+        _ => &Value::X,
+    }
+}
+
+/// Whether the number can be below 0 (a creature's power, a constant): a
+/// subtraction is already held at 0 (`routine::arith::amount`), a count and
+/// the greatest of a property start at 0.
+fn may_be_negative(v: &Value) -> bool {
+    match v {
+        Value::Fixed(n) => *n < 0,
+        Value::Bound(_) => true,
+        Value::When(_, v) => may_be_negative(v),
+        Value::Expr(e) => match &**e {
+            Expr::Of(p, _) | Expr::Sum(p, _) => matches!(p, Prop::Power | Prop::Toughness),
+            Expr::Add(a, b) | Expr::Mul(a, b) | Expr::Div(a, b, _) => {
+                may_be_negative(a) || may_be_negative(b)
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
 
 /// The operand holding a counted search's maximum (`routine::amount`).
 fn up_to_count(max: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
