@@ -984,8 +984,12 @@ answering the window with those abilities in slot order, less the
   ready mechanical ability, which is activated first for its own mana (one
   object pays once, CR 118.10); else the source, own or other, that leaves the
   potential the most units. An object whose loss leaves the total unpayable
-  gives no step, and the window is posed. A leg that taps another permanent is
-  not handled here (#3783).
+  gives no step, and the window is posed. A mana ability whose one other leg taps
+  untapped permanents (`leg::TAP_UNTAPPED`, CR 602.2b, 118.10) is tried the same
+  way, only while enough permanents that make no ready mana ability are left to
+  pay the tap; the rule taps those, lowest slot first, and never a permanent the
+  payment could still use (#4455); a tap that only a mana source could pay is not
+  handled here and the window is posed.
 - **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
   same source targets in the same order and records every paying subset that
   no recorded subset contains: the distinct plans by what they leave untapped,

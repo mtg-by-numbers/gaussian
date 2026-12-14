@@ -9,6 +9,8 @@ gx_alloc::install!();
 
 #[path = "autopay_cast/filter_walks.rs"]
 mod filter_walks;
+#[path = "autopay_cast/tap_cost.rs"]
+mod tap_cost;
 
 use core::cell::Cell;
 
@@ -61,6 +63,11 @@ const TWIN_LENS: u16 = 14;
 /// "Red Altar" and "Elder Altar": "Sacrifice a (another) permanent: add `{R}`".
 const ALTAR: u16 = 15;
 const ELDER: u16 = 16;
+/// "Red Binder", "Red Pair" ({T}, tap one or two untapped permanents: add `{R}`)
+/// and "Idle Hand" (no mana ability): `tap_cost`.
+const BINDER: u16 = 17;
+const PAIR: u16 = 18;
+const IDLE: u16 = 19;
 const fn sac(kind: u8) -> [Leg; 1] {
     [Leg { kind, n: 1, filter: Filter::ANY }]
 }
@@ -174,6 +181,9 @@ impl Book {
         if (ONCE_PRISM..=ELDER).contains(&card) {
             return self.prism(card, i);
         }
+        if (BINDER..=PAIR).contains(&card) {
+            return self.binder(card, i);
+        }
         let (ops, consts, routine): (&[Op], &[u32], u16) = match (card, i) {
             (STONE, 0) | (DUAL, 0) => (&self.add, &KR, 20 + 2 * card),
             (MOSS, 0) | (DUAL, 1) => (&self.add, &KG, 21 + 2 * card),
@@ -233,7 +243,7 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         [DUAL, STONE, MOSS, CHARM, BLOOD, BASIN]
             .into_iter()
-            .chain(ONCE_PRISM..=ELDER)
+            .chain(ONCE_PRISM..=PAIR)
             .flat_map(|c| (0..5).map(move |i| (c, i)))
             .filter_map(|(c, i)| self.ability_of(c, i))
             .find(|a| a.effect.routine == r)

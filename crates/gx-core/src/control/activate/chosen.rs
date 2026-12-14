@@ -19,6 +19,10 @@
 //! 3. A ready source about to be given up is first activated for its own
 //!    mana when it is mechanical, so what it adds is in the pool: [`step`]
 //!    returns that activation, and the next opening gives the tapped source up.
+//! 4. An ability whose cost taps other untapped permanents ([`the_tap`]) is
+//!    tried the same way, but only while enough permanents that make no mana
+//!    are left to pay the tap, each the lowest slot first ([`idle`]); a
+//!    source the payment could still use is never tapped for the cost.
 
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
@@ -53,6 +57,60 @@ fn the_leg(ab: &Ability<'_>) -> Option<Leg> {
         }
     }
     found
+}
+
+/// The one tap leg of `ab` ([`leg::TAP_UNTAPPED`], any count) when it has that
+/// and no other chosen or tap leg: the shape rule 4 pays.
+fn the_tap(ab: &Ability<'_>) -> Option<Leg> {
+    let mut found = None;
+    for l in ab.costs {
+        match l.kind {
+            leg::TAP_UNTAPPED => {
+                if found.replace(*l).is_some() {
+                    return None;
+                }
+            }
+            k if costs::takes_objects(k) || k == leg::TAP_POWER => return None,
+            _ => {}
+        }
+    }
+    found
+}
+
+/// The permanents tap leg `l` of `ab` (on the source in `slot`) could take that
+/// make no mana now, lowest slot first, at most `l.n` of them.
+fn idle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    l: &Leg,
+    admit: u128,
+) -> Result<([u16; 4], usize), StepError> {
+    let who: Who = (
+        seat,
+        slot,
+        costs::removes_self(ab),
+        ab.tap.then_some(slot),
+        None,
+    );
+    let mut set = [0u32; SLOT_WORDS];
+    costs::each_unordered(cx, l, who, |s| {
+        if let Some(w) = set.get_mut(usize::from(s) / 32) {
+            *w |= 1 << (s % 32);
+        }
+        true
+    });
+    let (mut out, mut n) = ([0u16; 4], 0);
+    for c in bits(&set) {
+        if n < usize::from(l.n)
+            && let Some(at) = out.get_mut(n)
+            && !ready_source(cx, seat, c, admit)?.0
+        {
+            *at = c;
+            n += 1;
+        }
+    }
+    Ok((out, n))
 }
 
 /// Whether the permanent in `slot` has a ready mana ability, and the lowest
@@ -184,6 +242,15 @@ pub(super) fn auto_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     who: Who,
 ) -> Result<bool, StepError> {
     let auto = cx.read(f.at as usize + super::FLAGS, 1) as u8 & flag::AUTO != 0;
+    if auto && l.kind == leg::TAP_UNTAPPED && the_tap(ab).is_some() {
+        // Rule 4: a permanent that makes no mana pays the tap.
+        let (picks, n) = idle(cx, (who.0, who.1), ab, l, 0)?;
+        let Some(&c) = picks.first().filter(|_| n > 0) else {
+            return Ok(false);
+        };
+        costs::resume(cx, f, ab, code(class::CHOOSE, u32::from(c) + SLOT_BASE))?;
+        return Ok(true);
+    }
     if !auto || l.n != 1 || the_leg(ab).is_none() {
         return Ok(false);
     }
@@ -232,10 +299,20 @@ pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
                 break;
             };
             let mask = pure_ops_admit(&ab, admit);
-            let Some(l) = the_leg(&ab).filter(|l| l.n == 1 && ab.mana && free(&ab) && mask != 0)
+            let Some(l) = the_leg(&ab)
+                .filter(|l| l.n == 1)
+                .or_else(|| the_tap(&ab))
+                .filter(|_| ab.mana && free(&ab) && mask != 0)
             else {
                 continue;
             };
+            // A tap needs enough permanents that make no mana: the rule never
+            // poses that pick (rule 4).
+            if l.kind == leg::TAP_UNTAPPED
+                && idle(cx, (seat, slot), &ab, &l, admit)?.1 < usize::from(l.n)
+            {
+                continue;
+            }
             if life_cost(&ab) == 0 && !bar.bars(slot, &ab) && try_ready(cx, seat, slot, &ab, true)?
             {
                 found = Some((slot, i, l));
@@ -251,6 +328,9 @@ pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
         return Ok(None);
     };
+    if l.kind == leg::TAP_UNTAPPED {
+        return Ok(Some((slot, i)));
+    }
     let who = (seat, slot, costs::removes_self(&ab), None, None);
     // A mechanical source about to be given up makes its mana first.
     let Some(p) = victim(cx, &l, who, admit)? else {
