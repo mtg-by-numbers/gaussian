@@ -151,4 +151,8 @@ pub enum Casting {
     /// one discard of any card; wherever the spell would go from the stack, it
     /// goes to exile.
     JumpStart,
+    // #4858 (D-LABEL append)
+    /// CR 702.125a, 702.125b: this spell costs this much less to cast for each
+    /// opponent its caster has; a player who has left the game is not one.
+    ReducePerOpponent(Pips),
 }

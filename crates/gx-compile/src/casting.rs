@@ -266,6 +266,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             pips: pips_of(m)?,
             ..Default::default()
         },
+        Casting::ReducePerOpponent(m) => crate::routine::m1p::costred::per_opponent(m)?,
         Casting::AdditionalMana(m) => prog::Casting {
             flags: flag::ADDITIONAL,
             pips: pips_of(m)?,

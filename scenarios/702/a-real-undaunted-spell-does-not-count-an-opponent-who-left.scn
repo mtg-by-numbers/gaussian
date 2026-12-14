@@ -1,0 +1,43 @@
+# CR 702.125b: a player who has left the game is not an opponent for undaunted.
+# The real {6}{W} sorcery that destroys every creature (Oracle id
+# 9e0c66e9-7d2b-46bd-890e-886d0c029d1d) is cast in a four-seat game after the
+# second seat conceded: two opponents are left, so it costs {4}{W}, all five
+# mana p1 holds, and the pool is empty afterwards (a count that kept the seat
+# that left would charge {3}{W} and leave one).
+scenario a-real-undaunted-spell-does-not-count-an-opponent-who-left
+cites 702.125 702.125b
+source cr-rule 702.125b
+seats 4
+format commander
+tag keyword cost reduction oracle multiplayer leave
+def "Sweep Stand-in" oracle 9e0c66e9-7d2b-46bd-890e-886d0c029d1d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Sweep Stand-in" as @sweep
+card p1 battlefield "Plain Bear" as @bear
+mana p1 {W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+castable @sweep
+
+[actions]
+p1 cast @sweep
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sweep graveyard
+zone @bear graveyard
+pool p1 0
