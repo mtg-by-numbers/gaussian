@@ -542,7 +542,7 @@ impl Program for RealBook {
             .map_or(&[], |r| &r.combat)
     }
     #[rustfmt::skip]
-    fn has_player_rules(&self) -> bool { self.players.any() }
+    fn has_player_rules(&self) -> bool { self.players.any() || self.rare.turn_rules }
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { self.players.permits() }
     #[rustfmt::skip]

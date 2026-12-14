@@ -597,7 +597,9 @@ pub trait Program {
         &[]
     }
     /// Whether any face carries a player rule ([`player_rules`](Self::player_rules)):
-    /// the readers read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c). False by default.
+    /// the readers read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c). True too when
+    /// [`has_turn_rules`](Self::has_turn_rules) is, so one flag guards the player-target test.
+    /// False by default.
     fn has_player_rules(&self) -> bool {
         false
     }

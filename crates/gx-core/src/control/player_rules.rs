@@ -261,9 +261,14 @@ pub fn hexproof<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 702.11c, 611.2a: an effect that gave the seat hexproof until end of
-    // turn left a row (`marks::link::TURN_RULE`); a program with no such
-    // effect reads none.
-    if cx.env.derive.prog.has_turn_rules() && turn_hexproof(cx.g, to) {
+    // turn left a row (`marks::link::TURN_RULE`). `has_player_rules` also
+    // holds for a program with such an effect, so this one flag read ends the
+    // test for a program with neither, as it did before the turn rule.
+    let prog = cx.env.derive.prog;
+    if !prog.has_player_rules() {
+        return Ok(false);
+    }
+    if prog.has_turn_rules() && turn_hexproof(cx.g, to) {
         return Ok(true);
     }
     any(cx, to, player_rule::kind::HEXPROOF)

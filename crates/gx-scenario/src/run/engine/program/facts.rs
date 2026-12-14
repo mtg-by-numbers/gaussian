@@ -67,7 +67,8 @@ impl ScenarioProgram {
         self.has = Has {
             rules: rule_part || any(|r| r.rules),
             combat_checks: any(|r| !r.combat_checks.is_empty()),
-            player_rules: any(|r| !r.player_rules.is_empty()),
+            // A turn rule (CR 611.2a) holds the flag too: see `Program::has_player_rules`.
+            player_rules: any(|r| !r.player_rules.is_empty()) || turn_rules(rows),
             again: any(|r| !r.again.is_empty()),
             play_permits: any(|r| {
                 r.player_rules
