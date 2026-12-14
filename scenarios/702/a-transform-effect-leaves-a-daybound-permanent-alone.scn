@@ -1,4 +1,4 @@
-# An effect that transforms a permanent does nothing to a daybound permanent: only the day and night rules turn it over (CR 702.145b). The game is still neither day nor night (the permanent is placed by setup), so no day and night check turns it back and the spell alone is tested. The cards are stand-ins with no Oracle id, because a spell that transforms another permanent does not lower yet.
+# An effect that transforms a permanent does nothing to a daybound permanent: only the day and night rules turn it over (CR 702.145b). The game is still neither day nor night (the setup says so; a position that names none would be day with the permanent there), so no day and night check turns it back and the spell alone is tested. The cards are stand-ins with no Oracle id, because a spell that transforms another permanent does not lower yet.
 scenario a-transform-effect-leaves-a-daybound-permanent-alone
 cites 702.145b
 source cr-rule 702.145b
@@ -10,6 +10,7 @@ def "Wrathful Guard" creature 6/6 nightbound
 def "Moon Rite" sorcery cost {G} target creature does "SET_FACE r0, #1, #0; RET"
 
 [setup]
+day-night neither
 card p1 battlefield "Weary Guard" as @g
 card p1 hand "Moon Rite" as @rite
 mana p1 {G}

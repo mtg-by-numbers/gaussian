@@ -1,0 +1,29 @@
+# A real nightbound permanent (Oracle id 73a3b9a1-37a0-469a-9557-8c118a1ee78f), back face up, on the battlefield of a starting position that names no day or night: the game is night (CR 702.145g), and p4's two spells make it day at p1's untap step, so the permanent turns over (CR 702.145f, 732.2b).
+scenario a-real-nightbound-permanent-in-the-starting-position-makes-it-night
+cites 702.145g 702.145f 732.2b
+source cr-rule 702.145g
+seats 4
+format commander
+tag keyword designation faces oracle
+def "Dusk Ruffian" oracle 73a3b9a1-37a0-469a-9557-8c118a1ee78f
+
+[setup]
+card p3 battlefield "Dusk Ruffian" as @r back-face
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+spells-cast p4 2
+turn p4 upkeep
+priority p4
+
+[expect]
+day-night night
+back-face-up @r
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+day-night day
+front-face-up @r
