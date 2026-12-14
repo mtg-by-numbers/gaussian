@@ -96,6 +96,13 @@ pub(crate) fn is_ahead(link: u16) -> bool {
         || (link == RIOT_LINK && !gx_state::mutant::on("riot-asked-after-replacements"))
 }
 
+/// Whether `ev` is a `LinkSet` that names the object a move of its batch makes:
+/// a mark of ours ([`is_mark`]) or a cast spell's mana record carried onto
+/// its permanent (`mana::spent::is_carry`; CR 400.7, 601.2h).
+pub(crate) fn names_made_object(ev: &Event) -> bool {
+    is_mark(ev) || crate::mana::spent::is_carry(ev)
+}
+
 /// Whether `ev` is a mark row of ours, answered or not (CR 614.1c).
 #[cold]
 #[inline(never)]

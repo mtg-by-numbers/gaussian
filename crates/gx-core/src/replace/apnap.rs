@@ -35,7 +35,13 @@ fn creator_rank<G: EmitStore + ?Sized>(
             made(g, ev.b)
         }
         Some(K::AddCounters | K::Designate) if ev.a != 0 => made(g, ev.a),
-        Some(K::LinkSet) if crate::act::entering::chosen::is_mark(ev) => made(g, ev.a),
+        Some(K::LinkSet)
+            if crate::act::entering::chosen::names_made_object(ev)
+                && !(crate::mana::spent::is_carry(ev)
+                    && gx_state::mutant::on("mana-record-ranked-alone")) =>
+        {
+            made(g, ev.a)
+        }
         _ => None,
     }
 }

@@ -100,6 +100,17 @@ fn pack_pair(lo: u16, hi: u16) -> u16 {
     lo.min(255) | (hi.min(255) << 8)
 }
 
+/// Whether `ev` is a [`carry`] row: a `LinkSet` of a `SPENT_*` mark on the
+/// permanent a move of its batch makes, an object that does not exist until
+/// the move folds (CR 400.7).
+pub(crate) fn is_carry(ev: &Event) -> bool {
+    ev.event_kind() == Some(K::LinkSet)
+        && matches!(
+            ev.b as u16,
+            link::SPENT_WU | link::SPENT_BR | link::SPENT_GC | link::SPENT_SNOW
+        )
+}
+
 /// Stages `LinkSet` rows carrying any `SPENT_*` marks from resolving spell `o`
 /// onto the permanent it becomes on the battlefield (CR 400.7, 601.2h).
 /// Caller gates on `prog.has_mana_spent()`.
