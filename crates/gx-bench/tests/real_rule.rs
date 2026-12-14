@@ -274,6 +274,10 @@ fn the_compiles_rule_bits_are_the_views() {
     assert_eq!(BE_BLOCKED >> spare, u16::from(ch_flag::spare::BE_BLOCKED));
     assert_eq!(IGNORE_DEFENDER >> spare, u16::from(ch_flag::spare::IGNORE_DEFENDER));
     assert_eq!(TOUGHNESS_DAMAGE >> spare, u16::from(ch_flag::spare::TOUGHNESS_DAMAGE));
+    assert_eq!(
+        gx_compile::rule::CANT_ACTIVATE >> spare,
+        u16::from(ch_flag::spare::CANT_ACTIVATE)
+    );
 }
 
 /// CR 508.1d, 613.11: a printed "attacks each combat if able" static compiles

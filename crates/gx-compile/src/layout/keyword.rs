@@ -34,6 +34,31 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         K::Flanking => kw::FLANKING,
         K::Phasing => kw::PHASING,
         K::SplitSecond => kw::SPLIT_SECOND,
+        // Wrong compile: the keywords carry no bit (disguise's own wrong
+        // compile is in `mech::bit`).
+        K::Morph(_)
+        | K::Megamorph(_)
+        | K::Unearth(_)
+        | K::Madness(_)
+        | K::Suspend(..)
+        | K::Foretell(_)
+        | K::Kicker
+        | K::Prowess
+        | K::Cascade
+        | K::CumulativeUpkeep
+            if crate::toggle::on("keyword-bits-unset") =>
+        {
+            0
+        }
+        K::Morph(_) | K::Megamorph(_) => kw::MORPH,
+        K::Unearth(_) => kw::UNEARTH,
+        K::Madness(_) => kw::MADNESS,
+        K::Suspend(..) => kw::SUSPEND,
+        K::Foretell(_) => kw::FORETELL,
+        K::Kicker => kw::KICKER,
+        K::Prowess => kw::PROWESS,
+        K::Cascade => kw::CASCADE,
+        K::CumulativeUpkeep => kw::CUMULATIVE_UPKEEP,
         k => crate::mech::bit(k),
     }
 }
@@ -61,5 +86,29 @@ pub fn granted_bits(k: Keyword) -> u64 {
         Keyword::Landwalk(0) => 0,
         Keyword::Landwalk(m) => keyword_bit(k) | u64::from(m) << LANDWALK_ARG,
         k => keyword_bit(k),
+    }
+}
+
+/// The signature bit of a keyword the IR carries as a casting record
+/// (flashback, convoke, affinity; CR 702.34a, 702.51a, 702.41a). `0` for any
+/// other ability. Kicker, prowess, cascade and cumulative upkeep are not read
+/// from a shape: the front end lowers a printed one with a [`Keyword`]
+/// marker, which [`keyword_bit`] maps (CR 702.108b: only the keyword counts).
+pub fn ability_bit(a: &gx_ir::ability::Ability) -> u64 {
+    use gx_ir::ability::Ability;
+    use gx_ir::casting::Casting as C;
+    if crate::toggle::on("keyword-bits-unset") {
+        return 0;
+    }
+    let Ability::Casting(c) = a else { return 0 };
+    let mut c = &**c;
+    while let C::If(_, inner) = c {
+        c = inner;
+    }
+    match c {
+        C::Flashback(_) => kw::FLASHBACK,
+        C::Convoke => kw::CONVOKE,
+        C::Affinity(_) | C::AffinitySubtype(_) => kw::AFFINITY,
+        _ => 0,
     }
 }

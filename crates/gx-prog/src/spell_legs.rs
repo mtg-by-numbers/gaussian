@@ -117,3 +117,7 @@ pub const PAY_ENERGY: u8 = 47;
 /// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
 /// leg of `n` times X.
 pub const SACRIFICE_X: u8 = 48;
+/// Collect evidence `n`: exile any number of cards from the activator's
+/// graveyard whose total mana value is `n` or more (CR 701.59a); never offered
+/// unless the graveyard's cards total that much (CR 701.59b).
+pub const COLLECT_EVIDENCE: u8 = 49;

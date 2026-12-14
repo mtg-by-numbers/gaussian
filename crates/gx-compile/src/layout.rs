@@ -58,7 +58,7 @@ mod manatrig;
 mod nth;
 mod pending;
 pub mod upto;
-pub use keyword::{LANDWALK_ARG, PROTECTION_ARG, granted_bits, keyword_bit};
+pub use keyword::{LANDWALK_ARG, PROTECTION_ARG, ability_bit, granted_bits, keyword_bit};
 pub(crate) mod paid;
 mod split;
 mod statetrig;

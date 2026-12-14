@@ -272,6 +272,11 @@ pub enum CostPart {
     /// made, from 0 up to what they can pay ("you may pay {X}{R}", CR 107.3f,
     /// 118.1, 118.12): the X is the payment's number, not an announced one.
     ManaChosenX(ManaCost),
+    // SIGN: #5223 PR 2 (collect evidence), appended
+    /// Collect evidence N: exile any number of cards from the payer's graveyard
+    /// with total mana value N or greater (CR 701.59a); a graveyard whose
+    /// cards total less cannot pay it (CR 701.59b).
+    CollectEvidence(u8),
 }
 
 /// A cost: its parts in printed order.
