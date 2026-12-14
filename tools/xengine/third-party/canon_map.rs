@@ -1022,6 +1022,12 @@ pub fn pays_for_an_effect(ask: &str) -> bool {
     !(rest.is_empty() || rest == "?" || rest.starts_with("to avoid ") || ask.contains(", or "))
 }
 
+/// Whether partner B's payment question `ask`, of no mana ("remove a vitality counter from this Aura?"), is a "you may;
+/// if you do" by its `detail`: `YES` / `NO`, as [`pays_for_an_effect`].
+pub fn does_something_then(ask: &str, detail: &str) -> bool {
+    !ask.contains("pay ") && ["If you do, ", "When you do, "].iter().any(|w| detail.starts_with(w))
+}
+
 /// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either
 /// order; CR 601.2b, 118.8).
 pub fn mana_or_another_cost(text: &str) -> bool {

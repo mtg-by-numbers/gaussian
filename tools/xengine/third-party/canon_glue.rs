@@ -729,6 +729,8 @@ struct CostedRun {
     /// The costed sources, and the one whose own cost is being paid.
     costed: Vec<CostedSource>,
     paying: Option<ManaTap>,
+    /// No set without a source that sacrifices itself pays.
+    sacrificing: bool,
 }
 
 impl CostedRun {
@@ -745,6 +747,12 @@ impl CostedRun {
         }
         later
     }
+}
+
+/// The sources of `srcs` but those of the permanent of source `i` (the pool's units stay).
+fn others_than(srcs: &[PaySource], i: usize) -> Vec<PaySource> {
+    let refs = permanents(srcs);
+    srcs.iter().zip(&refs).filter(|(_, r)| **r != refs[i] || **r == POOL_REF).map(|(s, _)| *s).collect()
 }
 
 /// The units floating in the pool of `me`, by kind.
@@ -812,20 +820,39 @@ fn payment_found(game: &Game, p: &Policy, me: PlayerId, o: &ActionOption, kicked
     if start.answer(first, me, Answer::Act(first_filled(o))).is_err() {
         return false;
     }
-    let mut open = vec![(start, kicked)];
+    pays(game, &mut fixed, me, vec![(start, kicked)], Some(o), spent) == Some(true)
+}
+
+/// Whether the free cast `request` offers ends with the card on the stack, once accepted: `false` where every way to pay its
+/// additional costs ("behold a Merfolk or pay {2}") was tried and none pays (CR 118.8, 601.2h).
+fn free_cast_pays(game: &Game, p: &Policy, request: &Request, source: ObjectId, spent: &mut usize) -> bool {
+    let mut fixed = p.clone();
+    fixed.paying = Some(source);
+    let mut start = game.clone();
+    if start.answer(request.id, request.player, Answer::Yes).is_err() {
+        return true;
+    }
+    pays(game, &mut fixed, request.player, vec![(start, false)], None, spent) != Some(false)
+}
+
+/// The search of [`payment_found`] from the copies `open` (`true`: a kick still to announce), for the play `o`, if it is
+/// one. `None` where it stopped at its limit.
+fn pays(game: &Game, fixed: &mut Policy, me: PlayerId, mut open: Vec<(Game, bool)>, o: Option<&ActionOption>, spent: &mut usize) -> Option<bool> {
     let mut seen = HashSet::new();
     let mut tried = 1;
     // A special action uses no stack (CR 116.1): it was taken once the same play is no longer on offer.
-    let special = o.source.and_then(|s| game.chars(s).abilities().nth(o.index as usize)).is_some_and(|a| special_ordinal(game, a).is_some());
-    let special = special && o.kind == ActionKind::ActivateAbility;
-    let same = |q: &ActionOption| (q.kind, q.source, q.index) == (o.kind, o.source, o.index);
+    let ability = |o: &ActionOption| o.source.and_then(|s| game.chars(s).abilities().nth(o.index as usize));
+    let special = o.is_some_and(|o| o.kind == ActionKind::ActivateAbility && ability(o).is_some_and(|a| special_ordinal(game, a).is_some()));
+    let same = |q: &ActionOption| o.is_some_and(|o| (q.kind, q.source, q.index) == (o.kind, o.source, o.index));
+    // A card cast as something resolves takes the place of what resolved.
+    let grown = |copy: &Game| copy.state.stack.len() + usize::from(o.is_none()) > game.state.stack.len();
     while let Some((copy, mut kick)) = open.pop() {
         let Some(request) = copy.pending() else { continue };
         let mut next: Vec<Answer> = Vec::new();
         match &request.kind {
             // Nothing was left to pay, or the play was taken back.
-            RequestKind::Priority { .. } if copy.state.stack.len() > game.state.stack.len() && !kick => return true,
-            RequestKind::Priority { options } if special && request.player == me && !options.iter().any(same) => return true,
+            RequestKind::Priority { .. } if grown(&copy) && !kick => return Some(true),
+            RequestKind::Priority { options } if special && request.player == me && !options.iter().any(same) => return Some(true),
             RequestKind::Priority { .. } => continue,
             RequestKind::PayCosts { announcing: true, options, .. } if kick => {
                 kick = false;
@@ -837,7 +864,7 @@ fn payment_found(game: &Game, p: &Policy, me: PlayerId, o: &ActionOption, kicked
                     continue;
                 }
                 if remaining.is_zero() && find(options, ActionKind::ConfirmCasting).is_some() {
-                    return true;
+                    return Some(true);
                 }
                 let mut steps = steps_on_offer(&copy, options);
                 let mut all: Vec<PayStep> = steps.iter().map(|s| s.0).collect();
@@ -851,12 +878,15 @@ fn payment_found(game: &Game, p: &Policy, me: PlayerId, o: &ActionOption, kicked
                 steps.sort_by_key(|s| std::cmp::Reverse(s.0.0));
                 next.extend(steps.into_iter().map(|s| s.1));
             }
-            _ => next.push(crate::decide(&copy, &mut fixed, request, &mut GameStats::default())),
+            RequestKind::ChooseModes { additional_cost: true, eligible, count: 1, .. } if o.is_none() && request.player == me => {
+                next.extend(eligible.iter().map(|&m| Answer::Modes(vec![m])));
+            }
+            _ => next.push(crate::decide(&copy, fixed, request, &mut GameStats::default())),
         }
         let (id, player) = (request.id, request.player);
         for a in next {
             if tried == MOST_TRIED || *spent >= MOST_TRIED_IN_GAME {
-                return false;
+                return None;
             }
             tried += 1;
             *spent += 1;
@@ -866,7 +896,7 @@ fn payment_found(game: &Game, p: &Policy, me: PlayerId, o: &ActionOption, kicked
             }
         }
     }
-    false
+    Some(false)
 }
 
 /// The mana cost of the card's one kicker (CR 702.33a), for its kicked cast; `None` for no kicker, a
@@ -995,6 +1025,9 @@ pub struct Canon {
     costed_run: Option<CostedRun>,
     /// The symbol the source just activated pays, for the type of mana it may ask.
     wanted: Option<usize>,
+    /// What the payment owed when a source of several units was tapped, and the other sources its plan counts on: the
+    /// colours of those units (`planned_colors`).
+    units_for: Option<(ManaCost, Vec<PaySource>)>,
     /// The answers to the modes and targets of triggers whose order was just chosen (`Canon::order`).
     pub(crate) early: std::collections::VecDeque<Answer>,
     /// The spell or ability whose payment needs a source that sacrifices itself (grain rule 2).
@@ -1026,7 +1059,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), energy_owed: None, taking: None, costed_run: None, wanted: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
+        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), energy_owed: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -1506,7 +1539,9 @@ impl Canon {
         let makes = |o: &ActionOption, c| mana_ability(game, o).is_some_and(|a| produces(a) & bit(c) != 0);
         // Its ability that makes the symbol, the one that adds the most (the plan counts on all its units), the first.
         let adds = |o: &ActionOption| mana_ability(game, o).map_or(0, |a| multi_units(game, me, o.source, a));
-        let o = *at.iter().min_by_key(|o| (t.sym.is_some_and(|c| !makes(o, c)), std::cmp::Reverse(adds(o))))?;
+        // One that sacrifices it only where the plan needs that (grain rule 2).
+        let spares = |o: &ActionOption| !run.sacrificing && sacrifices(game, o);
+        let o = *at.iter().min_by_key(|o| (spares(o), t.sym.is_some_and(|c| !makes(o, c)), std::cmp::Reverse(adds(o))))?;
         run.paying = t.costed.then_some(t);
         let waits: Vec<u16> = run.taps.iter().map(|t| t.source).collect();
         self.wanted = t.sym;
@@ -1518,15 +1553,22 @@ impl Canon {
     /// The colours of the mana a costed source of the payment adds (CR 605.3b): no decision, the plan's
     /// (`canon_map::spread_units`). `None` outside such a payment.
     fn planned_colors(&mut self, game: &Game, me: PlayerId, choices: ColorSet, count: u32) -> Option<Answer> {
-        let run = self.costed_run.as_ref().filter(|r| !r.costed.is_empty())?;
+        let plain = self.units_for.take();
+        let costed = self.costed_run.as_ref().filter(|r| !r.costed.is_empty());
+        let (cost, floating, later) = match (costed, plain) {
+            (Some(run), _) => (run.cost.clone(), floats(game, me), run.to_come(None)),
+            // The pool's units have been taken off what is owed, or are among the sources.
+            (None, Some((cost, later))) if count > 1 => (cost, [0; 6], later),
+            _ => return None,
+        };
         let mut cols: Vec<Color> = choices.iter().collect();
         // Two colours are printed in the order of their hybrid symbol.
         if let [a, b] = cols[..] && Flex::hybrid(a as usize, b as usize) != Flex::Hybrid(a as usize, b as usize) {
             cols.reverse();
         }
         let bits: Vec<u8> = cols.iter().map(|&c| bit(c as usize)).collect();
-        let plan = |srcs: &[PaySource]| split(game, me, &run.cost, Some(0), srcs)?.and_then(|(ow, _)| plan_payment(&ow, srcs));
-        let picked = spread_units(&bits, count as usize, &floats(game, me), &run.to_come(None), &plan);
+        let plan = |srcs: &[PaySource]| split(game, me, &cost, Some(0), srcs)?.and_then(|(ow, _)| plan_payment(&ow, srcs));
+        let picked = spread_units(&bits, count as usize, &floating, &later, &plan);
         // Its own cost is paid by now.
         if let Some(run) = &mut self.costed_run {
             run.paying = None;
@@ -2049,6 +2091,19 @@ impl Canon {
         }
     }
 
+    /// Whether `me` has the mana now for `cost`, a total that is no cast's and no activation's.
+    fn total_payable(&mut self, game: &Game, me: PlayerId, cost: &ManaCost) -> bool {
+        if cost.is_zero() {
+            return true;
+        }
+        let options = self.payable_mana_options(game, me);
+        let (srcs, opts) = self.pool_and_sources(game, me, &options);
+        let srcs: Vec<PaySource> = srcs.into_iter().zip(&opts).filter(|(_, q)| q.is_none_or(pays_anything)).map(|(s, _)| s).collect();
+        let filters = self.unless_filters(game, me, &options);
+        let have = i64::from(game.state.player(me).life);
+        owed(cost, Some(0)).is_none_or(|(base, flex)| has_payable_plan(&base, &flex, &srcs, &filters, have))
+    }
+
     /// The mana abilities that cost mana and may pay an unless cost.
     fn unless_filters(&mut self, game: &Game, me: PlayerId, options: &[ActionOption]) -> Vec<CostedSource> {
         let open: Vec<ActionOption> = options.iter().filter(|q| pays_anything(q)).cloned().collect();
@@ -2102,7 +2157,7 @@ impl Canon {
         let costed = self.unless_filters(game, me, options);
         if let Some(taps) = costed_plan(&costed, &srcs, &plan) {
             let sources: Vec<(u16, PaySource)> = permanents(&srcs).into_iter().zip(srcs.iter().copied()).collect();
-            self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources, costed, paying: None });
+            self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources, costed, paying: None, sacrificing: true });
             if let Some(a) = self.costed_step(game, me, options) {
                 return a;
             }
@@ -2257,13 +2312,14 @@ impl Canon {
                                         taps.push(ManaTap { source: refs[i], sym, costed: false });
                                     }
                                 }
-                                self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources: Vec::new(), costed: Vec::new(), paying: None });
+                                self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources: Vec::new(), costed: Vec::new(), paying: None, sacrificing: steps.iter().any(|&(i, _)| opts[i].is_some_and(|q| sacrifices(game, q))) });
                             }
                             if mana_ability(game, o).is_some() {
                                 let used = self.r(o.source);
                                 self.used.push(used);
                             }
                             self.wanted = sym;
+                            self.units_for = Some((remaining.clone(), others_than(&srcs, i)));
                             return Answer::Act(self.take_objects(game, me, o, &waits, mana_action(o, sym)));
                         }
                     }
@@ -2281,7 +2337,7 @@ impl Canon {
                     // What the tap phase lists later is planned here and tapped there.
                     taps.retain(|t| t.costed || sources.iter().any(|s| s.0 == t.source && s.1.opt));
                     self.sacrificing = None;
-                    self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources, costed, paying: None });
+                    self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources, costed, paying: None, sacrificing });
                     if let Some(a) = self.costed_step(game, me, options) {
                         return a;
                     }
@@ -2442,6 +2498,11 @@ impl Canon {
                 let mut keep = keep.into_iter();
                 pairs.retain(|_| keep.next().unwrap_or(false));
             }
+            // A block whose cost the declaration could not pay is not offered (CR 509.1d, 509.1f): declared, it would be
+            // taken back (CR 733) and asked again.
+            if !q.costs.is_empty() {
+                pairs.retain(|&p| self.total_payable(game, me, &q.total_cost(&[&chosen[..], &[p]].concat())));
+            }
             let mut recs = Vec::with_capacity(pairs.len() + 1);
             for &(b, a) in &pairs {
                 let blocker = self.r(Some(b));
@@ -2514,6 +2575,7 @@ impl Canon {
                 self.energy_owed = None;
                 self.taking = None;
                 self.costed_run = None;
+                self.units_for = None;
                 self.sacrificing = None;
                 self.used.clear();
                 self.priority(game, p, me, options, st)
@@ -2534,6 +2596,7 @@ impl Canon {
             }
             RequestKind::PayCosts { announcing: false, remaining, options, .. } => {
                 self.payment_begun = true;
+                self.units_for = None;
                 self.pay(game, p, me, remaining, options)
             }
             RequestKind::DeclareAttackers { eligible, players, planeswalkers, requirements, costs, .. } => {
@@ -2819,7 +2882,7 @@ impl Canon {
                 // "unless" (a payment or a loss); only the latter, worded "pay ..., or ...", is gaussian's
                 // `UNLESS` (CR 118.12), the former its ordinary `YES` / `NO` choose (`canon.rs`).
                 // Extort (CR 702.101a) asks a bare "pay {cost}?" for an effect.
-                let may = pays_for_an_effect(&question.ask) || question.verb == "Extort";
+                let may = pays_for_an_effect(question.ask) || does_something_then(question.ask, question.detail) || question.verb == "Extort";
                 // gaussian asks a payment only when it can be paid now (CR 118.12; `exec/pay.rs` step 1): otherwise
                 // the decline is the one answer.
                 if find(options, ActionKind::PayCost).is_none() && {
@@ -2947,6 +3010,13 @@ impl Canon {
                 } else {
                     Answer::No
                 }
+            }
+            // A free cast whose additional cost can't be paid is none: partner B asks either way (CR 601.2h, 608.2d).
+            RequestKind::May { purpose: Purpose::CastFree | Purpose::CastFoundOrHand, source }
+                if !free_cast_pays(game, p, request, *source, &mut self.tried) =>
+            {
+                self.sess.elided += 1;
+                Answer::No
             }
             RequestKind::May { source, .. } => {
                 if !self.is_paying(game, p, *source)
