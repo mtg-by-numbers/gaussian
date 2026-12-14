@@ -8,12 +8,11 @@ builds it first when it is missing.
 
 | Verb | Question | Verdict line |
 |---|---|---|
-| `build.sh [--out DIR] [--full] [--profile fast\|release]` | Build the bench binary, the `play` example and every test binary once (`--profile release`: the two bench binaries only) | `build: N binaries at SHA, manifest DIR/manifest.tsv` |
+| `build.sh [--out DIR] [--full] [--profile fast\|release]` | Build the bench binary, `pair` and every test binary once (`--profile release`: the two bench binaries only) | `build: N binaries at SHA, manifest DIR/manifest.tsv` |
 | `flake.sh CRATE TEST [N] [--load K]` | Does this test fail under load? | `flake: P/N passed, first failure at run R, log PATH` or `flake: N/N passed, no failure at load K` |
-| `seed.sh SEED [--seats 4] [--turns N] [--timeout S]` | What does one four-seat game of this seed do? | `seed: SEED ended turns=T decisions=D winners=W hash=H in Ss` (a cap or timeout says so) |
+| `seed.sh SEED [--seats 4] [--turns N] [--timeout S]` | What does one four-seat game of this seed do? | `seed: SEED ended decisions=D in Ss` (a cap or timeout says so) |
 | `cost.sh ROW@SEATS [--top 25]` | Where do a bench row's instructions go? | `cost: ROW@SEATS TOTAL Ir, top function NAME SHARE%` |
-| `cpu.sh [--seconds 60] [--core C]` | Where does a four-seat Commander game spend its CPU, on one pinned core? | `cpu: http://127.0.0.1:PORT/ui/flamegraph` (pprof flame graph; `--no-serve` prints the profile path) |
-| `fast.sh [--mode pgo\|pgo-native\|release\|native] [--check]` | What is the fastest `play` binary this commit builds, and does it play the same games? | `fast: PATH (MODE) at SHA[, same games as release]` |
+| `fast.sh [--mode pgo\|pgo-native\|release\|native] [--check]` | What is the fastest `pair` binary this commit builds, and does it play the same games? | `fast: PATH (MODE) at SHA[, same games as release]` |
 
 `manifest.tsv` columns: crate, test target (or `bin:NAME` / `example:NAME` for release
 binaries), absolute binary path, git sha.
@@ -24,10 +23,9 @@ binaries), absolute binary path, git sha.
 bash tools/repro/build.sh                          # once per commit; prints the cache dir
 bash tools/repro/flake.sh gx-server tcp_game 20    # 20 runs, nproc/2 at once; first failing log kept
 bash tools/repro/flake.sh gx-server tcp_game 40 --load 16
-bash tools/repro/seed.sh 3                         # one game, stand-in decks, run file in .spike/repro/seed/
+bash tools/repro/seed.sh 3                         # one game of the fixed Commander decks, result in target/pair/repro/
 bash tools/repro/cost.sh real_cmdr_game@4 --top 15 # Callgrind, the gate's counter, inclusive Ir
-bash tools/repro/cpu.sh --seconds 60            # perf on one pinned core, commander bot, pprof flame graph
-bash tools/repro/fast.sh --check                   # PGO build trained by runs/pgo, then the same games as release
+bash tools/repro/fast.sh --check                   # PGO build trained by pair games, then the same games as release
 ```
 
 ## Which profile
@@ -42,10 +40,9 @@ for a count. `fast.sh` stays on `release`. The cache is keyed by profile so the 
 
 - `flake.sh` runs the test file's module of the crate's one test binary (`TEST::`, every test in
   `tests/TEST.rs`) per run, from the crate directory as cargo does. A failing run's log is kept at `.spike/repro/flake/CRATE-TEST/`.
-- `seed.sh` writes a one-seed run file (`runs/README.md` has the format) and plays it with
-  the `play` example on one worker. The runner records one row per finished game: a game
-  that loops past the decision cap is reported with its turns and decisions; a hang inside
-  one decision shows only the timeout. Exit 0 only when the game ended.
+- `seed.sh` plays one rotation of one seed with `pair` (`--seats fixed-commander` four times, one
+  job) and reads its `--summary` line and result file. A game capped by `--turns` or the decision cap is
+  said so; a hang inside one decision shows only the timeout. Exit 0 only when the game ended.
 - `cost.sh` reuses `tools/bench/run.py`'s Callgrind call (fixed environment, scratch link)
   at the gate's larger count (once for whole-game rows; `--n` overrides), without cache simulation, and reads inclusive counts with
   `callgrind_annotate --inclusive=yes`. The full list is in `.spike/repro/cost/`; the
@@ -62,12 +59,12 @@ the two options a profile cannot hold, since Cargo has no profile key for either
 |---|---|---|
 | `release` | nothing: `cargo build --release` | 751 games a core-second on the R/G mirror, 148.5 four-seat Commander games |
 | `native` | `-C target-cpu=native` | about 3% fewer instructions, no fewer cycles; runs only on CPUs like the build's |
-| `pgo` (default) | profile-guided optimisation, trained by `runs/pgo/train-*.toml` | 23 to 32% more games a core-second, two-seat and four-seat |
+| `pgo` (default) | profile-guided optimisation, trained by `pair` games (seeds 9001 on) | 23 to 32% more games a core-second, two-seat and four-seat |
 | `pgo-native` | both | as `pgo`, about 3% fewer instructions |
 
 The training plays two-seat and four-seat games on seeds no bench plays, for seconds; the cost is
 two more release builds. The profile is made at build time and never committed, because it goes
 stale with every change. Train on every kind of game the binary will play: a profile trained on
-two-seat games alone made four-seat games 3% slower. `--check` plays `runs/pgo/check-*.toml` with
-the plain release binary and the fast one, and fails unless their row files are byte-identical.
+two-seat games alone made four-seat games 3% slower. `--check` plays four seeds of the same three tables with `--record`, with
+the plain release binary and the fast one, and fails unless their gxgame files are byte-identical.
 The first `pgo` build adds the `llvm-tools` component (`llvm-profdata`) to the pinned toolchain.

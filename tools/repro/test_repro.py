@@ -95,13 +95,6 @@ class Args(unittest.TestCase):
         code, _ = run(["flake", "c", "t", "0"])
         self.assertEqual(code, 2)
 
-    def test_seed_runfile_is_one_seed(self):
-        path, out, cap = repro.seed_runfile(7, 10)
-        text = open(path).read()
-        self.assertIn("seeds = [7, 7]", text)
-        self.assertEqual(cap, 4000)
-        self.assertTrue(out.endswith("seed7.jsonl"))
-
 
 if __name__ == "__main__":
     unittest.main()
