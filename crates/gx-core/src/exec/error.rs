@@ -39,6 +39,9 @@ pub enum ExecError {
     CannotPay(u16),
     /// The staged batch or payload is full: a capacity stall (D6).
     Staging(u16),
+    /// A created object has no free slot: the store's object table is full,
+    /// a capacity stall of its own (01).
+    Slots(u16),
     /// `BATCH_OPEN` inside an open batch: batches do not nest (03).
     BatchNested(u16),
     /// `BATCH_CLOSE` with no open batch.

@@ -283,7 +283,7 @@ const BLOBS: [(&str, &[u8], Expect); 4] = [
     blob!("uniform-3012-1052-2b2903a4", Expect::Full("slots")),
     blob!("uniform-2301-2404-2b2903a4", Expect::Full("combatants")),
     blob!("uniform-2301-2404-c6d40652", Expect::Unseen("Lki")),
-    blob!("uniform-3012-1025-2b2903a4", Expect::Unseen("ExecStaging")),
+    blob!("uniform-3012-1025-2b2903a4", Expect::Unseen("Slots")),
 ];
 
 /// A case's repro file name, less `.blob`.

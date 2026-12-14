@@ -163,7 +163,7 @@ impl Exec<'_> {
         let (slot, cmd) = {
             let r = g.regions();
             let slot = free_scan::first_set_from(r.free, floor, r.slots.len())
-                .ok_or(ExecError::Staging(pc))?;
+                .ok_or(ExecError::Slots(pc))?;
             // Engine point `dungeon-card-exiled` (CR 309.2b): wrong, a dungeon
             // card brought into the game is put into exile.
             let to = if dungeon && gx_state::mutant::on("dungeon-card-exiled") {
