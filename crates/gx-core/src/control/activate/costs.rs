@@ -58,6 +58,7 @@ pub(super) use identity_life::of as identity_amount;
 mod lost;
 mod loyalty;
 mod moved;
+mod outer;
 mod pick;
 mod power_x;
 mod random;
@@ -722,8 +723,8 @@ fn count_pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(f.at as usize + PART, 1, u64::from(moved))
 }
 
-/// The frame's activator, source slot, and whether the source is sacrificed
-/// as "this" (no candidate for another leg).
+/// The frame's activator, source slot, whether the source is sacrificed as "this"
+/// (no candidate for another leg), and the source an enclosing activation keeps.
 fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -735,7 +736,7 @@ fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.read(at + SEAT, 1) as u8,
         src.slot,
         removes_self(ab),
-        None,
+        outer::reserved(cx, f, ab),
         None,
     )
 }
