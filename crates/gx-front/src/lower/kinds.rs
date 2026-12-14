@@ -59,6 +59,10 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::LeavesGraveyard",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
     "ObjectEvent::PhasesOut",
+    // "When this creature becomes monstrous" (CR 701.37a), `TriggerEvent::BecomesMonstrous`.
+    "ObjectEvent::BecomesMonstrous",
+    // "Whenever a creature connives" (CR 701.50f), `TriggerEvent::Connives`.
+    "ObjectEvent::Connives",
     // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",

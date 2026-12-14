@@ -22,6 +22,10 @@ pub const BECOMES_TARGET: u8 = 4;
 /// qualify. `seat` the criminal, the controller of the spell or ability; `b`
 /// the stack object. Observed only, never emitted.
 pub const CRIME: u8 = 5;
+/// A permanent completed a connive of count at least 1 (CR 701.50e, 701.50f):
+/// `a` the permanent (its last incarnation when departed, CR 701.50b) and
+/// `seat` its controller.
+pub const CONNIVED: u8 = 6;
 
 /// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
 /// twice, every id listed).
@@ -31,4 +35,5 @@ pub const ALL: &[(u8, &str)] = &[
     (BLOCKERS_DECLARED, "BLOCKERS_DECLARED"),
     (BECOMES_TARGET, "BECOMES_TARGET"),
     (CRIME, "CRIME"),
+    (CONNIVED, "CONNIVED"),
 ];

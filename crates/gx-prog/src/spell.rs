@@ -373,6 +373,12 @@ pub enum On {
     /// Control of a permanent changes (CR 603.10d): a `ControlChange` row;
     /// looks back when matching control loss. Appended.
     ControlChange,
+    /// A permanent becomes monstrous (CR 701.37a, 603.2): a `Designate` row of
+    /// `MONSTROUS` on an object (`seat == SEAT_NONE`). Appended.
+    BecomesMonstrous,
+    /// A permanent completes a connive (CR 701.50f, 603.2): an `Act` row of
+    /// action `CONNIVED`, `a` the permanent and `seat` its controller. Appended.
+    Connives,
 }
 
 impl On {
