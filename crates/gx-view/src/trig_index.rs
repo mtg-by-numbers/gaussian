@@ -32,6 +32,7 @@ use crate::derive::{
 use gx_prog::spell::{On, Trigger};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
+use gx_state::mutant;
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, ZoneClass, status};
 
@@ -329,7 +330,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Countered
             | On::Sacrifice
             | On::LeaveGraveyard
-            | On::Unattached => (EventKind::ZoneMove, 0),
+            | On::Unattached
+            | On::Discard => (EventKind::ZoneMove, 0), // CR 702.29c-d, `zone_classes`
             On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
             On::Attacks => (EventKind::DeclareAttacker, 0),
             On::Blocks => (EventKind::DeclareBlocker, 0),
@@ -343,24 +345,18 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::GainLife => (EventKind::GainLife, 0),
             On::LoseLife => (EventKind::LoseLife, 0),
             On::Damage => (EventKind::DamageDealt, 0),
-            // CR 702.29c-d: a discard is a move to a graveyard (`zone_classes`).
-            On::Discard => (EventKind::ZoneMove, 0),
             On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
             // CR 715.2b: chapter waits for lore counters on its Saga.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
             // CR 107.14: the seat counter row (not an object's counter of that id).
             On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
             // Engine point: the bucket also hears a face change.
-            On::TurnedFaceUp if gx_state::mutant::on("face-up-hears-set-face") => {
-                (EventKind::SetFace, 0)
-            }
+            On::TurnedFaceUp if mutant::on("face-up-hears-set-face") => (EventKind::SetFace, 0),
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
             // CR 603.9, 603.10b, 603.10f: a seat leaves; a permanent phases out.
             On::PlayerLoses => (EventKind::SeatLeaves, 0),
             // Engine point (CR 603.10b): the row hears a permanent phasing in.
-            On::PhasesOut if gx_state::mutant::on("phases-out-hears-phase-in") => {
-                (EventKind::PhaseIn, 0)
-            }
+            On::PhasesOut if mutant::on("phases-out-hears-phase-in") => (EventKind::PhaseIn, 0),
             On::PhasesOut => (EventKind::PhaseOut, 0),
             // CR 603.10d: a permanent changes controller.
             On::ControlChange => (EventKind::ControlChange, 0),
@@ -378,7 +374,9 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Unblocked
             | On::BlockersDeclared
             | On::BecomesTarget
-            | On::Connives => (EventKind::Act, 0),
+            | On::Connives
+            | On::ExertAttack
+            | On::Exerts => (EventKind::Act, 0),
         }
     };
     // CR 603.6c: "put into a graveyard from anywhere" is never a leaves trigger.

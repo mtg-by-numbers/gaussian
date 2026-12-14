@@ -96,6 +96,7 @@ fn carries_group(on: On) -> bool {
         | On::PhasesOut
         | On::BecomesMonstrous
         | On::Connives
+        | On::Exerts
         | On::Sacrifice
         | On::LeaveGraveyard
         | On::Damage
@@ -114,6 +115,7 @@ fn carries_group(on: On) -> bool {
         | On::Room
         | On::Unlock
         | On::FullyUnlock
+        | On::ExertAttack
         | On::Unblocked
         | On::BlockersDeclared
         | On::ClassLevel

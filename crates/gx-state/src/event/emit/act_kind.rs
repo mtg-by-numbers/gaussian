@@ -26,6 +26,9 @@ pub const CRIME: u8 = 5;
 /// `a` the permanent (its last incarnation when departed, CR 701.50b) and
 /// `seat` its controller.
 pub const CONNIVED: u8 = 6;
+/// A player exerted a permanent (CR 701.43a, 701.43b): `a` the permanent and
+/// `seat` the exerting player.
+pub const EXERTED: u8 = 7;
 
 /// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
 /// twice, every id listed).
@@ -36,4 +39,5 @@ pub const ALL: &[(u8, &str)] = &[
     (BECOMES_TARGET, "BECOMES_TARGET"),
     (CRIME, "CRIME"),
     (CONNIVED, "CONNIVED"),
+    (EXERTED, "EXERTED"),
 ];

@@ -105,6 +105,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
 /// (CR 702.124a).
 fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     super::lanes::core_word::anchored_split(a)
+        .or_else(|| super::lanes::exert::split(a))
         .or_else(|| super::replace::abilities(a))
         .or_else(|| super::statics::conditional_list(a))
         .or_else(|| super::stages::abilities(a))

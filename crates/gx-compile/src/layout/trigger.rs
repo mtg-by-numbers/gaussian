@@ -322,8 +322,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
         // CR 701.37a: the permanent becoming monstrous is the event's subject.
         T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f),
-        // CR 701.50f: the conniving permanent is the event's subject.
-        T::Connives(f) => (On::Connives, seat::ANY, f),
+        // CR 701.50f, 701.43, 701.43d, 607.2h: connive, exert and linked attack-exert.
+        T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } => act_parts(ev)?,
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
@@ -398,6 +398,17 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
             attackers,
         ),
     })
+}
+
+/// The row of an `Act`-event trigger: the conniving permanent is the event's
+/// subject (CR 701.50f); exert (CR 701.43) and its linked trigger (CR 607.2h).
+fn act_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    match ev {
+        TriggerEvent::Connives(f) => Ok((On::Connives, seat::ANY, f)),
+        TriggerEvent::ExertedAsAttacks => Ok((On::ExertAttack, seat::ANY, &ME)),
+        TriggerEvent::Exerts { players, objects } => Ok((On::Exerts, seat_of(players)?, objects)),
+        _ => unreachable!(),
+    }
 }
 
 /// CR 603.10d: `On::ControlChange` row with packed `from`/`to` seat relations.

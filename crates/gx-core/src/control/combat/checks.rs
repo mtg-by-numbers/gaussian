@@ -25,6 +25,7 @@ use super::{Unit, kw};
 mod attack_where;
 mod effect_block;
 mod effect_reqs;
+mod exert;
 mod goaded;
 use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::mana;

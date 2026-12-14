@@ -384,6 +384,13 @@ pub enum On {
     /// for the creator seat, never on a resolved spell copy (CR 608.3f,
     /// 707.10f). Appended.
     CreatesToken,
+    /// Linked trigger for a creature's own optional attack exert cost
+    /// (CR 701.43d, 607.2h): never heard from the event stream; pended directly
+    /// when that optional cost is paid. Appended.
+    ExertAttack,
+    /// A player exerts a permanent (CR 701.43, 603.2): an `Act` row of action
+    /// `EXERTED`, `a` the permanent and `seat` the exerting player. Appended.
+    Exerts,
 }
 
 impl On {

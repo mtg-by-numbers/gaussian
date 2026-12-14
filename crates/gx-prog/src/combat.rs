@@ -60,6 +60,10 @@ pub enum Kind {
     /// able (CR 701.15b). A static's "is goaded"; the requirement to attack is
     /// its own layer part.
     GoadedBySource = 11,
+    /// Optional attack cost: the attacking player may exert this creature as
+    /// it attacks (CR 701.43d, 508.1g). When `pips[0] != 0`, trigger index
+    /// `pips[0] - 1` of the same face is its linked trigger (CR 607.2h).
+    MayExert = 12,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source
