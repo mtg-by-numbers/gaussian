@@ -1,4 +1,4 @@
-# "You may cast creature spells as though they had flash" (CR 601.3e, 702.8a):
+# A permission to cast creature spells as though they had flash (CR 601.3e, 702.8a):
 # outside a main phase with an empty stack a spell needs flash, and the grant
 # gives it to the spells its filter names and no other. The green creature is
 # castable in an opponent's end step; the blue one, which the filter does not

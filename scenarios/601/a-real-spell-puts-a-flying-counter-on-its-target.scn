@@ -1,5 +1,5 @@
-# Four seats. A real instant (Oracle id 04da8c46-9703-47f2-974b-c144464ec380):
-# "Target creature gets +2/+2 until end of turn. Put a flying counter on it."
+# Four seats. A real instant (Oracle id 04da8c46-9703-47f2-974b-c144464ec380)
+# gives a target creature +2/+2 until end of turn and puts a flying counter on it.
 # Its target is the creature chosen as it was cast (CR 601.2c); the counter
 # goes on that creature, and a keyword counter gives its object that keyword
 # (CR 122.1b, 613.1f): the target has flying, the other creature does not,

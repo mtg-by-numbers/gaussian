@@ -1,5 +1,5 @@
-# "Whenever a creature you control is dealt damage, put a +1/+1 counter on that
-# creature": the damage names the creature it was dealt to (CR 603.2, 120.3),
+# A trigger on a creature you control being dealt damage puts a +1/+1 counter on
+# that creature: the damage names the creature it was dealt to (CR 603.2, 120.3),
 # not the object that dealt it. p1's watcher hears damage to p1's creatures
 # only: the damaged 2/5 grows to 3/6, p1's other creature, the damage source
 # and p2's damaged creature do not.

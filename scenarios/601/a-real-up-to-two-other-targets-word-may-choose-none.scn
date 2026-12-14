@@ -1,7 +1,7 @@
 # Four seats. A real 7/7 flying creature (Oracle id
-# 060deaff-44d6-4f03-9568-bcb7add80255): "Whenever this creature attacks, it
-# deals 4 damage to any target and 3 damage to each of up to two other
-# targets." The first target is required; the "up to two other targets" word
+# 060deaff-44d6-4f03-9568-bcb7add80255): an attack trigger deals 4 damage to any
+# target and 3 damage to each of up to two other targets. The first target is
+# required; the up-to-two-other-targets word
 # may stop at none (CR 601.2c, through 603.3d for a triggered ability), and
 # then only the first target is dealt damage.
 scenario a-real-up-to-two-other-targets-word-may-choose-none

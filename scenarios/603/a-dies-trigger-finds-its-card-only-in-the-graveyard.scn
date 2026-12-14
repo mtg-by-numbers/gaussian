@@ -1,4 +1,4 @@
-# "When this dies, return this card to its owner's hand" looks for the card
+# A dies trigger that returns this card to its owner's hand looks for the card
 # only in the zone it went to, the graveyard (CR 603.6c): one copy returns;
 # one exiled and one put on its library while their triggers wait stay
 # there. A watcher of creatures dying triggers on each death.

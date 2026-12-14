@@ -1,4 +1,4 @@
-# "Whenever one or more Merfolk you control attack a player" (CR 508.3b,
+# A trigger on one or more Merfolk you control attacking a player (CR 508.3b,
 # 603.2c): a real enchantment (Oracle id e3b70a85-4296-411f-a673-7992b0c8a9aa)
 # triggers once for each player attacked, not once for the declaration and not
 # once for each creature. p1 attacks p2 with two creatures, p3 with one, and

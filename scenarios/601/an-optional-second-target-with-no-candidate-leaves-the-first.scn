@@ -1,4 +1,4 @@
-# "Target creature ... Up to one other target creature ..." with two
+# A spell with a target creature and an optional other target creature, with two
 # creatures and no token on the battlefield: nothing can be the second target, and it may be
 # left unchosen, so the first target is still offered (CR 601.2c).
 scenario an-optional-second-target-with-no-candidate-leaves-the-first
