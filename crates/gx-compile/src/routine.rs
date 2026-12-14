@@ -248,7 +248,7 @@ pub(crate) struct Text<'s> {
     prologue: usize,
     /// The registers the prologue counted a moved lone target's counters
     /// into, `(kind, target, register)` (`routine::counters_on`).
-    pub(super) pre_counts: Vec<(Option<gx_ir::effect::Counter>, u8, u8)>,
+    pub(super) pre_counts: counters_on::PreReads,
     /// The one register every `CREATE_TOKEN` of `tokens::line` writes its
     /// new token to (no compiled routine reads it), taken on first use.
     pub(super) token_dest: Option<u8>,
@@ -660,7 +660,7 @@ fn compile_at(
         after_batch: Vec::new(),
         copies: [NO_COPY; 8],
         prologue: 0,
-        pre_counts: Vec::new(),
+        pre_counts: Default::default(),
         token_dest: None,
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
@@ -694,7 +694,7 @@ fn compile_at(
         t.lines.push(format!("LOAD r{k}, r{i}"));
         t.copies[usize::from(i)] = k;
     }
-    created::prologue(b, &mut t)?;
+    created::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
     for (i, e) in b.effects.iter().enumerate() {
