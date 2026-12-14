@@ -19,7 +19,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::CastZoneOfEventIgnored,
     &["601.2a"],
-    &["a-real-cast-from-exile-trigger-hears-only-the-spell-cast-from-exile"],
+    &[
+        "a-real-cast-from-exile-trigger-hears-only-the-spell-cast-from-exile",
+        "a-real-draw-on-a-cast-from-your-graveyard-hears-only-that-cast",
+    ],
 )];
 
 /// The module each mutation breaks.

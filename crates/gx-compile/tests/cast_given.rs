@@ -51,6 +51,21 @@ fn the_row_tests_the_zone_the_event_carries() {
     }
 }
 
+/// CR 404.1, 108.3: "from your graveyard" is the zone plus an owner test of the
+/// spell, and the owner test reaches the row's filter on the event's object.
+#[test]
+fn an_owner_test_of_the_spell_reaches_the_row_filter() {
+    let mut c = card(Zone::Graveyard);
+    let any = row(&c).triggers[0].filter;
+    let Ability::Triggered { event: TriggerEvent::Cast { spells, .. }, .. } = &mut c.abilities[0]
+    else {
+        unreachable!("the card's one ability is a cast trigger");
+    };
+    *spells = Filter::Owner(gx_ir::filter::Relation::You);
+    let owned = row(&c).triggers[0].filter;
+    assert_ne!(any, owned);
+}
+
 #[test]
 fn the_real_faces_compile() {
     let Some(dir) = ogram::default_dir() else {
