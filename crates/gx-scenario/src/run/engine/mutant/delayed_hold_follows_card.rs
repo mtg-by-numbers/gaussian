@@ -24,7 +24,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::HoldFollowsCard,
     &["603.7c"],
-    &["a-real-dies-trigger-returns-nothing-if-its-card-left-the-graveyard"],
+    &[
+        "a-real-dies-trigger-returns-nothing-if-its-card-left-the-graveyard",
+        "a-real-aura-whose-card-left-the-graveyard-is-not-returned",
+    ],
 )];
 
 /// The module each engine point breaks.

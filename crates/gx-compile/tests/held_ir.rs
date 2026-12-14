@@ -139,7 +139,7 @@ fn a_held_object_a_move_made_is_read_from_its_register() {
 
 /// CR 603.7c, 400.7e: the new object the trigger's subject became is read by
 /// `FOLLOW` as the creating trigger resolves; with no subject it refuses by
-/// name, and so does the source's card after it left (no loop here).
+/// name, and the source's card after it left is found by a loop.
 #[test]
 fn a_held_event_destination_is_followed() {
     let held = holding(ObjSet::One(ObjRef::EventDestination));
@@ -151,6 +151,9 @@ fn a_held_event_destination_is_followed() {
         got.err().as_deref(),
         Some("engine:object after a move not built: operand event")
     );
-    let got = ops(vec![holding(ObjSet::One(ObjRef::SourceBecame))], true);
-    assert_eq!(got.err().as_deref(), Some("engine:held set"));
+    // The source's card after it left is found by a loop over its zone and kept
+    // as the trigger is made (CR 400.7, 603.7c).
+    let got = ops(vec![holding(ObjSet::One(ObjRef::SourceBecame))], true).expect("compiles");
+    let at = |x: Opcode| got.iter().position(|&c| c == x as u16).expect("op");
+    assert!(at(Opcode::SetAdd) < at(Opcode::Delay));
 }

@@ -384,10 +384,14 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
         return Some(ObjRef::Paid(k));
     }
     let r = match kind(x)? {
-        "Result" | "Query" | "EventDestination" => crate::lower::filter::obj_ref(x).ok()?,
+        "Result" | "Query" | "EventDestination" | "AuraAfterEnchantedLeft" => {
+            crate::lower::filter::obj_ref(x).ok()?
+        }
         _ => return None,
     };
     match (kind(x)?, r) {
+        // CR 400.7, 704.5m: the card an Aura became when its host left.
+        ("AuraAfterEnchantedLeft", ObjRef::SourceBecame) => Some(ObjRef::SourceBecame),
         ("Result", ObjRef::TargetBecame(i)) => Some(ObjRef::TargetBecame(i)),
         ("Query" | "EventDestination", ObjRef::SourceBecame | ObjRef::EventDestination) => {
             Some(ObjRef::EventDestination)
@@ -426,9 +430,15 @@ fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Optio
         (kind(v) == Some("Created")).then(|| args(v).int())?
     })?;
     let r = r?;
+    // A populate makes its token as a token creation does (CR 701.36a).
     let is_create = |x: &Value| {
+        let op = args(x).get("operation").unwrap_or(&Value::Null);
         kind(x) == Some("Effect")
-            && kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("CreateTokens")
+            && (kind(op) == Some("CreateTokens")
+                || (kind(op) == Some("Keyword")
+                    && args(op)
+                        .get("action")
+                        .is_some_and(|a| a.get("Populate").is_some())))
     };
     let i = before
         .iter()

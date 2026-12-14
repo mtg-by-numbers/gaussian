@@ -156,6 +156,12 @@ group! {
     /// A real card's "an opponent separates those cards into two piles" has the card's
     /// controller separate them (wrong, CR 700.3).
     PilesYouSeparate,
+    /// A delayed trigger over the token its creating ability made holds
+    /// nothing, so the token is never sacrificed (wrong, CR 603.7c).
+    HeldCreatedEmpty,
+    /// A delayed trigger over the card its Aura became holds nothing, so the
+    /// card is never returned (wrong, CR 603.7c, 400.7).
+    HeldSourceCardEmpty,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -389,6 +395,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reveals-five-cards-and-an-opponent-separates-them-into-two-piles"],
     ),
     (
+        M::HeldCreatedEmpty,
+        &["603.7c"],
+        &["a-real-populate-token-is-sacrificed-at-the-next-end-step"],
+    ),
+    (
+        M::HeldSourceCardEmpty,
+        &["603.7c"],
+        &["a-real-aura-whose-host-died-returns-at-the-next-end-step"],
+    ),
+    (
         M::ChooseHostChooserOnly,
         &["701.3"],
         &["a-real-aura-moves-to-a-land-another-player-controls"],
@@ -464,6 +480,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayMoveIgnoresFilter, "gx-compile::routine::pay_chosen"),
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
     (M::PilesYouSeparate, "gx-compile::routine::piles"),
+    (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
+    (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -517,5 +535,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayMoveIgnoresFilter => "pay-move-ignores-filter",
         M::AttachAnyPicksOne => "attach-any-picks-one",
         M::PilesYouSeparate => "piles-you-separate",
+        M::HeldCreatedEmpty => "held-created-empty",
+        M::HeldSourceCardEmpty => "held-source-card-empty",
     }
 }
