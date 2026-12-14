@@ -471,7 +471,7 @@ fn the_soak_writes_a_ledger_of_dealt_cards_and_used_actions_shard_c() {
     };
     let text = std::fs::read_to_string(dir.join("ledger/ledger.tsv")).expect("a ledger");
     let rows: Vec<Vec<&str>> = text.lines().map(|l| l.split('\t').collect()).collect();
-    assert!(rows.iter().all(|f| f.len() == 4 && matches!(f[0], "D" | "U")), "{text}");
+    assert!(rows.iter().all(|f| f.len() == 4 && matches!(f[0], "D" | "E" | "U" | "O")), "{text}");
     // The most games any line of this kind (and key, for `U`) counts.
     let games = |kind: &str, key: &str| -> u64 {
         let wants = |f: &&Vec<&str>| f[0] == kind && (kind == "D" || f[2] == key);
@@ -485,4 +485,9 @@ fn the_soak_writes_a_ledger_of_dealt_cards_and_used_actions_shard_c() {
     assert!(games("D", "") <= clean && games("D", "") > 0, "{text}");
     assert!(games("U", "land") > 0 && games("U", "cast") > 0, "{text}");
     assert!(games("U", "land") <= clean, "a card is used at most once per game");
+    // What a priority decision lists is counted: every card cast was offered, a card in play
+    // stands (`s`), and a card's triggered and static counts are written once per block.
+    assert!(games("O", "cast") >= games("U", "cast") && games("O", "land") >= games("U", "land"), "{text}");
+    assert!(games("U", "s") > 0, "{text}");
+    assert!(rows.iter().any(|f| f[0] == "E" && f[2] != "0"), "a card with a triggered ability: {text}");
 }
