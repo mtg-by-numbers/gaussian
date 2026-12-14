@@ -15,6 +15,20 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     line_once(steps, None, c, t)
 }
 
+/// `May([PlayCards])` of one card of a zone (CR 608.2d): "you may cast a spell
+/// from your hand without paying its mana cost" is one `CAST` with `ONE | MAY`,
+/// one pick list with none on it and no yes or no before it; `None` otherwise.
+fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    use gx_ir::filter::ObjSet;
+    let [Effect::PlayCards(x)] = steps else {
+        return None;
+    };
+    let wrong =
+        crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped");
+    (!t.batched && !wrong && x.count == 1 && matches!(x.set, ObjSet::Zone { .. }))
+        .then(|| crate::effects::play_cards(x, true, c, t))
+}
+
 /// [`line`] for "you may do it, but only once each turn" (`once`, the ability
 /// index; CR 603.2h): always the plain yes or no, and the mark of the action
 /// is written as the answer is yes, before the steps (`flow::once`).
@@ -25,7 +39,7 @@ pub(super) fn line_once(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     if once.is_none()
-        && let Some(res) = try_may_pick(steps, c, t)
+        && let Some(res) = may_cast(steps, c, t).or_else(|| try_may_pick(steps, c, t))
     {
         return res;
     }
