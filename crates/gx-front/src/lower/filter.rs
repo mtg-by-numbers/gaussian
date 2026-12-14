@@ -613,6 +613,9 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
                     let owner = match p {
                         PlayerSet::One(PlayerRef::You) => Relation::You,
                         PlayerSet::Opponents(PlayerRef::You) => Relation::Opponent,
+                        // CR 115.1, 400.1: "target player's graveyard", the player an
+                        // earlier target of the same ability chose.
+                        PlayerSet::One(PlayerRef::Target(k)) => Relation::TargetPlayer(k),
                         _ => return Err(shape("zone owner")),
                     };
                     Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(owner)])

@@ -53,14 +53,20 @@ fn supported_event(ev: &TriggerEvent) -> bool {
 }
 
 /// Compiles the creation of delayed trigger `d` into `t`.
-pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !supported_event(&d.event) || (d.next && !d.once) {
-        return Err("engine:delayed trigger next occurrence".into());
-    }
-    if d.subject.is_some() && d.hold.is_some() {
-        return Err("engine:held set".into());
-    }
-    let held_reg = match &d.hold {
+/// The set holding the creating trigger's event object (one member of its group).
+fn event_subject_held(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let reg = super::sacrifice::free_set(t, "delay")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    super::evmember::each(c, t, |_, t, m| {
+        t.lines.push(format!("SET_ADD s{reg}, {m}, #0"));
+        Ok(())
+    })?;
+    Ok(reg)
+}
+
+/// The register of the set a delayed trigger holds (CR 603.7c), if it holds one.
+fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
+    Ok(match &d.hold {
         None => None,
         Some(ObjSet::Created(_)) => {
             super::created::ready(t)?;
@@ -102,8 +108,23 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
             t.lines.push(format!("SET_ADD s{reg}, ctx.event_a, #0"));
             Some(reg)
         }
+        // CR 603.7c, 608.2h: the creating trigger's event object, read as it is
+        // now (the one member of the event group).
+        Some(ObjSet::One(ObjRef::EventSubject)) if t.trigger && !t.batched => {
+            Some(event_subject_held(c, t)?)
+        }
         Some(_) => return Err("engine:held set".into()),
-    };
+    })
+}
+
+pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !supported_event(&d.event) || (d.next && !d.once) {
+        return Err("engine:delayed trigger next occurrence".into());
+    }
+    if d.subject.is_some() && d.hold.is_some() {
+        return Err("engine:held set".into());
+    }
+    let held_reg = held_set(d, c, t)?;
     // CR 603.7c: the kept player, read now (through the copy register, CR 608.2h).
     let player_reg = match &d.player {
         None => None,

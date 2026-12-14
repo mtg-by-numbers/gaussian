@@ -75,6 +75,7 @@ fn names_object(ev: &Event) -> bool {
                 | act_kind::BECOMES_TARGET
                 | act_kind::CONNIVED
                 | act_kind::EXERTED
+                | act_kind::FOUGHT
         ) && ev.a != 0;
     }
     if kind_of(ev.kind) == Some(K::Designate) {

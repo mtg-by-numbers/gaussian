@@ -125,12 +125,13 @@ fn a_reference_with_no_new_object_refuses() {
     }
 }
 
-/// CR 603.7c: the event subject itself (not the object it became) is not a
-/// held object.
+/// CR 603.7c, 608.2h: the event subject itself ("it" of the creating trigger, not
+/// the object it became) is held as it is when the trigger resolves.
 #[test]
-fn the_event_subject_refuses() {
-    let got = of_trigger(OTHER_DIES, r#"{"kind":"EventSubject"}"#, ANY);
-    assert!(got.is_err(), "{got:?}");
+fn the_event_subject_is_held() {
+    let (hold, body) = of_trigger(OTHER_DIES, r#"{"kind":"EventSubject"}"#, ANY).expect("lowers");
+    assert_eq!(hold, Some(ObjSet::One(ObjRef::EventSubject)));
+    assert!(is_held_move(&body), "{body:?}");
 }
 
 /// CR 603.7c: two different outer references in one body refuse.

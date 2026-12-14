@@ -391,6 +391,9 @@ pub enum On {
     /// A player exerts a permanent (CR 701.43, 603.2): an `Act` row of action
     /// `EXERTED`, `a` the permanent and `seat` the exerting player. Appended.
     Exerts,
+    /// A creature fights (CR 701.14a, 603.2): an `Act` row of action `FOUGHT`,
+    /// `a` the creature and `seat` its controller. Appended.
+    Fights,
 }
 
 impl On {

@@ -59,6 +59,7 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
                 || gx_state::mutant::on("becomes-target-seat-ignored")
         }
         (On::Connives, act_kind::CONNIVED) => true,
+        (On::Fights, act_kind::FOUGHT) => true,
         (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
         _ => false,
     }
@@ -72,6 +73,7 @@ fn declared_cause(cause: u8) -> bool {
             | act_kind::BECOMES_TARGET
             | act_kind::CONNIVED
             | act_kind::EXERTED
+            | act_kind::FOUGHT
     )
 }
 
