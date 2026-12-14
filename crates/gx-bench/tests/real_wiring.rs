@@ -11,7 +11,7 @@ gx_alloc::install!();
 
 use gx_bench::real::{RealBook, compile_row};
 use gx_compile::filter::Subtypes;
-use gx_compile::layout::Row;
+use gx_compile::layout::{self, Row};
 use gx_front::lower::{self, Lowered};
 use gx_front::ogram;
 use gx_prog::casting::Casting;
@@ -197,6 +197,14 @@ fn check_known_gaps() {
     }
 }
 
+/// Whether a face after the first does not compile: `compile_row` reads the first
+/// face alone, and no program takes such a card whole, so it is not counted as
+/// compiled. A card whose faces all compile and that [`RealBook::of`] refuses
+/// still fails the test.
+fn another_face_refuses(l: &Lowered, st: &Subtypes) -> bool {
+    l.faces.iter().any(|f| layout::compile(f, st).is_err())
+}
+
 fn check_class(class: &Class, pool: &[(&Lowered, Row)]) -> Option<String> {
     let sample: Vec<(&Lowered, &Row)> = pool
         .iter()
@@ -267,6 +275,7 @@ fn compiled_card_data_reaches_the_real_program() {
     let st = Subtypes::default();
     let pool: Vec<(&Lowered, Row)> = all
         .iter()
+        .filter(|l| !another_face_refuses(l, &st))
         .filter_map(|l| compile_row(l, &st).ok().map(|r| (l, r)))
         .collect();
     let failures: Vec<String> = CLASSES
