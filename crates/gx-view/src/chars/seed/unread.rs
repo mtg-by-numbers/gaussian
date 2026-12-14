@@ -37,13 +37,27 @@ fn zones(prog: &dyn Program, orders: &[u8], ents: &[u8]) -> u8 {
     z
 }
 
-/// Whether the committed board reads cards in a hand or on the stack (CR 604.3,
-/// 611.3a): a counted size of a hand, or a condition that reads either zone. A card
-/// that leaves a hand for the stack changes only what is read there, so a
-/// listing that judges a cast with its card on the stack (CR 601.2c) asks it
-/// before it puts the card there. `v` is the `chars` view after a pull.
-pub fn board_reads_hand_or_stack(prog: &dyn Program, v: &derive::View<'_>) -> bool {
-    zones(prog, v.ce_orders, v.ce_entries) & (zone_bit::HAND | zone_bit::STACK) != 0
+/// Sets [`head::special::READS_HAND_STACK`] in `orders` when the entries `ents`
+/// read cards in a hand or on the stack (CR 604.3, 611.3a): a counted size of a
+/// hand, or a condition that reads either zone. `ce`'s build calls it once the
+/// entries and the header's dynamic codes are written.
+pub(crate) fn record_reads(prog: &dyn Program, orders: &mut [u8], ents: &[u8]) {
+    if zones(prog, orders, ents) & (zone_bit::HAND | zone_bit::STACK) != 0 {
+        let at = head::SPECIAL;
+        let word = ce::special(orders) | head::special::READS_HAND_STACK;
+        if let Some(b) = orders.get_mut(at..at + 4) {
+            b.copy_from_slice(&word.to_le_bytes());
+        }
+    }
+}
+
+/// Whether the committed board reads a hand or the stack: one bit of the
+/// header, kept by `ce`'s build. A card that leaves a hand for the stack changes
+/// only what is read there, so a listing that judges a cast with its card on
+/// the stack (CR 601.2c) asks it before it puts the card there. `v` is the
+/// `chars` view after a pull.
+pub fn board_reads_hand_or_stack(v: &derive::View<'_>) -> bool {
+    ce::special(v.ce_orders) & head::special::READS_HAND_STACK != 0
 }
 
 /// The zones beside [`ALWAYS`] whose cards the count word `arg` reads (CR 604.3).

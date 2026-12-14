@@ -74,6 +74,12 @@ pub mod special {
     /// objects the scope reaches. Set with [`FULL_WALK_ANY`], and `chars` walks
     /// the battlefield whenever a slot is dirty. Bit 30, after [`STATUS_SCOPE`].
     pub const WORN_SCOPE: u32 = 1 << 30;
+    /// Some counted size or static condition reads cards in a hand or on the
+    /// stack (CR 604.3, 611.3a; `chars::seed::unread::zones`), decided at each `ce`
+    /// build from the entries it wrote. A listing that judges a cast with its card
+    /// on the stack (CR 601.2c) tests this bit and nothing else. Bit 31, after
+    /// [`WORN_SCOPE`].
+    pub const READS_HAND_STACK: u32 = 1 << 31;
 }
 /// Byte offset of the per-build dynamic static condition word in `ce_orders`
 /// (bytes 12..16, a little-endian u32, before [`DELTA`]): the low 16 bits are

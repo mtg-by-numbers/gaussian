@@ -23,6 +23,30 @@ use gx_view::derive::{Buffer, ViewId};
 use super::super::{Ctx, GameStore, StepError};
 use super::candidates;
 
+/// Whether the committed board reads a hand or the stack: one bit of the `ce`
+/// header, kept where the entries change ([`board_reads_hand_or_stack`]), so a
+/// listing asks it before it reads a program record and a card with a target
+/// pays one test.
+#[inline(always)]
+pub(super) fn board_reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
+    if gx_view::derive::fresh_by_mask(&*cx.d, ViewId::Chars) {
+        return Ok(gx_view::chars::board_reads_hand_or_stack(&cx.d.view()));
+    }
+    board_reads_pulled(cx)
+}
+
+/// [`board_reads`] after a pull of `chars`, out of line.
+#[cold]
+#[inline(never)]
+fn board_reads_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
+    cx.pull(ViewId::Chars)?;
+    Ok(gx_view::chars::board_reads_hand_or_stack(&cx.d.view()))
+}
+
 /// Whether `spell`, the card in `slot` of a hand and cast as `face` by `seat`,
 /// still has a legal candidate for each target with the card on the stack
 /// (CR 601.2c). `skip` is the alt-branch targets left out. True when nothing
@@ -42,10 +66,6 @@ pub(super) fn judged<
 ) -> Result<bool, StepError> {
     // Engine point (CR 601.2c, wrong): the card is judged where it is, in the hand.
     if candidates::seats_only(spell) || gx_state::mutant::on("listing-judges-targets-in-hand") {
-        return Ok(true);
-    }
-    cx.pull(ViewId::Chars)?;
-    if !gx_view::chars::board_reads_hand_or_stack(cx.env.derive.prog, &cx.d.view()) {
         return Ok(true);
     }
     let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {

@@ -13,6 +13,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::{Ctx, GameStore, StepError, admit, commander};
+use super::on_stack;
 use super::{
     Listing, UNCASTABLE, candidates, convoke, costmods, flash_for, flex, fused_cost, legend,
     list_help, locked_total, mode_cost, origin, required_cost, stack_empty, total, turn_bound,
@@ -88,9 +89,6 @@ pub(super) fn castable_card<
     } else {
         printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?
     };
-    // CR 601.2a, 601.2c: the targets are judged with the card on the stack.
-    let ok = ok
-        && (!in_hand || command || on_stack::<_, _, _, _, CASTING>(cx, seat, slot, (card, face))?);
     // CR 601.2b, 118.9: failing that, the alternative cost's test. The wrong
     // engine (scoped point `AltCostNotListed`) lists the printed cost only.
     if ok || lean || gx_state::mutant::on("alt-cost-not-listed") {
@@ -99,21 +97,70 @@ pub(super) fn castable_card<
     origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
 }
 
-/// Whether the cast of the card in `slot` keeps a legal target for each of its
-/// targets with the card on the stack ([`on_stack::judged`], CR 601.2c).
+/// Whether the cast of the card in `slot` has a target with no legal candidate
+/// once its card is on the stack (CR 601.2a, 601.2c; [`on_stack::judged`]). Only
+/// a spell with a target asks, and only a board that reads a hand or the stack
+/// (one header bit) puts the card there.
 #[inline(always)]
-fn on_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const CASTING: bool>(
+fn refused_on_stack<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const CASTING: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
+    (seat, slot): (u8, u16),
     (card, face): (u16, u8),
+    spell: &gx_prog::spell::Spell<'_>,
 ) -> Result<bool, StepError> {
-    let prog = cx.env.derive.prog;
-    let Some(spell) = prog.spell(card, face) else {
-        return Ok(true);
+    if spell.targets.is_empty() || !on_stack::board_reads(cx)? {
+        return Ok(false);
+    }
+    judged_on_stack::<_, _, _, _, CASTING>(cx, (seat, slot), (card, face), spell).map(|ok| !ok)
+}
+
+#[cold]
+#[inline(never)]
+fn judged_on_stack<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (card, face): (u16, u8),
+    spell: &gx_prog::spell::Spell<'_>,
+) -> Result<bool, StepError> {
+    let skip = origin::alt_skip::<CASTING>(cx.env.derive.prog, (card, face), spell);
+    on_stack::judged::<_, _, _, _, CASTING>(cx, spell, (slot, seat, face), skip)
+}
+
+/// The cost-modifier listing's pay test for a spell (601.2f, 118.7): the total is
+/// the battlefield's.
+#[inline(always)]
+fn mods_pays<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    spell: &gx_prog::spell::Spell<'_>,
+    command: bool,
+) -> Result<bool, StepError> {
+    let opt = costmods::PayOpt {
+        command,
+        face_down: None,
+        printed_cost: true,
     };
-    let skip = origin::alt_skip::<CASTING>(prog, (card, face), &spell);
-    super::on_stack::judged::<_, _, _, _, CASTING>(cx, &spell, (slot, seat, face), skip)
+    costmods::pays(cx, memo, seat, (slot, card, face), spell, opt)
 }
 
 /// Whether face `face` of `card` has casting records (CR 601.2b) or modes with
@@ -175,6 +222,12 @@ fn printed<
     let Some(spell) = read.as_ref().filter(|_| in_hand || command) else {
         return Ok(false);
     };
+    if in_hand
+        && !command
+        && refused_on_stack::<_, _, _, _, CASTING>(cx, (seat, slot), (card, face), spell)?
+    {
+        return Ok(false);
+    }
     let swapped = fused_cost::listing(prog, card, face, spell);
     let spell = swapped.as_ref().unwrap_or(spell);
     // CR 609.4b: a rule that lets mana of any type pay makes each pip generic.
@@ -184,11 +237,10 @@ fn printed<
     // own turns begun reach it. Only a face with records reaches the record read,
     // after the timing test when that is exact (`turn_bound::late`).
     let late = CASTING && turn_bound::late(cx);
+    // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
     if CASTING && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
-    // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
-    // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
     if printed.no_cost
         || (printed.types & UNCASTABLE != 0 && !land_and_more(printed.types))
         || !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)?
@@ -197,6 +249,7 @@ fn printed<
     }
     // CR 601.3c: a card's own flash-for permission prices its surcharge in.
     let mut ff = None;
+    // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
     if (spell.timing == Timing::Sorcery || kindred_is_sorcery(printed.types))
         && (printed.keywords & gx_view::chars::kw::FLASH == 0 || flash_needs_empty_stack(cx))
         && !memo.sorcery_ok(cx, seat, (card, face))?
@@ -243,21 +296,8 @@ fn printed<
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
     if MODS {
-        return costmods::pays(
-            cx,
-            memo,
-            seat,
-            (slot, card, face),
-            &spell,
-            costmods::PayOpt {
-                command,
-                face_down: None,
-                printed_cost: true,
-            },
-        );
+        return mods_pays(cx, memo, (seat, slot, card, face), &spell, command);
     }
-    // The pool and the mana abilities it could still activate (601.2g).
-    // By reference: the supply is read in place, never copied per card.
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
     }

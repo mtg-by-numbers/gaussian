@@ -15,6 +15,7 @@ mod reached;
 mod unread;
 use reached::reached;
 pub use unread::board_reads_hand_or_stack;
+pub(crate) use unread::record_reads;
 pub(crate) use unread::{ALWAYS, unread};
 
 /// Whether an affected object of a `ce` scope that is not a filter has a
