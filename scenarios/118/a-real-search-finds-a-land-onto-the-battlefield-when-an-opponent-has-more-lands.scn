@@ -1,0 +1,77 @@
+# CR 118.3, 602.2b, 608.2d: a real creature (Oracle id
+# 3c7ea603-c985-4107-806b-a467b5fcca36) has an ability whose cost is {T} and a
+# counter removed from a permanent its controller controls, and whose effect
+# searches the library for up to one Plains. Its controller has two permanents
+# with counters and one without; an opponent has one with a counter. The cost
+# offers only the controller's permanents that hold a counter, the pick pays
+# it, and when the effect resolves an opponent controls more lands, so the
+# controller may put the found card onto the battlefield tapped instead of into
+# the hand. Four seats.
+scenario a-real-search-finds-a-land-onto-the-battlefield-when-an-opponent-has-more-lands
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost counters search oracle multiplayer
+def "Counter Scout" oracle 3c7ea603-c985-4107-806b-a467b5fcca36
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 battlefield "Counter Scout" as @scout counter +1/+1 1
+card p1 battlefield "Ash Bear" as @marked counter +1/+1 1
+card p1 battlefield "Ash Bear" as @bare
+card p2 battlefield "Ash Bear" as @theirs counter +1/+1 1
+card p2 battlefield "Stand-in Plains" as @their_land
+card p1 library "Stand-in Plains" as @found
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @scout
+
+[actions]
+p1 activate @scout
+
+[expect]
+decision p1 choose
+offered choose @scout
+offered choose @marked
+not-offered choose @bare
+not-offered choose @theirs
+
+[actions]
+p1 choose @marked
+
+[expect]
+counter @marked +1/+1 0
+tapped @scout
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @found
+
+[actions]
+p1 choose @found
+
+[expect]
+decision p1 choose
+zone @found library
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @found battlefield
+tapped @found

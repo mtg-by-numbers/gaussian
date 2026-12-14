@@ -136,3 +136,9 @@ pub const FORAGE: u8 = 51;
 /// untap during its controller's next untap step, and "whenever you exert"
 /// triggers hear it (`gx-core` `activate::costs::exert`).
 pub const EXERT_SELF: u8 = 52;
+/// Remove counters from one permanent the activator controls and chooses, as a
+/// cost (CR 118.3, 602.2b, 122.8): one `Choose` decision over the permanents
+/// passing the filter that hold the counters. `n` is the amount in bits 0 to 7
+/// and the counter kind in bits 8 to 15 (`gx_prog::filter::atom::ANY_COUNTER`
+/// for any kind), as the source-counter legs pack them; one pick is all it owes.
+pub const REMOVE_COUNTERS_FROM: u8 = 53;

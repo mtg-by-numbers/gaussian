@@ -393,12 +393,12 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { self.modes.pick_of_routine(routine) }
     modal::mode_methods!(self);
-    fn up_to_targets(&self, routine: u16) -> u16 {
-        upto::of(&self.rows, routine)
-    }
-    fn target_counts(&self, routine: u16) -> u16 {
-        upto::counts_of(&self.rows, routine)
-    }
+    #[rustfmt::skip]
+    fn up_to_targets(&self, routine: u16) -> u16 { upto::of(&self.rows, routine) }
+    #[rustfmt::skip]
+    fn target_counts(&self, routine: u16) -> u16 { upto::counts_of(&self.rows, routine) }
+    #[rustfmt::skip]
+    fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead> { upto::read_of(&self.rows, routine) }
     fn mode_history(&self, routine: u16) -> u8 {
         self.modes.history_of_routine(routine)
     }

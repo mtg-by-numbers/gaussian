@@ -92,6 +92,7 @@ fn mana_trigger(id: &str, extra: &str) -> Lowered {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json::parse(card.as_bytes()).expect("card JSON parses"),
     };
     let mut l = Lowered {

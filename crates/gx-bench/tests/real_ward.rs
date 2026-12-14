@@ -40,6 +40,7 @@ fn ward_creature(id: &str, syms: &str) -> Lowered {
         faces: Vec::new(),
         levels: Vec::new(),
         case: None,
+        meld: None,
     }
 }
 
@@ -87,6 +88,7 @@ fn ward_life_creature(id: &str, n: i64) -> Lowered {
         faces: Vec::new(),
         levels: Vec::new(),
         case: None,
+        meld: None,
     }
 }
 

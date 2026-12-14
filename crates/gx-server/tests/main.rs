@@ -19,6 +19,7 @@ macro_rules! files {
 files! {
     bot_mana = "bot_mana.rs",
     chain = "chain.rs",
+    choose_bounds = "choose_bounds.rs",
     choose_operand_kind = "choose_operand_kind.rs",
     choose_own = "choose_own.rs",
     clairvoyant_refused = "clairvoyant_refused.rs",

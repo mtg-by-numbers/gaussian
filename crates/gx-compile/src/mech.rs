@@ -80,6 +80,7 @@ pub mod encore;
 mod foretell;
 pub mod myriad;
 mod plot;
+mod reconfigure;
 mod suspend;
 
 /// [`Mech::attach`] codes, equal to `gx_view::ce::part::attach`.
@@ -676,6 +677,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::StartYourEngines => return start_your_engines(row),
         Keyword::Myriad => return myriad::keyword(row),
         Keyword::Rebound => return rebound(c, row),
+        // CR 702.151a, 702.151b: two abilities and a type-loss static row.
+        Keyword::Reconfigure(m) => return reconfigure::keyword(m, c, row, st),
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {

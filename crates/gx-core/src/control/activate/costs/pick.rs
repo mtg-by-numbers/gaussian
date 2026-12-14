@@ -204,6 +204,10 @@ fn passes<M>(
     if yard::controlled(l.kind, s.zone, fcx.n) && e.controller() != seat {
         return false;
     }
+    // CR 122.8, 602.2b: only a permanent holding the counters can pay.
+    if l.kind == spell_legs::REMOVE_COUNTERS_FROM && !super::kw::holds(l, r.counter_spill, s) {
+        return false;
+    }
     // CR 701.61a: the forage's filter tests the Food, never a graveyard card.
     if l.kind == spell_legs::FORAGE && s.zone != zone::battlefield(fcx.n) {
         return true;
@@ -386,6 +390,7 @@ pub(super) const fn chosen(k: u8) -> bool {
             | spell_legs::BEHOLD
             | spell_legs::BLIGHT
             | spell_legs::FORAGE
+            | spell_legs::REMOVE_COUNTERS_FROM
     ) || power_x::records(k).is_some()
 }
 

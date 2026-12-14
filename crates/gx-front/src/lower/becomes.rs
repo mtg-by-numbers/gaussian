@@ -105,6 +105,7 @@ pub fn fix(f: &FaceRec) -> Result<Option<FaceRec>, Refusal> {
         readings: f.readings,
         card,
         printed_pt: f.printed_pt.clone(),
+        meld: None,
         name: f.name.clone(),
     }))
 }
