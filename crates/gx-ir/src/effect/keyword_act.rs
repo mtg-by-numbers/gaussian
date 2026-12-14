@@ -70,8 +70,8 @@ pub enum KeywordAct {
     BecomeCrewed,
     /// `player` chooses one permanent of the battlefield set `host`, then any number of the
     /// permanents of the battlefield set `what`, as the instruction resolves, and each of those
-    /// is attached to the host (CR 701.3a, 608.2d): "choose a Dwarf you control. Attach any
-    /// number of Equipment you control to it". With no host nothing is attached; what cannot be
+    /// is attached to the host (CR 701.3a, 608.2d): one chosen permanent, then any number of
+    /// attachments moved onto it. With no host nothing is attached; what cannot be
     /// attached to the pick stays where it is (CR 701.3b).
     AttachAnyToChosen {
         /// The Auras, Equipment or Fortifications that may be attached: a battlefield `Zone` set.
