@@ -113,6 +113,15 @@ pub enum ExecError {
         /// The op's destination register.
         dst: u8,
     },
+    /// `ORDER_COPIES` at `pc` asks the `Resolve` frame to have the controller order
+    /// the `n` copies on top of the stack (CR 707.10d); the frame comes back to
+    /// the op once they are ordered.
+    Order {
+        /// Op index.
+        pc: u16,
+        /// How many copies.
+        n: u32,
+    },
     /// `act` failed for the batch ending at `pc` (07: staging, depth, frame).
     Act {
         /// Op index.

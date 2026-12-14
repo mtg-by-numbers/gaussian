@@ -268,6 +268,13 @@ event emits nothing.
   with no payment and no `CastCommitted`. Keeping a target is answering
   with it; a target that is no longer legal cannot be kept (a deviation
   from 707.10c's "even if illegal").
+- **Copies for each object go on the stack in their controller's order**
+  (707.10d): `COPY_STACK_OBJECT_TO` in a loop makes them in set order and
+  `ORDER_COPIES n` follows it. With two or more, the `Resolve` frame poses the
+  `TriggerOrder` decision kind to the copies' controller, one pick at a time (the
+  first pick lowest on the stack, the last on top); a pick swaps the targets of
+  two copies, which differ in nothing else, so no object moves and no layout
+  changes (`control::resolve::copy_order`).
 - **A copy of a permanent spell becomes a token as it resolves**
   (707.10f, 608.3f): the `ZoneMove` fold sets `TOKEN` on a `COPY` object
   moving from the stack to the battlefield. 704.5e is the `COPY_GONE`
