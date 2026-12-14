@@ -124,6 +124,12 @@ fn every_row_carries_its_own_ability_tables() {
     let release = rel.color_identities().expect("the source decodes");
     let (mut off_before, mut off_after) = (0, 0);
     let (mut faces, mut bad, mut choice, mut moved) = (0, 0, 0, 0);
+    // CR 903.4: a melded card's identity includes its two halves'; the release says so for the
+    // melded cards with no colour indicator, which hold no symbol of their own.
+    let halves = |l: &lower::Lowered| -> Vec<&Card> {
+        let named = |h: &&lower::Lowered| h.meld.as_ref().is_some_and(|(_, r)| *r == l.name);
+        cards.iter().filter(named).map(|h| &h.card).collect()
+    };
     for l in cards.iter() {
         let mut bare = l.card.clone();
         bare.abilities
@@ -142,7 +148,10 @@ fn every_row_carries_its_own_ability_tables() {
                 faces += 1;
                 if let Some(&want) = release.get(&l.oracle_id) {
                     // CR 903.4: a two-faced card's identity is both faces'.
-                    let all: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+                    let mut all: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+                    if l.is_meld_result() {
+                        all.extend(halves(l));
+                    }
                     let now = identity_of(&all);
                     off_after += usize::from(now != want);
                     // CR 903.4c: reminder text is ignored, so a land whose
@@ -229,4 +238,38 @@ fn basic_type_colours(subtypes: &[String]) -> u8 {
             _ => 0,
         }
     })
+}
+
+/// Every melded card of the pool (CR 701.42a, 712.1) has the colours of its colour indicator (CR
+/// 204.2), colourless with none, and the colour identity the release gives: its own colours and
+/// symbols, with its two halves' (CR 903.4).
+#[test]
+fn a_melded_card_has_its_indicator_colours_and_its_identity() {
+    let dir = ogram::default_dir().expect(ogram::ABSENT);
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
+    let release = rel.color_identities().expect("the source decodes");
+    let st = Subtypes::default();
+    let melded: Vec<_> = cards.iter().filter(|l| l.is_meld_result()).collect();
+    assert!(!melded.is_empty(), "the pool holds melded cards");
+    for l in melded {
+        let row = compile(&l.card, &st).unwrap_or_else(|e| panic!("{}: {e}", l.oracle_id));
+        let indicator = l.card.abilities.iter().find_map(|a| match a {
+            Ability::ColourIndicator(b) => Some(*b),
+            _ => None,
+        });
+        assert_eq!(row.colours & 0x1F, indicator.unwrap_or(0), "{}: colours", l.oracle_id);
+        let mut all: Vec<&Card> = vec![&l.card];
+        all.extend(
+            cards
+                .iter()
+                .filter(|h| h.meld.as_ref().is_some_and(|(_, r)| *r == l.name))
+                .map(|h| &h.card),
+        );
+        assert_eq!(identity_of(&all), release[&l.oracle_id], "{}: identity", l.oracle_id);
+        // With no indicator the identity is the halves' alone.
+        if indicator.is_none() {
+            assert_eq!(identity(&l.card), 0, "{}: no symbol of its own", l.oracle_id);
+        }
+    }
 }

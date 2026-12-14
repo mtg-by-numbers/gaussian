@@ -141,6 +141,10 @@ pub fn facts_table_for(cards: &[lower::Lowered], legal: &BTreeMap<String, [u8; 7
     let mut out = format!("{FACTS_HEADER}\n");
     for i in order {
         let l = &cards[i];
+        // CR 712.1, 701.42a: a melded card is no card of a deck.
+        if l.is_meld_result() {
+            continue;
+        }
         let Some(row) = compile_for_facts(l) else {
             continue;
         };
