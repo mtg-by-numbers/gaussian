@@ -1,0 +1,44 @@
+# A permanent that enters as a copy of a real Room (Oracle id
+# f7574379-d10e-4bbf-b0b1-13feee753d8b) with its left door open copies both
+# halves and neither door (CR 709.5b): the clone shows the shared type line (no
+# cost), while the Room it copied keeps its door. A
+# real enchantment (Oracle id 87bc0b1f-49ef-4c06-9049-2c148b467882) enters as the
+# copy. Four seats.
+scenario a-clone-of-a-room-with-a-door-open-has-no-door-unlocked
+cites 709.5b
+source cr-rule 709.5b
+seats 4
+format commander
+tag faces layouts copy oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Copy Stand-in" oracle 87bc0b1f-49ef-4c06-9049-2c148b467882
+
+[setup]
+card p1 battlefield "Hall Alpha" as @room
+card p1 hand "Copy Stand-in" as @clone
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @room unlock-left
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @room
+
+[expect]
+zone @clone battlefield
+mana-value @clone 0
+has-type @clone enchantment
+mana-value @room 2

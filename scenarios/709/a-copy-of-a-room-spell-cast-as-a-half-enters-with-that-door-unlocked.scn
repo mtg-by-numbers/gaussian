@@ -1,0 +1,55 @@
+# A copy of a Room spell cast as its right half (CR 707.10, 709.5b, 709.5d) is
+# that half too: the token it becomes as it resolves enters with that door
+# unlocked and no other. Made-up cards: no real card that copies a permanent
+# spell lowers today, and a scenario does not mix real and made-up cards.
+# Four seats.
+scenario a-copy-of-a-room-spell-cast-as-a-half-enters-with-that-door-unlocked
+cites 709.5d 707.10 709.5b
+source cr-rule 709.5d
+seats 4
+format commander
+tag faces layouts copy stack multiplayer
+def "Gate Hall" enchantment cost {R}{U}{U} half "Gate Left" half "Gate Right" layout room
+def "Gate Left" enchantment cost {R}
+def "Gate Right" enchantment cost {U}{U}
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 hand "Gate Hall" as @room
+card p1 hand "Echo Rite" as @echo
+await-copy @tok @room
+mana p1 {U}{U}{U}{U}{U}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 2 as half
+p1 cast @echo target @room
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @tok battlefield
+count p1 stack 1
+mana-value @tok 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+playable @tok unlock-left
+not-playable @tok unlock-right

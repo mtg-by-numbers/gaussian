@@ -1,18 +1,30 @@
-//! The test of an unlock (CR 709.5c, 709.5f), for `SET_FACE` with the change
-//! `UNLOCK`: it asks only the layout and the facts word.
+//! The test of a door change (CR 709.5c, 709.5f, 709.5g), for `SET_FACE` with
+//! the change `UNLOCK` or `LOCK`: it asks only the layout and the facts word.
+//! A door operand of [`PICK`] is chosen by the controller among the doors the
+//! change fits.
 
+use gx_prog::op::Arg;
+use gx_state::event::emit::face_change::{FLIP_DOOR, LOCK, UNLOCK};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::facts::{self, DOOR_0, DOOR_1};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::zone;
+
+use super::super::{Exec, ExecError};
+
+/// The door operand that leaves the door to the effect's controller.
+const PICK: u8 = 2;
 
 /// The object and door `want` (0 the left half, 1 the right) when that door of
-/// slot `si`, a Room of layout `lay`, is locked.
+/// slot `si`, a Room of layout `lay`, is in the state `code` changes: locked for
+/// `UNLOCK`, unlocked for `LOCK`.
 pub(super) fn target(
     lay: u8,
     si: usize,
     s: &Slot,
     facts: &[u64],
-    want: u8,
+    (code, want): (u8, u8),
 ) -> Option<(ObjRef, u8)> {
     let door = match want {
         0 => DOOR_0,
@@ -20,20 +32,113 @@ pub(super) fn target(
         _ => return None,
     };
     let w = facts.get(si).copied().unwrap_or(0);
-    (lay == gx_view::ce::part::layout::ROOM && facts::get(w, door) == 0).then_some((
-        ObjRef {
-            slot: si as u16,
-            incarnation: s.incarnation,
-        },
-        want,
-    ))
+    (lay == gx_view::ce::part::layout::ROOM && (facts::get(w, door) == 0) == (code == UNLOCK))
+        .then_some((
+            ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            },
+            want,
+        ))
+}
+
+impl Exec<'_> {
+    /// `SET_FACE a, b, c` on the live object in slot `si`: `b` the change code,
+    /// `c` the face, or for a door change the door (module docs).
+    pub(super) fn set_face<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        v: &gx_view::derive::View<'_>,
+        si: usize,
+        (b, c): (Arg, Arg),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (mut code, mut want) = (Self::imm(b) as u8, Self::imm(c) as u8);
+        let door = matches!(code, UNLOCK | LOCK | FLIP_DOOR);
+        if door {
+            let Some(x) = self.door_pick(g, si, (code, want), pc)? else {
+                return Ok(());
+            };
+            (code, want) = x;
+        }
+        let to = if door {
+            let r = g.regions();
+            r.slots.get(si).and_then(|s| {
+                target(
+                    self.work.derive.prog.layout(s.card),
+                    si,
+                    s,
+                    r.facts,
+                    (code, want),
+                )
+            })
+        } else {
+            self.face_target(g, v, si, code, want)
+        };
+        match to {
+            Some((o, face)) => self.stage(
+                Event::new(K::SetFace, 0)
+                    .with_a(o.to_u32())
+                    .with_c(u32::from(face))
+                    .with_cause(code),
+                pc,
+            ),
+            None => Ok(()),
+        }
+    }
+
+    /// The change and door a door operand of [`PICK`] comes to: an unlock fits
+    /// each locked door, a flip each door; two to choose from are asked of the
+    /// controller (CR 709.5f, 709.5g), one is taken, none is nothing.
+    fn door_pick<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        si: usize,
+        (code, want): (u8, u8),
+        pc: u16,
+    ) -> Result<Option<(u8, u8)>, ExecError> {
+        if want != PICK || code == LOCK {
+            return Ok(Some((code, want)));
+        }
+        let pick = self.take_pick();
+        let (room, w) = {
+            let r = g.regions();
+            let s = r.slots.get(si);
+            let room = s.is_some_and(|s| {
+                s.zone == zone::battlefield(r.n)
+                    && self.work.derive.prog.layout(s.card) == gx_view::ce::part::layout::ROOM
+            });
+            (room, r.facts.get(si).copied().unwrap_or(0))
+        };
+        let open = |d: u8| facts::get(w, if d == 0 { DOOR_0 } else { DOOR_1 }) != 0;
+        // Engine point (CR 709.5f): an unlock fits an unlocked door as well.
+        let any = code == FLIP_DOOR || gx_state::mutant::on("door-unlock-fits-open-door");
+        let fits = |d: &u8| room && (any || !open(*d));
+        let n = [0u8, 1].iter().filter(|d| fits(d)).count();
+        // Engine point (CR 709.5f, 709.5g): the first door, unasked.
+        let i = if n < 2 || gx_state::mutant::on("door-effect-first-door") {
+            0
+        } else {
+            let seat = self.ctx_of(gx_prog::op::Ctx::Controller) as u8;
+            self.pick_of(pick, n, seat, pc)?
+        };
+        let Some(d) = [0u8, 1].into_iter().filter(fits).nth(i) else {
+            return Ok(None);
+        };
+        let change = if code == FLIP_DOOR && open(d) {
+            LOCK
+        } else {
+            UNLOCK
+        };
+        Ok(Some((change, d)))
+    }
 }
 
 /// CR 709.5b: the copiable value of a copy of `v`. A copy of a Room has both
 /// halves whichever doors the Room has unlocked, and no door unlocked itself:
 /// it names the shared type line (face 3). Anything but a Room is `v`.
 #[inline]
-pub(super) fn copy(prog: &dyn gx_view::derive::Program, v: u32) -> u32 {
+pub(crate) fn copy(prog: &dyn gx_view::derive::Program, v: u32) -> u32 {
     use gx_view::ce::part::copy_val;
     if !prog.has_rooms()
         || prog.layout(copy_val::card(v)) != gx_view::ce::part::layout::ROOM

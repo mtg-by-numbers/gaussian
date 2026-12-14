@@ -107,6 +107,7 @@ mod seam;
 mod shield;
 pub(crate) mod targets;
 pub use carries::carries_group;
+mod door;
 mod transform;
 pub mod untap_next;
 pub mod until;
@@ -360,9 +361,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
         Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
         Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
-        Effect::UnlockDoor(_) | Effect::LockOrUnlockDoor(_) | Effect::Unprepare(_) => {
-            return Err(seam::unbuilt(e));
-        }
+        Effect::UnlockDoor(s) => door::line(s, false, alone, t, c)?,
+        Effect::LockOrUnlockDoor(s) => door::line(s, true, alone, t, c)?,
+        Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
         Effect::Prepare(s) => prepared::line(s, t)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
         Effect::AddCounters { .. }

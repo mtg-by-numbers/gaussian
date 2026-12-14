@@ -41,6 +41,14 @@ pub mod face_change {
     /// up. Keeps the object (same incarnation) and its timestamp: no rule
     /// gives it a new one (CR 613.7).
     pub const BESTOW_END: u8 = 9;
+    /// Lock a door of a Room permanent (CR 709.5g): `c` is the door, `0` the
+    /// left half and `1` the right. Clears its designation and shows the
+    /// halves still unlocked; keeps the object's timestamp (CR 613.7a).
+    pub const LOCK: u8 = 10;
+    /// An op's code only, never an event's: the controller picks one door of
+    /// the Room, which is locked when open and unlocked when locked (CR
+    /// 709.5g). The op turns it into `LOCK` or `UNLOCK` of the door picked.
+    pub const FLIP_DOOR: u8 = 11;
 
     /// The values of the game's day and night designation (CR 732.1), the
     /// header byte `day_night` and `SetFace{DAY_NIGHT}`'s `c`.
@@ -190,7 +198,7 @@ impl<B: MarkOps> Regions<'_, B> {
             s.ctl_base = with_solved(s.ctl_base, !crate::mutant::on("solved-designation-dropped"));
             return Ok(touched(si));
         }
-        if ev.cause == face_change::UNLOCK {
+        if matches!(ev.cause, face_change::UNLOCK | face_change::LOCK) {
             return self.unlock_door(si, ev);
         }
         if ev.cause == face_change::BESTOW_END {
@@ -225,10 +233,11 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(touched(si))
     }
 
-    /// `SetFace` of `UNLOCK` (CR 709.5c, 709.5f): door `c` of the Room on the
-    /// battlefield gets its unlocked designation, and the face shown follows
-    /// the doors: the left half alone is face 1, the right alone face 2, both
-    /// the combined face 0 (709.5). A door already unlocked is refused.
+    /// `SetFace` of `UNLOCK` or `LOCK` (CR 709.5c, 709.5f, 709.5g): door `c` of
+    /// the Room on the battlefield gets, or loses, its unlocked designation,
+    /// and the face shown follows the doors: the left half alone is face 1, the
+    /// right alone face 2, both the combined face 0, neither the shared type
+    /// line, face 3 (709.5). A door already in the state asked for is refused.
     #[cold]
     fn unlock_door(&mut self, si: usize, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         use crate::facts::{self as reg, DOOR_0, DOOR_1};
@@ -243,16 +252,20 @@ impl<B: MarkOps> Regions<'_, B> {
             .get(si)
             .is_some_and(|s| s.zone == zone::battlefield(self.n));
         let old = self.facts.get(si).copied().unwrap_or(0);
-        if !on_bf || reg::get(old, door) != 0 {
+        let lock = ev.cause == face_change::LOCK;
+        if !on_bf || (reg::get(old, door) == 0) == lock {
             return Err(EmitError::BadOperand(k));
         }
-        let new = if crate::mutant::on("unlock-writes-no-designation") {
+        let new = if crate::mutant::on("unlock-writes-no-designation")
+            || (lock && crate::mutant::on("door-lock-leaves-open"))
+        {
             old
         } else {
-            reg::put(old, door, 1)
+            reg::put(old, door, u64::from(!lock))
         };
         let face = match (reg::get(new, DOOR_0) != 0, reg::get(new, DOOR_1) != 0) {
-            (false, false) | (true, true) => 0,
+            (false, false) => 3,
+            (true, true) => 0,
             (true, false) => 1,
             (false, true) => 2,
         };
