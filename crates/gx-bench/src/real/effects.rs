@@ -51,6 +51,11 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+        // CR 613.1f, 613.7: a granted rule is an ability, so layer 6 orders it
+        // against a "loses all abilities".
+        COp::Rule(b) if b & gx_compile::rule::GRANTED != 0 => {
+            (layer::L6, Op::Rule, u64::from(b), 0, 0)
+        }
         COp::Rule(b) if marked_rule(b, e.block.is_some()).is_some() => {
             let (arg, p, t) = marked_rule(b, e.block.is_some()).unwrap_or_default();
             (layer::RULES, Op::Rule, arg, p, t)

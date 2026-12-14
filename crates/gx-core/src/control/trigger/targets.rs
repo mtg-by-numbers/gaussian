@@ -278,6 +278,11 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(Stage::Done);
     };
     let mask = upto::mask_of(cx, o.slot);
+    // CR 603.3d, 601.2c: a word whose number is read from the game ends at it.
+    if let Some(end) = super::count::past(cx, (o, by), &t, (mask, i, n))? {
+        cx.set_pc(f.at, BASE + end as u16)?;
+        return Ok(Stage::Moved);
+    }
     let has = if upto::optional(mask, i) {
         // CR 601.2c, 603.3d: an "up to" target with no candidate is not asked
         // (its only answer would be `DONE`): it and the rest of its word stay

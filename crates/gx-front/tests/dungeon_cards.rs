@@ -40,6 +40,7 @@ fn face(rooms: &[String]) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Absent".into(),
+        meld: None,
         card: json::parse(card.as_bytes()).expect("sample JSON parses"),
     }
 }

@@ -27,6 +27,23 @@ pub struct Body {
     /// The words of `targets` whose number the announced X sets (CR 601.2c,
     /// 107.3a); empty for constants.
     pub counts: Vec<TargetCount>,
+    // #2728
+    /// The word of `targets` whose number a triggered ability reads from the
+    /// game as it goes on the stack (CR 603.3d, 601.2c); `None` for none.
+    pub read: Option<TargetRead>,
+}
+
+/// A target word spread over `places` optional targets from `start` of which
+/// at most `max` are chosen, `max` read from the game when the ability's
+/// targets are chosen (times kicked, an event's amount, a count of objects).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TargetRead {
+    /// The word's first target.
+    pub start: u8,
+    /// The places it spreads over.
+    pub places: u8,
+    /// The most targets: below 0 reads as 0, above `places` as `places`.
+    pub max: crate::value::Value,
 }
 
 /// A target word spread over `places` optional targets from `start` whose

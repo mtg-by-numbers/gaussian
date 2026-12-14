@@ -69,15 +69,7 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
                 x.protection = 0;
             }
         }
-        Op::RemoveAll => {
-            x.protection = 0;
-            set_field(&mut s, sig::KEYWORDS, 48, remove_all_left(kw));
-            // CR 113.12: a set colour is not an ability; a mutant strips it too.
-            if gx_state::mutant::on("remove-all-strips-set-colours") {
-                set_field(&mut s, sig::COLOURS, 8, 0);
-            }
-            x.flags |= ch_flag::LOST_ALL | ch_flag::LOST_LAYER6;
-        }
+        Op::RemoveAll => remove_all(x, &mut s, kw),
         Op::SetPt => (x.power, x.toughness) = (pp, tt),
         Op::SetPower => x.power = pp,
         Op::SetToughness => x.toughness = tt,
@@ -98,6 +90,24 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
         _ => {}
     }
     x.signature = s.to_le_bytes();
+}
+
+/// Layer 6 `RemoveAll` (CR 613.1f): the keywords, protection and rule bits go,
+/// and the object is marked as having lost all abilities.
+fn remove_all(x: &mut ChEntry, s: &mut u128, kw: u64) {
+    x.protection = 0;
+    set_field(s, sig::KEYWORDS, 48, remove_all_left(kw));
+    // CR 113.12: a set colour is not an ability; a mutant strips it too.
+    if gx_state::mutant::on("remove-all-strips-set-colours") {
+        set_field(s, sig::COLOURS, 8, 0);
+    }
+    x.flags |= ch_flag::LOST_ALL | ch_flag::LOST_LAYER6;
+    // CR 613.1f, 613.7: a rule granted earlier is an ability of layer 6
+    // and goes with the rest; no other rule bit is set yet (the rules
+    // sweep runs last), and one granted later is set after this part.
+    if !gx_state::mutant::on("granted-rule-survives-loss") {
+        x.flags &= !ch_flag::RULE_BITS;
+    }
 }
 
 /// Engine point (CR 113.10c): a grant that comes after an effect removed all

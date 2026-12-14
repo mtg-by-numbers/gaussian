@@ -7,8 +7,8 @@
 //! an unknown name, a duplicate non-basic (CR 903.5b), an off-identity card
 //! (903.5c) and a refused card each give their report line and "playable:
 //! no". An id file matches a line only by its name's id, never by count or
-//! position; `--play` leaves out a list that failed the deck check and one
-//! with two commanders. Prints counts only. Skips, saying so, when the
+//! position; `--play` leaves out a list that failed the deck check, and
+//! `play` refuses a list of three commanders. Prints counts only. Skips, saying so, when the
 //! release is absent. List files are read from a directory the test writes.
 
 gx_alloc::install!();
@@ -19,7 +19,7 @@ use gx_bench::real::Missing;
 use gx_bench::real_cmdr::link::{List, Pool};
 use gx_bench::real_cmdr::names::{self, Line, Names, Resolved, Section};
 use gx_bench::real_cmdr::playable::{
-    DeckReport, Reporter, SeedRun, Summary, TWO_COMMANDERS, json, play, render, unfit,
+    DeckReport, Reporter, SeedRun, Summary, json, play, render, unfit,
 };
 use gx_bench::real_cmdr::{self, RealCmdr};
 
@@ -382,10 +382,9 @@ fn refused_card_gives_its_kinds() {
     assert!(text.contains("link: not tried"), "{text}");
 }
 
-/// `--play` leaves out a list that failed the deck check, and a list with
-/// two commanders (not seated yet, CR 903.6), saying why; a fit list stays,
-/// and `--strip` keeps a failed one (its lines are cut on purpose) but
-/// never a two-commander one. `play` itself refuses two commanders.
+/// `--play` leaves out a list that failed the deck check, saying why; a fit
+/// list stays (two commanders are seated, CR 702.124), and `--strip` keeps a
+/// failed one (its lines are cut on purpose). `play` refuses three commanders.
 #[test]
 fn play_leaves_out_unfit_lists() {
     let Some((p, n, c)) = data() else {
@@ -402,16 +401,16 @@ fn play_leaves_out_unfit_lists() {
     let why = unfit(&d, false).expect("a failed check is not played");
     assert!(why.starts_with("the deck check failed"), "{why}");
     assert_eq!(unfit(&d, true), None, "stripped lists are a smoke test");
-    // Two commanders.
+    // Two commanders are fit; three are refused (CR 702.124g).
     let mut two = fit.clone();
     two.commanders = (2, 2);
-    assert_eq!(unfit(&two, false).as_deref(), Some(TWO_COMMANDERS));
-    assert_eq!(unfit(&two, true).as_deref(), Some(TWO_COMMANDERS));
+    assert_eq!(unfit(&two, false), None);
     let mut list = names::list_of(&lines);
     let second = list.commanders[0].clone();
+    list.commanders.push(second.clone());
     list.commanders.push(second);
-    let err = play(p, &[list], &[1], TURNS).expect_err("two commanders are refused");
-    assert!(err.contains(TWO_COMMANDERS), "{err}");
+    let err = play(p, &[list], &[1], TURNS).expect_err("three commanders are refused");
+    assert!(err.contains("more than two commanders"), "{err}");
 }
 
 /// A scratch directory: Bazel's `TEST_TMPDIR`, else Cargo's per-target one.

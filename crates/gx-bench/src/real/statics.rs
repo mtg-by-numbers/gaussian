@@ -88,6 +88,17 @@ pub struct Statics {
     first: Vec<u32>,
 }
 
+/// The layer of a rule part: a granted rule is an ability, so layer 6 orders it
+/// against a "loses all abilities" (CR 613.1f, 613.7); any other is a rules
+/// effect (CR 613.11).
+fn rule_layer(b: u16) -> u8 {
+    if b & gx_compile::rule::GRANTED != 0 {
+        layer::L6
+    } else {
+        layer::RULES
+    }
+}
+
 /// The `gx-view` part of one compiled part row, and whether it is a
 /// characteristic-defining ability (CR 604.3).
 fn part_of(r: &PartRow, card: u16) -> Part {
@@ -96,7 +107,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0, false),
         COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0, false),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0, false),
-        COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0, false),
+        COp::Rule(b) => (rule_layer(b), Op::Rule, u64::from(b), 0, 0, false),
         COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t, false),
         COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0, false),
         COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0, false),
