@@ -58,7 +58,7 @@ mod manatrig;
 mod nth;
 mod pending;
 pub mod upto;
-pub use keyword::{LANDWALK_ARG, PROTECTION_ARG, granted_bits, keyword_bit};
+pub use keyword::{LANDWALK_ARG, PROTECTION_ARG, ability_bit, granted_bits, keyword_bit};
 pub(crate) mod paid;
 mod split;
 mod statetrig;
@@ -460,6 +460,7 @@ impl Row {
             ops.iter().any(|op| {
                 op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
                     || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
+                    || op.opcode == gx_prog::op::Opcode::CopyStackObjectTo as u8
             })
         };
         has(&self.ops)
@@ -658,5 +659,5 @@ fn compile_rows(
     riders::chosen_type(&row)?;
     row.mech.cast_from = row.reads_cast_from();
     crate::dungeon::refuse_free_venture(&row)?;
-    Ok(row)
+    routine::validate::finish_row(row)
 }

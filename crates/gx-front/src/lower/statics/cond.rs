@@ -36,10 +36,10 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerState") if crate::lower::lanes::m1_l17::is_max_speed_you(a) => {
             Ok(StaticCond::MaxSpeed)
         }
-        // CR 122.1f, 611.3a: "As long as an opponent has N or more poison
-        // counters, ..." (corrupted).
+        // CR 122.1f, 611.3a: an opponent has N or more poison counters
+        // (corrupted).
         Some("ExistsPlayer") => {
-            // CR 611.3a, 109.4: "as long as an opponent (any player) controls ...".
+            // CR 611.3a, 109.4: an opponent (any player) controls a matching object.
             if let Some(g) = gate::exists_controls(c) {
                 return Ok(g);
             }

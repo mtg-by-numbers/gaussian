@@ -114,3 +114,18 @@ pub struct CopyTokens {
     /// Each token enters tapped (CR 701.7a, 110.5b).
     pub tapped: bool,
 }
+
+/// "For each object of a set, create a token that is a copy of it" (CR 707.2,
+/// 701.7a, 608.2f): one token per member, all made together; the members are read
+/// as they are when the effect resolves.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CopyEach {
+    /// The player who creates them.
+    pub who: PlayerRef,
+    /// The objects copied.
+    pub of: crate::filter::ObjSet,
+    /// Copy exceptions applied as part of the copiable values (CR 707.9b).
+    pub except: CopyExcept,
+    /// Each token enters tapped (CR 701.7a, 110.5b).
+    pub tapped: bool,
+}

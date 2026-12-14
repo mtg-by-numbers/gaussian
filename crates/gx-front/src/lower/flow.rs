@@ -293,12 +293,21 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
         return Some(Err(shape("cast by in a cast trigger")));
     }
     // "From your graveyard": the cast event carries the zone, not whose it is
-    // (CR 400.1), and a card in another player's zone can be cast by you.
+    // (CR 400.1), but a card in a graveyard or a hand is there as its owner's
+    // (CR 404.1, 108.3): the zone of one's own is the zone plus an owner test of
+    // the spell, added to the spell filter as a member.
     let from = field(a, "from");
-    if let Some(p) = from.get("Players")
-        && kind(field(p, "players")) != Some("All")
-    {
-        return Some(Err(shape("cast from one player's zone in a cast trigger")));
+    let mut rest = rest;
+    if let Some(p) = from.get("Players") {
+        let who = field(p, "players");
+        if kind(who) == Some("One") && kind(args(who)) == Some("AbilityController") {
+            rest.push(Value::Obj(vec![
+                ("args".into(), who.clone()),
+                ("kind".into(), Value::Str("OwnedBy".into())),
+            ]));
+        } else if kind(who) != Some("All") {
+            return Some(Err(shape("cast from one player's zone in a cast trigger")));
+        }
     }
     let zone = match cast_zone(from) {
         Ok(z) => z,
@@ -373,6 +382,7 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::Monarch(_)
             | Cond::MaxSpeed(_)
             | Cond::DayNight(_)
+            | Cond::FlipWon
             | Cond::HighestAmong(..)
             | Cond::SubjectHadCounters
             | Cond::SubjectCounters(..)
@@ -508,7 +518,7 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         }
         // CR 102.1: "during your turn" (the history lane).
         Some("PlayerIsActive") => return super::lanes::m1p_history::active(a),
-        // CR 603.4, 508.1, 508.4: "if you attacked with creatures with total power N or greater this combat".
+        // CR 603.4, 508.1, 508.4: the total power of the creatures you attacked with this combat is at least N.
         Some("PlayerDid") => {
             return super::lanes::m1p_history::player_did(a)
                 .unwrap_or_else(|| Err("Condition::PlayerDid".to_owned()));
@@ -574,7 +584,7 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     if super::lanes::m1_l22::had_counters(a) {
         return Ok(Cond::SubjectHadCounters);
     }
-    // CR 702.105a, 508.1: "if it's attacking a player with the most life".
+    // CR 702.105a, 508.1: the creature attacks a player whose life is the greatest.
     if kind(o) == Some("Source") && super::mostlife::is_defender_filter(f) {
         return Ok(Cond::DefenderHasMostLife);
     }
@@ -674,7 +684,7 @@ fn colours_of_result(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
     })())
 }
 
-/// "If you cast this spell during your main phase": it was cast, the active
+/// The condition that the spell was cast in its controller's main phase: it was cast, the active
 /// player is its controller, and the phase is a main phase. No cast-time
 /// fact is kept, because a phase cannot end while the stack holds an object
 /// (CR 500.2): a spell resolves in the step or phase it was cast in, and an
@@ -699,12 +709,14 @@ fn cast_in_own_main() -> Cond {
     Cond::All(all)
 }
 
-/// The zone a `Cast` object filter `f` names (CR 601.2a): none for "was
-/// cast", else the hand, graveyard or exile it was cast from. The caster is
-/// not recorded (owner decision on #2733): `by` is absent or the ability's
-/// controller, and a hand or graveyard names its owner or every player.
+/// The zone a `Cast` object filter `f` names (CR 601.2a): none for "was cast", else the hand,
+/// graveyard or exile. The caster is not recorded (owner decision on #2733): `by` is absent
+/// or the ability's controller, and a hand or graveyard names its owner or every player.
 fn cast_from(f: &Value) -> Result<Option<Zone>, Refusal> {
-    let a = args(f);
+    cast_from_of(args(f))
+}
+
+pub(super) fn cast_from_of(a: &Value) -> Result<Option<Zone>, Refusal> {
     match field(a, "by") {
         Value::Null => {}
         by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => {}

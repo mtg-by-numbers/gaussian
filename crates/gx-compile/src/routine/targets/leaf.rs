@@ -28,13 +28,17 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
             | CostPart::Untap
+            | CostPart::Exert
             | CostPart::DiscardHand
             | CostPart::PayEnergy(_)
-            | CostPart::PayEnergyAnyAmount => {}
+            | CostPart::PayEnergyAnyAmount
+            | CostPart::CollectEvidence(_)
+            | CostPart::Blight(_) => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } => obj_set(set, seen),
-            CostPart::Discard { filter: f, .. } => filter(f, seen),
+            CostPart::Discard { filter: f, .. }
+            | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
             // A tap of other permanents reads its set, so a target the set
@@ -139,6 +143,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::RevealTop { .. } => {}
+        Library::RevealPiles { player, .. } => player_ref(*player, seen),
         // CR 702.75a: `n` and `link` are numbers, so no target is named.
         Library::Hideaway { .. } => {}
         // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the

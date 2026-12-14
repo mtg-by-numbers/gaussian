@@ -337,6 +337,9 @@ impl Program for RealBook {
     fn entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
         self.enter.of_card(self.dfc.row_of(card, f))
     }
+    fn entry_bound(&self, card: u16, f: u8) -> u8 {
+        self.enter.bound_of_card(self.dfc.row_of(card, f))
+    }
     fn has_entry_sizes(&self) -> bool {
         self.enter.any_sizes()
     }
@@ -542,7 +545,7 @@ impl Program for RealBook {
             .map_or(&[], |r| &r.combat)
     }
     #[rustfmt::skip]
-    fn has_player_rules(&self) -> bool { self.players.any() }
+    fn has_player_rules(&self) -> bool { self.players.any() || self.rare.turn_rules }
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { self.players.permits() }
     #[rustfmt::skip]

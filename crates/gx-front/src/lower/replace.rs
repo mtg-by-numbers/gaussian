@@ -9,16 +9,15 @@
 //!   `SameObject(Source)`; the body is one `ModifyEvent` `PreventDamage`
 //!   (CR 615.1, 510.2). It lowers to
 //!   [`Repl::PreventCombatDamageToSelf`](gx_ir::ability::Repl::PreventCombatDamageToSelf).
-//! - "If you would gain life, you gain that much plus N (N times that much)
-//!   instead" (`GainLifeTimes`, sb-run16, for the product): the event is
+//! - Gaining N more life (or N times as much) in place of the event's amount (`GainLifeTimes`, sb-run16, for the product): the event is
 //!   `Player` `GainLife` of you, and the body is `ModifyEvent` `Cancel` then
 //!   `GainLife` of `EventAmount + N` (`N * EventAmount`) to the same player
 //!   (CR 614.1a). It lowers to
 //!   [`Repl::GainLifePlus`](gx_ir::ability::Repl::GainLifePlus)
 //!   ([`Repl::GainLifeTimes`](gx_ir::ability::Repl::GainLifeTimes)).
 //!
-//! - "If a nontoken creature an opponent controls would die, instead exile that
-//!   card and create a token": the event is `ZoneChange` battlefield to
+//! - An opponent's nontoken creature that would die is exiled and a token is
+//!   created instead: the event is `ZoneChange` battlefield to
 //!   graveyard of exactly `Creature`, `ControlledBy(OpponentsOf You)`,
 //!   `Not(Token)`; the body is `ModifyEvent` `SetDestination` `Exile` then one
 //!   `CreateTokens` for you (CR 614.1a, 614.6, 111.1). It lowers to
@@ -194,10 +193,9 @@ fn prevent_combat_damage(damage: &Value, x: &Value) -> Option<Repl> {
     prevents_all(change).then_some(Repl::PreventCombatDamageToSelf)
 }
 
-/// "If damage would be dealt to this (the object it is attached to, other
-/// creatures you control), prevent that damage" and then "remove a +1/+1
-/// counter from it" or "put a +1/+1 counter on it for each 1 damage prevented
-/// this way" (CR 615.1, 615.5, 122.1): from any source.
+/// Prevention of damage to this (the object it is attached to, other
+/// creatures you control), then removing a +1/+1 counter from it or putting
+/// one on it for each 1 damage prevented (CR 615.1, 615.5, 122.1): from any source.
 /// The two instructions are one replacement, so it lowers to
 /// [`Repl::PreventDamageCounters`]; the counters go on the damaged object (named as the event's
 /// subject, or as this permanent when that is the recipient).
@@ -275,7 +273,7 @@ fn objects_are(v: &Value, what: &str) -> bool {
     kind(v) == Some("Objects") && kind(args(v)) == Some("One") && kind(args(args(v))) == Some(what)
 }
 
-/// "If you would gain life, you gain that much plus N instead" (CR 614.1a):
+/// Gaining N more life than the event says (CR 614.1a):
 /// the whole event is cancelled and replaced by gaining the event's amount
 /// plus a constant to the same player.
 fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
@@ -334,8 +332,8 @@ fn times_constant(v: &Value) -> Option<u8> {
     (n >= 2).then_some(n)
 }
 
-/// "If a nontoken creature an opponent controls would die, instead exile it
-/// and create a token" (CR 614.1a, 614.6, 111.1): the battlefield-to-graveyard
+/// An opponent's nontoken creature that would die is exiled and a token is
+/// created instead (CR 614.1a, 614.6, 111.1): the battlefield-to-graveyard
 /// move of exactly that set, replaced by the move to exile and one creation
 /// of a token under you.
 fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {

@@ -289,8 +289,10 @@ pub mod grant_flags {
     /// controller chooses a +1/+1 counter or haste as it enters. The grant's
     /// counter is the +1/+1 counter that choice may drop.
     pub const RIOT: u8 = 2;
-    // Bit 4 is kept for unleash (CR 702.98a), whose grant is refused until its
-    // second ability (the bar on blocking) is read from the granter.
+    /// The grant gives the entering object unleash (CR 702.98a), as
+    /// [`RIOT`] gives riot. Its second ability, the bar on blocking, is a combat
+    /// check of the granter's face, not read from the entering object.
+    pub const UNLEASH: u8 = 4;
     /// The grant gives an entering Saga read ahead (CR 702.155a): its
     /// controller chooses the chapter it enters at. It adds no counter of its
     /// own; the Saga's lore counter is raised to the answer.
@@ -298,7 +300,7 @@ pub mod grant_flags {
     /// Only a card entering matches, never a token (CR 111.1, 614.12).
     pub const NONTOKEN: u8 = 16;
     /// The bits that make a grant an "as it enters" choice, not counters.
-    pub const CHOICE: u8 = RIOT | READ_AHEAD;
+    pub const CHOICE: u8 = RIOT | UNLEASH | READ_AHEAD;
 }
 
 /// A permanent's replacement on how *other* objects its controller will control

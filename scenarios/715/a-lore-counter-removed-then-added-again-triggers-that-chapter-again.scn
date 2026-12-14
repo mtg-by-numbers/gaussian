@@ -1,5 +1,5 @@
 # A chapter ability triggers each time the lore count goes from below N to at
-# least N (CR 715.2b): "if its lore count was below N and became at least N".
+# least N (CR 715.2b), however it got there.
 # A Saga at two lore counters loses one (no trigger) and gets one back:
 # chapter II triggers again and gains 2 life.
 scenario a-lore-counter-removed-then-added-again-triggers-that-chapter-again

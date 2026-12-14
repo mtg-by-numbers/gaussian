@@ -36,7 +36,7 @@ use gx_prog::player_rule::{PlayerRule, kind};
 pub const fn is_seat_rule(x: &Rule) -> bool {
     matches!(
         x,
-        Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof
+        Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof | Rule::UntapEachOtherStep
     )
 }
 
@@ -69,6 +69,10 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             Rule::ExtraLands(_) => return Err("engine:extra lands".to_owned()),
             Rule::Hexproof => PlayerRule {
                 kind: kind::HEXPROOF,
+                ..PlayerRule::NONE
+            },
+            Rule::UntapEachOtherStep => PlayerRule {
+                kind: kind::UNTAP_OTHERS,
                 ..PlayerRule::NONE
             },
             _ => return Err("engine:player rule scope".to_owned()),
@@ -108,6 +112,39 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     })
 }
 
+/// Whether `s` is "untap all creatures you control during each other player's untap step"
+/// (CR 502.3): that rule over exactly the creatures its controller controls, which is a rule
+/// of the seat rather than of the layer walk.
+pub fn untap_others(s: &StaticAbility) -> bool {
+    use gx_ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
+    let [Change::Rule(r)] = s.changes.as_slice() else {
+        return false;
+    };
+    let IrScope::Objects(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(fs),
+    }) = &s.scope
+    else {
+        return false;
+    };
+    let mut parts = Vec::new();
+    fs.iter().for_each(|f| conjuncts(f, &mut parts));
+    **r == Rule::UntapEachOtherStep
+        && parts.len() == 2
+        && parts.contains(&&Filter::Type(CardType::Creature))
+        && parts.contains(&&Filter::Controller(Relation::You))
+}
+
+/// The conjuncts of `f`, nested `AllOf`s flattened and the plain permanent test left out.
+fn conjuncts<'a>(f: &'a gx_ir::filter::Filter, out: &mut Vec<&'a gx_ir::filter::Filter>) {
+    match f {
+        gx_ir::filter::Filter::AllOf(xs) => xs.iter().for_each(|x| conjuncts(x, out)),
+        gx_ir::filter::Filter::Permanent => {}
+        x => out.push(x),
+    }
+}
+
 /// Compiles a static ability whose subject is a seat into `row`: a game-end
 /// prohibition is a replacement row ([`crate::replace::game_end`], CR 101.2,
 /// 104.3a, 104.2b) and everything else a player rule.
@@ -126,6 +163,10 @@ pub fn seat_static(
 /// when it is one (every change a player rule), `Ok(false)` when its subject
 /// is an object and it belongs to the layer walk.
 pub fn row(s: &StaticAbility, st: &Subtypes, out: &mut Vec<PlayerRule>) -> Result<bool, Refusal> {
+    if untap_others(s) && s.cond.is_none() {
+        out.push(one(&s.changes[0], st)?);
+        return Ok(true);
+    }
     let IrScope::Players(_) = &s.scope else {
         return Ok(false);
     };

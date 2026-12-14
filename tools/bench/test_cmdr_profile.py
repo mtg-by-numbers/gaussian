@@ -2,8 +2,8 @@
 
   python3 -m unittest tools/bench/test_cmdr_profile.py
 
-No test runs play, valgrind or perf: every number is fed as canned
-`callgrind_annotate` output, canned `perf stat` CSV and canned play rows, and
+No test runs pair, valgrind or perf: every number is fed as canned
+`callgrind_annotate` output, canned `perf stat` CSV and canned pair rows, and
 `--dry-run` is checked on its printed commands.
 """
 
@@ -23,40 +23,40 @@ SELF_LO = """\
 --------------------------------------------------------------------------------
 Ir         file:function
 --------------------------------------------------------------------------------
-60,000,000,000  crates/gx-front/src/json.rs:<gx_front::json::P>::string [/bin/play]
- 1,500,000  crates/gx-bench/examples/play/game.rs:play::play::runner::one_game [/bin/play]
-   270,000,000  crates/gx-view/src/chars/base.rs:gx_view::derive::refresh_closure [/bin/play]
-    50,000,000  crates/gx-core/src/control/mod.rs:gx_core::control::emit_control [/bin/play]
-    20,000,000  crates/gx-state/src/event/emit/regions.rs:gx_state::event::emit::emit_control [/bin/play]
+60,000,000,000  crates/gx-front/src/json.rs:<gx_front::json::P>::string [/bin/pair]
+ 1,500,000  crates/gx-run/src/pair/game.rs:pair::game::play_one [/bin/pair]
+   270,000,000  crates/gx-view/src/chars/base.rs:gx_view::derive::refresh_closure [/bin/pair]
+    50,000,000  crates/gx-core/src/control/mod.rs:gx_core::control::emit_control [/bin/pair]
+    20,000,000  crates/gx-state/src/event/emit/regions.rs:gx_state::event::emit::emit_control [/bin/pair]
 """
 
 SELF_HI = """\
 --------------------------------------------------------------------------------
 Ir         file:function
 --------------------------------------------------------------------------------
-60,000,000,000  crates/gx-front/src/json.rs:<gx_front::json::P>::string [/bin/play]
- 4,000,000  crates/gx-bench/examples/play/game.rs:play::play::runner::one_game [/bin/play]
-   400,000,000  crates/gx-view/src/chars/base.rs:gx_view::derive::refresh_closure [/bin/play]
-   250,000,000  crates/gx-core/src/control/mod.rs:gx_core::control::emit_control [/bin/play]
-   100,000,000  crates/gx-state/src/event/emit/regions.rs:gx_state::event::emit::emit_control [/bin/play]
+60,000,000,000  crates/gx-front/src/json.rs:<gx_front::json::P>::string [/bin/pair]
+ 4,000,000  crates/gx-run/src/pair/game.rs:pair::game::play_one [/bin/pair]
+   400,000,000  crates/gx-view/src/chars/base.rs:gx_view::derive::refresh_closure [/bin/pair]
+   250,000,000  crates/gx-core/src/control/mod.rs:gx_core::control::emit_control [/bin/pair]
+   100,000,000  crates/gx-state/src/event/emit/regions.rs:gx_state::event::emit::emit_control [/bin/pair]
 """
 
 INC_LO = """\
 --------------------------------------------------------------------------------
 Ir         file:function
 --------------------------------------------------------------------------------
-60,000,000,000  crates/gx-front/src/json.rs:<gx_front::json::P>::string [/bin/play]
- 270,000,000  crates/gx-view/src/chars/base.rs:gx_view::derive::refresh_closure [/bin/play]
-  50,000,000  crates/gx-core/src/control/mod.rs:gx_core::control::emit_control [/bin/play]
+60,000,000,000  crates/gx-front/src/json.rs:<gx_front::json::P>::string [/bin/pair]
+ 270,000,000  crates/gx-view/src/chars/base.rs:gx_view::derive::refresh_closure [/bin/pair]
+  50,000,000  crates/gx-core/src/control/mod.rs:gx_core::control::emit_control [/bin/pair]
 """
 
 INC_HI = """\
 --------------------------------------------------------------------------------
 Ir         file:function
 --------------------------------------------------------------------------------
-60,000,000,000  crates/gx-front/src/json.rs:<gx_front::json::P>::string [/bin/play]
- 400,000,000  crates/gx-view/src/chars/base.rs:gx_view::derive::refresh_closure [/bin/play]
- 250,000,000  crates/gx-core/src/control/mod.rs:gx_core::control::emit_control [/bin/play]
+60,000,000,000  crates/gx-front/src/json.rs:<gx_front::json::P>::string [/bin/pair]
+ 400,000,000  crates/gx-view/src/chars/base.rs:gx_view::derive::refresh_closure [/bin/pair]
+ 250,000,000  crates/gx-core/src/control/mod.rs:gx_core::control::emit_control [/bin/pair]
 """
 
 PERF_LO = """\
@@ -71,8 +71,7 @@ PERF_HI = """\
 
 def play(seeds, games, decisions, wall_ms, ended=None):
     return {"seeds": seeds, "games": games, "decisions": decisions, "wall_ms": wall_ms,
-            "ended": games if ended is None else ended, "deccap": 0, "turncap": 0,
-            "panics": 0, "errors": 0, "commit": "abc1234567"}
+            "ended": games if ended is None else ended, "deccap": 0, "turncap": 0, "stalled": 0}
 
 
 def callgrind(self_text, inc_text):
@@ -88,12 +87,12 @@ def document(perf=True, cg=True, tmp=None):
     doc = {"commit": "abc1234567", "build": "release profile (fat link-time optimisation, 1 codegen unit)",
            "machine": "x86_64 cpu family 26, model 68, stepping 0",
            "command": "python3 -I tools/bench/cmdr_profile.py --seeds 1-64",
-           "seeds": 64, "play": {"low": low, "high": high}, "callgrind": None, "perf": None,
+           "seeds": 64, "native": {"low": low, "high": high}, "callgrind": None, "perf": None,
            "out": os.path.join(tmp or ".", "commander-games.md"),
            "img": os.path.join(tmp or ".", "img", "commander-games.svg")}
-    rate = C.play_rates(low, high)
+    rate = C.native_rates(low, high)
     if rate is not None:
-        doc["play"]["decisions_per_s"] = rate
+        doc["native"]["decisions_per_s"] = rate
     if cg:
         cg_lo = play((1, 4), 16, 8000, 5200)
         cg_hi = play((1, 12), 48, 24000, 5300)
@@ -129,23 +128,24 @@ class Page(unittest.TestCase):
     def test_the_stand_in_stamp_is_stated(self):
         doc = document()
         self.assertIn("Stand-ins: not recorded by this build.", C.render(doc))
-        doc["play"]["high"]["standins"] = {"picker": 1, "per_deck": [3, 0, 1, 0],
+        doc["native"]["high"]["standins"] = {"picker": 1, "per_deck": [3, 0, 1, 0],
                                            "commander": [False, False, True, False],
                                            "digest": "00a1b2c3d4e5f607"}
         text = C.render(doc)
         self.assertIn("Stand-ins (picker `1`): `3, 0, 1, 0` per deck, `1` commanders, "
                       "digest `00a1b2c3d4e5f607`.", text)
 
-    def test_read_play_keeps_the_stamp(self):
+    def test_read_pair_keeps_the_stamp_and_the_decisions(self):
         with tempfile.TemporaryDirectory() as tmp:
-            rows = os.path.join(tmp, "rows.jsonl")
-            with open(rows, "w", encoding="utf-8") as f:
-                f.write('{"decisions": 7}\n')
-            stamp = {"picker": 1, "per_deck": [0, 0, 0, 0], "commander": [False] * 4,
+            result = os.path.join(tmp, "result.json")
+            stamp = {"picker": 2, "per_deck": [0, 0, 0, 0], "commander": [False] * 4,
                      "digest": "0000000000000000"}
-            summary = json.dumps({"ended": 1, "commit": "c0ffee", "standins": stamp})
-            got = C.read_play(rows, "noise\n" + summary + "\n", (1, 1))
-            self.assertEqual(got["standins"], stamp)
+            with open(result, "w", encoding="utf-8") as f:
+                json.dump({"decisions": 7, "decks": {"source": "lists", "standins": stamp}}, f)
+            summary = json.dumps({"games": 4, "ended": 3, "deccap": 1, "turncap": 0, "stalled": 1})
+            got = C.read_pair(["pair", "--out", result], "noise\n" + summary + "\n", (1, 1), 250.0)
+            self.assertEqual((got["standins"], got["decisions"], got["games"], got["ended"], got["wall_ms"]),
+                             (stamp, 7, 4, 3, 250.0))
 
     def test_a_missing_input_is_not_measured(self):
         text = C.render(document(perf=False, cg=False))
@@ -191,8 +191,8 @@ class Page(unittest.TestCase):
             printed = buf.getvalue()
             self.assertIn("valgrind --tool=callgrind", printed)
             self.assertIn("callgrind_annotate", printed)
-            self.assertIn("--workers 1", printed)
-            self.assertIn("target/profiling/play", printed)
+            self.assertIn("--jobs 1", printed)
+            self.assertIn("target/profiling/pair", printed)
             self.assertIn("perf stat", printed)
             self.assertFalse(os.path.exists(out))
 

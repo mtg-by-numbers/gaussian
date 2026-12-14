@@ -1,0 +1,59 @@
+# A permanent that is a copy of a Room has the Room's halves (CR 709.5b), so its
+# controller may pay a locked half's cost as a special action (CR 709.5e): the
+# door is offered at the copied half's cost, the copy shows that half once it is
+# unlocked, and the copied half's unlock ability triggers (CR 709.5h). A real
+# Room (Oracle id f7574379-d10e-4bbf-b0b1-13feee753d8b) with no door open is
+# copied by a real enchantment (Oracle id 87bc0b1f-49ef-4c06-9049-2c148b467882).
+# Four seats.
+scenario a-clone-of-a-room-is-offered-its-doors-and-shows-the-half-unlocked
+cites 709.5b 709.5e 709.5h
+source cr-rule 709.5e
+seats 4
+format commander
+tag faces layouts copy special trigger oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Copy Stand-in" oracle 87bc0b1f-49ef-4c06-9049-2c148b467882
+
+[setup]
+card p1 battlefield "Hall Alpha" as @room
+card p1 hand "Copy Stand-in" as @clone
+mana p1 {W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @room
+
+[expect]
+zone @clone battlefield
+mana-value @clone 0
+playable @clone unlock-left
+playable @clone unlock-right
+
+[actions]
+p1 play @clone unlock-left
+
+[expect]
+mana-value @clone 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+not-playable @clone unlock-left
+playable @clone unlock-right
+playable @room unlock-left

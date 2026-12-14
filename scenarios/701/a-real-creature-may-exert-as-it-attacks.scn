@@ -1,0 +1,96 @@
+# Four seats. Real attackers (04dc245b-011f-4207-ab5c-1528037200f5: linked +1/+2
+# on exert-as-attacks; 3d699db7-cc52-4ee3-947b-0ba291bf037a: triggers whenever
+# controller exerts a creature). Verifies exert + untap lock, decline + untap,
+# and DESIGNATE exerting without firing the linked attack trigger (701.43d, 607.2h).
+scenario a-real-creature-may-exert-as-it-attacks
+cites 701.43d
+source cr-rule 701.43d
+seats 4
+format commander
+tag combat designation trigger oracle multiplayer
+def "Sand Warrior" oracle 04dc245b-011f-4207-ab5c-1528037200f5
+def "Hearth Watcher" oracle 3d699db7-cc52-4ee3-947b-0ba291bf037a
+
+[setup]
+card p1 battlefield "Sand Warrior" as @warrior
+card p1 hand "Hearth Watcher" as @watcher
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @warrior p2
+p1 choose yes
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+stats @warrior 3 3
+life p2 37
+tapped @warrior
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+tapped @warrior
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 begin-combat
+
+[expect]
+untapped @warrior
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @warrior p3
+p1 choose no
+
+[expect]
+count p1 stack 0
+stats @warrior 2 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p3 38
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+
+[expect]
+untapped @warrior
+
+[actions]
+p1 op MOVE @watcher battlefield
+p1 op DESIGNATE @warrior exerted p1
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+stats @warrior 2 1
+life p2 36
+life p3 37
+life p4 39

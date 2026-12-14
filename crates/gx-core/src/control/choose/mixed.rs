@@ -54,10 +54,6 @@ pub const SOURCE: u8 = 0x40;
 /// `reg`, CR 608.2d, 701.9a).
 pub const HAND: u8 = 0x80;
 
-/// The count word `CHOOSE_OBJS` reads for a source-of-damage choice: no other
-/// choice asks for 254 permanents (255 is `ANY`, "any number of").
-pub const SOURCE_WORD: u8 = 0xFE;
-
 /// Third tail byte: the mixed frame is a source-of-damage choice
 /// ([`begin_source`], CR 120.7, 609.7a).
 pub(super) const SOURCE_FLAG: u8 = 1;
@@ -177,6 +173,15 @@ fn seat_open<G: EmitStore>(g: &mut G, at: usize, s: usize) -> bool {
 /// Whether the mixed frame at `at` has a seat left to pick.
 pub(super) fn seat_left<G: EmitStore>(g: &mut G, at: usize) -> bool {
     is(g, at) && (0..SEATS).any(|s| seat_open(g, at, s))
+}
+
+/// Number of candidate seats not yet picked in the mixed frame at `at`.
+pub(super) fn open_seats<G: EmitStore>(g: &mut G, at: usize) -> usize {
+    if !is(g, at) {
+        return 0;
+    }
+    let t = tail(g, at);
+    (byte(g, t) & !byte(g, t + 1)).count_ones() as usize
 }
 
 /// Lists `CHOOSE | seat` for every open seat of a mixed frame, ascending;

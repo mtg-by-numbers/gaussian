@@ -321,6 +321,30 @@ pub(super) fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Fa
     (face, v)
 }
 
+/// CR 709.5b, 709.5c: a copy of a Room has both halves, and which of them it
+/// shows is the doors of the permanent that copies it (designations are the
+/// permanent's, not the copiable values'): `v` with the face its facts word
+/// names, the left half alone 1, the right alone 2, both 0, neither 3.
+#[inline]
+fn door_face(prog: &dyn Program, facts: &Facts<'_>, si: usize, v: u32) -> u32 {
+    use gx_state::facts::{self as reg, DOOR_0, DOOR_1};
+    // Engine point (CR 709.5c): the shown half ignores the doors.
+    if !prog.has_rooms()
+        || prog.layout(copy_val::card(v)) != layout::ROOM
+        || gx_state::mutant::on("room-copy-shows-no-door")
+    {
+        return v;
+    }
+    let w = facts.slot_facts.get(si).copied().unwrap_or(0);
+    let face = match (reg::get(w, DOOR_0) != 0, reg::get(w, DOOR_1) != 0) {
+        (false, false) => 3,
+        (true, true) => 0,
+        (true, false) => 1,
+        (false, true) => 2,
+    };
+    copy_val::pack(copy_val::card(v), face, copy_val::patch(v))
+}
+
 /// The face a copy value names: a face row, or a face-down profile.
 pub fn face_of(prog: &dyn Program, v: u32) -> Face {
     let face = copy_val::face(v);
@@ -340,12 +364,38 @@ pub fn face_of_patched(prog: &dyn Program, patches: &[Patch], v: u32) -> Face {
     f
 }
 
+/// The face a copy value names with its copy exceptions applied, and its subtypes with the
+/// exceptions' (CR 707.9b, 707.9d): what a permanent entering as that copy has (CR 614.12).
+pub fn values_patched(
+    prog: &dyn Program,
+    patches: &[Patch],
+    v: u32,
+) -> (Face, [u16; OBJECT_SUBTYPE_CELLS]) {
+    let mut f = face_of(prog, v);
+    let mut x = ChEntry::ZERO;
+    if copy_val::face(v) & copy_val::PROFILE == 0 {
+        x.subtypes = object_subtypes(prog.subtypes(copy_val::card(v), copy_val::face(v)));
+    }
+    if copy_val::patch(v) != 0 {
+        apply_patch_face(prog, patches, v, &mut f, Some(&mut x));
+    }
+    (f, x.subtypes)
+}
+
 /// Sublayer 1a: `x`'s copiable values become `v` (CR 707.2, 613.2a); its
 /// zone, status, controller and owner stay. A face-down member keeps its
 /// profile, which 1b applies after 1a (708.10): it is the copy once turned
 /// face up.
-pub(super) fn apply(prog: &dyn Program, facts: &Facts<'_>, x: &mut ChEntry, regs: [i16; 3]) {
-    let v = copy_val::from_regs(regs);
+pub(super) fn apply(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    (si, x): (Option<usize>, &mut ChEntry),
+    regs: [i16; 3],
+) {
+    let mut v = copy_val::from_regs(regs);
+    if let Some(si) = si {
+        v = door_face(prog, facts, si, v);
+    }
     let mut s = sig_of(x);
     if field(s, sig::STATUS, 16) as u16 & status::FACE_DOWN != 0
         && !gx_state::mutant::on("face-down-copy-shows-copied-values")

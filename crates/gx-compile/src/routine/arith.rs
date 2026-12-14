@@ -205,7 +205,14 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
         // CR 400.7, 400.7j: the register the move of target `i` left holds the
         // object it made (`exec::moved`), not the pre-move copy register.
-        ObjRef::TargetBecame(i) => format!("r{i}"),
+        ObjRef::TargetBecame(i) => {
+            // Wrong compile (CR 608.2h, 400.7): the number is the spell's own.
+            if crate::toggle::on("moved-property-reads-source") {
+                "ctx.self".into()
+            } else {
+                format!("r{i}")
+            }
+        }
         ObjRef::SourceBecame => {
             return Err("engine:object after a move not built: number".into());
         }

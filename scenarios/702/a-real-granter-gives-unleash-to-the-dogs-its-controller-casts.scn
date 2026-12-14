@@ -1,0 +1,79 @@
+# CR 113.10, 613.1f, 614.1c, 702.98a: the real legendary creature (Oracle id
+# 4117e428-0c78-4dea-9019-dd1836fbb03e) gives the Dogs its controller controls
+# other than itself unleash. A real 2/2 Dog card its controller casts enters
+# with the unleash choice: taking the counter makes it 3/3 and it cannot block;
+# a second Dog declined leaves it as printed, and a creature that is no Dog
+# meets no choice.
+scenario a-real-granter-gives-unleash-to-the-dogs-its-controller-casts
+cites 702.98a 614.1c
+source cr-rule 702.98a
+seats 4
+format commander
+tag keyword counter oracle
+def "Unleash Granter" oracle 4117e428-0c78-4dea-9019-dd1836fbb03e
+def "Plain Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Big Hound" oracle cf8aef54-3f43-413c-9f3f-d4a1b2090904
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Unleash Granter"
+card p1 hand "Plain Bear" as @bear
+card p1 hand "Plain Hound" as @first
+card p1 hand "Big Hound" as @second
+mana p1 {1}{G}{W}{4}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# A creature that is no Dog meets no choice.
+[expect]
+zone @bear battlefield
+stats @bear 2 2
+decision p1 priority
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @first stack
+
+# Answer 0 is the additional +1/+1 counter.
+[actions]
+p1 choose 0
+
+[expect]
+zone @first battlefield
+stats @first 3 3
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+# Answer 1 declines it.
+[actions]
+p1 choose 1
+
+[expect]
+zone @second battlefield
+stats @second 3 5

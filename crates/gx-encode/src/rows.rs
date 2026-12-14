@@ -44,9 +44,10 @@ pub mod v3;
 mod v4;
 pub use v2::{MAX_TARGETS, OBJECT2_W, OPTION2_W, ROWS_2, Rows2, SEAT2_W, TARGET_W};
 pub use v3::{
-    ATTACHMENTS3, EncodedV3, FRONT_V3, GAME3_DIM, GROUPS3, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM,
-    OutV3, PLACES3, PLACES3_6, ROWS_3_NAME, RowsVersion, SEAT3_DIM, SEATS3, encode_obs_v3,
-    encode_view_v3, place_bucket_6, pool_group_3,
+    ATTACHMENTS3, EdgesV3, EncodedV3, FRONT_V3, GAME3_DIM, GROUPS3, NO_OBJ, NO_SEAT, OBJ3_DIM,
+    OPT3_DIM, OutV3, PLACES3, PLACES3_6, ROWS_3_NAME, RowsVersion, SEAT3_DIM, SEATS3,
+    encode_obs_v3, encode_obs_v3_edges, encode_view_v3, encode_view_v3_edges, place_bucket_6,
+    pool_group_3,
 };
 pub use v4::{LIBRARY_CARD, ROWS_4, Rows4, key_options, key_state};
 

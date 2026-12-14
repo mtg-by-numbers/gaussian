@@ -469,7 +469,10 @@ fn prevent_next_from_chosen_source_compiles_for_all_recipient_shapes() {
         dis(&row.abilities[1].ops),
         dis(&row.abilities[2].ops),
     );
-    assert!(t0.contains("#65024") && t0.contains("CHOOSE_OBJS"));
+    assert!(
+        t0.contains("CHOOSE_OBJS")
+            && row.abilities[0].words.contains(&gx_prog::op::choose_objs::pack(1, 1, gx_prog::op::choose_objs::SOURCE))
+    );
     assert!(t0.contains("SHIELD ctx.controller, r") && t0.contains(", #129"));
     assert!(t1.contains("GET r") && t1.contains(", #129") && row.abilities[0].created.is_empty());
     assert!(t2.contains("SHIELD #0, r") && t2.contains(", #130"));

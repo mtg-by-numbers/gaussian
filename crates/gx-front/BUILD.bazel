@@ -290,6 +290,9 @@ gx_tests(
     ],
     oracle = ORACLE,
     compile_data = ["src/lib.rs", "readings.toml"],
-    data = {"lowered_cache": glob(["src/**/*.rs"])},
+    data = {
+        "lowered_cache": glob(["src/**/*.rs"]),
+        "no_quoted_text": glob(["src/**/*.rs"]),
+    },
     deps = ["//crates/gx-ir:gx_ir"],
 )

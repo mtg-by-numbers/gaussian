@@ -24,6 +24,15 @@ group! {
     RoomUncastShowsHalves,
     /// A copy of a Room keeps the doors the Room had unlocked (CR 709.5b).
     RoomCopyKeepsDoors,
+    /// A copy of a Room has the halves of its own card, not of the Room it
+    /// copies: no door is offered (CR 709.5b, 709.5e).
+    RoomCopyReadsOwnCard,
+    /// A copy of a Room shows the shared type line whichever doors it has
+    /// unlocked (CR 709.5b, 709.5c).
+    RoomCopyShowsNoDoor,
+    /// A copy of a Room unlocks a door and its copied half's unlock ability
+    /// does not trigger (CR 709.5b, 709.5h).
+    RoomCopyTriggerReadsOwnCard,
     /// A copy of a Room spell cast as a half enters with no door unlocked (CR 709.5b, 709.5d, 707.10).
     RoomSpellCopyEntersLocked,
     /// An effect that locks a door leaves it unlocked (CR 709.5g).
@@ -52,6 +61,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RoomDoorNotTheHalf, "room-door-not-the-half"),
     (M::RoomSpellCopyEntersLocked, "room-spell-copy-enters-locked"),
     (M::RoomCopyKeepsDoors, "room-copy-keeps-doors"),
+    (M::RoomCopyReadsOwnCard, "room-copy-reads-own-card"),
+    (M::RoomCopyShowsNoDoor, "room-copy-shows-no-door"),
+    (M::RoomCopyTriggerReadsOwnCard, "room-copy-trigger-reads-own-card"),
     (M::DoorLockLeavesOpen, "door-lock-leaves-open"),
     (M::DoorEffectFirstDoor, "door-effect-first-door"),
     (M::DoorUnlockFitsOpenDoor, "door-unlock-fits-open-door"),
@@ -98,10 +110,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RoomCopyKeepsDoors,
         &["709.5b"],
-        &[
-            "a-copy-of-a-real-room-has-both-halves-and-no-door-unlocked",
-            "a-clone-of-a-room-with-a-door-open-has-no-door-unlocked",
-        ],
+        &["a-copy-of-a-real-room-has-both-halves-and-no-door-unlocked"],
+    ),
+    (
+        M::RoomCopyReadsOwnCard,
+        &["709.5e"],
+        &["a-clone-of-a-room-is-offered-its-doors-and-shows-the-half-unlocked"],
+    ),
+    (
+        M::RoomCopyShowsNoDoor,
+        &["709.5c"],
+        &["a-permanent-that-becomes-a-copy-of-a-room-has-its-halves-and-no-door"],
+    ),
+    (
+        M::RoomCopyTriggerReadsOwnCard,
+        &["709.5h"],
+        &["a-clone-of-a-room-is-offered-its-doors-and-shows-the-half-unlocked"],
     ),
     (
         M::RoomSpellCopyEntersLocked,
@@ -160,6 +184,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RoomUncastShowsHalves, "gx-core::act::entering::room"),
     (M::RoomDoorNotTheHalf, "gx-core::trigger::door"),
     (M::RoomCopyKeepsDoors, "gx-core::exec::faces"),
+    (M::RoomCopyReadsOwnCard, "gx-core::exec::faces"),
+    (M::RoomCopyShowsNoDoor, "gx-view::chars::copy"),
+    (M::RoomCopyTriggerReadsOwnCard, "gx-core::trigger::door"),
     (M::DoorLockLeavesOpen, "gx-state::event::emit::faces"),
     (M::DoorEffectFirstDoor, "gx-core::exec::faces"),
     (M::DoorUnlockFitsOpenDoor, "gx-core::exec::faces"),

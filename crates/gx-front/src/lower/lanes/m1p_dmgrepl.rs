@@ -5,9 +5,9 @@
 //! `ModifyEvent`:
 //!
 //! - `SetAmount` of `Multiply(Constant n, EventAmount)` over recipients
-//!   `ObjectsAndPlayers`, lowered to [`Repl::DamageMultiply`]: "a source you
-//!   control deals double damage to an opponent or their permanents", "a
-//!   creature you control deals double damage". Kind `Any`; `source_kind`
+//!   `ObjectsAndPlayers`, lowered to [`Repl::DamageMultiply`]: a source you
+//!   control dealing double damage to an opponent or their permanents, or a
+//!   creature you control dealing double damage. Kind `Any`; `source_kind`
 //!   `Any`, or `Permanent` when the sources name `Creature` (a creature that
 //!   is not a permanent deals no damage as a source here).
 //! - `PreventDamage` of combat or noncombat damage to `Objects` (kind
@@ -198,8 +198,7 @@ fn general(d: &Value, change: &Value) -> Option<Repl> {
     damage_any(d, c)
 }
 
-/// "If a source would deal damage to you, it deals that damage to this
-/// permanent instead" (CR 614.9): any source, any kind, the whole amount.
+/// Damage a source would deal to you is dealt to this permanent instead (CR 614.9): any source, any kind, the whole amount.
 /// Another recipient or destination has no compile row yet and keeps its
 /// refusal.
 fn redirect(d: &Value, r: &Value) -> Option<Repl> {
@@ -261,9 +260,9 @@ fn fixed(d: &Value, change: &Value) -> Option<Repl> {
     None
 }
 
-/// "If a red instant or sorcery spell you control (or a red planeswalker you
-/// control) would deal damage to a permanent or player, it deals that much
-/// damage plus `amount` instead" (CR 614.1a, 616.1): only the shapes the
+/// A red instant or sorcery spell you control (or a red planeswalker you
+/// control) dealing `amount` more damage to a permanent or player (CR 614.1a,
+/// 616.1): only the shapes the
 /// compile builds lower.
 fn damage_plus(d: &Value, recipients: &Value, amount: u8) -> Option<Repl> {
     if field(d, "kind").str() != Some("Any") {
@@ -390,7 +389,7 @@ fn prevent_sources(d: &Value) -> Option<Filter> {
     ok.then_some(f)
 }
 
-/// "If a source would deal damage to you, prevent `n` of that damage" (CR
+/// Prevention of `n` of the damage a source would deal to you (CR
 /// 615.10): any damage to the ability's controller, or (rules chunk r13) to
 /// the object the source is attached to ("equipped creature"), `n` a
 /// constant from 1, from any source or from the sources [`amount_sources`]

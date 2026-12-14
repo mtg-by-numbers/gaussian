@@ -79,7 +79,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,
         atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
         atom::CHOSEN_COLOUR => CHOSEN,
-        atom::ATTACHED | atom::ATTACHED_TO_SOURCE => ATTACHED,
+        atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_ANY => ATTACHED,
         atom::ATTACHED_TO_TARGET => ATTACHED | TARGETS,
         atom::SOURCE_CARD => SOURCE_CARD,
         atom::PROTECTOR => PROTECTOR,
@@ -93,7 +93,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::ATTACKED_THIS_TURN
         | atom::DEALT_DAMAGE_THIS_TURN => DEFENDER,
         atom::EVENT_GROUP => EVENT_GROUP,
-        atom::TARGET_REF | atom::SHARES_NAME => TARGETS,
+        atom::TARGET_REF | atom::SHARES_NAME | atom::OWNER_TARGET_PLAYER => TARGETS,
         atom::DEALT_TO_CONTROLLER => MARK,
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
@@ -120,7 +120,7 @@ pub(super) const fn extra_reads(
     use crate::op::spec::facet as f;
     match kind {
         atom::ATTACHED_TO_SOURCE => (0, f::ATTACH, f::ZONE),
-        atom::ATTACHED_TO_TARGET => (0, f::ATTACH, 0),
+        atom::ATTACHED_TO_TARGET | atom::ATTACHED_ANY => (0, f::ATTACH, 0),
         // CR 506.4c: the combat row's target and its planeswalker's controller.
         atom::ATTACKING_SEAT_OR_WALKER => (cf::CHARS_CONTROLLER, f::COMBAT, 0),
         atom::ENTERED_THIS_TURN

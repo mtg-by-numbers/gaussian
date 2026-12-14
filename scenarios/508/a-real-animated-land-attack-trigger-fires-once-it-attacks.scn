@@ -1,0 +1,40 @@
+# A real land (Oracle id c071257a-63e7-48d0-a677-0b396a09b624) becomes a creature until end of turn and has a
+# trigger when it attacks (CR 603.2, 506.3). Four seats: animated at the beginning of combat, it attacks and the
+# trigger goes on the stack. #5273: it was animated 12 times in 4,000 games and never attacked.
+scenario a-real-animated-land-attack-trigger-fires-once-it-attacks
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Stand-in Prairie" oracle c071257a-63e7-48d0-a677-0b396a09b624
+
+[setup]
+card p1 battlefield "Stand-in Prairie" as @land
+mana p1 {G}{W}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @land p2
+
+[expect]
+attacking @land
+events TriggerPend 1

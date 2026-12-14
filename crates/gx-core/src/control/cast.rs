@@ -48,6 +48,8 @@ use crate::{cost, mana, target};
 mod affinity;
 mod announce;
 pub mod autopay;
+mod behold_leg;
+mod blight_leg;
 pub mod candidates;
 pub mod convoke;
 pub(crate) mod cost_link;
@@ -61,6 +63,7 @@ pub(in crate::control) mod faces;
 mod flash;
 mod flash_for;
 mod flex;
+mod forage_leg;
 mod fused_cost;
 mod gift;
 mod kick;
@@ -389,7 +392,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             let part = cx.read(at + PART, 1) as u8;
             if announcing(&spell, part).is_some() || flex::pending(cx, f, o).is_some() {
-                return Ok(ask(seat));
+                return Ok(ask(modes::chooser::asked(cx, f, (&spell, part), seat)));
             }
             cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)
         }
@@ -619,6 +622,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return Ok(());
         }
         let by = controller(cx.g, o);
+        // CR 702.33g, 601.2c: a spell not kicked has no kicked-only target, so
+        // a later one does not strand this choice.
+        let specs = announce::active_targets(cx.g, &spell, o);
         // CR 601.2c, 601.2h: a reduction read from the target offers only
         // the targets that keep the cast payable.
         if i == 0 && target_pay::offer(cx, f, o, &spell, sink)? {
@@ -630,15 +636,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         // Decided once per listing: only a copy's new targets (CR 707.10c)
         // may keep a target; every other cast lists as it always did.
         if resolving::copys_new_targets(cx, f.at as usize, o) {
-            resolving::list_keeping(
-                cx,
-                f.at as usize,
-                (o, i),
-                (spell.targets, lookahead, by),
-                sink,
-            )?;
+            resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)?;
         } else {
-            listed(cx, (spell.targets, i), (o.slot, lookahead), (by, 0), |c| {
+            listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
                 sink.push(code(class::CHOOSE, c));
                 true
             })?;

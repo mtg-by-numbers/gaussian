@@ -12,6 +12,15 @@ group! {
     /// is: a kicked "create five of those tokens instead" makes one (wrong,
     /// CR 701.7a).
     TokenCopyMadeOnce,
+    /// "For each artifact creature you control, create a token copy of it"
+    /// makes no token (wrong, CR 707.2, 608.2f).
+    TokenCopyEachLost,
+    /// A granted ward carries no cost code, so the creature has the keyword and
+    /// no ward trigger (wrong, CR 702.21a, 613.1f).
+    GrantedWardNoCost,
+    /// "For each of those creatures, create a token copy" over a word of
+    /// several targets copies the first target only (wrong, CR 707.2, 608.2f).
+    TokenCopyWordFirstOnly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -20,20 +29,45 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::TokenCopyMadeOnce,
-    &["701.7a"],
-    &["a-real-token-copy-is-made-once-or-five-times-kicked"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::TokenCopyMadeOnce,
+        &["701.7a"],
+        &["a-real-token-copy-is-made-once-or-five-times-kicked"],
+    ),
+    (
+        M::TokenCopyEachLost,
+        &["702.96a"],
+        &["a-real-overload-token-copy-makes-a-copy-of-each-artifact-creature-you-control"],
+    ),
+    (
+        M::GrantedWardNoCost,
+        &["702.21a"],
+        &["a-real-artifact-lord-grants-ward-two-to-other-artifacts-you-control"],
+    ),
+    (
+        M::TokenCopyWordFirstOnly,
+        &["603.7c"],
+        &["a-real-spell-copies-each-of-two-targets-and-exiles-the-tokens-at-the-end-step"],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::TokenCopyMadeOnce, "gx-compile::routine::m1p_copytok")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::TokenCopyMadeOnce, "gx-compile::routine::m1p_copytok"),
+    (M::TokenCopyEachLost, "gx-compile::routine::m1p_copytok"),
+    (M::GrantedWardNoCost, "gx-compile::layout::keyword"),
+    (M::TokenCopyWordFirstOnly, "gx-compile::routine::word"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::TokenCopyMadeOnce => "token-copy-made-once",
+        M::TokenCopyEachLost => "token-copy-each-lost",
+        M::GrantedWardNoCost => "granted-ward-no-cost",
+        M::TokenCopyWordFirstOnly => "token-copy-word-first-only",
     }
 }
 

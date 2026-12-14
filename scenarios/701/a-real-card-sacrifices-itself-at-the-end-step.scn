@@ -1,6 +1,6 @@
-# "At the beginning of the end step, sacrifice this" (CR 701.21a): a real
-# card's trigger moves the source from the battlefield to its owner's
-# graveyard when it resolves; the other permanents stay.
+# A real card's trigger at the beginning of the end step has its controller
+# sacrifice the source (CR 701.21a): it moves from the battlefield to its
+# owner's graveyard when the trigger resolves; the other permanents stay.
 scenario a-real-card-sacrifices-itself-at-the-end-step
 cites 701.21a
 source cr-rule 701.21a

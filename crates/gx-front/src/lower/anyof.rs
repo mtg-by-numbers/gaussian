@@ -19,7 +19,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/9";
+pub const VERSION: &str = "anyof/10";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -50,7 +50,7 @@ fn triggered(a: &Value) -> Option<&Value> {
     (kind(a) == Some("Triggered")).then(|| args(a))
 }
 
-/// "Whenever A or B, under a condition on the event" (`Filtered { c, AnyOf
+/// An either-or trigger with a condition on the event (`Filtered { c, AnyOf
 /// [a, b] }`, CR 603.2, 603.4): the condition goes with each event, so the
 /// alternatives are `Filtered { c, a }` and `Filtered { c, b }` (`None` for a
 /// filter over any other event, which keeps today's path). Wrong lowering
@@ -79,7 +79,7 @@ fn filtered(f: &Value) -> Option<Vec<Value>> {
     )
 }
 
-/// "At the beginning of each of your main phases" (CR 505.1, 603.2): the turn
+/// The trigger on the start of each of its controller's main phases (CR 505.1, 603.2): the turn
 /// event `t` at `MainPhaseBegins` as two alternatives, the precombat and the
 /// postcombat main phase (`None` for any other turn point). The steps are
 /// different classes, so the split is disjoint (CR 603.2c).
@@ -220,6 +220,7 @@ fn is_pure_source_event(e: &TriggerEvent) -> bool {
         T::ZoneChange { objects, .. }
         | T::Leaves(objects)
         | T::Attacks(objects)
+        | T::AttacksAlone(objects)
         | T::Blocks(objects)
         | T::BecomesTapped(objects) => *objects == src,
         _ => false,
@@ -239,6 +240,7 @@ fn same_non_batch_kind(src_ev: &TriggerEvent, other: &TriggerEvent) -> bool {
         ) => st == ot && (sf.is_none() || sf == of),
         (T::Leaves(_), T::Leaves(_))
         | (T::Attacks(_), T::Attacks(_))
+        | (T::AttacksAlone(_), T::AttacksAlone(_))
         | (T::Blocks(_), T::Blocks(_))
         | (T::BecomesTapped(_), T::BecomesTapped(_)) => true,
         _ => false,
@@ -251,6 +253,7 @@ fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
         T::ZoneChange { objects, .. }
         | T::Leaves(objects)
         | T::Attacks(objects)
+        | T::AttacksAlone(objects)
         | T::Blocks(objects)
         | T::BecomesTapped(objects) => Some(objects),
         _ => None,
@@ -289,7 +292,9 @@ fn class(e: &TriggerEvent) -> Class {
         // Seam M1Z-14: a player's declaration of attackers is the same
         // declaration (CR 508.1).
         T::AttacksWith { .. } | T::AttacksPlayer { .. } => Class::Other(0),
-        T::Blocks(_) => Class::Other(1),
+        T::Blocks(_) | T::BlocksAttacker(_) => Class::Other(1),
+        // CR 509.3d: a block pair read from the attacker's side.
+        T::BecomesBlockedBy(_) => Class::Other(33),
         // CR 509.3c: the declaration of blockers, an `Act` per attacker, never
         // a block pair.
         T::BecomesBlocked(_) => Class::Other(18),
@@ -301,7 +306,10 @@ fn class(e: &TriggerEvent) -> Class {
         // disjoint from it.
         T::TappedForMana { .. } => Class::Other(2),
         // CR 601.2: a cast that must target is the same cast event.
-        T::Cast { .. } | T::CastGiven { .. } | T::CastTargeting { .. } => Class::Other(3),
+        T::Cast { .. }
+        | T::CastGiven { .. }
+        | T::CastTargeting { .. }
+        | T::CastTargetingOnly { .. } => Class::Other(3),
         T::Draws(_) => Class::Other(4),
         T::GainsLife(_) => Class::Other(5),
         T::LosesLife(_) => Class::Other(6),
@@ -331,6 +339,12 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 701.37a, 701.50f: becoming monstrous and conniving are each their own occurrence.
         T::BecomesMonstrous(_) => Class::Other(30),
         T::Connives(_) => Class::Other(31),
+        // CR 701.43, 701.43d: exerting is its own occurrence.
+        T::ExertedAsAttacks | T::Exerts { .. } => Class::Other(32),
+        // CR 701.14a: each fighting creature is its own occurrence.
+        T::Fights(_) => Class::Other(33),
+        // CR 702.122e: becoming crewed is its own occurrence.
+        T::Crewed(_) => Class::Other(34),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
         // CR 603.9, 603.10b: each its own occurrence.
@@ -347,7 +361,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
-        T::Batch(inner) => class(inner),
+        T::Batch(inner) | T::PairOther(inner, _) => class(inner),
     }
 }
 
@@ -359,19 +373,24 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Attacks(f)
         | T::AttacksAlone(f)
         | T::Blocks(f)
+        | T::BlocksAttacker(f)
         | T::BecomesTapped(f)
         | T::BecomesBlocked(f)
+        | T::BecomesBlockedBy(f)
         | T::AttacksUnblocked(f)
         | T::TurnedFaceUp(f)
         | T::PhasesOut(f)
         | T::BecomesMonstrous(f)
-        | T::Connives(f) => Some(f),
+        | T::Connives(f)
+        | T::Fights(f)
+        | T::Crewed(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
         T::CountersPut { objects, .. }
         | T::ControlChange { objects, .. }
-        | T::CreatesToken { objects, .. } => Some(objects),
+        | T::CreatesToken { objects, .. }
+        | T::Exerts { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),
-        T::Batch(inner) => objects(inner),
+        T::Batch(inner) | T::PairOther(inner, _) => objects(inner),
         _ => None,
     }
 }

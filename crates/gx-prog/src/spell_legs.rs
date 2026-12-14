@@ -117,3 +117,28 @@ pub const PAY_ENERGY: u8 = 47;
 /// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
 /// leg of `n` times X.
 pub const SACRIFICE_X: u8 = 48;
+/// Collect evidence `n`: exile any number of cards from the activator's
+/// graveyard whose total mana value is `n` or more (CR 701.59a); never offered
+/// unless the graveyard's cards total that much (CR 701.59b).
+pub const COLLECT_EVIDENCE: u8 = 49;
+/// Blight `n` as a cost (CR 701.68a): one `Choose` decision over the
+/// creatures the activator controls, the chosen one gaining `n` -1/-1 counters
+/// at once. `n` is the counters, never the picks (one creature): see
+/// `picks`.
+pub const BLIGHT: u8 = 50;
+/// Forage as a cost (CR 701.61a): exile `n` (three) cards from the
+/// activator's graveyard, one `Choose` decision each, or sacrifice one
+/// permanent passing the filter (a Food) in one decision. Once a card is
+/// exiled only graveyard cards are offered; a graveyard card passes whatever
+/// the filter says, which only tests a permanent (CR 701.61a).
+pub const FORAGE: u8 = 51;
+/// Exert the source as a cost (CR 701.43a, 602.2b): no decision; it will not
+/// untap during its controller's next untap step, and "whenever you exert"
+/// triggers hear it (`gx-core` `activate::costs::exert`).
+pub const EXERT_SELF: u8 = 52;
+/// Remove counters from one permanent the activator controls and chooses, as a
+/// cost (CR 118.3, 602.2b, 122.8): one `Choose` decision over the permanents
+/// passing the filter that hold the counters. `n` is the amount in bits 0 to 7
+/// and the counter kind in bits 8 to 15 (`gx_prog::filter::atom::ANY_COUNTER`
+/// for any kind), as the source-counter legs pack them; one pick is all it owes.
+pub const REMOVE_COUNTERS_FROM: u8 = 53;

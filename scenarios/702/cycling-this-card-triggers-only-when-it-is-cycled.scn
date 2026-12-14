@@ -1,5 +1,5 @@
-# "When you cycle this card" means "when you discard this card to pay an
-# activation cost of a cycling ability", and it triggers from the zone the
+# A cycle trigger on the card itself fires when the card is discarded to pay a cycling
+# cost, and it triggers from the zone the
 # card winds up in, its owner's graveyard (CR 702.29c). A copy discarded by
 # an effect instead is not cycled, so the same card's trigger stays quiet.
 scenario cycling-this-card-triggers-only-when-it-is-cycled

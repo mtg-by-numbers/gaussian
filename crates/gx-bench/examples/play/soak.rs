@@ -14,8 +14,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::decks::{self, IdsSource, PrepError, Prepared};
-use super::evidence::{Bad, Evidence, clean};
+use super::evidence::{Bad, Evidence, clean, error_variant};
 use super::game::{Played, Setup, policy_of};
+use super::ledger;
 use super::rows::{Row, quote};
 use super::runfile::{Run, RunFile, Soak, Table, is_bot, order_name};
 use super::runner::{Cache, Item, Shared, one_game, play_items};
@@ -69,6 +70,15 @@ impl Cursor {
         self.next[t] += batch;
         self.table = (t + 1) % tables;
         true
+    }
+
+    /// A block ended, `complete` or cut short after `played` games: the next block's place; true
+    /// when it finished a cycle of table `t` (`shape`: `t`, its orders, the tables, the batch).
+    fn advance(&mut self, (done, rebasing, played): (bool, bool, u64), shape: Shape) -> bool {
+        self.block_done = if done { 0 } else { self.block_done + played };
+        self.rebase_done += u64::from(done && rebasing);
+        let (t, orders, tables, batch) = shape;
+        done && !rebasing && self.finish_order(t, orders, (tables, batch))
     }
 
     fn fresh(tables: usize) -> Self {
@@ -132,6 +142,8 @@ impl Cursor {
         std::fs::rename(&tmp, path)
     }
 }
+
+type Shape = (usize, usize, usize, u64);
 
 /// One table, prepared.
 struct Ctx<'a> {
@@ -207,7 +219,10 @@ fn signature(row: &Row, p: &Played, t: &Trace) -> String {
             }
             None => "loop:nocycle".to_owned(),
         },
-        "error" => format!("error:{}", clean(p.message.as_deref().unwrap_or("none"))),
+        "error" => format!(
+            "error:{}",
+            error_variant(p.message.as_deref().unwrap_or("none"))
+        ),
         _ => "alloc".to_owned(),
     }
 }
@@ -532,7 +547,7 @@ fn shared<'a>(
     (c, rf): (&'a Ctx<'_>, &RunFile),
     cap: u64,
     commit: &'a str,
-    (stop, fault): (&'a AtomicBool, Option<u64>),
+    (stop, fault, ledger): (&'a AtomicBool, Option<u64>, &'a ledger::Shared),
 ) -> Result<Shared<'a>, Fail> {
     Ok(Shared {
         prep: &c.prep,
@@ -546,6 +561,7 @@ fn shared<'a>(
         swap: None,
         stop: Some(stop),
         fault,
+        ledger: Some(ledger),
     })
 }
 
@@ -615,6 +631,7 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
     cur.restart_on(&commit);
     let plan = rebase_plan(&ctxs, cfg);
     let stop = AtomicBool::new(false);
+    let tally = ledger::Shared::default();
     let mut caches: Vec<Cache> = ctxs.iter().map(|_| None).collect();
     let mut tot = Totals::default();
     let mut stopped = false;
@@ -628,7 +645,12 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             (t, cur.order, (cur.next[t], cur.next[t] + cfg.batch - 1))
         };
         let c = &ctxs[t];
-        let sh = shared((c, rf), rf.run.cap, &commit, (&stop, opts.fault_panic_at))?;
+        let sh = shared(
+            (c, rf),
+            rf.run.cap,
+            &commit,
+            (&stop, opts.fault_panic_at, &tally),
+        )?;
         let items = block_items(seeds, cur.block_done, o);
         let mut seen = 0u64;
         let rows = play_items(&sh, &items, opts.workers.max(1), &mut |_| {
@@ -656,18 +678,12 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
         )?;
         cur.rows_len += append_rows(&mut out_file, &out, &rows)?;
         let complete = rows.len() == items.len();
-        if complete {
-            cur.block_done = 0;
-            if rebasing {
-                cur.rebase_done += 1;
-            } else if cur.finish_order(t, c.orders.len(), (ctxs.len(), cfg.batch)) {
-                tot.cycles += 1;
-            }
-        } else {
-            cur.block_done += rows.len() as u64;
-        }
+        let shape = (t, c.orders.len(), ctxs.len(), cfg.batch);
+        tot.cycles += u64::from(cur.advance((complete, rebasing, rows.len() as u64), shape));
         cur.save(&cursor_path)
             .map_err(|e| io_fail(&cursor_path, &e))?;
+        // After the cursor: a kill loses a block's ledger lines, never doubles them.
+        ledger::append(&tally, &dir.join("ledger/ledger.tsv")).map_err(|e| io_fail(dir, &e))?;
         print_block(
             &commit,
             (&c.table.name, order),

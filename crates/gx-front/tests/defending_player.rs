@@ -106,3 +106,35 @@ fn defending_player_as_a_player_is_refused_outside_an_attack_trigger() {
         "refused by name: {err:?}"
     );
 }
+
+const ANY_ATTACKS: &str = r#"{"Object": {"event": "Attacks", "objects": {"args": {"args": {"kind": "AbilityController"}, "kind": "One"}, "kind": "ControlledBy"}}}"#;
+
+/// The trigger of "a creature you control attacks" whose body makes the event
+/// attacker's defending player lose 1 life.
+fn event_attacker_trigger(event: &str) -> String {
+    lose_life_trigger(event).replace(
+        r#""args": {"kind": "Source"}, "kind": "DefendingPlayerOf""#,
+        r#""args": {"kind": "EventSubject"}, "kind": "DefendingPlayerOf""#,
+    )
+}
+
+/// CR 506.2, 508.5, 603.2: in the body of a trigger of one creature's attack
+/// the event's attacker is the object whose defending player is read.
+#[test]
+fn the_event_attackers_defending_player_lowers_in_an_attack_trigger() {
+    let card = lower::lower(&face(&event_attacker_trigger(ANY_ATTACKS))).expect("the face lowers");
+    let text = format!("{:?}", card.abilities);
+    assert!(
+        text.contains("DefendingPlayerOf(EventSubject)"),
+        "the player is the attacker's defending player: {text}"
+    );
+}
+
+/// Only a trigger of an attack names an attacker (CR 508.5): the same words in
+/// a block trigger keep their refusal.
+#[test]
+fn the_event_attackers_defending_player_is_refused_outside_an_attack_trigger() {
+    let err = lower::lower(&face(&event_attacker_trigger(SELF_BLOCKED)))
+        .expect_err("a becomes-blocked body keeps the refusal");
+    assert!(format!("{err:?}").contains("DefendingPlayerOf"), "{err:?}");
+}

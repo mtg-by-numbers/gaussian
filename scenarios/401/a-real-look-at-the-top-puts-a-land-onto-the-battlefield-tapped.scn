@@ -1,0 +1,57 @@
+# CR 701.20e: a player who looks at a card sees it and no other player does; a real Vehicle
+# (Oracle id 1e9b3c9e-07ae-4de5-8607-93773825f655) looks at the top card of its controller's library
+# as it attacks, and that player may put it onto the battlefield tapped if it is a land card
+# (CR 110.2a, 614.1c). Four seats: the land arrives tapped, under its owner's control, and the
+# card under it is left where it was.
+scenario a-real-look-at-the-top-puts-a-land-onto-the-battlefield-tapped
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag trigger library oracle multiplayer
+def "Stand-in Karve" oracle 1e9b3c9e-07ae-4de5-8607-93773825f655
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p2 battlefield "Stand-in Karve" as @v
+card p2 battlefield "Stand-in Wurm" as @w
+card p2 library "Plain Forest" as @land
+card p2 library "Filler Card" as @under
+card p2 library "Filler Card" x 6
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+
+[actions]
+p2 activate @v ability 0
+p2 choose @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @v p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+events LookAt 1
+known @land p2
+not-known @land p1
+
+[actions]
+p2 choose @land
+
+[expect]
+zone @land battlefield
+tapped @land
+controller @land p2
+library p2 @under

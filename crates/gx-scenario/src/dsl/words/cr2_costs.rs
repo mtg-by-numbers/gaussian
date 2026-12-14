@@ -19,6 +19,8 @@
 //!   `not-castable-turn` (CR 601.3).
 //! - `modes-pick MIN MAX`: a modal spell chooses MIN to MAX of its modes, each
 //!   at most once (CR 700.2, 700.2d; "choose two", "choose one or more").
+//! - `modes-chosen-by another`: another player chooses the modes, the caster
+//!   picking which when there are several (CR 700.2e).
 //! - `surcharge {G}`: after `modes-pick`, the cost of each mode chosen past
 //!   the first (CR 702.120a escalate, 601.2f).
 //! - `mode-budget N`, `mode-weights A,B,..`, `mode-costs {C},{D},..` and
@@ -148,6 +150,9 @@ pub struct Cr2CostsWords {
     pub if_kicked_with: Option<u8>,
     /// `modes-pick MIN MAX`: how many modes are chosen (CR 700.2, 700.2d).
     pub modes_pick: Option<(u8, u8)>,
+    /// `modes-chosen-by another`: a player other than the caster chooses the
+    /// modes (CR 700.2e).
+    pub modes_another: bool,
     /// `surcharge {G}`: added per mode chosen past the first (CR 702.120a).
     pub surcharge: Option<String>,
     /// `mode-budget N`: the most the chosen modes' weights sum to (CR 700.2i).
@@ -583,6 +588,18 @@ fn modes_pick(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
     d.cr2_costs.modes_pick = Some((min, max));
     Ok(())
+}
+
+/// `modes-chosen-by another`: another player chooses the modes (CR 700.2e).
+fn modes_chosen_by(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    match c.word("a chooser")? {
+        "another" => {
+            d.cr2_costs.modes_another = true;
+            Ok(())
+        }
+        w => err(line, format!("modes-chosen-by: another, not {w:?}")),
+    }
 }
 
 /// `surcharge {G}`: a mana cost per mode past the first, as `cost` takes it.

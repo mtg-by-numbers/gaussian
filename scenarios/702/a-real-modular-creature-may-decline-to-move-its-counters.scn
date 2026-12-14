@@ -1,8 +1,8 @@
-# CR 702.43a: modular's dies trigger reads "you may put a +1/+1 counter on
-# target artifact creature for each +1/+1 counter on this permanent": the
-# controller chooses as it resolves, and may put none. The real 0/0 (Oracle
-# id 62e7e7b1-9887-4d15-b0e5-a8ddc711bd88, modular 1 and "Sacrifice an
-# artifact: put a +1/+1 counter on this creature") enters with one counter
+# CR 702.43a: modular's dies trigger is optional and is aimed at an artifact creature;
+# the counters moved equal the +1/+1 counters the permanent had. The controller chooses as it
+# resolves, and may move none. The real 0/0 (Oracle
+# id 62e7e7b1-9887-4d15-b0e5-a8ddc711bd88, modular 1, with a sacrifice-an-artifact
+# ability that adds a counter to itself) enters with one counter
 # and sacrifices itself. Its trigger targets the other artifact creature
 # (Oracle id 6d9af084-cd5d-4242-b0f0-24a36d0a75d4, a modular 1 0/0), and
 # its controller declines: the target keeps its one counter. Four seats.

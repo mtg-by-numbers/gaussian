@@ -8,7 +8,7 @@
 //! the game, a seat that left included ("a creature died this turn" counts a
 //! creature whatever its owner did since, CR 700.4, 800.4a).
 
-use gx_prog::spell::tally::{BIT_COUNT, EVERY_SEAT, MASKS};
+use gx_prog::spell::tally::{BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS};
 use gx_state::event::{EmitStore, tally};
 
 /// Tally `id` for seat `s` (or every seat's sum, saturating), `None` for an
@@ -17,6 +17,10 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, s: usize, id: u16) -> Optio
     let every = id & EVERY_SEAT != 0;
     let bits = id & BIT_COUNT != 0;
     let i = usize::from(id & !(EVERY_SEAT | BIT_COUNT));
+    // CR 305.1: lands played is the seat record's own count, not a history row.
+    if i == usize::from(LANDS_PLAYED) {
+        return land_plays(g, s, every, bits);
+    }
     if i >= tally::COUNT {
         return None;
     }
@@ -47,4 +51,23 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, s: usize, id: u16) -> Optio
             .filter_map(|row| row.get(i))
             .fold(0u32, |a, &v| a.saturating_add(u32::from(v))),
     )
+}
+
+/// The lands seat `s` played this turn (CR 305.1, 500.4), or every seat's sum.
+/// Engine point (`lands-played-every-seat`): the sum, where one seat's was asked.
+fn land_plays<G: EmitStore + ?Sized>(g: &mut G, s: usize, every: bool, bits: bool) -> Option<u32> {
+    if bits {
+        return None;
+    }
+    let n = super::seats(g);
+    let seats = &g.regions().seats;
+    if every || gx_state::mutant::on("lands-played-every-seat") {
+        return Some(
+            seats
+                .iter()
+                .take(n)
+                .fold(0u32, |a, x| a.saturating_add(u32::from(x.lands_played))),
+        );
+    }
+    seats.get(s).map(|x| u32::from(x.lands_played))
 }

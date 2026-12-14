@@ -1,9 +1,10 @@
-# "As this enters, you may reveal an Island card from your hand. If you
-# don't, it enters tapped" (CR 614.1c, 614.12, 701.20a, 118.12). Its controller
-# is asked only while they hold an Island card; revealing enters it untapped,
-# declining enters it tapped. With no Island card in hand nothing is asked and
-# it enters tapped. The same holds for a land put onto the battlefield by a
-# spell. The stand-in lands carry the Island subtype only.
+# A land that, as it enters, lets its controller reveal an Island card from
+# their hand and enters tapped if they do not (CR 614.1c, 614.12, 701.20a,
+# 118.12). Its controller is asked only while they hold an Island card;
+# revealing enters it untapped, declining enters it tapped. With no Island card
+# in hand nothing is asked and it enters tapped. The same holds for a land put
+# onto the battlefield by a spell. The stand-in lands carry the Island subtype
+# only.
 scenario a-reveal-land-is-tapped-unless-its-controller-reveals-a-card
 cites 614.12
 source cr-rule 614.12
@@ -11,7 +12,7 @@ seats 4
 format commander
 tag entry choice
 def "Stand-in AW" land enters-tapped-unless-reveal "Island"
-def "Stand-in Hearth Survey" sorcery cost {0} filter "land in-hand" does "CHOOSE_HAND r0, #0, ctx.controller; BATCH_OPEN; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #2; BATCH_CLOSE; RET"
+def "Stand-in Hearth Survey" sorcery cost {0} filter "land in-hand" does "LOAD r2, #256; MUL r2, r2, #256; ADD r2, r2, ctx.controller; CHOOSE_HAND r0, #0, r2; BATCH_OPEN; FOR_EACH_IN r1, s0, #8; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #5; BATCH_CLOSE; RET"
 def "Stand-in Isle Scrap" land subtype Island
 def "Stand-in Wood Scrap" land subtype Forest
 

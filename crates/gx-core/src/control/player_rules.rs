@@ -260,5 +260,34 @@ pub fn hexproof<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if to == by {
         return Ok(false);
     }
+    // CR 702.11c, 611.2a: an effect that gave the seat hexproof until end of
+    // turn left a row (`marks::link::TURN_RULE`). `has_player_rules` also
+    // holds for a program with such an effect, so this one flag read ends the
+    // test for a program with neither, as it did before the turn rule.
+    let prog = cx.env.derive.prog;
+    if !prog.has_player_rules() {
+        return Ok(false);
+    }
+    if prog.has_turn_rules() && turn_hexproof(cx.g, to) {
+        return Ok(true);
+    }
     any(cx, to, player_rule::kind::HEXPROOF)
+}
+
+/// Whether an effect gave seat `to` hexproof for this turn (CR 702.11c, 611.2a).
+#[cold]
+#[inline(never)]
+fn turn_hexproof<G: EmitStore + ?Sized>(g: &mut G, to: u8) -> bool {
+    // Wrong on purpose under a mutant: the rule is never read.
+    if gx_state::mutant::on("turn-hexproof-ignored") {
+        return false;
+    }
+    // Wrong on purpose under a mutant: the row's seat is ignored, so a grant
+    // to one seat covers all.
+    let seat = if gx_state::mutant::on("turn-hexproof-any-seat") {
+        (0..8u8).find(|&s| crate::marks::turn_rule::sum(g, s, player_rule::kind::HEXPROOF) > 0)
+    } else {
+        Some(to)
+    };
+    seat.is_some_and(|s| crate::marks::turn_rule::sum(g, s, player_rule::kind::HEXPROOF) > 0)
 }

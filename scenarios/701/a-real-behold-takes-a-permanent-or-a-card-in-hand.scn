@@ -1,11 +1,11 @@
 # Behold (CR 701.4a): to behold a card of a quality, its player chooses a
 # permanent they control with that quality or reveals a card with it from
-# their hand. A real card's enters trigger says "you may behold a Dragon. If
-# you do, create a Treasure token" (an optional cost paid as the trigger
-# resolves, CR 118.12, 608.2c). With a Dragon on the battlefield and a Dragon
-# card in hand, both are offered (and nothing that is not a Dragon is); the
-# card in hand is chosen, so it is revealed to every player and stays in hand,
-# and the Treasure is created.
+# their hand. A real card's enters trigger lets its controller behold a Dragon
+# and, if they do, create a Treasure token (an optional cost paid as the
+# trigger resolves, CR 118.12, 608.2c). With a Dragon on the battlefield and a
+# Dragon card in hand, both are offered (and nothing that is not a Dragon is);
+# the card in hand is chosen, so it is revealed to every player and stays in
+# hand, and the Treasure is created.
 scenario a-real-behold-takes-a-permanent-or-a-card-in-hand
 cites 701.4a
 source cr-rule 701.4a

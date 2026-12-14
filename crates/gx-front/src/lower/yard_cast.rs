@@ -32,7 +32,7 @@ pub const KINDS: &[&str] = &[
     "PlayerRule::PlayPermission",
     "CardPlayAction::CastSpell",
     "EventZone::Graveyard",
-    // "You may cast this card from your graveyard by paying [cost] rather than its mana cost" (CR 601.3, 118.9).
+    // An alternative-cost cast of this card from its owner's graveyard (CR 601.3, 118.9).
     "Operand::Cost",
     "PlayCost::Alternate",
 ];
@@ -168,8 +168,8 @@ fn has_costed_permission(st: &Value) -> bool {
     })
 }
 
-/// "You may cast this card from your graveyard by paying [cost] rather than
-/// its mana cost" (CR 601.3, 118.9): the permission with no condition, the
+/// An alternative-cost cast of this card from its owner's graveyard
+/// (CR 601.3, 118.9): the permission with no condition, the
 /// source card alone and every other term at its default, to
 /// `Casting::YardCost`; any other part refuses `shape:graveyard cast permission`.
 fn lower_costed(x: &Value) -> Result<Ability, Refusal> {

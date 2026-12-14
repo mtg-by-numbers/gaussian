@@ -11,7 +11,7 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{CopySpell, Effect};
+use gx_ir::effect::{CopySpell, CopySpellTo, CopyTo, Effect};
 use gx_ir::filter::{ObjRef, PlayerRef};
 use gx_ir::value::Value as Num;
 
@@ -119,6 +119,40 @@ fn event_subject_same_targets_and_counted_times_lower() {
             retarget: false,
         }))]
     );
+}
+
+/// A `CopyOnStack` of the target spell with the raw `targets` member.
+fn copy_to(targets: &str, times: &str) -> String {
+    format!(
+        r#"{{"kind":"CopyOnStack","args":{{"actor":{YOU},"card":null,"exceptions":[],
+        "object":{TARGET},"targets":{targets},"times":{times}}}}}"#
+    )
+}
+
+/// CR 707.10d, 707.10e: a copy that targets a named object, or one for each member of a
+/// set, is one effect that asks nothing; any other count refuses.
+#[test]
+fn each_and_to_lower_to_one_effect_that_asks_nothing() {
+    let to = copy_to(&format!(r#"{{"To":{{"kind":"One","args":{SOURCE}}}}}"#), ONE);
+    let one = CopyTo::One(ObjRef::Source);
+    let want = |to| {
+        vec![Effect::CopySpellTo(Box::new(CopySpellTo {
+            spell: ObjRef::Target(0),
+            controller: PlayerRef::You,
+            to,
+        }))]
+    };
+    assert_eq!(effects(&spell(&to)), want(one));
+    let set = r#"{"kind":"Zone","args":{"filter":{"kind":"CardType","args":"Creature"},
+        "kind":"Permanent","scope":{"Shared":"Battlefield"}}}"#;
+    let each = copy_to(&format!(r#"{{"Each":{set}}}"#), ONE);
+    let got = effects(&spell(&each));
+    let [Effect::CopySpellTo(x)] = got.as_slice() else {
+        panic!("one copy effect");
+    };
+    assert!(matches!(x.to, CopyTo::Each(_)), "{:?}", x.to);
+    let two = copy_to(&format!(r#"{{"Each":{set}}}"#), r#"{"kind":"Constant","args":2}"#);
+    assert!(lower::lower(&face_rec(&spell(&two))).unwrap_err().contains("copy spell times"));
 }
 
 /// Every other shape refuses by name.

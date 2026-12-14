@@ -126,9 +126,10 @@ struct EnterInfo {
     prev_inc: u16,
 }
 
-pub(super) type Target = (usize, Option<(u16, u8)>);
+/// The slot, the face a meld or copy names for it, and that copy's exception patch (`0`: none).
+pub(super) type Target = (usize, Option<(u16, u8)>, u8);
 
-fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf): Target, ev: &Event) -> Option<EnterInfo> {
+fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
         if face & copy_val::PROFILE != 0 {
@@ -180,8 +181,20 @@ fn prospective<G: EmitStore + ?Sized>(
 ) -> Option<Prospective> {
     let (r, si) = (g.regions(), target.0);
     let info = enter_info(&r, target, ev)?;
-    let printed = prog.face(info.card, info.face);
-    let subtypes = pf::object_subtypes(prog.subtypes(info.card, info.face));
+    // CR 707.9b, 707.9d, 614.12: a copy's exceptions are part of the values it enters with.
+    let patch = match target.2 {
+        0 => super::own::create_patch(ev),
+        p => p,
+    };
+    let (printed, subtypes) =
+        if patch == 0 || gx_state::mutant::on("repl-entering-read-drops-exceptions") {
+            (
+                prog.face(info.card, info.face),
+                pf::object_subtypes(prog.subtypes(info.card, info.face)),
+            )
+        } else {
+            chars::values_patched(prog, r.patches, copy_val::pack(info.card, info.face, patch))
+        };
     // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
     // from its front face's mana cost.
     let mana_value = if info.face != 0

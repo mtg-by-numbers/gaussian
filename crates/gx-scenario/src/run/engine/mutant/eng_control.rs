@@ -60,6 +60,9 @@ group! {
     /// An airbent card's cast pays its mana cost (CR 701.65a: "by paying {2}
     /// rather than paying its mana cost").
     AirbentPaysManaCost,
+    /// An airbent card exiled in a batch of several gets no permission
+    /// (CR 701.65a: every card exiled this way may be cast for {2}).
+    AirbendBatchNoPermit,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -89,6 +92,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PlottedCastSameTurn, "plotted-cast-same-turn"),
     (M::PlottedPaysManaCost, "plotted-pays-mana-cost"),
     (M::AirbentPaysManaCost, "airbent-pays-mana-cost"),
+    (M::AirbendBatchNoPermit, "airbend-batch-no-permit"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -175,6 +179,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.65a"],
         &["a-real-airbend-exiles-a-creature-its-owner-casts-for-two"],
     ),
+    (
+        M::AirbendBatchNoPermit,
+        &["701.65a"],
+        &[
+            "a-real-airbend-up-to-two-targets-are-both-castable-for-two",
+            "a-real-airbend-any-number-of-targets-each-castable-for-two",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -207,4 +219,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlottedCastSameTurn, "gx-core::control::cast::origin::plot"),
     (M::PlottedPaysManaCost, "gx-core::control::cast::origin::plot"),
     (M::AirbentPaysManaCost, "gx-core::control::cast::origin::exile_permit"),
+    (M::AirbendBatchNoPermit, "gx-core::exec::airbend"),
 ];

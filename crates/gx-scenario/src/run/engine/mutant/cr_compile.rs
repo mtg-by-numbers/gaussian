@@ -29,6 +29,9 @@ group! {
     /// "Attacked with three or more creatures this turn" counts the creatures
     /// that entered, not those declared as attackers (wrong, CR 508.1a).
     AttackedCountReadsEntries,
+    /// "The exiled card's toughness" reads the spell's own toughness, not the
+    /// card an earlier instruction moved (wrong, CR 608.2h, 400.7).
+    MovedPropertyReadsSource,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -68,7 +71,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LifeThatMuchReadsOne,
         &["119.3"],
-        &["a-real-trigger-on-life-gained-loses-the-life-that-much"],
+        &[
+            "a-real-trigger-on-life-gained-loses-the-life-that-much",
+            "a-real-trigger-on-an-opponents-life-lost-gains-the-life-that-much",
+        ],
     ),
     (
         M::AttackedCountReadsEntries,
@@ -79,6 +85,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AttackUnlessFilterDropped,
         &["802.3a"],
         &["a-real-creature-attacks-only-a-player-who-controls-an-island"],
+    ),
+    (
+        M::MovedPropertyReadsSource,
+        &["608.2h"],
+        &["a-real-spell-reads-the-toughness-of-the-card-it-exiled"],
     ),
 ];
 
@@ -91,6 +102,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackUnlessFilterDropped, "gx-front::lower::rule"),
     (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
     (M::AttackedCountReadsEntries, "gx-front::lower::lanes::attacked_count"),
+    (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -104,6 +116,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttackUnlessFilterDropped => "attack-unless-filter-dropped",
         M::LifeThatMuchReadsOne => "life-trigger-amount-one",
         M::AttackedCountReadsEntries => "attacked-count-reads-entries",
+        M::MovedPropertyReadsSource => "moved-property-reads-source",
     }
 }
 
@@ -146,6 +159,8 @@ impl super::Mutation {
             Self::Encore(m) => super::encore::toggle(m),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
+            Self::LookTaken(m) => Some(super::look_taken::toggle(m)),
+            Self::TokenSized(m) => Some(super::token_sized::toggle(m)),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
             Self::Cr701RealB(m) => Some(super::cr_701_real_b::toggle(m)),
@@ -170,6 +185,7 @@ impl super::Mutation {
             Self::FaceDownHeld(m) => super::face_down_held::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::EngAttackingToken(m) => super::eng_attacking_token::toggle(m),
+            Self::EngCoinFlip(m) => Some(super::eng_coin_flip::toggle(m)),
             Self::CopySpell(m) => super::copy_spell::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
@@ -188,6 +204,7 @@ impl super::Mutation {
         match self {
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
+            Self::EnterSum(m) => Some(super::enter_sum::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
             Self::M1pEmblem(m) => Some(super::m1p_emblem::toggle(m)),
             Self::CrReal5(m) => super::cr_real_5::toggle(m),

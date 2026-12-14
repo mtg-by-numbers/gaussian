@@ -27,6 +27,15 @@ pub(crate) fn create_owner(ev: &Event) -> u8 {
     }
 }
 
+/// The copy-exception patch a created token holds (`CREATE_PATCH`, CR 707.9b), `0` for none.
+pub(crate) fn create_patch(ev: &Event) -> u8 {
+    if ev.cause == Cause::Create as u8 && ev.flags() & gx_state::event::emit::CREATE_PATCH != 0 {
+        (ev.b >> 24) as u8
+    } else {
+        0
+    }
+}
+
 /// The entry of `(card, face)`, if non-empty and active at Class level 1
 /// (CR 717.2a). Normalizes prototyped faces (`face == 1`, `layout::PROTOTYPE`)
 /// via `chars::printed_face` so prototyped permanents and token copies of them
@@ -318,9 +327,13 @@ where
     Ok((at, chose))
 }
 
+/// Where the entering object is: its slot, meld face, ref, the next mark row,
+/// the face it enters down as, and whether its own entry has unleash.
+type Where = (usize, Option<(u16, u8)>, u32, usize, Option<u8>, bool);
+
 /// What battlefield permanents grant the object slot `si` entering by `ev`
 /// (CR 614.1c, 614.12): their counters into `acc`, and the mark rows of the
-/// choices they pose at `at` (riot, read ahead; CR 702.136a, 702.155a). Returns the next row and whether a
+/// choices they pose at `at` (riot, unleash, read ahead; CR 702.136a, 702.98a, 702.155a). Returns the next row and whether a
 /// choice was posed.
 pub(super) fn granted<G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
@@ -329,7 +342,7 @@ pub(super) fn granted<G: EmitStore + Source>(
         &mut grant::Granters<'_>,
         &mut grant::Counters,
     ),
-    (si, mf, me, at, down): (usize, Option<(u16, u8)>, u32, usize, Option<u8>),
+    (si, mf, me, at, down, own_unleash): Where,
     ev: &Event,
 ) -> Result<(usize, bool), ReplError>
 where
@@ -340,10 +353,16 @@ where
     };
     super::retype::project(g, d, pcx, &mut ent, (si, mf), ev)?;
     // Read ahead is redundant (CR 702.155c): an object that asks it already is
-    // not asked again. Each instance of riot works separately (CR 702.136b).
+    // not asked again. Each instance of riot or unleash works separately
+    // (CR 702.136b, 702.98a).
     let ahead = chapter::ahead(g, pcx.prog, ev);
-    let asked;
+    let mut asked;
     (*acc, asked) = grant::counters(&mut *g, &*d, gs, pcx.prog, (&ent, ahead), *acc)?;
+    // Wrong engine (CR 702.98a): a grant of unleash to an object that has it
+    // already is not asked (one mark per kind).
+    if own_unleash && gx_state::mutant::on("granted-choice-asked-once") {
+        asked.unleash = 0;
+    }
     if asked.none() {
         return Ok((at, false));
     }
@@ -351,7 +370,7 @@ where
 }
 
 /// Stages the mark rows of the choices battlefield permanents grant the
-/// entering object `me` (riot, read ahead; CR 614.1c, 702.136a, 702.155a) at
+/// entering object `me` (riot, unleash, read ahead; CR 614.1c, 702.136a, 702.98a, 702.155a) at
 /// `at`, one row for each instance, before its counters: the entry stage lowers
 /// the +1/+1 counter row the grants added, or raises the Saga's lore row, by
 /// the answers. Returns the next row.
@@ -362,12 +381,14 @@ pub(super) fn granted_marks(
     asked: grant::Asked,
 ) -> Result<usize, ReplError> {
     let ahead = u8::from(asked.ahead);
-    for (n, link) in [
-        (asked.riot, crate::chosen::RIOT_LINK),
-        (ahead, chapter::READ_AHEAD_LINK),
+    for (n, link, flag) in [
+        (asked.riot, crate::chosen::RIOT_LINK, 0),
+        (asked.unleash, crate::chosen::UNLEASH_LINK, 1),
+        (ahead, chapter::READ_AHEAD_LINK, 0),
     ] {
         for _ in 0..n {
-            insert(rows, at, chosen::mark_row(batch, me, link))?;
+            // Operand 1 marks a granted instance (`replace::entry::kept_value`).
+            insert(rows, at, chosen::mark_row(batch, me, link).with_c(flag))?;
             at += 1;
         }
     }

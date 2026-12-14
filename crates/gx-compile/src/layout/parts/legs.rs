@@ -232,6 +232,15 @@ fn reduce_if_leg(
     })
 }
 
+/// Collect evidence `n` (CR 701.59a): exile graveyard cards of total mana value `n` or more.
+fn evidence_leg(n: u8) -> spell::Leg {
+    spell::Leg {
+        kind: gx_prog::spell_legs::COLLECT_EVIDENCE,
+        n: u16::from(n),
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
 pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
@@ -271,6 +280,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             filter: gx_prog::filter::Filter::ANY,
         },
         // CR 118.3, 701.9a: the whole hand, one batch, no decision.
+        CostPart::CollectEvidence(n) => evidence_leg(*n),
         CostPart::DiscardHand => spell::Leg {
             kind: gx_prog::spell_legs::DISCARD_HAND,
             n: 1,
@@ -324,8 +334,124 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
-        CostPart::OneOf(_) | CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
+        CostPart::Blight(_) | CostPart::RemoveCountersFrom { .. } => kw_leg(part, st)?,
+        CostPart::OneOf(opts) => forage_leg(opts, st)?,
+        CostPart::Behold(f) => behold_leg(f, st)?,
         other => return Err(part_reason(other).into()),
+    })
+}
+
+/// A behold or reveal cost (CR 701.4a, 702.57b): one beheld object of a
+/// permanent the payer controls or a card in their hand (`gx-core`
+/// `activate::costs`).
+fn behold_leg(f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::BEHOLD,
+        n: 1,
+        filter: filter::compile(f, Site::Other, st)?,
+    })
+}
+
+/// A blight cost or a counter removal from a chosen permanent; any other part is
+/// the census reason of its variant.
+fn kw_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    match part {
+        CostPart::Blight(n) if *n > 0 => blight_leg(*n, st),
+        CostPart::RemoveCountersFrom {
+            filter: f,
+            counter,
+            count,
+        } => remove_from_leg(f, *counter, *count, st),
+        other => Err(part_reason(other).into()),
+    }
+}
+
+/// A blight cost (CR 701.68a): `n` counters on one creature the payer controls.
+fn blight_leg(n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::BLIGHT,
+        n: u16::from(n),
+        filter: filter::compile_with(&creature, Site::Cost, st, filter::fills::COST)?,
+    })
+}
+
+/// A cost of removing counters from one permanent the payer controls and
+/// chooses (CR 118.3, 602.2b, 122.8). The amount rides in bits 0 to 7 of `n`
+/// and the kind in bits 8 to 15; counters of any kind are one counter only, as
+/// the engine takes the kind itself.
+fn remove_from_leg(
+    f: &Filter,
+    counter: Option<gx_ir::effect::Counter>,
+    count: u8,
+    st: &Subtypes,
+) -> Result<spell::Leg, Refusal> {
+    let kind = match counter {
+        Some(c) => counter_id(c)?,
+        None if count == 1 => gx_prog::filter::atom::ANY_COUNTER,
+        None => return Err("engine:cost remove counters any kind".into()),
+    };
+    if count == 0 {
+        return Err("compile:counter count".into());
+    }
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::REMOVE_COUNTERS_FROM,
+        n: u16::from(count) | u16::from(kind) << 8,
+        filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
+    })
+}
+
+/// A forage cost (CR 701.61a, 118.8): one of exiling `n` cards from your
+/// graveyard or sacrificing one permanent, in either order, as `gx-front`
+/// lowers it. Any other choice of costs stays refused.
+fn forage_leg(opts: &[gx_ir::cost::Cost], st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let one = |c: &gx_ir::cost::Cost| match &c.parts[..] {
+        [p] => Some(p.clone()),
+        _ => None,
+    };
+    let pair = match opts {
+        [a, b] => one(a).zip(one(b)),
+        _ => None,
+    };
+    let ((
+        CostPart::Move {
+            set: yard,
+            count,
+            to: Destination::Exile,
+        },
+        CostPart::Sacrifice { set, count: 1 },
+    )
+    | (
+        CostPart::Sacrifice { set, count: 1 },
+        CostPart::Move {
+            set: yard,
+            count,
+            to: Destination::Exile,
+        },
+    )) = pair
+        .as_ref()
+        .map(|(a, b)| (a, b))
+        .ok_or(())
+        .or_else(|()| routine::m1p::addcost::not_built())?
+    else {
+        return routine::m1p::addcost::not_built();
+    };
+    let own_yard = matches!(
+        yard,
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            ..
+        }
+    );
+    let food = sacrifice_leg(set, 1, st)?;
+    if !own_yard || *count == 0 || food.kind != spell::leg::SACRIFICE {
+        return routine::m1p::addcost::not_built();
+    }
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::FORAGE,
+        n: u16::from(*count),
+        ..food
     })
 }
 
@@ -352,6 +478,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Mana(_) => "engine:cost part mana",
         CostPart::Tap => "engine:cost part tap",
         CostPart::Untap => "engine:cost part untap",
+        CostPart::Exert => "engine:cost part exert",
         CostPart::Sacrifice { .. } | CostPart::SacrificeX { .. } => "engine:cost part sacrifice",
         CostPart::Discard { .. } => "engine:cost part discard",
         CostPart::DiscardHand => "engine:cost part discard hand",
@@ -495,8 +622,18 @@ pub(crate) fn untap_leg() -> spell::Leg {
     }
 }
 
+/// "Exert this" (CR 701.43a): the source is exerted as a cost, no decision.
+pub(crate) fn exert_leg() -> spell::Leg {
+    spell::Leg {
+        kind: gx_prog::spell_legs::EXERT_SELF,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
 /// `{Q}` beside `{T}` (a cost that taps then untaps the source) and `{Q}` in a
-/// mana ability are not built: they refuse by name.
+/// mana ability are not built: they refuse by name. "Exert this" in a mana
+/// ability's cost is built (CR 605.1a, 701.43a): it is paid like any cost part.
 pub(crate) fn check_untap(legs: &[spell::Leg], tap: bool, mana: bool) -> Result<(), Refusal> {
     if !legs
         .iter()

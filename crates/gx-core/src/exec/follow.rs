@@ -69,7 +69,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        self.flush_by::<J, L, G>(g, d, log, pc, None)
+        self.flush_by::<J, L, G>(g, d, log, pc, None, &mut crate::act::observe::NoObserve)
     }
 
     /// [`Exec::flush`] drawing a library-joining replacement's shuffle from `chance`.
@@ -90,11 +90,17 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let via = crate::act::shuffle::Via::new(chance);
-        self.flush_by::<J, L, G>(g, d, log, pc, Some(&via))
+        self.flush_by::<J, L, G>(
+            g,
+            d,
+            log,
+            pc,
+            Some(&via),
+            &mut crate::act::observe::NoObserve,
+        )
     }
 
-    /// [`Exec::flush`] with the chance source a library-joining replacement
-    /// draws its shuffle from (`act::shuffle`).
+    /// [`Exec::flush`] with a chance source and observer.
     pub(super) fn flush_by<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -102,6 +108,7 @@ impl Exec<'_> {
         log: &mut L,
         pc: u16,
         shuf: Option<&dyn crate::act::shuffle::ShuffleSource>,
+        obs: &mut dyn crate::act::observe::Observe,
     ) -> Result<(), ExecError>
     where
         G::Derived: Buffer,
@@ -128,14 +135,7 @@ impl Exec<'_> {
             payload,
         };
         let pcx = &mut self.work.derive;
-        match crate::act::act_shuffled::<J, L, G, _>(
-            g,
-            d,
-            log,
-            pcx,
-            (p, shuf),
-            &mut crate::act::observe::NoObserve,
-        ) {
+        match crate::act::act_shuffled::<J, L, G, _>(g, d, log, pcx, (p, shuf), obs) {
             Ok(crate::act::Acted::Done { result, .. }) => self.result = result,
             Ok(crate::act::Acted::Suspended { frame, .. }) => {
                 return Err(ExecError::Suspended { pc, frame });
@@ -281,7 +281,7 @@ impl Exec<'_> {
         let now = if self.open {
             zone::next_incarnation(obj.incarnation)
         } else {
-            self.flush_by::<J, L, G>(g, d, log, pc, shuf)?;
+            self.flush_by::<J, L, G>(g, d, log, pc, shuf, &mut crate::act::observe::NoObserve)?;
             let slot = obj.slot as usize;
             g.regions()
                 .slots
@@ -403,6 +403,7 @@ impl Exec<'_> {
             | Opcode::CreateTokenCopyTapped
             | Opcode::CopyStackObject
             | Opcode::CopyStackObjectSame
+            | Opcode::CopyStackObjectTo
                 if self.aux != 0 =>
             {
                 return self.restart_copy(g, a, pc);

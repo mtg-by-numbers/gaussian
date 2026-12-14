@@ -204,6 +204,14 @@ fn passes<M>(
     if yard::controlled(l.kind, s.zone, fcx.n) && e.controller() != seat {
         return false;
     }
+    // CR 122.8, 602.2b: only a permanent holding the counters can pay.
+    if l.kind == spell_legs::REMOVE_COUNTERS_FROM && !super::kw::holds(l, r.counter_spill, s) {
+        return false;
+    }
+    // CR 701.61a: the forage's filter tests the Food, never a graveyard card.
+    if l.kind == spell_legs::FORAGE && s.zone != zone::battlefield(fcx.n) {
+        return true;
+    }
     let obj = ObjRef {
         slot: si as u16,
         incarnation: s.incarnation,
@@ -225,7 +233,10 @@ fn passes<M>(
 const fn exiles(k: u8) -> bool {
     matches!(
         k,
-        leg::MOVE_EXILE | spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_FROM_HAND
+        leg::MOVE_EXILE
+            | spell_legs::EXILE_FROM_GRAVEYARD
+            | spell_legs::EXILE_FROM_HAND
+            | spell_legs::COLLECT_EVIDENCE
     )
 }
 
@@ -256,6 +267,9 @@ pub(super) fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let z = yard::zone_of(l.kind, seat, r.n);
     // CR 701.4a: a behold leg also reads the payer's hand.
     let hand = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(seat)));
+    // CR 701.61a: a forage leg also reads the payer's graveyard.
+    let hand =
+        hand.or_else(|| (l.kind == spell_legs::FORAGE).then(|| zone::graveyard(usize::from(seat))));
     for z in core::iter::once(z).chain(hand) {
         for &slot in zone::segment(r.order, r.zones, r.index, z) {
             if let Some(w) = set.get_mut(usize::from(slot) / 32) {
@@ -324,6 +338,8 @@ pub(in super::super) fn each_unordered<
     let fcx = fit_ctx(cx, l, who);
     let z0 = yard::zone_of(l.kind, who.0, fcx.n);
     let z1 = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(who.0)));
+    let z1 =
+        z1.or_else(|| (l.kind == spell_legs::FORAGE).then(|| zone::graveyard(usize::from(who.0))));
     if !fcx.watched {
         let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
         for z in core::iter::once(z0).chain(z1) {
@@ -372,6 +388,9 @@ pub(super) const fn chosen(k: u8) -> bool {
             | spell_legs::RETURN_FROM_GRAVEYARD
             | spell_legs::EXILE_FROM_HAND
             | spell_legs::BEHOLD
+            | spell_legs::BLIGHT
+            | spell_legs::FORAGE
+            | spell_legs::REMOVE_COUNTERS_FROM
     ) || power_x::records(k).is_some()
 }
 
@@ -435,7 +454,7 @@ pub(super) fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             return false;
         };
         *s = fit_set(cx, l, who);
-        *n = u32::from(l.n);
+        *n = u32::from(super::kw::picks(l));
         m += 1;
     }
     (1usize..1 << m).all(|sub| {

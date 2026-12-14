@@ -1,7 +1,7 @@
 # Real chosen-source prevention by colour (Oracle id
 # df2738fe-9cd1-4347-8808-105fcfde1190; CR 608.2d, 615.1, 615.8, 615.9, 514.2):
-# "{1}: The next time a red source of your choice would deal damage to you this
-# turn, prevent that damage." Only red sources are offered; damage to another
+# for {1}, the next damage a red source of your choice would deal to you this
+# turn is prevented. Only red sources are offered; damage to another
 # recipient or from an unchosen source is dealt; the first hit from the chosen
 # source is prevented and consumes the ONCE shield; a second hit lands; and a
 # fresh shield expires at cleanup.

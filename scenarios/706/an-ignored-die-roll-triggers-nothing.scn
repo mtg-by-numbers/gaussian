@@ -1,0 +1,41 @@
+# An ignored die roll triggers nothing and grants nothing (CR 706.6): p1's gives no
+# life and no watcher fires; p2's roll of 8 gives 8 life and p2's watcher 1 more.
+scenario an-ignored-die-roll-triggers-nothing
+cites 706.6
+source cr-rule 706.6
+seats 4
+format commander
+tag dice replace trigger
+def "Roll Gain" sorcery cost {R} target player does "ROLL r1, #20, ctx.controller; GAIN_LIFE ctx.controller, r1; ROLL r1, #20, r0; GAIN_LIFE r0, r1; RET"
+
+[setup]
+card p1 battlefield "Stub Die Ignore"
+card p1 battlefield "Stub Die Roll Watch"
+card p2 battlefield "Stub Die Roll Watch"
+card p1 hand "Roll Gain" as @a
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape die 20 15
+tape die 20 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 49
+events Chance 1
+tape-empty

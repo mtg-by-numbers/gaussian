@@ -71,8 +71,9 @@ fn admits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .get(usize::from(slot))
         .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0);
     let v = cx.d.view();
-    let kept = chars::get(&v, usize::from(slot))
-        .is_some_and(|e| e.flags & ch_flag::LOST_ALL == 0 || e.granted != 0);
+    let kept = chars::get(&v, usize::from(slot)).is_some_and(|e| {
+        (e.flags & ch_flag::LOST_ALL == 0 || e.granted != 0) && !chars::cant_activate_of(&e)
+    });
     if !(on && kept) {
         return Ok(false);
     }

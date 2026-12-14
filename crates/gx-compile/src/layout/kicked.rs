@@ -26,6 +26,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::Monarch(_)
         | Cond::MaxSpeed(_)
         | Cond::DayNight(_)
+        | Cond::FlipWon
         | Cond::HighestAmong(..)
         | Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)

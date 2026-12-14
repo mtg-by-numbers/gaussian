@@ -289,7 +289,8 @@ pub(super) fn row(
             CheckKind::AttackHostController
             | CheckKind::CantAttackYou
             | CheckKind::CantAttackUnless
-            | CheckKind::GoadedBySource => false,
+            | CheckKind::GoadedBySource
+            | CheckKind::MayExert => false,
             CheckKind::None => true,
         };
         if drop {

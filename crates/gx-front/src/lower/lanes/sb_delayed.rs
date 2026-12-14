@@ -6,9 +6,9 @@
 //! |---|---|
 //! | `CreateTrigger { duration: EndOfTurn, event, body, once, .. }` | [`Effect::DelayedTrigger`] of the event and body a printed triggered ability of the same shape lowers to |
 //!
-//! "When that creature dies this turn, create a 3/2 Spirit token", "until end
-//! of turn, whenever a creature you control dies, draw a card", "whenever you
-//! cast a creature spell this turn, draw a card". The event names the creating
+//! A token made when that creature dies this turn, a draw whenever a creature of
+//! yours dies until end of turn, a draw whenever you cast a creature spell
+//! this turn. The event names the creating
 //! ability's target through one `SameObject(Target)` (the event's object, or a
 //! member of its top-level `AllOf`): that member is taken out of the event and
 //! kept as [`DelayedTrigger::subject`] (CR 603.7c: the trigger follows that
@@ -102,7 +102,8 @@ fn split_objects(objects: &Value) -> Option<Result<(Value, u8), Refusal>> {
 
 /// The event `ev` without the creating ability's target and that target's
 /// index (`None` when it names none): only an object event's `objects`
-/// (a zone change, an object or player event) may name it.
+/// (a zone change, an object or player event) or a damage event's `sources`
+/// may name it, and an `AnyOf` of such events only the one target in each.
 pub(super) fn split_event(ev: &Value) -> Result<(Value, Option<u8>), Refusal> {
     let n = targets_in(ev);
     if n == 0 {
@@ -115,11 +116,33 @@ pub(super) fn split_event(ev: &Value) -> Result<(Value, Option<u8>), Refusal> {
     }) else {
         return Err(refused());
     };
-    if n != 1 || !matches!(name, "ZoneChange" | "Object" | "Player") {
+    // CR 603.7c: each member of "A or B" names the same object (the card says
+    // "that creature" of both), so the trigger follows it either way.
+    if name == "AnyOf" {
+        let members = inner.arr().filter(|m| m.len() == n).ok_or_else(refused)?;
+        let mut out = Vec::with_capacity(members.len());
+        let mut index = None;
+        for m in members {
+            let (clean, i) = split_event(m)?;
+            if i.is_none() || (index.is_some() && index != i) {
+                return Err(refused());
+            }
+            index = i;
+            out.push(clean);
+        }
+        return Ok((Value::Obj(vec![(name.to_owned(), Value::Arr(out))]), index));
+    }
+    // CR 510.2, 120.3: the damage's source is the event's object.
+    let place = match name {
+        "ZoneChange" | "Object" | "Player" => "objects",
+        "Damage" => "sources",
+        _ => return Err(refused()),
+    };
+    if n != 1 {
         return Err(refused());
     }
-    let (objects, i) = split_objects(at(inner, "objects")).ok_or_else(refused)??;
-    let inner = with(inner, "objects", objects);
+    let (objects, i) = split_objects(at(inner, place)).ok_or_else(refused)??;
+    let inner = with(inner, place, objects);
     Ok((Value::Obj(vec![(name.to_owned(), inner)]), Some(i)))
 }
 
@@ -128,7 +151,50 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     (k == "CreateTrigger").then(|| lower(a))
 }
 
+/// A repeating `CreateTrigger` whose event is "A or B": one delayed trigger for
+/// each alternative, with the one body and the one followed object (CR 603.2,
+/// 603.2c, 603.7c). The alternatives must be provably disjoint, so one
+/// occurrence triggers one of them (`anyof::overlap`); a `once` trigger would
+/// have each alternative fire once, so it is not split. `None` for any other event.
+pub(crate) fn any_of(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let ev = at(a, "event");
+    let once = matches!(at(a, "once"), Value::Bool(true));
+    if once || !matches!(ev.obj(), Some([(k, Value::Arr(_))]) if k == "AnyOf") {
+        return None;
+    }
+    Some(split_any_of(a, ev))
+}
+
+fn split_any_of(a: &Value, ev: &Value) -> Result<Vec<Effect>, Refusal> {
+    let (clean, subject) = split_event(ev)?;
+    let alts = clean.obj().and_then(|kv| kv.first()).and_then(|(_, v)| v.arr());
+    let effects = alts
+        .unwrap_or(&[])
+        .iter()
+        .map(|m| lower_event(a, m, subject))
+        .collect::<Result<Vec<_>, _>>()?;
+    let events: Vec<_> = effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::DelayedTrigger(d) => Some(&d.event),
+            _ => None,
+        })
+        .collect();
+    for (i, x) in events.iter().enumerate() {
+        if events.iter().skip(i + 1).any(|y| crate::lower::anyof::overlap(x, y)) {
+            return Err(shape("any of overlap"));
+        }
+    }
+    Ok(effects)
+}
+
 fn lower(a: &Value) -> Result<Effect, Refusal> {
+    let (event, subject) = split_event(at(a, "event"))?;
+    lower_event(a, &event, subject)
+}
+
+/// The delayed trigger of `a` for the one `event`, which follows target `subject`.
+fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, Refusal> {
     let dur = at(a, "duration").str();
     let once = match at(a, "once") {
         Value::Bool(b) => *b,
@@ -149,13 +215,12 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
     // the event may name one (as its subject), and a body that reads any
     // target is refused unless the trigger has its own targets and the event
     // names none.
-    let (event, subject) = split_event(at(a, "event"))?;
     let reads = targets_in(at(a, "body")) + targets_in(at(a, "intervening_if"));
     if reads != 0 && (own == 0 || subject.is_some()) {
         return Err(shape("delayed trigger reads the creating targets"));
     }
     let x = with(a, "event", event.clone());
-    match crate::lower::ability::triggered(&x, &event)? {
+    match crate::lower::ability::triggered(&x, event)? {
         Ability::Triggered { event, body } => {
             if next && !matches!(event, gx_ir::ability::TriggerEvent::ControlChange { .. }) {
                 return Err(shape("delayed trigger duration"));

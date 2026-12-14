@@ -53,6 +53,24 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 106.12b | "Tapped for mana" replacements | `gx-core::replace` on `AddMana` from a for-mana tap | `index` | unknown: not reached; gx not-impl: "tapped for mana" replacements are not lowered (a replacement wrapping the event refuses by kind) |
 | 106.13 | Losing unspent mana that another player then adds | `EmptyPool` returns the removed units; `AddMana` adds them, classes kept | `event` | unknown: not reached; gx not-impl: no effect loses one seat's unspent mana into another's pool |
 
+## Cards behind the open rows
+
+Measured at 287dd6484 (`tools/cover/cover.py`, release faces-oracle-20261126100203-s240-g0.22.0-r4), by Oracle id, one count per card over its faces; the text patterns are approximate, so a count is a guide and no ledger. No name is kept here. A row with no compiled card is shown on no scenario until the engine part exists (CR 106.8, 106.9, 106.11, 106.12b, 106.13); one with a compiled card has one that the scenario words cannot yet play (106.10).
+
+<details>
+<summary>Full numbers: cards behind 4 rows</summary>
+
+| Subject | Cards | compiled | lowered | not lowered | not in the table |
+|---|---|---|---|---|---|
+| Hybrid, Phyrexian or snow symbol in "add" (106.8, 106.9, 106.11) | 1 | 0 | 0 | 1 | 0 |
+| Generic symbol in "add" (106.10) | 1 | 1 | 0 | 0 | 0 |
+| A replacement of what a tapped permanent makes (106.12b) | 9 | 0 | 0 | 8 | 1 |
+| One player's unspent mana given to another (106.13) | 16 | 0 | 0 | 14 | 2 |
+
+</details>
+
+The one compiled card of 106.10 adds `{2}` only behind a ticket-counter cost, which the scenario words do not have (no scenario plays a ticket symbol), so its wrong engine (the generic symbol read as coloured, in `gx-compile`) is left until they do.
+
 ## How the reference engines do it
 
 | Engine | Where | Verdict | Evidence |

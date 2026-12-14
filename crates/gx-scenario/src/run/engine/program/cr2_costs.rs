@@ -66,6 +66,9 @@ pub(super) fn row(
         let same = w.mode_same.iter().fold(0u32, |a, &m| a | 1 << m);
         row.mode_extra = (w.mode_weights.clone(), costs?, same);
     }
+    if w.modes_another {
+        row.mode_chooser = gx_prog::spell::mode_chooser::ANOTHER;
+    }
     if let Mutation::Cr2Costs(m) = mutation {
         mutants::mutants(m, d, row)?;
     }
@@ -246,6 +249,16 @@ pub(super) fn mode_pick(p: &ScenarioProgram, routine: u16) -> ModePick {
         .filter(|&r| r < super::BAND_ROWS);
     row.and_then(|r| p.rows.get(r))
         .map_or(ModePick::ONE, |r| r.mode_pick)
+}
+
+/// `Program::mode_chooser` of spell routine `routine`: its `modes-chosen-by`
+/// (CR 700.2e).
+pub(super) fn mode_chooser(p: &ScenarioProgram, routine: u16) -> u8 {
+    let row = usize::from(routine)
+        .checked_sub(1)
+        .filter(|&r| r < super::BAND_ROWS);
+    row.and_then(|r| p.rows.get(r))
+        .map_or(0, |r| r.mode_chooser)
 }
 
 /// The row of spell routine `routine`'s mode extras (weights, own costs and

@@ -170,7 +170,10 @@ fn reads(f: &Filter) -> u8 {
         .filter(|a| {
             matches!(
                 a.kind,
-                atom::TARGET_REF | atom::ATTACHED_TO_TARGET | atom::SHARES_NAME
+                atom::TARGET_REF
+                    | atom::ATTACHED_TO_TARGET
+                    | atom::SHARES_NAME
+                    | atom::OWNER_TARGET_PLAYER
             )
         })
         .fold(0, |m, a| m | 1 << (a.value as u16 & 7))

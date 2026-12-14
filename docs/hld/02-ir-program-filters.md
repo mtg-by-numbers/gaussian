@@ -1275,6 +1275,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CREATE_TOKEN_COPY_EXCEPT` | 0x5C | `index` reg, tapped, template | `obj` copied | `obj` controller | `LKI`, `CHARS_BASE`, `CHARS_COPY` | `ZoneMove` | [707](../rules/707-copying.md) | new |
 | `CREATE_TOKEN_SIZED` | 0x5D | `index` reg for the token, reg of the size | `card` | `obj` controller | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `COPY_STACK_OBJECT_SAME` | 0x5E | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack` | [707](../rules/707-copying.md) | new |
+| `COPY_STACK_OBJECT_TO` | 0x5F | `dst` | `obj` copied | `obj` the one object the copy targets, legal for each target of the spell; else no copy, `dst` dead; the copy's controller is the routine's | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
 | `PHASE_OUT` | 0x62 | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseOut` | [702](../rules/702-b-statics.md) | new |
@@ -1329,7 +1330,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
 | `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
-| `RESELECT` | 0x9C | `obj` attacker | - | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
+| `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
+| `BECOME_BLOCKED` | 0x9D | `obj` attacker | - | - | `COMBAT` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `COPY_VALUE` | 0xA3 | `dst` | `obj` | - | `LKI`, `CHARS_BASE`, `CHARS_COPY` | none | [707](../rules/707-copying.md) | new |
@@ -1349,6 +1351,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ONCE_TAKEN` | 0xB2 | `dst` | `index` ability index | - | `LINK` | none | [603](../rules/603-triggered-abilities.md) | new |
 | `ONCE_MARK` | 0xB3 | `index` ability index | - | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `AIRBEND` | 0xB4 | `obj` | - | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
+| `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
 
 </details>
 
@@ -1357,10 +1360,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 31, 12, 14, 16, 13, 19]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 20]
 ```
 
-160 ops, against the 120 target of the vocabulary chart below. Every op that
+163 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1449,7 +1452,7 @@ new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 ![Ops per op group, planned against built; effect, turn and overflow grew most.](img/02-ops-plan-built.svg)
 
-Hollow dots are the design-time plan (127 ops); filled dots are the op table, 147 ops, counted by `group_chart_counts_the_table` at b0efcfb2f. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
+Hollow dots are the design-time plan (127 ops); filled dots are the op table, 163 ops, counted by `group_chart_counts_the_table` at bbcd2ec47. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
 
 **Planned semantics.**
 
@@ -1488,9 +1491,9 @@ A routine names its trigger's event ("that creature", "that player", "the damage
 dealt"), objects an earlier instruction moved ("the card exiled this way") and their
 properties ("its power"). Three operand kinds serve all of them: the trigger's
 **event words**, **receipts** in registers and set registers, and `GET` with a
-last-known fallback. Nothing is added to the store, the frames or the event kinds.
-
-<div class="stats"><div class="stat"><span class="stat-q">Event references</span><span class="stat-v">1,028</span><span class="stat-u">cards in all 117 lists, the last blocker of 46</span></div><div class="stat"><span class="stat-q">Object properties</span><span class="stat-v">556</span><span class="stat-u">cards in all 117 lists, the last blocker of 31</span></div><div class="stat"><span class="stat-q">New bytes</span><span class="stat-v">0</span><span class="stat-u">store, frame or event; no allocation (D2)</span></div></div>
+last-known fallback. Across all 117 lists (measured at 6ab5603cb), event references appear on 1,028 cards
+(the last blocker of 46) and object properties on 556 (the last blocker of 31).
+Nothing is added to the store, the frames or the event kinds (D2).
 
 ![Event data flows from the trigger batch to the stack object to ctx at resolution, where GET reads chars or a held LKI row.](img/02-event-receipts.svg)
 

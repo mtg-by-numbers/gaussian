@@ -21,8 +21,8 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// "When this enters, put N +1/+1 counters on target creature. If it is
-/// another creature, <then>": the grammar's own shape, so the event, the
+/// An enters trigger that puts N +1/+1 counters on a target creature, then
+/// a rider if it is another creature: the grammar's own shape, so the event, the
 /// target and the counters lower as any ability's do. `then` is one
 /// placeholder instruction, replaced below.
 fn template(n: u64) -> String {

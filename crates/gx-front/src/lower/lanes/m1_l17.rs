@@ -1,24 +1,24 @@
 //! `gx-front::lower::lanes::m1_l17`: the M1L-17 lane's lowering, the
 //! conditions the M1 cards test (CR 603.4, 602.5b, 903.7):
 //!
-//! - "if an opponent has more life than you" and "if an opponent controls
-//!   more creatures than you": an `ExistsPlayer` over the controller's
+//! - An opponent having more life than you, or controlling
+//!   more creatures than you: an `ExistsPlayer` over the controller's
 //!   opponents whose condition compares a bound player's measure with the
 //!   controller's, `Greater`, lowers to [`Cond::OpponentHasMore`]. The
 //!   release writes the bound side as the same expression as the
 //!   controller's with the loop's player in place of the controller, so the
 //!   two sides must lower to one number once the bound player is read as the
 //!   controller (a life total, or the count of a set).
-//! - "for each opponent who has more cards in hand than you": the
+//! - A count of the opponents with more cards in hand than you: the
 //!   `CountPlayers` of the opponents intersected with the same match lowers to
-//!   [`Expr::OpponentsWithMore`]; "for each player who controls fewer
-//!   creatures than you" (a `Matching` of all players, `Less`) lowers to
+//!   [`Expr::OpponentsWithMore`]; a count of the players with fewer
+//!   creatures than you (a `Matching` of all players, `Less`) lowers to
 //!   [`Expr::OpponentsWithFewer`].
-//! - "if you control the artifact with the highest mana value or tied": a
+//! - Controlling the artifact of the highest mana value (a tie counts): a
 //!   controls reading (`flow::controls`) of at least one `Extreme` of a set lowers to
 //!   [`Cond::HighestAmong`] (the highest only, never the lowest).
-//! - "activate only if your life total is at least N greater than your
-//!   starting life total": the activation condition lowers to
+//! - An activation limit of a life total at least N above its starting
+//!   value: the activation condition lowers to
 //!   [`ActCond::LifeAtLeastAboveStart`] through the `limits` hook.
 //!
 //! - "if you're the monarch": a `PlayerState` of `Monarch` for the controller

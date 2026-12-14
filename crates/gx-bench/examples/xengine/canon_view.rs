@@ -336,7 +336,8 @@ pub struct ViewAtArgs<'a> {
 }
 
 /// Also fills `proj.bf_chars`, each permanent's layer results for the `C`
-/// record. Overwrites every battlefield entry's `controller` in `proj` with the
+/// record, but a phased-out one's: it is treated as though it does not exist
+/// (CR 702.26b), and partner B keeps it out of its battlefield. Overwrites every battlefield entry's `controller` in `proj` with the
 /// layer-2 `chars` controller (CR 613.1b, D12): a slot's own controller is the
 /// last folded control change, and a continuous effect that has not been folded
 /// in yet is only in the layer walk. Both the bot view and the `S` records read
@@ -359,6 +360,13 @@ pub fn overlay_controllers<P: Program>(
         let e = chars::get(&ch_view, si);
         if let Some(e) = &e {
             bf.controller = e.controller();
+        }
+        let phased = EmitStore::regions(&mut *g)
+            .slots
+            .get(si)
+            .is_some_and(|s| s.status & status::PHASED_OUT != 0);
+        if phased {
+            continue;
         }
         proj.bf_chars.push(PermChars {
             obj_ref: bf.obj_ref,

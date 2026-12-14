@@ -87,6 +87,12 @@ impl OracleBook {
         if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
             t.on = gx_prog::spell::On::Blocks;
         }
+        // CR 605.4a: a real "tapped for mana" row loses its marker, so its tap is a
+        // plain tap trigger that waits on the stack.
+        if self.mutation == Mutation::ForManaTriggerUsesStack && t.on == gx_prog::spell::On::Tapped
+        {
+            t.this &= !(gx_prog::spell::this::FOR_MANA | gx_prog::spell::this::FOR_MANA_TAPPER);
+        }
         if self.mutation == Mutation::BatchTriggerPerObject && t.on == gx_prog::spell::On::Damage {
             t.this &= !gx_prog::spell::this::PER_SOURCE;
         }
@@ -317,6 +323,7 @@ impl Program for OracleBook {
         fn layout(&self, card: u16) -> u8;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
+        fn has_chance_rows(&self) -> bool;
         fn tally_clamp(&self) -> &Clamp;
         fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];

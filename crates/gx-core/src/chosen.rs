@@ -66,6 +66,11 @@ pub use crate::marks::link::UNLEASH as UNLEASH_LINK;
 /// The unleash answer that declines the counter (CR 702.98a).
 pub const UNLEASH_DECLINED: u16 = 1;
 
+/// A bit of the unleash mark's value: every instance behind the mark is a
+/// granted one. A granted unleash's bar on blocking is read from the granter's
+/// static as it applies now (CR 611.3a, 613.1f), so this mark alone never bars.
+pub const UNLEASH_GRANTED: u16 = 0x4000;
+
 /// The riot answer that gives haste instead of the counter (CR 702.136a).
 pub const RIOT_HASTE: u16 = 1;
 
@@ -182,7 +187,7 @@ pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> 
     u8::try_from(v).ok().filter(|&i| i < WORD_COUNT)
 }
 
-/// Whether the permanent in `slot` entered with unleash (CR 702.98a) and has a
+/// Whether the permanent in `slot` entered with unleash of its own (CR 702.98a) and has a
 /// +1/+1 counter on it now: it can't block ("as long as it has a +1/+1
 /// counter", so the counter is read live, not what its controller chose).
 /// O(1) with no link row live.
@@ -194,9 +199,11 @@ pub fn unleash_bars_block<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool
         return false;
     }
     let r = g.regions();
-    mark(r.links, r.links_free, obj, UNLEASH_LINK).is_some_and(|v| v < MARK_NONE)
-        && (crate::exec::counters::counters_on(g, slot, gx_view::sba_cand::counter::PLUS_ONE) > 0
-            || gx_state::mutant::on("unleash-blocks-without-counter"))
+    mark(r.links, r.links_free, obj, UNLEASH_LINK).is_some_and(|v| {
+        v < MARK_NONE
+            && (v & UNLEASH_GRANTED == 0 || gx_state::mutant::on("granted-unleash-mark-bars"))
+    }) && (crate::exec::counters::counters_on(g, slot, gx_view::sba_cand::counter::PLUS_ONE) > 0
+        || gx_state::mutant::on("unleash-blocks-without-counter"))
 }
 
 /// The chapter number the Saga `obj` (an `ObjRef::to_u32`) chose as it entered

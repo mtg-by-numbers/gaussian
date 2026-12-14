@@ -161,11 +161,23 @@ fn has_not_target(f: &Filter, lo: u8) -> bool {
 
 fn targets_distinct(targets: &[gx_ir::effect::Target], a: ObjRef, b: ObjRef) -> bool {
     match (a, b) {
-        (ObjRef::Target(i), ObjRef::Target(j)) if i != j => targets
-            .get(usize::from(i.max(j)))
-            .is_some_and(|t| has_not_target(&t.filter, i.min(j))),
+        (ObjRef::Target(i), ObjRef::Target(j)) if i != j => {
+            targets.get(usize::from(i.max(j))).is_some_and(|t| {
+                // CR 601.2c, 115.3: a later place of an "up to N" word never names
+                // an earlier place of its word again (the engine's up-to mask).
+                (super::dest::filter_owner_target(&t.filter).is_some()
+                    && same_word(t, i.max(j) - i.min(j)))
+                    || has_not_target(&t.filter, i.min(j))
+            })
+        }
         _ => false,
     }
+}
+
+/// Whether the later target `t`, `back` places after the earlier one, is a place
+/// of the same "up to N" word (`TargetKind::UpTo(_, place)`).
+fn same_word(t: &gx_ir::effect::Target, back: u8) -> bool {
+    matches!(t.kind, gx_ir::effect::TargetKind::UpTo(_, place) if place >= back)
 }
 
 fn needs_target_copy(t: &Text<'_>, oref: ObjRef) -> bool {

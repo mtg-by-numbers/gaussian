@@ -150,6 +150,12 @@ group! {
     /// A payment that moves one permanent from the battlefield offers every
     /// permanent, whatever the text names (wrong, CR 118.12a).
     PayMoveIgnoresFilter,
+    /// A real card's "attach any number of Equipment to it" attaches at most one
+    /// (wrong, CR 701.3a, 608.2d).
+    AttachAnyPicksOne,
+    /// A real card's "an opponent separates those cards into two piles" has the card's
+    /// controller separate them (wrong, CR 700.3).
+    PilesYouSeparate,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -373,6 +379,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-renown-creature-is-renowned-after-its-first-hit-only"],
     ),
     (
+        M::AttachAnyPicksOne,
+        &["701.3"],
+        &["a-real-spell-attaches-any-number-of-equipment-to-the-creature-you-choose"],
+    ),
+    (
+        M::PilesYouSeparate,
+        &["700.3"],
+        &["a-real-spell-reveals-five-cards-and-an-opponent-separates-them-into-two-piles"],
+    ),
+    (
         M::ChooseHostChooserOnly,
         &["701.3"],
         &["a-real-aura-moves-to-a-land-another-player-controls"],
@@ -446,6 +462,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
     (M::PayMoveYoursOnly, "gx-compile::routine::pay_chosen"),
     (M::PayMoveIgnoresFilter, "gx-compile::routine::pay_chosen"),
+    (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
+    (M::PilesYouSeparate, "gx-compile::routine::piles"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -497,5 +515,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DelayedHoldsCardLeftInExile => "delayed-holds-card-left-in-exile",
         M::PayMoveYoursOnly => "pay-move-yours-only",
         M::PayMoveIgnoresFilter => "pay-move-ignores-filter",
+        M::AttachAnyPicksOne => "attach-any-picks-one",
+        M::PilesYouSeparate => "piles-you-separate",
     }
 }

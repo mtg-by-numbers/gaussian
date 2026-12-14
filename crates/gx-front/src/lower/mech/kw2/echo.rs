@@ -1,6 +1,5 @@
-//! Echo (CR 702.30a): "At the beginning of your upkeep, if this permanent
-//! came under your control since the beginning of your last upkeep, sacrifice
-//! it unless you pay [cost]." It expands into an upkeep trigger whose
+//! Echo (CR 702.30a): at your upkeep, if it came under your control since your
+//! last upkeep, sacrifice it unless you pay the cost. It expands into an upkeep trigger whose
 //! intervening "if" is [`Cond::EchoDue`] (CR 603.4; the engine's "echo due"
 //! mark, `gx-core::act::echo`), an optional payment, and "sacrifice this" when
 //! it was not paid. Only a mana echo cost lowers; any other cost refuses

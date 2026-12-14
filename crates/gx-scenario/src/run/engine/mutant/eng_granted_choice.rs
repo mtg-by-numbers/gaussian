@@ -1,6 +1,6 @@
 // group: EngGrantedChoice + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_granted_choice`: engine points for an
-//! "as it enters" choice a permanent grants (riot, read ahead; CR 113.10,
+//! "as it enters" choice a permanent grants (riot, unleash, read ahead; CR 113.10,
 //! 614.1c, 614.12). A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
@@ -11,11 +11,20 @@ group! {
     /// A granted choice reaches the objects of every seat, not only those the
     /// granter's controller puts onto the battlefield (wrong, CR 614.1c, 113.10).
     GrantedChoiceAnySeat,
+    /// The mark a granted unleash leaves bars its object from blocking while it
+    /// has a +1/+1 counter, though the granter's static no longer applies
+    /// (wrong, CR 702.98a, 611.3a, 613.1f).
+    UnleashMarkBars,
+    /// A grant of unleash the object has already asks nothing: one choice where
+    /// each instance makes its own (wrong, CR 702.98a, 702.136b).
+    ChoiceAskedOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::GrantedChoiceAnySeat, "granted-choice-any-seat"),
+    (M::UnleashMarkBars, "granted-unleash-mark-bars"),
+    (M::ChoiceAskedOnce, "granted-choice-asked-once"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -26,12 +35,28 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::GrantedChoiceAnySeat,
-        &["702.155a", "614.1c"],
-        &["a-real-read-ahead-granter-gives-it-only-to-its-controllers-sagas"],
+        &["702.155a", "702.98a", "614.1c"],
+        &[
+            "a-real-read-ahead-granter-gives-it-only-to-its-controllers-sagas",
+            "a-real-granter-gives-unleash-only-to-its-controllers-dogs",
+            "another-seats-dog-is-not-asked-and-not-barred-by-the-granter",
+        ],
+    ),
+    (
+        M::ChoiceAskedOnce,
+        &["702.98a", "614.1c"],
+        &["a-hound-with-its-own-unleash-and-a-granted-one-chooses-twice"],
+    ),
+    (
+        M::UnleashMarkBars,
+        &["702.98a", "611.3a"],
+        &["a-dog-blocks-again-when-the-granter-has-left"],
     ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::GrantedChoiceAnySeat, "gx-core::act::entering::grant"),
+    (M::UnleashMarkBars, "gx-core::chosen"),
+    (M::ChoiceAskedOnce, "gx-core::act::entering::own"),
 ];

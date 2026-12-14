@@ -70,6 +70,7 @@ pub mod modal;
 mod modeword;
 pub mod mostlife;
 // Wave 11.
+pub mod cast_filter;
 pub mod casting;
 pub mod cda;
 pub mod counter;
@@ -97,7 +98,7 @@ pub use case::CaseMarks;
 use census::{MEMO_INIT, MEMO_LOWERED, MEMO_VERDICTS, census_beside, memo_get, memo_put};
 pub use census_out::census_into;
 pub use class::ClassLevel;
-pub(crate) use dedup::{keyword_redundant, push_ability};
+pub(crate) use dedup::{keyword_redundant, push_printed as push_ability};
 pub use faces::judge_card;
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::{Card, Layout};

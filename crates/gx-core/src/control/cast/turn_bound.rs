@@ -66,6 +66,13 @@ pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> b
                         && fl & combat_header_flag::ATTACKERS == 0
                         && gx_state::mutant::on("before-attackers-allows-zero-declared")))
         }
+        // CR 506.8f: a combat phase with no declare blockers step never opens it
+        // (no attacker was declared, CR 508.8).
+        combat_window::DURING_COMBAT_AFTER_BLOCKERS => {
+            (id::BLOCKERS..=id::END_COMBAT).contains(&cur)
+                && (fl & combat_header_flag::ATTACKERS != 0
+                    || gx_state::mutant::on("after-blockers-opens-when-skipped"))
+        }
         combat_window::BEFORE_COMBAT_DAMAGE => before_first(id::DAMAGE) || skipped_end,
         _ => true,
     }

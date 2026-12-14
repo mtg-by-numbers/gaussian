@@ -78,6 +78,7 @@ fn where_of(
         ("attacking-you", _) => Where::AttackingYou,
         ("attacked-you", _) => Where::AttackedYou,
         ("attacking", _) => Where::Attacking,
+        ("blocking", _) => Where::Blocking,
         // CR 110.5, 701.27h: status literals (a quoted filter reads `tapped` earlier).
         ("tapped", _) => Where::Tapped,
         ("untapped", _) => Where::Untapped,

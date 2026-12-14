@@ -1,5 +1,5 @@
-# "Enchanted creature gets +1/+1 for each card in its controller's hand"
-# counts the hand of the creature it is attached to, not the Aura's
+# An Aura that gives its host +1/+1 for each card in the host's controller's
+# hand counts the hand of the creature it is attached to, not the Aura's
 # controller's (CR 613.4c, 301.5f, 303.4m, 402.1): the host's controller is
 # the one whose hand is read, and a draw adds a point at once (CR 611.3a).
 scenario an-aura-counts-its-hosts-hand

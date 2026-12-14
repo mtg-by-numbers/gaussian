@@ -26,6 +26,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::filter::{self, Refusal, Site, Subtypes};
+pub use flow::once::compile_trigger_once;
 use gx_ir::effect::{Body, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
@@ -33,9 +35,6 @@ use gx_prog::filter::prop;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
-
-use crate::filter::{self, Refusal, Site, Subtypes};
-pub use flow::once::compile_trigger_once;
 
 mod counter_test;
 mod guards;
@@ -111,6 +110,7 @@ mod door;
 mod transform;
 pub mod untap_next;
 pub mod until;
+pub mod validate;
 mod value;
 mod word;
 mod word_library;
@@ -121,7 +121,7 @@ pub(crate) use guards::{
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
-pub(crate) use operand::filter_ref_regs;
+pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs};
 use seats::each_seat;
 pub(crate) use value::amount;
 pub(super) use value::player;
@@ -399,7 +399,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Reveal(s) => reveal_line(s, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
-        // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
@@ -417,6 +416,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Populate(_)
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
+        | Effect::CreateTokensSized(..)
         | Effect::BecomeMonarch(_)
         | Effect::Venture(_)
         | Effect::ReselectAttack(_)
@@ -441,13 +441,14 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
-        | Effect::PutSelfAttacking { .. } => m1p::combat::line(e, c, t)?,
+        | Effect::PutSelfAttacking { .. }
+        | Effect::BecomeBlocked(_) => m1p::combat::line(e, c, t)?,
         _ if m1p::fight::owns(e) => m1p::fight::line(e, c, t)?,
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
         }
         Effect::CreateEmblem(_) | Effect::CreateEmblemOf(_) => emblem::line(t)?,
-        Effect::CopySpell(x) => copy_spell::line(x, c, t)?,
+        Effect::CopySpell(_) | Effect::CopySpellTo(_) => copy_spell::effect(e, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
@@ -457,6 +458,8 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         }
         Effect::CreateTokensAttached(..)
         | Effect::CreateTokensAttacking(..)
+        | Effect::CreateTokensAttackingOrWalker(..)
+        | Effect::CreateTokensBlocking(..)
         | Effect::CreateTokenCopiesAttacking(..)
         | Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
@@ -743,6 +746,5 @@ fn compile_at(
     }
     c.regs = c.regs.max(t.peak).max(t.next).max(1) | crate::effects::sets(&t.lines);
     c.reads_event_subject = t.reads_event_subject;
-    c.ops = assemble_text(text.trim_end())?;
-    Ok(c)
+    validate::finish(c, text.trim_end())
 }

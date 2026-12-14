@@ -1,7 +1,7 @@
 //! `gx-front::lower::lanes::m1_state`: the CHUNK-m1state lane's lowering. A
 //! state trigger (CR 603.8), `EventSpec::State`, whose condition is
 //! `ObjectMatches` of the ability's own source against a counters filter
-//! ("when there are four or more page counters on this, ...") lowers to
+//! (a state trigger on four or more page counters on it) lowers to
 //! [`TriggerEvent::State`] of that filter and `SameObject(Source)`. A `Compare`
 //! of a count of permanents with a number ("when you control no Islands",
 //! "when there are no creatures on the battlefield") lowers to

@@ -1,6 +1,6 @@
-# A real land: "As this enters, choose a colour other than black. {T}: Add {B}
-# or one mana of the chosen colour" (Oracle id
-# bff416bb-d193-4c45-b2c1-7c297dbfad08), which enters tapped. The choice is
+# A real land (Oracle id bff416bb-d193-4c45-b2c1-7c297dbfad08) that enters
+# tapped and as it enters has its controller choose a colour other than black;
+# its mana ability adds {B} or one mana of the chosen colour. The choice is
 # made as it enters (CR 614.1c, 614.12) and offers the four other colours: the
 # colour it names is not offered, and the other colours keep their places
 # (CR 105.1). The mana ability is two abilities, {B} and the chosen colour

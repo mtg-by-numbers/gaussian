@@ -92,9 +92,12 @@ fn makes_tokens(b: &Body) -> bool {
             e,
             Effect::CreateTokens(_)
                 | Effect::CreateTokensTapped(_)
+                | Effect::CreateTokensSized(..)
                 | Effect::CreateTokenAndAttach(_)
                 | Effect::CreateTokensAttached(..)
                 | Effect::CreateTokensAttacking(..)
+                | Effect::CreateTokensAttackingOrWalker(..)
+                | Effect::CreateTokensBlocking(..)
                 | Effect::CreateEmblem(_)
                 | Effect::CreateEmblemOf(_)
         ) || matches!(e, Effect::KeywordAct(a) if matches!(**a, KeywordAct::RingTempts(_)))
@@ -248,10 +251,14 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
                 out.push(ring_emblem(st)?);
                 continue;
             }
-            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => (k, false),
+            Effect::CreateTokens(k)
+            | Effect::CreateTokenAndAttach(k)
+            | Effect::CreateTokensBlocking(k, _) => (k, false),
             Effect::CreateTokensTapped(k) => (k, true),
+            Effect::CreateTokensSized(k, _) => (k, false),
             Effect::CreateTokensAttached(k, _, tapped)
-            | Effect::CreateTokensAttacking(k, tapped, _) => (k, *tapped),
+            | Effect::CreateTokensAttacking(k, tapped, _)
+            | Effect::CreateTokensAttackingOrWalker(k, tapped, _) => (k, *tapped),
             _ => continue,
         };
         if k.count != Value::Fixed(0) {

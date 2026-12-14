@@ -65,6 +65,9 @@ pub enum Site {
     TriggerSubject,
     /// A combat restriction or requirement (CR 508.1, 509.1).
     Combat,
+    /// A cost modifier's spell filter, tested as a spell's cost is set (CR 601.2f): what
+    /// [`Site::Other`] is, and the zone the spell is cast from is filled.
+    SpellCost,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }
@@ -122,6 +125,9 @@ pub mod fills {
     /// A blocking restriction, as blockers are declared (CR 509.1b): the
     /// source's attachment is read (CR 301.5).
     pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED;
+    /// The blocker side of a blocking restriction: [`COMBAT`], and the
+    /// blocker's counters are counted as blockers are declared (CR 122.1).
+    pub const COMBAT_BLOCKER: u16 = COMBAT | counters::AT_COMBAT;
     /// A blocking restriction a resolving effect makes: it has no source
     /// permanent to read an attachment from.
     pub const COMBAT_EFFECT: u16 = operand_read::AT_COMBAT;
@@ -143,7 +149,7 @@ pub mod fills {
     /// probe reads no attachment.
     pub const REPLACEMENT: u16 = counters::AT_SCOPE;
     /// An activation condition on the ability's own source (CR 602.5b).
-    pub const ACTIVATION: u16 = counters::AT_ACTIVATION;
+    pub const ACTIVATION: u16 = counters::AT_ACTIVATION | needs::ATTACHED;
     /// A state trigger's condition on its own source (CR 603.8).
     pub const STATE: u16 = counters::AT_STATE;
 }
@@ -237,7 +243,9 @@ fn prop_atom(p: Prop) -> Result<u8, Refusal> {
 fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     match (owner, r) {
-        (_, Relation::TargetPlayer(_)) => Err("engine:target player not built".into()),
+        // CR 108.3, 115.1: an object a chosen player owns.
+        (true, Relation::TargetPlayer(k)) => relation::owned_by_target(k, neg),
+        (false, Relation::TargetPlayer(_)) => Err("engine:target player not built".into()),
         (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
         (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),
@@ -361,6 +369,11 @@ pub(super) fn literal(
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
         Filter::Equipped => worn_lit(atom::worn::EQUIPPED, neg),
         Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
+        // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
+        // (its own slot's attachment, read where the attachment is filled).
+        Filter::IsAttached => {
+            Lit::Atom(atom::ATTACHED_ANY, [cmp::EQ, cmp::NE][usize::from(neg)], 1)
+        }
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
         Filter::HasFamily(f) => Lit::Atom(
@@ -425,6 +438,11 @@ pub(super) fn literal(
         Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
+        // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
+        Filter::CastFrom(z) if site == Site::SpellCost => {
+            sig_lit(sig::CAST_FROM + zone_code(*z), neg)
+        }
+        Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }

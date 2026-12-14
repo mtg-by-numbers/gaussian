@@ -25,7 +25,7 @@ mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
 mod unions;
-mod ward;
+pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
 pub(in crate::lower) use costs::{cost_part, count_one};
@@ -368,6 +368,17 @@ fn excess_rider(
     })
 }
 
+/// The first lane that lowers a pair (or triple) of instructions at `i`, a flip
+/// and the "if you win" after it included (`super::lanes::coin_flip`).
+fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    super::lanes::m1_t15::pair(ins, i)
+        .or_else(|| super::lanes::choose_act::pair(ins, i))
+        .or_else(|| super::lanes::sb_colour::split(ins, i))
+        .or_else(|| super::lanes::prevent_source::pair(ins, i))
+        .or_else(|| super::lanes::coin_flip::pair(ins, i))
+        .or_else(|| super::lanes::hand_discard::triple(ins, i))
+}
+
 /// Lowers a slice of `Instruction` values (shared by [`body`] and
 /// `flow::effects`), matching whole look-take, reveal-until and post-search
 /// reveal chains (`super::library::look`) before single-instruction arms.
@@ -388,12 +399,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // damage source and its next-occurrence prevention
         // (`super::lanes::prevent_source`), or of a revealed hand and its
         // chosen discard (`super::lanes::hand_discard`).
-        if let Some((used, res)) = super::lanes::m1_t15::pair(ins, i)
-            .or_else(|| super::lanes::choose_act::pair(ins, i))
-            .or_else(|| super::lanes::sb_colour::split(ins, i))
-            .or_else(|| super::lanes::prevent_source::pair(ins, i))
-            .or_else(|| super::lanes::hand_discard::triple(ins, i))
-        {
+        if let Some((used, res)) = lane_pair(ins, i) {
             out.push(res?);
             i += used;
             continue;
@@ -486,6 +492,7 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    let x = &*super::lanes::m1_t13::tapper_body(x, ev);
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
     if let Some(r) = super::lanes::triggered(x, ev) {
         return r;
@@ -537,6 +544,7 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // while the announcement and the body lower, so "not the card this became"
     // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to
     // hidden zones (hand, library) cannot track the moved card.
+    let event = super::lanes::m1p_combat::pair_subject(event, x.get("body"));
     let _moved_to = super::filter::self_moved_to(match &event {
         TriggerEvent::ZoneChange { to, objects, .. }
             if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
@@ -666,7 +674,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             if !matches!(origin, Some("Ordinary" | "Crew")) {
                 return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
             }
-            activated(x)
+            activated(x).map(|a| tapcost::crewed(a, origin == Some("Crew")))
         }
         Some("Triggered") => triggered(x, field(x, "event")),
         // A cost modifier (CR 601.2f) is the costred family's; any other

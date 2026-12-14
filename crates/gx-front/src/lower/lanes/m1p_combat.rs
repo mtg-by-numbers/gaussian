@@ -4,24 +4,24 @@
 //! `cache::LOWER_SOURCES`); no shared lowering file changes.
 //!
 //! `PlayerRef::DefendingPlayerOf` of the ability's own source, as the
-//! relation of a filter ("a creature defending player controls": a target
+//! relation of a filter (a creature the defending player controls: a target
 //! filter `ControlledBy(One(DefendingPlayerOf(Source)))`) lowers to
 //! [`Relation::DefendingPlayerOfSource`] (CR 506.2, 508.1b). Any other
 //! object of `DefendingPlayerOf` keeps its refusal.
 //!
 //! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
-//! One(AbilityController) }` ("after this phase, there is an additional
-//! combat phase") lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
+//! One(AbilityController) }` (an additional combat phase after this phase)
+//! lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
 //! Any other actor refuses `shape:additional phase actor`; any other phase
 //! list keeps its `AddedPhases::<name>` refusal.
 //!
-//! "Whenever one or more creatures you control attack" (CR 508.3d, 603.2c:
+//! A trigger on one or more creatures of yours attacking (CR 508.3d, 603.2c:
 //! one batch for the declaration) is the release's `Batch { count: null,
 //! event: Attack { attackers, by: null, defenders: Any }, per: Whole,
 //! including: null }`; it lowers to [`TriggerEvent::AttacksWith`] by any
 //! player with the attackers' own filter and a minimum of one, so it fires
 //! once when the first passing attacker is declared, never once per creature.
-//! "Whenever one or more creatures you control attack a player" is the same
+//! The same trigger on attacking a player is the same
 //! batch with `per: Defender` and `defenders: Players(All | OpponentsOf(you))`
 //! (CR 508.3b, 603.2c); it lowers to [`TriggerEvent::AttacksPlayer`] with the
 //! count as `min`, once for each player attacked. A set `by`, an `including` or a
@@ -36,12 +36,17 @@ use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
     "PlayerRef::DefendingPlayerOf",
     "KeywordAction::AdditionalPhase",
+    "KeywordAction::BecomeBlocked",
+    "ObjectRef::BlockPair",
+    "BlockRole::Attacker",
+    "BlockRole::Blocker",
+    "BlockRole::Other",
     "AddedPhases::Combat",
 ];
 
@@ -49,6 +54,7 @@ pub const KINDS: &[&str] = &[
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     relation: Some(relation),
+    obj_ref: Some(obj_ref),
     effect: Some(effect),
     trigger_event: Some(trigger_event),
     exempt: Some(exempt),
@@ -101,8 +107,106 @@ pub(super) fn single_defender_batch(b: &Value) -> Option<bool> {
     }
 }
 
+/// A block pair (CR 509.3a, 509.3d): "blocks a creature" and "becomes blocked
+/// by a creature"; the other half must be any creature, else it refuses.
+fn block_pair(p: &Value) -> Answer<TriggerEvent> {
+    let ev = at(p, "event").str()?;
+    if !matches!(ev, "Blocks" | "BecomesBlockedBy") {
+        return None;
+    }
+    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+    Some(filter(at(p, "others")).and_then(|others| {
+        let plain = others == Filter::Any || others == creature;
+        if !plain && !quality(&others) {
+            return Err("shape:block pair other".into());
+        }
+        let objects = filter(at(p, "objects"))?;
+        let inner = match ev {
+            "Blocks" => TriggerEvent::Blocks(objects),
+            _ => TriggerEvent::BecomesBlockedBy(objects),
+        };
+        // CR 509.3a, 509.3d: "a white creature", the other creature's test.
+        Ok(if plain {
+            inner
+        } else {
+            TriggerEvent::PairOther(Box::new(inner), others)
+        })
+    }))
+}
+
+/// Whether `f` is a quality of one creature read from its own characteristics
+/// (type, colour, keyword, a power or toughness against a number, whether it
+/// is equipped), the filter of a block pair's other creature (CR 509.3a):
+/// nothing that names an object of the event, a target or a choice.
+fn quality(f: &Filter) -> bool {
+    use gx_ir::value::Value as N;
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(quality),
+        Filter::Not(x) => quality(x),
+        Filter::Type(_)
+        | Filter::Subtype(_)
+        | Filter::Supertype(_)
+        | Filter::Colour(_)
+        | Filter::Colourless
+        | Filter::Multicoloured
+        | Filter::Keyword(_)
+        | Filter::Equipped => true,
+        Filter::Compare(_, _, N::Fixed(_)) => true,
+        _ => false,
+    }
+}
+
+/// "That creature" of a block pair's body (CR 509.3a, 509.3d, 603.2): the
+/// pair's blocker, attacker or the other one of the two. The trigger's
+/// subject is the creature the body names but the row's own is not, so the
+/// row's own is the source (a creature the filter names more widely refuses).
+fn obj_ref(v: &Value) -> Answer<ObjRef> {
+    if kind(v) != Some("BlockPair") {
+        return None;
+    }
+    let (blocks, own) = crate::lower::evsubj::pair()?;
+    let is_own = match args(v).str()? {
+        "Blocker" => blocks,
+        "Attacker" => !blocks,
+        "Other" => false,
+        _ => return None,
+    };
+    Some(match (is_own, own) {
+        (false, _) => Ok(ObjRef::EventSubject),
+        (true, true) => Ok(ObjRef::Source),
+        (true, false) => Err("shape:block pair role".into()),
+    })
+}
+
+/// The `Blocks` event of `ev` read as the attacker's: a body that names the
+/// attacker blocked ("that creature") needs the row whose subject it is (CR
+/// 509.3a, 603.2); any other event, or a body that does not, is unchanged.
+pub(crate) fn pair_subject(ev: TriggerEvent, body: Option<&Value>) -> TriggerEvent {
+    match ev {
+        TriggerEvent::Blocks(o) if body.is_some_and(names_attacker) => {
+            TriggerEvent::BlocksAttacker(o)
+        }
+        TriggerEvent::PairOther(inner, other) => {
+            TriggerEvent::PairOther(Box::new(pair_subject(*inner, body)), other)
+        }
+        _ => ev,
+    }
+}
+
+/// Whether `v` names a block pair's attacker, or its other creature.
+fn names_attacker(v: &Value) -> bool {
+    if kind(v) == Some("BlockPair") {
+        return matches!(args(v).str(), Some("Attacker" | "Other"));
+    }
+    v.arr().is_some_and(|xs| xs.iter().any(names_attacker))
+        || v.obj().is_some_and(|kv| kv.iter().any(|(_, x)| names_attacker(x)))
+}
+
 /// Whole `by: null` `Attack` batch on `Any`, or uncounted single-defender batch on you.
 fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
+    if let Some(p) = v.get("Pair") {
+        return block_pair(p);
+    }
     let b = v.get("Batch")?;
     let a = at(b, "event").get("Attack")?;
     if let Some(walkers) = single_defender_batch(b) {
@@ -232,6 +336,9 @@ fn relation(v: &Value) -> Answer<Relation> {
 /// combat phase of `Keyword(AdditionalPhase)` by the ability's controller;
 /// `None` for every other operation.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    if let Some(x) = a.get("action").and_then(|x| x.get("BecomeBlocked")).filter(|_| k == "Keyword") {
+        return Some(become_blocked(x));
+    }
     let phases = a.get("action")?.get("AdditionalPhase")?.get("phases")?;
     if k != "Keyword" || phases.str() != Some("Combat") {
         return None;
@@ -241,4 +348,15 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         return Some(Err("shape:additional phase actor".into()));
     }
     Some(Ok(Effect::AddCombatAfterThis))
+}
+
+/// "Target unblocked attacking creature becomes blocked" (CR 509.1h, 509.3c):
+/// `Keyword(BecomeBlocked { object: Target(i) })` lowers to
+/// [`Effect::BecomeBlocked`]; any other object refuses.
+fn become_blocked(x: &Value) -> Result<Effect, Refusal> {
+    let object = x.get("object").unwrap_or(&Value::Null);
+    match crate::lower::filter::obj_ref(object) {
+        Ok(o @ ObjRef::Target(_)) => Ok(Effect::BecomeBlocked(o)),
+        _ => Err("shape:become blocked object".into()),
+    }
 }

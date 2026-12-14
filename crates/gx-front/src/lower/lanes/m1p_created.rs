@@ -110,8 +110,8 @@ fn same_object(f: &Value) -> Option<Result<ObjSet, Refusal>> {
     (kind(f) == Some("SameObject")).then(|| filter::obj_ref(args(f)).map(ObjSet::One))
 }
 
-/// "If it (or a matching permanent) would die this turn, exile it instead"
-/// (CR 614.1a, 614.6).
+/// A replacement for the rest of the turn: it (or a matching permanent) is
+/// exiled instead of dying (CR 614.1a, 614.6).
 fn die_exile(z: &Value, a: &Value) -> Answer<Effect> {
     if field(z, "from").str() != Some("Battlefield")
         || field(z, "to").str() != Some("Graveyard")

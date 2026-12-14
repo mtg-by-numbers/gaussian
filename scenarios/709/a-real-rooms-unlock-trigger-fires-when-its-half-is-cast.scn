@@ -1,0 +1,31 @@
+# A real Room (Oracle id e49b902f-a556-4dab-8928-93caf0a3f609) cast as its left half enters with that door
+# unlocked, and the half's "when you unlock this door" trigger goes on the stack (CR 709.5h). Four seats.
+# #5273: it never did in 4,000 games although the Room was cast 22 times.
+scenario a-real-rooms-unlock-trigger-fires-when-its-half-is-cast
+cites 709.5h
+source cr-rule 709.5h
+seats 4
+format commander
+tag faces layouts trigger oracle multiplayer
+def "Stand-in Corridor" oracle e49b902f-a556-4dab-8928-93caf0a3f609
+
+[setup]
+card p1 hand "Stand-in Corridor" as @room
+mana p1 {R}{R}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+events TriggerPend 1

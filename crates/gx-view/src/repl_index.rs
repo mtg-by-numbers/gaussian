@@ -57,6 +57,7 @@ pub use build::{form_counts, reset_form_counts};
 mod bits;
 mod codec;
 use codec::{entry_bytes, entry_from, put_u16, u16_at};
+pub mod chance;
 pub mod commander;
 mod counters;
 mod defs;
@@ -701,7 +702,7 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
         reserve: 0,
         shield,
     };
-    e.set_class(def.class);
+    e.set_class(chance::build_class(def));
     e.set_flags(def.flags);
     e
 }

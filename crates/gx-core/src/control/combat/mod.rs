@@ -56,6 +56,7 @@ pub mod count;
 pub mod damage;
 pub mod declared;
 pub(crate) mod defended;
+mod exert;
 mod pay;
 pub mod require;
 pub(crate) mod reselect;

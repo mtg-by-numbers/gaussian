@@ -9,6 +9,7 @@
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //! | `KeywordAct::Airbend(o)` | `AIRBEND o` | 701.65a |
+//! | `KeywordAct::AirbendEach(s)` | `AIRBEND o`, in one batch over a set | 701.65a, 608.2f |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
@@ -30,13 +31,16 @@
 //! refuses by name.
 
 use super::sacrifice::free_set;
-use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
+use super::{
+    Compiled, Text, counter::PLUS_ONE, emit_choose_hand_word, filter_ref, guards::resolve_obj,
+};
 use crate::filter::Refusal;
 use gx_ir::effect::{KeywordAct, ManifestKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
 use gx_ir::flow::DayNight;
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
+use gx_prog::op::choose_hand;
 
 /// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
 const PICK_MAX: i32 = 31;
@@ -56,8 +60,26 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
         KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
         KeywordAct::Airbend(o) => airbend(*o, t),
+        KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
+        KeywordAct::BecomeCrewed => become_crewed(t),
+        KeywordAct::AttachAnyToChosen { what, player, host } => {
+            super::attach::attach_any(what, player, host, c, t)
+        }
     }
 }
+
+/// The source Vehicle becomes crewed (CR 702.122e): `DESIGNATE ctx.self, #OBJ_CREWED,
+/// ctx.controller` stages `Act(CREWED)` when the crew ability resolves.
+fn become_crewed(t: &mut Text<'_>) -> Result<(), Refusal> {
+    let me = resolve_obj(ObjRef::Source, t)?;
+    t.lines
+        .push(format!("DESIGNATE {me}, #{OBJ_CREWED}, ctx.controller"));
+    Ok(())
+}
+
+/// `DESIGNATE`'s object id of a Vehicle becoming crewed (CR 702.122e):
+/// `gx_core::control::combat::require::OBJ_CREWED`.
+pub const OBJ_CREWED: u8 = 20;
 
 /// The permanent `o` is airbent (CR 701.65a): `AIRBEND o` exiles it and marks
 /// it, on its new object, for its owner to cast for {2} while it stays in
@@ -70,6 +92,17 @@ fn airbend(o: ObjRef, t: &mut Text<'_>) -> Result<(), Refusal> {
         t.lines.push(format!("AIRBEND {card}"));
     }
     Ok(())
+}
+
+/// Every permanent of the set is airbent, in one batch (CR 701.65a, 608.2f).
+/// A scoped wrong compile airbends only the first target of the set.
+fn airbend_each(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if crate::toggle::on("airbend-first-target-only")
+        && matches!(s, ObjSet::One(ObjRef::Target(i)) if *i > 0)
+    {
+        return Ok(());
+    }
+    super::each_obj(s, t.batched, false, t, c, |o| format!("AIRBEND {o}"))
 }
 
 /// It becomes day or night (CR 732.1): `DESIGNATE ctx.controller, DAY_NIGHT, #v`.
@@ -342,7 +375,8 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     if let Some(off) = shift {
         t.lines.push(format!("ADD r{w}, r{w}, r{off}"));
     }
-    t.lines.push(format!("ADD r{k}, r{w}, #{}", n << 8));
+    let n = n as u8;
+    emit_choose_hand_word(k, &format!("r{w}"), n, n, choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{reg}, {any}, r{k}"));
     t.lines
         .push(format!("MOVE_SET s{reg}, #{GRAVEYARD}, #{DISCARD}"));

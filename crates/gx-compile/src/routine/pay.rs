@@ -216,6 +216,11 @@ fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spel
             n: 1,
             filter: filter::compile(f, Site::Other, st)?,
         },
+        // CR 701.59a: graveyard cards of total mana value `n` or more.
+        // CR 701.68a, 701.61a: blight and forage, as an activation's cost makes them.
+        CostPart::CollectEvidence(_) | CostPart::Blight(_) | CostPart::OneOf(_) => {
+            crate::layout::parts::leg(part, st)?
+        }
         other => return Err(crate::layout::parts::part_reason(other).into()),
     })
 }
@@ -556,11 +561,23 @@ fn pair_one_of(
     Ok(())
 }
 
+/// Whether the cost entry pay-family `line` names is mana alone (no leg): a
+/// payer can always leave it unpaid by activating no mana ability (CR 118.3c).
+fn mana_alone(line: &str, c: &Compiled) -> bool {
+    let off = line
+        .rsplit_once("#@F")
+        .and_then(|(_, o)| o.parse::<usize>().ok());
+    off.and_then(|o| c.words.get(o)) == Some(&0)
+}
+
 /// Marks payment `n`'s ask(s) with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
-/// (the caller compiles a `Not` around it). A must payment whose "if you don't"
-/// is read here is asked too: the payer may decline, and the declined payment
-/// takes the consequence (CR 118.12, 118.3c), so [`PAY_MUST`] comes off its ask.
-pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
+/// (the caller compiles a `Not` around it). A must payment of mana alone whose
+/// "if you don't" is read here is asked too: the payer may decline by
+/// activating no mana ability, and the declined payment takes the consequence
+/// (CR 118.12, 118.3c), so [`PAY_MUST`] comes off its ask. Any other must
+/// payment (energy, a card moved, read by an "if you can't") is made whenever
+/// it can be: it poses no ask (CR 118.12, 608.2d).
+pub(super) fn unless(x: &gx_ir::flow::Cond, c: &Compiled, t: &mut Text<'_>) {
     let gx_ir::flow::Cond::Paid(n) = x else {
         return;
     };
@@ -588,6 +605,11 @@ pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
         let Some(ix) = ops_ix(line).filter(|ix| ix & (PAY_PHASE | PAY_OR) == 0) else {
             continue;
         };
+        // Wrong engine (scenario mutant): any must payment may be declined.
+        if ix & PAY_MUST != 0 && !mana_alone(line, c) && !crate::toggle::on("must-payment-declined")
+        {
+            continue;
+        }
         let from = format!(", #{ix}, ");
         // Wrong engine (scenario mutant): the payment stays mandatory.
         let to = if crate::toggle::on("pay-if-you-dont-forced") {

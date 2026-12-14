@@ -2,8 +2,6 @@
 
 Casting and activating are one resumable frame of nine stages, and resolving is a second frame that rechecks targets and runs the routine. A legal-completion check over two views replaces any payment simulation.
 
-<div class="stats"><div class="stat"><span class="stat-q">Cast stages</span><span class="stat-v">9</span><span class="stat-u">CR 601.2a to 601.2i</span></div><div class="stat"><span class="stat-q">Payability check</span><span class="stat-v">1</span><span class="stat-u">exact matching over the seat's supply</span></div><div class="stat"><span class="stat-q">Views across decisions</span><span class="stat-v">2</span><span class="stat-u">cached supply, listing memo</span></div><div class="stat"><span class="stat-q">Growth of derived</span><span class="stat-v">0</span><span class="stat-u">bytes: reserved regions only</span></div></div>
-
 Casting (CR 601.2a to 601.2i) is one `Cast` frame of nine resumable stages, and
 activating (CR 602) is the same frame with a different first stage. Every action
 a stage offers must leave a completion reachable, tested by one exact matching

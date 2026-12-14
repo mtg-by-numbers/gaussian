@@ -1,5 +1,5 @@
-//! `gx-front::lower::lossactive`: "whenever an opponent loses life for the
-//! first time during each of their turns" (CR 102.1, 119.3, 603.2).
+//! `gx-front::lower::lossactive`: a trigger on an opponent's first loss of life
+//! in each of their own turns (CR 102.1, 119.3, 603.2).
 //!
 //! The release names the loser as the intersection of "opponents of the
 //! controller" and "the active player". That is the opponents' first loss of

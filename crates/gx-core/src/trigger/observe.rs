@@ -106,10 +106,24 @@ pub(super) struct Seen<'a> {
 
 /// Whether delayed entry `e`'s event names the object its record follows,
 /// when it follows one (CR 603.7c; `link::NAMED`).
-pub(super) fn named_ok<G: Source + ?Sized>(g: &G, e: &TrigEntry, at: &Seen<'_>) -> bool {
+pub(super) fn named_ok<G: Source + ?Sized>(
+    g: &G,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> bool {
+    // CR 603.7c, 510.2: a damage event's object is the side its row is about
+    // (the source, or the recipient for "is dealt damage"), not a moved object.
+    let who = if at.ev.kind == K::DamageDealt as u8
+        && !gx_state::mutant::on("delayed-damage-names-none")
+    {
+        dmgtrig::named_side(prog, e, at.ev)
+    } else {
+        at.subject
+    };
     g.facts().delayed.get(e.row as usize).is_none_or(|r| {
         r.flags & link::NAMED == 0
-                || r.named == at.subject
+                || r.named == who
                 // Engine point (CR 603.7c): any object's event triggers it.
                 || gx_state::mutant::on("delayed-named-ignored")
     })
@@ -401,6 +415,12 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
         // Engine point (CR 509.3c, 603.2): the declaration of blockers
         // names no attacker for its group.
         0
+    } else if ev.kind == K::DeclareBlocker as u8
+        && e.flags & flags::GROUP != 0
+        && attacker_subject(prog, e)
+    {
+        // CR 509.3a, 603.2: "that creature" of a block row is the attacker.
+        ev.b
     } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
         // CR 303.4, 603.2: a step row about the controller of the
         // enchanted object reads that object as "that creature".
@@ -413,6 +433,17 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
     } else {
         at.subject
     }
+}
+
+/// Whether `e`'s block row names the attacker as its subject ([`seat::ATTACKER_SUBJECT`]).
+#[cold]
+#[inline(never)]
+fn attacker_subject(prog: &dyn Program, e: &TrigEntry) -> bool {
+    // Engine point (CR 509.3a, 603.2): the group names the blocker, as a plain block row's does.
+    !gx_state::mutant::on("block-group-names-the-blocker")
+        && prog
+            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
+            .is_some_and(|t| t.seat & gx_prog::spell::seat::ATTACKER_SUBJECT != 0)
 }
 
 /// The tests after the bucket: qualifier, subject filter, "one or more",
@@ -431,6 +462,9 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         && e.qualifier != 0
         && ev.c() + 1 != u32::from(e.qualifier)
     {
+        return EntryMatch::None;
+    }
+    if !crate::replace::chance::trig_ok(ev, e.qualifier) {
         return EntryMatch::None;
     }
     // CR 121.4: a draw from an empty library draws no card, so
@@ -476,7 +510,7 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return EntryMatch::None;
         }
     }
-    if e.flags & flags::DELAYED != 0 && !named_ok(g, e, at) {
+    if e.flags & flags::DELAYED != 0 && !named_ok(g, prog, e, at) {
         return EntryMatch::None;
     }
     // CR 603.10d: a control-loss trigger looks back to the source's controller

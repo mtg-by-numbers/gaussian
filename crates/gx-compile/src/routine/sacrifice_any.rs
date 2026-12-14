@@ -32,9 +32,10 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::sacrifice::{free_set, record_this_way};
-use super::{Compiled, Text, filter_ref_regs};
+use super::{Compiled, Text, emit_choose_objs_word, filter_ref_regs};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_prog::op::choose_objs;
 
 /// `set`'s filter with `Filter::Controller(Relation::You)` conjoined: the
 /// permanents the ability's controller controls and may sacrifice.
@@ -84,13 +85,12 @@ pub(super) fn line(
     let (k, mask) = (t.reg()?, t.reg()?);
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): one
     // pick for any count.
-    let n: u32 = if crate::toggle::on("sacrifice-any-one") {
+    let n = if crate::toggle::on("sacrifice-any-one") {
         1
     } else {
-        255
+        u8::MAX
     };
-    t.lines
-        .push(format!("ADD r{k}, ctx.controller, #{}", n << 8));
+    emit_choose_objs_word(k, "ctx.controller", 0, n, choose_objs::PLAIN, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     if pick != 0 {
         t.lines.push(format!("SET_OP s{reg}, s0, #1"));

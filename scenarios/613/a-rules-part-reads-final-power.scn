@@ -1,9 +1,10 @@
 # A rules effect is applied after every other continuous effect (CR 613.11), so
 # its scope reads the final power the layers made, and nothing it does feeds
-# back into that power: "each creature with power 3 or greater doesn't untap"
-# never reaches a 1/1 the anthem makes 2/1, reaches the 2/2 the same anthem
-# makes 3/2, and lets that one untap once the anthem is gone. A layer-7c part
-# scoped this way would be an ordering question instead (CR 613.8a).
+# back into that power: a part that stops each creature of power 3 or more
+# from untapping never reaches a 1/1 the anthem makes 2/1, reaches the 2/2 the
+# same anthem makes 3/2, and lets that one untap once the anthem is gone. A
+# layer-7c part scoped this way would be an ordering question instead
+# (CR 613.8a).
 scenario a-rules-part-reads-final-power
 cites 613.11 502.3
 source cr-rule 613.11

@@ -286,6 +286,11 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
+        let to = op == Opcode::CopyStackObjectTo;
+        // CR 707.10d, 707.10e: the copy of `TO` waits for its target's legality.
+        if to && !self.copy_legal(routine, ins, pc)? {
+            return Ok(());
+        }
         // CR 707.10: only a stack object, or a spell that left it with an
         // image held (608.2h), is copied; else the routine goes on.
         let raw = self.val(routine, b, pc, op)?;
@@ -293,7 +298,8 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let Some(who) = self.val(routine, c, pc, op)? else {
+        let who = if to { Self::copy_controller() } else { c };
+        let Some(who) = self.val(routine, who, pc, op)? else {
             self.kill(a);
             return Ok(());
         };
@@ -318,6 +324,9 @@ impl Exec<'_> {
             .with_b(orig.obj.to_u32())
             .with_seat(seat);
         self.stage(orig.held(ev), pc)?;
+        if to {
+            self.stage_copy_target(g, routine, (c, o, orig.obj), pc)?;
+        }
         // Remember the slot and whether the original had targets across a
         // `Replace` suspension (CR 707.10, 707.10c, 616.1).
         // `COPY_STACK_OBJECT_SAME` keeps the original's targets and asks nothing.

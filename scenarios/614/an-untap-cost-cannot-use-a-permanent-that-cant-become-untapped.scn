@@ -1,7 +1,7 @@
-# "If an event can't happen, a player can't choose to pay a cost that
-# includes that event" (CR 614.17b). {Q} as a cost is an untap of the source;
-# under "permanents can't become untapped" a tapped source cannot pay it, so
-# the ability is not offered; once the effect is gone it is.
+# When an event cannot happen, nobody can choose to pay a cost that includes
+# it (CR 614.17b). {Q} as a cost is an untap of the source; under an effect
+# that stops permanents from becoming untapped a tapped source cannot pay it,
+# so the ability is not offered; once the effect is gone it is.
 scenario an-untap-cost-cannot-use-a-permanent-that-cant-become-untapped
 cites 614.17b
 source cr-rule 614.17b

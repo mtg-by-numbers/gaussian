@@ -1,5 +1,5 @@
-# Four seats. "Retrace" means "You may cast this card from your graveyard by
-# discarding a land card as an additional cost to cast it" (CR 702.81a). The
+# Four seats. Retrace (CR 702.81a) lets a card be cast from its owner's graveyard when a land
+# card is discarded as an additional cost. The
 # spell is not exiled when it leaves the stack. A real sorcery dealing 1 damage
 # to any target with mana cost {R} and retrace (Oracle id
 # 05eccdee-84f8-42d5-b79c-36d081656915) is offered from p1's graveyard while p1

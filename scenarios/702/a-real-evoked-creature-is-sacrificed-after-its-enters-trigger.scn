@@ -1,7 +1,6 @@
-# Four seats. "Evoke [cost]" means "You may cast this spell by paying [cost]
-# rather than its mana cost" and "When this permanent enters, if its evoke
-# cost was paid, its controller sacrifices it." (CR 702.74a). A real 2/2
-# flying creature with "When this creature enters, draw two cards" and evoke
+# Four seats. Evoke is an alternative cost, and an enters trigger sacrifices a
+# permanent whose evoke cost was paid (CR 702.74a). A real 2/2
+# flying creature with an enters trigger that draws two cards and evoke
 # {2}{U} (Oracle id 24d0f5e7-0d9e-4b76-900e-a7274e80312d), mana cost {4}{U}:
 # with five mana p1 chooses the evoke cost, and two mana stay. It enters, both of
 # its enters triggers go on the stack, p1 orders them, and both resolve: p1

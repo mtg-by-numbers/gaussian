@@ -118,7 +118,7 @@ fn granted_myriad_lowers_to_the_keyword_ability() {
 #[test]
 fn a_granted_entry_choice_lowers_to_its_entry() {
     use gx_ir::enter::Choose;
-    for (name, want) in [("Riot", Choose::Riot)] {
+    for (name, want) in [("Riot", Choose::Riot), ("Unleash", Choose::Unleash)] {
         match granted(&mech(name, None)) {
             Ok(Ability::Enter(e)) => assert_eq!(e.choose, Some(want), "{name}"),
             other => panic!("{name}: {other:?}"),
@@ -128,10 +128,59 @@ fn a_granted_entry_choice_lowers_to_its_entry() {
     assert!(matches!(got, Ok(Ability::Keyword(gx_ir::keyword::Keyword::ReadAhead))), "{got:?}");
 }
 
-/// CR 702.98a: unleash's second ability, the bar on blocking, is not granted
-/// yet, so a granted unleash refuses by its name rather than lower half of it.
+/// A static granted to the objects of `grant()` whose own subject is `affected`
+/// and whose one change is `change`.
+fn granted_static(affected: &str, change: &str) -> String {
+    format!(
+        r#"{{"kind":"Static","args":{{"kind":"Ordinary","affected":{affected},"changes":[{change}]}}}}"#
+    )
+}
+
+const SELF: &str = r#"{"Objects":{"kind":"One","args":{"kind":"Source"}}}"#;
+const CANT_BE_BLOCKED: &str = r#"{"kind":"Rule","args":{"Prohibit":{"BeBlocked":{"kind":"Any"}}}}"#;
+
+/// CR 613.1f, 113.10, 509.1b: a granted static that is only a rule about the
+/// grantee ("this creature can't be blocked") is that rule among the changes
+/// of the granting static, not a grant: no layer orders it.
 #[test]
-fn a_granted_unleash_is_refused_by_name() {
-    let got = granted(&mech("Unleash", None));
-    assert!(matches!(&got, Err(e) if e == "shape:granted Unleash"), "{got:?}");
+fn a_granted_rule_about_the_grantee_is_a_change_of_the_granter() {
+    let Ability::Static(s) =
+        ability::ability(&grant(&granted_static(SELF, CANT_BE_BLOCKED))).expect("lowers")
+    else {
+        panic!("a static")
+    };
+    assert!(
+        matches!(s.changes.as_slice(), [Change::Rule(_)]),
+        "{:?}",
+        s.changes
+    );
+}
+
+/// The wrong lowering gives nothing (scenario mutant `GrantedSelfRuleDropped`).
+#[test]
+fn the_wrong_compile_toggle_drops_the_granted_rule() {
+    gx_front::toggle::with(Some("granted-self-rule-dropped"), || {
+        let Ability::Static(s) =
+            ability::ability(&grant(&granted_static(SELF, CANT_BE_BLOCKED))).expect("lowers")
+        else {
+            panic!("a static")
+        };
+        assert!(
+            matches!(s.changes.as_slice(), [Change::Pump { .. }]),
+            "{:?}",
+            s.changes
+        );
+    });
+}
+
+/// A granted static of another subject (a player), or one with a layered
+/// change (a pump), keeps its refusal by name: only the rules are proved.
+#[test]
+fn a_granted_static_of_a_layered_change_or_another_subject_still_refuses() {
+    let pump = r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":1},"toughness":{"kind":"Constant","args":1}}}"#;
+    let you = r#"{"Players":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    for (who, what) in [(SELF, pump), (you, CANT_BE_BLOCKED)] {
+        let got = ability::ability(&grant(&granted_static(who, what)));
+        assert_eq!(got.err().as_deref(), Some("Change::GrantAbility"));
+    }
 }

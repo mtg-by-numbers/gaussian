@@ -93,6 +93,7 @@ const GOLDEN: &str = "\
 0x5C CREATE_TOKEN_COPY_EXCEPT
 0x5D CREATE_TOKEN_SIZED
 0x5E COPY_STACK_OBJECT_SAME
+0x5F COPY_STACK_OBJECT_TO
 0x60 TAP
 0x61 UNTAP
 0x62 PHASE_OUT
@@ -148,6 +149,7 @@ const GOLDEN: &str = "\
 0x9A RESTART
 0x9B ENTER_BLOCKING
 0x9C RESELECT
+0x9D BECOME_BLOCKED
 0xA0 IN_SET
 0xA1 TARGET_SHARE
 0xA3 COPY_VALUE
@@ -167,6 +169,7 @@ const GOLDEN: &str = "\
 0xB2 ONCE_TAKEN
 0xB3 ONCE_MARK
 0xB4 AIRBEND
+0xB5 ORDER_COPIES
 ";
 
 #[test]
@@ -205,7 +208,7 @@ fn every_byte_is_an_op_free_or_reserved() {
     }
     // The deferred blocks are released: 0xC0 to 0xFF is free, none reserved.
     assert!(DEFERRED.is_empty());
-    assert_eq!(FREE, (0xB5, 0xFF));
+    assert_eq!(FREE, (0xB6, 0xFF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

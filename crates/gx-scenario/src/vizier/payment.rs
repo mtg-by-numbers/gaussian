@@ -676,6 +676,9 @@ impl Driver<'_> {
             }
         } else {
             self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+            // A symbol two held colours pay asks which (CR 107.4e): the unnamed
+            // units are held back, so the engine lists the named colour's half.
+            self.pick_pay_half(by)?;
         }
         Ok(())
     }

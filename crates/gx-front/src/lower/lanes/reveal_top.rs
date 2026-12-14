@@ -138,7 +138,7 @@ fn cast(a: &Value) -> Result<Effect, Refusal> {
     let one = |v: Option<&Value>| v.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
     let actor = a.get("actor").unwrap_or(&Value::Null);
     let by_you = kind(actor) == Some("One") && kind(args(actor)) == Some("AbilityController");
-    // The cap is the mark of "you may cast it, if its mana value is at most n";
+    // The cap is the mark of an optional cast limited to mana value at most n;
     // without one the cast is of exactly one, inside an "optional".
     let well = plain_ok && by_you && a.get("action").and_then(Value::str) == Some("CastSpell")
         && if cap.is_some() { one(count.get("UpTo")) } else { one(count.get("Exactly")) };

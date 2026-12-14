@@ -48,7 +48,7 @@ pub(super) use entry::answer as entry_answer;
 use entry::entry_run;
 pub(super) use entry::excluded_colour;
 pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
-use legal::check_entry;
+use legal::{chance_cost, check_entry};
 pub use legal::{choices, enumerate};
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
 use stage::{payload_need, put_rows};
@@ -415,9 +415,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    _d: Decision,
+    d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
+    if class_of(action) == class::MANA {
+        return repl::chance::activate_mana(cx, f, d.seat, action);
+    }
     if class_of(action) != class::CHOOSE {
         return Err(StepError::OutOfRange);
     }
@@ -473,6 +476,9 @@ pub fn answer_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(act::ActError::Frame(StepError::BadFrame(f.at)));
     }
     check_entry(&mut cx, f, chosen)?;
+    if cx.env.derive.prog.has_chance_rows() {
+        chance_cost(&mut cx, f, chosen)?;
+    }
     let buried = buried::before(&mut cx, f).map_err(act::ActError::Frame)?;
     under_mark(&mut cx, |cx| {
         if cx.decision().map_err(act::ActError::Frame)?.is_some() {
@@ -524,10 +530,34 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     chosen: Chosen,
 ) -> Result<act::Acted, act::ActError> {
+    if cx.env.derive.prog.has_chance_rows() {
+        return answer_chance(cx, f, chosen);
+    }
     check_entry(cx, f, chosen)?;
     check_numbering(cx)?;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)?;
     let out = answer_with(cx, f, chosen, &mut rows);
+    cx.env.derive.work.put_repl(rows.into_buf());
+    out
+}
+
+/// [`answer_frame`] for a program with coin or die rows (CR 705.3, 706.2).
+#[cold]
+fn answer_chance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    chosen: Chosen,
+) -> Result<act::Acted, act::ActError> {
+    check_entry(cx, f, chosen)?;
+    let (cost, ch) = chance_cost(cx, f, chosen)?;
+    check_numbering(cx)?;
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)?;
+    let mut out = answer_chance_with(cx, f, chosen, (cost, ch), &mut rows);
+    if matches!(out, Ok(act::Acted::Done { .. }))
+        && let Err(e) = repl::chance::settle(cx, &rows)
+    {
+        out = Err(act::ActError::Frame(e));
+    }
     cx.env.derive.work.put_repl(rows.into_buf());
     out
 }
@@ -547,6 +577,38 @@ fn answer_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cursor,
         Some(chosen),
     )?;
+    carry_on(cx, rows, batch, next)
+}
+
+fn answer_chance_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    chosen: Chosen,
+    (cost, ch): (u16, bool),
+    rows: &mut Rows<'_>,
+) -> Result<act::Acted, act::ActError> {
+    let (batch, cursor) = load(cx, f, rows).map_err(act::ActError::Frame)?;
+    let next = {
+        let env = &mut *cx.env;
+        let via = ch.then(|| crate::act::shuffle::Via::new(&mut *env.chance));
+        repl::phase1_via(
+            &mut *cx.g,
+            &mut *cx.d,
+            &mut env.derive,
+            rows,
+            cursor,
+            Some(chosen),
+            via.as_ref()
+                .map(|v| v as &dyn crate::act::shuffle::ShuffleSource),
+        )?
+    };
+    if cost > 0 {
+        let decider = cx.read(f.at as usize + Off::at(G::SLOTS).decider(), 1) as u8;
+        return under_mark(cx, |cx| {
+            repl::chance::spend_generic(cx, decider, cost).map_err(act::ActError::Frame)?;
+            carry_on(cx, rows, batch, next)
+        });
+    }
     carry_on(cx, rows, batch, next)
 }
 
