@@ -60,28 +60,14 @@ pub enum Reach {
     OverLimit,
 }
 
-/// Answers `d` with entry `i`, then every question that follows with its first way to go on
-/// (`DONE` before the listed order, never `ABANDON`), until priority. `None` when it does not
-/// end at a priority decision.
-fn settle<A: Arena>(work: &mut A, d: &Decision, i: u16) -> Option<Decision> {
-    let mut o = work.answer(d, i).ok()?;
-    for _ in 0..8 {
-        let Outcome::Decision(n) = o else { return None };
-        if n.kind == DecisionKind::Priority {
-            return Some(n);
-        }
-        let codes = work.list(&n);
-        let pick = (0..codes.len() as u16)
-            .filter(|&k| !abandon(codes[usize::from(k)]))
-            .min_by_key(|&k| class_of(codes[usize::from(k)]) != class::DONE)?;
-        o = work.answer(&n, pick).ok()?;
-    }
-    None
-}
+/// Deepest sequence of answers `reach` follows.
+const DEPTH: usize = 12;
 
-/// Depth first over the sequences of listed mana abilities (one may need what an earlier one
-/// added, so the order counts). `live` is the original position, `work` and `aux` are copies to
-/// play on.
+/// Depth first over the answers that lead from the priority decision `d0`: at a priority
+/// decision the listed mana abilities (one may need what an earlier one added, so the order
+/// counts), at a question every answer but `ABANDON` (`DONE` first), so each choice of a colour
+/// is tried. `live` is the original position, `work` and `aux` are copies to play on. `set` is
+/// the codes answered so far.
 pub fn reach<A: Arena>(
     (live, work, aux): (&A, &mut A, &mut A),
     d0: &Decision,
@@ -97,14 +83,15 @@ pub fn reach<A: Arena>(
     let mut d = *d0;
     for &c in set.iter() {
         let at = work.list(&d).iter().position(|&x| x == c);
-        let Some(next) = at.and_then(|i| settle(work, &d, i as u16)) else {
-            return Reach::Unreached;
-        };
-        d = next;
+        match at.map(|i| work.answer(&d, i as u16)) {
+            Some(Ok(Outcome::Decision(next))) => d = next,
+            _ => return Reach::Unreached,
+        }
     }
     let codes = work.list(&d);
     let mut over = false;
-    if let Some(t) = codes.iter().position(|&c| c == target) {
+    let priority = d.kind == DecisionKind::Priority;
+    if let Some(t) = codes.iter().position(|&c| priority && c == target) {
         aux.restore(work);
         match search(&*aux, work, &d, &mut vec![t as u16], left) {
             Verdict::Completed => return Reach::Found(set.clone()),
@@ -112,7 +99,21 @@ pub fn reach<A: Arena>(
             _ => {}
         }
     }
-    for c in codes.into_iter().filter(|&c| class_of(c) == class::MANA) {
+    let mut next: Vec<u32> = codes
+        .into_iter()
+        .filter(|&c| {
+            if priority {
+                class_of(c) == class::MANA
+            } else {
+                !abandon(c)
+            }
+        })
+        .collect();
+    next.sort_by_key(|&c| class_of(c) != class::DONE);
+    if set.len() >= DEPTH {
+        next.clear();
+    }
+    for c in next {
         set.push(c);
         let v = reach((live, work, aux), d0, target, set, left);
         set.pop();
