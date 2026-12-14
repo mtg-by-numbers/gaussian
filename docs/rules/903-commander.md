@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.9 | A commander may return to the command zone | none | `definition` | partial: see 903.9a and 903.9b; gx n/a: definition, proved by 903.9a and 903.9b |
 | 903.9a | From graveyard or exile, at state-based check time | `gx-core::control::sba` owner's choice | `check` | follows; gx follows (1 scn) |
 | 903.9b | Instead of hand or library: a replacement | `gx-core::replace` with a rules entry in `gx-view::repl_index` | `index` | partial: always applied first; gx follows (1 scn) |
-| 903.9c | A merged or melded commander returns with all components | `gx-core::replace` moves every component | `op` | unknown: not located; gx unbuilt; gx not-impl: merged or melded commanders not built |
+| 903.9c | A merged or melded commander put into the command zone by 903.9b: only the commander card goes there, each other component to the zone the move was going to | `gx-core::replace::values::redirected` keeps the destination; `gx-state::event::emit::pile` splits the pile | `op` | unknown: not located; gx follows (2 scn) |
 | 903.10 | Commander win and loss rules | none | `definition` | follows; gx unbuilt |
 | 903.10a | 21 combat damage from one commander: loss | `gx-core::control::sba` reads `CMDR_DAMAGE` (704.6c) | `check` | follows; gx follows (1 scn) |
 | 903.11 | No cards from outside the game except by named rules | `gx-prog::format` outside-game pool empty | `table` | partial: wishes reach a sideboard; gx unproven |
@@ -107,7 +107,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | A chosen colour counts in the identity all game: a white commander that chose blue pays 2 life for two colours | 903.4b |
 | Commander cast, killed, returned by its owner, cast again: second cast costs 2 more | 903.8, 903.9a |
 | Commander bounced to hand: owner chooses command zone; another replacement on the same move is ordered with it | 903.9b, 616.1 |
-| Merged commander dies: every component goes to the command zone if chosen | 903.3c, 903.9c |
+| Merged commander put into the command zone (903.9b): only the commander goes, each other component to where the move was going | 903.3c, 903.9c |
 | 21 combat damage from one commander over three turns: loss; 21 split over two commanders: no loss | 903.10a |
 | Brawl, four seats: life 30, 60-card deck, no commander damage loss | 903.12d, 903.12f, 903.12h |
 | A static scope names only the commander: the marker follows the card out of the command zone and back (`a-static-reaches-only-commander-creatures`) | 903.3, 611.3a |

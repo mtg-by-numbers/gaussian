@@ -23,6 +23,9 @@ group! {
     /// Melding a non-commander permanent with its commander partner drops the
     /// commander marker from the resulting melded permanent (wrong, CR 903.3b).
     MeldDropsPartnerCommander,
+    /// A melded commander put into the command zone takes every component
+    /// there, not only the commander (wrong, CR 903.9c).
+    MeldAllComponentsToCommand,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -31,6 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StackSpellLosesCardTypes, "stack-spell-loses-card-types"),
     (M::DayNightChecksAtDraw, "daynight-checks-at-draw"),
     (M::MeldDropsPartnerCommander, "meld-drops-partner-commander"),
+    (M::MeldAllComponentsToCommand, "meld-all-components-to-command"),
 ];
 
 /// The `gx_compile::toggle::on` name a compile-toggle variant turns on.
@@ -72,6 +76,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["903.3b"],
         &["a-melded-commander-remains-its-owners-commander"],
     ),
+    (
+        M::MeldAllComponentsToCommand,
+        &["903.9c"],
+        &[
+            "a-melded-commander-sent-home-leaves-its-other-half-in-the-hand",
+            "a-melded-commander-first-sent-home-leaves-its-other-half-in-the-hand",
+        ],
+    ),
 ];
 
 /// The module each variant breaks.
@@ -84,4 +96,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StackSpellLosesCardTypes, "gx-view::chars::copy"),
     (M::DayNightChecksAtDraw, "gx-core::control::step"),
     (M::MeldDropsPartnerCommander, "gx-state::event::emit::pile"),
+    (M::MeldAllComponentsToCommand, "gx-state::event::emit::pile"),
 ];
