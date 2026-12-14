@@ -39,6 +39,7 @@ mod hone;
 pub(crate) mod linked;
 pub mod part;
 mod quiet;
+pub mod relocate;
 pub mod riot;
 pub mod stamp;
 pub(crate) mod statics;

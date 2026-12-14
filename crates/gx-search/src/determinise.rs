@@ -36,6 +36,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::n4 as lay;
 use gx_state::zone::{self, ZoneKind};
+use gx_view::ce::relocate;
 use gx_view::chars::adopt;
 use gx_view::derive::{Buffer, Source};
 use gx_view::seat_view;
@@ -96,6 +97,11 @@ pub struct Redeal {
     pub(crate) n_links: usize,
     /// The root's pinned slots, for the last [`Self::mark_derived`].
     pub(crate) pinned: [u32; adopt::WORDS],
+    /// The root's slots whose `ce` entries go with their card, with `pinned`.
+    riders: [u32; adopt::WORDS],
+    /// What `adopt::plain_slots` says of the root, with `pinned`.
+    plain: [u32; adopt::WORDS],
+    hand: [u32; adopt::WORDS],
     move_rows: bool,
     /// What is dealt: every hidden slot unless a clairvoyant search said
     /// otherwise ([`Self::set_sight`]).
@@ -139,6 +145,9 @@ impl Redeal {
             link_owners: vec![0; lay::S / 2].into_boxed_slice(),
             n_links: 0,
             pinned: [0; adopt::WORDS],
+            riders: [0; adopt::WORDS],
+            plain: [0; adopt::WORDS],
+            hand: [0; adopt::WORDS],
             move_rows: true,
             sight: Sight::Masked,
             cache_stamp: 0,
@@ -243,7 +252,7 @@ impl Redeal {
         let (rows_moved, rows_marked) = if hit {
             self.mark_derived_with((root_g, root_d), d, self.cache_pinned_ok)
         } else {
-            let mv = self.move_rows && adopt::pinned(root_g, d, &mut self.pinned);
+            let mv = self.move_rows && self.pin(root_g, d);
             self.cache_stamp = stamp;
             self.cache_seat = seat;
             self.cache_sight = self.sight;
@@ -293,27 +302,66 @@ impl Redeal {
     /// clears the fresh mask). `d` is the fork of `root.1`, not yet written.
     /// Returns (rows moved, rows marked).
     pub fn mark_derived(&mut self, root: (&St, &Dv), d: &mut Dv) -> (u32, u32) {
-        let mv = self.move_rows && adopt::pinned(root.0, d, &mut self.pinned);
+        let mv = self.move_rows && self.pin(root.0, d);
         self.mark_derived_with(root, d, mv)
+    }
+
+    /// Reads what may move from root `g` (`d` its `derived`, or a fork of it not
+    /// yet written); false when nothing may (`adopt::pinned`).
+    fn pin(&mut self, g: &St, d: &mut Dv) -> bool {
+        let ok = adopt::pinned(g, d, &mut self.pinned, &mut self.riders);
+        if ok {
+            adopt::plain_slots(g, &self.pinned, &mut self.plain, &mut self.hand);
+        }
+        ok
+    }
+
+    /// The dealt pairs' rows: each moves with its card or is marked dirty, and
+    /// the `ce` entries of the riders that moved follow them. Returns (rows
+    /// moved, rows marked).
+    fn move_rows_of(&self, root: (&St, &Dv), d: &mut Dv) -> (u32, u32) {
+        let (mut moved, mut marked, mut any) = (0, 0, false);
+        let rv = root.1.view();
+        let f = root.0.facts();
+        // The moves of cards whose `ce` entries go with them; `stays` when one
+        // could not: its new slot is dirty, so `ce` is rebuilt whole.
+        let (mut rides, mut n, mut stays) = ([(0u16, 0u16); relocate::MOST], 0, false);
+        let mut parts = d.parts();
+        let sets = (&self.pinned[..], &self.plain[..], &self.hand[..]);
+        for (dst, src) in self.dealt_pairs() {
+            if src == dst {
+                // The card was dealt to the slot it came from: the row
+                // forked with it is its own.
+                moved += 1;
+                continue;
+            }
+            let rider = self.riders[src / 32] & (1 << (src % 32)) != 0;
+            let full = rider && n == rides.len();
+            if full || !adopt::pair_moves(&f, sets, src, dst) {
+                parts.dr.set_dirty_slot(dst, facet::CHARS_BASE);
+                marked += 1;
+                stays |= rider;
+                continue;
+            }
+            any |= adopt::adopt_row(&rv, &mut parts, src, dst);
+            moved += 1;
+            if rider {
+                rides[n] = (src as u16, dst as u16);
+                n += 1;
+            }
+        }
+        if n > 0 && !stays {
+            relocate::relocate(&f, d, &rides[..n]);
+        }
+        adopt::adopted(d, any);
+        (moved, marked)
     }
 
     /// [`Self::mark_derived`] given a precomputed `mv` and `self.pinned`.
     fn mark_derived_with(&mut self, root: (&St, &Dv), d: &mut Dv, mv: bool) -> (u32, u32) {
         let (mut moved, mut marked) = (0, 0);
-        let mut any = false;
         if mv {
-            let rv = root.1.view();
-            let f = root.0.facts();
-            for (dst, src) in self.dealt_pairs() {
-                if adopt::row_moves_in(&f, &self.pinned, src, dst) {
-                    any |= adopt::adopt_row(&rv, d, src, dst);
-                    moved += 1;
-                } else {
-                    d.regions().set_dirty_slot(dst, facet::CHARS_BASE);
-                    marked += 1;
-                }
-            }
-            adopt::adopted(d, any);
+            (moved, marked) = self.move_rows_of(root, d);
         } else {
             let mut dr: DerivedRegions<'_> = d.regions();
             for (t, &c) in self.runs.iter().enumerate() {

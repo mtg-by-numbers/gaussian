@@ -5,15 +5,14 @@ use super::{ID, entry_from_bytes, entry_to_bytes, flag, head, part};
 use crate::derive::DeriveError;
 use gx_state::store::d06_layers::CeEntry;
 
-/// The sort key of walk order (613.3, 613.7).
-fn key(e: &CeEntry) -> (u8, u8, u32, u16, u8) {
-    (
-        e.layer,
-        (e.flags & flag::CDA == 0) as u8,
-        e.ts,
-        e.effect,
-        e.part,
-    )
+/// The sort key of walk order (613.3, 613.7). Two characteristic-defining
+/// entries of one timestamp go by their sources' slots: a build numbers its
+/// statics in slot order, so this is the order of `effect` there, and it stays
+/// so when an entry moves with its card (`relocate`).
+fn key(e: &CeEntry) -> (u8, u8, u32, u16, u16, u8) {
+    let cda = e.flags & flag::CDA != 0;
+    let slot = if cda { e.src as u16 } else { 0 };
+    (e.layer, (!cda) as u8, e.ts, slot, e.effect, e.part)
 }
 
 pub(super) struct Builder<'b> {
@@ -77,32 +76,38 @@ impl Builder<'_> {
         Ok(())
     }
 
-    /// Insertion sort into walk order; entries are few (S/2 at most).
+    /// [`sort`] of the entries pushed.
     pub(super) fn sort(&mut self) {
-        for i in 1..self.n {
-            let mut j = i;
-            while j > 0 {
-                let (lo, hi) = self.out.split_at_mut(CeEntry::SIZE * j);
-                let (Some(a), Some(b)) = (
-                    lo.get_mut(CeEntry::SIZE * (j - 1)..),
-                    hi.get_mut(..CeEntry::SIZE),
-                ) else {
-                    break;
-                };
-                if key(&entry_from_bytes(a)) <= key(&entry_from_bytes(b)) {
-                    break;
-                }
-                a.swap_with_slice(b);
-                j -= 1;
+        sort(self.out, self.n);
+    }
+}
+
+/// Puts the first `n` entries of `out` in walk order and numbers them:
+/// an insertion sort, entries are few (S/2 at most).
+pub(super) fn sort(out: &mut [u8], n: usize) {
+    for i in 1..n {
+        let mut j = i;
+        while j > 0 {
+            let (lo, hi) = out.split_at_mut(CeEntry::SIZE * j);
+            let (Some(a), Some(b)) = (
+                lo.get_mut(CeEntry::SIZE * (j - 1)..),
+                hi.get_mut(..CeEntry::SIZE),
+            ) else {
+                break;
+            };
+            if key(&entry_from_bytes(a)) <= key(&entry_from_bytes(b)) {
+                break;
             }
+            a.swap_with_slice(b);
+            j -= 1;
         }
-        for i in 0..self.n {
-            let at = CeEntry::SIZE * i;
-            if let Some(b) = self.out.get_mut(at..at + CeEntry::SIZE) {
-                let mut e = entry_from_bytes(b);
-                e.order = i as u16;
-                b.copy_from_slice(&entry_to_bytes(&e));
-            }
+    }
+    for i in 0..n {
+        let at = CeEntry::SIZE * i;
+        if let Some(b) = out.get_mut(at..at + CeEntry::SIZE) {
+            let mut e = entry_from_bytes(b);
+            e.order = i as u16;
+            b.copy_from_slice(&entry_to_bytes(&e));
         }
     }
 }
