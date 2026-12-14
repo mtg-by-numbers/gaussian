@@ -79,6 +79,23 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// An accepted payment with a symbol two colours of the pool can pay asks
+    /// which (extort's `{W/B}`, CR 107.4e, 118.13b): `payment auto` takes the
+    /// first half the engine lists.
+    pub(super) fn pick_pay_half(&mut self, by: usize) -> Result<(), Refusal> {
+        while let Some(half) = self
+            .pending_choice()?
+            .filter(|p| p.topic == "announce" && !p.mode)
+            .and_then(|p| p.choices.first().copied())
+        {
+            if self.read()?.decision != Some((by as u8, "choose")) {
+                break;
+            }
+            self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(half))])?;
+        }
+        Ok(())
+    }
+
     /// Puts the activation's targets into `args`, unless it is modal: a modal
     /// ability poses its modes before its targets (CR 602.2b), so those come
     /// back to be answered after it ([`Self::answer_activation`]).

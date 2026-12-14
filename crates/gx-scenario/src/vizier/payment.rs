@@ -533,6 +533,7 @@ impl Driver<'_> {
             (Payment::Auto, PaymentPending::None) if paid.is_some() => {}
             (Payment::Auto, PaymentPending::Ask(s)) if usize::from(s) == by => {
                 self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+                self.pick_pay_half(by)?;
             }
             (Payment::Auto, PaymentPending::Window { seat, .. }) if usize::from(seat) == by => {
                 self.named_then_auto(at, by, (&explicit, &produced))?;
