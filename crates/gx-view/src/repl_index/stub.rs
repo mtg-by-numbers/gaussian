@@ -341,6 +341,11 @@ stubs! {
         flags: flags::OPTIONAL,
         ..def(K::CopyStack, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// A coin flip of yours uses heads as its stated result (CR 705.3; test card set only).
+    COIN_ALWAYS_HEADS = 0xF701, "Stub Coin Always Heads" => [ReplDef {
+        qualifier: super::chance::QUAL_COIN,
+        ..def(K::Chance, routine::code(routine::ADD, 0), filter::YOU)
+    }];
     /// "If this permanent would leave the battlefield for a hand or the
     /// command zone, you may exile it instead" (optional, affected SELF;
     /// CR 614.1a, 616.1; a commander's card replacement beside its 903.9b

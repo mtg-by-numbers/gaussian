@@ -35,7 +35,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 705 | Group title | none | `definition` | none |
 | 705.1 | A coin flip is a two-sided random object | `gx-state::rng` `FLIP` op | `op` | follows: seeded stream; gx follows |
 | 705.2 | Effects that care only about heads or tails | `gx-compile::routine` branch on the flip result; "if you win the flip" is `Cond::FlipWon` (`FLIP`, then `EQ` with heads, the controller calling heads; `scenarios/705/a-won-flip-pumps-the-creature-cast-after-blockers.scn`, `scenarios/705/a-lost-flip-leaves-the-creature-alone.scn`, mutants `TailsWinsFlip`, `FlipAlwaysWon`) | `compile` | follows; gx follows |
-| 705.3 | An effect states a flip's result or its winner | `gx-core::replace` instead routine on `Chance` (coin) | `index` | follows; gx not-impl: no scenario cites it |
+| 705.3 | An effect states a flip's result or its winner | `gx-core::replace::chance` (`an-effect-states-the-result-of-a-coin-flip`, `CoinStatedResultIgnored`) | `index` | follows; gx follows on stand-in cards (no real card of 705.3 compiles yet, measured at 287dd6484) |
 | 706 | Group title | none | `definition` | none |
 | 706.1 | The effect names the die and how many | `gx-core::exec` `ROLL` operands (`scenarios/706/a-roll-names-its-die-and-how-many.scn`, `DieResultMisread`) | `op` | follows; gx partial (706.1 partial) |
 | 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind (same scenario, `DieResultMisread`) | `front` | follows; gx partial (706.1a partial) |

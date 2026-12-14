@@ -191,6 +191,14 @@ impl Prog {
         }
     }
 
+    /// Notes that card id `card` is in the game (`ScenarioProgram::note_card`); an all-`oracle`
+    /// scenario has no coin or die stub.
+    pub fn note_card(&mut self, card: u16) {
+        if let Prog::Scen(p) = self {
+            p.note_card(card);
+        }
+    }
+
     /// Binds card id `card` to `row`.
     pub fn bind(&mut self, card: u16, row: usize) -> Result<(), String> {
         match self {
