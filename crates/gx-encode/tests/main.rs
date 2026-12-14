@@ -18,6 +18,7 @@ macro_rules! files {
 
 files! {
     card_facts = "card_facts.rs",
+    card_templates = "card_templates.rs",
     choose_name = "choose_name.rs",
     choose_object_operand = "choose_object_operand.rs",
     conformance = "conformance.rs",
