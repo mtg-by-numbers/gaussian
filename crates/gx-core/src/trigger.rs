@@ -328,8 +328,9 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
 
 /// CR 702.130a, 603.7c: a blocked trigger of a compiled ability keeps the
 /// defending seat of its attacker (`REF_SEAT`, seat + 1), so it still
-/// resolves when the attacker is gone by then. A change row (`b` is a count)
-/// names no seat.
+/// resolves when the attacker is gone by then. A change row (`b` is a count,
+/// an effect made the attacker blocked, CR 509.3c) names its attacker `a`, so
+/// it keeps the seat the same way.
 fn blocked_defender<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -339,7 +340,9 @@ fn blocked_defender<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     if ev.kind != K::Act as u8
         || ev.cause != act_kind::BLOCKERS_DECLARED
         || p.flags & pflag::PROGRAM == 0
-        || ev.flags() & crate::control::combat::BLOCKERS_CHANGED != 0
+        // Engine point (CR 509.3c): a change row saves no seat.
+        || (ev.flags() & crate::control::combat::BLOCKERS_CHANGED != 0
+            && gx_state::mutant::on("become-blocked-saves-no-defender"))
     {
         return;
     }
