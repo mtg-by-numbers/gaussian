@@ -1,0 +1,60 @@
+# Four seats. A real instant with convoke costs {1}{G} (Oracle id
+# 8b33d890-7d67-44a8-a253-e2b171d7ca9d). The only other source is a real
+# artifact whose {T} ability costs {1} and adds {G}{U} (Oracle id
+# 44503105-3e13-408d-a44f-37d503c61d72), and the seat has no mana: convoke
+# pays the spell's own cost only, so a creature can pay a pip of the spell
+# and never the artifact's {1}; the artifact never activates, and the instant
+# is not listed. A second real convoke instant of {1}{R} (Oracle id
+# 9c0073d7-a12a-45ba-8ac3-9e2230e2fb06) is listed, two red creatures paying
+# its pips (CR 702.51a, 601.2g, 605.1a).
+scenario convoke-never-pays-a-mana-abilitys-own-cost
+cites 702.51
+source cr-rule 702.51a
+seats 4
+format commander
+tag cast convoke mana oracle multiplayer
+def "Stand-in Filter" oracle 44503105-3e13-408d-a44f-37d503c61d72
+def "Stand-in Instant" oracle 8b33d890-7d67-44a8-a253-e2b171d7ca9d
+def "Stand-in Burn" oracle 9c0073d7-a12a-45ba-8ac3-9e2230e2fb06
+def "Ember Sprite" oracle 1a668cef-bdc5-410b-b9e3-044e4203a0aa
+
+[setup]
+card p1 battlefield "Stand-in Filter" as @filter
+card p1 battlefield "Ember Sprite" as @acolyte
+card p1 battlefield "Ember Sprite" as @second
+card p1 hand "Stand-in Instant" as @instant
+card p1 hand "Stand-in Burn" as @burn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @instant
+castable @burn
+
+[actions]
+p1 cast @burn
+
+[expect]
+decision p1 choose
+offered choose @acolyte
+
+[actions]
+p1 choose @acolyte
+p1 choose done
+
+[expect]
+decision p1 choose
+offered convoke
+
+[actions]
+p1 convoke
+p1 choose @acolyte
+p1 choose @second
+
+[expect]
+tapped @acolyte
+tapped @second

@@ -521,11 +521,7 @@ fn merge_slot_tap_pay(
     match sm {
         activate::SlotMana::None => {
             if tap_mask != 0 {
-                if !supply
-                    .flex
-                    .push_counted(unit::key(0, 0, gen_attr), tap_mask)
-                    && can_generic
-                {
+                if !supply.flex.push_tap(unit::key(0, 0, gen_attr), tap_mask) && can_generic {
                     *gen_only = gen_only.saturating_add(1);
                 }
             } else if can_generic {
@@ -564,9 +560,9 @@ fn merge_slot_tap_pay(
             // tap-pay unit. The source becomes one `Multi` bucket of
             // exclusive alternatives: each mana alternative, and the unit.
             let (tap_key, tap_alt) = if tap_mask != 0 {
-                (unit::key(0, 0, gen_attr), tap_mask)
+                (mana::coupled::tap_pay_key(gen_attr), tap_mask)
             } else if can_generic {
-                (0, mana::multi::GEN_ONLY)
+                (mana::coupled::tap_pay_key(0), mana::multi::GEN_ONLY)
             } else {
                 return false;
             };

@@ -11,7 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
-use super::alts::Alts;
+use super::alts::{Alts, GroupedAlts};
 use super::branch::unmerge_units;
 use super::energy::spend;
 use super::legs::{self, Budget};
@@ -258,6 +258,37 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     Ok((first.map(|f| (f, first_idx, n, alt, chosen)), pool_mask, at))
 }
 
+/// Pushes a source with an each-unit ability and others as one `Multi` source
+/// of the alternatives `alt` reads (CR 106.1, 605.3a); `false`, nothing pushed,
+/// when it reads none or `s.multi` has no room.
+fn each_pushed(alt: &Alts, s: &mut Supply) -> bool {
+    let Some(g) = alt.each_alts() else {
+        return false;
+    };
+    match (
+        g.keys.get(..g.len),
+        g.amts.get(..g.len),
+        g.masks.get(..g.len),
+    ) {
+        (Some(k), Some(a), Some(mk)) => s.multi.push_with(k, a, mk),
+        _ => false,
+    }
+}
+
+/// [`SlotMana::Multi`] of an unfixed shape when some alternative of `g` is
+/// admitted under `admit`, else [`SlotMana::None`].
+fn other_if_admitted(g: &GroupedAlts, admit: u128) -> SlotMana {
+    let admitted = g
+        .keys
+        .get(..g.len)
+        .is_some_and(|ks| ks.iter().any(|&k| mana::admits(admit, k)));
+    if admitted {
+        SlotMana::Multi(MultiShape::Other)
+    } else {
+        SlotMana::None
+    }
+}
+
 /// Pushes one source whose one-unit abilities fall in `nb` restriction classes
 /// as one `Multi` source: it adds one unit under one of the classes `bk`, any
 /// of that class's types (CR 605.3a, 106.1, 106.6). `false`, nothing pushed,
@@ -347,6 +378,11 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         // Every alternative the same one unit: the first is exact.
         let same = nb == 1 && alt.mask.count_ones() == 1;
         if !same {
+            // CR 106.1, 605.3a: an each-unit ability beside others is one
+            // alternative of the source's one tap, each unit flexible.
+            if each_pushed(&alt, s) {
+                return Ok(SourceKind::Multi);
+            }
             // Single restriction key, all one-unit: cheapest exact bucket (`I444b`).
             if nb == 1 {
                 if let Some(units) = bk.get(..1)
@@ -540,6 +576,10 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         let nb = alt.buckets(&mut bk);
         let same = nb == 1 && alt.mask.count_ones() == 1;
         if !same {
+            // An each-unit source is no fixed shape tap-pay can take out.
+            if let Some(g) = alt.each_alts() {
+                return Ok(other_if_admitted(&g, admit));
+            }
             if nb == 1 {
                 return Ok(match bk.first().copied() {
                     Some(u) if mana::admits(admit, u.0) => SlotMana::SingleFlex {
@@ -572,16 +612,7 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             }
             // A grouped / one-type source is not a fixed shape tap-pay can take out.
             if let Some(g) = alt.grouped_alts() {
-                return Ok(
-                    if g.keys
-                        .get(..g.len)
-                        .is_some_and(|ks| ks.iter().any(|&k| mana::admits(admit, k)))
-                    {
-                        SlotMana::Multi(MultiShape::Other)
-                    } else {
-                        SlotMana::None
-                    },
-                );
+                return Ok(other_if_admitted(&g, admit));
             }
             if nb > 1 {
                 return Ok(SlotMana::Multi(MultiShape::Other));
