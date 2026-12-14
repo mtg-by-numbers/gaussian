@@ -33,6 +33,8 @@ mod mana;
 mod mana_follow;
 #[path = "canon_offer.rs"]
 mod offer;
+#[path = "canon_shield.rs"]
+mod shield;
 #[path = "canon_unless.rs"]
 mod unless;
 
@@ -241,6 +243,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     blk_rows: Vec<(u16, u16, u16, u32, u32)>,
     /// A divided cast's plan (CR 601.2d): its stack object, then a share per target.
     divide_plan: Vec<u16>,
+    /// A contested shield's split (CR 615.7): its row, batch, then (source, left) pairs.
+    shield_plan: Vec<u32>,
     /// The combat damage step's division plans (CR 510.1c), one block per
     /// attacker, posed at the step's first amount ask (canon_combat_division.rs).
     combat_plans: Vec<u16>,
@@ -350,6 +354,7 @@ pub fn play_canon_with<P: Program>(
         atk_chosen: Vec::new(),
         blk_rows: Vec::new(),
         divide_plan: Vec::new(),
+        shield_plan: Vec::new(),
         combat_plans: Vec::new(),
         trig_rows: Vec::new(),
         kick: kick::KickState::from_env(),

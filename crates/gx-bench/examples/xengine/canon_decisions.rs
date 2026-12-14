@@ -331,7 +331,7 @@ impl<P: Program> CanonSession<'_, P> {
             .map(|s| ObjRef::from_u32(s.stack_source))
     }
 
-    fn frame_ref(&mut self, at: u16) -> Option<FrameRef> {
+    pub(super) fn frame_ref(&mut self, at: u16) -> Option<FrameRef> {
         let r = EmitStore::regions(self.g);
         frame_at(r.frames, r.control.used, at)
     }
@@ -357,6 +357,9 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if let Some(res) = self.altpay_pick_answer(&d, &buf[..n]) {
             return res;
+        }
+        if let Some(i) = self.shield_split(&d, &buf[..n]) {
+            return i.map_or(Ok(Outcome::Decision(d)), |i| self.apply_native(&d, i));
         }
         if let Some(i) = self.object_pick(&d, &buf[..n]) {
             return self.apply_native(&d, i);
