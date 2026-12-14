@@ -65,6 +65,9 @@ pub enum Site {
     TriggerSubject,
     /// A combat restriction or requirement (CR 508.1, 509.1).
     Combat,
+    /// A cost modifier's spell filter, tested as a spell's cost is set (CR 601.2f): what
+    /// [`Site::Other`] is, and the zone the spell is cast from is filled.
+    SpellCost,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }
@@ -430,6 +433,11 @@ pub(super) fn literal(
         Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
+        // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
+        Filter::CastFrom(z) if site == Site::SpellCost => {
+            sig_lit(sig::CAST_FROM + zone_code(*z), neg)
+        }
+        Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }

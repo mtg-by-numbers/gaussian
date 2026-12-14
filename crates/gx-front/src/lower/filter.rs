@@ -554,6 +554,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             PlayerSet::Opponents(PlayerRef::You) => Filter::Owner(Relation::Opponent),
             _ => return Err(shape("relation")),
         },
+        Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
         Some("AttachedTo") => attached_to(a)?,
         // CR 201.2a: "with the same name as" an earlier target; compile lowers only a target.

@@ -89,7 +89,7 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let free = fl & flag::FREE != 0;
     // 601.2f, 118.7: increases and reductions from the battlefield, for
     // the spell's characteristics on the stack, locked with the total.
-    let (inc, mut red, mut only) = costmods::at_total(cx, o)?;
+    let (inc, mut red, mut only) = costmods::at_total(cx, f, o)?;
     let mut skipped = false;
     let mut base = if free {
         [0; 8]

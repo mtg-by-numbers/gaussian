@@ -50,6 +50,10 @@ pub mod sig {
     pub const OWNER: u32 = 40;
     /// Zone, one-hot (library 0 to command 6).
     pub const ZONE: u32 = 48;
+    /// The zone a spell is being cast from, one-hot (library 0 to command 6), in the
+    /// zone field's upper byte (CR 601.2a): set only where a cost modifier's spell
+    /// filter reads it (`Active::collect`), so every other candidate holds none.
+    pub const CAST_FROM: u32 = ZONE + 8;
     /// Status: 16 bits.
     pub const STATUS: u32 = 64;
     /// Keywords: 48 bits.
@@ -331,6 +335,16 @@ impl Filter {
     /// filter answers too. The chosen-type atom reads them too (CR 607.2).
     pub const fn reads_subtypes(&self) -> bool {
         self.needs & needs::SUBTYPES != 0
+    }
+
+    /// Whether a clause tests the zone the spell is cast from ([`sig::CAST_FROM`]), so
+    /// the candidate must be given it (CR 601.2a): a scan of at most [`MAX_CLAUSES`] masks.
+    pub fn reads_cast_from(&self) -> bool {
+        const MASK: u128 = 0x7f << sig::CAST_FROM;
+        self.clauses
+            .iter()
+            .take(usize::from(self.n))
+            .any(|c| c.mask & MASK != 0)
     }
 
     /// Whether an atom tests the commander marker, so [`Candidate::commander`]

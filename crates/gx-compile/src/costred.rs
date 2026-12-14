@@ -59,7 +59,7 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Who::Opponents => flag::OPPONENTS,
         Who::All => flag::YOU | flag::OPPONENTS,
     };
-    let filter = compile(&m.spells, Site::Other, st)?;
+    let filter = compile(&m.spells, Site::SpellCost, st)?;
     // A row is read from the battlefield, where "this spell" is no spell.
     if filter
         .atoms

@@ -177,3 +177,35 @@ fn real_cast_from_faces_lower() {
     // The test of the event's creature is not the source's: it keeps refusing.
     assert!(lowered(&ix, OTHER_OBJECT).is_none());
 }
+
+/// Real creature: "Spells you cast from your graveyard cost {1} less to cast."
+const YARD_ONE_LESS: &str = "2c1d288a-22ea-482c-947e-f3ab04172da0";
+/// Real creature: "Spells you cast from your graveyard cost {1} less to cast."
+const YARD_ONE_LESS_LORD: &str = "1f65c853-5262-4b75-b324-1fe0c165170d";
+
+#[test]
+fn a_cost_reduction_of_spells_cast_from_your_graveyard_lowers() {
+    use gx_ir::costred::Who;
+    use gx_ir::filter::{Filter, Relation};
+    let Some(dir) = ogram::default_dir() else {
+        println!("cast_from: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+    for oid in [YARD_ONE_LESS, YARD_ONE_LESS_LORD] {
+        let abs = lowered(&ix, oid).unwrap_or_else(|| panic!("{oid} refused"));
+        let m = abs
+            .iter()
+            .find_map(|a| match a {
+                Ability::CostMod(m) => Some(m),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{oid}: {abs:?}"));
+        assert_eq!(m.who, Who::You);
+        assert_eq!(m.pips, vec![(None, 1)]);
+        let f = format!("{:?}", m.spells);
+        assert!(f.contains("CastFrom(Graveyard)"), "{f}");
+        assert!(f.contains(&format!("{:?}", Filter::Owner(Relation::You))), "{f}");
+    }
+}
