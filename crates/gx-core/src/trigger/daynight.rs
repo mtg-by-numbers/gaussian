@@ -8,5 +8,7 @@ use gx_state::event::emit::face_change;
 pub(super) fn changed<G: EmitStore + ?Sized>(g: &mut G, ev: &gx_state::event::Event) -> bool {
     use face_change::day_night::NEITHER;
     let was = g.regions().header.day_night;
-    ev.cause == face_change::DAY_NIGHT && was != NEITHER && u32::from(was) != ev.c()
+    // Engine point: the first day or night is heard as a change.
+    let first = gx_state::mutant::on("day-night-hears-the-first");
+    ev.cause == face_change::DAY_NIGHT && (was != NEITHER || first) && u32::from(was) != ev.c()
 }
