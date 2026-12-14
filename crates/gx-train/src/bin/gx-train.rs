@@ -34,6 +34,7 @@ const USAGE: &str = "\
 usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
        gx-train score --out TSV --net NET... [--corpus DIR]... [FILE.gxtrain...]
        gx-train gxnet inspect|kit NET   (the gxnet command, mlp/1 and attn/1 registered)
+       gx-train gxnet eval-corpus NET CORPUS LIMIT OUT [--check-scalar]
   --arch A           mlp | attn (mlp)
   --out NET          the gxnet/2 file written, and (for mlp) its float checkpoint .gxtw
   --corpus DIR       every *.gxtrain in DIR, by name; repeat for a window of runs
@@ -576,9 +577,15 @@ fn run(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// The `gxnet` command (`gx_infer::tool`) with `mlp/1` and `attn/1` registered
-/// at the level: its `kit` loads a fitted net and checks it against its `GOLD`.
+/// The `gxnet` command (`gx_infer::tool`) with `mlp/1`, `mlp/2` and `attn/1`
+/// registered at the level: its `kit` loads a fitted net and checks it against
+/// its `GOLD`, and `eval-corpus` dumps exact CPU outputs on a `.gxtrain` file.
 fn gxnet(argv: &[String]) -> Result<(), String> {
+    if let Some((sub, rest)) = argv.split_first()
+        && sub == "eval-corpus"
+    {
+        return gx_train::eval_corpus::run_cli(rest);
+    }
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
     let archs = Archs::for_level(lv);
     let out = gx_infer::tool::run(argv, &Registry::builtin(), &archs)?;
