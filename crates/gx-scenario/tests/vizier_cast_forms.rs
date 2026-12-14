@@ -505,3 +505,31 @@ fn an_extorts_payment_names_the_colour_it_spends_of_a_hybrid_symbol() {
     ok(&st, act, "B.life = 17");
     ok(&st, act, "A.life = 21");
 }
+
+const LEVELER: &str = "bc0fc535-357a-4d83-8d64-34337222cc4b";
+const BIG_LEVELER: &str = "eb4e6d97-f5df-4290-b193-912f44f43a67";
+
+fn leveler(level: u32, id: &str) -> String {
+    format!(
+        "card oracle \"{id}\" as $s {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; counters = {{\"level\": {level}}}; }} card oracle \"{VAN}\" as $d {{ owner = A; zone = A.library; }} mana A = {{ red: 2 }};"
+    )
+}
+
+#[test]
+fn a_levelers_bars_are_printed_lines_so_a_band_ability_is_named_by_its_line() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 702.87a, 711.1, 711.2: level up is line 1; each band prints its bar, its
+    // size and then its abilities, so the second band's ability is line 7 and
+    // the first band's, no longer in force at level 3, is line 4.
+    let st = leveler(3, LEVELER);
+    let (code, out) = once(&st, "A activate $s ability printed 7;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert_eq!(once(&st, "A activate $s ability printed 4;").0, Code::Illegal);
+    // A band's keywords that follow one another are one line ("two keywords
+    // on a line"), so the pump after them is line 8 at the open band.
+    let big = leveler(8, BIG_LEVELER);
+    let (code, out) = once(&big, "A activate $s ability printed 8;");
+    assert_eq!(code, Code::Legal, "{out}");
+}

@@ -127,7 +127,14 @@ pub(super) fn printed_lines(
     let mut out: Vec<Line> = Vec::new();
     let (mut groups, mut skip) = (groups.iter(), 0usize);
     let base = rows.last().map_or(0, |r| r.end);
+    let level_bars = leveler_bars(c);
     for (idx, (a, r)) in c.abilities.iter().zip(rows).enumerate() {
+        if level_bars.contains(&idx) {
+            out.push(Line {
+                rows: 0..0,
+                special: None,
+            });
+        }
         for (j, _) in bars
             .iter()
             .enumerate()
@@ -137,6 +144,11 @@ pub(super) fn printed_lines(
                 rows: base + j..base + j + 1,
                 special: None,
             });
+        }
+        // A band's keyword grants that follow one another print on one line
+        // ("Flying, trample"), as a keyword line does (`keyword_groups`).
+        if idx > 0 && !level_bars.contains(&idx) && band_keywords(a, &c.abilities[idx - 1]) {
+            continue;
         }
         let (lines, special) = match a {
             Ability::ColourIndicator(_) | Ability::CanBeCommander => continue,
@@ -165,6 +177,75 @@ pub(super) fn printed_lines(
         ));
     }
     out
+}
+
+/// The ability indices a leveler's level bars print before (CR 702.87a, 711.1,
+/// 711.2): each band's bar is a printed line of its own, and carries no
+/// ability. A band starts where an ability's gate (the level range it holds
+/// in) differs from the one before it; a card with no level up has none.
+fn leveler_bars(c: &gx_front::ir::card::Card) -> Vec<usize> {
+    use gx_front::ir::ability::{Ability, ActCond};
+    use gx_front::ir::effect::{Counter, Effect};
+    use gx_front::ir::filter::{Filter, ObjRef};
+    use gx_front::ir::flow::Cond;
+    use gx_front::ir::statics::StaticCond;
+    let up = c.abilities.iter().any(|a| {
+        matches!(a, Ability::Activated { body, .. }
+            if matches!(body.effects.first(), Some(Effect::AddCounters { counter: Counter::Level, .. })))
+    });
+    if !up {
+        return Vec::new();
+    }
+    let gate = |a: &Ability| -> Option<Filter> {
+        match a {
+            Ability::Static(s) => match &s.cond {
+                Some(StaticCond::SourceMatches(f)) => Some((**f).clone()),
+                _ => None,
+            },
+            Ability::Activated { limits, .. } => match &limits.cond {
+                Some(ActCond::SourceMatches(f)) => Some(f.clone()),
+                _ => None,
+            },
+            Ability::Triggered { body, .. } => match body.effects.first() {
+                Some(Effect::Intervening(Cond::OnEvent(w))) => match &**w {
+                    Cond::Is(ObjRef::Source, f) => Some(f.clone()),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+    let mut out = Vec::new();
+    let mut last: Option<Filter> = None;
+    for (i, a) in c.abilities.iter().enumerate() {
+        if let Some(g) = gate(a)
+            && last.as_ref() != Some(&g)
+        {
+            out.push(i);
+            last = Some(g);
+        }
+    }
+    out
+}
+
+/// Whether `a` and `prev` are both keyword grants of one level band (the same
+/// gate), which print on one line (CR 702.87a, 711.2).
+fn band_keywords(
+    a: &gx_front::ir::ability::Ability,
+    prev: &gx_front::ir::ability::Ability,
+) -> bool {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::change::Change;
+    let grant = |x: &Ability| match x {
+        Ability::Static(s) if s.cond.is_some() && !s.changes.is_empty() => s
+            .changes
+            .iter()
+            .all(|c| matches!(c, Change::GrantKeyword(_)))
+            .then(|| s.cond.clone()),
+        _ => None,
+    };
+    matches!((grant(a), grant(prev)), (Some(x), Some(y)) if x == y)
 }
 
 /// How many abilities an entry replacement prints: one for "enters tapped"
