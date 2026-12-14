@@ -436,7 +436,7 @@ impl Walk<'_, '_> {
             };
             let p = &resolved;
             match (p.op, regs) {
-                (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, x, r),
+                (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, (Some(o), x), r),
                 (Op::Copy, None) => {}
                 (Op::SetTypes | Op::RemoveTypes, _) => {
                     apply(p, x, (ctl, self.f.left), regs);
