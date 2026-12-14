@@ -76,38 +76,38 @@ pub(super) fn line_once(
             (!inverted).then(|| hole(t))
         }),
     };
+    let found_before = t.found_live;
+    // CR 118.12, 603.2h, 608.2d: an action that begins with a payment is the
+    // payment's own choice (yes or no, or one pick list), and is taken when the
+    // payment is made: the mark follows it and reads whether it was.
+    if let (Some(idx), [Effect::Pay(p) | Effect::PayMust(p), rest @ ..]) = (once, steps) {
+        let n = u8::try_from(crate::routine::pay::ordinal(t))
+            .map_err(|_| Refusal::from("compile:payment number"))?;
+        crate::routine::created::lines(&[Effect::Pay(p.clone())], c, t)?;
+        let m = t.next;
+        let paid = crate::routine::pay::cond(n, c, t)?;
+        let skip = hole(t);
+        t.release(m, c);
+        t.lines.push(format!("ONCE_MARK #{idx}"));
+        let at = t.pc();
+        fill(t, skip, format!("JUMP_IF_NOT {paid}, #{at}"));
+        crate::routine::created::lines(rest, c, t)?;
+        t.found_live |= found_before;
+        if let Some(skip) = none {
+            let end = t.pc();
+            fill(t, skip, format!("JUMP #{end}"));
+        }
+        return Ok(());
+    }
     let mark = t.next;
     let d = t.reg()?;
     t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
     let jump = hole(t);
     t.release(mark, c);
-    // CR 118.12, 603.2h: an action that begins with a payment is taken when the
-    // payment is made, so the mark follows it and reads whether it was.
-    let paid_first = match (once, steps) {
-        (Some(_), [Effect::Pay(_) | Effect::PayMust(_), ..]) => true,
-        (Some(idx), _) => {
-            t.lines.push(format!("ONCE_MARK #{idx}"));
-            false
-        }
-        _ => false,
-    };
-    let found_before = t.found_live;
+    if let Some(idx) = once {
+        t.lines.push(format!("ONCE_MARK #{idx}"));
+    }
     match steps {
-        [first, rest @ ..] if paid_first => {
-            let n = u8::try_from(crate::routine::pay::ordinal(t))
-                .map_err(|_| Refusal::from("compile:payment number"))?;
-            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
-            let m = t.next;
-            let paid = crate::routine::pay::cond(n, c, t)?;
-            let skip = hole(t);
-            t.release(m, c);
-            if let Some(idx) = once {
-                t.lines.push(format!("ONCE_MARK #{idx}"));
-            }
-            let at = t.pc();
-            fill(t, skip, format!("JUMP_IF_NOT {paid}, #{at}"));
-            crate::routine::created::lines(rest, c, t)?;
-        }
         // CR 608.2c: "discard [cards], then draw that many": the later steps
         // read what the discard moved, and none of them is read itself.
         [first @ Effect::Discard(_), rest @ ..] if !rest.is_empty() && t.this_way.read() => {

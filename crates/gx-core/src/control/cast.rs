@@ -547,7 +547,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
         // carry mask when it resolves into a permanent.
-        if fl & flag::ALT != 0 {
+        if fl & flag::ALT != 0 || origin::escape::cast_with(cx.g, o) {
             origin::designate_alt(cx, o)?;
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).

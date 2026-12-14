@@ -389,6 +389,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
             "a-real-may-put-a-hand-card-on-the-bottom-then-draw-is-one-pick-list",
             "a-real-may-put-a-hand-card-on-the-bottom-with-an-empty-hand-asks-nothing",
             "a-real-free-cast-from-hand-is-one-pick-list",
+            "a-once-each-turn-action-with-a-payment-is-taken-when-the-payment-is-made",
         ],
     ),
     (

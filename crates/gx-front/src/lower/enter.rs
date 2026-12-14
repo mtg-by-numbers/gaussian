@@ -58,6 +58,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod escaped;
+
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
@@ -80,6 +82,8 @@ pub const KINDS: &[&str] = &[
     // "Enters prepared" (CR 723.3a, 614.1c).
     "EventChange::Entry",
     "BattlefieldState::Prepared",
+    // "Escapes with counters" (CR 702.138c): the event's escaped state.
+    "ObjectState::Escaped",
     // "You may have it enter as a copy of a permanent" (CR 614.1c, 707.2).
     "BattlefieldState::CopyOf",
     "Instruction::Optional",
@@ -282,7 +286,8 @@ fn own_entering(ev: Option<&Value>) -> bool {
 mod day;
 
 fn entry(x: &Value) -> Result<Entry, Refusal> {
-    if !own_entering(x.get("event")) {
+    let escaped = escaped::entering(x.get("event"));
+    if !own_entering(x.get("event")) && !escaped {
         return Err(shape("enter event"));
     }
     let ins = x
@@ -292,6 +297,11 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
         .unwrap_or(&[]);
     if ins.is_empty() {
         return Err(shape("empty body"));
+    }
+    if escaped {
+        let mut e = Entry::default();
+        body(ins, &mut e)?;
+        return escaped::counters(e);
     }
     if let [i] = ins
         && kind(i) == Some("If")

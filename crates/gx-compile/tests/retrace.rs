@@ -114,3 +114,29 @@ fn jump_start_compiles_once_and_refuses_beside_retrace() {
     let both = compile(&sorcery([0; 6], 1, vec![c_ab(Casting::Retrace), c_ab(Casting::JumpStart)]), &st);
     assert_eq!(both.err().as_deref(), Some("engine:jump-start cost"));
 }
+
+#[test]
+fn escape_compiles_to_one_exile_leg_and_refuses_beside_other_legs() {
+    use gx_ir::effect::Destination;
+    let st = Subtypes::default();
+    let yard = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Not(Box::new(Filter::SameObject(gx_ir::filter::ObjRef::Source))),
+    };
+    let cost = Cost {
+        parts: vec![
+            CostPart::Mana(ManaCost { pips: [0, 0, 0, 2, 0, 0], generic: 2, ..ManaCost::default() }),
+            CostPart::Move { set: yard, count: 3, to: Destination::Exile },
+        ],
+    };
+    let esc = || c_ab(Casting::Escape(Box::new(cost.clone())));
+    let row = compile(&sorcery([0; 6], 1, vec![esc()]), &st).expect("escape compiles");
+    let r = row.casting.records[0];
+    assert!(r.escape() && !r.alternative() && !r.flashback());
+    assert_eq!(r.alt.kind, gx_prog::spell_legs::EXILE_FROM_GRAVEYARD);
+    assert_eq!(r.alt.n, 3);
+    let flash = c_ab(Casting::Retrace);
+    let bad = compile(&sorcery([0; 6], 1, vec![flash, esc()]), &st);
+    assert_eq!(bad.err().as_deref(), Some("engine:escape cost"));
+}

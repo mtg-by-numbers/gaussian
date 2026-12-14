@@ -32,6 +32,7 @@ pub(super) const ALL: &[(u8, &str)] = &[
     (super::TOP_GRANT, "TOP_GRANT"),
     (super::RETRACE, "RETRACE"),
     (super::JUMP_START, "JUMP_START"),
+    (super::escape::CAST_AS, "escape::CAST_AS"),
     (exile_permit::HELD_CAST_AS, "HELD_CAST_AS"),
     (exile_permit::HELD_CAST_AS_COLOUR, "HELD_CAST_AS_COLOUR"),
 ];
@@ -71,6 +72,7 @@ mod tests {
         let origin = include_str!("../origin.rs");
         let own = u8_consts(origin, |_| true);
         let ext = u8_consts(include_str!("foretell.rs"), |n| n == "CAST_AS")
+            + u8_consts(include_str!("escape.rs"), |n| n == "CAST_AS")
             + u8_consts(include_str!("plot.rs"), |n| n == "CAST_AS")
             + u8_consts(include_str!("exile_permit.rs"), |n| {
                 n.starts_with("HELD_CAST_AS")
