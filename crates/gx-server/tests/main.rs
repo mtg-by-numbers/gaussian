@@ -46,6 +46,7 @@ files! {
     session = "session.rs",
     session_life = "session_life.rs",
     soak = "soak.rs",
+    spellbench_combat = "spellbench_combat.rs",
     spellbench_core = "spellbench_core.rs",
     tcp_game = "tcp_game.rs",
     view_facts = "view_facts.rs",
