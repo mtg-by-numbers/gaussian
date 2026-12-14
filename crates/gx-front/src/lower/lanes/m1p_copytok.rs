@@ -143,10 +143,14 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         }
         let except = except(copy.get("exceptions").unwrap_or(&Value::Null))?;
         let e = a.get("entry").unwrap_or(&Value::Null);
-        let plain = null(e.get("controller"))
-            && empty(e.get("counters"))
-            && empty(e.get("states"));
-        if !plain {
+        let at = match e.get("states").and_then(Value::arr) {
+            None | Some([]) => None,
+            Some([s]) if s.get("Attacking").and_then(Value::obj).is_some() => {
+                Some(super::token_attacking::defender(s.get("Attacking").unwrap())?)
+            }
+            _ => return Err("engine:token entry".into()),
+        };
+        if !(null(e.get("controller")) && empty(e.get("counters"))) {
             return Err("engine:token entry".into());
         }
         let PlayerSet::One(who) = player_set(a.get("players").unwrap_or(&Value::Null))? else {
@@ -155,12 +159,16 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         let amount = tokens.first().and_then(|t| t.get("amount"));
         let count = number(amount.unwrap_or(&Value::Null))?;
         let of = obj_ref(copy.get("object").unwrap_or(&Value::Null))?;
-        Ok(Effect::CreateTokenCopies(Box::new(CopyTokens {
+        let made = Box::new(CopyTokens {
             count,
             who,
             of,
             except,
             tapped: matches!(e.get("tapped"), Some(Value::Bool(true))),
-        })))
+        });
+        Ok(match at {
+            None => Effect::CreateTokenCopies(made),
+            Some(at) => Effect::CreateTokenCopiesAttacking(made, at),
+        })
     })())
 }
