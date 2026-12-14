@@ -111,6 +111,8 @@ pub enum Act {
         /// otherwise the created token).
         creating: Option<String>,
         targets: Vec<Target>,
+        /// `mode_group N = [mode K]`: the modes picked, one-based (CR 700.2).
+        modes: Vec<u32>,
         costs: Vec<(&'static str, String)>,
         producing: Option<String>,
         x: Option<u32>,

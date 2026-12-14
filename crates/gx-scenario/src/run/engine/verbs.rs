@@ -406,7 +406,8 @@ impl<G: Layout> Game<G> {
         let ex = z == zone::exile(n) && !(as_ == cast_as::ON_ADVENTURE && ctl == seat);
         let lib = z == zone::library(usize::from(own));
         let cs: &[(u8, u8)] = match (gy, ex, lib) {
-            (true, _, _) => &[(0, 8), (0, 9), (1, 9), (0, 10)],
+            // Face 1 of mode 9 is retrace (CR 702.81a), face 2 jump-start (CR 702.133a).
+            (true, _, _) => &[(0, 8), (0, 9), (1, 9), (2, 9), (0, 10)],
             (_, true, _) => &[(0, 12), (1, 12), (2, 12)],
             (_, _, true) => &[(0, 13), (1, 13)],
             _ => &[(0, 0), (0, 14)],
