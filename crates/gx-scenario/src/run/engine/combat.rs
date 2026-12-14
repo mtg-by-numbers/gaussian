@@ -123,7 +123,7 @@ impl<G: Layout> Game<G> {
     pub(super) fn offered_codes(&mut self, verb: Verb, args: &[Arg]) -> Option<[u32; 2]> {
         match (verb, args) {
             (Verb::Attack, [Arg::Handle(h), to]) => {
-                let slot = self.live_slot(h)? as u16;
+                let slot = self.combat_slot(h).ok()?;
                 let t = match to {
                     Arg::Seat(s) => u32::from(s.0),
                     Arg::Handle(w) => {
@@ -135,13 +135,13 @@ impl<G: Layout> Game<G> {
                 Some([c, c])
             }
             (Verb::Block, [Arg::Handle(b), Arg::Handle(at)]) => {
-                let slot = self.live_slot(b)? as u16;
+                let slot = self.combat_slot(b).ok()?;
                 let row = self.row_of(at, combat_role::ATTACKER)?;
                 let c = code(class::BLOCK, operand(slot, row as u32));
                 Some([c, c])
             }
             (Verb::Cast, [Arg::Handle(h), Arg::Int(mode)]) => {
-                let slot = self.live_slot(h)? as u16;
+                let slot = self.slot_of(h).ok()? as u16;
                 let face = u8::try_from(*mode >> 8).ok()?;
                 let mode = (*mode & 0xff) as u8;
                 let c = code(
@@ -151,7 +151,9 @@ impl<G: Layout> Game<G> {
                 Some([c, c])
             }
             (Verb::Activate, [Arg::Handle(h), Arg::Int(i)]) => {
-                let slot = self.live_slot(h)? as u16;
+                // A permanent that entered during the game (played, cast,
+                // drawn) is followed as `slot_of` does (CR 400.7).
+                let slot = self.slot_of(h).ok()? as u16;
                 let o = gx_core::control::activate::operand(slot, u8::try_from(*i).ok()?);
                 Some([code(class::ACTIVATE, o), code(class::MANA, o)])
             }

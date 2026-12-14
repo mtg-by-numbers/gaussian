@@ -71,3 +71,19 @@ fn a_library_is_padded_unless_the_case_says_it_is_exact() {
     let r = run(r#","library_exact":"yes""#, 1);
     assert_eq!(r.verdict, Verdict::NotExpressible, "{}", r.note);
 }
+
+/// A permanent that entered during the case (played from hand) is named by a
+/// later `offered` / `not-offered activate`, as it is by a setup permanent.
+#[test]
+fn offered_activate_names_a_permanent_that_entered_during_the_game() {
+    let run = |exp: &str| {
+        let body = format!(
+            r#"{{"id":"oa","defs":{{"Stand-in Spring":"land activated {{T}} \"ADD_MANA ctx.controller, k0; RET\" adds {{C}}"}},"setup":{{"p0":{{"hand":["Stand-in Spring"]}}}},"steps":[{{"op":"play","seat":0,"card":"Stand-in Spring"}}],"expect":[{exp}]}}"#
+        );
+        known::run_lines(&body, 1).remove(0)
+    };
+    let yes = run(r#"{"offered":"activate","card":"Stand-in Spring","ability":0}"#);
+    assert_eq!((yes.verdict, yes.note.as_str()), (Verdict::Passed, ""));
+    let no = run(r#"{"not-offered":"activate","card":"Stand-in Spring","ability":0}"#);
+    assert_eq!(no.verdict, Verdict::Different, "{}", no.note);
+}
