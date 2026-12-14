@@ -503,3 +503,59 @@ fn a_transform_ability_turns_the_permanent_over() {
     );
     assert!(front.mana_value > 0 && back.mana_value == 0);
 }
+
+/// An invented meld card named `name` (CR 701.42): a plain creature, with the pair it names.
+fn meld_card(name: &str, pair: Option<(&str, &str)>) -> Lowered {
+    Lowered {
+        name: name.to_owned(),
+        card: Card {
+            types: vec![CardType::Creature],
+            pt: Some((2, 2)),
+            ..Card::default()
+        },
+        layout: Layout::Meld,
+        meld: pair.map(|(p, m)| (p.to_owned(), m.to_owned())),
+        ..Lowered::default()
+    }
+}
+
+/// The program serves a meld pair by card id (CR 701.42b, 713.1): each front's partner and the
+/// card the two make, read from the names the records give. A card that names a partner or a
+/// result the program does not hold has no pair, and the melded card has none of its own. Needs
+/// no card data.
+#[test]
+fn a_meld_pair_is_served_by_card_id() {
+    let cards = [
+        meld_card("front one", Some(("front two", "both"))),
+        meld_card("front two", Some(("front one", "both"))),
+        meld_card("both", None),
+        meld_card("lone front", Some(("front one", "absent"))),
+    ];
+    let book = RealBook::of(&cards.iter().collect::<Vec<_>>()).expect("the cards compile");
+    assert_eq!(book.meld_pair(1), Some((2, 3)));
+    assert_eq!(book.meld_pair(2), Some((1, 3)));
+    assert_eq!(book.meld_pair(3), None, "the melded card names no partner");
+    assert_eq!(book.meld_pair(4), None, "its result is not in the program");
+    assert_eq!(book.meld_pair(0), None);
+    assert_eq!(book.meld_pair(9), None);
+    for card in 1..=4 {
+        assert_eq!(book.layout(card), layout::MELD, "card {card}");
+    }
+    assert!(book.has_faces(), "a program with a meld pair has non-normal layouts");
+}
+
+/// A program with no meld card serves no pair and no meld layout.
+#[test]
+fn a_program_without_meld_cards_serves_no_pair() {
+    let plain = Lowered {
+        card: Card {
+            types: vec![CardType::Creature],
+            pt: Some((1, 1)),
+            ..Card::default()
+        },
+        ..Lowered::default()
+    };
+    let book = RealBook::of(&[&plain]).expect("the card compiles");
+    assert_eq!(book.meld_pair(1), None);
+    assert_ne!(book.layout(1), layout::MELD);
+}

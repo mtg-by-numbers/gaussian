@@ -39,11 +39,12 @@ fn a_may_put_from_hand_compiles_to_choose_hand_and_a_put_loop() {
         let b = body(vec![put_from_hand(land(), 1, tapped)]);
         let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
         let want = assemble_text(&format!(
-            "CHOOSE_HAND r0, #0, ctx.controller\n\
+            "ADD r0, ctx.controller, k10\n\
+             CHOOSE_HAND r0, #0, r0\n\
              BATCH_OPEN\n\
-             FOR_EACH_IN r0, s0, #5\n\
+             FOR_EACH_IN r0, s0, #6\n\
              PUT_ONTO_BATTLEFIELD r0, ctx.controller, #{flag}\n\
-             NEXT #2\n\
+             NEXT #3\n\
              BATCH_CLOSE\n\
              RET"
         ))
@@ -83,13 +84,14 @@ fn a_put_attacking_compiles_to_the_put_loop_then_enter_attacking_and_reselect() 
     let b = body(vec![Effect::PutAttacking { from: land() }]);
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let want = assemble_text(
-        "CHOOSE_HAND r0, #0, ctx.controller\n\
-         FOR_EACH_IN r0, s0, #7\n\
+        "ADD r0, ctx.controller, k10\n\
+         CHOOSE_HAND r0, #0, r0\n\
+         FOR_EACH_IN r0, s0, #8\n\
          PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1\n\
          GET r1, ctx.self, #14\n\
          ENTER_ATTACKING r0, r1\n\
          RESELECT r0, #0\n\
-         NEXT #1\n\
+         NEXT #2\n\
          RET",
     )
     .expect("expected text assembles");
@@ -104,7 +106,7 @@ fn a_may_around_a_one_card_choice_is_the_pick_list_alone() {
     use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
     let ops = |e: Effect| {
         let got = routine::compile(&body(vec![e]), &Subtypes::default()).expect("compiles");
-        format!("{:?}", got.ops)
+        format!("{:?} {:?}", got.ops, got.words)
     };
     let may = |e: Effect| Effect::May(vec![e]);
     let put = put_from_hand(land(), 1, false);

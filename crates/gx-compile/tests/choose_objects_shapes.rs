@@ -14,7 +14,7 @@ use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Body, Destination, Effect, Recipient};
 use gx_ir::filter::{CardType, ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
-use gx_prog::op::Opcode;
+use gx_prog::op::{Opcode, choose_objs};
 
 fn chosen(n: u8) -> ObjSet {
     ObjSet::ChosenUpTo(Box::new(ChosenUpTo {
@@ -58,7 +58,7 @@ fn refuses(b: &Body, want: &str) {
 fn move_to_hand_is_one_pick_and_one_move_set() {
     same(
         &body(vec![Effect::Move(chosen(2), Destination::Hand)]),
-        "ADD r0, ctx.controller, #512\nCHOOSE_OBJS r1, #0, r0\nMOVE_SET s0, #1, #0\nRET",
+        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nMOVE_SET s0, #1, #0\nRET",
     );
 }
 
@@ -72,18 +72,19 @@ fn any_number_move_then_count_reads_the_moved_set() {
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let text = format!("{:?}", got.ops);
     let want = assemble_text(
-        "ADD r0, ctx.controller, #65280\nCHOOSE_OBJS r1, #0, r0\nMOVE_SET s0, #1, #0\n\
+        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nMOVE_SET s0, #1, #0\n\
          COUNT_SET r0, s0, #0\nDRAW ctx.controller, r0\nRET",
     )
     .expect("assembles");
     assert_eq!(text, format!("{want:?}"));
+    assert_eq!(got.words[10], choose_objs::pack(0, u8::MAX, choose_objs::PLAIN));
 }
 
 #[test]
 fn tap_loops_over_the_pick_in_one_batch() {
     same(
         &body(vec![Effect::Tap(chosen(2))]),
-        "ADD r0, ctx.controller, #512\nCHOOSE_OBJS r1, #0, r0\nBATCH_OPEN\n\
+        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nBATCH_OPEN\n\
          FOR_EACH_IN r2, s0, #6\nTAP r2\nNEXT #3\nBATCH_CLOSE\nRET",
     );
 }
@@ -92,7 +93,7 @@ fn tap_loops_over_the_pick_in_one_batch() {
 fn destroy_loops_over_the_pick_in_one_batch() {
     same(
         &body(vec![Effect::Destroy(chosen(2))]),
-        "ADD r0, ctx.controller, #512\nCHOOSE_OBJS r1, #0, r0\nBATCH_OPEN\n\
+        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nBATCH_OPEN\n\
          FOR_EACH_IN r2, s0, #6\nDESTROY r2\nNEXT #3\nBATCH_CLOSE\nRET",
     );
 }
@@ -111,7 +112,7 @@ fn exile_until_the_source_leaves_guards_and_links_each_pick() {
     same(
         &b,
         "BASE_PT r0, ctx.self, #0\nADD r0, r0, #1\nJUMP_IF r0, #4\nJUMP #11\n\
-         ADD r1, ctx.controller, #65280\nCHOOSE_OBJS r2, #0, r1\nMOVE_SET s0, #5, #3\n\
+         ADD r1, ctx.controller, k10\nCHOOSE_OBJS r2, #0, r1\nMOVE_SET s0, #5, #3\n\
          FOR_EACH_IN r3, s0, #11\nLINK r3, #32572\nDELAY #32572, #8, #128\nNEXT #7\nRET",
     );
 }
@@ -157,12 +158,9 @@ fn a_library_move_of_several_cards_refuses() {
 
 #[test]
 fn a_zero_or_reserved_count_refuses() {
-    for n in [0, 254] {
-        refuses(
-            &body(vec![Effect::Tap(chosen(n))]),
-            "engine:chosen up to count",
-        );
-    }
+    refuses(&body(vec![Effect::Tap(chosen(0))]), "engine:chosen up to count");
+    let got = routine::compile(&body(vec![Effect::Tap(chosen(254))]), &Subtypes::default()).expect("254 compiles");
+    assert!(got.words.contains(&choose_objs::pack(0, 254, choose_objs::PLAIN)));
 }
 
 #[test]

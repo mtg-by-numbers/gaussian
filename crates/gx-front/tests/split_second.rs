@@ -64,6 +64,7 @@ fn split_second_presentation_lowers_and_dedups() {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json(&body),
     };
     let card = lower::lower(&rec).expect("split second face lowers");

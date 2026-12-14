@@ -140,8 +140,8 @@ const SELF: &str = r#"{"Objects":{"kind":"One","args":{"kind":"Source"}}}"#;
 const CANT_BE_BLOCKED: &str = r#"{"kind":"Rule","args":{"Prohibit":{"BeBlocked":{"kind":"Any"}}}}"#;
 
 /// CR 613.1f, 113.10, 509.1b: a granted static that is only a rule about the
-/// grantee ("this creature can't be blocked") is that rule among the changes
-/// of the granting static, not a grant: no layer orders it.
+/// grantee ("this creature can't be blocked") stays a granted ability, one the
+/// compile puts in layer 6 so a later loss of all abilities removes it (CR 613.7).
 #[test]
 fn a_granted_rule_about_the_grantee_is_a_change_of_the_granter() {
     let Ability::Static(s) =
@@ -149,11 +149,11 @@ fn a_granted_rule_about_the_grantee_is_a_change_of_the_granter() {
     else {
         panic!("a static")
     };
-    assert!(
-        matches!(s.changes.as_slice(), [Change::Rule(_)]),
-        "{:?}",
-        s.changes
-    );
+    let [Change::GrantAbility(g)] = s.changes.as_slice() else {
+        panic!("{:?}", s.changes)
+    };
+    let Ability::Static(g) = &**g else { panic!("{g:?}") };
+    assert!(matches!(g.changes.as_slice(), [Change::Rule(_)]), "{:?}", g.changes);
 }
 
 /// The wrong lowering gives nothing (scenario mutant `GrantedSelfRuleDropped`).

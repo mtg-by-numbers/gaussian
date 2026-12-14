@@ -17,13 +17,13 @@
 //! and no seat candidates (CR 608.2d, 609.3: "untap up to four lands"). The
 //! picks land in set register 0 as above; `dst` stays 0.
 //!
-//! The count word [`ONE_WORD`] (253) asks for exactly one such permanent, not up
-//! to one: "choose a permanent" (CR 608.2d); with none offered nothing is asked.
+//! Operand `c` packs `(seat, min, max, mode[, hand_owner])` via
+//! [`gx_prog::op::choose_objs`] (CR 608.2d, 609.3).
 //!
 //! Cost: one frame push and one decision per pick; nothing for a routine
 //! without the op.
 
-use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::op::{Arg, Instr, Opcode, choose_objs};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -32,10 +32,6 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, Regs, Routine};
 use crate::control::choose::{MIXED, Spec, kind, mixed};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
-
-/// The count word of exactly one pick (module docs); 254 and 255 are the
-/// source-of-damage and any-number words.
-const ONE_WORD: u8 = 253;
 
 impl Exec<'_> {
     /// Runs `CHOOSE_OBJS` (module docs).
@@ -69,37 +65,27 @@ impl Exec<'_> {
         let Some(s) = self.val(routine, c, pc, op)? else {
             return self.clear_set::<J, L, G>(g, d, log, mixed::SET_REG, pc);
         };
-        let seat = Self::seat(g, s & 0xFF, pc, op)?;
-        // Bits 16..23 carry `owner + 1` for a choice from `owner`'s hand:
-        // exact `count` (as many as can, CR 609.3), `owner` carried in `a`
-        // into `resolve` and cleared to 0 on delivery.
-        if let Some(hand_owner) = (s >> 16).checked_sub(1) {
-            let owner = Self::seat(g, hand_owner, pc, op)?;
-            let count = ((s >> 8) & 0xFF) as u8;
-            if count == 0 {
-                return self.clear_set::<J, L, G>(g, d, log, mixed::SET_REG, pc);
-            }
-            self.set(a, u32::from(owner));
-            return Err(ExecError::Choose {
-                pc: pc.wrapping_add(1),
-                kind: kind::OBJECT | MIXED | mixed::HAND,
-                seat,
-                min: count,
-                max: count,
-                reg,
-            });
+        let (seat_raw, min, max, mode, hand_owner) = choose_objs::unpack(s);
+        let seat = Self::seat(g, u32::from(seat_raw), pc, op)?;
+        if max == 0 {
+            return self.clear_set::<J, L, G>(g, d, log, mixed::SET_REG, pc);
         }
-        // A count word: up to `n` permanents, `mixed::PLAIN` (module docs).
-        // A source of damage is exactly one pick (CR 609.7a).
-        let (plain, min, max) = match (s >> 8) as u8 {
-            0 => (0, 0, u8::MAX),
-            mixed::SOURCE_WORD => (mixed::SOURCE, 1, 1),
-            ONE_WORD => (mixed::PLAIN, 1, 1),
-            n => (mixed::PLAIN, 0, n),
+        let min = min.min(max);
+        let flag = match mode {
+            choose_objs::PLAIN => mixed::PLAIN,
+            choose_objs::COUNTERS => 0,
+            choose_objs::SOURCE => mixed::SOURCE,
+            choose_objs::HAND => {
+                let owner = Self::seat(g, u32::from(hand_owner), pc, op)?;
+                // `owner` rides in `a` into `resolve` and is cleared on delivery.
+                self.set(a, u32::from(owner));
+                mixed::HAND
+            }
+            _ => return Err(ExecError::Operand { pc, op }),
         };
         Err(ExecError::Choose {
             pc: pc.wrapping_add(1),
-            kind: kind::OBJECT | MIXED | plain,
+            kind: kind::OBJECT | MIXED | flag,
             seat,
             min,
             max,
@@ -230,6 +216,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         } else {
             mixed::begin(cx, frame, seat, &filter, (source_obj, x), ctl)?;
         }
+        crate::control::choose::clamp_bounds(cx, frame)?;
         return Ok(Flow::Continue);
     }
     if super::library::posed_instr(cx, f, last).is_some_and(|i| i.op == Opcode::ChooseSeat) {
@@ -246,6 +233,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         let frame = crate::control::choose::push(cx, &spec)?;
         let cands = regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8;
         mixed::begin_seats(cx, frame, cands)?;
+        crate::control::choose::clamp_bounds(cx, frame)?;
         return Ok(Flow::Continue);
     }
     Err(exec_error(e, last))
@@ -310,5 +298,6 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         crate::control::choose::object::within_set(cx, frame, f.at, reg)?;
         crate::control::resolve::put_set(cx, f.at, reg, None)?;
     }
+    crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
 }

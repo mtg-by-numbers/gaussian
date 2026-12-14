@@ -13,14 +13,15 @@
 use core::mem::offset_of;
 
 use gx_core::control::{FrameKind, FrameRef, Topic, choose, frame_at};
-use gx_state::event::emit::{SOURCELESS, frame};
+use gx_state::event::emit::{SOURCELESS, class_level, frame, is_solved, protector_of};
 use gx_state::event::{push_ability, tally};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d10_combat::FrameDamage;
 use gx_state::store::{ObjRef, resolve};
-use gx_state::zone;
+use gx_state::zone::{self, status};
+use gx_view::ce::part::copy_val;
 use gx_view::{chars, seat_view};
 
 use super::{Listed, Object, Pending, Place, SeatView};
@@ -79,6 +80,22 @@ pub struct ObjectExtra {
     pub cast_x: u16,
     /// Per-slot facts word (`Store.facts[slot]`) when known, else `0`.
     pub facts_word: u64,
+    /// Face-down profile (`Slot.down`) when readable and face down, else `0`.
+    pub down_profile: u8,
+    /// Copiable card id from `ChEntry.copy` when readable and non-profile, else `0`.
+    pub copy_card: u16,
+    /// Copiable face index from `ChEntry.copy` when readable and non-profile, else `0`.
+    pub copy_face: u8,
+    /// Layer-6 protection byte (`ChEntry.protection`) when readable, else `0`.
+    pub protection: u8,
+    /// Whether a rule prevents untapping (`chars::cant_untap`), when readable.
+    pub cant_untap: bool,
+    /// Current Class level (CR 717.2) on the battlefield when readable, else `0`.
+    pub class_level: u8,
+    /// Whether a Case permanent is solved (CR 720.3) on the battlefield when readable.
+    pub case_solved: bool,
+    /// Relative battle protector seat (CR 310.9) on the battlefield when readable.
+    pub protector: Option<u8>,
 }
 
 /// Context of the control frame posing an open decision.
@@ -114,7 +131,7 @@ pub struct TurnHistory {
 
 impl SeatView<'_> {
     /// Resolves listed position `at` to its listed zone descriptor and store slot.
-    fn listed_at(&self, at: u16) -> Option<(Listed, u16)> {
+    pub(super) fn listed_at(&self, at: u16) -> Option<(Listed, u16)> {
         let offs = self.offs();
         let (i, l) = self
             .zones()
@@ -126,7 +143,7 @@ impl SeatView<'_> {
     }
 
     /// Resolves a non-zero `ObjRef` word to its listed position, if live and listed.
-    fn resolve_listed(&self, raw: u32) -> Option<u16> {
+    pub(super) fn resolve_listed(&self, raw: u32) -> Option<u16> {
         if raw == 0 || raw == SOURCELESS {
             return None;
         }
@@ -178,6 +195,7 @@ impl SeatView<'_> {
         let all_creature_types =
             ch.is_some_and(|e| e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0);
         let ch_flags = ch.map_or(0, |e| u16::from(e.flags));
+        let on_bf = l.place == Place::Battlefield;
         let on_stack = l.place == Place::Stack;
         let stack_kind = classify_stack(on_stack, s);
         let stack_source = if on_stack {
@@ -186,6 +204,8 @@ impl SeatView<'_> {
             None
         };
         let stack_visible = on_stack && (known || stack_kind != StackKind::Spell);
+        let (copy_card, copy_face) = copy_of(ch);
+        let (class_level, case_solved, protector) = self.bf_extra(s, on_bf && readable);
         Some(ObjectExtra {
             face: if known { s.face } else { 0 },
             cast_as: if readable { s.cast_as } else { 0 },
@@ -208,7 +228,36 @@ impl SeatView<'_> {
             } else {
                 0
             },
+            down_profile: if readable && s.status & status::FACE_DOWN != 0 {
+                s.down
+            } else {
+                0
+            },
+            copy_card,
+            copy_face,
+            protection: ch.map_or(0, |e| e.protection),
+            cant_untap: readable
+                && self
+                    .b
+                    .chars
+                    .as_ref()
+                    .is_some_and(|v| chars::cant_untap(v, si)),
+            class_level,
+            case_solved,
+            protector,
         })
+    }
+
+    fn bf_extra(&self, s: &Slot, show: bool) -> (u8, bool, Option<u8>) {
+        if show {
+            (
+                class_level(s.ctl_base),
+                is_solved(s.ctl_base),
+                protector_of(s.cmdr).map(|p| self.rel(p)),
+            )
+        } else {
+            (0, false, None)
+        }
     }
 
     /// Walks the `counter_spill` chain of the listed object at position `at`,
@@ -450,6 +499,16 @@ impl SeatView<'_> {
             let obj = self.object(u16::MAX, Place::Library, Some(rel_seat), slot, false);
             f(pos.min(usize::from(u16::MAX)) as u16, obj);
         }
+    }
+}
+
+/// Decodes `(copy_card, copy_face)` from `ChEntry.copy` when not a face-down profile.
+fn copy_of(ch: Option<gx_state::store::d06_layers::ChEntry>) -> (u16, u8) {
+    match ch {
+        Some(e) if copy_val::face(e.copy) & copy_val::PROFILE == 0 => {
+            (copy_val::card(e.copy), copy_val::face(e.copy))
+        }
+        _ => (0, 0),
     }
 }
 

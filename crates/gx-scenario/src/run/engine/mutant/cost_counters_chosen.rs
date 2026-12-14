@@ -1,0 +1,45 @@
+// group: CostCountersChosen + SCOPED + POINTS + HOMES
+//! `gx-scenario::run::engine::mutant::cost_counters_chosen`: wrong engines for
+//! the cost that removes counters from a permanent its payer chooses (CR 118.3,
+//! 602.2b, 122.8); the wrong compile of "you may put the card you found onto
+//! the battlefield" (CR 608.2d) is the rule-wide `MayForced`. Each engine
+//! point is a cold `gx_state::mutant::on` point in `gx-core`'s activation cost
+//! stage. Debug builds only.
+
+group! {
+    CostCountersChosen;
+    /// The cost takes no counter from the permanent chosen (wrong, CR 118.3).
+    RemoveFromTakesNone,
+    /// A permanent holding no counter is offered to pay the cost (wrong, CR
+    /// 602.2b).
+    RemoveFromNeedsNone,
+}
+
+/// The `gx_state::mutant::on` name each engine-point variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::RemoveFromTakesNone, "remove-counters-from-takes-none"),
+    (M::RemoveFromNeedsNone, "remove-counters-from-needs-none"),
+];
+
+/// No mutation here is rule-wide: each applies to its scoped scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped wrong engines: CR ids and the scenario stems each must kill.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::RemoveFromTakesNone,
+        &["118.3"],
+        &["a-real-counter-removal-cost-takes-a-counter-from-a-permanent-you-choose"],
+    ),
+    (
+        M::RemoveFromNeedsNone,
+        &["118.3"],
+        &["a-real-counter-removal-cost-takes-a-counter-from-a-permanent-you-choose"],
+    ),
+];
+
+/// The module each wrong engine breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::RemoveFromTakesNone, "gx-core::control::activate::costs"),
+    (M::RemoveFromNeedsNone, "gx-core::control::activate::costs"),
+];

@@ -1,0 +1,85 @@
+//! `gx-front::lower::lanes::m1_t4_read`: a triggered ability's "up to <number
+//! read from the game> target ..." (CR 603.3d, 601.2c). The release gives the
+//! word `count: UpTo(<expr>)` (times kicked, the event's amount, a count of
+//! objects or players): the expr is lowered to a [`TargetRead`] and the word is
+//! spread over the places the other targets leave of eight, as `UpTo(Constant)`
+//! of that many is (`m1_t4`); the engine reads the expr as the trigger's
+//! targets are chosen and asks no place past it. A word beside another "up to"
+//! word, in a modal trigger, or on a spell or activated ability keeps its
+//! refusal.
+//!
+//! Design: [601-602 casting and activating](../../../../../docs/rules/603-triggered-abilities.md).
+
+use super::m1_t4::{Allow, MAX_TARGETS, body_mut, field_mut, fixed_places, inner, node};
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::shape;
+use gx_ir::ability::Ability;
+use gx_ir::effect::TargetRead;
+
+/// None: the word is lowered whole, under the kinds `m1_t4` and the shared
+/// lowering already know.
+pub const KINDS: &[&str] = &[];
+
+/// This lane's hooks.
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    ..Hooks::NONE
+};
+
+/// The count expr of spec `t` when it is `UpTo(<expr read from the game>)`:
+/// neither a constant nor the announced X (a trigger announces none).
+fn expr(t: &Value) -> Option<&Value> {
+    let c = t.get("count")?.get("UpTo")?;
+    let k = c.get("kind")?.str()?;
+    (k != "Constant" && k != "AnnouncedX").then_some(c)
+}
+
+/// The ability `a` with its read word's count made `UpTo(Constant places)`,
+/// the word's first target and its places, and the count expr.
+fn word(a: &Value) -> Option<(Value, u8, u8, Value)> {
+    let mut out = a.clone();
+    let x = inner(&mut out)?;
+    if x.get("kind")?.str()? != "Triggered" {
+        return None;
+    }
+    let ann = field_mut(field_mut(x, "args")?, "announcement")?;
+    if !ann.get("modes").is_none_or(Value::is_null) {
+        return None;
+    }
+    let specs = ann.get("targets")?.arr()?.to_vec();
+    let s = specs.iter().position(|t| expr(t).is_some())?;
+    let allow = Allow {
+        per_player: true,
+        fixed: true,
+        var: false,
+        any_only: true,
+    };
+    let sum = |r: core::ops::Range<usize>| r.map(|i| fixed_places(&specs, i, allow)).sum::<usize>();
+    let (before, after) = (sum(0..s), sum(s + 1..specs.len()));
+    let room = MAX_TARGETS.checked_sub(before + after).filter(|&r| r > 0)?;
+    let max = expr(&specs[s])?.clone();
+    let Value::Arr(ts) = field_mut(ann, "targets")? else {
+        return None;
+    };
+    let count = field_mut(ts.get_mut(s)?, "count")?;
+    *count = Value::Obj(vec![(
+        "UpTo".into(),
+        node("Constant", Value::Int(room as i64)),
+    )]);
+    Some((out, u8::try_from(before).ok()?, u8::try_from(room).ok()?, max))
+}
+
+fn ability(a: &Value) -> Answer<Ability> {
+    let (spread, start, places, max) = word(a)?;
+    let max = match crate::lower::filter::number(&max) {
+        Ok(m) => m,
+        Err(e) => return Some(Err(e)),
+    };
+    let lowered = super::m1_t4::ability(&spread)?;
+    Some(lowered.and_then(|mut ab| {
+        let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
+        body.read = Some(TargetRead { start, places, max });
+        Ok(ab)
+    }))
+}

@@ -78,7 +78,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ExertCostLeavesNoMark,
         &["701.43a"],
-        &["a-real-creature-exerts-itself-as-an-activation-cost"],
+        &[
+            "a-real-creature-exerts-itself-as-an-activation-cost",
+            "a-real-land-exerts-itself-as-part-of-its-mana-ability-cost",
+        ],
     ),
     (
         M::DamageDoubleAdds,

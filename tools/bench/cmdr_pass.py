@@ -194,6 +194,9 @@ def verdict(name, new, old=None):
     if code or not views:
         return f"{name}: FAILED {(err or out).strip()[-300:]}", False
     line = f"{name}: {len(plays)} games, {int(views.group(1)):,} decisions, every slot equals a rebuild"
+    stood = re.search(r"^stand-ins: (\d+) (\d+) (\d+) (\d+)$", out, re.M)
+    if stood:
+        line += f" (played with stand-ins: {', '.join(stood.groups())} a seat)"
     if old is None:
         return line, True
     was = R.parse_plays(old[1])
@@ -213,7 +216,8 @@ def check(args):
     todo = [("mix", MIX)] + [(os.path.basename(p)[: -len(".ids.tsv")], [p]) for p in lists]
 
     def play(binary, n, files):
-        p = subprocess.run([binary, "--cmdr-table", n, args.seeds, *files], capture_output=True, text=True)
+        extra = ["--standins"] if args.standins else []
+        p = subprocess.run([binary, "--cmdr-table", n, args.seeds, *files, *extra], capture_output=True, text=True)
         return p.returncode, p.stdout, p.stderr
 
     def one(t):
@@ -253,6 +257,8 @@ def main(argv=None):
     k.add_argument("--old")
     k.add_argument("--lists", required=True)
     k.add_argument("--seeds", default="1,2,3")
+    k.add_argument("--standins", action="store_true",
+                   help="play a list with a stand-in for each card that does not compile, as training does")
     args = ap.parse_args(argv)
     if args.cmd == "check":
         return check(args)

@@ -4,7 +4,8 @@
 //! Design: [17-wire-protocol.md](../../../../docs/hld/17-wire-protocol.md);
 //! module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_core::control::Topic;
+use gx_core::control::{DecisionKind, Topic, choose};
+use gx_core::legal::{class, class_of};
 use gx_view::ce::part::Program;
 use gx_view::derive::View as DView;
 
@@ -83,6 +84,27 @@ fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
     o.str("operand", name);
 }
 
+/// Writes `"min"` and `"max"`, the remaining pick bounds of a `Choose`
+/// decision over objects (CR 609.3: clamped to the open candidates listed in
+/// `p.codes`), from [`choose::bounds`]. Absent for non-pick frames and
+/// non-`Choose` decisions. Cost: one frame read and one pass over `p.codes`.
+fn write_bounds(o: &mut Out, f: &mut For<'_>, p: &Posed) {
+    if p.decision.kind != DecisionKind::Choose {
+        return;
+    }
+    let open = p
+        .codes
+        .iter()
+        .filter(|&&c| class_of(c) == class::CHOOSE)
+        .count();
+    let r = EmitStore::regions(f.g);
+    let Some((min, max)) = choose::bounds(r.frames, r.control.used, p.decision.frame, open) else {
+        return;
+    };
+    o.int("min", i64::from(min));
+    o.int("max", i64::from(max));
+}
+
 /// Writes what a decision asks beyond its kind (17, "Adapter to the
 /// reference web client"): `"topic"`, and for a cast frame's ask
 /// (`gx_core::control::cast::asked`) `"ask"`: `"x"`, `"mode"` or `"share"`,
@@ -119,6 +141,7 @@ pub fn write_ask(
     }
     write_picked(o, f, p);
     write_operand(o, f, p);
+    write_bounds(o, f, p);
     if !matches!(p.topic, Topic::Mana | Topic::Announce) {
         return;
     }

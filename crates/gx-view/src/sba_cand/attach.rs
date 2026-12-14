@@ -148,11 +148,12 @@ fn host_fits_face(
                 && host_filter_fits(prog, e, he)
         }
         // CR 301.5c: an Equipment that is also a creature can't equip a
-        // creature unless it has reconfigure (702.151, not built: when it is,
-        // this adds `|| reconfigure`).
+        // creature unless it has reconfigure (CR 702.151: its face's `enchant`
+        // byte holds `CREATURE`; the attach is then legal while it still is one).
         attach::EQUIPMENT => {
             ht & ty::CREATURE != 0
                 && (chars::types(e) & ty::CREATURE == 0
+                    || f.enchant & ty::CREATURE != 0
                     || gx_state::mutant::on("equipment-creature-equips"))
         }
         // Engine point `fortification-stays-on-nonland` (CR 301.6): wrong, it

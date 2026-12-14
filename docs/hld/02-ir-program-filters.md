@@ -1491,7 +1491,7 @@ A routine names its trigger's event ("that creature", "that player", "the damage
 dealt"), objects an earlier instruction moved ("the card exiled this way") and their
 properties ("its power"). Three operand kinds serve all of them: the trigger's
 **event words**, **receipts** in registers and set registers, and `GET` with a
-last-known fallback. Across all 117 lists, event references appear on 1,028 cards
+last-known fallback. Across all 117 lists (measured at 6ab5603cb), event references appear on 1,028 cards
 (the last blocker of 46) and object properties on 556 (the last blocker of 31).
 Nothing is added to the store, the frames or the event kinds (D2).
 

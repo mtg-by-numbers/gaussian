@@ -396,6 +396,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
+        | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::CastFrom(_) => {}
     }

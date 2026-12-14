@@ -1,0 +1,73 @@
+# CR 702.130a, 509.3c, 603.7c, 508.5: an attacker that an effect makes blocked
+# triggers afflict too, and the trigger keeps the player the attacker was
+# attacking: the attacker dying while the trigger waits does not end it, so
+# that player still loses the life. Four seats; stand-in cards.
+scenario afflict-costs-the-life-once-an-effect-made-it-blocked-and-its-source-is-gone
+cites 702.130a
+source cr-rule 702.130a
+seats 4
+format commander
+tag keyword combat trigger cast oracle multiplayer
+def "Stand-in Afflicter" oracle 55c419e9-43f2-4d2d-8c13-057a48d47b53
+def "Dusk Veil" oracle d6efbbf9-1449-45ce-b187-30041eb36d93
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Afflicter" as @afflicter
+card p1 hand "Stand-in Removal" as @removal
+card p1 battlefield "Stand-in Marsh" as @m1
+card p1 battlefield "Stand-in Marsh" as @m2
+card p1 battlefield "Stand-in Marsh" as @m3
+card p2 hand "Dusk Veil" as @veil
+card p2 battlefield "Red Ridge" as @r1
+card p2 battlefield "White Meadow" as @w1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @afflicter p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @veil target @afflicter pay @w1 pay @r1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocked @afflicter
+events TriggerPend 1
+
+[actions]
+p1 cast @removal target @afflicter pay @m1 0 pay @m2 0 pay @m3 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @afflicter graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
