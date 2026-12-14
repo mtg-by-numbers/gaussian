@@ -86,6 +86,9 @@ group! {
     /// A source's first ability that adds a type of mana names its
     /// restriction, though another adds it with none (wrong, CR 106.6, 605.1a).
     FirstAbilityNamesTheRestriction,
+    /// Coupled potential lets only the any-ability classes pay a mana ability's
+    /// cost, not the classes its source admits (wrong, CR 106.6, 702.73a).
+    CoupledCostSourceMaskIgnored,
     /// Coupled potential leaves out a paid mana ability that costs life
     /// (wrong, CR 118.3, 119.4, 605.1a).
     CoupledFilterLifeIgnored,
@@ -161,6 +164,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::FirstAbilityNamesTheRestriction,
         "first-ability-names-the-restriction",
+    ),
+    (
+        M::CoupledCostSourceMaskIgnored,
+        "coupled-cost-source-mask-ignored",
     ),
     (
         M::CoupledFilterLifeIgnored,
@@ -314,6 +321,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-land-given-an-unrestricted-ability-pays-any-spell"],
     ),
     (
+        M::CoupledCostSourceMaskIgnored,
+        &["106.6"],
+        &["mana-of-one-creature-type-pays-the-ability-of-a-creature-of-every-type"],
+    ),
+    (
         M::CoupledFilterLifeIgnored,
         &["605.3a", "601.2g"],
         &["a-paid-filter-that-costs-life-pays-a-cast"],
@@ -412,6 +424,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::alts",
     ),
     (
+        M::CoupledCostSourceMaskIgnored,
+        "gx-core::mana::coupled",
+    ),
+    (
         M::CoupledFilterLifeIgnored,
         "gx-core::control::activate::potential::coupled",
     ),
@@ -468,6 +484,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledBundlesFirstOnly
         | M::CoupledHybridFirstHalfOnly
         | M::FirstAbilityNamesTheRestriction
+        | M::CoupledCostSourceMaskIgnored
         | M::CoupledCountedAddsOne
         | M::ConvokePaysManaAbilityCost
         | M::PotentialEachAltsUnread

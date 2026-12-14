@@ -358,7 +358,7 @@ pub fn typed_ability(
 /// for permanent-type and subtype ability restrictions, CR 109.2), its card
 /// types and, for a subtype class, its subtypes now, a changeling's every
 /// creature type included (CR 702.73a, 106.6). Propagates a `Chars` stall (D5).
-fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> Result<u128, StepError> {

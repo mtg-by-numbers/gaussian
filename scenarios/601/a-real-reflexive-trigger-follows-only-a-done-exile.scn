@@ -4,8 +4,8 @@
 # made only when the exile was done (CR 603.12, 400.3). The first copy dies
 # and is exiled: the trigger goes on the stack and takes its target then (CR
 # 601.2c). The second dies, and the card is exiled by another player while its
-# trigger waits on the stack: its controller says yes, nothing is exiled by
-# the trigger and nothing triggers.
+# trigger waits on the stack: its controller is not asked (CR 608.2d), nothing
+# is exiled by the trigger and nothing triggers.
 scenario a-real-reflexive-trigger-follows-only-a-done-exile
 cites 601.2c
 source cr-rule 601.2c
@@ -58,10 +58,9 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose yes
 
 [expect]
+decision p1 priority main1
 zone @second exile
 zone @other graveyard
 count p1 stack 0
-decision p1 priority main1

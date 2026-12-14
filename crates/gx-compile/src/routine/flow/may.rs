@@ -68,6 +68,9 @@ pub(super) fn line_once(
             t.release(mark, c);
             (!inverted).then(|| hole(t))
         }
+        None if became_first(steps) && !crate::toggle::on("may-became-asks") => {
+            became_guard(steps, inverted, c, t)?
+        }
         None => may_targets(steps, t).and_then(|regs| {
             let at = t.pc() + regs.len() + 1 + usize::from(inverted);
             for r in &regs {
@@ -126,6 +129,44 @@ pub(super) fn line_once(
         fill(t, skip, format!("JUMP #{end}"));
     }
     Ok(())
+}
+
+/// The skip of a "you may" that begins by moving the card its trigger's source
+/// became (CR 400.7, 608.2d): "you may exile it" is not asked once that card is
+/// no longer where the trigger's event left it (an earlier trigger of the same
+/// event moved it). The set of such cards is counted and the question jumped
+/// past on 0; the hole it leaves is returned unless `inverted`.
+fn became_guard(
+    steps: &[Effect],
+    inverted: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<usize>, Refusal> {
+    let Some(Effect::Move(set, _)) = steps.first() else {
+        return Err("compile:may became".into());
+    };
+    let s = crate::routine::sacrifice::free_set(t, "may move")?;
+    let mark = t.next;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    crate::routine::each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+    let at = t.pc() + 2 + usize::from(inverted);
+    t.lines.push(format!("JUMP_IF r{n}, #{at}"));
+    t.release(mark, c);
+    Ok((!inverted).then(|| hole(t)))
+}
+
+/// Whether a "you may" begins by moving the card its trigger's source became
+/// (`ObjRef::SourceBecame`, CR 400.7e): "when this dies, you may exile it".
+fn became_first(steps: &[Effect]) -> bool {
+    matches!(
+        steps.first(),
+        Some(Effect::Move(
+            gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::SourceBecame),
+            _
+        ))
+    )
 }
 
 /// The link of a "you may" whose one step plays the card exiled under it.
