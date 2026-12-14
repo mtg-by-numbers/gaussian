@@ -58,6 +58,9 @@ group! {
     /// `COUNT_DISTINCT` of names counts the named objects, not their
     /// different names (wrong, CR 201.2).
     DistinctNamesCountsObjects,
+    /// `COUNT_DISTINCT` of the permanents "other than" the source counts the
+    /// source's own kinds too (wrong, CR 608.2h).
+    DistinctCountsTheSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -77,6 +80,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DistinctCountsObjects, "distinct-counts-objects"),
     (M::DistinctReadsPrintedPower, "distinct-reads-printed-power"),
     (M::DistinctNamesCountsObjects, "distinct-names-counts-objects"),
+    (M::DistinctCountsTheSource, "distinct-counts-the-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -165,6 +169,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.1"],
         &["the-different-names-among-a-group-count-once-each"],
     ),
+    (
+        M::DistinctCountsTheSource,
+        &["608.2h"],
+        &["an-impulse-exile-counts-the-kinds-among-other-permanents"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -184,4 +193,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DistinctCountsObjects, "gx-core::exec::query"),
     (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
     (M::DistinctNamesCountsObjects, "gx-core::exec::query"),
+    (M::DistinctCountsTheSource, "gx-core::exec::query"),
 ];

@@ -1,0 +1,71 @@
+# An impulse exile whose number is the counters on its own source, after the
+# source was sacrificed as part of the effect (CR 406.1, 608.2h, 400.7; Oracle
+# id e33c1744): the creature with one counter deals combat damage, gets a
+# second, and is sacrificed; the exile reads the last-known two counters, so two
+# cards are exiled and may be cast this turn, not none.
+scenario an-impulse-exile-counts-the-counters-of-a-sacrificed-source
+cites 406.1 608.2h
+source cr-rule 406.1
+seats 4
+format commander
+tag trigger combat exile cast oracle multiplayer
+def "Spit Roaster" oracle e33c1744-843f-438f-a8c3-2d9f60120776
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Scout" oracle d8dd7e7f-0053-44bb-bac0-1a08843d4c49
+
+[setup]
+card p1 battlefield "Spit Roaster" as @roaster counter skewer 1
+card p1 battlefield "Moss Bear"
+card p1 library "Quick Scout" as @first
+card p1 library "Quick Scout" as @second
+card p1 library "Quick Scout" as @third
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @roaster p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 priority damage
+zone @roaster graveyard
+zone @first exile
+zone @second exile
+zone @third library
+
+[actions]
+p1 op ADD_MANA p1 271104
+
+[expect]
+castable-impulse @first
+castable-impulse @second

@@ -272,6 +272,7 @@ fn a_counted_exile() {
 }
 
 const SOURCE_POWER: &str = r#"{"kind":"ObjectProperty","args":{"information":"CurrentOrLastKnown","property":"Power","object":{"kind":"Source"}}}"#;
+const KINDS: &str = r#"{"args":{"objects":{"args":{"filter":{"args":{"args":"Land","kind":"CardType"},"kind":"Not"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"property":"CardTypes"},"kind":"CountDistinct"}"#;
 const ATTACKED: &str = r#"{"args":{"args":{"attacker":{"kind":"AbilityController"},"window":"ThisTurn"},"kind":"OpponentsAttackedBy"},"kind":"CountPlayers"}"#;
 
 /// The permission pair of a count `count` until the next turn's end.
@@ -288,7 +289,7 @@ fn counted_pair(count: &str) -> Result<Vec<Effect>, String> {
 #[test]
 fn a_computed_number_is_read_as_the_instruction_runs() {
     let sum = format!(r#"{{"kind":"Add","args":[{SOURCE_POWER},{{"kind":"Constant","args":1}}]}}"#);
-    for count in [ATTACKED, SOURCE_POWER, r#"{"kind":"AnnouncedX"}"#, &sum] {
+    for count in [ATTACKED, SOURCE_POWER, KINDS, r#"{"kind":"AnnouncedX"}"#, &sum] {
         let got = counted_pair(count).unwrap_or_else(|e| panic!("{count}: {e}"));
         let [Effect::Library(l)] = &got[..] else {
             panic!("one library effect: {got:?}");

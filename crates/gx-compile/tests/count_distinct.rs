@@ -64,21 +64,23 @@ fn an_if_condition_compiles_the_count() {
     assert!(ops.iter().any(|i| i.op == Opcode::CountDistinct));
 }
 
-/// A set that needs a loop guard (an excluded object) is refused, not
-/// miscounted.
+/// The source alone may be left out ("other" permanents): it is the op's own
+/// flag (bit 7 of the index), not a loop. Any other skipped object is refused,
+/// not miscounted.
 #[test]
-fn a_set_with_a_skip_is_refused() {
-    let s = ObjSet::Zone {
+fn the_source_is_left_out_by_the_ops_flag_and_another_skip_is_refused() {
+    let others = |who| ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
         filter: Filter::AllOf(vec![
             Filter::Type(CardType::Creature),
-            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+            Filter::Not(Box::new(Filter::SameObject(who))),
         ]),
     };
-    let r = ops_of(vec![Effect::GainLife(
-        PlayerSet::One(PlayerRef::You),
-        distinct(s, DistinctProp::Powers),
-    )]);
-    assert_eq!(r.unwrap_err(), "compile:distinct set");
+    let gain = |s| vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), distinct(s, DistinctProp::CardTypes))];
+    let ops = ops_of(gain(others(ObjRef::Source))).expect("compiles");
+    let n: Vec<_> = ops.iter().filter(|i| i.op == Opcode::CountDistinct).collect();
+    assert_eq!(n.len(), 1);
+    assert_eq!(n[0].args[2], Arg::Imm(0x82));
+    assert_eq!(ops_of(gain(others(ObjRef::Target(0)))).unwrap_err(), "compile:distinct set");
 }
