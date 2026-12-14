@@ -255,7 +255,8 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         Effect::Draw(PlayerSet::One(_), _) => Ok(()),
         Effect::CreateTokens(_)
         | Effect::CreateTokensAttached(..)
-        | Effect::CreateTokensAttacking(..) => Ok(()),
+        | Effect::CreateTokensAttacking(..)
+        | Effect::CreateTokenCopiesAttacking(..) => Ok(()),
         Effect::Library(x)
             if matches!(
                 **x,
@@ -458,7 +459,8 @@ pub(super) fn step(
         Effect::Draw(..) => drawn(e, c, t),
         Effect::CreateTokens(_)
         | Effect::CreateTokensAttached(..)
-        | Effect::CreateTokensAttacking(..) => made(e, c, t),
+        | Effect::CreateTokensAttacking(..)
+        | Effect::CreateTokenCopiesAttacking(..) => made(e, c, t),
         Effect::Library(x) => library_op(x, e, c, t),
         Effect::AddMana(_)
         | Effect::AddManaMore(_)
