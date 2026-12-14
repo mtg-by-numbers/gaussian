@@ -80,6 +80,8 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::ControlChanges",
     // "Whenever you sacrifice a permanent" (CR 701.21a), `TriggerEvent::Sacrifices`.
     "PlayerEvent::Sacrifices",
+    // "Whenever you create a token" (CR 111.2, 603.2), `TriggerEvent::CreatesToken`.
+    "PlayerEvent::CreatesToken",
     // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.
     "PlayerEvent::CommitsCrime",
     // "Whenever you get {E}" (CR 107.14), `TriggerEvent::GetsEnergy`.
@@ -272,6 +274,7 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Recruit",
     "KeywordAction::Endure",
     "KeywordAction::Forage",
+    "KeywordAction::Airbend",
     "CostPart::Keyword",
     "CostKeyword::Blight",
     "CostKeyword::Forage",

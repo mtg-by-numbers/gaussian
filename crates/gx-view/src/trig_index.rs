@@ -186,7 +186,7 @@ pub fn zone_classes(on: On) -> u16 {
         1 << c as u16
     }
     match on {
-        On::Enter => b(ZoneClass::Enter),
+        On::Enter | On::CreatesToken => b(ZoneClass::Enter),
         On::Die => b(ZoneClass::Die),
         // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
         // subject test keeps only the moves whose cause is a sacrifice.
@@ -320,6 +320,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     } else {
         match t.on {
             On::Enter
+            | On::CreatesToken
             | On::Die
             | On::Leave
             | On::LeaveToExile

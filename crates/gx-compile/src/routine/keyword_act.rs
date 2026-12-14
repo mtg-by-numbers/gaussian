@@ -8,6 +8,7 @@
 //! | `KeywordAct::BecomeDayNight(d)` | `DESIGNATE ctx.controller, #DESIGNATE_DAY_NIGHT, #1` (day) or `#2` (night) | 732.1 |
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
+//! | `KeywordAct::Airbend(o)` | `AIRBEND o` | 701.65a |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
@@ -54,7 +55,21 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
         KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
         KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
+        KeywordAct::Airbend(o) => airbend(*o, t),
     }
+}
+
+/// The permanent `o` is airbent (CR 701.65a): `AIRBEND o` exiles it and marks
+/// it, on its new object, for its owner to cast for {2} while it stays in
+/// exile (`gx-core::exec::airbend`). A scoped wrong compile only exiles it.
+fn airbend(o: ObjRef, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let card = resolve_obj(o, t)?;
+    if crate::toggle::on("airbend-only-exiles") {
+        t.lines.push(format!("EXILE {card}"));
+    } else {
+        t.lines.push(format!("AIRBEND {card}"));
+    }
+    Ok(())
 }
 
 /// It becomes day or night (CR 732.1): `DESIGNATE ctx.controller, DAY_NIGHT, #v`.
