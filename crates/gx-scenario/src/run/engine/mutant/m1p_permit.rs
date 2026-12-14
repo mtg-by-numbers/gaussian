@@ -22,6 +22,11 @@ group! {
     /// spell of the same type is offered (CR 601.3). Engine point
     /// `permit-grave-type-unspent`.
     GraveTypeUnspent,
+    /// The land a graveyard permission gives is never recorded as spent, so a
+    /// second graveyard land is offered (CR 305.2). Engine point
+    /// `permit-grave-land-unspent` in
+    /// `gx-core::control::cast::origin::top_permit::lands`.
+    GraveLandUnspent,
     /// A graveyard land is offered whatever the land permission's filter says
     /// of it (CR 305.1, 601.3). Engine point `permit-yard-land-ignores-filter`
     /// in `gx-core::control::cast::origin::top_permit::lands`.
@@ -68,6 +73,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TopIgnoresFilter, "permit-top-ignores-filter"),
     (M::FreeKeepsCost, "permit-free-keeps-cost"),
     (M::GraveTypeUnspent, "permit-grave-type-unspent"),
+    (M::GraveLandUnspent, "permit-grave-land-unspent"),
     (M::YardLandIgnoresFilter, "permit-yard-land-ignores-filter"),
     (M::TopLandIgnoresCastOnly, "permit-top-land-ignores-cast-only"),
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
@@ -105,6 +111,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::GraveTypeUnspent,
         &["601.3"],
         &["a-land-and-a-spell-of-each-type-from-your-graveyard"],
+    ),
+    (
+        M::GraveLandUnspent,
+        &["305.2"],
+        &[
+            "a-graveyard-land-permission-gives-one-land-each-turn",
+            "a-graveyard-land-that-is-another-type-spends-the-permission",
+        ],
     ),
     (
         M::YardLandIgnoresFilter,
