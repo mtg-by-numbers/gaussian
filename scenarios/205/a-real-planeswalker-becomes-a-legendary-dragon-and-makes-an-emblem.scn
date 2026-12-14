@@ -1,0 +1,71 @@
+# Four seats. A real planeswalker (Oracle id 80c26f58-04b0-4db0-b84e-9b136609abe0)
+# has a plus ability that makes it a 4/4 red Dragon creature (no longer a
+# planeswalker) with flying, indestructible and haste until end of turn, and it
+# stays legendary: the change adds the legendary supertype (CR 205.4, 613.1d),
+# and setting the card types keeps the supertypes (CR 205.4b). A copy, kept
+# under another seat's control, uses its minus ability and its controller gets
+# an emblem with two abilities: an extra draw of two at the start of the draw
+# step, and a discard of the hand at the start of the end step (CR 114.1,
+# 114.4, 603.3). Both emblem abilities work, not only the first: the second
+# seat's hand is emptied at its end step.
+scenario a-real-planeswalker-becomes-a-legendary-dragon-and-makes-an-emblem
+cites 205.4 205.4b 114.1
+source cr-rule 205.4
+seats 4
+format commander
+tag static emblem loyalty oracle multiplayer
+def "Stand-in Walker" oracle 80c26f58-04b0-4db0-b84e-9b136609abe0
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walk1 counter loyalty 4
+card p2 battlefield "Stand-in Walker" as @walk2 counter loyalty 6
+card p2 hand "Filler Card" x 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walk1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+is-legendary @walk1
+is-legendary @walk2
+power @walk1 4
+toughness @walk1 4
+has-keyword @walk1 flying
+has-keyword @walk1 haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @walk2 ability 2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+emblem p2 1
+count p2 hand 3
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 0
