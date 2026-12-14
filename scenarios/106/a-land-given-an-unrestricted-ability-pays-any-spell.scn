@@ -1,0 +1,29 @@
+# A land that adds one mana of any colour only for spells and abilities of one
+# creature type (Oracle id d9a24444-289f-473f-9985-8df275257555) is given "add
+# one mana of any colour" by a creature (Oracle id
+# 79e69a91-d580-47fb-be76-1e32c50d2fa0), here tapped, so that it pays nothing
+# itself. The given ability has no restriction, so the land alone pays the {G}
+# of a spell of another type (CR 106.6, 605.1a, 601.2g).
+scenario a-land-given-an-unrestricted-ability-pays-any-spell
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Shop" oracle d9a24444-289f-473f-9985-8df275257555
+def "Stand-in Guide" oracle 79e69a91-d580-47fb-be76-1e32c50d2fa0
+def "Stand-in Green" oracle ee86cce6-c7c1-40a6-896b-cde9b86bb532
+
+[setup]
+card p1 battlefield "Stand-in Shop" as @shop
+card p1 battlefield "Stand-in Guide" as @guide tapped
+card p1 hand "Stand-in Green" as @green
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @green

@@ -33,6 +33,9 @@ group! {
     /// The listing counts a tap of the alternative cost that leaves its mana
     /// unpayable (CR 601.2b). Engine point `alt-listing-tap-ignores-mana`.
     AltListingTapIgnoresMana,
+    /// A second copy in hand is listed for what the first one's alternative
+    /// cost comes to (CR 118.9, 601.2f). Engine point `other-ways-answer-kept`.
+    OtherWaysAnswerKept,
     /// A cast that needed its card's own flash-for permission skips the
     /// surcharge (CR 601.3c). Engine point `flash-for-surcharge-unpaid`.
     FlashForSurchargeUnpaid,
@@ -81,6 +84,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltOfferedUnpayable, "alt-offered-unpayable"),
     (M::AltCostConditionIgnored, "alt-cost-condition-ignored"),
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
+    (M::OtherWaysAnswerKept, "other-ways-answer-kept"),
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
     (M::TargetsMatchIgnored, "targets-match-ignored"),
     (M::TargetStageIgnoresCostRoute, "target-stage-ignores-cost-route"),
@@ -162,6 +166,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::OtherWaysAnswerKept,
+        &["601.2f"],
+        &["a-second-copy-is-judged-by-its-own-alternative-cost"],
+    ),
+    (
         M::FlashForSurchargeUnpaid,
         &["601.3c"],
         &["a-flash-permission-for-more-is-paid-only-when-used"],
@@ -231,6 +240,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AltOfferedUnpayable, "gx-core::control::cast::origin"),
     (M::AltCostConditionIgnored, "gx-core::control::cast::affinity"),
     (M::AltListingTapIgnoresMana, "gx-core::control::cast::origin"),
+    (M::OtherWaysAnswerKept, "gx-core::control::cast::costmods"),
     (
         M::FlashForSurchargeUnpaid,
         "gx-core::control::cast::flash_for",

@@ -1,0 +1,68 @@
+# Two lands each prevent all combat damage dealt to and dealt by one attacker
+# this turn (Oracle id 38a12bd7-4394-44a8-91a0-6a4ff7fa4f71). Both effects apply
+# to each damage event, and the damage is gone whichever applies (CR 615.6): the
+# order is no choice, so nobody is asked and combat goes on (CR 616.1).
+scenario two-effects-that-prevent-all-of-the-damage-are-not-a-choice
+cites 615.6
+source cr-rule 616.1
+seats 4
+format duel
+tag replace combat damage oracle
+def "Quiet Crossing" oracle 38a12bd7-4394-44a8-91a0-6a4ff7fa4f71
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Crossing" as @first
+card p1 battlefield "Quiet Crossing" as @second
+card p1 battlefield "Moss Bear" as @blocker
+card p2 battlefield "Moss Bear" as @attacker
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+card p3 library "Moss Bear" x 5
+card p4 library "Moss Bear" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @attacker p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @blocker @attacker
+p2 pass
+p3 pass
+p4 pass
+p1 activate @first ability 0 target @attacker
+p1 activate @second ability 0 target @attacker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority
+damage @attacker 0
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+damage @attacker 0
+damage @blocker 0
+zone @attacker battlefield
+zone @blocker battlefield
+events ShieldUse 2
