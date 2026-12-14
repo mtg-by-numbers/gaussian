@@ -11,12 +11,19 @@ group! {
     /// A cost modifier over spells cast from a zone holds for a spell cast from any zone:
     /// "cast from your graveyard" reduces a hand cast too (wrong, CR 601.2a, 601.2f).
     CastFromOfCostIgnored,
+    /// A cost modifier that counts the caster's permanents of a type (granted affinity, CR
+    /// 702.41a) counts every player's (wrong, CR 601.2f).
+    GrantedAffinityCountsEveryController,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CastZoneOfEventIgnored, "cast-zone-of-event-ignored"),
     (M::CastFromOfCostIgnored, "cast-from-of-cost-ignored"),
+    (
+        M::GrantedAffinityCountsEveryController,
+        "granted-affinity-counts-every-controller",
+    ),
 ];
 
 /// No mutation here is rule-wide: it applies to its scoped scenarios.
@@ -37,12 +44,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["spells-cast-from-your-graveyard-cost-less-but-the-same-card-from-hand-does-not"],
     ),
+    (
+        M::GrantedAffinityCountsEveryController,
+        &["601.2f"],
+        &["spells-you-cast-have-affinity-for-artifacts-counts-only-your-artifacts"],
+    ),
 ];
 
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CastZoneOfEventIgnored, "gx-core::trigger::cond"),
     (M::CastFromOfCostIgnored, "gx-core::control::cast::costmods"),
+    (
+        M::GrantedAffinityCountsEveryController,
+        "gx-core::control::cast::costmods",
+    ),
 ];
 
 /// The wrong-lowering toggle of a variant (none: an engine point).
