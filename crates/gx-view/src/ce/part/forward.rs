@@ -61,6 +61,9 @@ macro_rules! forward_program {
         fn has_aftermath(&$s) -> bool {
             $inner.has_aftermath()
         }
+        fn has_chance_rows(&$s) -> bool {
+            $inner.has_chance_rows()
+        }
         fn tally_clamp(&$s) -> &gx_prog::spell::tally::Clamp {
             $inner.tally_clamp()
         }

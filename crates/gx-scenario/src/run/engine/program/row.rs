@@ -154,6 +154,12 @@ pub(super) fn row_ops(d: &crate::dsl::Def, mutation: Mutation) -> Result<Vec<Op>
 }
 
 impl super::ScenarioProgram {
+    /// Notes that card id `card` is in the game: a coin or die stub sets
+    /// `Program::has_chance_rows`, which a stub with no `def` row never reaches `bind` to do.
+    pub fn note_card(&mut self, card: u16) {
+        self.chance |= gx_view::repl_index::chance::is_chance_card(card);
+    }
+
     /// Binds card id `card` to row `row`; a second binding to another row
     /// is refused (two defs sharing one stub ability's id).
     pub fn bind(&mut self, card: u16, row: usize) -> Result<(), String> {

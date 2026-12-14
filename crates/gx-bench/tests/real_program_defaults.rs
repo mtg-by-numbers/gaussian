@@ -32,6 +32,7 @@ const KEPT: &[(&str, &str)] = &[
     ("features", "derived from the flag methods, which RealBook answers itself"),
     ("is_creature_subtype", "reads `subtype_types`, which RealBook overrides from its subtype table"),
     ("attachment_subtypes", "finds Equipment and Aura by name through `subtype_id_end` and `subtype_name`, both overridden"),
+    ("has_chance_rows", "no real card has a coin or die replacement or trigger yet, so false is the answer for every real program until one compiles (CR 705.3, 706.2)"),
     ("has_counter_limits", "no real card states a limit on its own counters yet: the front does not lower the release's one (not lowered for other reasons too), so the default is right until it does (CR 704.5r)"),
     ("counter_limit", "the same: no real face has one, so None is the answer for every face (CR 704.5r)"),
     ("rare_scan", "reads RealBook's own methods once, when `RealBook::of` makes the word that `rare` answers"),

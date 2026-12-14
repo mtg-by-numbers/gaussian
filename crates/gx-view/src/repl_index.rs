@@ -57,6 +57,7 @@ pub use build::{form_counts, reset_form_counts};
 mod bits;
 mod codec;
 use codec::{entry_bytes, entry_from, put_u16, u16_at};
+pub mod chance;
 pub mod commander;
 mod counters;
 mod defs;

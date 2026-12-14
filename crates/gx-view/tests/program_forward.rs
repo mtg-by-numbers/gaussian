@@ -379,8 +379,8 @@ impl Program for NonDefault {
     fn split_flags(&self, _: u16) -> u8 {
         split::AFTERMATH
     }
-    #[rustfmt::skip]
-    fn has_aftermath(&self) -> bool { true }
+    #[rustfmt::skip] fn has_aftermath(&self) -> bool { true }
+    #[rustfmt::skip] fn has_chance_rows(&self) -> bool { true }
     #[rustfmt::skip] fn tally_reads(&self) -> u64 { 0x5A5A }
     fn has_faces(&self) -> bool {
         true
@@ -660,7 +660,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
     assert_eq!(p.layout(1), layout::SPLIT);
     assert_eq!(p.split_flags(1), split::AFTERMATH);
-    assert!(p.has_aftermath() && p.has_faces() && p.tally_reads() == 0x5A5A);
+    assert!(p.has_aftermath() && p.has_chance_rows() && p.has_faces() && p.tally_reads() == 0x5A5A);
     assert_eq!(p.part(7, 0), Some(SAMPLE_PART));
     assert!(p.has_triggers());
     assert!(p.has_flex_mana());

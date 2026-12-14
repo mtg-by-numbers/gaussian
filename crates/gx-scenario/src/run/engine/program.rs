@@ -147,6 +147,8 @@ pub struct ScenarioProgram {
     faced: bool,
     /// Whether any row has an aftermath half (`Program::has_aftermath`).
     aftermath: bool,
+    /// Whether a card in the game has a coin or die stub (`Program::has_chance_rows`).
+    chance: bool,
     /// Whether any row has two or more cost-free mana abilities
     /// (`Program::has_flex_mana`), set once when the table is built.
     flex: bool,
@@ -318,10 +320,9 @@ impl Program for ScenarioProgram {
     fn suspend(&self, card: u16) -> Option<(u8, Pips)> {
         self.at(card).and_then(|r| r.suspend)
     }
-    #[rustfmt::skip]
-    fn has_aftermath(&self) -> bool { self.aftermath }
-    #[rustfmt::skip]
-    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] { &self.dungeons }
+    #[rustfmt::skip]    fn has_aftermath(&self) -> bool { self.aftermath }
+    #[rustfmt::skip]    fn has_chance_rows(&self) -> bool { self.chance }
+    #[rustfmt::skip]    fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] { &self.dungeons }
     #[rustfmt::skip]
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp { &self.tally }
     /// CR 122.6, 122.6a: the entry's counter rows name the controller it

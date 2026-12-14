@@ -4,10 +4,26 @@
 //! and "Evaluation model" (D14).
 
 use gx_prog::op::{Arg, Opcode};
-use gx_state::event::{EmitStore, Event, Purpose};
+use gx_state::event::{EmitStore, Event, EventKind as K, Purpose};
+use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
+
+struct ChanceObs(Option<Event>);
+impl crate::act::observe::Observe for ChanceObs {
+    fn look_back(
+        &mut self,
+        ev: &Event,
+        _: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+    ) {
+        if ev.event_kind() == Some(K::Chance) {
+            self.0 = Some(*ev);
+        }
+    }
+    fn after_write(&mut self, _: &Event) {}
+}
 
 impl Exec<'_> {
     /// Executes `Add | Sub | Mul | Div | DivUp | Min | Max | Eq | Ne | Lt | Le`
@@ -61,15 +77,15 @@ impl Exec<'_> {
     /// dead operand is information about an illegal target that cannot be
     /// determined, so nothing is flipped or rolled and the destination `a`
     /// goes dead (CR 608.2b).
-    pub(super) fn dice_op<G: EmitStore + ?Sized, C: ChanceSource>(
+    pub(super) fn dice_op<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
-        g: &mut G,
-        chance: &mut C,
+        (g, d, log, chance): (&mut G, &mut G::Derived, &mut L, &mut C),
         routine: &Routine<'_>,
-        op: Opcode,
-        [a, b, c]: [Arg; 3],
-        pc: u16,
-    ) -> Result<(), ExecError> {
+        (op, [a, b, c], pc): (Opcode, [Arg; 3], u16),
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let coin = op == Opcode::Flip;
         let (who, sides) = if coin {
             (b, Some(2))
@@ -99,6 +115,18 @@ impl Exec<'_> {
             res = wrong_die(res, sides);
         }
         self.set(a, res);
+        if !self.open {
+            let mut obs = ChanceObs(None);
+            let via = crate::act::shuffle::Via::new(chance);
+            self.flush_by::<J, L, G>(g, d, log, pc, Some(&via), &mut obs)?;
+            if let Some(ev) = obs.0 {
+                let mut v = gx_view::repl_index::chance::result(&ev);
+                if !coin {
+                    v = wrong_die(v, sides);
+                }
+                self.set(a, v);
+            }
+        }
         Ok(())
     }
 }

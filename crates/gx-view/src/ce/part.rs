@@ -78,9 +78,9 @@ pub trait Program {
         0
     }
     /// Whether some card has an aftermath half (CR 702.127a); false by default.
-    fn has_aftermath(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]    fn has_aftermath(&self) -> bool { false }
+    /// Whether some card has a coin or die replacement or trigger (CR 705.3, 706.2); false by default.
+    #[rustfmt::skip]    fn has_chance_rows(&self) -> bool { false }
     /// The loop fingerprint's tally caps (04 "Loop detection"); masked by default.
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &gx_prog::spell::tally::Clamp::MASKED

@@ -626,7 +626,9 @@ impl<'w> Exec<'w> {
             }
             Opcode::RemoveDamage => self.remove_damage(g, routine, ins, pc)?,
             // ---------------- coins and dice (CR 705, 706)
-            Opcode::Flip | Opcode::Roll => self.dice_op(g, chance, routine, op, [a, b, c], pc)?,
+            Opcode::Flip | Opcode::Roll => {
+                self.dice_op::<J, L, G, C>((g, d, log, chance), routine, (op, [a, b, c], pc))?
+            }
             Opcode::LoseGame => {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 self.lose_game(g, d, s, pc)?;

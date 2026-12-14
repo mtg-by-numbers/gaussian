@@ -48,7 +48,10 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
             return ev.event_kind() == Some(K::GameOver);
         }
         let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
-        return qual::row(e.qualifier).is_some_and(|r| r.causes & cause != 0);
+        return match qual::row(e.qualifier) {
+            Some(r) => r.causes & cause != 0,
+            None => super::chance::qual_ok(e.qualifier, ev),
+        };
     }
     let from = slot_of(g, ev.a).map_or(zone::NONE, |si| {
         g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone)
