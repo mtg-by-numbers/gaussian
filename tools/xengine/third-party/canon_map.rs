@@ -510,6 +510,27 @@ pub fn combined_yield(text: &str) -> Option<Vec<u8>> {
     (a == a2 && b == b2 && ab == [a, b] && rest.trim_end_matches('.').is_empty()).then(|| vec![a | b; 2])
 }
 
+/// The budget and the weight of each mode of a spell whose modes cost pawprints and may be chosen again ("Choose up to
+/// five {P} worth of modes. You may choose the same mode more than once.", CR 700.2d, 700.2i, 107.18), in printed order.
+/// `None` for any other text.
+pub fn pawprint_modes(text: &str) -> Option<(u32, Vec<u32>)> {
+    const WORDS: [&str; 6] = ["one", "two", "three", "four", "five", "six"];
+    let lo = text.to_ascii_lowercase();
+    let rest = lo.split_once("choose up to ")?.1;
+    let (n, rest) = rest.split_once(" {p} worth of modes")?;
+    if !rest.contains("same mode more than once") {
+        return None;
+    }
+    let budget = WORDS.iter().position(|w| *w == n).map(|i| i as u32 + 1).or_else(|| n.parse().ok())?;
+    let weights: Vec<u32> = text
+        .lines()
+        .map(|l| l.trim_start_matches(['\u{2022}', ' ']))
+        .filter(|l| l.starts_with("{P}"))
+        .map(|l| l.split('\u{2014}').next().unwrap_or("").matches("{P}").count() as u32)
+        .collect();
+    (!weights.is_empty()).then_some((budget, weights))
+}
+
 /// Which of `choices` colour bits each of `n` units of one activation takes: the first spread, most of the first colour
 /// first (gaussian's order: "{W}{W}, {W}{U}, or {U}{U}"), that with `pool` and what is to come (`later`) pays `plan`, else
 /// the first of all. Indices into `choices`.

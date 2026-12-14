@@ -259,10 +259,13 @@ impl Canon {
     /// The modes of a modal spell or ability (CR 700.2) as gaussian's: one `CHOOSE` of `MODE` options per mode,
     /// `x` the mode's printed ordinal, a mode already chosen not offered again, nor one whose own cost cannot be paid
     /// beside those chosen (`mode_sets`).
-    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], least: usize, most: usize) -> Option<Answer> {
+    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], least: usize, most: usize, paws: Option<(u32, Vec<u32>)>) -> Option<Answer> {
         let mut left: Vec<u32> = eligible.to_vec();
         left.sort_unstable();
         left.dedup();
+        if let Some((budget, weights)) = paws {
+            return self.paw_modes(game, me, purpose, &left, budget, &weights);
+        }
         let mut chosen = Vec::new();
         for n in 0..most.max(least).min(left.len()) {
             let taken = chosen.iter().fold(0u32, |set, &m: &u32| set | 1 << m);
@@ -280,6 +283,27 @@ impl Canon {
             left.retain(|&m| m != offered[i]);
         }
         Some(Answer::Modes(chosen.into_iter().map(|m| m as u8).collect()))
+    }
+
+    /// Modes that cost pawprints and may be chosen again (CR 700.2d, 700.2i), as gaussian poses them: one `MODE` pick
+    /// at a time over the modes whose weight still fits the budget, a chosen one offered again, and `DONE`.
+    fn paw_modes(&mut self, game: &Game, me: PlayerId, purpose: u64, left: &[u32], budget: u32, weights: &[u32]) -> Option<Answer> {
+        let (mut chosen, mut spent) = (Vec::new(), 0);
+        loop {
+            let fits: Vec<u32> = left.iter().copied().filter(|&m| weights.get(m as usize).is_some_and(|w| spent + w <= budget)).collect();
+            if fits.is_empty() {
+                break;
+            }
+            let mut recs: Vec<OptRec> = fits.iter().map(|&m| OptRec { mode: m as u16, ..OptRec::new(act::MODE) }).collect();
+            recs.push(OptRec::new(act::DONE));
+            let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
+            if recs[i].kind == act::DONE {
+                break;
+            }
+            spent += weights[fits[i] as usize];
+            chosen.push(fits[i] as u8);
+        }
+        Some(Answer::Modes(chosen))
     }
 
     /// An "unless you pay" (CR 118.12) as the contract's `UNLESS` election, `PAY` or `DECLINE`, purpose 0, or with
