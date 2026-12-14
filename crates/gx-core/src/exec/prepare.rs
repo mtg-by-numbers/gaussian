@@ -141,14 +141,31 @@ impl Exec<'_> {
     /// spell again (the copy ceased as it phased out). Stages the copy's two
     /// rows when the permanent in slot `si` is prepared and no live copy is
     /// linked to it.
-    pub(super) fn prepare_again<G: EmitStore + ?Sized>(
+    pub(super) fn prepare_again<G, D>(
         &mut self,
         g: &mut G,
+        d: &mut D,
         si: usize,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G: EmitStore + gx_view::derive::Source,
+        D: gx_view::derive::Buffer,
+    {
         let floor = if self.open { self.create_floor } else { 0 };
-        let Some((slot, rows)) = remake(g, si, floor) else {
+        // CR 723.2b: the card of the copiable values, read as `prepare` does.
+        let obj = g.regions().slots.get(si).map(|s| {
+            ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+        let card = match obj {
+            Some(o) => self.copied_card(g, d, o, pc)?,
+            None => None,
+        };
+        let Some((slot, rows)) = remake(g, si, floor, card) else {
             return Ok(());
         };
         for ev in rows {
@@ -192,11 +209,13 @@ pub(crate) fn copy_rows(
 
 /// The free slot at or after `floor` and the rows of a new copy for the
 /// prepared permanent in slot `si`, phasing in with the batch, that has no live copy (CR 723.3c);
-/// `None` when it needs none or no slot is free.
+/// `None` when it needs none or no slot is free. `copied` is the card of its
+/// copiable values (CR 723.2b); `None` reads the slot's card.
 pub(crate) fn remake<G: EmitStore + ?Sized>(
     g: &mut G,
     si: usize,
     floor: usize,
+    copied: Option<u16>,
 ) -> Option<(usize, [Event; 2])> {
     let r = g.regions();
     let s = r.slots.get(si)?;
@@ -212,7 +231,11 @@ pub(crate) fn remake<G: EmitStore + ?Sized>(
         slot: si as u16,
         incarnation: s.incarnation,
     };
-    let (card, owner, exile) = (s.card, s.owner(), zone::exile(r.n));
+    // Engine point (CR 723.3c, 723.2b): the copiable values are ignored.
+    let card = copied
+        .filter(|_| !gx_state::mutant::on("remake-reads-slot-card"))
+        .unwrap_or(s.card);
+    let (owner, exile) = (s.owner(), zone::exile(r.n));
     let want = tag(target.to_u32());
     let live = crate::marks::used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))

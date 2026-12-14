@@ -84,7 +84,7 @@ impl Exec<'_> {
             // Engine point (`gx-scenario` `mutant::eng_split_one_card`): a
             // split card drawn counts as two cards drawn.
             // Likewise an Omen card or a card with a prepare spell (CR 721.2c,
-            // 723.2c; `mutant::eng_inset_frames`).
+            // 723.2c; `mutant::eng_inset_frames`) or an Adventurer card (CR 716.2c).
             if top.is_some_and(|o| {
                 let card = g.regions().slots.get(o.slot as usize).map(|sl| sl.card);
                 card.is_some_and(|c| {
@@ -93,6 +93,7 @@ impl Exec<'_> {
                         layout::SPLIT => gx_state::mutant::on("split-draw-counts-two"),
                         layout::OMEN => gx_state::mutant::on("omen-draw-counts-two"),
                         layout::PREPARE => gx_state::mutant::on("prepare-draw-counts-two"),
+                        layout::ADVENTURE => gx_state::mutant::on("adventure-draw-counts-two"),
                         _ => false,
                     }
                 })

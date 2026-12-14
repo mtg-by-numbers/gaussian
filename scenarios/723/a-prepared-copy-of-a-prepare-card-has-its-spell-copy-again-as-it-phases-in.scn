@@ -1,0 +1,55 @@
+# The copy of a prepare spell is made again as a prepared permanent phases in
+# (CR 723.3c), from the card its copiable values name (CR 723.2b): an artifact
+# that became a copy of a real creature with a prepare spell (Oracle id
+# 84bb960c-c34e-4979-8c0f-893c85cee27d) and was prepared has its spell copy
+# again after it phases out and in, though its own card has no prepare spell.
+scenario a-prepared-copy-of-a-prepare-card-has-its-spell-copy-again-as-it-phases-in
+cites 723.3c
+source cr-rule 723.3c
+seats 2
+format duel
+tag copy designation phasing oracle
+def "Shape Relic" oracle 6a84eda1-7e72-4b5a-849f-b6e177565aeb
+def "Stand-in Collector" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Shape Relic" as @relic
+card p2 battlefield "Stand-in Collector" as @collector
+card p1 battlefield "Stand-in Marsh"
+card p1 battlefield "Stand-in Marsh"
+card p1 battlefield "Stand-in Marsh"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @relic target @collector
+p1 pass
+p2 pass
+p1 op DESIGNATE @relic prepared 0
+
+[expect]
+prepared @relic
+count p1 exile 1
+castable-as @relic prepared
+
+[actions]
+p1 op PHASE_OUT @relic
+p1 pass-to p1 main2
+
+[expect]
+phased-out @relic
+prepared @relic
+count p1 exile 0
+
+[actions]
+p1 op PHASE_IN @relic
+
+[expect]
+phased-in @relic
+prepared @relic
+count p1 exile 1
+castable-as @relic prepared
