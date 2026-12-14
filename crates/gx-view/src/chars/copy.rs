@@ -310,7 +310,13 @@ pub(super) fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Fa
         face_of(prog, copy_val::pack(slot.card, slot.face, 0)),
     );
     if let Some(p) = p.filter(|p| p.flags & PILE_MELD != 0) {
+        // Engine point (CR 713.5c): wrong, only the first front face counts.
         let n = usize::from(p.len).min(pile::MAX_COMPONENTS);
+        let n = if gx_state::mutant::on("meld-mana-value-one-half") {
+            n.min(1)
+        } else {
+            n
+        };
         face.mana_value = (0..n).fold(0u8, |mv, i| {
             mv.saturating_add(
                 prog.face(pile::comp_card(pile::pile_comp(p, i)), 0)

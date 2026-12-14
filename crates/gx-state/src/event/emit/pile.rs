@@ -242,7 +242,8 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(l);
         }
         let (orig, opos) = zone::unpack_dest(ev.b >> 8);
-        let (extra, mut start, mut high) = (len - 1, 0usize, false);
+        let extra = leaving_extra(len);
+        let (mut start, mut high) = (0usize, false);
         for j in 0..extra {
             let comp = at_ord(j + 1);
             let own = usize::from(comp_owner(comp));
@@ -430,4 +431,14 @@ pub(super) fn restore(
         *f |= facet::PILE;
     }
     ok
+}
+
+/// How many components leave beside the first (CR 713.8: all of them).
+fn leaving_extra(len: usize) -> usize {
+    // Engine point (CR 713.8): wrong, only one card goes with the permanent.
+    if crate::mutant::on("pile-leaves-one-card") {
+        0
+    } else {
+        len - 1
+    }
 }
