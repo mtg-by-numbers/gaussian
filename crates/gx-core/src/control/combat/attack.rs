@@ -17,8 +17,9 @@
 //! per-goader targets read by [`super::require`], which makes the list hold
 //! only the options that reach the requirement maximum and withholds `DONE`
 //! while a creature able to obey its requirement has not attacked. The
-//! general solver hook is [`super::solver::attack_extendable`]. Attack costs
-//! (508.1g to 508.1j) are not built, so the 508.1a undo mark is not opened.
+//! general solver hook is [`super::solver::attack_extendable`]. Before the
+//! first decision the frame opens a CR 508.1a undo mark and closes it once
+//! tapping and any attack costs (508.1f to 508.1j) complete.
 
 use core::mem::offset_of;
 
@@ -131,13 +132,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 Ok(())
             })?;
             if n != 0 {
-                // CR 508.1a: open the undo mark before the first decision when
-                // an attack cost is active so an unpayable cost rolls back.
-                if cx.env.derive.prog.has_combat_checks()
-                    && checks::Active::collect(cx).has_attack_costs()
-                {
-                    super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
-                }
+                // CR 508.1a: always open the undo mark before the first
+                // declare-attackers decision (508.1a, 734.1).
+                super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
                 let ask = Ask {
                     seat,
                     answerer: seat,
@@ -149,12 +146,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, pc::TAP)?;
         }
         pc::TAP => {
-            let marked = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::MARKED != 0;
             let declared = cx.read(f.at as usize + DECLARED, 2) != 0;
             let next = if declared && cx.env.derive.prog.has_combat_checks() {
                 cx.set(f.at as usize + CURSOR, 2, 0)?;
                 pc::EXERT
-            } else if marked || cx.env.derive.prog.has_combat_checks() {
+            } else if cx.env.derive.prog.has_combat_checks() {
                 pc::TOTAL
             } else {
                 pc::OBSERVE
@@ -171,6 +167,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         pc::OBSERVE => {
+            super::pay::close_if_marked(cx, f, PAY_LAYOUT)?;
             cx.set_pc(f.at, pc::POP)?;
             observe(cx, f.at)?;
         }

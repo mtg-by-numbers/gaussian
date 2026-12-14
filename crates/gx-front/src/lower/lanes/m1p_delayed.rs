@@ -343,7 +343,7 @@ fn lower_held(a: &Value) -> Result<Effect, Refusal> {
 
 /// Replaces every node matched by `take` (all yielding one equal id `T`) with
 /// [`HELD_SET`], refusing if any other outer reference appears.
-fn swap_outer<T: PartialEq>(
+pub(super) fn swap_outer<T: PartialEq>(
     v: &Value,
     seen: &mut Option<T>,
     take: &impl Fn(&Value) -> Option<T>,
@@ -396,13 +396,13 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
     }
 }
 
-fn can_hold(d: &Value) -> bool {
+pub(super) fn can_hold(d: &Value) -> bool {
     immediate_next(d).is_some()
         && null(d.get("intervening_if"))
         && !has_outer_ref(d.get("event").unwrap_or(&Value::Null))
 }
 
-fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value {
+pub(super) fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value {
     let at = |k: &str, v: Value| (k.to_owned(), v);
     let op = Value::Obj(vec![
         at("kind", Value::Str(OP_HELD.into())),
@@ -475,6 +475,51 @@ fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option
     })?;
     let n = exile_index(before, before.len(), r?).ok()?;
     Some(wrap_held(inst, d, body2, n + lead_of(lead), "moved"))
+}
+
+/// Rewrites the immediate `CreateDelayedTrigger` `inst` (its arguments `d`) that reads the cards of
+/// the exile whose result is `r` ("those cards that are still exiled") into [`OP_HELD`] holding
+/// `ObjSet::Moved(n)`, `n` the effect index of the exile (CR 603.7c, 400.7, 608.2c). The exile is the
+/// impulse lane's one effect, which leaves the cards in a set register for it (`IMPULSE_EXILE`).
+pub(super) fn held_taken(inst: &Value, d: &Value, (r, n): (i64, i64)) -> Option<Value> {
+    if !can_hold(d) {
+        return None;
+    }
+    let mut seen = None;
+    let body = swap_outer(d.get("body")?, &mut seen, &|v| {
+        (kind(v) == Some("Transition") && args(v).get("phase").and_then(Value::str) == Some("After"))
+            .then(|| args(v).get("result").and_then(Value::int))
+            .flatten()
+            .filter(|&x| x == r)
+    })?;
+    seen?;
+    Some(wrap_held(inst, d, body, n, "moved"))
+}
+
+/// The instructions with each delayed trigger that reads the cards a pair exiled rewritten to hold
+/// them (`m1p_delayed::held_taken`): the immediate trigger, after the permission, whose body counts
+/// the exile's result. `lead` is the effects a trigger's own condition puts first.
+pub(super) fn held_after(ins: &[Value], lead: usize) -> Result<Option<Vec<Value>>, Refusal> {
+    let mut out: Option<Vec<Value>> = None;
+    for (i, inst) in ins.iter().enumerate() {
+        let Some(top) = super::m1p_impulse::exile(inst) else { continue };
+        let Some((_, _, false)) = super::m1p_impulse::permission_after(ins, i, &top) else {
+            continue;
+        };
+        let used = i + 2;
+        for (j, later) in ins.iter().enumerate().skip(used) {
+            let op = args(later).get("operation").unwrap_or(&Value::Null);
+            if kind(later) != Some("Effect") || kind(op) != Some("CreateDelayedTrigger") {
+                continue;
+            }
+            let n = instructions(&ins[..i])?.len() + lead;
+            let n = i64::try_from(n).map_err(|_| shape("impulse result"))?;
+            if let Some(v) = super::m1p_delayed::held_taken(later, args(op), (top.result, n)) {
+                out.get_or_insert_with(|| ins.to_vec())[j] = v;
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Rewrites `CreateDelayedTrigger` inside a nested arm (`If` branch, `Optional`,

@@ -21,6 +21,8 @@ mod choose_rest;
 pub use choose_rest::{ChooseRest, RestChooser};
 mod choose_kinds;
 pub use choose_kinds::{ChooseKinds, KindsChooser};
+mod choose_each;
+pub use choose_each::{ChooseEach, EachChooser, EachSeats};
 mod choose_cards;
 pub use choose_cards::ChooseCards;
 mod copy_spell;
@@ -34,6 +36,7 @@ pub use who::Players;
 mod keyword_act;
 pub use keyword_act::{KeywordAct, ManifestKind};
 mod body;
+pub use body::TargetRead;
 pub use body::{Body, TargetCount};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
@@ -716,4 +719,10 @@ pub enum Effect {
     /// are made (CR 111.3, 208.2, 608.2h): "an X/X token, where X is ...". The
     /// face's own size is ignored.
     CreateTokensSized(Box<crate::tokens::CreateTokens>, crate::value::Value),
+    // SIGN: #2727, appended
+    /// For each player of a set, one permanent is chosen (by that player or by
+    /// the controller), then all the picks are acted on together: "each
+    /// opponent chooses a creature they control. Return those creatures"
+    /// (CR 608.2d, 101.4).
+    ChooseEach(Box<ChooseEach>),
 }

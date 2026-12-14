@@ -16,7 +16,7 @@ pub fn open_mark_logged<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     log: &mut L,
 ) -> Result<MarkHandle, CapacityExceeded> {
-    let h = open_mark::<J, L, G>(g, log)?;
+    let h = open_mark_inner::<J, L, G>(g, log)?;
     if J::RECORDS_EVENTS {
         let open = g.regions().mb.open_marks() as u32;
         log.append(&Event::new(K::MarkOpen, 0).with_a(open));
@@ -35,7 +35,11 @@ pub fn close_mark_logged<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     // The constant branch first: under `NoJournal` and `Undo` this is
     // [`close_mark`] and nothing else.
     if !J::RECORDS_EVENTS {
-        return close_mark(g, h);
+        return if J::MODE == crate::journal::Mode::Undo {
+            g.regions().mb.close_game(h)
+        } else {
+            close_mark(g, h)
+        };
     }
     let r = g.regions();
     let open = r.mb.open_marks() as u32;

@@ -44,7 +44,8 @@ pub struct Face {
     /// What kind of attachment the face is ([`attach`], CR 301.5, 301.6, 303.4).
     pub attach: u8,
     /// Aura enchant restriction (CR 702.5a, 303.4a); 0 is any permanent.
-    /// Equipment and Fortifications read their own rule (301.5, 301.6).
+    /// Equipment and Fortifications read their own rule (301.5, 301.6); an
+    /// Equipment with reconfigure holds `CREATURE` here (CR 301.5c, 702.151).
     pub enchant: u16,
     /// Colours of protection (CR 702.16a), read with its protection keyword.
     pub protection: u8,

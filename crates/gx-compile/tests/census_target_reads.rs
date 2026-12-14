@@ -223,6 +223,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
+        | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::CastFrom(_) => {}
     }
@@ -629,6 +630,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
         }
+        Effect::ChooseEach(x) => obj_set(&x.set, seen),
         Effect::ChooseKinds(x) => {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);

@@ -95,6 +95,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Prowess
         | Keyword::Cascade
         | Keyword::CumulativeUpkeep
+        | Keyword::Reconfigure(_)
         | Keyword::EquipWhere { .. } => true,
     }
 }

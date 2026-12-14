@@ -112,5 +112,7 @@ fn special_verb(kind: Special, h: &str) -> (Verb, Vec<Arg>) {
         Special::Suspend => (Verb::Play, vec![handle, Arg::Word("suspend".into())]),
         Special::Foretell => (Verb::Play, vec![handle, Arg::Word("foretell".into())]),
         Special::Plot => (Verb::Play, vec![handle, Arg::Word("plot".into())]),
+        Special::UnlockLeft => (Verb::Play, vec![handle, Arg::Word("unlock-left".into())]),
+        Special::UnlockRight => (Verb::Play, vec![handle, Arg::Word("unlock-right".into())]),
     }
 }

@@ -43,7 +43,6 @@ const KEPT: &[(&str, &str)] = &[
     ("printed_defense", "derived from `entry`, which RealBook overrides, as `printed_loyalty` is"),
     ("entry_counter_seat", "the controller the object enters under is the rule (CR 122.6a); only a wrong engine of the scenario runner answers the owner"),
     ("trigger_batch", "a compiled trigger carries the mark as `this::BATCH`, which `program_entry` reads: `a_real_batch_trigger_is_marked_by_its_row`"),
-    ("meld_pair", "no meld card lowers (a Meld layout is in no pool card): `no_pool_card_needs_a_default_of_a_kind_that_is_refused`"),
     ("has_ascend", "the front builds no Ascend permanent, so no row has one: the same test"),
     ("has_mutate", "mutate and a mutates trigger are refused by the compiler: the same test"),
     ("mutate_target", "as `has_mutate`"),

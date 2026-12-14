@@ -351,7 +351,8 @@ fn emit_chunk(
 pub fn facts_table_for(cards: &[lower::Lowered], legal: &BTreeMap<String, [u8; 7]>) -> String {
     let mut compiled: Vec<&lower::Lowered> = cards
         .iter()
-        .filter(|l| compile_for_facts(l).is_some())
+        // CR 712.1, 701.42a: a melded card is no card of a deck.
+        .filter(|l| !l.is_meld_result() && compile_for_facts(l).is_some())
         .collect();
     compiled.sort_by(|a, b| a.oracle_id.cmp(&b.oracle_id));
     let mut out = format!("{FACTS_HEADER}\n");

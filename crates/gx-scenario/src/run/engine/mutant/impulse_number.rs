@@ -15,12 +15,16 @@ group! {
     /// A count below zero is read as an unsigned number: a power of -1 exiles
     /// the whole library (CR 107.1b).
     ImpulseNegativeTakesAll,
+    /// The exile leaves no cards in the set a later instruction reads, so a delayed trigger that
+    /// holds "those cards" holds none and deals nothing (CR 608.2c, 603.7c).
+    ResultLeftEmpty,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::ImpulseCountsAttackers, "impulse-counts-attackers"),
     (M::ImpulseNegativeTakesAll, "impulse-negative-takes-all"),
+    (M::ResultLeftEmpty, "impulse-result-left-empty"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -39,10 +43,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["406.1"],
         &["an-impulse-exile-of-a-negative-number-exiles-nothing"],
     ),
+    (
+        M::ResultLeftEmpty,
+        &["603.7c"],
+        &["a-delayed-trigger-counts-the-exiled-cards-still-exiled"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ImpulseCountsAttackers, "gx-core::act::tally"),
     (M::ImpulseNegativeTakesAll, "gx-core::exec::m1p_impulse"),
+    (M::ResultLeftEmpty, "gx-core::exec::m1p_impulse"),
 ];

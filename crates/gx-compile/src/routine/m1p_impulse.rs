@@ -172,7 +172,23 @@ fn emit(
             t.lines.push(format!("SEARCH r{k}, {f}, ctx.controller"));
         }
     }
-    let window = window | u16::from(choose_one);
+    let mut window = window | u16::from(choose_one);
+    // CR 608.2c, 603.7c: a later instruction that reads these cards (a delayed trigger that holds
+    // them) finds them in a set register the op leaves them in.
+    let result = if t.this_way.read() {
+        if choose_one {
+            return Err("engine:impulse choose one".into());
+        }
+        let reg = crate::routine::sacrifice::free_set(t, "impulse")?;
+        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        window |= w::RESULT.put(u16::from(reg) + 1);
+        Some(reg)
+    } else {
+        None
+    };
     t.lines.push(format!("IMPULSE_EXILE {who}, {n}, #{window}"));
+    if let Some(reg) = result {
+        crate::routine::sacrifice::record_this_way_reg(t, reg);
+    }
     Ok(())
 }

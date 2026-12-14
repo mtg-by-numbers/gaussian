@@ -157,6 +157,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);
         }
+        Effect::ChooseEach(x) => obj_set(&x.set, seen),
         Effect::ChooseRest(x) => {
             if let RestChooser::Controls(p) = x.chooser {
                 player_ref(p, seen);

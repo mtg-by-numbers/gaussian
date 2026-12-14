@@ -230,6 +230,11 @@ pub enum Keyword {
     Cascade,
     /// 702.24a: the face prints cumulative upkeep.
     CumulativeUpkeep,
+    // #4858 reconfigure (D-LABEL append)
+    /// 702.151a, 702.151b: reconfigure for a mana cost: an attach to another
+    /// creature you control and an unattach, each at sorcery speed, and the
+    /// Equipment is not a creature while attached.
+    Reconfigure(ManaCost),
     // Deck-reasons batch D (D-LABEL append): the partner ability that names its
     // partner; the deck check resolves the name against the deck's table.
     /// 702.124j: "partner with [name]", the other card's name as printed.

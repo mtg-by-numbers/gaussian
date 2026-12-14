@@ -533,6 +533,8 @@ impl<G: Layout> Game<G> {
                     S::Suspend => land::action::SUSPEND,
                     S::Foretell => land::action::FORETELL,
                     S::Plot => land::action::PLOT,
+                    S::UnlockLeft => land::action::UNLOCK_LEFT,
+                    S::UnlockRight => land::action::UNLOCK_RIGHT,
                     S::FaceDown => return Ok(false),
                 };
                 return Ok(

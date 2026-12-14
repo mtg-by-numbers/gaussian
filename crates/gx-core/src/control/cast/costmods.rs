@@ -138,6 +138,7 @@ impl Active {
         let copies = chars::copies(v.ce_orders);
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
+        let (first, mut typed) = (a.n, false);
         for &si in zone::segment(r.order, r.zones, r.index, bf) {
             let Some(s) = r.slots.get(usize::from(si)) else {
                 continue;
@@ -182,7 +183,11 @@ impl Active {
                 // CR 601.2f, 122.1: a per-counter modifier scales its pips by
                 // the count of that counter kind on its source permanent; zero
                 // counters contribute nothing.
-                let scale = if m.per_counter == 0 {
+                let scale = if m.per_type != 0 {
+                    // CR 702.41a: counted below, from the battlefield, once.
+                    typed = true;
+                    0
+                } else if m.per_counter == 0 {
                     1
                 } else {
                     let n = gx_view::sba_cand::counters_in(r.counter_spill, s, m.per_counter);
@@ -221,6 +226,48 @@ impl Active {
                 a.subtypes |= m.filter.reads_subtypes();
                 a.commanders |= m.filter.reads_commander();
                 a.cast_from |= m.filter.reads_cast_from();
+            }
+        }
+        if typed {
+            Self::count_typed(cx, first, a)?;
+        }
+        Ok(())
+    }
+
+    /// CR 601.2f, 702.41a: each kept row from `first` on whose modifier counts a card
+    /// type ("spells you cast have affinity for artifacts") takes, as its scale, the
+    /// phased-in permanents of those types its controller controls: one walk of the
+    /// battlefield for all of them.
+    fn count_typed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        first: usize,
+        a: &mut Active,
+    ) -> Result<(), StepError> {
+        let prog = cx.env.derive.prog;
+        cx.pull(ViewId::Chars)?;
+        let v = cx.d.view();
+        let r = cx.g.regions();
+        let any_controller = gx_state::mutant::on("granted-affinity-counts-every-controller");
+        let bf = zone::battlefield(r.n);
+        for &si in zone::segment(r.order, r.zones, r.index, bf) {
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            let Some(e) = chars::get(&v, usize::from(si)) else {
+                continue;
+            };
+            if s.status & status::PHASED_OUT != 0 {
+                continue;
+            }
+            let types = chars::types(&e);
+            for row in a.rows.iter_mut().take(a.n).skip(first) {
+                let per = prog
+                    .cost_mods(row.card, row.meta & 15)
+                    .get(usize::from(row.meta >> 4))
+                    .map_or(0, |m| m.per_type);
+                if per & types != 0 && (e.controller() == row.ctl || any_controller) {
+                    row.scale = row.scale.saturating_add(1);
+                }
             }
         }
         Ok(())

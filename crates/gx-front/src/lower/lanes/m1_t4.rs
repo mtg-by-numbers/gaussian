@@ -236,7 +236,7 @@ fn continuable(t: &Value) -> bool {
 }
 
 /// The ability's node under any presentation wrapper, mutable.
-fn inner(a: &mut Value) -> Option<&mut Value> {
+pub(in crate::lower) fn inner(a: &mut Value) -> Option<&mut Value> {
     if a.get("kind").and_then(Value::str) != Some("WithPresentation") {
         return Some(a);
     }
@@ -251,7 +251,7 @@ pub(in crate::lower) fn field_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a m
 }
 
 /// A `{"kind": k, "args": a}` node.
-fn node(k: &str, a: Value) -> Value {
+pub(in crate::lower) fn node(k: &str, a: Value) -> Value {
     Value::Obj(vec![
         ("kind".into(), Value::Str(k.into())),
         ("args".into(), a),
@@ -607,7 +607,7 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
 /// the module): the shared lowering of the spread ability, then each spread
 /// target marked with its place, optional opponent-seat controller filter, and
 /// pairwise distinctness exclusions.
-fn ability(a: &Value) -> Answer<Ability> {
+pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     let Some(s) = spread(a) else {
         if names_other(a) {
             return Some(Err(OTHER.into()));
@@ -688,7 +688,7 @@ fn names_other(a: &Value) -> bool {
     })
 }
 
-fn body_mut(a: &mut Ability) -> Option<&mut Body> {
+pub(in crate::lower) fn body_mut(a: &mut Ability) -> Option<&mut Body> {
     match a {
         Ability::Spell(b)
         | Ability::Activated { body: b, .. }

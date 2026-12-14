@@ -106,6 +106,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Nightbound => None,      // 702.145a
         K::Mutate(_) => None,       // 702.140a: the mutate mana cost
         K::Encore(_) => None,       // 702.141a: the encore mana cost
+        K::Reconfigure(_) => None,  // 702.151a: the reconfigure mana cost
         K::Unearth(_) => None,      // 702.84a: the unearth mana cost
         K::EnchantWhere(_) => None, // 702.5a: the filter the Aura may enchant
         // M1P-0b (seam M1P): the keywords lane builds these.
