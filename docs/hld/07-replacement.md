@@ -314,10 +314,10 @@ already has, tests each against the printed face the object enters as (a face-do
 entry has no subtypes), and counts a scaling grant before the batch is written,
 so neither the entering object nor anything entering with it is counted
 (CR 614.12). A grant may instead
-carry an "as it enters" choice another permanent gives (riot, read ahead:
+carry an "as it enters" choice another permanent gives (riot, unleash, read ahead:
 `grant_flags::CHOICE`): `grant::counters` returns the choices that met the object, and
 `own::granted` stages their mark rows before its counters, the same rows the object's
-own entry stages; each riot instance asks (CR 702.136b; the answers ride one mark, a haste answer kept), and only read ahead is asked once (CR 702.155c). A granted unleash is refused by name until its bar on blocking (CR 702.98a, 611.3a) is read from the granter. A game whose program has no grant (`has_entry_grants()` false) pays one
+own entry stages; each riot or unleash instance asks (CR 702.136b, 702.98a; the answers ride one mark, a haste answer kept), and only read ahead is asked once (CR 702.155c). A granted unleash's bar on blocking is a combat check of the granter's face (the objects of its set with a +1/+1 counter can't block, CR 702.98a, 611.3a, 613.1f), so it ends with the granter, and the mark of a granted unleash alone never bars (`chosen::UNLEASH_GRANTED`). A game whose program has no grant (`has_entry_grants()` false) pays one
 flag test per entering move. A program that has grant cards pays the pass only
 while a permanent *on the battlefield* carries grants: the gate walks the
 battlefield once per batch, off the slots and their copiable values, with no

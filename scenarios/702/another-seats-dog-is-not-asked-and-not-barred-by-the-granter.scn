@@ -1,0 +1,55 @@
+# CR 113.10, 614.1c, 702.98a: the real legendary creature (Oracle id
+# 4117e428-0c78-4dea-9019-dd1836fbb03e) gives unleash only to the Dogs its
+# controller controls. A Dog another seat casts is asked nothing and enters as
+# printed; with a +1/+1 counter put on it by an effect it can still block.
+scenario another-seats-dog-is-not-asked-and-not-barred-by-the-granter
+cites 702.98a 614.1c 611.3a
+source cr-rule 702.98a
+seats 4
+format commander
+tag combat keyword counter oracle
+def "Plain Attacker" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Unleash Granter" oracle 4117e428-0c78-4dea-9019-dd1836fbb03e
+def "Plain Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+card p1 battlefield "Plain Attacker" as @a
+card p2 battlefield "Unleash Granter"
+card p3 hand "Plain Hound" as @theirs
+mana p3 {1}{G}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @theirs
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+# No choice was posed: the Dog is a plain 2/2.
+[expect]
+zone @theirs battlefield
+stats @theirs 2 2
+decision p3 priority
+
+[actions]
+p3 op ADD_COUNTERS @theirs +1/+1 1
+p3 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 blockers blockers
+offered block @theirs @a

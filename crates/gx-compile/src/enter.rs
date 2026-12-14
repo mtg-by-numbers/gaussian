@@ -530,8 +530,8 @@ fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
     })
 }
 
-/// The [`grant_flags`] bit of a granted "as it enters" choice (riot, read
-/// ahead), `None` for any other change.
+/// The [`grant_flags`] bit of a granted "as it enters" choice (riot, unleash,
+/// read ahead), `None` for any other change.
 fn choice_flag(c: &gx_ir::change::Change) -> Option<u8> {
     use gx_ir::ability::Ability;
     use gx_ir::change::Change;
@@ -547,7 +547,11 @@ fn choice_flag(c: &gx_ir::change::Change) -> Option<u8> {
                     ..Entry::default()
                 } =>
         {
-            (e.choose == Some(Choose::Riot)).then_some(grant_flags::RIOT)
+            match e.choose {
+                Some(Choose::Riot) => Some(grant_flags::RIOT),
+                Some(Choose::Unleash) => Some(grant_flags::UNLEASH),
+                _ => None,
+            }
         }
         Ability::Keyword(Keyword::ReadAhead) => Some(grant_flags::READ_AHEAD),
         _ => None,
@@ -555,12 +559,12 @@ fn choice_flag(c: &gx_ir::change::Change) -> Option<u8> {
 }
 
 /// A static giving the objects its controller puts onto the battlefield an
-/// "as it enters" choice (CR 113.10, 614.1c): riot or read ahead, as
+/// "as it enters" choice (CR 113.10, 614.1c): riot, unleash or read ahead, as
 /// one entry grant of the granter's face. `None` when `s` is no such static.
 pub fn choice_grant(
     s: &gx_ir::statics::StaticAbility,
     st: &Subtypes,
-    rows: &mut Rows,
+    (rows, combat): (&mut Rows, &mut Vec<gx_prog::combat::Check>),
 ) -> Option<Result<(), Refusal>> {
     let gx_ir::statics::Scope::Objects(ObjSet::Zone {
         zone: Zone::Battlefield,
@@ -590,12 +594,21 @@ pub fn choice_grant(
             if rows.grants.len() >= MAX_GRANTS {
                 return Err("engine:entry grants".into());
             }
-            // Riot adds the +1/+1 counter its answer may drop; read ahead adds none (the Saga's lore counter is raised).
+            // Riot and unleash add the +1/+1 counter their answer may drop; read
+            // ahead adds none (the Saga's lore counter is raised).
             let (counter, n) = if f == grant_flags::READ_AHEAD {
                 (0, 1)
             } else {
                 (counter_id(Counter::PlusOne)?, 1)
             };
+            // Wrong compile (CR 702.98a): the bar on blocking is dropped.
+            if f == grant_flags::UNLEASH && !crate::toggle::on("granted-unleash-bar-dropped") {
+                combat.push(crate::combat::unleash_bar(
+                    filter,
+                    counter_id(Counter::PlusOne)?,
+                    st,
+                )?);
+            }
             rows.grants.push(Grant {
                 types_any: who.types_any,
                 subtype: who.subtype,

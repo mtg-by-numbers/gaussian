@@ -244,7 +244,12 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
         flags: 0,
         pips: [0; 8],
         who,
-        by: crate::filter::compile_with(by, Site::Combat, st, crate::filter::fills::COMBAT)?,
+        by: crate::filter::compile_with(
+            by,
+            Site::Combat,
+            st,
+            crate::filter::fills::COMBAT_BLOCKER,
+        )?,
     })
 }
 
@@ -309,9 +314,37 @@ pub fn cant_block(what: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check,
         by: if crate::toggle::on("cant-block-every-blocker") {
             Filter::ANY
         } else {
-            crate::filter::compile_with(&by, Site::Combat, st, crate::filter::fills::COMBAT)?
+            crate::filter::compile_with(
+                &by,
+                Site::Combat,
+                st,
+                crate::filter::fills::COMBAT_BLOCKER,
+            )?
         },
     })
+}
+
+/// The second ability unleash gives (CR 702.98a, 611.3a, 613.1f): the objects
+/// of the granter's set with a +1/+1 counter (`plus_one`) on them can't block,
+/// while the granter gives it. A combat check of the granter's face, read as
+/// blockers are declared, so it ends with the granter and with the counter.
+pub fn unleash_bar(set: &IrFilter, plus_one: u8, st: &Subtypes) -> Result<Check, Refusal> {
+    let with_counter = IrFilter::Counters {
+        kind: plus_one,
+        cmp: gx_ir::value::Cmp::Ge,
+        value: gx_ir::value::Value::Fixed(1),
+    };
+    let scope = IrScope::Objects(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        // Wrong compile (CR 702.98a): the granter's set is dropped.
+        filter: if crate::toggle::on("granted-unleash-bar-any-seat") {
+            with_counter
+        } else {
+            IrFilter::AllOf(vec![set.clone(), with_counter])
+        },
+    });
+    cant_block(&IrFilter::Any, &scope, st)
 }
 
 /// The check a `Change::MaxBlockers(n)` over the static scope `sc` compiles

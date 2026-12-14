@@ -100,7 +100,9 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
             // it as a grant on how the objects of the static enter.
             Some(Ok(ab @ (Ability::Enter(_) | Ability::Keyword(Keyword::ReadAhead)))) => {
                 match mechanic_name(a) {
-                    Some("Riot" | "ReadAhead") => Ok(Change::GrantAbility(Box::new(ab))),
+                    Some("Riot" | "Unleash" | "ReadAhead") => {
+                        Ok(Change::GrantAbility(Box::new(ab)))
+                    }
                     n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
                 }
             }
