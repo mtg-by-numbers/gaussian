@@ -39,7 +39,9 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --count-allocs    count the engine's allocations in every apply (the summary's
                     `allocs`; the apply of a search seat's own worlds is not armed)
   --summary         last, one JSON line: games, ended, deccap, turncap, stalled
-                    (an error or a halt), capacity_stalled (games with a capacity
+                    (capacity stall, error or halt), engine_errors (error or
+                    halt: listed with list, seed and rotation, and the exit
+                    status is 1), capacity_stalled (games with a capacity
                     stall, D6 and D9) and allocs. Counts the process: not in a batch
   --rotations N     rotations per seed, 1..=S (default S, the game's seats)
   --game-seats S    seats in the game, 2..=4 (default 4): the first S fixed decks,

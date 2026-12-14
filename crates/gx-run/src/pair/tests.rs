@@ -18,6 +18,7 @@ use gx_policy::Ctx as PolCtx;
 
 use crate::pair::arm::{self, Arm, Bot, Pos};
 use crate::pair::game::{self, Tables};
+use crate::pair::stall;
 use gx_policy::Policies;
 
 /// The decision cap of every game here.
@@ -686,4 +687,40 @@ fn decks_pick_four_stems_of_a_larger_directory() {
     assert!(refused(None).contains("found 5; name four with --decks"));
     assert!(refused(Some(&["001", "002", "004", "006"])).contains("006.ids.tsv is not a file"));
     assert!(refused(Some(&["001", "002", "004", "001"])).contains("named twice"));
+}
+
+/// An arm that answers past every legal list: the engine refuses it.
+struct Broken;
+
+impl Arm for Broken {
+    fn name(&self) -> &str {
+        "broken"
+    }
+
+    fn reset(&mut self, _: u64, _: u8) {}
+
+    fn answer(&mut self, _: &mut Pos<'_, '_>, _: &Decision, _: &[u32], _: &PolCtx) -> u16 {
+        u16::MAX
+    }
+}
+
+/// A game the engine refuses is returned with its decision, reported with its
+/// seed and rotation, and fails the run; no capacity stall is involved.
+#[test]
+fn a_refused_game_is_reported_with_its_seed_and_fails_the_run() {
+    let Ok(t) = game::fixed() else {
+        assert!(
+            std::env::var_os("GX_ORACLE_REQUIRE").is_none(),
+            "card data is required"
+        );
+        eprintln!("skip: no card-data release");
+        return;
+    };
+    let mut arms: Vec<Box<dyn Arm + '_>> =
+        (0..4).map(|_| Box::new(Broken) as Box<dyn Arm>).collect();
+    let why = game::play(&t, 11, &mut arms, CAP).expect_err("the engine refuses the answer");
+    assert!(why.contains("decision 1"), "{why}");
+    let n = stall::report(&t.source, [(11, 2, why.as_str())].into_iter());
+    assert_eq!(n, 1, "{why}");
+    assert!(stall::verdict(n).is_err());
 }

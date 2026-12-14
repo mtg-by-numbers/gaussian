@@ -372,11 +372,7 @@ pub fn execute(
         print_metrics(&sh, &items);
     }
     let verdicts = report::verdicts(rf, &rows, same);
-    let failures: Vec<String> = verdicts
-        .iter()
-        .filter(|v| !v.held)
-        .map(|v| format!("FAIL {}: got {}", v.line, v.value))
-        .collect();
+    let failures = failures(&verdicts, &rows);
     let summary = report::summary(
         rf,
         &prep.stamp.json(),
@@ -447,6 +443,25 @@ const USAGE: &str = "usage: play RUNFILE.toml [--workers N] [--resume] [--live S
 fn bad(msg: &str) -> ExitCode {
     eprintln!("{msg}");
     ExitCode::from(2)
+}
+
+/// The lines that fail a run: an expectation that did not hold, and every
+/// engine error or panic whatever the file expects. A capacity stall
+/// (`stalls`) is a counted stop and fails nothing.
+fn failures(verdicts: &[report::Verdict], rows: &[Row]) -> Vec<String> {
+    let broken = rows
+        .iter()
+        .filter(|r| matches!(r.outcome.as_str(), "error" | "panic"));
+    let held = verdicts.iter().filter(|v| !v.held);
+    let lines = held.map(|v| format!("FAIL {}: got {}", v.line, v.value));
+    let lines = lines.chain(broken.map(|r| {
+        let why = r.message.as_deref().unwrap_or("");
+        format!(
+            "FAIL {} seed {} order {}: {why}",
+            r.outcome, r.seed, r.order
+        )
+    }));
+    lines.collect()
 }
 
 /// The command line; the exit code.

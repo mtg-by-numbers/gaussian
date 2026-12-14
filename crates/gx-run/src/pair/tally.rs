@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// How the games ended, in [`End`] order, and the totals beside them.
-static ENDS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static ENDS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 static CAPACITY_GAMES: AtomicU64 = AtomicU64::new(0);
 static ALLOC_TOTAL: AtomicU64 = AtomicU64::new(0);
 
@@ -28,8 +28,11 @@ pub enum End {
     DecisionCap,
     /// Past turn `--turns`.
     TurnCap,
-    /// An `apply` error or a `Halt`.
+    /// A capacity stall (D6, D9): a counted stop, not a failure.
     Stalled,
+    /// An engine error: an `apply` error that is no capacity stall, or a
+    /// `Halt`. A defect, and the run fails.
+    Failed,
 }
 
 /// Clears the totals.
@@ -59,19 +62,21 @@ pub fn done(end: End) {
 
 /// The one-line JSON summary of the run's games.
 ///
-/// `stalled` is the games `pair`'s document counts as stalled (an error or a
-/// halt); `capacity_stalled` the games in which the engine counted a capacity
+/// `stalled` is the games `pair`'s document counts as stalled (a capacity
+/// stall, an error or a halt); `engine_errors` those that ended in an error or
+/// a halt; `capacity_stalled` the games in which the engine counted a capacity
 /// stall (D6, D9); `allocs` the allocations the armed applies saw (0 unless
 /// `--count-allocs`).
 pub fn summary() -> String {
     let n = |i: usize| ENDS[i].load(Relaxed);
-    let games: u64 = (0..4).map(n).sum();
+    let games: u64 = (0..5).map(n).sum();
     format!(
-        "{{\"games\":{games},\"ended\":{},\"deccap\":{},\"turncap\":{},\"stalled\":{},\"capacity_stalled\":{},\"allocs\":{}}}",
+        "{{\"games\":{games},\"ended\":{},\"deccap\":{},\"turncap\":{},\"stalled\":{},\"engine_errors\":{},\"capacity_stalled\":{},\"allocs\":{}}}",
         n(End::Ended as usize),
         n(End::DecisionCap as usize),
         n(End::TurnCap as usize),
-        n(End::Stalled as usize),
+        n(End::Stalled as usize) + n(End::Failed as usize),
+        n(End::Failed as usize),
         CAPACITY_GAMES.load(Relaxed),
         ALLOC_TOTAL.load(Relaxed),
     )
@@ -91,7 +96,7 @@ mod tests {
         done(End::Ended);
         assert_eq!(
             summary(),
-            "{\"games\":2,\"ended\":1,\"deccap\":0,\"turncap\":1,\"stalled\":0,\"capacity_stalled\":1,\"allocs\":5}"
+            "{\"games\":2,\"ended\":1,\"deccap\":0,\"turncap\":1,\"stalled\":0,\"engine_errors\":0,\"capacity_stalled\":1,\"allocs\":5}"
         );
         reset();
         assert!(summary().starts_with("{\"games\":0,"));

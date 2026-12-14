@@ -688,7 +688,7 @@ pub fn play_rotated(
     }
     let r = r.map(|()| live.played());
     tally::done(match &r {
-        Err(_) => End::Stalled,
+        Err(why) => super::stall::end(why),
         Ok(p) if p.over => End::Ended,
         Ok(_) if live.g.turn_plan.turn_no > t.max_turns => End::TurnCap,
         Ok(_) => End::DecisionCap,
