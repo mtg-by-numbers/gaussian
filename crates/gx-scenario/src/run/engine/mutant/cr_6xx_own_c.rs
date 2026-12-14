@@ -22,6 +22,12 @@ group! {
     /// for the trigger's own controller, not the player who tapped (wrong,
     /// CR 106.12a, 605.4a).
     ForManaBonusToController,
+    /// A "tapped for mana" trigger that chooses the type of its mana adds the first
+    /// type, whatever the player chose (wrong, CR 106.1b, 605.4a).
+    ForManaChoiceFirst,
+    /// The mana potential leaves out the mana a "tapped for mana" trigger adds as a
+    /// choice of type (wrong, CR 106.12a, 601.2g).
+    ForManaChoiceUncounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +37,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TriggerControllerActive, "trigger-controller-active"),
     (M::ManaAbilityPriorityToActive, "mana-ability-priority-to-active"),
     (M::ForManaBonusToController, "for-mana-bonus-to-controller"),
+    (M::ForManaChoiceFirst, "for-mana-choice-first"),
+    (M::ForManaChoiceUncounted, "for-mana-choice-uncounted"),
 ];
 
 /// No point is rule-wide: each is claim-scoped to its scenario.
@@ -64,6 +72,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.4"],
         &["a-real-global-tapped-for-mana-trigger-adds-for-the-tapper", "a-real-aura-on-a-land-adds-two-more-for-the-lands-controller"],
     ),
+    (
+        M::ForManaChoiceFirst,
+        &["605.4"],
+        &[
+            "a-real-aura-adds-one-mana-of-any-colour-the-tapper-chooses",
+            "a-real-aura-adds-two-mana-in-any-combination-one-choice-each",
+        ],
+    ),
+    (
+        M::ForManaChoiceUncounted,
+        &["605.4"],
+        &[
+            "a-real-aura-adds-one-mana-of-any-colour-the-tapper-chooses",
+            "a-real-aura-adds-two-mana-in-any-combination-one-choice-each",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -73,4 +97,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TriggerControllerActive, "gx-core::trigger"),
     (M::ManaAbilityPriorityToActive, "gx-core::control::activate"),
     (M::ForManaBonusToController, "gx-core::control::activate::mana_trigger"),
+    (M::ForManaChoiceFirst, "gx-core::control::activate::mana_trigger"),
+    (M::ForManaChoiceUncounted, "gx-core::control::activate::potential"),
 ];

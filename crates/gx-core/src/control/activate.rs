@@ -127,6 +127,9 @@ const CURSOR: usize = offset_of!(CastFrame, cursor);
 const ANSWER: usize = offset_of!(CastFrame, modes);
 const ASKED: usize = ANSWER + 1;
 const HEARD: usize = ANSWER + 2;
+/// Byte 3 of the same word, in the [`stage::FOR_MANA`] stage: how many of the
+/// "tapped for mana" rows that heard the tap have run (CR 106.12a, 605.4a).
+const ROW: usize = ANSWER + 3;
 const PART: usize = offset_of!(CastFrame, part);
 const MARK: usize = offset_of!(CastFrame, mark);
 const PLAN: usize = offset_of!(CastFrame, plan);
@@ -694,6 +697,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::COMMIT if no_stack => stages::effect(cx, f, seat, src, &ab),
         stage::COMMIT => stages::commit(cx, f, seat),
+        stage::FOR_MANA if no_stack => stages::rows(cx, f, seat, src),
         _ => Err(StepError::BadFrame(f.at)),
     }
 }

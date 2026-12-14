@@ -46,6 +46,7 @@ use gx_view::derive::{Buffer, Program, PullCx, ViewId, Work as Walk};
 use gx_view::trig_index::{self, filter as pfilter};
 
 use super::{Ctx, GameStore, StepError};
+use crate::control::{Flow, FrameRef};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
 
 /// The mana types the pool gained, as a [`unit::TYPES`] bitmask (CR 106.4):
@@ -82,19 +83,26 @@ fn add(total: &mut [u16; unit::TYPES], cell: u32) {
     }
 }
 
+/// The pc a row stopped at and the register and answer of its option.
+pub(super) type Resume = (u16, (u8, u32));
+
 /// Runs the "tapped for mana" rows that `produced` matches (CR 106.12a,
-/// 605.4a): `seat` activated the mana ability of `src`.
+/// 605.4a): `seat` activated the mana ability of `src` in frame `f`. The first
+/// `done` rows ran already; `resume` is the pc and the answer of the option the
+/// row after them stopped for. `Some` is the flow of a row that stopped again
+/// for the option of its choice of a mana type (CR 106.1b).
 pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    src: ObjRef,
+    f: FrameRef,
+    (seat, src): (u8, ObjRef),
     produced: u8,
-) -> Result<(), StepError> {
+    (done, resume): (usize, Option<Resume>),
+) -> Result<Option<Flow>, StepError> {
     if produced == 0 {
-        return Ok(());
+        return Ok(None);
     }
     if !cx.env.derive.prog.has_mana_trigger() {
-        return Ok(());
+        return Ok(None);
     }
     cx.pull(ViewId::TrigIndex)?;
     cx.pull(ViewId::Chars)?;
@@ -105,10 +113,14 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return Err(too_many(total));
     }
     // CR 603.2, 605.4a: every row that hears the tap runs, in index order.
-    for &(routine, ctl, source) in heard.get(..total).unwrap_or(&[]) {
-        run_row(cx, seat, routine, ctl, source)?;
+    for (i, &row) in heard.iter().enumerate().take(total).skip(done) {
+        let go = (i == done).then_some(resume).flatten();
+        if let Some(flow) = run_row(cx, Some(f), seat, row, go)? {
+            cx.set(usize::from(f.at) + super::ROW, 1, i as u64)?;
+            return Ok(Some(flow));
+        }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// The stall for a tap that more "tapped for mana" rows hear than [`MAX_RUN`]
@@ -178,7 +190,7 @@ pub(super) fn sacrificed_for_mana<
             .with_c(i as u32)
             .with_cause(trig_put::DROP);
         emit_control::<J, L, G>(cx.g, cx.d, cx.log, &ev, &[])?;
-        run_row(cx, seat, p.ability, p.controller, p.source)?;
+        run_row(cx, None, seat, (p.ability, p.controller, p.source), None)?;
     }
     Ok(())
 }
@@ -207,17 +219,20 @@ fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The row's routine, at once and with no stack (CR 605.4a): its controller
 /// is the trigger's, and the tapper rides `ctx.event_a` (D-M5), as in
-/// `control::resolve`.
+/// `control::resolve`. A choice of a mana type (CR 106.1b) stops it for the
+/// option of the `Activate` frame `f` (`Some` flow); `resume` is the pc and the
+/// register and answer of the option it stopped for. A row run for a sacrifice
+/// has no frame and no choice.
 fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: Option<FrameRef>,
     seat: u8,
-    routine: u16,
-    ctl: u8,
-    source: u32,
-) -> Result<(), StepError> {
+    (routine, ctl, source): (u16, u8, u32),
+    resume: Option<Resume>,
+) -> Result<Option<Flow>, StepError> {
     let prog = cx.env.derive.prog;
     let Some(t) = prog.trigger_by_routine(routine) else {
-        return Ok(());
+        return Ok(None);
     };
     let sp = t.effect;
     let active = super::super::step::active(cx.g);
@@ -257,12 +272,29 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 605.4a: a triggered mana ability resolves without the stack, so
     // carry its routine id explicitly as in `stages::effect`.
     ex.explicit_routine = Some(routine);
-    match ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256) {
-        Ok(_) => Ok(()),
-        // A replacement on the added mana, a choice, or a long routine needs
-        // a frame this at-once path has no state for: a counted stall, never
-        // a dropped or half-added unit (CR 616.1 is a later shape).
-        Err(ExecError::Suspended { .. }) | Err(_) => Err(StepError::Exec(ex.pc)),
+    if let Some((pc, (reg, v))) = resume {
+        ex.pc = pc;
+        // Engine point (CR 106.1b, 605.4a): the row takes the first type, not the chosen one.
+        let v = if gx_state::mutant::on("for-mana-choice-first") {
+            0
+        } else {
+            v
+        };
+        ex.set(gx_prog::op::Arg::Reg(reg), v);
+    }
+    let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256);
+    let pc = ex.pc;
+    match (r, f) {
+        (Ok(_), _) => Ok(None),
+        // CR 106.1b, 605.4a: the type of a mana is chosen as the row runs; the
+        // frame asks, and the row goes on from the answer.
+        (Err(e @ ExecError::Choose { .. }), Some(f)) => {
+            crate::exec::choice::activate(cx, f, e, pc).map(Some)
+        }
+        // A replacement on the added mana, another choice, or a long routine
+        // needs a frame this at-once path has no state for: a counted stall,
+        // never a dropped or half-added unit (CR 616.1 is a later shape).
+        (Err(_), _) => Err(StepError::Exec(pc)),
     }
 }
 
