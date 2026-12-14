@@ -631,7 +631,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
         | Effect::AddManaWhenSpent(_) => {}
-        Effect::AddManaCounted { count, .. } => value(count, seen),
+        Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
+            value(count, seen)
+        }
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
         | Effect::CreateTokensTapped(k) => tokens(k, seen),

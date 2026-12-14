@@ -151,7 +151,6 @@ impl super::Mutation {
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
             Self::M1pMana(m) => super::m1p_mana::toggle(m),
             Self::RealKw702(m) => super::real_kw_702::toggle(m),
-            Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
@@ -251,6 +250,8 @@ impl super::Mutation {
             Self::M1pCopytok(m) => Some(super::m1p_copytok::toggle(m)),
             // M1P-19: the resolution-choice lane's wrong compiles.
             Self::M1pChoose(m) => Some(super::m1p_choose::toggle(m)),
+            Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
+            Self::M1pManaEach(m) => Some(super::m1p_mana_each::toggle(m)),
             Self::Tokens(super::tokens::M::CountIgnored) => Some("token-copy-made-once"),
             // The rule-wide "until" mutants (CR 610.3, 610.3b) break a real
             // card's "exile ... until this leaves the battlefield" the same
