@@ -14,7 +14,9 @@
 //! damage, a token, a counter or a pump, a destroy or a move, naming no object
 //! but the source and the ability's targets; a discard of cards from the hand
 //! (a count or the whole hand, which a later step may read, 608.2c); or one card
-//! chosen from the hand and moved. A target may be gone when the question
+//! chosen from the hand and moved; or a search of the controller's library whose
+//! found cards are revealed or moved and the library shuffled (CR 118.12b: the
+//! "if you do" reads the choice to search, whatever was found). A target may be gone when the question
 //! comes: the compile then asks nothing and runs no step (118.3, 608.2d). A
 //! chosen, observed or recorded object outside that one pick, or the event's
 //! subject, keeps its refusal, as do a payment that is not optional, another
@@ -174,6 +176,38 @@ fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
         && !holds_other(op, OBJECTS, None)
 }
 
+/// A search of the controller's own library and what it does with the found
+/// cards: the search, then a reveal, a move of what it found and a shuffle of
+/// the controller's library (CR 701.23a). Choosing to search is the "may"
+/// (CR 118.12b), whether or not a card is found.
+fn search_action(body: &[Value]) -> bool {
+    let Some((first, rest)) = body.split_first() else { return false };
+    if kind(first) != Some("Effect") {
+        return false;
+    }
+    let op = field(args(first), "operation");
+    let a = args(op);
+    let found = field(args(first), "result");
+    let own = |k: &str| is_you(field(a, k));
+    let search = kind(op) == Some("Search")
+        && own("searcher")
+        && own("library_owner")
+        && matches!(found, Value::Int(n) if *n != i64::from(u32::MAX));
+    search && rest.iter().all(|i| {
+        let op = field(args(i), "operation");
+        let objs = field(args(op), "objects");
+        kind(i) == Some("Effect")
+            && match kind(op) {
+                Some("Reveal") => true,
+                Some("Move") => kind(objs) == Some("Selected") && args(objs) == found,
+                Some("Shuffle") => one_you(field(args(op), "players")),
+                _ => false,
+            }
+            && !holds_other(op, &OBJECTS[1..], None)
+            && (kind(objs) != Some("Selected") || args(objs) == found)
+    })
+}
+
 /// The action of the optional payment `a`, or `None` when it is not one the
 /// lane takes. A `Draw` part is the draw of its count.
 fn action(a: &Value) -> Option<Vec<Value>> {
@@ -198,7 +232,7 @@ fn action(a: &Value) -> Option<Vec<Value>> {
         return None;
     }
     let body = instrs(field(pa, "body"));
-    let own = aimed.is_none() && hand_pick(body);
+    let own = aimed.is_none() && (hand_pick(body) || search_action(body));
     let ok = own || (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed)));
     ok.then(|| body.to_vec())
 }

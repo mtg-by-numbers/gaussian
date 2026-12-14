@@ -327,7 +327,7 @@ pub(super) fn abilities<'a>(
             // CR 204.2: read for the face's colours above; no row of its own.
             Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
-            Ability::CanBeCommander => {}
+            Ability::CanBeCommander | Ability::DeckCopies(_) => {}
             Ability::Replacement(r) => {
                 let mut pf = crate::replace::ProgFilters::new(st, &mut row.repl_filters);
                 crate::replace::row(r, &mut row.repl, &mut pf)?;

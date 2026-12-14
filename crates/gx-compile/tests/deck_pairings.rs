@@ -124,6 +124,17 @@ fn only_a_bare_time_lord_doctor_is_one() {
     }
 }
 
+/// CR 113.6n: a card's own "any number" or "up to N" text is its copy limit
+/// in the deck facts; a card without such text keeps the row's.
+#[test]
+fn a_cards_own_text_sets_its_copy_limit() {
+    use gx_prog::card::CopyLimit;
+    let limit = |rule: &str| facts(&face(r#""Creature""#, r#""Human""#, rule)).copy_limit;
+    assert_eq!(limit(r#""AnyNumberOfCopies""#), CopyLimit::Any);
+    assert_eq!(limit(r#"{"UpToCopies":{"kind":"Constant","args":7}}"#), CopyLimit::UpTo(7));
+    assert_eq!(limit(""), CopyLimit::Row);
+}
+
 /// CR 903.3a: "can be your commander" lowers and gives the card the deck
 /// check's `CAN_BE_COMMANDER` kind, so a legendary planeswalker with it may
 /// lead a Commander deck, which takes no planeswalker on its own; without it,
@@ -172,7 +183,7 @@ fn other_deck_rules_refuse_by_name() {
             r#"{"Partner":{"NamedGroup":"Pair Name"}}"#,
             "PartnerKind::NamedGroup",
         ),
-        (r#""AnyNumberOfCopies""#, "DeckRule::AnyNumberOfCopies"),
+        (r#""Banned""#, "DeckRule::Banned"),
         (
             r#"{"CommanderPair":{"grants_source_eligibility":false,"partner":{"NamedCard":"Other Leader"}}}"#,
             "DeckRule::CommanderPair",

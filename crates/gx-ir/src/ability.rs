@@ -422,6 +422,12 @@ pub enum Ability {
     /// An ability that makes another ability trigger an additional time
     /// (CR 603.2d; `crate::again`).
     TriggersAgain(Box<crate::again::TriggersAgain>),
+    // Rules chunk r19 (D-LABEL): CR 113.6n, 100.2a.
+    /// "A deck can have any number of cards named [this card]" (`None`) or
+    /// "up to N cards named [this card]" (`Some(N)`): the card's own limit on
+    /// copies of its name in a deck, which `gx-compile::layout` writes into the
+    /// deck check's facts; nothing in play reads it.
+    DeckCopies(Option<u8>),
 }
 
 /// A counter band (CR 711.2a-b, 722.2a-b): while the number of `counter`
