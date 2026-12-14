@@ -28,6 +28,8 @@ pub(super) fn operand(a: Amount) -> String {
 pub(super) enum DynPump<'a> {
     X(Amount, Amount),
     Expr(&'a Value, &'a Value),
+    /// A base size set to computed numbers: a negative one stays (CR 107.1b).
+    Set(&'a Value, &'a Value),
 }
 
 /// The one dynamic pump of an effect, if any; two different ones refuse.
@@ -38,9 +40,8 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
             Change::Pump { power, toughness } if *power == Amount::X || *toughness == Amount::X => {
                 Some(DynPump::X(*power, *toughness))
             }
-            Change::PumpExpr { power, toughness } | Change::SetBasePtExpr { power, toughness } => {
-                Some(DynPump::Expr(power, toughness))
-            }
+            Change::PumpExpr { power, toughness } => Some(DynPump::Expr(power, toughness)),
+            Change::SetBasePtExpr { power, toughness } => Some(DynPump::Set(power, toughness)),
             _ => None,
         };
         if let Some(cur) = cur {
@@ -74,13 +75,70 @@ pub(super) fn load_size(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
 }
 
 /// Signed number evaluation for dynamic pump deltas (CR 611.2d, 613.4c):
-/// supports negative constants, negative constant multipliers (`-N * expr`)
-/// and unclamped subtraction in addition to `routine::amount`.
+/// supports negative constants and negative constant multipliers (`-N * expr`)
+/// in addition to `routine::amount`. A calculation that yields a negative
+/// number is 0 (CR 107.1b): "gets +X/+X where X is its power" with a power
+/// below 0 adds 0, and "gets -X/-X" subtracts 0. Only the sign the text
+/// writes (a constant or a negative multiplier) makes a delta negative.
 pub(super) fn signed_amount(
     v: &Value,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    let negated = matches!(v, Value::Expr(e)
+        if matches!(&**e, Expr::Mul(Value::Fixed(k), _) | Expr::Mul(_, Value::Fixed(k)) if *k < 0));
+    let d = delta(v, c, t)?;
+    // Only a computed number can come out negative: a constant is as written,
+    // a count, X or a kick count is 0 or more, a negated one clamped its inside.
+    if negated || !matches!(v, Value::Expr(_)) || crate::toggle::on("pump-amount-keeps-negative") {
+        return Ok(d);
+    }
+    // A computed number sits in a register of its own: clamp it there, as
+    // `routine::amount` does a difference.
+    if d.strip_prefix('r').is_some_and(|n| n.parse::<u8>().is_ok()) {
+        t.lines.push(format!("MAX {d}, {d}, #0"));
+        return Ok(d);
+    }
+    let r = t.reg()?;
+    t.lines.push(format!("MAX r{r}, {d}, #0"));
+    Ok(format!("r{r}"))
+}
+
+/// The power and toughness operands of a computed pump (`set` false: clamped
+/// at 0) or of a base size set to computed numbers (`set` true: kept).
+pub(super) fn operands(
+    p: &Value,
+    ta: &Value,
+    set: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(String, String), Refusal> {
+    let one = |v: &Value, c: &mut Compiled, t: &mut Text<'_>| {
+        if set {
+            set_amount(v, c, t)
+        } else {
+            signed_amount(v, c, t)
+        }
+    };
+    let po = one(p, c, t)?;
+    let to = if p == ta { po.clone() } else { one(ta, c, t)? };
+    Ok((po, to))
+}
+
+/// A number a base size is set to: a negative result is kept (CR 107.1b: an
+/// effect that sets power or toughness to a value may set it below 0), so no
+/// clamp as in [`signed_amount`].
+fn set_amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Scoped wrong compile (CR 107.1b): the set number is clamped as a pump's.
+    if crate::toggle::on("set-base-pt-clamps") {
+        return signed_amount(v, c, t);
+    }
+    delta(v, c, t)
+}
+
+/// [`signed_amount`] before the clamp: a negative multiplier negates its
+/// (clamped) operand, a difference keeps the sign of its two sides.
+fn delta(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match v {
         Value::Fixed(n) => i16::try_from(*n)
             .map(|n| format!("#{}", n as u16))
@@ -101,7 +159,7 @@ pub(super) fn signed_amount(
                 Ok(format!("r{r}"))
             }
             Expr::Sub(a, b) => {
-                let (a, b) = (signed_amount(a, c, t)?, signed_amount(b, c, t)?);
+                let (a, b) = (delta(a, c, t)?, delta(b, c, t)?);
                 let r = t.reg()?;
                 t.lines.push(format!("SUB r{r}, {a}, {b}"));
                 Ok(format!("r{r}"))
