@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    activate_index = "activate_index.rs",
     adventures_mutants = "adventures_mutants.rs",
     aftermath_mutants = "aftermath_mutants.rs",
     alike_check = "alike_check.rs",

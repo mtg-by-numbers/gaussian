@@ -122,6 +122,7 @@ gx_tests(
         "//:cr_ids",
     ],
     card_data = [
+        "activate_index",
         "adventures_mutants",
         "aftermath_mutants",
         "alike_check",
@@ -173,6 +174,7 @@ gx_tests(
         "vizier_tokens",
     ],
     census_data = [
+        "activate_index",
         "adventures_mutants",
         "aftermath_mutants",
         "alike_check",
@@ -235,6 +237,7 @@ gx_tests(
     shards = {"corpus": ["0", "a"]},
     oracle = ORACLE,
     data = {
+        "activate_index": LEDGER_DATA,
         "adventures_mutants": LEDGER_DATA,
         "aftermath_mutants": LEDGER_DATA,
         # No wrong engine is an unlisted copy of another (scenarios/alike.txt).
