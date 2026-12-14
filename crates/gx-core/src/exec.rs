@@ -36,6 +36,7 @@ mod arith;
 mod attach;
 pub(crate) mod choice;
 mod codes;
+pub(crate) mod copy_order;
 mod copy_original;
 mod copy_to;
 pub(crate) mod counters;
@@ -264,7 +265,8 @@ impl<'w> Exec<'w> {
                 Err(
                     e @ (ExecError::Suspended { .. }
                     | ExecError::Cast { .. }
-                    | ExecError::Legal { .. }),
+                    | ExecError::Legal { .. }
+                    | ExecError::Order { .. }),
                 ) => {
                     self.pc = pc;
                     return Err(e);
@@ -665,6 +667,7 @@ impl<'w> Exec<'w> {
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 701.3: attach and unattach (`attach`).
             Opcode::AttachTo | Opcode::Unattach => self.attach_step(g, d, routine, ins, pc)?,
+            Opcode::OrderCopies => self.copy_order(routine, ins, pc)?,
             Opcode::CopyStackObjectSame | Opcode::CopyStackObjectTo => {
                 self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc)?
             }

@@ -406,6 +406,10 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Legal { .. } => {
             crate::control::resolve::copy_legal::answer(cx, f, e, regs, kept)
         }
+        // CR 707.10d: the copies go on the stack in the order their controller chooses.
+        ExecError::Order { .. } => {
+            crate::control::resolve::copy_order::answer(cx, f, e, regs, kept)
+        }
         _ => Err(exec_error(e, last)),
     }
 }

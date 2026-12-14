@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `CopySpell { spell, controller, times: n, retarget: true }` | `COPY_STACK_OBJECT rD, <spell>, <seat>`, `n` times, each into its own `rD` | 707.10, 707.10c |
+//! | `CopySpellTo` with a set | `COPY_STACK_OBJECT_TO` per member, then `ORDER_COPIES` of the copies made | 707.10d |
 //! | the same with `retarget: false` | `COPY_STACK_OBJECT_SAME`, which never asks for new targets | 707.10 |
 //!
 //! `<spell>` is the register of the target, `ctx.self` for the resolving
@@ -141,6 +142,9 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
         return Ok(());
     }
     let d = t.reg()?;
+    // The copies made, counted for their order (CR 707.10d): `tmp` is 1 only
+    // when this step made one (an operand that is dead skips the op).
+    let (n, tmp) = (t.reg()?, t.reg()?);
     let make = |c: &mut Compiled, t: &mut Text<'_>, spell: &str| match &x.to {
         CopyTo::One(o) => {
             let o = resolve_obj(*o, t)?;
@@ -148,9 +152,18 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
                 .push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}"));
             Ok(())
         }
-        CopyTo::Each(set) => each_obj_ops(set, (true, false, false), t, c, |o, lines| {
-            lines.push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}"));
-        }),
+        CopyTo::Each(set) => {
+            t.lines.push(format!("LOAD r{n}, #0"));
+            each_obj_ops(set, (true, false, false), t, c, |o, lines| {
+                lines.push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}"));
+                lines.push(format!("LOAD r{tmp}, #0"));
+                lines.push(format!("EQ r{tmp}, r{d}, r{d}"));
+                lines.push(format!("ADD r{n}, r{n}, r{tmp}"));
+            })?;
+            // Their controller orders the copies as they go on the stack.
+            t.lines.push(format!("ORDER_COPIES r{n}"));
+            Ok(())
+        }
     };
     if x.spell == ObjRef::EventSubject || (t.trigger && OWN_CAST.get() && x.spell == ObjRef::Source)
     {

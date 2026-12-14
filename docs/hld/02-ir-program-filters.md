@@ -1351,6 +1351,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ONCE_TAKEN` | 0xB2 | `dst` | `index` ability index | - | `LINK` | none | [603](../rules/603-triggered-abilities.md) | new |
 | `ONCE_MARK` | 0xB3 | `index` ability index | - | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `AIRBEND` | 0xB4 | `obj` | - | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
+| `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
 
 </details>
 
@@ -1359,10 +1360,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 19]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 20]
 ```
 
-162 ops, against the 120 target of the vocabulary chart below. Every op that
+163 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1451,7 +1452,7 @@ new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 ![Ops per op group, planned against built; effect, turn and overflow grew most.](img/02-ops-plan-built.svg)
 
-Hollow dots are the design-time plan (127 ops); filled dots are the op table, 147 ops, counted by `group_chart_counts_the_table` at b0efcfb2f. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
+Hollow dots are the design-time plan (127 ops); filled dots are the op table, 163 ops, counted by `group_chart_counts_the_table` at bbcd2ec47. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
 
 **Planned semantics.**
 
