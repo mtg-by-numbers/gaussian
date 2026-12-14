@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    coverage = "coverage.rs",
     draw = "draw.rs",
     fixed = "fixed.rs",
     fixed_choose_object = "fixed_choose_object.rs",
