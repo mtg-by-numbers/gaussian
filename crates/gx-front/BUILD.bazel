@@ -97,6 +97,7 @@ gx_tests(
         "incubate",
         "look_arrange",
         "look_read",
+        "misread",
         "move_target_cost",
         "once_each_turn",
         "page_cost_census",

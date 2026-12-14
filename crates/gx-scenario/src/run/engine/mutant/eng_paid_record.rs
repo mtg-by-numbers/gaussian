@@ -7,7 +7,8 @@ group! {
     /// The `RECORD_PAID` leg writes nothing: X stays 0 (CR 400.7j).
     RecordPaidDropped,
     /// The tapped creature is not recorded, only its power as paid: the number
-    /// is read at payment, so a pump in response is missed (CR 608.2h).
+    /// is read at payment, so a pump in response is missed (CR 608.2h); nor is
+    /// the card a sacrifice made, so "that card" never returns (CR 608.2k).
     PaidObjectUnrecorded,
 }
 
@@ -34,8 +35,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PaidObjectUnrecorded,
-        &["608.2h", "702.184a"],
-        &["station-reads-the-tapped-creatures-power-as-it-resolves"],
+        &["608.2h", "608.2k", "702.184a"],
+        &[
+            "station-reads-the-tapped-creatures-power-as-it-resolves",
+            "a-creature-sacrificed-as-a-cost-returns-at-the-next-end-step",
+        ],
     ),
 ];
 

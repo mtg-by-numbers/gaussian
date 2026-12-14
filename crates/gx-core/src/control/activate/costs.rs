@@ -661,8 +661,9 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !sacrifice(cx, f, o)? {
         cx.set(f.at as usize + PART, 1, u64::from(part))?;
         cx.set(f.at as usize + PICKS_AT, 2, u64::from(before))?;
+        return Ok(());
     }
-    Ok(())
+    power_x::record_became(cx, f, ab, &l, si)
 }
 
 /// Whether leg `l` counts its picks in the frame's word ([`PICKS_AT`]) and not

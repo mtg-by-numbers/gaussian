@@ -192,10 +192,15 @@ impl<P: Program> CanonSession<'_, P> {
             let x_done = *r.frames.get(plan_off + PLAN_X_DONE)?;
             (flags, routine, x_val, frame_idx, x_done)
         };
-        if flags & activate::flag::COST_ONLY != 0 {
-            return (routine == COST_KEY).then(|| self.turn_up_flex_target(f, frame_idx))?;
+        let cost_only = flags & activate::flag::COST_ONLY != 0;
+        if cost_only && routine == COST_KEY {
+            return self.turn_up_flex_target(f, frame_idx);
         }
-        let ab = self.book.ability_by_routine(routine)?;
+        // A payment a resolving ability asks for (extort; CR 118.13b) is settled the same way.
+        let ab = match cost_only {
+            true => self.book.cost_ability(routine)?,
+            false => self.book.ability_by_routine(routine)?,
+        };
         // CR 602.2b, 601.2b: X is announced before hybrid/Phyrexian symbols;
         // while X is pending, leave the ask to the ordinary NUMBER path.
         let x_count = ab

@@ -369,6 +369,11 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
         return None;
     }
     let x = args(v);
+    // CR 400.7j, 608.2k: the object a cost part of this ability moved, where
+    // the payment put it.
+    if let Some(k) = crate::lower::filter::paid_object(x, ("After", "Performed")) {
+        return Some(ObjRef::Paid(k));
+    }
     let r = match kind(x)? {
         "Result" | "Query" | "EventDestination" => crate::lower::filter::obj_ref(x).ok()?,
         _ => return None,

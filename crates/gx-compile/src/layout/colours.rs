@@ -51,12 +51,14 @@ pub(super) fn parts_colours(parts: &[CostPart]) -> u8 {
 }
 
 /// Whether a triggered ability is the lowering of extort (CR 702.101a): a cast
-/// trigger whose first effect is the choice between two payments.
+/// trigger whose first effect is one payment of {W/B}. No card prints that
+/// trigger outside extort's reminder text.
 fn is_extort(event: &gx_ir::ability::TriggerEvent, body: &Body) -> bool {
     use gx_ir::effect::Effect as E;
     matches!(event, gx_ir::ability::TriggerEvent::Cast { .. })
-        && matches!(body.effects.first(), Some(E::ChooseOne(b))
-            if b.iter().all(|v| matches!(v.as_slice(), [E::Pay(_)])))
+        && matches!(body.effects.first(), Some(E::Pay(p))
+            if matches!(p.cost.parts.as_slice(), [CostPart::Mana(m)]
+                if m.value() == 1 && m.flex.len() == 1 && m.colour_mask() == 0b101))
 }
 
 /// The colours of the mana symbols in an ability's cost and inline pays (CR 903.4).

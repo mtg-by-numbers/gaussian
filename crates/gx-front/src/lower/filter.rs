@@ -203,7 +203,7 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         }
         Some("AttachedToCurrentOrLastKnown") => Err(shape("attached to another object")),
         // CR 400.7j: the object an activated ability's cost moved.
-        Some("Query") => match paid_object(v) {
+        Some("Query") => match paid_object(v, ("Before", "Inputs")) {
             Some(k) => Ok(ObjRef::Paid(k)),
             None => refuse("ObjectRef", v),
         },
@@ -214,9 +214,9 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
 /// The cost part index of "the object that paid cost part `k` of this
 /// activated ability" (CR 400.7j), when `v` is exactly that query:
 /// `Query{index: 0, objects: CostObjects{component: [k], payment: Activation,
-/// phase: Before, view: Inputs}}`. Any other `Query` or `CostObjects` form is
-/// `None`.
-fn paid_object(v: &Value) -> Option<u8> {
+/// phase, view}}`: `Before, Inputs` as it was paid, `After, Performed` what the
+/// payment made of it. Any other `Query` or `CostObjects` form is `None`.
+pub(crate) fn paid_object(v: &Value, (phase, view): (&str, &str)) -> Option<u8> {
     let a = args(v);
     if a.get("index").and_then(Value::int) != Some(0) {
         return None;
@@ -231,8 +231,8 @@ fn paid_object(v: &Value) -> Option<u8> {
     };
     let k = u8::try_from(part.int()?).ok()?;
     if sa.get("payment").and_then(Value::str) != Some("Activation")
-        || sa.get("phase").and_then(Value::str) != Some("Before")
-        || sa.get("view").and_then(Value::str) != Some("Inputs")
+        || sa.get("phase").and_then(Value::str) != Some(phase)
+        || sa.get("view").and_then(Value::str) != Some(view)
     {
         return None;
     }
