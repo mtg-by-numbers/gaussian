@@ -393,7 +393,7 @@ fn listed_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 601.2c: a later "up to" target may be left unchosen, so it strands
     // nobody.
-    let up_to = if gx_state::mutant::on("optional-later-target-strands-first") {
+    let up_to = if strands_first() {
         0
     } else {
         upto::mask_of(cx, me)
@@ -532,4 +532,10 @@ pub(crate) fn object_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
         .to_u32()
     })
+}
+
+/// The wrong engine (CR 601.2c) that strands an earlier target behind a later
+/// optional one: the decision it leaves is meant to stand with no option.
+pub(crate) fn strands_first() -> bool {
+    gx_state::mutant::on("optional-later-target-strands-first")
 }

@@ -135,6 +135,7 @@ mod scope;
 #[doc(hidden)]
 pub use scope::count::count_passes;
 pub(crate) mod seed;
+pub use seed::board_reads_hand_or_stack;
 mod subtype;
 mod trace;
 

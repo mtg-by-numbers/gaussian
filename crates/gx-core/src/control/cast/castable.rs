@@ -88,12 +88,32 @@ pub(super) fn castable_card<
     } else {
         printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?
     };
+    // CR 601.2a, 601.2c: the targets are judged with the card on the stack.
+    let ok = ok
+        && (!in_hand || command || on_stack::<_, _, _, _, CASTING>(cx, seat, slot, (card, face))?);
     // CR 601.2b, 118.9: failing that, the alternative cost's test. The wrong
     // engine (scoped point `AltCostNotListed`) lists the printed cost only.
     if ok || lean || gx_state::mutant::on("alt-cost-not-listed") {
         return Ok(ok);
     }
     origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
+}
+
+/// Whether the cast of the card in `slot` keeps a legal target for each of its
+/// targets with the card on the stack ([`on_stack::judged`], CR 601.2c).
+#[inline(always)]
+fn on_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const CASTING: bool>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    (card, face): (u16, u8),
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let Some(spell) = prog.spell(card, face) else {
+        return Ok(true);
+    };
+    let skip = origin::alt_skip::<CASTING>(prog, (card, face), &spell);
+    super::on_stack::judged::<_, _, _, _, CASTING>(cx, &spell, (slot, seat, face), skip)
 }
 
 /// Whether face `face` of `card` has casting records (CR 601.2b) or modes with

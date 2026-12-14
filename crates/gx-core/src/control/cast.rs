@@ -69,6 +69,7 @@ pub(crate) mod legend;
 mod list_help;
 mod mode_cost;
 pub(crate) mod modes;
+mod on_stack;
 pub(crate) mod origin;
 mod required_cost;
 pub(crate) mod suspend;
@@ -336,6 +337,19 @@ fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> ObjRef {
     ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32)
+}
+
+/// Whether `top` is a cast's target decision for a card announced as a cast, which
+/// has to offer an option (CR 601.2c): a copy's new targets may leave a target as it is.
+pub(super) fn targets_stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    top: FrameRef,
+) -> bool {
+    top.kind == FrameKind::Cast
+        && top.pc == stage::TARGETS
+        // The wrong engine that strands an earlier target is meant to stand there.
+        && !candidates::feasible::joint::strands_first()
+        && cx.read(top.at as usize + FLAGS, 1) as u8 & flag::NEW_TARGETS == 0
 }
 
 /// Rolls the cast back to its mark (CR 601.2, 734.1): the frame, the spell's

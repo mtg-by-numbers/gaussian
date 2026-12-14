@@ -37,6 +37,15 @@ fn zones(prog: &dyn Program, orders: &[u8], ents: &[u8]) -> u8 {
     z
 }
 
+/// Whether the committed board reads cards in a hand or on the stack (CR 604.3,
+/// 611.3a): a counted size of a hand, or a condition that reads either zone. A card
+/// that leaves a hand for the stack changes only what is read there, so a
+/// listing that judges a cast with its card on the stack (CR 601.2c) asks it
+/// before it puts the card there. `v` is the `chars` view after a pull.
+pub fn board_reads_hand_or_stack(prog: &dyn Program, v: &derive::View<'_>) -> bool {
+    zones(prog, v.ce_orders, v.ce_entries) & (zone_bit::HAND | zone_bit::STACK) != 0
+}
+
 /// The zones beside [`ALWAYS`] whose cards the count word `arg` reads (CR 604.3).
 /// Every other flag narrows the permanents counted or reads a commander, whose
 /// slot is always read ([`unread`]). The test

@@ -1,0 +1,56 @@
+# A spell that destroys a creature with power or toughness 4 or greater (Oracle id
+# ba58f508-8036-496c-8a2f-c1e410165e93), two copies in a hand of five, beside two
+# creatures whose power and toughness are the number of cards in their controller's
+# hand (Oracle id 2876e74f-a242-4995-9702-0b737a1ab67a). With the first copy on the
+# stack the hand holds four and the creatures are 4/4: it is listed and destroys
+# the one it targets (a third creature of the first kind in the hand costs {5}, more
+# than the four lands pay, and is not listed). With the second copy on the stack the hand holds three, the
+# other creature is 3/3 and has no legal target, so the second copy is not listed
+# though it is 4/4 while the card is in the hand (CR 601.2a, 601.2c, 601.2e).
+scenario a-spell-is-listed-for-the-targets-it-has-on-the-stack
+cites 601.2c 601.2e
+source cr-rule 601.2c
+seats 4
+format duel
+tag cast target oracle
+def "Stand-in Repel" oracle ba58f508-8036-496c-8a2f-c1e410165e93
+def "Stand-in Crawler" oracle 2876e74f-a242-4995-9702-0b737a1ab67a
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Plains" as @land1
+card p1 battlefield "Stand-in Plains" as @land2
+card p1 battlefield "Stand-in Plains" as @land3
+card p1 battlefield "Stand-in Plains" as @land4
+card p1 battlefield "Stand-in Crawler" as @crawler1
+card p1 battlefield "Stand-in Crawler" as @crawler2
+card p1 hand "Stand-in Repel" as @repel1
+card p1 hand "Stand-in Repel" as @repel2
+card p1 hand "Stand-in Crawler" as @costly
+card p1 hand "Filler Card" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @repel1
+castable @repel2
+not-castable @costly
+
+[actions]
+p1 cast @repel1 target @crawler1 pay @land1 pay @land2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @crawler1 graveyard
+zone @crawler2 battlefield
+tapped @land1
+tapped @land2
+untapped @land3
+not-castable @repel2

@@ -702,6 +702,12 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         None => legal::try_fill(cx, top, ask.kind)?,
     };
     let count = errmap::list_count(n)?;
+    // CR 601.2c, 601.2e: a cast's required target decision with no option is a fault
+    // of the listing that offered the cast; a test build says so (a release build
+    // keeps the decision, and the seat stays at it).
+    if count == 0 && cfg!(debug_assertions) && cast::targets_stuck(cx, top) {
+        return Err(StepError::BadFrame(top.at));
+    }
     let (a, b) = set_decision(ask.seat, ask.answerer, ask.kind as u8, 0, top.at, count);
     cx.emit_with(&Event::new(K::SetDecision, 0).with_a(a).with_b(b), &[])?;
     let generation = control_generation(cx.d);
