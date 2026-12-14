@@ -698,6 +698,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
+            gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {

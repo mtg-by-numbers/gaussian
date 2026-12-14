@@ -319,7 +319,7 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
 }
 
-/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a) or of `Goad`: one `PhaseOut` per set
+/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a), `Airbend` (CR 701.65a) or of `Goad`: one act per set
 /// of the objects (a union of targets is several sets), for the caller to
 /// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
 /// shape.
@@ -328,6 +328,7 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if field(field(a, "action"), "Goad").obj().is_some() {
         return super::lanes::goad::each(a);
     }
+    let airbend = field(a, "action").str() == Some("Airbend");
     let phase = field(field(a, "action"), "PhaseOut");
     if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
         return Err(shape("phase out each"));
@@ -343,8 +344,14 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         set_list(objects, &mut sets)?;
     }
-    let phase = |s| Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)));
-    Ok(sets.into_iter().map(phase).collect())
+    let act = |s| {
+        Effect::KeywordAct(Box::new(if airbend {
+            KeywordAct::AirbendEach(s)
+        } else {
+            KeywordAct::PhaseOut(s)
+        }))
+    };
+    Ok(sets.into_iter().map(act).collect())
 }
 
 /// `Operation::Manifest` from the top of the actor's own library, and
