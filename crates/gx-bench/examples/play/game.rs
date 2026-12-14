@@ -242,6 +242,7 @@ fn drive(
     x: &mut Extras,
     st: &mut Drive,
     facts: Option<&CardFacts>,
+    cards: &Cards,
 ) {
     while w.stats.turns <= st.setup.max_turns {
         if w.stats.decisions >= cap {
@@ -263,6 +264,9 @@ fn drive(
         }
         if x.panic_at == Some(w.stats.decisions) {
             panic!("fault: forced panic at decision {}", w.stats.decisions);
+        }
+        if let Some(g) = x.ledger.as_mut() {
+            g.seen(w, &d, cards, st.setup.seats);
         }
         if let Some(m) = x.metrics.as_deref_mut() {
             m.before(w, &d);
@@ -439,12 +443,12 @@ impl Table {
         let caught = if x.trace.is_some() {
             quiet(true);
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                drive(&mut w, d, cap, x, &mut st, facts);
+                drive(&mut w, d, cap, x, &mut st, facts, &self.cards);
             }));
             quiet(false);
             r.is_err()
         } else {
-            drive(&mut w, d, cap, x, &mut st, facts);
+            drive(&mut w, d, cap, x, &mut st, facts, &self.cards);
             false
         };
         if let Some(m) = x.metrics.as_deref_mut() {
