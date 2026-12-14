@@ -67,12 +67,23 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
 /// object can't attack or block and its activated abilities can't be activated; the
 /// actor is the ability's controller.
 fn detain(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::{change::Change, continuous::Continuous, continuous::Duration, rule::Rule};
     super::statics::check_keys(x, &["object"]).map_err(|_| shape("detain"))?;
     if !is_you(actor) {
         return Err(shape("detain actor"));
     }
-    let o = obj_ref(field(x, "object"))?;
+    detain_set(gx_ir::filter::ObjSet::One(obj_ref(field(x, "object"))?))
+}
+
+/// The hold of a detain on the objects of one set (CR 701.35a): the continuous
+/// effect that bans attacks, blocks and activations until the detainer's next turn.
+fn detain_set(set: gx_ir::filter::ObjSet) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::{change::Change, continuous::Continuous, continuous::Duration, rule::Rule};
+    // Mutant: a second target of a set is not held.
+    if crate::toggle::on("detain-first-target-only")
+        && matches!(set, gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::Target(i)) if i > 0)
+    {
+        return Ok(Vec::new());
+    }
     let rule = |r| Change::Rule(Box::new(r));
     let mut changes = vec![rule(Rule::CantAttack), rule(Rule::CantBlock)];
     // Mutant: the activated abilities stay usable.
@@ -85,7 +96,7 @@ fn detain(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         Duration::UntilYourNextTurn
     };
-    let on = super::effects::recipient(gx_ir::filter::ObjSet::One(o));
+    let on = super::effects::recipient(set);
     Ok(vec![Effect::Continuous(Continuous {
         duration,
         changes,
@@ -339,7 +350,7 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
 }
 
-/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a), `Airbend` (CR 701.65a) or of `Goad`: one act per set
+/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a), `Airbend` (CR 701.65a), `Detain` (CR 701.35a) or of `Goad`: one act per set
 /// of the objects (a union of targets is several sets), for the caller to
 /// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
 /// shape.
@@ -349,6 +360,7 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
         return super::lanes::goad::each(a);
     }
     let airbend = field(a, "action").str() == Some("Airbend");
+    let detain = field(a, "action").str() == Some("Detain");
     let phase = field(field(a, "action"), "PhaseOut");
     if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
         return Err(shape("phase out each"));
@@ -363,6 +375,13 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
         sets.push(set(objects)?);
     } else {
         set_list(objects, &mut sets)?;
+    }
+    if detain {
+        let mut out = Vec::new();
+        for s in sets {
+            out.extend(detain_set(s)?);
+        }
+        return Ok(out);
     }
     let act = |s| {
         Effect::KeywordAct(Box::new(if airbend {
