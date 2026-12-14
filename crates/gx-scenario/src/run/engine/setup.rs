@@ -174,6 +174,7 @@ impl<G: Layout> Game<G> {
                 gm.record_start_life(s, life);
             }
             gm.position(sc)?;
+            gm.name_day_night(sc);
             gm.replace_setup();
         }
         gm.log.clear(); // `events` counts from the first action (16)
@@ -274,6 +275,47 @@ impl<G: Layout> Game<G> {
             self.touched(None, None, facet::TURN | facet::CONTROL);
         }
         Ok(())
+    }
+
+    /// CR 702.145d, 702.145g: a position that names no day or night, with a
+    /// daybound permanent on the battlefield, is day (a nightbound one alone:
+    /// night), as the rule would already have made it. A `day-night` line of
+    /// the scenario, `neither` too, is kept.
+    fn name_day_night(&mut self, sc: &Scenario) {
+        use gx_prog::enter::bound as kw;
+        use gx_state::event::emit::face_change::day_night as dn;
+        use gx_state::zone::{self, status};
+        use gx_view::derive::Program;
+        let named = sc
+            .setup
+            .iter()
+            .any(|s| matches!(&s.item, Setup::Ext(f) if f.word == "day-night"));
+        if named || self.g.regions().header.day_night != dn::NEITHER {
+            return;
+        }
+        let mut seen = kw::NONE;
+        {
+            let r = self.g.regions();
+            for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
+                let Some(s) = r.slots.get(usize::from(si)) else {
+                    continue;
+                };
+                if s.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 {
+                    continue;
+                }
+                let k = self.prog.entry(s.card, s.face).bound;
+                if k == kw::DAY || (k == kw::NIGHT && seen == kw::NONE) {
+                    seen = k;
+                }
+            }
+        }
+        let to = match seen {
+            kw::DAY => dn::DAY,
+            kw::NIGHT => dn::NIGHT,
+            _ => return,
+        };
+        self.g.regions().header.day_night = to;
+        self.touched(None, None, facet::TURN);
     }
 
     /// `rad SEAT N`: `n` counters of seat-counter kind `id` on that seat, as
