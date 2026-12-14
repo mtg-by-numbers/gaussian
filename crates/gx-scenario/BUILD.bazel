@@ -126,6 +126,7 @@ gx_tests(
         "aftermath_mutants",
         "alike_check",
         "attached_lki_cut",
+        "attached_lki_gone",
         "attacking_walker_mutants",
         "cite_homes",
         "colour_only_mutants",

@@ -1,0 +1,38 @@
+# "For each Equipment attached to this": the source dies with the trigger on the
+# stack and an Equipment card attached to it goes to the graveyard before the
+# trigger resolves, beside an Equipment token that stays. Both were attached the
+# moment before the source left, so both are counted (CR 608.2h): a card keeps
+# its slot through the move (CR 400.7), and the ability exists apart from its
+# source (CR 113.7a).
+scenario a-count-of-what-was-attached-counts-a-card-that-moved-beside-a-token
+cites 608.2h 113.7a
+source cr-rule 608.2h
+seats 4
+format commander
+def "Card A" oracle 499d5801-0c56-40f2-9a46-77025ed6cb87
+def "Card B" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 battlefield "Card A" as @src
+card p1 battlefield "Card B" as @eq1 attached @src
+card p1 battlefield "Card B" token as @eq2 attached @src
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end number 2
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 op MOVE @src graveyard
+p1 op MOVE @eq1 graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src graveyard
+zone @eq1 graveyard
+tokens p1 2 creature
