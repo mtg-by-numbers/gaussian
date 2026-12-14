@@ -225,6 +225,7 @@ jobs:
         run: tools/toolchain.sh fetch
       - name: merge the shards
         run: |
+          set -o pipefail
           eval "$(tools/toolchain.sh env)"
           mkdir -p .spike
           ls shards/*/shard.json

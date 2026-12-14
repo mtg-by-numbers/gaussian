@@ -112,7 +112,7 @@ class WorkflowRegressionTests(unittest.TestCase):
         job = job_block(text, "bench-merge")
         self.assertIn("always()", job.split("steps:")[0])
         run = step_run_block(job, "merge the shards")
-        for needle in ("--keep-missing", "--missing-out missing.md"):
+        for needle in ("set -o pipefail", "--keep-missing", "--missing-out missing.md"):
             self.assertIn(needle, run)
         self.assertIn("missing.md", step_run_block(job, "rewrite the baseline and the pages"))
         self.assertIn("always()", job.split("name: missing rows")[1])
