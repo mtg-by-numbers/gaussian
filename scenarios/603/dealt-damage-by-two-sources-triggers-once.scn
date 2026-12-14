@@ -1,11 +1,11 @@
 # Combat damage is dealt at once, as one event (CR 510.2), so a trigger on
 # damage grouped by recipient triggers once for each recipient, whatever the
-# number of sources (CR 603.2), and "that much" is all the damage that
-# recipient was dealt. At four seats p1 attacks: the 0/6 "Scar Drinker"
-# ("whenever this is dealt damage, you gain that much life") is blocked by a
-# 1/1 and a 2/2: one trigger, p1 gains 3. p1's "Wire Lookout"
-# ("whenever one or more artifact creatures you control deal combat damage to
-# a player, draw a card") sees two artifact creatures hit p2 (one draw) and
+# number of sources (CR 603.2), and the amount it reads is all the damage that
+# recipient was dealt. At four seats p1 attacks: the 0/6 Scar Drinker, which
+# gains its controller life equal to the damage dealt to it, is blocked by a 1/1
+# and a 2/2: one trigger, p1 gains 3. p1's Wire Lookout, which draws a card when
+# artifact creatures p1 controls deal combat damage to a player, sees two
+# artifact creatures hit p2 (one draw) and
 # one hit p3 (one draw); a creature that is no artifact hits p4 (no draw).
 scenario dealt-damage-by-two-sources-triggers-once
 cites 603.2

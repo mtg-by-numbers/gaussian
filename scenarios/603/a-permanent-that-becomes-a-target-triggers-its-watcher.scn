@@ -1,6 +1,6 @@
-# "Whenever a Dragon you control becomes the target of a spell or ability an
-# opponent controls, this deals 3 damage to that player" (CR 603.2, 115.1,
-# 601.2c): an opponent's spell or ability that targets the Dragon triggers it
+# A watcher on a Dragon you control deals 3 damage to a player when an
+# opponent's spell or ability targets that Dragon (CR 603.2, 115.1, 601.2c). It
+# triggers
 # once the spell is cast or the ability activated, and the player dealt the
 # damage is the controller of that spell or ability. The Dragon's own
 # controller targeting it triggers nothing, and a spell with two Dragons among

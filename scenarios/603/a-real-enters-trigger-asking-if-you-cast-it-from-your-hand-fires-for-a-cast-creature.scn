@@ -1,7 +1,8 @@
-# Two seats. An enters trigger with an intervening "if" tests whether its
+# Two seats. An enters trigger with an intervening condition tests whether its
 # source was cast from a hand (CR 603.4, 601.2a). A real 7/7 creature card
-# {5}{W}{W}{W} (Oracle id 3c2aec69-ffd9-4a34-888c-58adbbb99bb5) with "When this
-# enters, if you cast it from your hand, destroy all non-Dinosaur creatures":
+# {5}{W}{W}{W} (Oracle id 3c2aec69-ffd9-4a34-888c-58adbbb99bb5) whose enters
+# trigger, when it was cast from its controller's hand, destroys every creature
+# that is not a Dinosaur:
 # cast from p1's hand, it resolves, its trigger goes on the stack and
 # resolves, and p2's real {B} creature is destroyed while the 7/7 (a Dinosaur)
 # stays.

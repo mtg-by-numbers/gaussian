@@ -1,11 +1,11 @@
-# "Whenever another creature you control dies, if it had counters on it, you
-# gain 1 life" (CR 603.10a, 603.4): the trigger looks back at the creature as
-# it last existed on the battlefield, since a creature that changes zones is a
-# new object with no counters (CR 400.7, 122.2). A creature with a +1/+1
-# counter dies: the trigger goes on the stack. A creature with none dies: no
-# trigger. The watcher leaving in the same event as a creature with a counter
-# still sees the counter (a leaves-the-battlefield ability looks back, CR
-# 603.10a). Four seats.
+# A dies trigger on another creature its controller owns gains 1 life if
+# that creature had counters on it (CR 603.10a, 603.4): the trigger looks
+# back at the creature as it last existed on the battlefield, since a
+# creature that changes zones is a new object with no counters (CR 400.7,
+# 122.2). A creature with a +1/+1 counter dies: the trigger goes on the
+# stack. A creature with none dies: no trigger. The watcher leaving in
+# the same event as a creature with a counter still sees the counter (a
+# leaves-the-battlefield ability looks back, CR 603.10a). Four seats.
 scenario if-the-creature-that-left-had-counters
 cites 603.10a 603.4
 source cr-rule 603.10a

@@ -1,6 +1,7 @@
-# A real enchantment (Oracle id f28b21a6-f7ce-437a-8c5b-0423cb55cefb): "When
-# this enters, exile target nonland permanent an opponent controls until this
-# leaves the battlefield." Four seats. It enters and exiles p2's creature
+# A real enchantment (Oracle id f28b21a6-f7ce-437a-8c5b-0423cb55cefb) whose
+# enters trigger exiles a target nonland permanent an opponent controls until
+# the enchantment leaves the battlefield. Four seats. It enters and exiles p2's
+# creature
 # (Oracle id 52e439d0-a263-4d53-9ae3-fa1f8aa8293e); while it stays, the card
 # stays in exile. Once the enchantment is destroyed the card returns to the
 # battlefield under its owner's control at once, with no ability on the stack

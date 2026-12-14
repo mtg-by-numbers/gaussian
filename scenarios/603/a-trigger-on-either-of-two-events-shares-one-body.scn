@@ -1,4 +1,5 @@
-# "Whenever this creature attacks or blocks, each player draws a card" is two
+# A creature whose ability makes each player draw a card when it attacks or
+# blocks has two
 # trigger conditions sharing one effect (CR 603.1b): either event alone puts
 # the ability on the stack. Here only the second condition, blocking, occurs, and
 # the shared effect runs, so both seats draw.
