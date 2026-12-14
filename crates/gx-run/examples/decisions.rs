@@ -1,10 +1,13 @@
 //! Faults found in random games: a decision with no option, an `Exec` error.
 //!
 //! ```sh
-//! decisions --seeds A..B [--cap N] [--lists DIR] [--strict]
+//! decisions --seeds A..B [--cap N] [--lists DIR] [--strict] [--quiet EVERY]
 //! ```
 //!
-//! Report only; `--strict` ends with failure when a fault was found. A `--lists` directory with
+//! `--quiet EVERY` also tries every answer of every EVERY-th decision on copies and lists the
+//! questions whose answers all give one position (a list to read, never a fault; it copies the
+//! state once per answer, so run it on a sample). `consequence::ALLOWED` names the kinds that
+//! stay by rule. Report only; `--strict` ends with failure when a fault was found. A `--lists` directory with
 //! more than four lists goes through them four at a time, in file-name order; each table is
 //! named in the output (`table K: stems`) before its faults and counts.
 
@@ -12,16 +15,18 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
-use gx_run::faults;
 use gx_run::pair::game;
+use gx_run::{consequence, faults};
 
 /// One table of a run: its name line (none for the fixed decks) and its tables or why not.
 type Named = (Option<String>, Result<game::Tables, String>);
 
-const USAGE: &str = "usage: decisions --seeds A..B [--cap N] [--lists DIR] [--strict]";
+const USAGE: &str =
+    "usage: decisions --seeds A..B [--cap N] [--lists DIR] [--strict] [--quiet EVERY]";
 
 fn run(argv: &[String]) -> Result<(String, bool), String> {
     let (mut seeds, mut cap, mut lists, mut strict) = (None, 2000u64, None, false);
+    let mut quiet = None;
     let mut it = argv.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -30,6 +35,9 @@ fn run(argv: &[String]) -> Result<(String, bool), String> {
                 cap = it.next().and_then(|v| v.parse().ok()).ok_or(USAGE)?;
             }
             "--lists" => lists = it.next(),
+            "--quiet" => {
+                quiet = Some(it.next().and_then(|v| v.parse::<u64>().ok()).ok_or(USAGE)?);
+            }
             "--strict" => strict = true,
             _ => return Err(USAGE.to_owned()),
         }
@@ -61,6 +69,13 @@ fn run(argv: &[String]) -> Result<(String, bool), String> {
             out.push('\n');
         }
         out.push_str(&faults::report(&runs));
+        if let Some(every) = quiet {
+            let mut sampled = Vec::new();
+            for seed in lo..=hi {
+                sampled.push(consequence::sample(t, seed, cap, every, 6, &|_, i| i)?);
+            }
+            out.push_str(&consequence::report(&sampled));
+        }
     }
     Ok((out, strict && found))
 }
