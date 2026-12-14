@@ -22,7 +22,8 @@ order; O, P, U, C, F, M and R lines are side data keyed by game and stream index
   follow       an `X follow` at or before the divergence: a follower could not take the leader's
                payment step (detail `<side>:<token>`, e.g. `b:not-offered 0114`)
   chars        D and S agree and a `C` differs: a permanent's power, toughness, types or colours after
-               the layers (with F: the differing field names and `detail.permanents`); keywords are later
+               the layers (with F: the differing field names and `detail.permanents`); keywords are later; with no S on
+               one side (two engines) the n-th `C` of a k pairs with the other's, the game's end not compared
   terminal     the E record differs, or one trace ends where the other goes on
 
 An `M` record (the payment a leader made) is read into `game["M"][(k, n)]`, side data like `O`,
@@ -360,7 +361,7 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "R": [], "G": [], "N": [], "C": {}, "F": {}, "C_at": {}, "F_at": {},
+            "M": {}, "R": [], "G": [], "N": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
@@ -375,6 +376,9 @@ def parse_trace(path, text=None):
         if tag in ("O", "P", "U", "C", "F"):
             k, payload, stream = rec[2], rec[3], game["stream"]
             game[tag][k] = payload
+            if tag in ("C", "F"):
+                # In file order too: a trace stripped of its S records (two engines) pairs them by (k, n).
+                game[tag + "_seq"].append((k, payload))
             if tag in ("P", "C", "F"):
                 # Side data of the S of the same k (`C` and `F`: its layer results, #5174).
                 idx = _find_owner(stream, "S", k, game[tag + "_at"])
@@ -638,15 +642,51 @@ def _plays_left_out(game):
 
 
 def _chars_walk(ga, gb, limit):
-    """Stream index of the first S whose `C` (layer results) hashes differ on the two sides, before index
-    `limit` (None: no limit), or None. A sync point is read only when both sides wrote a `C` for it, and a
-    game-over one is not (its object lists are not compared, `GAME_OVER_ZONES`)."""
+    """(stream index, left F, right F) of the first sync point whose `C` (layer results) hashes differ on the two
+    sides, before index `limit` (None: no limit), or None. A sync point is read only when both sides wrote a `C`
+    for it, and a game-over one is not (its object lists are not compared, `GAME_OVER_ZONES`). With no `C` owned
+    by an `S` on both sides (a cross-engine pair: only gaussian writes `S`, and `matched.strip` drops it),
+    `_chars_seq_walk` pairs them by k instead."""
     ca, cb = ga.get("C_at") or {}, gb.get("C_at") or {}
+    if not (ca.keys() & cb.keys()):
+        return _chars_seq_walk(ga, gb, limit)
     for i in sorted(ca.keys() & cb.keys()):
         if limit is not None and i >= limit:
             return None
         if ca[i] != cb[i] and not _game_over_chars(ga, gb, i):
-            return i
+            k = ga["stream"][i][2]
+            return i, _side(ga, "F", i, k), _side(gb, "F", i, k)
+    return None
+
+
+def _seq(game, tag, end):
+    """{(k, n): payload} of a side's `C` or `F` records: the n-th of that k in file order, below k `end`."""
+    out, seen = {}, {}
+    for k, payload in game.get(tag + "_seq") or ():
+        n = seen[k] = seen.get(k, -1) + 1
+        if end is None or k < end:
+            out[(k, n)] = payload
+    return out
+
+
+def _chars_seq_walk(ga, gb, limit):
+    """The S-less pairing of `_chars_walk`: a sync point is the n-th `C` of a k on each side (the game's start and
+    each priority decision posed, before its `D`). One at a k of the game's last `E` count or more is its end,
+    not compared (`GAME_OVER_ZONES`). The point belongs to the first stream record of its k or after: a `C` at the
+    k of the first difference comes before it, so it wins."""
+    sa = ga["stream"]
+    ends = [r[4] for r in sa + gb["stream"] if r[0] == "E"]
+    end = min(ends) if ends else None
+    ca, cb = _seq(ga, "C", end), _seq(gb, "C", end)
+    fa, fb = _seq(ga, "F", end), _seq(gb, "F", end)
+    for key in sorted(ca.keys() & cb.keys()):
+        if ca[key] == cb[key]:
+            continue
+        idx = next((j for j, r in enumerate(sa) if r[0] in ("D", "S") and r[2] >= key[0]),
+                   next((j for j, r in enumerate(sa) if r[0] == "E"), len(sa)))
+        if limit is not None and idx > limit:
+            return None
+        return idx, fa.get(key), fb.get(key)
     return None
 
 
@@ -667,7 +707,7 @@ def _compare(ga, gb):
     # D and S agree up to i, so a `C` that differs before it is a layer fault alone: class `chars`.
     ci = _chars_walk(ga, gb, i)
     if ci is not None:
-        i = ci
+        i, cfa, cfb = ci
     ex = _exclusion((sa, sb), i)
     if ex:
         return {"status": "excluded", "reason": ex[1], "detail": ex[2], "_idx": ex[0]}
@@ -686,7 +726,7 @@ def _compare(ga, gb):
     tag = (ra or rb)[0]
     found = _pair_field(tag, ra, rb, ga, gb, i)
     if ci is not None:
-        cls, field = "chars", _chars_field(ga, gb, i, ra[2])
+        cls, field = "chars", _chars_field(cfa, cfb)
     elif found is None:
         cls, field = _sync_class(ga, gb, ra, i)
     else:
@@ -702,7 +742,7 @@ def _compare(ga, gb):
     elif cls == "policy":
         detail = _policy_detail(ga, gb, ra, rb, i)
     elif cls == "chars":
-        detail = _chars_detail(ga, gb, i, k)
+        detail = _chars_detail(cfa, cfb)
     else:
         detail = None
     if detail:
@@ -712,15 +752,13 @@ def _compare(ga, gb):
     return res
 
 
-def _chars_field(ga, gb, i, k):
-    fa, fb = _side(ga, "F", i, k), _side(gb, "F", i, k)
+def _chars_field(fa, fb):
     if fa is None or fb is None:
         return "chars_hash"
     return ",".join(chars_fields(fa, fb)) or "bytes"
 
 
-def _chars_detail(ga, gb, i, k):
-    fa, fb = _side(ga, "F", i, k), _side(gb, "F", i, k)
+def _chars_detail(fa, fb):
     return {"permanents": chars_detail(fa, fb)} if fa is not None and fb is not None else None
 
 
