@@ -137,7 +137,7 @@ fn player(p: &PlayerRef, k: u8, r: u8) -> PlayerRef {
     }
 }
 
-fn set(p: &PlayerSet, k: u8, r: u8) -> PlayerSet {
+pub(super) fn set(p: &PlayerSet, k: u8, r: u8) -> PlayerSet {
     match p {
         PlayerSet::One(x) => PlayerSet::One(player(x, k, r)),
         PlayerSet::Opponents(x) => PlayerSet::Opponents(player(x, k, r)),
@@ -147,8 +147,11 @@ fn set(p: &PlayerSet, k: u8, r: u8) -> PlayerSet {
 }
 
 fn number(v: &Value, k: u8, r: u8) -> Value {
-    let Value::Expr(x) = v else {
-        return v.clone();
+    let x = match v {
+        // CR 608.2c: "for each creature they control" is read at each seat.
+        Value::Count(s) => return Value::Count(Box::new(super::bound_count::set(s, k, r))),
+        Value::Expr(x) => x,
+        other => return other.clone(),
     };
     let two = |a: &Value, b: &Value| (number(a, k, r), number(b, k, r));
     Value::Expr(Box::new(match &**x {

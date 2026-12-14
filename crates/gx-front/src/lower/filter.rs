@@ -447,6 +447,9 @@ fn relation(v: &Value) -> Result<Relation, Refusal> {
         PlayerSet::One(PlayerRef::You) => Ok(Relation::You),
         PlayerSet::Opponents(PlayerRef::You) => Ok(Relation::Opponent),
         PlayerSet::One(PlayerRef::EventSubject) => Ok(Relation::EventSubject),
+        // CR 608.2c: the seat a "for each player" loop is at; the compiler
+        // reads it in a count of the loop body and refuses it elsewhere.
+        PlayerSet::One(PlayerRef::Bound(k)) => Ok(Relation::Bound(k)),
         _ => Err(shape("relation")),
     }
 }

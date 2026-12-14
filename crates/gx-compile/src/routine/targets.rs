@@ -273,7 +273,7 @@ fn relation(r: Relation, seen: &mut Seen) {
         | Relation::DefendingPlayerOfSource
         | Relation::OpponentSeat(_) => {}
         Relation::TargetPlayer(i) => note(i, seen),
-        Relation::EventSubject => seen.outer = true,
+        Relation::EventSubject | Relation::Bound(_) => seen.outer = true,
     }
 }
 
