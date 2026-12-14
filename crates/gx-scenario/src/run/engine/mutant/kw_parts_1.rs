@@ -10,6 +10,9 @@ group! {
     BlightNoCounters,
     /// A blight cost may take a creature an opponent controls (CR 701.68a).
     BlightOpponents,
+    /// A blight is payable, and so a choice, with no creature to take the counters
+    /// (CR 701.68b).
+    BlightNoCreatureNeeded,
     /// A forage cost is payable only by sacrificing a Food: three graveyard
     /// cards are not enough (CR 701.61a).
     ForageSacrificeOnly,
@@ -22,6 +25,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::BlightNoCounters, "blight-cost-no-counters"),
     (M::BlightOpponents, "blight-opponents-creatures"),
+    (M::BlightNoCreatureNeeded, "blight-no-creature-needed"),
     (M::ForageSacrificeOnly, "forage-cost-sacrifice-only"),
     (M::ForageMixesWays, "forage-mixes-ways"),
 ];
@@ -34,12 +38,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BlightNoCounters,
         &["701.68a"],
-        &["a-real-blight-cost-puts-a-counter-on-a-creature-you-choose-never-an-opponents"],
+        &[
+            "a-real-blight-cost-puts-a-counter-on-a-creature-you-choose-never-an-opponents",
+            "a-real-optional-blight-puts-a-counter-on-a-creature-you-choose-then-pays-off",
+        ],
     ),
     (
         M::BlightOpponents,
         &["701.68a"],
-        &["a-real-blight-cost-puts-a-counter-on-a-creature-you-choose-never-an-opponents"],
+        &[
+            "a-real-blight-cost-puts-a-counter-on-a-creature-you-choose-never-an-opponents",
+            "a-real-optional-blight-puts-a-counter-on-a-creature-you-choose-then-pays-off",
+        ],
+    ),
+    (
+        M::BlightNoCreatureNeeded,
+        &["701.68b"],
+        &["a-real-blight-cannot-be-chosen-without-a-creature-to-put-counters-on"],
     ),
     (
         M::ForageSacrificeOnly,
@@ -57,6 +72,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::BlightNoCounters, "gx-core::control::activate::costs"),
     (M::BlightOpponents, "gx-core::control::activate::costs"),
+    (M::BlightNoCreatureNeeded, "gx-core::control::activate::costs"),
     (M::ForageSacrificeOnly, "gx-core::control::activate::costs"),
     (M::ForageMixesWays, "gx-core::control::activate::costs"),
 ];
