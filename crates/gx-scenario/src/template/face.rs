@@ -98,7 +98,29 @@ fn strings(v: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
-fn sym(v: &Value) -> Sym {
+pub fn at<'a>(v: &'a Value, ks: &[&str]) -> Option<&'a Value> {
+    ks.iter().try_fold(v, |cur, k| cur.get(k))
+}
+
+pub fn str_at<'a>(v: &'a Value, ks: &[&str]) -> Option<&'a str> {
+    at(v, ks).and_then(Value::str)
+}
+
+pub fn arr_at<'a>(v: &'a Value, ks: &[&str]) -> Option<&'a [Value]> {
+    at(v, ks).and_then(Value::arr)
+}
+
+pub fn int_at(v: &Value, ks: &[&str]) -> Option<i64> {
+    at(v, ks).and_then(Value::int)
+}
+
+pub fn plain_syms(cost: &[Sym], allow_x: bool) -> bool {
+    !cost
+        .iter()
+        .any(|s| matches!(s, Sym::Other | Sym::Hybrid(..)) || (!allow_x && matches!(s, Sym::X)))
+}
+
+pub fn sym(v: &Value) -> Sym {
     if let Some(n) = v.get("Generic").and_then(Value::int) {
         return Sym::Generic(n as u32);
     }
@@ -129,7 +151,7 @@ fn ability(a: &Value) -> Option<Ab> {
                 value: kw.clone(),
             })
         }
-        "Keyword" | "Casting" | "Spell" => Some(Ab {
+        "Keyword" | "Casting" | "Spell" | "Activated" => Some(Ab {
             kind: kind.into(),
             value: args.clone(),
         }),
@@ -237,5 +259,10 @@ impl Corpus {
             .iter()
             .filter(|f| want(f))
             .find(|f| self.supported(&f.oracle_id))
+    }
+
+    /// The face with `id` when present and supported.
+    pub fn by_id(&self, id: &str) -> Option<&Face> {
+        self.first(|f| f.oracle_id == id)
     }
 }
