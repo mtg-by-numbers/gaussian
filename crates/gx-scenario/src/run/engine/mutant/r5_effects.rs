@@ -14,12 +14,17 @@ group! {
     /// trigger step, so its controller is never asked to order it among its
     /// other triggers (CR 603.3b, 603.7).
     StepReturnIsOneShot,
+    /// A departure ends the "until" records of the seat that leaves, as it
+    /// does its triggers, so the card its source's leaving would return
+    /// stays in exile (CR 610.3, 610.3c, 800.4a).
+    LeaverUntilRecordEnds,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::UntilReturnsOneAtATime, "until-returns-one-at-a-time"),
     (M::StepReturnIsOneShot, "step-return-is-one-shot"),
+    (M::LeaverUntilRecordEnds, "leaver-until-record-ends"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -42,10 +47,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-return-and-an-each-end-step-trigger-are-ordered",
         ],
     ),
+    (
+        M::LeaverUntilRecordEnds,
+        &["610.3c"],
+        &["a-leavers-until-exile-returns-the-card"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::UntilReturnsOneAtATime, "gx-core::control::trigger::until"),
     (M::StepReturnIsOneShot, "gx-core::trigger::link"),
+    (M::LeaverUntilRecordEnds, "gx-core::control::leave"),
 ];
