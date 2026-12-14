@@ -73,7 +73,11 @@ impl Exec<'_> {
             return Ok(());
         }
         let again = was && gx_state::mutant::on("prepared-twice-copies-twice");
-        if (was && !again) || self.work.derive.prog.layout(card) != layout::PREPARE {
+        if (was && !again)
+            || (self.work.derive.prog.layout(card) != layout::PREPARE
+            // Engine point (CR 723.2a): any card counts as having a prepare spell.
+            && !gx_state::mutant::on("prepare-spell-on-any-card"))
+        {
             return Ok(());
         }
         let slot = free.ok_or(ExecError::Staging(pc))?;

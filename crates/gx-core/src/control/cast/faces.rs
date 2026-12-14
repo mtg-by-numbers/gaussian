@@ -107,6 +107,10 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
         layout::ADVENTURE | layout::OMEN => {
             [Some((0, cast_as::NORMAL)), Some((1, cast_as::INSET)), None]
         }
+        // Engine point (CR 721.2a): a card with no Omen lists an inset to cast.
+        layout::TRANSFORMING if gx_state::mutant::on("inset-offered-without-omen") => {
+            [Some((0, cast_as::NORMAL)), Some((1, cast_as::INSET)), None]
+        }
         // CR 723.3, 723.4: the prepare spell is never cast from the card itself.
         layout::PREPARE if gx_state::mutant::on("prepare-spell-cast-from-hand") => {
             [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None]
