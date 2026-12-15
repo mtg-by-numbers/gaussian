@@ -38,7 +38,7 @@ pub mod walk;
 pub mod world;
 
 use gx_core::control::{Decision, DecisionKind};
-use gx_state::store::n4 as lay;
+use gx_state::play::store as lay;
 use gx_view::ce::part::Program;
 
 use crate::determinise::{Dv, St};

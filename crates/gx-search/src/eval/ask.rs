@@ -4,7 +4,7 @@
 
 use gx_core::control::Decision;
 use gx_encode::view::Pending;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::chars;
 

@@ -59,9 +59,9 @@
 
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{DerivedRegions, EmitDerived};
-use gx_state::fork::n4;
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4 as lay;
+use gx_state::play::fork as n4;
+use gx_state::play::scratch::Scratch;
+use gx_state::play::store as lay;
 use gx_view::derive::{self, DeriveError, Program, ViewId};
 use gx_view::seat_view::{self, PUBLIC_STATUS};
 

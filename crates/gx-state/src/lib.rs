@@ -15,6 +15,7 @@ pub mod journal;
 #[doc(hidden)]
 pub mod mutant;
 pub mod nest;
+pub mod play;
 pub mod rng;
 pub mod scratch;
 pub mod store;
