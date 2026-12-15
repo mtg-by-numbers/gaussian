@@ -132,6 +132,8 @@ pub fn combine(left: &Card, right: &Card) -> Result<Card, Refusal> {
         cost: sum_cost(left.cost.as_ref(), right.cost.as_ref())?,
         pt: None,
         abilities,
+        // The halves' paragraph numbers collide: none is kept (CR 709.3).
+        paragraphs: Vec::new(),
     })
 }
 

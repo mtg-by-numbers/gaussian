@@ -181,6 +181,7 @@ fn a_modifier_of_the_spell_itself_is_refused() {
             scale: Scale::Fixed,
             coloured_only: false,
         }))],
+        paragraphs: Vec::new(),
     };
     let why = gx_compile::layout::compile(&card, &Default::default()).err();
     assert_eq!(

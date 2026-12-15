@@ -29,6 +29,7 @@ fn sorcery(body: Body) -> Card {
         }),
         pt: None,
         abilities: vec![Ability::Spell(body)],
+        paragraphs: Vec::new(),
     }
 }
 

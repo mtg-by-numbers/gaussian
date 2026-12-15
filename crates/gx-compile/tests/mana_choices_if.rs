@@ -66,6 +66,7 @@ fn matching_if_branch_mana_choices_split_and_compile() {
             limits: Limits::default(),
             body,
         }],
+        paragraphs: Vec::new(),
     };
     let row = layout::compile(&card, &Subtypes::default()).expect("conditional mana dork compiles");
     assert_eq!(row.abilities.len(), 5);

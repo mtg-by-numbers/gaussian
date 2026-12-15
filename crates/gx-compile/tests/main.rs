@@ -282,6 +282,7 @@ files! {
     pack_tactics = "pack_tactics.rs",
     paid_numbers = "paid_numbers.rs",
     paid_record = "paid_record.rs",
+    paragraph_link = "paragraph_link.rs",
     pay_any = "pay_any.rs",
     pay_by_doing = "pay_by_doing.rs",
     pay_by_doing_objects = "pay_by_doing_objects.rs",
