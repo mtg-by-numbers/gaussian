@@ -25,8 +25,8 @@ use gx_search::{
 use crate::json::Out;
 use crate::sbagent::msg::{Choose, Clock};
 use crate::shadow::{
-    CombatPlan, Decider, HbotDecider, ShadowSession, ShadowStats, StagedState, map::CandidateMap,
-    multidet, record_combat_code, splitmix64,
+    CombatPlan, Decider, HbotDecider, ShadowSession, ShadowStats, StagedState, choice_eval,
+    map::CandidateMap, multidet, record_combat_code, splitmix64,
 };
 
 const MIX_SIGNALS: [&str; 6] = ["life", "hand", "permanents", "stats", "mana", "net:value"];
@@ -60,6 +60,7 @@ pub struct SearchConfig {
     pub net_weight: Option<i16>,
     pub prior: Option<Prior>,
     pub net_path: Option<PathBuf>,
+    pub choice_search: bool,
 }
 impl Default for SearchConfig {
     fn default() -> Self {
@@ -74,6 +75,7 @@ impl Default for SearchConfig {
             net_weight: None,
             prior: None,
             net_path: None,
+            choice_search: true,
         }
     }
 }
@@ -88,11 +90,14 @@ pub struct SearchStats {
     pub determinizations_total: u64,
     pub ms_max: u64,
     pub over_1s: u64,
+    pub choice_eval_ok: u64,
 }
 impl SearchStats {
     pub fn to_json(&self) -> String {
         let mut o = Out::new();
-        o.obj().uint("deadline_fallbacks", self.deadline_fallbacks);
+        o.obj()
+            .uint("choice_eval_ok", self.choice_eval_ok)
+            .uint("deadline_fallbacks", self.deadline_fallbacks);
         o.uint("deadline_hits", self.deadline_hits)
             .uint("determinizations_total", self.determinizations_total)
             .uint("early_stops", self.early_stops);
@@ -278,6 +283,14 @@ impl Decider for SearchDecider {
             assignments: out,
         })
     }
+    fn decide_choice(&mut self, sess: &ShadowSession, req: &Choose, seed: u64) -> Option<u64> {
+        if !self.cfg.choice_search {
+            return None;
+        }
+        let cid = choice_eval::evaluate_choice(sess, req, seed, (&self.spec, self.reads_keys))?;
+        self.stats.choice_eval_ok += 1;
+        Some(cid)
+    }
     fn extra_stats_json(&self) -> Option<String> {
         Some(self.stats.to_json())
     }
@@ -391,7 +404,7 @@ fn variant_from_key(k: EdgeKey) -> Option<Variant> {
     })
 }
 
-fn facts_for_eval(s: &StagedState, reads_keys: bool) -> Arc<CardFacts> {
+pub(crate) fn facts_for_eval(s: &StagedState, reads_keys: bool) -> Arc<CardFacts> {
     if !reads_keys || s.facts.has_keys() {
         return Arc::clone(&s.facts);
     }
