@@ -323,3 +323,54 @@ fn a_return_of_no_exile_in_the_reflexive_body_refuses() {
         assert_eq!(e, vec!["shape:this way source".to_string()]);
     }
 }
+
+/// "Exile target creature you control, then return that card to the battlefield
+/// under its owner's control. It gains first strike until end of turn."
+const BLINK: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"},{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":"Owner"}},"objects":{"args":{"objects":{"args":{"phase":"After","result":0},"kind":"Transition"},"zone":"Exile"},"kind":"InZone"},"qualifiers":[]},"kind":"Move"},"result":1},"kind":"Effect"},{"args":{"operation":{"args":{"affected":{"Objects":{"args":{"phase":"After","result":1},"kind":"Transition"}},"changes":[{"args":{"kind":"FirstStrike"},"kind":"GrantKeyword"}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{"kind":"Source"}},"kind":"CreateContinuousEffect"},"result":4294967295},"kind":"Effect"}]}},"kind":"Spell"}],"characteristics":{"card_types":["Instant"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":1},{"Color":"White"}],"power_toughness":null,"subtypes":[],"supertypes":[]}}"#;
+
+/// CR 400.7, 406.1, 611.2c: "it" is the card the return put onto the battlefield;
+/// the return itself reads the card the exile left in exile.
+#[test]
+fn a_blink_gives_its_keyword_to_the_card_it_returned() {
+    let Some(r) = judge(BLINK) else {
+        return;
+    };
+    let l = r.expect("the exile, the return and the keyword lower");
+    let s = shown(&l);
+    assert!(s.contains("from: Set(MovedWhere(0, Zone(Exile)))"), "{s}");
+    assert!(s.contains("on: Objects(Created(1))"), "{s}");
+}
+
+/// A keyword read of a return whose cards no exile made keeps the refusal.
+#[test]
+fn a_return_of_no_exile_refuses() {
+    let card = edited(BLINK, r#""phase":"After","result":0"#, r#""phase":"After","result":9"#);
+    if let Some(e) = refused(&card) {
+        assert_eq!(e, vec!["ObjectSet::InZone".to_string()]);
+    }
+}
+
+/// Flash; "whenever a creature deals combat damage to you, if this entered this
+/// turn, exile that creature until this leaves the battlefield".
+const INTERVENING_EXILE: &str = r#"{"abilities":[{"args":{"args":{"keyword":{"kind":"Flash"},"reminder":true},"kind":"WithReminder"},"kind":"Keyword"},{"args":{"ability":{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"kind":"EventSubject"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"},{"args":{"operation":{"args":{"duration":{"WhileOnBattlefield":{"kind":"Source"}},"objects":{"args":{"phase":"After","result":0},"kind":"Transition"}},"kind":"ReturnAfter"},"result":4294967295},"kind":"Effect"}]},"event":{"Damage":{"grouping":"SourceRecipient","kind":"Combat","recipients":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}},"source_kind":"Permanent","sources":{"args":"Creature","kind":"CardType"},"subject":"Source"}},"intervening_if":{"args":{"filter":{"args":{"args":{"left":{"args":{"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Candidate"},"kind":"SameObject"},"to":"Battlefield"}},"measure":"Occurrences","window":"ThisTurn"},"kind":"EventHistory"},"test":{"args":{"comparison":"GreaterOrEqual","value":{"args":1,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"},"kind":"Condition"},"object":{"kind":"Source"}},"kind":"ObjectMatches"},"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"White"},{"Color":"White"}],"power_toughness":[4,4],"subtypes":["Human","Soldier"],"supertypes":["Legendary"]}}"#;
+
+/// CR 603.4, 610.3a: the intervening "if" is the body's first effect, so the
+/// exile the return reads is effect 1.
+#[test]
+fn an_exile_under_an_intervening_if_and_its_return_lower() {
+    let Some(r) = judge(INTERVENING_EXILE) else {
+        return;
+    };
+    let l = r.expect("the exile and its return lower under the intervening if");
+    let s = shown(&l);
+    assert!(s.contains("ReturnAfter { objects: Moved(1), until: Source }"), "{s}");
+}
+
+/// A return naming a result no exile of the body made keeps the refusal.
+#[test]
+fn a_return_of_no_exile_under_an_intervening_if_refuses() {
+    let card = edited(INTERVENING_EXILE, r#""phase":"After","result":0"#, r#""phase":"After","result":7"#);
+    if let Some(e) = refused(&card) {
+        assert_eq!(e, vec!["shape:this way source".to_string()]);
+    }
+}

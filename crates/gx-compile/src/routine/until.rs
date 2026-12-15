@@ -24,7 +24,9 @@
 //! 610.3); the engine's routine [`ROUTINE`] puts it onto the battlefield
 //! under its owner's control, together with the event's other returns
 //! (`gx-core::control::trigger::until`, CR 610.3d). The `ReturnAfter` itself
-//! then emits nothing ([`returned`]). Any other moved set, a batch, or a
+//! then emits nothing ([`returned`]). `Move(EventGroup, Exile)` ("exile that creature
+//! until this leaves" off a trigger's event) does the same for each object of the
+//! event's group ([`exile_group`]). Any other moved set, a batch, or a
 //! return that no exile before it serves refuses `compile:return after`.
 //!
 //! The source test reads `BASE_PT`, which has no last-known fallback, so a
@@ -88,6 +90,9 @@ pub(super) fn exile(
     {
         return exile_chosen(x, c, t);
     }
+    if is_group(s, d, end, t) {
+        return exile_group(c, t);
+    }
     let objs: Vec<ObjRef> = match (s, d) {
         (ObjSet::One(o), Destination::Exile) => vec![*o],
         (ObjSet::Union(xs), Destination::Exile) if !xs.is_empty() => xs
@@ -150,6 +155,56 @@ pub(super) fn exile(
     let after = t.pc();
     if let Some(at) = left {
         t.lines[at] = format!("JUMP #{after}");
+    }
+    t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
+}
+
+/// Whether the exile is `Move(EventGroup, Exile)` off an event that is not a batch,
+/// returned when the source leaves.
+fn is_group(s: &ObjSet, d: Destination, end: bool, t: &Text<'_>) -> bool {
+    matches!(s, ObjSet::EventGroup) && d == Destination::Exile && !end && !t.batched
+}
+
+/// Compiles `Move(EventGroup, Exile)` that a later `ReturnAfter` reads ("exile
+/// that creature until this leaves", CR 610.3a): the guard of [`exile`], then
+/// for each object of the trigger event's group the `EXILE`, the test that it
+/// reached exile and the link and return record (one object at a time, so a
+/// replacement that sends one elsewhere drops only that one, CR 614.1a).
+fn exile_group(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let a = t.reg()?;
+    let in_exile = super::filter_ref_regs(c, &Filter::Zone(Zone::Exile), t)?;
+    // Test-only wrong compile: the exile ignores that the source has left.
+    let left = if crate::toggle::on("until-exile-unguarded") {
+        None
+    } else {
+        t.lines.push(format!("BASE_PT r{a}, ctx.self, #0"));
+        t.lines.push(format!("ADD r{a}, r{a}, #1"));
+        let at = t.pc();
+        t.lines.push(format!("JUMP_IF r{a}, #{}", at + 2));
+        t.lines.push(String::new());
+        Some(at + 1)
+    };
+    let o = t.reg()?;
+    let group = super::event_group_filter_ref(c);
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("EXILE r{o}"));
+    t.lines.push(format!("TEST r{a}, {in_exile}, r{o}"));
+    let missing = t.pc();
+    t.lines.push(String::new());
+    // Test-only wrong compile: the exile is never undone.
+    if !crate::toggle::on("until-return-dropped") {
+        t.lines.push(format!("LINK r{o}, #{ROUTINE}"));
+        t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+    }
+    let next = t.pc();
+    t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");
+    t.lines.push(format!("NEXT #{head}"));
+    let done = t.pc();
+    t.lines[head] = format!("FOR_EACH_OBJ r{o}, {group}, #{done}");
+    if let Some(at) = left {
+        t.lines[at] = format!("JUMP #{done}");
     }
     t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
     Ok(())

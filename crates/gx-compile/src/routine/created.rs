@@ -54,12 +54,13 @@ fn is_creation(e: &Effect) -> bool {
     if let Effect::ChooseCards(c) = e {
         return c.to.is_none();
     }
-    // CR 400.7, 608.2c: a zone set put onto the battlefield makes new objects.
+    // CR 400.7, 608.2c: a zone set (or the cards an exile left in exile) put
+    // onto the battlefield makes new objects.
     if let Effect::Library(l) = e {
         return matches!(
             &**l,
             Library::Put {
-                from: Chosen::Set(ObjSet::Zone { .. }),
+                from: Chosen::Set(ObjSet::Zone { .. } | ObjSet::MovedWhere(..)),
                 to: Dest::Battlefield | Dest::BattlefieldUnderOwner,
                 ..
             }
