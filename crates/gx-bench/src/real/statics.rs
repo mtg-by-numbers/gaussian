@@ -162,7 +162,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::GrantTrigger(i) => (
             layer::L6,
             Op::GrantTrigger,
-            u64::from(super::TRIGGERS + card * 8 + u16::from(i)),
+            u64::from(super::trigger_routine(card, i).unwrap_or(0)),
             0,
             0,
             false,

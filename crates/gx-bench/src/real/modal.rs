@@ -12,13 +12,13 @@
 //! Cost: built once with the program; a read is one vector index, made
 //! only for a modal spell's or trigger's mode and target stages.
 
-use super::{ABILITIES, TRIGGERS, statics};
+use super::{ABILITIES, statics, trigger_split};
 use gx_compile::layout::Row;
 use gx_prog::spell::ModePick;
 
 /// The target offsets and pick counts of every card's modal spells and
 /// triggers, by card id - 1 (a spell's routine id is its card id; a trigger's
-/// routine id is `TRIGGERS + card * 8 + i`).
+/// routine id is `trigger_routine(card, i)`).
 pub struct Modes {
     by_card: Vec<Vec<u8>>,
     picks: Vec<ModePick>,
@@ -63,10 +63,10 @@ impl Modes {
     /// The offsets of the spell or trigger whose routine is `routine`
     /// (`Program::mode_targets`).
     pub fn of_routine(&self, routine: u16) -> &[u8] {
-        if let Some(k) = routine.checked_sub(TRIGGERS) {
-            return usize::from(k / 8)
+        if let Some((c, i)) = trigger_split(routine) {
+            return usize::from(c)
                 .checked_sub(1)
-                .and_then(|c| self.by_trigger.get(c)?.get(usize::from(k % 8)))
+                .and_then(|c| self.by_trigger.get(c)?.get(usize::from(i)))
                 .map_or(&[], Vec::as_slice);
         }
         if let Some(k) = routine.checked_sub(ABILITIES) {
@@ -145,11 +145,10 @@ impl Modes {
     /// How long the trigger whose routine is `routine` remembers its chosen
     /// modes (`Program::mode_history`); `NONE` for a spell or another id.
     pub fn history_of_routine(&self, routine: u16) -> u8 {
-        routine
-            .checked_sub(TRIGGERS)
-            .and_then(|k| {
-                let c = usize::from(k / 8).checked_sub(1)?;
-                self.history.get(c)?.get(usize::from(k % 8)).copied()
+        trigger_split(routine)
+            .and_then(|(c, i)| {
+                let c = usize::from(c).checked_sub(1)?;
+                self.history.get(c)?.get(usize::from(i)).copied()
             })
             .unwrap_or(gx_prog::spell::mode_history::NONE)
     }

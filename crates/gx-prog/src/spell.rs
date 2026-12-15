@@ -518,8 +518,10 @@ pub struct CountRead {
 }
 
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks
-/// for abilities 0 to this minus 1).
-pub const MAX_TRIGGERS: u8 = 8;
+/// for abilities 0 to this minus 1). A program serving more than eight to a
+/// card packs the rest of its routine ids apart (`gx-bench::real::windows`;
+/// owner decision 12-15, #3495).
+pub const MAX_TRIGGERS: u8 = 12;
 
 /// One activated ability of a card face as activating reads it (CR 602.1;
 /// 02 `AbilityRec`).

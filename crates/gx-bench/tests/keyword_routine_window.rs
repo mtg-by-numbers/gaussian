@@ -8,7 +8,7 @@
 
 gx_alloc::install!();
 
-use gx_bench::real::{TRIGGERS, statics};
+use gx_bench::real::{FAR, NEAR, TRIGGERS, statics, trigger_routine, trigger_split};
 use gx_core::trigger::keyword::{
     ENGINE_BASE, EXALTED_PUMP, FLANKING_DEBUFF, WARD_BASE, WARD_LIFE_BASE, is_keyword_trigger,
 };
@@ -16,8 +16,8 @@ use gx_core::trigger::keyword::{
 /// The program's card id space (`real_cmdr::link::ID_SPACE`): 8 routine ids
 /// per card, so each window spans 0x2000.
 const CARDS: u16 = 1023;
-/// Routine ids per card: `BASE + card * 8 + i`.
-const PER_CARD: u16 = 8;
+/// The most triggers a face lists (`gx_prog::spell::MAX_TRIGGERS`).
+const MAX: u8 = gx_prog::spell::MAX_TRIGGERS;
 /// One window's span for [`CARDS`] cards.
 const WINDOW: u16 = 0x2000;
 /// The end of the engine's reserved region: bit 15 and up (the delayed-record
@@ -37,8 +37,8 @@ const CODES: [(&str, u16); 4] = [
 #[test]
 fn no_card_trigger_routine_is_a_builtin_keyword_code() {
     for card in 1..=CARDS {
-        for i in 0..PER_CARD {
-            let r = TRIGGERS + card * PER_CARD + i;
+        for i in 0..MAX {
+            let r = trigger_routine(card, i).expect("fits");
             assert!(
                 !is_keyword_trigger(r),
                 "card {card} trigger {i}: routine {r:#06x} is a built-in keyword code"
@@ -86,4 +86,28 @@ fn the_program_windows_stay_below_the_reserved_region() {
             base + WINDOW
         );
     }
+}
+
+/// The first eight ids of every card are where they were before the window
+/// widened, the rest are above the window, and `trigger_split` inverts
+/// `trigger_routine` over the whole id space with no two ids equal (#3495).
+#[test]
+fn trigger_ids_are_stable_distinct_and_invertible() {
+    let mut seen = std::collections::BTreeSet::new();
+    for card in 1..=CARDS {
+        for i in 0..MAX {
+            let r = trigger_routine(card, i).expect("fits");
+            if i < NEAR {
+                assert_eq!(r, TRIGGERS + card * 8 + u16::from(i), "card {card} trigger {i}");
+                assert!(r < FAR);
+            } else {
+                assert!((FAR..ENGINE_BASE).contains(&r), "card {card} trigger {i}: {r:#06x}");
+            }
+            assert_eq!(trigger_split(r), Some((card, i)));
+            assert!(seen.insert(r), "routine {r:#06x} named twice");
+        }
+    }
+    assert_eq!(trigger_routine(1, MAX), None);
+    assert_eq!(trigger_split(statics::END), None);
+    assert_eq!(trigger_split(ENGINE_BASE), None);
 }

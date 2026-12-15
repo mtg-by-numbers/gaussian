@@ -2,8 +2,7 @@
 //! as `Program` serves them: a row's trigger, and the intervening "if" of
 //! one routine; and which activated abilities a face prints.
 
-use super::{ABILITIES, RealBook, TRIGGERS};
-use gx_core::trigger::keyword::ENGINE_BASE;
+use super::{ABILITIES, RealBook, TRIGGERS, trigger_routine, trigger_split};
 use gx_prog::spell::{Ability, Spell, Trigger};
 
 /// The card id and ability index of printed activated-ability routine
@@ -45,10 +44,7 @@ impl RealBook {
             .trigger_words
             .get(usize::from(card).checked_sub(1)?)?
             .get(usize::from(i))?;
-        let routine = card
-            .checked_mul(8)
-            .and_then(|k| k.checked_add(TRIGGERS + u16::from(i)))
-            .filter(|&r| r < ENGINE_BASE)?;
+        let routine = trigger_routine(card, i)?;
         Some(Trigger {
             on: t.on,
             seat: t.seat,
@@ -69,27 +65,24 @@ impl RealBook {
     /// The intervening "if" of the triggered ability whose routine is
     /// `routine`: its row's `cond` (`Program::trigger_cond`).
     pub(super) fn trigger_cond_of(&self, routine: u16) -> gx_prog::spell::Cond {
-        routine
-            .checked_sub(TRIGGERS)
-            .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
+        trigger_split(routine)
+            .and_then(|(c, i)| self.row(c)?.triggers.get(usize::from(i)))
             .map_or(gx_prog::spell::Cond::NONE, |t| t.cond)
     }
 
     /// Whether the row of `routine` shares its once-each-turn limit with the
     /// row before it (`Program::once_with_prev`; CR 603.2h).
     pub(super) fn once_with_prev_of(&self, routine: u16) -> bool {
-        routine
-            .checked_sub(TRIGGERS)
-            .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
+        trigger_split(routine)
+            .and_then(|(c, i)| self.row(c)?.triggers.get(usize::from(i)))
             .is_some_and(|t| t.once_with_prev)
     }
 
     /// The members of that row's compound `cond`
     /// (`Program::trigger_cond_members`; CR 603.4).
     pub(super) fn trigger_members_of(&self, routine: u16) -> [gx_prog::spell::Cond; 2] {
-        routine
-            .checked_sub(TRIGGERS)
-            .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
+        trigger_split(routine)
+            .and_then(|(c, i)| self.row(c)?.triggers.get(usize::from(i)))
             .map_or([gx_prog::spell::Cond::NONE; 2], |t| t.members)
     }
 }
