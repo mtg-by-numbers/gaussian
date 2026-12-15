@@ -103,3 +103,33 @@ fn a_pick_list_has_no_second_list() {
     let err = compile(vec![], vec![Effect::MayElse(Box::new([vec![pick], vec![gain(1)]]))]);
     assert_eq!(err.err().as_deref(), Some("compile:may else pick"));
 }
+
+fn land_target() -> Target {
+    Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Land),
+        players: Players::All,
+    }
+}
+
+/// `MayByElse(controller of the target, ..)` (CR 118.12, 608.2d): the question
+/// goes to that player's seat, not the ability's controller; the damage is the
+/// yes, the destroy the no.
+#[test]
+fn the_question_goes_to_the_named_player() {
+    let who = PlayerRef::ControllerOf(ObjRef::Target(0));
+    let hit = Effect::Damage {
+        to: gx_ir::effect::Recipient::Players(PlayerSet::One(who)),
+        amount: Value::Fixed(2),
+    };
+    let kill = Effect::Destroy(ObjSet::One(ObjRef::Target(0)));
+    let arms = Box::new([vec![hit], vec![kill]]);
+    let c = compile(vec![land_target()], vec![Effect::MayByElse(who, arms)]).unwrap();
+    let s = asm(&c);
+    let ask = at(&s, "CHOOSE_MAY");
+    assert!(!s[ask].contains("ctx.controller"), "{s:#?}");
+    assert_eq!(s.iter().filter(|l| l.contains("CHOOSE_MAY")).count(), 1, "{s:#?}");
+    let (no, hit, over, kill) = (at(&s, "JUMP_IF_NOT"), at(&s, "DAMAGE"), at(&s, "JUMP #"), at(&s, "DESTROY"));
+    assert!(ask < no && no < hit && hit < over && over < kill, "{s:#?}");
+    assert_eq!(to(&s[no]), over + 1, "{s:#?}");
+}

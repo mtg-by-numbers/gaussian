@@ -127,7 +127,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => may::line(steps, c, t)?,
-        Effect::MayElse(arms) => may::line_else(arms, c, t)?,
+        Effect::MayElse(_) | Effect::MayByElse(..) => may::line_else(e, c, t)?,
         // CR 603.2h, 608.2d: the controller may do the steps, unless the action was taken this turn.
         Effect::MayOnceEachTurn(steps) => once::line(steps, c, t)?,
         // CR 608.2d, 800.4a: the named player chooses (the seat is read first, so

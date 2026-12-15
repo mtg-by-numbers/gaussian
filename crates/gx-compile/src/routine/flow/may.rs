@@ -20,14 +20,23 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
 /// "you may", and `otherwise` when the answer is no, or when the steps cannot
 /// be chosen (nothing to act on, 608.2d): "if you don't" holds for a player who
 /// could not. A "may" that is one pick list (no yes or no) has no answer to
-/// read and keeps the refusal.
-pub(super) fn line_else(
-    arms: &[Vec<Effect>; 2],
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let [steps, otherwise] = arms;
-    line_once(steps, None, Some(otherwise), c, t)
+/// read and keeps the refusal. `MayByElse(who, ..)` is the same with `who`
+/// asked in the controller's place; a player who cannot decide takes no.
+pub(super) fn line_else(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (who, [steps, otherwise]) = match e {
+        Effect::MayElse(arms) => (None, &**arms),
+        Effect::MayByElse(who, arms) => (Some(who), &**arms),
+        _ => return Err("engine:flow".into()),
+    };
+    // A suspension inside an open batch would split it (CR 101.4, D4).
+    if who.is_some() && t.batched {
+        return Err("compile:optional decider in a batch".into());
+    }
+    // Wrong compile (rule-wide scenario mutant `MayForced`): never asked.
+    if who.is_some() && crate::toggle::on("split-found-choice-skipped") {
+        return crate::routine::created::lines(steps, c, t);
+    }
+    line_with(steps, None, Some(otherwise), who, c, t)
 }
 
 /// `May([PlayCards])` of one card of a zone (CR 608.2d): "you may cast a spell
@@ -51,6 +60,18 @@ pub(super) fn line_once(
     steps: &[Effect],
     once: Option<u8>,
     otherwise: Option<&[Effect]>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    line_with(steps, once, otherwise, None, c, t)
+}
+
+/// [`line_once`] with `decider` asked in the controller's place.
+fn line_with(
+    steps: &[Effect],
+    once: Option<u8>,
+    otherwise: Option<&[Effect]>,
+    decider: Option<&gx_ir::filter::PlayerRef>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -118,8 +139,9 @@ pub(super) fn line_once(
         return Ok(());
     }
     let mark = t.next;
+    let seat = asked(decider, t)?;
     let d = t.reg()?;
-    t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
+    t.lines.push(format!("CHOOSE_MAY r{d}, {seat}"));
     let jump = hole(t);
     t.release(mark, c);
     if let Some(idx) = once {
@@ -335,4 +357,15 @@ fn may_targets(steps: &[Effect], t: &Text<'_>) -> Option<Vec<u8>> {
         regs.push(i);
     }
     Some(regs)
+}
+
+/// The seat asked: the controller's, or `decider`'s (wrong compile, scenario
+/// mutant `MayByControllerDecides`: the controller's).
+fn asked(decider: Option<&gx_ir::filter::PlayerRef>, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match decider {
+        Some(who) if !crate::toggle::on("may-by-controller-decides") => {
+            crate::routine::player(who, t)
+        }
+        _ => Ok("ctx.controller".to_string()),
+    }
 }

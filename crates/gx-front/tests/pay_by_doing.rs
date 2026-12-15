@@ -431,3 +431,74 @@ fn real_faces_of_a_target_doer_and_an_else_arm_lower() {
         assert!(seen > 0, "the release has {id}");
     }
 }
+
+const CONTROLLER: &str = r#"{"kind":"ControllerOf","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#;
+
+fn damage_to(who: &str, n: u32) -> String {
+    let a = format!(
+        r#"{{"additional":[],"amount":{},"preventable":true,"recipients":{{"kind":"Players","args":{}}},"rider":null,"source":{{"kind":"Source"}}}}"#,
+        constant(n),
+        one(who)
+    );
+    eff("DealDamage", &a, NONE)
+}
+
+/// "Destroy it unless its controller has it deal 2 damage to them": the
+/// controller of the target is the payer, asked in the controller's place; the
+/// damage to them is the yes, the destroy is the no (CR 118.12, 608.2c,
+/// 608.2d). A "may" with no else arm is one `MayBy`.
+#[test]
+fn a_payment_by_the_controller_of_a_target_is_a_may_by_else() {
+    let who = gx_ir::filter::PlayerRef::ControllerOf(gx_ir::filter::ObjRef::Target(0));
+    let paid = pay(&action_part(&[damage_to(CONTROLLER, 2)], CONTROLLER), true, CONTROLLER);
+    let got = lowered(&[paid.clone(), if_not_paid(&[destroy_target()], &[])]).expect("lowers");
+    let first = lowered(&[damage_to(CONTROLLER, 2)]).expect("the damage lowers");
+    let second = lowered(&[destroy_target()]).expect("the destroy lowers");
+    assert_eq!(got, vec![Effect::MayByElse(who, Box::new([first.clone(), second]))]);
+    // "if they do, ...": no else arm
+    let got = lowered(&[paid.clone(), if_paid(&[of_you("Draw", 1)], &[])]).expect("lowers");
+    let mut both = first.clone();
+    both.extend(lowered(&[of_you("Draw", 1)]).expect("lowers"));
+    assert_eq!(got, vec![Effect::MayBy(who, both)]);
+    // damage to someone else than the payer, a payer who is not the doer, a
+    // payment the payer is not asked about (not optional) and an action that
+    // is not the payer's own stay refused
+    let to_you = pay(&action_part(&[damage_to(YOU, 2)], CONTROLLER), true, CONTROLLER);
+    assert!(refused(&[to_you, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+    let by_you = pay(&action_part(&[damage_to(CONTROLLER, 2)], YOU), true, CONTROLLER);
+    assert!(refused(&[by_you, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+    let forced = pay(&action_part(&[damage_to(CONTROLLER, 2)], CONTROLLER), false, CONTROLLER);
+    assert!(refused(&[forced, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+    let gain = of_you("GainLife", 2);
+    let you_do = pay(&action_part(&[gain], CONTROLLER), true, CONTROLLER);
+    assert!(refused(&[you_do, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+}
+
+const UNLESS_DAMAGE: [&str; 6] = [
+    "3260bede-d78d-41a6-8fe1-95ce14a2ba8c",
+    "533b107c-fd66-45ef-b74e-e6bd9b75ea8f",
+    "5967c3d3-2ef1-4496-b51c-23478fa77f09",
+    "a896cedb-f10a-48ac-82e7-6ae1e8b5a439",
+    "d955a26a-d474-4dff-9eba-69fcfe92d8ae",
+    "e6681d22-821a-47c8-9c0d-042a7d44f843",
+];
+/// The damage goes to the controller of the ability, not the payer: not read here.
+const DAMAGE_TO_CONTROLLER: &str = "74f4743b-06a9-48e3-9fdf-27a56660ac8e";
+
+/// The six real faces of "unless its controller has it deal damage to them"
+/// no longer refuse `CostPart::PlayerAction`; the one whose damage goes to the
+/// other player does.
+#[test]
+fn real_faces_of_a_payment_by_a_controller_do_not_refuse_the_action() {
+    let ids: Vec<&str> = UNLESS_DAMAGE.iter().copied().chain([DAMAGE_TO_CONTROLLER]).collect();
+    let Some(fs) = faces(&ids) else { return };
+    for id in ids {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            let no = judged(f).err().unwrap_or_default().join(" ");
+            assert_eq!(no.contains("CostPart::PlayerAction"), id == DAMAGE_TO_CONTROLLER, "{id}: {no}");
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
+}
