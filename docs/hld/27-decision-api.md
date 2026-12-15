@@ -85,7 +85,7 @@ thirteen kinds) against gaussian's frames:
 |---|---|---|---|---|
 | `priority` | one option of the window | `Priority` (`DecisionKind::Priority`) | one step | the payment-plan and announce members of an intent are not read (17 "Mapping") |
 | `attackers` | (attacker, defender) pairs, one group per attacker, `required`, alone and cost facts; any subset | `DeclareAttackers` | the codec replays the pairs in slot order, then `DONE`, under the 508.1a mark | gaussian publishes no map today; [Combat](#combat-in-full) |
-| `blockers` | (blocker, attacker) pairs, one group per blocker, `min_blockers`, `max_blockers`, costs | `DeclareBlockers`, per defending seat in APNAP order | the pairs by attacker row then blocker slot, then `DONE`, under the 509.1a mark | no "block an additional creature" record yet ([10](10-combat.md) "Data") |
+| `blockers` | (blocker, attacker) pairs, one group per blocker, `min_blockers`, `max_blockers`, costs | `DeclareBlockers`, per defending seat in APNAP order | the pairs by attacker row then blocker slot, then `DONE`, under the 509.1a mark | "block an additional creature": a `BlockExtra` check offers the next attacker after the first pair, outside the requirement solver ([10](10-combat.md) "Data") |
 | `target` | `min` to `max` targets, set properties | `Cast`, `Activate`, `TriggerOrder` at their target stage (topic `Target`) | one step per target, then `DONE` | a division total rides `divide_total` in gorge; gaussian asks it after, topic `Announce` |
 | `modes` | `min` to `max` modes, `repeatable` | `Cast` announce, `Choose` kind `MODAL` | one step per mode | none known |
 | `trigger_order` | a permutation | `TriggerOrder` | one row per step, the last implied ([17](17-wire-protocol.md) "Board facts") | none |

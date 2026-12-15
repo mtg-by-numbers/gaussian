@@ -147,6 +147,8 @@ pub enum LegWord {
     OncePerTurn,
     /// `once-ever`: activate only once per object (CR 602.5b, 400.7).
     OnceEver,
+    /// `max-per-turn N`: activate no more than N times each turn (CR 602.5b).
+    MaxPerTurn(u16),
     /// `activate-only-if-controls N "FILTER"`: activate only while its
     /// controller controls at least N permanents that pass the filter (CR
     /// 602.1b, 602.5); a restriction, never paid.
@@ -630,6 +632,11 @@ pub const WORDS: &[Word] = &[
         name: "once-ever",
         parse: once::once_ever,
         help: "once-ever: the last activated ability only once per object (CR 602.5b, 400.7)",
+    },
+    Word {
+        name: "max-per-turn",
+        parse: once::max_per_turn,
+        help: "max-per-turn N: the last activated ability no more than N times each turn per permanent, 1 to 8 (CR 602.5, 602.5b)",
     },
     Word {
         name: "any-player",

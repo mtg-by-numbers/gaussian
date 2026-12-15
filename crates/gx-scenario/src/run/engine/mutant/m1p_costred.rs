@@ -73,6 +73,11 @@ group! {
     /// Undaunted counts an opponent who has left the game (CR 702.125b).
     /// Engine point `undaunted-counts-departed`.
     UndauntedCountsDeparted,
+    /// A reduction that waits on a this-turn tally ("if a creature died this
+    /// turn", "if an opponent cast two or more spells") reads the caster's own
+    /// seat alone (CR 601.2f, 700.4). Engine point
+    /// `reduction-tally-reads-caster`.
+    ReductionTallyReadsCaster,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -104,6 +109,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ModeListingNoTax, "mode-listing-no-tax"),
     (M::OriginModeCostUnchecked, "origin-mode-cost-unchecked"),
     (M::UndauntedCountsDeparted, "undaunted-counts-departed"),
+    (M::ReductionTallyReadsCaster, "reduction-tally-reads-caster"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -150,7 +156,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AltCostConditionIgnored,
         &["601.2f"],
-        &["a-conditional-alternative-cost-counts-the-battlefield"],
+        &[
+            "a-conditional-alternative-cost-counts-the-battlefield",
+            "a-real-alternative-cost-counts-the-attacking-creatures",
+            "a-real-free-alternative-cost-needs-your-own-commander",
+        ],
     ),
     (
         M::AltCostConditionIgnored,
@@ -207,6 +217,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-spell-costs-less-while-an-opponent-controls-creatures",
             "a-real-spell-costs-less-for-each-attacking-creature",
+            "a-real-alternative-cost-counts-the-attacking-creatures",
+            "a-real-free-alternative-cost-needs-your-own-commander",
         ],
     ),
     (
@@ -228,6 +240,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::UndauntedCountsDeparted,
         &["702.125b"],
         &["a-real-undaunted-spell-does-not-count-an-opponent-who-left"],
+    ),
+    (
+        M::ReductionTallyReadsCaster,
+        &["601.2f"],
+        &[
+            "a-real-spell-costs-less-if-a-creature-died-this-turn",
+            "a-real-spell-costs-less-once-an-opponent-cast-two-spells",
+        ],
     ),
 ];
 
@@ -266,6 +286,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModeListingNoTax, "gx-core::control::cast::mode_cost"),
     (M::OriginModeCostUnchecked, "gx-core::control::cast::origin"),
     (M::UndauntedCountsDeparted, "gx-core::control::cast::affinity"),
+    (M::ReductionTallyReadsCaster, "gx-core::control::cast::affinity"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

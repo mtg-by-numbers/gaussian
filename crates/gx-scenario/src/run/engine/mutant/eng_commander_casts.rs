@@ -15,6 +15,9 @@ group! {
     /// A static that counts the casts is not walked again when a cast is
     /// committed, so it keeps the number of the last walk (CR 601.2i, 611.3a).
     CastsStaticStale,
+    /// A cost reduction that counts the casts takes the tax off, two for each
+    /// cast, not one (CR 903.8, 601.2f).
+    CostReadsTax,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +25,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HandCastsCounted, "commander-casts-count-the-hand"),
     (M::TaxReadForCasts, "commander-casts-read-the-tax"),
     (M::CastsStaticStale, "commander-casts-static-not-rewalked"),
+    (M::CostReadsTax, "commander-cost-reads-the-tax"),
 ];
 
 /// Each engine point is claim-scoped to its scenarios.
@@ -33,6 +37,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::HandCastsCounted,
         &["903.8"],
         &["a-commander-cast-from-the-hand-is-not-counted"],
+    ),
+    (
+        M::CostReadsTax,
+        &["903.8", "601.2f"],
+        &["a-countered-commander-cast-lowers-the-next-spell"],
     ),
     (
         M::TaxReadForCasts,
@@ -48,6 +57,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::CostReadsTax, "gx-core::control::cast"),
     (M::HandCastsCounted, "gx-state::event::emit"),
     (M::TaxReadForCasts, "gx-state::event::emit"),
     (M::CastsStaticStale, "gx-view::ce"),

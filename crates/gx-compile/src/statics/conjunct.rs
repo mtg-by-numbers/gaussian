@@ -51,7 +51,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
             }
             s.ctl = want;
         }
-        Filter::Controller(_) => return Err("engine:target player not built".into()),
+        Filter::Controller(_) => return Err("engine:target player static".into()),
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
         Filter::Subtype(_) => return Err(atom("subtype")),

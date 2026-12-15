@@ -94,7 +94,10 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::ATTACKED_THIS_TURN
         | atom::DEALT_DAMAGE_THIS_TURN => DEFENDER,
         atom::EVENT_GROUP => EVENT_GROUP,
-        atom::TARGET_REF | atom::SHARES_NAME | atom::OWNER_TARGET_PLAYER => TARGETS,
+        atom::TARGET_REF
+        | atom::SHARES_NAME
+        | atom::OWNER_TARGET_PLAYER
+        | atom::CONTROLLER_TARGET_PLAYER => TARGETS,
         atom::DEALT_TO_CONTROLLER => MARK,
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
@@ -138,7 +141,7 @@ pub(super) const fn extra_reads(
         // CR 702.51a: the face the copy value names.
         atom::FAMILY => (cf::CHARS_COPY, 0, 0),
         // CR 201.2a: the candidate's name.
-        atom::SHARES_NAME | atom::MELD_PARTNER => (cf::CHARS_NAME, 0, 0),
+        atom::SHARES_NAME | atom::MELD_PARTNER | atom::SOURCE_NAME => (cf::CHARS_NAME, 0, 0),
         _ => (cf::CHARS_PT, 0, 0),
     }
 }

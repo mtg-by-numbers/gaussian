@@ -412,14 +412,14 @@ fn flashback_castable<
     if printed.no_cost && printed_cost {
         return Ok(false);
     }
-    // CR 119.4, 118.3: a life payment is payable only with that much life.
-    if record.alt.kind == gx_prog::spell::leg::LIFE
-        && !crate::control::pay::can_pay_life(cx, seat, i32::from(record.alt.n))
-    {
+    spell.cost = record.cost(spell.cost);
+    if !printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)? {
         return Ok(false);
     }
-    spell.cost = record.cost(spell.cost);
-    printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
+    if record.alt.kind == 0 {
+        return Ok(true);
+    }
+    alt_cast::flashback_leg::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card), &spell, &record.alt)
 }
 
 /// [`printed_testable`] over a fresh [`Listing`] dispatched by the program's
@@ -599,9 +599,14 @@ fn printed_testable_for<
 pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> Pips {
     let mut red: Pips = [0; 8];
     if prog.has_casting() {
-        for c in chars::casting_active(prog, card, face)
-            .filter(|c| c.reduces() && !c.counted() && !c.targets_match() && !c.seat_counter())
-        {
+        for c in chars::casting_active(prog, card, face).filter(|c| {
+            c.reduces()
+                && !c.counted()
+                && !c.targets_match()
+                && !c.seat_counter()
+                && !c.tally()
+                && !c.party()
+        }) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
             }

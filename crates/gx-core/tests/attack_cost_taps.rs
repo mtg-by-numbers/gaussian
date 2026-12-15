@@ -16,7 +16,8 @@ use gx_core::legal::{class, code};
 use gx_prog::combat::{Check, Kind, Scope};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, GENERIC, Pips, Spell, mana_bit};
+use gx_prog::filter::{self as pf, Filter};
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
 use gx_state::event::{Event, mana as emana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -41,6 +42,22 @@ const SCOUT: u16 = 204;
 const TOLL_3: u16 = 205;
 /// An attack tax of {1} on the seat that controls it.
 const TOLL_1: u16 = 206;
+
+/// A creature with "{T}, Tap an untapped creature you control: Add {G}".
+const DRYAD: u16 = 207;
+
+/// The tap of another creature that the [`DRYAD`] pays (CR 602.2b).
+const DRYAD_COSTS: [Leg; 1] = {
+    let mut f = Filter::ANY;
+    let m = (ty::CREATURE as u128) << pf::sig::TYPES;
+    (f.clauses[0].mask, f.clauses[0].want) = (m, m);
+    (f.clauses[0].patch, f.n) = (pf::patch::NONE, 1);
+    [Leg {
+        kind: leg::TAP_UNTAPPED,
+        n: 1,
+        filter: f,
+    }]
+};
 
 const MANA_ROUTINES: u16 = 900;
 const GREEN: [u32; 1] = [emana::word(emana::key(0, 4, emana::GENERIC), 1)];
@@ -86,7 +103,7 @@ impl Book {
 
     /// `{T}: Add {G}` (CR 605.1a).
     fn mana_ab(&self, card: u16) -> Option<Ability<'_>> {
-        if !matches!(card, GROVE | TENDER) {
+        if !matches!(card, GROVE | TENDER | DRYAD) {
             return None;
         }
         Some(Ability {
@@ -100,7 +117,7 @@ impl Book {
                 routine: MANA_ROUTINES + card,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs: if card == DRYAD { &DRYAD_COSTS } else { &[] },
             identity: 0,
             zone: 0,
         })
@@ -115,7 +132,7 @@ impl Program for Book {
                 name: u32::from(card),
                 ..Face::default()
             },
-            TENDER => Face {
+            TENDER | DRYAD => Face {
                 types: ty::CREATURE,
                 power: 1,
                 toughness: 1,
@@ -393,4 +410,39 @@ fn every_declared_mana_attacker_is_out_of_the_supply() {
         "the untaxed seat still costs nothing extra"
     );
     let _ = t4;
+}
+
+/// CR 508.1d, 508.1f, 508.1h: a mana ability whose cost taps another untapped
+/// creature is no supply for an attack cost once every creature it could tap
+/// is a declared attacker, for declaring taps them (CR 508.1f) before the
+/// cost is paid (CR 508.1h). One Forest and a creature of that kind pay a {1}
+/// tax per attacker; with one attacker declared at the taxed seat, a second
+/// plain attacker would lock {2}, which the Forest alone cannot pay (the
+/// creature has nothing left to tap), so the second must not be offered there,
+/// or the declaration would roll back to the same list at the mana window
+/// (the soak loop, #5263).
+#[test]
+fn a_tap_creature_mana_ability_is_no_supply_once_its_creatures_attack() {
+    let mut w = W::new(33);
+    let a = w.active();
+    let taxed = next_seat(a);
+    let free = (a + 2) % 4;
+    let first = w.create(DRYAD, a);
+    let second = w.create(RAIDER, a);
+    w.create(DRYAD, a);
+    w.create(GROVE, a);
+    w.create(TOLL_1, taxed);
+    assert!(first.slot < second.slot, "the first attacker sits lower");
+
+    let d = w.to(DecisionKind::DeclareAttackers);
+    let Outcome::Decision(d) = w.pick(&d, attack_code(first, u32::from(taxed))) else {
+        panic!("expected a further DeclareAttackers decision");
+    };
+    let codes = w.codes(&d);
+    assert!(
+        !codes.contains(&attack_code(second, u32::from(taxed))),
+        "the Forest pays {{1}} and the other creature has no creature left to tap for {{2}}"
+    );
+    // Against the untaxed seat it costs nothing extra: the locked {1} stays payable.
+    assert!(codes.contains(&attack_code(second, u32::from(free))));
 }

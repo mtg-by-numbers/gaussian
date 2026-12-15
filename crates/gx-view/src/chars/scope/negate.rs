@@ -37,6 +37,7 @@ impl Walk<'_, '_> {
             static_cond::CONTROLS_AT_LEAST
                 | static_cond::LIFE_AT_LEAST
                 | static_cond::LIFE_OVER_START
+                | static_cond::DURING_YOUR_TURN
                 | static_cond::YARD_AT_LEAST
                 | static_cond::YARD_TYPES_AT_LEAST
                 | static_cond::HAND_AT_LEAST

@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `ForEach { binding, seats, body }` | `FOR_EACH_SEAT s, #all or #opponents, #end`, the body, `NEXT` | 608.2c, 101.4 |
 //! | the same, body creates or moves objects | `BATCH_OPEN`, `FOR_EACH_SEAT ...`, the body, `NEXT`, `BATCH_CLOSE` | 101.4 |
+//! | the body is one `ChooseCards` of the bound seat's own hand or graveyard, moved to a hand, graveyard, exile or (one card) library ([`chosen`]) | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; then one `MOVE_SET sP` | 101.4, 608.2d |
 //! | `Cond::OpponentHasMore(m)`, `Expr::OpponentsWithMore(m)` ([`opponent_more`]) | the controller's measure (`GET ... #LIFE`, or `COUNT`), `FOR_EACH_SEAT` over the opponents reading each one's (a count: an inner `FOR_EACH_OBJ` adding 1 where `GET ... #CONTROLLER` or `#OWNER` is the seat), `LT`, then `MAX` (some) or `ADD` (how many) | 603.4, 119.1 |
 //! | `Cond::HighestAmong(p, f)` ([`highest`]) | `FOR_EACH_OBJ` over `f` taking the `MAX` of `GET ... #p`, a second loop over it testing the controller and the equal value | 603.4, 202.3 |
 //!
@@ -41,11 +42,12 @@ use gx_prog::filter::{prop, seats};
 use gx_prog::spell::cond;
 
 mod attacking;
+mod chosen;
 mod together;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if together::line(x, c, t)? || attacking::line(x, c, t)? {
+    if together::line(x, c, t)? || attacking::line(x, c, t)? || chosen::line(x, c, t)? {
         return Ok(());
     }
     let code = match x.seats {
@@ -281,6 +283,11 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::May(v) => Effect::May(all(v)),
         Effect::MayOnceEachTurn(v) => Effect::MayOnceEachTurn(all(v)),
         Effect::MayBy(p, v) => Effect::MayBy(player(p, k, r), all(v)),
+        Effect::PayBy(x) => Effect::PayBy(Box::new(gx_ir::pay::PayBy {
+            payer: player(&x.payer, k, r),
+            pay: x.pay.clone(),
+            must: x.must,
+        })),
         Effect::Library(l) => Effect::Library(Box::new(bind_library(l, k, r))),
         Effect::ChooseOne(a) => Effect::ChooseOne(two(a)),
         Effect::MayElse(a) => Effect::MayElse(two(a)),

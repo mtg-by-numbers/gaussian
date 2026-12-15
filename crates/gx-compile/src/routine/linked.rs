@@ -19,7 +19,10 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::library::{Chosen, Library};
 use gx_ir::statics::StaticCond;
+
+pub(crate) mod partner;
 
 use super::{Compiled, Text};
 use crate::filter::{Lit, Refusal};
@@ -30,18 +33,30 @@ thread_local! {
 }
 
 /// Holds the face's link until dropped, then restores the previous one.
-pub(crate) struct Face(Option<u8>);
+pub(crate) struct Face {
+    link: Option<u8>,
+    /// Dropped with the guard: restores the partner name ([`partner`]).
+    _partner: partner::Held,
+}
 
 impl Drop for Face {
     fn drop(&mut self) {
-        FACE.set(self.0);
+        FACE.set(self.link);
     }
 }
 
 /// Marks `c`'s first linked-exile reader's link as the face's, for the
 /// exiles compiled while the guard lives.
 pub(crate) fn face(c: &Card) -> Face {
-    Face(FACE.replace(card_link(c)))
+    Face {
+        link: FACE.replace(card_link(c)),
+        _partner: partner::hold(c),
+    }
+}
+
+/// The link of the face currently being compiled, when it holds a reader.
+pub(super) fn face_link() -> Option<u8> {
+    FACE.get()
 }
 
 fn card_link(c: &Card) -> Option<u8> {
@@ -62,13 +77,20 @@ fn card_link(c: &Card) -> Option<u8> {
             .into_iter()
             .find_map(|e| match e {
                 Effect::Move(s, _) => reader(s),
+                Effect::Library(b) => match &**b {
+                    Library::Put {
+                        from: Chosen::Set(s),
+                        ..
+                    } => reader(s),
+                    _ => None,
+                },
                 _ => None,
             })
     })
 }
 
 /// The link of a set that is exactly the cards in exile linked to the source.
-fn reader(s: &ObjSet) -> Option<u8> {
+pub(super) fn reader(s: &ObjSet) -> Option<u8> {
     match s {
         ObjSet::Zone {
             zone: Zone::Exile,

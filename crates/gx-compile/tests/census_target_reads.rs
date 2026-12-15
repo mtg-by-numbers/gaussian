@@ -252,8 +252,10 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
+            | Expr::SpellsLastTurnMax
             | Expr::SubjectCountersLki(_)
-            | Expr::Watched { .. } => {}
+            | Expr::Watched { .. }
+            | Expr::WatchedBy { .. } => {}
             Expr::StartingLife(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
@@ -299,7 +301,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::DefenderHasMostLife | Cond::OpponentCount(..) => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::TributeNotPaid | Cond::DefenderHasMostLife | Cond::OpponentCount(..) => {}
     }
 }
 
@@ -399,9 +401,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
-        Effect::CreateTokensSized(k, n) => {
+        Effect::CreateTokensSized(k, (p, n)) => {
             player_ref(k.who, seen);
             value(&k.count, seen);
+            value(p, seen);
             value(n, seen);
         }
         Effect::CreateTokensAttached(k, host, _) => {
@@ -534,6 +537,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 player_ref(*player, seen);
                 obj_set(host, seen);
             }
+            gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
         },
         Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::Venture(p) => player_ref(*p, seen),
         Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
@@ -546,7 +550,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
         Effect::MayPlayThisTurn(set, _) => obj_set(set, seen),
-        Effect::TurnRule(_) => {}
+        Effect::TurnRule(_)
+        | Effect::TurnRuleUntilYourNextTurn(_)
+        | Effect::GameRule(_) => {}
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);

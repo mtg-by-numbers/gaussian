@@ -1,0 +1,37 @@
+# A real land (Oracle id 6276a985-7630-476d-a94f-6c6adc88f6c4) taps for {C}, or one mana of any
+# colour (1 life) spent only on a spell with devoid. With a Plains its {R} pays a {1}{R} devoid spell
+# (Oracle id 86ae05d6-f1ba-456d-bbc0-f35cd0d0537d), not a {1}{R} red one (Oracle id
+# aafd44c1-74a9-4aa7-a4a2-67eb39a07478) (CR 106.6, 702.114a, 601.2g).
+scenario mana-for-devoid-spells-pays-a-devoid-spell-only
+cites 106.6 702.114
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Crossroads" oracle 6276a985-7630-476d-a94f-6c6adc88f6c4
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Drone" oracle 86ae05d6-f1ba-456d-bbc0-f35cd0d0537d
+def "Stand-in Spear" oracle aafd44c1-74a9-4aa7-a4a2-67eb39a07478
+
+[setup]
+card p1 battlefield "Stand-in Crossroads" as @crossroads
+card p1 battlefield "Stand-in Plains" as @plains
+card p1 hand "Stand-in Drone" as @devoid
+card p1 hand "Stand-in Spear" as @red
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @devoid
+not-castable @red
+
+[actions]
+p1 cast @devoid pay @crossroads 4 pay @plains 0
+
+[expect]
+zone @devoid stack
+pool p1 0

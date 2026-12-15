@@ -1,0 +1,40 @@
+# "During turns other than yours" is read against the static's own controller,
+# not the first seat (CR 611.3a, 102.1): two copies of one real creature (Oracle
+# id 211add65-b63d-43ad-8d69-b0598e003fef, a 2/1) under different seats are on
+# opposite sides of the same turn: on the first seat's turn its copy lacks the
+# bonus and the third seat's has it, and on the third seat's turn it is the
+# other way round.
+scenario a-static-on-turns-other-than-yours-follows-its-controller
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle turn
+def "Guarded Lynx" oracle 211add65-b63d-43ad-8d69-b0598e003fef
+
+[setup]
+card p1 battlefield "Guarded Lynx" as @first
+card p3 battlefield "Guarded Lynx" as @third
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+toughness @first 1
+toughness @third 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p3 upkeep
+
+[expect]
+toughness @first 3
+toughness @third 1

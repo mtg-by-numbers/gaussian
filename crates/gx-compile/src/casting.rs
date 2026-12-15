@@ -168,6 +168,20 @@ fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
     Ok(counted(flag::PER_TYPE | extra, mask, 0))
 }
 
+/// A reduction of {1} per unit of a value (CR 601.2f, 118.7a): the size of
+/// the caster's party (CR 700.8) and nothing else, which refuses by name.
+fn by_value(v: &gx_ir::value::Value) -> Result<prog::Casting, Refusal> {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::PlayerRef;
+    use gx_ir::value::Value;
+    match v {
+        Value::Expr(e) if matches!(**e, Expr::PartySize(PlayerRef::You)) => {
+            Ok(counted(flag::PARTY, 0, 0))
+        }
+        _ => Err("engine:value reduction".into()),
+    }
+}
+
 /// Most permanents an alternative cost's tap leg may ask for (`gx-core`'s
 /// `costs::TAP_SET_MAX`, CR 601.2g, 601.2h).
 const ALT_TAP_MAX: u16 = 4;
@@ -250,18 +264,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             pips: pips_of(m)?,
             ..Default::default()
         },
-        // CR 702.34a, 118.3, 601.2h: the mana part in `pips`, the life payment
-        // as the record's one leg, paid only for the flashback cast.
-        Casting::Flashback(FlashCost::Cost(c)) => {
-            let r = alternative(c, st)?;
-            if r.alt.kind != gx_prog::spell::leg::LIFE || r.alt.n == 0 {
-                return Err("engine:flashback cost".into());
-            }
-            prog::Casting {
-                flags: flag::FLASHBACK,
-                ..r
-            }
-        }
+        Casting::Flashback(FlashCost::Cost(c)) => yard::flashback_cost(c, st, rows)?,
         Casting::ReduceSelf(m) => prog::Casting {
             flags: flag::REDUCE,
             pips: pips_of(m)?,
@@ -277,6 +280,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
         Casting::ReduceByCount(set) => by_count(set, st)?,
+        // CR 601.2f, 118.7a, 700.8: only a caster's party size is read here.
+        Casting::ReduceByValue(v) => by_value(v)?,
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }
@@ -313,7 +318,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
         Casting::If(cond, rule) => {
-            crate::routine::m1p::costred::conditional(cond, rule, st, &rows.records)?
+            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows);
         }
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,
@@ -559,10 +564,18 @@ fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refu
             CostPart::Sacrifice {
                 set: ObjSet::Zone { .. },
                 count,
+            }
+            | CostPart::TapUntapped {
+                set: ObjSet::Zone { .. },
+                count,
             } if alt.is_none() && *count > 0 => {
                 let l = crate::layout::parts::leg(part, st)?;
-                // "Another" would leave the source out; a spell has none.
-                if l.kind != gx_prog::spell::leg::SACRIFICE {
+                // "Another" would leave the source out; a spell has none. A
+                // tap leg (conspire, CR 702.78a) is paid before the mana.
+                if !matches!(
+                    l.kind,
+                    gx_prog::spell::leg::SACRIFICE | gx_prog::spell::leg::TAP_UNTAPPED
+                ) {
                     return Err("engine:kicker non-mana cost".into());
                 }
                 alt = Some(l);

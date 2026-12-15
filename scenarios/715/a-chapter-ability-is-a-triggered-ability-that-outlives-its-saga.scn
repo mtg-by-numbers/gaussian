@@ -3,7 +3,7 @@
 # lore counter is put on, then its Saga leaves the battlefield with the
 # ability still on the stack; the ability resolves anyway.
 scenario a-chapter-ability-is-a-triggered-ability-that-outlives-its-saga
-cites 715.2a
+cites 715.2 715.2a
 source cr-rule 715.2a
 seats 2
 format duel

@@ -69,10 +69,7 @@ fn cast_and_activate_cost_choices_read_and_refuse_bad_forms() {
             "action:choosing-exile",
         ),
         ("A cast $s choosing { sacrifice = A; };", "action:choosing"),
-        (
-            "A cast $s choosing { divisions = []; };",
-            "action:choosing-divisions",
-        ),
+        ("A cast $s choosing { divisions = []; };", "action:choosing"),
     ] {
         assert_eq!(run(&st, act), Err((u, kind)));
     }

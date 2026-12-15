@@ -161,6 +161,10 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
         if you(players) {
             return super::super::flow::condition(&unbound(cond, b));
         }
+        // CR 603.4, 601.2i: some player cast two or more spells in the turn before.
+        if kind(players) == Some("All") && super::last_turn_casts::is_exists_form(cond) {
+            return super::last_turn_casts::some_cast(b, cond);
+        }
         if kind(players) == Some("All") {
             return every_player(bound, cond, b);
         }

@@ -622,19 +622,11 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             t.lines.push(format!("{name} {d}, {x}, {y}"));
             d
         }
-        C::Is(o, f) => {
-            if let Some(r) = super::counters_on::answered(*o, f, c, t)? {
-                return Ok(r);
-            }
-            super::counter_test::guard(*o, f, &t.lines, t.targets.len())?;
-            let f = filter_ref_regs(c, f, t)?;
-            let o = info_obj(*o, t)?;
-            let d = t.reg()?;
-            t.lines.push(format!("TEST r{d}, {f}, {o}"));
-            format!("r{d}")
-        }
+        C::Is(o, f) => is_cond(*o, f, c, t)?,
         C::Not(x) => match &**x {
-            C::Is(o, f) => test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?,
+            C::Is(o, f) if !matches!(o, ObjRef::Paid(_)) => {
+                test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?
+            }
             _ => {
                 if let Some(r) = drawn_not_test(x, c, t)? {
                     return Ok(r);
@@ -700,11 +692,11 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
         C::FlipWon => cmps::flip_won(t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
-        C::SubjectHadCounters | C::SubjectCounters(..) => return cmps::not_built(),
+        C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
-        C::DuringStep(st) => step_now(*st, t)?,
+        C::DuringStep(st) => cmps::step_now(*st, t)?,
         // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.
@@ -721,22 +713,28 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     })
 }
 
-/// The register holding 1 when the turn is in the step `st` now, else 0 (CR
-/// 500.1): `GET #STEP` against the step's id.
-fn step_now(st: gx_ir::ability::Step, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let seat = super::player(&PlayerRef::You, t)?;
-    let d = t.reg()?;
-    t.lines.push(format!("GET r{d}, {seat}, #{}", prop::STEP));
-    let id = crate::layout::parts::step_id(st);
-    t.lines.push(format!("EQ r{d}, r{d}, #{id}"));
-    Ok(format!("r{d}"))
-}
-
 /// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).
 fn seat_prop(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     let seat = super::player(p, t)?;
     let d = t.reg()?;
     t.lines.push(format!("GET r{d}, {seat}, #{code}"));
+    Ok(format!("r{d}"))
+}
+
+/// Compiles `Cond::Is(o, f)` (paid-object `ctx.x`, counter pre-read, or `TEST`, CR 400.7j, 608.2h).
+fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if matches!(o, ObjRef::Paid(_)) && t.paid_cond {
+        c.x = true;
+        let d = t.reg()?;
+        t.lines.push(format!("NE r{d}, ctx.x, #0"));
+        return Ok(format!("r{d}"));
+    }
+    if let Some(r) = super::counters_on::answered(o, f, c, t)? {
+        return Ok(r);
+    }
+    super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
+    let (f, o, d) = (filter_ref_regs(c, f, t)?, info_obj(o, t)?, t.reg()?);
+    t.lines.push(format!("TEST r{d}, {f}, {o}"));
     Ok(format!("r{d}"))
 }
 

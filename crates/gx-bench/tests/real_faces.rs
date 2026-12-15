@@ -118,7 +118,7 @@ fn the_program_serves_the_faces() {
     let Some(p) = pool() else { return };
     let refs: Vec<&Lowered> = p.iter().collect();
     let book = RealBook::of(&refs).expect("the cards enter the real program");
-    assert!(book.has_faces(), "a card has a second face");
+    assert!(book.features().faces, "a card has a second face");
     assert_eq!(book.layout(1), layout::MODAL);
     assert_eq!(book.layout(2), layout::MODAL);
     assert_eq!(book.layout(3), layout::TRANSFORMING);
@@ -541,7 +541,7 @@ fn a_meld_pair_is_served_by_card_id() {
     for card in 1..=4 {
         assert_eq!(book.layout(card), layout::MELD, "card {card}");
     }
-    assert!(book.has_faces(), "a program with a meld pair has non-normal layouts");
+    assert!(book.features().faces, "a program with a meld pair has non-normal layouts");
 }
 
 /// A program with no meld card serves no pair and no meld layout.
@@ -558,4 +558,29 @@ fn a_program_without_meld_cards_serves_no_pair() {
     let book = RealBook::of(&[&plain]).expect("the card compiles");
     assert_eq!(book.meld_pair(1), None);
     assert_ne!(book.layout(1), layout::MELD);
+}
+
+/// A "partner with" card's pair is the card it names and no melded card (CR 702.124j): the
+/// name its entry search reads. The program has no non-normal layout for it, and a name the
+/// program does not hold gives no pair. Needs no card data.
+#[test]
+fn a_partner_with_card_is_paired_with_the_card_it_names() {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::keyword::Keyword;
+    let with = |name: &str, mate: &str| Lowered {
+        name: name.to_owned(),
+        card: Card {
+            types: vec![CardType::Creature],
+            pt: Some((1, 1)),
+            abilities: vec![Ability::Keyword(Keyword::PartnerWith(mate.to_owned()))],
+            ..Card::default()
+        },
+        ..Lowered::default()
+    };
+    let cards = [with("mate one", "mate two"), with("mate two", "mate one"), with("lone", "absent")];
+    let book = RealBook::of(&cards.iter().collect::<Vec<_>>()).expect("the cards compile");
+    assert_eq!(book.meld_pair(1), Some((2, 0)));
+    assert_eq!(book.meld_pair(2), Some((1, 0)));
+    assert_eq!(book.meld_pair(3), None, "the named card is not in the program");
+    assert!(!book.features().faces, "a partner pair is no face");
 }

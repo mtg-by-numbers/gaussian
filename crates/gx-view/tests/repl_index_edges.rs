@@ -11,13 +11,14 @@ use gx_compile::layout::types::CREATURE;
 use gx_state::event::emit::{
     CREATE_TOKEN, RECORD_WORDS, ce_flag, dur, record_to_words, shield_flag,
 };
-use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::event::{Event, EventKind as K, designation, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, copy_val, layer, layout};
 use gx_view::chars;
 use gx_view::derive::{self, Buffer, ViewId};
@@ -92,8 +93,8 @@ impl Program for Prog {
             layout::NORMAL
         }
     }
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { faces: true, ..Features::NONE }
     }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
         match card {
@@ -527,4 +528,21 @@ fn a_body_row_with_no_served_def_writes_no_entry() {
     assert_eq!(repl_index::count(&idx.live()), 0);
     assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &Prog));
     drop(guard);
+}
+
+/// A commander outside the command zone holds one live entry, its 903.9b
+/// rules entry (CR 903.9b); `live_entries` reads it without a pull.
+#[test]
+fn live_entries_counts_a_commander_outside_the_command_zone() {
+    let mut w = World::new();
+    assert_eq!(repl_index::live_entries(&*w.d), 0);
+    let o = w.create_face(0, zone::hand(0), VANILLA, 0);
+    w.em(
+        Event::new(K::Designate, 0)
+            .with_a(o)
+            .with_c(u32::from(designation::COMMANDER) | 1 << 8),
+        &[],
+    );
+    repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert_eq!(repl_index::live_entries(&*w.d), 1);
 }

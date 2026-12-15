@@ -75,6 +75,10 @@
 //! [`Rule::Goad`] (CR 701.15b); in an effect, and for any other goader, it
 //! keeps the `RuleChange::GoadedBy` refusal.
 //!
+//! A `Prohibit` of `Activate` with the unrestricted filter lowers to
+//! [`Rule::CantActivate`] ("its activated abilities can't be activated", CR
+//! 602.5); one with a filter keeps its `ObjectAction::Activate` refusal.
+//!
 //! Not in [`KINDS`], so refused by kind name: `ObjectAction::Counter` (no
 //! counterspell is built) and the other `RuleChange`s.
 //!
@@ -116,10 +120,12 @@ pub const KINDS: &[&str] = &[
     "PlayerRef::DeclaringPlayer",
     "ObjectAction::Block",
     "ObjectAction::BeBlocked",
+    "ObjectAction::Activate",
+    "ActivationFilter::Any",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/13";
+pub const VERSION: &str = "rule/14";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -138,6 +144,11 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
         ("Attack", true) => Ok(rule(Rule::CantAttack)),
         ("Block", true) => Ok(rule(Rule::CantBlock)),
         ("BeBlocked", true) => Ok(rule(Rule::CantBeBlocked)),
+        // CR 602.5, 605.1a, 606.1: no activated ability of the object, mana and
+        // loyalty abilities included (the unrestricted filter alone).
+        // Mutant: the ban lowers to a harmless rule, the abilities stay usable.
+        ("Activate", true) if crate::toggle::on("activate-ban-ignored") => Ok(rule(Rule::MayExert)),
+        ("Activate", true) => Ok(rule(Rule::CantActivate)),
         // CR 508.1c, 802.3a: where the creatures may attack.
         ("Attack", false) => attack_where(v).map(rule),
         // CR 509.1b: "can't block creatures with flying", "can block only

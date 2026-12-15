@@ -6,7 +6,7 @@ use gx_core::control::Outcome as Step;
 use gx_core::legal;
 use gx_policy::Policy;
 use gx_policy::seed;
-use gx_state::fork::n4 as fk;
+use gx_state::play::fork as fk;
 
 use crate::clair::{self as cl, Clair};
 use crate::determinise::reseed_chance;

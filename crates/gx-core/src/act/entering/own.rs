@@ -415,9 +415,10 @@ pub(super) fn granted_marks(
     Ok(at)
 }
 
-/// Stages the mark rows of devour's and amplify's pick lists (CR 702.82a, 702.38a) at `at`:
-/// asked before phase 1 runs, with a +1/+1 counter row (merged with the others) of one
-/// counter that the answer sets to the amount the picks earn. Returns the next row and
+/// Stages the mark rows of devour's and amplify's pick lists and tribute's opponent
+/// (CR 702.82a, 702.38a, 702.104a) at `at`: asked before phase 1 runs, with a +1/+1
+/// counter row (merged with the others) of one counter that the answer sets to the
+/// amount it earns. Returns the next row and
 /// whether a list was posed.
 fn pick_marks(
     rows: &mut Rows<'_>,
@@ -429,6 +430,7 @@ fn pick_marks(
     for (n, link) in [
         (e.devour, crate::chosen::DEVOUR_LINK),
         (e.amplify, crate::chosen::AMPLIFY_LINK),
+        (e.tribute, crate::chosen::TRIBUTE_LINK),
     ] {
         if n != 0 {
             insert(rows, at, chosen::mark_row(batch, me, link))?;

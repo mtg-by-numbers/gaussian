@@ -1,0 +1,53 @@
+# A real double-faced creature (Oracle id 0d397c05-a680-4274-972f-6a5f778b5133), front face up, transforms at the beginning of each upkeep if no spells were cast last turn (CR 603.4, 500.1). A seat that is not the active one casts a spell in the first turn, so the next upkeep does not trigger it (tested when the event occurs); the turn after is quiet, so the upkeep after that triggers it and it turns over to its 6/6 back face.
+scenario a-real-werewolf-turns-over-only-after-a-turn-with-no-spell
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger turn oracle
+def "Stand-in Wolf" oracle 0d397c05-a680-4274-972f-6a5f778b5133
+def "Quiet Charm" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+
+[setup]
+card p1 battlefield "Stand-in Wolf" as @w
+mana p2 {1}{R}
+card p2 hand "Quiet Charm" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 main2
+priority p2
+
+[actions]
+p2 cast @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p4 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 0
+power @w 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @w 6

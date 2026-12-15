@@ -205,8 +205,8 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
             who,
             face: made_face,
         });
-        out.push(if let Some(n) = size {
-            Effect::CreateTokensSized(made, n)
+        out.push(if let Some((p, n)) = size {
+            Effect::CreateTokensSized(made, (p, n))
         } else if let Some(h) = host {
             Effect::CreateTokensAttached(made, h, tapped)
         } else if tapped {

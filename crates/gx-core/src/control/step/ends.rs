@@ -171,10 +171,47 @@ pub fn end_turn_start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if !none_used(r.delayed_free, r.delayed.len()) {
         n = super::super::trigger::expire_until_turn(cx, n, seat)?;
     }
+    // CR 611.2a, 500.1: a player rule "until your next turn" ends as that turn begins.
+    n = stage_rule_ends(cx, n, Some(seat))?;
     if n == 0 && !can {
         return Ok((false, false));
     }
     end_rows(cx, f, n, Point::TurnBegins(seat))
+}
+
+/// Stages from row `n` a `LinkClear` for each player-rule row that lasts until
+/// its seat's next turn (`marks::turn_rule::UNTIL_TURN`) and belongs to `seat`
+/// (every seat for `None`); returns the new row count. One free-mask test with
+/// no link row live.
+fn stage_rule_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut n: usize,
+    seat: Option<u8>,
+) -> Result<usize, StepError> {
+    let r = cx.g.regions();
+    // Wrong on purpose under a mutant: the seat's turn beginning ends no rule.
+    if none_used(r.links_free, r.links.len())
+        || (seat.is_some() && gx_state::mutant::on("until-next-turn-rule-never-ends"))
+    {
+        return Ok(n);
+    }
+    let mut from = 0;
+    loop {
+        let r = cx.g.regions();
+        let next = crate::marks::used_rows(r.links_free, r.links.len()).find(|&i| {
+            i >= from
+                && r.links.get(i).is_some_and(|rec| match seat {
+                    Some(s) => crate::marks::turn_rule::ends_at_turn_start(rec, s),
+                    None => crate::marks::turn_rule::lasts(rec),
+                })
+        });
+        let Some(i) = next else {
+            return Ok(n);
+        };
+        stage(cx, n, Event::new(K::LinkClear, 0).with_c(i as u32))?;
+        n += 1;
+        from = i + 1;
+    }
 }
 
 /// Whether some row of the shield pool is in use: the free mask's used bits.
@@ -265,6 +302,10 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     n = super::super::trigger::expire_delayed(cx, n)?;
     n = stage_shield_ends(cx, n, Ends::Cleanup)?;
+    // Wrong on purpose under a mutant: a rule "until your next turn" ends with this turn.
+    if gx_state::mutant::on("until-next-turn-rule-ends-at-cleanup") {
+        n = stage_rule_ends(cx, n, None)?;
+    }
     end_after(cx, f, n, Point::Cleanup)
 }
 

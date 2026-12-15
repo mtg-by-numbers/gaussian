@@ -129,7 +129,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.189a | Firebending: add N {R} that stays until end of combat | `gx-view::trig_index` entry on `DeclareAttacker`; `gx-core::mana` pool rider until end of combat | `index` | follows; gx unbuilt |
 | 702.189b | Firebending: "firebends" triggers on its resolution | `gx-state::event` `Act` (firebent) | `event` | follows; gx unbuilt |
 | 702.191 | Increment: group title | `gx-compile::keyword` trigger template | `compile` | partial: No is-a-creature check; gx unbuilt |
-| 702.191a | Increment: mana spent exceeds this creature's power or toughness; one counter | `gx-view::trig_index` entry on `Cast`; intervening if reads the cast's mana spent | `index` | partial: No is-a-creature check; gx unbuilt |
+| 702.191a | Increment: mana spent exceeds this creature's power or toughness; one counter | `gx-view::trig_index` entry on `Cast`; the trigger row's `MANA_SPENT` test reads the cast's mana spent against the source's power or toughness (`gx-core::trigger::cond::arms`), tested again on resolution; the counter is guarded by an is-a-creature test; lowered by `gx-front::lower::mech::kw3::trig`: scenario `a-real-increment-creature-grows-when-mana-spent-beats-power-or-toughness`, mutants `IncrementToughnessOnly`, `IncrementIfDropped` (`cr_keywords_1`) | `index` | partial: No is-a-creature check; gx follows (1 scn) |
 | 702.191b | Increment: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | partial: No is-a-creature check; gx unbuilt |
 
 </details>

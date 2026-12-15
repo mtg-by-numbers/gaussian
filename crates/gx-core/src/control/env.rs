@@ -57,6 +57,9 @@ pub struct Env<'a, C> {
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
+    /// `Program::has_hand_stack_reads`, read once with it: a cast's listing puts a
+    /// card on the stack to judge its targets (CR 601.2c) only when this is true.
+    pub reads_hand_stack: bool,
     /// `Program::has_flex_pips`, read once with it: a listing and the cast
     /// frame test a bool, so an ordinary program pays no dyn call per card.
     pub flex_pips: bool,
@@ -147,6 +150,7 @@ macro_rules! core_scratch {
                     mana_approx: 0,
                     coupled_seen: [0; 2],
                     restricted_mana: prog.has_restricted_mana(),
+                    reads_hand_stack: prog.has_hand_stack_reads(),
                     // Engine point: the side-list is read as absent (CR 107.4e broken).
                     flex_pips: prog.has_flex_pips()
                         && !gx_state::mutant::on("real-flex-pips-unread"),

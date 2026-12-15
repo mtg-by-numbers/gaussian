@@ -52,7 +52,11 @@ use gx_ir::value::{Cmp, Value as Num};
 /// activation-rule modifier holds the reduction, and the change that carries
 /// it. Any other modifier this lane does not lower refuses by
 /// `shape:activation cost modifier` in [`reduce`], never silently dropped.
-pub const KINDS: &[&str] = &["ActivationRule::Cost", "Change::ActivationRule"];
+pub const KINDS: &[&str] = &[
+    "ActivationRule::Cost",
+    "ActivationRule::MaxPerTurn",
+    "Change::ActivationRule",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
@@ -172,6 +176,13 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
         Some(c) if !c.is_null() => Some(cond(c)?),
         _ => None,
     };
+    // The limit takes the condition's one place (`Limits::cond`): a card with
+    // both keeps its refusal.
+    let cond = match (cond, max_per_turn(field(l, "modifiers"))?) {
+        (None, Some(n)) => Some(ActCond::MaxPerTurn(n)),
+        (c, None) => c,
+        (Some(_), Some(_)) => return Err(shape("activation limits")),
+    };
     // The leg tests the source as its controller's permanent; another
     // player's activation (CR 602.2) would read the wrong controller.
     if any_player
@@ -245,6 +256,14 @@ pub(super) fn is_your_upkeep(a: &Value) -> bool {
 /// object (`AttachedTo`) or a leaf the leg cannot test refuses.
 fn source_matches(a: &Value) -> Result<ActCond, Refusal> {
     let me = field(a, "object");
+    // "Activate only if enchanted creature is untapped" (CR 602.5b, 303.4): the
+    // object the source is attached to, tested only for being untapped.
+    if kind(me) == Some("AttachedTo") && kind(args(me)) == Some("Source") {
+        return match filter(field(a, "filter"))? {
+            Filter::Not(t) if *t == Filter::Tapped => Ok(ActCond::HostUntapped),
+            _ => Err(shape("activation limits")),
+        };
+    }
     if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
         return Err(shape("activation limits"));
     }
@@ -487,6 +506,10 @@ fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
     let [m] = list else {
         return Err(shape("activation cost modifier"));
     };
+    // "Activate no more than N times each turn" is no reduction ([`max_per_turn`]).
+    if max_per_turn(mods)?.is_some() {
+        return Ok(None);
+    }
     if kind(m) != Some("ActivationRule") {
         return Err(shape("activation cost modifier"));
     }
@@ -513,6 +536,25 @@ fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
         per: 1,
         filter: counted_amount(field(red, "amount"))?,
     }))
+}
+
+/// The `n` of a modifiers list that is exactly one `ActivationRule` of
+/// `MaxPerTurn` over a constant, "activate no more than N times each turn"
+/// (CR 602.5b): 1 to 8 (the engine's `MAX_PER_TURN_N`), else a refusal;
+/// `None` when the list holds no such rule.
+fn max_per_turn(mods: &Value) -> Result<Option<u8>, Refusal> {
+    let Some([m]) = mods.arr() else {
+        return Ok(None);
+    };
+    let Some(e) = args(m).get("MaxPerTurn").filter(|_| kind(m) == Some("ActivationRule")) else {
+        return Ok(None);
+    };
+    let n = (kind(e) == Some("Constant"))
+        .then(|| args(e).int())
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|&n| (1..=8).contains(&n));
+    n.map(Some).ok_or_else(|| shape("activation limits"))
 }
 
 fn refused() -> Refusal {

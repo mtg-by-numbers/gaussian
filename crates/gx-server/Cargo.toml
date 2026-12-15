@@ -17,6 +17,10 @@ path = "src/bin/gx-server.rs"
 name = "gx-spellbench"
 path = "src/bin/gx-spellbench.rs"
 
+[[bin]]
+name = "gx-sbagent"
+path = "src/bin/gx-sbagent.rs"
+
 [dependencies]
 gx-core = { path = "../gx-core" }
 gx-state = { path = "../gx-state" }

@@ -133,6 +133,19 @@ fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
     out
 }
 
+/// The mana a constant-yield ability adds in all (0 with a flow op).
+fn total_yield(ab: &Ability<'_>) -> u32 {
+    if ab.effect.ops.iter().any(|&op| is_flow_op(op)) {
+        return 0;
+    }
+    ab.effect
+        .ops
+        .iter()
+        .filter_map(|&op| yield_of(op, ab.effect.consts))
+        .map(|w| (w >> 16) & 0xff)
+        .sum()
+}
+
 fn merge_constant_ops(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
     if ab.effect.ops.iter().any(|&op| is_flow_op(op)) {
         return;
@@ -147,6 +160,8 @@ fn merge_constant_ops(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
 struct SlotManaAccum<'a> {
     slot: u16,
     first: Option<Ability<'a>>,
+    /// The alternative adding the most mana (CR 605.1a: a source taps once, so one of them).
+    best: Option<Ability<'a>>,
     count: u8,
     units: bool,
     rest: Option<u16>,
@@ -158,6 +173,7 @@ impl<'a> SlotManaAccum<'a> {
         Self {
             slot,
             first: None,
+            best: None,
             count: 0,
             units: true,
             rest: None,
@@ -177,6 +193,9 @@ impl<'a> SlotManaAccum<'a> {
 
     fn note(&mut self, ab: Ability<'a>) {
         self.count = self.count.saturating_add(1);
+        if self.best.is_none_or(|b| total_yield(&ab) > total_yield(&b)) {
+            self.best = Some(ab);
+        }
         if self.count == 1 {
             self.first = Some(ab);
         } else if self.count == 2 {
@@ -190,7 +209,7 @@ impl<'a> SlotManaAccum<'a> {
     }
 
     fn flush(self, supply: &mut Supply) {
-        let Some(first) = self.first else {
+        let Some(best) = self.best else {
             return;
         };
         let same = self.units && self.mask.count_ones() == 1;
@@ -201,7 +220,7 @@ impl<'a> SlotManaAccum<'a> {
         {
             return;
         }
-        merge_constant_ops(&mut supply.cells, &first);
+        merge_constant_ops(&mut supply.cells, &best);
     }
 }
 

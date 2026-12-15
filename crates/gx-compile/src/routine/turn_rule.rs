@@ -5,21 +5,32 @@
 //! |---|---|---|
 //! | `TurnRule(Rule::ExtraLands(n))` | `GRANT_RULE #EXTRA_LANDS, #n` | 305.2 |
 //! | `TurnRule(Rule::Hexproof)` | `GRANT_RULE #HEXPROOF, #0` | 702.11c |
+//! | `TurnRuleUntilYourNextTurn(Rule::Hexproof)` | `GRANT_RULE #(HEXPROOF \| UNTIL_NEXT_TURN), #0` | 611.2a, 500.1 |
+//! | `TurnRule(Rule::FlashSpells(f))` | `GRANT_RULE #FLASH_FOR, #n` | 601.3e |
+//! | `GameRule(Rule::NoMaxHandSize)` | `GRANT_RULE #(NO_MAX_HAND \| FOR_GAME), #0` | 402.2 |
 //!
 //! The one instruction records the rule for the ability's controller until the
 //! turn ends (`gx-core`'s `marks::link::TURN_RULE`); the readers of the rule
 //! (`control::land::limit`) add it to the rules of the permanents the seat
-//! controls. Any other rule refuses as `engine:turn rule`, as does the same rule
-//! given twice by one resolution (it has one row).
+//! controls. A flash row's number `n` is the spell filter: 1 for any spell, 2
+//! plus the card type's signature bit for the spells of one type; any other
+//! filter refuses as `engine:turn rule flash filter`. A rule for the rest of
+//! the game is a row of `marks::link::GAME_RULE`, no sweep frees it. Any other
+//! rule refuses as `engine:turn rule`, as does the same rule given twice by one
+//! resolution (it has one row).
 
 use super::Text;
-use crate::filter::Refusal;
+use crate::filter::{Refusal, type_bit};
+use gx_ir::filter::Filter;
 use gx_ir::rule::Rule;
-use gx_prog::player_rule::kind;
+use gx_prog::player_rule::{FOR_GAME, UNTIL_NEXT_TURN, kind};
 
-/// Compiles the rule `r` for the turn into `t`.
-pub(super) fn line(r: &Rule, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Compiles the rule `r` into `t`: for the turn, or (`until`) until its
+/// controller's next turn begins (CR 611.2a, 500.1).
+pub(super) fn line(r: &Rule, until: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
     match r {
+        // Only the rule the readers can see past the turn's end is lowered.
+        _ if until && !matches!(r, Rule::Hexproof) => Err("engine:turn rule".to_owned()),
         // Zero more lands is no rule (`player_rule::one` refuses it too).
         Rule::ExtraLands(n) if *n > 0 => {
             let line = format!("GRANT_RULE #{}, #{n}", kind::EXTRA_LANDS);
@@ -33,13 +44,44 @@ pub(super) fn line(r: &Rule, t: &mut Text<'_>) -> Result<(), Refusal> {
             Ok(())
         }
         Rule::Hexproof => {
-            let same = format!("GRANT_RULE #{},", kind::HEXPROOF);
+            let code = u16::from(kind::HEXPROOF) | if until { UNTIL_NEXT_TURN } else { 0 };
+            let same = format!("GRANT_RULE #{code},");
             if t.lines.iter().any(|l| l.starts_with(&same)) {
                 return Err("engine:turn rule given twice".to_owned());
             }
-            t.lines.push(format!("GRANT_RULE #{}, #0", kind::HEXPROOF));
+            t.lines.push(format!("GRANT_RULE #{code}, #0"));
+            Ok(())
+        }
+        // CR 601.3e: the filter is the row's number.
+        Rule::FlashSpells(f) => {
+            let n = match f {
+                Filter::Any => 1,
+                Filter::Type(c) => 2 + type_bit(*c),
+                _ => return Err("engine:turn rule flash filter".to_owned()),
+            };
+            let same = format!("GRANT_RULE #{},", kind::FLASH_FOR);
+            if t.lines.iter().any(|l| l.starts_with(&same)) {
+                return Err("engine:turn rule given twice".to_owned());
+            }
+            t.lines
+                .push(format!("GRANT_RULE #{}, #{n}", kind::FLASH_FOR));
             Ok(())
         }
         _ => Err("engine:turn rule".to_owned()),
     }
+}
+
+/// Compiles the rule `r` the controller has for the rest of the game into `t`
+/// (CR 611.2a, 402.2): only no maximum hand size.
+pub(super) fn game_line(r: &Rule, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !matches!(r, Rule::NoMaxHandSize) {
+        return Err("engine:turn rule".to_owned());
+    }
+    let code = u16::from(kind::NO_MAX_HAND) | FOR_GAME;
+    let same = format!("GRANT_RULE #{code},");
+    if t.lines.iter().any(|l| l.starts_with(&same)) {
+        return Err("engine:turn rule given twice".to_owned());
+    }
+    t.lines.push(format!("GRANT_RULE #{code}, #0"));
+    Ok(())
 }

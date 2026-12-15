@@ -123,6 +123,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["723.2", "723.2a"],
         &["only-a-card-with-a-prepare-spell-becomes-prepared"],
     ),
+    (
+        M::PrepareSpellOnAnyCard,
+        &["723.2a"],
+        &["only-a-card-with-a-prepare-spell-becomes-prepared"],
+    ),
 ];
 
 /// The module each engine point breaks.

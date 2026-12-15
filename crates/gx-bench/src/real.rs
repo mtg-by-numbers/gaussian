@@ -44,12 +44,13 @@ mod windows;
 pub use rows::compile_row;
 pub(crate) use rows::{colour_of, deck_facts};
 use windows::ABILITIES;
-pub use windows::TRIGGERS;
+pub use windows::{FAR, NEAR, TRIGGERS, trigger_routine, trigger_split};
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{Row, types};
 use gx_front::{lower, ogram};
 use gx_prog::spell::{Ability, Spell, Trigger};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 /// Nonland cards per deck, at most (the rest are basic lands).
@@ -66,7 +67,7 @@ pub struct RealBook {
     trigger_words: Vec<Vec<Vec<u32>>>,
     /// The spell routine's `ADD_MANA` constants per row.
     spell_words: Vec<Vec<u32>>,
-    /// Some row has a triggered ability (`Program::has_triggers`).
+    /// Some row has a triggered ability (`Features::triggers`).
     triggers: bool,
     /// The static abilities (`Program::statics`, `Program::part`).
     statics: statics::Statics,
@@ -84,7 +85,7 @@ pub struct RealBook {
     dfc: faces::Faces,
     /// Each row's layer-0 face, built once (`Program::face` is one copy).
     faces: Vec<Face>,
-    /// Some row has two or more cost-free mana abilities (`Program::has_flex_mana`).
+    /// Some row has two or more cost-free mana abilities (`Features::flex_mana`).
     flex: bool,
     /// Some row's cost has a hybrid or Phyrexian symbol (`Program::has_flex_pips`).
     flex_pips: bool,
@@ -171,8 +172,12 @@ impl Program for RealBook {
     fn layout(&self, card: u16) -> u8 {
         self.dfc.layout(card)
     }
-    fn has_faces(&self) -> bool {
-        self.dfc.any() || self.casting.any_morph()
+    fn features(&self) -> Features {
+        Features {
+            faces: self.dfc.any() || self.casting.any_morph(),
+            triggers: self.triggers,
+            flex_mana: self.flex,
+        }
     }
     fn split_flags(&self, card: u16) -> u8 {
         self.dfc.split_flags(card)
@@ -218,11 +223,6 @@ impl Program for RealBook {
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let (card, i) = trig::printed_ability(routine)?;
         self.ability_row(card, i)
-    }
-    #[rustfmt::skip]
-    fn has_triggers(&self) -> bool { self.triggers }
-    fn has_flex_mana(&self) -> bool {
-        self.flex
     }
     fn has_flex_pips(&self) -> bool {
         self.flex_pips
@@ -277,10 +277,7 @@ impl Program for RealBook {
         trig::printed_ability(routine).is_some_and(|(c, i)| self.cases.ability_solved(c, i))
     }
     fn trigger_solves_by_routine(&self, routine: u16) -> bool {
-        let Some(k) = routine.checked_sub(TRIGGERS) else {
-            return false;
-        };
-        self.cases.solves(k / 8, (k % 8) as u8)
+        trigger_split(routine).is_some_and(|(c, i)| self.cases.solves(c, i))
     }
     fn basic_land_subtypes(&self) -> [u16; 5] {
         self.mech.basics()
@@ -325,8 +322,8 @@ impl Program for RealBook {
         self.trigger_printed(self.dfc.row_of(card, f), i)
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
-        let k = routine.checked_sub(TRIGGERS)?;
-        self.trigger_row(k / 8, (k % 8) as u8)
+        let (c, i) = trigger_split(routine)?;
+        self.trigger_row(c, i)
     }
     fn has_entries(&self) -> bool {
         self.enter.any() || self.sagas.any_read_ahead()
@@ -375,12 +372,12 @@ impl Program for RealBook {
     fn static_cond_filter(&self, card: u16, f: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.cond_filter_of(self.dfc.row_of(card, f), i)
     }
-    fn has_dynamic_static_conds(&self) -> bool {
-        self.statics.any_dynamic()
-    }
-    fn has_unless_rules(&self) -> bool {
-        self.statics.any_unless()
-    }
+    #[rustfmt::skip]
+    fn has_dynamic_static_conds(&self) -> bool { self.statics.any_dynamic() }
+    #[rustfmt::skip]
+    fn has_hand_stack_reads(&self) -> bool { self.statics.any_hand_stack() }
+    #[rustfmt::skip]
+    fn has_unless_rules(&self) -> bool { self.statics.any_unless() }
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.part_filter(routine, part)
     }

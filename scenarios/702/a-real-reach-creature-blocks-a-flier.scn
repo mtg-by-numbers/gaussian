@@ -1,0 +1,32 @@
+# A creature with flying can be blocked by a creature with reach and no flying
+# (CR 702.17b). A real flier attacks; the defender's real reach creature is
+# offered as a blocker and its real ground creature is not.
+scenario a-real-reach-creature-blocks-a-flier
+cites 702.17b
+source cr-rule 702.17b
+seats 2
+format duel
+tag combat keyword oracle
+def "Sky Stand-in" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Web Stand-in" oracle e7e65cc5-9ceb-43b6-acde-ae492b71daf6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Sky Stand-in" as @kite
+card p2 battlefield "Web Stand-in" as @spider
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @kite p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @spider @kite
+not-offered block @bear @kite

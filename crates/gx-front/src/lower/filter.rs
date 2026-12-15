@@ -84,46 +84,8 @@ pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
     })
 }
 
-/// Schema PascalCase enum variants whose CR 205.3 display names carry a space,
-/// hyphen, or apostrophe (CR 205.3i, 205.3m, 205.3n). Validated against
-/// `gx_prog::subtype_kinds` in `gx-compile`'s `subtype_kinds` test.
-pub const SUBTYPE_ALIASES: &[(&str, &str)] = &[
-    // CR 205.3m (creature types).
-    ("AssemblyWorker", "Assembly-Worker"),
-    ("Ctan", "C'tan"),
-    ("ElAurian", "El-Aurian"),
-    ("JemHadar", "Jem'Hadar"),
-    ("NaKuhl", "Na'kuhl"),
-    ("Shiar", "Shi'ar"),
-    ("TimeLord", "Time Lord"),
-    ("VauNAkat", "Vau-N'Akat"),
-    // CR 205.3i (land types).
-    ("PowerPlant", "Power-Plant"),
-    ("Urzas", "Urza's"),
-    // CR 205.3n (plane types).
-    ("AlfavaMetraxis", "Alfava Metraxis"),
-    ("AndrozaniMinor", "Androzani Minor"),
-    ("BolassMeditationRealm", "Bolas's Meditation Realm"),
-    ("HorseheadNebula", "Horsehead Nebula"),
-    ("NewEarth", "New Earth"),
-    ("NewPhyrexia", "New Phyrexia"),
-    ("OutsideMuttersSpiral", "Outside Mutter's Spiral"),
-    ("SerrasRealm", "Serra's Realm"),
-    ("TheAbyss", "The Abyss"),
-    ("TheDalekAsylum", "The Dalek Asylum"),
-    ("TheLibrary", "The Library"),
-    ("UnknownPlanet", "Unknown Planet"),
-];
-
-/// Normalizes a schema `SubType` / `CreatureType` variant identifier to its
-/// CR 205.3 display name (CR 205.3i, 205.3m, 205.3n). Names that already match
-/// their display form pass through unchanged.
-pub fn subtype(n: &str) -> &str {
-    SUBTYPE_ALIASES
-        .iter()
-        .find_map(|&(variant, display)| (variant == n).then_some(display))
-        .unwrap_or(n)
-}
+mod aliases;
+pub use aliases::{SUBTYPE_ALIASES, subtype};
 
 /// A colour name; colourless is not a colour (CR 105.1).
 pub fn colour(n: &str) -> Option<Colour> {
@@ -230,7 +192,7 @@ pub(crate) fn paid_object(v: &Value, (phase, view): (&str, &str)) -> Option<u8> 
         return None;
     };
     let k = u8::try_from(part.int()?).ok()?;
-    if sa.get("payment").and_then(Value::str) != Some("Activation")
+    if !super::lanes::paid_cast::is_payment(sa.get("payment")?)
         || sa.get("phase").and_then(Value::str) != Some(phase)
         || sa.get("view").and_then(Value::str) != Some(view)
     {
@@ -678,7 +640,18 @@ fn count_objects(v: &Value) -> Result<Num, Refusal> {
     }))
 }
 
-/// Flattens an `ObjectSet` (including nested `Union`) into `out`.
+/// Whether `v` is a `Zone` object set whose `scope.Players.players` is a `Union`.
+pub(super) fn is_zone_player_union(v: &Value) -> bool {
+    kind(v) == Some("Zone")
+        && args(v)
+            .get("scope")
+            .and_then(|s| s.get("Players"))
+            .and_then(|p| p.get("players"))
+            .is_some_and(|p| kind(p) == Some("Union"))
+}
+
+/// Flattens an `ObjectSet` (including nested `Union` and a `Zone` whose
+/// `scope.Players.players` is a `Union`) into `out`.
 pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
     if kind(v) == Some("Union") {
         let xs = args(v).arr().unwrap_or(&[]);
@@ -687,6 +660,27 @@ pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
         }
         for x in xs {
             set_list(x, out)?;
+        }
+        return Ok(());
+    }
+    if kind(v) == Some("Zone")
+        && let Some(p) = args(v).get("scope").and_then(|s| s.get("Players"))
+        && let Some(players) = p.get("players").filter(|x| kind(x) == Some("Union"))
+    {
+        let z = zone(p.get("zone").and_then(Value::str))?;
+        let k = object_kind(args(v).get("kind").unwrap_or(&Value::Null))?;
+        let f = and(k, filter(args(v).get("filter").unwrap_or(&Value::Null))?);
+        let mut who = Vec::new();
+        player_set_list(players, &mut who)?;
+        if who.len() > 1 && who.iter().any(|s| !matches!(s, PlayerSet::One(_))) {
+            return Err(shape("player set union"));
+        }
+        for pl in who {
+            out.push(ObjSet::Zone {
+                zone: z,
+                players: Some(pl),
+                filter: f.clone(),
+            });
         }
         return Ok(());
     }

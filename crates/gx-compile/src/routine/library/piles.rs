@@ -90,7 +90,10 @@ pub(super) fn line(
     let any = filter_ref(c, &Filter::Any, t.st)?;
     t.lines.push(format!("LOAD r{tmp}, #{}", 255 | LOOK));
     t.lines.push(format!("SEARCH r{tmp}, {any}, {separator}"));
-    t.lines.push("SET_OP s1, s0, #3".into());
+    // CR 700.3a: the rest is what the separator left out; the wrong compile keeps every card.
+    if !crate::toggle::on("piles-overlap") {
+        t.lines.push("SET_OP s1, s0, #3".into());
+    }
     // CR 700.3: the controller chooses a pile; yes is the separator's picks (`s0`).
     let spare = sacrifice::free_set(t, "piles")?;
     t.lines.push(format!("CHOOSE_MAY r{tmp}, ctx.controller"));

@@ -72,7 +72,10 @@ pub(crate) mod legend;
 mod list_help;
 mod mode_cost;
 pub(crate) mod modes;
+mod on_stack;
 pub(crate) mod origin;
+mod origin_sig;
+mod paid_cost;
 mod required_cost;
 pub(crate) mod suspend;
 mod target_pay;
@@ -229,7 +232,7 @@ static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
 struct Listing<const MODS: bool, const FLEX: bool> {
-    /// Cells-only potential when `!has_flex_mana()` and no sacrificing source
+    /// Cells-only potential when `!features().flex_mana` and no sacrificing source
     /// is present: keeps `Flex` and `Multi` unzeroed on the hot path.
     cells: Option<[u32; gx_state::event::mana::CELLS]>,
     /// Full potential when flexible/multi sources or `supply()` need it.
@@ -713,10 +716,11 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let colours = target::source_colours(cx, o.to_u32())?;
     let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
     // CR 707.10c: the target left as it is, even illegal, is written by no one.
-    if !ok && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
+    let repeats = candidates::feasible::joint::answer_repeats(cx, o, v, i);
+    if !ok && !repeats && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
         return cx.set(at + CURSOR, 1, u64::from(i) + 1);
     }
-    if !ok || candidates::feasible::joint::answer_repeats(cx, o, v, i) {
+    if !ok || repeats {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

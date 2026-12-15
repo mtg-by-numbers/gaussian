@@ -56,27 +56,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BlightNoCounters,
         &["701.68a"],
-        &[
-            "a-real-blight-cost-puts-a-counter-on-a-creature-you-choose-never-an-opponents",
-            "a-real-optional-blight-puts-a-counter-on-a-creature-you-choose-then-pays-off",
-        ],
+        &["a-real-blight-cost-puts-a-counter-on-a-creature-you-choose-never-an-opponents"],
     ),
     (
         M::BlightOpponents,
         &["701.68a"],
-        &[
-            "a-real-blight-cost-puts-a-counter-on-a-creature-you-choose-never-an-opponents",
-            "a-real-optional-blight-puts-a-counter-on-a-creature-you-choose-then-pays-off",
-        ],
+        &["a-real-blight-cost-puts-a-counter-on-a-creature-you-choose-never-an-opponents"],
     ),
     (
         M::BlightNoCreatureNeeded,
         &["701.68b"],
-        &["a-real-blight-cannot-be-chosen-without-a-creature-to-put-counters-on"],
+        &["a-real-blight-cost-is-not-payable-without-a-creature-you-control"],
     ),
     (
         M::ForageSacrificeOnly,
         &["701.61a"],
+        &["a-real-forage-cost-exiles-exactly-three-cards-when-there-is-no-food"],
+    ),
+    (
+        M::ForageSacrificeOnly,
+        &["701.61"],
         &["a-real-forage-cost-exiles-exactly-three-cards-when-there-is-no-food"],
     ),
     (

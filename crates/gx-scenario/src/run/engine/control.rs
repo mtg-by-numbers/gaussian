@@ -294,7 +294,8 @@ impl<G: Layout> Game<G> {
         if matches!(a.verb, Verb::Mulligan | Verb::Choose) {
             self.tape.asker = Some(a.seat.0);
         }
-        for ans in answers {
+        let mut answers = answers.into_iter().peekable();
+        while let Some(ans) = answers.next() {
             let r = if ans.want == super::verbs::DONE_IF_OPEN {
                 self.done_if_open(a)
             } else {
@@ -304,7 +305,11 @@ impl<G: Layout> Game<G> {
                 self.tape.asker = None;
             }
             n += r?;
-            if matches!(a.verb, Verb::Activate | Verb::Play) && self.auto_flex {
+            // CR 107.3a, 602.2b: the activator announces X before any hybrid or
+            // Phyrexian symbol (601.2b); with an X named next, the symbols wait for it.
+            let x_next = a.verb == Verb::Activate
+                && answers.peek().is_some_and(|n| n.kind == Kind::Announce);
+            if matches!(a.verb, Verb::Activate | Verb::Play) && self.auto_flex && !x_next {
                 n += self.answer_activate_flex(a)?;
             }
         }
@@ -584,7 +589,7 @@ impl<G: Layout> Game<G> {
                 dec.answerer + 1
             )));
         }
-        self.note_library_pick(&dec, want);
+        self.note_library_pick(&dec);
         // `choose @h` at a `Replace` frame names the replacement whose source
         // is `@h` (CR 616.1): its code is the candidate entry, not the slot.
         let source = match (a.verb, a.args.as_slice()) {

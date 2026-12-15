@@ -46,7 +46,7 @@ fn the_leg(ab: &Ability<'_>) -> Option<Leg> {
                     return None;
                 }
             }
-            k if costs::takes_objects(k) || k == leg::TAP_UNTAPPED || k == leg::TAP_POWER => {
+            k if costs::takes_objects(k) || k == leg::TAP_UNTAPPED || spell_legs::taps_power(k) => {
                 return None;
             }
             _ => {}
@@ -55,12 +55,13 @@ fn the_leg(ab: &Ability<'_>) -> Option<Leg> {
     found
 }
 
-/// Whether the permanent in `slot` has a ready mana ability, and the lowest
-/// index of a ready mechanical one (`admit`).
+/// Whether the permanent in `slot` has a ready, unbarred mana ability, and the
+/// lowest index of a ready mechanical one (`admit`).
 fn ready_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    bar: &Bar,
     admit: u128,
 ) -> Result<(bool, Option<u8>), StepError> {
     let prog = cx.env.derive.prog;
@@ -72,6 +73,9 @@ fn ready_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
             break;
         };
+        if bar.bars(slot, &ab) {
+            continue;
+        }
         // A source that costs mana is live while it is on the battlefield:
         // what pays it is not decided yet.
         if ab.mana && (ab.cost != [0; 8] || try_ready(cx, seat, slot, &ab, true)?) {
@@ -95,14 +99,20 @@ pub(super) struct Pick {
     live: bool,
 }
 
-/// How much the potential still adds without the permanent in `slot`.
+/// How much the potential still adds without the permanent in `slot` (and `bar`).
 fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    bar: &Bar,
 ) -> Result<u32, StepError> {
     let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-    try_potential_into_without(cx, seat, ([Some(slot), None], None), &mut s)?;
+    try_potential_into_without(
+        cx,
+        seat,
+        ([Some(slot), bar.reserved()], bar.lost.as_ref()),
+        &mut s,
+    )?;
     Ok(s.units())
 }
 
@@ -113,10 +123,11 @@ fn rank_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: Who,
     slot: u16,
+    bar: &Bar,
     admit: u128,
 ) -> Result<(u8, Option<u8>), StepError> {
     let own = slot == who.1;
-    Ok(match ready_source(cx, who.0, slot, admit)? {
+    Ok(match ready_source(cx, who.0, slot, bar, admit)? {
         (false, _) if !own => (0, None),
         (true, Some(m)) if !own => (1, Some(m)),
         _ => (if own { 2 } else { 3 }, None),
@@ -128,11 +139,14 @@ pub(super) fn victim<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
     who: Who,
+    bar: &Bar,
     admit: u128,
 ) -> Result<Option<Pick>, StepError> {
     let mut set = [0u32; SLOT_WORDS];
     costs::each_unordered(cx, l, who, |s| {
-        if let Some(w) = set.get_mut(usize::from(s) / 32) {
+        if !bar.bars_victim(s)
+            && let Some(w) = set.get_mut(usize::from(s) / 32)
+        {
             *w |= 1 << (s % 32);
         }
         true
@@ -143,7 +157,7 @@ pub(super) fn victim<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut live: Option<(u32, u8, u16)> = None;
     for slot in bits(&set) {
         let (rank, mech) = if battlefield {
-            rank_of(cx, who, slot, admit)?
+            rank_of(cx, who, slot, bar, admit)?
         } else {
             (0, None)
         };
@@ -153,7 +167,7 @@ pub(super) fn victim<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             }
             continue;
         }
-        let left = units_without(cx, who.0, slot)?;
+        let left = units_without(cx, who.0, slot, bar)?;
         if live.is_none_or(|(n, r, _)| left > n || (left == n && rank < r)) {
             live = Some((left, rank, slot));
         }
@@ -187,7 +201,14 @@ pub(super) fn auto_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if !auto || l.n != 1 || the_leg(ab).is_none() {
         return Ok(false);
     }
-    let Some(p) = victim(cx, l, who, 0)? else {
+    let bar = match cx
+        .frame(f.below)
+        .filter(|p| p.kind == super::super::FrameKind::Activate)
+    {
+        Some(outer) => super::try_frame_bar(cx, outer)?,
+        None => Bar::NONE,
+    };
+    let Some(p) = victim(cx, l, who, &bar, 0)? else {
         return Ok(false);
     };
     costs::resume(
@@ -219,7 +240,7 @@ pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !mana::pays(&full, &total, admit) {
         return Ok(None);
     }
-    let mut found: Option<(u16, u8, Leg)> = None;
+    let mut pick: Option<(u16, u8)> = None;
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
             return Ok(true);
@@ -236,43 +257,38 @@ pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             else {
                 continue;
             };
-            if life_cost(&ab) == 0 && !bar.bars(slot, &ab) && try_ready(cx, seat, slot, &ab, true)?
+            if life_cost(&ab) != 0 || bar.bars(slot, &ab) || !try_ready(cx, seat, slot, &ab, true)?
             {
-                found = Some((slot, i, l));
+                continue;
+            }
+            let who = (seat, slot, costs::removes_self(&ab), bar.reserved(), None);
+            // A mechanical source about to be given up makes its mana first.
+            let Some(p) = victim(cx, &l, who, &bar, admit)? else {
+                continue;
+            };
+            if let Some(vi) = p.mech {
+                pick = Some((p.slot, vi));
                 return Ok(false);
             }
+            if p.live {
+                // The object is a source: the total must stay payable without it.
+                let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+                try_potential_into_without(
+                    cx,
+                    seat,
+                    ([Some(p.slot), bar.reserved()], bar.lost.as_ref()),
+                    &mut s,
+                )?;
+                let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+                merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
+                if !mana::pays(&s, &total, admit) {
+                    continue;
+                }
+            }
+            pick = Some((slot, i));
+            return Ok(false);
         }
         Ok(true)
     })?;
-    let Some((slot, i, l)) = found else {
-        return Ok(None);
-    };
-    let prog = cx.env.derive.prog;
-    let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
-        return Ok(None);
-    };
-    let who = (seat, slot, costs::removes_self(&ab), None, None);
-    // A mechanical source about to be given up makes its mana first.
-    let Some(p) = victim(cx, &l, who, admit)? else {
-        return Ok(None);
-    };
-    if let Some(vi) = p.mech {
-        return Ok(Some((p.slot, vi)));
-    }
-    if p.live {
-        // The object is a source: the total must stay payable without it.
-        let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-        try_potential_into_without(
-            cx,
-            seat,
-            ([Some(p.slot), bar.reserved()], bar.lost.as_ref()),
-            &mut s,
-        )?;
-        let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-        merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
-        if !mana::pays(&s, &total, admit) {
-            return Ok(None);
-        }
-    }
-    Ok(Some((slot, i)))
+    Ok(pick)
 }

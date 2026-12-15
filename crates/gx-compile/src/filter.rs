@@ -154,6 +154,9 @@ pub mod fills {
         | family::AT_TRIGGER
         | needs::ATTACHED
         | needs::CHOSEN;
+    /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
+    /// each object's counters are read ("modified", CR 700.9).
+    pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
     pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
     /// A replacement's affected filter, as the event is probed (CR 614.1): the
@@ -273,7 +276,7 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     match (owner, r) {
         // CR 108.3, 115.1: an object a chosen player owns.
         (true, Relation::TargetPlayer(k)) => relation::owned_by_target(k, neg),
-        (false, Relation::TargetPlayer(_)) => Err("engine:target player not built".into()),
+        (false, Relation::TargetPlayer(k)) => relation::controlled_by_target(k, neg),
         (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
         (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),

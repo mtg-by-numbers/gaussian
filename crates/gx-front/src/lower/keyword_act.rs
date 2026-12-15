@@ -4,6 +4,7 @@
 use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::ability::{DelayedTrigger, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
 use gx_ir::filter::PlayerSet;
 use gx_ir::flow::DayNight;
@@ -139,7 +140,10 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// "Become the monarch" (CR 726.2), "take the initiative" (CR 727.2) and "venture into the
 /// dungeon" (CR 701.49a; naming a dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
-    // CR 701.63a, 701.70a: endure and recruit.
+    // CR 701.66a, 701.63a, 701.70a: earthbend, endure and recruit.
+    if let Some(x) = act.get("Earthbend") {
+        return Some(earthbend(a, x));
+    }
     if let Some(x) = act.get("Endure") {
         return Some(endure(a, x));
     }
@@ -495,6 +499,83 @@ fn learn(who: gx_ir::filter::PlayerRef) -> Vec<Effect> {
         return rummage;
     }
     vec![Effect::May(rummage)]
+}
+
+/// "Earthbend N" (CR 701.66a): the target land becomes a 0/0 land creature with
+/// haste in addition to its other types, with no end; N +1/+1 counters go on
+/// it; and when that land dies or is put into exile, it returns to the
+/// battlefield tapped under its controller's control. The two returns are two
+/// delayed triggers naming the target, each firing once (CR 603.7c); a land
+/// that went elsewhere (hand, library) is not returned. Only "you" earthbends a
+/// target of the ability (CR 701.66a: "target land you control").
+pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::cda::{Cda, CdaChange};
+    use gx_ir::change::Change;
+    use gx_ir::continuous::{Continuous, Duration};
+    use gx_ir::effect::{Body, Recipient};
+    use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
+    use gx_ir::keyword::Keyword;
+    use gx_ir::value::Value as Num;
+    super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape("earthbend"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("earthbend actor"));
+    }
+    let ObjRef::Target(i) = obj_ref(field(x, "object"))? else {
+        return Err(shape("earthbend object"));
+    };
+    let n = number(field(x, "amount"))?;
+    let cda = |change| Change::Cda(Box::new(Cda { change, cda: false }));
+    let mut changes = vec![
+        cda(CdaChange::AddTypes(vec![CardType::Creature])),
+        cda(CdaChange::SetBasePt(0, 0)),
+    ];
+    // Mutant: the land is not given haste.
+    if !crate::toggle::on("earthbend-no-haste") {
+        changes.push(Change::GrantKeyword(Keyword::Haste));
+    }
+    let target = ObjSet::One(ObjRef::Target(i));
+    let mut out = vec![
+        Effect::Continuous(Continuous {
+            duration: Duration::Indefinite,
+            changes,
+            on: Recipient::Target(i),
+        }),
+        Effect::AddCounters {
+            on: target,
+            counter: gx_ir::effect::Counter::PlusOne,
+            count: n,
+        },
+    ];
+    // Mutant: the land is never returned.
+    if crate::toggle::on("earthbend-no-return") {
+        return Ok(out);
+    }
+    let tapped = !crate::toggle::on("earthbend-returns-untapped");
+    for to in [Zone::Graveyard, Zone::Exile] {
+        out.push(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+            event: TriggerEvent::ZoneChange {
+                from: Some(Zone::Battlefield),
+                to,
+                objects: Filter::Any,
+            },
+            body: Body {
+                effects: vec![Effect::PutOntoBattlefieldWithCounters {
+                    set: ObjSet::One(ObjRef::EventDestination),
+                    controller: PlayerRef::You,
+                    tapped,
+                    counter: gx_ir::effect::Counter::PlusOne,
+                    count: Num::Fixed(0),
+                }],
+                ..Default::default()
+            },
+            subject: Some(i),
+            once: true,
+            next: true,
+            hold: None,
+            player: None,
+        })));
+    }
+    Ok(out)
 }
 
 /// Moves the effect indices a keyword action's effects read (`ObjSet::Moved`,

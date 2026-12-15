@@ -196,6 +196,63 @@ impl Driver<'_> {
         Some((h, (face, mode)))
     }
 
+    /// `P begin_cast $card`: the cast opened and left at its first decision;
+    /// the fixture's choices and payment follow as actions of their own
+    /// (CR 601.2).
+    pub(super) fn begin_cast(&mut self, at: usize, by: usize, card: &str) -> Result<(), Refusal> {
+        self.mana_floor = None;
+        let prep = self.begin_pay(at, by)?;
+        let Arg::Handle(h) = self.handle(card)? else {
+            return Err(Refusal::fault("a handle"));
+        };
+        let mut info = ok(self.eng.cast_info(by as u8, &h))?;
+        let (mut face, mut mode, sp, _) = plan(info, &[]);
+        if prep.is_none() && info.4 != (2, 12) {
+            self.complete_mana(by, card, face, sp.len(), None)?;
+            if info.0 == L::NORMAL {
+                info = ok(self.eng.cast_info(by as u8, &h))?;
+            }
+        }
+        if info.0 == L::NORMAL {
+            (face, mode) = info.4;
+        }
+        let mut args = vec![Arg::Handle(h)];
+        for (k, v) in [("face", face), ("cast-as", mode)] {
+            if v != 0 {
+                args.extend([Arg::Word(k.into()), Arg::Int(i64::from(v))]);
+            }
+        }
+        // A later `payment` of the fixture's own keeps the mana window open.
+        let pays = self
+            .case
+            .actions
+            .get(at + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find(|a| {
+                !matches!(
+                    a,
+                    Act::Checkpoint
+                        | Act::AssertReplay
+                        | Act::Choose { .. }
+                        | Act::ChooseMany { .. }
+                        | Act::ChooseNumber { .. }
+                        | Act::ChooseWord { .. }
+                        | Act::ChooseWords { .. }
+                        | Act::ChooseOrdered { .. }
+                )
+            })
+            .is_some_and(|a| matches!(a, Act::Payment { by: p, .. } if *p == by));
+        if prep.is_some() || pays {
+            args.push(Arg::Word("hold-mana".into()));
+        }
+        // The engine's own payment waits for the fixture's `payment` action;
+        // `act` turns it back on once a payment, pass or cancel ends the cast.
+        self.eng.set_autopay(false);
+        self.begun = true;
+        self.apply(by, Verb::Cast, args)
+    }
+
     pub(super) fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let Act::Cast {
             by,
@@ -206,6 +263,7 @@ impl Driver<'_> {
             choices,
             costs,
             x,
+            divisions,
             hold,
             back,
             ..
@@ -266,7 +324,7 @@ impl Driver<'_> {
             let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.step_cast(
                     (at, *by, *x, &h, info, alt, defer_mana),
-                    (sp, km, groups),
+                    (sp, km, groups, divisions),
                     targets,
                     choices,
                     costs,
@@ -382,6 +440,17 @@ impl Driver<'_> {
         Ok(false)
     }
 
+    /// Answers the next share of a divided amount, when the fixture gave one
+    /// (CR 601.2d); true when it answered, so the loop probes again.
+    fn share(&mut self, by: usize, divisions: &[u32], at: &mut usize) -> Result<bool, Refusal> {
+        let Some(&n) = divisions.get(*at) else {
+            return Ok(false);
+        };
+        *at += 1;
+        self.pick(by, Arg::Int(i64::from(n)))?;
+        Ok(true)
+    }
+
     /// A lone player target for a spell with no target slot is corpus skew.
     fn untargeted_player(&mut self, h: &str, targets: &[Target], ti: usize) -> Result<(), Refusal> {
         if let ([Target::Player(_)], 0) = (targets, ti)
@@ -410,7 +479,7 @@ impl Driver<'_> {
             Option<bool>,
             bool,
         ),
-        (sp, km, groups): (&[u32], Option<bool>, &[usize]),
+        (sp, km, groups, divisions): (&[u32], Option<bool>, &[usize], &[u32]),
         targets: &[Target],
         choices: &[(u32, CC)],
         costs: &[(&'static str, String)],
@@ -419,7 +488,7 @@ impl Driver<'_> {
         let (mut gi, mut gt, mut kmd, mut woff) = (0, 0, false, None);
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
-        let mut inferred = false;
+        let (mut inferred, mut di) = (false, 0);
         for _ in 0..64 {
             let (p, dn, _, ua) = ok(self.eng.cast_probe(h))?;
             ualt = ua;
@@ -470,6 +539,7 @@ impl Driver<'_> {
                     self.apply(by, Verb::Choose, vec![Arg::Word("target".into()), t])?;
                 }
                 CP::Mode | CP::Target if dn => self.pick(by, Arg::Word("done".into()))?,
+                CP::Share if self.share(by, divisions, &mut di)? => {}
                 CP::CostLeg if ci < costs.len() => {
                     ci += 1;
                     let ch = self.handle(&costs[ci - 1].1)?;

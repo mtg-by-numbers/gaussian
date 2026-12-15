@@ -124,9 +124,9 @@ impl CostAbilities {
                 }
             }
             for (i, t) in r.triggers.iter().enumerate() {
-                let id = card
-                    .checked_mul(8)
-                    .and_then(|c| c.checked_add(super::TRIGGERS + i as u16));
+                let id = u8::try_from(i)
+                    .ok()
+                    .and_then(|i| super::trigger_routine(card, i));
                 if let Some(id) = id {
                     routine(&mut entries, id, &t.ops, t.adds.len(), &t.words);
                 }

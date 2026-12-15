@@ -44,6 +44,7 @@ fn prohibition(spell: Use) -> Effect {
         ability_any_zone: false,
         prohibition: true,
         of_chosen: None,
+        spell_prop: None,
     }))
 }
 

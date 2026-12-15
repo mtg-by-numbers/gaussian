@@ -1,36 +1,22 @@
-//! `Program::features()` (#447): the program-wide flags `has_faces`,
-//! `has_triggers` and `has_flex_mana` read as one [`Features`] value.
-//! A program that keeps only the old flags still answers it; a program that
-//! sets `features()` alone answers it through every wrapper.
+//! `Program::features()` (#447): the program-wide facts of faces, triggers and
+//! flexible mana read as one [`Features`] value. A program that states nothing
+//! has none; a program that sets `features()` answers it through every wrapper.
 
 gx_alloc::install!();
 
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, NoProgram, Program};
 
-/// Keeps the old flags only: `features()` is the trait's default body.
-struct OldFlags {
-    faces: bool,
-    triggers: bool,
-    flex: bool,
-}
+/// States nothing: `features()` is the trait's default body.
+struct Silent;
 
-impl Program for OldFlags {
+impl Program for Silent {
     fn face(&self, _: u16, _: u8) -> Face {
         Face::default()
     }
-    fn has_faces(&self) -> bool {
-        self.faces
-    }
-    fn has_triggers(&self) -> bool {
-        self.triggers
-    }
-    fn has_flex_mana(&self) -> bool {
-        self.flex
-    }
 }
 
-/// Sets `features()` alone: the old flags stay at their defaults.
+/// Sets `features()` alone.
 struct NewOnly(Features);
 
 impl Program for NewOnly {
@@ -55,18 +41,8 @@ const ALL: Features = Features {
 };
 
 #[test]
-fn default_features_read_the_old_flags() {
-    for bits in 0u8..8 {
-        let p = OldFlags {
-            faces: bits & 1 != 0,
-            triggers: bits & 2 != 0,
-            flex: bits & 4 != 0,
-        };
-        let f = p.features();
-        assert_eq!(f.faces, p.faces);
-        assert_eq!(f.triggers, p.triggers);
-        assert_eq!(f.flex_mana, p.flex);
-    }
+fn a_silent_program_has_no_features() {
+    assert_eq!(Silent.features(), Features::NONE);
 }
 
 #[test]

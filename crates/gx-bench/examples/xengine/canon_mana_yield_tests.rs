@@ -212,8 +212,11 @@ impl Program for YieldBook {
         self.ability(rel / 4, 0, (rel % 4) as u8)
     }
 
-    fn has_flex_mana(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: true,
+            ..Features::NONE
+        }
     }
 }
 

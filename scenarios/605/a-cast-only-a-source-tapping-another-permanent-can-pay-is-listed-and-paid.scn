@@ -1,0 +1,51 @@
+# An artifact taps itself and one untapped creature you control for {R}:
+# with a land and a creature beside it, the {1}{G} spell is payable only by the
+# land's {G} plus that artifact's {R}, so the listing counts the artifact once
+# the creature is the one it taps (CR 605.1a, 601.2g). The land is tapped
+# first, so it is no candidate of the tap (CR 118.10), and the permanent the
+# cost taps is the player's choice, offered as a decision (CR 602.2b, 605.3a).
+scenario a-cast-only-a-source-tapping-another-permanent-can-pay-is-listed-and-paid
+cites 605.3a 601.2g 118.10
+source cr-rule 605.3a
+seats 4
+format duel
+tag mana cast tap
+def "Stand-in Drum" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 1 "creature"
+def "Stand-in Grove" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Stand-in Mule" creature cost {3} 1/1
+def "Stand-in Jab" instant cost {1}{G} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 battlefield "Stand-in Drum" as @drum
+card p1 battlefield "Stand-in Grove" as @grove
+card p1 battlefield "Stand-in Mule" as @mule
+card p1 hand "Stand-in Jab" as @jab
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @jab
+
+[actions]
+p1 cast @jab target p2
+p1 activate @grove ability 0
+p1 activate @drum ability 0
+
+[expect]
+decision p1 choose
+offered choose @mule
+not-offered choose @grove
+
+[actions]
+p1 choose @mule
+
+[expect]
+zone @jab stack
+tapped @drum
+tapped @grove
+tapped @mule
+pool p1 0

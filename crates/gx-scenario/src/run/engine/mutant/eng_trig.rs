@@ -49,6 +49,9 @@ group! {
     /// target filter on "that player's graveyard" matches no card (wrong,
     /// CR 108.3, 701.24a).
     TargetOwnerUnread,
+    /// The same, for a filter on "permanents that player controls": the
+    /// chosen player's seat is unread, so none is theirs (wrong, CR 608.2c, 115.1).
+    TargetControllerUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -66,6 +69,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DelayedControllerActive, "delayed-controller-active"),
     (M::DelayedDamageNamesNone, "delayed-damage-names-none"),
     (M::TargetOwnerUnread, "target-owner-unread"),
+    (M::TargetControllerUnread, "target-controller-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -142,6 +146,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.24a"],
         &["a-real-enter-trigger-shuffles-the-chosen-players-graveyard-cards-in"],
     ),
+    (
+        M::TargetControllerUnread,
+        &["109.1"],
+        &["a-real-spell-destroys-a-land-the-chosen-opponent-controls"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -159,4 +168,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DelayedControllerActive, "gx-core::exec::delay"),
     (M::DelayedDamageNamesNone, "gx-core::trigger"),
     (M::TargetOwnerUnread, "gx-core::filter_cx::targets"),
+    (M::TargetControllerUnread, "gx-core::filter_cx::targets"),
 ];

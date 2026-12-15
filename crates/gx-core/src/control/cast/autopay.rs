@@ -49,7 +49,11 @@
 //!    the ability, so the total stays payable at each step.
 //! 5. A mana ability whose cost gives up another object it chooses
 //!    (`activate::chosen`): the rule's pick pays that cost, never a decision;
-//!    else the rule does not pay and the window is posed as without the option.
+//!    else a mana ability whose only cost past `{T}` taps other permanents
+//!    (`activate::tapping`): the mechanical sources the rest of the total
+//!    needs go first, then the ability, whose tap is the player's decision, not
+//!    the rule's; else the rule does not pay and the window is posed as
+//!    without the option.
 //!
 //! The rule reads only the store, so the same state gives the same plan. After a
 //! tap that moved nothing else the rest of the plan is followed, not searched for
@@ -64,6 +68,7 @@ use crate::cost::{PipCost, WidePips};
 
 pub(crate) mod kept;
 pub mod plan;
+mod tap_last;
 
 /// Per-game options chosen at setup and kept in the store (the seat
 /// header's `flags`, written by `GameSetup`), so replays and blobs carry
@@ -602,8 +607,10 @@ pub(crate) fn try_next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             if let Some((s, i)) = act_::try_first_filter(cx, seat, bar, &pips, admit)? {
                 return Ok(Auto::Activate(s, i));
             }
-            Ok(act_::try_first_chosen(cx, seat, bar, &pips, admit)?
-                .map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)))
+            if let Some((s, i)) = act_::try_first_chosen(cx, seat, bar, &pips, admit)? {
+                return Ok(Auto::Activate(s, i));
+            }
+            tap_last::step(cx, seat, &pips, bar, admit)
         }
         a => Ok(a),
     }

@@ -117,10 +117,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(flow);
     }
     let prog = cx.env.derive.prog;
-    let (si, found, ability, fused) = fused::lookup(cx.g, prog, o);
-    if fl & (flag::CHOOSING_PROTECTOR | flag::PROTECTOR_CHOSEN) != 0 {
-        let targets = found.as_ref().map_or(0, |s| s.targets.len().min(8));
-        return finish(cx, f, o, targets, false);
+    let routine = cx.read(at + offset_of!(FrameResolve, routine), 2) as u16;
+    let (si, found, ability, fused) = fused::lookup(cx.g, prog, o, (routine, fl));
+    if let Some(r) = protector(cx, f, (o, fl), found.as_ref()) {
+        return r;
     }
     let Some(spell) = found else {
         return stub(cx, f, o, ability, fl);
@@ -214,6 +214,20 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
         }
     }
+}
+
+/// A frame choosing a battle's protector only finishes (CR 310.8).
+fn protector<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, fl): (ObjRef, u8),
+    spell: Option<&gx_prog::spell::Spell<'_>>,
+) -> Option<Result<Flow, StepError>> {
+    if fl & (flag::CHOOSING_PROTECTOR | flag::PROTECTOR_CHOSEN) == 0 {
+        return None;
+    }
+    let targets = spell.map_or(0, |s| s.targets.len().min(8));
+    Some(finish(cx, f, o, targets, false))
 }
 
 /// A resolution that only finishes a step it began: the leave that waits in a

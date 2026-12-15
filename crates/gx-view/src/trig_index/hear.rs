@@ -72,7 +72,7 @@ pub(super) fn command_source(
     prog.has_command_triggers()
         && (0..gx_prog::spell::MAX_TRIGGERS)
             .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))
-            .any(|k| prog.trigger_zone(s.card, s.face, k) == 4)
+            .any(|k| prog.trigger_zone(s.card, s.face, k) >= 4)
 }
 
 /// Whether stack slot `s` may list a row of its own (CR 113.6c, 603.10e): a

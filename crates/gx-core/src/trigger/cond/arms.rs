@@ -1,17 +1,21 @@
 //! Arms of [`super::holds`]: blockers declared, mana spent (CR 509.3e, 601.2h).
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
-use super::compare;
+use super::{compare, compare_counts};
+use gx_prog::filter::{atom, mana_spent as q};
 use gx_prog::spell::Cond;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone;
+use gx_view::chars::{self, count};
+use gx_view::derive::Buffer;
 
 /// Whether [`gx_prog::spell::cond::MANA_SPENT`] holds (CR 601.2h, 207.2c, 603.4): mana spent
 /// to cast the source or (with `EVENT_SUBJECT`) the event's subject compares
 /// by `cmp` with `value`.
-pub(super) fn mana_spent_holds<G: EmitStore + ?Sized>(
+pub(super) fn mana_spent_holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
+    d: &D,
     c: &Cond,
     source: u32,
     ev: Option<&Event>,
@@ -39,7 +43,27 @@ pub(super) fn mana_spent_holds<G: EmitStore + ?Sized>(
             source
         };
         let n = crate::mana::spent::read(g, None, obj, id as u8);
-        compare(n.min(i32::MAX as u32) as i32, c.cmp, c.value)
+        let vs = id & (q::VS_POWER | q::VS_TOUGHNESS);
+        let rhs = if vs == 0 {
+            i32::from(c.value)
+        } else {
+            // CR 702.191a, 208.3: the source's current power or toughness; a
+            // gone source or a noncreature has none, and the test fails.
+            let prop = if vs == q::VS_POWER {
+                atom::POWER
+            } else {
+                atom::TOUGHNESS
+            };
+            let v = d.view();
+            let Some(m) = super::super::slot_of(g, source)
+                .and_then(|si| chars::get(&v, si))
+                .and_then(|e| count::prop_if_any(&e, prop))
+            else {
+                return false;
+            };
+            m
+        };
+        compare_counts(n.min(i32::MAX as u32) as i32, c.cmp, rhs)
     })
 }
 

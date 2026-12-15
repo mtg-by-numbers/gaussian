@@ -10,12 +10,17 @@ group! {
     /// is read at payment, so a pump in response is missed (CR 608.2h); nor is
     /// the card a sacrifice made, so "that card" never returns (CR 608.2k).
     PaidObjectUnrecorded,
+    /// The tapped creature that leaves before the ability resolves is not
+    /// held: its power is read as it was paid, a pump that resolved before it
+    /// died is missed (CR 608.2h, 113.7a).
+    PaidObjectLkiDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::RecordPaidDropped, "record-paid-dropped"),
     (M::PaidObjectUnrecorded, "paid-object-unrecorded"),
+    (M::PaidObjectLkiDropped, "paid-object-lki-dropped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -41,6 +46,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-sacrificed-as-a-cost-returns-at-the-next-end-step",
         ],
     ),
+    (
+        M::PaidObjectLkiDropped,
+        &["608.2h", "702.184a"],
+        &["station-reads-the-tapped-creatures-power-as-it-resolves"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -53,4 +63,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::PaidObjectUnrecorded,
         "gx-core::control::activate::costs::power_x",
     ),
+    (M::PaidObjectLkiDropped, "gx-core::act::lki"),
 ];

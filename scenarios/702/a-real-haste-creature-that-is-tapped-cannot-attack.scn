@@ -1,0 +1,27 @@
+# Haste lifts only the summoning-sickness limit on attacking; a tapped creature
+# still can't be declared as an attacker (CR 702.10b, 508.1a). Two real haste
+# creatures came under the player's control this turn: the untapped one is
+# offered as an attacker and the tapped one is not.
+scenario a-real-haste-creature-that-is-tapped-cannot-attack
+cites 702.10b
+source cr-rule 702.10b
+seats 2
+format duel
+tag combat keyword oracle
+def "Rush Stand-in" oracle 4cfd04b3-57bd-4860-8b47-57a0fd0a23fa
+
+[setup]
+card p1 battlefield "Rush Stand-in" sick as @fresh
+card p1 battlefield "Rush Stand-in" sick tapped as @spent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @fresh p2
+not-offered attack @spent p2

@@ -63,6 +63,23 @@ fn a_card_with_no_room_has_no_graph() {
     assert!(row.dungeon.is_empty());
 }
 
+/// A face of ten rooms, one past the old window of eight, compiles to ten
+/// trigger rows (owner decision 12-15, #3495).
+#[test]
+fn ten_rooms_compile() {
+    let names: Vec<String> = (0..10).map(|i| format!("R{i}")).collect();
+    let ten = dungeon(
+        (0..10)
+            .map(|i| match names.get(i + 1) {
+                Some(next) => room(&names[i], &[next.as_str()]),
+                None => room(&names[i], &[]),
+            })
+            .collect(),
+    );
+    let row = compile(&ten, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.triggers.len(), 10);
+}
+
 #[test]
 fn a_graph_that_is_not_one_refuses_by_name() {
     let st = Subtypes::default();
@@ -74,10 +91,10 @@ fn a_graph_that_is_not_one_refuses_by_name() {
     );
     let up = dungeon(vec![room("A", &[]), room("B", &["A"])]);
     assert_eq!(compile(&up, &st).err(), Some("engine:room graph".into()));
-    // Nine rooms: a face holds eight triggered abilities.
-    let names: Vec<String> = (0..9).map(|i| format!("R{i}")).collect();
+    // Thirteen rooms: a face holds twelve triggered abilities.
+    let names: Vec<String> = (0..13).map(|i| format!("R{i}")).collect();
     let many = dungeon(
-        (0..9)
+        (0..13)
             .map(|i| match names.get(i + 1) {
                 Some(next) => room(&names[i], &[next.as_str()]),
                 None => room(&names[i], &[]),

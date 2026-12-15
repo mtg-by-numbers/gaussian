@@ -18,7 +18,9 @@ use gx_view::ce::part::{Face, copy_val, layout};
 use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod door;
+mod size;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
+use size::token_size;
 
 /// Card types that cannot enter the battlefield face up or be turned to by a
 /// face change (CR 304.4, 307.4, 400.4a, 701.27e, 701.28e, 701.40g):
@@ -59,7 +61,8 @@ impl Exec<'_> {
                     let imm = Self::imm(a);
                     let (dst, size) =
                         (gx_prog::copy::sized_dst(imm), gx_prog::copy::sized_reg(imm));
-                    (Arg::Reg(dst), Some(Arg::Reg(size)))
+                    let tough = gx_prog::copy::sized_toughness_reg(imm).map(Arg::Reg);
+                    (Arg::Reg(dst), Some((Arg::Reg(size), tough)))
                 } else {
                     (a, None)
                 };
@@ -76,13 +79,20 @@ impl Exec<'_> {
                 // CR 111.3, 608.2h: the size is read once, here, before the
                 // token exists; a count that moves later does not move it.
                 let size = match size {
-                    Some(r) => match self.val(routine, r, pc, op)? {
-                        Some(n) => Some(token_size(g, n, seat)),
-                        None => {
+                    Some((r, tough)) => {
+                        let p = self.val(routine, r, pc, op)?;
+                        // CR 208.2: toughness has a register of its own when
+                        // the two numbers differ; both are read before the token.
+                        let t = match tough {
+                            Some(t) => self.val(routine, t, pc, op)?,
+                            None => p,
+                        };
+                        let Some((p, t)) = p.zip(t) else {
                             self.kill(dst);
                             return Ok(());
-                        }
-                    },
+                        };
+                        Some(token_size(g, (p, t), seat))
+                    }
                     None => None,
                 };
                 self.create_token::<J, L, G>(
@@ -690,27 +700,6 @@ impl Exec<'_> {
         self.aux = 0;
         Ok(())
     }
-}
-
-/// A token's size from the number its effect read: a negative number is 0
-/// (CR 107.1b); power and toughness are the one number.
-#[inline(never)]
-#[cold]
-fn token_size<G: EmitStore + ?Sized>(g: &mut G, n: u32, seat: u8) -> (i16, i16) {
-    let mut n = n as i32;
-    if gx_state::mutant::on("token-size-read-late") {
-        // Wrong: the number is taken once the token has entered, so it counts
-        // the token (here: every permanent the seat controls, plus it).
-        let r = g.regions();
-        let bf = zone::battlefield(r.n);
-        n = 1 + r
-            .slots
-            .iter()
-            .filter(|s| s.zone == bf && s.controller() == seat)
-            .count() as i32;
-    }
-    let n = i16::try_from(n.max(0)).unwrap_or(i16::MAX);
-    (n, n)
 }
 
 /// A live patch row holding exactly `body`, with room for more holders.

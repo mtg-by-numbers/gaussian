@@ -188,7 +188,7 @@ the observe step tests a program entry with the row: a player event's
 seat against the player relation, else the object relation, the object's
 controller and the compiled filter on its `chars`. The stack object names
 the routine, so the `Resolve` frame runs it like an activated ability's.
-`Program::has_triggers` is a flag the program keeps: a game whose program
+`Features::triggers` is a flag the program keeps: a game whose program
 has no triggered ability never asks for a row in the rebuild or the quiet
 test. Not yet compiled: intervening "if" conditions the trigger row
 cannot fold (below), limits on a trigger ("only once each turn"),
@@ -233,7 +233,11 @@ number (D-ARCH1), and no two of its ids or blocks overlap. Those codes live in t
 `ENGINE_BASE` `0x7C00..=0x7FFF`, which is reserved (D-1459-29): the
 real-card program's four windows all end below it - spells are card ids,
 statics `0x0800`, abilities `0x2800`, triggers `0x4800`, 8 ids per card
-over at most 1,023 cards, so the last is `0x67FF`. That is the rule, not a
+over at most 1,023 cards, so the last is `0x67FF`; a face's triggers 8 to 11
+(`spell::MAX_TRIGGERS` is 12; the owner's decision 12-15, #3495) have 4 ids per
+card from `0x6800` (the last is `0x77FB`). `gx-bench::real::windows`
+(`trigger_routine`, `trigger_split`) is the one place the packing is written, so
+every id of a face of up to eight triggers is where it was. That is the rule, not a
 coincidence: `exec::pay` and the cost-only frame ask
 `ward_cost_ability` before `Program::cost_ability`, so a keyword code that
 sat in a routine window would make a card's own trigger pay ward's cost

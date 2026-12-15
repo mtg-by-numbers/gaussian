@@ -138,3 +138,83 @@ fn another_duration_still_refuses() {
     let game = land_plays(1, "LiveObjects").replace("EndOfTurn", "Indefinite");
     assert!(effect_of(&game).is_err());
 }
+
+/// The duration "until your next turn" of the controller (CR 611.2a, 500.1).
+const UNTIL_YOURS: &str = r#"{"UntilNextTurn": {"kind": "AbilityController"}}"#;
+
+fn hexproof_until(d: &str) -> String {
+    land_plays(1, "LiveObjects")
+        .replace(
+            r#"{"AdditionalLandPlays": {"Exactly": {"args": 1, "kind": "Constant"}}}"#,
+            r#"{"GrantKeyword": "Hexproof"}"#,
+        )
+        .replace(r#""EndOfTurn""#, d)
+}
+
+/// "You gain hexproof until your next turn" lowers to the rule that outlasts the
+/// turn (CR 611.2a, 500.1); this was `EffectEvaluation::LiveObjects`.
+#[test]
+fn hexproof_until_your_next_turn_lowers() {
+    assert_eq!(
+        effect_of(&hexproof_until(UNTIL_YOURS)),
+        Ok(vec![Effect::TurnRuleUntilYourNextTurn(Rule::Hexproof)])
+    );
+}
+
+/// Another player's turn, and a land-play rule with this duration, keep the refusal.
+#[test]
+fn the_duration_for_other_rules_and_players_still_refuses() {
+    let other = r#"{"UntilNextTurn": {"kind": "Each"}}"#;
+    assert!(effect_of(&hexproof_until(other)).is_err());
+    let lands = land_plays(1, "LiveObjects").replace(r#""EndOfTurn""#, UNTIL_YOURS);
+    assert!(effect_of(&lands).is_err());
+}
+
+/// The controller casts spells of a filter as though they had flash this turn.
+fn flash(spells: &str) -> String {
+    land_plays(1, "LiveObjects").replace(
+        r#"{"AdditionalLandPlays": {"Exactly": {"args": 1, "kind": "Constant"}}}"#,
+        &format!(r#"{{"SpellTiming": {{"spells": {spells}, "timing": "Flash"}}}}"#),
+    )
+}
+
+/// "You may cast spells as though they had flash this turn" lowers to the
+/// flash rule with the spell filter kept (CR 601.3e, 611.2a); this was
+/// `EffectEvaluation::LiveObjects`.
+#[test]
+fn flash_for_the_turn_lowers_with_its_filter() {
+    use gx_ir::filter::{CardType, Filter};
+    assert_eq!(
+        effect_of(&flash(r#"{"kind": "Any"}"#)),
+        Ok(vec![Effect::TurnRule(Rule::FlashSpells(Filter::Any))])
+    );
+    assert_eq!(
+        effect_of(&flash(r#"{"args": "Creature", "kind": "CardType"}"#)),
+        Ok(vec![Effect::TurnRule(Rule::FlashSpells(Filter::Type(CardType::Creature)))])
+    );
+}
+
+/// Another timing than flash is not this lane's.
+#[test]
+fn another_timing_still_refuses() {
+    let only = flash(r#"{"kind": "Any"}"#).replace("\"Flash\"", "\"SorceryOnly\"");
+    assert!(effect_of(&only).is_err());
+}
+
+/// "You have no maximum hand size for the rest of the game" lowers to the rule
+/// for the game (CR 402.2, 611.2a), and only with that duration.
+#[test]
+fn no_maximum_hand_size_lasts_the_game() {
+    let hand = land_plays(1, "LiveObjects")
+        .replace(
+            r#"{"AdditionalLandPlays": {"Exactly": {"args": 1, "kind": "Constant"}}}"#,
+            r#"{"HandSize": "Unlimited"}"#,
+        )
+        .replace("EndOfTurn", "Indefinite");
+    assert_eq!(
+        effect_of(&hand),
+        Ok(vec![Effect::GameRule(Rule::NoMaxHandSize)])
+    );
+    // For the turn alone it keeps the shared refusal.
+    assert!(effect_of(&hand.replace("Indefinite", "EndOfTurn")).is_err());
+}

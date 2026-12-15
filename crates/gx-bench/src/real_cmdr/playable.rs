@@ -430,6 +430,10 @@ pub struct SeedRun {
     pub mana_approx: u32,
     /// Largest single-environment approximated mana-source count (report-only).
     pub mana_approx_max: u32,
+    /// Most live replacement-index entries after a decision (E is 160).
+    pub repl_max: u32,
+    /// Deepest control stack in bytes at a decision (6 x S = 3,840).
+    pub control_max: u32,
     /// Allocations while armed.
     pub allocs: u32,
     /// Census families with a card cast, activated or triggered.
@@ -529,6 +533,8 @@ pub(super) fn seed_run(
         stalls: w.cmdr.stalls,
         mana_approx: w.cmdr.mana_approx,
         mana_approx_max: w.cmdr.mana_approx_max,
+        repl_max: w.cmdr.repl_max,
+        control_max: w.cmdr.control_max,
         allocs,
         families: reached.into_iter().collect(),
     }
@@ -691,8 +697,9 @@ pub fn json(decks: &[DeckReport], s: &Summary, runs: &[SeedRun]) -> String {
         let (s, t, d, c, cc) = (r.seed, r.turns, r.decisions, r.casts, r.commander_casts);
         let (o, w, st, al) = (r.over, r.winners, r.stalls, r.allocs);
         let (ma, mm) = (r.mana_approx, r.mana_approx_max);
+        let (rm, cm) = (r.repl_max, r.control_max);
         format!(
-            "{{\"seed\":{s},\"turns\":{t},\"decisions\":{d},\"casts\":{c},\"commander_casts\":{cc},\"over\":{o},\"winners\":{w},\"stalls\":{st},\"mana_approx\":{ma},\"mana_approx_max\":{mm},\"allocs\":{al},\"families\":{f}}}"
+            "{{\"seed\":{s},\"turns\":{t},\"decisions\":{d},\"casts\":{c},\"commander_casts\":{cc},\"over\":{o},\"winners\":{w},\"stalls\":{st},\"mana_approx\":{ma},\"mana_approx_max\":{mm},\"repl_max\":{rm},\"control_max\":{cm},\"allocs\":{al},\"families\":{f}}}"
         )
     });
     format!(

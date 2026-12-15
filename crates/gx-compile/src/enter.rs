@@ -119,8 +119,7 @@ impl Rows {
             Some(Choose::CreatureType) => f |= flags::CHOOSE_TYPE,
             Some(Choose::Colour | Choose::ColourExcept(_)) => f |= flags::CHOOSE_COLOUR,
             Some(Choose::Word(_)) => f |= flags::CHOOSE_WORD,
-            Some(Choose::Riot | Choose::Unleash | Choose::Devour(_) | Choose::Amplify(_))
-            | None => {}
+            Some(_) | None => {}
         }
         // A counted pair 0 is marked by `conds[1]` (`Entry::counted`).
         let mut conds = conds;
@@ -138,6 +137,7 @@ impl Rows {
             unleash: self.choose == Some(Choose::Unleash),
             devour: pick_counters(self.choose).0,  // CR 702.82a
             amplify: pick_counters(self.choose).1, // CR 702.38a
+            tribute: pick_counters(self.choose).2, // CR 702.104a
             prepared: self.prepared,               // CR 723.3a
             bound: self.bound,                     // CR 702.145a
             copy: self.copy.unwrap_or(Cond::NONE),
@@ -155,12 +155,13 @@ impl Rows {
     }
 }
 
-/// The counters each pick earns, as (devour, amplify) (CR 702.82a, 702.38a).
-const fn pick_counters(c: Option<Choose>) -> (u8, u8) {
+/// The counters of an entry choice: (devour, amplify, tribute).
+const fn pick_counters(c: Option<Choose>) -> (u8, u8, u8) {
     match c {
-        Some(Choose::Devour(n)) => (n, 0),
-        Some(Choose::Amplify(n)) => (0, n),
-        _ => (0, 0),
+        Some(Choose::Devour(n)) => (n, 0, 0),
+        Some(Choose::Amplify(n)) => (0, n, 0),
+        Some(Choose::Tribute(n)) => (0, 0, n),
+        _ => (0, 0, 0),
     }
 }
 
@@ -195,13 +196,12 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         None => {}
     }
     if let Some(c) = e.choose {
-        // CR 702.136b: each riot instance chooses separately; one mark holds
-        // one choice, so a second instance refuses rather than folding in.
+        // CR 702.136b: one mark holds one choice, so a second riot refuses.
         if c == Choose::Riot && rows.choose == Some(Choose::Riot) {
             return Err("engine:enter riot twice".into());
         }
-        // CR 702.38b: one pick list holds one instance, so a second refuses.
-        let pick = matches!(c, Choose::Devour(_) | Choose::Amplify(_));
+        // CR 702.38b: one list holds one instance, so a second refuses.
+        let pick = pick_counters(Some(c)) != (0, 0, 0);
         if rows.choose.is_some_and(|x| x != c || pick) {
             return Err("engine:enter choices".into());
         }

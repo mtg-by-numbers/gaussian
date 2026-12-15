@@ -84,8 +84,8 @@ pub struct SeatRead {
     /// Mana units in the pool and raw mana pool cells (`gx_state::event::mana`).
     pub pool: u32,
     pub pool_cells: [u32; gx_state::event::mana::CELLS],
-    /// The library's identity epoch: shuffles, and random-order bottom
-    /// placements that followed a pick (see `Counts::epoch_of`).
+    /// The library's identity epoch: shuffles, effects that put cards back
+    /// on it, and random-order bottom placements of several cards (see `Counts::epoch_of`).
     pub library_shuffles: u32,
 }
 

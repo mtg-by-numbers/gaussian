@@ -36,6 +36,8 @@ struct Original {
     cast_as: u8,
     cast_x: u16,
     cast_flags: u16,
+    /// An activated ability's held row of the object its cost named (`pile`).
+    paid: u16,
     /// A triggered ability's event amount (`counters[1]`, 08 "Event words").
     amount: u32,
     stack_source: u32,
@@ -181,6 +183,7 @@ impl<B: MarkOps> Regions<'_, B> {
             false => o.cast_x,
         };
         sl.cast_flags = o.cast_flags;
+        sl.pile = o.paid;
         // CR 707.10: a copy of a triggered ability has the original's event.
         if o.stack_source != 0 {
             sl.counters_1 = o.amount;
@@ -235,6 +238,7 @@ impl<B: MarkOps> Regions<'_, B> {
             cast_as: s.cast_as,
             cast_x: s.cast_x,
             cast_flags: s.cast_flags,
+            paid: if s.stack_source != 0 { s.pile } else { 0 },
             amount: s.counters_1,
             stack_source: s.stack_source,
             stack_ability: s.stack_ability,
@@ -262,6 +266,7 @@ impl<B: MarkOps> Regions<'_, B> {
             cast_as: img.cast_as,
             cast_x: img.cast_x,
             cast_flags: img.cast_flags,
+            paid: 0,
             amount: 0,
             stack_source: 0,
             stack_ability: img.routine,

@@ -158,8 +158,10 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         | E::CreateTokensAttached(t, ..)
         | E::CreateTokensAttacking(t, ..)
         | E::CreateTokensAttackingOrWalker(t, ..) => value_mana_spent_colours(&t.count),
-        E::CreateTokensSized(t, n) => {
-            value_mana_spent_colours(&t.count) | value_mana_spent_colours(n)
+        E::CreateTokensSized(t, (p, n)) => {
+            value_mana_spent_colours(&t.count)
+                | value_mana_spent_colours(p)
+                | value_mana_spent_colours(n)
         }
         E::CreateTokensBlocking(t, _) => value_mana_spent_colours(&t.count),
         E::CreateTokenCopies(t) | E::CreateTokenCopiesAttacking(t, _) => {
@@ -234,6 +236,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::AffinitySubtype(_)
         | Casting::ReduceByPower(_)
         | Casting::ReduceByCount(_)
+        | Casting::ReduceByValue(_)
         | Casting::FromGraveyardWhileControl(_)
         | Casting::Convoke
         | Casting::Improvise

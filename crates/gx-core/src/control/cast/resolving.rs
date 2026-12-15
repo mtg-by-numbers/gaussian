@@ -353,7 +353,12 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     sink: &mut crate::legal::Sink,
 ) -> Result<(), StepError> {
     use crate::legal::{class, code};
-    let mut keep = kept_answer(cx, at, o, i);
+    // CR 115.3, 115.7: the one it has is not offered again once the copy has
+    // chosen it for an earlier target of the same word.
+    let mut keep = kept_answer(cx, at, o, i).filter(|&k| {
+        gx_state::mutant::on("copy-kept-target-may-repeat")
+            || !super::candidates::feasible::joint::code_repeats(cx, o, k, i)
+    });
     super::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
         if let Some(k) = keep.filter(|&k| k <= c) {
             if k < c {

@@ -17,6 +17,7 @@ mod slot;
 mod word;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
+pub(crate) use coupled::tap_exclusive;
 pub(crate) use energy::spend;
 use legs::Budget;
 pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares};
@@ -464,7 +465,7 @@ pub(crate) fn one_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ///   mixed-class sources past `mana::ALTS` keys fall back to per-class
 ///   `s.flex` buckets.
 ///
-/// With `Program::has_flex_mana` false every source has at most one cost-free
+/// With `Features::flex_mana` false every source has at most one cost-free
 /// ability, and the scan stops at the first as it always did: no mask, no
 /// extra ability read. A source whose first ready ability has a self-sacrifice
 /// or control-restriction leg is read as with flexible sources even then (the

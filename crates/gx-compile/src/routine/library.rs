@@ -106,7 +106,13 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     } else {
         filter
     };
-    let f = filter_ref_regs(c, filter, t)?;
+    // CR 702.124j: the name a "partner with" ability carries is read through the
+    // source's pair (`Program::meld_pair`); any other name refuses as before.
+    let f = if super::linked::partner::is_partner(filter) {
+        super::operand::filter_ref_partner(c, filter, t)?
+    } else {
+        filter_ref_regs(c, filter, t)?
+    };
     let who = player(searcher, t)?;
     // A counted maximum is read now, before the search (CR 107.3, 608.2c).
     let counted = match x {
@@ -192,8 +198,16 @@ fn up_to_count(max: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String
     super::amount(max, c, t)
 }
 
-/// Compiles a library instruction `x` into `t`.
+/// Compiles a library instruction `x` into `t`, recording whether it used a
+/// library set (`s1`, `SEARCH`, `SCRY`, `SURVEIL`) on the current path.
 pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let start = t.lines.len();
+    dispatch(x, c, t)?;
+    look::note_lines(start, t);
+    Ok(())
+}
+
+fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
         Library::Search { .. } | Library::SearchUpTo { .. } => search(x, c, t)?,
         Library::SearchPair { .. } => pair::search(x, c, t)?,
@@ -295,6 +309,9 @@ fn put_set_battlefield(
         u8::from(tapped) | if under_owner { PUT_OWNER } else { 0 }
     };
     c.library = true;
+    if let Some(link) = super::linked::reader(set) {
+        return put_linked_battlefield(link, flags, controller, under_owner, c, t);
+    }
     let moved_filter = match set {
         ObjSet::MovedWhere(k, f) => Some((*k, &**f)),
         ObjSet::Moved(k) if super::sacrifice::drawn_reg(*k, t).is_none() => {
@@ -331,6 +348,44 @@ fn put_set_battlefield(
     each_obj(set, t.batched, true, t, c, |o| {
         format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}")
     })
+}
+
+/// Puts the cards exiled with this under `link` onto the battlefield in one
+/// batch (CR 607.2a, 110.2a; under each card's owner when `under_owner`).
+fn put_linked_battlefield(
+    link: u8,
+    flags: u8,
+    controller: &PlayerRef,
+    under_owner: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched || t.found_live {
+        return Err("engine:linked set in a batch".into());
+    }
+    let s = super::sacrifice::free_set(t, "linked put")?;
+    let mark = t.next;
+    let who = if under_owner {
+        "ctx.controller".to_owned()
+    } else {
+        player(controller, t)?
+    };
+    let r = t.reg()?;
+    t.lines.push(format!("LINKED_SET s{s}, #{link}"));
+    t.lines.push("BATCH_OPEN".into());
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{flags}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines.push("BATCH_CLOSE".into());
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s{s}, #{end}");
+    }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    Ok(())
 }
 
 /// Compiles [`Library::PutAttacking`] (CR 508.4, 506.3, 400.6, 110.2a, 122.6).

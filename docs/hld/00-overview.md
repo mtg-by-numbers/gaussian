@@ -51,7 +51,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 109 rows</summary>
+<summary>Full numbers: module map, 110 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -99,7 +99,7 @@ not listed here does not exist.
 | | `event` | event kinds, write-sets, `emit`, event batches | `event` |
 | | `journal` | `NoJournal`, `Undo`, `Full`; the undo mark and mark buffer | `event` |
 | | `fork` | the live-bytes fork of every store and `derived` region | `table` |
-| | `play` | **planned** (D30): the play layout, the one layout the crates outside the core name (`n4`, or `n2` under the two-seat build) | `table` |
+| | `play` | the play layout, the one layout the crates outside the core name (`n4`, or `n2` under the Cargo feature `two-seat`, D30): `play::store`, `play::fork`, `play::scratch`, `play::N` | `table` |
 | | `facts` | the registry of the facts word and seat facts: fields, carry mask, designation ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `rng` | `ChanceSource`: `Rng` live, `Tape` scripted, `Search`; `Chance` events | `event`, `op` |
 | | `scratch` | the per-thread `Scratch` layout (walk, solver, staging) | `table` |
@@ -169,6 +169,8 @@ not listed here does not exist.
 | | `real` | the bench's real-card game as a setup | `table` |
 | | `record`, `table` | the game record (pins, setup, answers, leaves; append, replay, resume); tables, seats and deck checks before a session exists | `table`, `decision` |
 | | `spellbench` | clean-room SpellBench v2 two-seat (`n2`) session, redacted state projection with CR 400.7 per-viewer handles, and 21-row decision codec ([28](28-rl-interface-spec.md), [27](27-decision-api.md)) | `decision`, `view` |
+| | `sbagent` | SpellBench v2 Agent Role (`gx-sbagent`): wire types, canonical JSON, NDJSON driver and built-in policies ([28](28-rl-interface-spec.md)) | `decision` |
+| | `shadow` | Stateless per-`choose` SpellBench v2 observation stager, hidden-zone redeal, bidirectional candidate mapper and shadow policy over `n4::Store` ([28](28-rl-interface-spec.md)) | `decision`, `view` |
 | `gx-client` | `wasm`, `adapter`, `term` | the browser client, the gorge client adapter and the terminal client | `decision` |
 | `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo`, `book`, `carddb`, `decks`, `files`, `lobby`, `pool`, `reference` | the reference web client's server over `gx-server` sessions; the lobby routes, the deck store (an import answers an owner token that a delete needs), the card pool a table's program is linked from (`gx-bench`, `gx-compile`) and the card facts read at run time; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
 | `gx-bench` | `transition`, `suite`, `policy_cost`, `whole_game`, `cmdr_set` | instruction counts per transition, whole-game real-card runs, the Commander table set and per-decision policy cost (differenced counts) | `check` |

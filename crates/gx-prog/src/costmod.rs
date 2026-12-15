@@ -23,6 +23,15 @@ pub mod flag {
     /// A reduction that lowers coloured mana only: never generic, and what
     /// is past the coloured mana of the cost is dropped (CR 601.2f, 118.7).
     pub const COLOURED_ONLY: u8 = 8;
+    /// The pips are multiplied by the times the caster cast a commander from
+    /// the command zone this game (CR 903.8, 601.2f).
+    pub const PER_CMDR_CAST: u8 = 16;
+    /// Its source works from the command zone as well as the battlefield
+    /// (CR 113.6b, 903.6): the owner of a card there is who it counts for.
+    pub const COMMAND: u8 = 32;
+    /// It changes no spell that is its own source ("other" spells): the card
+    /// that works it from the command zone is not changed by itself.
+    pub const OTHER: u8 = 64;
 }
 
 /// Most cost modifiers one face has.

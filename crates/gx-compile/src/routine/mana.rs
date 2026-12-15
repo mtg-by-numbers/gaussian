@@ -58,6 +58,7 @@ fn chosen_line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         || x.ability_subtype.is_some()
         || (x.ability_any_zone && of != ChosenUse::SpellOrAbility)
         || x.prohibition
+        || x.spell_prop.is_some()
         || x.mana
             .iter()
             .any(|&(m, n)| n == 0 || matches!(m, Mana::Any | Mana::Chosen))
@@ -159,7 +160,8 @@ fn class_of(x: &ManaMore, t: &mut Text<'_>) -> Result<u8, Refusal> {
             || x.spell == Use::None
             || x.spell_subtype.is_some()
             || x.ability_subtype.is_some()
-            || x.ability_any_zone;
+            || x.ability_any_zone
+            || x.spell_prop.is_some();
         if bad {
             return Err("compile:mana prohibition".into());
         }
@@ -167,6 +169,20 @@ fn class_of(x: &ManaMore, t: &mut Text<'_>) -> Result<u8, Refusal> {
             return Ok(0);
         }
         return t.st.mana_prohibit_class(x.spell.code());
+    }
+    if let Some(p) = x.spell_prop {
+        if x.spell != Use::Any
+            || x.ability != Use::None
+            || x.spell_subtype.is_some()
+            || x.ability_subtype.is_some()
+            || x.ability_any_zone
+        {
+            return Err("compile:mana spell property".into());
+        }
+        if crate::toggle::on("mana-restriction-ignored") {
+            return Ok(0);
+        }
+        return t.st.mana_prop_class(p.code());
     }
     Ok(match &x.spell_subtype {
         _ if crate::toggle::on("mana-restriction-ignored") => 0,

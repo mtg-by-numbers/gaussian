@@ -42,6 +42,58 @@ pub(crate) fn meld_name<G: gx_state::event::EmitStore + ?Sized>(
         .map_or(0, |(partner, _)| prog.face(partner, 0).name)
 }
 
+/// The name id of `source` (CR 201.2a, 201.5, 608.2h): its current `chars`
+/// name while live (falling back to its printed face name if 0), else the
+/// last-known name held by stack object `q`, the resolving ability, or a
+/// pending trigger. Returns 0 when `f` does not read the source's name.
+pub(crate) fn source_name<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::ce::part::Program,
+    f: &Filter,
+    source: u32,
+    q: u32,
+) -> u32 {
+    use gx_state::store::{ObjRef, resolve};
+    if !f.reads_source_name() || source == 0 {
+        return 0;
+    }
+    if let Some(si) = resolve(g.regions().slots, ObjRef::from_u32(source)) {
+        let si = usize::from(si);
+        let name = gx_view::chars::get(v, si).map_or(0, |e| e.name);
+        if name != 0 {
+            return name;
+        }
+        return g
+            .regions()
+            .slots
+            .get(si)
+            .map_or(0, |sl| prog.face(sl.card, sl.face).name);
+    }
+    if q != 0
+        && let Some(qsi) = resolve(g.regions().slots, ObjRef::from_u32(q))
+        && let Some(e) = crate::act::ability_source_lki(g, usize::from(qsi), source)
+    {
+        return e.name;
+    }
+    crate::act::lki::held_source_lki(g, source)
+        .or_else(|| crate::act::pending_source_lki(g, source))
+        .map_or(0, |e| e.name)
+}
+
+/// Fills `cx.meld_name` and `cx.source_name` for filter `f` (CR 701.42b, 201.2a, 201.5).
+pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::ce::part::Program,
+    f: &Filter,
+    cx: &mut FilterCx,
+    q: u32,
+) {
+    cx.meld_name = meld_name(g, prog, f, cx.source);
+    cx.source_name = source_name(g, v, prog, f, cx.source, q);
+}
+
 /// The filter context for testing `f` for a spell or ability controlled by
 /// seat `by`, whose source is `source` (an `ObjRef`, 0 for none) and whose
 /// stack object is `q` (CR 608.2b): exactly what a per-candidate build would
@@ -98,7 +150,7 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         },
         ..FilterCx::default()
     };
-    fx.meld_name = meld_name(cx.g, cx.env.derive.prog, f, source);
+    fill_names(cx.g, &cx.d.view(), cx.env.derive.prog, f, &mut fx, q);
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
     if f.reads_chosen() {

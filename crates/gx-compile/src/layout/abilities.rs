@@ -54,6 +54,7 @@ pub(crate) fn ability_row(
             CostPart::Tap => tap = true,
             CostPart::Untap => legs.push(parts::untap_leg()),
             CostPart::Exert => legs.push(parts::exert_leg()),
+            CostPart::TapHost => legs.push(parts::tap_host_leg()),
             other => legs.push(leg(other, st)?),
         }
     }
@@ -100,12 +101,7 @@ pub(crate) fn ability_row(
     let loyalty = parts::loyalty(cost);
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
     let c = paid::object_read(c, !mana && paid, (&mut legs, body, st))?;
-    // CR 602.2, 605.3b: the listing offers other seats only a stack ability
-    // (class `ACTIVATE`), so a mana ability that any player may activate is
-    // refused by name, never offered to the controller alone.
-    if mana && limits.any_player {
-        return Err("engine:any-player mana ability".into());
-    }
+    parts::check_mana_limits(&legs, mana, limits)?;
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
     if let (true, Some(why)) = (mana, mana_blocker(&body.effects)) {
@@ -279,7 +275,6 @@ pub(super) fn abilities<'a>(
                 trig.pad(row.triggers.len());
             }
             Ability::Spell(b) => {
-                paid::none(b)?;
                 spell_body = Some(b);
             }
             Ability::Activated { cost, limits, body } => {
@@ -345,9 +340,9 @@ pub(super) fn abilities<'a>(
             }
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
-            // CR 113.6b, 604.2: a static that works from its owner's graveyard.
-            Ability::Scoped(x) if matches!(x.ability, Ability::Static(_)) => {
-                crate::cycling::yard_static(x, st, row, granted)?;
+            // CR 113.6b, 604.2, 903.6: a static of a graveyard, or a cost change of the command zone.
+            Ability::Scoped(x) if matches!(x.ability, Ability::Static(_) | Ability::CostMod(_)) => {
+                crate::cycling::scoped_static(x, st, row, granted)?;
             }
             Ability::Scoped(x) => {
                 let (t, e) = crate::cycling::row(x, st, row)?;

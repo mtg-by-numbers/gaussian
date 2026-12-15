@@ -1,0 +1,58 @@
+# Four seats. A trigger that says it works in the command zone alone (CR
+# 113.6b, 903.6) triggers from there for its owner and from no other zone. A
+# real commander (Oracle id 620ff5f2-7d3f-467f-943d-3b62c2135023) with two
+# upkeep gains, one of them for the command zone only, waits in p1's command
+# zone: at p1's upkeep only that one triggers from there. A second copy of the
+# card on p1's battlefield triggers its battlefield gain alone, so two gains of
+# two make p1 gain four, and the command-zone gain is not listed twice.
+scenario a-real-command-zone-only-trigger-works-in-the-command-zone-and-not-on-the-battlefield
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag zone oracle trigger multiplayer
+def "Stand-in Commander" oracle 620ff5f2-7d3f-467f-943d-3b62c2135023
+
+[setup]
+commander p1 "Stand-in Commander" as @cmdr
+card p1 battlefield "Stand-in Commander" as @field
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+count p1 stack 1

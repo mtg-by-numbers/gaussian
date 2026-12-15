@@ -24,7 +24,7 @@
 
 use gx_core::control::{Decision, DecisionKind, Topic};
 use gx_core::legal::operand::{Action, Ref, decode, target};
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::{Buffer, View};

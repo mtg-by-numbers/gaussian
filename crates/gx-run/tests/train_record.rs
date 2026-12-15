@@ -109,7 +109,7 @@ fn run_as(
     let p = Policies::builtin();
     let labels = [SEARCH, "hbot", "hbot", "hbot"].map(String::from);
     let h = record::header(t, COMMIT, labels, CAP);
-    let (gp, tp) = (path(name, "gxgame"), path(name, "gxtrain"));
+    let (gp, tp) = (path(name, "gxgame"), path(name, "gxtrain.zst"));
     let digest = tr::record_digest(&h);
     let mut sinks = record::Sinks {
         game: Some(record::Writer::create(&gp, &h).expect("file")),
@@ -331,8 +331,9 @@ fn train_record_leaves_and_per_seat_cap_are_exact_and_jobs_identical() {
         a.extend(["--jobs", jobs, "--out", out]);
         run_pair(&a).expect("pair with leaf recording and per-seat cap");
     }
-    let b1 = std::fs::read(dir.join("j1.gxtrain")).expect("j1.gxtrain");
-    let b2 = std::fs::read(dir.join("j2.gxtrain")).expect("j2.gxtrain");
+    let b1 = std::fs::read(dir.join("j1.gxtrain.zst")).expect("j1.gxtrain.zst");
+    let b2 = std::fs::read(dir.join("j2.gxtrain.zst")).expect("j2.gxtrain.zst");
+    assert!(tr::is_zstd(&b1));
     assert_eq!(b1, b2, "--jobs 1 and --jobs 2 must be byte-identical");
 
     let r = tr::read(&b1).expect("gxtrain/1 parses");
@@ -395,7 +396,7 @@ fn train_record_leaves_flags_and_edge_modes() {
         a.extend(["--rotations", "1", "--cap", "400", "--train-record", &dir_s, "--out", &out]);
         a.extend_from_slice(extra);
         run_pair(&a).expect(stem);
-        let r = tr::read(&std::fs::read(dir.join(format!("{stem}.gxtrain"))).expect("file")).expect("read");
+        let r = tr::read(&std::fs::read(dir.join(format!("{stem}.gxtrain.zst"))).expect("file")).expect("read");
         assert_eq!((r.games.len(), seat_counts(&r.games[0])), (1, *want));
     }
     // Uncapped roots + leaves: keeps all root samples plus exact leaf count per seat.
@@ -406,7 +407,7 @@ fn train_record_leaves_flags_and_edge_modes() {
         "--train-all-seats", "--train-record-leaves", "4", "--out", &out,
     ]);
     run_pair(&a).expect("uncapped");
-    let r = tr::read(&std::fs::read(dir.join("uncapped.gxtrain")).expect("file")).expect("read");
+    let r = tr::read(&std::fs::read(dir.join("uncapped.gxtrain.zst")).expect("file")).expect("read");
     let (roots, leaves) = seat_counts(&r.games[0]);
     assert!(roots.iter().all(|&c| c > 0), "uncapped roots: {roots:?}");
     assert_eq!(leaves, [4; 4]);
@@ -429,8 +430,8 @@ fn train_all_views_records_every_live_seat_with_legal_views_and_jobs_identical()
         let out = dir.join(format!("{stem}.json")).to_string_lossy().into_owned();
         run_pair(&[&rec[..], &["--jobs", jobs, "--out", &out]].concat()).expect("pair");
     }
-    let b1 = std::fs::read(dir.join("j1.gxtrain")).expect("j1.gxtrain");
-    assert_eq!(b1, std::fs::read(dir.join("j2.gxtrain")).expect("j2"), "byte-identical across --jobs");
+    let b1 = std::fs::read(dir.join("j1.gxtrain.zst")).expect("j1.gxtrain.zst");
+    assert_eq!(b1, std::fs::read(dir.join("j2.gxtrain.zst")).expect("j2"), "byte-identical across --jobs");
 
     let r = tr::read(&b1).expect("gxtrain/1");
     let (h, seat_w, obj_w) = (&r.header, usize::from(r.header.blocks[1].width), usize::from(r.header.blocks[2].width));
@@ -475,7 +476,7 @@ fn train_all_views_records_every_live_seat_with_legal_views_and_jobs_identical()
         let out = dir.join(format!("{stem}.json")).to_string_lossy().into_owned();
         let a = ["--candidate", SEARCH, "--field", "hbot", "--seeds", "1..1", "--rotations", "1", "--commit", COMMIT, "--train-record", &dir_s, "--out", &out];
         run_pair(&[&a[..], extra].concat()).expect(stem);
-        let ru = tr::read(&std::fs::read(dir.join(format!("{stem}.gxtrain"))).expect(stem)).expect("read");
+        let ru = tr::read(&std::fs::read(dir.join(format!("{stem}.gxtrain.zst"))).expect(stem)).expect("read");
         let g = &ru.games[0];
         let mut by_at: std::collections::BTreeMap<u64, Vec<&tr::Sample>> = Default::default();
         for s in &g.samples { by_at.entry(s.at).or_default().push(s); }
@@ -513,8 +514,8 @@ fn train_capped_no_winner_records_zero_shares_and_is_jobs_identical() {
         let a = [&rec[..], &["--train-capped-no-winner", "--jobs", jobs, "--out", &out]].concat();
         run_pair(&a).expect("pair with --train-capped-no-winner");
     }
-    let b1 = std::fs::read(dir.join("nw1.gxtrain")).expect("nw1.gxtrain");
-    assert_eq!(b1, std::fs::read(dir.join("nw2.gxtrain")).expect("nw2"), "byte-identical across --jobs");
+    let b1 = std::fs::read(dir.join("nw1.gxtrain.zst")).expect("nw1.gxtrain.zst");
+    assert_eq!(b1, std::fs::read(dir.join("nw2.gxtrain.zst")).expect("nw2"), "byte-identical across --jobs");
     let r = tr::read(&b1).expect("gxtrain/1");
     assert_eq!((r.games.len(), r.torn), (2, 0));
     for g in &r.games {
@@ -526,7 +527,7 @@ fn train_capped_no_winner_records_zero_shares_and_is_jobs_identical() {
     // Default (without --train-capped-no-winner) stays unchanged: capped games split pot among live seats.
     let def_out = dir.join("def.json").to_string_lossy().into_owned();
     run_pair(&[&rec[..], &["--out", &def_out]].concat()).expect("default pair");
-    let r_def = tr::read(&std::fs::read(dir.join("def.gxtrain")).expect("def")).expect("read");
+    let r_def = tr::read(&std::fs::read(dir.join("def.gxtrain.zst")).expect("def")).expect("read");
     for g in &r_def.games {
         assert_eq!(g.result.end, gx_log::game::End::Capped);
         let sum: u64 = g.result.shares.iter().sum();
@@ -539,10 +540,14 @@ fn train_capped_no_winner_records_zero_shares_and_is_jobs_identical() {
 fn a_cand_random_recording_marks_the_random_candidate() {
     let t = game::fixed().expect("the pinned card release is present");
     let (plain, _, _) = run(&t, "train-off");
-    assert_eq!(&plain[7..11], &[1, 0, 0, 0], "the key off writes minor 0");
+    assert!(tr::is_zstd(&plain));
+    let plain_raw = tr::decompress(&plain).expect("zstd decompress");
+    assert_eq!(&plain_raw[7..11], &[1, 0, 0, 0], "the key off writes minor 0");
     let label = "search-tree-4[cand_random=true]";
     let (bytes, _, _) = run_as(&t, "train-on", label, (SEARCH, true));
-    assert_eq!(&bytes[7..11], &[1, 0, 1, 0], "the key on writes minor 1");
+    assert!(tr::is_zstd(&bytes));
+    let raw = tr::decompress(&bytes).expect("zstd decompress");
+    assert_eq!(&raw[7..11], &[1, 0, 1, 0], "the key on writes minor 1");
     let r = tr::read(&bytes).expect("a gxtrain/1.1 file");
     let samples: Vec<&tr::Sample> = r.games.iter().flat_map(|g| &g.samples).collect();
     assert!(!samples.is_empty());

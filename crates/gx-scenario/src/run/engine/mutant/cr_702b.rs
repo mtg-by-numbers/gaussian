@@ -74,6 +74,10 @@ pub const ALL: &[(M, &[&str])] = &[
         M::SplitSecondIgnored,
         &["702.61", "702.61a", "702.61b", "702.61c"],
     ),
+    (
+        M::SplitSecondIgnored,
+        &["702.61c"],
+    ),
     (M::ChangelingIgnored, &["702.73", "702.73a"]),
     (M::ExaltedIgnored, &["702.83", "702.83a", "702.83b"]),
     (M::FlankingIgnored, &["702.25", "702.25a", "702.25b"]),
@@ -116,6 +120,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ShroudReadAsHexproof,
         &["702.18"],
         &["shroud-twice-is-not-targeted-by-anyone"],
+    ),
+    (
+        M::ShroudReadAsHexproof,
+        &["702.18a"],
+        &["a-real-shroud-creature-cannot-be-targeted-by-its-controller"],
     ),
     (
         M::ProtectionFirstQualityOnly,

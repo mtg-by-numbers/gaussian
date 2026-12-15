@@ -14,6 +14,7 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `CommanderCasts(p)` | `GET v, seat, #CMDR_CASTS`: the times the seat cast a commander from the command zone, both commanders added | 903.8, 601.2i |
+//! | `SpellsLastTurnMax` | `GET v, ctx.controller, #SPELLS_PREV_MAX`: the most spells one player cast in the turn before | 603.4, 601.2i |
 //! | `PartySize(p)` | `GET v, seat, #PARTY`: the most creatures filling distinct roles among Cleric, Rogue, Warrior and Wizard, 0 to 4 | 700.8a, 700.8b, 700.8c |
 //! | `LowestLife` | `GET acc, ctx.controller, #LIFE`, `FOR_EACH_SEAT s, #all, #end`, `GET v, s, #LIFE`, `MIN acc, acc, v`, `NEXT` (a seat that left is not visited) | 119.1, 800.4a |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
@@ -105,6 +106,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::TurnHistory(p, h) => super::m1p::history::turn(p, *h, c, t),
         // #4400: the controller's tally of a watched filter.
         Expr::Watched { edge, filter } => super::m1p::history::watched(*edge, filter, c, t),
+        Expr::WatchedBy { who, edge, filter } => {
+            super::m1p::history::watched_by(who, *edge, filter, c, t)
+        }
         Expr::Performed(i) => performed(*i, t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
         // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.
@@ -132,6 +136,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::LowestLife => lowest_life(t),
         // CR 903.8, 601.2i: the casts of the player's commanders from the command zone.
         Expr::CommanderCasts(p) => seat_read(p, prop::CMDR_CASTS, t),
+        // CR 603.4, 601.2i: the most any one player cast last turn (the header byte).
+        Expr::SpellsLastTurnMax => seat_read(&PlayerRef::You, prop::SPELLS_PREV_MAX, t),
     }
 }
 
@@ -174,10 +180,15 @@ fn mana_spent(o: ObjRef, arg: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
 }
 
-/// `Effect::BindValue`: computes `v` once and binds its register to `id` for
-/// later `Value::Bound` reads (CR 608.2h).
+/// `Effect::BindValue`: computes `v` and binds its register to `id` for later
+/// `Value::Bound` reads (CR 608.2h). Re-binding an existing `id` updates its
+/// register in place rather than allocating a new register.
 pub(super) fn bind(id: u8, v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let op = operand(v, c, t)?;
+    if let Some(&(_, prev)) = t.bound_values.iter().rev().find(|b| b.0 == id) {
+        t.lines.push(format!("ADD r{prev}, {op}, #0"));
+        return Ok(());
+    }
     let r = if let Some(reg) = op.strip_prefix('r').and_then(|s| s.parse::<u8>().ok()) {
         reg
     } else {

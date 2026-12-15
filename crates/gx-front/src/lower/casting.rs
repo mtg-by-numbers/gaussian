@@ -4,8 +4,11 @@
 //!
 //! - a `Permission` of origin `Flashback` from the card's owner's graveyard,
 //!   for an instant or sorcery, whose spell is exiled when it leaves the
-//!   stack (CR 702.34a), at a cost that is mana only (`Mana`) or the card's
-//!   own mana cost (`ManaCostOf` the source);
+//!   stack (CR 702.34a), at a cost that is mana only (`Mana`), the card's own
+//!   mana cost (`ManaCostOf` the source), or at most one mana part beside one
+//!   supported non-mana leg (fixed positive life, battlefield sacrifice,
+//!   non-random discard, tap of untapped permanents you control, or supported
+//!   zone move);
 //! - a `ReduceCost` of the spell itself by constant amounts, generic or one
 //!   colour (CR 601.2f, 118.7);
 //! - an `AdditionalCost` that is mana only, once and not optional, or that has
@@ -62,7 +65,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/9";
+pub const VERSION: &str = "casting/10";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -175,44 +178,89 @@ fn permission(p: &Value) -> Result<Casting, Refusal> {
         return Err(bad());
     }
     let cost = p.get("cost").ok_or_else(|| shape("flashback cost"))?;
-    let parts = cost.get("parts").and_then(Value::arr);
-    if parts.is_some_and(|p| p.len() == 2) {
-        return mana_and_life(parts.unwrap_or_default()).map(Casting::Flashback);
+    let parts = cost
+        .get("parts")
+        .and_then(Value::arr)
+        .ok_or_else(|| shape("flashback cost"))?;
+    if matches!(parts, [one] if matches!(only(one), Some(("Mana" | "ManaCostOf", _)))) {
+        return Ok(Casting::Flashback(
+            match mana_cost(cost, "flashback cost")? {
+                Some(pips) => FlashCost::Mana(pips),
+                None => FlashCost::Printed,
+            },
+        ));
     }
-    Ok(Casting::Flashback(
-        match mana_cost(cost, "flashback cost")? {
-            Some(pips) => FlashCost::Mana(pips),
-            None => FlashCost::Printed,
-        },
-    ))
+    flashback_cost(parts).map(Casting::Flashback)
 }
 
-/// A flashback cost of one mana part and one fixed positive life payment, in
-/// either order (CR 702.34a, 118.3); any other pair keeps `shape:flashback cost`.
-fn mana_and_life(parts: &[Value]) -> Result<FlashCost, Refusal> {
+/// Whether a lowered non-mana cost part is supported in a flashback cost
+/// (CR 702.34a, 118.3): fixed positive life payment, fixed-count battlefield
+/// sacrifice, non-random discard, fixed-count tap of untapped permanents you
+/// control, or a supported zone move.
+fn supported_flashback_part(part: &CostPart) -> bool {
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    match part {
+        CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => *n > 0 && u16::try_from(*n).is_ok(),
+        CostPart::Sacrifice {
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players,
+                    ..
+                },
+            count,
+        }
+        | CostPart::TapUntapped {
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players,
+                    ..
+                },
+            count,
+        } => *count > 0 && (players.is_none() || *players == you),
+        CostPart::Discard {
+            count,
+            random: false,
+            ..
+        } => *count > 0,
+        CostPart::Move { set, count, to } => move_additional(set, *count, *to),
+        _ => false,
+    }
+}
+
+/// A flashback cost with one supported non-mana leg and at most one mana
+/// part, in either order (CR 702.34a, 118.3); any other shape keeps
+/// `shape:flashback cost`.
+fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
     let bad = || shape("flashback cost");
-    let (mut mana, mut life) = (None, None);
+    if parts.is_empty() || parts.len() > 2 {
+        return Err(bad());
+    }
+    let (mut mana, mut leg) = (None, None);
     for p in parts {
         match only(p) {
             Some(("Mana", syms)) if mana.is_none() => {
                 mana = Some(mana_part(syms).map_err(|_| bad())?)
             }
-            Some(("Life", _)) if life.is_none() => {
-                life = Some(super::ability::cost_part(p).map_err(|_| bad())?)
+            Some(("Life" | "Sacrifice" | "Discard" | "ChangeTapState" | "Move", _))
+                if leg.is_none() =>
+            {
+                let part = super::ability::cost_part(p).map_err(|_| bad())?;
+                if !supported_flashback_part(&part) {
+                    return Err(bad());
+                }
+                leg = Some(part);
             }
             _ => return Err(bad()),
         }
     }
-    match (mana, life) {
-        (Some(m), Some(l @ CostPart::PayLife(gx_ir::value::Value::Fixed(n))))
-            if n > 0 && u16::try_from(n).is_ok() =>
-        {
-            Ok(FlashCost::Cost(Box::new(Cost {
-                parts: vec![CostPart::Mana(m), l],
-            })))
-        }
-        _ => Err(bad()),
-    }
+    let l = leg.ok_or_else(bad)?;
+    let parts = match mana {
+        Some(m) => vec![CostPart::Mana(m), l],
+        None => vec![l],
+    };
+    Ok(FlashCost::Cost(Box::new(Cost { parts })))
 }
 
 /// True when `v` is `ControlledBy(One(AbilityController))`.
@@ -293,6 +341,11 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
     {
         return Ok(Casting::ReduceByCount(Box::new(set)));
     }
+    if let [r] = entries
+        && let Some(v) = reduce_by_party(r)
+    {
+        return Ok(Casting::ReduceByValue(v));
+    }
     let mut out = Vec::new();
     for r in entries {
         let n = amount(r.get("amount").unwrap_or(&Value::Null))?;
@@ -303,6 +356,23 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
         out.push((c, n));
     }
     Ok(Casting::ReduceSelf(out))
+}
+
+/// One uncoloured reduction counted by the size of a player's party (CR 601.2f,
+/// 118.7a, 700.8): "for each creature in your party". `None` when the amount
+/// is anything else.
+fn reduce_by_party(r: &Value) -> Option<gx_ir::value::Value> {
+    if !matches!(r.get("color"), None | Some(Value::Null)) {
+        return None;
+    }
+    let a = r.get("amount")?;
+    if kind(a) != Some("PartySize") {
+        return None;
+    }
+    let p = super::filter::player_ref(a.get("args")?).ok()?;
+    Some(gx_ir::value::Value::Expr(Box::new(
+        gx_ir::arith::Expr::PartySize(p),
+    )))
 }
 
 /// One uncoloured reduction counted by `CountObjects` of a zone set (CR

@@ -1,0 +1,40 @@
+# A real creature with phasing is on p1's side. An effect skips p1's next untap
+# step: the phasing event, which belongs to that step, does not occur that turn
+# (CR 702.26m), so the creature stays phased in; the next turn it phases out.
+scenario a-real-phasing-creature-stays-in-when-its-untap-step-is-skipped
+cites 702.26m
+source cr-rule 702.26m
+seats 2
+format duel
+tag status turn skip oracle
+def "Mist Djinn" oracle 138439ad-76c6-4d75-8025-e68b94f68fa3
+
+[setup]
+card p1 battlefield "Mist Djinn" as @djinn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 op SKIP_NEXT p1 untap
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+phased-in @djinn
+events PhaseOut 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+phased-out @djinn
+events PhaseOut 1

@@ -1,0 +1,60 @@
+# CR 701.68a, 608.2d, 118.12: an optional blight 2 whose refusal costs 3 life is one choice of a
+# creature you control or none, one pick list with DONE and no payment question (blight is not mana,
+# so it is no unless-payment, 118.12a). A real creature (Oracle id 322c1c8f-ef8a-4a9f-b9ce-927720bad1d6)
+# offers it at the beginning of its controller's first main phase. Declining loses the life; picking
+# a creature puts both counters on it and loses none. An opponent's creature is never offered. Four seats.
+scenario a-real-optional-blight-or-lose-life-is-one-pick-with-done
+cites 701.68a
+source cr-rule 701.68a
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Blight Brute" oracle 322c1c8f-ef8a-4a9f-b9ce-927720bad1d6
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Blight Brute" as @hero
+card p1 battlefield "Ash Bear" as @mine
+card p2 battlefield "Ash Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+life p1 20
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hero
+offered choose @mine
+offered choose done
+not-offered choose @theirs
+life p1 20
+
+[actions]
+p1 choose @hero
+
+[expect]
+counter @hero -1/-1 2
+counter @mine -1/-1 0
+counter @theirs -1/-1 0
+life p1 20

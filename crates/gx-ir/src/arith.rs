@@ -218,6 +218,28 @@ pub enum Expr {
     /// commander do not (CR 903.3); with two commanders (CR 702.124) both are
     /// added. The commander tax is two for each of them, never this count.
     CommanderCasts(PlayerRef),
+    // #4256 (D-LABEL append)
+    /// The most spells any one player cast in the turn before this one (CR
+    /// 603.4, 601.2i): countered spells count, copies do not (CR 707.12); 0 on
+    /// the first turn of the game. "If no spells were cast last turn" is
+    /// `Compare(SpellsLastTurnMax, Eq, 0)`; "if a player cast two or more
+    /// spells last turn" is `Compare(SpellsLastTurnMax, Ge, 2)`.
+    SpellsLastTurnMax,
+    // #4400 (D-LABEL append)
+    /// The permanents this turn that crossed the `edge` and pass `filter`,
+    /// under the control of the players `who` names (CR 603.4, 608.2h, 700.4:
+    /// "a creature died this turn", "an artifact an opponent controlled
+    /// entered this turn"): the sum of the controllers' watched tallies, the
+    /// same tally as [`Expr::Watched`] for `One(You)`. A seat that has left
+    /// still counts what it had.
+    WatchedBy {
+        /// Whose control: `All` or the controller's `Opponents`.
+        who: PlayerSet,
+        /// Which crossing counts.
+        edge: WatchEdge,
+        /// What the permanent must be (no controller test).
+        filter: Box<crate::filter::Filter>,
+    },
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

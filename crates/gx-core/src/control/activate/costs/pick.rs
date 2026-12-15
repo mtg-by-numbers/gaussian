@@ -72,6 +72,14 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         },
         source_card: yard::source_card(cx.g, &l.filter, src),
         protector: crate::chosen::protector_cx(cx.g, &l.filter, src),
+        source_name: crate::filter_cx::source_name(
+            cx.g,
+            &cx.d.view(),
+            cx.env.derive.prog,
+            &l.filter,
+            src,
+            0,
+        ),
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom that
@@ -89,7 +97,8 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         fx,
         n,
         exclude_me: no_me
-            || matches!(l.kind, leg::SACRIFICE_OTHER | leg::TAP_POWER)
+            || matches!(l.kind, leg::SACRIFICE_OTHER)
+            || spell_legs::taps_power(l.kind)
             || power_x::records(l.kind).is_some_and(|(_, other)| other),
         taps,
         exiles,

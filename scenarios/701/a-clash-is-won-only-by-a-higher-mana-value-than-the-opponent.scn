@@ -1,11 +1,11 @@
 # A player wins a clash if their revealed card has a higher mana value than
-# all the other cards revealed in that clash (CR 701.30d). The caster clashes
-# three times, each player putting every revealed card on the bottom so the
-# next one is revealed. First 4 against 2, 1 and 3: a win, 3 life. Then 3
-# against 3, 1 and 2: a tie is not a win. Then 3 against 5, 1 and 1: higher
-# than some, but not all, is not a win.
-scenario a-clash-is-won-only-by-a-higher-mana-value-than-all-others
-cites 701.30d
+# the other player's revealed card (CR 701.30d). The caster clashes three
+# times, each time with a different opponent, both putting their card on the
+# bottom so the next one is revealed. First 4 against 2: a win, 3 life. Then
+# 3 against 3: a tie is won by nobody. Then 3 against 1: a win, though a card
+# of another player, which takes no part in the clash, has the higher value 5.
+scenario a-clash-is-won-only-by-a-higher-mana-value-than-the-opponent
+cites 701.30b 701.30d
 source cr-rule 701.30d
 seats 4
 format commander
@@ -25,15 +25,12 @@ card p1 library "Cave Bear"
 card p1 library "Big Cat" x 2
 card p1 library "Filler Card" x 2
 card p2 library "Hill Wolf"
-card p2 library "Big Cat"
 card p2 library "Stand-in W"
-card p2 library "Filler Card" x 2
-card p3 library "Cheap Cub" x 3
-card p3 library "Filler Card" x 2
-card p4 library "Big Cat"
-card p4 library "Hill Wolf"
+card p2 library "Filler Card" x 3
+card p3 library "Big Cat"
+card p3 library "Filler Card" x 4
 card p4 library "Cheap Cub"
-card p4 library "Filler Card" x 2
+card p4 library "Filler Card" x 4
 mana p1 {U}{U}{U}
 turn p1 main1
 priority p1
@@ -44,10 +41,9 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+p1 choose p2
 p1 choose yes
 p2 choose yes
-p3 choose yes
-p4 choose yes
 
 [expect]
 life p1 43
@@ -58,10 +54,9 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+p1 choose p3
 p1 choose yes
-p2 choose yes
 p3 choose yes
-p4 choose yes
 
 [expect]
 life p1 43
@@ -72,10 +67,9 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+p1 choose p4
 p1 choose yes
-p2 choose yes
-p3 choose yes
 p4 choose yes
 
 [expect]
-life p1 43
+life p1 46

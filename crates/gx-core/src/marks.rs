@@ -38,6 +38,9 @@ pub mod link {
     pub const ENGINE: (u16, u16) = (0x7F00, 0x7FFF);
     /// Engine marks freed when any turn begins: this-turn classes only.
     pub const PER_TURN: (u16, u16) = (0x7E00, 0x7EFF);
+    /// Engine marks the rest of the game (the rule of a seat, whose owner
+    /// is a spell that has resolved and gone): never swept, never reclaimed.
+    pub const GAME: (u16, u16) = (0x7C00, 0x7CFF);
     /// Bit 15 of `link`: the once-each-turn activation key
     /// (`ACT_LIMIT_BIT | routine`, CR 602.5b), disjoint from card ids and from
     /// `ENGINE`. A bit, not an id.
@@ -99,15 +102,19 @@ pub mod link {
     /// until end of turn (CR 611.2a, 305.2, 702.11c): the value packs the seat,
     /// the rule's kind and its number (`turn_rule::pack`). The owner is the
     /// object on the stack as its `GRANT_RULE` op runs (live then, as a
-    /// `LinkSet` needs; the ability's source may be gone, CR 113.7a), one for
-    /// each resolution, so a permanent that gives the rule twice has two rows
-    /// (CR 305.2). The rule is the seat's and the row is read by seat alone:
-    /// it stays when the owner leaves the stack (CR 400.7), and nothing frees
-    /// it but the turn sweep, which does not ask the owner, and a full pool
-    /// reclaims only engine marks and card links, never this id. Per-turn: the
-    /// sweep frees it when the next turn begins, and CR 514.2 ends the effect
-    /// in the cleanup step, after which nothing reads it.
+    /// `LinkSet` needs; the source may be gone, CR 113.7a), one for each
+    /// resolution, so a permanent that gives the rule twice has two rows (CR
+    /// 305.2). The rule is the seat's and read by seat alone: it stays when the
+    /// owner leaves the stack (CR 400.7), and only the turn sweep frees it
+    /// (a full pool reclaims engine marks and card links, never this id).
+    /// Per-turn; CR 514.2 ends the effect in the cleanup step.
     pub const TURN_RULE: u16 = 0x7E08;
+    /// Id like [`TURN_RULE`] (same value) for a rule that lasts the rest of the
+    /// game (CR 611.2a, 402.2). Its range, [`GAME`], is no engine mark and no
+    /// per-turn mark: the turn sweep never frees it and a full pool never
+    /// reclaims a row of it, so the dead owner (the spell that resolved) does
+    /// not end it. The rule is the seat's, read by seat alone.
+    pub const GAME_RULE: u16 = 0x7C00;
     /// The first of eight ids, one for each ability index of a face (the id is
     /// `ONCE_TAKEN + index`): the action "you may do it, but only once each
     /// turn" of a triggered ability was taken this turn (CR 603.2h, 400.7).
@@ -121,6 +128,12 @@ pub mod link {
     /// sweep frees it when the next turn begins. Tag-valued, so the canonical
     /// order rewrites the slot (`gx-blob::canon`).
     pub const ONCE_TAKEN: u16 = 0x7E10;
+    /// First of eight ids, one for each use of an activated ability this turn,
+    /// "activate no more than N times each turn" (CR 602.5b): `ACT_COUNT + k`
+    /// valued with the routine id says use `k` happened. The owner is the
+    /// source's `ObjRef`, so a new object has none (CR 400.7), one row for each
+    /// (owner, id, value) (`LINK_BY_VALUE`). Per-turn.
+    pub const ACT_COUNT: u16 = 0x7E20;
     /// How many ability indexes [`ONCE_TAKEN`] has an id for.
     pub const ONCE_TAKEN_N: u8 = gx_prog::spell::cond::ONCE_TAKEN_N;
     /// Id on a declared attacker holding the seats it was declared against as a
@@ -269,6 +282,12 @@ pub mod link {
     /// Id of a staged amplify pick of cards to reveal (CR 702.38a): `value` is
     /// pending until the entry stage takes it out; it is never written.
     pub const AMPLIFY: u16 = 0x7F75;
+    /// Id on a permanent with tribute (CR 702.104a, 702.104b): staged as a
+    /// pending choice of an opponent as it enters, then holding the seat that
+    /// was asked while it waits, then whether that player had it enter with the
+    /// counters (`TRIBUTE_PAID` or `TRIBUTE_UNPAID` of `crate::chosen`).
+    /// An object-lifetime mark (CR 400.7).
+    pub const TRIBUTE: u16 = 0x7F76;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -278,6 +297,7 @@ pub mod link {
         (ACT_ONCE_GRANT, "ACT_ONCE_GRANT"),
         (DEVOUR, "DEVOUR"),
         (AMPLIFY, "AMPLIFY"),
+        (TRIBUTE, "TRIBUTE"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -293,6 +313,7 @@ pub mod link {
         (EXILE_HELD, "EXILE_HELD"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
+        (GAME_RULE, "GAME_RULE"),
         (ONCE_TAKEN, "ONCE_TAKEN_0"),
         (ONCE_TAKEN + 1, "ONCE_TAKEN_1"),
         (ONCE_TAKEN + 2, "ONCE_TAKEN_2"),
@@ -301,6 +322,14 @@ pub mod link {
         (ONCE_TAKEN + 5, "ONCE_TAKEN_5"),
         (ONCE_TAKEN + 6, "ONCE_TAKEN_6"),
         (ONCE_TAKEN + 7, "ONCE_TAKEN_7"),
+        (ACT_COUNT, "ACT_COUNT_0"),
+        (ACT_COUNT + 1, "ACT_COUNT_1"),
+        (ACT_COUNT + 2, "ACT_COUNT_2"),
+        (ACT_COUNT + 3, "ACT_COUNT_3"),
+        (ACT_COUNT + 4, "ACT_COUNT_4"),
+        (ACT_COUNT + 5, "ACT_COUNT_5"),
+        (ACT_COUNT + 6, "ACT_COUNT_6"),
+        (ACT_COUNT + 7, "ACT_COUNT_7"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
         (MODES_GAME, "MODES_GAME"),
@@ -343,10 +372,19 @@ pub mod link {
     /// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
     pub const NON_TAG_VALUED: &[u16] = &[
         EXERT,
+        ACT_COUNT,
+        ACT_COUNT + 1,
+        ACT_COUNT + 2,
+        ACT_COUNT + 3,
+        ACT_COUNT + 4,
+        ACT_COUNT + 5,
+        ACT_COUNT + 6,
+        ACT_COUNT + 7,
         MANA_WHEN_SPENT,
         ENTRY_COPY,
         DEVOUR,
         AMPLIFY,
+        TRIBUTE,
         UNEARTHED,
         ECHO,
         CHOSEN_TYPE,
@@ -361,6 +399,7 @@ pub mod link {
         EXILE_HELD,
         PERMIT_TYPES,
         TURN_RULE,
+        GAME_RULE,
         ATTACKED_SEATS,
         EXERT_ATTACK,
         MODES_GAME,
@@ -603,37 +642,7 @@ pub fn attacked_in_step<G: gx_state::event::EmitStore + ?Sized>(
         })
 }
 
-/// The rules a resolving effect gave a seat until end of turn (CR 611.2a), the
-/// rows of [`link::TURN_RULE`].
-pub mod turn_rule {
-    use super::{link, used_rows};
-
-    /// The value of a row: the seat in bits 0 to 2, the rule's kind
-    /// (`gx_prog::player_rule::kind`) in bits 3 to 6, its number in bits 7 to 14.
-    pub const fn pack(seat: u8, kind: u8, n: u8) -> u16 {
-        (seat as u16 & 7) | (kind as u16 & 15) << 3 | (n as u16) << 7
-    }
-
-    /// The sum of the numbers of `seat`'s rows of `kind` (zero when it has none;
-    /// a rule with no number counts one), from one pass over the used rows or
-    /// one bitmap test when the pool holds no row at all.
-    pub fn sum<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8, kind: u8) -> u16 {
-        let r = g.regions();
-        if crate::control::step::none_used(r.links_free, r.links.len()) {
-            return 0;
-        }
-        let want = pack(seat, kind, 0) & 0x7F;
-        let rows = used_rows(r.links_free, r.links.len())
-            .filter_map(|i| r.links.get(i))
-            .filter(|rec| rec.link == link::TURN_RULE && rec.value & 0x7F == want)
-            .map(|rec| (rec.value >> 7).max(1));
-        // Wrong on purpose under a mutant: two grants count as the larger one.
-        if gx_state::mutant::on("turn-rule-counts-once") {
-            return rows.max().unwrap_or(0);
-        }
-        rows.sum()
-    }
-}
+pub mod turn_rule;
 
 /// The link id holding the modes a modal trigger with mode memory `hist`
 /// (`gx_prog::spell::mode_history`) has chosen for its source, `None` for a

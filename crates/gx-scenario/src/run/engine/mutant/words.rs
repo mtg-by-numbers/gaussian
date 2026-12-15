@@ -81,12 +81,19 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TargetZonesWidened, &["115.2", "109.2"]),
     (M::OpponentsAreEveryone, &["102.2"]),
     (M::FilterPatchIgnored, &["108.3", "110.2"]),
-    (M::FilterKeywordIgnored, &["702.1d"]),
 ];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each must
 /// kill. `XReadAsZero` breaks one where word, which only its scenario uses.
+/// `FilterKeywordIgnored` breaks the scenario DSL's `with` word, so it kills
+/// the DSL scenario of CR 702.1d only (the real-Oracle one is killed by an
+/// edge mutant of its own, `follows_edges_j`).
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::FilterKeywordIgnored,
+        &["702.1d"],
+        &["a-with-keyword-filter-matches-printed-and-granted"],
+    ),
     (
         M::XReadAsZero,
         &["107.3a"],

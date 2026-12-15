@@ -62,6 +62,7 @@ use gx_prog::costmod::CostMod;
 use gx_prog::enter::{Entry, Grant};
 use gx_prog::player_rule::PlayerRule;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
 pub use keyword_counters::keyword_counters;
@@ -142,7 +143,7 @@ pub struct ScenarioProgram {
     names: BTreeMap<String, usize>,
     /// Card id to row.
     bound: BTreeMap<u16, usize>,
-    /// Whether any row has a layout other than normal (`Program::has_faces`),
+    /// Whether any row has a layout other than normal (`Features::faces`),
     /// set once when the table is built.
     faced: bool,
     /// Whether any row has an aftermath half (`Program::has_aftermath`).
@@ -150,7 +151,7 @@ pub struct ScenarioProgram {
     /// Whether a card in the game has a coin or die stub (`Program::has_chance_rows`).
     chance: bool,
     /// Whether any row has two or more cost-free mana abilities
-    /// (`Program::has_flex_mana`), set once when the table is built.
+    /// (`Features::flex_mana`), set once when the table is built.
     flex: bool,
     /// Whether any row adds restricted mana (`Program::has_restricted_mana`).
     restricted: bool,
@@ -158,7 +159,7 @@ pub struct ScenarioProgram {
     /// (`Program::mana_subtypes`): class `64 + k` is `mana_subtypes[k]`.
     mana_subtypes: Vec<u16>,
     typed: mana::Typed, // `Program::chosen_type_mana`
-    /// Whether any row has a triggered ability (`Program::has_triggers`).
+    /// Whether any row has a triggered ability (`Features::triggers`).
     triggers: bool,
     /// Whether any row has landwalk (`Program::has_landwalk`).
     landwalk: bool,
@@ -335,7 +336,7 @@ impl Program for ScenarioProgram {
         }
     }
     #[rustfmt::skip]
-    fn has_faces(&self) -> bool { self.faced }
+    fn features(&self) -> Features { Features { faces: self.faced, triggers: self.triggers, flex_mana: self.flex } }
     #[rustfmt::skip]
     fn has_rooms(&self) -> bool { faces::has_room(self) }
     #[rustfmt::skip]
@@ -397,8 +398,6 @@ impl Program for ScenarioProgram {
             .flatten()
     }
     #[rustfmt::skip]
-    fn has_triggers(&self) -> bool { self.triggers }
-    #[rustfmt::skip]
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { cr2_costs::mode_pick(self, routine) }
     #[rustfmt::skip]
     fn mode_chooser(&self, routine: u16) -> u8 { cr2_costs::mode_chooser(self, routine) }
@@ -410,8 +409,6 @@ impl Program for ScenarioProgram {
     fn mode_same(&self, routine: u16) -> u32 { cr2_costs::mode_extra(self, routine).map_or(0, |e| e.2) }
     #[rustfmt::skip]
     fn has_mode_costs(&self) -> bool { self.rows.iter().any(|r| !r.mode_extra.1.is_empty()) }
-    #[rustfmt::skip]
-    fn has_flex_mana(&self) -> bool { self.flex }
     #[rustfmt::skip]
     fn has_flex_pips(&self) -> bool { self.has.flex_pips }
     fn flex_pips(&self, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
@@ -644,9 +641,8 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .map_or(&[], |r| r.grants.as_slice())
     }
-    fn has_class_levels(&self) -> bool {
-        self.has.class_levels
-    }
+    #[rustfmt::skip]
+    fn has_class_levels(&self) -> bool { self.has.class_levels }
     fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
         self.face_at(card, face)
             .map_or(0, |r| r.class_levels.static_min(i))
@@ -666,9 +662,10 @@ impl Program for ScenarioProgram {
             .and_then(|r| r.static_conds.get(usize::from(i)).copied())
             .unwrap_or(0)
     }
-    fn has_dynamic_static_conds(&self) -> bool {
-        self.has.dynamic_static_conds
-    }
+    #[rustfmt::skip]
+    fn has_dynamic_static_conds(&self) -> bool { self.has.dynamic_static_conds }
+    #[rustfmt::skip]
+    fn has_hand_stack_reads(&self) -> bool { self.has.hand_stack }
     fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8) {
         self.face_at(card, face)
             .and_then(|r| r.static_args.get(usize::from(i)).copied())

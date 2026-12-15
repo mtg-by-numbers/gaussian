@@ -81,6 +81,10 @@ impl Program for Book {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
+    /// No static, so none reads a hand or the stack.
+    fn has_hand_stack_reads(&self) -> bool {
+        false
+    }
     fn spell(&self, _: u16, _: u8) -> Option<Spell<'_>> {
         Some(self.row())
     }

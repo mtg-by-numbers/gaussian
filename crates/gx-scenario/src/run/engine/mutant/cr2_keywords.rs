@@ -88,9 +88,12 @@ group! {
     ClashMovesEarly,
     /// A tie in mana value wins the clash (CR 701.30d).
     ClashWinsTies,
-    /// A card wins by beating the last other card revealed, not all of them
-    /// (CR 701.30d).
-    ClashBeatsOnlyOne,
+    /// Every player clashes, not the caster and one chosen opponent
+    /// (CR 701.30b).
+    ClashEveryone,
+    /// The caster's opponent is the first other seat, not the one they choose
+    /// (CR 701.30b).
+    ClashOpponentNotChosen,
     /// The highest card wins nothing (CR 701.30d).
     ClashWinIgnored,
     /// Proliferate adds only the first counter kind on each chosen permanent
@@ -175,13 +178,17 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClashControllerFirst, &["701.30c"]),
     (M::ClashMovesEarly, &["701.30c"]),
     (M::ClashWinsTies, &["701.30d"]),
-    (M::ClashBeatsOnlyOne, &["701.30d"]),
+    (M::ClashEveryone, &["701.30b"]),
+    (M::ClashOpponentNotChosen, &["701.30b"]),
     (M::ClashWinIgnored, &["701.30d"]),
     (M::ProliferateOnlyOneKind, &["701.34"]),
     (M::ProliferateUnchosenToo, &["701.34", "701.34a"]),
     (M::BolsterWrongCreature, &["701.39", "701.39a"]),
+    (M::BolsterWrongCreature, &["701.39a"]),
     (M::SupportSkipsOne, &["701.41", "701.41a"]),
+    (M::SupportSkipsOne, &["701.41a"]),
     (M::AdaptAlways, &["701.46", "701.46a"]),
+    (M::AdaptAlways, &["701.46a"]),
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
     (M::CyclingHandIgnored, &["702.29a"]),

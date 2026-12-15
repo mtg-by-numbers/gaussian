@@ -53,6 +53,12 @@ pub const MANA_SUB_PAIR: u16 = 0x1000;
 /// plain "only" restriction does not.
 pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
 
+/// The flag, with [`MANA_SUB_PAIR`], on an entry of `Program::mana_subtypes` whose
+/// class pays only a spell with a property (CR 106.6, 105.2: "cast a colorless
+/// spell"): its low two bits are `gx_ir::mana::SpellProp::code` (1 colourless,
+/// 2 multicoloured, 3 devoid). It pays no ability and no cost-only frame.
+pub const MANA_SUB_PROP: u16 = 0x0400;
+
 mod flex;
 
 pub use flex::{FlexKind, FlexPip};
@@ -512,8 +518,10 @@ pub struct CountRead {
 }
 
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks
-/// for abilities 0 to this minus 1).
-pub const MAX_TRIGGERS: u8 = 8;
+/// for abilities 0 to this minus 1). A program serving more than eight to a
+/// card packs the rest of its routine ids apart (`gx-bench::real::windows`;
+/// owner decision 12-15, #3495).
+pub const MAX_TRIGGERS: u8 = 12;
 
 /// One activated ability of a card face as activating reads it (CR 602.1;
 /// 02 `AbilityRec`).
@@ -624,6 +632,11 @@ pub mod leg {
     /// the source attacked this turn (tested by the leg's filter), and tagged
     /// so keyword cost reductions scope to boast abilities.
     pub const BOAST: u16 = 0x0001;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg alongside
+    /// [`SOURCE_MATCHES`]: the permanent the source is attached to, not the
+    /// source, must be untapped (CR 602.5, 303.4b, 701.26a). The filter is
+    /// unused.
+    pub const HOST_UNTAPPED: u16 = 0x0002;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests max speed:
     /// activate only if the activator has max speed (`speed >= 4`, CR 702.178a,
     /// 702.179e, 602.5b). The rest of `n` and the filter are unused.

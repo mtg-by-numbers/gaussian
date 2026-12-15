@@ -107,6 +107,10 @@ impl OracleBook {
 }
 
 impl Program for OracleBook {
+    fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
+        mutant::follows_edges_j::hexproof_from(self.mutation, self.book.hexproof_from(card, face))
+    }
+
     fn face(&self, card: u16, face: u8) -> Face {
         let mut f = self.book.face(card, face);
         if self.mutation != Mutation::None {
@@ -360,11 +364,8 @@ impl Program for OracleBook {
         fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
-        fn has_faces(&self) -> bool;
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
-        fn has_triggers(&self) -> bool;
-        fn has_flex_mana(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
         fn has_landwalk(&self) -> bool;
@@ -462,13 +463,13 @@ impl Program for OracleBook {
         fn enchant_controller(&self, card: u16, face: u8) -> u8;
         fn has_enchant_filters(&self) -> bool;
         fn enchant_filter(&self, card: u16, face: u8) -> Option<&Filter>;
-        fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16);
         fn protection_filters(&self, card: u16, face: u8) -> &[Filter];
         fn granted_protection_filter(&self, id: u8) -> Option<&Filter>;
         fn trigger_batch(&self, routine: u16) -> bool;
         fn has_static_conds(&self) -> bool;
         fn static_cond(&self, card: u16, face: u8, i: u8) -> u8;
         fn has_dynamic_static_conds(&self) -> bool;
+        fn has_hand_stack_reads(&self) -> bool;
         fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8);
         fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
         fn has_ascend(&self) -> bool;

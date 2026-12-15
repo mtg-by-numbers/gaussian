@@ -45,7 +45,7 @@ pub(super) fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let prog = cx.env.derive.prog;
     if !prog.has_casting()
         || !chars::casting_active(prog, card, face)
-            .any(|c| c.counted() || (c.reduces() && c.seat_counter()))
+            .any(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally() || c.party())))
     {
         return Ok([0; 8]);
     }
@@ -63,7 +63,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let mut records = [Casting::NONE; MAX_PER_FACE];
     let mut n = 0usize;
     for &c in chars::casting_active(prog, card, face)
-        .filter(|c| c.counted() || (c.reduces() && c.seat_counter()))
+        .filter(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally() || c.party())))
     {
         if let Some(slot) = records.get_mut(n) {
             *slot = c;
@@ -75,12 +75,36 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for (rec, total) in slice.iter().zip(totals.iter_mut()) {
         if rec.seat_counter() {
             *total = seat_counter_max(cx.g, seat, rec.subtype);
+        } else if rec.reduces() && rec.tally() {
+            // CR 601.2f, 118.7: a reduction while a this-turn tally reaches
+            // its least count, read as the total cost is determined.
+            gx_prog::spell::tally::assert_read(prog.tally_reads(), rec.subtype);
+            *total = tally_max(cx.g, seat, rec.subtype);
+        }
+    }
+    if slice.iter().any(|r| r.party()) {
+        // CR 700.8, 601.2f: read once, as the total cost is determined.
+        cx.pull(ViewId::Chars)?;
+        let size = i32::from(gx_view::chars::party::size(
+            prog,
+            &cx.g.facts(),
+            &cx.d.view(),
+            seat,
+        ));
+        for (rec, total) in slice.iter().zip(totals.iter_mut()) {
+            if rec.party() {
+                *total = if gx_state::mutant::on("party-reduction-ignored") {
+                    0
+                } else {
+                    size
+                };
+            }
         }
     }
     if slice.iter().any(|r| r.counted()) {
         count(cx, seat, slot, slice, &mut totals)?;
     }
-    Ok(pips_of(&records, &totals))
+    Ok(pips_of(slice, totals.get(..n).unwrap_or(&[])))
 }
 
 /// Whether the condition of an alternative cost `rec` holds for `seat`
@@ -107,6 +131,31 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut total = [0i32; 1];
     count(cx, seat, slot, core::slice::from_ref(rec), &mut total)?;
     Ok(total[0] >= i32::from(rec.at_least))
+}
+
+/// The greatest this-turn tally `id` (see [`tally_holds`] for the flags) of
+/// `seat`, or of a living opponent when `ANY_OPPONENT` is set.
+fn tally_max<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
+    let read = |g: &mut G, s: u8, id: u16| -> i32 {
+        crate::exec::tally::read(g, usize::from(s), id).map_or(0, |n| n.min(255) as i32)
+    };
+    // Engine point: the tally of the caster's own seat alone, whichever
+    // seats the condition names.
+    if gx_state::mutant::on("reduction-tally-reads-caster") {
+        return read(g, seat, id & 0xFF);
+    }
+    if id & gx_prog::spell::tally::ANY_OPPONENT == 0 {
+        return read(g, seat, id);
+    }
+    let id = id & !gx_prog::spell::tally::ANY_OPPONENT;
+    let n = crate::exec::seats(g).min(8) as u8;
+    let mut best = 0i32;
+    for s in 0..n {
+        if s != seat && !crate::exec::each::left(g, s) {
+            best = best.max(read(g, s, id));
+        }
+    }
+    best
 }
 
 /// Whether this-turn tally `id` (`gx_prog::spell::tally`, with
@@ -196,6 +245,8 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         for (rec, total) in records.iter().zip(totals.iter_mut()) {
             // A graveyard or seat-counter record does not walk the battlefield.
             if rec.seat_counter()
+                || rec.party()
+                || (rec.reduces() && rec.tally())
                 || rec.from_yard()
                 || (e.controller() != seat && !rec.any_controller())
             {
@@ -266,16 +317,24 @@ fn add_yard(yard: impl Iterator<Item = u16>, records: &[Casting], totals: &mut [
 
 /// The reduction each record gives for its counted total (CR 118.7a); a
 /// conditional record's applies once when its total reaches the least count
-/// (CR 601.2f: "if you control a Wizard").
+/// (CR 601.2f: "if you control a Wizard"). Records carrying `flag::AND_NEXT`
+/// conjoin their condition onto the following record in the chain.
 fn pips_of(records: &[Casting], totals: &[i32]) -> Pips {
     let mut red: Pips = [0; 8];
+    let mut chain_ok = true;
     for (rec, &total) in records.iter().zip(totals.iter()) {
         let mut count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
         if rec.at_least() {
             let holds = count >= rec.at_least || gx_state::mutant::on("cost-condition-ignored");
             count = u8::from(holds);
         }
-        if count == 0 {
+        if rec.and_next() {
+            chain_ok &= count != 0;
+            continue;
+        }
+        let apply = chain_ok;
+        chain_ok = true;
+        if !apply || count == 0 {
             continue;
         }
         for (dst, &p) in red.iter_mut().zip(rec.pips.iter()) {

@@ -1,0 +1,45 @@
+# The defending seat chooses, for a creature it controls, one creature to
+# block among those attacking it (CR 509.1a): with two attackers declared at it,
+# its untapped blocker is offered both. Real creatures: 2/2 (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) and 3/3 (Oracle id 18202185-f9d4-446a-b34e-fae9800240f9).
+scenario a-real-blocker-is-offered-each-attacker-on-its-seat
+cites 509.1a
+source cr-rule 509.1a
+seats 2
+format duel
+tag combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Spirit" as @b
+card p2 battlefield "Stand-in Bear" as @blk
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @blk @a
+offered block @blk @b
+
+[actions]
+p2 block @blk @b
+p1 pass
+p2 pass
+
+[expect]
+zone @blk graveyard
+zone @b battlefield
+damage @b 2
+zone @a battlefield
+life p2 18

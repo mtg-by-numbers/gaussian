@@ -15,8 +15,8 @@ use gx_core::replace::result;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
-use gx_ir::shield::PreventToObject;
+use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::shield::{CreatedShield, PreventToObject};
 use gx_state::event::emit::DEALT_COMBAT;
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::Undo;
@@ -33,6 +33,8 @@ type Dv = n4::Derived;
 const UNIT_CR: u16 = 101;
 const UNIT_ART: u16 = 102;
 const UNIT_PW: u16 = 103;
+const UNIT_RED: u16 = 104;
+const UNIT_BLUE: u16 = 105;
 const SPELL_ID: u16 = 201;
 
 struct Prog(Vec<ReplDef>);
@@ -57,6 +59,8 @@ impl Program for Prog {
             UNIT_CR => Face { types: types::CREATURE, power: 2, toughness: 3, name: u32::from(card), ..Face::default() },
             UNIT_ART => Face { types: types::ARTIFACT, name: u32::from(card), ..Face::default() },
             UNIT_PW => Face { types: types::PLANESWALKER, name: u32::from(card), ..Face::default() },
+            UNIT_RED => Face { types: types::CREATURE, colours: 1 << 3, power: 2, toughness: 2, name: u32::from(card), ..Face::default() },
+            UNIT_BLUE => Face { types: types::CREATURE, colours: 1 << 1, power: 2, toughness: 2, name: u32::from(card), ..Face::default() },
             _ => Face::default(),
         }
     }
@@ -237,4 +241,23 @@ fn die_exile_matching_exiles_later_entrants_and_respects_filter_and_cleanup() {
     w.act(die(opp_cr, 1));
     w.act(die(own_cr, 0));
     assert_eq!((w.g.slots[usize::from(opp_cr.slot)].zone, w.g.slots[usize::from(own_cr.slot)].zone), (zone::exile(n4::N), zone::graveyard(0)));
+}
+
+/// CR 105.2, 615.1, 615.3: a `CreatedShield` with `Filter::Colour` prevents
+/// damage from sources of that colour while leaving other colours unprevented,
+/// and expires at end-of-turn cleanup.
+#[test]
+fn created_shield_colour_filter_prevents_chosen_colour_only() {
+    let sh = CreatedShield { sources: Filter::Colour(Colour::R), combat_only: false, gain_prevented: false };
+    let mut w = World::new(vec![Effect::CreateShield(Box::new(sh))], vec![]);
+    let (red, blue) = (w.put_bf(UNIT_RED, 1), w.put_bf(UNIT_BLUE, 1));
+    w.cast(0, None);
+    let armed = gx_alloc::check::arm();
+    assert!(prevented(w.act(dmg(red, 0, 3, false))));
+    assert!(!prevented(w.act(dmg(blue, 0, 3, false))));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[0].life, 17);
+    w.cleanup();
+    assert!(!prevented(w.act(dmg(red, 0, 3, false))));
+    assert_eq!(w.g.seats[0].life, 14);
 }

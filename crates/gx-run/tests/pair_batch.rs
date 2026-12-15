@@ -134,7 +134,7 @@ fn same_as_alone(width: &str, record: bool) {
     for which in ["1", "2"] {
         let (a, b) = (files(&alone.join(which)), files(&batched.join(which)));
         assert_eq!(a.iter().any(|(n, _)| n.ends_with(".gxgame")), record, "{a:?}");
-        assert!(a.iter().any(|(n, _)| n.ends_with(".gxtrain")), "{a:?}");
+        assert!(a.iter().any(|(n, _)| n.ends_with(".gxtrain.zst")), "{a:?}");
         let names = |f: &[(String, Vec<u8>)]| f.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
         assert_eq!(names(&a), names(&b), "job {which}: the same files");
         let (from, to) = (

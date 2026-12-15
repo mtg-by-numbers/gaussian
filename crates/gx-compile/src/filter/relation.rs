@@ -52,17 +52,28 @@ pub(super) fn owned_by_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
     Ok(Lit::Atom(atom::OWNER_TARGET_PLAYER, op, i16::from(i)))
 }
 
-/// "The same name as target `i`": the `SHARES_NAME` atom (CR 201.2a, 115.3,
-/// 608.2c). Only a target is lowered, and only the positive form: the atom's NE
-/// is "not the same name", true for an object with no name, while "a different
-/// name than" is false for one (CR 201.2c), so a negated form refuses by name
-/// until a distinct atom says which is meant.
+/// "Controlled by target `i`", a player an earlier target chose (`neg`: "not
+/// controlled by"): the `CONTROLLER_TARGET_PLAYER` atom (CR 109.4, 115.1, 115.3).
+pub(super) fn controlled_by_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
+    if usize::from(i) >= MAX_TARGET_REFS {
+        return Err("engine:filter controller target".into());
+    }
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::CONTROLLER_TARGET_PLAYER, op, i16::from(i)))
+}
+
+/// "The same name as target `i`" (`SHARES_NAME`) or "the same name as this
+/// object" (`SOURCE_NAME`; CR 201.2a, 201.5, 115.3, 608.2c). Only the positive
+/// form compiles: the atom's NE is "not the same name", true for an object with
+/// no name, while "a different name than" is false for one (CR 201.2c), so a
+/// negated form refuses by name until a distinct atom says which is meant.
 pub(super) fn shares_name(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     match o {
         _ if neg => Err("engine:filter different name".into()),
         ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => {
             Ok(Lit::Atom(atom::SHARES_NAME, cmp::EQ, i16::from(i)))
         }
+        ObjRef::Source => Ok(Lit::Atom(atom::SOURCE_NAME, cmp::EQ, 1)),
         _ => Err("engine:filter shares name".into()),
     }
 }
@@ -74,7 +85,8 @@ pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
         Filter::SameObject(ObjRef::Target(i))
         | Filter::AttachedTo(ObjRef::Target(i))
         | Filter::SharesNameWith(ObjRef::Target(i)) => usize::from(*i) >= k,
-        Filter::Owner(Relation::TargetPlayer(i)) => usize::from(*i) >= k,
+        Filter::Owner(Relation::TargetPlayer(i))
+        | Filter::Controller(Relation::TargetPlayer(i)) => usize::from(*i) >= k,
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| forward_ref(x, k)),
         Filter::Not(x) => forward_ref(x, k),
         _ => false,

@@ -3,8 +3,10 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use gx_prog::format::FormatId;
+
 use super::game::N;
-use super::pool::{DeckSchedule, DeckSplit, in_split, select_pod};
+use super::pool::{DeckSchedule, DeckSplit, in_split, select_pod, select_pod_for};
 
 #[test]
 fn round_robin_visits_every_deck_equally_per_epoch_with_distinct_pods() {
@@ -149,12 +151,24 @@ fn deck_pool_flag_validation_and_defaults() {
     assert_eq!(full.seeds_per_pod, 4);
     assert!(full.standins);
 
+    // 2-seat pool and --format flag validation.
+    let two_args = ["--deck-pool", "/tmp/pool", "--game-seats", "2"];
+    let two = parse(&[&base[..], &two_args[..]].concat()).expect("2-seat pool parses");
+    assert_eq!((two.game_seats, two.format), (2, FormatId::Commander));
+    let p_args = ["--format", "pauper"];
+    let pauper = parse(&[&base[..], &two_args[..], &p_args[..]].concat()).expect("pauper parses");
+    assert_eq!(pauper.format, FormatId::Pauper);
+
     // Refused combinations and invalid values.
     for bad in [
         &["--deck-pool", "d", "--lists", "l"][..],
         &["--deck-pool", "d", "--decks", "a,b,c,d"],
         &["--deck-pool", "d", "--record", "target/rec"],
-        &["--deck-pool", "d", "--game-seats", "2"],
+        &["--deck-pool", "d", "--game-seats", "3"],
+        &["--format", "pauper", "--deck-pool", "d"],
+        &["--format", "pauper", "--game-seats", "3", "--lists", "l"],
+        &["--format", "pauper", "--game-seats", "2"],
+        &["--format", "bogus"],
         &["--deck-schedule", "random"],
         &["--deck-split", "eval"],
         &["--deck-holdout", "0.2"],
@@ -167,6 +181,38 @@ fn deck_pool_flag_validation_and_defaults() {
         &["--deck-pool", "d", "--seeds-per-pod", "0"],
     ] {
         assert!(parse(&[&base[..], bad].concat()).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn two_seat_round_robin_covers_all_ordered_pairs_including_mirrors() {
+    for count in [2usize, 8] {
+        let total = (count * count) as u64;
+        let base_seed = 50u64;
+        let mut epochs = Vec::new();
+        for epoch in 0..2u64 {
+            let mut seen = BTreeSet::new();
+            let mut seq = Vec::new();
+            for slot in 0..total {
+                let seed = base_seed + epoch * total + slot;
+                let pod = select_pod_for(count, 2, DeckSchedule::RoundRobin, base_seed, 1, seed);
+                assert_eq!(pod.len(), 2);
+                assert!(pod[0] < count && pod[1] < count);
+                assert!(seen.insert((pod[0], pod[1])), "duplicate pair {pod:?}");
+                seq.push((pod[0], pod[1]));
+            }
+            assert_eq!(seen.len(), count * count);
+            for d in 0..count {
+                assert!(seen.contains(&(d, d)), "mirror ({d}, {d}) missing");
+            }
+            epochs.push(seq);
+        }
+        assert_ne!(epochs[0], epochs[1], "consecutive epochs should reshuffle");
+    }
+    for sched in [DeckSchedule::Random, DeckSchedule::RoundRobin] {
+        let a = select_pod_for(8, 2, sched, 10, 3, 10);
+        let b = select_pod_for(8, 2, sched, 10, 3, 12);
+        assert_eq!(a, b);
     }
 }
 
@@ -193,7 +239,7 @@ fn precon_pool_jobs_1_and_jobs_2_produce_byte_identical_gxtrain() {
     let policies = gx_policy::Policies::builtin();
     let run_jobs = |jobs: &str, stem: &str| -> Vec<u8> {
         let out_json = format!("target/pair-tests/{stem}.json");
-        let train_file = format!("target/pair-tests/{stem}.gxtrain");
+        let train_file = format!("target/pair-tests/{stem}.gxtrain.zst");
         let _ = std::fs::remove_file(&train_file);
         let argv: Vec<String> = [
             "--candidate",

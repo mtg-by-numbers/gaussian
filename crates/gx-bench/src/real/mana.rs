@@ -60,7 +60,7 @@ impl RestrictedMana {
                     .any(|t| restricted(&t.ops, t.adds.len(), &t.words))
         });
         // Row `r` is the first face's rider of that class; its trigger's routine is
-        // `TRIGGERS + (face + 1) * 8 + index` (`RealBook::trigger_by_routine`).
+        // `trigger_routine(face + 1, index)` (`RealBook::trigger_by_routine`).
         let mut riders: Vec<gx_prog::mana_rider::Row> = Vec::new();
         for (k, x) in rows
             .iter()
@@ -74,7 +74,7 @@ impl RestrictedMana {
             let routine = x.trigger.map_or(0, |t| {
                 u16::try_from(k + 1)
                     .ok()
-                    .and_then(|k| (k * 8).checked_add(u16::from(t) + super::TRIGGERS))
+                    .and_then(|k| super::trigger_routine(k, t))
                     .expect("a mana rider's trigger routine id fits u16")
             });
             if let Some(r) = riders.get_mut(at).filter(|r| *r == &Default::default()) {

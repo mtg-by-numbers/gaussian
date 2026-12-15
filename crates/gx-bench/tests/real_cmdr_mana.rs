@@ -85,7 +85,7 @@ fn a_real_identity_land_pays_the_commanders_colours() {
     );
     let id = gx_compile::layout::identity(&cmdr.card);
     let book = RealBook::of(&[land, cmdr]).expect("the program");
-    assert!(book.has_flex_mana());
+    assert!(book.features().flex_mana);
     assert_eq!(book.identity(2), id, "the program serves the identity");
     assert_eq!(book.identity(1), 0, "a land of no colour");
     let mut g = Box::new(St::EMPTY);

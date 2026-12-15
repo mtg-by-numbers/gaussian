@@ -44,6 +44,10 @@ group! {
     /// The quality is tested on the row's own creature, not on the other one
     /// of the pair (CR 509.3a, 509.3d broken).
     BlockPairOtherReadsOwn,
+    /// A creature that can block an additional creature is offered no second
+    /// attacker, so one block event is all it ever makes (CR 509.1a, 509.3b
+    /// broken).
+    BlockExtraIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -74,6 +78,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BlockGroupNamesTheBlocker, "block-group-names-the-blocker"),
     (M::BlockPairOtherIgnored, "block-pair-other-ignored"),
     (M::BlockPairOtherReadsOwn, "block-pair-other-reads-own"),
+    (M::BlockExtraIgnored, "block-extra-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -146,6 +151,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.3d"],
         &["a-real-block-pair-trigger-tests-the-other-creature"],
     ),
+    (
+        M::BlockExtraIgnored,
+        &["509.3b"],
+        &["a-blocker-of-two-attackers-triggers-once-per-attacker"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -161,4 +171,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlockGroupNamesTheBlocker, "gx-core::trigger"),
     (M::BlockPairOtherIgnored, "gx-core::trigger"),
     (M::BlockPairOtherReadsOwn, "gx-core::trigger"),
+    (M::BlockExtraIgnored, "gx-core::control::combat"),
 ];

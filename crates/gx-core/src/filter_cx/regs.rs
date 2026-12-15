@@ -60,6 +60,16 @@ pub(crate) fn fill_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             super::targets::fill_resolving(cx.g, &*cx.d, f, fx, q);
         }
     }
+    if f.reads_event_player()
+        && let Some(d) = cx.frame(dest).filter(|d| d.kind == FrameKind::Resolve)
+    {
+        let q = cx.read(
+            usize::from(d.at)
+                + core::mem::offset_of!(gx_state::store::d04_control_stack::FrameResolve, obj),
+            4,
+        ) as u32;
+        fill_event(cx.g, fx, q);
+    }
     if f.needs & needs::OPERANDS == 0 || gx_state::mutant::on("fill-frame-skips-registers") {
         return;
     }
@@ -70,4 +80,25 @@ pub(crate) fn fill_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     };
     let regs = crate::control::resolve::load_regs(cx, usize::from(d.at));
     fill(fx, f, &regs.r, regs.dead);
+}
+
+/// Fills the triggering event's seat and object into `fx` for the trigger on
+/// the stack at `q`, for a pick a routine poses (CR 603.2, 608.2h): the object
+/// is its event group's first member, as `Exec::fill_event` reads it for a
+/// routine's own filters. A stack object with no group leaves the object unset.
+fn fill_event<G: GameStore>(g: &mut G, fx: &mut FilterCx, q: u32) {
+    use gx_state::store::resolve;
+    fx.event_player = crate::trigger::player::event_seat(g, q);
+    // Scoped wrong engine (CR 603.2, 608.2h): no object, so every candidate is "other".
+    if gx_state::mutant::on("event-object-unread-pick") {
+        return;
+    }
+    let r = g.regions();
+    let at = resolve(r.slots, gx_state::store::ObjRef::from_u32(q))
+        .and_then(|si| gx_state::event::emit::ability_group(r.slots, r.choices, usize::from(si)))
+        .map(|(at, _)| at);
+    fx.event_object = at
+        .and_then(gx_state::event::stack_word::run)
+        .and_then(|(first, _)| crate::exec::Exec::group_member_at(g, first))
+        .map_or(0, |o| o.to_u32());
 }

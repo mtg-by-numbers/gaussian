@@ -662,7 +662,7 @@ pub struct FilterCx {
     /// The earlier targets' name ids (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
     pub names: [u32; MAX_TARGET_REFS],
     /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for
-    /// none, for [`atom::OWNER_TARGET_PLAYER`]; a filter with no such atom never
+    /// none, for [`atom::OWNER_TARGET_PLAYER`] and [`atom::CONTROLLER_TARGET_PLAYER`]; a filter with no such atom never
     /// reads them.
     pub target_seats: [u8; MAX_TARGET_REFS],
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
@@ -686,6 +686,9 @@ pub struct FilterCx {
     /// none: read through `Program::meld_pair`, and only for a filter that
     /// [reads it](Filter::reads_meld_partner).
     pub meld_name: u32,
+    /// The name id of the ability's source (CR 201.2a, 201.5), 0 for none: read
+    /// only for a filter that [reads it](Filter::reads_source_name).
+    pub source_name: u32,
 }
 
 const fn one_hot(seat: u8, at: u32) -> u128 {

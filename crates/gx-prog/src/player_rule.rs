@@ -14,6 +14,10 @@
 
 use crate::filter::Filter;
 
+/// Bit of `GRANT_RULE`'s kind operand: the rule lasts the rest of the game, not
+/// the turn (CR 611.2a, 402.2). Not a [`kind`]: the row holds the kind alone.
+pub const FOR_GAME: u16 = 0x20;
+
 /// Most player rules one face holds.
 pub const MAX_PER_FACE: usize = 4;
 
@@ -148,6 +152,10 @@ impl Default for PlayerRule {
         Self::NONE
     }
 }
+
+/// `GRANT_RULE`'s kind operand with this bit set: the rule lasts until its
+/// seat's next turn begins (CR 611.2a, 500.1) rather than to the turn's end.
+pub const UNTIL_NEXT_TURN: u16 = 0x10;
 
 /// Whether `ops` holds a `GRANT_RULE`, the op that gives a seat a rule for the
 /// turn (CR 611.2a): the fact behind `Program::has_turn_rules`.

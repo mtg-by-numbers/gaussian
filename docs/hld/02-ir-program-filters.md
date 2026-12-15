@@ -1615,6 +1615,7 @@ two compares and never a scan of the table.
 | a triggered ability's subject | `cast_x`, row + 1 | in the trigger's batch (look-back), or when it leaves later | look-back built (08); later: new |
 | a triggered ability's source | `cast_flags` bits 0 to 12, row + 1 | in the trigger's batch, or when it leaves later | in the batch built; later: new |
 | an activated ability's source | `cast_flags` bits 0 to 12, row + 1 | when it leaves after 602.2a, a sacrifice cost included | new |
+| an activated ability's cost-tapped object | `pile` bits 0 to 12, row + 1 | when it leaves the battlefield while the ability waits (`SourceLki` cause bit 1; owner decision 12-15) | built: `act::lki`, `pop_stack` releases; `CopyStack` takes one more |
 | a spell | none | a spell's source is the spell | none |
 
 **Holder capture** (new). When a battlefield object leaves while an ability object names
@@ -1834,11 +1835,10 @@ is left out whole, named in `Dungeons::left_out` with the kinds that refused it.
 `Triggered` ability of `TriggerEvent::Room { name, leads_to }` (a lane, `lanes/dungeon.rs`); the
 compile gives the face one trigger row per room, in order, of `On::Room` (an inert row: the
 engine pends a room's ability itself, above) and `Row::dungeon`, the mask of each room's arrows,
-by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each: the
-routine id of a trigger packs eight to a row, `RealBook::trigger_by_routine`), so the initiative's
-dungeon, which has nine, lowers (its last room is `Library::RevealArrangeCounters`, a reveal whose
-card enters with counters and `Rest::Stay`) and refuses to compile (`engine:triggers per face`) until
-the routine id packing grows; every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
+by room name. A face holds at most twelve rooms (`spell::MAX_TRIGGERS`, one trigger each: the
+routine id of a trigger is `gx-bench::real::windows::trigger_routine`, eight to a row in the
+trigger window and the rest in a second one), so the initiative's dungeon, which has ten, no
+longer refuses for its count of rooms (`engine:triggers per face`); every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
 name. `RealBook::dungeons` lists the rows that hold a graph, the card id the row's. "Venture into
 the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`. The release's flag for
 a dungeon begun only by name (`Unique` of `VentureOnlyByName`) lowers to `Keyword::VentureOnlyByName`

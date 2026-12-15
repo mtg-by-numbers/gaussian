@@ -346,3 +346,105 @@ fn source_lki_rolls_back_byte_equal() {
     assert!(*g == snap, "the store is byte-equal");
     assert_eq!(g.lki_spill_pool.used, 0, "no facts entry survives");
 }
+
+/// An activated ability of `src` whose cost named `named` in its first choice
+/// word (CR 602.2b), as `power_x` writes it.
+fn ability_naming(g: &mut St, d: &mut Dv, src: ObjRef, named: ObjRef) -> ObjRef {
+    let ab = ability_bare(g, d, src);
+    let batch = next_batch(&mut *g).unwrap();
+    let w = Event::new(K::StackWord, batch)
+        .with_a(ab.to_u32())
+        .with_b(named.to_u32())
+        .with_c(gx_state::event::stack_word::c(
+            gx_state::event::stack_word::CHOICES,
+            0,
+            1,
+        ));
+    em(g, d, w, &[]).expect("the named object");
+    ab
+}
+
+fn ability_bare(g: &mut St, d: &mut Dv, src: ObjRef) -> ObjRef {
+    let batch = next_batch(&mut *g).unwrap();
+    let a = u32::from(free_slot(g));
+    em(
+        g,
+        d,
+        Event::new(K::PushAbility, batch)
+            .with_seat(0)
+            .with_a(a)
+            .with_b(src.to_u32())
+            .with_c(1)
+            .with_flags(ACTIVATED_FLAG),
+        &[],
+    )
+    .expect("an activated ability")
+}
+
+/// `SourceLki` of `departed`'s image on `ab`, cause bit 1 (the named object).
+fn paid_lki(g: &mut St, d: &mut Dv, ab: ObjRef, departed: ObjRef) -> Result<ObjRef, EmitError> {
+    let p = image(g, departed, 7);
+    let batch = next_batch(&mut *g).unwrap();
+    let ev = Event::new(K::SourceLki, batch)
+        .with_a(0)
+        .with_b(ab.to_u32())
+        .with_cause(2);
+    em(g, d, ev, &p)
+}
+
+/// (f) CR 608.2h, 602.2b, 702.184a: the object a cost named, once it has left,
+/// is held in the ability's `pile`, not its `cast_flags`; `CopyStack` takes
+/// one more reference and each `PopStack` releases its own; an image of
+/// another object is refused, and a second image writes nothing.
+#[test]
+fn the_object_a_cost_named_is_held_in_pile_and_released() {
+    use gx_state::event::push_ability::LKI_MASK;
+    let (mut g, mut d) = game();
+    let (src, tapped, other) = (
+        permanent(&mut g, 101),
+        permanent(&mut g, 102),
+        permanent(&mut g, 103),
+    );
+    let ab = ability_naming(&mut g, &mut d, src, tapped);
+    assert!(
+        matches!(paid_lki(&mut g, &mut d, ab, other), Err(EmitError::BadOperand(_))),
+        "an object the cost did not name is refused"
+    );
+    paid_lki(&mut g, &mut d, ab, tapped).expect("the named object's row");
+    let si = usize::from(ab.slot);
+    assert_eq!(g.slots[si].pile & LKI_MASK, 1, "row 0 + 1 in pile");
+    assert_eq!(g.slots[si].cast_flags & LKI_MASK, 0, "the source's field is its own");
+    paid_lki(&mut g, &mut d, ab, tapped).expect("a second image writes nothing");
+    assert_eq!(rows(&g).0[0], 1, "one holder");
+
+    let free = ObjRef {
+        slot: free_slot(&g),
+        incarnation: 0,
+    };
+    let batch = next_batch(&mut *g).unwrap();
+    let copy = Event::new(K::CopyStack, batch)
+        .with_seat(1)
+        .with_a(free.to_u32())
+        .with_b(ab.to_u32());
+    em(&mut g, &mut d, copy, &[]).expect("a copy");
+    assert_eq!(rows(&g).0[0], 2, "the copy takes a reference");
+    assert_eq!(g.slots[usize::from(free.slot)].pile & LKI_MASK, 1);
+
+    for stack_obj in [ab, ObjRef::from_u32(ab_copy(&g, free.slot))] {
+        let batch = next_batch(&mut *g).unwrap();
+        let pop = Event::new(K::PopStack, batch)
+            .with_a(stack_obj.to_u32())
+            .with_cause(Cause::Resolve as u8);
+        em(&mut g, &mut d, pop, &[]).expect("pop");
+    }
+    assert_eq!(rows(&g).1, 0, "the last pop frees the row");
+}
+
+/// The copy's `ObjRef` in slot `slot`.
+fn ab_copy(g: &St, slot: u16) -> u32 {
+    ObjRef {
+        slot,
+        incarnation: g.slots[usize::from(slot)].incarnation,
+    }
+    .to_u32()
+}

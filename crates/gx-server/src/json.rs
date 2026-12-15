@@ -133,6 +133,13 @@ impl Out {
         self
     }
 
+    /// Pre-formatted JSON text `v` as a standalone value or array element.
+    pub fn raw_value(&mut self, v: &str) -> &mut Self {
+        self.comma();
+        self.s.push_str(v);
+        self
+    }
+
     /// An integer as an array element.
     pub fn item(&mut self, v: i64) -> &mut Self {
         self.comma();

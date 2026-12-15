@@ -16,12 +16,16 @@ use gx_view::trig_index::{filter, flags};
 /// A player event names the seat in its own row (`Draw`, `GainLife`,
 /// `LoseLife`, a step's `StepBegin`, an `Act`); an object event names the
 /// controller the object had at the event (CR 603.10a, 608.2h), which the
-/// caller reads as `obj_ctl` ([`event_controller`]). Only a batch entry names
+/// caller reads as `obj_ctl` ([`event_controller`]). Only a batch entry (but an attack declaration, whose attacker names it) names
 /// no player: it fires once for the whole batch (CR 603.2c), so it writes `0`.
 #[inline]
 pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) -> u16 {
-    if (e.flags & flags::BATCH != 0 && ev.kind != K::DeclareAttacker as u8)
-        || x.ctl & group::BATCH_CONT != 0
+    // Engine point `batch-attack-names-no-player` (CR 603.2, 508.3a; wrong): a
+    // batched attack row names no player, so its body reads seat 0.
+    if x.ctl & group::BATCH_CONT != 0
+        || (e.flags & flags::BATCH != 0
+            && (ev.kind != K::DeclareAttacker as u8
+                || gx_state::mutant::on("batch-attack-names-no-player")))
     {
         return 0;
     }

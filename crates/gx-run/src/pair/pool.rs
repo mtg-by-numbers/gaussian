@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use gx_bench::real_cmdr::link::{self, List, Pool};
-use gx_bench::real_cmdr::names;
+use gx_bench::real_cmdr::names::{self, Line, Names, Resolved};
 use gx_bench::real_cmdr::stamp::Stamp;
 use gx_bench::real_cmdr::standins::{Stock, StoodIn, stand_in};
 use gx_prog::format::{FORMATS, FormatId};
@@ -129,6 +129,10 @@ pub struct PoolConfig {
     pub turns: Option<u32>,
     /// Whether to count engine allocations per apply (`--count-allocs`).
     pub count_allocs: bool,
+    /// Seats per pod (`2` or `4`).
+    pub seats: usize,
+    /// Format used to validate decks and start games (`Commander` or `Pauper`).
+    pub format: FormatId,
 }
 
 /// FNV-1a 64-bit hash.
@@ -194,6 +198,41 @@ pub fn in_split(stem: &str, split: DeckSplit, holdout: f64) -> bool {
                 DeckSplit::Train => !is_eval,
                 DeckSplit::All => true,
             }
+        }
+    }
+}
+
+/// Deterministic pod selector for `seats` (2 or 4) from `count >= seats` decks.
+/// For `seats == 2`, `RoundRobin` shuffles all `count * count` ordered pairs
+/// `(a, b)` (including mirrors) once per epoch; `Random` draws `(a, b)` in `0..count`.
+pub fn select_pod_for(
+    count: usize,
+    seats: usize,
+    schedule: DeckSchedule,
+    base_seed: u64,
+    seeds_per_pod: u64,
+    seed: u64,
+) -> Vec<usize> {
+    debug_assert!((seats == 2 || seats == N) && count >= seats);
+    if seats != 2 {
+        return select_pod(count, schedule, base_seed, seeds_per_pod, seed).to_vec();
+    }
+    let pod_id = seed.saturating_sub(base_seed) / seeds_per_pod.max(1);
+    match schedule {
+        DeckSchedule::Random => {
+            let mut rng = SplitMix64::new(pod_id ^ 0x517c_c1b7_2722_0a95);
+            vec![rng.range(count), rng.range(count)]
+        }
+        DeckSchedule::RoundRobin => {
+            let total = count * count;
+            let (epoch, slot) = (pod_id / total as u64, (pod_id % total as u64) as usize);
+            let mut rng = SplitMix64::new(epoch ^ 0x94d0_49bb_1331_11eb);
+            let mut perm: Vec<usize> = (0..total).collect();
+            for i in (1..total).rev() {
+                let j = rng.range(i + 1);
+                perm.swap(i, j);
+            }
+            vec![perm[slot] / count, perm[slot] % count]
         }
     }
 }
@@ -287,54 +326,120 @@ const _: () = {
     let _ = check;
 };
 
-/// Scans `dir` for `*.ids.tsv` files, sorted lexicographically by stem.
-fn scan_ids_tsv(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
-    let mut found = Vec::new();
-    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for entry in entries {
+/// Scans `dir` for `*.ids.tsv`, or else `*.tsv` / `*.txt`, sorted by stem.
+fn scan_deck_files(dir: &Path) -> Result<Vec<(String, PathBuf, bool)>, String> {
+    let (mut ids, mut tsv, mut txt) = (Vec::new(), Vec::new(), Vec::new());
+    for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
         let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
-        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+        let Some(name) = path
+            .is_file()
+            .then(|| path.file_name().and_then(|s| s.to_str()))
+            .flatten()
+        else {
             continue;
         };
-        let Some(stem) = name.strip_suffix(".ids.tsv") else {
-            continue;
-        };
-        found.push((stem.to_owned(), path));
+        if let Some(s) = name.strip_suffix(".ids.tsv") {
+            ids.push((s.to_owned(), path, true));
+        } else if let Some(s) = name.strip_suffix(".tsv") {
+            tsv.push((s.to_owned(), path, false));
+        } else if let Some(s) = name.strip_suffix(".txt") {
+            txt.push((s.to_owned(), path, false));
+        }
     }
+    let mut found = [ids, tsv, txt]
+        .into_iter()
+        .find(|v| !v.is_empty())
+        .unwrap_or_default();
     found.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(found)
 }
 
-/// Resolves, optionally stands in, and validates a single deck file.
-/// Returns `Ok(Some(entry))` if valid single-commander, `Ok(None)` if skipped.
+/// Resolves a `.tsv` or `.txt` deck file via `pool` with lazy `Names` fallback.
+fn resolve_text_deck(
+    text: &str,
+    pool: &Pool,
+    names_cache: &mut Option<Names>,
+) -> Result<Vec<Resolved>, String> {
+    let tsv = names::ids_tsv(text);
+    let lines: Vec<Line> = if tsv.is_empty() {
+        names::parse(text)
+    } else {
+        (1u32..)
+            .zip(tsv)
+            .map(|(at, (count, name, section))| Line {
+                count,
+                name,
+                section,
+                at,
+            })
+            .collect()
+    };
+    lines
+        .into_iter()
+        .map(|line| {
+            let oracle = match pool.resolve(&line.name) {
+                Some(id) => Some(id.to_owned()),
+                None => {
+                    if names_cache.is_none() {
+                        *names_cache = Some(Names::load().map_err(|m| game::missing(&m))?);
+                    }
+                    names_cache
+                        .as_ref()
+                        .and_then(|n| n.resolve(&line.name).ok())
+                        .map(str::to_owned)
+                }
+            };
+            Ok(Resolved {
+                line,
+                oracle,
+                by_name: true,
+                disagree: false,
+                nearest: Vec::new(),
+            })
+        })
+        .collect()
+}
+
+/// Resolves, optionally stands in, and validates a single deck file under `format`.
 fn load_one_deck(
     stem: String,
     path: &Path,
+    is_ids: bool,
+    format: FormatId,
     pool: &Pool,
     stock: Option<&Stock>,
+    names_cache: &mut Option<Names>,
 ) -> Result<Option<DeckEntry>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let (list, stood) = match stock {
-        None => (game::list_from_tsv(&text), None),
-        Some(stock) => {
-            let s = stand_in(&game::resolved(&text), pool, stock);
-            if !s.complete() {
-                return Ok(None);
+    let (list, stood) = if is_ids && stock.is_none() {
+        (game::list_from_tsv(&text), None)
+    } else {
+        let res = if is_ids {
+            game::resolved(&text)
+        } else {
+            resolve_text_deck(&text, pool, names_cache)?
+        };
+        match stock {
+            None => (names::list_of(&res), None),
+            Some(stock) => {
+                let s = stand_in(&res, pool, stock);
+                if !s.complete() {
+                    return Ok(None);
+                }
+                (names::list_of(&s.lines), Some(s))
             }
-            (names::list_of(&s.lines), Some(s))
         }
     };
-    if list.commanders.len() != 1 {
+    let want_cmd = usize::from(format == FormatId::Commander);
+    if list.commanders.len() != want_cmd {
         return Ok(None);
     }
     let Ok(linked) = link::link(pool, core::slice::from_ref(&list)) else {
         return Ok(None);
     };
-    if !linked.commanders.first().is_some_and(|c| c.len() == 1) {
-        return Ok(None);
-    }
-    let format = &FORMATS[FormatId::Commander as usize];
-    if linked.check(0, format).is_err() {
+    if linked.commanders.first().map_or(0, Vec::len) != want_cmd
+        || linked.check(0, &FORMATS[format as usize]).is_err()
+    {
         return Ok(None);
     }
     Ok(Some(DeckEntry { stem, list, stood }))
@@ -342,41 +447,59 @@ fn load_one_deck(
 
 impl DeckPool {
     /// Loads `link::Pool` (and `standins::Stock` if enabled) once, scans `cfg.dir`,
-    /// filters by `cfg.split`, validates single-commander decks, and requires at
-    /// least 4 valid decks.
+    /// filters by `cfg.split`, validates decks against `cfg.format`, and requires
+    /// at least `cfg.seats` valid decks.
     pub fn load(cfg: PoolConfig) -> Result<DeckPool, String> {
+        if cfg.seats != 2 && cfg.seats != N {
+            return Err(format!(
+                "--deck-pool requires 2 or {N} seats (got {})",
+                cfg.seats
+            ));
+        }
         let pool = Pool::load().map_err(|m| game::missing(&m))?;
         let stock = if cfg.standins {
             Some(Stock::load(&pool).map_err(|m| game::missing(&m))?)
         } else {
             None
         };
-        let all_files = scan_ids_tsv(&cfg.dir)?;
+        let all_files = scan_deck_files(&cfg.dir)?;
+        let mut names_cache = None;
         let mut decks = Vec::new();
         let mut skipped = 0usize;
-        for (stem, path) in all_files {
+        for (stem, path, is_ids) in all_files {
             if !in_split(&stem, cfg.split, cfg.holdout) {
                 continue;
             }
-            match load_one_deck(stem, &path, &pool, stock.as_ref())? {
+            match load_one_deck(
+                stem,
+                &path,
+                is_ids,
+                cfg.format,
+                &pool,
+                stock.as_ref(),
+                &mut names_cache,
+            )? {
                 Some(entry) => decks.push(entry),
                 None => skipped += 1,
             }
         }
+        let fmt_name = FORMATS[cfg.format as usize].name;
         eprintln!(
-            "pair: deck-pool {}: {} valid decks ({} skipped) [split={}, holdout={:.2}, schedule={}, standins={}]",
+            "pair: deck-pool {}: {} valid {fmt_name} decks ({} skipped) [seats={}, split={}, holdout={:.2}, schedule={}, standins={}]",
             cfg.dir.display(),
             decks.len(),
             skipped,
+            cfg.seats,
             cfg.split.as_str(),
             cfg.holdout,
             cfg.schedule.as_str(),
             cfg.standins,
         );
-        if decks.len() < N {
+        if decks.len() < cfg.seats {
             return Err(format!(
-                "--deck-pool {}: at least {N} valid single-commander decks are needed, found {} ({} skipped)",
+                "--deck-pool {}: at least {} valid {fmt_name} decks are needed, found {} ({} skipped)",
                 cfg.dir.display(),
+                cfg.seats,
                 decks.len(),
                 skipped
             ));
@@ -427,24 +550,45 @@ impl DeckPool {
         )
     }
 
-    /// Returns the linked 4-deck [`Tables`] for `seed`, using the bounded pod cache.
+    /// Deterministic deck indices for `seed` (`self.cfg.seats` entries).
+    pub fn pod_indices_for(&self, seed: u64) -> Vec<usize> {
+        select_pod_for(
+            self.decks.len(),
+            self.cfg.seats,
+            self.cfg.schedule,
+            self.cfg.base_seed,
+            self.cfg.seeds_per_pod,
+            seed,
+        )
+    }
+
+    /// Returns the linked [`Tables`] for `seed`, using the bounded pod cache.
     pub fn for_seed(&self, seed: u64) -> Result<Arc<Tables>, String> {
-        let idx = self.pod_indices(seed);
+        let idx = self.pod_indices_for(seed);
+        let key: [usize; N] = core::array::from_fn(|k| idx.get(k).copied().unwrap_or(usize::MAX));
         if let Some(hit) = self
             .cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&idx)
+            .get(&key)
         {
             return Ok(hit);
         }
+        let seats = self.cfg.seats;
         let lists: Vec<List> = idx.iter().map(|&i| self.decks[i].list.clone()).collect();
         let linked = link::link(&self.pool, &lists).map_err(|r| game::refused(&r))?;
-        if linked.decks.len() != N {
-            return Err(format!("{} decks linked, {N} needed", linked.decks.len()));
+        if linked.decks.len() != seats {
+            return Err(format!(
+                "{} decks linked, {seats} needed",
+                linked.decks.len()
+            ));
         }
-        let decks: [Vec<u16>; N] = core::array::from_fn(|k| linked.decks[k].clone());
-        let commanders: [u16; N] = core::array::from_fn(|k| linked.commanders[k][0]);
+        let decks: [Vec<u16>; N] = core::array::from_fn(|k| linked.decks[k.min(seats - 1)].clone());
+        let commanders: [u16; N] = if self.cfg.format == FormatId::Commander {
+            core::array::from_fn(|k| linked.commanders[k.min(seats - 1)][0])
+        } else {
+            [0; N]
+        };
         let stems: Vec<String> = idx.iter().map(|&i| self.decks[i].stem.clone()).collect();
         let stood_refs: Vec<Option<&StoodIn>> =
             idx.iter().map(|&i| self.decks[i].stood.as_ref()).collect();
@@ -454,7 +598,8 @@ impl DeckPool {
                 book: linked.book,
                 decks,
                 commanders,
-                seats: N,
+                seats,
+                format: self.cfg.format,
                 source: Source::Lists(stems),
                 standins: Stamp::of(&stood_refs),
                 max_turns: u32::MAX,
@@ -465,7 +610,7 @@ impl DeckPool {
         self.cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(idx, Arc::clone(&tables));
+            .insert(key, Arc::clone(&tables));
         Ok(tables)
     }
 }

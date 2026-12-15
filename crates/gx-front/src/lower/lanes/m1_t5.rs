@@ -4,7 +4,7 @@
 //! | Release shape | IR | CR |
 //! |---|---|---|
 //! | a spell with one target word, `count: UpTo(Constant K)` or `Between(1 or 0, Constant K)` with `2 <= K <= 8`, `distribute: Constant N` with `K <= N`, no chooser or constraint, whose every instruction is a `DealDamage` of `DistributedShare(0)` to `Targets(0)` | `K` targets (`TargetKind::UpTo`, the first plain for a minimum of 1), `Body::divided` = `Divided { total: N }`, and each instruction once per target `i` with `Targets(i)` and `Value::Share(i)` | 601.2d, 115.1, 120.2 |
-//! | the same spell whose `distribute` is not constant (an aggregate read as it is cast) and whose count is `UpTo(distribute)` or `AnyNumber` ("among any number of target creatures") | `MAX_READ` (4) optional targets, `Divided { up_to: total, total }` with the total's `Value`; the engine caps the chosen targets at the total read as the spell is cast | 601.2c, 601.2d, 115.1d |
+//! | the same spell whose `distribute` is not constant (an aggregate read as it is cast) and whose count is `UpTo(distribute)` or `AnyNumber` ("among any number of target creatures") | `MAX_READ` (7) optional targets, `Divided { up_to: total, total }` with the total's `Value`; the engine caps the chosen targets at the total read as the spell is cast | 601.2c, 601.2d, 115.1d |
 //! | `DistributedShare(i)` | `Value::Share(i)` | 601.2d |
 //!
 //! The controller divides `N` as the spell is put on the stack, at least 1 to
@@ -12,6 +12,11 @@
 //! resolution, and a target gone illegal by then loses its share (CR 608.2b).
 //! Any other division (a count of X, a total that is not constant, an
 //! activated or triggered ability, other instructions) keeps today's refusal.
+//!
+//! The routine holds one register per target and one for every share, so a
+//! word reads at most 7 targets; a constant word of 8 lowers and is refused at
+//! compile (`compile:registers`). A legal choice above 7 is not offered: that
+//! is the store's size (`MAX_TARGETS`), not this lane's.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -36,7 +41,7 @@ const MAX: i64 = 8;
 
 /// The most targets of a word whose total is read as the spell is cast: each
 /// target keeps a register for its share beside its own (the routine has 8).
-const MAX_READ: i64 = 4;
+const MAX_READ: i64 = 7;
 
 /// A divided word: its most targets, its total and whether one is required.
 struct Word {

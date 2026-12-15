@@ -18,6 +18,7 @@ pub(in crate::routine) mod cast;
 mod compound;
 pub(in crate::routine) mod echo;
 pub(in crate::routine) mod renowned;
+mod tribute;
 
 /// A condition the trigger row tests when the event occurs, folded to one
 /// count or one source test.
@@ -68,6 +69,9 @@ pub(super) enum Fold {
     /// Mana spent to cast the source (`false`) or the event's subject (`true`),
     /// query byte `arg`, compared with a number (CR 601.2h, 207.2c, 603.4).
     ManaSpent(bool, u8, Cmp, i32),
+    /// Mana spent to cast the event's subject compared with the source's
+    /// power (`false`) or toughness (`true`): increment (CR 702.191a, 603.4).
+    ManaVsSize(bool, Cmp),
     /// Seat `0` (controller), `1` (event seat) or `2` (active) has max speed
     /// (`speed >= 4`, CR 702.179e, 603.4); negated when the bool is set.
     MaxSpeed(u8, bool),
@@ -93,6 +97,7 @@ fn source_row(k: &C) -> Cond {
     match k {
         C::EchoDue => echo::row(),
         C::SourceCast(z) => cast::row(*z),
+        C::TributeNotPaid => tribute::row(),
         _ => alt::row(),
     }
 }
@@ -110,6 +115,8 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Life(PlayerRef::You) => Fold::Life(cond::LIFE, op, n),
         Expr::Life(PlayerRef::EventSubject) => Fold::Life(cond::EVENT_LIFE, op, n),
         Expr::LowestLife => Fold::Life(cond::LOWEST_LIFE, op, n),
+        // CR 603.4, 601.2i: the most one player cast last turn, read when the event occurs.
+        Expr::SpellsLastTurnMax => Fold::Life(cond::SPELLS_LAST_TURN_MAX, op, n),
         Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
         // CR 603.4, 608.2h: the source's own power (or toughness or mana
         // value), as it is or as it last existed: the source passes a test of
@@ -117,7 +124,7 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Of(p, ObjRef::Source) => Fold::Source(Filter::Compare(*p, op, Value::Fixed(n))),
         Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
         // CR 603.4, 500.4: a this-turn tally, the history lane's row.
-        Expr::TurnHistory(..) | Expr::Watched { .. } => {
+        Expr::TurnHistory(..) | Expr::Watched { .. } | Expr::WatchedBy { .. } => {
             Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n)))
         }
         // CR 601.2h, 207.2c, 603.4: mana spent to cast the source or the event's subject.
@@ -170,6 +177,7 @@ fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
         Fold::MaxSpeed(s, neg) => Fold::MaxSpeed(s, !neg),
         Fold::ManaSpent(ev, arg, op, n) => Fold::ManaSpent(ev, arg, negate(op), n),
         Fold::CastX(op, n) => Fold::CastX(negate(op), n),
+        Fold::ManaVsSize(t, op) => Fold::ManaVsSize(t, negate(op)),
         Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
         Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
         Fold::CountVsCounters(s, op, c) => Fold::CountVsCounters(s, negate(op), c),
@@ -198,6 +206,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Compare(Value::Count(a), op, Value::Count(b)) => {
             Fold::CountVs((**a).clone(), *op, (**b).clone())
         }
+        C::Compare(Value::Expr(a), op, Value::Expr(b)) => mana_vs_size(a, *op, b, k)?,
         C::Compare(Value::Count(s), op, Value::Expr(e)) => counters_vs(s, *op, e, k)?,
         C::Compare(Value::Expr(e), op, Value::Count(s)) => counters_vs(s, swap(*op), e, k)?,
         C::Compare(v, op, Value::Fixed(n)) if !matches!(v, Value::Fixed(_)) => {
@@ -224,7 +233,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         }
         // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
         // alternative cost paid (`alt::row`).
-        C::EchoDue | C::AltCostPaid | C::SourceCast(_) => Fold::Versus(k.clone()),
+        C::EchoDue | C::AltCostPaid | C::SourceCast(_) | C::TributeNotPaid => {
+            Fold::Versus(k.clone())
+        }
         // CR 702.112a, 702.112b: the source's renowned designation.
         C::Renowned => Fold::Renowned(true),
         // CR 702.178a, 702.179e: seat has max speed (`speed >= 4`).
@@ -247,6 +258,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::HadCounters
                         | Fold::Renowned(_)
                         | Fold::ManaSpent(..)
+                        | Fold::ManaVsSize(..)
                         | Fold::CastX(..)
                         | Fold::MaxSpeed(..),
                     )
@@ -316,14 +328,16 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
 /// test when the event occurs; the routine tests it again on resolution (CR
 /// 603.4), when the source has left (a new object, CR 400.7) it fails.
 fn source_in_its_zones(k: &C) -> bool {
-    let C::Is(ObjRef::Source, Filter::AnyOf(zones)) = k else {
-        return false;
-    };
-    matches!(
-        zones.as_slice(),
-        [Filter::Zone(Zone::Battlefield), Filter::Zone(Zone::Command)]
-            | [Filter::Zone(Zone::Command), Filter::Zone(Zone::Battlefield)]
-    )
+    match k {
+        // The command zone alone (CR 113.6b, 903.6).
+        C::Is(ObjRef::Source, Filter::Zone(Zone::Command)) => true,
+        C::Is(ObjRef::Source, Filter::AnyOf(zones)) => matches!(
+            zones.as_slice(),
+            [Filter::Zone(Zone::Battlefield), Filter::Zone(Zone::Command)]
+                | [Filter::Zone(Zone::Command), Filter::Zone(Zone::Battlefield)]
+        ),
+        _ => false,
+    }
 }
 
 /// The two members of the compound intervening "if" of body `b` (CR 603.4)
@@ -417,7 +431,9 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
-        Fold::Versus(k @ (C::EchoDue | C::AltCostPaid | C::SourceCast(_))) => source_row(&k),
+        Fold::Versus(k @ (C::EchoDue | C::AltCostPaid | C::SourceCast(_) | C::TributeNotPaid)) => {
+            source_row(&k)
+        }
         Fold::Renowned(on) => renowned::row(on),
         Fold::Versus(k) => super::super::players::row(&k, st)?,
         // CR 603.10a: the subject as it left, tested when the event occurs.
@@ -438,6 +454,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             ..Cond::NONE
         },
         Fold::ManaSpent(ev, arg, op, n) => mana_spent_row(ev, arg, op, n)?,
+        Fold::ManaVsSize(tough, op) => mana_vs_size_row(tough, op),
         Fold::CastX(op, n) => Cond {
             kind: cond::CAST_X,
             cmp: code(op),
@@ -481,4 +498,24 @@ fn kicked_row(mask: i16, not: bool, on: Option<On>) -> Result<Cond, Refusal> {
         value: mask,
         ..Cond::NONE
     })
+}
+
+/// CR 702.191a, 603.4: mana spent to cast the event's subject against the
+/// source's power or toughness, else `k` refuses.
+fn mana_vs_size(a: &Expr, op: Cmp, b: &Expr, k: &C) -> Result<Fold, Refusal> {
+    match (a, b) {
+        (
+            Expr::ManaSpent(ObjRef::EventSubject, 0x3F),
+            Expr::Of(p @ (Prop::Power | Prop::Toughness), ObjRef::Source),
+        ) => Ok(Fold::ManaVsSize(*p == Prop::Toughness, op)),
+        _ => refuse(k),
+    }
+}
+
+/// The row of [`Fold::ManaVsSize`]: the number it compares with is read from
+/// the source when the event occurs.
+fn mana_vs_size_row(tough: bool, op: Cmp) -> Cond {
+    use gx_prog::filter::mana_spent as q;
+    let size = if tough { q::VS_TOUGHNESS } else { q::VS_POWER };
+    gx_prog::spell::mana_spent(u16::from(q::ANY) | q::EVENT_SUBJECT | size, code(op), 0)
 }

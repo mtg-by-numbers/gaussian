@@ -14,6 +14,7 @@ use crate::filter::{Refusal, Site, Subtypes};
 use crate::routine::counter;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Counter, Mana};
+use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::costmod::{self, flag};
 use gx_prog::filter::atom;
 use gx_prog::spell::{GENERIC, Pips};
@@ -43,9 +44,36 @@ const fn lane(m: Mana) -> usize {
 
 /// Compiles the cost modifier `m` into `rows`.
 pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
-    if rows.mods.len() >= MAX_PER_FACE {
-        return Err("engine:cost modifiers".into());
+    row_with(m, st, rows, false)
+}
+
+/// [`row`] for a modifier its source works from the command zone as well as
+/// the battlefield (CR 113.6b, 903.6): the row is flagged [`flag::COMMAND`],
+/// and a leading "other than this" on the spell is the row's [`flag::OTHER`]
+/// (the source is never a spell it changes).
+pub fn row_in_command(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    row_with(m, st, rows, true)
+}
+
+/// `f` without its conjuncts that exclude the source ("other"), and whether it had one.
+fn without_self(f: &Filter) -> (Filter, bool) {
+    let Filter::AllOf(parts) = f else {
+        return (f.clone(), false);
+    };
+    let other =
+        |p: &Filter| matches!(p, Filter::Not(x) if **x == Filter::SameObject(ObjRef::Source));
+    if !parts.iter().any(other) {
+        return (f.clone(), false);
     }
+    let rest: Vec<Filter> = parts.iter().filter(|p| !other(p)).cloned().collect();
+    let kept = match <[Filter; 1]>::try_from(rest) {
+        Ok([one]) => one,
+        Err(rest) => Filter::AllOf(rest),
+    };
+    (kept, true)
+}
+
+fn pips_of(m: &CostMod) -> Result<Pips, Refusal> {
     let mut pips: Pips = [0; 8];
     for &(colour, n) in &m.pips {
         let at = colour.map_or(GENERIC, lane);
@@ -54,13 +82,36 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             .ok_or_else(|| "engine:cost modifiers".to_owned())?;
         *p = p.saturating_add(n);
     }
+    Ok(pips)
+}
+
+/// The flag bits of a row besides who it changes.
+fn flags_of(m: &CostMod, command: bool, other: bool) -> u8 {
+    let bit = |on: bool, f: u8| if on { f } else { 0 };
+    bit(m.increase, flag::INCREASE)
+        | bit(m.coloured_only, flag::COLOURED_ONLY)
+        | bit(m.scale == Scale::PerCommanderCast, flag::PER_CMDR_CAST)
+        | bit(command, flag::COMMAND)
+        | bit(other, flag::OTHER)
+}
+
+fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Result<(), Refusal> {
+    if rows.mods.len() >= MAX_PER_FACE {
+        return Err("engine:cost modifiers".into());
+    }
+    let pips = pips_of(m)?;
     let who = match m.who {
         Who::You => flag::YOU,
         Who::Opponents => flag::OPPONENTS,
         Who::All => flag::YOU | flag::OPPONENTS,
     };
+    let (spells, other) = if command {
+        without_self(&m.spells)
+    } else {
+        (m.spells.clone(), false)
+    };
     let filter =
-        crate::filter::compile_with(&m.spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
+        crate::filter::compile_with(&spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
     // A row is read from the battlefield, where "this spell" is no spell.
     if filter
         .atoms
@@ -75,11 +126,14 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Scale::PerSourceCounter(Counter::PlusOne) => counter::PLUS_ONE,
         Scale::PerSourceCounter(Counter::MinusOne) => counter::MINUS_ONE,
         Scale::PerSourceCounter(_) => return Err("engine:cost modifier counter".into()),
-        Scale::PerControlled(_) => 0,
+        Scale::PerControlled(_) | Scale::PerCommanderCast => 0,
     };
     let per_type = match m.scale {
         Scale::PerControlled(t) if !m.increase => 1u16 << crate::filter::type_bit(t),
         Scale::PerControlled(_) => return Err("engine:cost modifier count increase".into()),
+        Scale::PerCommanderCast if m.increase => {
+            return Err("engine:cost modifier count increase".into());
+        }
         _ => 0,
     };
     // A coloured-only mark on an increase has no meaning: refused.
@@ -87,13 +141,7 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         return Err("engine:cost modifier coloured only".into());
     }
     rows.mods.push(costmod::CostMod {
-        flags: who
-            | if m.increase { flag::INCREASE } else { 0 }
-            | if m.coloured_only {
-                flag::COLOURED_ONLY
-            } else {
-                0
-            },
+        flags: who | flags_of(m, command, other),
         per_counter,
         per_type,
         pips,
