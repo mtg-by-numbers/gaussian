@@ -516,9 +516,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   A paid source whose abilities are every whole bundle of `n` units over
   two or more types (two of A, one each of A and B, or two of B: one ability
   per bundle) is one entry of `n` units each chosen on its own among those
-  types (`INDEPENDENT`), up to 8 bundles. Any other set of bundles keeps the
-  first bundle's answer and counts in `mana_approx`: a cast that needs a
-  later bundle is not listed until the mana is made by hand.
+  types (`INDEPENDENT`), up to 8 bundles. Exactly two other whole bundles
+  (constant, up to two types and 15 units a type, no restriction class) are
+  one entry whose two words are the bundles packed as counts per type
+  (`BUNDLE_PAIR`): the search tries each as the entry's yield. Any other set
+  of bundles keeps the first bundle's answer and counts in `mana_approx`: a
+  cast that needs a later bundle is not listed until the mana is made by hand.
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by
