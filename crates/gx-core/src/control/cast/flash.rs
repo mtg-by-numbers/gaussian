@@ -39,8 +39,34 @@ pub(super) fn ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if !prog.has_flash_for() {
         return Ok(false);
     }
+    if prog.has_turn_rules() && turn_covers(cx.g, prog, seat, card_face) {
+        return Ok(true);
+    }
     let rules = player_rules::active(cx, seat, gx_prog::player_rule::kind::FLASH_FOR)?;
     Ok(any_covers(prog, rules, seat, card_face))
+}
+
+/// Whether a rule an effect gave `seat` for the turn covers the face (CR 601.3e,
+/// 611.2a; `marks::link::TURN_RULE`): a row's number is 1 for any spell, or 2
+/// plus the signature bit of the one card type it covers.
+#[cold]
+#[inline(never)]
+fn turn_covers<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    seat: u8,
+    (card, face): (u16, u8),
+) -> bool {
+    // Wrong on purpose under a mutant: the rule is never read.
+    if gx_state::mutant::on("turn-flash-ignored") {
+        return false;
+    }
+    // Wrong on purpose under a mutant: a rule for one type covers every spell.
+    let any_type = gx_state::mutant::on("turn-flash-any-type");
+    let types = prog.face(card, face).types;
+    crate::marks::turn_rule::any(g, seat, gx_prog::player_rule::kind::FLASH_FOR, |n| {
+        n == 1 || any_type || (n >= 2 && types & (1 << (n - 2)) != 0)
+    })
 }
 
 /// [`ok`] from the permanents a listing found once (`Listing::sources`): which
@@ -53,6 +79,9 @@ pub(super) fn ok_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     card_face: (u16, u8),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
+    if prog.has_turn_rules() && turn_covers(cx.g, prog, seat, card_face) {
+        return Ok(true);
+    }
     let Some(rules) = found.rules(prog) else {
         return ok(cx, seat, card_face);
     };

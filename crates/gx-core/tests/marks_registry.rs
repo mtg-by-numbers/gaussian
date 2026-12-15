@@ -193,6 +193,9 @@ fn link_ids_sit_in_their_ranges_and_never_overlap() {
     assert!(!overlaps(link::CARD, link::PER_TURN));
     assert!(!overlaps(link::CARD, link::ENGINE));
     assert!(!overlaps(link::PER_TURN, link::ENGINE));
+    assert!(!overlaps(link::GAME, link::CARD));
+    assert!(!overlaps(link::GAME, link::PER_TURN));
+    assert!(!overlaps(link::GAME, link::ENGINE));
     assert!(
         link::ACT_LIMIT_BIT > link::ENGINE.1,
         "the once-each-turn bit sits above every engine id"
@@ -210,7 +213,10 @@ fn link_ids_sit_in_their_ranges_and_never_overlap() {
 
     for &(id, name) in link::ALL {
         assert!(
-            in_range(id, link::ENGINE) || in_range(id, link::PER_TURN) || id == link::LOYALTY,
+            in_range(id, link::ENGINE)
+                || in_range(id, link::PER_TURN)
+                || in_range(id, link::GAME)
+                || id == link::LOYALTY,
             "link id {name} ({id:#06X}) is in no link range"
         );
         assert!(
