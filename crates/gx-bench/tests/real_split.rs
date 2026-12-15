@@ -53,7 +53,7 @@ fn the_program_serves_the_three_faces() {
     let refs: Vec<&Lowered> = p.iter().collect();
     let book = RealBook::of(&refs).expect("the cards enter the real program");
     assert_eq!(book.layout(1), layout::SPLIT);
-    assert!(book.has_faces());
+    assert!(book.features().faces);
     let (whole, left, right) = (book.face(1, 0), book.face(1, 1), book.face(1, 2));
     let names = [whole.name, left.name, right.name];
     assert!(

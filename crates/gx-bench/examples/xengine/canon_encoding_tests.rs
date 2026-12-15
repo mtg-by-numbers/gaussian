@@ -23,6 +23,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone;
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
 use gx_view::repl_index::stub as repl_stub;
 
@@ -256,10 +257,12 @@ impl Program for EncBook {
         })
     }
 
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
-
     fn trigger(&self, card: u16, _face: u8, i: u8) -> Option<Trigger<'_>> {
         (card == CARD_WATCHER && i == 0).then_some(Trigger {
             on: On::Enter,

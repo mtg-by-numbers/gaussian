@@ -1,5 +1,5 @@
 //! `gx-bench::real::faces`: the cards with more than one face in the real-card
-//! program (CR 712.1, 716.1, 709.1; `Program::layout`, `Program::has_faces`).
+//! program (CR 712.1, 716.1, 709.1; `Program::layout`, `Features::faces`).
 //!
 //! A transforming or modal double-faced card, an Adventure card and a split
 //! card compile to one row per face (`gx_compile::layout::compile_card`): two
@@ -298,7 +298,7 @@ impl Faces {
         self.rooms
     }
 
-    /// Whether some card has a face past face 0 (`Program::has_faces`).
+    /// Whether some card has a face past face 0 (`Features::faces`).
     pub fn any(&self) -> bool {
         self.any
     }

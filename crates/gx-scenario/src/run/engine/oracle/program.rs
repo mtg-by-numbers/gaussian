@@ -360,11 +360,8 @@ impl Program for OracleBook {
         fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
-        fn has_faces(&self) -> bool;
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
-        fn has_triggers(&self) -> bool;
-        fn has_flex_mana(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
         fn has_landwalk(&self) -> bool;

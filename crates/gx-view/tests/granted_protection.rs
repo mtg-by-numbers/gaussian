@@ -17,6 +17,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::n4::{Derived as Dv, S, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
 use gx_view::chars::{self, PROTECTION_FILTERED, PROTECTION_ID_ARG, kw};
 use gx_view::derive::{self, Buffer, ViewId};
@@ -173,8 +174,8 @@ impl Program for Prog {
         })
     }
 
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
     }
 }
 

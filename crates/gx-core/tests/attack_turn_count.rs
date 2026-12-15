@@ -52,10 +52,6 @@ impl Program for Book {
         f
     }
 
-    fn has_triggers(&self) -> bool {
-        self.on()
-    }
-
     fn features(&self) -> Features {
         Features {
             triggers: self.on(),
