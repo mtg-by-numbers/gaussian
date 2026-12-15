@@ -1188,6 +1188,59 @@ phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed cards,
 life paid and sacrificed permanents are reversible. Every other mana ability is
 reversed; the seat can activate it again with priority (CR 734.2).
 
+**Ruling: what a rolled-back cast keeps** (the one rule; [04](04-control-stack.md)
+points here). A mana ability activated during the failed cast is kept (CR 734.1)
+when it moved a card to a library, moved a library card to a zone other than the
+stack (a draw or a mill a replacement lets through), shuffled a library, or
+revealed library cards (a replacement that sends a card into a library revealed
+does the first, third and fourth at once); and when its mana was spent on a kept
+one, which makes every earlier mana ability of the cast kept when a kept one
+paid a mana cost. Every other mana ability is reversed with the mark: a tap,
+life paid, a sacrifice to a graveyard, a card revealed from a hand.
+
+734.1 makes reversal optional, so keeping more is legal and no unit needs to
+remember its source.
+
+Rollback undoes to the mark, then re-emits each kept ability's records as one
+event batch through phases 2, 3 and 4 of [03's batch
+contract](03-events-journal.md#event-batches), skipping only phase 1 (their
+replacements already applied): the look-back probe of phase 2 sees a sacrificed
+source leave the battlefield (that artifact, CR 603.10a) and takes its LKI copy,
+phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed cards,
+life paid and sacrificed permanents are reversible. Every other mana ability is
+reversed; the seat can activate it again with priority (CR 734.2).
+
+**Ruling: what a rolled-back cast keeps** (the one rule; [04](04-control-stack.md)
+points here). A mana ability activated during the failed cast is kept when it
+did one of the first four things below (or its mana was spent by a kept one), and is reversed otherwise (CR 734.1):
+
+<details>
+<summary>What a rolled-back cast keeps: 6 classes</summary>
+
+| Class | Kept | Example |
+|---|---|---|
+| A card moved to a library | yes | a sacrificed source a replacement sends to its owner's library |
+| A library card moved to a zone other than the stack | yes | a draw or a mill a replacement lets through |
+| A library shuffled | yes | the shuffle that follows a card joining a library |
+| Library cards revealed | yes | the reveal a replacement adds as a card joins a library |
+| Mana spent on another mana ability that was kept | yes | every earlier mana ability of the cast, when a kept one paid a mana cost |
+| Anything else: tapping, life paid, a sacrifice to the graveyard, a card revealed from a hand | no | undone with the mark; the card or permanent is as before |
+
+</details>
+
+734.1 makes reversal optional, so keeping a reversible ability is legal and
+never wrong; reversing a kept one is. A card cast from exile face down turns
+face up under the cast's mark
+([`begin.rs`](../../crates/gx-core/src/control/cast/begin.rs), `push_spell`) and
+is hidden again on rollback: an exile or hand reveal is not a library reveal.
+
+Status at `86bb5ea73`: the mark buffer, the keep record and the re-emit exist
+(`gx-state` `keep`, `rollback`), but no engine path calls `keep` yet
+(`crates/gx-core/tests/rollback_keeps.rs` plays the caller), so today every mana
+ability of a failed cast is reversed, including the four classes above. One
+scenario per class (`scenarios/734`) follows the caller; until then none can
+pass.
+
 **Activated abilities with targets** (CR 602.2b, 601.2c; w5-attach2). An
 ability whose effect names targets goes from stage 0 (`PushAbility`) to
 stage 2: the frame keeps the new stack object in its `modes` word (an
