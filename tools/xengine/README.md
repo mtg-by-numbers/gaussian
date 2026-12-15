@@ -262,6 +262,13 @@ that gaussian and a partner both support.
   reads the returned counts file (`schema fuzz/counts/1`: games, identical, `excluded_by_reason`, `classes`, `pool_hash`,
   `deck_digests`; any other field, a name included, is refused, as are a pool hash or deck digests that differ from the
   export) and adds it to the private summary.
+- **Format `partner-b` (#3697)**: `export.py export ... --format partner-b --start start.jsonl` takes the file that
+  `xengine --deal ordered --start-out` wrote for the corpus and adds `decks/pXX/*.order.tsv` (`index<TAB>Oracle id`,
+  every card in the order the ordered deal deals it) and `start.jsonl`, refusing a start file whose seeds, decks or
+  deal order do not fit the corpus. The order is carried by the start file and the order files, not by the partner's
+  match constructor, so the driver deals from them and need not keep decklist order. `canon_map.rs` names no engine and
+  reads the start line as a per-seat card order, so it needs no change for the partner's trace. The result import is
+  the one above (the family scope is PR 2).
 
 ```sh
 python3 -I tools/xengine/fuzz/pool.py build --facts FACTS.tsv --partner-ids PARTNER.txt \
