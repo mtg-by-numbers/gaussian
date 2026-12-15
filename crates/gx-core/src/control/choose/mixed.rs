@@ -117,6 +117,29 @@ pub(super) fn source_zone(sl: &Slot, n: usize) -> bool {
     }
 }
 
+/// The slots of objects an ability on the stack refers to as its source that
+/// have since left the zone they were in and are still in a zone (CR 609.7a:
+/// "any object referred to by an object on the stack ... even if that object is
+/// no longer in the zone"): the slot of the ability's `stack_source` whose
+/// incarnation has moved on.
+pub(super) fn referred(slots: &[Slot], n: usize) -> impl Iterator<Item = usize> + '_ {
+    slots
+        .iter()
+        .filter(move |a| {
+            a.zone == zone::stack(n)
+                && a.stack_source != 0
+                && a.stack_source != gx_state::event::emit::SOURCELESS
+        })
+        .map(|a| gx_state::store::ObjRef::from_u32(a.stack_source))
+        .filter(|o| {
+            !gx_state::mutant::on("source-pick-ignores-stack-refs")
+                && slots
+                    .get(usize::from(o.slot))
+                    .is_some_and(|s| s.zone != zone::NONE && s.incarnation != o.incarnation)
+        })
+        .map(|o| usize::from(o.slot))
+}
+
 /// Marks the candidates of the source-of-damage frame `at` ([`source_zone`]
 /// slots that pass `f`) and flags the frame.
 pub(crate) fn begin_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

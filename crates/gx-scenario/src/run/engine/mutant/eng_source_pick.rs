@@ -9,24 +9,40 @@ group! {
     /// The pick offers only permanents: a spell on the stack and an object of
     /// the command zone are no choice of a source (CR 120.7, 609.7a).
     SourcePickBattlefieldOnly,
+    /// The pick leaves out an object an ability on the stack refers to that
+    /// has left its zone (CR 609.7a).
+    SourcePickIgnoresStackRefs,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::SourcePickBattlefieldOnly, "source-pick-battlefield-only")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::SourcePickBattlefieldOnly, "source-pick-battlefield-only"),
+    (M::SourcePickIgnoresStackRefs, "source-pick-ignores-stack-refs"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::SourcePickBattlefieldOnly,
-    &["609.7a", "120.7"],
-    &[
-        "a-source-of-damage-may-be-a-spell-on-the-stack",
-        "a-source-of-damage-may-be-an-object-of-the-command-zone",
-    ],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::SourcePickBattlefieldOnly,
+        &["609.7a", "120.7"],
+        &[
+            "a-source-of-damage-may-be-a-spell-on-the-stack",
+            "a-source-of-damage-may-be-an-object-of-the-command-zone",
+        ],
+    ),
+    (
+        M::SourcePickIgnoresStackRefs,
+        &["609.7a"],
+        &["a-real-source-pick-offers-a-sacrificed-object-its-ability-on-the-stack-refers-to"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::SourcePickBattlefieldOnly, "gx-core::control::choose::mixed")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::SourcePickBattlefieldOnly, "gx-core::control::choose::mixed"),
+    (M::SourcePickIgnoresStackRefs, "gx-core::control::choose::mixed"),
+];
