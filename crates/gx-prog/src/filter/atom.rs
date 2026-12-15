@@ -172,6 +172,11 @@ pub const ATTACHED_ANY: u8 = 36;
 /// `Program::meld_pair` gives the source; a source with no pair matches nothing
 /// (`EQ` false, `NE` true).
 pub const MELD_PARTNER: u8 = 37;
+/// The candidate is the object the triggering event names (CR 603.2, 608.2h):
+/// `EQ` is, `NE` is "other than" it. Reads [`Candidate::obj`](super::Candidate::obj)
+/// against [`FilterCx::event_object`](super::FilterCx::event_object); an ability
+/// with no such object matches nothing (`EQ` false, `NE` true).
+pub const EVENT_OBJECT: u8 = 38;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -215,6 +220,7 @@ pub const ALL: &[(u8, &str)] = &[
     (OWNER_TARGET_PLAYER, "OWNER_TARGET_PLAYER"),
     (ATTACHED_ANY, "ATTACHED_ANY"),
     (MELD_PARTNER, "MELD_PARTNER"),
+    (EVENT_OBJECT, "EVENT_OBJECT"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

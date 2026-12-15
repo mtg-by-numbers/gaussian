@@ -135,6 +135,28 @@ impl Exec<'_> {
         (end <= g.regions().targets.len()).then_some((first, count))
     }
 
+    /// Fills the triggering event's seat and object into `cx`, for a filter that
+    /// reads them (CR 603.2, 608.2h): the object is the event group's first member.
+    pub(super) fn fill_event<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        f: &pf::Filter,
+        cx: &mut FilterCx,
+    ) {
+        if !f.reads_event_player() {
+            return;
+        }
+        cx.event_player = crate::trigger::player::event_seat(g, self.stack_obj);
+        // Scoped wrong engine (CR 603.2, 608.2h): no object, so every candidate is "other".
+        if gx_state::mutant::on("event-object-unread") {
+            return;
+        }
+        cx.event_object = self
+            .group_run(g)
+            .and_then(|(first, _)| Self::group_member_at(g, first))
+            .map_or(0, ObjRef::to_u32);
+    }
+
     /// Whether event-group member `o` passes `f`: a live phased-out member is
     /// skipped (CR 702.26b); pure `EVENT_GROUP` passes any other live or
     /// departed member directly, while extra clauses/atoms test live `chars`
@@ -187,6 +209,7 @@ impl Exec<'_> {
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
         // source's own, read only for an atom that asks for it.
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
+        self.fill_event(g, f, &mut cx); // CR 603.2
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.

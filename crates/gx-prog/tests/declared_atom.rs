@@ -185,3 +185,20 @@ fn the_wider_seat_atom_reads_an_opponent_beside_their_walker() {
     let you = with(atom::ATTACKING_SEAT_OR_WALKER, cmp::EQ, i16::from(defender::YOU));
     assert!(!filter::test(&you, &cand(0, defender::OTHER_WALKER), &cx(0)));
 }
+
+/// `EVENT_OBJECT` (CR 603.2, 608.2h): `EQ` is the object the event names, `NE`
+/// is "other than" it; with no such object `EQ` matches nothing and `NE` all.
+/// It shares the event-player fill (`reads_event_player`).
+#[test]
+fn the_event_object_atom_excludes_only_the_events_object() {
+    let (eq, ne) = (with(atom::EVENT_OBJECT, cmp::EQ, 1), with(atom::EVENT_OBJECT, cmp::NE, 1));
+    assert!(eq.reads_event_player() && ne.needs & needs::EVENT_PLAYER != 0);
+    let cx = FilterCx { event_object: 0x0100_0007, ..FilterCx::default() };
+    let at = |obj| Candidate { obj, ..Candidate::default() };
+    assert!(filter::test(&eq, &at(0x0100_0007), &cx));
+    assert!(!filter::test(&eq, &at(0x0100_0008), &cx));
+    assert!(!filter::test(&ne, &at(0x0100_0007), &cx));
+    assert!(filter::test(&ne, &at(0x0100_0008), &cx));
+    let none = FilterCx::default();
+    assert!(!filter::test(&eq, &at(0), &none) && filter::test(&ne, &at(0x0100_0007), &none));
+}

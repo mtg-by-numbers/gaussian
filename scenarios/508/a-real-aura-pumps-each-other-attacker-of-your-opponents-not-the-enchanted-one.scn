@@ -1,0 +1,53 @@
+# A real Aura (Oracle id c8decfdf-1421-4649-acde-5215e7f08bb9) on p2's creature
+# that p1 goads: whenever the enchanted creature attacks, each other creature
+# attacking one of p1's opponents gets +1/+1 (CR 608.2h, 508.1b). p2
+# attacks p3 with the enchanted creature, p1 with a second and p3 and p4 with a
+# third and a fourth: only the third and the fourth are pumped, since the event's
+# own creature is not "other" (it keeps only the Aura's own +1/+1) and an attacker
+# of the controller attacks no opponent.
+scenario a-real-aura-pumps-each-other-attacker-of-your-opponents-not-the-enchanted-one
+cites 508.1b 608.2h
+source cr-rule 508.1b
+seats 4
+format commander
+tag combat attack trigger attach oracle multiplayer
+def "Stand-in Aura" oracle c8decfdf-1421-4649-acde-5215e7f08bb9
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p2 battlefield "Ash Bear" as @host
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+card p1 battlefield "Stand-in Aura" attached @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @host p3
+p2 attack @a p1
+p2 attack @b p3
+p2 attack @c p4
+
+[expect]
+events TriggerPend 1
+decision p2 priority attackers
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @host 4
+power @a 3
+power @b 4
+power @c 4
