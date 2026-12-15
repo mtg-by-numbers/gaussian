@@ -599,9 +599,9 @@ fn printed_testable_for<
 pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> Pips {
     let mut red: Pips = [0; 8];
     if prog.has_casting() {
-        for c in chars::casting_active(prog, card, face)
-            .filter(|c| c.reduces() && !c.counted() && !c.targets_match() && !c.seat_counter())
-        {
+        for c in chars::casting_active(prog, card, face).filter(|c| {
+            c.reduces() && !c.counted() && !c.targets_match() && !c.seat_counter() && !c.party()
+        }) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
             }

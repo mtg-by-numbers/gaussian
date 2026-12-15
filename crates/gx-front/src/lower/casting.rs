@@ -293,6 +293,11 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
     {
         return Ok(Casting::ReduceByCount(Box::new(set)));
     }
+    if let [r] = entries
+        && let Some(v) = reduce_by_party(r)
+    {
+        return Ok(Casting::ReduceByValue(v));
+    }
     let mut out = Vec::new();
     for r in entries {
         let n = amount(r.get("amount").unwrap_or(&Value::Null))?;
@@ -303,6 +308,23 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
         out.push((c, n));
     }
     Ok(Casting::ReduceSelf(out))
+}
+
+/// One uncoloured reduction counted by the size of a player's party (CR 601.2f,
+/// 118.7a, 700.8): "for each creature in your party". `None` when the amount
+/// is anything else.
+fn reduce_by_party(r: &Value) -> Option<gx_ir::value::Value> {
+    if !matches!(r.get("color"), None | Some(Value::Null)) {
+        return None;
+    }
+    let a = r.get("amount")?;
+    if kind(a) != Some("PartySize") {
+        return None;
+    }
+    let p = super::filter::player_ref(a.get("args")?).ok()?;
+    Some(gx_ir::value::Value::Expr(Box::new(
+        gx_ir::arith::Expr::PartySize(p),
+    )))
 }
 
 /// One uncoloured reduction counted by `CountObjects` of a zone set (CR
