@@ -177,10 +177,15 @@ fn mana_spent(o: ObjRef, arg: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
 }
 
-/// `Effect::BindValue`: computes `v` once and binds its register to `id` for
-/// later `Value::Bound` reads (CR 608.2h).
+/// `Effect::BindValue`: computes `v` and binds its register to `id` for later
+/// `Value::Bound` reads (CR 608.2h). Re-binding an existing `id` updates its
+/// register in place rather than allocating a new register.
 pub(super) fn bind(id: u8, v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let op = operand(v, c, t)?;
+    if let Some(&(_, prev)) = t.bound_values.iter().rev().find(|b| b.0 == id) {
+        t.lines.push(format!("ADD r{prev}, {op}, #0"));
+        return Ok(());
+    }
     let r = if let Some(reg) = op.strip_prefix('r').and_then(|s| s.parse::<u8>().ok()) {
         reg
     } else {
