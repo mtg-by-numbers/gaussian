@@ -1615,6 +1615,7 @@ two compares and never a scan of the table.
 | a triggered ability's subject | `cast_x`, row + 1 | in the trigger's batch (look-back), or when it leaves later | look-back built (08); later: new |
 | a triggered ability's source | `cast_flags` bits 0 to 12, row + 1 | in the trigger's batch, or when it leaves later | in the batch built; later: new |
 | an activated ability's source | `cast_flags` bits 0 to 12, row + 1 | when it leaves after 602.2a, a sacrifice cost included | new |
+| an activated ability's cost-tapped object | `pile` bits 0 to 12, row + 1 | when it leaves the battlefield while the ability waits (`SourceLki` cause bit 1; owner decision 12-15) | built: `act::lki`, `pop_stack` releases; `CopyStack` takes one more |
 | a spell | none | a spell's source is the spell | none |
 
 **Holder capture** (new). When a battlefield object leaves while an ability object names

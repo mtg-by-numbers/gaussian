@@ -203,13 +203,15 @@ impl<B: MarkOps> Regions<'_, B> {
     /// (`cast_flags` low bits, [`NO_LKI`] when none) and, on a triggered
     /// ability, its subject's (`cast_x`; a player subject rides in the facts
     /// word's `REF_SEAT`, D-ARCH1, and leaves `cast_x` 0). An activated ability's `cast_x` is its X (CR 107.3), never a
-    /// row; a spell holds none.
+    /// row; in the subject's place it holds the row of the object its cost
+    /// tapped (`pile` bits 0 to 12, row + 1; CR 608.2h, 602.2b). A spell holds
+    /// none.
     #[inline]
     pub(in crate::event::emit) fn ability_lki(&self, si: usize) -> [u16; 2] {
         match self.slots.get(si) {
             Some(s) if s.stack_source != 0 => {
                 let sub = if s.cast_flags & ACTIVATED != 0 {
-                    NO_LKI
+                    lki_row(s.pile & LKI_MASK)
                 } else {
                     lki_row(s.cast_x)
                 };
