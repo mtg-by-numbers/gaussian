@@ -119,9 +119,19 @@ impl EdgeKey {
         (self.0 >> 8) as u16
     }
 
+    /// The decision kind, bits 61 to 63.
+    pub const fn kind(self) -> u8 {
+        (self.0 >> 61) as u8
+    }
+
     /// The class byte.
     pub const fn class(self) -> u8 {
         (self.0 >> 50) as u8
+    }
+
+    /// Whether this is the pass of a priority point (kind and class).
+    pub const fn is_priority_pass(self) -> bool {
+        self.kind() == DecisionKind::Priority as u8 && self.class() == class::PASS
     }
 
     /// The aux byte.
