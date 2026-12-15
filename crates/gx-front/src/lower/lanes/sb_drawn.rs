@@ -193,29 +193,25 @@ fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Value>) -> Swap<Value> 
     }
     match v {
         Value::Obj(m) => {
-            let mut out = m.clone();
-            let mut changed = false;
-            for (k, x) in &mut out {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
                 if k == "instructions" {
                     continue;
                 }
                 if let Some(new) = map_node(x, f)? {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
                 }
             }
-            Ok(changed.then_some(Value::Obj(out)))
+            Ok(out.map(Value::Obj))
         }
         Value::Arr(xs) => {
-            let mut out = xs.clone();
-            let mut changed = false;
-            for x in &mut out {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
                 if let Some(new) = map_node(x, f)? {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| xs.clone())[i] = new;
                 }
             }
-            Ok(changed.then_some(Value::Arr(out)))
+            Ok(out.map(Value::Arr))
         }
         _ => Ok(None),
     }
