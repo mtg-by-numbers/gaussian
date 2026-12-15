@@ -10,7 +10,7 @@ use gx_server::sbagent::policy::{First, Heuristic, Random};
 use gx_server::sbagent::{Agent, AgentConfig};
 use gx_server::shadow::{LeafMode, Prior, SearchConfig, ShadowCatalog, ShadowConfig, ShadowPolicy};
 
-const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--determinizations N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [-h|--help] [-V|--version]";
+const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--determinizations N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [--no-choice-search] [-h|--help] [-V|--version]";
 const VER: &str = env!("CARGO_PKG_VERSION");
 
 fn print_ok(s: &str) -> Result<(), String> {
@@ -64,6 +64,8 @@ fn run() -> Result<(), String> {
                 sc.prior = Some(Prior::of(&s).ok_or_else(|| format!("bad --prior: {s}"))?);
             }
             "--no-stop-early" => sc.stop_early = false,
+            "--no-choice-search" => sc.choice_search = false,
+            "--choice-search" => sc.choice_search = true,
             other => return Err(format!("unknown argument: {other}")),
         }
     }

@@ -2,6 +2,7 @@
 //! hidden-zone redeal, bidirectional candidate mapper and shadow policy.
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
+pub mod choice_eval;
 pub mod map;
 pub mod multidet;
 pub mod prog;
@@ -49,6 +50,9 @@ pub trait Decider {
         _: bool,
         _: u64,
     ) -> Option<CombatPlan> {
+        None
+    }
+    fn decide_choice(&mut self, _sess: &ShadowSession, _req: &Choose, _seed: u64) -> Option<u64> {
         None
     }
     fn extra_stats_json(&self) -> Option<String> {
@@ -262,12 +266,6 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             self.stats.mapped_ok += 1;
             return self.fallback.choose(req);
         }
-        if req.decision.context.kind == "choice"
-            && kind != "declare_attack"
-            && kind != "declare_block"
-        {
-            return self.fallback(req, &format!("choice:{kind}"));
-        }
         let sess = self.session.get_or_insert_with(|| {
             let gs = GameStart {
                 seat: req.decision.acting_seat.clone(),
@@ -278,6 +276,17 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
         let dec_seed =
             splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         sess.decision_idx += 1;
+        if req.decision.context.kind == "choice"
+            && kind != "declare_attack"
+            && kind != "declare_block"
+        {
+            if let Some(cid) = self.decider.decide_choice(sess, req, dec_seed) {
+                self.stats.mapped_ok += 1;
+                self.stats.choice_eval_ok += 1;
+                return cid;
+            }
+            return self.fallback(req, &format!("choice:{kind}"));
+        }
         if kind == "declare_attack" || kind == "declare_block" {
             return self.choose_combat(req, kind, dec_seed);
         }
