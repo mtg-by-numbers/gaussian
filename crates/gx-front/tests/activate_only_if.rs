@@ -503,3 +503,41 @@ fn a_total_of_another_set_or_comparison_refuses() {
         );
     }
 }
+
+/// One `{T}` activated ability whose limits hold the one modifier `rule`
+/// (an `ActivationRule` args object), no condition.
+fn with_rule(rule: &str, condition: &str) -> J {
+    json(&format!(
+        r#"{{"kind":"Activated","args":{{"origin":"Ordinary",
+            "cost":{{"parts":["TapSymbol"]}},
+            "limits":{{"activators":null,"condition":{condition},"keyword":null,"modifiers":[{{"kind":"ActivationRule","args":{rule}}}],"once":false,"once_each_turn":false,"sorcery":false}},
+            "body":{BODY}}}}}"#
+    ))
+}
+
+/// "Activate no more than twice each turn" (`MaxPerTurn` of a constant,
+/// CR 602.5b) lowers to `ActCond::MaxPerTurn(2)`, with no cost part added.
+#[test]
+fn a_max_per_turn_rule_lowers_to_its_count() {
+    let a = with_rule(r#"{"MaxPerTurn":{"kind":"Constant","args":2}}"#, "null");
+    let Ok(Ability::Activated { cost, limits, .. }) = ability::ability(&a) else {
+        panic!("expected an activated ability");
+    };
+    assert_eq!(limits.cond, Some(ActCond::MaxPerTurn(2)));
+    assert_eq!(cost.parts.len(), 1, "no reduction was added");
+}
+
+/// A count of 0 or over 8, a count that is not a constant, a rule beside a
+/// condition (the one place `Limits::cond`) and another rule refuse.
+#[test]
+fn a_max_per_turn_rule_with_another_shape_refuses() {
+    let your_turn = r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#;
+    for a in [
+        with_rule(r#"{"MaxPerTurn":{"kind":"Constant","args":0}}"#, "null"),
+        with_rule(r#"{"MaxPerTurn":{"kind":"Constant","args":9}}"#, "null"),
+        with_rule(r#"{"MaxPerTurn":{"kind":"X","args":null}}"#, "null"),
+        with_rule(r#"{"MaxPerTurn":{"kind":"Constant","args":2}}"#, your_turn),
+    ] {
+        assert!(ability::ability(&a).is_err(), "{a:?}");
+    }
+}
