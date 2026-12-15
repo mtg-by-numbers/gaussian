@@ -167,6 +167,12 @@ pub enum Casting {
     YardCost(Box<crate::cost::Cost>),
     /// CR 506.8, 506.8a-506.8e: cast only during this combat timing window (#4924 D-LABEL).
     OnlyCombatWindow(CombatWindow),
+    // #3496 (D-LABEL append)
+    /// CR 601.2f, 118.7a: this spell costs {1} less to cast for each unit of
+    /// the value, counted as the total cost is determined. The compiler
+    /// serves the size of its caster's party (CR 700.8) and refuses any other
+    /// value by name.
+    ReduceByValue(crate::value::Value),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

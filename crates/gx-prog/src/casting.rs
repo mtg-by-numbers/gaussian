@@ -121,6 +121,9 @@ pub mod flag {
     pub const YARD_COST: u32 = 16777216;
     /// Cast only during [`super::Casting::at_least`]'s combat window (CR 506.8).
     pub const COMBAT_WINDOW: u32 = 33_554_432;
+    /// With [`REDUCE`] (CR 601.2f, 118.7a, 700.8): the reduction counts the
+    /// size of the caster's party instead of permanents.
+    pub const PARTY: u32 = 67_108_864;
 }
 
 /// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
@@ -342,6 +345,12 @@ impl Casting {
     /// ([`flag::TALLY`]) instead of counting permanents (CR 702.137a).
     pub const fn tally(&self) -> bool {
         self.flags & flag::TALLY != 0
+    }
+
+    /// Whether a [`flag::REDUCE`] record counts the caster's party
+    /// ([`flag::PARTY`], CR 700.8).
+    pub const fn party(&self) -> bool {
+        self.flags & flag::PARTY != 0
     }
 
     /// Whether an [`flag::AT_LEAST`] condition reads a seat counter

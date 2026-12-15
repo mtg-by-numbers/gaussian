@@ -168,6 +168,20 @@ fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
     Ok(counted(flag::PER_TYPE | extra, mask, 0))
 }
 
+/// A reduction of {1} per unit of a value (CR 601.2f, 118.7a): the size of
+/// the caster's party (CR 700.8) and nothing else, which refuses by name.
+fn by_value(v: &gx_ir::value::Value) -> Result<prog::Casting, Refusal> {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::PlayerRef;
+    use gx_ir::value::Value;
+    match v {
+        Value::Expr(e) if matches!(**e, Expr::PartySize(PlayerRef::You)) => {
+            Ok(counted(flag::PARTY, 0, 0))
+        }
+        _ => Err("engine:value reduction".into()),
+    }
+}
+
 /// Most permanents an alternative cost's tap leg may ask for (`gx-core`'s
 /// `costs::TAP_SET_MAX`, CR 601.2g, 601.2h).
 const ALT_TAP_MAX: u16 = 4;
@@ -277,6 +291,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
         Casting::ReduceByCount(set) => by_count(set, st)?,
+        // CR 601.2f, 118.7a, 700.8: only a caster's party size is read here.
+        Casting::ReduceByValue(v) => by_value(v)?,
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }

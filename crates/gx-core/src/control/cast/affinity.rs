@@ -45,7 +45,7 @@ pub(super) fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let prog = cx.env.derive.prog;
     if !prog.has_casting()
         || !chars::casting_active(prog, card, face)
-            .any(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally())))
+            .any(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally() || c.party())))
     {
         return Ok([0; 8]);
     }
@@ -63,7 +63,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let mut records = [Casting::NONE; MAX_PER_FACE];
     let mut n = 0usize;
     for &c in chars::casting_active(prog, card, face)
-        .filter(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally())))
+        .filter(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally() || c.party())))
     {
         if let Some(slot) = records.get_mut(n) {
             *slot = c;
@@ -80,6 +80,25 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             // its least count, read as the total cost is determined.
             gx_prog::spell::tally::assert_read(prog.tally_reads(), rec.subtype);
             *total = tally_max(cx.g, seat, rec.subtype);
+        }
+    }
+    if slice.iter().any(|r| r.party()) {
+        // CR 700.8, 601.2f: read once, as the total cost is determined.
+        cx.pull(ViewId::Chars)?;
+        let size = i32::from(gx_view::chars::party::size(
+            prog,
+            &cx.g.facts(),
+            &cx.d.view(),
+            seat,
+        ));
+        for (rec, total) in slice.iter().zip(totals.iter_mut()) {
+            if rec.party() {
+                *total = if gx_state::mutant::on("party-reduction-ignored") {
+                    0
+                } else {
+                    size
+                };
+            }
         }
     }
     if slice.iter().any(|r| r.counted()) {
@@ -226,6 +245,7 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         for (rec, total) in records.iter().zip(totals.iter_mut()) {
             // A graveyard or seat-counter record does not walk the battlefield.
             if rec.seat_counter()
+                || rec.party()
                 || (rec.reduces() && rec.tally())
                 || rec.from_yard()
                 || (e.controller() != seat && !rec.any_controller())
