@@ -207,11 +207,14 @@ pub(super) fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<Paid, StepError> {
     let link = once_link(key);
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    if !live || used(cx.g, src.slot, link) {
+    // CR 113.7a, 602.2b: as in `pay_once_ever`, a sacrificed source has no mark to write.
+    if live && used(cx.g, src.slot, link) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
-    mark(cx, src, link, None)?;
+    if live {
+        mark(cx, src, link, None)?;
+    }
     Ok(Paid::On(Flow::Continue))
 }
 
@@ -255,10 +258,21 @@ pub(super) fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     next: u8,
 ) -> Result<Paid, StepError> {
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    if !live || spent(cx.g, src.slot, routine, grant) {
+    // CR 113.7a, 602.2b: a mana ability paid for this one may have sacrificed its
+    // source; the restriction was met when the ability was proposed, and a gone
+    // object keeps no mark (400.7), so the leg is paid with nothing to write.
+    // Engine point `once-ever-gone-source-fails`: wrong, the activation is
+    // rolled back as if the source could not be marked.
+    if !live && gx_state::mutant::on("once-ever-gone-source-fails") {
+        return Ok(Paid::Fail);
+    }
+    if live && spent(cx.g, src.slot, routine, grant) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
+    if !live {
+        return Ok(Paid::On(Flow::Continue));
+    }
     match grant {
         0 => mark(cx, src, ACT_ONCE, Some(routine))?,
         g => mark(cx, src, ACT_ONCE_GRANT, Some(g))?,
