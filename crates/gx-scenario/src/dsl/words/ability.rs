@@ -283,14 +283,17 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 line,
                 msg: "triggered nth-each-turn N: 1 to 255".into(),
             })?;
-        let on = match c.word("draws, gains-life or attacks")? {
+        let on = match c.word("draws, gains-life, creates-token or attacks")? {
             "draws" => "draw",
+            "creates-token" => "creates-token",
             "gains-life" => "gain-life",
             "attacks" => "attacks",
             w => {
                 return err(
                     line,
-                    format!("triggered nth-each-turn: draws, gains-life or attacks, not {w:?}"),
+                    format!(
+                        "triggered nth-each-turn: draws, gains-life, creates-token or attacks, not {w:?}"
+                    ),
                 );
             }
         };

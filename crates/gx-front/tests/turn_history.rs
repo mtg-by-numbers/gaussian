@@ -548,16 +548,28 @@ fn the_real_faces_read_the_count_and_the_triggers_lower() {
 }
 
 /// CR 111.2, 603.2, 603.2c: unsupported `FirstEachTurn`/`NthEachTurn` shapes
-/// on `CreatesToken` refuse, and `AnyOf` overlap distinguishes enter vs sacrifice.
+/// on `CreatesToken` refuse (a token of one kind, the Nth batch), the Nth token
+/// of any kind lowers, and `AnyOf` overlap distinguishes enter vs sacrifice.
 #[test]
 fn creates_token_first_each_turn_and_anyof_refuse_unsound_shapes() {
     use gx_ir::ability::TriggerEvent as E;
     let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    let nth = |objects: &str, n: u8| {
+        format!(r#"{{"NthEachTurn":{{"event":{{"Player":{{"event":"CreatesToken","objects":{objects},"players":{you}}}}},"test":{{"args":{{"comparison":"Equal","value":{{"args":{n},"kind":"Constant"}}}},"kind":"Compare"}}}}}}"#)
+    };
+    let blood = r#"{"args":"Blood","kind":"Subtype"}"#;
     for raw in [
-        format!(r#"{{"FirstEachTurn":{{"Player":{{"event":"CreatesToken","objects":{{"args":"Blood","kind":"Subtype"}},"players":{you}}}}}}}"#),
-        format!(r#"{{"NthEachTurn":{{"event":{{"Player":{{"event":"CreatesToken","objects":{{"kind":"Any"}},"players":{you}}}}},"test":{{"args":{{"comparison":"Equal","value":{{"args":2,"kind":"Constant"}}}},"kind":"Compare"}}}}}}"#),
+        format!(r#"{{"FirstEachTurn":{{"Player":{{"event":"CreatesToken","objects":{blood},"players":{you}}}}}}}"#),
+        nth(blood, 2),
     ] {
         assert!(lower::ability::trigger_event(&json::parse(raw.as_bytes()).unwrap()).is_err());
+    }
+    let any = r#"{"kind":"Any"}"#;
+    for n in [1, 2, 3] {
+        let raw = nth(any, n);
+        let got = lower::ability::trigger_event(&json::parse(raw.as_bytes()).unwrap());
+        let inner = E::CreatesToken { players: PlayerSet::One(PlayerRef::You), objects: Filter::Any };
+        assert_eq!(got, Ok(E::NthEachTurn(Box::new(inner), n)), "{raw}");
     }
     let ct = E::CreatesToken { players: PlayerSet::One(PlayerRef::You), objects: Filter::Token };
     let etb = E::ZoneChange { from: None, to: gx_ir::filter::Zone::Battlefield, objects: Filter::Token };

@@ -93,6 +93,9 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
             if gx_state::mutant::on("first-token-created-counts-every-batch") {
                 return true;
             }
+            if gx_state::mutant::on("nth-token-counts-whole-batch") {
+                return i64::from(counted) == i64::from(c.value);
+            }
             let after = later
                 .iter()
                 .filter(|l| {

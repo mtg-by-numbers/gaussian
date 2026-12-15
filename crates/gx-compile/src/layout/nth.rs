@@ -75,13 +75,15 @@ fn tally(
         (On::Cast, TriggerEvent::Cast { spells, .. }) => cast_tally(spells)?,
         (On::GainLife, _) if n == 1 => spell::tally::LIFE_GAINED,
         (On::LoseLife, _) if n == 1 => spell::tally::LIFE_LOST,
-        // CR 111.2, 603.2: "the first time you create (one or more) tokens each
-        // turn" counts the seat's tokens-created tally (unfiltered tokens only).
-        (On::CreatesToken, TriggerEvent::CreatesToken { objects, .. })
-            if n == 1 && matches!(objects, Filter::Any | Filter::Token) =>
-        {
-            spell::tally::TOKENS_CREATED
-        }
+        // CR 111.2, 603.2: "the Nth time you create a token each turn" counts
+        // the seat's tokens-created tally, one per token (unfiltered tokens only).
+        (
+            On::CreatesToken,
+            TriggerEvent::CreatesToken {
+                objects: Filter::Any | Filter::Token,
+                ..
+            },
+        ) => spell::tally::TOKENS_CREATED,
         // No M1 card gains or loses life a second or later time in a turn:
         // the tally counts points, so "the second time" is not the tally's `2`.
         (On::GainLife, _) => return Err("engine:nth life gain".into()),

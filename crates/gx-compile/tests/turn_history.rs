@@ -497,7 +497,8 @@ fn the_opponents_attacked_count_reads_the_mask_by_its_bits() {
 
 /// CR 111.2, 603.2, 603.2c: `CreatesToken` compiles to `On::CreatesToken`;
 /// `NthEachTurn(Batch(CreatesToken), 1)` sets `batch`, `TALLY_NTH`, and the
-/// gated read bit; filtered `NthEachTurn` and `n > 1` refuse.
+/// gated read bit; the Nth token (`n > 1`) of any kind counts the same tally;
+/// filtered `NthEachTurn` refuses.
 #[test]
 fn creates_token_triggers_compile_and_first_each_turn_gates_tally() {
     use gx_compile::layout::trigger_row;
@@ -513,5 +514,8 @@ fn creates_token_triggers_compile_and_first_each_turn_gates_tally() {
     assert_ne!(r.tally.reads() & (1 << tally::TOKENS_CREATED), 0);
     let filtered = E::NthEachTurn(Box::new(E::CreatesToken { players: you, objects: Filter::Subtype("Blood".into()) }), 1);
     assert!(trigger_row(&filtered, &gain, &st).is_err());
-    assert!(trigger_row(&E::NthEachTurn(Box::new(plain), 2), &gain, &st).is_err());
+    let second = E::NthEachTurn(Box::new(plain), 2);
+    let r = trigger_row(&second, &gain, &st).expect("second");
+    assert_eq!((r.on, r.batch, r.cond), (spell::On::CreatesToken, false, spell::tally_nth(tally::TOKENS_CREATED, 2)));
+    assert_ne!(r.tally.reads() & (1 << tally::TOKENS_CREATED), 0);
 }

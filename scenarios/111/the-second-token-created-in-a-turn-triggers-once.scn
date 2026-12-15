@@ -1,0 +1,54 @@
+# "Whenever you create your second token each turn" counts tokens one at a
+# time (CR 111.2, 603.2): a token made alone is the first, the first token of
+# a batch of two is the second and triggers once, and the next token of that
+# batch is the third and does not.
+scenario the-second-token-created-in-a-turn-triggers-once
+cites 111.2 603.2
+source cr-rule 111.2
+seats 2
+format duel
+tag trigger token history
+
+def "Stand-in Tally" artifact triggered nth-each-turn 2 creates-token you "GAIN_LIFE ctx.controller, #1; RET"
+def "Lone Muster" sorcery cost {0} token 1 "Muster Piece"
+def "Pair Muster" sorcery cost {0} token 2 "Muster Piece"
+def "Muster Piece" creature 1/1
+
+[setup]
+card p1 battlefield "Stand-in Tally"
+card p1 hand "Lone Muster" as @lone
+card p1 hand "Pair Muster" as @pair
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One token: the turn's first.
+[actions]
+p1 cast @lone
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 2
+events TriggerPend 0
+life p1 20
+
+# Two at once: the first of them is the turn's second token, the other its
+# third.
+[actions]
+p1 cast @pair
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 4
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+count p1 stack 0
