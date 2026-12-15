@@ -10,7 +10,7 @@ the decks and compares) and FILES.txt (the only paths the runner may copy; nothi
 `check` exits 1 for a file in FILES.txt outside the allowed set. The returned counts are read by
 `summary.py import`. Design: tools/xengine/README.md ("Fuzzed corpora"), epic #3685 / F7 #3695.
 """
-import argparse, hashlib, json, re, shutil, sys, tomllib
+import argparse, hashlib, re, shutil, sys, tomllib
 from pathlib import Path
 
 ALLOWED = (re.compile(r"decks/p\d+/[ab]-[WUBRGC]+\.(txt|ids\.tsv)"), re.compile(r"(seeds|RUN|DIGESTS)\.tsv"))
