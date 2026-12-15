@@ -34,6 +34,15 @@
 //! more instant and sorcery cards in your graveyard") adds `flag::FROM_YARD`
 //! (a type mask only, never the card cast: CR 601.2a).
 //!
+//! `Casting::If(cond, ReduceSelf(pips))` under a this-turn tally ("costs {3}
+//! less if you've gained 3 or more life this turn", "if a creature died this
+//! turn", "if an opponent cast two or more spells this turn", CR 601.2f, 118.7,
+//! 700.4) becomes a `REDUCE | AT_LEAST | TALLY` record with the tally id
+//! in `subtype` (`EVERY_SEAT` or `ANY_OPPONENT` as the condition names them):
+//! the engine applies `pips` once while the tally reaches N, read as the total
+//! cost is determined. A tally `act` writes only for a program that reads it, or
+//! one no compile path reads, refuses as the condition.
+//!
 //! Refused by name, never read wrongly: another rule under the condition
 //! (`engine:conditional cast cost rule`: an additional cost, flash), a second
 //! alternative cost or leg (`engine:alternative cost`), another condition
@@ -87,29 +96,8 @@ pub(crate) fn conditional(
             ..Default::default()
         });
     }
-    // CR 702.137a, 702.173a, 118.9, 601.2b: an alternative cost offered while
-    // some opponent still in the game (spectacle) or the caster (freerunning)
-    // reached a this-turn tally.
-    if let Casting::AlternativeCost(c) = rule
-        && let Some((h, mask, n)) = tally_cond(cond)
-    {
-        let at_least =
-            u8::try_from(n).map_err(|_| "engine:conditional cast cost condition".to_owned())?;
-        if at_least == 0 {
-            return Err("engine:conditional cast cost condition".into());
-        }
-        let tally = crate::routine::m1p::history::id(h)?;
-        // CR 118.9a: one alternative cost; the stage pays one leg a cast.
-        if earlier.iter().any(|r| r.alternative() || r.alt.kind != 0) {
-            return Err("engine:alternative cost".into());
-        }
-        let base = crate::casting::alternative(c, st)?;
-        return Ok(prog::Casting {
-            flags: base.flags | flag::AT_LEAST | flag::TALLY,
-            subtype: tally | mask,
-            at_least,
-            ..base
-        });
+    if let Some(rec) = tally(cond, rule, st, earlier)? {
+        return Ok(rec);
     }
     if let Some(rec) = seat_counter(cond, rule, st, earlier)? {
         return Ok(rec);
@@ -176,6 +164,60 @@ pub(crate) fn conditional(
     })
 }
 
+/// A reduction or alternative cost gated on a this-turn tally reaching N
+/// (CR 702.137a, 702.173a, 601.2f, 118.7, 118.9, 601.2b, 700.4), else `None`.
+fn tally(
+    cond: &Cond,
+    rule: &Casting,
+    st: &Subtypes,
+    earlier: &[prog::Casting],
+) -> Result<Option<prog::Casting>, Refusal> {
+    let Some((h, mask, n)) = tally_cond(cond) else {
+        return Ok(None);
+    };
+    if !matches!(rule, Casting::AlternativeCost(_) | Casting::ReduceSelf(_)) {
+        return Ok(None);
+    }
+    let at_least =
+        u8::try_from(n).map_err(|_| "engine:conditional cast cost condition".to_owned())?;
+    if at_least == 0 {
+        return Err("engine:conditional cast cost condition".into());
+    }
+    let tally = crate::routine::m1p::history::id(h)?;
+    // CR 601.2f, 118.7: a reduction while the tally reaches N, read as the
+    // total cost is determined. A tally `act` writes only for a program
+    // that reads it is not one the casting record registers: refused.
+    if let Casting::ReduceSelf(pips) = rule {
+        if gx_prog::spell::tally::GATED & (1 << tally) != 0 {
+            return Err("engine:conditional cast cost condition".into());
+        }
+        return Ok(Some(prog::Casting {
+            flags: flag::REDUCE | flag::AT_LEAST | flag::TALLY,
+            pips: pips_of(pips)?,
+            subtype: tally | mask,
+            at_least,
+            ..Default::default()
+        }));
+    }
+    let Casting::AlternativeCost(c) = rule else {
+        return Err("engine:conditional cast cost rule".into());
+    };
+    if mask & gx_prog::spell::tally::EVERY_SEAT != 0 {
+        return Err("engine:conditional cast cost condition".into());
+    }
+    // CR 118.9a: one alternative cost; the stage pays one leg a cast.
+    if earlier.iter().any(|r| r.alternative() || r.alt.kind != 0) {
+        return Err("engine:alternative cost".into());
+    }
+    let base = crate::casting::alternative(c, st)?;
+    Ok(Some(prog::Casting {
+        flags: base.flags | flag::AT_LEAST | flag::TALLY,
+        subtype: tally | mask,
+        at_least,
+        ..base
+    }))
+}
+
 /// CR 702.125a: a reduction counted by the caster's living opponents.
 pub(crate) fn per_opponent(m: &gx_ir::casting::Pips) -> Result<prog::Casting, Refusal> {
     Ok(prog::Casting {
@@ -238,6 +280,10 @@ fn tally_cond(cond: &Cond) -> Option<(gx_ir::arith::History, u16, i32)> {
         }
         Cond::Compare(Value::Expr(e), Cmp::Ge, Value::Fixed(n)) => match &**e {
             gx_ir::arith::Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h) => Some((*h, 0, *n)),
+            // "A creature died this turn": the sum over every seat (CR 700.4).
+            gx_ir::arith::Expr::TurnHistory(PlayerSet::All, h) => {
+                Some((*h, gx_prog::spell::tally::EVERY_SEAT, *n))
+            }
             _ => None,
         },
         _ => None,
