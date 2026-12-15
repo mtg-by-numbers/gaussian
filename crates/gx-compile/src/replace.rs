@@ -18,7 +18,7 @@
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::{CounterRider, DamageClass, RedirectTo, Repl};
 use gx_ir::change::Change;
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
@@ -273,6 +273,17 @@ pub struct ReplDef {
 /// CR 700.4).
 pub const DIE: u16 = 1 << 1;
 
+/// WUBRG offset from [`filter::COLOUR_W`] (CR 105.1).
+const fn colour_index(c: Colour) -> u16 {
+    match c {
+        Colour::W => 0,
+        Colour::U => 1,
+        Colour::B => 2,
+        Colour::R => 3,
+        Colour::G => 4,
+    }
+}
+
 /// The definition of a shield a resolution creates (CR 615.1, 615.3;
 /// [`gx_ir::effect::Effect::CreateShield`]): one body shield row
 /// (`gx_state`'s `shield_flag::BODY`), served by the creating routine's id
@@ -301,6 +312,8 @@ pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
         Filter::Any => (filter::ANY, 0),
         // "Damage dealt by creatures" (CR 615.2).
         Filter::Type(CardType::Creature) => (filter::CREATURE, 0),
+        // "Damage that sources of a colour would deal" (CR 105.2, 615.1).
+        Filter::Colour(c) => (filter::COLOUR_W + colour_index(*c), 0),
         Filter::AllOf(parts) => (filter::NON_SUBTYPE_CREATURE, not_subtype(parts, st)?),
         _ => return Err("engine:created shield sources".into()),
     };

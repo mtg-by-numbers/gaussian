@@ -412,14 +412,14 @@ fn flashback_castable<
     if printed.no_cost && printed_cost {
         return Ok(false);
     }
-    // CR 119.4, 118.3: a life payment is payable only with that much life.
-    if record.alt.kind == gx_prog::spell::leg::LIFE
-        && !crate::control::pay::can_pay_life(cx, seat, i32::from(record.alt.n))
-    {
+    spell.cost = record.cost(spell.cost);
+    if !printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)? {
         return Ok(false);
     }
-    spell.cost = record.cost(spell.cost);
-    printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
+    if record.alt.kind == 0 {
+        return Ok(true);
+    }
+    alt_cast::flashback_leg::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card), &spell, &record.alt)
 }
 
 /// [`printed_testable`] over a fresh [`Listing`] dispatched by the program's
