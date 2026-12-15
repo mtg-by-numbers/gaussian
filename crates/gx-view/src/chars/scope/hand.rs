@@ -1,7 +1,9 @@
 //! `gx-view::chars::scope::hand`: the cards in a hand, as a hand-size count reads them
-//! (CR 402.1, 716.2c; [`super::count`]; design: 06-layers.md).
+//! (CR 402.1, 716.2c), and the seat's this-turn tally a count reads (CR 500.4;
+//! [`super::count`]; design: 06-layers.md).
 
 use super::Walk;
+use gx_prog::count::COUNT_TURN_TALLY;
 use gx_state::zone;
 
 impl Walk<'_, '_> {
@@ -24,5 +26,22 @@ impl Walk<'_, '_> {
                 .is_some_and(|s| self.prog.layout(s.card) == crate::ce::part::layout::ADVENTURE)
         });
         n + two.count() as i32
+    }
+
+    /// The amount of a commander-casts count `arg` (CR 903.8, 500.4): the
+    /// seat's tally whose id is in `arg`'s low byte under [`COUNT_TURN_TALLY`]
+    /// (the cards it drew this turn, the creatures that entered under its
+    /// control), else its commander casts. A seat or id that is not there reads 0.
+    pub(super) fn casts_or_tally(&self, ctl: u8, arg: u64) -> i32 {
+        if arg & COUNT_TURN_TALLY == 0 {
+            return self.commander_casts(ctl);
+        }
+        let id = arg as u8;
+        gx_prog::spell::tally::assert_read(self.prog.tally_reads(), u16::from(id));
+        self.f
+            .history
+            .get(usize::from(ctl))
+            .and_then(|h| h.get(usize::from(id)))
+            .map_or(0, |&t| i32::from(t))
     }
 }

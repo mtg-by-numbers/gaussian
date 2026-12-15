@@ -16,6 +16,7 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers: none of its own (`m1p_history` calls it).
 pub const KINDS: &[&str] = &[];
@@ -137,12 +138,27 @@ fn life_of(h: &Value, p: &Value, hist: History) -> Result<Expr, Refusal> {
     if !at(p, "objects").is_null() {
         return Err(shape("history life filter"));
     }
-    let who = match kind(players) {
-        Some("One") => PlayerSet::One(tally_player(args(players))?),
-        Some("All") => PlayerSet::All,
-        _ => return Err(shape("history players")),
-    };
-    Ok(Expr::TurnHistory(who, hist))
+    match kind(players) {
+        Some("One") => Ok(tally(PlayerSet::One(tally_player(args(players))?), hist)),
+        Some("All") => Ok(tally(PlayerSet::All, hist)),
+        Some("OpponentsOf") => opponents_total(args(players), hist),
+        _ => Err(shape("history players")),
+    }
+}
+
+fn tally(who: PlayerSet, hist: History) -> Expr {
+    Expr::TurnHistory(who, hist)
+}
+
+/// The total of `hist` over the opponents of the controller: every seat's
+/// tally less the controller's own (CR 102.2, 500.4). A seat that left keeps
+/// its tally in both sums (CR 800.4a), so the difference is the opponents'.
+fn opponents_total(of: &Value, hist: History) -> Result<Expr, Refusal> {
+    if kind(of) != Some("AbilityController") {
+        return Err(shape("history players"));
+    }
+    let side = |who| Num::Expr(Box::new(tally(who, hist)));
+    Ok(Expr::Sub(side(PlayerSet::All), side(PlayerSet::One(PlayerRef::You))))
 }
 
 /// The history `h` counts a total, this turn.
@@ -157,7 +173,8 @@ fn totals(h: &Value, why: &str) -> Result<(), Refusal> {
 
 /// The damage dealt to one player this turn, from any source (CR 120.3,
 /// 500.4): the grouping, kind, source and subject of the event are all the
-/// open ones, and the recipient is the controller or one chosen target.
+/// open ones, and the recipient is the controller, one chosen target or the
+/// controller's opponents.
 pub(super) fn damage_dealt(h: &Value, d: &Value) -> Result<Expr, Refusal> {
     totals(h, "history damage")?;
     let open = [
@@ -170,14 +187,17 @@ pub(super) fn damage_dealt(h: &Value, d: &Value) -> Result<Expr, Refusal> {
     {
         return Err(shape("history damage source"));
     }
-    let one = at(d, "recipients")
+    let who = at(d, "recipients")
         .get("Players")
-        .filter(|o| kind(o) == Some("One"))
         .ok_or_else(|| shape("history recipient"))?;
-    Ok(Expr::TurnHistory(
-        PlayerSet::One(tally_player(args(one))?),
-        History::DamageTaken,
-    ))
+    match kind(who) {
+        Some("One") => Ok(tally(
+            PlayerSet::One(tally_player(args(who))?),
+            History::DamageTaken,
+        )),
+        Some("OpponentsOf") => opponents_total(args(who), History::DamageTaken),
+        _ => Err(shape("history recipient")),
+    }
 }
 
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {

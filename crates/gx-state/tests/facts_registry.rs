@@ -124,7 +124,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&49));
+    assert_eq!(sorted.last(), Some(&50));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -343,12 +343,12 @@ fn attacked_seat_is_an_uncarried_battlefield_value_in_the_reserve() {
     assert!(emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &five, &[]).is_err());
 }
 
-/// CR 120.2a, 120.3, 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a: the four
-/// per-object this-turn history flags sit in `RESERVE` bits 53..=56 (ids 46 to
-/// 49), are `carry: false` battlefield flags tiled by `TURN_HISTORY`, clear on
+/// CR 120.2a, 120.3, 120.3d, 400.7, 403.4, 508.4, 508.6, 700.10, 701.15a: the
+/// five per-object this-turn history flags sit in `RESERVE` bits 53..=57 (ids
+/// 46 to 50), are `carry: false` battlefield flags tiled by `TURN_HISTORY`, clear on
 /// zone move, survive in the LKI facts spill, and roll back byte-equally.
 #[test]
-fn turn_history_bits_are_registered_in_reserve_bits_53_to_56() {
+fn turn_history_bits_are_registered_in_reserve_bits_53_to_57() {
     use gx_state::event::emit::{
         NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, lki_row_facts, pend,
         pending_to_bytes,
@@ -375,6 +375,12 @@ fn turn_history_bits_are_registered_in_reserve_bits_53_to_56() {
             56,
             des::DEALT_DAMAGE_THIS_TURN,
             49,
+        ),
+        (
+            facts::ACTIVATED_THIS_TURN,
+            57,
+            des::ACTIVATED_THIS_TURN,
+            50,
         ),
     ];
     let mut union = 0u64;
@@ -425,12 +431,12 @@ fn turn_history_bits_are_registered_in_reserve_bits_53_to_56() {
         assert!(*g == snap, "rollback is byte-equal");
     }
 
-    // Set all four flags, spill into LKI (CR 608.2h), then move to graveyard (CR 400.7).
+    // Set all five flags, spill into LKI (CR 608.2h), then move to graveyard (CR 400.7).
     for (_, _, id, _) in flags {
         let ev = Event::new(K::Designate, 1).with_a(o).with_c(u32::from(id));
         emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
     }
-    assert_eq!(facts::get(g.facts[0], facts::TURN_HISTORY), 0b1111);
+    assert_eq!(facts::get(g.facts[0], facts::TURN_HISTORY), 0b11111);
     let saved_word = g.facts[0];
 
     let mut payload = [0u16; TRIG_RECORD_WORDS + TRIG_LKI_WORDS + facts::WORDS];
@@ -453,7 +459,7 @@ fn turn_history_bits_are_registered_in_reserve_bits_53_to_56() {
     assert_ne!(row, NO_LKI);
 
     // Move to graveyard: CR 400.7 clears all non-carried bits on the new object,
-    // while the LKI facts spill retains all four bits.
+    // while the LKI facts spill retains all five bits.
     let to_gy = Event::zone_move(
         1,
         o,
@@ -463,6 +469,6 @@ fn turn_history_bits_are_registered_in_reserve_bits_53_to_56() {
     emit::<Undo, (), St>(&mut g, &mut d, &mut (), &to_gy, &[]).unwrap();
     assert_eq!(g.facts[0], 0, "CR 400.7: zone move clears turn-history bits");
     let spilled = lki_row_facts(&g.lki[usize::from(row)], &g.lki_spill).expect("LKI facts spill");
-    assert_eq!(spilled, saved_word, "LKI spill preserves all four bits");
-    assert_eq!(facts::get(spilled, facts::TURN_HISTORY), 0b1111);
+    assert_eq!(spilled, saved_word, "LKI spill preserves all five bits");
+    assert_eq!(facts::get(spilled, facts::TURN_HISTORY), 0b11111);
 }

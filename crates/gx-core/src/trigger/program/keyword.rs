@@ -32,6 +32,7 @@ fn seat_act_cause(on: On) -> Option<u8> {
         On::RingTempts => Some(act_kind::RING_TEMPTS),
         On::CommitsCrime => Some(act_kind::CRIME),
         On::Expend(_) => Some(act_kind::EXPEND),
+        On::Dilemma => Some(act_kind::DILEMMA),
         _ => None,
     }
 }

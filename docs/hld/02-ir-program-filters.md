@@ -2170,7 +2170,7 @@ record capacity, static-scope liveness, the Aura's restriction and an earlier ta
 plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-14. Status at 826b0570e:
 
 <details>
-<summary>Full numbers: filter lanes, built and open, 11 rows</summary>
+<summary>Full numbers: filter lanes, built and open, 12 rows</summary>
 
 | Lane | What | State |
 |---|---|---|
@@ -2184,7 +2184,8 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-14. Status at 
 | FILT-12 | "as long as you control a [filter]": a static gate over a whole filter, counted by the layer walk (CR 611.3a, 613.8) | partly built: `StaticCond::ControlsWhere` (#2166, opponents #4745); open: `engine:static controls where reads` |
 | FILT-10 | a static scope that reaches graveyard cards and the stack | open: `engine:static filter zone` and `engine:static yard filter` |
 | FILT-11 | this section: the record as built (the 24-byte program-table form was never implemented) | built (this section) |
-| FILT-5b, FILT-6b, FILT-8b | X in sacrifice and discard cost legs and in a cast during a resolution; a trigger's target filter against the total over its event group; "another target" in a routine filter and joint castability for modal and divided spells | open |
+| FILT-6b | a trigger's target filter against the total over its event group (CR 603.2c, 603.10a): the `SUM_GROUP` operand, compiled at `Site::TriggerTarget` only, filled from the stack object's group (a member that has left is read as it last existed); the pending check skips it, as it skips the event's player | built (Part of #2375); 5 cards newly compile at release s240 |
+| FILT-5b, FILT-8b | X in sacrifice and discard cost legs and in a cast during a resolution; "another target" in a routine filter and joint castability for modal and divided spells | open |
 
 </details>
 

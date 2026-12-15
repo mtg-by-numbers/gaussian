@@ -500,7 +500,7 @@ impl Walk<'_, '_> {
     /// the mana value ([`COUNT_CMDR_MV_SUM`] adds them).
     fn commander_count(&self, ctl: u8, arg: u64) -> i32 {
         if arg & COUNT_CMDR_CASTS != 0 {
-            return self.commander_casts(ctl);
+            return self.casts_or_tally(ctl, arg);
         }
         self.commander_mv(ctl, arg & COUNT_CMDR_MV_SUM != 0)
     }
@@ -509,7 +509,7 @@ impl Walk<'_, '_> {
     /// 903.8, 601.2i, 613.4c): the seat record's count, both commanders added,
     /// so a cast counts from the moment it is committed. A seat that is not
     /// there reads 0.
-    fn commander_casts(&self, ctl: u8) -> i32 {
+    pub(super) fn commander_casts(&self, ctl: u8) -> i32 {
         let casts = self.f.seats.get(usize::from(ctl));
         casts.map_or(0, |s| {
             // Engine point `commander-casts-first-only` (wrong, CR 702.124): a

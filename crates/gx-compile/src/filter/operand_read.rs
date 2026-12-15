@@ -4,10 +4,11 @@
 //! greatest `prop` over a battlefield set ([`kind::MOST`]) and the
 //! controller's life total ([`kind::LIFE`]). A sum with a constant folds the
 //! constant into the atom. Any other shape keeps refusing
-//! `engine:filter number`, among them the total over a trigger's event group
-//! ([`kind::SUM_GROUP`]): a pending trigger is checked for a legal target
-//! (CR 603.3d) before it has a stack object holding its group, so no read
-//! reaches the group there yet.
+//! `engine:filter number`. A trigger's target ([`Site::TriggerTarget`]) also
+//! reads the total of a property over the trigger's event group
+//! ([`kind::SUM_GROUP`], CR 603.2c, 608.2h): the group is held by the stack
+//! object, so a pending trigger (checked for a legal target before it is put,
+//! CR 603.3d) leaves that target to the stage that chooses it.
 
 use gx_ir::arith::Expr;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Prop};
@@ -36,6 +37,9 @@ pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, 
     let o = operand(x, st)?;
     // CR 603.2: the trigger path reads only the source's own characteristic.
     if site == Site::TriggerSubject && o.kind != kind::PROP_OF {
+        return Err(NUMBER.into());
+    }
+    if o.kind == kind::SUM_GROUP && site != Site::TriggerTarget {
         return Err(NUMBER.into());
     }
     Ok((o, k))
@@ -86,6 +90,8 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             Expr::Of(p, ObjRef::Source) => Ok(read(kind::PROP_OF, prop_atom(*p)?, 0, 0)),
             // CR 608.2f: the greatest value over battlefield permanents.
             Expr::Most(p, set) => most(*p, set, st),
+            // CR 603.2c, 608.2h: the total over the trigger's event group.
+            Expr::Sum(p, ObjSet::EventGroup) => Ok(read(kind::SUM_GROUP, prop_atom(*p)?, 0, 0)),
             // CR 119.1: the controller's life total.
             Expr::Life(PlayerRef::You) => Ok(read(kind::LIFE, 0, 0, 0)),
             _ => Err(NUMBER.into()),

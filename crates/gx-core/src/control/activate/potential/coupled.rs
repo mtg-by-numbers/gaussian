@@ -30,7 +30,7 @@ use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
     is_flow_op, life_cost, lost_ab, try_ready, walk, yield_chosen,
 };
-use crate::mana::coupled::{INDEPENDENT, REPEAT, flex_word, half_word};
+use crate::mana::coupled::{INDEPENDENT, REPEAT, bundle_pair, flex_word, half_word};
 use crate::mana::{COUPLED_WORDS, Supply};
 
 /// Whether `ab` has the coupled shape: a mana ability with a mana cost,
@@ -369,11 +369,8 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    if !ok
-        && !gx_state::mutant::on("coupled-bundles-first-only")
-        && let Some(w) = bundle_word(cx, slot, src, ab0, all)
-    {
-        return Some([w, 0]);
+    if !ok && let Some(ws) = whole_bundles(cx, slot, src, ab0, all) {
+        return Some(ws);
     }
     if !ok {
         cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
@@ -383,6 +380,26 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         [flex_word(rest, ty_mask, n), 0]
     })
+}
+
+/// The yield of a source whose peers are whole bundles: every way to choose
+/// ([`bundle_word`]) or exactly two ([`bundle_set`]); `None` keeps the first.
+fn whole_bundles<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    src: (u16, bool),
+    ab0: &Ability<'_>,
+    peers: u64,
+) -> Option<[u32; COUPLED_WORDS]> {
+    if !gx_state::mutant::on("coupled-bundles-first-only")
+        && let Some(w) = bundle_word(cx, slot, src, ab0, peers)
+    {
+        return Some([w, 0]);
+    }
+    if gx_state::mutant::on("coupled-bundle-pair-first-only") {
+        return None;
+    }
+    bundle_set(cx, slot, src, ab0, peers)
 }
 
 /// Most whole bundles one source's peers may offer ([`bundle_word`]).
@@ -445,6 +462,50 @@ fn bundle_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .all(|(i, a)| found.iter().take(i).all(|b| a != b));
     let rest = rest?;
     (k >= 2 && ways == len && distinct).then(|| flex_word(rest, mask, total) | INDEPENDENT)
+}
+
+/// The yield of a source whose peers are exactly two different whole bundles
+/// (CR 106.1, 605.1a, 605.3b: one ability per bundle, one chosen): two
+/// constant bundles of one key but the type (no restriction class), of up to
+/// two types and 15 units a type, as
+/// one entry that adds either ([`bundle_pair`]). Any other set is `None` and
+/// the caller keeps its first bundle.
+fn bundle_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    src: (u16, bool),
+    ab0: &Ability<'_>,
+    mut peers: u64,
+) -> Option<[u32; COUPLED_WORDS]> {
+    let prog = cx.env.derive.prog;
+    let (mut found, mut len, mut rest) = ([[0u8; unit::TYPES]; 2], 0usize, None);
+    let mut one = |ab: &Ability<'_>| -> Option<()> {
+        let mut v = [0u8; unit::TYPES];
+        for w in const_words(ab, src)? {
+            let (k, n) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
+            if n == 0 {
+                continue;
+            }
+            if k & 0x00ff != 0 || n > 15 || *rest.get_or_insert(k & 0xf000) != k & 0xf000 {
+                return None;
+            }
+            *v.get_mut(usize::from(unit::ty(k)))? = n;
+        }
+        if found.get(..len)?.contains(&v) {
+            return Some(());
+        }
+        *found.get_mut(len)? = v;
+        len += 1;
+        Some(())
+    };
+    one(ab0)?;
+    while peers != 0 {
+        let j = peers.trailing_zeros() as u8;
+        peers &= peers - 1;
+        one(&ability_of(cx.g, &*cx.d, prog, slot, j)?)?;
+    }
+    let [a, b] = found;
+    (len == 2).then(|| bundle_pair(rest.unwrap_or(0), a, b))
 }
 
 /// The words `ab0` adds: constants, else (with no `peers` of the same cost)

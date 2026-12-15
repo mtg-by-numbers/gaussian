@@ -79,6 +79,25 @@ pub(crate) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
 }
 
+/// The seat that chooses the modes of the frame's spell (CR 700.2e): the
+/// chooser when another player does, else `seat`, the controller. Read before
+/// the mode stage's end rewrites the cursor that holds the controller's pick.
+pub(crate) fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (prog, spell): (&dyn Program, &Spell<'_>),
+    seat: u8,
+) -> u8 {
+    // Wrong engine (point `dilemma-for-controller`, CR 700.17).
+    if !another(prog, spell) || gx_state::mutant::on("dilemma-for-controller") {
+        return seat;
+    }
+    match who(cx, f, seat) {
+        Who::Chooser(s) => s,
+        Who::Pick(_) => seat,
+    }
+}
+
 /// Lists the seat pick when it is pending (CR 700.2e): a `CHOOSE` of each
 /// other live seat. True when it listed.
 pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

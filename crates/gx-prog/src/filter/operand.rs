@@ -60,3 +60,15 @@ impl Operand {
         !matches!(self.kind, kind::NONE | kind::X)
     }
 }
+
+impl super::Filter {
+    /// Whether an operand is the total over the triggering event's group
+    /// (CR 603.2c): it is read from the stack object holding the group, so a
+    /// pending trigger cannot test it.
+    pub fn reads_group_sum(&self) -> bool {
+        self.ops
+            .iter()
+            .take(usize::from(self.ops_n))
+            .any(|o| o.kind == kind::SUM_GROUP)
+    }
+}

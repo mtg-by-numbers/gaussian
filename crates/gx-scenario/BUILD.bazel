@@ -268,6 +268,8 @@ gx_tests(
         "template",
     ],
     shards = {"corpus": ["0", "a"]},
+    # The corpus run proves every scenario on every wrong engine: four threads of its own.
+    shard_cpus = {"corpus_a": 4},
     oracle = ORACLE,
     data = {
         "activate_index": LEDGER_DATA,
