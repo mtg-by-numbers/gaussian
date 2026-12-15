@@ -12,21 +12,38 @@ group! {
     /// the event's creature" holds for the event's creature too (wrong, CR
     /// 603.2, 608.2h).
     EventObjectUnread,
+    /// A pick a trigger's routine poses reads no object for the triggering
+    /// event: "a permanent other than the event's creature" offers the
+    /// event's creature too (wrong, CR 701.21a, 603.2, 608.2h).
+    EventObjectUnreadPick,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::EventObjectUnread, "event-object-unread")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::EventObjectUnread, "event-object-unread"),
+    (M::EventObjectUnreadPick, "event-object-unread-pick"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::EventObjectUnread,
-    &["508.1b", "608.2h"],
-    &["a-real-aura-pumps-each-other-attacker-of-your-opponents-not-the-enchanted-one"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EventObjectUnread,
+        &["508.1b", "608.2h"],
+        &["a-real-aura-pumps-each-other-attacker-of-your-opponents-not-the-enchanted-one"],
+    ),
+    (
+        M::EventObjectUnreadPick,
+        &["701.21a"],
+        &["a-real-equipment-attack-trigger-sacrifice-offers-neither-the-equipped-attacker-nor-itself"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::EventObjectUnread, "gx-core::exec")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::EventObjectUnread, "gx-core::exec"),
+    (M::EventObjectUnreadPick, "gx-core::filter_cx"),
+];
