@@ -1,0 +1,39 @@
+# Flying is an evasion ability (CR 702.9a): a creature with it can be blocked
+# only by creatures with flying or reach. p1 attacks p2 with a real flyer; p2
+# controls a real flyer and a real creature with no abilities, and only the
+# flyer is offered as a blocker.
+scenario a-real-flyer-is-blocked-only-by-a-flyer-or-reach
+cites 702.9a
+source cr-rule 702.9a
+seats 4
+format commander
+tag combat keyword oracle
+def "Stand-in Kite" oracle 0f51ab3d-aae9-4d8d-a881-e8835dcd7866
+def "Stand-in Sprite" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Stand-in Kite" as @kite
+card p2 battlefield "Stand-in Sprite" as @sprite
+card p2 battlefield "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @kite p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @sprite @kite
+not-offered block @wurm @kite
