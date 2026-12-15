@@ -341,7 +341,7 @@ it, replayed in walk order at the event (CR 702.164a-c, 613.1f, 120.3g; see
 Lethal for an assignment reads `chars` toughness and the `DAMAGE` facet; a
 deathtouch source needs 1 (702.2c). The running total of this step's earlier
 assignments to that creature (702.19b) is always 0 today: a creature blocks
-at most one attacker (no "block an additional creature" check records yet). In damage, banding (702.22j, k) changes
+at most one attacker unless a `BlockExtra` check lets it block an additional creature (509.1a; `BlockCapacity` is not yet in the solver: the extra pairs are offered after the requirement solve, which reads only creatures not yet blocking; damage still assigns a blocker's damage once, 510.1d). In damage, banding (702.22j, k) changes
 only which seat answers the `Choose`.
 
 **Banding in declare blockers (CR 702.22h, 702.22i).**

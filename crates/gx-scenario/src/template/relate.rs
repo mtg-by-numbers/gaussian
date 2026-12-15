@@ -5,7 +5,7 @@
 //! change. Everything here works on text, token by token, so a comment, a quoted string
 //! and a `@handle` are never touched.
 
-use crate::dsl::{Expect, Scenario, Setup, Start, Step, TapeEntry, Verb, Zone};
+use crate::dsl::{Arg, Expect, Scenario, Setup, Start, Step, TapeEntry, Verb, Zone};
 
 /// A relation over a passing scenario.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +35,9 @@ pub enum Reason {
     CountExile,
     /// A `deck` fact: the padded card changes the deck.
     DeckFact,
+    /// `choose yes` or `choose no` under `pad`: an optional cast reads the exile zone, and
+    /// the padded card is in it.
+    ChooseYesNo,
 }
 
 /// One token of a line: a byte span, and whether it is a quoted string.
@@ -195,6 +198,17 @@ fn text_refusal(text: &str) -> Option<Reason> {
     None
 }
 
+/// The refusal a `choose` action shows: an integer index, or under `pad` a yes or no.
+fn choose_refusal(a: &crate::dsl::Action, rel: Relation) -> Option<Reason> {
+    match a.args.first() {
+        Some(x) if is_int(x) => Some(Reason::ChooseInteger),
+        Some(Arg::Word(w)) if rel == Relation::Pad && (w == "yes" || w == "no") => {
+            Some(Reason::ChooseYesNo)
+        }
+        _ => None,
+    }
+}
+
 /// The refusals the parsed scenario shows: the seating tape, `choose` with an integer, and for
 /// `pad` the facts the padded card changes.
 fn parsed_refusal(sc: &Scenario, rel: Relation) -> Option<Reason> {
@@ -209,8 +223,10 @@ fn parsed_refusal(sc: &Scenario, rel: Relation) -> Option<Reason> {
     for s in &sc.steps {
         match &s.item {
             Step::Tape(t) if seating(t) => return Some(Reason::TapeSeating),
-            Step::Act(a) if a.verb == Verb::Choose && a.args.first().is_some_and(is_int) => {
-                return Some(Reason::ChooseInteger);
+            Step::Act(a) if a.verb == Verb::Choose => {
+                if let Some(r) = choose_refusal(a, rel) {
+                    return Some(r);
+                }
             }
             Step::Expect(Expect::Count(_, Zone::Exile, _)) if rel == Relation::Pad => {
                 return Some(Reason::CountExile);

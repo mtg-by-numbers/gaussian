@@ -19,6 +19,10 @@ over those runs, but never explains a difference here (a row the run cannot chec
 suppression that never expires) and never counts stale here, so changing or adding a corpus never
 fails a run.
 
+A row's corpus may be a family glob such as `fuzz-partnerb-*` (the partner B fuzz corpora, whose rows live
+in the private summary and are never committed with third-party content): it scopes the row to each corpus
+of the family and none outside it.
+
 Stale rows expire. The published summary carries `stale_runs`, for each stale row the number of
 consecutive standing runs it has matched nothing in; a row that matches again drops out. A row
 stale for STALE_RUNS runs fails the run. The counting borrows the sister farm's cordon release
@@ -37,6 +41,8 @@ by more than DROP_LIMIT (2) from it, the run prints a `PARITY DROP` line and fai
 backstop reports a red result: the scheduled run goes red with the line in its log and summary.
 The number is still published, so the next run compares against it and goes green again.
 """
+import fnmatch
+
 import classes
 
 STALE_RUNS = 3
@@ -69,8 +75,10 @@ def complete(docs):
 
 
 def for_corpus(rows, corpus):
-    """The known rows of one corpus: the only rows a standing run over it matches or judges stale."""
-    return [r for r in rows if r.get("corpus") == corpus]
+    """The known rows of one corpus: the only rows a standing run over it matches or judges stale.
+
+    A row's corpus may be a family glob (`fuzz-partnerb-*`, fnmatch): it scopes the row to every corpus of the family."""
+    return [r for r in rows if r.get("corpus") == corpus or ("*" in r.get("corpus", "") and fnmatch.fnmatchcase(corpus, r["corpus"]))]
 
 
 def known_report(rows, counts, prev_stale, run_complete):

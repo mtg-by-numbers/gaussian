@@ -93,19 +93,19 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 
 impl<G: Layout> Game<G> {
     /// The seat's last hand card, if it has one.
-    fn last_in_hand(&mut self, seat: usize) -> Option<u16> {
+    pub(super) fn last_in_hand(&mut self, seat: usize) -> Option<u16> {
         let r = self.g.regions();
         zone::segment(r.order, r.zones, r.index, zone::hand(seat)).last().copied()
     }
 
     /// The step's draw went into the active seat's hand: the action crossed
     /// into the draw step (or past it) from before it.
-    fn drew_now(&mut self, b: &Before) -> bool {
+    pub(super) fn drew_now(&mut self, b: &Before) -> bool {
         b.decided && b.cursor < DRAW && self.g.regions().turn_plan.cursor >= DRAW
     }
 
     /// Puts the active seat's last hand card back on top of its library.
-    fn undraw(&mut self) -> Result<(), Refusal> {
+    pub(super) fn undraw(&mut self) -> Result<(), Refusal> {
         let a = usize::from(self.g.regions().turn_plan.active);
         if let Some(slot) = self.last_in_hand(a) {
             self.move_slot_dirty(slot as usize, zone::hand(a), zone::library(a), Pos::Top)?;
