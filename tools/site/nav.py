@@ -60,6 +60,7 @@ TITLES = {
     "reports/scenario-real-defs.md": "Real-card scenario cover",
     "reports/follows-unproven.md": "Unproven follows",
     "reports/rule-behaviours-596.md": "Second rule check",
+    "reports/spellbench-v2-pauper-elo.md": "SpellBench v2 Pauper Elo",
     "hld/00-invariants.md": "Invariants",
     "hld/00-decisions.md": "Decisions",
     "hld/00-overview.md": "Overview and modules",
