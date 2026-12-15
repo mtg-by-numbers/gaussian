@@ -307,6 +307,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-unearth-card-returns-from-the-graveyard-for-one-turn"],
     ),
     (
+        M::UnearthAnyTime,
+        &["702.84"],
+        &["a-real-unearth-card-is-offered-only-at-sorcery-speed"],
+    ),
+    (
         M::UnearthNoHaste,
         &["702.84a"],
         &["a-real-unearth-card-returns-from-the-graveyard-for-one-turn"],

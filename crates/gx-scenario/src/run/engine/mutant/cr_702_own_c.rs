@@ -34,6 +34,11 @@ group! {
     PhasingDespiteSkippedUntap,
     /// Hideaway exiles its card face up (CR 702.75a).
     HideawayExilesFaceUp,
+    /// Cycling is offered only with an empty stack (CR 702.29a).
+    CyclingNeedsEmptyStack,
+    /// A spell with split second does not bind its own controller
+    /// (CR 702.61a).
+    SplitSecondSparesController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -52,6 +57,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExaltedHearsEveryPlayer, "exalted-any-controller"),
     (M::PhasingDespiteSkippedUntap, "phasing-despite-skipped-untap"),
     (M::HideawayExilesFaceUp, "hideaway-exiles-face-up"),
+    (M::CyclingNeedsEmptyStack, "cycling-needs-empty-stack"),
+    (M::SplitSecondSparesController, "split-second-spares-controller"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -125,6 +132,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.75"],
         &["a-real-hideaway-land-exiles-its-card-face-down"],
     ),
+    (
+        M::CyclingNeedsEmptyStack,
+        &["702.29a"],
+        &["a-real-cycling-card-is-offered-with-a-spell-on-the-stack"],
+    ),
+    (
+        M::SplitSecondSparesController,
+        &["702.61"],
+        &["a-real-split-second-spell-also-binds-its-own-controller"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -140,4 +157,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExaltedHearsEveryPlayer, "gx-core::trigger"),
     (M::PhasingDespiteSkippedUntap, "gx-core::control::step"),
     (M::HideawayExilesFaceUp, "gx-core::exec"),
+    (M::CyclingNeedsEmptyStack, "gx-core::control::activate"),
+    (M::SplitSecondSparesController, "gx-core::control::priority"),
 ];

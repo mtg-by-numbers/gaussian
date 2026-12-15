@@ -1,0 +1,55 @@
+# A creature "attacks alone" if it is the only creature declared as an
+# attacker in a combat phase (CR 702.83b), so exalted does not trigger when two
+# creatures attack together (CR 702.83a). A real creature with exalted (Oracle
+# id 01518a87-6b16-4b7b-805d-b652404c6356) and a real 2/2 (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) attack together: no trigger is put on
+# the stack and the 2/2 stays 2/2.
+scenario a-real-exalted-creature-is-silent-when-two-creatures-attack
+cites 702.83 702.83b
+source cr-rule 702.83b
+seats 2
+format duel
+tag keyword combat trigger oracle
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Squire Stand-in" oracle 01518a87-6b16-4b7b-805d-b652404c6356
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Squire Stand-in" as @squire
+card p2 battlefield "Plain Bear" as @bear2
+card p2 battlefield "Squire Stand-in" as @home
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 attack @squire p2
+
+[expect]
+decision p1 priority
+events TriggerPend 0
+power @bear 2
+power @squire 1
+
+[actions]
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @bear2 p1
+p2 attack done
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+power @bear2 3
