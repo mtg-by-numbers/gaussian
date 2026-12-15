@@ -20,8 +20,8 @@ CaseSolveSkipped SolvedDesignationDropped CaseSolveSkipped: solve trigger resolv
 CastPassesPriority ResolvePassesPriority CastPassesPriority: seat passes priority at once after a cast; ResolvePassesPriority: seat passes priority again after a resolution
 CastSpellNotANewSource OwnCastStackRowUnlisted CastSpellNotANewSource: new spell is not a trigger source; OwnCastStackRowUnlisted: spell lists no own cast row
 CastTargetsDropped CastTargetsNegated CastTargetsDropped: cast trigger drops its target test; CastTargetsNegated: cast trigger target test inverted
-ClashBeatsOnlyOne ClashWinsTies ClashBeatsOnlyOne: clash compares against the last card only; ClashWinsTies: clash tie in mana value wins
 ClashCasterDecides ClashControllerFirst ClashCasterDecides: caster chooses for every seat; ClashControllerFirst: each seat chooses, caster first
+ClashEveryone ClashOpponentNotChosen ClashEveryone: every player clashes, none chosen; ClashOpponentNotChosen: the clash is with the first other seat, not the caster's pick
 CloakHasNoWard CloakNoWard CloakHasNoWard: core cloaks with the manifest profile; CloakNoWard: test program maps cloak profile to a plain face
 ColourlessNotMana GreenNotMana ColourlessNotMana: colourless units vanish from the pool; GreenNotMana: green units vanish from the pool
 CommandCardListsNothing TriggerListedFromYards CommandCardListsNothing: command-zone triggers never listed; TriggerListedFromYards: triggers also listed from graveyards

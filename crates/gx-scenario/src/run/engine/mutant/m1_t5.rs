@@ -38,7 +38,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DividedSharesSwapped,
         &["601.2d"],
-        &["a-real-divided-damage-gives-each-target-its-share"],
+        &[
+            "a-real-divided-damage-gives-each-target-its-share",
+            "a-real-divided-damage-among-any-number-of-targets-deals-each-of-six-its-share",
+        ],
     ),
     (
         M::DivideReadUncapped,

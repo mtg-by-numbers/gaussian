@@ -1,8 +1,9 @@
 # CR 701.68a, 118.12: an optional blight in an instruction is an optional payment of putting a -1/-1
 # counter on a creature you control. A real creature (Oracle id af38d683-77a3-4599-ad2a-1c293ae01d45)
 # offers it at the beginning of its controller's first main phase and makes a Treasure if it was
-# paid. Its controller has another creature and an opponent has one: the first two are offered, the
-# opponent's is not, and the Treasure comes only once the counter is on. Four seats.
+# paid. Its controller has another creature and an opponent has one: the first two are offered with
+# DONE in one pick list (no yes or no before it), the opponent's is not, and the Treasure comes only
+# once the counter is on. Four seats.
 scenario a-real-optional-blight-puts-a-counter-on-a-creature-you-choose-then-pays-off
 cites 701.68a
 source cr-rule 701.68a
@@ -43,14 +44,9 @@ p4 pass
 
 [expect]
 decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
-decision p1 choose
 offered choose @hero
 offered choose @mine
+offered choose done
 not-offered choose @theirs
 count p1 battlefield 2
 

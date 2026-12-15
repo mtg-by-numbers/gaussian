@@ -1,7 +1,8 @@
 # To clash, a player reveals the top card of their library and may then put it
-# on the bottom (CR 701.30a). Every clashing player's card is shown to all
-# players; the player who says yes sends theirs to the bottom, so the next
-# card is on top, and the players who say no keep theirs.
+# on the bottom (CR 701.30a). The caster and the one opponent they chose
+# reveal theirs, shown to all players (CR 701.30b); the player who says yes
+# sends theirs to the bottom, so the next card is on top, and the player who
+# says no keeps theirs. The other two players reveal nothing and are not asked.
 scenario clash-reveals-then-each-may-bottom-theirs
 cites 701.30 701.30a
 source cr-rule 701.30a
@@ -21,8 +22,10 @@ card p1 library "Filler Card" x 3
 card p2 library "Hill Wolf" as @b
 card p2 library "Moss Plot" as @b2
 card p2 library "Filler Card" x 3
-card p3 library "Filler Card" x 5
-card p4 library "Filler Card" x 5
+card p3 library "Hill Wolf" as @c
+card p3 library "Filler Card" x 4
+card p4 library "Cave Bear" as @d
+card p4 library "Filler Card" x 4
 mana p1 {U}
 turn p1 main1
 priority p1
@@ -33,6 +36,7 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+p1 choose p2
 
 [expect]
 decision p1 choose
@@ -41,16 +45,20 @@ known @a p2
 known @a p3
 known @a p4
 known @b p3
+not-known @c p1
+not-known @c p2
+not-known @d p1
+not-known @d p2
 zone @a library
 
 [actions]
 p1 choose yes
 p2 choose no
-p3 choose no
-p4 choose no
 
 [expect]
 library p1 @a2
 library p2 @b
+library p3 @c
+library p4 @d
 count p1 library 5
 count p2 library 5

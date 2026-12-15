@@ -75,6 +75,7 @@ files! {
     choose_objects_shapes = "choose_objects_shapes.rs",
     choose_one_resolution = "choose_one_resolution.rs",
     chosen_value = "chosen_value.rs",
+    clash_routine = "clash_routine.rs",
     class_census = "class_census.rs",
     class_level_trigger = "class_level_trigger.rs",
     class_rows = "class_rows.rs",
