@@ -13,6 +13,14 @@
 //! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
 //! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
 //!
+//! Three more reads of a word, for the exile bodies that name the cards they moved:
+//!
+//! | Effect | Op text |
+//! |---|---|
+//! | `Move(word, Exile)` a later return reads (`until::exile`, `m1p_delayed`) | `FOR_EACH_IN r<first>, sK, #end`; the one-object exile, link and delayed return; `NEXT` (CR 610.3, 603.7) |
+//! | any other `Move(word, d)` a later instruction reads as the cards moved | `MOVE_SET sK, #zone, #cause` on the word's own set, recorded for the read (CR 608.2c); only when one effect reads the word |
+//! | `SkipNextUntap(word)` | the loop of the other word effects (CR 502.3, 611.2a) |
+//!
 //! A shuffled-in `Move` of a word of the controller's own cards loops the move
 //! to the library top and shuffles once after `BATCH_CLOSE` (exec `NeedsFlush`).
 //!
@@ -35,6 +43,8 @@ pub(super) struct Plan {
     pub(super) base: u8,
     /// The target indexes of each word, in the order the body names them.
     pub(super) words: Vec<Vec<u8>>,
+    /// Whether exactly one effect reads the word at the top of the body.
+    pub(super) once: Vec<bool>,
 }
 
 /// The set an effect acts on, when it is one a word may be read by.
@@ -44,6 +54,8 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         | Effect::DestroyNoRegen(s)
         | Effect::Tap(s)
         | Effect::Untap(s)
+        // CR 502.3, 611.2a: "those creatures don't untap during their controllers' next untap steps".
+        | Effect::SkipNextUntap(s)
         | Effect::Move(s, _) => Some(s),
         Effect::AddCounters { on, .. } => Some(on),
         // CR 707.2, 608.2f: "for each of those creatures, create a token that's a copy".
@@ -246,9 +258,14 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
         return None;
     }
     let loops = words.iter().map(|w| w[0] + 1).max().unwrap_or(0);
+    let once = words
+        .iter()
+        .map(|w| top.iter().filter(|x| *x == w).count() == 1)
+        .collect();
     Some(Plan {
         base: targets::used(&rest).max(loops),
         words,
+        once,
     })
 }
 
@@ -281,6 +298,9 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Res
         return Some(super::line(&arm, c, t));
     }
     // Scoped wrong compile (CR 608.2b, 400.6): only the first target is put onto the battlefield.
+    if matches!(arm, Effect::SkipNextUntap(_)) && crate::toggle::on("skip-untap-word-first-only") {
+        return Some(super::line(&arm, c, t));
+    }
     if matches!(arm, Effect::Library(_)) && crate::toggle::on("put-word-first-only") {
         return Some(super::line(&arm, c, t));
     }
@@ -294,6 +314,47 @@ fn each(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 610.3, 603.7: an exile a later return reads links and records each
+    // member in turn; the loop register is the object that `until::exile` exiles.
+    if matches!(arm, Effect::Move(_, Destination::Exile)) && t.this_way.returns() {
+        // Scoped wrong compile (CR 603.7, 610.3): only the first target is exiled and returned.
+        if crate::toggle::on("exile-word-first-only") {
+            return super::line(arm, c, t);
+        }
+        let head = t.pc();
+        t.lines.push(String::new());
+        super::line(arm, c, t)?;
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        t.lines[head] = format!("FOR_EACH_IN r{first}, s@W{k}@, #{end}");
+        return Ok(());
+    }
+    // CR 608.2c: a move a later instruction reads moves the word's own set at
+    // once, and that set keeps the cards that arrived.
+    if let Effect::Move(_, d) = &arm
+        && t.this_way.read()
+        && t.word_once.get(k) == Some(&true)
+        && !matches!(d, Destination::LibraryShuffled)
+    {
+        let (zone, cause) = super::dest::set_zone(*d)?;
+        let reg = super::sacrifice::free_set(t, "move")?;
+        let tag = format!("s@W{k}@");
+        for l in t.lines.iter_mut() {
+            *l = l.replace(&tag, &format!("s{reg}"));
+        }
+        if matches!(d, Destination::LibraryTop | Destination::LibraryBottom) {
+            c.library = true;
+        }
+        super::sacrifice::capture(reg, true, t)?;
+        // Scoped wrong compile (CR 610.3, 608.2c): the word's cards never move.
+        if crate::toggle::on("moved-word-never-moves") {
+            super::sacrifice::record_this_way_reg(t, reg);
+            return Ok(());
+        }
+        t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
+        super::sacrifice::record_this_way(t);
+        return Ok(());
+    }
     // A move another instruction reads as "this way" collects its own set.
     if matches!(arm, Effect::Move(..)) && t.this_way.read() {
         return Err("compile:registers".into());

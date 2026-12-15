@@ -285,6 +285,8 @@ pub(crate) struct Text<'s> {
     pub(super) once: Option<u8>,
     /// The target words gathered into set registers ([`word`]).
     words: Vec<Vec<u8>>,
+    /// Per word: one effect reads it ([`word::Plan::once`]).
+    word_once: Vec<bool>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -643,6 +645,7 @@ fn compile_at(
         held: held_once.0,
         once: held_once.1,
         words: plan.map(|p| p.words.clone()).unwrap_or_default(),
+        word_once: plan.map(|p| p.once.clone()).unwrap_or_default(),
     };
     // CR 608.2h: a target read after it moves keeps its original reference (its LKI).
     follow::check_late(b)?;
