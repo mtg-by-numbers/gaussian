@@ -5,6 +5,7 @@
 use super::ability::{FilterWords, filter_words};
 use super::{Def, Problem, Word};
 use crate::dsl::Cur;
+use gx_prog::spell::seat;
 
 /// The zone change an extra trigger needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +16,16 @@ pub enum CauseOn {
     Dies,
     /// A permanent leaves the battlefield.
     Leaves,
+    /// A creature is declared as an attacker.
+    Attacks,
+    /// A player draws a card.
+    Draws,
+    /// A player gains life.
+    GainsLife,
+    /// A player loses life.
+    LosesLife,
+    /// An object deals combat damage to a player.
+    CombatDamage,
 }
 
 /// One `triggers-again` word.
@@ -22,8 +33,9 @@ pub enum CauseOn {
 pub struct AgainWord {
     /// What the triggering ability's source must be.
     pub sources: FilterWords,
-    /// The zone change the extra trigger needs and what its object must be.
-    pub cause: Option<(CauseOn, FilterWords)>,
+    /// The event the extra trigger needs, what its object must be and, for a
+    /// player event, whose it is (`gx_prog::spell::seat`).
+    pub cause: Option<(CauseOn, FilterWords, u8)>,
 }
 
 /// What the `again` group's words fill in a `def`.
@@ -38,17 +50,39 @@ fn triggers_again(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let sources = filter_words(line, &c.string("a filter for the triggering source")?)?;
     let cause = match c.peek_word() {
-        Some(w @ ("enters" | "dies" | "leaves")) => {
-            c.word("enters, dies or leaves")?;
+        Some(
+            w @ ("enters" | "dies" | "leaves" | "attacks" | "combat-damage" | "draws"
+            | "gains-life" | "loses-life"),
+        ) => {
+            c.word("an event")?;
             let on = match w {
                 "enters" => CauseOn::Enters,
                 "dies" => CauseOn::Dies,
-                _ => CauseOn::Leaves,
+                "leaves" => CauseOn::Leaves,
+                "attacks" => CauseOn::Attacks,
+                "combat-damage" => CauseOn::CombatDamage,
+                "draws" => CauseOn::Draws,
+                "gains-life" => CauseOn::GainsLife,
+                _ => CauseOn::LosesLife,
             };
-            Some((
-                on,
-                filter_words(line, &c.string("a filter for the object")?)?,
-            ))
+            if matches!(on, CauseOn::Draws | CauseOn::GainsLife | CauseOn::LosesLife) {
+                // The player whose event it is, relative to the permanent's controller.
+                let who = match c.peek_word() {
+                    Some("you") => seat::YOU,
+                    Some("opponent") => seat::OPPONENT,
+                    _ => seat::ANY,
+                };
+                if who != seat::ANY {
+                    c.word("a player")?;
+                }
+                Some((on, FilterWords::default(), who))
+            } else {
+                Some((
+                    on,
+                    filter_words(line, &c.string("a filter for the object")?)?,
+                    seat::ANY,
+                ))
+            }
         }
         _ => None,
     };
@@ -60,5 +94,5 @@ fn triggers_again(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 pub const WORDS: &[Word] = &[Word {
     name: "triggers-again",
     parse: triggers_again,
-    help: "triggers-again \"SOURCES\" [enters|dies|leaves \"OBJECT\"]: an ability of the sources the filter names triggers an additional time, on that zone change when one is named (CR 603.2d)",
+    help: "triggers-again \"SOURCES\" [enters|dies|leaves|attacks|combat-damage \"OBJECT\" | draws|gains-life|loses-life [you|opponent]]: an ability of the sources the filter names triggers an additional time, on that event when one is named (CR 603.2d)",
 }];

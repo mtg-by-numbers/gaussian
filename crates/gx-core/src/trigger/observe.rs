@@ -333,7 +333,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     };
                     out.push(m)?;
                     // CR 603.2d: each extra trigger is the same match again.
-                    if again && ev.kind != K::DamageDealt as u8 {
+                    if again {
                         super::again::repeat(g, d, prog, (&e, &at), m, out)?;
                     }
                     // Engine point (CR 702.29d): a cycled card's discard matches twice.

@@ -1,0 +1,35 @@
+# Four seats. A real creature (Oracle id 466d5226-f4c7-4d69-9f56-4f893010127f)
+# makes a triggered ability of a permanent its controller controls trigger an
+# additional time when a player drawing a card caused it, and has an ability
+# of its own that triggers on a player's second draw each turn: p2 draws two
+# cards, and the second draw pends two triggers (CR 603.2d); the first draw
+# pends none.
+scenario a-real-creature-doubles-a-trigger-caused-by-a-player-drawing
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger multiplayer oracle
+engine-only "the draws are ops: no real card drawn this way is cast, and the second draw is what the trigger waits for"
+def "Echo Golem" oracle 466d5226-f4c7-4d69-9f56-4f893010127f
+
+[setup]
+card p1 battlefield "Echo Golem" as @golem
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p2 1
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op DRAW p2 1
+
+[expect]
+events TriggerPend 2

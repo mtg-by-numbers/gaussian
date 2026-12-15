@@ -85,22 +85,32 @@ pub(super) fn join(
     } else {
         return false;
     };
-    let Some(leader) = m.as_mut_slice().iter_mut().find(|x| {
+    // Every copy of the leader (CR 603.2d) takes the sum.
+    let mut found = false;
+    let first_only = gx_state::mutant::on("extra-copy-damage-sum-first-only");
+    for leader in m.as_mut_slice().iter_mut().filter(|x| {
         x.entry == i
             && x.ctl & BATCH_CONT == 0
             && rows
                 .get(usize::from(x.row))
                 .is_some_and(|r| if by_source { r.a == ev.a } else { r.b == ev.b })
-    }) else {
+    }) {
+        // Engine point (CR 603.2d): only the first copy of the leader takes the sum.
+        if found && first_only {
+            continue;
+        }
+        found = true;
+        if t.this & this::EXCESS == 0 {
+            let base = if leader.amount != 0 {
+                u32::from(leader.amount)
+            } else {
+                rows.get(usize::from(leader.row)).map_or(0, Event::c)
+            };
+            leader.amount = u16::try_from(base.saturating_add(ev.c())).unwrap_or(u16::MAX);
+        }
+    }
+    if !found {
         return false;
-    };
-    if t.this & this::EXCESS == 0 {
-        let base = if leader.amount != 0 {
-            u32::from(leader.amount)
-        } else {
-            rows.get(usize::from(leader.row)).map_or(0, Event::c)
-        };
-        leader.amount = u16::try_from(base.saturating_add(ev.c())).unwrap_or(u16::MAX);
     }
     true
 }

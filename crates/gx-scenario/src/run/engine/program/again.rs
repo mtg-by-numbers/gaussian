@@ -6,7 +6,7 @@ use crate::dsl::CauseOn;
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use gx_prog::again::{Again, Cause};
-use gx_prog::spell::{On, seat, this};
+use gx_prog::spell::{On, this};
 use gx_view::ce::part::zone_bit;
 
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -32,13 +32,24 @@ pub(super) fn row(
         let sources = words::words_filter(&w.sources, zone_bit::BATTLEFIELD, ids, mutation)?;
         let cause = match &w.cause {
             None => None,
-            Some((on, f)) => Some(Cause {
+            Some((on, f, who)) => Some(Cause {
                 on: match on {
                     CauseOn::Enters => On::Enter,
                     CauseOn::Dies => On::Die,
                     CauseOn::Leaves => On::Leave,
+                    CauseOn::Attacks => On::Attacks,
+                    CauseOn::Draws => On::Draw,
+                    CauseOn::GainsLife => On::GainLife,
+                    CauseOn::LosesLife => On::LoseLife,
+                    CauseOn::CombatDamage => On::Damage,
                 },
-                seat: seat::ANY,
+                // Combat damage to a player is the damage row's `COMBAT` bit
+                // (`gx_compile::dmgtrig::bits`), a player recipient class 0.
+                seat: if *on == CauseOn::CombatDamage {
+                    1 << 4
+                } else {
+                    *who
+                },
                 this: this::ANY,
                 filter: words::words_filter(f, zone_bit::BATTLEFIELD, ids, mutation)?,
             }),
