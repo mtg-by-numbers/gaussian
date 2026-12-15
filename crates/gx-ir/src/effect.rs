@@ -746,4 +746,9 @@ pub enum Effect {
     /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard
     /// this turn (CR 305.1, 601.3, 611.2a): "play that milled card".
     MayPlayThisTurn(ObjSet, bool),
+    // #4583 part 2 (appended)
+    /// The controller has a rule until their next turn begins (CR 611.2a, 500.1):
+    /// as [`Effect::TurnRule`], but the rule outlasts the turn it was given in.
+    /// Only `Rule::Hexproof` (CR 702.11c) is lowered.
+    TurnRuleUntilYourNextTurn(crate::rule::Rule),
 }

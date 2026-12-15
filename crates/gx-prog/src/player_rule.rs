@@ -149,6 +149,10 @@ impl Default for PlayerRule {
     }
 }
 
+/// `GRANT_RULE`'s kind operand with this bit set: the rule lasts until its
+/// seat's next turn begins (CR 611.2a, 500.1) rather than to the turn's end.
+pub const UNTIL_NEXT_TURN: u16 = 0x10;
+
 /// Whether `ops` holds a `GRANT_RULE`, the op that gives a seat a rule for the
 /// turn (CR 611.2a): the fact behind `Program::has_turn_rules`.
 pub fn grants(ops: &[crate::op::d02_ir_program_filters::Op]) -> bool {
