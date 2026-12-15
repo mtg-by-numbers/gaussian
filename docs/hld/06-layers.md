@@ -1126,6 +1126,19 @@ before it judges targets with the card on the stack (05, CR 601.2c), and only
 when the program says some static may read either zone (`Program::has_hand_stack_reads`,
 read once with the environment), so a program without one pays no read per card.
 
+The move of a card from a hand to the stack changes only what a hand or the
+stack count reads, so the listing then asks what that can write
+(`chars::hand_stack_writes`): power and toughness when every such part is a counted
+power or toughness and no part or condition reads power or toughness; the
+source alone when the part is a characteristic-defining or self-only one;
+every field otherwise. It tries the move only when the in-hand test passes (the
+listing refuses a cast that fails it whatever the stack gives) and a target
+filter reads a field written (or X, an earlier target or a computed operand),
+and, for the power-or-toughness case, a counted object is in a zone the target
+takes candidates from. A candidate is judged by its characteristics, zone and
+status, and the card is never its own candidate, so with none of these the stack
+has the candidates the hand has (CR 601.2a, 601.2c).
+
 <details>
 <summary>Full numbers: header bits, 6 rows</summary>
 
