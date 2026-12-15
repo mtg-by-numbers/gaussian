@@ -191,6 +191,10 @@ pub mod edge {
     /// declaration is made, as it was then; not one put onto the battlefield
     /// attacking (CR 508.4).
     pub const ATTACKED: u8 = 2;
+    /// A token created (CR 111.2) and put onto the battlefield: counted for the
+    /// creator, whoever the token enters under, tested on the post-batch
+    /// `chars` (a `Cause::Create` row only; a spell copy is none, CR 608.3f).
+    pub const CREATED: u8 = 3;
 }
 
 /// One watched filter: the permanents that cross `edge` under a seat's control
@@ -198,7 +202,7 @@ pub mod edge {
 /// filter holds no controller test.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Watch {
-    /// [`edge::ENTERED`], [`edge::DIED`] or [`edge::ATTACKED`].
+    /// [`edge::ENTERED`], [`edge::DIED`], [`edge::ATTACKED`] or [`edge::CREATED`].
     pub edge: u8,
     /// What the permanent must be.
     pub filter: crate::filter::Filter,

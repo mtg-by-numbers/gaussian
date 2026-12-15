@@ -164,3 +164,37 @@ fn a_declared_attacker_counts_for_its_controller() {
     r.act(&[mark(a, attacks)]);
     assert_eq!(r.tally(0, 0), 2);
 }
+
+/// #5512, CR 111.2, 603.6a: a token a `Cause::Create` row puts onto the
+/// battlefield counts once for the seat that created it in each `CREATED`
+/// watch it passes, at four seats; another seat's creation, a token that fails
+/// the filter, a permanent that enters by another cause and a created token
+/// an `ENTERED` watch alone covers do not count for it.
+#[test]
+fn a_created_token_counts_once_for_its_creator() {
+    use gx_state::event::emit::CREATE_TOKEN;
+    let mut r = Rig::new(vec![
+        watch(edge::CREATED, CardType::Creature),
+        watch(edge::CREATED, CardType::Land),
+        watch(edge::ENTERED, CardType::Creature),
+    ]);
+    let bf = zone::battlefield(n4::N);
+    let make = |r: &mut Rig, slot: u32, seat: u8, card: u16| {
+        let ev = Event::zone_move(0, slot | u32::from(card) << 16, pack_dest(bf, Pos::Bottom), Cause::Create)
+            .with_b(u32::from(card) | u32::from(seat) << 24)
+            .with_flags(CREATE_TOKEN);
+        r.act(&[ev]);
+    };
+    // Two bears for seat 2 in one batch's worth of turns, one for seat 3.
+    make(&mut r, 10, 2, BEAR);
+    make(&mut r, 11, 2, BEAR);
+    make(&mut r, 12, 3, BEAR);
+    assert_eq!([0, 1, 2, 3].map(|s| r.tally(s, 0)), [0, 0, 2, 1], "created, per creator");
+    assert_eq!([0, 1, 2, 3].map(|s| r.tally(s, 1)), [0; 4], "a creature is no land");
+    assert_eq!([0, 1, 2, 3].map(|s| r.tally(s, 2)), [0, 0, 2, 1], "entered, as before");
+    // A creature card put onto the battlefield (not created) is entered, not created.
+    let card = r.put(40, BEAR, 1, zone::hand(1));
+    r.act(&[Event::zone_move(0, card.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect)]);
+    assert_eq!(r.tally(1, 0), 0);
+    assert_eq!(r.tally(1, 2), 1);
+}

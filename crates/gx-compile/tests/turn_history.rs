@@ -356,6 +356,30 @@ fn a_watched_filter_is_listed_once_and_read_by_its_local_id() {
     assert_eq!(c.tally.of(usize::from(tally::WATCH_FROM)), 2, "1 or more");
 }
 
+/// #5512, CR 111.2, 111.10: the Treasures the controller created this turn is
+/// a watch of the `CREATED` edge, read by its routine-local id like any watch;
+/// the same filter over another edge is its own watch.
+#[test]
+fn a_created_token_watch_is_its_own_edge() {
+    let st = Subtypes::default();
+    let local = tally::watch_local(0);
+    let mut b = intervening(Cond::Compare(
+        watched(WatchEdge::Created, "Treasure"),
+        Cmp::Ge,
+        Value::Fixed(2),
+    ));
+    b.effects.push(Effect::If {
+        cond: Cond::Compare(watched(WatchEdge::Entered, "Treasure"), Cmp::Ge, Value::Fixed(1)),
+        then: Vec::new(),
+        otherwise: Vec::new(),
+    });
+    let c = compile(&b, &st).expect("compiles");
+    let edges: Vec<u8> = c.watches.iter().map(|w| w.edge).collect();
+    assert_eq!(edges, [tally::edge::CREATED, tally::edge::ENTERED]);
+    assert!(reads(&c, local), "{:?}", c.ops);
+    assert_eq!(c.tally.of(usize::from(tally::WATCH_FROM)), 3, "2 or more");
+}
+
 /// A subtype's watch over the players `who`.
 fn watched_by(who: PlayerSet, name: &str) -> Value {
     Value::Expr(Box::new(Expr::WatchedBy {
