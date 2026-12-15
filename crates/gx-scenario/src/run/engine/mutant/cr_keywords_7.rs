@@ -1,6 +1,6 @@
 // group: CrKeywords7 + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_keywords_7`: a wrong engine of its own
-//! for the keyword actions built in #4858's seventh batch (learn, recruit, endure, forage). Each is a
+//! for the keyword actions built in #4858's seventh batch (learn, earthbend, recruit, endure, forage). Each is a
 //! wrong lowering behind `toggle::on("name")` ([`toggle`] names it); debug
 //! builds only.
 
@@ -11,6 +11,13 @@ group! {
     LearnForced,
     /// Learn discards the card and draws none (wrong, CR 701.48a).
     LearnNoDraw,
+    /// Earthbend gives the land no haste (wrong, CR 701.66a).
+    EarthbendNoHaste,
+    /// Earthbend never returns the land when it dies or is exiled (wrong,
+    /// CR 701.66a).
+    EarthbendNoReturn,
+    /// The earthbent land returns untapped (wrong, CR 701.66a).
+    EarthbendReturnsUntapped,
     /// Recruit makes the token whatever it discarded, a land included (wrong,
     /// CR 701.70a).
     RecruitAnyDiscard,
@@ -48,6 +55,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::LearnForced => Some("learn-forced"),
         M::LearnNoDraw => Some("learn-no-draw"),
+        M::EarthbendNoHaste => Some("earthbend-no-haste"),
+        M::EarthbendNoReturn => Some("earthbend-no-return"),
+        M::EarthbendReturnsUntapped => Some("earthbend-returns-untapped"),
         M::RecruitAnyDiscard => Some("recruit-any-discard"),
         M::RecruitNoToken => Some("recruit-no-token"),
         M::EndureCountersOnly => Some("endure-counters-only"),
@@ -77,6 +87,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LearnNoDraw,
         &["701.48a"],
         &["a-real-learn-creature-may-discard-a-card-and-draws-one"],
+    ),
+    (
+        M::EarthbendNoHaste,
+        &["701.66a"],
+        &["a-real-earthbend-makes-the-land-a-haste-creature-with-counters"],
+    ),
+    (
+        M::EarthbendNoReturn,
+        &["701.66a"],
+        &[
+            "a-real-earthbent-land-that-dies-returns-tapped",
+            "a-real-earthbent-land-that-is-exiled-returns-tapped",
+        ],
+    ),
+    (
+        M::EarthbendReturnsUntapped,
+        &["701.66a"],
+        &["a-real-earthbent-land-that-dies-returns-tapped"],
     ),
     (
         M::RecruitAnyDiscard,
