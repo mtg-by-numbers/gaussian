@@ -379,4 +379,15 @@ pub enum TriggerEvent {
         /// A planeswalker's controller is attacked when it is.
         walkers: bool,
     },
+    // SIGN: #3501 (D-LABEL append)
+    /// A player of the set expends `n` (CR 700.14, 603.2): the mana they have
+    /// spent to cast spells this turn reaches `n`. One occurrence however much
+    /// mana the payment holds; a payment that passes two thresholds is heard
+    /// by both.
+    Expends {
+        /// Who spends the mana.
+        players: PlayerSet,
+        /// The total that triggers, 1 or more.
+        n: u8,
+    },
 }

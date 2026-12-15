@@ -41,6 +41,7 @@ mod subject;
 use subject::event_object;
 pub(crate) mod cond;
 mod dmgtrig;
+pub(crate) mod expend;
 mod group;
 pub(crate) mod held;
 mod image;

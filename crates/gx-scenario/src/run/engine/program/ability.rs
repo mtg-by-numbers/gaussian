@@ -113,6 +113,7 @@ fn carries_group(on: On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::CommitsCrime
+        | On::Expend(_)
         | On::GetsEnergy
         | On::Room
         | On::Unlock
@@ -554,6 +555,12 @@ pub(super) fn tally_of(
         reads(&r.ops);
         r.abilities.iter().for_each(|a| reads(&a.ops));
         r.triggers.iter().for_each(|t| reads(&t.ops));
+    }
+    // CR 700.14: an expend trigger needs the mana tally counted.
+    for t in rows.iter().flat_map(|r| &r.triggers) {
+        if let On::Expend(n) = t.on {
+            all.compares(gx_prog::spell::tally::CAST_MANA, i32::from(n));
+        }
     }
     all
 }

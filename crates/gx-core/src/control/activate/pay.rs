@@ -82,6 +82,11 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !paid {
         return Ok(false);
     }
+    // Engine point (CR 700.14): mana an ability costs counts as spent on spells.
+    if gx_state::mutant::on("expend-counts-abilities") {
+        let units = t.iter().map(|&n| u32::from(n)).sum();
+        crate::trigger::expend::record(cx, seat, units)?;
+    }
     if ab.tap {
         // `{T}` goes through `act` (D4, CR 603.2): tap replacements and
         // "becomes tapped" triggers see it. The frame moves to commit first,

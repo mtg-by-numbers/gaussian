@@ -51,6 +51,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::CommitsCrime
+        | On::Expend(_)
         | On::GetsEnergy
         | On::Room
         | On::Unlock

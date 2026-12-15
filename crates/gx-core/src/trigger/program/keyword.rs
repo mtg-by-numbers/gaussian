@@ -15,15 +15,40 @@ pub(super) fn monstrous_ok(on: On, ev: &Event) -> bool {
         && !gx_state::mutant::on("becomes-monstrous-dropped")
 }
 
+/// Whether the seat-only `Act` row `ev` (its player `seat`) is the event of
+/// trigger row `t`: its cause, the seat relation to `ctl`, and an expend
+/// trigger's threshold.
+pub(super) fn seat_act_ok(t: &gx_prog::spell::Trigger<'_>, ev: &Event, seat: u8, ctl: u8) -> bool {
+    seat_act_cause(t.on).is_some_and(|want| {
+        ev.cause == want && super::seat_ok(t.seat, seat, ctl) && crosses(t.on, ev)
+    })
+}
+
 /// The `act_kind` cause a seat-only `Act` trigger row waits for, if any.
-pub(super) fn seat_act_cause(on: On) -> Option<u8> {
+fn seat_act_cause(on: On) -> Option<u8> {
     use gx_state::event::emit::act_kind;
     match on {
         On::ManifestDread => Some(act_kind::MANIFEST_DREAD),
         On::RingTempts => Some(act_kind::RING_TEMPTS),
         On::CommitsCrime => Some(act_kind::CRIME),
+        On::Expend(_) => Some(act_kind::EXPEND),
         _ => None,
     }
+}
+
+/// Whether an `Act` row passes the threshold of an expend trigger (CR 700.14):
+/// the total before it was below `n` and the total after reaches it, so one
+/// payment may cross several thresholds. Any other trigger passes.
+pub(super) fn crosses(on: On, ev: &Event) -> bool {
+    let On::Expend(n) = on else { return true };
+    let n = u32::from(n);
+    // Engine point: a threshold already passed is heard again.
+    let before = if gx_state::mutant::on("expend-repeats") {
+        0
+    } else {
+        ev.b
+    };
+    before < n && n <= ev.c()
 }
 
 /// Characteristics of a trigger's subject: live `chars`, or held LKI when a

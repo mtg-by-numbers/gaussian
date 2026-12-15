@@ -434,6 +434,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.env.derive.prog.has_mana_spent() {
                 mana::spent::record(cx, o, &cells, &take)?;
             }
+            // CR 700.14: mana spent on a spell counts toward expending.
+            let paid = take.iter().map(|&n| u32::from(n)).sum();
+            crate::trigger::expend::record(cx, seat, paid)?;
             costs::after_pay(cx, f, o)
         }
         stage::COMMIT => commit(cx, f, o, seat),

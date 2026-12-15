@@ -356,6 +356,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::BecomesTarget { .. } => Class::Other(22),
         // CR 700.13: a crime is its own occurrence.
         T::CommitsCrime(_) => Class::Other(24),
+        // CR 700.14: reaching a total is its own occurrence.
+        T::Expends { .. } => Class::Other(35),
         // CR 107.14: getting energy is its own occurrence.
         T::GetsEnergy(_) => Class::Other(27),
         // CR 309.4: a room's ability is its own occurrence.

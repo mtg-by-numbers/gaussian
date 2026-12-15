@@ -527,8 +527,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
         // CR 701.62b, 701.54d, 700.13: seat-only `Act` rows.
         Some(K::Act) => {
-            return keyword::seat_act_cause(t.on)
-                .is_some_and(|want| ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl));
+            return keyword::seat_act_ok(t, ev, event_seat(g, ev), ctl);
         }
         // CR 603.2, 120.1, 615.13: damage dealt, or prevented, is the dmgtrig family's.
         Some(K::DamageDealt | K::ShieldUse) => return dmgtrig::matches(g, d, prog, t, e, at, ctl),

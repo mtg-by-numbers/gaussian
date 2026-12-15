@@ -146,6 +146,22 @@ fn counted_spells(f: &Filter) -> bool {
     }
 }
 
+/// An `NthEachTurn` event `a`: the Nth occurrence of its inner event, except
+/// "expend N", which is a total of mana (CR 700.14), not a count of events.
+fn nth_event(a: &Value) -> Result<TriggerEvent, Refusal> {
+    let n = nth_count(field(a, "test"))?;
+    let inner = field(a, "event");
+    match inner.obj() {
+        Some([(k, e)]) if k == "Player" && field(e, "event").str() == Some("Expends") => {
+            Ok(TriggerEvent::Expends {
+                players: crime_players(e)?,
+                n,
+            })
+        }
+        _ => nth(trigger_event(inner)?, n),
+    }
+}
+
 /// The players of a "commits a crime" event `a` (CR 700.13): it names no object.
 fn crime_players(a: &Value) -> Result<PlayerSet, Refusal> {
     if !null(a.get("objects")) {
@@ -332,10 +348,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         // CR 603.2: "the first time each turn" and "the Nth time each turn"
         // around a player event's own points or cards.
         ("FirstEachTurn", None) => nth(trigger_event(a)?, 1)?,
-        ("NthEachTurn", None) => {
-            let n = nth_count(field(a, "test"))?;
-            nth(trigger_event(field(a, "event"))?, n)?
-        }
+        ("NthEachTurn", None) => nth_event(a)?,
         (k, e) => {
             // An attack event, then damage and discard events: their
             // families, else today's refusal.
