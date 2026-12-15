@@ -1,0 +1,46 @@
+# CR 508.1m, 603.2: a real creature (Oracle id
+# 5ebe8de1-aa3d-410d-b43d-1685259c7a97, 3/3) triggers when its controller
+# attacks, but only while that player controls a creature with power 4 or
+# greater; the condition is on the event, tested as the attackers are declared
+# and not on the attackers alone. p1 attacks p2 with the Stand-in Wolf alone; the
+# 4/4 stays home and still counts, so p1 draws a card and loses 1 life.
+scenario whenever-you-attack-while-you-control-a-big-creature-draws
+cites 508.1m
+source cr-rule 508.1m
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Wolf" oracle 5ebe8de1-aa3d-410d-b43d-1685259c7a97
+def "Stand-in Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+
+[setup]
+card p1 battlefield "Stand-in Wolf" as @wolf
+card p1 battlefield "Stand-in Beast" as @beast
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wolf p2
+p1 attack done
+
+[expect]
+events TriggerPend 1
+tapped @wolf
+untapped @beast
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+count p1 hand 1

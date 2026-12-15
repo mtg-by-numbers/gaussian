@@ -16,6 +16,7 @@ lowering refuses the card for any reason, not only this shape. Card ids are kept
 | a creature entered under your control this turn | #3347 | `an-end-step-trigger-reads-a-creature-that-entered-under-your-control` |
 | celebration as a static condition (`StaticCond::TurnHistory`) | #3138 | see the 611.3a row |
 | pack tactics: total power of this combat's attackers | #3653 | `pack-tactics-reads-only-the-declared-attackers-power` |
+| "whenever you attack while <condition>" (`Filtered` over the player's attack) and the delayed "whenever you attack this turn" no longer refused by `PlayerEvent::Attacks` (6 cards lower whole) | this PR | `whenever-you-attack-while-you-control-a-big-creature-draws`, `whenever-you-attack-while-total-power-is-eight-adds-a-counter-and-untaps` |
 
 ## Remaining shapes
 
@@ -38,6 +39,16 @@ read itself is small. The shapes worth a slice, in order:
 3. **`Expr::EventHistory` as an amount** (life or damage this turn used as a number, not a test): 5 cards
    across the life and damage rows.
 4. **`HistoryWindow::ThisGame` / `ThisCombat`**: one card each; `ThisGame` is not turn history.
+
+### Damage filter, measured again at `9752e1f55` (2026-12-15)
+
+The 14 cards behind `ObjectFilter::Condition` over `ObjectRef::Candidate` are not the per-object
+"was dealt damage this turn" bit (that landed in #3607 and #4087). Almost all are a pair fact:
+"a creature dealt damage by this creature this turn" (about 30 cards refused on it, as a death
+trigger or a replacement) and "a creature that dealt damage to you this turn" (5 cards). Both need the
+engine to remember which source dealt damage to which recipient this turn, a store layout and event
+change that is protected and benched; it is not an appended filter variant. Needs the owner's design
+line first.
 
 Per the brief's rule that a follow-up is a checklist line, not an issue, these four are the `next`
 list of #2365; no issue was filed.
