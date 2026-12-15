@@ -21,6 +21,7 @@
 //! | `shape:scoped graveyard <kind>` | a graveyard ability that is not activated, triggered or a static over a set of objects (an unread static shape: `shape:scoped graveyard static`) |
 //! | `shape:scoped condition` | a scope with a condition |
 //! | `shape:scoped <kind>` | a wrapped ability that is not an activated one (`triggered`, `static`, ...) |
+//! | `shape:scoped static` | a static of the command zone or the battlefield that is not a cost change |
 //! | `shape:scoped mana` | a mana ability (CR 605.1a) |
 //! | `shape:scoped tap` | a `{T}` cost (a card in a hand has no tapped state) |
 //! | `shape:scoped without discarding itself` | a hand ability whose cost does not discard the source |
@@ -50,7 +51,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/4";
+pub const VERSION: &str = "cycling/5";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -67,11 +68,20 @@ fn zone(x: &Value) -> Result<ScopeZone, Refusal> {
         [z] => match z.str() {
             Some("Hand") => Ok(ScopeZone::Hand),
             Some("Graveyard") => Ok(ScopeZone::Graveyard),
+            // CR 113.6b, 903.6: a trigger or an activated ability of the command zone alone.
+            Some("Command")
+                if matches!(kind(field(x, "ability")), Some("Triggered" | "Activated")) =>
+            {
+                Ok(ScopeZone::Command)
+            }
             Some(other) => Err(shape(&format!("scoped {}", other.to_ascii_lowercase()))),
             None => Err(shape("scoped zone")),
         },
         // CR 113.6b, 903.6: the command zone and the battlefield, in either order.
-        [a, b] if both_zones(a, b) && kind(field(x, "ability")) == Some("Triggered") => {
+        [a, b]
+            if both_zones(a, b)
+                && matches!(kind(field(x, "ability")), Some("Triggered" | "Static")) =>
+        {
             Ok(ScopeZone::CommandOrBattlefield)
         }
         _ => Err(shape("scoped zones")),
@@ -246,6 +256,35 @@ fn yard_max_speed(inner: &Value) -> Result<Ability, Refusal> {
     })))
 }
 
+/// The lowering of a scoped static, `None` for any other scope: a graveyard's
+/// (CR 113.6b, 604.2), or a cost reduction that works in the command zone or on
+/// the battlefield (CR 113.6b, 903.6), where any other static is refused by name.
+fn static_scope(x: &Value, zone: ScopeZone, inner: &Value) -> Option<Result<Ability, Refusal>> {
+    if kind(inner) != Some("Static") {
+        return None;
+    }
+    match zone {
+        ScopeZone::Graveyard => Some(super::statics::yard::scoped(x, inner)),
+        ScopeZone::CommandOrBattlefield if !null(x.get("condition")) => {
+            Some(Err(shape("scoped condition")))
+        }
+        ScopeZone::CommandOrBattlefield => Some(both_zones_cost(zone, inner)),
+        _ => None,
+    }
+}
+
+fn both_zones_cost(zone: ScopeZone, inner: &Value) -> Result<Ability, Refusal> {
+    match super::ability::ability(inner)? {
+        a @ Ability::CostMod(_) => Ok(Ability::Scoped(Box::new(Scoped {
+            zone,
+            cycling: false,
+            reinforce: false,
+            ability: a,
+        }))),
+        _ => Err(shape("scoped static")),
+    }
+}
+
 fn scoped(x: &Value) -> Result<Ability, Refusal> {
     // "This spell can't be countered" is a static of the card on the stack
     // (CR 101.2, 113.6e): a face fact, not a scoped activated ability.
@@ -256,8 +295,8 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     let inner = field(x, "ability");
     // CR 113.6b, 604.2: a static that works from its owner's graveyard; its
     // scope's condition is the static's own (`statics::yard`).
-    if zone == ScopeZone::Graveyard && kind(inner) == Some("Static") {
-        return super::statics::yard::scoped(x, inner);
+    if let Some(r) = static_scope(x, zone, inner) {
+        return r;
     }
     if !null(x.get("condition")) {
         return Err(shape("scoped condition"));

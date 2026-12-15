@@ -39,9 +39,10 @@ impl HandAbilities {
                 .any(|t| t.zone == gx_compile::cycling::GRAVEYARD)
         });
         let command_triggers = rows.iter().any(|r| {
-            r.triggers
-                .iter()
-                .any(|t| t.zone == gx_compile::cycling::COMMAND_OR_BATTLEFIELD)
+            r.triggers.iter().any(|t| {
+                t.zone == gx_compile::cycling::COMMAND_OR_BATTLEFIELD
+                    || t.zone == gx_compile::cycling::COMMAND_ALONE
+            })
         });
         Self {
             by_card,

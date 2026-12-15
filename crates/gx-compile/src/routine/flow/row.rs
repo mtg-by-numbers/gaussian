@@ -328,14 +328,16 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
 /// test when the event occurs; the routine tests it again on resolution (CR
 /// 603.4), when the source has left (a new object, CR 400.7) it fails.
 fn source_in_its_zones(k: &C) -> bool {
-    let C::Is(ObjRef::Source, Filter::AnyOf(zones)) = k else {
-        return false;
-    };
-    matches!(
-        zones.as_slice(),
-        [Filter::Zone(Zone::Battlefield), Filter::Zone(Zone::Command)]
-            | [Filter::Zone(Zone::Command), Filter::Zone(Zone::Battlefield)]
-    )
+    match k {
+        // The command zone alone (CR 113.6b, 903.6).
+        C::Is(ObjRef::Source, Filter::Zone(Zone::Command)) => true,
+        C::Is(ObjRef::Source, Filter::AnyOf(zones)) => matches!(
+            zones.as_slice(),
+            [Filter::Zone(Zone::Battlefield), Filter::Zone(Zone::Command)]
+                | [Filter::Zone(Zone::Command), Filter::Zone(Zone::Battlefield)]
+        ),
+        _ => false,
+    }
 }
 
 /// The two members of the compound intervening "if" of body `b` (CR 603.4)

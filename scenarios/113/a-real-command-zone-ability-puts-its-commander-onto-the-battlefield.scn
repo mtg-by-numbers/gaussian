@@ -1,0 +1,48 @@
+# Four seats. An activated ability that says it works in the command zone alone
+# (CR 113.6b, 903.6) is offered from there to the owner of the card: a real
+# commander (Oracle id afa49a09-146f-4439-850e-dd1938c93cef) in p1's command
+# zone puts itself onto the battlefield for its cost. The same card on the
+# battlefield is not offered the ability to its controller, nor is p2's commander to p1.
+scenario a-real-command-zone-ability-puts-its-commander-onto-the-battlefield
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag zone oracle activate multiplayer
+def "Stand-in Commander" oracle afa49a09-146f-4439-850e-dd1938c93cef
+
+[setup]
+commander p1 "Stand-in Commander" as @cmdr
+commander p2 "Stand-in Commander" as @other
+card p1 battlefield "Stand-in Commander" as @field
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {1}{G}{W}{U}
+
+[expect]
+zone @cmdr command
+offered activate @cmdr 0
+not-offered activate @other 0
+not-offered activate @field 0
+
+[actions]
+p1 activate @cmdr ability 0
+
+[expect]
+zone @cmdr command
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmdr battlefield
+decision p1 choose

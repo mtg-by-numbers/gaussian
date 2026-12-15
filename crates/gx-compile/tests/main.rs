@@ -82,6 +82,7 @@ files! {
     class_rows = "class_rows.rs",
     combat_tax = "combat_tax.rs",
     combat_words = "combat_words.rs",
+    command_zone_alone = "command_zone_alone.rs",
     command_zone_trigger = "command_zone_trigger.rs",
     commander_casts = "commander_casts.rs",
     commander_mv_pump = "commander_mv_pump.rs",
