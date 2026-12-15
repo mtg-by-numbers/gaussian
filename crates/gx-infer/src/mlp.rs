@@ -125,6 +125,61 @@ impl Dense {
         Ok(d)
     }
 
+    /// Builds a layer directly from `w` (`n * k` weights) and `bias` (`n`
+    /// values) without byte serialisation.
+    pub fn from_parts(
+        w: &[i8],
+        bias: Vec<i32>,
+        k: usize,
+        n: usize,
+        mult: i32,
+        shift: u8,
+    ) -> Result<Dense, &'static str> {
+        if !k.is_multiple_of(4) || w.len() != n * k || bias.len() != n {
+            return Err("a dense layer's length is not its shape's");
+        }
+        if shift > 62 {
+            return Err("a shift past 62");
+        }
+        let mut packed = vec![Block::ZERO; packed_len(n, k)];
+        pack(w, n, k, &mut packed).map_err(|_| "a dense layer that does not pack")?;
+        let d = Dense {
+            k,
+            n,
+            w: packed,
+            bias,
+            mult,
+            shift,
+        };
+        d.acc(Level::SCALAR, &[], 0, &mut [])
+            .map_err(|_| "a bias past the i32 bound")?;
+        Ok(d)
+    }
+
+    /// Repacks weights, biases, multiplier and shift in place, reusing the
+    /// existing packed buffers.
+    pub fn update(
+        &mut self,
+        w: &[i8],
+        bias: &[i32],
+        mult: i32,
+        shift: u8,
+    ) -> Result<(), &'static str> {
+        if w.len() != self.n * self.k || bias.len() != self.n {
+            return Err("a dense layer's length is not its shape's");
+        }
+        if shift > 62 {
+            return Err("a shift past 62");
+        }
+        pack(w, self.n, self.k, &mut self.w).map_err(|_| "a dense layer that does not pack")?;
+        self.bias.copy_from_slice(bias);
+        self.mult = mult;
+        self.shift = shift;
+        self.acc(Level::SCALAR, &[], 0, &mut [])
+            .map_err(|_| "a bias past the i32 bound")?;
+        Ok(())
+    }
+
     /// `out` (`m` rows of `n`) = the layer's sums over `x` (`m` rows of `k`).
     pub fn acc(&self, l: Level, x: &[u8], m: usize, out: &mut [i32]) -> Result<(), ShapeError> {
         let d = Gemm {
@@ -245,5 +300,71 @@ pub(crate) fn total(pools: &[i32], width: usize, out: &mut [i32]) {
     out.fill(0);
     for pool in pools.chunks_exact(width) {
         out.iter_mut().zip(pool).for_each(|(t, p)| *t += p);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dense_from_parts_and_update_match_read() {
+        let (k, n) = (4, 2);
+        let w1 = [1i8, -2, 3, -4, 5, -6, 7, -8];
+        let b1 = [10i32, -20];
+        let (m1, s1) = (321, 7u8);
+        let raw1 = Dense::bytes(&w1, &b1, m1, s1);
+        let from_read = Dense::read(&raw1, k, n).unwrap();
+        let mut layer = Dense::from_parts(&w1, b1.to_vec(), k, n, m1, s1).unwrap();
+
+        let x = [10u8, 20, 30, 40, 5, 15, 25, 35];
+        let (mut a0, mut a1, mut y0, mut y1) = ([0i32; 4], [0i32; 4], [0u8; 4], [0u8; 4]);
+        from_read
+            .act(Level::SCALAR, &x, 2, &mut a0, &mut y0)
+            .unwrap();
+        layer.act(Level::SCALAR, &x, 2, &mut a1, &mut y1).unwrap();
+        assert_eq!((a0, y0), (a1, y1));
+
+        let w2 = [-3i8, 4, -5, 6, 2, -1, 0, 9];
+        let b2 = [-100i32, 250];
+        let (m2, s2) = (512, 9u8);
+        let raw2 = Dense::bytes(&w2, &b2, m2, s2);
+        let expect2 = Dense::read(&raw2, k, n).unwrap();
+        let cap_before = layer.w.capacity();
+        layer.update(&w2, &b2, m2, s2).unwrap();
+        assert_eq!(layer.w.capacity(), cap_before);
+        expect2.act(Level::SCALAR, &x, 2, &mut a0, &mut y0).unwrap();
+        layer.act(Level::SCALAR, &x, 2, &mut a1, &mut y1).unwrap();
+        assert_eq!((a0, y0), (a1, y1));
+
+        assert!(Dense::from_parts(&w1, b1.to_vec(), 3, n, m1, s1).is_err());
+        assert!(Dense::from_parts(&w1, b1.to_vec(), k, n, m1, 63).is_err());
+        assert!(layer.update(&w2[..4], &b2, m2, s2).is_err());
+        assert!(layer.update(&w2, &b2, m2, 63).is_err());
+    }
+
+    #[test]
+    fn table_from_parts_and_update_match_read() {
+        let w1 = [1i8, -2, 3, 4, -5, 6];
+        let raw1 = Table::bytes(&w1, 17);
+        let t_read = Table::read(&raw1, 2, 3).unwrap();
+        let mut table = Table::from_parts(w1.to_vec(), 2, 3, 17).unwrap();
+        let (mut a0, mut a1) = ([10i32, 20, 30], [10i32, 20, 30]);
+        t_read.add(Level::SCALAR, Some(1), &mut a0).unwrap();
+        table.add(Level::SCALAR, Some(1), &mut a1).unwrap();
+        assert_eq!((a0, table.rows(), table.mult()), (a1, 2, 17));
+
+        let w2 = [7i8, -8, 9, -1, 2, -3];
+        let raw2 = Table::bytes(&w2, 42);
+        let expect2 = Table::read(&raw2, 2, 3).unwrap();
+        table.update(&w2, 2, 3, 42).unwrap();
+        let (mut b0, mut b1) = ([0i32; 3], [0i32; 3]);
+        expect2.add(Level::SCALAR, Some(0), &mut b0).unwrap();
+        table.add(Level::SCALAR, Some(0), &mut b1).unwrap();
+        assert_eq!((b0, table.mult()), (b1, 42));
+
+        assert!(Table::from_parts(w1.to_vec(), 3, 3, 17).is_err());
+        assert!(Table::from_parts(w1.to_vec(), 2, 3, 0).is_err());
+        assert!(table.update(&w2, 2, 3, Table::MAX_MULT + 1).is_err());
     }
 }
