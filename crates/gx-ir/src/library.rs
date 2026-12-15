@@ -294,28 +294,6 @@ pub enum Library {
         /// Where the others go.
         rest: Rest,
     },
-    // SIGN: #3495, appended
-    /// [`Library::RevealArrange`] onto the battlefield under `player`'s
-    /// control, each card taken entering with `count` counters of `counter`
-    /// (CR 701.20a, 110.2a, 122.6, 614.1c).
-    RevealArrangeCounters {
-        /// Who reveals and chooses, and whose library.
-        player: PlayerRef,
-        /// How many cards from the top.
-        n: Value,
-        /// What a taken card must be.
-        pick: Filter,
-        /// How many are taken.
-        take: Take,
-        /// It enters tapped.
-        tapped: bool,
-        /// The kind of counter it enters with.
-        counter: Counter,
-        /// How many of them.
-        count: Value,
-        /// Where the others go.
-        rest: Rest,
-    },
     // SB-17 (D-LABEL)
     /// The searcher chooses `take` of the cards the [`Library::Search`] with
     /// `into` 0 found (all of them when fewer were found, CR 701.23a); the
@@ -446,6 +424,28 @@ pub enum Library {
         /// How many cards from the top.
         n: u8,
         /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
+        rest: Rest,
+    },
+    // SIGN: #3495, appended
+    /// [`Library::RevealArrange`] onto the battlefield under `player`'s
+    /// control, each card taken entering with `count` counters of `counter`
+    /// (CR 701.20a, 110.2a, 122.6, 614.1c).
+    RevealArrangeCounters {
+        /// Who reveals and chooses, and whose library.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+        /// What a taken card must be.
+        pick: Filter,
+        /// How many are taken.
+        take: Take,
+        /// It enters tapped.
+        tapped: bool,
+        /// The kind of counter it enters with.
+        counter: Counter,
+        /// How many of them.
+        count: Value,
+        /// Where the others go.
         rest: Rest,
     },
 }
