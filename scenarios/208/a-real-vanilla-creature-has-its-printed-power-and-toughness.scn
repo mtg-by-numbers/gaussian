@@ -1,0 +1,28 @@
+# A creature card's printed power and toughness are its characteristic
+# values (CR 208.1). Two real creatures with no abilities of the release's
+# lowered text read their printed sizes on a four-seat board, whoever
+# controls them: a 3/1 and a 3/9.
+scenario a-real-vanilla-creature-has-its-printed-power-and-toughness
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag size oracle
+def "Plain Biter" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Tall Wall" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+
+[setup]
+card p1 battlefield "Plain Biter" as @biter
+card p3 battlefield "Tall Wall" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @biter 3
+toughness @biter 1
+power @wall 3
+toughness @wall 9
