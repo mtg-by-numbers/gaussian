@@ -106,7 +106,13 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     } else {
         filter
     };
-    let f = filter_ref_regs(c, filter, t)?;
+    // CR 702.124j: the name a "partner with" ability carries is read through the
+    // source's pair (`Program::meld_pair`); any other name refuses as before.
+    let f = if super::linked::partner::is_partner(filter) {
+        super::operand::filter_ref_partner(c, filter, t)?
+    } else {
+        filter_ref_regs(c, filter, t)?
+    };
     let who = player(searcher, t)?;
     // A counted maximum is read now, before the search (CR 107.3, 608.2c).
     let counted = match x {

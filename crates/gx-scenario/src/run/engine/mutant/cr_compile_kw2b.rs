@@ -25,6 +25,9 @@ group! {
     /// A "partner with [name]" ability pairs as plain partner, so it combines
     /// with any other partner ability (wrong, CR 702.124j).
     PartnerWithAsPartner,
+    /// The entry search of a "partner with [name]" card finds any card, not the
+    /// one it names (wrong, CR 702.124j).
+    PartnerWithSearchesAny,
     /// A legendary Background enchantment card is not read as a Background,
     /// so it cannot be a "choose a Background" commander's pair (wrong,
     /// CR 702.124k).
@@ -189,6 +192,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PartnerTextAsPartner,
         &["702.124f"],
         &["only-the-same-partner-text-pairs-two-real-commanders"],
+    ),
+    (
+        M::PartnerWithSearchesAny,
+        &["702.124j"],
+        &["a-partner-with-card-entering-lets-a-target-player-search-for-the-named-card"],
     ),
     (
         M::PartnerWithAsPartner,
@@ -502,6 +510,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PartnerDropped, "gx-compile::layout::identity"),
     (M::PartnerTextAsPartner, "gx-compile::layout::identity"),
     (M::PartnerWithAsPartner, "gx-compile::layout::identity"),
+    (M::PartnerWithSearchesAny, "gx-front::lower::cmdr"),
     (M::BackgroundKindDropped, "gx-compile::layout::identity"),
     (M::GiftToCaster, "gx-front::lower::filter"),
     (M::TypecyclingDraws, "gx-front::lower::cycling"),
@@ -570,6 +579,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PartnerDropped => "partner-dropped",
         M::PartnerTextAsPartner => "partner-text-as-partner",
         M::PartnerWithAsPartner => "partner-with-as-partner",
+        M::PartnerWithSearchesAny => "partner-with-search-any-card",
         M::BackgroundKindDropped => "background-kind-dropped",
         M::GiftToCaster => "gift-to-caster",
         M::TypecyclingDraws => "typecycling-draws",

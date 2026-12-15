@@ -15,8 +15,11 @@
 //! companion, each to its `Keyword`; `gx-compile::layout` writes the deck
 //! check's pairing from it. It lowers "can be your commander" (CR 903.3a)
 //! to `Ability::CanBeCommander`, which the deck check's kinds read, and "any number of" and "up to N" copies (CR 113.6n) to `Ability::DeckCopies`. `PartnerKind::With` lowers to
-//! `Keyword::PartnerWith` carrying the printed name (CR 702.124j); the compile
-//! resolves it against the deck's name table. Refused by name:
+//! `Keyword::PartnerWith` carrying the printed name (CR 702.124j), and
+//! [`deck_abilities`] adds the second ability that rule names: the entry
+//! trigger by which a target player may search for the named card. The compile
+//! resolves the keyword against the deck's name table and the search's name
+//! through the program's pair (`Program::meld_pair`). Refused by name:
 //! `PartnerKind::NamedGroup`, and every other `DeckRule`.
 //! `PlayerNumber::CommanderColorIdentity` is the arith family's, which lowers
 //! it as the number of colours an identity life cost pays (`Expr::IdentityColours`,
@@ -28,10 +31,11 @@
 
 use super::{Refusal, args, kind};
 use crate::json::Value;
-use gx_ir::ability::Ability;
-use gx_ir::effect::{Effect, Mana};
-use gx_ir::filter::Filter;
+use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::effect::{Body, Destination, Effect, Mana, Players, Target, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::{Keyword, partner_text};
+use gx_ir::library::{Chosen, Dest, Library};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -53,7 +57,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cmdr/6";
+pub const VERSION: &str = "cmdr/7";
 
 /// The effect a `ManaProduction` `m` that no other arm takes lowers to, or
 /// `None` for today's `ManaProduction::` refusal (`super::ability`,
@@ -101,6 +105,64 @@ pub fn deck_rule(a: &Value) -> Option<Result<Ability, Refusal>> {
         });
     }
     Some(deck_keyword(r).map(Ability::Keyword))
+}
+
+/// [`deck_rule`]'s abilities: the keyword, and for a "partner with" ability the
+/// entry trigger it stands for (CR 702.124j): the target player searches for the
+/// named card, puts it into their hand and shuffles.
+pub fn deck_abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    Some(deck_rule(a)?.map(|ab| match ab {
+        Ability::Keyword(Keyword::PartnerWith(ref n)) => {
+            let search = partner_search(n);
+            vec![ab, search]
+        }
+        other => vec![other],
+    }))
+}
+
+/// The entry trigger of "partner with `name`" (CR 702.124j). The search finds
+/// at most one card, and may find none (CR 701.23b).
+fn partner_search(name: &str) -> Ability {
+    let who = PlayerRef::Target(0);
+    // Wrong compile (scenario mutant, CR 702.124j): any card qualifies.
+    let filter = if crate::toggle::on("partner-with-search-any-card") {
+        Filter::Any
+    } else {
+        Filter::Named(name.to_owned())
+    };
+    Ability::Triggered {
+        event: TriggerEvent::ZoneChange {
+            from: None,
+            to: Zone::Battlefield,
+            objects: Filter::SameObject(ObjRef::Source),
+        },
+        body: Body {
+            targets: vec![Target {
+                kind: TargetKind::Player,
+                filter: Filter::Any,
+                players: Players::All,
+            }],
+            effects: vec![
+                Effect::Library(Box::new(Library::Search {
+                    searcher: who,
+                    owner: who,
+                    filter,
+                    max: 1,
+                    exact: false,
+                    into: 0,
+                })),
+                Effect::Library(Box::new(Library::RevealFound(0))),
+                Effect::Library(Box::new(Library::Put {
+                    from: Chosen::Selected(0),
+                    to: Dest::Zone(Destination::Hand),
+                    tapped: false,
+                    controller: who,
+                })),
+                Effect::Library(Box::new(Library::Shuffle(PlayerSet::One(who)))),
+            ],
+            ..Default::default()
+        },
+    }
 }
 
 fn deck_keyword(r: &Value) -> Result<Keyword, Refusal> {

@@ -1,0 +1,64 @@
+# Four seats. A real creature with "partner with" (Oracle id
+# f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39, red) has a second ability, a trigger when it
+# enters: the target player may search their library for a card named as the
+# partner (Oracle id 0b620775-70a5-4423-8453-e403a5b79554, black), reveal it, put it
+# into their hand, then shuffle (CR 702.124j). p1 casts it and names p2: p2
+# searches their own library, so the black card comes out of p2's library, not
+# p1's, and a card of another name stays. p1's library holds a black card too: it
+# stays.
+scenario a-partner-with-card-entering-lets-a-target-player-search-for-the-named-card
+cites 702.124j
+source cr-rule 702.124j
+seats 4
+format commander
+tag commander trigger library oracle
+def "Red Pair" oracle f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39
+def "Black Pair" oracle 0b620775-70a5-4423-8453-e403a5b79554
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+tape shuffle p2 4 3 2 1
+card p1 hand "Red Pair" as @pair
+card p1 library "Black Pair" as @own
+card p1 library "Filler Card" x 4
+card p2 library "Black Pair" as @named
+card p2 library "Red Peak" as @other
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{R}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @pair
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pair battlefield
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @named
+not-offered choose @other
+
+[actions]
+p2 choose @named
+
+[expect]
+zone @named hand
+zone @own library
+zone @other library
+count p2 hand 1
+count p2 library 4
+count p1 library 5
