@@ -378,6 +378,17 @@ pub enum TriggerEvent {
         opponents: bool,
         /// A planeswalker's controller is attacked when it is.
         walkers: bool,
+    }, // SIGN: #4969 part 1 (D-LABEL append)
+    /// A removal of counters of `counter` from an object passing `objects`
+    /// leaves it with none of that kind (CR 603.2, 122.1, 702.63a): "when the
+    /// last time counter is removed from this permanent". It fires once for the
+    /// removal that empties the kind, whatever removed it, and never when the
+    /// object leaves the battlefield still holding counters.
+    LastCounterRemoved {
+        /// What the object must be.
+        objects: Filter,
+        /// The counter kind that ran out.
+        counter: crate::effect::Counter,
     },
     // SIGN: #3501 (D-LABEL append)
     /// A player of the set expends `n` (CR 700.14, 603.2): the mana they have

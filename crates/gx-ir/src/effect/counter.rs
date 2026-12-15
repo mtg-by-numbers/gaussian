@@ -60,4 +60,8 @@ pub enum Counter {
     // #4986 (D-LABEL append)
     /// Energy (CR 107.14, 122.1): a player counter.
     Energy,
+    // SIGN: #4969 part 1 (D-LABEL append)
+    /// Time (CR 122.1, 702.63a, 702.62a): vanishing and suspend count down with
+    /// them.
+    Time,
 }

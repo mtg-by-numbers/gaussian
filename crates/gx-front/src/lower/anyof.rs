@@ -319,6 +319,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Discards(_) => Class::Other(8),
         // CR 603.2, 122.1a: counters put is its own occurrence.
         T::CountersPut { .. } => Class::Other(9),
+        // CR 603.2, 122.1: a counter running out is its own occurrence.
+        T::LastCounterRemoved { .. } => Class::Other(35),
         // Seam M1-IR2: each its own occurrence (CR 603.8, 717.2a).
         T::State(_) | T::StateCount(..) => Class::Other(11),
         T::ClassLevel { .. } => Class::Other(12),
@@ -390,6 +392,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Crewed(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
         T::CountersPut { objects, .. }
+        | T::LastCounterRemoved { objects, .. }
         | T::ControlChange { objects, .. }
         | T::CreatesToken { objects, .. }
         | T::Exerts { objects, .. } => Some(objects),

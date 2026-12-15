@@ -1,6 +1,6 @@
 // group: EnterCounters + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::enter_counters`: wrong lowerings for the
-//! keywords fading and ravenous (CR 702.32a, 702.156a), which enters with counters and adds an upkeep
+//! keywords fading, ravenous and vanishing (CR 702.32a, 702.156a, 702.63a), which enters with counters and adds an upkeep
 //! trigger (#4858). A variant is a one-line wrong branch in
 //! `gx-front::lower::mech::kw3::ent_counters` behind `toggle::on("name")`
 //! ([`toggle`] names it). Compiled in a debug build only.
@@ -24,6 +24,14 @@ group! {
     /// Ravenous draws whatever X was: its "if" is gone (wrong, CR 702.156a,
     /// 603.4).
     RavenousNoBound,
+    /// Vanishing N enters with one time counter, whatever N is (wrong, CR
+    /// 702.63a).
+    VanishingEntersOne,
+    /// Vanishing takes no time counter off at the upkeep (wrong, CR 702.63a).
+    VanishingNoRemoval,
+    /// Vanishing sacrifices nothing when the last time counter goes (wrong,
+    /// CR 702.63a).
+    VanishingNoSacrifice,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -35,6 +43,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::RavenousOneCounter => "ravenous-one-counter",
         M::RavenousBoundFour => "ravenous-bound-four",
         M::RavenousNoBound => "ravenous-no-bound",
+        M::VanishingEntersOne => "vanishing-enters-one",
+        M::VanishingNoRemoval => "vanishing-no-removal",
+        M::VanishingNoSacrifice => "vanishing-no-sacrifice",
     }
 }
 
@@ -78,6 +89,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.156a"],
         &["a-real-ravenous-creature-cast-with-zero-draws-nothing"],
     ),
+    (
+        M::VanishingEntersOne,
+        &["702.63a"],
+        &["a-real-vanishing-creature-enters-with-its-time-counters"],
+    ),
+    (
+        M::VanishingNoRemoval,
+        &["702.63a"],
+        &["a-real-vanishing-creature-loses-a-counter-each-upkeep-and-is-sacrificed-at-the-last"],
+    ),
+    (
+        M::VanishingNoSacrifice,
+        &["702.63a"],
+        &["a-real-vanishing-creature-loses-a-counter-each-upkeep-and-is-sacrificed-at-the-last"],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -88,4 +114,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RavenousOneCounter, "gx-front::lower::mech::kw3::ravenous"),
     (M::RavenousBoundFour, "gx-front::lower::mech::kw3::ravenous"),
     (M::RavenousNoBound, "gx-front::lower::mech::kw3::ravenous"),
+    (M::VanishingEntersOne, "gx-front::lower::mech::kw3::vanishing"),
+    (M::VanishingNoRemoval, "gx-front::lower::mech::kw3::vanishing"),
+    (M::VanishingNoSacrifice, "gx-front::lower::mech::kw3::vanishing"),
 ];

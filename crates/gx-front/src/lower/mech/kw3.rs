@@ -35,9 +35,10 @@ pub mod scavenge;
 pub mod transfigure;
 pub mod transmute;
 pub mod unearth;
+pub mod vanishing;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 17] = [
+pub const MECHANICS: [&str; 19] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
@@ -54,6 +55,8 @@ pub const MECHANICS: [&str; 17] = [
     "JumpStart",
     "Fading",
     "Ravenous",
+    "Vanishing",
+    "VanishingEnters",
     "Escape",
 ];
 
@@ -90,6 +93,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.156a: entry counters and an enters trigger, which
         // `ravenous::abilities` makes; never one.
         "Ravenous" => Err(refused()),
+        // CR 702.63a-b: entry counters and two triggers, which
+        // `vanishing::abilities` makes; never one.
+        "Vanishing" | "VanishingEnters" => Err(refused()),
         // CR 702.153a: the optional cost and the cast trigger, which
         // `casualty::abilities` makes; never one.
         "Casualty" => Err(refused()),
@@ -146,6 +152,7 @@ pub fn cost_and_triggers(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         .or_else(|| bargain::abilities(a))
         .or_else(|| ent_counters::abilities(a))
         .or_else(|| ravenous::abilities(a))
+        .or_else(|| vanishing::abilities(a))
 }
 
 /// Whether this module or its child lowers mechanic `m`.

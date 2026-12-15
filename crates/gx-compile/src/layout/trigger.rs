@@ -273,6 +273,7 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, nth),
+            TriggerEvent::LastCounterRemoved { .. } => counters::last_bits(nth),
             _ => 0,
         }
 }
@@ -372,6 +373,14 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
             },
             objects,
         ),
+        // CR 603.2, 122.1, 702.63a: the same inert carrier; `counters::LAST`
+        // marks the removal of the last time counter.
+        T::LastCounterRemoved { objects, counter } => {
+            if *counter != gx_ir::effect::Counter::Time {
+                return Err("engine:last counter kind".into());
+            }
+            (On::Enter, seat::ANY, objects)
+        }
         // CR 717.2a: the level itself is the row's `trigger_min` (see
         // `class::compile_class`, which checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
