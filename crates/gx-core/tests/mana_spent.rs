@@ -468,3 +468,89 @@ fn an_undo_over_the_turn_start_brings_the_rows_back() {
     assert!(rows_of(&w, spell) > 0);
     assert!(*w.g == *before, "byte-equal after the undo");
 }
+
+// The marks that last as long as their object. Each is set by hand on a card
+// in a zone and the turn sweep is run: it keeps the row while the object is
+// that one and frees it once the object is gone (CR 400.7).
+
+/// The reference to the object now in `sl`.
+fn obj(w: &W, sl: usize) -> u32 {
+    gx_state::store::ObjRef {
+        slot: sl as u16,
+        incarnation: w.g.slots[sl].incarnation,
+    }
+    .to_u32()
+}
+
+fn mark(w: &mut W, owner: u32, link: u16, value: u16) {
+    w.cx(|cx| {
+        let b = cx.batch().unwrap();
+        let ev = Event::new(K::LinkSet, b)
+            .with_a(owner)
+            .with_b(u32::from(link) | u32::from(value) << 16);
+        cx.emit_with(&ev, &[]).unwrap();
+    });
+}
+
+fn leave(w: &mut W, sl: usize, dest: u8) {
+    let o = obj(w, sl);
+    w.cx(|cx| {
+        let b = cx.batch().unwrap();
+        let ev = Event::zone_move(b, o, pack_dest(dest, Pos::Top), Cause::Destroy);
+        cx.emit_with(&ev, &[]).unwrap();
+    });
+}
+
+/// The six marks of a permanent or its copy that no reader finds again once
+/// the object is gone: the chosen size (read by `chars` for a permanent), the
+/// madness mark (read when it is set, from the batch), suspend's and an
+/// alternative cost's haste (`ce::riot` needs the incarnation to match), the
+/// mana rider (read as the spell enters) and the prepared copy's tag (read for
+/// a copy in exile).
+#[test]
+fn the_sweep_frees_an_object_mark_of_a_gone_object_and_keeps_a_live_ones() {
+    use gx_core::marks::link;
+    let marks = [
+        link::CHOSEN_SIZE,
+        link::MADNESS,
+        link::SUSPEND_HASTE,
+        link::ALT_HASTE,
+        link::MANA_RIDER,
+        link::PREPARED_COPY,
+    ];
+    let (mut w, _) = W::start(Book::new(q::ANY, q::ANY), 13);
+    let sl = w.put_card(4, zone::battlefield(4), 0);
+    let o = obj(&w, sl);
+    for &l in &marks {
+        mark(&mut w, o, l, 1);
+    }
+    let base = used(&w);
+    sweep(&mut w);
+    assert_eq!(rows_of(&w, o), marks.len(), "a live object keeps its marks");
+    assert_eq!(used(&w), base);
+    leave(&mut w, sl, zone::graveyard(0));
+    assert_eq!(rows_of(&w, o), marks.len(), "nothing frees them before a turn");
+    sweep(&mut w);
+    assert_eq!(rows_of(&w, o), 0, "the sweep frees the gone object's marks");
+}
+
+/// A foretold, plotted or warped card is freed by the exile permit sweep, not
+/// the object rule: its card is live in exile and its mark means something
+/// there; it goes once the card is another object (CR 400.7, 702.143a,
+/// 702.170d, 702.185a).
+#[test]
+fn a_foretold_plotted_or_warped_mark_ends_when_its_card_leaves_exile() {
+    use gx_core::marks::link;
+    let (mut w, _) = W::start(Book::new(q::ANY, q::ANY), 13);
+    let sl = w.put_card(4, zone::exile(4), 0);
+    let o = obj(&w, sl);
+    let turn = w.g.turn_plan.turn_no as u16;
+    for l in [link::FORETOLD, link::PLOTTED, link::WARPED] {
+        mark(&mut w, o, l, (turn << 3) & 0x1FFF);
+    }
+    sweep(&mut w);
+    assert_eq!(rows_of(&w, o), 3, "kept while the card waits in exile");
+    leave(&mut w, sl, zone::hand(0));
+    sweep(&mut w);
+    assert_eq!(rows_of(&w, o), 0, "freed once the card is a new object");
+}
