@@ -228,20 +228,42 @@ fn a_multi_clause_battlefield_count_keeps_its_filter() {
     }
 }
 
-/// A filtered count never rides an alternative cost: that record's `alt` is
-/// the cost's own leg.
+/// A filtered count under an alternative cost of mana alone keeps its filter
+/// in `alt.filter` (CR 118.9, 601.2b, 118.7a): the record is the alternative
+/// cost with `AT_LEAST`, no type mask, no subtype.
 #[test]
-fn a_filtered_count_under_an_alternative_cost_is_refused() {
+fn a_filtered_count_under_an_alternative_cost_keeps_its_filter() {
+    let attacking = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Type(CardType::Creature),
+        Filter::Attacking,
+    ]);
+    let row = compiled(at_least(count(attacking), 3), pay_black()).expect("compiles");
+    let [rec] = row.casting.records.as_slice() else {
+        panic!("one casting record, got {}", row.casting.records.len());
+    };
+    assert_eq!(
+        rec.flags,
+        flag::ALTERNATIVE | flag::AT_LEAST | flag::ANY_CONTROLLER
+    );
+    assert_eq!((rec.per_types, rec.subtype, rec.at_least), (0, 0, 3));
+    assert_eq!((rec.pips[B], rec.alt.kind), (1, 0));
+    assert!(rec.filtered() && rec.alternative());
+}
+
+/// An alternative cost with a leg of its own would share the record's filter,
+/// so it keeps refusing.
+#[test]
+fn a_filtered_count_under_an_alternative_cost_with_a_leg_is_refused() {
     let theirs = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::Opponent),
     ]);
-    assert_eq!(
-        compiled(at_least(count(theirs), 3), pay_black())
-            .err()
-            .as_deref(),
-        Some("engine:conditional cast cost count")
-    );
+    let leg = Casting::AlternativeCost(Box::new(Cost {
+        parts: vec![CostPart::Tap],
+    }));
+    let r = compiled(at_least(count(theirs), 3), leg).err();
+    assert!(r.is_some(), "a leg with the count's filter refuses");
 }
 
 /// "You may pay {B} rather than pay this spell's mana cost".

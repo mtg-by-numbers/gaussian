@@ -162,6 +162,9 @@ group! {
     /// A real card's "an opponent separates those cards into two piles" has the card's
     /// controller separate them (wrong, CR 700.3).
     PilesYouSeparate,
+    /// A real card's two piles are not cut apart: the rest keeps the cards the separator
+    /// picked, so an object is in both piles (wrong, CR 700.3a).
+    PilesOverlap,
     /// A delayed trigger over the token its creating ability made holds
     /// nothing, so the token is never sacrificed (wrong, CR 603.7c).
     HeldCreatedEmpty,
@@ -401,6 +404,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reveals-five-cards-and-an-opponent-separates-them-into-two-piles"],
     ),
     (
+        M::PilesOverlap,
+        &["700.3a"],
+        &["every-revealed-card-is-in-exactly-one-pile-the-controller-did-not-take"],
+    ),
+    (
         M::HeldCreatedEmpty,
         &["603.7c"],
         &["a-real-populate-token-is-sacrificed-at-the-next-end-step"],
@@ -501,6 +509,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlightPickOneCounter, "gx-compile::routine::pay_chosen"),
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
     (M::PilesYouSeparate, "gx-compile::routine::piles"),
+    (M::PilesOverlap, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
 ];
@@ -558,6 +567,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::BlightPickOneCounter => "blight-pick-one-counter",
         M::AttachAnyPicksOne => "attach-any-picks-one",
         M::PilesYouSeparate => "piles-you-separate",
+        M::PilesOverlap => "piles-overlap",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",
     }

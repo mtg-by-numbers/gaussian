@@ -729,6 +729,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 player_ref(*who, seen);
                 value(count, seen);
             }
+            gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
         },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
