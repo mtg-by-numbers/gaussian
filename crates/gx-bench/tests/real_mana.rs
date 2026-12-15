@@ -183,7 +183,7 @@ impl Play {
         let one_b = instant_costing(one_b_pips);
         let book = RealBook::of(&[land, &twin, &double_a, &one_a, &one_b])
             .expect("the land and test spells compile into the program");
-        assert!(book.has_flex_mana(), "a two-colour land has flexible mana");
+        assert!(book.features().flex_mana, "a two-colour land has flexible mana");
 
         let mut g = Box::new(St::EMPTY);
         let mut d = Box::new(Dv::ZERO);

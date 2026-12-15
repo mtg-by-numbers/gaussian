@@ -704,6 +704,14 @@ stand-ins per deck, `commander` whether its commander was stood in, and
 deck order, Oracle ids only (`unresolved` for a line that named no card). A run
 with no stand-ins writes the stamp with zeros (digest `0000000000000000`), never omits it.
 
+`gx-run pair`'s `decks` object (fixed decks and lists) also carries `"cards"`, a
+FNV-1a 64 digest of the effective lists (stand-ins applied, commander included):
+`<deck>\t<card key>\t<count>\n` per distinct card in deck order, the commander as
+`c`, by the card key (a hash of the Oracle id) and not by the program's dense card
+number, which moves when any card changes; and `"release"`, the card release's
+faces digest. Two results with different `cards` played different decks, so a
+policy figure compared across them includes the card pool.
+
 **M1 verdict** (`crates/gx-bench/tests/m1_precons.rs`, `m1_verdict`): decides
 whether milestone M1 is met on four real preconstructed Commander lists without
 stand-ins. The four `.ids.tsv` lists are committed under

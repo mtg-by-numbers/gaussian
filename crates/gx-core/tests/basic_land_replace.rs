@@ -1,5 +1,5 @@
 //! CR 305.6 / 305.7 in `gx-core`: activating intrinsic Mountain mana, flexible
-//! potential on multi-basic replacement without `has_flex_mana`, and CR 614.12
+//! potential on multi-basic replacement without `Features::flex_mana`, and CR 614.12
 //! entering-tapped suppression under basic-land replacement.
 
 gx_alloc::install!();
@@ -109,9 +109,9 @@ fn replaced_land_activates_mountain_mana_and_tri_potential_and_enters_untapped()
     assert!(matches!(act::act::<J, (), St>(&mut *g, &mut *d, &mut (), &mut pcx, &[enter], &[], &[]).unwrap(), Acted::Done { .. }));
     assert_eq!(g.slots[usize::from(slot)].status & status::TAPPED, 0);
 
-    // Multi-basic replacement yields flexible W/R/G potential without Program::has_flex_mana.
+    // Multi-basic replacement yields flexible W/R/G potential without Features::flex_mana.
     let (mut g2, mut d2, mut x2, book2) = world();
-    assert!(!book2.has_flex_mana());
+    assert!(!book2.features().flex_mana);
     spawn(&mut g2, &mut d2, 1, bf);
     spawn(&mut g2, &mut d2, 4, bf);
     let (mut log, mut env) = ((), Env::new(&mut src, &book2, &mut *x2));

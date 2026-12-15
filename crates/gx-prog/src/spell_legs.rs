@@ -85,6 +85,10 @@ pub const OBJECT: u8 = 0x40;
 /// paid, choice word 0 takes it as it is in the zone it went to, 0 when that
 /// zone is hidden. No number is written.
 pub const BECAME: u8 = 0x20;
+/// The whole code of a [`RECORD_PAID`] casting record whose spell effect tests
+/// the paid object against `alt.filter` before it moves (CR 400.7j, 608.2h):
+/// writes `1` into the spell's X when the object passes `alt.filter`, else `0`.
+pub const MATCHES: u8 = 0x10;
 /// Discards every card of the activator's hand at once as a cost, in one
 /// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
 pub const DISCARD_HAND: u8 = 41;
@@ -158,3 +162,8 @@ pub const REMOVE_COUNTERS_FROM: u8 = 53;
 pub const MAX_PER_TURN: u8 = 54;
 /// The most activations a [`MAX_PER_TURN`] leg counts (one engine mark id each).
 pub const MAX_PER_TURN_N: u16 = 8;
+/// Tap the permanent the source is attached to as a cost (CR 602.2b, 701.26a,
+/// 303.4): no decision, no summoning sickness test (CR 302.6); unpayable
+/// while the source is attached to nothing or the host is tapped, phased out
+/// or cannot be tapped (CR 614.17b). `n` unused.
+pub const TAP_HOST: u8 = 55;

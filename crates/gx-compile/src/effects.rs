@@ -506,7 +506,8 @@ pub fn sets(lines: &[String]) -> u8 {
 fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if let Some(dp) = x_pump(x)? {
         let (rp, rt) = X_REGS;
-        if c.targets > rp {
+        // A target register past `rp` (a word's own were gathered, CR 608.2b) is read later.
+        if t.held(c) > rp {
             return Err("engine:effect X registers".into());
         }
         let (p_op, t_op) = match dp {

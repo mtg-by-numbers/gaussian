@@ -1,0 +1,78 @@
+# Four seats. A real instant (Oracle id 7356319d-1485-426b-80a7-9700d6684ac9,
+# {3}{U}) may be cast for {U} instead of its mana cost if three or more
+# creatures are attacking (CR 118.9, 601.2f). The count is read as the total
+# cost is determined, over every attacking creature whoever controls it, and
+# a creature that stays home does not count. Its caster has two lands that
+# make {U} and cannot pay {3}{U}: with no attacker it is not listed; with
+# three attackers and one creature kept home it is, and the cast takes the
+# {U} with no question; a creature destroyed that stayed home changes
+# nothing, an attacker destroyed leaves two and a second copy is not listed.
+scenario a-real-alternative-cost-counts-the-attacking-creatures
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost alternative combat oracle multiplayer
+def "Dimmed Snare" oracle 7356319d-1485-426b-80a7-9700d6684ac9
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p4 hand "Dimmed Snare" as @first
+card p4 hand "Dimmed Snare" as @second
+card p4 battlefield "Blue Isle" as @l1
+card p4 battlefield "Blue Isle" as @l2
+card p2 battlefield "Plain Cub" as @a
+card p2 battlefield "Plain Cub" as @b
+card p2 battlefield "Plain Cub" as @c
+card p2 battlefield "Plain Cub" as @home
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+# No attacker yet: nothing is counted.
+[actions]
+p2 pass
+p3 pass
+
+[expect]
+not-castable @first
+
+[actions]
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b p1
+p2 attack @c p3
+p2 attack done
+p2 pass
+p3 pass
+
+# Three attack; the fourth creature stayed home.
+[expect]
+castable @first
+
+[actions]
+p4 activate @l1
+p4 cast @first
+
+[expect]
+zone @first stack
+pool p4 0
+
+# The one that stayed home is destroyed: three still attack.
+[actions]
+p2 op DESTROY @home
+
+[expect]
+zone @home graveyard
+castable @second
+
+[actions]
+p2 op DESTROY @c
+
+[expect]
+zone @c graveyard
+not-castable @second

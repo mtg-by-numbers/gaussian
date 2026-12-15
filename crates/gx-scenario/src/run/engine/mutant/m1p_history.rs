@@ -85,12 +85,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DiedCountsOneSeat,
         &["603.4"],
-        &["morbid-reads-a-death-earlier-this-turn"],
+        &[
+            "morbid-reads-a-death-earlier-this-turn",
+            "a-death-under-any-control-counts-for-every-seat-this-turn",
+        ],
     ),
     (
         M::OpponentHistoryReadsController,
-        &["119.3"],
-        &["an-opponent-who-lost-life-this-turn-satisfies-the-end-step-if"],
+        &["119.3", "603.4"],
+        &[
+            "an-opponent-who-lost-life-this-turn-satisfies-the-end-step-if",
+            "an-entry-under-an-opponents-control-satisfies-the-enters-if",
+        ],
     ),
     (
         M::SpectacleHistoryReadsController,

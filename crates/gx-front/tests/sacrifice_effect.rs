@@ -223,9 +223,18 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
             **l,
             Library::Search { exact: true, .. }
                 | Library::SplitFound { .. }
-                | Library::ExilePlayable { choose_one: true, .. }
-                | Library::LookArrange { take: Take::Exactly(_), .. }
-                | Library::RevealArrange { take: Take::Exactly(_), .. }
+                | Library::ExilePlayable {
+                    choose_one: true,
+                    ..
+                }
+                | Library::LookArrange {
+                    take: Take::Exactly(_),
+                    ..
+                }
+                | Library::RevealArrange {
+                    take: Take::Exactly(_),
+                    ..
+                }
         ),
         Effect::If {
             then, otherwise, ..
@@ -248,6 +257,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         Effect::CreateTokens(k) => k.face.abilities.iter().any(ability_has_sacrifice_one),
         Effect::CreateEmblem(a) => ability_has_sacrifice_one(a),
         Effect::DelayedTrigger(d) => effects_have_sacrifice_one(&d.body.effects),
+        Effect::Reflexive { body, .. } => effects_have_sacrifice_one(&body.effects),
         _ => false,
     })
 }

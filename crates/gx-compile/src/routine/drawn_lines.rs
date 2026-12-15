@@ -35,8 +35,17 @@ pub(super) fn drawn_line(
     Ok(())
 }
 
-/// `REVEAL rN, #255` for a drawn card (CR 701.20a, 121.6c).
-pub(super) fn reveal_line(s: &ObjSet, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// `REVEAL rN, #255` for a drawn card (CR 701.20a, 121.6c), or `REVEAL {o}, #255`
+/// for each card in a player's hand (CR 701.20a).
+pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Hand,
+        players: Some(gx_ir::filter::PlayerSet::One(_)),
+        filter: gx_ir::filter::Filter::Any,
+    } = s
+    {
+        return super::each_obj(s, false, false, t, c, |o| format!("REVEAL {o}, #255"));
+    }
     let ObjSet::Moved(k) = s else {
         return Err("compile:reveal set".into());
     };

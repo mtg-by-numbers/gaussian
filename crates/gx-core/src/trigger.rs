@@ -50,7 +50,7 @@ use image::{Before, facts_before, lki_image, put_image, stage};
 pub mod inherent;
 pub mod initiative;
 pub(crate) mod link;
-pub use link::{delay, reflexive, reflexive_for, reflexive_with};
+pub use link::{delay, reflexive, reflexive_for, reflexive_group, reflexive_with};
 pub mod door;
 pub mod keyword;
 mod last_removed;

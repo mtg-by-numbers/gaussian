@@ -121,6 +121,9 @@ pub mod flag {
     pub const YARD_COST: u32 = 16777216;
     /// Cast only during [`super::Casting::at_least`]'s combat window (CR 506.8).
     pub const COMBAT_WINDOW: u32 = 33_554_432;
+    /// With [`REDUCE`] (CR 601.2f, 118.7a, 700.8): the reduction counts the
+    /// size of the caster's party instead of permanents.
+    pub const PARTY: u32 = 67_108_864;
 }
 
 /// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
@@ -344,19 +347,27 @@ impl Casting {
         self.flags & flag::TALLY != 0
     }
 
+    /// Whether a [`flag::REDUCE`] record counts the caster's party
+    /// ([`flag::PARTY`], CR 700.8).
+    pub const fn party(&self) -> bool {
+        self.flags & flag::PARTY != 0
+    }
+
     /// Whether an [`flag::AT_LEAST`] condition reads a seat counter
     /// ([`flag::SEAT_COUNTER`]) instead of counting permanents (CR 122.1f).
     pub const fn seat_counter(&self) -> bool {
         self.flags & flag::SEAT_COUNTER != 0
     }
 
-    /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost)
-    /// counts the battlefield objects that pass `alt.filter`, with the caster
+    /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost),
+    /// or the [`flag::AT_LEAST`] condition of an alternative cost with no leg of
+    /// its own, counts the battlefield objects that pass `alt.filter`, with the caster
     /// as "you", instead of a type mask or a subtype (CR 601.2f, 118.7a):
     /// both are 0 and the filter is set. The filter decides the controller.
     pub fn filtered(&self) -> bool {
-        self.per_type()
-            && !self.alternative()
+        // An alternative cost of mana alone (kind 0) leaves the filter free.
+        (self.per_type() && !self.alternative()
+            || self.alternative() && self.at_least() && self.alt.kind == 0)
             && !self.from_yard()
             && self.per_types == 0
             && self.subtype == 0

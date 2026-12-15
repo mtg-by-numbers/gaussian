@@ -68,6 +68,18 @@ fn dead_owner_jump(
     Some(at)
 }
 
+/// Whether target `i` may be unchosen or dead on resolution (CR 601.2c, 608.2b).
+fn target_may_be_dead(i: u8, targets: &[Target]) -> bool {
+    targets.get(usize::from(i)).is_some_and(|x| {
+        !matches!(
+            x.kind,
+            gx_ir::effect::TargetKind::Player
+                | gx_ir::effect::TargetKind::Object(_)
+                | gx_ir::effect::TargetKind::Any
+        ) || targets.len() > 1
+    })
+}
+
 /// Emits a `FOR_EACH_OBJ` loop over a zone/event-group set, running `emit`
 /// for each surviving member register.
 fn each_zone_ops(
@@ -85,10 +97,10 @@ fn each_zone_ops(
             }
         }
     }
-    let need_guard = zs
-        .owner
-        .as_ref()
-        .is_some_and(|(p, _)| owner_needs_live_guard(p));
+    let need_guard = zs.owner.as_ref().is_some_and(|(p, _)| {
+        owner_needs_live_guard(p)
+            || matches!(p, PlayerRef::Target(i) if target_may_be_dead(*i, t.targets))
+    });
     let owner = zs
         .owner
         .map(|(p, eq)| Ok::<_, Refusal>((player(&p, t)?, eq)))

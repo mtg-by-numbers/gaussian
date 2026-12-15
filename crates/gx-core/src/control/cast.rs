@@ -74,6 +74,7 @@ mod mode_cost;
 pub(crate) mod modes;
 mod on_stack;
 pub(crate) mod origin;
+mod paid_cost;
 mod required_cost;
 pub(crate) mod suspend;
 mod target_pay;
@@ -230,7 +231,7 @@ static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
 struct Listing<const MODS: bool, const FLEX: bool> {
-    /// Cells-only potential when `!has_flex_mana()` and no sacrificing source
+    /// Cells-only potential when `!features().flex_mana` and no sacrificing source
     /// is present: keeps `Flex` and `Multi` unzeroed on the hot path.
     cells: Option<[u32; gx_state::event::mana::CELLS]>,
     /// Full potential when flexible/multi sources or `supply()` need it.

@@ -65,7 +65,7 @@ fn a_real_any_colour_sacrifice_source_pays_a_coloured_cost() {
     );
     let book = RealBook::of(&[card]).expect("the card's program");
     // The flag counts cost-free abilities only: false for this card.
-    assert!(!book.has_flex_mana());
+    assert!(!book.features().flex_mana);
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let mut x = Box::new(Scratch::ZERO);

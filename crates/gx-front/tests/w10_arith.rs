@@ -79,6 +79,7 @@ fn arith_registers_its_kinds() {
         "ObjectSet::CostObjects",
         "CostObjectView::Inputs",
         "PaymentRef::Activation",
+        "PaymentRef::Casting",
         "ObjectPhase::Before",
         "Expr::TimesKicked",
         "Expr::ManaSpent",
@@ -94,7 +95,7 @@ fn arith_registers_its_kinds() {
     ] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::KINDS.len(), 33);
+    assert_eq!(arith::KINDS.len(), 34);
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.

@@ -78,17 +78,44 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             }
             true
         });
-        for c in bits(&cands) {
+        pair(cx, seat, (slot, mask), (&cands, lost), budget, s)?;
+    }
+    Ok(())
+}
+
+/// Taps one helper of `cands` for the ability `mask` of `slot`. The helper
+/// whose unit `s` holds most copies of goes first: the other copies still make
+/// that type, where a lone unit's type is gone (CR 601.2g, 605.1a). Slot order
+/// breaks ties and is the fallback.
+fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, mask): (u16, u64),
+    (cands, lost): (&[u32; SLOT_WORDS], Option<&Lost>),
+    budget: &mut Budget<'_>,
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    let mut most = 0;
+    for c in bits(cands) {
+        if let Some(own) = single(cx, seat, c)? {
+            most = most.max(copies(s, own));
+        }
+    }
+    for first in [true, false] {
+        for c in bits(cands) {
             let Some(own) = single(cx, seat, c)? else {
                 continue;
             };
+            if first && copies(s, own) != most {
+                continue;
+            }
             let mut made = Supply::of([0; unit::CELLS]);
             budget.converting = true;
             let r = slot::source_with_want(cx, seat, slot, mask, lost, budget, &mut made);
             budget.converting = false;
             r?;
             let Some(other) = only_unit(&made) else {
-                break;
+                return Ok(());
             };
             if gx_state::mutant::on("tap-cost-source-keeps-mana") {
                 either(s, other, other);
@@ -97,13 +124,26 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             } else if !either(s, own, other) {
                 // No room for the choice: the source's own unit, as before.
                 put_back(s, own);
-                break;
+                return Ok(());
             }
             set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).tapped, c);
-            break;
+            return Ok(());
         }
     }
     Ok(())
+}
+
+/// How many units of `(key, 0)` the fixed cells of `s` hold; a flexible unit
+/// has none counted.
+fn copies(s: &Supply, (key, mask): Unit) -> u32 {
+    if mask != 0 {
+        return 0;
+    }
+    s.cells
+        .iter()
+        .filter(|&&c| unit::count(c) > 0 && unit::key_of(c) == key)
+        .map(|&c| u32::from(unit::count(c)))
+        .sum()
 }
 
 /// One unit: its key, and the types it can be (0: the key's own type).

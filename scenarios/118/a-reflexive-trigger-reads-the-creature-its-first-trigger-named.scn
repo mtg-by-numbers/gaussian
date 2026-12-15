@@ -1,0 +1,82 @@
+# A real card (Oracle id e4f880f5-0639-4acb-a099-e48f5707f0db) triggers for
+# each attacking creature and lets its controller pay three to put a counter on
+# that creature through a second, reflexive trigger (CR 118.12, 603.12). The
+# second trigger holds the creature its first trigger named. p2 attacks p3 and
+# p4 with two creatures; p1 can pay for one trigger only. The counter goes on
+# the attacker of the trigger that was paid for; the other trigger, with the
+# lands tapped, pays nothing and puts none.
+scenario a-reflexive-trigger-reads-the-creature-its-first-trigger-named
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger reflexive attack oracle multiplayer
+def "Stand-in Anointer" oracle e4f880f5-0639-4acb-a099-e48f5707f0db
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Anointer"
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p1 battlefield "Stand-in Plains" as @l1
+card p1 battlefield "Stand-in Plains" as @l2
+card p1 battlefield "Stand-in Plains" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p4
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+
+[expect]
+count p1 stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 1
+power @a 2
+power @b 3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+power @a 2
+power @b 3

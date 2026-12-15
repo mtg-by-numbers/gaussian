@@ -114,11 +114,9 @@ fn variable(t: &Value) -> Option<Var> {
         return None;
     };
     let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
-    (t.get("kind")?.get("Object").is_some()
-        && plain("chooser")
-        && plain("constraints")
-        && plain("distribute"))
-    .then_some(var)
+    let kind_ok = t.get("kind")?.get("Object").is_some()
+        || (var == Var::Any && t.get("kind")?.str() == Some("Player"));
+    (kind_ok && plain("chooser") && plain("constraints") && plain("distribute")).then_some(var)
 }
 
 fn any_numbers(v: &Value) -> usize {
@@ -152,18 +150,45 @@ fn spell_specs(a: &Value) -> Option<(&str, &[Value])> {
 /// by name (CR 603.3d, 107.3).
 fn trigger_x(a: &Value) -> bool {
     spell_specs(a).is_some_and(|(k, ts)| {
-        k == "Triggered" && ts.iter().any(|t| variable(t).is_some_and(|v| v != Var::Any))
+        k == "Triggered"
+            && ts
+                .iter()
+                .any(|t| variable(t).is_some_and(|v| v != Var::Any))
     })
 }
 
+/// Number of `AnyNumber` target words across a modal spell's options.
+fn modal_any_words(mut x: &Value) -> Option<usize> {
+    while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        x = x.get("args")?.get("ability")?;
+    }
+    (x.get("kind").and_then(Value::str) == Some("Spell"))
+        .then(|| {
+            x.get("args")?
+                .get("announcement")?
+                .get("modes")?
+                .get("options")?
+                .arr()
+        })??
+        .iter()
+        .filter_map(|o| o.get("announcement")?.get("targets")?.arr())
+        .flatten()
+        .filter(|t| variable(t) == Some(Var::Any))
+        .count()
+        .into()
+}
+
 /// Whether `k` is `Count::AnyNumber` and every one in spell `a` counts a word
-/// [`variable`] takes (CR 601.2c).
+/// [`variable`] takes (CR 601.2c, 700.2c).
 fn exempt(a: &Value, k: &str) -> bool {
-    k == "Count::AnyNumber"
-        && spell_specs(a).is_some_and(|(_, ts)| {
-            let words = ts.iter().filter(|t| variable(t) == Some(Var::Any)).count();
-            words > 0 && words == any_numbers(a)
-        })
+    if k != "Count::AnyNumber" {
+        return false;
+    }
+    let words = spell_specs(a)
+        .map(|(_, ts)| ts.iter().filter(|t| variable(t) == Some(Var::Any)).count())
+        .or_else(|| modal_any_words(a))
+        .unwrap_or(0);
+    words > 0 && words == any_numbers(a)
 }
 
 /// Whether `t` is a per-opponent "up to one target" object spec
@@ -173,13 +198,10 @@ fn per_player_opponents(t: &Value) -> bool {
     let Some(pp) = t.get("count").and_then(|c| c.get("PerPlayer")) else {
         return false;
     };
-    let each_one = pp
-        .get("each")
-        .and_then(|e| e.get("UpTo"))
-        .is_some_and(|c| {
-            c.get("kind").and_then(Value::str) == Some("Constant")
-                && c.get("args").and_then(Value::int) == Some(1)
-        });
+    let each_one = pp.get("each").and_then(|e| e.get("UpTo")).is_some_and(|c| {
+        c.get("kind").and_then(Value::str) == Some("Constant")
+            && c.get("args").and_then(Value::int) == Some(1)
+    });
     let opp = pp.get("players").is_some_and(|p| {
         p.get("kind").and_then(Value::str) == Some("OpponentsOf")
             && p.get("args")
@@ -343,11 +365,17 @@ pub(in crate::lower) struct SpreadSpecs {
 
 enum SpecKind {
     Plain,
-    UpTo { n: i64, first: u8 },
+    UpTo {
+        n: i64,
+        first: u8,
+    },
     Fixed(i64),
     PerPlayer,
     /// A variable-count word spread to `places` optional places.
-    Var { places: i64, var: Var },
+    Var {
+        places: i64,
+        var: Var,
+    },
 }
 
 /// How many targets a spec of `kind` spreads to.
@@ -388,9 +416,7 @@ fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKi
     if allow_per_player && per_player_opponents(t) {
         return Some(SpecKind::PerPlayer);
     }
-    if allow_fixed
-        && let Some(n) = fixed_multi(t)
-    {
+    if allow_fixed && let Some(n) = fixed_multi(t) {
         return Some(SpecKind::Fixed(n));
     }
     if let Some(n) = up_to(t) {
@@ -409,10 +435,11 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
     let start = out.places.len();
     out.map.start.push(start as i64);
     out.map.count.push(n);
-    // A word of five or more targets is read as one set (`big_word`).
+    // A word of five or more object targets is read as one set (`big_word`).
+    let is_obj = t.get("kind").and_then(|k| k.get("Object")).is_some();
     out.map.whole.push(match kind {
-        SpecKind::Var { .. } => true,
-        SpecKind::UpTo { .. } => n > MAX_WORD,
+        SpecKind::Var { .. } => is_obj,
+        SpecKind::UpTo { .. } => is_obj && n > MAX_WORD,
         _ => false,
     });
     for p in 0..n {
@@ -455,7 +482,11 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
 /// required target), its opponent seat index (`Some(k)` for per-opponent
 /// targets), and any earlier slots in the same fixed word it must differ from.
 /// `None`: no word this lane lowers, or more than eight targets.
-pub(in crate::lower) fn spread_specs(specs: &[Value], allow: Allow, room: usize) -> Option<SpreadSpecs> {
+pub(in crate::lower) fn spread_specs(
+    specs: &[Value],
+    allow: Allow,
+    room: usize,
+) -> Option<SpreadSpecs> {
     let (allow_per_player, allow_fixed) = (allow.per_player, allow.fixed);
     if !specs.iter().any(|t| {
         up_to(t).is_some()
@@ -467,10 +498,7 @@ pub(in crate::lower) fn spread_specs(specs: &[Value], allow: Allow, room: usize)
     }
     // One variable word takes the places the other targets leave (the
     // engine holds eight targets in all, `MAX_TARGETS`).
-    let words = specs
-        .iter()
-        .filter(|t| var_of(t, allow).is_some())
-        .count();
+    let words = specs.iter().filter(|t| var_of(t, allow).is_some()).count();
     if words > 1 {
         return None;
     }

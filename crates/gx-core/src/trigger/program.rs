@@ -585,6 +585,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             attached,
             source_card: 0,
             protector: crate::chosen::protector_cx(g, &t.filter, e.source),
+            source_name: crate::filter_cx::source_name(g, &v, prog, &t.filter, e.source, 0),
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom

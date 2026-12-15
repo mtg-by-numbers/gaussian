@@ -1,8 +1,7 @@
 //! The run-file reader: TOML through `serde` and `toml`, every struct
 //! `deny_unknown_fields` but a seat's and `[seat_defaults]`, whose keys go to
 //! the key table (`gx_search::seat::keys`), which refuses an unknown one; so
-//! an unknown key and a duplicate key are errors.
-//! Errors read `file:line: message`.
+//! an unknown key and a duplicate key are errors (`file:line: message`).
 
 use std::path::{Path, PathBuf};
 
@@ -25,10 +24,11 @@ pub enum Orders {
 }
 
 /// Where the deck lists come from.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Lists {
     /// The committed `<stem>.ids.tsv` files, read by Oracle id only.
+    #[default]
     Ids,
     /// The player's name lists (`GX_DECKS_DIR/precons/<stem>.txt`).
     Names,
@@ -41,7 +41,7 @@ struct RawRun {
     name: String,
     #[serde(default)]
     decks: Vec<String>,
-    #[serde(default = "ids")]
+    #[serde(default)]
     lists: Lists,
     #[serde(default)]
     standins: bool,
@@ -57,7 +57,6 @@ struct RawRun {
     max_turns: Option<u32>,
     max_decisions: Option<u64>,
     out: PathBuf,
-    #[serde(default)]
     mode: Option<String>,
     batch: Option<u64>,
     cursor: Option<PathBuf>,
@@ -68,16 +67,14 @@ struct RawRun {
     stop_after_cycles: Option<u64>,
     #[serde(default)]
     metrics: bool,
+    #[serde(default)]
+    peaks: bool,
     #[serde(default = "yes")]
     record: bool,
 }
 
 fn yes() -> bool {
     true
-}
-
-fn ids() -> Lists {
-    Lists::Ids
 }
 
 impl RawRun {
@@ -275,6 +272,7 @@ pub struct Run {
     pub swap: bool,
     /// Print the per-seat metrics tables (`metrics.rs`) on stderr.
     pub metrics: bool,
+    pub peaks: bool,
     /// Record each game (the `Full` journal and the reach counts); `false`
     /// plays unrecorded (`NoJournal`), for throughput. Rows are the same.
     pub record: bool,
@@ -547,6 +545,7 @@ impl RunFile {
                 max_turns: matched.max_turns.unwrap_or(super::game::TURNS),
                 swap: matched.swap,
                 metrics: r.metrics,
+                peaks: r.peaks,
                 record: r.record,
                 game: doc.game,
                 out: if r.out.is_absolute() {
@@ -574,7 +573,7 @@ impl RunFile {
 struct RawTable {
     name: String,
     decks: Vec<String>,
-    #[serde(default = "ids")]
+    #[serde(default)]
     lists: Lists,
     #[serde(default)]
     standins: bool,
@@ -730,6 +729,7 @@ fn continuous(
             max_turns: super::game::TURNS,
             swap: false,
             metrics: false,
+            peaks: false,
             record: r.record,
             game,
             out: r.out,

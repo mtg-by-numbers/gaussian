@@ -256,6 +256,14 @@ pub(super) fn is_your_upkeep(a: &Value) -> bool {
 /// object (`AttachedTo`) or a leaf the leg cannot test refuses.
 fn source_matches(a: &Value) -> Result<ActCond, Refusal> {
     let me = field(a, "object");
+    // "Activate only if enchanted creature is untapped" (CR 602.5b, 303.4): the
+    // object the source is attached to, tested only for being untapped.
+    if kind(me) == Some("AttachedTo") && kind(args(me)) == Some("Source") {
+        return match filter(field(a, "filter"))? {
+            Filter::Not(t) if *t == Filter::Tapped => Ok(ActCond::HostUntapped),
+            _ => Err(shape("activation limits")),
+        };
+    }
     if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
         return Err(shape("activation limits"));
     }

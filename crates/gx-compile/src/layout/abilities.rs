@@ -54,6 +54,7 @@ pub(crate) fn ability_row(
             CostPart::Tap => tap = true,
             CostPart::Untap => legs.push(parts::untap_leg()),
             CostPart::Exert => legs.push(parts::exert_leg()),
+            CostPart::TapHost => legs.push(parts::tap_host_leg()),
             other => legs.push(leg(other, st)?),
         }
     }
@@ -274,7 +275,6 @@ pub(super) fn abilities<'a>(
                 trig.pad(row.triggers.len());
             }
             Ability::Spell(b) => {
-                paid::none(b)?;
                 spell_body = Some(b);
             }
             Ability::Activated { cost, limits, body } => {

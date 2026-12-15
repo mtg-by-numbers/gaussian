@@ -35,7 +35,8 @@ pub fn mode_places(ann: &Value) -> usize {
         .sum()
 }
 
-/// Whether mode announcement `ann` has an "X target" or "up to X target" word.
+/// Whether mode announcement `ann` has an "X target", "up to X target", or
+/// "any number of target" word.
 pub fn mode_has_word(ann: &Value) -> bool {
     let allow = Allow {
         per_player: false,
@@ -43,10 +44,9 @@ pub fn mode_has_word(ann: &Value) -> bool {
         var: true,
         any_only: false,
     };
-    ann.get("targets").and_then(Value::arr).is_some_and(|ts| {
-        ts.iter()
-            .any(|t| var_of(t, allow).is_some_and(|v| v != Var::Any))
-    })
+    ann.get("targets")
+        .and_then(Value::arr)
+        .is_some_and(|ts| ts.iter().any(|t| var_of(t, allow).is_some()))
 }
 
 /// One mode of a modal spell (CR 700.2c) with "up to" words: its announcement

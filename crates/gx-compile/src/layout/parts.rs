@@ -13,7 +13,9 @@ mod act_mode;
 mod could;
 mod legs;
 mod xtarget;
-pub(super) use legs::{announced, check_announced, check_untap, exert_leg, untap_leg};
+pub(super) use legs::{
+    announced, check_announced, check_untap, exert_leg, tap_host_leg, untap_leg,
+};
 pub(crate) use legs::{
     is_half_life, leg, move_leg, move_set_reason, part_reason, random_discard, self_leaving_last,
     yard_leg,
@@ -175,6 +177,12 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             kind: spell::leg::REQUIRES_CONTROL,
             n: spell::leg::SOURCE_MATCHES,
             filter: filter::compile_with(f, Site::Other, st, filter::fills::ACTIVATION)?,
+        }),
+        // CR 602.5b, 303.4: the permanent the source is attached to is untapped.
+        ActCond::HostUntapped => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_CONTROL,
+            n: spell::leg::SOURCE_MATCHES | spell::leg::HOST_UNTAPPED,
+            filter: gx_prog::filter::Filter::ANY,
         }),
         // CR 702.142a: boast activates only if the source attacked this turn
         // (paired with `leg::ONCE_PER_TURN` from `limits.once_each_turn`);
@@ -574,11 +582,12 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     super::kicked::check(b, tgts)?;
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
+    let paid = super::paid::mark_spell(row, b, st)?;
     let r = routine::compile(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
-    if r.x && row.x == 0 {
+    if r.x && row.x == 0 && !paid {
         return Err("compile:X without {X}".into());
     }
     if r.reads_group {
