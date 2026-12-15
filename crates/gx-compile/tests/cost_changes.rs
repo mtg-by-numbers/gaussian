@@ -423,3 +423,60 @@ fn the_release_target_reduction_compiles() {
     let e = layout::compile(&two, &Subtypes::default()).expect_err("two target slots");
     assert_eq!(e, "engine:targets match slots");
 }
+
+fn history(p: PlayerSet, h: gx_ir::arith::History) -> Value {
+    Value::Expr(Box::new(gx_ir::arith::Expr::TurnHistory(p, h)))
+}
+
+/// CR 601.2f, 118.7: a reduction while the caster's this-turn tally reaches N
+/// is one `REDUCE | AT_LEAST | TALLY` record naming the tally.
+#[test]
+fn a_reduction_under_your_tally_is_a_tally_record() {
+    use gx_ir::arith::History;
+    let you = PlayerSet::One(PlayerRef::You);
+    let row = compiled(at_least(history(you, History::LifeGained), 3), one_less()).expect("compiles");
+    let rec = row.casting.records[0];
+    assert_eq!(rec.flags, flag::REDUCE | flag::AT_LEAST | flag::TALLY);
+    assert_eq!(
+        (rec.subtype, rec.at_least),
+        (gx_prog::spell::tally::LIFE_GAINED, 3)
+    );
+}
+
+/// CR 700.4: "a creature died" sums every seat; an opponent's tally
+/// is the one some living opponent reached.
+#[test]
+fn a_reduction_under_every_seat_or_an_opponents_tally_names_it() {
+    use gx_ir::arith::History;
+    use gx_prog::spell::tally;
+    let all = history(PlayerSet::All, History::CreaturesDied);
+    let rec = compiled(at_least(all, 1), one_less()).expect("compiles").casting.records[0];
+    assert_eq!(rec.subtype, tally::CREATURES_DIED | tally::EVERY_SEAT);
+    let opp = Cond::OpponentHistory(History::SpellsCast, Cmp::Ge, Value::Fixed(2));
+    let rec = compiled(opp, one_less()).expect("compiles").casting.records[0];
+    assert_eq!(rec.subtype, tally::CASTS | tally::ANY_OPPONENT);
+    assert_eq!(rec.flags, flag::REDUCE | flag::AT_LEAST | flag::TALLY);
+}
+
+/// A tally `act` writes only for a program that reads it, a zero count, an
+/// every-seat sum under an alternative cost and a tally of no engine path
+/// keep refusing by name.
+#[test]
+fn a_tally_reduction_the_engine_cannot_read_is_refused_by_name() {
+    use gx_ir::arith::History;
+    let you = || PlayerSet::One(PlayerRef::You);
+    let refused = |h: Value, n: i32, rule: Casting| {
+        compiled(at_least(h, n), rule).map(|_| ()).unwrap_err()
+    };
+    let cond = "engine:conditional cast cost condition";
+    assert_eq!(refused(history(you(), History::Descended), 1, one_less()), cond);
+    assert_eq!(refused(history(you(), History::LifeGained), 0, one_less()), cond);
+    assert_eq!(
+        refused(history(PlayerSet::All, History::CreaturesDied), 1, pay_black()),
+        cond
+    );
+    assert_eq!(
+        refused(history(you(), History::Attacked), 1, one_less()),
+        "engine:m1p raid not built"
+    );
+}
