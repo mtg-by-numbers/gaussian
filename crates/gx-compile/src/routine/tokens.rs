@@ -137,13 +137,14 @@ pub(super) fn line_tapped(
 }
 
 /// "Create an X/X token, where X is ..." (CR 111.3, 208.2, 608.2h): one token
-/// whose power and toughness both are the number, read once, as it is made:
-/// `LOAD rS, <number>`; `CREATE_TOKEN_SIZED #(dst | rS << 3), #J, who`. A number
+/// whose power and toughness are the numbers (one when they are equal), read
+/// once, power first, as it is made: `LOAD rP, <power>`; `LOAD rT, <toughness>`;
+/// `CREATE_TOKEN_SIZED #(dst | rP << 3 [| rT << 6 | 512]), #J, who`. A number
 /// below 0 is 0 (CR 107.1b, the op's). Several tokens, or registers past the
 /// op's three bits, refuse.
 pub(super) fn line_sized(
     k: &CreateTokens,
-    n: &Value,
+    (p, n): (&Value, &Value),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -151,19 +152,32 @@ pub(super) fn line_sized(
         return Err("engine:token sized count".into());
     }
     // Scoped wrong compile (CR 111.3, 208.2): the number is never read, the size is 1.
-    let from = if crate::toggle::on("token-sized-number-lost") {
-        "#1".to_owned()
-    } else {
-        amount(n, c, t)?
+    let lost = crate::toggle::on("token-sized-number-lost");
+    let load = |v: &Value, c: &mut Compiled, t: &mut Text<'_>| -> Result<u8, Refusal> {
+        let from = if lost {
+            "#1".to_owned()
+        } else {
+            amount(v, c, t)?
+        };
+        let r = t.reg()?;
+        t.lines.push(format!("LOAD r{r}, {from}"));
+        Ok(r)
     };
-    let (size, d) = (t.reg()?, t.reg()?);
-    if size > 7 || d > 7 {
+    let power = load(p, c, t)?;
+    // Scoped wrong compile (CR 208.2): the toughness is the power.
+    let same = p == n || crate::toggle::on("token-sized-toughness-is-power");
+    let tough = if same { power } else { load(n, c, t)? };
+    let d = t.reg()?;
+    if power > 7 || tough > 7 || d > 7 {
         return Err("engine:token sized registers".into());
     }
-    t.lines.push(format!("LOAD r{size}, {from}"));
     let j = made(t);
     let who = player(&k.who, t)?;
-    let pack = gx_prog::copy::pack_sized(d, size);
+    let pack = if same {
+        gx_prog::copy::pack_sized(d, power)
+    } else {
+        gx_prog::copy::pack_sized_pt(d, power, tough)
+    };
     t.lines
         .push(format!("CREATE_TOKEN_SIZED #{pack}, #{j}, {who}"));
     Ok(())

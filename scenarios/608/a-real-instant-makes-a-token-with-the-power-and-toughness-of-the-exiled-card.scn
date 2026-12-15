@@ -1,0 +1,37 @@
+# Four seats. A real instant (Oracle id c74e7441-7563-4954-a1d3-3c0463294455) exiles a target
+# creature card from its caster's graveyard and makes a token whose power is that card's power
+# and whose toughness is its toughness: two numbers, read once, before the token exists
+# (CR 111.3, 208.2, 608.2h). The exiled card is 2/1, not square, so a token whose two sides
+# were both the power (or both the toughness) fails.
+scenario a-real-instant-makes-a-token-with-the-power-and-toughness-of-the-exiled-card
+cites 608.2h
+source cr-rule 111.3
+seats 4
+format commander
+tag token exile graveyard count oracle multiplayer
+def "Stand-in Ritual" oracle c74e7441-7563-4954-a1d3-3c0463294455
+def "Rust Golem" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Stand-in Ritual" as @rit
+card p1 graveyard "Rust Golem" as @golem
+await @tk "0/0"
+mana p1 {3}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rit target @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @golem exile
+tokens p1 1 creature
+stats @tk 2 1

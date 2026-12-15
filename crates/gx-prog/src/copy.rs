@@ -76,7 +76,23 @@ pub const fn pack_sized(dst: u8, size: u8) -> u16 {
 pub const fn sized_dst(a: u16) -> u8 {
     (a & 7) as u8
 }
-/// The register that holds the token's size (`CREATE_TOKEN_SIZED`).
+/// The register that holds the token's size (`CREATE_TOKEN_SIZED`); its power
+/// when the toughness has a register of its own ([`sized_toughness_reg`]).
 pub const fn sized_reg(a: u16) -> u8 {
     ((a >> 3) & 7) as u8
 }
+/// Packs `(dst, power, toughness)` registers into `CREATE_TOKEN_SIZED`'s first
+/// operand (CR 111.3, 208.2): a size whose two numbers differ ("a 1/X token").
+/// Bit 9 says the toughness has its own register, bits 6 to 8.
+pub const fn pack_sized_pt(dst: u8, power: u8, toughness: u8) -> u16 {
+    pack_sized(dst, power) | ((toughness as u16 & 7) << 6) | SIZED_PT
+}
+/// The register that holds the toughness, when it is not the power's.
+pub const fn sized_toughness_reg(a: u16) -> Option<u8> {
+    if a & SIZED_PT != 0 {
+        Some(((a >> 6) & 7) as u8)
+    } else {
+        None
+    }
+}
+const SIZED_PT: u16 = 1 << 9;

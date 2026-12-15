@@ -703,10 +703,10 @@ pub enum Effect {
     /// One token copy of each object of a set (CR 707.2, 701.7a, 608.2f).
     CreateTokenCopiesEach(Box<crate::tokens::CopyEach>),
     // SIGN: #5159 list 098 PR d, appended
-    /// Tokens whose power and toughness both are `size`, worked out once as they
-    /// are made (CR 111.3, 208.2, 608.2h): "an X/X token, where X is ...". The
-    /// face's own size is ignored.
-    CreateTokensSized(Box<crate::tokens::CreateTokens>, crate::value::Value),
+    /// Tokens whose power and toughness are the two numbers, worked out once, in
+    /// that order, as they are made (CR 111.3, 208.2, 608.2h): "an X/X token,
+    /// where X is ...", or a 1/X one. The face's own size is ignored.
+    CreateTokensSized(Box<crate::tokens::CreateTokens>, crate::tokens::Size),
     // SIGN: #2727, appended
     /// For each player of a set, one permanent is chosen (by that player or by
     /// the controller), then all the picks are acted on together: "each

@@ -399,9 +399,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
-        Effect::CreateTokensSized(k, n) => {
+        Effect::CreateTokensSized(k, (p, n)) => {
             player_ref(k.who, seen);
             value(&k.count, seen);
+            value(p, seen);
             value(n, seen);
         }
         Effect::CreateTokensAttached(k, host, _) => {
