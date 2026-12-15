@@ -11,14 +11,14 @@ use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::{Expr, History};
 use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
-use gx_ir::effect::{Body, CopySpell, Effect};
-use gx_ir::filter::{Colour, Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::effect::{Body, CopySpell, Counter, Effect};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::pay::Pay;
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 3] = ["Extort", "Afflict", "Storm"];
+pub const MECHANICS: [&str; 4] = ["Extort", "Afflict", "Storm", "Increment"];
 
 /// The lowering of mechanic `name`, or `None` when this module has no such one.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
@@ -29,7 +29,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Extort" if unit => Ok(extort()),
         "Afflict" if plain => super::amount(x).map(afflict).ok_or_else(refused),
         "Storm" if unit => Ok(storm()),
-        "Extort" | "Afflict" | "Storm" => Err(refused()),
+        "Increment" if unit => Ok(increment()),
+        "Extort" | "Afflict" | "Storm" | "Increment" => Err(refused()),
         _ => return None,
     })
 }
@@ -84,6 +85,47 @@ fn extort() -> Ability {
                 otherwise: Vec::new(),
             },
         ]),
+    }
+}
+
+/// CR 702.191a: a cast trigger of yours with an intervening "if" (CR 603.4):
+/// the mana spent on the spell exceeds this creature's power or its
+/// toughness, and it is a creature (a noncreature has neither). Then one
+/// +1/+1 counter goes on it. The wrong compiles compare against toughness
+/// alone, or put no test on the mana.
+fn increment() -> Ability {
+    let spent = || Num::Expr(Box::new(Expr::ManaSpent(ObjRef::EventSubject, 0x3F)));
+    let size = |p| Num::Expr(Box::new(Expr::Of(p, ObjRef::Source)));
+    let first = if toggle::on("increment-toughness-only") {
+        Prop::Toughness
+    } else {
+        Prop::Power
+    };
+    let over = vec![
+        Cond::Compare(spent(), Cmp::Gt, size(first)),
+        Cond::Compare(spent(), Cmp::Gt, size(Prop::Toughness)),
+    ];
+    // The trigger row and the resolution re-test read the mana against a
+    // size a noncreature lacks; the creature test guards the counter itself.
+    let counter = Effect::If {
+        cond: Cond::Is(ObjRef::Source, Filter::Type(CardType::Creature)),
+        then: vec![Effect::AddCounters {
+            on: ObjSet::One(ObjRef::Source),
+            counter: Counter::PlusOne,
+            count: Num::Fixed(1),
+        }],
+        otherwise: Vec::new(),
+    };
+    let mut effects = vec![counter];
+    if !toggle::on("increment-if-dropped") {
+        effects.insert(0, Effect::Intervening(Cond::Any(over)));
+    }
+    Ability::Triggered {
+        event: TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells: Filter::Any,
+        },
+        body: body(effects),
     }
 }
 
