@@ -123,7 +123,10 @@ fn own_graveyard_count_is_a_from_yard_at_least_record() {
 /// record (they count the caster's, or every controller's): refused by name.
 #[test]
 fn one_opponents_count_is_refused_by_name() {
-    let lands = Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), Filter::Type(CardType::Land)]);
+    let lands = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::Type(CardType::Land),
+    ]);
     let k = Cond::OpponentCount(lands, Cmp::Ge, Value::Fixed(7));
     assert_eq!(
         compiled(k, one_less()).err().as_deref(),
@@ -434,7 +437,8 @@ fn history(p: PlayerSet, h: gx_ir::arith::History) -> Value {
 fn a_reduction_under_your_tally_is_a_tally_record() {
     use gx_ir::arith::History;
     let you = PlayerSet::One(PlayerRef::You);
-    let row = compiled(at_least(history(you, History::LifeGained), 3), one_less()).expect("compiles");
+    let row =
+        compiled(at_least(history(you, History::LifeGained), 3), one_less()).expect("compiles");
     let rec = row.casting.records[0];
     assert_eq!(rec.flags, flag::REDUCE | flag::AT_LEAST | flag::TALLY);
     assert_eq!(
@@ -450,7 +454,10 @@ fn a_reduction_under_every_seat_or_an_opponents_tally_names_it() {
     use gx_ir::arith::History;
     use gx_prog::spell::tally;
     let all = history(PlayerSet::All, History::CreaturesDied);
-    let rec = compiled(at_least(all, 1), one_less()).expect("compiles").casting.records[0];
+    let rec = compiled(at_least(all, 1), one_less())
+        .expect("compiles")
+        .casting
+        .records[0];
     assert_eq!(rec.subtype, tally::CREATURES_DIED | tally::EVERY_SEAT);
     let opp = Cond::OpponentHistory(History::SpellsCast, Cmp::Ge, Value::Fixed(2));
     let rec = compiled(opp, one_less()).expect("compiles").casting.records[0];
@@ -465,18 +472,67 @@ fn a_reduction_under_every_seat_or_an_opponents_tally_names_it() {
 fn a_tally_reduction_the_engine_cannot_read_is_refused_by_name() {
     use gx_ir::arith::History;
     let you = || PlayerSet::One(PlayerRef::You);
-    let refused = |h: Value, n: i32, rule: Casting| {
-        compiled(at_least(h, n), rule).map(|_| ()).unwrap_err()
-    };
+    let refused =
+        |h: Value, n: i32, rule: Casting| compiled(at_least(h, n), rule).map(|_| ()).unwrap_err();
     let cond = "engine:conditional cast cost condition";
-    assert_eq!(refused(history(you(), History::Descended), 1, one_less()), cond);
-    assert_eq!(refused(history(you(), History::LifeGained), 0, one_less()), cond);
     assert_eq!(
-        refused(history(PlayerSet::All, History::CreaturesDied), 1, pay_black()),
+        refused(history(you(), History::Descended), 1, one_less()),
+        cond
+    );
+    assert_eq!(
+        refused(history(you(), History::LifeGained), 0, one_less()),
+        cond
+    );
+    assert_eq!(
+        refused(
+            history(PlayerSet::All, History::CreaturesDied),
+            1,
+            pay_black()
+        ),
         cond
     );
     assert_eq!(
         refused(history(you(), History::Attacked), 1, one_less()),
         "engine:m1p raid not built"
+    );
+}
+
+/// CR 601.2f, 118.7: `Casting::If(Cond::All(..), ReduceSelf)` chains
+/// `AT_LEAST` records via `flag::AND_NEXT` with zero pips on `0..k-1`.
+#[test]
+fn conjunctive_conditional_reduction_chains_with_and_next() {
+    let sub = Filter::Subtype("Human".into());
+    let human = yours(Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        sub.clone(),
+    ]));
+    let non_human = yours(Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Not(Box::new(sub)),
+    ]));
+    let two_less = Casting::ReduceSelf(vec![(None, 2)]);
+    let both = Cond::All(vec![
+        at_least(count(human.clone()), 1),
+        at_least(count(non_human), 1),
+    ]);
+    let row = compiled(both, two_less.clone()).expect("compiles");
+    let [first, second] = row.casting.records.as_slice() else {
+        panic!("expected 2 records, got {}", row.casting.records.len());
+    };
+    assert!(first.and_next() && first.at_least() && first.filtered());
+    assert_eq!((first.at_least, first.pips), (1, [0; 8]));
+    assert!(!second.and_next() && second.at_least() && second.filtered());
+    assert_eq!((second.at_least, second.pips[GENERIC]), (1, 2));
+
+    let too_many = Cond::All(vec![at_least(count(human.clone()), 1); 4]);
+    assert_eq!(
+        compiled(too_many, two_less.clone()).err().as_deref(),
+        Some("engine:casting records")
+    );
+    let tgt = Cond::Is(gx_ir::filter::ObjRef::Target(0), Filter::Tapped);
+    let mixed = Cond::All(vec![at_least(count(human), 1), tgt]);
+    assert_eq!(
+        compiled(mixed, two_less).err().as_deref(),
+        Some("engine:conditional cast cost condition")
     );
 }

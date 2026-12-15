@@ -104,7 +104,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if slice.iter().any(|r| r.counted()) {
         count(cx, seat, slot, slice, &mut totals)?;
     }
-    Ok(pips_of(&records, &totals))
+    Ok(pips_of(slice, totals.get(..n).unwrap_or(&[])))
 }
 
 /// Whether the condition of an alternative cost `rec` holds for `seat`
@@ -317,16 +317,24 @@ fn add_yard(yard: impl Iterator<Item = u16>, records: &[Casting], totals: &mut [
 
 /// The reduction each record gives for its counted total (CR 118.7a); a
 /// conditional record's applies once when its total reaches the least count
-/// (CR 601.2f: "if you control a Wizard").
+/// (CR 601.2f: "if you control a Wizard"). Records carrying `flag::AND_NEXT`
+/// conjoin their condition onto the following record in the chain.
 fn pips_of(records: &[Casting], totals: &[i32]) -> Pips {
     let mut red: Pips = [0; 8];
+    let mut chain_ok = true;
     for (rec, &total) in records.iter().zip(totals.iter()) {
         let mut count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
         if rec.at_least() {
             let holds = count >= rec.at_least || gx_state::mutant::on("cost-condition-ignored");
             count = u8::from(holds);
         }
-        if count == 0 {
+        if rec.and_next() {
+            chain_ok &= count != 0;
+            continue;
+        }
+        let apply = chain_ok;
+        chain_ok = true;
+        if !apply || count == 0 {
             continue;
         }
         for (dst, &p) in red.iter_mut().zip(rec.pips.iter()) {
