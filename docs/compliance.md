@@ -369,7 +369,8 @@ or state. The kinds below are found before a game is built.
 | `action:choosing-exile` | an exile cost chosen in a cast |
 | `action:cancel` | backing out of a decision |
 | `state:player` | counters of a kind other than poison, rad and energy (the store holds only those on a player, CR 122.1), tallies, outside-game cards, companions |
-| `action:face` | casting or playing a back face |
+| `action:face` | casting a back face by name on a card that is not an adventure, omen, modal double-faced or prototype card (a transforming card, a split card, a card cast from the graveyard as its back, CR 702.146), or an activation that names a face |
+| `action:cast-prepared` | casting the copy of a prepare spell (`cast prepared $x`, CR 723) |
 | `action:attack-band` | a band |
 | `action:begin_cast` | a cast begun and finished in steps |
 | `action:variables` | a variable answered outside a cast |

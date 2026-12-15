@@ -221,9 +221,13 @@ impl Driver<'_> {
         self.eng.rebind_handles();
         let (by, h, probe) = match a {
             Act::Cast {
-                by, card, modes, ..
+                by,
+                card,
+                modes,
+                back,
+                ..
             } => {
-                let Some((h, (face, mode))) = self.cast_face_mode(*by, card, modes) else {
+                let Some((h, (face, mode))) = self.cast_face_mode(*by, card, (modes, *back)) else {
                     return false;
                 };
                 let complete = !self.case.mana.iter().any(|(p, _)| p == by);

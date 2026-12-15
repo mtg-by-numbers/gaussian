@@ -165,3 +165,24 @@ fn play_face_and_direct_cast_without_alias_read_and_refuse() {
     let e = parse("A play $a hold;").expect_err("refused");
     assert_eq!((e.code, e.kind), (Uns, "action:play-form"));
 }
+
+#[test]
+fn cast_face_reads_into_back_and_prepared_has_its_own_kind() {
+    let c = parse("A cast $a face back;\nA cast $a face front hold;\nA cast $a;").expect("reads");
+    let backs: Vec<bool> = c
+        .actions
+        .iter()
+        .map(|a| match a {
+            Act::Cast { back, .. } => *back,
+            _ => panic!(),
+        })
+        .collect();
+    assert_eq!(backs, [true, false, false]);
+    for bad in ["A cast $a face side;", "A cast $a face;", "A cast $a face back face front;"] {
+        assert_eq!(parse(bad).expect_err(bad).code, Inv, "{bad}");
+    }
+    let e = parse("A activate $a ability printed 1 face back;").expect_err("refused");
+    assert_eq!((e.code, e.kind), (Uns, "action:face"));
+    let e = parse("A cast prepared $a;").expect_err("refused");
+    assert_eq!((e.code, e.kind), (Uns, "action:cast-prepared"));
+}
