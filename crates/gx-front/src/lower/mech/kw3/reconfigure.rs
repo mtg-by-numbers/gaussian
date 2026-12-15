@@ -10,7 +10,7 @@ use gx_ir::ability::Ability;
 use gx_ir::keyword::Keyword;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Reconfigure"];
+pub const MECHANICS: &[&str] = &["Reconfigure"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None` when
 /// this module does not lower it.

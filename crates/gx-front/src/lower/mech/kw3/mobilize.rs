@@ -22,7 +22,7 @@ use gx_ir::filter::{
 use gx_ir::tokens::{CreateTokens, TokenFace};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Mobilize"];
+pub const MECHANICS: &[&str] = &["Mobilize"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it.

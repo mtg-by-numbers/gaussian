@@ -14,7 +14,7 @@ use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Frenzy"];
+pub const MECHANICS: &[&str] = &["Frenzy"];
 
 /// The lowering of mechanic `name`, or `None` when this module has no such one.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {

@@ -39,7 +39,7 @@ pub mod unearth;
 pub mod vanishing;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 21] = [
+pub const MECHANICS: &[&str] = &[
     "BattleCry",
     "ForMirrodin",
     "JobSelect",

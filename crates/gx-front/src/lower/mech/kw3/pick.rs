@@ -12,7 +12,7 @@ use gx_ir::ability::Ability;
 use gx_ir::enter::{Choose, Entry};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 3] = ["Devour", "Amplify", "Tribute"];
+pub const MECHANICS: &[&str] = &["Devour", "Amplify", "Tribute"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None` when
 /// this module does not lower it.

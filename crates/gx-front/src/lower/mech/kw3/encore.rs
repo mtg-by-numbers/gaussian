@@ -11,7 +11,7 @@ use gx_ir::cost::CostPart;
 use gx_ir::keyword::Keyword;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Encore"];
+pub const MECHANICS: &[&str] = &["Encore"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None` when
 /// this module does not lower it.
