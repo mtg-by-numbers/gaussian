@@ -43,6 +43,10 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
             if let Some(g) = gate::exists_controls(c) {
                 return Ok(g);
             }
+            // CR 102.1, 500.1: "during turns other than yours".
+            if let Some(g) = gate::other_turn(c) {
+                return Ok(g);
+            }
             let Some(res) = crate::lower::lanes::m1_l17::opponent_counters_exists(c) else {
                 return Err(refuse());
             };
