@@ -174,6 +174,13 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         if ev.event_kind() != Some(k) {
             return false;
         }
+        // A step row names its step: the event's operand is the step id.
+        if let gx_prog::spell::On::Step(s) = c.on
+            && ev.c() != u32::from(s)
+            && !gx_state::mutant::on("extra-trigger-any-step")
+        {
+            return false;
+        }
     } else {
         if ev.event_kind() != Some(K::ZoneMove) {
             return false;
@@ -190,7 +197,14 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     let t = gx_prog::spell::Trigger {
         on: c.on,
-        seat: c.seat,
+        // Engine point (CR 603.2d): a cast cause hears every player's spells.
+        seat: if c.on == gx_prog::spell::On::Cast
+            && gx_state::mutant::on("extra-trigger-cast-any-seat")
+        {
+            gx_prog::spell::seat::ANY
+        } else {
+            c.seat
+        },
         this: c.this,
         filter: c.filter,
         effect: gx_prog::spell::Spell::default(),
@@ -199,7 +213,8 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 }
 
 /// The event kind of the non-zone events an extra-trigger cause may name
-/// (CR 603.2d): an attack declaration, a draw, a life gain or loss, damage;
+/// (CR 603.2d): an attack declaration, a draw, a life gain or loss, damage, a
+/// permanent turned face up, a spell cast, a step beginning;
 /// `None` for any other row, whose cause is a zone change
 /// (`gx_view::trig_index::zone_classes`) or refused at compile time.
 fn cause_kind(on: gx_prog::spell::On) -> Option<K> {
@@ -210,6 +225,13 @@ fn cause_kind(on: gx_prog::spell::On) -> Option<K> {
         On::GainLife => Some(K::GainLife),
         On::LoseLife => Some(K::LoseLife),
         On::Damage => Some(K::DamageDealt),
+        // Engine point (CR 701.28b): a transform turns a permanent face up.
+        On::TurnedFaceUp if gx_state::mutant::on("extra-trigger-face-up-hears-set-face") => {
+            Some(K::SetFace)
+        }
+        On::TurnedFaceUp => Some(K::TurnFaceUp),
+        On::Cast => Some(K::CastCommitted),
+        On::Step(_) => Some(K::StepBegin),
         _ => None,
     }
 }

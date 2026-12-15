@@ -26,6 +26,14 @@ pub enum CauseOn {
     LosesLife,
     /// An object deals combat damage to a player.
     CombatDamage,
+    /// A player casts a spell.
+    Casts,
+    /// A permanent is turned face up.
+    TurnedFaceUp,
+    /// The upkeep step begins.
+    Upkeep,
+    /// The end step begins.
+    EndStep,
 }
 
 /// One `triggers-again` word.
@@ -52,7 +60,7 @@ fn triggers_again(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let cause = match c.peek_word() {
         Some(
             w @ ("enters" | "dies" | "leaves" | "attacks" | "combat-damage" | "draws"
-            | "gains-life" | "loses-life"),
+            | "gains-life" | "loses-life" | "casts" | "turned-face-up" | "upkeep" | "end-step"),
         ) => {
             c.word("an event")?;
             let on = match w {
@@ -63,9 +71,22 @@ fn triggers_again(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 "combat-damage" => CauseOn::CombatDamage,
                 "draws" => CauseOn::Draws,
                 "gains-life" => CauseOn::GainsLife,
+                "casts" => CauseOn::Casts,
+                "turned-face-up" => CauseOn::TurnedFaceUp,
+                "upkeep" => CauseOn::Upkeep,
+                "end-step" => CauseOn::EndStep,
                 _ => CauseOn::LosesLife,
             };
-            if matches!(on, CauseOn::Draws | CauseOn::GainsLife | CauseOn::LosesLife) {
+            let player = matches!(
+                on,
+                CauseOn::Draws
+                    | CauseOn::GainsLife
+                    | CauseOn::LosesLife
+                    | CauseOn::Upkeep
+                    | CauseOn::EndStep
+                    | CauseOn::Casts
+            );
+            if player {
                 // The player whose event it is, relative to the permanent's controller.
                 let who = match c.peek_word() {
                     Some("you") => seat::YOU,
@@ -75,7 +96,13 @@ fn triggers_again(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 if who != seat::ANY {
                     c.word("a player")?;
                 }
-                Some((on, FilterWords::default(), who))
+                // A cast names the spells it hears; a step or a player event, none.
+                let f = if on == CauseOn::Casts {
+                    filter_words(line, &c.string("a filter for the spell")?)?
+                } else {
+                    FilterWords::default()
+                };
+                Some((on, f, who))
             } else {
                 Some((
                     on,
@@ -94,5 +121,5 @@ fn triggers_again(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 pub const WORDS: &[Word] = &[Word {
     name: "triggers-again",
     parse: triggers_again,
-    help: "triggers-again \"SOURCES\" [enters|dies|leaves|attacks|combat-damage \"OBJECT\" | draws|gains-life|loses-life [you|opponent]]: an ability of the sources the filter names triggers an additional time, on that event when one is named (CR 603.2d)",
+    help: "triggers-again \"SOURCES\" [enters|dies|leaves|attacks|combat-damage|turned-face-up \"OBJECT\" | draws|gains-life|loses-life|upkeep|end-step [you|opponent] | casts [you|opponent] \"SPELL\"]: an ability of the sources the filter names triggers an additional time, on that event when one is named (CR 603.2d)",
 }];

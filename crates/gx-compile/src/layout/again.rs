@@ -9,7 +9,8 @@
 //! source. A cause filter naming the permanent cannot be tested and refuses.
 //! The cause is one of the zone changes the engine tests (an object enters,
 //! dies or leaves the battlefield), an attack, a draw, a gain or loss of life,
-//! or damage. Any other cause refuses by name.
+//! damage, a permanent turned face up, a spell cast (not one that names a
+//! target) or a step beginning. Any other cause refuses by name.
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md) ("Observe").
 
@@ -64,7 +65,7 @@ fn compile_cause(
 }
 
 /// The event `ev` names as a cause row: a zone change, an attack, a draw, a
-/// life gain or loss, or damage.
+/// life gain or loss, damage, a turn face up, a cast or a step.
 fn cause(ev: &TriggerEvent, st: &Subtypes) -> Result<Cause, Refusal> {
     let plain = matches!(
         ev,
@@ -77,6 +78,9 @@ fn cause(ev: &TriggerEvent, st: &Subtypes) -> Result<Cause, Refusal> {
             | TriggerEvent::GainsLife(_)
             | TriggerEvent::LosesLife(_)
             | TriggerEvent::Damage(_)
+            | TriggerEvent::TurnedFaceUp(_)
+            | TriggerEvent::Cast { .. }
+            | TriggerEvent::Step { .. }
     );
     if !plain {
         return Err("engine:extra trigger cause".into());
@@ -92,6 +96,9 @@ fn cause(ev: &TriggerEvent, st: &Subtypes) -> Result<Cause, Refusal> {
             | On::GainLife
             | On::LoseLife
             | On::Damage
+            | On::TurnedFaceUp
+            | On::Cast
+            | On::Step(_)
     );
     if !known {
         return Err("engine:extra trigger cause".into());
