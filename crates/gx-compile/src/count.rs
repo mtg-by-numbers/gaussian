@@ -366,7 +366,8 @@ fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
 /// cards in all graveyards"), which the layer walk reads in every zone the
 /// creature is in (CR 604.3).
 pub fn size_arg(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
-    packed(v, st)
+    // CR 500.4, 604.3a: "equal to the number of cards you've drawn this turn".
+    packed(v, st).or_else(|| turn_tally(v).map(|a| (a, 0)))
 }
 
 /// One count of one zone.

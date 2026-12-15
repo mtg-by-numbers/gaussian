@@ -16,6 +16,10 @@ group! {
     AnySeat,
     /// "Two or more" reads as "more than two" (CR 611.3a).
     Strict,
+    /// A base size set to a this-turn tally (layer 7a) is not walked again
+    /// when the tally moves, so it keeps the number of the last walk (CR
+    /// 604.3a, 613.4a, 500.4).
+    SizeTallyStale,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NotRewalked, "static-turn-history-not-rewalked"),
     (M::AnySeat, "static-turn-history-any-seat"),
     (M::Strict, "static-turn-history-strict"),
+    (M::SizeTallyStale, "size-tally-not-rewalked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -49,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-that-has-drawn-twice-cant-be-blocked",
         ],
     ),
+    (
+        M::SizeTallyStale,
+        &["604.3a"],
+        &["a-real-creature-sets-its-power-to-the-cards-its-controller-drew-this-turn"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -56,4 +66,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NotRewalked, "gx-view::ce"),
     (M::AnySeat, "gx-view::chars::scope"),
     (M::Strict, "gx-view::chars::scope"),
+    (M::SizeTallyStale, "gx-view::ce"),
 ];
