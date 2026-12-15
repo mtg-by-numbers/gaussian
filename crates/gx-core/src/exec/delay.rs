@@ -136,8 +136,29 @@ impl Exec<'_> {
         // one's event player (a step's player, a damaged player).
         let seat = Some(crate::trigger::player::event_seat(g, self.stack_obj))
             .filter(|&s| s < gx_prog::filter::NO_EVENT_PLAYER);
-        trigger::reflexive_for::<J, L, G>(g, d, log, (source, routine, controller), amount, seat)
-            .map_err(|e| refused(pc, e))
+        let group = self.event_object_live(g);
+        trigger::reflexive_group::<J, L, G>(
+            g,
+            d,
+            log,
+            (source, routine, controller),
+            amount,
+            (seat, group),
+        )
+        .map_err(|e| refused(pc, e))
+    }
+
+    /// The live object the resolving trigger's event group holds, `0` when it
+    /// has none (CR 603.12: the reflexive trigger reads "that creature" of the
+    /// first one; a departed object is not carried).
+    fn event_object_live<G: EmitStore + ?Sized>(&self, g: &mut G) -> u32 {
+        let Some((first, 1)) = self.group_run(g) else {
+            return 0;
+        };
+        Self::group_member_at(g, first)
+            .filter(|o| o.incarnation != 0)
+            .filter(|&o| store::resolve(g.regions().slots, o).is_some())
+            .map_or(0, ObjRef::to_u32)
     }
 
     /// Collects the live objects in set register `reg` for a [`delayed::HELD`]

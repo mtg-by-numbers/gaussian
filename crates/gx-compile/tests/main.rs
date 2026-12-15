@@ -317,6 +317,7 @@ files! {
     reduce_by_count = "reduce_by_count.rs",
     reduce_by_power = "reduce_by_power.rs",
     reflexive_after = "reflexive_after.rs",
+    reflexive_event = "reflexive_event.rs",
     regenerate = "regenerate.rs",
     reinforce = "reinforce.rs",
     renown = "renown.rs",
