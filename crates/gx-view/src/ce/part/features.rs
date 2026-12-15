@@ -3,7 +3,7 @@
 //! method each (#447). A fact a program omits is `false`, so it is read, never
 //! guessed. The remaining `has_*` flags move here in later slices.
 
-use super::Program;
+use super::{COUNT_HAND, Op, Program, static_cond, zone_bit};
 
 /// What the whole program contains, so a reader skips the per-card work when
 /// a fact is false. Every field is false by default ([`Features::NONE`]).
@@ -36,4 +36,16 @@ impl Features {
             flex_mana: prog.has_flex_mana(),
         }
     }
+}
+
+/// Whether a static part of op `op` and argument `arg`, under condition `cond`
+/// ([`static_cond`], `NONE` for none), may read cards in a hand or on the stack
+/// (CR 604.3, 611.3a): a counted size of a hand, or a condition that reads
+/// either zone (a code with no arm of [`static_cond::zones`] reads every zone).
+/// The program-wide fact [`Program::has_hand_stack_reads`] is the `or` of it over
+/// every static, a superset of what `ce`'s build records as read.
+pub const fn static_reads_hand_or_stack(op: Op, arg: u64, cond: u8) -> bool {
+    const ZONES: u8 = zone_bit::HAND | zone_bit::STACK;
+    (op.is_pt_count() && arg & COUNT_HAND != 0)
+        || (cond != static_cond::NONE && static_cond::zones(cond) & ZONES != 0)
 }

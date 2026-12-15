@@ -1120,7 +1120,11 @@ type set that reaches the other's source (305.7).
 
 <a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
 8 of `ce_orders`) is written at every build, so a refresh tests one word and
-never decodes the list.
+never decodes the list. Bit 31, `READS_HAND_STACK`, says that a counted size or
+condition reads a hand or the stack (`unread::zones`); a cast's listing tests it
+before it judges targets with the card on the stack (05, CR 601.2c), and only
+when the program says some static may read either zone (`Program::has_hand_stack_reads`,
+read once with the environment), so a program without one pays no read per card.
 
 <details>
 <summary>Full numbers: header bits, 6 rows</summary>

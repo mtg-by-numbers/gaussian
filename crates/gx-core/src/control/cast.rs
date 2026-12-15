@@ -72,6 +72,7 @@ pub(crate) mod legend;
 mod list_help;
 mod mode_cost;
 pub(crate) mod modes;
+mod on_stack;
 pub(crate) mod origin;
 mod required_cost;
 pub(crate) mod suspend;
