@@ -538,7 +538,7 @@ fn additional_cost(
                 }
                 alt = Some(l);
             }
-            CostPart::PayLife(gx_ir::value::Value::X) if alt.is_none() => alt = Some(xlife::leg()),
+            p if alt.is_none() && xlife::is_x(p) => alt = Some(xlife::leg(p, st)?),
             _ => return Err(bad()),
         }
     }

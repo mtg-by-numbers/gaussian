@@ -306,6 +306,21 @@ pub enum CostPart {
     /// test, as it is no `{T}` of that permanent (CR 302.6). Unpayable while
     /// the source is attached to nothing or the host is already tapped.
     TapHost,
+    // SIGN: gx-d99c #4579 (a spell's additional cost of X cards), appended
+    /// Discard as many cards that pass `filter` as the X announced with the
+    /// spell, which no mana symbol shows (CR 107.3a, 601.2b, 701.9a): an
+    /// additional cost of a spell, never a random discard.
+    DiscardX {
+        /// What each card must be.
+        filter: Filter,
+    },
+    /// Exile as many cards of the set, in the payer's graveyard, as the X
+    /// announced with the spell, which no mana symbol shows (CR 107.3a,
+    /// 601.2b, 406.2): an additional cost of a spell.
+    ExileX {
+        /// The cards chosen from.
+        set: ObjSet,
+    },
 }
 
 /// A cost: its parts in printed order.

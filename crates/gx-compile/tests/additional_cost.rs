@@ -199,6 +199,57 @@ fn pay_x_life_is_one_additional_record_with_an_x_life_leg() {
     assert_eq!(row.x, 1);
 }
 
+fn yard() -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    }
+}
+
+/// CR 107.3a, 601.2b, 701.9a, 406.2: "discard X cards" and "exile X cards from
+/// your graveyard" are one `ADDITIONAL` record whose leg pays the announced X;
+/// a face with an `{X}` of its own shares the one X.
+#[test]
+fn x_cards_are_one_additional_record_with_an_x_leg() {
+    for (part, want) in [
+        (CostPart::DiscardX { filter: Filter::Any }, spell_legs::DISCARD_X),
+        (CostPart::ExileX { set: yard() }, spell_legs::EXILE_GY_X),
+    ] {
+        let row = compiled(vec![part.clone()]).expect("compiles");
+        let [rec] = row.casting.records.as_slice() else {
+            panic!("one casting record, got {}", row.casting.records.len());
+        };
+        assert_eq!(rec.flags, flag::ADDITIONAL);
+        assert_eq!(rec.alt.kind, want);
+        assert_eq!(row.x, 0);
+        let mut c = card(vec![part]);
+        c.cost = Some(ManaCost {
+            x: 1,
+            ..ManaCost::default()
+        });
+        assert_eq!(layout::compile(&c, &Subtypes::default()).expect("compiles").x, 1);
+    }
+}
+
+/// An exile of X cards from any zone but the caster's graveyard, and an X part
+/// beside another non-mana part, stay refused.
+#[test]
+fn x_cards_beside_other_parts_or_off_the_graveyard_are_refused() {
+    let hand = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    for parts in [
+        vec![CostPart::ExileX { set: hand }],
+        vec![CostPart::DiscardX { filter: Filter::Any }, discard(1, false)],
+        vec![CostPart::DiscardX { filter: Filter::Any }, CostPart::PayLife(Value::X)],
+    ] {
+        assert!(compiled(parts).is_err());
+    }
+}
+
 fn mana(generic: u8, black: u8) -> CostPart {
     let mut m = ManaCost {
         generic,
@@ -320,8 +371,12 @@ fn every_release_additional_cost_face_compiles() {
         let row = match layout::compile(&l.card, &st) {
             Ok(r) => r,
             Err(e) => {
+                // An X in the cost beside another X (a target that reads it)
+                // is refused by name until the announcement can leave that
+                // target a candidate (CR 107.3a, 601.2c).
                 assert!(
-                    !e.starts_with("engine:additional cost"),
+                    !e.starts_with("engine:additional cost")
+                        || e == "engine:additional cost X with another X",
                     "{}: the additional cost is refused: {e}",
                     l.oracle_id
                 );
