@@ -11,6 +11,7 @@ format duel
 tag trigger multiplayer apnap
 def "Grave Watcher" creature 1/1 triggered dies "GAIN_LIFE ctx.controller, #1; RET"
 def "Marsh Vole" creature 2/2
+def "Quick Snap" instant cost {0} target permanent does "DESTROY r0; RET"
 
 [setup]
 card p1 battlefield "Grave Watcher"
@@ -22,11 +23,16 @@ card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 9
 card p3 library "Filler Card" x 9
 card p4 library "Filler Card" x 9
+card p3 hand "Quick Snap" as @snap
 turn p3 main1
 priority p3
 
 [actions]
-p3 op DESTROY @vole
+p3 cast @snap target @vole
+p3 pass
+p4 pass
+p1 pass
+p2 pass
 
 [expect]
 events TriggerPend 4

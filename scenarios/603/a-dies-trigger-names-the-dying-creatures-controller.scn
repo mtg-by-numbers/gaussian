@@ -10,6 +10,7 @@ format commander
 tag trigger zone
 def "Toll Chime" artifact triggered dies from "creature" "LOSE_LIFE ctx.event_a, #2; RET"
 def "Bog Vole" creature 2/2
+def "Quick Snap" instant cost {0} target creature does "DESTROY r0; RET"
 
 [setup]
 card p1 battlefield "Toll Chime"
@@ -18,11 +19,16 @@ card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
 card p4 library "Filler Card" x 5
+card p1 hand "Quick Snap" as @snap
 turn p1 main1
 priority p1
 
 [actions]
-p1 op DESTROY @vole
+p1 cast @snap target @vole
+p1 pass
+p2 pass
+p3 pass
+p4 pass
 
 [expect]
 events TriggerPend 1
