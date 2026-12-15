@@ -12,7 +12,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::INSTANT;
+use gx_compile::layout::types::{CREATURE, INSTANT, LAND, SORCERY};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::exec::{Context, Exec, ExecError, Routine, Work};
@@ -38,6 +38,9 @@ type Rec = Record<St>;
 
 const CARD_FILLER: u16 = 1;
 const CARD_SPELL: u16 = 2;
+const CARD_CREATURE: u16 = 3;
+const CARD_LAND: u16 = 4;
+const CARD_SORCERY: u16 = 5;
 const ROUTINE: u16 = 17;
 const DECK: [u16; 16] = [CARD_FILLER; 16];
 
@@ -68,6 +71,8 @@ impl ChanceSource for Never {
 
 struct Book {
     ops: Vec<Op>,
+    consts: Vec<u32>,
+    regs: u8,
     names: Vec<u32>,
 }
 
@@ -77,7 +82,18 @@ impl Book {
         let n = assemble(text, &mut buf).expect("routine assembles") + 1;
         Self {
             ops: buf[..n].to_vec(),
+            consts: Vec::new(),
+            regs: 2,
             names: names.to_vec(),
+        }
+    }
+
+    fn compiled(row: gx_compile::layout::Row) -> Self {
+        Self {
+            ops: row.ops,
+            consts: row.words,
+            regs: row.regs,
+            names: Vec::new(),
         }
     }
 
@@ -85,8 +101,8 @@ impl Book {
         Spell {
             timing: Timing::Instant,
             ops: &self.ops,
-            consts: &[],
-            regs: 2,
+            consts: &self.consts,
+            regs: self.regs,
             routine: ROUTINE,
             ..Spell::EMPTY
         }
@@ -95,17 +111,19 @@ impl Book {
 
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
-        match card {
-            CARD_SPELL => Face {
-                types: INSTANT,
-                name: 100,
-                ..Face::default()
-            },
-            _ => Face {
-                types: 0,
-                name: u32::from(card),
-                ..Face::default()
-            },
+        let (types, pt, name) = match card {
+            CARD_SPELL => (INSTANT, (0, 0), 100),
+            CARD_CREATURE => (CREATURE, (2, 2), u32::from(card)),
+            CARD_LAND => (LAND, (0, 0), u32::from(card)),
+            CARD_SORCERY => (SORCERY, (0, 0), u32::from(card)),
+            _ => (0, (0, 0), u32::from(card)),
+        };
+        Face {
+            types,
+            power: pt.0,
+            toughness: pt.1,
+            name,
+            ..Face::default()
         }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
@@ -438,4 +456,94 @@ fn a_count_outside_the_range_is_refused() {
             "count {n}"
         );
     }
+}
+
+/// Stand-in sorcery ("Forest Path"): choose creature or land, reveal top 4,
+/// put chosen-type cards into hand and the rest into graveyard (CR 608.2d, 701.20a).
+#[test]
+fn choose_card_type_reveal_splits_hand_and_graveyard() {
+    let raw = gx_front::json::parse(concat!(
+        r#"{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":["#,
+        r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"ChooseValue","args":{"choosers":{"kind":"One","args":{"kind":"AbilityController"}},"kind":"CardType","terms":{"count":{"Exactly":{"kind":"Constant","args":1}},"except":[],"options":[{"kind":"Vocabulary","args":{"family":"CardType","form":"Creature"}},{"kind":"Vocabulary","args":{"family":"CardType","form":"Land"}}],"ordered":false,"random":false,"secret":false,"unchosen":false}}}}},"#,
+        r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Reveal","args":{"objects":{"kind":"Take","args":{"count":{"kind":"Constant","args":4},"from":"Top","objects":{"kind":"Zone","args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Library"}}}}}}}}}},"#,
+        r#"{"kind":"Effect","args":{"result":1,"operation":{"kind":"Move","args":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":{"kind":"Matching","args":{"filter":{"kind":"Chosen","args":"CardType"},"objects":{"kind":"InZone","args":{"objects":{"kind":"Observed","args":0},"zone":"Library"}}}},"qualifiers":[]}}}},"#,
+        r#"{"kind":"Effect","args":{"result":4294967294,"operation":{"kind":"Move","args":{"destination":{"OwnersGraveyard":{"counters":[],"states":[]}},"objects":{"kind":"InZone","args":{"objects":{"kind":"Difference","args":{"excluding":{"kind":"Union","args":[{"kind":"Transition","args":{"phase":"Before","result":1}}]},"objects":{"kind":"Observed","args":0}}},"zone":"Library"}},"qualifiers":[]}}}}]}}}"#,
+    ).as_bytes()).expect("json parses");
+    for k in [
+        "ValueKind::CardType",
+        "Operand::Vocabulary[CardType/Creature]",
+        "Operand::Vocabulary[CardType/Land]",
+    ] {
+        assert!(gx_front::lower::lanes::exempt(&raw, k), "exempts {k}");
+    }
+    let card = gx_ir::card::Card {
+        types: vec![gx_ir::filter::CardType::Sorcery],
+        cost: Some(gx_ir::cost::ManaCost::default()),
+        abilities: vec![gx_front::lower::ability::ability(&raw).expect("Forest Path lowers")],
+        ..Default::default()
+    };
+    let row = gx_compile::layout::compile(&card, &gx_compile::filter::Subtypes::default())
+        .expect("compiles");
+    let run = |opt: u32| -> (Vec<u16>, Vec<u16>) {
+        let mut w = World::start(Book::compiled(row.clone()), 42, NoLog);
+        let spell = w.create_in_hand(CARD_SPELL, 0);
+        let (d, cast_i) = w.until_castable(spell, &mut Vec::new());
+        let top = pack_dest(zone::library(0), Pos::Top);
+        for c in [CARD_SORCERY, CARD_CREATURE, CARD_LAND, CARD_CREATURE] {
+            let s = w.g.slots.iter().position(|s| s.zone == zone::NONE).unwrap() as u32;
+            w.with(|cx| {
+                let b = cx.batch().unwrap();
+                cx.emit_with(
+                    &Event::zone_move(b, s, top, Cause::Create).with_b(u32::from(c)),
+                    &[],
+                )
+                .unwrap()
+            });
+        }
+        let (mut o, mut chose) = (w.apply_armed(&d, cast_i), false);
+        while let Outcome::Decision(cur) = o {
+            let i = if cur.kind == DecisionKind::Priority {
+                if w.stack_len() == 0 {
+                    break;
+                }
+                w.find(&cur, code(class::PASS, 0)).expect("pass")
+            } else if cur.kind == DecisionKind::Choose && !chose {
+                assert_eq!(cur.count, 2);
+                chose = true;
+                w.find(&cur, code(class::CHOOSE, opt)).expect("option")
+            } else {
+                0
+            };
+            o = w.apply_armed(&cur, i);
+        }
+        assert!(chose);
+        let r = w.g.regions();
+        let cards = |z: u8, drop: u16| -> Vec<u16> {
+            let mut v: Vec<u16> = zone::segment(r.order, r.zones, r.index, z)
+                .iter()
+                .map(|&s| r.slots[usize::from(s)].card)
+                .filter(|&id| id != drop)
+                .collect();
+            v.sort_unstable();
+            v
+        };
+        (
+            cards(zone::hand(0), CARD_FILLER),
+            cards(zone::graveyard(0), CARD_SPELL),
+        )
+    };
+    assert_eq!(
+        run(0),
+        (
+            vec![CARD_CREATURE, CARD_CREATURE],
+            vec![CARD_LAND, CARD_SORCERY]
+        )
+    );
+    assert_eq!(
+        run(1),
+        (
+            vec![CARD_LAND],
+            vec![CARD_CREATURE, CARD_CREATURE, CARD_SORCERY]
+        )
+    );
 }
