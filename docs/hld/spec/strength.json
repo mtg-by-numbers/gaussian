@@ -331,6 +331,7 @@
     {"absent": 0, "commit": "00cbe30f389fc05695afed77b8c0fbf0f47cc235", "date": "2026-12-14T11:24:08-07:00", "kind": "no-scenario", "pr": 5335, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
     {"absent": 2, "commit": "58bf75c85d7a3b2e70ba970348f47a26e874c20d", "date": "2026-12-14T13:28:08-07:00", "kind": "measured", "pr": 5373, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "none-red"},
     {"absent": 0, "commit": "77bec28083ed33c91e227dbc40153ecb79320ea9", "date": "2026-12-14T15:20:09-07:00", "kind": "no-scenario", "pr": 5379, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
-    {"absent": 0, "commit": "1ebe89ab6dcc0786e5a5e8284e60ebcc4316ca8a", "date": "2026-12-14T17:19:08-07:00", "kind": "measured", "pr": 5422, "red": 0, "unrevertable": 4, "vacuous": 0, "verdict": "unrevertable"}
+    {"absent": 0, "commit": "1ebe89ab6dcc0786e5a5e8284e60ebcc4316ca8a", "date": "2026-12-14T17:19:08-07:00", "kind": "measured", "pr": 5422, "red": 0, "unrevertable": 4, "vacuous": 0, "verdict": "unrevertable"},
+    {"absent": 0, "commit": "6875913a2152c53a23c3bb4774e892416eaaa492", "date": "2026-12-14T19:09:08-07:00", "kind": "scenario-only", "pr": 5449, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"}
   ]
 }
