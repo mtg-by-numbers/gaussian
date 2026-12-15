@@ -186,7 +186,6 @@ fn life_tap_and_move_additional_costs_lower_and_read_all_fields() {
 fn other_shapes_keep_the_refusal() {
     for x in [
         RANDOM,
-        LIFE_X,
         LIFE_ZERO,
         TAP_ANY,
         MOVE_SOURCE,
@@ -197,6 +196,16 @@ fn other_shapes_keep_the_refusal() {
     ] {
         assert_eq!(refusal(x), "shape:additional cost parts", "{x}");
     }
+}
+
+/// `afaef788`: "pay X life", the X announced with the spell (CR 107.3a, 601.2b):
+/// one `PayLife` of the announced X, with or without a mana part beside it.
+#[test]
+fn pay_x_life_lowers_to_an_x_life_part() {
+    let Casting::AdditionalCost(c) = lowered(LIFE_X) else {
+        panic!("not an additional cost")
+    };
+    assert_eq!(c.parts, vec![CostPart::PayLife(Num::X)]);
 }
 
 #[test]
@@ -252,6 +261,8 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
         // Fixed life payment.
         ("6d87415b-0618-48e1-9510-320c4611ecda", "PayLife(Fixed(3))"),
         ("a9e33138-e1c0-4b69-b868-1ce8493c073d", "PayLife(Fixed(3))"),
+        // The X of the spell, paid in life (CR 107.3a).
+        ("025939a0-424a-41bf-8fc9-2ef9ea5485f7", "PayLife(X)"),
         // Tap untapped permanents.
         ("07c7e4d4-6452-437b-9f17-b0ec1fd9f702", "TapUntapped"),
         ("18ba355d-a25f-4a5d-b734-11739b0b86af", "TapUntapped"),
@@ -279,7 +290,6 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
     }
     for id in [
         "00e36265-0cd8-4084-adf5-d1ed44f0d689",
-        "025939a0-424a-41bf-8fc9-2ef9ea5485f7",
         "eb23bbb0-dd12-44f1-8645-d92f46cbe8ff",
     ] {
         assert!(

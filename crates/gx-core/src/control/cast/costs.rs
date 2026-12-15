@@ -130,6 +130,7 @@ fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return super::kick_cost::leg(cx.g, prog, o.slot, addl)
             .or_else(|| flashback_leg(cx.g, prog, o.slot))
             .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
+            .map(|l| super::x_leg::resolve(cx, f, l))
             .or_else(|| super::origin::retrace::leg(cx.g, o.slot))
             .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot))
             .or_else(|| super::origin::escape::leg(cx.g, prog, o.slot));

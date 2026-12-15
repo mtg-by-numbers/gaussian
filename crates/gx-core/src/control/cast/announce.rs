@@ -263,7 +263,8 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if gift::list(cx, f, seat, &spell, o, sink)? {
             return Ok(());
         }
-        match announcing(&spell, cx.read(at + PART, 1) as u8) {
+        let lx = super::x_leg::announces(cx.g, prog, o.slot);
+        match announcing(&spell, cx.read(at + PART, 1) as u8, lx) {
             Some(Announce::Mode) => {
                 // 700.2, 700.2d: a spell that chooses several modes.
                 if let Some(pick) = modes::several::of(cx, prog, &spell, seat)? {
@@ -355,7 +356,11 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             }
             kick::Answer::Entwined(word) => (stack_word::CHOICES, 0, words, word),
             kick::Answer::NotKick => match gift::answer(cx, f, seat, &spell, o, v)? {
-                gift::Answer::NotGift => match announcing(&spell, cx.read(at + PART, 1) as u8) {
+                gift::Answer::NotGift => match announcing(
+                    &spell,
+                    cx.read(at + PART, 1) as u8,
+                    super::x_leg::announces(cx.g, prog, o.slot),
+                ) {
                     Some(Announce::Mode) if modes::chooser::answer(cx, f, (prog, &spell), v)? => {
                         return Ok(());
                     }
@@ -378,8 +383,9 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                     Some(Announce::X) => {
                         let hi = x_max(cx, f, seat, &spell, o)?;
                         // CR 601.2b, 601.2c: not an X that leaves a target spec empty.
-                        if v > u32::from(hi) || !x::allows(cx, &spell, (o.slot, seat, 0), v as u16)?
-                        {
+                        let allowed =
+                            spell.x == 0 || x::allows(cx, &spell, (o.slot, seat, 0), v as u16)?;
+                        if v > u32::from(hi) || !allowed {
                             return Err(StepError::OutOfRange);
                         }
                         cx.set(at + X_AT, 2, u64::from(v))?;
@@ -505,6 +511,10 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     spell: &Spell<'_>,
     o: ObjRef,
 ) -> Result<u16, StepError> {
+    // CR 107.3a, 119.4: an X paid in life goes up to the life the caster can lose.
+    if spell.x == 0 && super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
+        return Ok(super::x_leg::most(cx, seat));
+    }
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
         return Ok(0);
@@ -577,15 +587,21 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             hi = mid - 1;
         }
     }
+    // CR 107.3a: the same X is also paid in life or permanents, when the cost says so.
+    if super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
+        return Ok(lo.min(super::x_leg::most(cx, seat)));
+    }
     Ok(lo)
 }
 
 /// What stage 1 still announces (CR 601.2b: kickers, then modes, then X), from
 /// the frame's `part` byte: 0 kickers, 1 kickers done, 2 mode chosen, 3 done.
-pub(super) fn announcing(spell: &Spell<'_>, part: u8) -> Option<Announce> {
+///
+/// `lx`: its additional cost pays an X no mana symbol shows ([`super::x_leg`]).
+pub(super) fn announcing(spell: &Spell<'_>, part: u8, lx: bool) -> Option<Announce> {
     if spell.modes > 0 && part < 2 {
         Some(Announce::Mode)
-    } else if spell.x != 0 && part < 3 {
+    } else if (spell.x != 0 || lx) && part < 3 {
         Some(Announce::X)
     } else {
         None

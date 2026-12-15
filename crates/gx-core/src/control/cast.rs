@@ -84,6 +84,7 @@ mod timing;
 mod total;
 pub(crate) mod turn_bound;
 mod walk;
+mod x_leg;
 use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of, unkicked_mask};
 pub use autopay::autopay_on;
@@ -394,7 +395,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Ok(flow);
             }
             let part = cx.read(at + PART, 1) as u8;
-            if announcing(&spell, part).is_some() || flex::pending(cx, f, o).is_some() {
+            if announcing(&spell, part, x_leg::announces(cx.g, prog, o.slot)).is_some()
+                || flex::pending(cx, f, o).is_some()
+            {
                 return Ok(ask(modes::chooser::asked(cx, f, (&spell, part), seat)));
             }
             cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)

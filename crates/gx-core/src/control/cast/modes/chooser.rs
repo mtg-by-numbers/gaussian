@@ -70,7 +70,7 @@ pub(crate) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
 ) -> u8 {
     let prog = cx.env.derive.prog;
-    if !matches!(announcing(spell, part), Some(Announce::Mode)) || !another(prog, spell) {
+    if !matches!(announcing(spell, part, false), Some(Announce::Mode)) || !another(prog, spell) {
         return seat;
     }
     match who(cx, f, seat) {

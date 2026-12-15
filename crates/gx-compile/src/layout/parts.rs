@@ -587,7 +587,8 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
-    if r.x && row.x == 0 && !paid {
+    let lx = crate::casting::xlife::of_row(row)?;
+    if r.x && row.x == 0 && !paid && !lx {
         return Err("compile:X without {X}".into());
     }
     if r.reads_group {

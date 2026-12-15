@@ -22,6 +22,7 @@ use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips, leg};
 
+pub(crate) mod xlife;
 mod yard;
 pub use prog::MAX_PER_FACE;
 
@@ -537,6 +538,7 @@ fn additional_cost(
                 }
                 alt = Some(l);
             }
+            CostPart::PayLife(gx_ir::value::Value::X) if alt.is_none() => alt = Some(xlife::leg()),
             _ => return Err(bad()),
         }
     }
