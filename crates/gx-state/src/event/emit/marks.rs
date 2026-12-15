@@ -25,13 +25,14 @@ pub fn mark_state(c: &Control) -> MarkState {
 }
 
 /// Restores the control header and decision record from the mark; whether a
-/// byte of them changed.
+/// byte of them changed. One compare of the packed state, then the writes
+/// only when it differs: a trial that wrote no frame pays the compare alone.
+#[inline(always)]
 fn restore_control(c: &mut Control, m: &MarkState) -> bool {
+    if mark_state(c) == *m {
+        return false;
+    }
     let d = m.decision;
-    let before = (
-        (c.top, c.used, c.depth, c.flags),
-        (c.seat, c.answerer, c.dkind, c.dflags, c.frame, c.count),
-    );
     c.top = m.top;
     c.used = m.used;
     c.depth = m.depth;
@@ -42,11 +43,7 @@ fn restore_control(c: &mut Control, m: &MarkState) -> bool {
     c.dflags = d[3];
     c.frame = u16::from_le_bytes([d[4], d[5]]);
     c.count = u16::from_le_bytes([d[6], d[7]]);
-    before
-        != (
-            (c.top, c.used, c.depth, c.flags),
-            (c.seat, c.answerer, c.dkind, c.dflags, c.frame, c.count),
-        )
+    true
 }
 
 /// The `CONTROL` bit when [`restore_control`] changed the header: a rollback
