@@ -35,6 +35,9 @@ group! {
     /// Each player searches, puts and shuffles before the next one chooses
     /// (wrong, CR 101.4).
     EachSearchInTurn,
+    /// Each player's chosen cards move before the next player chooses (wrong,
+    /// CR 101.4).
+    EachChooseMoveInTurn,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -105,6 +108,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["101.4"],
         &["a-real-each-player-search-chooses-in-turn-order-then-all-put-together"],
     ),
+    (
+        M::EachChooseMoveInTurn,
+        &["101.4"],
+        &["a-real-each-opponent-exiles-a-card-chooses-in-turn-order-then-all-exile-together"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -120,6 +128,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseEachControllerChooses, "gx-compile::routine::choose_act::each"),
     (M::ChooseEachFirstOpponent, "gx-compile::routine::choose_act::each"),
     (M::EachSearchInTurn, "gx-compile::routine::players::together"),
+    (M::EachChooseMoveInTurn, "gx-compile::routine::players::chosen"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -136,5 +145,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChooseEachControllerChooses => "choose-each-controller-chooses",
         M::ChooseEachFirstOpponent => "choose-each-first-opponent",
         M::EachSearchInTurn => "each-search-in-turn",
+        M::EachChooseMoveInTurn => "each-choose-move-in-turn",
     }
 }
