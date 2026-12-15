@@ -64,4 +64,8 @@ pub enum Counter {
     /// Time (CR 122.1, 702.63a, 702.62a): vanishing and suspend count down with
     /// them.
     Time,
+    // #5626 (D-LABEL append)
+    /// Non-±1/±1 power/toughness counter (CR 122.1a, 613.4c), named by its
+    /// `gx-view` counter-pool id (`0x70..=0x7E`).
+    Pt(u8),
 }

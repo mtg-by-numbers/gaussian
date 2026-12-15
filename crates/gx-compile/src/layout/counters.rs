@@ -34,6 +34,13 @@ pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<b
     if counters && nth.is_some_and(|n| n != 1) {
         return Err("engine:counters trigger limit".into());
     }
+    if matches!(
+        ev,
+        TriggerEvent::CountersPut { counter, .. }
+            if !matches!(counter, Counter::PlusOne | Counter::MinusOne)
+    ) {
+        return Err("engine:counters trigger kind".into());
+    }
     Ok(counters)
 }
 

@@ -45,6 +45,10 @@ pub const BAIT: u8 = 20;
 pub const STASH: u8 = 21;
 /// Time (CR 122.1, 702.62a, 702.63a); `gx_view::sba_cand::counter::TIME`.
 pub const TIME: u8 = 22;
+/// First non-±1/±1 P/T counter id (`gx-view::sba_cand::counter::PT_COUNTERS`, CR 122.1a).
+pub const PT_FROM: u8 = 0x70;
+/// Last non-±1/±1 P/T counter id (`gx-view::sba_cand::counter::PT_COUNTERS`, CR 122.1a).
+pub const PT_TO: u8 = 0x7E;
 /// The object counter id of a counter kind (CR 122.1).
 pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
     use gx_ir::effect::Counter;
@@ -78,6 +82,9 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
             gx_ir::effect::plain_counter_id(i).ok_or("engine:counter kind id")?
         }
         Counter::Keyword(i) => keyword(i)?,
+        // CR 122.1a, 613.4c: non-±1/±1 power/toughness counters (`0x70..=0x7E`).
+        Counter::Pt(code) if (PT_FROM..=PT_TO).contains(&code) => code,
+        Counter::Pt(_) => return Err("engine:counter kind id".into()),
         Counter::Poison => return Err("engine:poison counter on object".into()),
         Counter::Energy => return Err("engine:energy counter on object".into()),
     })

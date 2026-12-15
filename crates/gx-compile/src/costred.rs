@@ -125,6 +125,11 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         Scale::Fixed => 0,
         Scale::PerSourceCounter(Counter::PlusOne) => counter::PLUS_ONE,
         Scale::PerSourceCounter(Counter::MinusOne) => counter::MINUS_ONE,
+        Scale::PerSourceCounter(Counter::Pt(code))
+            if (counter::PT_FROM..=counter::PT_TO).contains(&code) =>
+        {
+            code
+        }
         Scale::PerSourceCounter(_) => return Err("engine:cost modifier counter".into()),
         Scale::PerControlled(_) | Scale::PerCommanderCast => 0,
     };

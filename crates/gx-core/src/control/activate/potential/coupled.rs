@@ -43,7 +43,12 @@ pub(in crate::control::activate) fn shaped(ab: &Ability<'_>) -> bool {
             ab.tap && ab.costs.is_empty()
         } else {
             ab.costs.iter().all(|l| {
-                [leg::SACRIFICE_SELF, leg::REMOVE_COUNTERS_SELF].contains(&l.kind)
+                [
+                    leg::SACRIFICE_SELF,
+                    leg::REMOVE_COUNTERS_SELF,
+                    leg::ADD_COUNTERS_SELF,
+                ]
+                .contains(&l.kind)
                     || (l.kind == leg::LIFE && !gx_state::mutant::on("coupled-filter-life-ignored"))
                     || super::legs::is_per_ab_leg(l.kind)
             })

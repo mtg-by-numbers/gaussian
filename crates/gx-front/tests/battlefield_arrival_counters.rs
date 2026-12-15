@@ -147,7 +147,7 @@ fn unsupported_arrivals_refuse() {
         (bf_move(TARGET0, YOU, false, &two, "[]", "null"), "shape:arrival"),
         (bf_move(TARGET0, YOU, false, &pair(PLUS1, &k_const(1)), "[]", YOU), "shape:arrival"),
         (bf_move(TARGET0, YOU, false, &pair(PLUS1, &k_const(-1)), "[]", "null"), "shape:arrival"),
-        (bf_move(TARGET0, YOU, false, &pair(r#"{"PowerToughness":[2,2]}"#, &k_const(1)), "[]", "null"), "CounterKind::PowerToughness"),
+        (bf_move(TARGET0, YOU, false, &pair(r#"{"PowerToughness":[3,3]}"#, &k_const(1)), "[]", "null"), "CounterKind::PowerToughness"),
         (bf_move(TARGET0, YOU, false, &pair(r#"{"Named":"FinalityCounter"}"#, &k_const(1)), "[]", "null"), "CounterName::FinalityCounter"),
         (exile, "shape:arrival"),
     ];
