@@ -393,16 +393,23 @@ fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki
     resolving_subject_row(g).filter(|l| l.old == obj)
 }
 
-/// The held subject row of the resolving triggered ability, whichever object it names.
+/// The held subject row of the resolving triggered ability, whichever object
+/// it names; of an activated one, the row of the object its cost named
+/// (`pile`; CR 602.2b, 608.2h).
 fn resolving_subject_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
-    use push_ability::ACTIVATED;
+    use push_ability::{ACTIVATED, LKI_MASK};
     let top = resolving_stack_slot(g)?;
     let r = g.regions();
     let s = r.slots.get(top)?;
-    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
+    if s.stack_source == 0 {
         return None;
     }
-    let row = usize::from(s.cast_x.checked_sub(1)?);
+    let held = if s.cast_flags & ACTIVATED != 0 {
+        s.pile & LKI_MASK
+    } else {
+        s.cast_x
+    };
+    let row = usize::from(held.checked_sub(1)?);
     if lki_is_free(r.lki_free, row) {
         return None;
     }
