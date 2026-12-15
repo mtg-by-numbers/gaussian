@@ -109,6 +109,11 @@ impl Program for OracleBook {
             let mut timing = spell.as_ref().map_or(Timing::Sorcery, |s| s.timing);
             let ctx = self.face_ctx(card, face, &f, cost);
             program::face::mutate(self.mutation, &ctx, &mut f, &mut timing);
+            // The listing reads the face's own timing flag before the spell, so
+            // a mutation that gives a spell instant timing clears it too.
+            if timing == Timing::Instant {
+                f.sorcery_timed = false;
+            }
         }
         f
     }
