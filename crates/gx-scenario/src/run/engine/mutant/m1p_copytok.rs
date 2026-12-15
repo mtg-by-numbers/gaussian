@@ -27,6 +27,23 @@ group! {
     /// "A counter on each of up to X targets" and "one target for each opponent",
     /// read as one word of targets, leave out the second place (wrong, CR 608.2f).
     WordFoldSkipsSecond,
+    /// "Exile any number of target creatures, then return them at the next end step",
+    /// read as one word of targets, exiles and returns the first place only (wrong,
+    /// CR 603.7, 610.3).
+    ExileWordFirstOnly,
+    /// "Exile any number of target permanents, then return those cards", read as one
+    /// word of targets, leaves them where they are, so nothing returns (wrong,
+    /// CR 610.3, 608.2c).
+    MovedWordNeverMoves,
+    /// "Tap X target creatures; those creatures don't untap", read as one word of
+    /// targets, holds the first place only (wrong, CR 502.3, 611.2a).
+    SkipUntapWordFirstOnly,
+    /// "Deals damage equal to its power to each of X target creatures", read as one word
+    /// of targets, hurts the first place only (wrong, CR 120.3e, 608.2f).
+    DamageWordFirstOnly,
+    /// "Goad up to X target creatures" and "up to X target creatures get +X/+X", read as
+    /// one word of targets, affect the first place only (wrong, CR 701.15b, 611.2c).
+    ContinuousWordFirstOnly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -69,6 +86,34 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-destroys-one-permanent-for-each-of-several-opponents",
         ],
     ),
+    (
+        M::ExileWordFirstOnly,
+        &["603.7"],
+        &["a-real-exile-of-any-number-of-targets-returns-each-at-the-next-end-step"],
+    ),
+    (
+        M::MovedWordNeverMoves,
+        &["610.3d"],
+        &["a-real-combat-damage-trigger-exiles-and-returns-every-chosen-permanent"],
+    ),
+    (
+        M::SkipUntapWordFirstOnly,
+        &["502.3"],
+        &["a-real-tap-of-x-targets-keeps-each-from-untapping-when-ferocious"],
+    ),
+    (
+        M::DamageWordFirstOnly,
+        &["601.2c"],
+        &["a-real-x-spell-damages-each-of-its-chosen-creatures-by-its-power"],
+    ),
+    (
+        M::ContinuousWordFirstOnly,
+        &["701.15b", "107.3f"],
+        &[
+            "a-real-attack-trigger-goads-as-many-creatures-as-opponents-attacked",
+            "a-real-trigger-pumps-each-chosen-creature-by-the-colours-among-permanents",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -79,6 +124,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TokenCopyWordFirstOnly, "gx-compile::routine::word"),
     (M::PutWordFirstOnly, "gx-compile::routine::word"),
     (M::WordFoldSkipsSecond, "gx-compile::routine::word"),
+    (M::ExileWordFirstOnly, "gx-compile::routine::word"),
+    (M::MovedWordNeverMoves, "gx-compile::routine::word"),
+    (M::SkipUntapWordFirstOnly, "gx-compile::routine::word"),
+    (M::DamageWordFirstOnly, "gx-compile::routine::word"),
+    (M::ContinuousWordFirstOnly, "gx-compile::routine::word"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -91,6 +141,11 @@ pub const fn toggle(m: M) -> &'static str {
         M::TokenCopyWordFirstOnly => "token-copy-word-first-only",
         M::PutWordFirstOnly => "put-word-first-only",
         M::WordFoldSkipsSecond => "word-fold-skips-second",
+        M::ExileWordFirstOnly => "exile-word-first-only",
+        M::MovedWordNeverMoves => "moved-word-never-moves",
+        M::SkipUntapWordFirstOnly => "skip-untap-word-first-only",
+        M::DamageWordFirstOnly => "damage-word-first-only",
+        M::ContinuousWordFirstOnly => "continuous-word-first-only",
     }
 }
 
