@@ -81,6 +81,15 @@ pub enum KeywordAct {
         /// The permanents the host is chosen among: a battlefield `Zone` set.
         host: ObjSet,
     },
+    // #4760 (appended)
+    /// "Clash with an opponent" (CR 701.30a, 701.30b): the controller chooses
+    /// one opponent, and only those two players clash. Both reveal the top
+    /// card of their library; then each, in turn order from the active player,
+    /// may put theirs on the bottom (CR 701.30c); then the cards move together.
+    /// The effects run only when the controller's card has the greater mana
+    /// value: "if you win" (CR 701.30d). A tie is won by nobody. With no
+    /// opponent left nothing happens.
+    Clash(Vec<crate::effect::Effect>),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].
