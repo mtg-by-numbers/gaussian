@@ -1,0 +1,110 @@
+//! `gx-front::lower::exile_read`: the objects an exile moved, read by a
+//! later instruction of the same body or of the `Optional` body it sits in
+//! (CR 400.7, 406.1, 608.2c, 608.2d, 610.3a).
+//!
+//! | Parser kind | IR | CR |
+//! |---|---|---|
+//! | `InZone { zone: Exile, objects: Transition { phase: After, result: r } }` over an exile | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Exile))` | 400.7, 406.1, 608.2c |
+//! | the `Transition { phase: After, result: r }` a `ReturnAfter` names, exile and return in one `Optional` body ("you may exile target creature until this leaves") | `ObjSet::Moved(i)`, `i` the exile's effect index | 610.3a, 608.2d |
+//!
+//! The nodes are marked here with the mover's effect index; the lane's `set`
+//! hook ([`super::lanes::m1_thisway`]) reads the mark.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::lanes::m1_thisway::{EFFECT, EXILERS, Swap, exiles, map_node, mover, with};
+use crate::json::Value;
+use crate::lower::ability::instructions;
+use crate::lower::{args, kind, shape};
+
+/// `n` when it is `InZone { zone: Exile, objects: Transition { phase: After, result: r } }`
+/// naming an earlier `Move` to exile in `src[..limit]`, marked with `idx` (or
+/// the mover's own index when `idx` is `None`; CR 400.7, 406.1, 608.2c).
+pub(in crate::lower) fn exiled_in_zone(
+    src: &[Value],
+    limit: usize,
+    n: &Value,
+    idx: Option<i64>,
+) -> Swap<Value> {
+    if kind(n) != Some("InZone") {
+        return Ok(None);
+    }
+    let a = args(n);
+    let t = a.get("objects").unwrap_or(&Value::Null);
+    if a.get("zone").and_then(Value::str) != Some("Exile")
+        || kind(t) != Some("Transition")
+        || t.get(EFFECT).is_some()
+        || args(t).get("phase").and_then(Value::str) != Some("After")
+    {
+        return Ok(None);
+    }
+    let Some(r) = args(t).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some((i, op)) = mover(src, limit, r, EXILERS)? else {
+        return Ok(None);
+    };
+    if !exiles(op) {
+        return Ok(None);
+    }
+    let marked = with(t, EFFECT, Value::Int(idx.unwrap_or(i)));
+    Ok(Some(with(n, "args", with(a, "objects", marked))))
+}
+
+/// Marks `InZone(Exile, Transition(After, r))` inside an `Optional` body when
+/// `nested[0]` is the matching `Move` to exile (compiled at outer effect index
+/// `base`, CR 400.7, 406.1, 608.2c, 608.2d).
+pub(in crate::lower) fn exiled_in_optional(
+    ins: &[Value],
+    j: usize,
+    nested: &[Value],
+    inst: &Value,
+    base: &mut Option<i64>,
+) -> Swap<Value> {
+    if kind(inst) != Some("Effect") {
+        return Ok(None);
+    }
+    let a = args(inst);
+    let op = a.get("operation").unwrap_or(&Value::Null);
+    let read = |n: &Value, at: i64| -> Swap<Value> {
+        match exiled_in_zone(nested, 1, n, Some(at))? {
+            Some(m) => Ok(Some(m)),
+            None => returned(nested, inst, n, at),
+        }
+    };
+    let new = map_node(op, &mut |n| {
+        if read(n, 0)?.is_none() {
+            return Ok(None);
+        }
+        let idx = match *base {
+            Some(i) => i,
+            None => *base.insert(
+                i64::try_from(instructions(&ins[..j])?.len())
+                    .map_err(|_| shape("this way source"))?,
+            ),
+        };
+        read(n, idx)
+    })?;
+    Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
+}
+
+/// `n` when `inst` is a `ReturnAfter` and `n` is the `Transition { phase:
+/// After, result: r }` it names, `r` the exile `nested[0]` made: marked with
+/// `at` (CR 610.3a, 608.2d).
+fn returned(nested: &[Value], inst: &Value, n: &Value, at: i64) -> Swap<Value> {
+    let named = kind(args(inst).get("operation").unwrap_or(&Value::Null)) == Some("ReturnAfter");
+    if !named
+        || kind(n) != Some("Transition")
+        || n.get(EFFECT).is_some()
+        || args(n).get("phase").and_then(Value::str) != Some("After")
+    {
+        return Ok(None);
+    }
+    let Some(r) = args(n).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    match mover(nested, 1, r, EXILERS)? {
+        Some((_, op)) if exiles(op) => Ok(Some(with(n, EFFECT, Value::Int(at)))),
+        _ => Ok(None),
+    }
+}

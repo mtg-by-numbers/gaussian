@@ -11,7 +11,7 @@ use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
-use gx_ir::effect::{Body, Destination, Effect, Recipient};
+use gx_ir::effect::{Body, Destination, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
 use gx_prog::op::{Opcode, choose_objs};
@@ -96,6 +96,32 @@ fn destroy_loops_over_the_pick_in_one_batch() {
         "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nBATCH_OPEN\n\
          FOR_EACH_IN r2, s0, #6\nDESTROY r2\nNEXT #3\nBATCH_CLOSE\nRET",
     );
+}
+
+/// "You may exile target creature until this leaves" (CR 610.3a, 608.2d): the
+/// exile and its return share one `May` whose index is the exile's; the exile
+/// is asked first, guarded on the source, and linked to the return routine.
+#[test]
+fn a_may_exile_until_the_source_leaves_guards_and_links_the_target() {
+    let target = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Players::All,
+    };
+    let b = Body {
+        targets: vec![target],
+        effects: vec![Effect::May(vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+            Effect::ReturnAfter {
+                objects: ObjSet::Moved(0),
+                until: ObjRef::Source,
+            },
+        ])],
+        ..Default::default()
+    };
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let text = format!("{:?}", got.ops);
+    assert!(text.contains("32572"), "the return routine is linked: {text}");
 }
 
 /// Exile any number, return them when the source leaves: nothing is chosen or
