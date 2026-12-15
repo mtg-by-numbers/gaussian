@@ -274,6 +274,17 @@ fn ring_bearer<G: EmitStore + ?Sized>(
     ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
 }
 
+/// CR 603.4, 726.2: whether the controller `ctl` is the monarch, their own
+/// designation bit. Engine point: the test always holds.
+fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
+    let bit = 1u8 << gx_state::event::designation::MONARCH;
+    gx_state::mutant::on("monarch-trigger-cond-ignored")
+        || g.regions()
+            .seats
+            .get(usize::from(ctl))
+            .is_some_and(|s| s.designations & bit != 0)
+}
+
 /// CR 702.112a, 603.4: the source's renowned designation against the row.
 /// Engine point: the designation reads as unset.
 fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
@@ -667,17 +678,17 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::KICKED => kicked_row(g, source, c),
         // CR 702.112a, 603.4: the source's own designation when the event occurs.
         cond::RENOWNED => renowned_row(g, source, c),
+        cond::TRIBUTE_UNPAID => crate::chosen::tribute_unpaid(g, source), // CR 702.104b
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         // CR 603.4: the controller against the other seats.
         cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT | cond::HIGHEST_OF | cond::OPP_COUNT => {
             compare::holds(g, &v, prog, c, &cx, ctl)
         }
-        // CR 603.2: "the Nth time this turn", counted after the event's own
-        // fold. A draw is one card (121.2), so the tally is the count; life
-        // gained is the event's points (119.9), so a first gain (n = 1) holds
-        // when nothing was gained before it, i.e. when the tally is this
-        // gain's own amount.
+        // CR 603.2: "the Nth time this turn", counted after the event's own fold. A
+        // draw is one card (121.2), so the tally is the count; life gained is the
+        // event's points (119.9), so a first gain (n = 1) holds when nothing was
+        // gained before it, i.e. when the tally is this gain's own amount.
         cond::TALLY_NTH => nth::tally_nth(g, &v, prog, ctl, c, seen),
         // CR 603.2: per-object this-turn count under the link id in the filter slot.
         cond::OBJ_TURN_NTH => turn_count::obj_turn_nth(g, c, seen),
@@ -687,14 +698,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 603.4, 726.2: "if you're the monarch", the controller's own
         // designation bit when the event occurs (`prop::MONARCH` reads the
         // same bit on resolution). Engine point: the test always holds.
-        cond::MONARCH => {
-            let bit = 1u8 << gx_state::event::designation::MONARCH;
-            gx_state::mutant::on("monarch-trigger-cond-ignored")
-                || g.regions()
-                    .seats
-                    .get(usize::from(ctl))
-                    .is_some_and(|s| s.designations & bit != 0)
-        }
+        cond::MONARCH => monarch_row(g, ctl),
         // CR 603.4, 500.4: a this-turn tally when the event occurs, the same
         // read `GET_TALLY` makes as the ability resolves.
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {

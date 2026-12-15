@@ -73,6 +73,12 @@ pub enum Choose {
     /// pick list, made before it enters, CR 614.12a); it enters with N +1/+1
     /// counters for each card revealed.
     Amplify(u8),
+    /// Tribute N (CR 702.104a): as it enters, its controller chooses an
+    /// opponent, who may have it enter with N additional +1/+1 counters. Made
+    /// before it enters (CR 614.12a); whether the opponent did is kept on the
+    /// permanent for the abilities that ask whether tribute was paid
+    /// (CR 702.104b, [`crate::flow::Cond::TributeNotPaid`]).
+    Tribute(u8),
 }
 
 /// "As this enters, you may have it enter as a copy of a permanent on the battlefield that

@@ -208,6 +208,10 @@ pub const BLOCK_PAIR_OTHER: u8 = 46;
 /// one of your opponents or a planeswalker they control". The row's seat bits
 /// say which defenders it hears; this counts the same ones.
 pub const ATTACKERS_ON_DEFENDER: u8 = 47;
+/// The source entered with tribute and the opponent it chose did not have it
+/// enter with the counters (CR 702.104a, 702.104b, 603.4): the source's tribute
+/// mark is not "paid".
+pub const TRIBUTE_UNPAID: u8 = 48;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -260,4 +264,5 @@ pub const ALL: &[(u8, &str)] = &[
     (CAST_X, "CAST_X"),
     (BLOCK_PAIR_OTHER, "BLOCK_PAIR_OTHER"),
     (ATTACKERS_ON_DEFENDER, "ATTACKERS_ON_DEFENDER"),
+    (TRIBUTE_UNPAID, "TRIBUTE_UNPAID"),
 ];

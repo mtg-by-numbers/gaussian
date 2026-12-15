@@ -700,11 +700,11 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
         C::FlipWon => cmps::flip_won(t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
-        C::SubjectHadCounters | C::SubjectCounters(..) => return cmps::not_built(),
+        C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
-        C::DuringStep(st) => step_now(*st, t)?,
+        C::DuringStep(st) => cmps::step_now(*st, t)?,
         // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.
@@ -719,17 +719,6 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 603.2: a condition of the event, the row's alone.
         C::SpellCastFrom(_) => return cmps::not_built(),
     })
-}
-
-/// The register holding 1 when the turn is in the step `st` now, else 0 (CR
-/// 500.1): `GET #STEP` against the step's id.
-fn step_now(st: gx_ir::ability::Step, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let seat = super::player(&PlayerRef::You, t)?;
-    let d = t.reg()?;
-    t.lines.push(format!("GET r{d}, {seat}, #{}", prop::STEP));
-    let id = crate::layout::parts::step_id(st);
-    t.lines.push(format!("EQ r{d}, r{d}, #{id}"));
-    Ok(format!("r{d}"))
 }
 
 /// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).

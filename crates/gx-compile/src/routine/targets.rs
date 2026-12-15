@@ -541,6 +541,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::AltCostPaid
         | Cond::SourceCast(_)
         | Cond::Renowned
+        | Cond::TributeNotPaid
         | Cond::DefenderHasMostLife => {}
     }
 }
