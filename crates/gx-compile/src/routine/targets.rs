@@ -60,6 +60,8 @@ struct Seen {
     paid_held: u8,
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
+    /// A read of the event's group (`ObjSet::EventGroup`, [`reads_event_group`]).
+    event_group: bool,
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
     counted: Vec<(Option<Counter>, u8)>,
     /// The history tests a condition makes of a target ([`history`]).
@@ -184,6 +186,13 @@ pub(super) fn reads_outer(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.outer
+}
+
+/// Whether the body reads its trigger event's group (`ObjSet::EventGroup`, CR 603.12).
+pub(super) fn reads_event_group(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.event_group
 }
 
 /// Bit mask of cost part indexes `k` the body reads as an object's power
@@ -328,7 +337,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
-        ObjSet::EventGroup | ObjSet::Held => seen.outer = true,
+        ObjSet::EventGroup => seen.event_group = true,
+        ObjSet::Held => seen.outer = true,
         ObjSet::Created(_) | ObjSet::Found(_) => {}
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
