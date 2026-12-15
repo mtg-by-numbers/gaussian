@@ -230,7 +230,7 @@ pub(crate) fn paid_object(v: &Value, (phase, view): (&str, &str)) -> Option<u8> 
         return None;
     };
     let k = u8::try_from(part.int()?).ok()?;
-    if sa.get("payment").and_then(Value::str) != Some("Activation")
+    if !super::lanes::paid_cast::is_payment(sa.get("payment")?)
         || sa.get("phase").and_then(Value::str) != Some(phase)
         || sa.get("view").and_then(Value::str) != Some(view)
     {

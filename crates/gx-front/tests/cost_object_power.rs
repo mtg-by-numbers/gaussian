@@ -119,3 +119,40 @@ fn another_cost_object_view_keeps_its_refusal() {
     let paid = r#"{"kind":"Query","args":{"index":0,"objects":{"kind":"CostObjects","args":{"component":[2],"payment":"Activation","phase":"Before","view":"After"}}}}"#;
     assert_eq!(refusal(filter::obj_ref(&json(paid))), "ObjectRef::Query");
 }
+
+/// CR 400.7j: `PaymentRef::Casting` and `paid_cast` performed filter test lower.
+#[test]
+fn casting_paid_object_property_and_performed_filter_lower() {
+    use gx_front::lower::{flow, lanes};
+    use gx_ir::filter::{CardType, Filter};
+    use gx_ir::flow::Cond;
+    assert!(
+        arith::KINDS.contains(&"PaymentRef::Casting") && families::lowered("PaymentRef::Casting")
+    );
+    let mv = r#"{"kind":"ObjectProperty","args":{"information":"CurrentOrLastKnown","property":"ManaValue","object":{"kind":"Query","args":{"index":0,"objects":{"kind":"CostObjects","args":{"component":[0],"payment":{"Casting":{"ability":0}},"phase":"Before","view":"Inputs"}}}}}}"#;
+    assert_eq!(
+        filter::number(&json(mv)),
+        Ok(Num::Expr(Box::new(Expr::Of(
+            Prop::ManaValue,
+            ObjRef::Paid(0)
+        ))))
+    );
+    for (cmp, rhs) in [("Greater", 0), ("GreaterOrEqual", 1)] {
+        let cj = format!(
+            r#"{{"kind":"Compare","args":{{"left":{{"kind":"CountObjects","args":{{"kind":"Matching","args":{{"filter":{{"kind":"Not","args":{{"kind":"CardType","args":"Land"}}}},"objects":{{"kind":"CostObjects","args":{{"component":[0],"payment":{{"Casting":{{"ability":0}}}},"phase":"Before","view":"Performed"}}}}}}}}}},"test":{{"kind":"Compare","args":{{"comparison":"{cmp}","value":{{"kind":"Constant","args":{rhs}}}}}}}}}}}"#
+        );
+        assert_eq!(
+            flow::condition(&json(&cj)),
+            Ok(Cond::Is(
+                ObjRef::Paid(0),
+                Filter::Not(Box::new(Filter::Type(CardType::Land)))
+            ))
+        );
+        let sp = format!(
+            r#"{{"kind":"Spell","args":{{"body":{{"instructions":[{{"kind":"If","args":{{"condition":{cj},"then":{{"instructions":[]}},"otherwise":{{"instructions":[]}}}}}}]}}}}}}"#
+        );
+        assert!(lanes::exempt(&json(&sp), "CostObjectView::Performed"));
+    }
+    let bad = r#"{"kind":"Spell","args":{"body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"GainLife","args":{"amount":{"kind":"CountObjects","args":{"kind":"CostObjects","args":{"component":[0],"payment":{"Casting":{"ability":0}},"phase":"Before","view":"Performed"}}}}}}}]}}}"#;
+    assert!(!lanes::exempt(&json(bad), "CostObjectView::Performed"));
+}

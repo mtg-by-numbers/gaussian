@@ -17,7 +17,8 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
-use reads::{damage_from, may_by};
+pub(crate) use reads::paid_cond;
+use reads::{damage_from, may_by, note_paid_cond};
 
 mod seam;
 
@@ -52,6 +53,9 @@ struct Seen {
     paid_second: Option<Prop>,
     /// A `Paid` reference in any other position: no engine form (CR 400.7j).
     paid_other: bool,
+    /// The `(cost part, filter)` test `Cond::Is(ObjRef::Paid(k), f)` makes of a
+    /// paid object before it moves (CR 400.7j, 608.2h).
+    paid_cond: Option<(u8, Filter)>,
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
     /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
     paid_attacked: u8,
@@ -505,6 +509,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::Compare(a, _, b) => {
             value(a, seen);
             value(b, seen);
+        }
+        Cond::Is(ObjRef::Paid(k), f) => {
+            note_paid_cond(*k, f, seen);
+            filter(f, seen);
         }
         Cond::Is(o, f) => {
             obj_ref(*o, seen);

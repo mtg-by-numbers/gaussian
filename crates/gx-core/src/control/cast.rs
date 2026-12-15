@@ -74,6 +74,7 @@ mod mode_cost;
 pub(crate) mod modes;
 mod on_stack;
 pub(crate) mod origin;
+mod paid_cost;
 mod required_cost;
 pub(crate) mod suspend;
 mod target_pay;
