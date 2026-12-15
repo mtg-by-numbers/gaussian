@@ -52,6 +52,12 @@ impl Policy for Heuristic {
     fn choose(&mut self, req: &Choose) -> u64 {
         let cs = &req.decision.candidates;
         let Some(first) = cs.first() else { return 0 };
+        if cs.len() == 1 {
+            return first.candidate_id;
+        }
+        if let Some(cid) = super::choice::choose(req) {
+            return cid;
+        }
         let s: &str = if self.0.is_empty() {
             &req.decision.acting_seat
         } else {
@@ -97,7 +103,7 @@ fn pick_mull(req: &Choose, seat: &str, cs: &[Candidate]) -> u64 {
             .count();
         (ls, h.len().max(p.hand_count as usize))
     });
-    let keep = lands >= 2 || (lands >= 1 && n <= 5) || n == 0;
+    let keep = (n >= 7 && (2..=5).contains(&lands)) || (n <= 6 && lands >= 1) || n <= 4;
     pick(cs, |c| c.semantic.keep == Some(keep))
 }
 
