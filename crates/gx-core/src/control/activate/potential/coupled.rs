@@ -118,33 +118,12 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let (lo, hi) = (!seen[0], seen[1]);
-    walk(cx, seat, true, true, |cx, slot, mut want| {
+    walk(cx, seat, true, true, |cx, slot, want| {
         // Only a slot `note` was called for can have a coupled ability to push.
         if slot < lo || slot >= hi || skip.skipped(slot) {
             return Ok(true);
         }
-        let prog = cx.env.derive.prog;
-        let (mut frees, mut cmask) = (0u64, 0u64);
-        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
-        let mut past = plain::Past::new();
-        while want != 0 {
-            let i = want.trailing_zeros() as u8;
-            want &= want - 1;
-            let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
-                break;
-            };
-            if !ab.mana || lost_ab(lost, slot, &ab) {
-                continue;
-            }
-            if free(&ab) {
-                frees |= 1u64 << i;
-            } else if shaped(&ab) && ready_unpaid(cx, seat, slot, &ab) {
-                cmask |= 1u64 << i;
-            }
-        }
-        if cmask != 0 {
-            push_groups(cx, seat, slot, (frees, cmask), (life, &mut *s))?;
-        }
+        read_slot(cx, seat, (slot, want), (lost, None), (life, &mut *s))?;
         Ok(true)
     })
 }
@@ -154,7 +133,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
     (frees, mut cmask): (u64, u64),
-    (life, s): (&mut LifeBudget, &mut Supply),
+    (tap, life, s): (Option<u32>, &mut LifeBudget, &mut Supply),
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let snow = crate::mana::slot_is_snow(&*cx.d, slot);
@@ -179,6 +158,9 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else if let Some(w) = *free_tap.get_or_insert(free_word(cx, seat, slot, frees, snow)?) {
             w
         } else {
+            continue;
+        };
+        let Some(fw) = tap_word(tap, (ab0.tap, fw)) else {
             continue;
         };
         let (ctr_cap, per) = costs::remove_reps(cx, slot, &ab0, spent);
@@ -210,6 +192,87 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         spent = spent.saturating_add(u32::from(cap).saturating_mul(per));
     }
     Ok(())
+}
+
+/// Pushes the coupled abilities of `slot` (`want` its mana abilities) into `s`.
+/// `tap` is the forfeited word of a tap-pay unit (`mana::coupled::tap_forfeit`):
+/// then only an ability that taps its source and has no cost-free word is
+/// pushed, carrying that word (one `{T}` is the ability or the tap-pay, CR
+/// 702.51a, 702.126a, 605.3a); `None` pushes every ability as [`fill`] does.
+fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, mut want): (u16, u64),
+    (lost, tap): (Option<&super::super::bar::Lost>, Option<u32>),
+    (life, s): (&mut LifeBudget, &mut Supply),
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    let (mut frees, mut cmask) = (0u64, 0u64);
+    let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+    let mut past = plain::Past::new();
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
+            break;
+        };
+        if !ab.mana || lost_ab(lost, slot, &ab) {
+            continue;
+        }
+        if free(&ab) {
+            frees |= 1u64 << i;
+        } else if shaped(&ab) && ready_unpaid(cx, seat, slot, &ab) {
+            cmask |= 1u64 << i;
+        }
+    }
+    if cmask != 0 {
+        push_groups(cx, seat, slot, (frees, cmask), (tap, life, s))?;
+    }
+    Ok(())
+}
+
+/// The word an ability forfeits: a tap-pay read (`tap`) keeps the abilities
+/// that tap and add no cost-free word, each forfeiting `tap`; any other read
+/// keeps them all with their own word.
+fn tap_word(tap: Option<u32>, (taps, free): (bool, u32)) -> Option<u32> {
+    match tap {
+        None => Some(free),
+        Some(t) if taps && free == 0 => Some(t),
+        Some(_) => None,
+    }
+}
+
+/// Makes the coupled abilities of `slot` that tap it exclusive with its
+/// tap-pay unit (convoke, improvise): `supply` already holds them as entries
+/// that forfeit nothing, and each becomes one forfeiting `tap` (CR 702.126a,
+/// 605.3a: the source's one `{T}` pays the ability or the spell, never both).
+/// `None` when `slot` has no such ability; `Some(false)` when an entry cannot
+/// be replaced, which the caller counts as an approximation.
+pub(crate) fn tap_exclusive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    tap: u32,
+    supply: &mut Supply,
+) -> Result<Option<bool>, StepError> {
+    let want = super::super::walk::mana_mask(cx, slot)?;
+    let mut mine = Supply::of([0; unit::CELLS]);
+    read_slot(
+        cx,
+        seat,
+        (slot, want),
+        (None, Some(tap)),
+        (&mut LifeBudget::new(0), &mut mine),
+    )?;
+    if mine.coupled.len == 0 {
+        return Ok(None);
+    }
+    let mut next = *supply;
+    let ok = next.coupled.swap_for_tap(&mine.coupled);
+    if ok {
+        *supply = next;
+    }
+    Ok(Some(ok))
 }
 
 /// The classes the abilities of `slot` admit, whose units may pay the cost of
