@@ -84,7 +84,6 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | "Activate only if you control a creature with power 4 or greater": offered only with one of its own, phased in; resolves after the creature leaves | 602.1b, 602.5 |
 | "Activate only if you control five or more Gates": four are not enough, the source counts itself | 602.1b, 602.5 |
 | "Activate no more than twice each turn": the third is not offered, the count restarts next turn, and it stays with the permanent across a change of controller (`leg::MAX_PER_TURN`, `ACT_COUNT` rows) | 602.5, 602.5b |
-| "{T} enchanted land: ... Activate only if enchanted land is untapped" (real aura): offered with an untapped host, the cost taps the host, not offered once it is tapped (`leg::HOST_UNTAPPED`, `TAP_HOST`) | 602.2b, 701.26a |
 | "This ability costs {1} less for each other artifact you control": one other is not enough, two are, many leave only the blue pip | 602.2b, 601.2f |
 
 </details>

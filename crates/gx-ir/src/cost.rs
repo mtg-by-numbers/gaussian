@@ -300,12 +300,6 @@ pub enum CostPart {
         /// How many, 1 to 255.
         count: u8,
     },
-    // SIGN: #2729 (tap the permanent the source is attached to), appended
-    /// Tap the permanent the source is attached to, "tap enchanted creature"
-    /// (CR 602.2b, 701.26a, 303.4): no decision, and no summoning sickness
-    /// test, as it is no `{T}` of that permanent (CR 302.6). Unpayable while
-    /// the source is attached to nothing or the host is already tapped.
-    TapHost,
 }
 
 /// A cost: its parts in printed order.

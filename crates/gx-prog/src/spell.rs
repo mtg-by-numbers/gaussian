@@ -630,11 +630,6 @@ pub mod leg {
     /// the source attacked this turn (tested by the leg's filter), and tagged
     /// so keyword cost reductions scope to boast abilities.
     pub const BOAST: u16 = 0x0001;
-    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg alongside
-    /// [`SOURCE_MATCHES`]: the permanent the source is attached to, not the
-    /// source, must be untapped (CR 602.5, 303.4b, 701.26a). The filter is
-    /// unused.
-    pub const HOST_UNTAPPED: u16 = 0x0002;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests max speed:
     /// activate only if the activator has max speed (`speed >= 4`, CR 702.178a,
     /// 702.179e, 602.5b). The rest of `n` and the filter are unused.

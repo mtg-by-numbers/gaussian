@@ -487,7 +487,6 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Tap => "engine:cost part tap",
         CostPart::Untap => "engine:cost part untap",
         CostPart::Exert => "engine:cost part exert",
-        CostPart::TapHost => "engine:cost part tap host",
         CostPart::Sacrifice { .. } | CostPart::SacrificeX { .. } => "engine:cost part sacrifice",
         CostPart::Discard { .. } => "engine:cost part discard",
         CostPart::DiscardHand => "engine:cost part discard hand",
@@ -636,15 +635,6 @@ pub(crate) fn exert_leg() -> spell::Leg {
     spell::Leg {
         kind: gx_prog::spell_legs::EXERT_SELF,
         n: 1,
-        filter: gx_prog::filter::Filter::ANY,
-    }
-}
-
-/// "Tap enchanted creature" (CR 701.26a): the permanent the source is attached to.
-pub(crate) fn tap_host_leg() -> spell::Leg {
-    spell::Leg {
-        kind: gx_prog::spell_legs::TAP_HOST,
-        n: 0,
         filter: gx_prog::filter::Filter::ANY,
     }
 }

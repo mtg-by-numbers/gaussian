@@ -146,7 +146,6 @@ pub const LOWERED: &[&str] = &[
     "CostPart::Life",
     "CostPart::Energy",
     "CostPart::Exert",
-    "CostPart::TapHost",
     // A tap of other permanents (CR 602.2b) and crew's total-power tap
     // (CR 702.122a); the constraint is crew's own.
     "CostPart::Constrained",

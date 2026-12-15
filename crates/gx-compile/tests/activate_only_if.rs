@@ -245,22 +245,3 @@ fn a_max_per_turn_condition_compiles_to_one_leg() {
         assert!(compile(&card(Some(ActCond::MaxPerTurn(n))), &Subtypes::default()).is_err());
     }
 }
-
-/// "Activate only if enchanted permanent is untapped" and "tap enchanted
-/// creature" compile to a source-test leg with the host bit and a `TAP_HOST`
-/// leg (CR 602.5, 701.26a).
-#[test]
-fn a_host_condition_and_a_host_tap_compile_to_their_legs() {
-    let mut c = card(Some(ActCond::HostUntapped));
-    if let Ability::Activated { cost, .. } = &mut c.abilities[0] {
-        cost.parts = vec![CostPart::TapHost];
-    }
-    let row = compile(&c, &Subtypes::default()).expect("compiles");
-    let legs = &row.abilities[0].legs;
-    assert!(legs.iter().any(|l| l.kind == leg::REQUIRES_CONTROL
-        && l.n == leg::SOURCE_MATCHES | leg::HOST_UNTAPPED));
-    assert!(
-        legs.iter()
-            .any(|l| l.kind == gx_prog::spell_legs::TAP_HOST)
-    );
-}

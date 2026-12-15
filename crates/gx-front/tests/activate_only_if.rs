@@ -541,34 +541,3 @@ fn a_max_per_turn_rule_with_another_shape_refuses() {
         assert!(ability::ability(&a).is_err(), "{a:?}");
     }
 }
-
-/// "Activate only if enchanted permanent is untapped" lowers to `HostUntapped`;
-/// the same object with another test (here "is tapped") refuses.
-#[test]
-fn an_untapped_host_condition_lowers_and_another_test_on_it_refuses() {
-    let host = |filter: &str| {
-        format!(
-            r#"{{"kind":"ObjectMatches","args":{{"object":{{"kind":"AttachedTo","args":{{"kind":"Source"}}}},"filter":{filter}}}}}"#
-        )
-    };
-    let untapped = host(r#"{"kind":"Not","args":{"kind":"Tapped"}}"#);
-    assert_eq!(limits(&untapped).cond, Some(ActCond::HostUntapped));
-    assert!(lower(&host(r#"{"kind":"Tapped"}"#)).is_err());
-    assert!(lower(&host(r#"{"kind":"CardType","args":"Creature"}"#)).is_err());
-}
-
-/// "Tap enchanted creature" as a cost is `TapHost`.
-#[test]
-fn a_tap_of_the_attached_permanent_lowers_to_tap_host() {
-    use gx_front::ir::cost::CostPart;
-    let j = json(&format!(
-        r#"{{"kind":"Activated","args":{{"origin":"Ordinary",
-            "cost":{{"parts":[{{"ChangeTapState":{{"selections":[{{"choose":null,"objects":{{"kind":"One","args":{{"kind":"AttachedTo","args":{{"kind":"Source"}}}}}}}}],"symbol":false,"tapped":true}}}}]}},
-            "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
-            "body":{BODY}}}}}"#
-    ));
-    match ability::ability(&j) {
-        Ok(Ability::Activated { cost, .. }) => assert_eq!(cost.parts, vec![CostPart::TapHost]),
-        other => panic!("expected an activated ability, got {other:?}"),
-    }
-}
