@@ -34,7 +34,7 @@ use super::Listing;
 mod typed;
 use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
-use typed::{chars_pt, is_commander, slot_obj, source_of};
+use typed::{chars_pt, is_commander, slot_obj, source_ctl, source_face};
 
 /// The most modifiers kept for one caster.
 pub(super) const MAX_ACTIVE: usize = 16;
@@ -171,14 +171,17 @@ impl Active {
             if s.status & status::PHASED_OUT != 0 {
                 continue;
             }
-            let Some(((card, face), ctl)) = source_of(prog, (copies, &v), (s, si), in_command)
-            else {
+            let Some((card, face)) = source_face(prog, (copies, &v), (s, si), in_command) else {
                 continue;
             };
             let mods = prog.cost_mods(card, face);
             if mods.is_empty() {
                 continue;
             }
+            // Only a source with modifiers reads its controller and LOST_ALL.
+            let Some(ctl) = source_ctl(&v, (s, si), in_command) else {
+                continue;
+            };
             let mine = if ctl == caster {
                 flag::YOU
             } else {
