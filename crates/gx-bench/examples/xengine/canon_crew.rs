@@ -42,13 +42,21 @@ impl<P: Program> CanonSession<'_, P> {
         (l.kind == leg::TAP_POWER).then(|| i32::from(l.n) - i32::from(total))
     }
 
-    /// The power of the creature option `code` taps.
+    /// The power the creature option `code` adds to the total, as the engine
+    /// counts it: a creature that "crews Vehicles as though its power were 2
+    /// greater" adds that much more (CR 702.122a; `gx-core`'s `costs::tap`).
     fn power_of(&mut self, code: u32) -> Option<i32> {
         let Action::Choose { n } = decode(code) else {
             return None;
         };
         let slot = usize::try_from(n.checked_sub(OBJECT_BASE)?).ok()?;
-        chars::power(&self.d.view(), slot).map(i32::from)
+        let v = self.d.view();
+        let bonus = if chars::crew_bonus(&v, slot) {
+            chars::ch_flag::spare::CREW_BONUS_POWER
+        } else {
+            0
+        };
+        chars::power(&v, slot).map(|p| i32::from(p) + bonus)
     }
 
     /// The listing position to answer, unposed, when every creature of `codes`
