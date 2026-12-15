@@ -57,7 +57,8 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             continue;
         };
         let counts = blocker_counts(cx, row);
-        if let Some(j) = prob.push_attacker(row, &a, counts, active)
+        let min = active.min_blockers_of(cx, &a).min(u16::from(u8::MAX)) as u8;
+        if let Some(j) = prob.push_attacker(row, &a, counts, min, active)
             && let Some(dst) = a_units.get_mut(j)
         {
             if active.has_max_blockers() {
@@ -103,10 +104,18 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             return Ok(false);
         };
         let cost = active.block_cost(u, &a);
+        let min = usize::from(active.min_blockers_of(cx, &a));
+        let need_others = min.saturating_sub(blockers_of(cx, row) + 1);
         if !checks::can_afford_block(cx, mine.seat, base_cost, &cost)?
-            || (a.any(kw::MENACE)
-                && blockers_of(cx, row) == 0
-                && !second_affordable(cx, &a, u, mine, active, base_cost, &cost)?)
+            || (need_others > 0
+                && !partners_affordable(
+                    cx,
+                    &a,
+                    (row, u.obj.slot, need_others),
+                    mine,
+                    active,
+                    (base_cost, &cost),
+                )?)
         {
             return Ok(false);
         }
@@ -127,29 +136,81 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Ok(true)
 }
 
-/// Another blocker in `mine` can block menace `a` on top of `base_cost + first` (509.1d, 702.111b).
+/// `need` other blockers in `mine` can block `a` on top of `base_cost + first` (CR 509.1b, 509.1d).
 #[cold]
-pub(super) fn second_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::combat) fn partners_affordable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
-    u: &Unit,
+    (row, skip_slot, need): (usize, u16, usize),
     mine: &Blockers,
     active: &Active,
-    base_cost: &Pips,
-    first: &Pips,
+    (base_cost, first): (&Pips, &Pips),
 ) -> Result<bool, StepError> {
-    let mut after = *base_cost;
+    let (mut best, keep) = ([([0u8; 8], u16::MAX); 16], need.min(16));
+    let (mut found, mut extra, mut after) = (0usize, *first, *base_cost);
     checks::add_pips(&mut after, first);
-    for slot in super::super::members(&mine.slots, 0) {
-        if slot != u.obj.slot as usize
-            && let Some(b2) = super::super::unit(cx, slot)
-            && pair_may_block(cx, a, &b2, mine, active)
-            && checks::can_afford_block(cx, mine.seat, &after, &active.block_cost(&b2, a))?
-        {
-            return Ok(true);
+    for slot in super::super::members(&mine.offered(), 0) {
+        let Some(b2) = other_partner(cx, a, (row, skip_slot), slot, mine, active) else {
+            continue;
+        };
+        let cost = active.block_cost(&b2, a);
+        if need == 1 {
+            if checks::can_afford_block(cx, mine.seat, &after, &cost)? {
+                return Ok(true);
+            }
+            continue;
         }
+        keep_cheapest(&mut best, &mut extra, (keep, need, found), cost);
+        found += 1;
     }
-    Ok(false)
+    if need == 1 || found < need {
+        return Ok(false);
+    }
+    best.iter()
+        .take(keep)
+        .for_each(|&(p, _)| checks::add_pips(&mut extra, &p));
+    checks::can_afford_block(cx, mine.seat, base_cost, &extra)
+}
+
+fn other_partner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Unit,
+    (row, skip_slot): (usize, u16),
+    slot: usize,
+    mine: &Blockers,
+    active: &Active,
+) -> Option<Unit> {
+    if slot == usize::from(skip_slot) {
+        return None;
+    }
+    let b = super::super::unit(cx, slot)?;
+    let dup = b.status & status::BLOCKING != 0 && blocks_pair(cx, b.obj.to_u32(), row);
+    (!dup && pair_may_block(cx, a, &b, mine, active)).then_some(b)
+}
+
+fn keep_cheapest(
+    best: &mut [(Pips, u16)],
+    extra: &mut Pips,
+    (keep, need, found): (usize, usize, usize),
+    cost: Pips,
+) {
+    let w: u16 = cost.iter().map(|&x| u16::from(x)).sum();
+    if let Some(dst) = (found < keep).then(|| best.get_mut(found)).flatten() {
+        *dst = (cost, w);
+    } else if found < need {
+        checks::add_pips(extra, &cost);
+    } else if let Some(sl) = best.get_mut(..keep)
+        && let Some((idx, &(_, max_w))) = sl.iter().enumerate().max_by_key(|(_, (_, mw))| *mw)
+        && w < max_w
+        && let Some(dst) = sl.get_mut(idx)
+    {
+        *dst = (cost, w);
+    }
 }
 
 /// Whether `b` alone may block attacker `a`: the one predicate for a first
@@ -235,9 +296,14 @@ pub(crate) fn has_room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     row: usize,
     active: &Active,
 ) -> bool {
-    let have = blocker_counts(cx, row).1;
-    let need = if a.any(kw::MENACE) && have == 0 { 2 } else { 1 };
-    active.max_cap(cx, a, have) >= need
+    let (total, declared) = blocker_counts(cx, row);
+    let min = usize::from(active.min_blockers_of(cx, a));
+    let need = if min > total {
+        u16::try_from(min - total).unwrap_or(u16::MAX)
+    } else {
+        1
+    };
+    active.max_cap(cx, a, declared) >= need
 }
 
 /// [`can_block`] with attacker `a`, which the caller read from row `row`.
@@ -259,14 +325,20 @@ pub(crate) fn can_block_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if active.has_max_blockers() && !has_room(cx, a, row, active) {
         return false;
     }
-    if !(a.any(kw::MENACE) || menace_blocker_point(u)) || blockers_of(cx, row) > 0 {
+    let min = active
+        .min_blockers_of(cx, a)
+        .max(if menace_blocker_point(u) { 2 } else { 0 });
+    let need_others = usize::from(min).saturating_sub(blockers_of(cx, row) + 1);
+    if need_others == 0 {
         return true;
     }
-    for slot in super::super::members(&mine.slots, 0) {
-        if slot != u.obj.slot as usize
-            && super::super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, a, &b, mine, active))
-        {
-            return true;
+    let mut others = 0usize;
+    for slot in super::super::members(&mine.offered(), 0) {
+        if other_partner(cx, a, (row, u.obj.slot), slot, mine, active).is_some() {
+            others += 1;
+            if others >= need_others {
+                return true;
+            }
         }
     }
     false
@@ -580,11 +652,12 @@ pub(super) fn blockers_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     blocker_counts(cx, row).0
 }
 
-/// A menace attacker attacking `seat` with exactly one blocker, declared
-/// rather than entered (CR 702.111b, 509.4b).
-pub(crate) fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// An attacker attacking `seat` with at least one declared blocker and fewer
+/// total blockers than its minimum-blocker floor (CR 509.1b, 509.4b, 702.111b).
+pub(crate) fn owed_min_blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    active: &Active,
 ) -> Option<usize> {
     // Engine point (CR 702.111b): a lone declared blocker of a menace attacker
     // owes no second one. Debug builds only.
@@ -592,8 +665,10 @@ pub(crate) fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return None;
     }
     (0..super::super::n_rows(cx.g)).find(|&row| {
-        attacker_unit(cx, row, seat).is_some_and(|a| a.any(kw::MENACE))
-            && blocker_counts(cx, row) == (1, 1)
+        let (total, declared) = blocker_counts(cx, row);
+        declared > 0
+            && attacker_unit(cx, row, seat)
+                .is_some_and(|a| total < usize::from(active.min_blockers_of(cx, &a)))
     })
 }
 

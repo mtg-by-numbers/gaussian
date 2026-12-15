@@ -314,6 +314,7 @@ fn parts(
                 Change::BlockedBy(by) => block::part(x, &by, st)?,
                 Change::CantBlock(_) => return Err("engine:cant block by effect".to_owned()),
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
+                Change::MinBlockers(_) => return Err("engine:min blockers not built".to_owned()),
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
                 Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.

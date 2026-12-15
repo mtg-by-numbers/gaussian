@@ -127,7 +127,11 @@ fn self_rules(st: &Value) -> Option<&[Value]> {
 fn is_unlayered(c: &Change) -> bool {
     matches!(
         c,
-        Change::Rule(_) | Change::MaxBlockers(_) | Change::BlockedBy(_) | Change::CantBlock(_)
+        Change::Rule(_)
+            | Change::MaxBlockers(_)
+            | Change::MinBlockers(_)
+            | Change::BlockedBy(_)
+            | Change::CantBlock(_)
     )
 }
 

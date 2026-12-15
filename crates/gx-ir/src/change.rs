@@ -151,4 +151,8 @@ pub enum Change {
         /// The permanents counted, one step for each; `None` takes off once.
         each: Option<Box<crate::filter::Filter>>,
     },
+    /// The objects can't be blocked except by `n` or more creatures (CR 509.1b,
+    /// 702.111a; `n` at least 2). Mirror of [`Change::MaxBlockers`]; appended
+    /// under D-LABEL.
+    MinBlockers(u8),
 }

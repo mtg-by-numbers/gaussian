@@ -265,6 +265,7 @@ files! {
     may_fight_impossible = "may_fight_impossible.rs",
     may_move_counters = "may_move_counters.rs",
     meld = "meld.rs",
+    min_blockers = "min_blockers.rs",
     modal_trigger_runtime = "modal_trigger_runtime.rs",
     modes_divided_up_to = "modes_divided_up_to.rs",
     move_set_destroy = "move_set_destroy.rs",
