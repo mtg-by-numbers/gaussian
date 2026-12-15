@@ -29,6 +29,11 @@
 //! when nothing could be chosen (608.2d). A discard or a pick of cards among
 //! the actions has no else arm: the steps after it read what it moved.
 //!
+//! A payment by another player, the controller of a target ("destroy it unless
+//! its controller has it deal 2 damage to them"), is one [`Effect::MayByElse`]
+//! asking that player: the damage dealt to them alone is the action, and what
+//! "if they don't" says is the second list (CR 118.12, 608.2c, 608.2d).
+//!
 //! The doer may be a player the ability targets ("you may have target player
 //! lose 3 life"): the controller makes the choice, the actions on that player
 //! alone are one `May` as before.
@@ -110,6 +115,8 @@ fn one_you(v: &Value) -> bool {
 /// what follows "if you don't" (empty when the text has none).
 struct Plan<'a> {
     action: Vec<Value>,
+    /// The payer, when it is not the controller (CR 118.12): it is asked.
+    payer: Option<Value>,
     then: &'a [Value],
     declined: &'a [Value],
 }
@@ -167,8 +174,13 @@ fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
         None => one_you(p),
         Some(t) => kind(p) == Some("One") && args(p) == t,
     };
-    // A target doer acts on itself alone: a change of its life or its cards.
-    let own = aimed.is_none() || matches!(kind(op), Some("LoseLife" | "GainLife" | "Draw"));
+    // A target doer acts on itself alone: a change of its life or its cards,
+    // or damage dealt to it.
+    let own = aimed.is_none()
+        || matches!(kind(op), Some("LoseLife" | "GainLife" | "Draw"))
+        || (kind(op) == Some("DealDamage")
+            && kind(field(a, "recipients")) == Some("Players")
+            && who(args(field(a, "recipients"))));
     kind(op).is_some_and(|k| ACTIONS.contains(&k))
         && own
         && aimed_at
@@ -210,9 +222,13 @@ fn search_action(body: &[Value]) -> bool {
 
 /// The action of the optional payment `a`, or `None` when it is not one the
 /// lane takes. A `Draw` part is the draw of its count.
-fn action(a: &Value) -> Option<Vec<Value>> {
-    if !is_you(field(a, "player")) || !matches!(a.get("optional"), Some(Value::Bool(true))) {
+fn action(a: &Value) -> Option<(Vec<Value>, Option<Value>)> {
+    if !matches!(a.get("optional"), Some(Value::Bool(true))) {
         return None;
+    }
+    let payer = field(a, "player");
+    if !is_you(payer) {
+        return other_payer(a, payer).map(|body| (body, Some(payer.clone())));
     }
     let [part] = field(field(a, "cost"), "parts").arr()? else {
         return None;
@@ -223,7 +239,7 @@ fn action(a: &Value) -> Option<Vec<Value>> {
         let none = Value::Int(i64::from(u32::MAX));
         let args = o(vec![("operation", node("Draw", draw)), ("result", none)]);
         let eff = node("Effect", args);
-        return Some(vec![eff]);
+        return Some((vec![eff], None));
     }
     let pa = part.get("PlayerAction")?;
     let doer = field(pa, "player");
@@ -234,7 +250,25 @@ fn action(a: &Value) -> Option<Vec<Value>> {
     let body = instrs(field(pa, "body"));
     let own = aimed.is_none() && (hand_pick(body) || search_action(body));
     let ok = own || (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed)));
-    ok.then(|| body.to_vec())
+    ok.then(|| (body.to_vec(), None))
+}
+
+/// The body of a payment by `payer`, the controller of a target (CR 118.12):
+/// the damage that payer has the source deal to themselves, or a life change
+/// or draw of their own: one action of the doer, the payer.
+fn other_payer(a: &Value, payer: &Value) -> Option<Vec<Value>> {
+    if kind(payer) != Some("ControllerOf") || kind(args(payer)) != Some("Target") {
+        return None;
+    }
+    let [part] = field(field(a, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let pa = part.get("PlayerAction")?;
+    if field(pa, "player") != payer {
+        return None;
+    }
+    let body = instrs(field(pa, "body"));
+    (!body.is_empty() && body.iter().all(|i| action_ok(i, Some(payer)))).then(|| body.to_vec())
 }
 
 /// The pair at `at`, if it is exactly one in `ins`.
@@ -247,7 +281,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
     if kind(op) != Some("PayCost") {
         return None;
     }
-    let action = action(args(op))?;
+    let (action, payer) = action(args(op))?;
     let result = field(args(pay), "result");
     let a = args(iff);
     let cond = field(a, "condition");
@@ -275,7 +309,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
         .any(|(i, x)| i != at && i != at + 1 && (holds(x, "PayCost") || holds(x, "PaymentChosen")));
     let inner = |x: &Value| holds(x, "PayCost") || holds(x, "PaymentChosen");
     (!others && !then.iter().any(inner) && !declined.iter().any(inner))
-        .then_some(Plan { action, then, declined })
+        .then_some(Plan { action, payer, then, declined })
 }
 
 /// `v` with each `Transition` of the discard `result` marked as the effect
@@ -329,8 +363,24 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
     if !beside {
         inner.extend(then.iter().cloned());
     }
+    let decider = match &p.payer {
+        Some(v) => match crate::lower::filter::player_ref(v) {
+            Ok(who) => Some(who),
+            Err(e) => return Some((2, Err(e))),
+        },
+        None => None,
+    };
     let res = if forced {
         instructions(&inner)
+    } else if let Some(who) = decider {
+        // CR 118.12, 608.2d: the payer is asked, not the controller.
+        instructions(&inner).and_then(|e| {
+            Ok(vec![if p.declined.is_empty() {
+                Effect::MayBy(who, e)
+            } else {
+                Effect::MayByElse(who, Box::new([e, instructions(p.declined)?]))
+            }])
+        })
     } else if p.declined.is_empty() || crate::toggle::on("pay-by-doing-else-dropped") {
         instructions(&inner).map(|e| vec![Effect::May(e)])
     } else {

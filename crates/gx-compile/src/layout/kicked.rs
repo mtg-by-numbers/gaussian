@@ -48,6 +48,16 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
     }
 }
 
+/// The target players a "may" decider reads: always read, and in the kicked
+/// part only when kicked.
+fn kicked_decider(p: gx_ir::filter::PlayerRef, in_kicked: bool, kicked: &mut u8, uncond: &mut u8) {
+    let m = routine::targets::player_mask(p);
+    if !in_kicked {
+        *uncond |= m;
+    }
+    *kicked |= m;
+}
+
 /// Walks `list` collecting target-index bitmasks `kicked` (used inside a
 /// kick-gated branch) and `uncond` (used unconditionally outside every
 /// kick-gated branch, or in both branches of a kick-gated `If`).
@@ -92,14 +102,14 @@ fn walk_kicked_targets(
                 walk_kicked_targets(v, in_kicked, kicked, uncond)
             }
             Effect::MayBy(p, v) => {
-                let m = routine::targets::player_mask(*p);
-                if in_kicked {
-                    *kicked |= m;
-                } else {
-                    *uncond |= m;
-                    *kicked |= m;
-                }
+                kicked_decider(*p, in_kicked, kicked, uncond);
                 walk_kicked_targets(v, in_kicked, kicked, uncond);
+            }
+            Effect::MayByElse(p, arms) => {
+                kicked_decider(*p, in_kicked, kicked, uncond);
+                for v in arms.iter() {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
             }
             Effect::ChooseOne(arms) | Effect::MayElse(arms) => {
                 for v in arms.iter() {
@@ -223,6 +233,12 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                 put(ctx, outside, with, routine::targets::player_mask(*p));
                 walk_only(v, ctx, outside, with);
             }
+            Effect::MayByElse(p, arms) => {
+                put(ctx, outside, with, routine::targets::player_mask(*p));
+                for v in arms.iter() {
+                    walk_only(v, ctx, outside, with);
+                }
+            }
             Effect::ChooseOne(arms) | Effect::MayElse(arms) => {
                 for v in arms.iter() {
                     walk_only(v, ctx, outside, with);
@@ -270,7 +286,9 @@ fn has_modes(list: &[Effect]) -> bool {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),
         Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => has_modes(v),
-        Effect::ChooseOne(arms) | Effect::MayElse(arms) => arms.iter().any(|v| has_modes(v)),
+        Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayByElse(_, arms) => {
+            arms.iter().any(|v| has_modes(v))
+        }
         Effect::ChooseAmong(lists) => lists.iter().any(|v| has_modes(v)),
         Effect::ForEachPlayer(x) => has_modes(&x.body),
         _ => false,

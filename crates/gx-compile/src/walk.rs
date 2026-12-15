@@ -38,7 +38,7 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             Effect::May(steps) | Effect::MayBy(_, steps) | Effect::MayOnceEachTurn(steps) => {
                 push(steps, out)
             }
-            Effect::ChooseOne(arms) | Effect::MayElse(arms) => {
+            Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayByElse(_, arms) => {
                 arms.iter().for_each(|a| push(a, out))
             }
             Effect::ChooseAmong(lists) => lists.iter().for_each(|a| push(a, out)),

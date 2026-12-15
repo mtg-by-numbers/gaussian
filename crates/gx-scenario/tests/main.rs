@@ -32,6 +32,7 @@ files! {
     cite_homes = "cite_homes.rs",
     colour_only_mutants = "colour_only_mutants.rs",
     coloured_mana_mutants = "coloured_mana_mutants.rs",
+    copy_relation = "copy_relation.rs",
     core_copy_mutants = "core_copy_mutants.rs",
     core_link_mutants = "core_link_mutants.rs",
     core_word_mutants = "core_word_mutants.rs",

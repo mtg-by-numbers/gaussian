@@ -426,6 +426,13 @@ pub(super) fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
     })
 }
 
+/// The target players a "may" decider reads, outside the gift's own targets.
+fn gift_decider(p: gx_ir::filter::PlayerRef, in_gift: bool, outside: &mut u8) {
+    if !in_gift {
+        *outside |= routine::targets::player_mask(p);
+    }
+}
+
 /// Walks `list` collecting the target indexes read outside a gift then-branch (CR 702.174m).
 fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mut u8) {
     use gx_ir::effect::Effect;
@@ -446,10 +453,13 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
             }
             Effect::May(v) | Effect::MayOnceEachTurn(v) => walk_gift_targets(v, in_gift, outside),
             Effect::MayBy(p, v) => {
-                if !in_gift {
-                    *outside |= routine::targets::player_mask(*p);
-                }
+                gift_decider(*p, in_gift, outside);
                 walk_gift_targets(v, in_gift, outside);
+            }
+            Effect::MayByElse(p, a) => {
+                gift_decider(*p, in_gift, outside);
+                a.iter()
+                    .for_each(|v| walk_gift_targets(v, in_gift, outside));
             }
             Effect::ChooseOne(a) | Effect::MayElse(a) => a
                 .iter()
