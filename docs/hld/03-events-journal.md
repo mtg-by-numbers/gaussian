@@ -726,7 +726,7 @@ view generations, so every view rebuilds.
 Generations only go up within a game (D11), even on rollback: a view entry
 that cached generation 41 must see 42 after a rollback, not 41 again. Each
 view entry keeps the generations it was built from; a refresh compares them
-against `derived.gen`. A blob import starts a new game epoch with every
+against `derived.gen`. The `CONTROL` generation is a posed decision's tag, so a rollback that finds the control header and decision record as the mark saved them (a listing's trial of a cast on the stack writes no frame) does not bump it; no view reads it. A blob import starts a new game epoch with every
 generation at zero, which is not a decrease.
 
 ### Chain hash

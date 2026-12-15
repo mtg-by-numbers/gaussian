@@ -310,3 +310,55 @@ fn a_counted_creature_outside_the_target_zones_is_not_tried() {
     assert!(listed, "the 20/20 is a candidate on the stack as in the hand");
     assert!(!walked, "the creature that counts the hand is in a graveyard");
 }
+
+/// CR 601.2e, 734.1: the trial of a cast on the stack is taken back whole, so
+/// listing a posed decision again leaves its tag: `apply` with the tag `step`
+/// returned works (#5564).
+#[test]
+fn listing_a_posed_decision_again_keeps_its_tag() {
+    use gx_core::control::{DecisionKind, Outcome, apply, step};
+    use gx_core::legal::{clear_tag, enumerate};
+    let mut w = World::new();
+    let seat = 0;
+    let mut src = StoreRng;
+    let mut log = ();
+    let mut dec: Option<gx_core::control::Decision> = None;
+    for _ in 0..64 {
+        let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+        let r = match dec {
+            None => step::<J, (), St, _>(&mut *w.g, &mut *w.d, &mut log, &mut env),
+            Some(d) => apply::<J, (), St, _>(&mut *w.g, &mut *w.d, &mut log, &mut env, d.tag, 0),
+        };
+        match r {
+            Ok(Outcome::Decision(d)) if d.kind == DecisionKind::Priority && d.seat == seat => {
+                dec = Some(d);
+                break;
+            }
+            Ok(Outcome::Decision(d)) => dec = Some(d),
+            other => panic!("expected a decision, got {other:?}"),
+        }
+        let _ = env;
+    }
+    let dec = dec.expect("seat 0 has priority");
+    assert_eq!(dec.kind, DecisionKind::Priority);
+    w.put(TIDE, seat, zone::battlefield(4));
+    let spell = w.put(HEAVY, seat, zone::hand(0));
+    // A card more in the hand: the creature is as big with the spell on the stack.
+    let n = w.hand_len(seat);
+    w.put(FILL, seat, zone::hand(0));
+    w.book = Book::new(n);
+    w.pool(seat, 2);
+    assert!(w.listed(seat, spell.slot).0, "the trial runs for this hand");
+    clear_tag(&mut w.x.legal_tag);
+    let tag = w.with(|cx| {
+        let posing = cx.frame(dec.frame).unwrap();
+        let mut out = [0u32; 64];
+        let mut sink = Sink::all(&mut out);
+        enumerate(cx, posing, dec.kind, &mut sink);
+        cx.decision().unwrap().unwrap().tag
+    });
+    assert_eq!(tag, dec.tag, "listing moved the decision's tag");
+    let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+    let r = apply::<J, (), St, _>(&mut *w.g, &mut *w.d, &mut log, &mut env, dec.tag, 0);
+    assert!(r.is_ok(), "{r:?}");
+}
