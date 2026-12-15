@@ -1,0 +1,46 @@
+# Two real creatures with flanking attack. One is blocked by a real creature
+# without flanking, which gets -1/-1 until end of turn and dies; the other is
+# blocked by a real creature with flanking, which is not weakened (CR 702.25,
+# 702.25a).
+scenario a-real-flanking-attacker-weakens-only-a-blocker-without-flanking
+cites 702.25 702.25a
+source cr-rule 702.25
+seats 2
+format duel
+tag keyword combat trigger oracle
+def "Lancer Stand-in" oracle 0bf619f9-4b19-404c-995f-f23a4b859dd4
+def "Sentry Stand-in" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+def "Rival Stand-in" oracle 0edf5bac-36a9-4f35-afd1-73f7e1aab51b
+
+[setup]
+card p1 battlefield "Lancer Stand-in" as @lancer1
+card p1 battlefield "Lancer Stand-in" as @lancer2
+card p2 battlefield "Sentry Stand-in" as @sentry
+card p2 battlefield "Rival Stand-in" as @rival
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @lancer1 p2
+p1 attack @lancer2 p2
+p1 pass
+p2 pass
+p2 block @sentry @lancer1
+p2 block @rival @lancer2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority blockers
+zone @sentry graveyard
+zone @rival battlefield
+power @rival 1
+toughness @rival 1

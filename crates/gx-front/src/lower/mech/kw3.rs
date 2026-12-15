@@ -54,6 +54,7 @@ pub const MECHANICS: [&str; 21] = [
     "Casualty",
     "Bargain",
     "Replicate",
+    "Conspire",
     "BloodthirstX",
     "JumpStart",
     "Fading",
@@ -107,6 +108,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.56a: the repeatable cost and the cast trigger, which
         // `replicate::abilities` makes; never one.
         "Replicate" => Err(refused()),
+        // CR 702.78a: the tap cost and the cast trigger, which
+        // `conspire::abilities` makes; never one.
+        "Conspire" => Err(refused()),
         // CR 702.136a: the face's own entry with the riot choice.
         "Riot" => return riot::mechanic(name, x),
         // CR 702.54a: the face's own entry with a conditional counter amount.
@@ -153,11 +157,15 @@ fn later(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// The abilities of a printed bushido, casualty or fading ability `a`, which lower to
 /// several (`dedup::push_ability`), or `None` when `a` is none of them.
-pub fn cost_and_triggers(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+pub fn cost_and_triggers(
+    a: &Value,
+    face: Option<&gx_ir::cost::ManaCost>,
+) -> Option<Result<Vec<Ability>, Refusal>> {
     bushido::abilities(a)
         .or_else(|| casualty::abilities(a))
         .or_else(|| bargain::abilities(a))
         .or_else(|| replicate::abilities(a))
+        .or_else(|| conspire::abilities(a, face))
         .or_else(|| ent_counters::abilities(a))
         .or_else(|| ravenous::abilities(a))
         .or_else(|| vanishing::abilities(a))
@@ -447,6 +455,7 @@ pub mod bestow;
 pub mod bloodthirst;
 pub mod bushido;
 pub mod casualty;
+pub mod conspire;
 pub mod graft;
 pub mod replicate;
 pub mod riot;

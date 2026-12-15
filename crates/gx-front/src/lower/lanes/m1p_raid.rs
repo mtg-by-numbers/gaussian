@@ -199,6 +199,18 @@ fn raid(h: &Value) -> Result<Num, Refusal> {
     ))))
 }
 
+/// Whether `v` is a triggered ability, or a delayed trigger an ability creates
+/// (CR 603.7), whose event is the player's attack, bare or with a condition on
+/// the event ("whenever you attack while ...", CR 603.2, 603.4).
+fn event_use(v: &Value) -> bool {
+    if !matches!(kind(v), Some("Triggered" | "CreateTrigger")) {
+        return false;
+    }
+    let ev = at(args(v), "event");
+    let ev = ev.get("Filtered").map_or(ev, |f| at(f, "event"));
+    player_attacks(ev).is_some()
+}
+
 /// Counts in `v`: `[uses of the player's attack event, uses that are a
 /// triggered ability's own event or an attack history]`.
 fn tally(v: &Value, n: &mut [u32; 2]) {
@@ -208,7 +220,7 @@ fn tally(v: &Value, n: &mut [u32; 2]) {
     let Some(members) = v.obj() else {
         return;
     };
-    if kind(v) == Some("Triggered") && player_attacks(at(args(v), "event")).is_some() {
+    if event_use(v) {
         n[1] += 1;
     }
     if attack_history(v).is_some() {

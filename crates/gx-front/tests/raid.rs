@@ -111,6 +111,28 @@ fn the_trigger_event_and_the_history_are_exempted() {
     assert!(!lower::lanes::exempt(&bare, KIND));
 }
 
+/// CR 508.3d, 603.2, 603.7: the player's attack under a condition on the event
+/// ("whenever you attack while ...") or in a delayed trigger an ability creates
+/// ("whenever you attack this turn") is a use of the event as a trigger's own;
+/// an attack event with no trigger around it is not.
+#[test]
+fn a_conditioned_or_created_attack_trigger_is_exempted() {
+    let ev = attacks("null", YOU);
+    let filtered = format!(
+        r#"{{"Filtered":{{"condition":{{"kind":"Compare","args":{{}}}},"event":{ev}}}}}"#
+    );
+    let trig = json::parse(triggered(&filtered).as_bytes()).expect("json");
+    assert!(lower::lanes::exempt(&trig, KIND));
+    let created = format!(
+        r#"{{"kind":"CreateTrigger","args":{{"event":{ev},"duration":"EndOfTurn","once":false}}}}"#
+    );
+    let created = json::parse(created.as_bytes()).expect("json");
+    assert!(lower::lanes::exempt(&created, KIND));
+    let outside = format!(r#"{{"kind":"Other","args":{{"event":{filtered}}}}}"#);
+    let outside = json::parse(outside.as_bytes()).expect("json");
+    assert!(!lower::lanes::exempt(&outside, KIND));
+}
+
 /// The controller's attacks counted over `window`.
 fn history(players: &str, window: &str) -> String {
     format!(

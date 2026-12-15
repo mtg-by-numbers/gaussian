@@ -330,3 +330,57 @@ fn shields_of_different_sources_are_numbered_together() {
         assert_eq!(code, Code::Illegal, "{again}: {out}");
     }
 }
+
+/// A creature with "{X}{G}{G}: deals X damage to each creature with flying".
+const SWEEPER: &str = "2d0c73da-ed8c-44fc-abd9-7c344b1f890d";
+/// A 2-toughness-or-more flier under it, and a ground creature.
+const FLIER: &str = "7744bae4-a8b7-44a5-9b4c-0048ad4cc448";
+
+fn sweep(pool: &str, actions: &str) -> (Code, String) {
+    run(
+        &format!(
+            "mana A = {{ {pool} }};\n\
+             card oracle \"{SWEEPER}\" as $source {{ owner = A; zone = battlefield; }}\n\
+             card oracle \"{FLIER}\" as $flyer {{ owner = A; zone = battlefield; }}\n\
+             card oracle \"{BEAR}\" as $ground {{ owner = B; zone = battlefield; }}"
+        ),
+        actions,
+    )
+}
+
+/// A bear: a ground creature, to show the sweep spares what does not fly.
+const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+
+#[test]
+fn an_activation_with_x_announces_it_before_the_hybrid_pass_and_pays_it() {
+    if !have_release() {
+        return;
+    }
+    // CR 107.3a, 602.2b: X = 3 is announced, not the first value listed (0).
+    let (code, out) = sweep(
+        "green: 2, colorless: 3",
+        "A activate $source ability printed 2 hold choosing { variable x = 3; };\n\
+         A pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    let (code, zero) = sweep(
+        "green: 2, colorless: 3",
+        "A activate $source ability printed 2 hold choosing { variable x = 0; };\n\
+         A pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{zero}");
+    assert_ne!(facts(&out), facts(&zero), "the X announced was ignored");
+}
+
+#[test]
+fn an_activation_with_x_above_what_the_pool_pays_is_illegal() {
+    if !have_release() {
+        return;
+    }
+    // CR 602.2b, 107.3a: {X}{G}{G} with five mana pays X = 3 at most.
+    let (code, out) = sweep(
+        "green: 2, colorless: 3",
+        "A activate $source ability printed 2 hold choosing { variable x = 4; };",
+    );
+    assert_eq!(code, Code::Illegal, "{out}");
+}

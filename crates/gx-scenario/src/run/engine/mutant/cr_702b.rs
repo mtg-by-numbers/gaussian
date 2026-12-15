@@ -122,6 +122,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["shroud-twice-is-not-targeted-by-anyone"],
     ),
     (
+        M::ShroudReadAsHexproof,
+        &["702.18a"],
+        &["a-real-shroud-creature-cannot-be-targeted-by-its-controller"],
+    ),
+    (
         M::ProtectionFirstQualityOnly,
         &["702.16g"],
         &["protection-from-two-colours-twice"],

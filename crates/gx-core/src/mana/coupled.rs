@@ -28,7 +28,8 @@ use crate::cost::{PipCost, WidePips};
 
 mod cost;
 pub use cost::COST_ADMIT;
-pub(crate) use cost::{pays_cost, tap_pay_key};
+pub(crate) use cost::{pays_cost, tap_forfeit, tap_pay_key};
+mod tap;
 
 /// Distinct coupled sources a supply holds (identical ones are counted).
 pub const COUPLED: usize = 4;
@@ -587,6 +588,9 @@ fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
         return Some(*sup);
     }
     let key = mana::key_of(w);
+    if w >> 24 != 0 {
+        return tap::forfeit_tap(sup, w);
+    }
     let mut out = *sup;
     let c = out
         .cells

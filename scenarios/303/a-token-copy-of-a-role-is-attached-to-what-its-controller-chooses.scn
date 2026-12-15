@@ -1,0 +1,76 @@
+# A real enchantment (Oracle id 3a646245-b8b7-4f91-a312-d5eea9a9e49a) makes a
+# token copy of another nonland permanent its controller controls in their
+# upkeep. The permanent is a Role token, an Aura made by a real instant (Oracle
+# id 646a2371-54c0-4492-ac2f-20f109d6108c). The copy is an Aura put onto the
+# battlefield other than by resolving as an Aura spell: its controller chooses
+# what it enchants, among every creature of every seat (CR 303.4f; copy: 707.2).
+# The choice does not target. The copy enters attached to the creature chosen.
+scenario a-token-copy-of-a-role-is-attached-to-what-its-controller-chooses
+cites 303.4f
+source cr-rule 303.4f
+seats 4
+format commander
+tag token copy attach oracle multiplayer
+def "Echo Tower" oracle 3a646245-b8b7-4f91-a312-d5eea9a9e49a
+def "Role Surge" oracle 646a2371-54c0-4492-ac2f-20f109d6108c
+def "Meadow Cat" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "River Hound" oracle 3cc99034-6eaf-4e45-9bff-57b74847343e
+
+[setup]
+card p3 hand "Role Surge" as @surge
+card p3 battlefield "Echo Tower" as @tower
+card p4 battlefield "Meadow Cat" as @cat
+card p1 battlefield "River Hound" as @hound
+mana p3 {R}
+await @role "Role"
+await-copy @twin @role
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p3
+
+[actions]
+p3 cast @surge target @cat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p3 1 enchantment
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose target @role
+
+[expect]
+decision p3 priority
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+offered choose @cat
+offered choose @hound
+
+[actions]
+p3 choose @hound
+
+[expect]
+tokens p3 2 enchantment
+attached @twin @hound
+attached @role @cat

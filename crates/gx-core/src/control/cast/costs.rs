@@ -693,6 +693,9 @@ pub(super) fn pre_mana_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let prog = cx.env.derive.prog;
     flashback_leg(cx.g, prog, o.slot).is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
+        || (addl != 0
+            && super::kick_cost::leg(cx.g, prog, o.slot, addl)
+                .is_some_and(|l| l.kind == leg::TAP_UNTAPPED))
         || super::required_cost::of_slot(cx.g, prog, o.slot, addl)
             .is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
 }
@@ -716,7 +719,9 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         cx.env.has_casting
             && alt_leg(cx.g, prog, o.slot).is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
     } else {
-        (addl != 0 && super::kick_cost::leg(cx.g, prog, o.slot, addl).is_some())
+        (addl != 0
+            && super::kick_cost::leg(cx.g, prog, o.slot, addl)
+                .is_some_and(|l| l.kind != leg::TAP_UNTAPPED))
             || (cx.env.has_casting
                 && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
                     .is_some_and(|l| l.kind != leg::TAP_UNTAPPED)

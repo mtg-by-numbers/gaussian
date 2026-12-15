@@ -114,6 +114,11 @@ group! {
     /// A creature tapped to convoke pays a mana ability's own mana cost as well
     /// as the spell's (wrong, CR 702.51a, 601.2g).
     ConvokePaysManaAbilityCost,
+    /// An artifact tapped to improvise is also counted as the mana ability that
+    /// taps it, the ability's activation not taking the improvise unit out
+    /// (wrong, CR 702.126a, 605.3a). Engine point `improvise-and-ability-both`
+    /// in `gx-core::mana::coupled`.
+    ImproviseAndAbilityBoth,
     /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
     CounterManaPotentialIgnored,
     /// A permanent tapped for another source's cost still pays its own mana
@@ -195,6 +200,7 @@ pub const POINTS: &[(M, &str)] = &[
         "convoke-pays-mana-ability-cost",
     ),
     (M::PotentialEachAltsUnread, "potential-each-alts-unread"),
+    (M::ImproviseAndAbilityBoth, "improvise-and-ability-both"),
     (
         M::CounterManaPotentialIgnored,
         "counter-mana-potential-ignored",
@@ -375,6 +381,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["convoke-never-pays-a-mana-abilitys-own-cost"],
     ),
     (
+        M::ImproviseAndAbilityBoth,
+        &["605.3"],
+        &["improvise-never-counts-an-artifact-as-its-own-mana-too"],
+    ),
+    (
         M::CounterManaPotentialIgnored,
         &["605.3a", "601.2g"],
         &["a-counter-removing-mana-ability-pays-per-counter"],
@@ -464,6 +475,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::coupled",
     ),
     (M::ConvokePaysManaAbilityCost, "gx-core::mana::coupled"),
+    (M::ImproviseAndAbilityBoth, "gx-core::mana::coupled"),
     (
         M::PotentialEachAltsUnread,
         "gx-core::control::activate::potential::alts",
@@ -508,6 +520,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostOneUnitAlts
         | M::CoupledCountedAddsOne
         | M::ConvokePaysManaAbilityCost
+        | M::ImproviseAndAbilityBoth
         | M::PotentialEachAltsUnread
         | M::CounterManaPotentialIgnored
         | M::TapCostSourceKeepsMana

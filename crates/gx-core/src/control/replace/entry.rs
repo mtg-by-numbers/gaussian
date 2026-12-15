@@ -725,10 +725,11 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let si = usize::from(gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot);
     // An object that enters as a copy is the copied card's Aura (CR 707.5).
     let copied = copied_value(cx, f, row);
+    let made = copy::created_entry(cx, f, row, si);
     cx.pull(gx_view::derive::ViewId::Chars).ok()?;
     let prog = cx.env.derive.prog;
     let v = cx.d.view();
-    let mut e = gx_view::chars::get(&v, si)?;
+    let mut e = made.or_else(|| gx_view::chars::get(&v, si))?;
     e.set_controller(seat);
     if let Some(c) = copied {
         e = crate::act::entering::aura::copy_entry(prog, c, seat);
