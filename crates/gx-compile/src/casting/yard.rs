@@ -36,6 +36,45 @@ pub(super) fn escape(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &mut Rows) -> R
     )
 }
 
+/// CR 601.3, 118.9: a graveyard cast for a cost of mana and one other part
+/// (a sacrifice, say) that is no escape: its mana is the record's `pips`, the
+/// part its one `alt` leg, and what enters is not marked. Beside any other way
+/// to cast with a leg, or a second permission from the graveyard, it refuses
+/// `engine:yard cost`.
+pub(super) fn yard_cost(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let bad = || "engine:yard cost".to_owned();
+    if rows.records.iter().any(|r| {
+        r.alternative()
+            || r.alt.kind != 0
+            || r.flashback()
+            || r.retrace()
+            || r.jump_start()
+            || r.escape()
+            || r.yard_cost()
+    }) {
+        return Err(bad());
+    }
+    let mut r = alternative(c, st)?;
+    if r.alt.kind == 0 {
+        return Err(bad());
+    }
+    // Wrong compile (CR 118.9, 601.2h): the cost's non-mana leg is dropped.
+    if crate::toggle::on("yard-cost-leg-dropped") {
+        r.alt = prog::Casting::NONE.alt;
+    }
+    push_unique(
+        rows,
+        prog::Casting {
+            flags: flag::YARD_COST,
+            ..r
+        },
+    )
+}
+
 /// CR 702.81a: retrace grants a graveyard cast permission with a required
 /// discard-a-land additional cost. Multiple instances are redundant; never
 /// combined with an alternative cost or another non-mana cost leg (stage

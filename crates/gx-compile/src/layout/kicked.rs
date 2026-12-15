@@ -1,11 +1,13 @@
 //! Kicked-spell target checks for [`super::spell_routine`] (CR 702.33g).
 //!
-//! A plain target read only when the spell was kicked is refused
-//! (`engine:kicked target`); a `TargetKind::KickedOnly` slot is the built form
-//! and must be read only inside the then-branch of `Cond::Kicked`, in a plain
-//! (not modal, not divided) spell.
+//! A plain target read only when the spell was kicked becomes a
+//! `TargetKind::KickedOnly` slot ([`promote`]: a bargained spell reads the same
+//! bits, CR 702.166d), or is refused (`engine:kicked target`) when it cannot
+//! (not a trailing slot, not a plain player, object or any-target kind). A
+//! `KickedOnly` slot is the built form and must be read only inside the
+//! then-branch of `Cond::Kicked`, in a plain (not modal, not divided) spell.
 
-use gx_ir::effect::{Body, Effect, TargetKind};
+use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
 use gx_ir::flow::Cond;
 
 use crate::filter::Refusal;
@@ -26,6 +28,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::Monarch(_)
         | Cond::MaxSpeed(_)
         | Cond::DayNight(_)
+        | Cond::FlipWon
         | Cond::HighestAmong(..)
         | Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
@@ -41,8 +44,19 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::AltCostPaid
         | Cond::SourceCast(_)
         | Cond::Renowned
+        | Cond::TributeNotPaid
         | Cond::DefenderHasMostLife => false,
     }
+}
+
+/// The target players a "may" decider reads: always read, and in the kicked
+/// part only when kicked.
+fn kicked_decider(p: gx_ir::filter::PlayerRef, in_kicked: bool, kicked: &mut u8, uncond: &mut u8) {
+    let m = routine::targets::player_mask(p);
+    if !in_kicked {
+        *uncond |= m;
+    }
+    *kicked |= m;
 }
 
 /// Walks `list` collecting target-index bitmasks `kicked` (used inside a
@@ -89,16 +103,16 @@ fn walk_kicked_targets(
                 walk_kicked_targets(v, in_kicked, kicked, uncond)
             }
             Effect::MayBy(p, v) => {
-                let m = routine::targets::player_mask(*p);
-                if in_kicked {
-                    *kicked |= m;
-                } else {
-                    *uncond |= m;
-                    *kicked |= m;
-                }
+                kicked_decider(*p, in_kicked, kicked, uncond);
                 walk_kicked_targets(v, in_kicked, kicked, uncond);
             }
-            Effect::ChooseOne(arms) => {
+            Effect::MayByElse(p, arms) => {
+                kicked_decider(*p, in_kicked, kicked, uncond);
+                for v in arms.iter() {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
+            }
+            Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
                 for v in arms.iter() {
                     walk_kicked_targets(v, in_kicked, kicked, uncond);
                 }
@@ -136,8 +150,36 @@ fn walk_kicked_targets(
     }
 }
 
+/// The targets of `b` with every slot read only inside a kicked branch marked
+/// [`TargetKind::KickedOnly`] (CR 702.33g, 702.166d: chosen only when the spell
+/// was kicked or bargained), or `None` when no slot is, or when the marked
+/// slots would not be the trailing ones, or one is no plain kind.
+pub(super) fn promote(b: &Body) -> Option<Vec<Target>> {
+    if b.targets.is_empty() {
+        return None;
+    }
+    let (mut kicked, mut uncond) = (0u8, 0u8);
+    walk_kicked_targets(&b.effects, false, &mut kicked, &mut uncond);
+    let gated = kicked & !uncond;
+    let first = (0..b.targets.len().min(8)).find(|i| gated & (1 << i) != 0)?;
+    let mut out = b.targets.clone();
+    for (i, t) in out.iter_mut().enumerate().skip(first) {
+        let base = match t.kind {
+            TargetKind::Player => TargetBase::Player,
+            TargetKind::Object(z) => TargetBase::Object(z),
+            TargetKind::Any => TargetBase::Any,
+            _ => return None,
+        };
+        if i >= 8 || gated & (1 << i) == 0 {
+            return None;
+        }
+        t.kind = TargetKind::KickedOnly(base);
+    }
+    Some(out)
+}
+
 /// Refuses a spell whose targets include one referenced only inside a kicked
-/// branch until CR 702.33g conditional target gating exists (`engine:kicked target`).
+/// branch that [`promote`] left plain (`engine:kicked target`).
 fn check_kicked_targets(b: &Body, only: u8) -> Result<(), Refusal> {
     if b.targets.is_empty() {
         return Ok(());
@@ -192,7 +234,13 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                 put(ctx, outside, with, routine::targets::player_mask(*p));
                 walk_only(v, ctx, outside, with);
             }
-            Effect::ChooseOne(arms) => {
+            Effect::MayByElse(p, arms) => {
+                put(ctx, outside, with, routine::targets::player_mask(*p));
+                for v in arms.iter() {
+                    walk_only(v, ctx, outside, with);
+                }
+            }
+            Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
                 for v in arms.iter() {
                     walk_only(v, ctx, outside, with);
                 }
@@ -239,7 +287,10 @@ fn has_modes(list: &[Effect]) -> bool {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),
         Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => has_modes(v),
-        Effect::ChooseOne(arms) => arms.iter().any(|v| has_modes(v)),
+        Effect::ChooseOne(arms)
+        | Effect::MayElse(arms)
+        | Effect::MayCast(arms)
+        | Effect::MayByElse(_, arms) => arms.iter().any(|v| has_modes(v)),
         Effect::ChooseAmong(lists) => lists.iter().any(|v| has_modes(v)),
         Effect::ForEachPlayer(x) => has_modes(&x.body),
         _ => false,
@@ -248,9 +299,9 @@ fn has_modes(list: &[Effect]) -> bool {
 
 /// The kicked-target checks of a spell body: the plain-target refusal, then
 /// the placement of every `KickedOnly` slot (CR 702.33g).
-pub(super) fn check(b: &Body) -> Result<(), Refusal> {
+pub(super) fn check(b: &Body, targets: &[Target]) -> Result<(), Refusal> {
     let mut only = 0u8;
-    for (i, t) in b.targets.iter().enumerate() {
+    for (i, t) in targets.iter().enumerate() {
         if i < 8 && matches!(t.kind, TargetKind::KickedOnly(_)) {
             only |= 1 << i;
         }

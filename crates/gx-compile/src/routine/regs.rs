@@ -28,6 +28,20 @@ impl Text<'_> {
         Ok(r)
     }
 
+    /// One past the highest target register still holding a target a later op
+    /// reads: `c.targets`, less the registers of the target words, which the top
+    /// of the body gathered into sets (CR 608.2b), so an op may overwrite them.
+    pub(crate) fn held(&self, c: &Compiled) -> u8 {
+        self.word
+            .as_ref()
+            .map_or(c.targets, |w| w.base.min(c.targets))
+    }
+
+    /// The target words gathered into sets (none unless compiled with a plan).
+    pub(super) fn words(&self) -> &[Vec<u8>] {
+        self.word.as_ref().map_or(&[], |w| &w.words)
+    }
+
     pub(super) fn pc(&self) -> usize {
         self.lines.len()
     }
@@ -50,7 +64,10 @@ impl Text<'_> {
                 floor = floor.max(r + 1);
             }
         }
-        for &(_, _, r) in &self.pre_counts {
+        for &(_, _, r) in &self.pre_counts.counts {
+            floor = floor.max(r + 1);
+        }
+        for &(_, _, r) in &self.pre_counts.tests {
             floor = floor.max(r + 1);
         }
         for &(_, r) in &self.bound {

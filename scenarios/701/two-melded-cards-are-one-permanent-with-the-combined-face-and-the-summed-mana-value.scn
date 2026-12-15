@@ -1,0 +1,47 @@
+# Four seats. p1 controls both cards of a meld pair, each a stand-in with its own
+# front face (no real pair compiles whole yet: the half with the meld ability
+# does not lower). A spell melds them: they become one permanent
+# with the combined back face's characteristics (CR 713.5c), a 9/10, and its
+# mana value is the sum of the two front faces' (CR 713.5c, 202.3c). Neither half
+# is a permanent of its own on the battlefield or a card left in exile (CR 701.42a).
+scenario two-melded-cards-are-one-permanent-with-the-combined-face-and-the-summed-mana-value
+cites 701.42a 713.5c
+source cr-rule 713.5c
+seats 4
+format commander
+tag meld faces
+def "Joined Giant" creature 9/10 colour W
+def "Left Stand In" creature 3/2 cost {3} colour W layout meld meld-with "Right Stand In" "Joined Giant"
+def "Right Stand In" creature 2/1 cost {2} colour W layout meld meld-with "Left Stand In" "Joined Giant"
+def "Meld Rite" sorcery cost {0} target creature target creature melds "Joined Giant"
+
+[setup]
+card p1 battlefield "Left Stand In" as @left
+card p1 battlefield "Right Stand In" as @right
+card p1 hand "Meld Rite" as @rite
+await @giant "Joined Giant"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @left 3
+mana-value @right 2
+
+[actions]
+p1 cast @rite target @left target @right
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant battlefield
+power @giant 9
+toughness @giant 10
+mana-value @giant 5
+count p1 battlefield 1
+count p1 exile 0

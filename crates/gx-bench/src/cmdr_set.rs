@@ -41,7 +41,8 @@ use gx_view::derive::Buffer;
 use crate::real::{Missing, Real};
 use crate::real_cmdr::SPELLS;
 use crate::real_cmdr::link::{self, List, Pool};
-use crate::real_cmdr::names::{Section, ids_tsv};
+use crate::real_cmdr::names::{self, Line, Resolved, Section, ids_tsv};
+use crate::real_cmdr::standins::{Stock, stand_in};
 use crate::suite::{Error, Run};
 use crate::transition::n4::{Dv, N, Policy, RealWorld, St};
 
@@ -229,7 +230,11 @@ pub fn list_of(text: &str) -> List {
 impl Fixture {
     /// Links `decks` and records one game per seed.
     pub fn new(pool: &Pool, decks: &[&str; N], seeds: &[u64]) -> Result<Self, Error> {
-        let lists: [List; N] = core::array::from_fn(|k| list_of(decks[k]));
+        Self::of_lists(pool, core::array::from_fn(|k| list_of(decks[k])), seeds)
+    }
+
+    /// [`Fixture::new`] over linked-ready lists.
+    fn of_lists(pool: &Pool, lists: [List; N], seeds: &[u64]) -> Result<Self, Error> {
         let l = link::link(pool, &lists).map_err(|r| Error::at("cmdr_set: link", r.by_reason))?;
         for k in 0..N {
             l.check(k, &FORMATS[FormatId::Commander as usize])
@@ -434,11 +439,84 @@ pub enum Task {
 /// `task` over any four lists: the games' lines, then the task's, as text;
 /// `Ok(None)` when the release is absent.
 pub fn table(decks: &[&str; N], seeds: &[u64], task: Task) -> Result<Option<String>, Error> {
+    table_with(decks, seeds, task, false)
+}
+
+/// The lists of `decks` with each card the compiler refuses replaced by a
+/// stand-in ([`stand_in`], as the training games do), and how many were
+/// replaced in each. The stock is read only when a list needs one.
+fn stood_lists(pool: &Pool, decks: &[&str; N]) -> Result<([List; N], [usize; N]), Error> {
+    let read: [Vec<Resolved>; N] = core::array::from_fn(|k| {
+        ids_tsv(decks[k])
+            .into_iter()
+            .zip(1..)
+            .map(|((count, id, section), at)| Resolved {
+                line: Line {
+                    count,
+                    name: String::new(),
+                    section,
+                    at,
+                },
+                oracle: Some(id),
+                by_name: false,
+                disagree: false,
+                nearest: Vec::new(),
+            })
+            .collect()
+    });
+    let needs = |l: &[Resolved]| {
+        l.iter().any(|r| {
+            r.oracle
+                .as_deref()
+                .is_none_or(|id| !pool.reasons(id).is_empty())
+        })
+    };
+    let stock = if read.iter().any(|l| needs(l)) {
+        Some(Stock::load(pool).map_err(|e| Error::at("cmdr_set: stand-in stock", e))?)
+    } else {
+        None
+    };
+    let mut counts = [0; N];
+    let lists = core::array::from_fn(|k| match &stock {
+        Some(st) if needs(&read[k]) => {
+            let s = stand_in(&read[k], pool, st);
+            counts[k] = s.pairs.len();
+            (names::list_of(&s.lines), s.failures)
+        }
+        _ => (names::list_of(&read[k]), Vec::new()),
+    });
+    let failed: Vec<_> = lists
+        .iter()
+        .flat_map(|(_, f): &(List, Vec<String>)| f.clone())
+        .collect();
+    if !failed.is_empty() {
+        return Err(Error::at("cmdr_set: stand-in", failed));
+    }
+    Ok((lists.map(|(l, _)| l), counts))
+}
+
+/// [`table`], with `standins`: a card that does not compile is replaced as
+/// training does, and a line `stand-ins: a b c d` (the count in each seat's
+/// list) follows the games. Without it such a card fails to link.
+pub fn table_with(
+    decks: &[&str; N],
+    seeds: &[u64],
+    task: Task,
+    standins: bool,
+) -> Result<Option<String>, Error> {
     let Some(pool) = pool()? else {
         return Ok(None);
     };
-    let mut fx = Fixture::new(&pool, decks, seeds)?;
+    let (mut fx, stood) = if standins {
+        let (lists, counts) = stood_lists(&pool, decks)?;
+        (Fixture::of_lists(&pool, lists, seeds)?, Some(counts))
+    } else {
+        (Fixture::new(&pool, decks, seeds)?, None)
+    };
     let mut out: String = fx.games.iter().map(|g| format!("{g}\n")).collect();
+    if let Some([a, b, c, d]) = stood {
+        out += &format!("stand-ins: {a} {b} {c} {d}\n");
+    }
     match task {
         Task::Check => {
             let c = fx.check_views()?;

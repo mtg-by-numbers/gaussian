@@ -72,7 +72,6 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // owner's graveyard (the casting family's).
     if live && !ability && dest == zone::graveyard(owner as usize) {
         dest = cast::origin::leave_to(cx, o).unwrap_or(dest);
-        dest = cast::origin::rebound::leave(cx, o, !removed, dest)?;
         dest = cast::origin::rider::leave(cx, o, !removed, dest);
     }
     // CR 608.3c: the Aura's target, read before the targets run is released.
@@ -94,7 +93,7 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             } else {
                 Pos::Bottom
             };
-            let mut zm = Event::zone_move(0, o.to_u32(), pack_dest(dest, pos), Cause::Resolve);
+            let mut zm = resolve_move(o, dest, pos, removed);
             if dest == zone::battlefield(cx.layout_seats())
                 && let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i))
                 && s.cast_as == gx_state::event::emit::cast_as::TRANSFORMED
@@ -133,6 +132,13 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
     }
     done(cx)
+}
+
+/// The `ZoneMove` of spell `o` leaving the stack for `dest` (CR 608.2n). CR
+/// 608.2b: a spell removed without resolving says so in `b`, which a rebound
+/// spell's replacement entry reads (`qual::RESOLVED`).
+fn resolve_move(o: ObjRef, dest: u8, pos: Pos, removed: bool) -> Event {
+    Event::zone_move(0, o.to_u32(), pack_dest(dest, pos), Cause::Resolve).with_b(u32::from(removed))
 }
 
 /// Where a resolved spell goes (CR 608.2n, 608.3): a permanent spell (one

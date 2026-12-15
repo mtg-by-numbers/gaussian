@@ -1,0 +1,68 @@
+# Four seats. A real enchantment (Oracle id 4cfaa5cf-cc3d-49a7-9544-38a8bb7e9ec1)
+# has its controller choose one of two words as it enters, and the first word
+# anchors a trigger for the start of each of the controller's main phases that
+# adds {G}{G} (CR 614.12b, 607.2m, 505.1). That is two triggers on one printed
+# ability, one for the precombat and one for the postcombat main phase, each
+# working only while the object's word is the first. The enchantment is cast in
+# the precombat main phase, after that phase has begun, so the first mana
+# arrives as the postcombat main phase begins, and the next one as the
+# controller's next precombat main phase begins.
+scenario a-real-chosen-word-enchantment-adds-mana-at-the-start-of-each-of-your-main-phases
+cites 505.1
+source cr-rule 505.1
+seats 4
+format commander
+tag triggers choice oracle multiplayer
+def "Stand-in Hold" oracle 4cfaa5cf-cc3d-49a7-9544-38a8bb7e9ec1
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Hold" as @hold
+card p1 battlefield "Green Field" as @f1
+card p1 battlefield "Green Field" as @f2
+card p1 battlefield "Green Field" as @f3
+card p1 battlefield "Green Field" as @f4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hold pay @f1 pay @f2 pay @f3 pay @f4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @hold battlefield
+chosen-word @hold 0
+pool p1 0
+
+# The postcombat main phase begins: the trigger is put, resolves, and the
+# pool holds {G}{G}.
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2

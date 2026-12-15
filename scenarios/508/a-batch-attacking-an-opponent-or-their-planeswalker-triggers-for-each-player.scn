@@ -1,0 +1,74 @@
+# A trigger on one or more creatures attacking one of your opponents or a
+# planeswalker they control (CR 508.3b, 603.2c): a real creature (Oracle id
+# 9cb741ae-14d6-4a8d-bfad-703abfe3682c) triggers once for each player attacked,
+# a planeswalker's controller included, and its group is the attackers of that
+# player only. p2 attacks p1 (the controller: no trigger), p3 with one creature
+# and p3's planeswalker with another (one trigger, two creatures), and p4 with
+# a fourth (a second trigger). Each trigger gives menace to its own group: the
+# one for p4 resolves first, and only p4's attacker has menace then.
+scenario a-batch-attacking-an-opponent-or-their-planeswalker-triggers-for-each-player
+cites 508.3b
+source cr-rule 508.3b
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Warmonger" oracle 9cb741ae-14d6-4a8d-bfad-703abfe3682c
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Ash Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Warmonger"
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+card p2 battlefield "Ash Bear" as @d
+card p3 battlefield "Ash Seer" as @seer counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b p3
+p2 attack @c p4
+p2 attack @d @seer
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p2 priority attackers
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+has-keyword @c menace
+not-keyword @a menace
+not-keyword @b menace
+not-keyword @d menace
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+has-keyword @b menace
+has-keyword @c menace
+has-keyword @d menace
+not-keyword @a menace

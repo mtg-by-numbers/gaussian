@@ -1,6 +1,6 @@
-# "If an event can't happen, a player can't choose to pay a cost that
-# includes that event" (CR 614.17b). "Discard a card" as a cost is a discard;
-# under "cards can't be discarded" the only card in hand cannot pay it, so the
+# When an event cannot happen, nobody can choose to pay a cost that includes
+# it (CR 614.17b). A discard-a-card cost is a discard; under an effect that
+# stops cards from being discarded the only card in hand cannot pay it, so the
 # ability is not offered; once the effect is gone it is.
 scenario a-discard-cost-cannot-use-a-card-that-cant-be-discarded
 cites 614.17b

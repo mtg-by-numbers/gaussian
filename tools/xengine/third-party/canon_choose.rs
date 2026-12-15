@@ -32,7 +32,8 @@ impl Canon {
         if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
             && let Some(all) = forced_pick(game, request)
         {
-            return Some(Answer::Cards(all));
+            // All of them, but their owner orders what goes on a library (CR 401.4).
+            return Some(Answer::Cards(self.put_order(game, me, &why, all)));
         }
         let mut chosen: Vec<ObjectId> = Vec::new();
         loop {
@@ -192,8 +193,9 @@ impl Canon {
         }
         let refs: Vec<u16> = rows.iter().map(|row| row.0).collect();
         let mut left: Vec<u32> = (0..rows.len() as u32).collect();
-        // Of one source's triggers, those another object grants it are numbered before its own, as gaussian's are.
-        left.sort_by_key(|&i| abilities.get(i as usize).is_none_or(|a| a.index < GRANTED));
+        // Of one source's triggers, those another object grants it are numbered before its own, and those as they are
+        // printed (`canon.rs` grain rule 6): partner B lists a keyword's where its definition does.
+        left.sort_by_key(|&i| abilities.get(i as usize).filter(|a| a.index < GRANTED).map_or(0, |&a| 1 + printed_line(game.cards.get(a.card).text, game.cards.ability(a).text())));
         let mut placed = Vec::with_capacity(rows.len());
         let mut early: Vec<Answer> = Vec::new();
         while left.len() > 1 {
@@ -234,6 +236,68 @@ impl Canon {
         Answer::Order(placed)
     }
 
+    /// Which of several replacement or prevention effects applies first (CR 616.1), as gaussian's `REPLACE`: one option
+    /// per effect, its source in `a` and the affected object in `b` (the asked player where the event is about none;
+    /// `canon.rs` "Replacement order"). Partner B asks it of the affected player; it was answered natively, off the record.
+    /// Effects gaussian leaves unasked ([`crate::canon_glue::alike`]) are not asked here either (the first applies); a
+    /// set of identical effects partner B shows as one option, where gaussian would list each, stops the game.
+    pub(crate) fn replacement(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> Answer {
+        if crate::canon_glue::alike(game, sources, hints, subject) {
+            return Answer::Index(0);
+        }
+        if hints.iter().any(|h| h.ends_with(" identical effects)")) {
+            self.sess.exception(ExceptionClass::Unencodable, "replacement order: equal effects shown as one");
+            return Answer::Index(0);
+        }
+        self.follow(game);
+        let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
+        let recs: Vec<OptRec> =
+            sources.iter().map(|&s| OptRec { kind: act::REPLACE, source: self.r(Some(s)), target: b, owner: owner_of(game, s), ..OptRec::default() }).collect();
+        let i = self.sess.decide(me.0, kind::REPLACE, 0, &recs, &at(game)).unwrap_or(0);
+        Answer::Index(i as u8)
+    }
+
+    /// Whose damage a prevention shield prevents (CR 615.7), as gaussian asks it (`canon.rs` "Replacement order"): one
+    /// `NUMBER` per source in ascending ref, how much of its damage the shield prevents. Partner B asks which source's
+    /// damage it prevents whole first, then the next, so only what such an order reaches is listed; the order that reaches
+    /// the split chosen answers this ask and the later ones of the same shield in this step, each with what is left. `None` when the damage is not known.
+    pub(crate) fn shield_split(&mut self, game: &Game, me: PlayerId, by: ObjectId, left: u32, cards: &[ObjectId], request: &Request) -> Option<Answer> {
+        let now = (at(game).turn, at(game).step, by, left);
+        if let Some((key, order)) = self.shield_order.as_mut().filter(|(key, _)| *key == now)
+            && let Some(i) = order.iter().position(|c| cards.contains(&c.0))
+        {
+            let (c, dealt) = order[i];
+            order.drain(..=i);
+            key.3 -= dealt.min(left);
+            return Some(Answer::Cards(vec![c]));
+        }
+        let dealt = shield_damage(game, request, by, cards).filter(|_| cards.len() <= 6)?;
+        let mut src: Vec<(u16, usize)> = cards.iter().enumerate().map(|(i, &c)| (self.r(Some(c)), i)).collect();
+        src.sort_unstable();
+        let mut ways: Vec<(Vec<usize>, Vec<u32>)> = crate::canon_glue::orders(cards.len())
+            .into_iter()
+            .map(|p| {
+                let (mut l, mut x) = (left, vec![0; cards.len()]);
+                for &i in &p {
+                    x[i] = dealt[i].min(l);
+                    l -= x[i];
+                }
+                (p, x)
+            })
+            .collect();
+        for (r, i) in src {
+            let mut xs: Vec<u32> = ways.iter().map(|w| w.1[i]).collect();
+            xs.sort_unstable();
+            xs.dedup();
+            let owner = owner_of(game, cards[i]);
+            let recs: Vec<OptRec> = xs.iter().map(|&x| OptRec { kind: act::NUMBER, source: r, mode: x as u16, owner, ..OptRec::default() }).collect();
+            let k = self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game))?;
+            ways.retain(|w| w.1[i] == xs[k]);
+        }
+        self.shield_order = Some((now, ways.first()?.0.iter().map(|&i| (cards[i], dealt[i])).collect()));
+        self.shield_split(game, me, by, left, cards, request)
+    }
+
     /// A "you may" as gaussian's `YES` / `NO` choose.
     pub(crate) fn may(&mut self, game: &Game, me: PlayerId, purpose: u64) -> Option<Answer> {
         let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
@@ -257,10 +321,13 @@ impl Canon {
     /// The modes of a modal spell or ability (CR 700.2) as gaussian's: one `CHOOSE` of `MODE` options per mode,
     /// `x` the mode's printed ordinal, a mode already chosen not offered again, nor one whose own cost cannot be paid
     /// beside those chosen (`mode_sets`).
-    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], least: usize, most: usize) -> Option<Answer> {
+    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], least: usize, most: usize, paws: Option<(u32, Vec<u32>)>) -> Option<Answer> {
         let mut left: Vec<u32> = eligible.to_vec();
         left.sort_unstable();
         left.dedup();
+        if let Some((budget, weights)) = paws {
+            return self.paw_modes(game, me, purpose, &left, budget, &weights);
+        }
         let mut chosen = Vec::new();
         for n in 0..most.max(least).min(left.len()) {
             let taken = chosen.iter().fold(0u32, |set, &m: &u32| set | 1 << m);
@@ -278,6 +345,27 @@ impl Canon {
             left.retain(|&m| m != offered[i]);
         }
         Some(Answer::Modes(chosen.into_iter().map(|m| m as u8).collect()))
+    }
+
+    /// Modes that cost pawprints and may be chosen again (CR 700.2d, 700.2i), as gaussian poses them: one `MODE` pick
+    /// at a time over the modes whose weight still fits the budget, a chosen one offered again, and `DONE`.
+    fn paw_modes(&mut self, game: &Game, me: PlayerId, purpose: u64, left: &[u32], budget: u32, weights: &[u32]) -> Option<Answer> {
+        let (mut chosen, mut spent) = (Vec::new(), 0);
+        loop {
+            let fits: Vec<u32> = left.iter().copied().filter(|&m| weights.get(m as usize).is_some_and(|w| spent + w <= budget)).collect();
+            if fits.is_empty() {
+                break;
+            }
+            let mut recs: Vec<OptRec> = fits.iter().map(|&m| OptRec { mode: m as u16, ..OptRec::new(act::MODE) }).collect();
+            recs.push(OptRec::new(act::DONE));
+            let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
+            if recs[i].kind == act::DONE {
+                break;
+            }
+            spent += weights[fits[i] as usize];
+            chosen.push(fits[i] as u8);
+        }
+        Some(Answer::Modes(chosen))
     }
 
     /// An "unless you pay" (CR 118.12) as the contract's `UNLESS` election, `PAY` or `DECLINE`, purpose 0, or with
@@ -437,6 +525,47 @@ impl Canon {
         })
     }
 
+    /// A number (CR 107.1) as gaussian's `MODE` over the numbers from `least` to `most`.
+    pub(crate) fn number(&mut self, game: &Game, me: PlayerId, least: u32, most: u32) -> Option<u32> {
+        let recs: Vec<OptRec> = (least..=most).map(|n| OptRec { mode: n as u16, ..OptRec::new(act::MODE) }).collect();
+        self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)).map(|i| least + i as u32)
+    }
+
+    /// "You may pay any amount of {E}" (CR 107.1c, 122.1, 608.2d): one number, as gaussian asks it. Partner B asks for one
+    /// counter at a time until the first "no"; the questions after the first are answered from the number.
+    pub(crate) fn energy(&mut self, game: &Game, me: PlayerId) -> Option<Answer> {
+        let owed = match self.energy_owed.take() {
+            Some(n) => n,
+            None => self.number(game, me, 0, game.state.player(me).energy())?,
+        };
+        self.energy_owed = Some(owed.saturating_sub(1));
+        Some(if owed > 0 { Answer::Yes } else { Answer::No })
+    }
+
+    /// One target of a copy whose controller may choose new ones (CR 707.10c), as gaussian asks it: the targets it may
+    /// have, the one it has among them, and the purpose the copy's. Partner B lists the others, and no answer keeps the one
+    /// it has; where that one is gone, and so illegal, keeping it is a `DONE`. `None` for what is no copy.
+    pub(crate) fn new_target(&mut self, game: &Game, me: PlayerId, candidates: &[Target], was: &Retargeting) -> Option<Answer> {
+        let spell = was.copy? == StackKind::Spell;
+        self.follow(game);
+        // The copy is made, and not on the stack until its targets are chosen.
+        let copy = game.state.objects.iter().rposition(|o| o.card_copy && o.zone == Zone::STACK).filter(|_| spell);
+        let copy = copy.map(|i| ObjectId(i as u32));
+        let purpose = copy.map_or(0, |c| purpose_of(act::CAST, self.r(Some(c)), owner_of(game, c)));
+        let stands = match was.current {
+            Target::Object(o) => game.state.zone(game.state.obj(o).zone).contains(&o),
+            _ => true,
+        };
+        let mut all = candidates.to_vec();
+        all.extend(stands.then_some(was.current));
+        let mut recs = all.iter().map(|t| self.target_rec(game, t)).collect::<Option<Vec<_>>>()?;
+        if !stands {
+            recs.push(OptRec::new(act::DONE));
+        }
+        let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
+        Some(Answer::Targets(candidates.get(i).copied().into_iter().collect()))
+    }
+
     /// A chosen creature type (CR 205.3m) as gaussian's `MODE` over its place in the contract's creature-type
     /// list (`canon.rs`, `MODE`); `names` are the engine's names of the choices. The index of the choice taken,
     /// `None` (native) when a choice is off the list.
@@ -501,6 +630,34 @@ impl Canon {
         }
         Some(Answer::Shares(shares))
     }
+}
+
+/// The damage each of `cards` would deal to what shield source `by` protects, read from a copy of the game that answers
+/// this ask and the shield's next ones with their first source (CR 615.7: what is dealt and what is prevented of it).
+fn shield_damage(game: &Game, request: &Request, by: ObjectId, cards: &[ObjectId]) -> Option<Vec<u32>> {
+    let (mut g, mut id, mut who, mut pick) = (game.clone(), request.id, request.player, *cards.first()?);
+    let from = g.log.len();
+    loop {
+        g.answer(id, who, Answer::Cards(vec![pick])).ok()?;
+        match g.pending().map(|r| (r.id, r.player, &r.kind)) {
+            Some((i, p, RequestKind::ChooseCards { purpose: Purpose::PreventDamageFrom(_), cards: c, .. })) => (id, who, pick) = (i, p, *c.first()?),
+            _ => break,
+        }
+    }
+    let log = g.log.get(from..)?;
+    let to = log.iter().find_map(|r| match &r.event {
+        Event::DamagePrevented { target, by: b, .. } if *b == by => Some(*target),
+        _ => None,
+    })?;
+    let dealt = |c: ObjectId| -> u32 {
+        log.iter()
+            .map(|r| match &r.event {
+                Event::Damage { source, target, amount, .. } | Event::DamagePrevented { source, target, amount, .. } if *source == c && *target == to => *amount,
+                _ => 0,
+            })
+            .sum()
+    };
+    Some(cards.iter().map(|&c| dealt(c)).collect())
 }
 
 /// Answers the pending request of `me`; whether the engine took it.

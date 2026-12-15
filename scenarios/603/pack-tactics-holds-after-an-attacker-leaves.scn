@@ -1,13 +1,13 @@
 # CR 603.4, 508.4: a real creature (Oracle id
-# 058062c7-071b-4b14-903d-ae8d2876b37f, 0/1) with an intervening "if you
-# attacked with creatures with total power 6 or greater this combat". p1
-# declares Pack Runner (0/1), Small Hound (2/2) and Big Hound (4/4) as
-# attackers (declared total power 6). While the trigger is on the stack, p2
+# 058062c7-071b-4b14-903d-ae8d2876b37f, 0/1) with an intervening condition that
+# its controller attacked with creatures of total power 6 or greater this
+# combat. p1 declares Pack Runner (0/1), Small Hound (2/2) and Big Hound (4/4)
+# as attackers (declared total power 6). While the trigger is on the stack, p2
 # destroys Big Hound so the remaining attacking power is only 2. Because the
 # condition names the past fact of this combat's declaration (CR 603.4, 508.4),
 # the trigger still resolves and p1 puts Hand Drake onto the battlefield tapped
-# and attacking p2. On p1's next combat, Pack Runner attacks alone (power 0),
-# so the intervening "if" is false and the ability does not trigger at all.
+# and attacking p2. On p1's next combat, Pack Runner attacks alone (power 0), so
+# the condition is false and the ability does not trigger at all.
 scenario pack-tactics-holds-after-an-attacker-leaves
 cites 603.4
 source cr-rule 603.4

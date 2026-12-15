@@ -13,11 +13,27 @@
 #                  (N=${MUTANTS_SWEEP_SHARDS:-48}), judged by `gx-scenario --test tests real::`
 #   advisories     cargo-deny's advisory database (needs the network)
 #   headroom       tracked .rs files within 50 lines of the 750-line cap, and those over it
+#   checkers-build release builds of gx-template, gx-bench and offers (REPORT_NO_BUILD=1 skips it)
+#   relations      `gx-template --relations --out DIR`: every passing scenario with its seats moved round
+#                  and with one irrelevant card added (#4377)
+#   offers         the dead-end check of `offers` over the deck lists of crates/gx-bench/tests/m1, a fixed
+#                  sample of decisions (#4458)
+#   cmdr-check     `gx-bench --cmdr-table check` over four of those lists
+#   checkers-summary  one line over the three steps' results
+#   (`checkers` runs the build, the three steps and the summary; `all` does not.) Each of the three prints
+#   one `checker NAME: STATUS findings=N new=M` line (STATUS: OK, FINDINGS, SKIP, STOPPED, ERROR); a finding
+#   whose key is not in $REPORT_PREV/NAME.keys (the last run's artifact) also prints `NEW NAME: KEY`. A
+#   missing card-data release prints SKIP and the summary counts it. They never fail; failing cases and
+#   logs are written under $REPORT_OUT/checkers, the job's artifact.
 #
 # REPORT_DIFF=FILE gives mutants a diff to use instead of asking git for one;
 # REPORT_HEAD_TIME=EPOCH overrides HEAD's committer timestamp for mutants-sweep;
 # REPORT_OUT=DIR overrides the output directory (default target/static-report);
 # REPORT_COVERAGE_LCOV=FILE overrides the all-inputs LCOV used to classify survivors;
+# REPORT_PREV=DIR holds the last run's checkers artifact (default $REPORT_OUT/previous);
+# REPORT_BIN=DIR holds the release binaries (default target/release); the deadlines in seconds are
+# CHECKERS_BUILD_DEADLINE (240), RELATIONS_DEADLINE (110), OFFERS_DEADLINE (90), CMDR_DEADLINE (40), and
+# OFFERS_ARGS is the fixed sample of decisions (default `--seeds 16 --every 1 --turns 12 --budget 300`);
 # REPORT_NO_TOOLS=1 skips the tool install (the tests set it).
 #
 # cargo-mutants copies the whole source tree into $TMPDIR before it builds, and /tmp can be RAM on
@@ -294,6 +310,134 @@ advisories() {
 	cargo deny --log-level error --config "$PWD/deny.toml" check advisories && echo "advisories: none"
 }
 
+CHK=$OUT/checkers
+PREV=${REPORT_PREV:-$OUT/previous}
+BIN=${REPORT_BIN:-$PWD/target/release}
+LISTS=crates/gx-bench/tests/m1
+OFFERS_ARGS=${OFFERS_ARGS:---seeds 16 --every 1 --turns 12 --budget 300}
+
+checkers_build() {
+	echo "== checkers-build [tier: report]"
+	[ -z "${REPORT_NO_BUILD:-}" ] || return 0
+	timeout --signal=TERM --kill-after=10 "${CHECKERS_BUILD_DEADLINE:-240}" \
+		cargo build --release -j "${GX_JOBS:-4}" -p gx-scenario --bin gx-template -p gx-bench --bin gx-bench --bin offers 2>&1 | tail -3
+	[ -x "$BIN/gx-template" ] || echo "checkers-build: no binary after the build (stopped or failed); the steps print ERROR"
+}
+
+# Runs a checker binary to $CHK/NAME.log under its deadline; sets RC to its exit code.
+checker_run() {
+	local name=$1 secs=$2 bin=$3
+	shift 3
+	mkdir -p "$CHK"
+	RC=0
+	if [ ! -x "$BIN/$bin" ]; then
+		RC=127
+		return 0
+	fi
+	timeout --signal=TERM --kill-after=10 "$secs" "$BIN/$bin" "$@" >"$CHK/$name.log" 2>&1 || RC=$?
+}
+
+# checker_done NAME STATUS DETAIL: prints the one summary line and a NEW line for every key of
+# $CHK/NAME.keys that the last run's artifact did not hold, and records "STATUS findings new".
+checker_done() {
+	local name=$1 status=$2 detail=$3 keys=$CHK/$1.keys n=0 new=0 basis=""
+	mkdir -p "$CHK"
+	if [ -s "$keys" ]; then
+		sort -u -o "$keys" "$keys"
+		n=$(wc -l <"$keys")
+		if [ -f "$PREV/$name.keys" ]; then
+			comm -23 "$keys" <(sort -u "$PREV/$name.keys") >"$CHK/$name.new"
+		else
+			cp "$keys" "$CHK/$name.new"
+			basis=" (no earlier artifact)"
+		fi
+		new=$(wc -l <"$CHK/$name.new")
+		sed "s/^/NEW $name: /" "$CHK/$name.new"
+	fi
+	[ "$status" != OK ] || [ "$n" -eq 0 ] || status=FINDINGS
+	echo "checker $name: $status findings=$n new=$new$basis${detail:+ -- $detail}"
+	echo "$status $n $new" >"$CHK/$name.status"
+}
+
+# Common ending of a checker step: statuses for a missing binary, a stop and a crash.
+checker_end() {
+	local name=$1 secs=$2 detail=$3
+	case $RC in
+	127) checker_done "$name" ERROR "no binary in $BIN (checkers-build first)"; return 0 ;;
+	124 | 137 | 143) checker_done "$name" STOPPED "stopped at the ${secs}s deadline; cut the sample, never the timeout"; return 0 ;;
+	esac
+	if grep -q '^[a-z_-]*: SKIP: ' "$CHK/$name.log"; then
+		checker_done "$name" SKIP "$(grep -m1 '^[a-z_-]*: SKIP: ' "$CHK/$name.log" | cut -c1-160)"
+		return 0
+	fi
+	if [ "$RC" -ne 0 ]; then
+		checker_done "$name" ERROR "exit $RC: $(tail -1 "$CHK/$name.log" | cut -c1-160)"
+		return 0
+	fi
+	checker_done "$name" OK "$detail"
+}
+
+relations() {
+	echo "== relations [tier: report]"
+	local secs=${RELATIONS_DEADLINE:-110}
+	rm -rf "$CHK/relations" "$CHK/relations.keys" "$CHK/relations.log"
+	checker_run relations "$secs" gx-template --relations --out "$CHK/relations"
+	# stderr lines: `rotate: finding PATH (Rotate(1)): why`; the key leaves out the why.
+	[ "$RC" -eq 127 ] || sed -nE 's/^(rotate|pad): finding (.*) \((.*)\): .*/\1 \2 \3/p' "$CHK/relations.log" >"$CHK/relations.keys"
+	checker_end relations "$secs" "$(grep -E '^(rotate|pad): [0-9]+ of' "$CHK/relations.log" 2>/dev/null | tr '\n' ';' | cut -c1-200)"
+}
+
+offers() {
+	echo "== offers [tier: report]"
+	local secs=${OFFERS_DEADLINE:-90}
+	rm -f "$CHK/offers.keys" "$CHK/offers.log" "$CHK/offers-hand.log"
+	# The hand-made first position (#4456), then the sample over the lists; one log.
+	checker_run offers-hand 20 offers --hand
+	# shellcheck disable=SC2086  # OFFERS_ARGS is a word list
+	checker_run offers "$secs" offers --lists "$LISTS" $OFFERS_ARGS
+	[ ! -f "$CHK/offers-hand.log" ] || cat "$CHK/offers-hand.log" >>"$CHK/offers.log"
+	# A fault is `FAIL seed= decision= action= card= board=[..]` then `  replay: offers --lists D --table T ...`.
+	[ "$RC" -eq 127 ] || awk '
+		/^(FAIL|ERROR) / { k = $1 " " $2 " " $3 " " $4 " " $5; next }
+		/^  replay: / { t = ""; for (i = 1; i <= NF; i++) if ($i == "--table") t = " table=" $(i + 1); if (k != "") { print k t; k = "" } }
+	' "$CHK/offers.log" >"$CHK/offers.keys"
+	local skipped
+	skipped=$(grep -c '^table [0-9]*: SKIP' "$CHK/offers.log" 2>/dev/null)
+	checker_end offers "$secs" "$(grep '^offers: decisions=' "$CHK/offers.log" 2>/dev/null | tr '\n' ';' | cut -c1-200) tables_skipped=${skipped:-0}"
+}
+
+cmdr_check() {
+	echo "== cmdr-check [tier: report]"
+	local secs=${CMDR_DEADLINE:-40}
+	rm -f "$CHK/cmdr.keys" "$CHK/cmdr.log"
+	checker_run cmdr "$secs" gx-bench --cmdr-table check 1,2 "$LISTS"/001.ids.tsv "$LISTS"/002.ids.tsv "$LISTS"/004.ids.tsv "$LISTS"/005.ids.tsv
+	# Success prints `views: N decisions, chars equal ...`; a failure is `... (seed, decision, slot)` or a text.
+	if [ "$RC" -ne 0 ] && [ "$RC" -ne 127 ] && [ "$RC" -lt 124 ]; then
+		grep -E 'cmdr_table|gx-bench' "$CHK/cmdr.log" | tail -1 | sed -E 's/[0-9]+ decisions//' | cut -c1-200 >"$CHK/cmdr.keys"
+		[ -s "$CHK/cmdr.keys" ] || echo "cmdr-table check failed" >"$CHK/cmdr.keys"
+	fi
+	checker_end cmdr "$secs" "$(grep -m1 '^views:' "$CHK/cmdr.log" 2>/dev/null)"
+}
+
+checkers_summary() {
+	echo "== checkers-summary [tier: report]"
+	local f st n new ran=0 skip=0 stop=0 err=0 fnd=0 nw=0 total=0
+	for f in relations offers cmdr; do
+		total=$((total + 1))
+		[ -f "$CHK/$f.status" ] || { err=$((err + 1)); continue; }
+		read -r st n new <"$CHK/$f.status"
+		case $st in
+		SKIP) skip=$((skip + 1)) ;;
+		STOPPED) stop=$((stop + 1)) ;;
+		ERROR) err=$((err + 1)) ;;
+		*) ran=$((ran + 1)) ;;
+		esac
+		fnd=$((fnd + n))
+		nw=$((nw + new))
+	done
+	echo "checkers: $total steps, $ran ran, $skip SKIP, $stop stopped, $err not run, findings=$fnd new=$nw"
+}
+
 headroom() {
 	echo "== headroom [tier: report]"
 	python3 -I tools/static/headroom.py || true
@@ -306,13 +450,25 @@ mutants) mutants ;;
 mutants-sweep) mutants_sweep ;;
 advisories) advisories ;;
 headroom) headroom ;;
+checkers-build) checkers_build ;;
+relations) relations ;;
+offers) offers ;;
+cmdr-check) cmdr_check ;;
+checkers-summary) checkers_summary ;;
+checkers)
+	checkers_build
+	relations
+	offers
+	cmdr_check
+	checkers_summary
+	;;
 all)
 	coverage
 	mutants
 	advisories
 	headroom
 	;;
-*) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|all]" ;;
+*) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|checkers|relations|offers|cmdr-check|all]" ;;
 esac
 echo "report: done (report-only; never fails)"
 exit 0

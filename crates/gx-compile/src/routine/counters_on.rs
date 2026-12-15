@@ -94,6 +94,32 @@ fn add_counters(
     })
 }
 
+/// What the prologue read of a moved target before its first effect: the
+/// counts ([`pre_count`]) and the history tests ([`pre_test`]).
+#[derive(Default)]
+pub(crate) struct PreReads {
+    /// `(kind, target, register)`.
+    pub(super) counts: Vec<(Option<Counter>, u8, u8)>,
+    /// `(target, filter, register)`.
+    pub(super) tests: Vec<(u8, gx_ir::filter::Filter, u8)>,
+}
+
+/// The register holding the answer of `Is(o, f)` that the prologue already
+/// read ([`pre_test`]), or else the source's counter test (`counter_test`).
+pub(super) fn answered(
+    o: ObjRef,
+    f: &gx_ir::filter::Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    if let ObjRef::Target(i) = o
+        && let Some(r) = pre_tested(i, f, t)
+    {
+        return Ok(Some(r));
+    }
+    super::counter_test::source_read(o, f, c, t)
+}
+
 /// The counts of a moved lone target (CR 122.1, 608.2h, 122.2): a target the
 /// body moves has no counters once it left, so each `CountersOn` of it is
 /// counted by `COUNT_COUNTERS` before the first effect (the target is legal
@@ -119,14 +145,50 @@ pub(super) fn pre_count(b: &gx_ir::effect::Body, t: &mut Text<'_>) -> Result<(),
         };
         let d = t.reg()?;
         t.lines.push(format!("COUNT_COUNTERS r{d}, r{i}, #{id}"));
-        t.pre_counts.push((k, i, d));
+        t.pre_counts.counts.push((k, i, d));
     }
     Ok(())
+}
+
+/// The this-turn history tests of a moved target (CR 120.3, 608.2h, 400.7):
+/// "exile target creature; if it was dealt damage this turn, ..." reads a
+/// fact the move clears and last known information does not keep, so each
+/// such `TEST` of a target the body moves runs before its first effect (the
+/// target is legal there, CR 608.2b), and the condition reads that register.
+pub(super) fn pre_test(
+    b: &gx_ir::effect::Body,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let moved = super::targets::moved_mask(b);
+    for (i, f) in super::targets::history::tests(b) {
+        if moved & (1 << i) == 0 || usize::from(i) >= t.targets.len() {
+            continue;
+        }
+        if crate::toggle::on("history-test-after-move") {
+            continue;
+        }
+        let fr = super::filter_ref_regs(c, &f, t)?;
+        let d = t.reg()?;
+        t.lines.push(format!("TEST r{d}, {fr}, r{i}"));
+        t.pre_counts.tests.push((i, f, d));
+    }
+    Ok(())
+}
+
+/// The register [`pre_test`] tested `f` of target `i` into, if it did.
+pub(super) fn pre_tested(i: u8, f: &gx_ir::filter::Filter, t: &Text<'_>) -> Option<String> {
+    t.pre_counts
+        .tests
+        .iter()
+        .find(|(j, g, _)| *j == i && g == f)
+        .map(|&(_, _, d)| format!("r{d}"))
 }
 
 /// The register [`pre_count`] counted `k` of target `i` into, if it did.
 fn pre_counted(k: Option<Counter>, i: u8, t: &Text<'_>) -> Option<String> {
     t.pre_counts
+        .counts
         .iter()
         .find(|&&(kk, ii, _)| kk == k && ii == i)
         .map(|&(_, _, d)| format!("r{d}"))

@@ -416,3 +416,80 @@ fn other_kind_choices_keep_their_refusal() {
         assert!(got.is_err(), "{got:?}");
     }
 }
+
+// "Each opponent chooses a creature with the greatest mana value among creatures
+// they control. Return those creatures" and "for each opponent, choose a creature
+// with the greatest power among creatures that player controls. Destroy those
+// creatures" (CR 608.2d, 101.4): `Effect::ChooseEach`.
+
+use gx_front::ir::effect::{ChooseEach, EachChooser, EachSeats};
+
+/// A creature of the loop's player with the greatest `property` among theirs.
+fn most_of_theirs(property: &str) -> String {
+    let theirs = format!(
+        r#"{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{}]}}"#,
+        controlled_by(BOUND)
+    );
+    let among = format!(
+        r#"{{"kind":"Zone","args":{{"kind":"Permanent","filter":{theirs},"scope":{{"Shared":"Battlefield"}}}}}}"#
+    );
+    let test = format!(
+        r#"{{"kind":"Compare","args":{{"comparison":"Equal","value":{{"kind":"Aggregate","args":{{"aggregation":"Maximum","objects":{among},"property":"{property}"}}}}}}}}"#
+    );
+    format!(
+        r#"{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{},{{"kind":"Property","args":{{"property":"{property}","test":{test}}}}}]}}"#,
+        controlled_by(BOUND)
+    )
+}
+
+fn each_opponent(chooser: &str, filter: &str, players: &str) -> String {
+    format!(
+        r#"{{"kind":"ForEachPlayer","args":{{"binding":0,"players":{players},"starting_with":null,"in_chosen_direction":false,"body":{{"instructions":[{}]}}}}}}"#,
+        choose(chooser, filter, &n_of(1))
+    )
+}
+
+const OPPONENTS: &str = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+
+fn each_one(ins: &[String]) -> ChooseEach {
+    let got = body(ins);
+    let Ok(effects) = got else {
+        panic!("lowers: {got:?}");
+    };
+    let [Effect::ChooseEach(x)] = effects.as_slice() else {
+        panic!("one ChooseEach, got {effects:?}");
+    };
+    (**x).clone()
+}
+
+#[test]
+fn each_opponent_chooses_among_theirs_and_the_picks_are_acted_on_together() {
+    let x = each_one(&[each_opponent(BOUND, &most_of_theirs("ManaValue"), OPPONENTS), destroy()]);
+    assert_eq!((x.seats, x.chooser, x.binding), (EachSeats::Opponents, EachChooser::Seat, 0));
+    assert_eq!(x.act, ChooseActKind::Destroy);
+    // The loop's own control conjunct is out; the one in the maximum stays.
+    let text = format!("{:?}", x.set);
+    assert_eq!(text.matches("Bound(0)").count(), 1, "{text}");
+}
+
+#[test]
+fn the_controller_chooses_among_each_opponents() {
+    let x = each_one(&[each_opponent(YOU, &most_of_theirs("Power"), OPPONENTS), destroy()]);
+    assert_eq!((x.seats, x.chooser), (EachSeats::Opponents, EachChooser::Controller));
+}
+
+/// The controller over every player, another count, another controller's set and
+/// a later read of the picks keep their refusal.
+#[test]
+fn other_each_choices_keep_their_refusal() {
+    let all = r#"{"kind":"All"}"#;
+    let theirs = creature_of(BOUND);
+    for (label, got) in [
+        ("controller over all", body(&[each_opponent(YOU, &theirs, all), destroy()])),
+        ("a set of the controller's", body(&[each_opponent(BOUND, &creature_of(YOU), OPPONENTS), destroy()])),
+        ("two picks", body(&[each_opponent(BOUND, &theirs, OPPONENTS).replace("\"Constant\",\"args\":1", "\"Constant\",\"args\":2"), destroy()])),
+        ("a read of the picks", body(&[each_opponent(BOUND, &theirs, OPPONENTS), destroy(), destroy()])),
+    ] {
+        assert!(got.is_err(), "{label}: {got:?}");
+    }
+}

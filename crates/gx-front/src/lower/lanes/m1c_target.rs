@@ -1,5 +1,5 @@
-//! `gx-front::lower::lanes::m1c_target`: "whenever a permanent becomes the
-//! target of a spell or ability" (CR 603.2, 115.1, 601.2c; #2368 M1P-15).
+//! `gx-front::lower::lanes::m1c_target`: a trigger on a permanent becoming the
+//! target of a spell or ability (CR 603.2, 115.1, 601.2c; #2368 M1P-15).
 //!
 //! The release's `EventSpec::BecomesTarget { kind: SpellOrAbility, objects,
 //! by }` lowers to [`TriggerEvent::BecomesTarget`]. `by` is the targeting

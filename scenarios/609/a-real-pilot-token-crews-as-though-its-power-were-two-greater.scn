@@ -1,0 +1,58 @@
+# CR 702.122a: crew N taps any number of untapped creatures with total power N or greater, and a
+# creature that "crews Vehicles as though its power were 2 greater" counts as that much (CR 609.4).
+# A real Vehicle (Oracle id 405a54b3-fb9f-4503-a4fc-3ba6a5e58205) makes a 1/1 Pilot token that does
+# so when Vehicles attack. Four seats: with the token a crew 3 Vehicle is crewed by that one 1/1
+# (1 + 2 = 3), so it is payable once the token exists; before the token no untapped creature can pay it.
+scenario a-real-pilot-token-crews-as-though-its-power-were-two-greater
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag trigger activate oracle multiplayer
+def "Stand-in Proto" oracle 405a54b3-fb9f-4503-a4fc-3ba6a5e58205
+def "Stand-in Karve" oracle 1e9b3c9e-07ae-4de5-8607-93773825f655
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Proto" as @proto
+card p1 battlefield "Stand-in Karve" as @karve
+card p1 battlefield "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 activate @proto ability 0
+p1 choose @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @proto creature
+tapped @wurm
+count p1 battlefield 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @proto p2
+
+[expect]
+tapped @proto
+not-offered activate @karve 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 4
+offered activate @karve 0

@@ -50,6 +50,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{Row, types};
 use gx_front::{lower, ogram};
 use gx_prog::spell::{Ability, Spell, Trigger};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 /// Nonland cards per deck, at most (the rest are basic lands).
@@ -66,7 +67,7 @@ pub struct RealBook {
     trigger_words: Vec<Vec<Vec<u32>>>,
     /// The spell routine's `ADD_MANA` constants per row.
     spell_words: Vec<Vec<u32>>,
-    /// Some row has a triggered ability (`Program::has_triggers`).
+    /// Some row has a triggered ability (`Features::triggers`).
     triggers: bool,
     /// The static abilities (`Program::statics`, `Program::part`).
     statics: statics::Statics,
@@ -84,7 +85,7 @@ pub struct RealBook {
     dfc: faces::Faces,
     /// Each row's layer-0 face, built once (`Program::face` is one copy).
     faces: Vec<Face>,
-    /// Some row has two or more cost-free mana abilities (`Program::has_flex_mana`).
+    /// Some row has two or more cost-free mana abilities (`Features::flex_mana`).
     flex: bool,
     /// Some row's cost has a hybrid or Phyrexian symbol (`Program::has_flex_pips`).
     flex_pips: bool,
@@ -171,8 +172,12 @@ impl Program for RealBook {
     fn layout(&self, card: u16) -> u8 {
         self.dfc.layout(card)
     }
-    fn has_faces(&self) -> bool {
-        self.dfc.any() || self.casting.any_morph()
+    fn features(&self) -> Features {
+        Features {
+            faces: self.dfc.any() || self.casting.any_morph(),
+            triggers: self.triggers,
+            flex_mana: self.flex,
+        }
     }
     fn split_flags(&self, card: u16) -> u8 {
         self.dfc.split_flags(card)
@@ -218,11 +223,6 @@ impl Program for RealBook {
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let (card, i) = trig::printed_ability(routine)?;
         self.ability_row(card, i)
-    }
-    #[rustfmt::skip]
-    fn has_triggers(&self) -> bool { self.triggers }
-    fn has_flex_mana(&self) -> bool {
-        self.flex
     }
     fn has_flex_pips(&self) -> bool {
         self.flex_pips
@@ -337,6 +337,9 @@ impl Program for RealBook {
     fn entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
         self.enter.of_card(self.dfc.row_of(card, f))
     }
+    fn entry_bound(&self, card: u16, f: u8) -> u8 {
+        self.enter.bound_of_card(self.dfc.row_of(card, f))
+    }
     fn has_entry_sizes(&self) -> bool {
         self.enter.any_sizes()
     }
@@ -372,12 +375,12 @@ impl Program for RealBook {
     fn static_cond_filter(&self, card: u16, f: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.cond_filter_of(self.dfc.row_of(card, f), i)
     }
-    fn has_dynamic_static_conds(&self) -> bool {
-        self.statics.any_dynamic()
-    }
-    fn has_unless_rules(&self) -> bool {
-        self.statics.any_unless()
-    }
+    #[rustfmt::skip]
+    fn has_dynamic_static_conds(&self) -> bool { self.statics.any_dynamic() }
+    #[rustfmt::skip]
+    fn has_hand_stack_reads(&self) -> bool { self.statics.any_hand_stack() }
+    #[rustfmt::skip]
+    fn has_unless_rules(&self) -> bool { self.statics.any_unless() }
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.part_filter(routine, part)
     }
@@ -390,12 +393,12 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { self.modes.pick_of_routine(routine) }
     modal::mode_methods!(self);
-    fn up_to_targets(&self, routine: u16) -> u16 {
-        upto::of(&self.rows, routine)
-    }
-    fn target_counts(&self, routine: u16) -> u16 {
-        upto::counts_of(&self.rows, routine)
-    }
+    #[rustfmt::skip]
+    fn up_to_targets(&self, routine: u16) -> u16 { upto::of(&self.rows, routine) }
+    #[rustfmt::skip]
+    fn target_counts(&self, routine: u16) -> u16 { upto::counts_of(&self.rows, routine) }
+    #[rustfmt::skip]
+    fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead> { upto::read_of(&self.rows, routine) }
     fn mode_history(&self, routine: u16) -> u8 {
         self.modes.history_of_routine(routine)
     }
@@ -542,7 +545,7 @@ impl Program for RealBook {
             .map_or(&[], |r| &r.combat)
     }
     #[rustfmt::skip]
-    fn has_player_rules(&self) -> bool { self.players.any() }
+    fn has_player_rules(&self) -> bool { self.players.any() || self.rare.turn_rules }
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { self.players.permits() }
     #[rustfmt::skip]

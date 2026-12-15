@@ -48,6 +48,8 @@ use crate::{cost, mana, target};
 mod affinity;
 mod announce;
 pub mod autopay;
+mod behold_leg;
+mod blight_leg;
 pub mod candidates;
 pub mod convoke;
 pub(crate) mod cost_link;
@@ -61,6 +63,7 @@ pub(in crate::control) mod faces;
 mod flash;
 mod flash_for;
 mod flex;
+mod forage_leg;
 mod fused_cost;
 mod gift;
 mod kick;
@@ -69,14 +72,16 @@ pub(crate) mod legend;
 mod list_help;
 mod mode_cost;
 pub(crate) mod modes;
+mod on_stack;
 pub(crate) mod origin;
+mod paid_cost;
 mod required_cost;
 pub(crate) mod suspend;
 mod target_pay;
 mod targets;
 mod timing;
 mod total;
-mod turn_bound;
+pub(crate) mod turn_bound;
 mod walk;
 use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of, unkicked_mask};
@@ -226,7 +231,7 @@ static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
 struct Listing<const MODS: bool, const FLEX: bool> {
-    /// Cells-only potential when `!has_flex_mana()` and no sacrificing source
+    /// Cells-only potential when `!features().flex_mana` and no sacrificing source
     /// is present: keeps `Flex` and `Multi` unzeroed on the hot path.
     cells: Option<[u32; gx_state::event::mana::CELLS]>,
     /// Full potential when flexible/multi sources or `supply()` need it.
@@ -389,7 +394,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             let part = cx.read(at + PART, 1) as u8;
             if announcing(&spell, part).is_some() || flex::pending(cx, f, o).is_some() {
-                return Ok(ask(seat));
+                return Ok(ask(modes::chooser::asked(cx, f, (&spell, part), seat)));
             }
             cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)
         }
@@ -407,11 +412,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::TARGETS => modes::targets_stage(cx, f, o, &spell, seat),
         stage::CHECK => {
-            if !modes::targets_legal(cx, o, &spell)? {
-                return abandon(cx, f);
-            }
-            if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
-                return resolving::new_targets_chosen(cx, f);
+            if let Some(flow) = resolving::check(cx, f, o, &spell)? {
+                return Ok(flow);
             }
             if !legend::slot_allowed(cx, o.slot, seat)? {
                 return abandon(cx, f);
@@ -434,6 +436,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.env.derive.prog.has_mana_spent() {
                 mana::spent::record(cx, o, &cells, &take)?;
             }
+            // CR 700.14: mana spent on a spell counts toward expending.
+            let paid = take.iter().map(|&n| u32::from(n)).sum();
+            crate::trigger::expend::record(cx, seat, paid)?;
             costs::after_pay(cx, f, o)
         }
         stage::COMMIT => commit(cx, f, o, seat),
@@ -547,7 +552,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
         // carry mask when it resolves into a permanent.
-        if fl & flag::ALT != 0 || origin::escape::cast_with(cx.g, o) {
+        if fl & flag::ALT != 0 || origin::escape::cast_with(cx.g, cx.env.derive.prog, o) {
             origin::designate_alt(cx, o)?;
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
@@ -621,7 +626,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if bound == count::Bound::Capped || divide::capped(cx, &spell, o, seat, i)? {
             return Ok(());
         }
-        let (by, ts) = (controller(cx.g, o), (spell.targets, i));
+        let by = controller(cx.g, o);
+        // CR 702.33g, 601.2c: a spell not kicked has no kicked-only target, so
+        // a later one does not strand this choice.
+        let specs = announce::active_targets(cx.g, &spell, o);
         // CR 601.2c, 601.2h: a reduction read from the target offers only
         // the targets that keep the cast payable.
         if i == 0 && target_pay::offer(cx, f, o, &spell, sink)? {
@@ -630,10 +638,16 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
         let lookahead = spell.modes == 0
             && (!cx.env.has_casting || origin::inactive_alt_mask(cx.g, prog, o) == 0);
-        listed(cx, ts, (o.slot, lookahead), (by, 0), |c| {
-            sink.push(code(class::CHOOSE, c));
-            true
-        })?;
+        // Decided once per listing: only a copy's new targets (CR 707.10c)
+        // may keep a target; every other cast lists as it always did.
+        if resolving::copys_new_targets(cx, f.at as usize, o) {
+            resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)?;
+        } else {
+            listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
+                sink.push(code(class::CHOOSE, c));
+                true
+            })?;
+        }
     }
     Ok(())
 }
@@ -700,7 +714,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
     let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
-    if !ok || candidates::feasible::joint::answer_repeats(cx, o, v, i) {
+    // CR 707.10c: the target left as it is, even illegal, is written by no one.
+    let repeats = candidates::feasible::joint::answer_repeats(cx, o, v, i);
+    if !ok && !repeats && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
+        return cx.set(at + CURSOR, 1, u64::from(i) + 1);
+    }
+    if !ok || repeats {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

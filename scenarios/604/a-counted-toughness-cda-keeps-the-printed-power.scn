@@ -1,0 +1,49 @@
+# A real creature card printed 2/* (Oracle id b1e4cf31-9efe-4aca-a3ba-cc2681109a2f)
+# whose characteristic-defining ability makes its toughness equal to the number of
+# Knights its controller controls (CR 208.2a, 604.3a). The ability defines
+# toughness alone: power stays the printed 2. It counts itself and works in every
+# zone: the copy in hand reads the same battlefield. A real Knight an opponent
+# exiles takes one off; a Knight under another player's control never counts.
+scenario a-counted-toughness-cda-keeps-the-printed-power
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag multiplayer layer cda oracle
+def "Dusk Knight" oracle b1e4cf31-9efe-4aca-a3ba-cc2681109a2f
+def "Plain Knight" oracle 5bb4961f-0a24-40f8-bfba-8618a9375c93
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Dusk Knight" as @k
+card p1 hand "Dusk Knight" as @held
+card p1 battlefield "Plain Knight" as @a
+card p2 battlefield "Plain Knight"
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+turn p1 main1 number 3
+priority p1
+
+[expect]
+power @k 2
+toughness @k 2
+power @held 2
+toughness @held 2
+
+[actions]
+p2 op MOVE @a exile
+
+[expect]
+power @k 2
+toughness @k 1
+power @held 2
+toughness @held 1

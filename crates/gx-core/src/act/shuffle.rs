@@ -41,6 +41,10 @@ pub trait ShuffleSource {
     /// Writes a shuffled order of `order.len()` cards of `seat`'s library; false when the source
     /// could not give one.
     fn shuffle(&self, seat: u8, order: &mut [u16]) -> bool;
+    /// Draws a random value in `0..bound` for `purpose` (die rerolls, CR 706.2b).
+    fn chance(&self, _purpose: gx_state::event::Purpose, _bound: u32) -> Option<u32> {
+        None
+    }
 }
 
 /// A batch's payload staging and the chance source its shuffles draw from.
@@ -68,6 +72,9 @@ impl<C: ChanceSource> ShuffleSource for Via<'_, C> {
     }
     fn shuffle(&self, seat: u8, order: &mut [u16]) -> bool {
         self.0.borrow_mut().shuffle_for(seat, order).is_ok()
+    }
+    fn chance(&self, purpose: gx_state::event::Purpose, bound: u32) -> Option<u32> {
+        self.0.borrow_mut().chance(purpose, bound).ok()
     }
 }
 

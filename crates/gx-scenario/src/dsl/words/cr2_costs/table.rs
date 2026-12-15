@@ -121,6 +121,11 @@ pub const WORDS: &[Word] = &[
         help: "modes-pick MIN MAX: choose MIN to MAX of the def's modes, each once (CR 700.2, 700.2d)",
     },
     Word {
+        name: "modes-chosen-by",
+        parse: modes_chosen_by,
+        help: "modes-chosen-by another: a player other than the caster chooses the modes; the caster picks which when there are several (CR 700.2e)",
+    },
+    Word {
         name: "surcharge",
         parse: surcharge,
         help: "surcharge {G}: a cost for each mode chosen past the first (CR 702.120a)",

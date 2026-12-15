@@ -72,6 +72,24 @@ fn own_zone<G: EmitStore>(g: &mut G, at: usize, seat: u8) -> Option<u8> {
     }
 }
 
+/// Whether the choice whose kind byte is `ckind` is among the cards a set
+/// register holds ([`super::kind::SET_ZONE`]): its candidates are those cards
+/// wherever they lie in a graveyard (CR 608.2c, 400.3), not only in the
+/// chooser's own.
+fn among_graveyards(ckind: u8) -> bool {
+    // Wrong on purpose under a mutant: only the chooser's own graveyard.
+    ckind & super::kind::SET_ZONE == super::kind::SET_ZONE
+        && !gx_state::mutant::on("choose-among-own-graveyard")
+}
+
+/// Marks the cards of every graveyard as asked, beside `ask` (CR 400.3).
+fn add_graveyards<G: EmitStore>(g: &mut G, ask: &mut [u64]) {
+    for s in 0..g.regions().n {
+        let more = asked(g, false, zone::graveyard(s));
+        ask.iter_mut().zip(more).for_each(|(w, m)| *w |= m);
+    }
+}
+
 /// Whether slot `i` is a candidate of the frame at `at` for `seat`: marked
 /// by [`begin`], then either in the seat's hand (a from-hand choice) or on
 /// the battlefield, phased in (CR 702.26b) and controlled by `seat` (layer
@@ -100,6 +118,14 @@ pub(crate) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8,
             && r.slots.get(i).is_some_and(|sl| {
                 sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0
             });
+    }
+    if among_graveyards(byte(g, at + CKIND)) {
+        let n = g.regions().n;
+        return marked
+            && g.regions()
+                .slots
+                .get(i)
+                .is_some_and(|sl| (0..n).any(|s| sl.zone == zone::graveyard(s)));
     }
     if let Some(own) = own_zone(g, at, seat) {
         return marked && g.regions().slots.get(i).is_some_and(|sl| sl.zone == own);
@@ -147,6 +173,11 @@ fn asked<G: EmitStore>(g: &mut G, sources: bool, field: u8) -> [u64; SLOT_WORDS 
         let all = r.slots.iter().enumerate();
         all.filter(|(_, sl)| super::mixed::source_zone(sl, r.n))
             .for_each(|(i, _)| note(i));
+        // CR 609.7a: any object an object on the stack refers to, even one
+        // that has left the zone it was in.
+        super::mixed::referred(r.slots, r.n)
+            .filter(|&i| i < r.slots.len())
+            .for_each(&mut note);
     } else {
         let held = zone::segment(r.order, r.zones, r.index, field);
         held.iter().for_each(|&i| note(usize::from(i)));
@@ -207,6 +238,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         x,
         ..FilterCx::default()
     };
+    crate::filter_cx::fill_names(cx.g, &cx.d.view(), prog, f, &mut fcx, 0);
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
     if f.reads_chosen() {
@@ -215,7 +247,12 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // CR 608.2h: the values the routine computed before the choice.
     let dest = cx.read(at as usize + DEST, 2) as u16;
     crate::filter_cx::regs::fill_frame(cx, &mut fcx, f, dest);
-    let ask = asked(cx.g, sources, field);
+    let mut ask = asked(cx.g, sources, field);
+    // CR 608.2c, 400.3: a choice among the cards a set register holds reads
+    // every graveyard, as its picks may lie in any of them.
+    if among_graveyards(own) {
+        add_graveyards(cx.g, &mut ask);
+    }
     for (k, mut left) in ask.into_iter().enumerate() {
         let mut word = 0u64;
         while left != 0 {

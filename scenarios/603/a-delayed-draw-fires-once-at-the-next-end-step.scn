@@ -1,5 +1,5 @@
-# A spell makes a delayed trigger "at the beginning of the next end step, draw
-# a card": nothing happens when it resolves, one card is drawn as the end
+# A spell makes a delayed trigger that draws a card at the next end step:
+# nothing happens when it resolves, one card is drawn as the end
 # step begins, and the next turn's end step draws nothing (603.7, 603.7b).
 scenario a-delayed-draw-fires-once-at-the-next-end-step
 cites 603.7 603.7b

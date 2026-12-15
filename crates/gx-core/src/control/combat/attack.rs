@@ -17,8 +17,9 @@
 //! per-goader targets read by [`super::require`], which makes the list hold
 //! only the options that reach the requirement maximum and withholds `DONE`
 //! while a creature able to obey its requirement has not attacked. The
-//! general solver hook is [`super::solver::attack_extendable`]. Attack costs
-//! (508.1g to 508.1j) are not built, so the 508.1a undo mark is not opened.
+//! general solver hook is [`super::solver::attack_extendable`]. Before the
+//! first decision the frame opens a CR 508.1a undo mark and closes it once
+//! tapping and any attack costs (508.1f to 508.1j) complete.
 
 use core::mem::offset_of;
 
@@ -57,6 +58,8 @@ pub mod pc {
     pub const PAY: u16 = 5;
     /// Observe all declared attackers in one closing batch (CR 508.1k, 508.1m, 508.2a).
     pub const OBSERVE: u16 = 6;
+    /// Choose optional attack exert costs (CR 508.1g, 701.43d).
+    pub const EXERT: u16 = 7;
 }
 
 /// Bits of `FrameAttackers.flags`.
@@ -66,9 +69,9 @@ mod flag {
 }
 
 const H: usize = FrameHeader::SIZE;
-const SEAT: usize = offset_of!(FrameAttackers, seat);
+pub(super) const SEAT: usize = offset_of!(FrameAttackers, seat);
 const FLAGS: usize = offset_of!(FrameAttackers, flags);
-const CURSOR: usize = offset_of!(FrameAttackers, cursor);
+pub(super) const CURSOR: usize = offset_of!(FrameAttackers, cursor);
 const DECLARED: usize = offset_of!(FrameAttackers, declared);
 const MARK: usize = offset_of!(FrameAttackers, mark);
 /// The 8-byte locked attack cost plan stored in `FrameAttackers.reserve`.
@@ -129,13 +132,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 Ok(())
             })?;
             if n != 0 {
-                // CR 508.1a: open the undo mark before the first decision when
-                // an attack cost is active so an unpayable cost rolls back.
-                if cx.env.derive.prog.has_combat_checks()
-                    && checks::Active::collect(cx).has_attack_costs()
-                {
-                    super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
-                }
+                // CR 508.1a: always open the undo mark before the first
+                // declare-attackers decision (508.1a, 734.1).
+                super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
                 let ask = Ask {
                     seat,
                     answerer: seat,
@@ -147,8 +146,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, pc::TAP)?;
         }
         pc::TAP => {
-            let marked = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::MARKED != 0;
-            let next = if marked || cx.env.derive.prog.has_combat_checks() {
+            let declared = cx.read(f.at as usize + DECLARED, 2) != 0;
+            let next = if declared && cx.env.derive.prog.has_combat_checks() {
+                cx.set(f.at as usize + CURSOR, 2, 0)?;
+                pc::EXERT
+            } else if cx.env.derive.prog.has_combat_checks() {
                 pc::TOTAL
             } else {
                 pc::OBSERVE
@@ -156,6 +158,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, next)?;
             super::attack_tap::tap(cx, f.at)?;
         }
+        pc::EXERT => return super::exert::run(cx, f),
         pc::TOTAL => total_cost(cx, f)?,
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
         pc::PAY => {
@@ -164,6 +167,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         pc::OBSERVE => {
+            super::pay::close_if_marked(cx, f, PAY_LAYOUT)?;
             cx.set_pc(f.at, pc::POP)?;
             observe(cx, f.at)?;
         }
@@ -201,6 +205,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if f.pc == pc::MANA {
         return super::pay::window(cx, f, PAY_LAYOUT, sink);
     }
+    if f.pc == pc::EXERT {
+        super::exert::enumerate(sink);
+        return Ok(());
+    }
     super::pull(cx)?;
     if options(cx, f, sink)? {
         sink.push(code(class::DONE, 0));
@@ -209,15 +217,15 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Shared per-listing facts for `DeclareAttackers`.
-struct Scan {
-    seat: u8,
+pub(super) struct Scan {
+    pub(super) seat: u8,
     walkers: SlotSet,
-    active: Active,
+    pub(super) active: Active,
     base_cost: Pips,
 }
 
 impl Scan {
-    fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    pub(super) fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         field: &SlotSet,
@@ -286,7 +294,7 @@ fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Whether a CR 508.1d requirement can stand in the way at all: the program
 /// has a rule or active attack-requirement check, and the attacking seat has a
 /// live opponent to attack.
-fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     active: &Active,
@@ -297,7 +305,7 @@ fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// CR 508.1d: `u` must attack now, and has at least one tax-free legal target
 /// that obeys a requirement.
-fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     scan: &Scan,
@@ -384,7 +392,7 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// CR 508.1a: an untapped creature `seat` controls that is not attacking,
 /// has no defender, or a rule lets it attack although it has (702.3b, 609.4: it keeps the keyword) and is not summoning sick unless it has haste
 /// (302.6, 702.10b).
-fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     seat: u8,
@@ -417,7 +425,7 @@ fn wrong_range(from: u8, s: u8, n: usize) -> bool {
 
 /// Pushes `slot`'s `ATTACK` codes: each live opponent, then each planeswalker
 /// an opponent controls, in slot order (CR 508.1b).
-fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     scan: &Scan,
     u: &Unit,
@@ -553,6 +561,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.pc == pc::MANA {
         return super::pay::answer(cx, f, PAY_LAYOUT, action);
     }
+    if f.pc == pc::EXERT {
+        return super::exert::resume(cx, f, action);
+    }
     super::pull(cx)?;
     match class_of(action) {
         class::DONE if owes(cx, f) => Err(StepError::OutOfRange),
@@ -670,20 +681,24 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == 0 {
         return Ok(());
     }
+    let attackers = k;
+    if cx.env.derive.prog.has_combat_checks() {
+        super::exert::apply_and_pend(cx, seat, &mut k)?;
+    }
     if !per_attacker_mutant() {
         let env = &mut *cx.env;
         let rows = env.staged.get(..k).unwrap_or(&[]);
         crate::trigger::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows)
             .map_err(crate::trigger::step_error)?;
     }
-    for j in 0..k {
+    for j in 0..attackers {
         let Some(obj) = cx.env.staged.get(j).map(|e| e.a) else {
             continue;
         };
         crate::trigger::keyword::decayed_attacks::<J, L, G>(cx.g, cx.d, cx.log, seat, obj)
             .map_err(crate::trigger::step_error)?;
     }
-    if k == 1 {
+    if attackers == 1 {
         crate::trigger::keyword::exalted_attacks_alone::<J, L, G>(
             cx.g,
             cx.d,

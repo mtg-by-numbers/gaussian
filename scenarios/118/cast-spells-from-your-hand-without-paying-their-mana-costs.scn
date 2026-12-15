@@ -1,4 +1,4 @@
-# "You may cast spells from your hand without paying their mana costs"
+# A permission to cast spells from hand without paying their mana costs
 # (CR 118.9): the free cast replaces the mana cost and nothing else, so an
 # additional cost still has to be paid (CR 118.8). With one mana in the pool
 # the spell whose additional cost is {1} is offered as a free cast and the

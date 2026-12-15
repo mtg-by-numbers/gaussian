@@ -85,8 +85,8 @@ fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
     Ok(out)
 }
 
-/// Level up (CR 702.87a): "{cost}: put a level counter on this permanent.
-/// Activate only as a sorcery."
+/// Level up (CR 702.87a): pay the cost for a level counter on this permanent,
+/// at sorcery speed.
 fn level_up(cost: &Value) -> Result<Ability, Refusal> {
     Ok(Ability::Activated {
         cost: super::ability::cost(cost)?,

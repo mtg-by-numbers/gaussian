@@ -1,5 +1,5 @@
-# "Enchanted creature loses all abilities and is a blue Frog creature with base
-# power and toughness 1/1": the colour and the size are set, not
+# An Aura strips the enchanted creature's abilities while making it a 1/1
+# blue Frog creature: the colour and the size are set, not
 # granted abilities, so losing all abilities takes the keyword and leaves them
 # (CR 113.12, 613.1d, 613.1e, 613.1f).
 scenario a-characteristic-set-survives-losing-all-abilities

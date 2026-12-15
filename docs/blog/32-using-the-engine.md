@@ -63,7 +63,7 @@ nothing runs them except the census table's build. Use Cargo for every binary yo
 | Job | Command | Profile | Others, and the issue that removes them |
 |---|---|---|---|
 | play one game | `gx-server` with `gx-play`, or `gx-web` (part 1) | `fast` locally; `release` in the image | none |
-| play a batch of games | `cargo run --release -p gx-bench --bin play -- runs/smoke.toml` | `release` for a published run; `--profile fast` otherwise | none |
+| play a batch of games | `cargo run --release -p gx-run --bin pair -- --seats fixed-commander,fixed-commander,fixed-commander,fixed-commander --seeds 1..16 --commit $(git rev-parse --short HEAD)` | `release` for a published run; `--profile fast` otherwise | none |
 | compare two bots | `cargo run --profile fast -p gx-run --bin pair -- --candidate <name> --field hbot --seeds 1..10 --commit $(git rev-parse --short HEAD)` | `fast` (the eval panel builds it so) | a binary of gx-run |
 | replay one seed | `bash tools/repro/seed.sh SEED` | `fast` | none |
 | a test that fails under load | `bash tools/repro/flake.sh CRATE TEST 20` | `dev` | none |
@@ -71,47 +71,22 @@ nothing runs them except the census table's build. Use Cargo for every binary yo
 | the card census | `cargo test -p gx-compile --test tests census:: -- --nocapture` | `dev` | none |
 | a gated bench row | `python3 tools/bench/regress.py` | `release` | none |
 | where a bench row's instructions go | `bash tools/repro/cost.sh ROW@SEATS` | `release` | none |
-| the fastest `play` binary | `bash tools/repro/fast.sh` | `release` plus profile-guided optimisation | `--bin gx-bench` builds the bench binary the same way |
+| the fastest `pair` binary | `bash tools/repro/fast.sh` | `release` plus profile-guided optimisation | `--bin gx-bench` builds the bench binary the same way |
 | cross-engine traces | the `xengine` binary of `gx-bench`, `tools/xengine/gaussian/README.md` | `fast` for correctness, `release` for a speed comparison | the gorge half moves out ([#2689](https://github.com/mtg-by-numbers/gaussian/issues/2689)) |
 | the container image | push a `v*` tag; `image.yml` builds `deploy/docker/Dockerfile` | `release` | none |
 
 Each script prints one verdict line at the end. Long output goes to a file under `.spike/`
 (gitignored); read its tail. Nothing is written under `/tmp`.
 
-## 4. Run files
+## 4. A batch of games
 
-A run file is a TOML table of games: four decks, seat orders, a seed range, the policy at
-each seat and what must hold at the end. The `play` driver plays every (order, seed) pair
-on worker threads and writes one JSON row per game.
-
-```toml
-[run]
-name = "smoke"
-decks = ["001", "002", "004", "005"]
-lists = "ids"
-standins = true
-orders = "cyclic"
-seeds = [1, 16]
-cap = 20000
-out = "out/smoke.jsonl"
-
-[[seat]]
-policy = "commander"
-
-[expect]
-loops = 0
-panics = 0
-same_at_workers = [1, 4]
-```
-
-That is `runs/smoke.toml` as it stands. Every table is strict: an unknown key or a wrong
-type is refused with its file and line. `play --check FILE` checks a file and plays
-nothing. The output is byte-identical at any worker count, rows carry the commit they were
-played at and no wall time, and a false `[expect]` line makes the run exit 1. The keys,
-the search settings and the match keys are in [`runs/README.md`](../../runs/README.md).
-
-A run file seats bots by their registry names, so a new bot plays in a batch the moment it
-is registered (part 1, section 5).
+A batch is one command line of `pair`: four seats (`--seats`), a seed range, the decks (the
+fixed ones, or `--lists DIR --decks A,B,C,D --standins true`), a cap (`--cap` decisions,
+`--turns`) and the commit. Each seed plays in every rotation, `--jobs N` plays games side by
+side, the result is one JSON file under `target/pair/`, and `--summary` prints a last line of
+games, ended, stalled and capped. Many jobs in one process are `--batch FILE`. A bot is seated
+by its registry name, so a new bot plays in a batch the moment it is registered (part 1,
+section 5).
 
 ## 5. The repro kit
 
@@ -122,11 +97,11 @@ is registered (part 1, section 5).
 
 | Verb | Question |
 |---|---|
-| `build.sh` | build the bench binary, the `play` binary and every test binary once for this commit |
+| `build.sh` | build the bench binary, the `pair` binary and every test binary once for this commit |
 | `seed.sh SEED` | what does one four-seat game of this seed do? |
 | `flake.sh CRATE TEST N` | does this test fail under load? |
 | `cost.sh ROW@SEATS` | where do a bench row's instructions go? |
-| `fast.sh` | what is the fastest `play` binary this commit builds, and does it play the same games? |
+| `fast.sh` | what is the fastest `pair` binary this commit builds, and does it play the same games? |
 
 </details>
 

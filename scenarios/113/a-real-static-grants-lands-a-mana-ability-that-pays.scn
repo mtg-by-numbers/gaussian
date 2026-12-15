@@ -1,8 +1,8 @@
 # A granted ability keeps its activation instructions (CR 113.10a), and a
-# granted "{T}: Add one mana of any color" is a mana ability like a printed
-# one. A real creature: "Lands you control have '{T}: Add one mana of any
-# color.'" (Oracle id 139b098c-d4be-4dca-9bde-9eb8ea97c7bf). p1's one land
-# prints "{T}: Add {G}" only; with the grant it also taps for blue, so a {U}
+# granted tap-for-any-colour ability is a mana ability like a printed one. A
+# real creature lets its controller's lands tap for one mana of any colour
+# (Oracle id 139b098c-d4be-4dca-9bde-9eb8ea97c7bf). p1's one land taps for {G}
+# only as printed; with the grant it also taps for blue, so a {U}
 # instant is castable from it alone and its payment taps that land. p2's land
 # gains nothing: the static names lands p1 controls. A choice of colours is one
 # mana ability per colour (CR 605.1a, 106.1), after the printed one: ability 2

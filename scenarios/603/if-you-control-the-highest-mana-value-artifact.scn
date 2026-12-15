@@ -1,10 +1,10 @@
-# "At the beginning of your end step, if you control the artifact with the
-# highest mana value or tied, draw a card": the greatest mana value among all
-# artifacts on the battlefield is found, and the controller must control one
-# with it (603.4, as the end step begins). With the controller's mana value 3
-# tied by p2's, the ability triggers: ties count. When p2 then brings an
-# artifact of mana value 5, the controller's 3 is no longer the highest, so the
-# next end step does not trigger it.
+# An end step trigger that draws a card if its controller controls the
+# artifact with the highest mana value, or one tied for it: the greatest
+# mana value among all artifacts on the battlefield is found, and the
+# controller must control one with it (603.4, as the end step begins). With
+# the controller's mana value 3 tied by p2's, the ability triggers: ties
+# count. When p2 then brings an artifact of mana value 5, the controller's
+# 3 is no longer the highest, so the next end step does not trigger it.
 scenario if-you-control-the-highest-mana-value-artifact
 cites 603.4
 source cr-rule 603.4

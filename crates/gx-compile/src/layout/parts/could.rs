@@ -31,6 +31,19 @@ pub(super) fn leg(f: &Filter, body: &Body, st: &Subtypes) -> Result<spell::Leg, 
     let [Effect::AddMana(v)] = body.effects.as_slice() else {
         return Err("engine:could-produce body".into());
     };
+    // The twin for a source with nothing to produce (CR 106.7): every amount
+    // is zero, and `n` is the set of types it stands for.
+    if !v.is_empty() && v.iter().all(|&(_, k)| k == 0) {
+        let mut n = gx_prog::spell_legs::COULD_NONE;
+        for &(m, _) in v {
+            n |= 1 << ty(m).ok_or_else(|| "engine:could-produce body".to_owned())?;
+        }
+        return Ok(spell::Leg {
+            kind: gx_prog::spell_legs::COULD_PRODUCE,
+            n,
+            filter: filter::compile(f, Site::Other, st)?,
+        });
+    }
     let &[(m, 1)] = v.as_slice() else {
         return Err("engine:could-produce body".into());
     };

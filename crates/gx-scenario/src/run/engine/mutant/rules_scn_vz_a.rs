@@ -26,6 +26,9 @@ group! {
     /// `CHOOSE_MAY` guarding one `FIGHT_EACH` body poses a choice even when
     /// no fight can happen (CR 608.2d, 701.14b broken).
     MayFightAlwaysAsks,
+    /// `CHOOSE_MAY` guarding `HIDDEN` of a land poses a choice even when its
+    /// controller can play no land (CR 305.2a, 305.2b, 608.2d broken).
+    MayHiddenLandAlwaysAsks,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -36,6 +39,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::MayMoveCountersAlwaysAsks, "may-move-counters-always-asks"),
     (M::MayFightAlwaysAsks, "may-fight-always-asks"),
+    (M::MayHiddenLandAlwaysAsks, "may-hidden-land-always-asks"),
 ];
 
 /// No mutation here is rule-wide: each is claim-scoped to its scenarios.
@@ -72,6 +76,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["115.6"],
         &["a-may-fight-asks-nothing-when-no-fight-can-happen"],
     ),
+    (
+        M::MayHiddenLandAlwaysAsks,
+        &["305.2a"],
+        &["a-real-hideaway-land-is-not-offered-when-no-land-play-is-left"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -79,6 +88,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MoveCountersIgnoresDestZone, "gx-core::exec::counters"),
     (M::MayMoveCountersAlwaysAsks, "gx-core::exec::counters"),
     (M::MayFightAlwaysAsks, "gx-core::exec::damage::fight"),
+    (M::MayHiddenLandAlwaysAsks, "gx-core::exec::hideaway"),
 ];
 
 impl Hooks for M {
@@ -98,7 +108,8 @@ impl Hooks for M {
             )),
             M::MoveCountersIgnoresDestZone
             | M::MayMoveCountersAlwaysAsks
-            | M::MayFightAlwaysAsks => None,
+            | M::MayFightAlwaysAsks
+            | M::MayHiddenLandAlwaysAsks => None,
         }
     }
 }

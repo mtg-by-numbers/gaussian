@@ -1,6 +1,6 @@
-# "The source of a triggered ability ... on the stack, or one that has
-# triggered and is waiting to be put on the stack, is the object whose ability
-# triggered" (CR 113.7): two identical artifacts stand side by side; a
+# Whether on the stack or still waiting to be placed there, a triggered
+# ability's source is the object whose ability triggered (CR 113.7): two
+# identical artifacts stand side by side; a
 # creature enters and only one of them is the watcher that triggers. Its
 # effect taps its own source, so the watcher taps and its twin does not, both
 # while the trigger waits and on the stack.

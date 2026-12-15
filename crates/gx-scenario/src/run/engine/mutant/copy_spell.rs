@@ -1,7 +1,7 @@
 // group: CopySpell + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::copy_spell`: the wrong engines of a
-//! card that copies a spell (CR 707.10, 707.10c, 112.2): one wrong compile
-//! ([`toggle`]) and two engine points ([`POINTS`], debug builds only).
+//! card that copies a spell (CR 707.10, 707.10c, 608.2h, 112.2): wrong
+//! lowers/compiles ([`toggle`]) and engine points ([`POINTS`], debug builds only).
 
 group! {
     CopySpell;
@@ -13,17 +13,41 @@ group! {
     CopyCountedAsCast,
     /// The same-targets copy asks for new targets all the same (CR 707.10).
     SameCopyAsks,
+    /// `NewTargets::Same` lowers with retargeting on (CR 707.10).
+    CopySameRetargets,
+    /// A trigger copying `EventSubject` copies its own source instead (CR 707.10, 608.2h).
+    CopyEventSubjectCopiesSource,
+    /// A counted copy expression makes only one copy (CR 707.10, 903.8).
+    CopyCountFixedOne,
+    /// "Targets only a single" hears a spell with any target that passes (CR 115.9b, 707.10d).
+    CastOnlyHearsAny,
+    /// A copy for each other object takes any object, legal or not (CR 707.10d).
+    CopyToSkipsLegality,
+    /// The copy that should target a named object keeps the original's target (CR 707.10e).
+    CopyToKeepsTarget,
+    /// The copies go on the stack in set order, never asked (CR 707.10d).
+    CopyOrderSetOrder,
 }
 
 const CAST: &str = "a-real-spell-copy-spell-is-not-cast-and-takes-a-new-target";
 const SAME: &str = "a-copy-that-keeps-its-targets-asks-nothing";
 const OTHER: &str = "a-real-spell-copy-is-controlled-by-the-one-who-copies-it";
+const REAL_SAME: &str = "a-real-cast-trigger-copies-permanent-and-targeted-spells-unchanged";
+const REAL_DELAYED: &str = "a-real-delayed-copy-trigger-copies-a-countered-spell";
+const REAL_ONLY: &str = "a-real-cast-trigger-hears-only-a-spell-with-one-target";
+const EACH: &str = "a-real-cast-trigger-copies-a-spell-for-each-other-creature-it-could-target";
+const TO: &str = "a-real-cast-trigger-copy-targets-the-named-creature-without-asking";
+const ORDER: &str = "a-real-cast-trigger-copies-go-on-the-stack-in-the-order-their-controller-chooses";
+const REAL_CMDR: &str = "a-real-delayed-trigger-copies-once-per-commander-cast";
 
 /// The `gx_state::mutant::on` name of each engine point.
 pub const POINTS: &[(M, &str)] = &[
     (M::RetargetSkipped, "copy-spell-keeps-targets"),
     (M::CopyCountedAsCast, "copy-spell-counts-as-cast"),
     (M::SameCopyAsks, "copy-same-targets-asks"),
+    (M::CopyToSkipsLegality, "copy-to-skips-legality"),
+    (M::CopyToKeepsTarget, "copy-to-keeps-target"),
+    (M::CopyOrderSetOrder, "copy-order-set-order"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -31,9 +55,20 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyBelongsToCaster, &["707.10c"], &[OTHER]),
-    (M::RetargetSkipped, &["707.10c"], &[CAST]),
-    (M::CopyCountedAsCast, &["707.10"], &[CAST]),
-    (M::SameCopyAsks, &["707.10"], &[SAME]),
+    (M::RetargetSkipped, &["707.10c"], &[CAST, REAL_DELAYED, REAL_CMDR]),
+    (M::CopyCountedAsCast, &["707.10"], &[CAST, REAL_SAME]),
+    (M::SameCopyAsks, &["707.10"], &[SAME, REAL_SAME]),
+    (M::CopySameRetargets, &["707.10"], &[REAL_SAME]),
+    (
+        M::CopyEventSubjectCopiesSource,
+        &["707.10", "608.2h"],
+        &[REAL_SAME, REAL_DELAYED, REAL_CMDR],
+    ),
+    (M::CopyCountFixedOne, &["707.10", "903.8"], &[REAL_CMDR]),
+    (M::CastOnlyHearsAny, &["707.10"], &[REAL_ONLY]),
+    (M::CopyToSkipsLegality, &["707.10d"], &[EACH]),
+    (M::CopyToKeepsTarget, &["707.10d", "707.10e"], &[EACH, TO]),
+    (M::CopyOrderSetOrder, &["707.10d"], &[ORDER]),
 ];
 
 /// The module each wrong engine breaks.
@@ -42,12 +77,28 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RetargetSkipped, "gx-core::exec::faces"),
     (M::CopyCountedAsCast, "gx-core::exec::faces"),
     (M::SameCopyAsks, "gx-core::exec::faces"),
+    (M::CopySameRetargets, "gx-front::lower::lanes::copy_spell"),
+    (M::CopyEventSubjectCopiesSource, "gx-compile::routine::copy_spell"),
+    (M::CopyCountFixedOne, "gx-compile::routine::copy_spell"),
+    (M::CastOnlyHearsAny, "gx-compile::layout::targeting"),
+    (M::CopyToSkipsLegality, "gx-core::control::resolve::copy_legal"),
+    (M::CopyToKeepsTarget, "gx-core::exec::copy_to"),
+    (M::CopyOrderSetOrder, "gx-core::exec::copy_order"),
 ];
 
 /// The wrong-compile toggle a variant turns on (`None` for an engine point).
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::CopyBelongsToCaster => Some("copy-spell-for-the-caster"),
-        M::RetargetSkipped | M::CopyCountedAsCast | M::SameCopyAsks => None,
+        M::CopySameRetargets => Some("copy-same-retargets"),
+        M::CopyEventSubjectCopiesSource => Some("copy-event-subject-copies-source"),
+        M::CopyCountFixedOne => Some("copy-spell-count-fixed-one"),
+        M::CastOnlyHearsAny => Some("spell-targets-only-dropped"),
+        M::RetargetSkipped
+        | M::CopyCountedAsCast
+        | M::SameCopyAsks
+        | M::CopyToSkipsLegality
+        | M::CopyToKeepsTarget
+        | M::CopyOrderSetOrder => None,
     }
 }

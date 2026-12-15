@@ -1,0 +1,77 @@
+# Four seats. A real flying artifact creature (Oracle id a07ceaca-9964-4c24-937e-090b6643b327)
+# reveals the top two cards of its controller's library when it enters (CR 701.20a, 608.2c),
+# the controller puts one into hand and the other into the graveyard, and gains 3 life
+# if the card put into the hand is an artifact card, found by the later part of the effect (CR 400.7j). Case 1: an artifact
+# and a land are revealed; taking the artifact gains 3. Case 2: taking the land gains
+# nothing, though an artifact went to the graveyard.
+scenario a-real-reveal-two-takes-one-and-gains-life-only-for-an-artifact
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag reveal choose life oracle multiplayer
+def "Stand-in Courier" oracle a07ceaca-9964-4c24-937e-090b6643b327
+def "Dim Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Courier" as @cc
+card p1 hand "Stand-in Courier" as @cd
+mana p1 {1}{W}{U}{1}{W}{U}
+card p1 library "Stand-in Courier" as @a1
+card p1 library "Dim Marsh" as @l1
+card p1 library "Dim Marsh" as @l2
+card p1 library "Stand-in Courier" as @a2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a1
+offered choose @l1
+
+[actions]
+p1 choose @a1
+
+[expect]
+zone @a1 hand
+zone @l1 graveyard
+life p1 43
+
+[actions]
+p1 cast @cd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @l2
+offered choose @a2
+
+[actions]
+p1 choose @l2
+
+[expect]
+zone @l2 hand
+zone @a2 graveyard
+life p1 43

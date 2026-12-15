@@ -1,0 +1,37 @@
+# A creature with horsemanship can block a creature with or without
+# horsemanship, and one without it blocks only the one without (CR 702.31b). A
+# real ground creature and a real horsemanship creature attack; the defender's
+# real horsemanship creature is offered against both, its real ground creature
+# against the ground one only.
+scenario a-real-horsemanship-creature-may-block-a-creature-without-it
+cites 702.31b
+source cr-rule 702.31b
+seats 2
+format duel
+tag combat keyword oracle
+def "Rider Stand-in" oracle f7fa054f-39cb-47d3-a55d-3f70ae164063
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Bear" as @runner
+card p1 battlefield "Rider Stand-in" as @rider
+card p2 battlefield "Rider Stand-in" as @guard
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 attack @rider p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @guard @runner
+offered block @guard @rider
+offered block @bear @runner
+not-offered block @bear @rider

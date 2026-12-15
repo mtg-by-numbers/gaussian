@@ -8,7 +8,10 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
-use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::change::Change;
+use gx_ir::keyword::Keyword;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Prop, Zone};
 use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::value::{Cmp, Value};
@@ -239,6 +242,30 @@ fn rest_in_the_lookers_order() {
     assert!(compile(&x, &Subtypes::default()).is_ok());
 }
 
+/// CR 107.1b, 608.2h: a number the game gives is computed once into a
+/// register and is the count of cards taken from the top; a compare against X in
+/// the pick of a spell still reads the announced X.
+#[test]
+fn a_number_the_game_gives_is_the_count() {
+    let n = Value::Expr(Box::new(gx_ir::arith::Expr::Most(
+        Prop::ManaValue,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Type(CardType::Artifact),
+        },
+    )));
+    let b = body(vec![arrange(n, Take::UpTo(1), HAND, Rest::BottomChosen)]);
+    let c = compile(&b, &Subtypes::default()).expect("a counted look compiles");
+    assert!(!c.x, "the count reads the game, not X");
+    let mut x = arrange(Value::X, Take::Any, HAND, Rest::Bottom);
+    if let Library::LookArrange { pick, .. } = &mut x {
+        *pick = Filter::Compare(Prop::ManaValue, Cmp::Le, Value::X);
+    }
+    let c = compile(&body(vec![x]), &Subtypes::default()).expect("compiles");
+    assert!(c.x, "reads X");
+}
+
 #[test]
 fn each_refusal_is_named() {
     let many = arrange(Value::Fixed(256), Take::UpTo(1), HAND, Rest::Bottom);
@@ -277,4 +304,44 @@ fn each_refusal_is_named() {
         refusal(&body(vec![exiled])),
         "engine:look arrange rest exile"
     );
+}
+
+/// The reveal that puts one creature card onto the battlefield with three
+/// +1/+1 counters, the rest staying (CR 701.20a, 110.2a, 122.6, 614.1c), and the
+/// grant that reads the arrival next (CR 608.2c, 611.2c): the picks are copied
+/// to a free set register for the loop, `s0` collects the objects that arrive,
+/// and `ADD_COUNTERS` stages the counters in the move's own batch (#257 is
+/// `+1/+1 | ENTERING`).
+#[test]
+fn a_reveal_enters_a_card_with_counters_and_a_grant_reads_the_arrival() {
+    let reveal = Library::RevealArrangeCounters {
+        player: PlayerRef::You,
+        n: Value::Fixed(10),
+        pick: Filter::Type(CardType::Creature),
+        take: Take::Exactly(1),
+        tapped: false,
+        counter: Counter::PlusOne,
+        count: Value::Fixed(3),
+        rest: Rest::Stay,
+    };
+    let b = body(vec![reveal.clone()]);
+    let text = "TAKE_TOP s1, ctx.controller, #10; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
+        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33025; \
+        SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; SET_OP s2, s0, #1; \
+        COLLECT_NEXT s0; BATCH_OPEN; FOR_EACH_IN r0, s2, #16; \
+        PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; ADD_COUNTERS r0, #257, #3; \
+        NEXT #12; BATCH_CLOSE; RET";
+    assert_eq!(ops_of(&b), want(text));
+    let hexproof = Effect::Continuous(Continuous {
+        duration: Duration::UntilYourNextTurn,
+        changes: vec![Change::GrantKeyword(Keyword::Hexproof)],
+        on: Recipient::Objects(ObjSet::Created(0)),
+    });
+    let with_grant = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Library(Box::new(reveal)), hexproof],
+        ..Default::default()
+    };
+    let c = compile(&with_grant, &Subtypes::default()).expect("the grant reads the arrival");
+    assert!(c.library);
 }

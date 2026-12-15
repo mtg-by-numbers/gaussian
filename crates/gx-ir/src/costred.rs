@@ -30,6 +30,11 @@ pub enum Scale {
     /// Multiplied by the number of counters of this kind on the ability's
     /// source permanent (CR 601.2f, 122.1).
     PerSourceCounter(Counter),
+    // #2733 granted affinity (D-LABEL append)
+    /// Multiplied by the number of permanents of this card type the caster
+    /// controls when the cost is set (CR 601.2f, 702.41a: "spells you cast have
+    /// affinity for artifacts").
+    PerControlled(crate::filter::CardType),
 }
 
 /// A static ability's change to the cost of spells (CR 601.2f, 118.7).

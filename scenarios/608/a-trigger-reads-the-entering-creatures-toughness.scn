@@ -1,5 +1,6 @@
-# "Whenever another creature you control enters, you gain life equal to that
-# creature's toughness": the ability reads the entering creature through the
+# An enters trigger on each other creature its controller owns gains life equal
+# to that creature's toughness: the ability reads the entering creature through
+# the
 # event group of a single-event trigger, whose one member is the object the
 # trigger fired for, so the life gained is its toughness (CR 603.2, 608.2h).
 scenario a-trigger-reads-the-entering-creatures-toughness

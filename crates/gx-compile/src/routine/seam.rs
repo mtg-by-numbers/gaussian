@@ -16,10 +16,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::MayCastThisTurn(o) => cast_permit::line(*o, c, t),
         Effect::TurnRule(r) => super::turn_rule::line(r, t),
         Effect::CreateShield(x) => shield::line(x, c, t),
-        Effect::PreventNext { to, amount } => shield::prevent_next(to, amount, c, t),
+        Effect::PreventNext { to, amount } => shield::prevent_next(to, amount, None, c, t),
         Effect::PreventNextFromChosenSource { sources, to } => {
-            shield::prevent_next_from_chosen_source(sources, to.as_ref(), c, t)
+            shield::prevent_next_from_chosen_source(sources, to.as_ref(), None, c, t)
         }
+        Effect::RedirectNext { shield, dest } => shield::redirect_next(shield, *dest, c, t),
         Effect::PlayHidden { link } => hidden::line(*link, c, t),
         Effect::Reflexive { after, body } => reflexive::line(*after, body, c, t),
         Effect::SacrificeAny { players, set } => sacrifice_any::line(*players, set, c, t),
@@ -32,10 +33,19 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             tapped,
         } => put_from_hand::line(filter, *upto, *tapped, c, t),
         Effect::CreateTokensTapped(k) => tokens::line_tapped(k, c, t),
+        Effect::CreateTokensSized(k, (p, n)) => tokens::line_sized(k, (p, n), c, t),
         Effect::ReturnAfter { objects, until } => super::until::returned(objects, *until, t),
         Effect::BecomeMonarch(p) => {
             let s = super::player(p, t)?;
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));
+            Ok(())
+        }
+        // CR 727.2: designation 1 is the initiative; the engine hands it over (`exec::status`).
+        Effect::TakeInitiative(p) => {
+            let s = super::player(p, t)?;
+            // Test-only wrong compile: the monarch designation (`mutant::cr_compile_d`).
+            let id = u8::from(!crate::toggle::on("take-initiative-makes-monarch"));
+            t.lines.push(format!("DESIGNATE {s}, #{id}, #0"));
             Ok(())
         }
         // CR 701.49a: the engine moves the marker or starts a dungeon (`exec::venture`);

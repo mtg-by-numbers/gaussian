@@ -1,4 +1,4 @@
-# "Whenever this creature attacks for the first time each turn" counts each
+# A trigger on this creature's first attack each turn counts each
 # declared attack on that object across combat phases of the same turn, resets
 # when a new turn begins, and ignores a creature put onto the battlefield
 # attacking (CR 603.2, 508.1, 508.4, 506.1, 400.7, 514.2).

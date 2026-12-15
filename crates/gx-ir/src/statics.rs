@@ -245,6 +245,10 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         ),
         // The values hold no bits in the key, as `PumpExpr`'s.
         Change::SetBasePtExpr { .. } => (25, 0, 0, None),
+        // The counted filter holds no bits in the key, as the permissions'.
+        Change::BoastCostLess { generic, each } => {
+            (26, i32::from(*generic), i32::from(each.is_some()), None)
+        }
     }
 }
 

@@ -18,7 +18,9 @@ use gx_view::ce::part::{Face, copy_val, layout};
 use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod door;
+mod size;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
+use size::token_size;
 
 /// Card types that cannot enter the battlefield face up or be turned to by a
 /// face change (CR 304.4, 307.4, 400.4a, 701.27e, 701.28e, 701.40g):
@@ -59,7 +61,8 @@ impl Exec<'_> {
                     let imm = Self::imm(a);
                     let (dst, size) =
                         (gx_prog::copy::sized_dst(imm), gx_prog::copy::sized_reg(imm));
-                    (Arg::Reg(dst), Some(Arg::Reg(size)))
+                    let tough = gx_prog::copy::sized_toughness_reg(imm).map(Arg::Reg);
+                    (Arg::Reg(dst), Some((Arg::Reg(size), tough)))
                 } else {
                     (a, None)
                 };
@@ -76,13 +79,20 @@ impl Exec<'_> {
                 // CR 111.3, 608.2h: the size is read once, here, before the
                 // token exists; a count that moves later does not move it.
                 let size = match size {
-                    Some(r) => match self.val(routine, r, pc, op)? {
-                        Some(n) => Some(token_size(g, n, seat)),
-                        None => {
+                    Some((r, tough)) => {
+                        let p = self.val(routine, r, pc, op)?;
+                        // CR 208.2: toughness has a register of its own when
+                        // the two numbers differ; both are read before the token.
+                        let t = match tough {
+                            Some(t) => self.val(routine, t, pc, op)?,
+                            None => p,
+                        };
+                        let Some((p, t)) = p.zip(t) else {
                             self.kill(dst);
                             return Ok(());
-                        }
-                    },
+                        };
+                        Some(token_size(g, (p, t), seat))
+                    }
                     None => None,
                 };
                 self.create_token::<J, L, G>(
@@ -286,6 +296,11 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
+        let to = op == Opcode::CopyStackObjectTo;
+        // CR 707.10d, 707.10e: the copy of `TO` waits for its target's legality.
+        if to && !self.copy_legal(routine, ins, pc)? {
+            return Ok(());
+        }
         // CR 707.10: only a stack object, or a spell that left it with an
         // image held (608.2h), is copied; else the routine goes on.
         let raw = self.val(routine, b, pc, op)?;
@@ -293,7 +308,8 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let Some(who) = self.val(routine, c, pc, op)? else {
+        let who = if to { Self::copy_controller() } else { c };
+        let Some(who) = self.val(routine, who, pc, op)? else {
             self.kill(a);
             return Ok(());
         };
@@ -318,6 +334,9 @@ impl Exec<'_> {
             .with_b(orig.obj.to_u32())
             .with_seat(seat);
         self.stage(orig.held(ev), pc)?;
+        if to {
+            self.stage_copy_target(g, routine, (c, o, orig.obj), pc)?;
+        }
         // Remember the slot and whether the original had targets across a
         // `Replace` suspension (CR 707.10, 707.10c, 616.1).
         // `COPY_STACK_OBJECT_SAME` keeps the original's targets and asks nothing.
@@ -554,7 +573,9 @@ impl Exec<'_> {
             face_change::TRANSFORM | face_change::CONVERT
                 if s.status & status::FACE_DOWN == 0
                     && s.pile == 0
-                    && self.work.derive.prog.layout(s.card) != layout::MELD
+                    && (self.work.derive.prog.layout(s.card) != layout::MELD
+                        // Engine point (CR 713.1c): wrong, a meld card transforms.
+                        || gx_state::mutant::on("meld-card-transforms"))
                     && !crate::control::daynight::bound(self.work.derive.prog, v, s, si) =>
             {
                 // Engine point (CR 701.28a): converting turns a permanent to its
@@ -679,27 +700,6 @@ impl Exec<'_> {
         self.aux = 0;
         Ok(())
     }
-}
-
-/// A token's size from the number its effect read: a negative number is 0
-/// (CR 107.1b); power and toughness are the one number.
-#[inline(never)]
-#[cold]
-fn token_size<G: EmitStore + ?Sized>(g: &mut G, n: u32, seat: u8) -> (i16, i16) {
-    let mut n = n as i32;
-    if gx_state::mutant::on("token-size-read-late") {
-        // Wrong: the number is taken once the token has entered, so it counts
-        // the token (here: every permanent the seat controls, plus it).
-        let r = g.regions();
-        let bf = zone::battlefield(r.n);
-        n = 1 + r
-            .slots
-            .iter()
-            .filter(|s| s.zone == bf && s.controller() == seat)
-            .count() as i32;
-    }
-    let n = i16::try_from(n.max(0)).unwrap_or(i16::MAX);
-    (n, n)
 }
 
 /// A live patch row holding exactly `body`, with room for more holders.

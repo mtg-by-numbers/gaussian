@@ -12,13 +12,10 @@
 
 use std::path::{Path, PathBuf};
 
-use gx_bench::real::Missing;
-use gx_bench::real::RealBook;
+use gx_bench::real::{Missing, RealBook};
 use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::names::{self, Line, Resolved, Section};
-use gx_bench::real_cmdr::stamp::Stamp;
-use gx_bench::real_cmdr::standins::stand_in;
-use gx_bench::real_cmdr::{self};
+use gx_bench::real_cmdr::{self, stamp::Stamp, standins::stand_in};
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
 use gx_encode::facts::{CardFacts, card_key};
@@ -46,8 +43,6 @@ pub type St = n4::Store;
 pub type Dv = n4::Derived;
 /// Seats of the four-seat layout.
 pub const N: usize = n4::N;
-/// The format row every game plays.
-const FORMAT: u8 = FormatId::Commander as u8;
 /// Where the header keeps the seats that left (CR 800.4a).
 pub(crate) const LEFT: usize = core::mem::offset_of!(SeatHeader, left);
 /// Where it keeps `GameOver`'s winners (CR 104.2).
@@ -70,9 +65,10 @@ pub struct Tables {
     pub decks: [Vec<u16>; N],
     /// Each deck's commander.
     pub commanders: [u16; N],
-    /// The game's seat count, 2 to [`N`] (`--game-seats`, issue #4180): seat
-    /// `k < seats` plays deck `k`; the layout stays n4 and the rest are empty.
+    /// The game's seat count, 2 to [`N`] (`--game-seats`, issue #4180).
     pub seats: usize,
+    /// The format row games play (`Commander` or `Pauper`).
+    pub format: FormatId,
     /// Where the lists came from, for the output header.
     pub source: Source,
     /// What was stood in, for the output header (zeros when nothing was).
@@ -88,7 +84,7 @@ pub struct Tables {
 
 /// The facts table of `book`, built once for the run, with each card's
 /// stable key (`rows/4`): `ids[i]` is card `i + 1`'s Oracle id.
-fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<CardFacts, String> {
+pub(super) fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<CardFacts, String> {
     let cards = u16::try_from(book.len()).unwrap_or(u16::MAX);
     let keys: Vec<i32> = ids.iter().map(|id| card_key(id.as_ref())).collect();
     let f = CardFacts::build(book, cards).with_keys(&keys)?;
@@ -97,7 +93,7 @@ fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<CardFacts, Stri
 
 /// The Oracle ids of the program `link::link` makes of `lists`, by card id
 /// (index = id - 1): the distinct cards its lines name, in Oracle-id order.
-fn oracle_ids<'a>(pool: &'a Pool, lists: &'a [List]) -> Vec<&'a str> {
+pub(super) fn oracle_ids<'a>(pool: &'a Pool, lists: &'a [List]) -> Vec<&'a str> {
     let mut ids: Vec<&str> = lists
         .iter()
         .flat_map(|l| l.main.iter().map(|(c, _)| c).chain(&l.commanders))
@@ -147,6 +143,7 @@ pub fn fixed() -> Result<Tables, String> {
         decks: c.decks,
         commanders: c.commanders,
         seats: N,
+        format: FormatId::Commander,
         source: Source::Fixed,
         standins: Stamp::none(N),
         max_turns: u32::MAX,
@@ -181,32 +178,36 @@ impl Tables {
     }
 }
 
-/// The four `.ids.tsv` deck lists under `dir`, linked into one program the
-/// way `gx-bench`'s M1 verdict links them: with `decks`, the four named
-/// stems in that order (seat 0 first); without it, every list in `dir`,
-/// sorted by file name, which must be four.
-///
-/// With `standins`, a card that does not compile is replaced by a stand-in
-/// from the pool before the link, as the `play` runner's `standins = true`
-/// does (`gx_bench::real_cmdr::standins`); a card with no stand-in is still a
-/// refusal. Without it the lists link as written or not at all.
+/// The `.ids.tsv` deck lists under `dir`, linked into one program (with `decks`,
+/// the named stems in seat order; without it, every list in `dir`). With `standins`,
+/// uncompiling cards are replaced from the stand-in stock before linking.
 pub fn lists(dir: &Path, decks: Option<&[String]>, standins: bool) -> Result<Tables, String> {
     lists_for(dir, decks, decks.map_or(N, <[String]>::len), standins)
 }
 
-/// [`lists`] at `seats` seats (2 to [`N`]): without `decks`, `dir` must hold
-/// `seats` `.ids.tsv` files; with `decks`, `decks` names the `seats` stems.
+/// [`lists`] at `seats` seats (2 to [`N`]) under Commander rules.
 pub fn lists_for(
     dir: &Path,
     decks: Option<&[String]>,
     seats: usize,
     standins: bool,
 ) -> Result<Tables, String> {
+    lists_for_format(dir, decks, seats, standins, FormatId::Commander)
+}
+
+/// [`lists`] at `seats` seats (2 to [`N`]) validated and played under `format`.
+pub fn lists_for_format(
+    dir: &Path,
+    decks: Option<&[String]>,
+    seats: usize,
+    standins: bool,
+    format: FormatId,
+) -> Result<Tables, String> {
     let found = match decks {
         Some(stems) => named(dir, stems)?,
         None => every(dir, seats)?,
     };
-    link_found(found, standins)
+    share::with_pool(|pool| link_in(pool, found, standins, format))
 }
 
 /// Every `.ids.tsv` list under `dir`, sorted by file name; `seats` of them.
@@ -272,19 +273,12 @@ pub fn parse_decks(text: &str) -> Result<Vec<String>, String> {
     Ok(stems)
 }
 
-/// One deck pass over `found` (stem, path), then the link.
-fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, String> {
-    share::with_pool(|pool| link_in(pool, found, standins))
-}
-
-/// [`link_found`] over a loaded `pool`. The stand-in stock lowers the whole
-/// release, so it is loaded only when a line of a list cannot be linked as it
-/// is; lists that need none give the tables `standins = false` gives (a deck
-/// with no stand-in stamps as one not stood in).
+/// Links `found` over a loaded `pool` under `format`.
 pub(crate) fn link_in(
     pool: &Pool,
     found: Vec<(String, PathBuf)>,
     standins: bool,
+    format: FormatId,
 ) -> Result<Tables, String> {
     let mut texts = Vec::with_capacity(found.len());
     for (_, path) in &found {
@@ -326,28 +320,35 @@ pub(crate) fn link_in(
             linked.decks.len()
         ));
     }
-    let format = &FORMATS[FormatId::Commander as usize];
-    for (k, _) in found.iter().enumerate() {
-        let c: &[u16] = linked.commanders.get(k).map_or(&[], Vec::as_slice);
-        if c.len() != 1 {
-            return Err(format!(
-                "deck {k}: one commander is needed, found {}",
-                c.len()
-            ));
+    let row = &FORMATS[format as usize];
+    for k in 0..seats {
+        if format == FormatId::Commander {
+            let c: &[u16] = linked.commanders.get(k).map_or(&[], Vec::as_slice);
+            if c.len() != 1 {
+                return Err(format!(
+                    "deck {k}: one commander is needed, found {}",
+                    c.len()
+                ));
+            }
         }
-        if let Err(e) = linked.check(k, format) {
+        if let Err(e) = linked.check(k, row) {
             return Err(format!("deck {k}: {e:?}"));
         }
     }
     // Past `seats` the arrays repeat the last deck; no seat plays them.
     let decks: [Vec<u16>; N] = core::array::from_fn(|k| linked.decks[k.min(seats - 1)].clone());
-    let commanders: [u16; N] = core::array::from_fn(|k| linked.commanders[k.min(seats - 1)][0]);
+    let commanders: [u16; N] = if format == FormatId::Commander {
+        core::array::from_fn(|k| linked.commanders[k.min(seats - 1)][0])
+    } else {
+        [0; N]
+    };
     Ok(Tables {
         facts: facts_of(&linked.book, &oracle_ids(pool, &deck_lists))?,
         book: linked.book,
         decks,
         commanders,
         seats,
+        format,
         source: Source::Lists(found.into_iter().map(|(stem, _)| stem).collect()),
         standins: Stamp::of(&stood_all.iter().map(Option::as_ref).collect::<Vec<_>>()),
         max_turns: u32::MAX,
@@ -365,7 +366,7 @@ fn needs_stand_in(pool: &Pool, text: &str) -> bool {
 
 /// A `.ids.tsv` file's lines as resolved lines, the form a stand-in pass
 /// reads: every line already carries its Oracle id.
-fn resolved(text: &str) -> Vec<Resolved> {
+pub(super) fn resolved(text: &str) -> Vec<Resolved> {
     names::ids_tsv(text)
         .into_iter()
         .enumerate()
@@ -385,7 +386,7 @@ fn resolved(text: &str) -> Vec<Resolved> {
 }
 
 /// A deck list from a `.ids.tsv` file: `count`, Oracle id, `commander` or not.
-fn list_from_tsv(text: &str) -> List {
+pub(super) fn list_from_tsv(text: &str) -> List {
     let mut list = List::default();
     for (count, id, section) in names::ids_tsv(text) {
         match section {
@@ -401,7 +402,7 @@ fn list_from_tsv(text: &str) -> List {
 
 /// The link refusal: how many cards, how many reasons, the eight that block
 /// the most. Never a card name.
-fn refused(r: &link::Refused) -> String {
+pub(super) fn refused(r: &link::Refused) -> String {
     let mut reasons: Vec<(&String, &usize)> = r.by_reason.iter().collect();
     reasons.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
     let top: Vec<String> = reasons
@@ -431,35 +432,30 @@ fn start(
     let shift = deck_shift % n;
     let at = |i: usize| if i < n { (i + n - shift) % n } else { i };
     let decks: [&[u16]; N] = core::array::from_fn(|i| t.decks[at(i)].as_slice());
-    let cmds: [&[u16]; N] = core::array::from_fn(|i| core::slice::from_ref(&t.commanders[at(i)]));
     let setup = Setup {
         decks: &decks[..n],
-        life: commander::starting_life(FORMAT, n).unwrap_or(40),
-        format: FORMAT,
+        life: u32::from(FORMATS[t.format as usize].life(n as u8)),
+        format: t.format as u8,
     };
+    let opts = Options { autopay: true };
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, program, &mut *x);
     let mut log = ();
     let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
-    commander::start_with(&mut cx, &setup, &cmds[..n], Options { autopay: true })
-        .map_err(|e| format!("start refused: {e:?}"))?;
+    if t.format == FormatId::Commander {
+        let cmds: [&[u16]; N] =
+            core::array::from_fn(|i| core::slice::from_ref(&t.commanders[at(i)]));
+        commander::start_with(&mut cx, &setup, &cmds[..n], opts)
+    } else {
+        gx_core::control::game::start_with(&mut cx, &setup, opts)
+    }
+    .map_err(|e| format!("start refused: {e:?}"))?;
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, program, &mut *x);
     match step::<NoJournal, (), St, StoreRng>(&mut *g, &mut *d, &mut (), &mut env) {
         Ok(Outcome::Decision(dec)) => Ok(dec),
         Ok(other) => Err(format!("no first decision: {other:?}")),
         Err(e) => Err(format!("first step refused: {e:?}")),
-    }
-}
-
-/// Records the `left` bit of every seat that newly showed it, at this many
-/// decisions applied.
-fn note_left(g: &St, decisions: u64, at: &mut [Option<u64>; N]) {
-    let mask = g.header.seat_fields[LEFT];
-    for (s, slot) in at.iter_mut().enumerate() {
-        if mask & (1 << s) != 0 && slot.is_none() {
-            *slot = Some(decisions);
-        }
     }
 }
 
@@ -596,7 +592,7 @@ impl Live {
         tally::allocated(armed.map_or(0, gx_alloc::check::Armed::disarm));
         tally::stalled(env.stalls);
         let o = o.map_err(|e| super::stall::refusal(decisions, &e))?;
-        note_left(&self.g, decisions, &mut self.left_at);
+        tally::note_left(&self.g, decisions, &mut self.left_at);
         match o {
             Outcome::Decision(next) => {
                 self.dec = next;
@@ -723,6 +719,9 @@ fn steps(
         let seat = usize::from(live.dec.answerer);
         lv::posed(&probe, &live.dec, &live.g);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        arms.iter_mut()
+            .take(t.seats)
+            .for_each(|a| a.saw(&live.g, &live.dec, &codes, i));
         let answered = lv::answered(&probe, &live.dec);
         if let Some(tr) = train.as_deref_mut() {
             let asked = Asked {

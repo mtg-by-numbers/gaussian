@@ -25,7 +25,7 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `ratchet.py` | ratchet | one more function over `clippy.toml`'s thresholds or `fn_limits.py`'s function-level limits (>80 lines, nesting >4, cognitive complexity >25), a new panic lint in core, an unused dependency; a new full `Body { .. }` literal with no `..Default::default()` (`struct_literals.py`); warns on `.rs` files over 750 lines (#3876) |
 | `test_times.py` | hard on the pull request, report in the merge group | a test that timed out, or took over 60% of its Bazel timeout |
 | `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
-| `report.sh` | report | coverage, mutants, advisories: prints, never fails (the `report` workflow) |
+| `report.sh` | report | coverage, mutants, advisories and the three checkers (`gx-template --relations`, the `offers` dead-end check, `gx-bench --cmdr-table check`; one summary line each, a `NEW` line for a finding the last run's artifact lacked, a counted `SKIP` without card data; #4377, #4458): prints, never fails (the `report` workflow) |
 | `headroom.py` | report | lists the `.rs` files within 50 lines of the 750-line cap, and those over it (`--cap`, `--margin`, `--json`); also `report.sh headroom` |
 | `diffbudget.py` | report | counts net-new logic lines against `--base` after git moved-code detection (`--color-moved=zebra`, `-M -C`), excluding deletions, tests, `#[cfg(test)]`, `scenarios/`, `docs/` and generated pins (#3876) |
 | `clones.py` | hard | token-level clone detector over added non-test Rust code against `--base`; fails on a new clone of 50+ normalized tokens, naming the original to extend (#3876) |

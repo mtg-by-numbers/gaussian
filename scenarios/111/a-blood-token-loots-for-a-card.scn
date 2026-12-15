@@ -1,5 +1,5 @@
-# A Blood token is a colourless Blood artifact token with "{1}, {T},
-# Discard a card, Sacrifice this token: Draw a card" (CR 111.10g).
+# A Blood token is a colourless Blood artifact token whose ability pays {1},
+# taps, discards a card, and sacrifices itself to draw a card (CR 111.10g).
 scenario a-blood-token-loots-for-a-card
 cites 111.10 111.10g
 source cr-rule 111.10g

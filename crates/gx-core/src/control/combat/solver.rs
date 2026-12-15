@@ -65,6 +65,8 @@ pub(super) struct BlockProblem {
     pair_lure: [[u8; MAX_SIDE]; MAX_SIDE],
     a_owed_menace: [bool; MAX_SIDE],
     a_fresh_menace: [bool; MAX_SIDE],
+    /// Remaining `Kind::MaxBlockers` capacity for attacker `j` (`u16::MAX` when uncapped).
+    a_cap: [u16; MAX_SIDE],
     /// Bit `j` set iff blocker `i` can legally block attacker `j` (`pair_may_block`).
     legal: [u64; MAX_SIDE],
     /// Bit `j` set iff blocker `i` can block attacker `j` with zero block cost (CR 509.1c).
@@ -84,6 +86,7 @@ impl BlockProblem {
             pair_lure: [[0; MAX_SIDE]; MAX_SIDE],
             a_owed_menace: [false; MAX_SIDE],
             a_fresh_menace: [false; MAX_SIDE],
+            a_cap: [u16::MAX; MAX_SIDE],
             legal: [0; MAX_SIDE],
             free: [0; MAX_SIDE],
         }
@@ -137,6 +140,13 @@ impl BlockProblem {
         }
         self.na += 1;
         Some(j)
+    }
+
+    /// Sets remaining `Kind::MaxBlockers` capacity for attacker `a_idx`.
+    pub(super) fn set_attacker_cap(&mut self, a_idx: usize, cap: u16) {
+        if let Some(c) = self.a_cap.get_mut(a_idx) {
+            *c = cap;
+        }
     }
 
     /// Records legal pair `(b_idx, a_idx)`, whether its block cost is zero,
@@ -195,18 +205,17 @@ impl BlockProblem {
         i32::from(br) + i32::from(lr) + i32::from(ar)
     }
 
-    /// Maximum additional requirements obeyable without paying further block
-    /// costs, across all `2^k` choices for requirement-touched fresh menace
-    /// attackers (CR 509.1c, 702.111b). Returns `None` if no legal completion
-    /// satisfies all owed menace attackers.
+    /// Maximum additional tax-free requirements obeyable across `2^k` fresh
+    /// menace branches (CR 509.1c, 702.111b), excluding `skip_mask`. Returns
+    /// `None` if owed menace or `MaxBlockers` capacities cannot be satisfied.
     pub(super) fn max_reward(
         &self,
         nodes: &mut [FlowNode],
         arcs: &mut [FlowArc],
-        skip_b: Option<usize>,
+        skip_mask: u64,
         extra_a: Option<usize>,
     ) -> Option<i32> {
-        let (branch, n_branch) = self.menace_branches(skip_b, extra_a);
+        let (branch, n_branch) = self.menace_branches(skip_mask, extra_a);
         let cases = 1u32 << n_branch;
         let mut best: Option<i32> = None;
         for mask in 0..cases {
@@ -216,7 +225,7 @@ impl BlockProblem {
                     active_menace |= 1u64 << j;
                 }
             }
-            if let Some(v) = solve_branch(self, nodes, arcs, skip_b, extra_a, active_menace) {
+            if let Some(v) = solve_branch(self, nodes, arcs, skip_mask, extra_a, active_menace) {
                 best = Some(best.map_or(v, |b| b.max(v)));
             }
         }
@@ -233,32 +242,62 @@ impl BlockProblem {
         b_idx: usize,
         a_idx: usize,
     ) -> bool {
-        let g = self.gain(b_idx, a_idx);
-        self.max_reward(nodes, arcs, Some(b_idx), Some(a_idx))
-            .is_some_and(|rem| g + rem >= base_m)
+        self.extendable_excluding(nodes, arcs, base_m, 0, b_idx, a_idx)
     }
 
-    /// Fresh menace attackers that a requirement touches and that have at least
-    /// two free remaining blockers.
+    /// Whether `(b_idx, a_idx)` is extendable while excluding `skip_mask` (CR 509.1c).
+    pub(super) fn extendable_excluding(
+        &self,
+        nodes: &mut [FlowNode],
+        arcs: &mut [FlowArc],
+        base_m: i32,
+        skip_mask: u64,
+        b_idx: usize,
+        a_idx: usize,
+    ) -> bool {
+        b_idx < MAX_SIDE
+            && self
+                .max_reward(nodes, arcs, skip_mask | (1u64 << b_idx), Some(a_idx))
+                .is_some_and(|rem| self.gain(b_idx, a_idx) + rem >= base_m)
+    }
+
+    /// Whether excluding `b_idx` on top of `skip_mask` still obeys `>= base_m`.
+    pub(super) fn can_skip_blocker(
+        &self,
+        nodes: &mut [FlowNode],
+        arcs: &mut [FlowArc],
+        base_m: i32,
+        skip_mask: u64,
+        b_idx: usize,
+    ) -> bool {
+        b_idx >= MAX_SIDE
+            || self
+                .max_reward(nodes, arcs, skip_mask | (1u64 << b_idx), None)
+                .is_some_and(|rem| rem >= base_m)
+    }
+
+    /// Fresh menace attackers that a requirement touches, have capacity for at
+    /// least two blockers, and have at least two free remaining blockers.
     fn menace_branches(
         &self,
-        skip_b: Option<usize>,
+        skip_mask: u64,
         extra_a: Option<usize>,
     ) -> ([usize; MAX_BRANCH], usize) {
         let mut out = [0usize; MAX_BRANCH];
         let mut n = 0usize;
         for j in 0..self.na {
-            if n >= MAX_BRANCH || extra_a == Some(j) {
-                continue;
-            }
-            if !self.a_fresh_menace.get(j).copied().unwrap_or(false) {
+            if n >= MAX_BRANCH
+                || extra_a == Some(j)
+                || !self.a_fresh_menace.get(j).copied().unwrap_or(false)
+                || self.a_cap.get(j).copied().unwrap_or(u16::MAX) < 2
+            {
                 continue;
             }
             let bit = 1u64 << j;
             let mut free_cnt = 0usize;
             let mut touched = self.att_rew.get(j).copied().unwrap_or(0) > 0;
             for i in 0..self.nb {
-                if skip_b == Some(i) {
+                if skip_mask & (1u64 << i) != 0 {
                     continue;
                 }
                 if self.free.get(i).copied().unwrap_or(0) & bit != 0 {
@@ -476,12 +515,25 @@ fn attacker_state(
     (0, true, rew)
 }
 
-/// Solves one menace branch of `prob`; `None` if a lower bound cannot be satisfied.
+/// Remaining sink capacity for attacker `j` under `MaxBlockers`, or `None` if
+/// `extra_a == Some(j)` exceeds `a_cap[j]` or `lb > rem_cap`.
+fn attacker_cap(prob: &BlockProblem, j: usize, extra_a: Option<usize>, lb: u16) -> Option<u16> {
+    let cap = prob.a_cap.get(j).copied().unwrap_or(u16::MAX);
+    let rem = if extra_a == Some(j) {
+        cap.checked_sub(1)?
+    } else {
+        cap
+    };
+    (lb <= rem).then_some(rem)
+}
+
+/// Solves one menace branch of `prob`; `None` if a lower bound or capacity
+/// cannot be satisfied.
 fn solve_branch(
     prob: &BlockProblem,
     nodes: &mut [FlowNode],
     arcs: &mut [FlowArc],
-    skip_b: Option<usize>,
+    skip_mask: u64,
     extra_a: Option<usize>,
     active_menace: u64,
 ) -> Option<i32> {
@@ -491,25 +543,26 @@ fn solve_branch(
     let cap_max = u16::try_from(prob.nb).unwrap_or(u16::MAX);
 
     for i in 0..prob.nb {
-        if skip_b == Some(i) {
-            continue;
-        }
-        if !g.add_edge(SRC, (2 + i) as u16, 1, 0) {
+        if skip_mask & (1u64 << i) == 0 && !g.add_edge(SRC, (2 + i) as u16, 1, 0) {
             return None;
         }
     }
 
     for j in 0..prob.na {
         let (lb, active, att_rew) = attacker_state(prob, j, extra_a, active_menace);
+        let rem_cap = attacker_cap(prob, j, extra_a, lb)?;
         if !active {
             continue;
         }
         sum_lb += i32::from(lb);
-        let a_node = (2 + prob.nb + j) as u16;
-        if !add_sink_arcs(&mut g, a_node, lb, att_rew, cap_max) {
-            return None;
+        let sink_cap = cap_max.min(rem_cap);
+        if sink_cap == 0 {
+            continue;
         }
-        if !add_pair_arcs(&mut g, prob, j, a_node, skip_b) {
+        let a_node = (2 + prob.nb + j) as u16;
+        if !add_sink_arcs(&mut g, a_node, lb, att_rew, sink_cap)
+            || !add_pair_arcs(&mut g, prob, j, a_node, skip_mask)
+        {
             return None;
         }
     }
@@ -563,11 +616,11 @@ fn add_pair_arcs(
     prob: &BlockProblem,
     j: usize,
     a_node: u16,
-    skip_b: Option<usize>,
+    skip_mask: u64,
 ) -> bool {
     let bit = 1u64 << j;
     for i in 0..prob.nb {
-        if skip_b == Some(i) {
+        if skip_mask & (1u64 << i) != 0 {
             continue;
         }
         if prob.free.get(i).copied().unwrap_or(0) & bit != 0 {

@@ -60,22 +60,18 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         ability_any_zone: false,
         prohibition: false,
         of_chosen: None,
+        spell_prop: None,
     }))
 }
 
 /// A lone spell subtype's restriction: any spell of it (`Use::Any`), the
 /// subtype carried for the compile (CR 205.3, 106.6).
 fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
-    Effect::AddManaMore(Box::new(ManaMore {
-        mana: mana.to_vec(),
-        spell: Use::Any,
-        ability: Use::None,
-        spell_subtype: Some(subtype.to_owned()),
-        ability_subtype: None,
-        ability_any_zone: false,
-        prohibition: false,
-        of_chosen: None,
-    }))
+    let Effect::AddManaMore(mut m) = more(mana, Use::Any, Use::None) else {
+        unreachable!()
+    };
+    m.spell_subtype = Some(subtype.to_owned());
+    Effect::AddManaMore(m)
 }
 
 const CREATURE: &str = r#"{"kind":"CardType","args":"Creature"}"#;
@@ -153,6 +149,7 @@ fn a_choice_for_each_unit_lowers_or_refuses() {
             ability_any_zone: false,
             prohibition: false,
             of_chosen: None,
+            spell_prop: None,
         })))
     );
     let two = r#"{"ChooseOne":[{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"White"}},{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"Blue"}}]}"#;
@@ -326,6 +323,7 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
         ability_any_zone: false,
         prohibition: false,
         of_chosen: None,
+        spell_prop: None,
     }));
     assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
     // The order of the two conditions is not read.
@@ -621,6 +619,11 @@ fn gain(n: u8, players: &str) -> String {
 
 const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
 
+fn draw() -> String {
+    let n = constant(1);
+    format!(r#"{{"kind":"Draw","args":{{"amount":{n},"players":{YOU}}}}}"#)
+}
+
 fn dragon() -> String {
     format!(r#"{{"kind":"AllOf","args":[{CREATURE},{{"kind":"Subtype","args":"Dragon"}}]}}"#)
 }
@@ -678,6 +681,28 @@ fn a_rider_for_a_type_shared_with_your_commander_lowers_or_refuses() {
         shares("CreatureTypes", opp, "Commander"),
         shares("CreatureTypes", YOU, "Tapped"),
     ] {
+        assert_eq!(rider(&bad), Err(by.into()), "{bad}");
+    }
+}
+
+/// CR 106.6, 202.3 (Oracle id 4bda947d-493f-47a0-b0d2-516a6ef6b2c0): the rider's filter "a
+/// spell of mana value 6 or more" lowers to the one kind; another comparison or a
+/// property that is not the mana value does not.
+#[test]
+fn a_rider_for_a_mana_value_lowers_or_refuses() {
+    let (m, by) = (amount("Green", 1), "shape:mana rider filter");
+    let rider = |spells: &str| lower(&m, &spent(false, &draw(), spells));
+    let value = |property: &str, cmp: &str| {
+        format!(
+            r#"{{"kind":"Property","args":{{"property":"{property}","test":{{"kind":"Compare",
+            "args":{{"comparison":"{cmp}","value":{{"kind":"Constant","args":6}}}}}}}}}}"#
+        )
+    };
+    let Ok(Effect::AddManaWhenSpent(w)) = rider(&value("ManaValue", "GreaterOrEqual")) else {
+        panic!("expected a rider")
+    };
+    assert_eq!(w.spells, SpentOn::ManaValueAtLeast(6));
+    for bad in [value("ManaValue", "Equal"), value("Power", "GreaterOrEqual")] {
         assert_eq!(rider(&bad), Err(by.into()), "{bad}");
     }
 }

@@ -1,7 +1,6 @@
-# Four seats. "Overload [cost]" means "You may choose to pay [cost] rather
-# than pay this spell's mana cost. If you do, change its text by replacing all
-# instances of 'target' with 'each'" (CR 702.96a, 601.2b, 601.2c). A real {R}
-# instant with overload {2}{R} that gives target creature you control +2/+0
+# Four seats. Overload (CR 702.96a, 601.2b, 601.2c) is an optional alternative cost; paying it
+# turns every target word of the spell into each, so the spell has no targets. A real {R}
+# instant with overload {2}{R} that gives a creature its caster controls +2/+0
 # until end of turn (Oracle id 61869f52-51a8-4126-af06-5f5c3d80c28c): cast for
 # {R} it asks for one target and pumps only that creature; cast overloaded for
 # {2}{R} it asks for no target and pumps every creature its controller controls.

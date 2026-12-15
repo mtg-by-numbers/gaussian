@@ -1,4 +1,5 @@
-# "You may tap any number of untapped Pups you control; gain that much life"
+# An effect that lets its controller tap any number of untapped Pups they
+# control and gain that much life
 # taps the creatures as the effect resolves and counts them (CR 118.12,
 # 701.26a): each untapped Pup is offered in one list, a tapped Pup is not offered,
 # and a summoning-sick Pup is (tapping it is no {T} cost, CR 302.6, so
@@ -9,7 +10,7 @@ source cr-rule 701.26a
 seats 4
 format duel
 tag trigger cost
-def "Gear Marshal" creature 2/2 triggered attacks this "ADD r5, ctx.controller, #65280; CHOOSE_OBJS r6, #0, r5; COUNT_SET r0, s0, #0; BATCH_OPEN; FOR_EACH_IN r1, s0, #7; TAP r1; NEXT #4; BATCH_CLOSE; GAIN_LIFE ctx.controller, r0; RET" filter "creature subtype Pup you-control untapped"
+def "Gear Marshal" creature 2/2 triggered attacks this "LOAD r5, #65280; MUL r5, r5, #256; ADD r5, r5, ctx.controller; CHOOSE_OBJS r6, #0, r5; COUNT_SET r0, s0, #0; BATCH_OPEN; FOR_EACH_IN r1, s0, #9; TAP r1; NEXT #6; BATCH_CLOSE; GAIN_LIFE ctx.controller, r0; RET" filter "creature subtype Pup you-control untapped"
 def "Gear Pup" creature 1/1 subtype Pup
 
 [setup]

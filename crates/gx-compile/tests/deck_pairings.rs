@@ -51,6 +51,7 @@ fn face(types: &str, subtypes: &str, rule: &str) -> FaceRec {
         status: "unique".into(),
         readings: 1,
         printed_pt: "Known".into(),
+        meld: None,
         pool: true,
         card,
     }
@@ -80,6 +81,20 @@ fn each_partner_ability_is_a_pairing() {
     }
 }
 
+/// CR 702.124j: "partner with [name]" is a pairing on the named card's id when
+/// the deck's table knows the name, and no pairing when it does not.
+#[test]
+fn partner_with_resolves_the_name_through_the_table() {
+    use gx_compile::layout::deck_facts_named;
+    let f = face(r#""Creature""#, r#""Human""#, r#"{"Partner":{"With":"Stand In Mate"}}"#);
+    let card = lower::lower(&f).expect("lowers");
+    let known = |n: &str| (n == "Stand In Mate").then_some(NameId(7));
+    let got = deck_facts_named(NameId(1), &[&card], &known);
+    assert_eq!(got.pairings, [Pairing::PartnerWith(NameId(7)), Pairing::None]);
+    let unknown = deck_facts_named(NameId(1), &[&card], &|_| None);
+    assert_eq!(unknown.pairings, [Pairing::None; 2]);
+}
+
 /// A card with no partner ability has no pairing.
 #[test]
 fn no_partner_ability_no_pairing() {
@@ -107,6 +122,17 @@ fn only_a_bare_time_lord_doctor_is_one() {
         let g = facts(&face(r#""Creature""#, subtypes, ""));
         assert!(!g.kinds.has(Kinds::TIME_LORD_DOCTOR), "{subtypes}");
     }
+}
+
+/// CR 113.6n: a card's own "any number" or "up to N" text is its copy limit
+/// in the deck facts; a card without such text keeps the row's.
+#[test]
+fn a_cards_own_text_sets_its_copy_limit() {
+    use gx_prog::card::CopyLimit;
+    let limit = |rule: &str| facts(&face(r#""Creature""#, r#""Human""#, rule)).copy_limit;
+    assert_eq!(limit(r#""AnyNumberOfCopies""#), CopyLimit::Any);
+    assert_eq!(limit(r#"{"UpToCopies":{"kind":"Constant","args":7}}"#), CopyLimit::UpTo(7));
+    assert_eq!(limit(""), CopyLimit::Row);
 }
 
 /// CR 903.3a: "can be your commander" lowers and gives the card the deck
@@ -149,19 +175,15 @@ fn can_be_your_commander_lets_a_planeswalker_lead() {
     );
 }
 
-/// CR 702.124j and the other deck rules: refused by name, never dropped.
+/// The deck rules not lowered are refused by name, never dropped.
 #[test]
 fn other_deck_rules_refuse_by_name() {
     let cases = [
         (
-            r#"{"Partner":{"With":"Other Leader"}}"#,
-            "PartnerKind::With",
-        ),
-        (
             r#"{"Partner":{"NamedGroup":"Pair Name"}}"#,
             "PartnerKind::NamedGroup",
         ),
-        (r#""AnyNumberOfCopies""#, "DeckRule::AnyNumberOfCopies"),
+        (r#""Banned""#, "DeckRule::Banned"),
         (
             r#"{"CommanderPair":{"grants_source_eligibility":false,"partner":{"NamedCard":"Other Leader"}}}"#,
             "DeckRule::CommanderPair",

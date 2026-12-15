@@ -590,6 +590,7 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | `Effect::Sacrifice` | `CHOOSE_OBJ` (seat `#255` for all players or one seat) then `MOVE_SET s0, #3, #2` when `one`; `FOR_EACH_OBJ` of `MOVE o, #3, #2` in one batch when not | 701.21a, 101.4 |
 | `Effect::ChooseRest` | `CHOOSE_OBJ` (seat `#255`: each player among what they control; one seat; or `CHOOSE_OBJS` up to `n` of any player's), `SET_OP s1, s1, #0`, the rest added by `SET_ADD`, `SET_OP s1, s0, #3` so the picks leave it, then `MOVE_SET` or one batch of the act | 608.2d, 609.3, 101.4 |
 | `Effect::ChooseKinds` | one pick list per kind: `FOR_EACH_SEAT` with a `CHOOSE_OBJ` of that seat for each kind inside, so a seat makes all its choices before the next, or the controller's `CHOOSE_OBJS` once per seat offset; each added to the picks by `SET_OP #2`; then as `ChooseRest`: the rest collected, the picks leave it, one `MOVE_SET` to the graveyard as a sacrifice | 608.2d, 101.4, 701.21a |
+| `Effect::ChooseEach` | one pick for each opponent (or each player): the loop's player picks, `FOR_EACH_SEAT` with a `CHOOSE_OBJ` of that seat whose filter reads the loop's player from the seat register (the greatest `P` among theirs included), in turn order from the active seat with a seat that left skipped; or the controller picks, one exact `CHOOSE_OBJS` for each opponent offset with `Controller(OpponentSeat(i))`; each added to the picks by `SET_OP #2`; then `MOVE_SET` or one batch of the act over the picks | 608.2d, 101.4, 800.4a |
 | a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
 | a target you control | the same, with `Target::YOURS` (bit 7 of the spec's `zones`, which no zone code uses) set: the object's layer-2 controller must be the source's controller; kept in `zones` so the spec's fields and every literal of it stay as they are (w5-attach2) | 702.6a, 115.1 |
 | a set of objects or players ("each opponent") | `FOR_EACH_OBJ` or `FOR_EACH_SEAT` over a zone segment or index bucket, then `NEXT`; no list is built | 608.2c |
@@ -1233,7 +1234,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `FOLLOW` | 0x2C | `dst` | `val` the named subject, `#65535` (`FOLLOW_SUBJECT`) | - | `LKI`, `ZONE` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
 | `GET_TALLY` | 0x2D | `dst` | `obj` seat | `index` tally id | `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` | none | [03](03-events-journal.md) | new |
 | `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
-| `COUNT_DISTINCT` | 0x2F | `dst` | `filter` | `index` property: 0 powers, 1 basic land types, 2 card types, 3 colours | `ZONE`, `ORDER`, `CHARS_PT`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_SUBTYPES` | none | [208](../rules/200-213-parts-of-a-card.md) | new |
+| `COUNT_DISTINCT` | 0x2F | `dst` | `filter` | `index` property: 0 powers, 1 basic land types, 2 card types, 3 colours, 4 names; bit 7 leaves the source out ("other") | `ZONE`, `ORDER`, `CHARS_PT`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_SUBTYPES` | none | [208](../rules/200-213-parts-of-a-card.md) | new |
 | `TARGET` | 0x30 | `dst` | `index` target | - | `STACK`, `ZONE` | none | [115](../rules/115-targets.md) | [02](#algorithms) |
 | `CHOOSE_MAY` | 0x31 | `dst` | `obj` chooser | - | `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | [02](#algorithms) |
 | `CHOOSE_OBJ` | 0x32 | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
@@ -1275,6 +1276,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CREATE_TOKEN_COPY_EXCEPT` | 0x5C | `index` reg, tapped, template | `obj` copied | `obj` controller | `LKI`, `CHARS_BASE`, `CHARS_COPY` | `ZoneMove` | [707](../rules/707-copying.md) | new |
 | `CREATE_TOKEN_SIZED` | 0x5D | `index` reg for the token, reg of the size | `card` | `obj` controller | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `COPY_STACK_OBJECT_SAME` | 0x5E | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack` | [707](../rules/707-copying.md) | new |
+| `COPY_STACK_OBJECT_TO` | 0x5F | `dst` | `obj` copied | `obj` the one object the copy targets, legal for each target of the spell; else no copy, `dst` dead; the copy's controller is the routine's | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
 | `PHASE_OUT` | 0x62 | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseOut` | [702](../rules/702-b-statics.md) | new |
@@ -1329,13 +1331,14 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
 | `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
-| `RESELECT` | 0x9C | `obj` attacker | - | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
+| `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
+| `BECOME_BLOCKED` | 0x9D | `obj` attacker | - | - | `COMBAT` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `COPY_VALUE` | 0xA3 | `dst` | `obj` | - | `LKI`, `CHARS_BASE`, `CHARS_COPY` | none | [707](../rules/707-copying.md) | new |
 | `REGENERATE` | 0xA4 | `obj` | `index` shield duration code (0 = this turn) | - | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [701](../rules/701-moving-cards.md) | new |
 | `DESTROY_NO_REGEN` | 0xA5 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
-| `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` mode; bit 0 choose one (only the cards of `s0`, a `SEARCH` look's pick among `TAKE_TOP s1`, get the permission); bit 7 face down, shown to the player who may play it alone | `ZONE`, `LINK` | `ZoneMove`, `TurnFaceDown`, `Conceal`, `LookAt`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
+| `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` mode; bit 0 choose one (only the cards of `s0`, a `SEARCH` look's pick among `TAKE_TOP s1`, get the permission); bits 13 to 15 the set register plus one that holds the cards taken (a later instruction reads them: a delayed trigger that holds "those cards", CR 603.7c); bit 7 face down, shown to the player who may play it alone | `ZONE`, `LINK` | `ZoneMove`, `TurnFaceDown`, `Conceal`, `LookAt`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `LOOK_ARRANGE` | 0xA7 | `set` looked at | `index` mode | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
 | `ADD_COMBAT` | 0xA9 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `FIGHT` | 0xAA | `obj` | `obj` | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
@@ -1348,6 +1351,9 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `GRANT_RULE` | 0xB1 | `index` kind | `index` n | - | `LINK` | `LinkSet` | [611](../rules/611-612-continuous-and-text.md) | new |
 | `ONCE_TAKEN` | 0xB2 | `dst` | `index` ability index | - | `LINK` | none | [603](../rules/603-triggered-abilities.md) | new |
 | `ONCE_MARK` | 0xB3 | `index` ability index | - | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
+| `AIRBEND` | 0xB4 | `obj` | - | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
+| `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
+| `MAY_PLAY` | 0xB6 | `obj` a card in a graveyard | `index` 1 cast only | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [300](../rules/300-310-card-types.md) | new |
 
 </details>
 
@@ -1356,10 +1362,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 31, 12, 14, 16, 13, 18]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 21]
 ```
 
-159 ops, against the 120 target of the vocabulary chart below. Every op that
+164 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1448,7 +1454,7 @@ new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 ![Ops per op group, planned against built; effect, turn and overflow grew most.](img/02-ops-plan-built.svg)
 
-Hollow dots are the design-time plan (127 ops); filled dots are the op table, 147 ops, counted by `group_chart_counts_the_table` at b0efcfb2f. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
+Hollow dots are the design-time plan (127 ops); filled dots are the op table, 163 ops, counted by `group_chart_counts_the_table` at bbcd2ec47. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
 
 **Planned semantics.**
 
@@ -1487,9 +1493,9 @@ A routine names its trigger's event ("that creature", "that player", "the damage
 dealt"), objects an earlier instruction moved ("the card exiled this way") and their
 properties ("its power"). Three operand kinds serve all of them: the trigger's
 **event words**, **receipts** in registers and set registers, and `GET` with a
-last-known fallback. Nothing is added to the store, the frames or the event kinds.
-
-<div class="stats"><div class="stat"><span class="stat-q">Event references</span><span class="stat-v">1,028</span><span class="stat-u">cards in all 117 lists, the last blocker of 46</span></div><div class="stat"><span class="stat-q">Object properties</span><span class="stat-v">556</span><span class="stat-u">cards in all 117 lists, the last blocker of 31</span></div><div class="stat"><span class="stat-q">New bytes</span><span class="stat-v">0</span><span class="stat-u">store, frame or event; no allocation (D2)</span></div></div>
+last-known fallback. Across all 117 lists (measured at 6ab5603cb), event references appear on 1,028 cards
+(the last blocker of 46) and object properties on 556 (the last blocker of 31).
+Nothing is added to the store, the frames or the event kinds (D2).
 
 ![Event data flows from the trigger batch to the stack object to ctx at resolution, where GET reads chars or a held LKI row.](img/02-event-receipts.svg)
 
@@ -1828,15 +1834,24 @@ is left out whole, named in `Dungeons::left_out` with the kinds that refused it.
 `Triggered` ability of `TriggerEvent::Room { name, leads_to }` (a lane, `lanes/dungeon.rs`); the
 compile gives the face one trigger row per room, in order, of `On::Room` (an inert row: the
 engine pends a room's ability itself, above) and `Row::dungeon`, the mask of each room's arrows,
-by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each) and
-every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
+by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each: the
+routine id of a trigger packs eight to a row, `RealBook::trigger_by_routine`), so the initiative's
+dungeon, which has nine, lowers (its last room is `Library::RevealArrangeCounters`, a reveal whose
+card enters with counters and `Rest::Stay`) and refuses to compile (`engine:triggers per face`) until
+the routine id packing grows; every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
 name. `RealBook::dungeons` lists the rows that hold a graph, the card id the row's. "Venture into
-the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`; the release's flag for
-a dungeon begun only by name is not read yet, so no real dungeon is `named`. The initiative's two
+the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`. The release's flag for
+a dungeon begun only by name (`Unique` of `VentureOnlyByName`) lowers to `Keyword::VentureOnlyByName`
+(a face of the `double_faced_token` layout is judged when it is a dungeon) and compiles to
+`Row::dungeon_named`; `RealBook::dungeons` does not read it yet (`gx-bench::real::rows_of::dungeons`
+needs `.only_by_name()` for a row with `dungeon_named`, a protected file), so no real dungeon is
+`named` in a program. The release's initiative dungeon is still left out whole: its last room reveals
+cards from the top of the library and puts one onto the battlefield, a shape not lowered. The initiative's two
 ventures (CR 727.2: at its holder's upkeep, and whenever a player takes it, including again, CR 727.5)
 are one sourceless inherent ability, `INITIATIVE_VENTURE` (`gx-core::trigger::initiative`, routine
-`VENTURE ctx.controller, #1`); a program with no named dungeon pends nothing. Taking the initiative
-from a card and the completed-dungeon conditions are later parts of #3495.
+`VENTURE ctx.controller, #1`); a program with no named dungeon pends nothing. "Take the initiative"
+is `Effect::TakeInitiative(player)`, compiled to `DESIGNATE player, #1, #0`. The completed-dungeon
+conditions are a later part of #3495.
 
 ### Read-sets and write-sets
 

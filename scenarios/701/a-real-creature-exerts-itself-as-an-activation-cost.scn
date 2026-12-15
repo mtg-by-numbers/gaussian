@@ -1,0 +1,77 @@
+# Four seats. A real creature (Oracle id dcaf3c6f-06e2-4762-82aa-625113e375a1) taps and exerts
+# itself to make a token, as one activation cost (CR 701.43a, 602.2b): it taps, the token
+# arrives, and it stays tapped through its controller's next untap step and untaps in the one
+# after. A real watcher (Oracle id 3d699db7-cc52-4ee3-947b-0ba291bf037a) that drains each
+# opponent for 1 whenever its controller exerts hears the cost too (CR 603.2).
+scenario a-real-creature-exerts-itself-as-an-activation-cost
+cites 701.43a 602.2b
+source cr-rule 701.43a
+seats 4
+format commander
+tag cost designation trigger oracle multiplayer
+def "Rank Steward" oracle dcaf3c6f-06e2-4762-82aa-625113e375a1
+def "Hearth Watcher" oracle 3d699db7-cc52-4ee3-947b-0ba291bf037a
+
+[setup]
+card p1 battlefield "Rank Steward" as @steward
+card p1 battlefield "Hearth Watcher" as @watcher
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[expect]
+untapped @steward
+count p1 battlefield 2
+
+[actions]
+p1 activate @steward
+
+[expect]
+tapped @steward
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3
+life p1 41
+life p2 39
+life p3 39
+life p4 39
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+tapped @steward
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 begin-combat
+
+[expect]
+untapped @steward

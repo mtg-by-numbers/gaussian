@@ -61,6 +61,36 @@ pub(super) fn link(
         {
             r.faces = faces;
         }
+        if let Some((partner, melded)) = &d.faces.meld {
+            let pr = p
+                .def_of(partner)
+                .ok_or((i, format!("meld partner {partner:?} has no def")))?;
+            let mr = p
+                .def_of(melded)
+                .ok_or((i, format!("melded card {melded:?} has no def")))?;
+            let mc = p
+                .token_face(melded)
+                .ok_or((i, "too many defs for meld cards".to_owned()))?;
+            p.bind(mc, mr).map_err(|e| (i, e))?;
+            if let Some(r) = p.rows.get_mut(i) {
+                r.meld = Some((pr, mc));
+            }
+        }
+        if let Some(melded) = &d.faces.melds {
+            let mr = p
+                .def_of(melded)
+                .ok_or((i, format!("melded card {melded:?} has no def")))?;
+            let mc = p
+                .token_face(melded)
+                .ok_or((i, "too many defs for meld cards".to_owned()))?;
+            p.bind(mc, mr).map_err(|e| (i, e))?;
+            let ops = super::routine::routine(Some(&format!("MELD r0, r1, #{mc}\nRET")))
+                .map_err(|e| (i, e))?;
+            if let Some(r) = p.rows.get_mut(i) {
+                r.ops = ops;
+                r.regs = 2;
+            }
+        }
     }
     fused(p, mutation);
     p.faced = p.rows.iter().any(|r| r.layout != 0);
@@ -169,4 +199,11 @@ pub(super) fn trigger_door(p: &ScenarioProgram, card: u16, face: u8, i: u8) -> u
 /// The hybrid and Phyrexian symbols of face `face` of `card` (CR 107.4e, 107.4f).
 pub(super) fn flex(p: &ScenarioProgram, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
     p.face_at(card, face).map_or(&[], |r| &r.flex)
+}
+
+/// `Program::meld_pair`: partner card id and melded card id of a meld card (CR 713).
+pub(super) fn meld_pair(p: &ScenarioProgram, card: u16) -> Option<(u16, u16)> {
+    let (partner_row, melded_card) = p.at(card)?.meld?;
+    let (&partner_card, _) = p.bound.iter().find(|&(_, &row)| row == partner_row)?;
+    Some((partner_card, melded_card))
 }

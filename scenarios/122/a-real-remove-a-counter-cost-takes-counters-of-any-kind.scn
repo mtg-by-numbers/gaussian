@@ -1,0 +1,72 @@
+# CR 122.8, 118.3, 602.2b: a cost that removes "a counter" or "two counters"
+# from the source names no kind, so the payer removes counters of any kind. A
+# real creature (Oracle id 631eb3e9-a3e0-4341-ad2d-e79142ce537d) enters with
+# -1/-1 counters and has two such abilities: one counter to draw, two counters
+# to tap a creature and stun it. The first copy holds three -1/-1 counters: the
+# one-counter ability takes one and draws, the two-counter one takes two. The
+# second copy holds one -1/-1 counter and one stun counter, two kinds that
+# together pay "two counters". A third copy with no counter is offered neither
+# ability. Four seats.
+scenario a-real-remove-a-counter-cost-takes-counters-of-any-kind
+cites 122.8
+source cr-rule 122.8
+seats 4
+format commander
+tag cost counters oracle multiplayer
+def "Mire Beast" oracle 631eb3e9-a3e0-4341-ad2d-e79142ce537d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mire Beast" as @big counter -1/-1 3
+card p1 battlefield "Mire Beast" as @split counter -1/-1 1 counter stun 1
+card p1 battlefield "Mire Beast" as @bare
+card p2 battlefield "Ash Bear" as @victim
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @big 0
+offered activate @big 1
+offered activate @split 0
+offered activate @split 1
+not-offered activate @bare 0
+not-offered activate @bare 1
+
+[actions]
+p1 activate @big ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @big -1/-1 2
+count p1 hand 1
+
+[actions]
+p1 activate @big ability 1 target @victim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @big -1/-1 0
+counter @victim stun 1
+
+[actions]
+p1 activate @split ability 1 target @victim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @split -1/-1 0
+counter @split stun 0
+not-offered activate @big 0

@@ -1,5 +1,6 @@
-# The same deck-004 artifact in a payment: "Whenever you tap a permanent for
-# {C}, add an additional {C}". The cast is paid from an empty pool, the caster
+# The same deck-004 artifact in a payment: a triggered mana ability that adds an
+# additional {C} whenever its controller taps a permanent for {C}. The cast is
+# paid from an empty pool, the caster
 # names the one land that taps for {C}, and the triggered mana ability adds its
 # {C} at once, before the payment continues (CR 106.12a, 605.1b, 605.4a): the
 # {2} cost is met by that land alone (CR 601.2g, 601.2h). A land tapped for {G}

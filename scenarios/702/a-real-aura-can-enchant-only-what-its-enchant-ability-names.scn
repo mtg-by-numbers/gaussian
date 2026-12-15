@@ -1,0 +1,40 @@
+# Enchant is a static ability that restricts what an Aura spell can target
+# and what an Aura can enchant (CR 702.5a). A real Aura with enchant land
+# stays on its land when a real instant tries to attach it to a creature: the
+# creature is an object the Aura cannot enchant, so the attach does nothing,
+# while the rest of the instant still happens.
+scenario a-real-aura-can-enchant-only-what-its-enchant-ability-names
+cites 702.5a
+source cr-rule 702.5a
+seats 4
+format commander
+tag attach oracle
+def "Stand-in Mire" oracle 3d8ac41c-0566-48b2-a744-39db2f72272c
+def "Stand-in Shift" oracle 445c46d1-b571-4fe9-92cc-2873242d748f
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p4 battlefield "Stand-in Land" as @land
+card p4 battlefield "Stand-in Wurm" as @wurm
+card p1 battlefield "Stand-in Mire" attached @land as @mire
+card p1 hand "Stand-in Shift" as @shift
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @shift target @mire target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @shift graveyard
+attached @mire @land
+zone @mire battlefield

@@ -1,0 +1,35 @@
+# An artifact (Oracle id b30d583b-e770-47e8-9f26-fca7ef43285c) that is a creature
+# only while it has eight or more +1/+1 counters, beside a creature
+# (Oracle id cf612cbe-7af8-48fd-875e-a669e05cfb49) whose other
+# creatures enter with a counter. As the artifact enters it has no counters
+# (CR 614.12, 611.3a, 122.1), so it is no creature and enters with none.
+scenario an-artifact-that-is-a-creature-with-eight-counters-is-read-without-them-as-it-enters
+cites 614.12 611.3a
+source cr-rule 614.12
+seats 4
+format duel
+tag cast replacement oracle
+def "Stand-in Gaunt" oracle b30d583b-e770-47e8-9f26-fca7ef43285c
+def "Stand-in Chief" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+
+[setup]
+card p1 battlefield "Stand-in Chief"
+card p1 hand "Stand-in Gaunt" as @gaunt
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gaunt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gaunt battlefield
+counter @gaunt +1/+1 0

@@ -1,4 +1,5 @@
-# "{1}, {T}, sacrifice this: add two mana of any one colour" is one ability per
+# A mana ability that costs {1}, {T} and a sacrifice of its source, and adds two
+# mana of one chosen colour, is one ability per
 # colour, each adding two units of its colour (CR 106.1, 605.1a). With two plain
 # lands beside it `{1}{B}{B}` is payable (one land pays the cost) and so is
 # `{1}{R}{R}`, but `{1}{B}{R}` is not: the two units share one colour.

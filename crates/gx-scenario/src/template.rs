@@ -7,6 +7,7 @@
 pub mod block;
 pub mod expand;
 pub mod face;
+pub mod five;
 pub mod pool;
 pub mod relate;
 pub mod sacrifice;
@@ -152,6 +153,31 @@ pub const SPECS: &[Spec] = &[
             Mutation::OriginAdditionalCostUnchecked,
             Mutation::AdditionalCostUnchecked,
         ],
+    },
+    Spec {
+        name: "x-symbols",
+        expand: five::expand_x,
+        wrong: &[Mutation::XLeftOut],
+    },
+    Spec {
+        name: "lifelink-once",
+        expand: five::expand_lifelink,
+        wrong: &[Mutation::LifelinkPerRecipient],
+    },
+    Spec {
+        name: "crewed-size",
+        expand: five::expand_crew,
+        wrong: &[Mutation::VehicleSizeDropped],
+    },
+    Spec {
+        name: "flashback-exile",
+        expand: five::expand_flashback,
+        wrong: &[Mutation::FlashbackStaysInGraveyard],
+    },
+    Spec {
+        name: "untap-lock",
+        expand: five::expand_untap,
+        wrong: &[Mutation::SkipUntapPinsController],
     },
 ];
 

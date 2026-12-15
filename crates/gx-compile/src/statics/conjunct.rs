@@ -51,7 +51,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
             }
             s.ctl = want;
         }
-        Filter::Controller(_) => return Err("engine:target player not built".into()),
+        Filter::Controller(_) => return Err("engine:target player static".into()),
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
         Filter::Subtype(_) => return Err(atom("subtype")),
@@ -107,11 +107,13 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // program scope (`program_scope`).
         Filter::AttachedTo(_) => return Err(atom("attached to")),
         // CR 700.9: a static's scope does not read the attachment chain yet.
-        Filter::Modified | Filter::Equipped | Filter::Enchanted => {
+        Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::IsAttached => {
             return Err(atom("attachment state"));
         }
         // CR 702.51a: a face fact the scope walk does not read.
         Filter::HasFamily(_) => return Err(atom("keyword family")),
+        // CR 601.2a: the zone a spell is cast from is read only as a cost is set.
+        Filter::CastFrom(_) => return Err(atom("cast from")),
     }
     Ok(())
 }

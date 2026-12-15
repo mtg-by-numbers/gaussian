@@ -1,0 +1,36 @@
+# A creature with flying can block a creature with or without flying (CR
+# 702.9b), and a creature without it blocks only the one without. A real ground
+# creature and a real flier attack; the defender's real flier is offered against
+# both, and its real ground creature against the ground one only.
+scenario a-real-flier-may-block-a-creature-without-flying
+cites 702.9b
+source cr-rule 702.9b
+seats 2
+format duel
+tag combat keyword oracle
+def "Sky Stand-in" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Bear" as @runner
+card p1 battlefield "Sky Stand-in" as @kite
+card p2 battlefield "Sky Stand-in" as @guard
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 attack @kite p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @guard @runner
+offered block @guard @kite
+offered block @bear @runner
+not-offered block @bear @kite

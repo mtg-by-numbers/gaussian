@@ -19,10 +19,10 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::{ChEntry, CeRecord};
 use gx_state::store::n4::{Derived as Dv, N, S, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_prog::filter::{Atom, Filter as ProgFilter, atom, cmp};
+use gx_prog::filter::{Atom, Clause, Filter as ProgFilter, atom, cmp, patch, sig};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
 use gx_view::derive::{self, Buffer as _, Pull, ViewId};
-use gx_view::chars;
+use gx_view::chars::{self, kw};
 
 /// A 2/2 creature; the same with an anthem (the other creatures you control
 /// get +1/+1), so the board has a static source.
@@ -44,6 +44,11 @@ const COPYING: u16 = 0xFFFA;
 /// writes what it reads (CR 613.8a).
 const READS_POWER: u16 = 3;
 const READS_TYPES: u16 = 4;
+/// Creatures whose scope filter reads colours (layer 5) or a keyword (layer 6),
+/// and the effects that write them: a colour added, flying given.
+const READS_COLOURS: u16 = 5;
+const READS_KEYWORD: u16 = 6;
+const GIVES_FLYING: u16 = 107;
 
 const S_LORD: [Static; 1] = [Static {
     routine: 2,
@@ -58,6 +63,16 @@ const S_READS_POWER: [Static; 1] = [Static {
 }];
 const S_READS_TYPES: [Static; 1] = [Static {
     routine: READS_TYPES,
+    parts: 1,
+    zones: 0,
+}];
+const S_READS_COLOURS: [Static; 1] = [Static {
+    routine: READS_COLOURS,
+    parts: 1,
+    zones: 0,
+}];
+const S_READS_KEYWORD: [Static; 1] = [Static {
+    routine: READS_KEYWORD,
     parts: 1,
     zones: 0,
 }];
@@ -89,6 +104,21 @@ struct Prog {
     asked: Cell<u64>,
     power: ProgFilter,
     typed: ProgFilter,
+    coloured: ProgFilter,
+    flying: ProgFilter,
+}
+
+/// A filter whose one clause tests the signature bit `bit`.
+fn clause(bit: u32) -> ProgFilter {
+    let mut f = ProgFilter::ANY;
+    let m = 1u128 << bit;
+    f.clauses[0] = Clause {
+        mask: m,
+        want: m,
+        patch: patch::NONE,
+    };
+    f.n = 1;
+    f.with_reads()
 }
 
 /// A filter of one atom of `kind`, with the reads it implies.
@@ -120,6 +150,8 @@ impl Program for Prog {
             LORD => &S_LORD,
             READS_POWER => &S_READS_POWER,
             READS_TYPES => &S_READS_TYPES,
+            READS_COLOURS => &S_READS_COLOURS,
+            READS_KEYWORD => &S_READS_KEYWORD,
             _ => &[],
         }
     }
@@ -130,6 +162,8 @@ impl Program for Prog {
         match routine {
             READS_POWER => Some(&self.power),
             READS_TYPES => Some(&self.typed),
+            READS_COLOURS => Some(&self.coloured),
+            READS_KEYWORD => Some(&self.flying),
             _ => None,
         }
     }
@@ -150,7 +184,9 @@ impl Program for Prog {
                 },
             ),
             PUMP | READS_POWER => part(layer::L7C, Op::ModPt, 0, 3, CREATURES),
-            NARROW => part(layer::L5, Op::AddColors, 1, 0, CREATURES),
+            NARROW | READS_COLOURS => part(layer::L5, Op::AddColors, 1, 0, CREATURES),
+            READS_KEYWORD => part(layer::L6, Op::AddKeywords, kw::TRAMPLE, 0, CREATURES),
+            GIVES_FLYING => part(layer::L6, Op::AddKeywords, kw::FLYING, 0, CREATURES),
             TYPER | READS_TYPES => part(layer::L4, Op::AddTypes, 1, 0, CREATURES),
             HUSH => part(layer::L6, Op::RemoveAll, 0, 0, CREATURES),
             CONTROL => Part {
@@ -193,6 +229,8 @@ impl World {
                 asked: Cell::new(0),
                 power: reading(atom::POWER, 0),
                 typed: reading(atom::TYPE_ANY, CREATURE as i16),
+                coloured: clause(sig::COLOURS),
+                flying: clause(sig::KEYWORDS + kw::FLYING.trailing_zeros()),
             },
             marked: false,
         };
@@ -409,14 +447,18 @@ fn a_rollback_over_a_locked_set() {
 /// leaving rebuilds while the bit is set, and is quiet once its record ends.
 #[test]
 fn a_locked_set_under_a_copy_or_a_layer_dependency_still_rebuilds() {
-    for (reader, risky) in [
-        (PLAIN, COPYING),
-        (READS_POWER, PUMP),
-        (READS_TYPES, TYPER),
+    for (reader, risky, locked) in [
+        (PLAIN, COPYING, NARROW),
+        (READS_POWER, PUMP, NARROW),
+        (READS_TYPES, TYPER, NARROW),
+        // CR 613.8a, 613.1e and 613.1f: a colour or a keyword that another
+        // effect writes decides who a reader's scope reaches.
+        (READS_COLOURS, NARROW, PUMP),
+        (READS_KEYWORD, GIVES_FLYING, NARROW),
     ] {
         let mut w = World::with(reader);
         w.record(1, risky, 1 << 6);
-        w.record(0, NARROW, 0b1_1100);
+        w.record(0, locked, 0b1_1100);
         assert!(w.pull(), "{risky}: the first pull builds");
         w.matches_zero("open");
         w.leave(3);

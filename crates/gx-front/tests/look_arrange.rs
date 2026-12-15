@@ -325,6 +325,7 @@ fn chain_kinds_are_not_lowered_elsewhere() {
         status: "unique".into(),
         readings: 1,
         printed_pt: "NotCreature".into(),
+        meld: None,
         pool: true,
         card,
     };

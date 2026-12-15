@@ -2,11 +2,12 @@
 //! 611.3a), and the changed slots neither reads: a counted board is not
 //! walked again for them (06 "Incremental behaviour").
 
-use crate::ce::part::{COUNT_HAND, COUNT_YARDS, Op, zone_bit};
+use crate::ce::part::{COUNT_HAND, COUNT_YARDS, Op, static_cond, zone_bit};
 use crate::ce::{self, flag, head};
 use crate::chars::{entry_at, field, sig, sig_of};
 use crate::derive::{self, Facts, Parts, Program, dynamic};
-use gx_state::event::emit::commander;
+use gx_state::event::chars_field as cf;
+use gx_state::event::emit::{ce_scope, commander};
 use gx_state::zone;
 
 /// The zones every counted size and condition is taken to read ([`unread`]):
@@ -36,6 +37,102 @@ fn zones(prog: &dyn Program, orders: &[u8], ents: &[u8]) -> u8 {
     }
     z
 }
+
+/// Sets [`head::special::READS_HAND_STACK`] in `orders` when the entries `ents`
+/// read cards in a hand or on the stack (CR 604.3, 611.3a): a counted size of a
+/// hand, or a condition that reads either zone. `ce`'s build calls it once the
+/// entries and the header's dynamic codes are written.
+pub(crate) fn record_reads(prog: &dyn Program, orders: &mut [u8], ents: &[u8]) {
+    if zones(prog, orders, ents) & (zone_bit::HAND | zone_bit::STACK) != 0 {
+        let at = head::SPECIAL;
+        let word = ce::special(orders) | head::special::READS_HAND_STACK;
+        if let Some(b) = orders.get_mut(at..at + 4) {
+            b.copy_from_slice(&word.to_le_bytes());
+        }
+    }
+}
+
+/// Whether the committed board reads a hand or the stack: one bit of the
+/// header, kept by `ce`'s build. A card that leaves a hand for the stack changes
+/// only what is read there, so a listing that judges a cast with its card on
+/// the stack (CR 601.2c) asks it before it puts the card there. `v` is the
+/// `chars` view after a pull.
+pub fn board_reads_hand_or_stack(v: &derive::View<'_>) -> bool {
+    ce::special(v.ce_orders) & head::special::READS_HAND_STACK != 0
+}
+
+/// Whether an entry's condition or filter may read power or toughness: a host's
+/// filter (CR 611.3a) or a part's filter, so a change of either is no change of
+/// power or toughness alone.
+fn reads_pt(prog: &dyn Program, e: &super::CeEntry, cond: u8) -> bool {
+    cond == static_cond::HOST_MATCHES
+        || (prog.has_part_filters()
+            && e.record == ce::NO_RECORD
+            && prog
+                .part_filter(e.routine, e.part)
+                .is_some_and(|f| f.chars_reads & cf::CHARS_PT != 0))
+}
+
+/// The characteristics fields a card's move from a hand to the stack can
+/// change on the committed board (CR 601.2a, 604.3, 611.3a): none when the board
+/// reads neither zone, [`cf::CHARS_PT`] when every entry that reads them is a
+/// counted power or toughness of a hand and no entry's condition or filter reads
+/// power or toughness (so no other field follows from it), and every field
+/// otherwise. `v` is the `chars` view after a pull. A listing whose target
+/// filters read none of these fields has the same candidates with the card in
+/// the hand, so it skips the trial move ([`board_reads_hand_or_stack`]).
+///
+/// For a counted power or toughness, `each` is given the slot of every object
+/// it sets (a characteristic-defining or self-only part sets its source alone),
+/// or [`WIDE`] for a part that reaches others, so the caller can ask whether
+/// one of them could be a target.
+pub fn hand_stack_writes(
+    prog: &dyn Program,
+    v: &derive::View<'_>,
+    each: &mut dyn FnMut(u16),
+) -> cf::FieldMask {
+    const ALL: cf::FieldMask = cf::FieldMask::MAX;
+    let (orders, ents) = (v.ce_orders, v.ce_entries);
+    if !board_reads_hand_or_stack(v) {
+        return 0;
+    }
+    if dynamic::zones(orders, ents) & (zone_bit::HAND | zone_bit::STACK) != 0 {
+        return ALL;
+    }
+    let mut reads = false;
+    for i in 0..ce::count_raw(orders) {
+        let e = ce::entry_from_bytes(ents.get(super::CeEntry::SIZE * i..).unwrap_or(&[]));
+        let cond = ce::cond_at(ents, i);
+        let Some(p) = ce::part_of(prog, e.routine, e.part) else {
+            return ALL;
+        };
+        if reads_pt(prog, &e, cond) {
+            return ALL;
+        }
+        if ce::scope_flags_at(ents, i).1 & flag::FULL_WALK == 0 {
+            continue;
+        }
+        match p.op {
+            Op::SetPtCount | Op::ModPtCount => {
+                if count_zones(p.arg) & (zone_bit::HAND | zone_bit::STACK) != 0 {
+                    reads = true;
+                    let own = e.record == ce::NO_RECORD
+                        && e.scope == ce_scope::NONE
+                        && !p.filter.attached
+                        && (p.filter.self_only || p.cda);
+                    each(if own { e.src as u16 } else { WIDE });
+                }
+            }
+            _ if cond == 0 => return ALL,
+            _ => {}
+        }
+    }
+    if reads { cf::CHARS_PT } else { ALL }
+}
+
+/// The slot [`hand_stack_writes`] reports for a part that reaches objects
+/// other than its source.
+pub const WIDE: u16 = u16::MAX;
 
 /// The zones beside [`ALWAYS`] whose cards the count word `arg` reads (CR 604.3).
 /// Every other flag narrows the permanents counted or reads a commander, whose

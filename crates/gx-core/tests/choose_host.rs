@@ -6,9 +6,10 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types;
+use gx_core::control::choose::{self, kind};
 use gx_core::control::{Env, StoreRng};
 use gx_core::exec::{Context, Exec, ExecError, Routine, Work as ExecWork};
-use gx_prog::op::assemble;
+use gx_prog::op::{assemble, choose_hand, choose_objs};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::enchant;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
@@ -111,7 +112,7 @@ impl W {
             incarnation: self.g.regions().slots[usize::from(slot)].incarnation,
         }
     }
-    fn run(&mut self, text: &str) -> Result<u32, ExecError> {
+    fn run(&mut self, text: &str, consts: &[u32]) -> Result<u32, ExecError> {
         let mut ops = [Op::ZERO; 32];
         let n = assemble(text, &mut ops).unwrap();
         let (prog, mut srng, mut rng) = (Prog, StoreRng, StoreRng);
@@ -121,7 +122,7 @@ impl W {
         ex.regs.r[1] = 1;
         let rt = Routine {
             ops: &ops[..n + 1],
-            consts: &[],
+            consts,
         };
         ex.run::<Full, _, _, _>(&mut *self.g, &mut *self.d, &mut (), &mut rng, &rt, 200)
             .map(|d| d.batches)
@@ -132,7 +133,7 @@ impl W {
 /// with the chooser's seat spelled as `seat`.
 fn routine(seat: &str) -> String {
     format!(
-        "ADD r2, {seat}, #64768\nCHOOSE_OBJS r3, #0, r2\nFOR_EACH_IN r0, s0, #5\nATTACH_TO ctx.self, r0\nNEXT #2\nRET"
+        "ADD r2, {seat}, k0\nCHOOSE_OBJS r3, #0, r2\nFOR_EACH_IN r0, s0, #5\nATTACH_TO ctx.self, r0\nNEXT #2\nRET"
     )
 }
 
@@ -141,7 +142,7 @@ fn another_seat_gets_one_pick_list() {
     let (mut w, bf) = (W::new(), zone::battlefield(4));
     // A land of the other seat: one pick list for that seat, exactly one pick.
     let _land = w.place(0, 1, CARD_LAND, bf);
-    let got = w.run(&routine("r1"));
+    let got = w.run(&routine("r1"), &[choose_objs::pack(1, 1, choose_objs::PLAIN)]);
     assert!(
         matches!(
             got,
@@ -155,4 +156,43 @@ fn another_seat_gets_one_pick_list() {
         ),
         "{got:?}"
     );
+}
+
+#[test]
+fn choose_objs_and_hand_bounds_and_clamping() {
+    use core::mem::offset_of;
+    use gx_state::store::d04_control_stack::{FrameChoose, FrameHeader};
+
+    let mut w = W::new();
+    let run_objs = |w: &mut W, word: u32| w.run("ADD r2, ctx.controller, k0\nCHOOSE_OBJS r3, #0, r2\nRET", &[word]);
+    let kind_of = |w: &mut W, word: u32| match run_objs(w, word) {
+        Err(ExecError::Choose { kind, min, max, .. }) => (kind, min, max),
+        other => panic!("{other:?}"),
+    };
+    let (k_plain, lo, hi) = kind_of(&mut w, choose_objs::pack(0, 254, choose_objs::PLAIN));
+    let (k_src, _, _) = kind_of(&mut w, choose_objs::pack(1, 1, choose_objs::SOURCE));
+    assert_ne!(k_plain, k_src);
+    assert_eq!((lo, hi), (0, 254));
+    assert_eq!(kind_of(&mut w, choose_objs::pack(0, u8::MAX, choose_objs::PLAIN)), (k_plain, 0, 255));
+    assert_eq!(run_objs(&mut w, choose_objs::pack(0, 0, choose_objs::PLAIN)), Ok(0));
+    let hand_zero = &[choose_hand::pack(0, 0, choose_hand::HAND)];
+    assert_eq!(w.run("ADD r2, ctx.controller, k0\nCHOOSE_HAND r0, #0, r2\nRET", hand_zero), Ok(0));
+
+    let mut buf = [0u8; 64];
+    let sz = FrameChoose::SIZE as u16;
+    buf[offset_of!(FrameHeader, kind)] = gx_core::control::FrameKind::Choose as u8;
+    buf[offset_of!(FrameHeader, size)..offset_of!(FrameHeader, size) + 2].copy_from_slice(&sz.to_le_bytes());
+    let set = |b: &mut [u8], ck, min, max, p| {
+        (b[offset_of!(FrameChoose, ckind)], b[offset_of!(FrameChoose, min)], b[offset_of!(FrameChoose, max)], b[offset_of!(FrameChoose, picked)]) = (ck, min, max, p);
+    };
+    set(&mut buf, kind::OBJECT | choose::MIXED, 3, 3, 0);
+    assert_eq!(choose::bounds(&buf, sz, 0, 2), Some((2, 2)));
+    set(&mut buf, kind::OBJECT | choose::MIXED, 3, 3, 1);
+    assert_eq!(choose::bounds(&buf, sz, 0, 1), Some((1, 1)));
+    set(&mut buf, kind::OBJECT | choose::MIXED, 0, u8::MAX, 0);
+    assert_eq!(choose::bounds(&buf, sz, 0, 4), Some((0, 4)));
+    for ck in [kind::FLOW, kind::YES_NO, kind::NAME, kind::OPTION, kind::PAY] {
+        set(&mut buf, ck, 1, 1, 0);
+        assert_eq!(choose::bounds(&buf, sz, 0, 5), None);
+    }
 }

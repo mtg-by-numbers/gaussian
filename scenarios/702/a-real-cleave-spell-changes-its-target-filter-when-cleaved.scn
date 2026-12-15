@@ -1,10 +1,10 @@
-# Four seats. "Cleave [cost]" means "You may cast this spell by paying [cost]
-# rather than its mana cost" and removes the bracketed text (CR 702.148a,
-# 601.2b, 601.2c). A real {U} instant with cleave {1}{U} that returns target
-# nonland permanent [you control] to its owner's hand (Oracle id
-# 8651da8e-9b2c-4530-a521-aea490ad88d4): cast for {U} it targets p1's own
-# creature; cast cleaved for {1}{U} it targets p2's creature instead, and once
-# p1 controls no nonland permanent the cleave cost is taken automatically.
+# Four seats. Cleave is an alternative cost that also removes the bracketed
+# text (CR 702.148a, 601.2b, 601.2c). A real {U} instant with cleave {1}{U}
+# that returns a target nonland permanent [you control] to its owner's hand
+# (Oracle id 8651da8e-9b2c-4530-a521-aea490ad88d4): cast for {U} it targets
+# p1's own creature; cast cleaved for {1}{U} it targets p2's creature instead,
+# and once p1 controls no nonland permanent the cleave cost is taken
+# automatically.
 scenario a-real-cleave-spell-changes-its-target-filter-when-cleaved
 cites 702.148a
 source cr-rule 702.148a

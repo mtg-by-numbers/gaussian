@@ -1,0 +1,30 @@
+# Four seats. A land taps for one mana of any colour that a land an opponent
+# controls could produce (Oracle id 27b047e3-0d41-45e2-98e9-9391d7923a1e). The
+# three opponents' only land makes {C}, which is no colour, so no colour of mana
+# can be produced this way; the ability is still activated, costing {T} and
+# adding nothing (CR 106.7).
+scenario a-colour-source-with-only-colourless-opponent-lands-adds-none
+cites 106.7
+source cr-rule 106.7
+seats 4
+format duel
+tag mana oracle
+def "Mirror Grove" oracle 27b047e3-0d41-45e2-98e9-9391d7923a1e
+def "Stand-in WA" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Mirror Grove" as @grove
+card p3 battlefield "Stand-in WA"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @grove ability 5
+
+[expect]
+tapped @grove
+pool p1 0

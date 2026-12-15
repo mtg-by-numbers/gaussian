@@ -1,0 +1,58 @@
+# Thirteen keywords have a signature bit that a face carries when it has the keyword: a real card of each kind
+# has it in the chars view, in the hand, where the filters and the seat encoding read it
+# (CR 702.1: each is a keyword; 702.33a, 702.34a, 702.37a, 702.51a, 702.108a, 702.41a, 702.84a, 702.35a, 702.62a, 702.143a, 702.85a, 702.168a, 702.24a).
+scenario real-cards-of-thirteen-keywords-carry-their-signature-bit
+cites 702.1
+source cr-rule 702.1
+seats 4
+format commander
+tag keyword signature oracle multiplayer
+def "Stand-in kicker" oracle 0045cf16-86dd-4417-ae36-88ca63b30c26
+def "Stand-in convoke" oracle 0068f8c1-d1a2-4f7b-b39f-963acb2c023b
+def "Stand-in unearth" oracle 0192ba05-6144-4fec-a803-462ecdf64195
+def "Stand-in prowess" oracle 01a7e0ce-c98f-4cf2-aba3-360aa0a9b9a7
+def "Stand-in cascade" oracle 01afb7a1-6427-4bb6-935a-613e9bda9de3
+def "Stand-in cumulative-upkeep" oracle 022dae2e-7fc3-486e-9168-59652d9ab21c
+def "Stand-in madness" oracle 02a95ea7-cfb9-497c-a004-3e783856d79c
+def "Stand-in flashback" oracle 02e2dbde-2373-4f29-bd9d-787f1805b061
+def "Stand-in suspend" oracle 04cf02dc-f053-414e-87d8-1537f25bcbf4
+def "Stand-in affinity" oracle 04ea21b3-084b-4746-9b49-99b6ef4f0885
+def "Stand-in disguise" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+def "Stand-in morph" oracle 0aab31b7-7196-4843-b4f1-c15e9e05dd86
+def "Stand-in foretell" oracle 1eae48aa-f01d-4398-a68e-3b5af0542ab1
+
+[setup]
+card p1 hand "Stand-in kicker" as @kicker
+card p1 hand "Stand-in convoke" as @convoke
+card p1 hand "Stand-in unearth" as @unearth
+card p1 hand "Stand-in prowess" as @prowess
+card p1 hand "Stand-in cascade" as @cascade
+card p1 hand "Stand-in cumulative-upkeep" as @cumulative-upkeep
+card p1 hand "Stand-in madness" as @madness
+card p1 hand "Stand-in flashback" as @flashback
+card p1 hand "Stand-in suspend" as @suspend
+card p1 hand "Stand-in affinity" as @affinity
+card p1 hand "Stand-in disguise" as @disguise
+card p1 hand "Stand-in morph" as @morph
+card p1 hand "Stand-in foretell" as @foretell
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @kicker kicker
+has-keyword @convoke convoke
+has-keyword @unearth unearth
+has-keyword @prowess prowess
+has-keyword @cascade cascade
+has-keyword @cumulative-upkeep cumulative-upkeep
+has-keyword @madness madness
+has-keyword @flashback flashback
+has-keyword @suspend suspend
+has-keyword @affinity affinity
+has-keyword @disguise disguise
+has-keyword @morph morph
+has-keyword @foretell foretell

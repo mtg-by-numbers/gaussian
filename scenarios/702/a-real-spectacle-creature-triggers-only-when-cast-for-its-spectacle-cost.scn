@@ -1,6 +1,6 @@
 # Four seats. A real 4/2 creature with mana cost {2}{B}{R}, spectacle
-# {3}{B}{R}, and "When this creature enters, if its spectacle cost was paid,
-# each opponent discards a card" (Oracle id
+# {3}{B}{R}, and an enters trigger that makes each opponent discard a card when the
+# spectacle cost was paid (Oracle id
 # 2e7a03ac-44bb-45f1-b209-85fc3b6e90d3, CR 702.137a, 603.4). After an
 # opponent loses life this turn, both costs are offered. Casting the first
 # copy for its mana cost {2}{B}{R} leaves every opponent's hand untouched;

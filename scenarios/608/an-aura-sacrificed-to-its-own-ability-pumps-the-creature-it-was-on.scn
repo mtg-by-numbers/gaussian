@@ -1,6 +1,7 @@
-# "Sacrifice this Aura: Enchanted creature gets +3/+3 until end of turn" on a
-# real card (Oracle id 9d437391-...): the Aura is gone when the ability
-# resolves, so "enchanted creature" is the creature it was attached to as it
+# An Aura on a real card (Oracle id 9d437391-...) has an ability that sacrifices
+# it to give the enchanted creature +3/+3 until end of turn: the Aura is gone
+# when the ability resolves, so the enchanted creature is the creature it was
+# attached to as it
 # last existed (CR 608.2h, 303.4, 113.7a). The creature loses the Aura's own
 # +1/+1 and gets +3/+3; a second creature is untouched.
 scenario an-aura-sacrificed-to-its-own-ability-pumps-the-creature-it-was-on

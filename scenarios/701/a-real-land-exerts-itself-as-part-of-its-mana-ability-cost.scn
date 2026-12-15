@@ -1,0 +1,46 @@
+# Four seats. A real land (Oracle id 63dfe794-5f56-41ec-9883-5523b41cc3e0) whose
+# second mana ability pays {R}, taps and exerts it to add {R}{R} (CR 605.1a, 701.43a,
+# 602.2b): the pool ends at two, the land is tapped, and it stays tapped through its
+# controller's next untap step and untaps in the one after.
+scenario a-real-land-exerts-itself-as-part-of-its-mana-ability-cost
+cites 701.43a
+source cr-rule 701.43a
+seats 4
+format commander
+tag cost designation mana oracle multiplayer
+def "Ember Field" oracle 63dfe794-5f56-41ec-9883-5523b41cc3e0
+
+[setup]
+card p1 battlefield "Ember Field" as @r
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[expect]
+untapped @r
+pool p1 1
+
+[actions]
+p1 activate @r ability 1
+
+[expect]
+tapped @r
+pool p1 2
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+tapped @r
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+untapped @r

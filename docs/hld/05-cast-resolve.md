@@ -2,8 +2,6 @@
 
 Casting and activating are one resumable frame of nine stages, and resolving is a second frame that rechecks targets and runs the routine. A legal-completion check over two views replaces any payment simulation.
 
-<div class="stats"><div class="stat"><span class="stat-q">Cast stages</span><span class="stat-v">9</span><span class="stat-u">CR 601.2a to 601.2i</span></div><div class="stat"><span class="stat-q">Payability check</span><span class="stat-v">1</span><span class="stat-u">exact matching over the seat's supply</span></div><div class="stat"><span class="stat-q">Views across decisions</span><span class="stat-v">2</span><span class="stat-u">cached supply, listing memo</span></div><div class="stat"><span class="stat-q">Growth of derived</span><span class="stat-v">0</span><span class="stat-u">bytes: reserved regions only</span></div></div>
-
 Casting (CR 601.2a to 601.2i) is one `Cast` frame of nine resumable stages, and
 activating (CR 602) is the same frame with a different first stage. Every action
 a stage offers must leave a completion reachable, tested by one exact matching
@@ -528,7 +526,7 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   one). `plan_flex` also returns each bucket's assigned type (automatic
   payment keeps unmerged count-1 buckets via `Flex::push` so each index
   maps one-to-one to a source).
-- **Zero when absent.** `Program::has_flex_mana`, computed when the
+- **Zero when absent.** `Features::flex_mana`, computed when the
   program is built, is false when no card has two or more cost-free mana
   abilities: the scan then stops at each source's first ability as before
   and the matching runs over the 12 cells only.
@@ -915,6 +913,12 @@ answering the window with those abilities in slot order, less the
   constant or counted from the board (the units the ability adds if it
   resolves now, as the mana potential reads them; CR 106.4, 605.3b). A count of
   none adds none (CR 106.5), so that source is not mechanical at that opening.
+- **A source that asks a colour is the seat's.** A mana ability whose routine
+  stops for a colour (one unit, or one for each of several units, CR 106.1b,
+  605.3b) is not mechanical: the rule does not tap it, the window is posed, the
+  seat activates it and answers each colour, and the rule then pays the rest
+  from the pool it finds. Choosing those colours itself is not part of the
+  option (open, #4440).
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading
@@ -1141,7 +1145,10 @@ and counts it as no target, `TargetCount` skips it, and a view lists none.
 `CHANGE_TARGETS` runs during resolution too: it pushes `Choose` of kind targets
 over the stack object's targets pool, checks only the final set (115.7e) with
 `gx-core::target`, and writes each change by `StackWord`; a copy that may
-choose new targets is the same op after `COPY_STACK_OBJECT` (707.10c).
+choose new targets is the same op after `COPY_STACK_OBJECT` (707.10c). A
+copy's decision lists, beside the legal candidates, the target the copy has,
+even one that became illegal (707.10c, 115.7d), and a target so kept is not
+judged again; a changed target (115.7a) is only ever offered legal ones.
 
 **Rollback (CR 734, 601.2e).** At 601.2a the frame asks the journal for an
 undo mark and stores it in `mark`; every event since then sits in the
@@ -1180,6 +1187,59 @@ source leave the battlefield (that artifact, CR 603.10a) and takes its LKI copy,
 phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed cards,
 life paid and sacrificed permanents are reversible. Every other mana ability is
 reversed; the seat can activate it again with priority (CR 734.2).
+
+**Ruling: what a rolled-back cast keeps** (the one rule; [04](04-control-stack.md)
+points here). A mana ability activated during the failed cast is kept (CR 734.1)
+when it moved a card to a library, moved a library card to a zone other than the
+stack (a draw or a mill a replacement lets through), shuffled a library, or
+revealed library cards (a replacement that sends a card into a library revealed
+does the first, third and fourth at once); and when its mana was spent on a kept
+one, which makes every earlier mana ability of the cast kept when a kept one
+paid a mana cost. Every other mana ability is reversed with the mark: a tap,
+life paid, a sacrifice to a graveyard, a card revealed from a hand.
+
+734.1 makes reversal optional, so keeping more is legal and no unit needs to
+remember its source.
+
+Rollback undoes to the mark, then re-emits each kept ability's records as one
+event batch through phases 2, 3 and 4 of [03's batch
+contract](03-events-journal.md#event-batches), skipping only phase 1 (their
+replacements already applied): the look-back probe of phase 2 sees a sacrificed
+source leave the battlefield (that artifact, CR 603.10a) and takes its LKI copy,
+phase 3 emits, and phase 4 probes after-write triggers. Hand-revealed cards,
+life paid and sacrificed permanents are reversible. Every other mana ability is
+reversed; the seat can activate it again with priority (CR 734.2).
+
+**Ruling: what a rolled-back cast keeps** (the one rule; [04](04-control-stack.md)
+points here). A mana ability activated during the failed cast is kept when it
+did one of the first four things below (or its mana was spent by a kept one), and is reversed otherwise (CR 734.1):
+
+<details>
+<summary>What a rolled-back cast keeps: 6 classes</summary>
+
+| Class | Kept | Example |
+|---|---|---|
+| A card moved to a library | yes | a sacrificed source a replacement sends to its owner's library |
+| A library card moved to a zone other than the stack | yes | a draw or a mill a replacement lets through |
+| A library shuffled | yes | the shuffle that follows a card joining a library |
+| Library cards revealed | yes | the reveal a replacement adds as a card joins a library |
+| Mana spent on another mana ability that was kept | yes | every earlier mana ability of the cast, when a kept one paid a mana cost |
+| Anything else: tapping, life paid, a sacrifice to the graveyard, a card revealed from a hand | no | undone with the mark; the card or permanent is as before |
+
+</details>
+
+734.1 makes reversal optional, so keeping a reversible ability is legal and
+never wrong; reversing a kept one is. A card cast from exile face down turns
+face up under the cast's mark
+([`begin.rs`](../../crates/gx-core/src/control/cast/begin.rs), `push_spell`) and
+is hidden again on rollback: an exile or hand reveal is not a library reveal.
+
+Status at `86bb5ea73`: the mark buffer, the keep record and the re-emit exist
+(`gx-state` `keep`, `rollback`), but no engine path calls `keep` yet
+(`crates/gx-core/tests/rollback_keeps.rs` plays the caller), so today every mana
+ability of a failed cast is reversed, including the four classes above. One
+scenario per class (`scenarios/734`) follows the caller; until then none can
+pass.
 
 **Activated abilities with targets** (CR 602.2b, 601.2c; w5-attach2). An
 ability whose effect names targets goes from stage 0 (`PushAbility`) to

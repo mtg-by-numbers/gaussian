@@ -24,8 +24,8 @@ use crate::derive;
 use crate::derive::Facts;
 use crate::sba_cand::counter;
 use gx_prog::count::{
-    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_FLAGS, EXT_SUPERTYPES,
-    EXT_TOKEN,
+    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES,
+    EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
 };
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
@@ -268,12 +268,23 @@ impl Walk<'_, '_> {
         if gx_state::mutant::on("card-types-counts-cards") {
             return self.count_yards(0, 1, ctl, 0) >= i32::from(n);
         }
+        self.yard_card_types(0, 1, ctl) >= i32::from(n)
+    }
+
+    /// The number of different card types among the graveyard cards matching
+    /// `types_any` and owner relation `rel` (CR 205.2a, 404.1, 604.3), the types
+    /// folded as a resolving `COUNT_DISTINCT` folds them ([`sig::type_bits`]).
+    fn yard_card_types(&self, types_any: u16, rel: u8, ctl: u8) -> i32 {
+        // Engine point: counts the cards, not the types among them.
+        if gx_state::mutant::on("cda-distinct-types-counts-cards") {
+            return self.count_yards(types_any, rel, ctl, 0);
+        }
         let types = core::cell::Cell::new(0u32);
-        self.count_yards_if(0, 1, ctl, |w, _| {
+        self.count_yards_if(types_any, rel, ctl, |w, _| {
             types.set(types.get() | sig::type_bits(sig_of(w)));
             false
         });
-        types.get().count_ones() >= u32::from(n)
+        types.get().count_ones() as i32
     }
 
     /// Whether the `HAND_AT_LEAST` condition of entry `e` holds for its
@@ -423,6 +434,10 @@ impl Walk<'_, '_> {
         } else {
             (rel, ctl)
         };
+        // CR 205.2a, 604.3: "the number of card types among cards in graveyards".
+        if distinct_yard_types(p) {
+            return self.yard_card_types(types_any, rel, ctl);
+        }
         let subtype = (p.arg >> 32) as u16;
         let extra = Extra::of(p.arg, p.ext, self.f, e);
         let prog = self.prog;
@@ -612,6 +627,12 @@ impl Walk<'_, '_> {
             }
         }
     }
+}
+
+/// Whether a counted part reads the different card types among graveyard cards
+/// ([`EXT_DISTINCT_TYPES`] under [`COUNT_YARD`]; CR 205.2a, 604.3).
+fn distinct_yard_types(p: &Part) -> bool {
+    p.arg & COUNT_YARD != 0 && p.ext & (EXT_FLAGS | EXT_DISTINCT_TYPES) == EXT_DISTINCT_TYPES
 }
 
 /// The tests a counted P/T part makes past its type mask, relation and subtype

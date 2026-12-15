@@ -15,6 +15,7 @@ use gx_core::legal::{self, arg_of, class, class_of};
 use gx_front::ir::ability::Ability;
 use gx_front::ir::casting::Casting;
 use gx_front::ir::effect::{Target, TargetKind};
+use gx_front::ir::keyword::Keyword;
 use gx_front::ir::filter::{CardType, Filter};
 use gx_front::lower::{self, Lowered};
 use gx_front::ogram;
@@ -222,7 +223,14 @@ fn kicked_pair(l: &Lowered) -> Option<[Vec<CardType>; 2]> {
         .abilities
         .iter()
         .any(|a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::Kicker(_))));
-    let [.., Ability::Spell(b)] = l.card.abilities.as_slice() else {
+    // The printed-kicker marker (#5218) follows the spell.
+    let abilities: Vec<&Ability> = l
+        .card
+        .abilities
+        .iter()
+        .filter(|a| !matches!(a, Ability::Keyword(Keyword::Kicker)))
+        .collect();
+    let [.., Ability::Spell(b)] = abilities.as_slice() else {
         return None;
     };
     let [first, second] = b.targets.as_slice() else {

@@ -57,11 +57,6 @@ impl Exec<'_> {
         if flags & !allowed != 0 {
             return Err(ExecError::Unsupported(op));
         }
-        // "You may" is compiled by `Effect::May` (a `CHOOSE_MAY` before this
-        // op), so the flag pair has no meaning: refuse rather than guess.
-        if flags & cast_flag::ONE != 0 && flags & cast_flag::MAY != 0 {
-            return Err(ExecError::Unsupported(op));
-        }
         self.need_flush(pc)?;
         let Some(cap) = self.val(routine, c, pc, op)? else {
             return Ok(());
@@ -77,7 +72,8 @@ impl Exec<'_> {
                 reg,
                 a,
                 opts,
-                flags: flags & !cast_flag::ONE,
+                flags: flags & !(cast_flag::ONE | cast_flag::MAY),
+                may: flags & cast_flag::MAY != 0,
                 pc,
                 op,
             };
@@ -192,9 +188,15 @@ impl Exec<'_> {
             a,
             opts,
             flags,
+            may,
             pc,
             op,
         } = one;
+        // "You may cast one" is one pick list with none on it (CR 608.2d): the
+        // re-run after the pick (or after a face question, which rewrites
+        // `aux`) casts what is left without asking again.
+        let asked = self.aux & (cast_flag::SET_ASKED | cast_flag::FACE_ASKED) != 0;
+        self.aux &= !cast_flag::SET_ASKED;
         let (mut left, mut faces) = (0u8, 0u8);
         let mut from = 0;
         while let Some(o) = Self::member_from(g, t, reg, from) {
@@ -212,7 +214,7 @@ impl Exec<'_> {
         }
         match left {
             0 => Ok(()),
-            1 => {
+            1 if !may || asked => {
                 let o = Self::member_from(g, t, reg, 0).ok_or(ExecError::Operand { pc, op })?;
                 let pick = self.face_pick(g, o, faces, opts);
                 if pick != Some((cast_flag::ASK_FACE, faces)) {
@@ -233,11 +235,12 @@ impl Exec<'_> {
             }
             _ => {
                 let seat = self.controller_seat(g, pc, op)?;
+                self.aux |= cast_flag::SET_ASKED * u32::from(may);
                 Err(ExecError::Choose {
                     pc,
                     kind: crate::control::choose::kind::SET,
                     seat,
-                    min: 1,
+                    min: u8::from(!may),
                     max: 1,
                     reg: Self::imm(a) as u8,
                 })
@@ -363,8 +366,10 @@ struct One {
     a: Arg,
     /// The cap and the transformed bit.
     opts: Cast,
-    /// The op's flags without `ONE`: what the single candidate is cast with.
+    /// The op's flags without `ONE` and `MAY`: what the single candidate is cast with.
     flags: u16,
+    /// The op's `MAY` flag: the pick may be none, and one candidate is asked too.
+    may: bool,
     /// The instruction's index in the routine.
     pc: u16,
     /// The op itself, for an operand error.

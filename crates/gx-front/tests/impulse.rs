@@ -135,6 +135,7 @@ fn card(instructions: &[String]) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Absent".into(),
+        meld: None,
         card: json(&card),
     }
 }
@@ -177,11 +178,12 @@ fn until_your_next_end_step() {
     assert_eq!(got, Ok(impulse(1, PlayUntil::YourNextEndStep)));
 }
 
-/// Casting only is not "play": a permission for another action refuses.
+/// Casting only is not "play": a cast-only permission for a turn is a held
+/// exile with the cast-only mark (CR 601.2, 305.1).
 #[test]
-fn another_action_refuses() {
+fn cast_only_for_a_turn_is_held_cast_only() {
     let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", THIS_TURN)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+    assert_eq!(got, Ok(held(PlayerRef::You, 1, HeldUntil::ThisTurn, true, (false, false))));
 }
 
 /// Another origin zone is not the exile the cards went to.
@@ -270,6 +272,7 @@ fn a_counted_exile() {
 }
 
 const SOURCE_POWER: &str = r#"{"kind":"ObjectProperty","args":{"information":"CurrentOrLastKnown","property":"Power","object":{"kind":"Source"}}}"#;
+const KINDS: &str = r#"{"args":{"objects":{"args":{"filter":{"args":{"args":"Land","kind":"CardType"},"kind":"Not"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"property":"CardTypes"},"kind":"CountDistinct"}"#;
 const ATTACKED: &str = r#"{"args":{"args":{"attacker":{"kind":"AbilityController"},"window":"ThisTurn"},"kind":"OpponentsAttackedBy"},"kind":"CountPlayers"}"#;
 
 /// The permission pair of a count `count` until the next turn's end.
@@ -286,7 +289,7 @@ fn counted_pair(count: &str) -> Result<Vec<Effect>, String> {
 #[test]
 fn a_computed_number_is_read_as_the_instruction_runs() {
     let sum = format!(r#"{{"kind":"Add","args":[{SOURCE_POWER},{{"kind":"Constant","args":1}}]}}"#);
-    for count in [ATTACKED, SOURCE_POWER, r#"{"kind":"AnnouncedX"}"#, &sum] {
+    for count in [ATTACKED, SOURCE_POWER, KINDS, r#"{"kind":"AnnouncedX"}"#, &sum] {
         let got = counted_pair(count).unwrap_or_else(|e| panic!("{count}: {e}"));
         let [Effect::Library(l)] = &got[..] else {
             panic!("one library effect: {got:?}");
@@ -467,11 +470,9 @@ fn another_players_library_for_a_turn() {
     assert_eq!(got, Ok(held(PlayerRef::Target(0), 3, HeldUntil::ThisTurn, false, (false, false))));
 }
 
-/// The mark of a window that ends on time has no bit for cast only or any type.
+/// The mark of a window that ends on time has no bit for any type.
 #[test]
-fn cast_only_for_a_turn_refuses() {
-    let got = effects(&[exile(1), permit("CastSpell", ONE, "Exile", THIS_TURN)]);
-    assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
+fn any_type_for_a_turn_refuses() {
     let t = terms("\"AnyType\"");
     let got = effects(&[exile(1), permit_with("Either", ONE, "Exile", THIS_TURN, &t)]);
     assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));

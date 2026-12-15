@@ -517,6 +517,31 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("gx-ir touched; crates that depend on them: user;", r.stdout)
         self.assertIn("run tools/gate.sh --group test --pr", r.stdout)
 
+    # #4707: gx-search is engine-adjacent: its dependents are named, and the warning says that
+    # `cargo test --lib` does not run their integration tests.
+    def test_search_change_lists_downstream_crates(self):
+        files = {
+            "Cargo.toml": '[workspace]\nmembers = ["crates/gx-search", "crates/gx-run"]\nresolver = "2"\n',
+            "crates/gx-search/Cargo.toml": '[package]\nname = "gx-search"\nversion = "0.0.0"\nedition = "2021"\n',
+            "crates/gx-search/src/lib.rs": "pub mod eval;\n",
+            "crates/gx-search/src/eval.rs": "pub const DEFAULT: u32 = 1;\n",
+            "crates/gx-run/Cargo.toml": '[package]\nname = "gx-run"\nversion = "0.0.0"\nedition = "2021"\n'
+            '\n[dependencies]\ngx-search = { path = "../gx-search" }\n',
+            "crates/gx-run/src/lib.rs": "pub fn d() -> u32 {\n    gx_search::eval::DEFAULT\n}\n",
+        }
+        for rel, text in files.items():
+            write_file(os.path.join(self.seed, rel), text)
+        self.git(self.seed, "add", "-A")
+        self.git(self.seed, "commit", "-q", "-m", "workspace")
+        self.git(self.seed, "push", "-q", "origin", "main")
+        self.git(self.wt, "pull", "-q", "--ff-only", "origin", "main")
+        write_file(os.path.join(self.wt, "crates", "gx-search", "src", "eval.rs"),
+                   "pub const DEFAULT: u32 = 2;\n")
+        r = self.run_preflight()
+        self.assertIn("preflight: downstream WARN", r.stdout)
+        self.assertIn("gx-search touched; crates that depend on them: gx-run;", r.stdout)
+        self.assertIn("--lib does not run the integration tests", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

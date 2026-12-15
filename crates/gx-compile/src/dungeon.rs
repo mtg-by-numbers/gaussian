@@ -17,6 +17,7 @@ use crate::filter::Refusal;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::filter::CardType;
+use gx_ir::keyword::Keyword;
 
 /// The arrows of each room of `c` (empty when `c` is no dungeon).
 pub fn graph(c: &Card) -> Result<Vec<u16>, Refusal> {
@@ -57,6 +58,14 @@ pub fn graph(c: &Card) -> Result<Vec<u16>, Refusal> {
     // The card id is the program's to give: any one proves the graph.
     gx_prog::dungeon::Dungeon::new(0, &next).ok_or("engine:room graph")?;
     Ok(next)
+}
+
+/// A face's room graph and whether only a venture naming it may begin it (CR 701.49d).
+pub fn face(c: &Card) -> Result<(Vec<u16>, bool), Refusal> {
+    let named = c
+        .abilities
+        .contains(&Ability::Keyword(Keyword::VentureOnlyByName));
+    Ok((graph(c)?, named))
 }
 
 /// The refusal of a venture the release cannot play: no real dungeon lowers yet, so

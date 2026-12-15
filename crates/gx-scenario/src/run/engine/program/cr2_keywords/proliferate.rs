@@ -43,9 +43,10 @@ fn push_pow2(out: &mut Vec<String>, tag: &str) {
 }
 
 /// Emits the one choice of permanents (into `s0`) and seats (mask `r7`).
-fn choose(out: &mut Vec<String>, m: Option<M>) {
+fn choose(out: &mut Vec<String>, m: Option<M>, word_idx: usize) {
     out.push("SET_OP s0, s0, #0".into());
-    out.push("CHOOSE_OBJS r7, #0, ctx.controller".into());
+    out.push(format!("ADD r6, ctx.controller, k{word_idx}"));
+    out.push("CHOOSE_OBJS r7, #0, r6".into());
     if m == Some(M::ProliferateUnchosenToo) {
         // Every seat counts as chosen; `add_objects` walks every permanent.
         out.push("LOAD r7, #255".into());
@@ -58,6 +59,13 @@ fn add_objects(out: &mut Vec<String>, m: Option<M>) {
         out.push(":ao_loop FOR_EACH_OBJ r0, #0, @ao_end".into());
     } else {
         out.push(":ao_loop FOR_EACH_IN r0, s0, @ao_end".into());
+    }
+    if m != Some(M::ProliferateOnlyOneKind) {
+        // CR 701.34a: id 0 is one counter of every kind the permanent holds.
+        out.push("ADD_COUNTERS r0, #0, #1".into());
+        out.push(":ao_next NEXT @ao_loop".into());
+        out.push(":ao_end".into());
+        return;
     }
     for (i, &id) in OBJ_COUNTERS.iter().enumerate() {
         out.push(format!("COUNT_COUNTERS r1, r0, #{id}"));
@@ -81,6 +89,12 @@ fn add_seats(out: &mut Vec<String>, m: Option<M>) {
     out.push("MUL r5, r5, #2".into());
     out.push("SUB r4, r4, r5".into());
     out.push("JUMP_IF_NOT r4, @as_next".into());
+    if m != Some(M::ProliferateOnlyOneKind) {
+        out.push("ADD_COUNTERS r0, #0, #1".into());
+        out.push(":as_next NEXT @as_loop".into());
+        out.push(":as_end".into());
+        return;
+    }
     for (i, &id) in SEAT_COUNTERS.iter().enumerate() {
         out.push(format!("COUNT_COUNTERS r1, r0, #{id}"));
         out.push(format!("JUMP_IF_NOT r1, @as_k{i}"));
@@ -137,9 +151,9 @@ fn resolve_labels(src: &[String]) -> Result<String, String> {
 }
 
 /// Builds and assembles the proliferate routine under mutation `m`.
-pub(super) fn build(m: Option<M>) -> Result<Vec<Op>, String> {
+pub(super) fn build(m: Option<M>, word_idx: usize) -> Result<Vec<Op>, String> {
     let mut src = Vec::new();
-    choose(&mut src, m);
+    choose(&mut src, m, word_idx);
     src.push("BATCH_OPEN".into());
     add_objects(&mut src, m);
     if m != Some(M::ProliferateSkipsPlayers) {

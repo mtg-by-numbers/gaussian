@@ -1,5 +1,5 @@
-# A spell's instruction "if you control two or more creatures, draw two
-# cards" is followed as written when the spell resolves (608.2c): with one
+# A spell's instruction to draw two cards if its controller controls two or more
+# creatures is followed as written when the spell resolves (608.2c): with one
 # creature the condition is false and nothing is drawn; with two it holds
 # and the draws happen, each waiting on a draw-two replacement choice and
 # restarting after it, so two cards become eight.

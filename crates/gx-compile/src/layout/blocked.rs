@@ -16,7 +16,7 @@ use gx_ir::ability::TriggerEvent;
 use gx_prog::filter::{Filter, cmp};
 use gx_prog::spell::{Cond, cond};
 
-use crate::filter::Refusal;
+use crate::filter::{self, Refusal, Site, Subtypes};
 
 /// The row's condition and extra `this` bits: for a `BecomesBlocked` event
 /// the blocker count of at least one (`got`, from the earlier steps, must be
@@ -37,6 +37,43 @@ pub(super) fn cond(ev: &TriggerEvent, got: (Cond, u8)) -> Result<(Cond, u8), Ref
             filter: Filter::ANY,
             cmp: cmp::GE,
             value: 1,
+        },
+        0,
+    ))
+}
+
+/// `ev` without a [`TriggerEvent::PairOther`] layer: the pair event and the
+/// filter its other creature must pass.
+pub(super) fn peel(ev: &TriggerEvent) -> (&TriggerEvent, Option<&gx_ir::filter::Filter>) {
+    match ev {
+        TriggerEvent::PairOther(inner, other) => (inner.as_ref(), Some(other)),
+        _ => (ev, None),
+    }
+}
+
+/// The row's condition for the other creature of a block pair (CR 509.3d,
+/// 603.2): the test of the creature the row's own filter does not read, made
+/// as the event occurs. `got`, from the earlier steps, must be empty.
+pub(super) fn pair_cond(
+    ev: &TriggerEvent,
+    other: Option<&gx_ir::filter::Filter>,
+    got: (Cond, u8),
+    st: &Subtypes,
+) -> Result<(Cond, u8), Refusal> {
+    let Some(other) = other else {
+        return Ok(got);
+    };
+    if got.0.kind != cond::NONE || got.1 != 0 {
+        return Err("engine:block pair other with a condition".into());
+    }
+    // The blocked creature's row reads the blocker as the other one.
+    let blocked = matches!(ev, TriggerEvent::BecomesBlockedBy(_));
+    Ok((
+        Cond {
+            kind: cond::BLOCK_PAIR_OTHER,
+            filter: filter::compile(other, Site::Other, st)?,
+            cmp: cmp::EQ,
+            value: i16::from(blocked),
         },
         0,
     ))

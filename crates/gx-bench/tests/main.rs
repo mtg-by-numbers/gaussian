@@ -18,6 +18,7 @@ macro_rules! files {
 
 files! {
     activation_listing = "activation_listing.rs",
+    audit_controls = "audit_controls.rs",
     autopay_real_game = "autopay_real_game.rs",
     backup = "backup.rs",
     cda_statics = "cda_statics.rs",
@@ -38,6 +39,7 @@ files! {
     name_universe = "name_universe.rs",
     offers_complete = "offers_complete.rs",
     play_evidence = "play_evidence.rs",
+    play_peaks = "play_peaks.rs",
     play_policy_seats = "play_policy_seats.rs",
     play_standin_stock = "play_standin_stock.rs",
     play_suites = "play_suites.rs",

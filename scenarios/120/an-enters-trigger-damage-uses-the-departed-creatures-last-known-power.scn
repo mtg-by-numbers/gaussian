@@ -1,5 +1,5 @@
-# "Whenever a creature you control enters, it deals damage equal to its power
-# to target creature an opponent controls": the creature that entered dies
+# A trigger when a creature its controller controls enters has that creature
+# deal damage equal to its power to an opponent's target creature: the entering creature dies
 # before the trigger resolves, and the trigger still has it deal damage from its
 # last known information (CR 608.2h), its lifelink included (CR 120.3f).
 scenario an-enters-trigger-damage-uses-the-departed-creatures-last-known-power

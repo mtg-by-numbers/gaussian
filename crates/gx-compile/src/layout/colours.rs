@@ -156,7 +156,17 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         E::CreateTokens(t)
         | E::CreateTokensTapped(t)
         | E::CreateTokensAttached(t, ..)
-        | E::CreateTokensAttacking(t, ..) => value_mana_spent_colours(&t.count),
+        | E::CreateTokensAttacking(t, ..)
+        | E::CreateTokensAttackingOrWalker(t, ..) => value_mana_spent_colours(&t.count),
+        E::CreateTokensSized(t, (p, n)) => {
+            value_mana_spent_colours(&t.count)
+                | value_mana_spent_colours(p)
+                | value_mana_spent_colours(n)
+        }
+        E::CreateTokensBlocking(t, _) => value_mana_spent_colours(&t.count),
+        E::CreateTokenCopies(t) | E::CreateTokenCopiesAttacking(t, _) => {
+            value_mana_spent_colours(&t.count)
+        }
         E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
             gx_ir::change::Change::PumpExpr { power, toughness }
             | gx_ir::change::Change::SetBasePtExpr { power, toughness } => {
@@ -232,6 +242,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::Delve
         | Casting::OnlyAfterTurn(_)
         | Casting::OnlyWhenAttacked
+        | Casting::OnlyCombatWindow(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
@@ -244,7 +255,8 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::KickerCost(c)
         | Casting::AdditionalCost(c)
         | Casting::Entwine(c)
-        | Casting::Escape(c) => parts_colours(&c.parts),
+        | Casting::Escape(c)
+        | Casting::YardCost(c) => parts_colours(&c.parts),
         // M1P-13b: a condition on a way to cast adds no symbol.
         Casting::If(_, inner) => casting_colours(inner),
     }

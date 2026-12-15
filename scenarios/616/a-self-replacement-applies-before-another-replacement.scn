@@ -1,10 +1,10 @@
-# "If any of the replacement and/or prevention effects are self-replacement
-# effects (see rule 614.15), one of them must be chosen" (CR 616.1a). An
-# upkeep ability that gains 2 life, or 4 life instead when its controller
-# controls a black and a red permanent, meets a second effect that makes each
-# life gain one larger. The self-replacement ("4 instead") is the one chosen
-# first, so the 4 is what the other effect raises to 5; the 2 it replaced never
-# becomes an event, so the gain is not 3.
+# When some of the replacement or prevention effects that apply to an event
+# are self-replacement effects (CR 614.15), one of them must be chosen first
+# (CR 616.1a). An upkeep ability that gains 2 life, or 4 life instead when its
+# controller controls a black and a red permanent, meets a second effect that
+# makes each life gain one larger. The self-replacement (the 4) is the one
+# chosen first, so the 4 is what the other effect raises to 5; the 2 it
+# replaced never becomes an event, so the gain is not 3.
 scenario a-self-replacement-applies-before-another-replacement
 cites 616.1a 614.15
 source cr-rule 616.1a

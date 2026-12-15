@@ -9,6 +9,10 @@ publish = false
 # Every tests/*.rs is a module of one binary, tests/main.rs (tools/static/test_binaries.py).
 autotests = false
 
+[features]
+# D30: the play layout is the two-seat one. Off by default; no manifest enables it.
+two-seat = []
+
 [dependencies]
 
 [dev-dependencies]

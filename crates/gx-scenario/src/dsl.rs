@@ -188,6 +188,9 @@ pub struct Scenario {
     pub start: Start,
     pub budget: u32,
     pub tags: Vec<String>,
+    /// `engine-only "reason"`: why the scenario states its situation by engine
+    /// ops alone (no card or player action reaches it).
+    pub engine_only: Option<Lined<String>>,
     /// The card table: `def` lines, in file order.
     pub defs: Vec<Lined<Def>>,
     pub setup: Vec<Lined<Setup>>,
@@ -209,6 +212,21 @@ impl Scenario {
             }
         }
         out
+    }
+
+    /// Whether every action is an `op` line or a pass, with at least one op:
+    /// the situation is stated to the engine and no player action reaches it.
+    pub fn only_ops_and_passes(&self) -> bool {
+        let mut op = false;
+        for s in &self.steps {
+            match &s.item {
+                Step::Act(a) if a.verb == Verb::Op => op = true,
+                Step::Act(a) if a.verb == Verb::Pass => {}
+                Step::Act(_) | Step::Tape(_) => return false,
+                Step::Expect(_) => {}
+            }
+        }
+        op
     }
 
     /// Whether this scenario uses real Oracle card definitions (`def "N" oracle ID`),
@@ -408,6 +426,7 @@ struct Parser {
     start: Start,
     budget: u32,
     tags: Vec<String>,
+    engine_only: Option<Lined<String>>,
     defs: Vec<Lined<Def>>,
     setup: Vec<Lined<Setup>>,
     steps: Vec<Lined<Step>>,
@@ -428,6 +447,7 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
         start: Start::Play,
         budget: DEFAULT_BUDGET,
         tags: Vec::new(),
+        engine_only: None,
         defs: Vec::new(),
         setup: Vec::new(),
         steps: Vec::new(),
@@ -591,6 +611,16 @@ impl Parser {
                     self.tags.push(t.to_string());
                 }
             }
+            "engine-only" if self.engine_only.is_some() => {
+                return err(line, "a second engine-only line");
+            }
+            "engine-only" => {
+                let why = c.string("a reason")?;
+                if why.trim().is_empty() {
+                    return err(line, "engine-only needs a reason");
+                }
+                self.engine_only = Some(Lined { line, item: why });
+            }
             "def" => self.defs.push(Lined {
                 line,
                 item: def::def(c)?,
@@ -657,6 +687,7 @@ impl Parser {
             start: self.start,
             budget: self.budget,
             tags: self.tags,
+            engine_only: self.engine_only,
             defs,
             setup: self.setup,
             steps: self.steps,

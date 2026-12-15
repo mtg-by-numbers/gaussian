@@ -13,7 +13,9 @@ mod act_mode;
 mod could;
 mod legs;
 mod xtarget;
-pub(super) use legs::{announced, check_announced, check_untap, untap_leg};
+pub(super) use legs::{
+    announced, check_announced, check_untap, exert_leg, tap_host_leg, untap_leg,
+};
 pub(crate) use legs::{
     is_half_life, leg, move_leg, move_set_reason, part_reason, random_discard, self_leaving_last,
     yard_leg,
@@ -176,6 +178,12 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: spell::leg::SOURCE_MATCHES,
             filter: filter::compile_with(f, Site::Other, st, filter::fills::ACTIVATION)?,
         }),
+        // CR 602.5b, 303.4: the permanent the source is attached to is untapped.
+        ActCond::HostUntapped => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_CONTROL,
+            n: spell::leg::SOURCE_MATCHES | spell::leg::HOST_UNTAPPED,
+            filter: gx_prog::filter::Filter::ANY,
+        }),
         // CR 702.142a: boast activates only if the source attacked this turn
         // (paired with `leg::ONCE_PER_TURN` from `limits.once_each_turn`);
         // `leg::BOAST` tags the leg for boast-scoped keyword cost reductions.
@@ -207,14 +215,48 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: u16::from(*n),
             filter: filter::compile(f, Site::Other, st)?,
         }),
+        // CR 602.5, 602.5b: "activate no more than `n` times each turn".
+        ActCond::MaxPerTurn(n)
+            if (1..=gx_prog::spell_legs::MAX_PER_TURN_N).contains(&u16::from(*n)) =>
+        {
+            Ok(spell::Leg {
+                kind: gx_prog::spell_legs::MAX_PER_TURN,
+                n: u16::from(*n),
+                filter: gx_prog::filter::Filter::ANY,
+            })
+        }
+        ActCond::MaxPerTurn(_) => Err("engine:max-per-turn count".into()),
         // CR 106.7: the leg needs the body's type; `could_produce` makes it.
         ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
         c @ (ActCond::YourTurn
         | ActCond::YourUpkeep
+        | ActCond::CombatWindow(_)
         | ActCond::CardsIn { .. }
         | ActCond::TurnHistory { .. }
         | ActCond::MaxSpeed) => act_mode::leg(c),
     }
+}
+
+/// What a mana ability refuses by name: any player activating it (CR 602.2,
+/// 605.3b: the listing offers other seats only a stack ability, class
+/// `ACTIVATE`) and a per-turn use count (CR 602.5b: the mana potential knows
+/// none).
+pub(super) fn check_mana_limits(
+    legs: &[spell::Leg],
+    mana: bool,
+    limits: &gx_ir::ability::Limits,
+) -> Result<(), Refusal> {
+    if mana && limits.any_player {
+        return Err("engine:any-player mana ability".into());
+    }
+    if mana
+        && legs
+            .iter()
+            .any(|l| l.kind == gx_prog::spell_legs::MAX_PER_TURN)
+    {
+        return Err("engine:max-per-turn mana ability".into());
+    }
+    Ok(())
 }
 
 /// The activation leg of `ActCond::CouldProduce(f)` on an ability whose body
@@ -239,6 +281,12 @@ pub(super) fn has_modal_pick(effects: &[gx_ir::effect::Effect]) -> bool {
 /// or a surcharge with `{X}` or flex pips (`engine:modes surcharge`).
 pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Result<(), Refusal> {
     use gx_ir::effect::Effect;
+    if b.modes_by_other {
+        if !matches!(b.effects.as_slice(), [Effect::Modal(_)]) {
+            return Err("engine:modes chooser".into());
+        }
+        row.mode_chooser = spell::mode_chooser::ANOTHER;
+    }
     match b.effects.as_slice() {
         [Effect::Modal(m)] => {
             if m.modes.iter().any(|(_, v)| has_modal_pick(v)) {
@@ -419,6 +467,13 @@ pub(super) fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
     })
 }
 
+/// The target players a "may" decider reads, outside the gift's own targets.
+fn gift_decider(p: gx_ir::filter::PlayerRef, in_gift: bool, outside: &mut u8) {
+    if !in_gift {
+        *outside |= routine::targets::player_mask(p);
+    }
+}
+
 /// Walks `list` collecting the target indexes read outside a gift then-branch (CR 702.174m).
 fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mut u8) {
     use gx_ir::effect::Effect;
@@ -439,12 +494,15 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
             }
             Effect::May(v) | Effect::MayOnceEachTurn(v) => walk_gift_targets(v, in_gift, outside),
             Effect::MayBy(p, v) => {
-                if !in_gift {
-                    *outside |= routine::targets::player_mask(*p);
-                }
+                gift_decider(*p, in_gift, outside);
                 walk_gift_targets(v, in_gift, outside);
             }
-            Effect::ChooseOne(a) => a
+            Effect::MayByElse(p, a) => {
+                gift_decider(*p, in_gift, outside);
+                a.iter()
+                    .for_each(|v| walk_gift_targets(v, in_gift, outside));
+            }
+            Effect::ChooseOne(a) | Effect::MayElse(a) | Effect::MayCast(a) => a
                 .iter()
                 .for_each(|v| walk_gift_targets(v, in_gift, outside)),
             Effect::ChooseAmong(a) => a
@@ -506,21 +564,30 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
             | [gx_ir::effect::Effect::ModalPick(_) | gx_ir::effect::Effect::ModalCommander(_)]
             | [gx_ir::effect::Effect::ModalWeighted(_)]
     );
-    let (ts, extra) = xtarget::spell_targets(&b.targets, in_modal, st)?;
+    let promoted = super::kicked::promote(b);
+    let tgts = promoted.as_deref().unwrap_or(&b.targets);
+    // The wrong compile (`cr_keywords_4`) builds the slot plain, so an unbargained cast asks for it.
+    let built = if crate::toggle::on("bargained-target-always-chosen") {
+        &b.targets
+    } else {
+        tgts
+    };
+    let (ts, extra) = xtarget::spell_targets(built, in_modal, st)?;
     row.targets = ts;
-    row.up_to = super::upto::mask(&b.targets) | extra;
+    row.up_to = super::upto::mask(tgts) | extra;
     row.counts = super::upto::counts(b)?;
     if row.counts != 0 && row.x == 0 {
         return Err("compile:target count without {X}".into());
     }
-    super::kicked::check(b)?;
+    super::kicked::check(b, tgts)?;
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
+    let paid = super::paid::mark_spell(row, b, st)?;
     let r = routine::compile(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
-    if r.x && row.x == 0 {
+    if r.x && row.x == 0 && !paid {
         return Err("compile:X without {X}".into());
     }
     if r.reads_group {

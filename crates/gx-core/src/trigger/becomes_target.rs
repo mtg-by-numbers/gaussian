@@ -188,7 +188,14 @@ fn crime<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if n == 0 {
         return Ok(());
     }
-    tally::<J, L, G>(cx.g, cx.d, cx.log, caster, n as u32).map_err(super::step_error)?;
+    tally::<J, L, G>(
+        cx.g,
+        cx.d,
+        cx.log,
+        (caster, gx_prog::spell::tally::CRIMES),
+        n as u32,
+    )
+    .map_err(super::step_error)?;
     let row = Event::new(K::Act, 0)
         .with_b(stack_obj.to_u32())
         .with_seat(caster)
@@ -205,12 +212,12 @@ fn crime<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     .map_err(super::step_error)
 }
 
-/// Counts `n` crimes for `caster` this turn, in their own batch.
-fn tally<J: Journal, L: FullLog + ?Sized, G: GameStore>(
+/// Adds `n` to tally `id` of seat `caster` (`(seat, id)`), in its own batch.
+pub(super) fn tally<J: Journal, L: FullLog + ?Sized, G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    caster: u8,
+    (caster, id): (u8, u16),
     n: u32,
 ) -> Result<(), super::TrigError> {
     let m =
@@ -220,7 +227,7 @@ fn tally<J: Journal, L: FullLog + ?Sized, G: GameStore>(
         gx_state::event::next_batch(g)?;
         let ev = Event::new(K::Tally, batch)
             .with_seat(caster)
-            .with_c(u32::from(gx_prog::spell::tally::CRIMES) | n << 8);
+            .with_c(u32::from(id) | n << 8);
         gx_state::event::emit::<J, L, G>(g, d, log, &ev, &[])?;
         Ok(())
     })();

@@ -37,7 +37,7 @@ impl<G: Layout> Game<G> {
         handle: &str,
         target: &Arg,
     ) -> Result<Vec<u32>, Refusal> {
-        let slot = self.slot_of(handle)?;
+        let slot = self.slot_of_card(handle)?;
         let Some(s) = self.g.regions().slots.get(slot as usize).copied() else {
             return Ok(Vec::new());
         };

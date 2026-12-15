@@ -1,8 +1,8 @@
 //! `gx-front::lower::lanes::m1p_fight`: the M1P-12b lane's lowering.
 //!
 //! `Keyword { action: Fight { first, second }, actor: One(AbilityController) }`
-//! ("this creature fights target creature", "target creature you control
-//! fights target creature you don't control") lowers to [`Effect::Fight`]
+//! (this creature fights a target creature, or a target creature of yours
+//! fights one you don't control) lowers to [`Effect::Fight`]
 //! with both objects lowered as object references (CR 701.14a). Any other
 //! actor refuses `shape:fight actor`; an object reference the shared
 //! lowering refuses keeps its refusal.
@@ -14,8 +14,8 @@
 //! refuses `shape:win game actor`.
 //!
 //! A "choose one" triggered ability whose modes' availability is
-//! `Unchosen(ThisTurn | ThisGame)` ("choose one that hasn't been chosen
-//! [this turn]", CR 700.2b, 603.3c) is lowered as the same ability with any
+//! `Unchosen(ThisTurn | ThisGame)` (a mode not yet chosen this turn or
+//! game, CR 700.2b, 603.3c) is lowered as the same ability with any
 //! mode available, its body then led by [`Effect::ModesUnchosen`]: the body
 //! is `[ModesUnchosen, Modal]`. Beside an intervening "if" it refuses
 //! `shape:unchosen modes body`; any other history keeps its kind refusal.

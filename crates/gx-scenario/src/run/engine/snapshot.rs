@@ -3,6 +3,7 @@
 //! than checking one (the corpus adapter, docs/compliance.md). It writes
 //! nothing the run reads: counters are counted as `observe` counts them.
 
+mod printed;
 mod read;
 pub(super) use read::{resolve_dest, resolve_obj, source_slot};
 
@@ -83,8 +84,8 @@ pub struct SeatRead {
     /// Mana units in the pool and raw mana pool cells (`gx_state::event::mana`).
     pub pool: u32,
     pub pool_cells: [u32; gx_state::event::mana::CELLS],
-    /// The library's identity epoch: shuffles, and random-order bottom
-    /// placements that followed a pick (see `Counts::epoch_of`).
+    /// The library's identity epoch: shuffles, effects that put cards back
+    /// on it, and random-order bottom placements of several cards (see `Counts::epoch_of`).
     pub library_shuffles: u32,
 }
 
@@ -255,19 +256,6 @@ impl CoreEngine {
 }
 
 impl<G: Layout> Game<G> {
-    fn printed_ability(&mut self, handle: &str, n: usize, producing: Option<u8>) -> super::Printed {
-        let Some((slot, cf)) = self
-            .slot_of(handle)
-            .ok()
-            .and_then(|s| self.ability_face(s as usize).map(|cf| (s as usize, cf)))
-        else {
-            return super::Printed::Missing;
-        };
-        let chosen = gx_core::chosen::chosen_colour(&mut *self.g, slot);
-        let v = self.d.view();
-        super::oracle::printed::select_printed(&self.prog, &v, slot, cf, n, chosen, producing)
-    }
-
     fn enable_autopay(&mut self) {
         let off = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, flags);
         if let Some(b) = self.g.regions().header.seat_fields.get_mut(off) {
@@ -420,6 +408,10 @@ impl<G: Layout> Game<G> {
         };
         if dec.kind != DecisionKind::Choose || dec.topic != Topic::YesNo {
             return Ok(false);
+        }
+        // CR 508.1g: a list naming a creature answers its exert question.
+        if self.pending_choice()?.is_some_and(|p| p.exert) {
+            return Ok(true);
         }
         let Some(slot) = self.live_slot(handle).or_else(|| self.follow(handle)) else {
             return Ok(false);

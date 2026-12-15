@@ -1,8 +1,8 @@
 # If a cost is modified by a replacement effect, the cost is still considered
-# paid (CR 118.11). A real enchantment ("If a card or token would be put into
-# a graveyard from anywhere, exile it instead", Oracle id
+# paid (CR 118.11). A real enchantment that exiles any card or token that
+# would go to a graveyard from anywhere (Oracle id
 # 087f9ad7-e74f-40e2-8102-1ed2925d0418) replaces the graveyard move of a real
-# artifact's sacrifice cost ("Sacrifice a creature: Add {C}{C}.", Oracle id
+# artifact's sacrifice-a-creature cost for {C}{C} (Oracle id
 # 4d18bcba-a346-445e-a182-6cc30b7e066d) with exile: the creature is exiled,
 # the cost is still paid, and the mana is added.
 scenario a-sacrifice-replaced-by-exile-still-pays-the-cost

@@ -1,7 +1,7 @@
-# A life loss adjusts that player's life total (CR 119.3), and "the life
-# you've lost this turn" sums the controller's own losses. A real creature
-# (Oracle id d44a8f89-b9c0-4e8a-9179-baa0c448a3c9): "Sacrifice this creature:
-# You gain life equal to the life you've lost this turn." Its controller lost
+# A life loss adjusts that player's life total (CR 119.3), and a count of
+# life lost this turn sums the controller's own losses. A real creature
+# (Oracle id d44a8f89-b9c0-4e8a-9179-baa0c448a3c9) sacrifices itself to gain
+# life equal to the life its controller lost this turn. Its controller lost
 # 3; the opponent's loss of 5 does not count: it gains 3.
 scenario a-real-ability-counts-the-life-its-controller-lost-this-turn
 cites 119.3

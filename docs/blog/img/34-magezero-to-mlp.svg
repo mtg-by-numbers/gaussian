@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a34b" viewBox="0 0 720 412" width="720" height="412" role="img" aria-label="Architecture map from MageZero NetGraph to exact-integer mlp. Left: NetGraph uses a Heterogeneous Hierarchical Graph Transformer with 2 top-down sparse local attention passes, 2 global Transformer layers, 3 routed policy heads, and an antisymmetric value head (~2.5M params). Right: five structural upgrades verified on four-seat Commander carry over into exact-integer mlp: typed graph edges, degree-normalized 1-hop neighbor pooling, exact integer LayerNorm on the trunk, option-set competition pooling, and 3 separate routed policy heads."><title>Five structural upgrades carried from NetGraph into exact-integer mlp</title><style>.a34b text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a34b .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a34b .b{font-weight:600;font-size:13px}.a34b .s{font-weight:600}.a34b .wt{fill:#fff;font-size:11px;font-weight:700}.a34b .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a34b .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a34b .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.3}.a34b .t1{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.a34b .t2{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.a34b .t3{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a34b .c1{fill:#2f6fd6}.a34b .c2{fill:#1f8a4c}.a34b .c3{fill:#b07d00}.a34b .a{fill:var(--svg-accent,#0b6e69)}.a34b .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a34b .ah{fill:var(--svg-muted,#5d6570)}@media (prefers-color-scheme: dark){.a34b text{fill:#dde2e7}.a34b .mu{fill:#9aa3ad}.a34b .ch{fill:#14181c;stroke:#353c43}.a34b .st{fill:#1c2126;stroke:#353c43}.a34b .ok{fill:#15302e;stroke:#5ec4bc}.a34b .t1{fill:#1a2a45}.a34b .t2{fill:#16301f}.a34b .t3{fill:#33280f}.a34b .a{fill:#5ec4bc}.a34b .ln{stroke:#9aa3ad}.a34b .ah{fill:#9aa3ad}.a34b .wt{fill:#fff}}</style>
+<defs><marker id="a34b-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+<text class="b" x="0" y="16">From MageZero's NetGraph to exact-integer mlp</text>
+<text class="mu" x="0" y="33">Five structural lessons verified on 4-seat Commander without float attention at CPU leaves</text>
+<rect class="ch" x="0" y="48" width="296" height="334" rx="8"/>
+<text class="s" x="14" y="69">MageZero NetGraph (GPU teacher)</text>
+<text class="mu" x="14" y="85">Hierarchical GNN · 128-wide · 4 heads · ~2.5M params</text>
+<rect class="t1" x="14" y="98" width="268" height="48" rx="6"/>
+<text class="s" x="24" y="117">Typed entity nodes + edges</text>
+<text class="mu" x="24" y="134">board, stack, combat, and targeting links</text>
+<rect class="t1" x="14" y="154" width="268" height="48" rx="6"/>
+<text class="s" x="24" y="173">2× top-down sparse local attention</text>
+<text class="mu" x="24" y="190">neighbor passes along typed entity links</text>
+<rect class="t2" x="14" y="210" width="268" height="48" rx="6"/>
+<text class="s" x="24" y="229">2× global all-pairs Transformer</text>
+<text class="mu" x="24" y="246">LayerNorm keeps hidden activations bounded</text>
+<rect class="t3" x="14" y="266" width="268" height="48" rx="6"/>
+<text class="s" x="24" y="285">Option-set tokens + source context</text>
+<text class="mu" x="24" y="302">scores candidate relative to legal peers</text>
+<rect class="ok" x="14" y="322" width="268" height="48" rx="6"/>
+<text class="s" x="24" y="341">3 routed policy heads + antisym value</text>
+<text class="mu" x="24" y="358">priority / target / binary + seat value tokens</text>
+<path class="ln" d="M298 122 L382 122" marker-end="url(#a34b-a)"/>
+<circle class="c1" cx="340" cy="122" r="10"/><text class="wt" x="340" y="126" text-anchor="middle">1</text>
+<path class="ln" d="M298 178 L382 178" marker-end="url(#a34b-a)"/>
+<circle class="a" cx="340" cy="178" r="10"/><text class="wt" x="340" y="182" text-anchor="middle">2</text>
+<path class="ln" d="M298 234 L382 234" marker-end="url(#a34b-a)"/>
+<circle class="c2" cx="340" cy="234" r="10"/><text class="wt" x="340" y="238" text-anchor="middle">3</text>
+<path class="ln" d="M298 290 L382 290" marker-end="url(#a34b-a)"/>
+<circle class="c3" cx="340" cy="290" r="10"/><text class="wt" x="340" y="294" text-anchor="middle">4</text>
+<path class="ln" d="M298 346 L382 346" marker-end="url(#a34b-a)"/>
+<circle class="c1" cx="340" cy="346" r="10"/><text class="wt" x="340" y="350" text-anchor="middle">5</text>
+<rect class="ch" x="388" y="48" width="332" height="334" rx="8"/>
+<text class="s" x="402" y="69">Exact-integer mlp (CPU search leaf)</text>
+<text class="mu" x="402" y="85">7-bit &amp; 8-bit integer math · zero heap allocation</text>
+<rect class="t1" x="402" y="98" width="304" height="48" rx="6"/>
+<text class="s" x="412" y="117">Typed board &amp; combat edges</text>
+<text class="mu" x="412" y="134">attach, block, attack, target &amp; posing spell</text>
+<rect class="ok" x="402" y="154" width="304" height="48" rx="6"/>
+<text class="s" x="412" y="173">Degree-normalized 1-hop pooling</text>
+<text class="mu" x="412" y="190">smooth neighbor average + incoming attackers</text>
+<rect class="t2" x="402" y="210" width="304" height="48" rx="6"/>
+<text class="s" x="412" y="229">Exact integer LayerNorm on trunk</text>
+<text class="mu" x="412" y="246">keeps wide layers from collapsing in QAT</text>
+<rect class="t3" x="402" y="266" width="304" height="48" rx="6"/>
+<text class="s" x="412" y="285">Option-set competition pooling</text>
+<text class="mu" x="412" y="302">mean &amp; max across legal moves + posing object</text>
+<rect class="t1" x="402" y="322" width="304" height="48" rx="6"/>
+<text class="s" x="412" y="341">3 routed heads + overflow guard</text>
+<text class="mu" x="412" y="358">separate priority, target, and binary heads</text>
+<text class="mu" x="0" y="402">Models trained without compiled card facts zero out 87 unused live-only columns before play.</text>
+</svg>

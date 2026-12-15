@@ -7,7 +7,7 @@ source cr-rule 118.12
 seats 4
 format duel
 tag trigger cost
-def "Gear Marshal" creature 2/2 triggered attacks this "ADD r5, ctx.controller, #65280; CHOOSE_OBJS r6, #0, r5; COUNT_SET r0, s0, #0; BATCH_OPEN; FOR_EACH_IN r1, s0, #7; TAP r1; NEXT #4; BATCH_CLOSE; GAIN_LIFE ctx.controller, r0; RET" filter "creature subtype Pup you-control untapped"
+def "Gear Marshal" creature 2/2 triggered attacks this "LOAD r5, #65280; MUL r5, r5, #256; ADD r5, r5, ctx.controller; CHOOSE_OBJS r6, #0, r5; COUNT_SET r0, s0, #0; BATCH_OPEN; FOR_EACH_IN r1, s0, #9; TAP r1; NEXT #6; BATCH_CLOSE; GAIN_LIFE ctx.controller, r0; RET" filter "creature subtype Pup you-control untapped"
 def "Gear Pup" creature 1/1 subtype Pup
 
 [setup]

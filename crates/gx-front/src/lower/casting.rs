@@ -16,8 +16,8 @@
 //!   at most one non-mana leg: tap of `n` untapped permanents its caster
 //!   controls, zone sacrifice, non-random discard, fixed life payment, or zone
 //!   move (CR 118.3, 118.9, 601.2b, 601.2h);
-//! - a `Flash` permission whose additional cost is mana only ("as though it
-//!   had flash if you pay {2} more"), to `Casting::FlashFor` (CR 601.3c,
+//! - a `Flash` permission whose additional cost is mana only (flash for a
+//!   mana surcharge), to `Casting::FlashFor` (CR 601.3c,
 //!   702.8a); any other cost is `shape:flash cost`.
 //!
 //! Refused by shape, each counted under its own name:

@@ -1,7 +1,6 @@
-# "Mill three cards" with two cards that say "if this would be put into a
-# graveyard from anywhere, shuffle it into its owner's library instead": both
-# are replaced, the third goes to the graveyard and the spell goes on (CR
-# 614.6).
+# A mill of three cards with two cards whose own replacement shuffles them into
+# their owner's library in place of the graveyard: both are replaced, the
+# third goes to the graveyard and the spell goes on (CR 614.6).
 scenario two-milled-cards-that-shuffle-themselves-back-are-both-replaced
 cites 614.6
 source cr-rule 614.6

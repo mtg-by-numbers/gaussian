@@ -1,0 +1,37 @@
+# Vigilance modifies the declare attackers step (CR 702.20a): a creature with it
+# attacks without tapping, and one without it taps. p1 attacks p2 with a real
+# vigilance creature and p3 with a real one without; only the second taps.
+# Real Oracle cards:
+# - Stand-in Okapi (46f01d1c-7ab6-4a58-97ce-57a4eb99843c): a 3/2 with vigilance.
+# - Stand-in Wurm (02d50c11-51e3-4b3f-bf3d-3b1775d514f6): a 4/3 with no abilities.
+scenario a-real-vigilant-creature-attacks-untapped
+cites 702.20a
+source cr-rule 702.20a
+seats 4
+format commander
+tag combat keyword oracle
+def "Stand-in Okapi" oracle 46f01d1c-7ab6-4a58-97ce-57a4eb99843c
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Stand-in Okapi" as @okapi
+card p1 battlefield "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @okapi p2
+p1 attack @wurm p3
+
+[expect]
+attacking @okapi
+attacking @wurm
+untapped @okapi
+tapped @wurm

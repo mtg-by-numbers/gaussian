@@ -1,0 +1,66 @@
+# A real enchantment (Oracle id a0753b28-e693-4f5b-a4e4-846e933058d3) whose
+# attack trigger pumps "creatures attacking your opponents and/or planeswalkers
+# they control" (CR 508.1b, 506.4c). p2 attacks p1 with one creature, p1's own
+# planeswalker with a second, p3 with a third and p3's planeswalker with a
+# fourth: only the last two get +2/+0, since an attacker of the controller or
+# of the controller's planeswalker attacks no opponent.
+scenario a-real-pump-for-attackers-of-your-opponents-and-their-planeswalkers-skips-yours
+cites 508.1b
+source cr-rule 508.1b
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Pumper" oracle a0753b28-e693-4f5b-a4e4-846e933058d3
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Ash Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Pumper"
+card p1 battlefield "Stand-in Mountain" as @l1
+card p1 battlefield "Stand-in Mountain" as @l2
+card p1 battlefield "Ash Seer" as @mine counter loyalty 3
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+card p2 battlefield "Ash Bear" as @d
+card p3 battlefield "Ash Seer" as @theirs counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b @mine
+p2 attack @c p3
+p2 attack @d @theirs
+
+[expect]
+events TriggerPend 1
+decision p2 priority attackers
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 activate @l1
+p1 activate @l2
+
+[expect]
+power @a 3
+power @b 3
+power @c 5
+power @d 5

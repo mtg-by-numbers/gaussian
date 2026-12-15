@@ -4,7 +4,7 @@
 # The fastest `pair` binary this commit builds (`--bin pair` of gx-run), in one of four modes:
 #   pgo         the release profile (fat LTO, one codegen unit) plus profile-guided optimisation, trained by
 #               `pair` games (seeds 9001 on): four-seat and two-seat fixed Commander, four-seat random. The
-#               default. Measured with the old `play` runner at 1958b659f: 23 to 32% more games a core-second than release.
+#               default. Measured with the old bulk runner at 1958b659f: 23 to 32% more games a core-second than release.
 #   pgo-native  pgo plus -C target-cpu=native: about 3% fewer instructions and no fewer cycles where measured;
 #               the binary runs only on CPUs like this one.
 #   release     the plain release profile, as `cargo build --release`.

@@ -10,7 +10,7 @@
 
 use core::fmt::Debug;
 
-use crate::transition::{n4, n8};
+use crate::transition::{n2, n4, n8};
 
 /// A bench that stopped: where, and the engine's error.
 #[derive(Debug)]
@@ -106,6 +106,164 @@ macro_rules! rows {
         ]
     };
 }
+
+// The two-seat layout's rows (#3566, part of #3563): the rows of `rows!` that
+// need no real-card deck (those are four-seat decks; #3572 adds them), and the
+// statics rows. Report-only: registered in `all()`, in no gate row.
+static N2: [Bench; 19] = [
+    Bench {
+        name: "transition",
+        seats: 2,
+        per: 1,
+        unit: "apply + step to the next decision, all seats pass",
+        run: n2::transition,
+        waiting: "",
+    },
+    Bench {
+        name: "cast_resolve",
+        seats: 2,
+        per: 1,
+        unit: "cast with a target, all pass, resolved (incl. one restore copy)",
+        run: n2::cast_resolve,
+        waiting: "",
+    },
+    Bench {
+        name: "trigger_wipe",
+        seats: 2,
+        per: 1,
+        unit: "10 creatures per seat destroyed in one batch, 1 watcher per seat (9 triggers per seat), all placed APNAP (incl. one restore copy)",
+        run: n2::trigger_wipe,
+        waiting: "",
+    },
+    Bench {
+        name: "trigger_wipe4",
+        seats: 2,
+        per: 1,
+        unit: "the same wipe with 4 watchers per seat (36 triggers per seat)",
+        run: n2::trigger_wipe4,
+        waiting: "",
+    },
+    Bench {
+        name: "replace_choice",
+        seats: 2,
+        per: 1,
+        unit: "a draw meeting two replacements and a choice",
+        run: n2::replace_choice,
+        waiting: "",
+    },
+    Bench {
+        name: "fork",
+        seats: 2,
+        per: 1,
+        unit: "copy store + derived to a second buffer",
+        run: n2::fork,
+        waiting: "",
+    },
+    Bench {
+        name: "search_mark",
+        seats: 2,
+        per: 1,
+        unit: "action tried: mark, apply to the next decision, rollback",
+        run: n2::search_mark,
+        waiting: "",
+    },
+    Bench {
+        name: "search_fork",
+        seats: 2,
+        per: 1,
+        unit: "action tried: fork, apply to the next decision, discard",
+        run: n2::search_fork,
+        waiting: "",
+    },
+    Bench {
+        name: "undo_1",
+        seats: 2,
+        per: 1,
+        unit: "event under a mark, k = 1 (mark + emit + rollback)",
+        run: n2::undo_1,
+        waiting: "",
+    },
+    Bench {
+        name: "undo_16",
+        seats: 2,
+        per: 16,
+        unit: "event under a mark, k = 16",
+        run: n2::undo_16,
+        waiting: "",
+    },
+    Bench {
+        name: "undo_256",
+        seats: 2,
+        per: 256,
+        unit: "event under a mark, k = 256",
+        run: n2::undo_256,
+        waiting: "",
+    },
+    Bench {
+        name: "derive_dirty1",
+        seats: 2,
+        per: 1,
+        unit: "Tap one of 10 creatures per seat, pull chars",
+        run: n2::derive_dirty1,
+        waiting: "",
+    },
+    Bench {
+        name: "derive_full",
+        seats: 2,
+        per: 1,
+        unit: "derived zeroed, full pull of chars (and ce)",
+        run: n2::derive_full,
+        waiting: "",
+    },
+    Bench {
+        name: "legal",
+        seats: 2,
+        per: 1,
+        unit: "enumerate the legal list at a main-phase priority",
+        run: n2::legal,
+        waiting: "",
+    },
+    Bench {
+        name: "blob",
+        seats: 2,
+        per: 1,
+        unit: "encode + decode the state blob",
+        run: n2::blob,
+        waiting: "",
+    },
+    Bench {
+        name: "statics_dirty1",
+        seats: 2,
+        per: 1,
+        unit: "Tap one of 10 creatures per seat under an anthem, a lord and an attached pump, pull chars",
+        run: n2::statics_dirty1,
+        waiting: "",
+    },
+    Bench {
+        name: "statics_dirty2",
+        seats: 2,
+        per: 1,
+        unit: "A +1/+1 counter on and off the anthem's permanent, a static's source, under the same board, pull chars",
+        run: n2::statics_dirty2,
+        waiting: "",
+    },
+    Bench {
+        name: "repl_counter_source",
+        seats: 2,
+        per: 1,
+        unit: "A +1/+1 counter on and off a permanent holding a replacement entry, pull repl_index",
+        run: n2::repl_counter_source,
+        waiting: "",
+    },
+    Bench {
+        name: "granted_marks",
+        seats: 2,
+        per: 1,
+        unit: "A +1/+1 counter on and off one of twenty creatures that hold two granted abilities each after a hush, pull chars",
+        run: n2::granted_marks,
+        waiting: "",
+    },
+];
 
 static N4: [Bench; 31] = rows!(n4, 4, "");
 static N8: [Bench; 31] = rows!(n8, 8, "four-seat decks only");
@@ -473,7 +631,7 @@ static CMDR4: [Bench; 2] = [
     },
 ];
 
-/// Every bench at four seats, then at eight.
+/// Every bench at four seats, then at eight, then the two-seat rows.
 pub fn all() -> impl Iterator<Item = &'static Bench> {
     N4.iter()
         .chain(SIM4.iter())
@@ -482,6 +640,7 @@ pub fn all() -> impl Iterator<Item = &'static Bench> {
         .chain(LEAVE4.iter())
         .chain(CMDR4.iter())
         .chain(N8.iter())
+        .chain(N2.iter())
 }
 
 /// The scaling benches at their base point, four seats then eight (not in

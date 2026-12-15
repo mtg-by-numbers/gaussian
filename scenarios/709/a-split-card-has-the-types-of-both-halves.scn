@@ -1,4 +1,4 @@
-# "A split card has each card type specified on either of its halves" (CR
+# A split card has every card type of either half (CR
 # 709.4c): a card with an instant half and a sorcery half is both an instant
 # and a sorcery in hand, so each type test sees it.
 scenario a-split-card-has-the-types-of-both-halves

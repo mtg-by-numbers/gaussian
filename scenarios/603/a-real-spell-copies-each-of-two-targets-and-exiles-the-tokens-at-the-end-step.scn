@@ -1,0 +1,64 @@
+# Four seats. A real sorcery (Oracle id 2db23ceb-448b-45d6-a931-d72e8ccdb541) chooses up to
+# two target creatures its controller does not control, makes a token copy of each, gives the
+# tokens haste and exiles them as the next end step begins. One creature of p2 and one of p3
+# are chosen: p1 gets a token copy of each (CR 707.2), not two of the first, and the creature
+# p4 owns is untouched. The copies are exiled at the end step (CR 608.2c, 603.7c).
+scenario a-real-spell-copies-each-of-two-targets-and-exiles-the-tokens-at-the-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag token copy delayed target oracle multiplayer
+def "Mirror Rite" oracle 2db23ceb-448b-45d6-a931-d72e8ccdb541
+def "Reed Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rust Golem" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Mirror Rite" as @rite
+card p2 battlefield "Reed Bear" as @bear
+card p3 battlefield "Rust Golem" as @golem
+card p4 battlefield "Reed Bear" as @other
+mana p1 {3}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @rite target @bear target @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rite graveyard
+tokens p1 2
+tokens p1 1 artifact
+count p1 battlefield 2
+count p2 battlefield 1
+count p3 battlefield 1
+count p4 battlefield 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+count p1 battlefield 0
+count p2 battlefield 1
+count p3 battlefield 1

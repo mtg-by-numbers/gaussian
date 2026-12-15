@@ -32,7 +32,15 @@ pub enum Affected {
 /// The affected player or object of `ev`.
 pub fn affected(ev: &Event) -> Affected {
     match ev.event_kind() {
-        Some(K::Draw | K::GainLife | K::LoseLife | K::TurnBegin | K::StepBegin | K::Shuffle) => {
+        Some(
+            K::Draw
+            | K::GainLife
+            | K::LoseLife
+            | K::TurnBegin
+            | K::StepBegin
+            | K::Shuffle
+            | K::Chance,
+        ) => {
             if ev.seat() == SEAT_NONE {
                 Affected::Nothing
             } else {
@@ -225,6 +233,23 @@ pub fn source(ev: &Event) -> Option<u32> {
     }
 }
 
+/// Whether the player who puts counters on an object passes entry `e`'s source
+/// filter (CR 122.6, 122.6a): "you put" and "an opponent puts" read the seat
+/// the row names.
+#[cold]
+#[inline(never)]
+fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
+    let you = you_of(g, ch, e);
+    // Engine point (CR 122.6a; wrong): the player is the permanent's controller.
+    let putter = if gx_state::mutant::on("counter-putter-is-recipient-controller") {
+        controller_of(g, ch, ev.a)
+    } else {
+        Some(ev.seat())
+    };
+    matches!(e.source_filter, filter::YOU | filter::OPPONENT)
+        && relation_ok(e.source_filter, false, putter, you)
+}
+
 /// Whether `ev`'s source passes entry `e`'s source filter (CR 614.2, 615.2;
 /// 07 "Algorithms"). A kind with no source passes only `ANY`.
 pub(super) fn source_ok<G: EmitStore + ?Sized>(
@@ -237,12 +262,21 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     if e.source_filter == filter::ANY {
         return true;
     }
+    if ev.event_kind() == Some(K::AddCounters) && ev.a != 0 {
+        return putter_ok(g, ch, e, ev);
+    }
     let Some(src) = source(ev) else {
         return false;
     };
     // CR 615.6, 400.7: a chosen-source plain shield matches only the exact
     // source incarnation recorded in its shield row's `source` field.
     if e.source_filter == filter::SHIELD_SOURCE {
+        // Engine point (CR 615.6, 614.9; wrong): a redirect shield takes any source.
+        if gx_view::repl_index::permanent::is_damage_to(e.routine)
+            && gx_state::mutant::on("redirect-source-any")
+        {
+            return true;
+        }
         return e.shield != gx_view::repl_index::NIL
             && g.regions()
                 .shields

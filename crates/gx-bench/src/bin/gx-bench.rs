@@ -68,8 +68,8 @@ fn main() -> ExitCode {
         return scale(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("--sizes") {
-        use gx_bench::transition::{n4, n8};
-        for (seats, store, derived, scratch) in [n4::SIZES, n8::SIZES] {
+        use gx_bench::transition::{n2, n4, n8};
+        for (seats, store, derived, scratch) in [n4::SIZES, n8::SIZES, n2::SIZES] {
             println!("{seats}\t{store}\t{derived}\t{scratch}");
         }
         return ExitCode::SUCCESS;
@@ -216,8 +216,11 @@ fn scale(a: &[String]) -> ExitCode {
     }
 }
 
-/// `--cmdr-table <n|check|turns|turn:T> <seed,seed,...> <list.ids.tsv>...`.
+/// `--cmdr-table <n|check|turns|turn:T> <seed,seed,...> <list.ids.tsv>... [--standins]`.
 fn cmdr_table(a: &[String]) -> ExitCode {
+    let standins = a.iter().any(|x| x == "--standins");
+    let a: Vec<String> = a.iter().filter(|x| *x != "--standins").cloned().collect();
+    let a = a.as_slice();
     use gx_bench::cmdr_set::{Task, trace::Spans};
     let read = |p: &String| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
     let go = || -> Result<Option<String>, String> {
@@ -240,7 +243,8 @@ fn cmdr_table(a: &[String]) -> ExitCode {
             );
         };
         let decks = core::array::from_fn(|k| texts[k % texts.len()].as_str());
-        gx_bench::cmdr_set::table(&decks, &seeds, task).map_err(|e| format!("{} {}", e.at, e.what))
+        gx_bench::cmdr_set::table_with(&decks, &seeds, task, standins)
+            .map_err(|e| format!("{} {}", e.at, e.what))
     };
     match go() {
         Ok(r) => report(Ok(r), "cmdr_table"),

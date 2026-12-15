@@ -43,7 +43,21 @@ pub(super) fn cond(
     st: &Subtypes,
 ) -> Result<(Cond, u8), Refusal> {
     if let TriggerEvent::AttacksPlayer { attackers, min } = ev {
-        return per_player(attackers, *min, got, bits, st);
+        return per_player(attackers, *min, cond::ATTACKERS_ON_PLAYER, (got, bits), st);
+    }
+    if let TriggerEvent::AttacksEachDefender {
+        attackers,
+        min,
+        walkers,
+        ..
+    } = ev
+    {
+        let kind = if *walkers {
+            cond::ATTACKERS_ON_DEFENDER
+        } else {
+            cond::ATTACKERS_ON_PLAYER
+        };
+        return per_player(attackers, *min, kind, (got, bits), st);
     }
     if matches!(ev, TriggerEvent::AttacksAlone(_)) {
         return alone(got);
@@ -110,15 +124,18 @@ pub(super) fn cond(
 fn per_player(
     attackers: &Filter,
     min: u8,
-    got: (Cond, u8),
-    bits: u8,
+    kind: u8,
+    (got, bits): ((Cond, u8), u8),
     st: &Subtypes,
 ) -> Result<(Cond, u8), Refusal> {
     if got.0.kind != cond::NONE || got.1 != 0 {
         return Err("engine:attacks a player with an intervening if".into());
     }
-    if bits & (this::BATCH | this::GROUP) != 0 {
-        return Err("engine:attacks a player with a batch or a group".into());
+    // The attackers of a player are the group a body reads (CR 603.2c): the
+    // row keeps `this::GROUP`, and the engine joins an attacker only to the
+    // leader of its own defender.
+    if bits & this::BATCH != 0 {
+        return Err("engine:attacks a player with a batch".into());
     }
     if bits & this::RELATION_MASK != this::ANY {
         return Err("engine:attacks with this".into());
@@ -130,7 +147,7 @@ fn per_player(
     ]);
     Ok((
         Cond {
-            kind: cond::ATTACKERS_ON_PLAYER,
+            kind,
             filter: filter::compile(&counted, Site::Other, st)?,
             cmp: cmp::GE,
             value: i16::from(min),

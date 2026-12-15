@@ -1,0 +1,52 @@
+# "You and permanents you control gain hexproof until end of turn" (CR 702.11b,
+# 702.11c, 611.2a). A real instant that does that and amasses Zombies 1 (Oracle
+# id ba0082fb-2d4c-489e-8140-93a6fa693fd0) is cast by p1 in a four-seat game.
+# Once it resolves, p2 can no longer pick p1 as the target of a spell nor p1's
+# creature, but still picks p3 and p3's creature: hexproof is p1's alone and
+# stops only opponents. The cast also gives p1 the Army token amass makes.
+scenario a-real-instant-gives-its-controller-and-permanents-hexproof-for-the-turn
+cites 702.11c
+source cr-rule 702.11c
+seats 4
+format commander
+tag keyword hexproof oracle multiplayer
+def "Silt Mantle" oracle ba0082fb-2d4c-489e-8140-93a6fa693fd0
+def "Spark Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Beast" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Silt Mantle" as @mantle
+card p1 battlefield "Plain Beast" as @beast1
+card p3 battlefield "Plain Beast" as @beast3
+card p2 hand "Spark Dart" as @dart
+mana p1 {1}{U}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mantle
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mantle graveyard
+count p1 battlefield 2
+
+# p1 passes with the stack empty: p2 holds priority and casts at "any target".
+[actions]
+p1 pass
+p2 cast @dart
+
+[expect]
+decision p2 choose
+offered choose p3
+not-offered choose p1
+offered target @beast3
+not-offered target @beast1

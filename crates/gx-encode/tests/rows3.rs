@@ -10,6 +10,9 @@
 
 gx_alloc::install!();
 
+#[path = "rows3/edges.rs"]
+mod edges;
+
 use gx_core::control::{Decision, DecisionKind, Topic};
 use gx_core::legal::class;
 use gx_encode::facts::{CardFacts, ability_effect, effect, kind};

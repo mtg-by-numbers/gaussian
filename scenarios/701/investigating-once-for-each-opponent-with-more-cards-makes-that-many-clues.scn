@@ -1,4 +1,4 @@
-# "At the beginning of your upkeep, investigate once for each opponent who has more cards in hand than you": the number is counted as the trigger resolves (CR 608.2h) and each investigate is its own action creating a Clue (CR 701.16a). p1 holds one card; p2 holds two and p3 three, p4 none, so two opponents have more and two Clues are made.
+# An upkeep trigger that investigates once for each opponent with more cards in hand than its controller: the number is counted as the trigger resolves (CR 608.2h) and each investigate is its own action creating a Clue (CR 701.16a). p1 holds one card; p2 holds two and p3 three, p4 none, so two opponents have more and two Clues are made.
 scenario investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues
 cites 701.16a 608.2h
 source cr-rule 701.16a

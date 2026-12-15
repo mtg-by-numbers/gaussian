@@ -7,7 +7,7 @@ source cr-rule 603.3
 seats 4
 format duel
 tag trigger zone
-def "Dawn Herald" creature 1/1 triggered enters this "GAIN_LIFE ctx.controller, #2; RET"
+def "Dawn Herald" creature cost {0} 1/1 triggered enters this "GAIN_LIFE ctx.controller, #2; RET"
 
 [setup]
 card p3 hand "Dawn Herald" as @herald
@@ -15,11 +15,16 @@ card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
 card p4 library "Filler Card" x 5
+
 turn p3 main1
 priority p3
 
 [actions]
-p3 op MOVE @herald battlefield
+p3 cast @herald
+p3 pass
+p4 pass
+p1 pass
+p2 pass
 
 [expect]
 events TriggerPend 1

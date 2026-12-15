@@ -28,6 +28,7 @@
 
 use gx_compile::layout::Row;
 use gx_compile::statics::{Op as COp, PartRow, Rel as CRel};
+use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, linked, static_cond, zone_bit};
 
 // The compiled condition codes and the codes the engine reads are two tables
@@ -76,6 +77,9 @@ pub struct Statics {
     /// CR 110.5, 604.3): a fact of the part table, so a board whose counted
     /// parts count anything else keeps the status-only patch.
     count_status: bool,
+    /// Some static's count or condition may read a hand or the stack
+    /// (`Program::has_hand_stack_reads`).
+    hand_stack: bool,
     /// The program filters of scopes that need one, by (routine, part).
     filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
     /// The gate filters of `CONTROLS_AT_LEAST` counts that test one, by
@@ -88,6 +92,17 @@ pub struct Statics {
     first: Vec<u32>,
 }
 
+/// The layer of a rule part: a granted rule is an ability, so layer 6 orders it
+/// against a "loses all abilities" (CR 613.1f, 613.7); any other is a rules
+/// effect (CR 613.11).
+fn rule_layer(b: u16) -> u8 {
+    if b & gx_compile::rule::GRANTED != 0 {
+        layer::L6
+    } else {
+        layer::RULES
+    }
+}
+
 /// The `gx-view` part of one compiled part row, and whether it is a
 /// characteristic-defining ability (CR 604.3).
 fn part_of(r: &PartRow, card: u16) -> Part {
@@ -96,7 +111,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0, false),
         COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0, false),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0, false),
-        COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0, false),
+        COp::Rule(b) => (rule_layer(b), Op::Rule, u64::from(b), 0, 0, false),
         COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t, false),
         COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0, false),
         COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0, false),
@@ -136,6 +151,8 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         // CDA on the printed `*` base of 0, so adding the count to power alone
         // sets it and the printed toughness stays (D-M2).
         COp::SetPowerCount(a) => (layer::L7A, Op::ModPtCount, a, 1, 0, true),
+        // CR 604.3, 208.2a: an `N/*` card's counted toughness, the same on the other side.
+        COp::SetToughnessCount(a) => (layer::L7A, Op::ModPtCount, a, 0, 1, true),
         // CR 613.4c: the walk reads the object's own size, so no operand.
         COp::Double => (layer::L7C, Op::Double, 0, 0, 0, false),
         // CR 707.2, 613.1a: a static copy refuses at compile
@@ -194,7 +211,7 @@ impl Statics {
         let mut by_card = Vec::with_capacity(rows.len());
         let mut conds = Vec::with_capacity(rows.len());
         let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
-        let mut any = false;
+        let (mut any, mut hand_stack) = (false, false);
         let mut filters = Vec::new();
         let mut gates = Vec::new();
         let mut parts = Vec::new();
@@ -227,11 +244,12 @@ impl Statics {
                     // every zone; every other static is the battlefield's.
                     // CR 113.6b, 604.2: a static that says it works from its
                     // owner's graveyard is that zone's alone.
-                    zones: if s
-                        .parts
-                        .iter()
-                        .any(|p| matches!(p.op, COp::SetPtCount(_) | COp::SetPowerCount(_)))
-                    {
+                    zones: if s.parts.iter().any(|p| {
+                        matches!(
+                            p.op,
+                            COp::SetPtCount(_) | COp::SetPowerCount(_) | COp::SetToughnessCount(_)
+                        )
+                    }) {
                         zone_bit::ALL
                     } else if s.yard {
                         zone_bit::GRAVEYARD
@@ -243,6 +261,7 @@ impl Statics {
                 dynamic_any |=
                     s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
                 unless_any |= s.cond == static_cond::UNLESS_OTHER_POWER;
+                hand_stack |= reads(Op::AddTypes, 0, s.cond);
                 c.push((s.cond, s.arg));
                 // Card then printed order, so the table is sorted (D-M2).
                 if let Some(f) = s.cond_filter {
@@ -256,7 +275,9 @@ impl Statics {
         let count_status = parts
             .iter()
             .any(|p| p.op.is_pt_count() && p.arg & gx_view::ce::part::COUNT_UNTAPPED != 0);
+        hand_stack |= parts.iter().any(|p| reads(p.op, p.arg, static_cond::NONE));
         Ok(Self {
+            hand_stack,
             by_card,
             conds,
             conds_any,
@@ -306,6 +327,12 @@ impl Statics {
     /// (`Program::statics_off_field`); `None` when it never looked.
     pub fn off_field(&self) -> Option<&[u64]> {
         (!self.off_field.is_empty()).then_some(&self.off_field)
+    }
+
+    /// Whether some static's count or condition may read a hand or the stack
+    /// (`Program::has_hand_stack_reads`, CR 604.3, 611.3a).
+    pub fn any_hand_stack(&self) -> bool {
+        self.hand_stack
     }
 
     /// Whether some static carries a condition (`Program::has_static_conds`).

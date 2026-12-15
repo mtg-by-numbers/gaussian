@@ -1,0 +1,61 @@
+# Four seats. A real creature (Oracle id 1c6a0d19-c7dd-4353-95ad-dfdef2d5d2d9)
+# has an end-step trigger that draws for its controller when they used a
+# graveyard this turn: by casting a spell from one or by activating an ability
+# of a card in one (CR 601.2a, 602.2a, 500.4). p1 casts a real creature card (Oracle id
+# 32972d7a-c7c6-437c-8e7c-6c7d56b130e4) from its graveyard for {B}{B} and two
+# sacrificed creatures, so at the end step p1 draws a card.
+scenario a-real-end-step-draw-asks-for-a-spell-cast-from-a-graveyard
+cites 601.1
+source cr-rule 601.1
+seats 4
+format commander
+tag trigger history cast oracle multiplayer
+def "Gravewatch Lab" oracle 1c6a0d19-c7dd-4353-95ad-dfdef2d5d2d9
+def "Rotted Wyrm" oracle 32972d7a-c7c6-437c-8e7c-6c7d56b130e4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Gravewatch Lab" as @lab
+card p1 graveyard "Rotted Wyrm" as @wyrm
+card p1 battlefield "Moss Bear" as @b1
+card p1 battlefield "Moss Bear" as @b2
+card p1 library "Moss Bear" as @first
+card p1 library "Filler Card" as @second
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{B}
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @wyrm as yard-cost
+p1 choose @b1
+p1 choose @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wyrm battlefield
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+zone @first hand
+zone @second library
+library p1 @second

@@ -35,11 +35,19 @@ group! {
     /// turn", each count the limit apart, so the one ability triggers once for
     /// each event in a turn (wrong, CR 603.2h).
     SharedLimitCountsEachEvent,
+    /// A static or effect that gives its object "this creature can't be
+    /// blocked" (a rule about the grantee alone) lowers to no change, so the
+    /// grant gives nothing (wrong, CR 613.1f, 113.10, 509.1b).
+    GrantedSelfRuleDropped,
+    /// A rule a creature was granted ("can't be blocked") outlives a later
+    /// "loses all abilities" (wrong, CR 613.1f, 613.7, 113.10).
+    GrantedRuleSurvivesLoss,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tapped-state"),
     (M::FaceDownSourceTriggers, "face-down-source-triggers"),
+    (M::GrantedRuleSurvivesLoss, "granted-rule-survives-loss"),
     (M::SharedLimitCountsEachEvent, "shared-limit-counts-each-event"),
     (
         M::TriggerModeListedWithoutTarget,
@@ -96,6 +104,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2h"],
         &["a-trigger-on-either-of-two-events-once-each-turn-triggers-once-for-both"],
     ),
+    (
+        M::GrantedSelfRuleDropped,
+        &["509.1b"],
+        &["a-real-ogre-that-is-not-paid-off-cannot-be-blocked"],
+    ),
+    (
+        M::GrantedRuleSurvivesLoss,
+        &["509.1b"],
+        &["a-granted-unblockable-rule-ends-with-a-later-loss-of-all-abilities"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -111,6 +129,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenOrTriggerFirstEventOnly, "gx-front::lower::grant"),
     (M::OrTriggerDropsTheCondition, "gx-front::lower::anyof"),
     (M::SharedLimitCountsEachEvent, "gx-core::trigger::group"),
+    (M::GrantedSelfRuleDropped, "gx-front::lower::grant"),
+    (M::GrantedRuleSurvivesLoss, "gx-view::chars"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -121,6 +141,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::OrTriggerDropsUpTo => Some("or-trigger-drops-up-to"),
         M::GivenOrTriggerFirstEventOnly => Some("given-or-trigger-first-event-only"),
         M::OrTriggerDropsTheCondition => Some("or-trigger-drops-the-condition"),
+        M::GrantedSelfRuleDropped => Some("granted-self-rule-dropped"),
         _ => None,
     }
 }

@@ -1,6 +1,6 @@
-# Four seats. A real creature (Oracle id c21fafaf-4510-4752-a501-606ae68e6699):
-# "When this creature enters, mill four cards. When you do, return target land
-# card from your graveyard to the battlefield tapped." The reflexive trigger is
+# Four seats. A real creature (Oracle id c21fafaf-4510-4752-a501-606ae68e6699)
+# has an enters trigger: its controller mills four cards, and when they do, a
+# target land card returns from their graveyard to the battlefield tapped. The reflexive trigger is
 # made only when a card was milled (CR 603.12, 701.17a). The first copy is cast
 # over a library of four: they are milled, the trigger goes on the stack and
 # takes its target then (CR 601.2c). The second is cast over an empty library:

@@ -1,0 +1,55 @@
+# "Activate only during combat after blockers are declared" is closed in the
+# declare attackers step and open once blockers are declared (CR 506.8f,
+# 506.8g). The ability makes an unblocked attacking creature a blocked one
+# (CR 509.1h): it deals no combat damage to the defending player. Four seats.
+scenario an-attacker-made-blocked-by-an-ability-after-blockers
+cites 506.8f 506.8g
+source cr-rule 506.8f
+seats 4
+format commander
+tag combat activate timing oracle multiplayer
+def "Dusk Warden" oracle 730fbd6a-096c-4d25-9372-c05f90088f83
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Dusk Warden" as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+[expect]
+not-offered activate @warden
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+[expect]
+offered activate @warden
+[actions]
+p2 activate @warden target @hound
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+blocked @hound
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 40

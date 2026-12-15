@@ -1,0 +1,74 @@
+# Four seats. Forecast (CR 702.57a, 702.57b) is an activated ability that works
+# from the hand: its cost is a mana payment and revealing the card itself, and
+# it is activated only during the upkeep of the card's owner and only once each
+# turn. A real sorcery of mana value 3 with forecast {2}{U} (Oracle id
+# c3416e6c-ec46-410c-ab80-6e8fdb89f42d) makes each player draw a card. p1 holds
+# two copies and p2 one: in p1's upkeep p1's copies are offered and p2's is
+# not (the reveal is a choice of that one card); one copy used does not stop another (each is its own ability), but the
+# same copy is not offered again that turn.
+scenario a-real-forecast-card-is-revealed-from-hand-in-its-owners-upkeep-once-each-turn
+cites 702.57a 702.57b
+source cr-rule 702.57a
+seats 4
+format commander
+tag keyword forecast oracle zone hand multiplayer
+def "Stand-in Foresight" oracle c3416e6c-ec46-410c-ab80-6e8fdb89f42d
+
+[setup]
+card p1 hand "Stand-in Foresight" as @fa
+card p1 hand "Stand-in Foresight" as @fb
+card p2 hand "Stand-in Foresight" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{2}{U}
+turn p1 upkeep
+priority p1
+
+[expect]
+offered activate @fa 0
+offered activate @fb 0
+not-offered activate @theirs 0
+
+[actions]
+p1 activate @fa
+
+[expect]
+decision p1 choose
+offered choose @fa
+not-offered choose @fb
+
+[actions]
+p1 choose @fa
+
+[expect]
+zone @fa hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+count p2 hand 2
+count p3 hand 1
+count p4 hand 1
+decision p1 priority upkeep
+not-offered activate @fa 0
+offered activate @fb 0
+
+[actions]
+p1 activate @fb
+p1 choose @fb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 4
+count p2 hand 3
+not-offered activate @fb 0

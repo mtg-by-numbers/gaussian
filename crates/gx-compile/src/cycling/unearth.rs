@@ -63,6 +63,7 @@ pub(crate) fn keyword(
     if row.abilities.len() == MAX_ABILITIES {
         return Err("engine:ability count".into());
     }
+    row.keywords |= crate::layout::keyword_bit(k.clone());
     let (a, haste) = ability(m, st)?;
     row.abilities.push(a);
     ta.resize(row.abilities.len(), Vec::new());

@@ -5,14 +5,57 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md) "Routine compile".
 
 use super::{fill, hole, try_may_pick};
+
+mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::effect::{Effect, TargetBase, TargetKind};
+use gx_ir::filter::PlayerSet;
 
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
 pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    line_once(steps, None, c, t)
+    line_once(steps, None, None, c, t)
+}
+
+/// `MayElse([steps, otherwise])` (CR 608.2d, 608.2c): the question of a plain
+/// "you may", and `otherwise` when the answer is no, or when the steps cannot
+/// be chosen (nothing to act on, 608.2d): "if you don't" holds for a player who
+/// could not. A "may" that is one pick list (no yes or no) has no answer to
+/// read and keeps the refusal. `MayByElse(who, ..)` is the same with `who`
+/// asked in the controller's place; a player who cannot decide takes no.
+pub(super) fn line_else(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if matches!(e, Effect::MayCast(_)) {
+        return signal::line(e, c, t);
+    }
+    let (who, [steps, otherwise]) = match e {
+        Effect::MayElse(arms) => (None, &**arms),
+        Effect::MayByElse(who, arms) => (Some(who), &**arms),
+        _ => return Err("engine:flow".into()),
+    };
+    // A suspension inside an open batch would split it (CR 101.4, D4).
+    if who.is_some() && t.batched {
+        return Err("compile:optional decider in a batch".into());
+    }
+    // Wrong compile (rule-wide scenario mutant `MayForced`): never asked.
+    if who.is_some() && crate::toggle::on("split-found-choice-skipped") {
+        return crate::routine::created::lines(steps, c, t);
+    }
+    line_with(steps, None, Some(otherwise), who, c, t)
+}
+
+/// `May([PlayCards])` of one card of a zone (CR 608.2d): "you may cast a spell
+/// from your hand without paying its mana cost" is one `CAST` with `ONE | MAY`,
+/// one pick list with none on it and no yes or no before it; `None` otherwise.
+fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    use gx_ir::filter::ObjSet;
+    let [Effect::PlayCards(x)] = steps else {
+        return None;
+    };
+    let wrong =
+        crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped");
+    (!t.batched && !wrong && x.count == 1 && matches!(x.set, ObjSet::Zone { .. }))
+        .then(|| crate::effects::play_cards(x, true, c, t))
 }
 
 /// [`line`] for "you may do it, but only once each turn" (`once`, the ability
@@ -21,12 +64,23 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
 pub(super) fn line_once(
     steps: &[Effect],
     once: Option<u8>,
+    otherwise: Option<&[Effect]>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if once.is_none()
-        && let Some(res) = try_may_pick(steps, c, t)
-    {
+    line_with(steps, once, otherwise, None, c, t)
+}
+
+/// [`line_once`] with `decider` asked in the controller's place.
+fn line_with(
+    steps: &[Effect],
+    once: Option<u8>,
+    otherwise: Option<&[Effect]>,
+    decider: Option<&gx_ir::filter::PlayerRef>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if let Some(res) = shortcut(steps, once, otherwise, c, t) {
         return res;
     }
     // A mana ability refuses a `May` in `layout` (CR 605.1a).
@@ -54,6 +108,10 @@ pub(super) fn line_once(
             t.release(mark, c);
             (!inverted).then(|| hole(t))
         }
+        None if became_first(steps) && !crate::toggle::on("may-became-asks") => {
+            became_guard(steps, inverted, c, t)?
+        }
+        None if mill_first(steps) => mill_guard(steps, inverted, c, t)?,
         None => may_targets(steps, t).and_then(|regs| {
             let at = t.pc() + regs.len() + 1 + usize::from(inverted);
             for r in &regs {
@@ -86,8 +144,9 @@ pub(super) fn line_once(
         return Ok(());
     }
     let mark = t.next;
+    let seat = asked(decider, t)?;
     let d = t.reg()?;
-    t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
+    t.lines.push(format!("CHOOSE_MAY r{d}, {seat}"));
     let jump = hole(t);
     t.release(mark, c);
     if let Some(idx) = once {
@@ -105,13 +164,163 @@ pub(super) fn line_once(
         }
         _ => crate::routine::created::lines(steps, c, t)?,
     }
-    t.found_live |= found_before;
-    let end = t.pc();
-    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
-    if let Some(skip) = none {
-        fill(t, skip, format!("JUMP #{end}"));
+    close(
+        Close {
+            jump,
+            d,
+            none,
+            found_before,
+        },
+        otherwise,
+        c,
+        t,
+    )
+}
+
+/// The "may" forms that are one pick list and no yes or no, which have no
+/// answer for an else arm to read (refused there); `None` for a plain "may".
+fn shortcut(
+    steps: &[Effect],
+    once: Option<u8>,
+    otherwise: Option<&[Effect]>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    if otherwise.is_some() {
+        let pick = may_cast_shape(steps) || super::up_to_one(steps).is_some();
+        return (pick || super::may_pay(steps).is_some())
+            .then(|| Err("compile:may else pick".into()));
     }
+    if once.is_some() {
+        return None;
+    }
+    may_cast(steps, c, t).or_else(|| try_may_pick(steps, c, t))
+}
+
+/// What the question of a "may" left open for [`close`]: the jump a no takes,
+/// its answer register, the jump of a question not asked, and `found_live`
+/// before the steps.
+struct Close {
+    jump: usize,
+    d: u8,
+    none: Option<usize>,
+    found_before: bool,
+}
+
+/// Ends a "may": a no (or a question not asked) goes to the end, or to
+/// `otherwise` when it has one (CR 608.2c); a yes runs the steps alone.
+fn close(
+    x: Close,
+    otherwise: Option<&[Effect]>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Close {
+        jump,
+        d,
+        none,
+        found_before,
+    } = x;
+    let Some(other) = otherwise else {
+        t.found_live |= found_before;
+        let end = t.pc();
+        fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+        if let Some(skip) = none {
+            fill(t, skip, format!("JUMP #{end}"));
+        }
+        return Ok(());
+    };
+    let found_first = t.found_live;
+    let past = hole(t);
+    let at_else = t.pc();
+    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{at_else}"));
+    if let Some(skip) = none {
+        fill(t, skip, format!("JUMP #{at_else}"));
+    }
+    t.found_live = found_before;
+    crate::routine::created::lines(other, c, t)?;
+    t.found_live |= found_first | found_before;
+    let end = t.pc();
+    fill(t, past, format!("JUMP #{end}"));
     Ok(())
+}
+
+/// Whether a "may" over `steps` is one `CAST` pick list (no yes or no).
+fn may_cast_shape(steps: &[Effect]) -> bool {
+    matches!(steps, [Effect::PlayCards(_)])
+}
+
+/// The skip of a "you may" that begins by moving the card its trigger's source
+/// became (CR 400.7, 608.2d): "you may exile it" is not asked once that card is
+/// no longer where the trigger's event left it (an earlier trigger of the same
+/// event moved it). The set of such cards is counted and the question jumped
+/// past on 0; the hole it leaves is returned unless `inverted`.
+fn became_guard(
+    steps: &[Effect],
+    inverted: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<usize>, Refusal> {
+    let Some(Effect::Move(set, _)) = steps.first() else {
+        return Err("compile:may became".into());
+    };
+    let s = crate::routine::sacrifice::free_set(t, "may move")?;
+    let mark = t.next;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    crate::routine::each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+    let at = t.pc() + 2 + usize::from(inverted);
+    t.lines.push(format!("JUMP_IF r{n}, #{at}"));
+    t.release(mark, c);
+    Ok((!inverted).then(|| hole(t)))
+}
+
+/// Whether a "you may" begins by moving the card its trigger's source became
+/// (`ObjRef::SourceBecame`, CR 400.7e): "when this dies, you may exile it".
+fn became_first(steps: &[Effect]) -> bool {
+    matches!(
+        steps.first(),
+        Some(Effect::Move(
+            gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::SourceBecame),
+            _
+        ))
+    )
+}
+
+/// Whether the first step of a "you may" is a mill of one player's library, which that player
+/// can choose only when the library holds the cards (CR 701.17b), unless the wrong compile
+/// `may-mill-asked-short` asks it anyway.
+fn mill_first(steps: &[Effect]) -> bool {
+    !crate::toggle::on("may-mill-asked-short")
+        && matches!(steps.first(), Some(Effect::Mill(PlayerSet::One(_), _)))
+}
+
+/// The skip of a "you may" that begins with a mill (CR 701.17b, 608.2d): a player can't choose to
+/// mill more cards than their library holds. `TAKE_TOP` takes what is there up to `n`, `LT` is 1
+/// when that is short, and `JUMP_IF_NOT` takes the question only when it is not. The hole it
+/// leaves is returned unless `inverted`.
+fn mill_guard(
+    steps: &[Effect],
+    inverted: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<usize>, Refusal> {
+    let Some(Effect::Mill(PlayerSet::One(who), n)) = steps.first() else {
+        return Err("compile:may mill".into());
+    };
+    let s = crate::routine::sacrifice::free_set(t, "may mill")?;
+    let mark = t.next;
+    let (taken, short) = (t.reg()?, t.reg()?);
+    let seat = crate::routine::player(who, t)?;
+    let n = crate::routine::amount(n, c, t)?;
+    t.lines.push(format!("TAKE_TOP s{s}, {seat}, {n}"));
+    t.lines.push(format!("COUNT_SET r{taken}, s{s}, #0"));
+    t.lines.push(format!("LT r{short}, r{taken}, {n}"));
+    let at = t.pc() + 2 + usize::from(inverted);
+    t.lines.push(format!("JUMP_IF_NOT r{short}, #{at}"));
+    t.release(mark, c);
+    Ok((!inverted).then(|| hole(t)))
 }
 
 /// The link of a "you may" whose one step plays the card exiled under it.
@@ -153,4 +362,15 @@ fn may_targets(steps: &[Effect], t: &Text<'_>) -> Option<Vec<u8>> {
         regs.push(i);
     }
     Some(regs)
+}
+
+/// The seat asked: the controller's, or `decider`'s (wrong compile, scenario
+/// mutant `MayByControllerDecides`: the controller's).
+fn asked(decider: Option<&gx_ir::filter::PlayerRef>, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match decider {
+        Some(who) if !crate::toggle::on("may-by-controller-decides") => {
+            crate::routine::player(who, t)
+        }
+        _ => Ok("ctx.controller".to_string()),
+    }
 }

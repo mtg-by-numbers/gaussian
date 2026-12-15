@@ -31,6 +31,9 @@ use gx_view::emblem;
 
 use crate::replace::ReplError;
 
+mod project_own;
+use project_own::project_own;
+
 /// Prospective battlefield characteristics of an entering face-up permanent
 /// (CR 614.12).
 struct Prospective {
@@ -123,9 +126,10 @@ struct EnterInfo {
     prev_inc: u16,
 }
 
-pub(super) type Target = (usize, Option<(u16, u8)>);
+/// The slot, the face a meld or copy names for it, and that copy's exception patch (`0`: none).
+pub(super) type Target = (usize, Option<(u16, u8)>, u8);
 
-fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf): Target, ev: &Event) -> Option<EnterInfo> {
+fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
         if face & copy_val::PROFILE != 0 {
@@ -177,8 +181,20 @@ fn prospective<G: EmitStore + ?Sized>(
 ) -> Option<Prospective> {
     let (r, si) = (g.regions(), target.0);
     let info = enter_info(&r, target, ev)?;
-    let printed = prog.face(info.card, info.face);
-    let subtypes = pf::object_subtypes(prog.subtypes(info.card, info.face));
+    // CR 707.9b, 707.9d, 614.12: a copy's exceptions are part of the values it enters with.
+    let patch = match target.2 {
+        0 => super::own::create_patch(ev),
+        p => p,
+    };
+    let (printed, subtypes) =
+        if patch == 0 || gx_state::mutant::on("repl-entering-read-drops-exceptions") {
+            (
+                prog.face(info.card, info.face),
+                pf::object_subtypes(prog.subtypes(info.card, info.face)),
+            )
+        } else {
+            chars::values_patched(prog, r.patches, copy_val::pack(info.card, info.face, patch))
+        };
     // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
     // from its front face's mana cost.
     let mana_value = if info.face != 0
@@ -605,37 +621,6 @@ fn project_entry<B: ?Sized>(
     matched && apply_part(prog, ent, part, (src.you, left), src.regs)
 }
 
-/// Projects the entering permanent's own Layer 2..=5 static abilities onto
-/// `ent` (CR 614.12: its own continuous effects count). They are the newest in
-/// their layer, so they apply after the existing entries of each layer and
-/// before Layer 6, where `RemoveAll` is tested. Parts filtered by a program
-/// filter, by `attached`, or part of a multi-part effect are not projected.
-fn project_own(prog: &dyn Program, ent: &mut Prospective, left: u8) {
-    for st in prog.statics(ent.card, ent.face) {
-        if st.zones != 0 && st.zones & zone_bit::BATTLEFIELD == 0 {
-            continue;
-        }
-        for i in 0..st.parts {
-            let Some(part) = ce::part_of(prog, st.routine, i) else {
-                continue;
-            };
-            if !(layer::L2..layer::L6).contains(&part.layer)
-                || part.filter.attached
-                || prog.part_filter(st.routine, i).is_some()
-            {
-                continue;
-            }
-            let you = ent.ctl;
-            let hits = part.filter.self_only
-                || ((part.filter.types_any == 0 || ent.types & part.filter.types_any != 0)
-                    && part.filter.ctl != Rel::Opponent);
-            if hits {
-                apply_part(prog, ent, &part, (you, left), None);
-            }
-        }
-    }
-}
-
 /// Fast gate: pulls `ce` and calls [`loses_abilities`] only when
 /// `head::special::REMOVE_ALL` is set (CR 614.12).
 #[inline]
@@ -729,7 +714,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         };
         if e.layer >= layer::L6 && !own {
             own = true;
-            project_own(prog, &mut ent, left);
+            project_own(prog, (&r, ch, si), &mut ent, left);
         }
         if e.layer > layer::L6 {
             break;
@@ -747,7 +732,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         lost |= project_entry(prog, &r, ch, (pfs, left), args, (&e, &part));
     }
     if !own {
-        project_own(prog, &mut ent, left);
+        project_own(prog, (&r, ch, si), &mut ent, left);
     }
     let projected = Projected {
         types: ent.types,

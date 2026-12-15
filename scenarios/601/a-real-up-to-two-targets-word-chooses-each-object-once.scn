@@ -1,6 +1,6 @@
 # Four seats. A real artifact creature (Oracle id
-# 14878a5f-7983-4133-a1a7-9d539531e092): "When this creature enters, exile up
-# to two target artifacts and/or enchantments." A variable number of targets
+# 14878a5f-7983-4133-a1a7-9d539531e092): an enters trigger exiles up to two
+# target artifacts and/or enchantments. A variable number of targets
 # is announced target by target (CR 601.2c, through 603.3d for a triggered
 # ability): each pick may be the last ("done"), and the same object can't be
 # chosen more than once for the one word "target" (CR 601.2c). p1 picks p2's

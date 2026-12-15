@@ -1,6 +1,6 @@
-# CR 702.30a: echo is "At the beginning of your upkeep, if this permanent
-# came under your control since the beginning of your last upkeep, sacrifice
-# it unless you pay [cost]." The real 2/2 with echo {G} (Oracle id
+# CR 702.30a: echo is an upkeep trigger on a permanent that came under its
+# controller's control since their last upkeep: sacrifice it unless its
+# controller pays the echo cost. The real 2/2 with echo {G} (Oracle id
 # 70a2b5ea-dae4-46e8-87eb-8c8d8dfb242b) is cast; at its controller's next
 # upkeep its trigger asks for {G}, paid from a basic land, and it stays. At
 # the upkeep after that nothing is due for it. A second copy put onto the

@@ -4,13 +4,15 @@
 use gx_view::chars::kw;
 
 use super::{
-    ATTACHMENTS3, EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OptCtx, OutV3,
-    SEAT3_DIM, SEATS3, SeatSummary, check_out_v3, clamp7, on, pool_group_3, write_object_ext,
-    write_option_v3, write_seat_ext,
+    ATTACHMENTS3, EdgesV3, EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OptCtx,
+    OutV3, SEAT3_DIM, SEATS3, SeatSummary, check_edges_v3, check_out_v3, clamp7, on, pool_group_3,
+    write_object_ext, write_option_v3, write_seat_ext,
 };
 use crate::encoder::EncodeError;
 use crate::facts::CardFacts;
-use crate::rows::{GAME_W, MAX_OBJECTS, OBJECT, OBJECT2_W, OPTION2_W, ROWS_2, SEAT, SEAT2_W};
+use crate::rows::{
+    GAME_W, MAX_OBJECTS, MAX_TARGETS, OBJECT, OBJECT2_W, OPTION2_W, ROWS_2, SEAT, SEAT2_W, TARGET_W,
+};
 
 /// Encodes a `rows/2` observation buffer (`cells` laid out at `ROWS_2` offsets,
 /// `rows` block counts, `options` option rows, `n_opts` count) into `rows/3`
@@ -25,6 +27,20 @@ pub fn encode_obs_v3(
     n_opts: u16,
     facts: Option<&CardFacts>,
     out: &mut OutV3<'_>,
+) -> Result<EncodedV3, EncodeError> {
+    encode_obs_v3_edges(cells, rows, options, n_opts, facts, out, None)
+}
+
+/// Like [`encode_obs_v3`], also populating caller-owned relation edge buffers
+/// when `edges` is `Some`. Zero heap allocation.
+pub fn encode_obs_v3_edges(
+    cells: &[i32],
+    rows: &[u16],
+    options: &[i32],
+    n_opts: u16,
+    facts: Option<&CardFacts>,
+    out: &mut OutV3<'_>,
+    mut edges: Option<&mut EdgesV3<'_>>,
 ) -> Result<EncodedV3, EncodeError> {
     if rows.len() < ROWS_2.blocks.len() {
         return Err(EncodeError::RowsTooSmall {
@@ -52,13 +68,20 @@ pub fn encode_obs_v3(
         });
     }
     check_out_v3(seats, objs, opts, out)?;
+    if let Some(e) = edges.as_deref() {
+        check_edges_v3(objs, e)?;
+    }
 
     let g = &cells[..usize::from(GAME_W)];
     write_obs_game(g, out.game);
 
     let mut summary = SeatSummary::default();
     let seat_ids = seed_obs_seats(cells, seats, &mut summary);
-    write_obs_objects(cells, objs, facts, &mut summary, out);
+    write_obs_objects(cells, objs, facts, &mut summary, out, edges.as_deref_mut());
+    let (n_targets, n_target_seats) = match edges {
+        Some(e) => write_obs_target_edges(cells, rows, objs, e),
+        None => (0, 0),
+    };
     summary.compute_ranks(seats);
     write_obs_seats(cells, g, seats, &summary, out.seats);
     write_obs_options(
@@ -74,6 +97,10 @@ pub fn encode_obs_v3(
         seats,
         objects: objs,
         options: opts,
+        posing_obj: NO_OBJ,
+        seat_ids,
+        n_targets,
+        n_target_seats,
     })
 }
 
@@ -159,12 +186,32 @@ fn write_obs_object_head(r: &[i32], power: i16, tough: i16, o: &mut [u8]) {
     o[ATTACHMENTS3] = 0;
 }
 
+fn write_obs_obj_edges(r: &[i32], i: usize, objs: usize, e: &mut EdgesV3<'_>) {
+    e.obj_attached[i] = usize::try_from(r[20])
+        .ok()
+        .filter(|&h| h < objs)
+        .map_or(NO_OBJ, |h| h as u16);
+    e.obj_blocking[i] = usize::try_from(r[26])
+        .ok()
+        .filter(|&a| a < objs)
+        .map_or(NO_OBJ, |a| a as u16);
+    e.obj_attack_seat[i] = if r[24] == SEAT {
+        usize::try_from(r[25])
+            .ok()
+            .filter(|&s| s < SEATS3)
+            .map_or(NO_SEAT, |s| s as u8)
+    } else {
+        NO_SEAT
+    };
+}
+
 fn write_obs_objects(
     cells: &[i32],
     objs: usize,
     facts: Option<&CardFacts>,
     summary: &mut SeatSummary,
     out: &mut OutV3<'_>,
+    mut edges: Option<&mut EdgesV3<'_>>,
 ) {
     let objs_off = ROWS_2.offset(2);
     let ow = usize::from(OBJECT2_W);
@@ -201,6 +248,9 @@ fn write_obs_objects(
         let keywords = u64::from(r[22] as u32) | (u64::from(r[23] as u32) << 32);
         write_object_ext(o, ff, counters, keywords);
         out.groups[i] = pool_group_3(ctrl, place);
+        if let Some(e) = edges.as_deref_mut() {
+            write_obs_obj_edges(r, i, objs, e);
+        }
     }
     for i in 0..objs {
         let host = cells[objs_off + i * ow + 20];
@@ -211,6 +261,44 @@ fn write_obs_objects(
             *a = a.saturating_add(32).min(127);
         }
     }
+}
+
+fn write_obs_target_edges(
+    cells: &[i32],
+    rows: &[u16],
+    objs: usize,
+    edges: &mut EdgesV3<'_>,
+) -> (usize, usize) {
+    let n_rows = usize::from(rows[3]).min(usize::from(MAX_TARGETS));
+    let tgts_off = ROWS_2.offset(3);
+    let tw = usize::from(TARGET_W);
+    let (mut n_targets, mut n_target_seats) = (0usize, 0usize);
+    for k in 0..n_rows {
+        let tr = &cells[tgts_off + k * tw..tgts_off + (k + 1) * tw];
+        let Ok(src) = usize::try_from(tr[0]) else {
+            continue;
+        };
+        if src >= objs {
+            continue;
+        }
+        if tr[2] == OBJECT {
+            if let Ok(dst) = usize::try_from(tr[3])
+                && dst < objs
+                && n_targets < edges.targets.len()
+            {
+                edges.targets[n_targets] = (src as u16, dst as u16);
+                n_targets += 1;
+            }
+        } else if tr[2] == SEAT
+            && let Ok(seat) = usize::try_from(tr[3])
+            && seat < SEATS3
+            && n_target_seats < edges.target_seats.len()
+        {
+            edges.target_seats[n_target_seats] = (src as u16, seat as u8);
+            n_target_seats += 1;
+        }
+    }
+    (n_targets, n_target_seats)
 }
 
 fn write_obs_seats(

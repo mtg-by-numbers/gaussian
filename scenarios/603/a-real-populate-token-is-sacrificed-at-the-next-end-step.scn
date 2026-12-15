@@ -1,0 +1,71 @@
+# A real enchantment (Oracle id e4ed7935-0263-4cde-8118-ac18fffce3ef) populates
+# at the start of its controller's combat and sacrifices that token at the
+# next end step (CR 603.7c, 701.36a). Four seats. The delayed trigger holds the
+# token this populate made, not the token already on the battlefield, so the
+# older token stays.
+scenario a-real-populate-token-is-sacrificed-at-the-next-end-step
+cites 603.7c 701.36a
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed token multiplayer oracle
+def "Echo Banner" oracle e4ed7935-0263-4cde-8118-ac18fffce3ef
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Echo Banner" as @banner
+card p1 battlefield "Moss Cub" as @old token
+await-copy @fresh @old
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @old
+
+[actions]
+p1 choose @old
+
+[expect]
+zone @fresh battlefield
+zone @old battlefield
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+zone @fresh battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @old battlefield
+count p1 battlefield 2
+count p1 stack 0

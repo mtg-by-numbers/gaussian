@@ -3,6 +3,8 @@
 //! "you may [do something]; if you do, ..." where the thing done is an action
 //! (CR 608.2c, 608.2d): a wrong branch in `gx-front` behind `toggle::on`.
 
+#![allow(clippy::enum_variant_names)]
+
 group! {
     PayByDoing;
     /// The action is forced: no yes or no is asked and the draw always happens
@@ -11,6 +13,8 @@ group! {
     /// The step after the action sits outside the choice, so a no still does
     /// it (wrong, CR 608.2c).
     PayByDoingRestUnconditional,
+    /// The arm of "if you don't" is dropped: a no does nothing (wrong, CR 608.2c).
+    PayByDoingElseDropped,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -23,6 +27,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-may-draw-then-discard-declined-does-nothing",
             "a-real-may-destroy-then-gain-life-declined-does-nothing",
+            "a-real-may-have-a-target-player-lose-life-declined-does-nothing",
+            "a-real-may-put-it-on-the-library-declined-returns-it-to-the-hand",
         ],
     ),
     (
@@ -32,7 +38,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-draw-then-discard-declined-does-nothing",
             "a-real-may-destroy-then-gain-life-declined-does-nothing",
             "a-real-may-put-a-hand-card-on-the-bottom-declined-draws-nothing",
+            "a-real-may-have-a-target-player-lose-life-declined-does-nothing",
         ],
+    ),
+    (
+        M::PayByDoingElseDropped,
+        &["118.12"],
+        &["a-real-may-put-it-on-the-library-declined-returns-it-to-the-hand"],
     ),
 ];
 
@@ -40,11 +52,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::PayByDoingNotAsked, "gx-front::lower::lanes::pay_by_doing"),
     (M::PayByDoingRestUnconditional, "gx-front::lower::lanes::pay_by_doing"),
+    (M::PayByDoingElseDropped, "gx-front::lower::lanes::pay_by_doing"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::PayByDoingNotAsked => "pay-by-doing-not-asked",
         M::PayByDoingRestUnconditional => "pay-by-doing-rest-unconditional",
+        M::PayByDoingElseDropped => "pay-by-doing-else-dropped",
     }
 }

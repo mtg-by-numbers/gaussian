@@ -1,6 +1,6 @@
 # An intervening "if" can be a negation (CR 603.4). A real creature (Oracle id
-# 0c77d37e-791c-415e-b369-55e93147ec34), kicker {R}: "At the beginning of the
-# end step, if it wasn't kicked, sacrifice it." Two copies are cast, one
+# 0c77d37e-791c-415e-b369-55e93147ec34), kicker {R}: an end-step trigger
+# sacrifices it if it wasn't kicked. Two copies are cast, one
 # kicked (CR 702.33a): at the end step only the copy that was not kicked
 # triggers, and it is sacrificed.
 scenario a-not-kicked-condition-spares-a-kicked-permanent

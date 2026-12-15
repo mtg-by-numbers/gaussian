@@ -82,6 +82,17 @@ pub enum History {
     // #4658 (D-LABEL append)
     /// Tokens the player created this turn, one each (CR 111.2, 500.4).
     TokensCreated,
+    // SIGN: #5159 deck 094 (D-LABEL append)
+    /// Spells the player cast this turn from a graveyard, one each (CR 601.2a,
+    /// 601.2i, 500.4).
+    CastFromGraveyard,
+    /// Abilities of cards in a graveyard the player activated this turn, one
+    /// each (CR 602.2, 500.4); a mana ability is not counted.
+    ActivatedFromGraveyard,
+    // SIGN: #5159 deck 098 (D-LABEL append)
+    /// Lands the player played this turn, one each (CR 305.1, 500.4); a land
+    /// put onto the battlefield by an effect is not played.
+    LandsPlayed,
 }
 
 /// A number computed from other numbers (CR 107.1).
@@ -207,6 +218,13 @@ pub enum Expr {
     /// commander do not (CR 903.3); with two commanders (CR 702.124) both are
     /// added. The commander tax is two for each of them, never this count.
     CommanderCasts(PlayerRef),
+    // #4256 (D-LABEL append)
+    /// The most spells any one player cast in the turn before this one (CR
+    /// 603.4, 601.2i): countered spells count, copies do not (CR 707.12); 0 on
+    /// the first turn of the game. "If no spells were cast last turn" is
+    /// `Compare(SpellsLastTurnMax, Eq, 0)`; "if a player cast two or more
+    /// spells last turn" is `Compare(SpellsLastTurnMax, Ge, 2)`.
+    SpellsLastTurnMax,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

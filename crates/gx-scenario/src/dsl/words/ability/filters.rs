@@ -75,9 +75,11 @@ fn where_of(
         ("chosen-colour", _) => Where::ChosenColour,
         ("not-source-card", _) => Where::NotSourceCard,
         ("source-card", _) => Where::SourceCard,
+        ("meld-partner", _) => Where::MeldPartner,
         ("attacking-you", _) => Where::AttackingYou,
         ("attacked-you", _) => Where::AttackedYou,
         ("attacking", _) => Where::Attacking,
+        ("blocking", _) => Where::Blocking,
         // CR 110.5, 701.27h: status literals (a quoted filter reads `tapped` earlier).
         ("tapped", _) => Where::Tapped,
         ("untapped", _) => Where::Untapped,

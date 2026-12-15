@@ -1,7 +1,7 @@
-# "Whenever this creature or another creature you control enters, that
-# creature fights target creature an opponent controls" (Oracle id
-# e5fa93a3-0b2b-4477-ad3f-4fc1b325ca19; the other creatures are real under
-# invented titles). The entering 3/2 is destroyed while the trigger waits: a
+# An enters trigger (Oracle id e5fa93a3-0b2b-4477-ad3f-4fc1b325ca19; the other
+# creatures are real under invented titles) makes the creature that entered, its
+# source or another of its controller's creatures, fight a target creature an
+# opponent controls. The entering 3/2 is destroyed while the trigger waits: a
 # fight needs two creatures on the battlefield, so nothing is dealt damage by
 # either and the trigger resolves without failing (CR 603.2, 608.2h, 701.14b).
 # A second entering creature left alone deals its 1 power to the target

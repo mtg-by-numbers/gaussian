@@ -1,6 +1,7 @@
-# "Whenever this creature attacks or enters, put a -1/-1 counter on up to one
-# target creature" is two trigger conditions sharing one body (CR 603.1b), and
-# the body keeps its "up to one" word under each condition (CR 601.2c, 115.1):
+# A creature that puts a -1/-1 counter on up to one target creature when it
+# attacks or enters has two trigger conditions sharing one body (CR 603.1b), and
+# the body keeps its optional single target under each condition (CR 601.2c,
+# 115.1):
 # the target is asked, and the chosen creature takes the counter and shrinks.
 scenario a-trigger-on-either-of-two-events-keeps-its-up-to-target
 cites 603.1b

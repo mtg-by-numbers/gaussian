@@ -19,6 +19,10 @@ pub enum Special {
     Foretell,
     /// Exile from hand face up for its plot cost (plot).
     Plot,
+    /// Pay a Room's locked first half to unlock it (CR 116.2m, 709.5e).
+    UnlockLeft,
+    /// Pay a Room's locked second half to unlock it (CR 116.2m, 709.5e).
+    UnlockRight,
 }
 
 /// One printed line of a face: the activated-ability indices it compiled to
@@ -81,13 +85,23 @@ fn keyword_line(line: &str, names: &[String]) -> Option<usize> {
     {
         return None;
     }
-    let parts: Vec<&str> = plain.split(',').map(str::trim).collect();
+    let parts: Vec<&str> = plain.split([',', ';']).map(str::trim).collect();
     let known = |p: &str| {
         names
             .iter()
             .any(|n| p.to_lowercase().starts_with(n.as_str()))
     };
-    parts.iter().all(|p| known(p)).then_some(parts.len())
+    // "Protection from X and from Y" is one printed keyword with two
+    // protection abilities (CR 702.16a).
+    let extra: usize = parts
+        .iter()
+        .filter(|p| p.to_lowercase().starts_with("protection"))
+        .map(|p| p.matches(" and from ").count())
+        .sum();
+    parts
+        .iter()
+        .all(|p| known(p))
+        .then_some(parts.len() + extra)
 }
 
 /// The keyword special action `a` names, if it is one (CR 116.2b, 116.2f,
@@ -127,7 +141,14 @@ pub(super) fn printed_lines(
     let mut out: Vec<Line> = Vec::new();
     let (mut groups, mut skip) = (groups.iter(), 0usize);
     let base = rows.last().map_or(0, |r| r.end);
+    let level_bars = leveler_bars(c);
     for (idx, (a, r)) in c.abilities.iter().zip(rows).enumerate() {
+        if level_bars.contains(&idx) {
+            out.push(Line {
+                rows: 0..0,
+                special: None,
+            });
+        }
         for (j, _) in bars
             .iter()
             .enumerate()
@@ -138,8 +159,24 @@ pub(super) fn printed_lines(
                 special: None,
             });
         }
+        // One printed ability that compiled to two (bushido, graft, gift): the
+        // second prints on the first's line.
+        if idx > 0 && companion(&c.abilities[idx - 1], a) {
+            // A keyword companion still takes its place in the keyword groups.
+            if matches!(a, Ability::Keyword(_)) {
+                next_group(&mut skip, &mut groups);
+            }
+            continue;
+        }
+        // A band's keyword grants that follow one another print on one line
+        // ("Flying, trample"), as a keyword line does (`keyword_groups`).
+        if idx > 0 && !level_bars.contains(&idx) && band_keywords(a, &c.abilities[idx - 1]) {
+            continue;
+        }
         let (lines, special) = match a {
-            Ability::ColourIndicator(_) | Ability::CanBeCommander => continue,
+            Ability::ColourIndicator(_) | Ability::CanBeCommander | Ability::DeckCopies(_) => {
+                continue;
+            }
             Ability::Keyword(_) if skip > 0 => {
                 skip -= 1;
                 if let Some(last) = out.last_mut()
@@ -150,7 +187,7 @@ pub(super) fn printed_lines(
                 continue;
             }
             Ability::Keyword(_) => {
-                skip = groups.next().map_or(0, |g| g.saturating_sub(1));
+                next_group(&mut skip, &mut groups);
                 (1, special_of(a))
             }
             Ability::Enter(e) => (entry_lines(e), None),
@@ -165,6 +202,138 @@ pub(super) fn printed_lines(
         ));
     }
     out
+}
+
+/// A keyword ability's place in the text's keyword groups: it opens a group
+/// (`skip` more keywords share its line) or is one of those still to come.
+fn next_group(skip: &mut usize, groups: &mut core::slice::Iter<'_, usize>) {
+    if *skip > 0 {
+        *skip -= 1;
+    } else {
+        *skip = groups.next().map_or(0, |g| g.saturating_sub(1));
+    }
+}
+
+/// Whether `a` is the second ability one printed line compiled to, after `prev`
+/// (CR 113.1): bushido's two triggers (CR 702.45a), graft's entry counters and
+/// its enters trigger (CR 702.58a), and a permanent's gift with its enters
+/// trigger (CR 702.174b); also a keyword that follows the row of its own
+/// effect: kicker's casting option (CR 702.33a), cumulative upkeep's and
+/// prowess's trigger (CR 702.24a, 702.108a).
+fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::Ability) -> bool {
+    use gx_front::ir::ability::{Ability, Step, TriggerEvent};
+    use gx_front::ir::effect::Effect;
+    use gx_front::ir::filter::{Filter, ObjRef};
+    use gx_front::ir::flow::Cond;
+    use gx_front::ir::keyword::Keyword;
+    let me = |f: &Filter| matches!(f, Filter::SameObject(ObjRef::Source));
+    match (prev, a) {
+        (
+            Ability::Triggered {
+                event: TriggerEvent::Blocks(x),
+                body: b0,
+            },
+            Ability::Triggered {
+                event: TriggerEvent::BecomesBlocked(y),
+                body: b1,
+            },
+        ) => me(x) && me(y) && b0 == b1,
+        (Ability::Enter(e), Ability::Triggered { body, .. }) => {
+            !e.counters.is_empty()
+                && body
+                    .effects
+                    .iter()
+                    .any(|f| matches!(f, Effect::MoveCounters { from: ObjRef::Source, .. }) || matches!(f, Effect::May(v) if v.iter().any(|g| matches!(g, Effect::MoveCounters { from: ObjRef::Source, .. }))))
+        }
+        (Ability::Casting(_), Ability::Keyword(Keyword::Kicker)) => true,
+        (
+            Ability::Triggered {
+                event: TriggerEvent::Step { step: Step::Upkeep, .. },
+                ..
+            },
+            Ability::Keyword(Keyword::CumulativeUpkeep),
+        )
+        | (
+            Ability::Triggered {
+                event: TriggerEvent::Cast { .. },
+                ..
+            },
+            Ability::Keyword(Keyword::Prowess),
+        ) => true,
+        (Ability::Keyword(Keyword::Gift), Ability::Triggered { body, .. }) => {
+            matches!(body.effects.first(), Some(Effect::Intervening(Cond::GiftPromised)))
+        }
+        _ => false,
+    }
+}
+
+/// The ability indices a leveler's level bars print before (CR 702.87a, 711.1,
+/// 711.2): each band's bar is a printed line of its own, and carries no
+/// ability. A band starts where an ability's gate (the level range it holds
+/// in) differs from the one before it; a card with no level up has none.
+fn leveler_bars(c: &gx_front::ir::card::Card) -> Vec<usize> {
+    use gx_front::ir::ability::{Ability, ActCond};
+    use gx_front::ir::effect::{Counter, Effect};
+    use gx_front::ir::filter::{Filter, ObjRef};
+    use gx_front::ir::flow::Cond;
+    use gx_front::ir::statics::StaticCond;
+    let up = c.abilities.iter().any(|a| {
+        matches!(a, Ability::Activated { body, .. }
+            if matches!(body.effects.first(), Some(Effect::AddCounters { counter: Counter::Level, .. })))
+    });
+    if !up {
+        return Vec::new();
+    }
+    let gate = |a: &Ability| -> Option<Filter> {
+        match a {
+            Ability::Static(s) => match &s.cond {
+                Some(StaticCond::SourceMatches(f)) => Some((**f).clone()),
+                _ => None,
+            },
+            Ability::Activated { limits, .. } => match &limits.cond {
+                Some(ActCond::SourceMatches(f)) => Some(f.clone()),
+                _ => None,
+            },
+            Ability::Triggered { body, .. } => match body.effects.first() {
+                Some(Effect::Intervening(Cond::OnEvent(w))) => match &**w {
+                    Cond::Is(ObjRef::Source, f) => Some(f.clone()),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+    let mut out = Vec::new();
+    let mut last: Option<Filter> = None;
+    for (i, a) in c.abilities.iter().enumerate() {
+        if let Some(g) = gate(a)
+            && last.as_ref() != Some(&g)
+        {
+            out.push(i);
+            last = Some(g);
+        }
+    }
+    out
+}
+
+/// Whether `a` and `prev` are both keyword grants of one level band (the same
+/// gate), which print on one line (CR 702.87a, 711.2).
+fn band_keywords(
+    a: &gx_front::ir::ability::Ability,
+    prev: &gx_front::ir::ability::Ability,
+) -> bool {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::change::Change;
+    let grant = |x: &Ability| match x {
+        Ability::Static(s) if s.cond.is_some() && !s.changes.is_empty() => s
+            .changes
+            .iter()
+            .all(|c| matches!(c, Change::GrantKeyword(_)))
+            .then(|| s.cond.clone()),
+        _ => None,
+    };
+    matches!((grant(a), grant(prev)), (Some(x), Some(y)) if x == y)
 }
 
 /// How many abilities an entry replacement prints: one for "enters tapped"
@@ -195,6 +364,13 @@ mod tests {
         assert_eq!(
             keyword_groups("Trample, haste\nCycling {2}", &n(&["trample", "haste"])),
             [2]
+        );
+        // A semicolon joins keywords as a comma does; two protections of one
+        // line count twice.
+        let kw = n(&["flying", "flanking", "protection", "protection"]);
+        assert_eq!(
+            keyword_groups("Flying; flanking\nProtection from red and from blue", &kw),
+            [2, 2]
         );
         assert_eq!(keyword_name("FirstStrike"), "first strike");
         assert_eq!(keyword_name("Protection(3)"), "protection");

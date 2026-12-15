@@ -1,0 +1,70 @@
+//! `gx-core::trigger::program::keyword`: subject matching for keyword-action
+//! trigger events (`BecomesMonstrous`, `Connives`; CR 701.37a, 701.50b, 701.50f).
+
+use gx_prog::spell::On;
+use gx_state::event::{EmitStore, Event, SEAT_NONE, designation};
+use gx_state::store::d06_layers::ChEntry;
+use gx_view::chars;
+use gx_view::derive::View;
+
+/// Whether a `Designate` row is a permanent becoming monstrous (CR 701.37a).
+pub(super) fn monstrous_ok(on: On, ev: &Event) -> bool {
+    on == On::BecomesMonstrous
+        && ev.seat() == SEAT_NONE
+        && (ev.c() & 0xff) as u8 == designation::MONSTROUS
+        && !gx_state::mutant::on("becomes-monstrous-dropped")
+}
+
+/// Whether the seat-only `Act` row `ev` (its player `seat`) is the event of
+/// trigger row `t`: its cause, the seat relation to `ctl`, and an expend
+/// trigger's threshold.
+pub(super) fn seat_act_ok(t: &gx_prog::spell::Trigger<'_>, ev: &Event, seat: u8, ctl: u8) -> bool {
+    seat_act_cause(t.on).is_some_and(|want| {
+        ev.cause == want && super::seat_ok(t.seat, seat, ctl) && crosses(t.on, ev)
+    })
+}
+
+/// The `act_kind` cause a seat-only `Act` trigger row waits for, if any.
+fn seat_act_cause(on: On) -> Option<u8> {
+    use gx_state::event::emit::act_kind;
+    match on {
+        On::ManifestDread => Some(act_kind::MANIFEST_DREAD),
+        On::RingTempts => Some(act_kind::RING_TEMPTS),
+        On::CommitsCrime => Some(act_kind::CRIME),
+        On::Expend(_) => Some(act_kind::EXPEND),
+        _ => None,
+    }
+}
+
+/// Whether an `Act` row passes the threshold of an expend trigger (CR 700.14):
+/// the total before it was below `n` and the total after reaches it, so one
+/// payment may cross several thresholds. Any other trigger passes.
+pub(super) fn crosses(on: On, ev: &Event) -> bool {
+    let On::Expend(n) = on else { return true };
+    let n = u32::from(n);
+    // Engine point: a threshold already passed is heard again.
+    let before = if gx_state::mutant::on("expend-repeats") {
+        0
+    } else {
+        ev.b
+    };
+    before < n && n <= ev.c()
+}
+
+/// Characteristics of a trigger's subject: live `chars`, or held LKI when a
+/// permanent left the battlefield before conniving (CR 701.50b).
+pub(super) fn subject_chars<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    on: On,
+    si: Option<usize>,
+    obj: u32,
+) -> Option<ChEntry> {
+    if let Some(ch) = si.and_then(|si| chars::get(v, si)) {
+        return Some(ch);
+    }
+    if on == On::Connives && !gx_state::mutant::on("connive-trigger-needs-live-permanent") {
+        return crate::act::lki::held_lki(g, None, obj);
+    }
+    None
+}

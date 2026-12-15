@@ -1,8 +1,8 @@
 # Destroying a permanent moves it from the battlefield to its owner's
 # graveyard (CR 701.8), and a replacement effect can send it elsewhere
 # instead (CR 614.1a). A real artifact (Oracle id
-# 73dad679-1edb-41c9-9d43-56dc93c3e9fe): "If a creature an opponent controls
-# would die, exile it instead." The opponent's destroyed creature is exiled;
+# 73dad679-1edb-41c9-9d43-56dc93c3e9fe) exiles a creature an opponent controls
+# that would die. The opponent's destroyed creature is exiled;
 # its controller's own destroyed creature goes to the graveyard.
 scenario a-real-opponents-creature-that-would-die-is-exiled-instead
 cites 701.8

@@ -1,0 +1,54 @@
+# CR 702.98a, 113.10, 614.1c: each instance of unleash works separately, so a
+# Dog that has unleash of its own and is given another by a granter makes two
+# choices as it enters: here the real legendary creature (Oracle id
+# 4117e428-0c78-4dea-9019-dd1836fbb03e) enters while a copy of it gives its
+# controller's other Dogs unleash. The first answer takes the counter and the
+# second declines it, so it enters as a 3/3 with one counter (4/4).
+scenario a-hound-with-its-own-unleash-and-a-granted-one-chooses-twice
+cites 702.98a 614.1c
+source cr-rule 702.98a
+seats 2
+format duel
+tag keyword counter oracle
+def "Unleash Granter" oracle 4117e428-0c78-4dea-9019-dd1836fbb03e
+
+[setup]
+card p1 battlefield "Unleash Granter" as @old
+card p1 hand "Unleash Granter" as @first
+card p1 hand "Unleash Granter" as @second
+mana p1 {R}{R}{R}{R}{4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+zone @first stack
+
+[actions]
+p1 choose 0
+
+# The first answer leaves the Hound on the stack: the second instance asks.
+[expect]
+decision p1 choose
+zone @first stack
+
+[actions]
+p1 choose 1
+
+# The legend rule keeps one of the two copies on the battlefield.
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @first
+
+[expect]
+zone @first battlefield
+stats @first 4 4

@@ -340,6 +340,31 @@ fn play_back_face_land_and_direct_cast_without_alias_drive() {
     );
 }
 
+#[test]
+fn cast_face_back_names_the_form_mode_two_names() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 712.8b, 719.3: a prototype card cast `face back` is the prototype, as `mode 2` is.
+    let proto = "0c460bdd-460b-4312-9ed2-32f3809a7d36";
+    let pr = c(proto, "hand", "white: 1, colorless: 2");
+    let out = ok(&pr, "A cast $s face back;", "$s.power = 1");
+    assert_eq!(
+        out,
+        ok(&pr, "A cast $s choosing { mode_group 1 = [mode 2]; };", "$s.power = 1")
+    );
+    let rich = c(proto, "hand", "white: 3, blue: 3, black: 3, red: 3, green: 3, colorless: 6");
+    ok(&rich, "A cast $s face front;", "$s.zone = battlefield");
+    // The prototype cost not payable: illegal, as for mode 2.
+    let poor = c(proto, "hand", "colorless: 2");
+    assert_eq!(once(&poor, "A cast $s face back;").0, Code::Illegal);
+    // CR 712.8c: a card with one face has no back to cast.
+    let one = c(VAN, "hand", "white: 3, blue: 3, black: 3, red: 3, green: 3, colorless: 6");
+    assert_eq!(once(&one, "A cast $s face back;").0, Code::Illegal);
+    let basic = c("b2c6aa39-2d2a-459c-a555-fb48ba993373", "hand", "");
+    assert_eq!(once(&basic, "A cast $s face back;").0, Code::Illegal);
+}
+
 const OFFSPRING: &str = "74868bc0-6081-4f46-a2c6-9521cd5465aa";
 
 #[test]
@@ -418,4 +443,156 @@ fn an_empty_first_target_group_is_closed_before_the_next_group() {
         + &card(VAN, "v", "B", "battlefield");
     let skipped = "A cast $s choosing { target_group 1 = []; target_group 2 = [$v]; };";
     ok(&st, skipped, "$s.zone = A.graveyard");
+}
+
+const ESCAPER: &str = "02d78e76-8151-4851-bb4e-e0a1fa98756f";
+const FILLER: &str = "17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24";
+
+#[test]
+fn an_escape_cast_from_the_graveyard_exiles_the_cards_it_names() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 702.138a, 601.3: the escape cost is mana and the exile of other cards.
+    let mut st = c(ESCAPER, "graveyard", "colorless: 2, blue: 1");
+    for i in 1..=5 {
+        st.push_str(&card(FILLER, &format!("f{i}"), "A", "graveyard"));
+    }
+    let act = "A cast $s choosing { exile = $f1; exile = $f2; exile = $f3; exile = $f4; exile = $f5; };";
+    let (code, out) = once(&st, act);
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("A.spells_cast = 1;\n"), "{out}");
+    assert!(out.contains("A.graveyard.objects = [$s];\n"), "{out}");
+    // Four named cards are not the cost.
+    let short = "A cast $s choosing { exile = $f1; exile = $f2; exile = $f3; exile = $f4; };";
+    assert_eq!(once(&st, short).0, Code::Illegal);
+}
+
+#[test]
+fn an_airbent_card_is_cast_by_its_owner_from_exile() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 701.65a: the exiled card may be cast for {2}; a face other than the
+    // printed ones is the permission's.
+    let st = card("e4a6c421-bef1-4360-a2dc-ae9c61d86b2f", "d", "A", "A.library")
+        + &card("e77923b9-7c72-4cc3-96dd-084908593a98", "s", "A", "battlefield")
+        + "mana A = { colorless: 4, white: 1 };";
+    let act = "A cast oracle \"e101b744-9175-4aa5-bf80-d6944359e538\" as $airbend targeting $s; checkpoint; A cast $s;";
+    let src = format!(
+        "compliance = 5; id = \"gx.ab\"; case = \"ab\"; rules = \"r\"; oracle = \"o\"; defaults = isolated_action_v3; state {{ {st} }} actions {{ {act} }}"
+    );
+    let (code, out) = answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$s.zone = battlefield;\n"), "{out}");
+}
+
+#[test]
+fn an_attackers_exert_is_answered_by_a_list_and_declined_when_not_named() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 508.1g, 701.43d: the question is asked once for each exerting-capable attacker.
+    let mut st = String::from(
+        "turn { number = 2; active = A; phase = precombat_main; step = none; upcoming = [B, A]; } \
+         priority { holder = A; started_with = A; passed = []; } ",
+    );
+    st.push_str(
+        "card oracle \"21932be9-cdfb-48d9-87c7-3d62eca98150\" as $s { owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; } ",
+    );
+    for i in 1..=4 {
+        st.push_str(&card(FILLER, &format!("a{i}"), "A", "A.library"));
+        st.push_str(&card(FILLER, &format!("b{i}"), "B", "B.library"));
+    }
+    let tail = "B block []; B attack [] at A; A attack [] at B;";
+    let yes = format!("A attack [$s] at B hold; A choose for $s choice 0 = [$s]; {tail}");
+    // An exerted attacker skips its next untap step (CR 701.43a).
+    ok(&st, &yes, "$s.tapped = true");
+    let no = format!("A attack [$s] at B hold; {tail}");
+    let (code, out) = once(&st, &no);
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$s.tapped = false;\n"), "{out}");
+}
+
+#[test]
+fn an_extorts_payment_names_the_colour_it_spends_of_a_hybrid_symbol() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 702.101a, 107.4e: the payment is `{W/B}`; the pool holds both colours
+    // and the case spends white.
+    let st = card("752ebcba-97fb-43a3-8811-d244164b3e16", "x", "A", "battlefield")
+        + &card("a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d", "s", "A", "hand")
+        + "mana A = { white: 1, black: 1, red: 1 };";
+    let act = "A cast $s targeting B; A payment spend red; A payment commit; \
+               A payment spend white; A payment commit; A pass priority; B pass priority;";
+    ok(&st, act, "B.life = 17");
+    ok(&st, act, "A.life = 21");
+}
+
+const LEVELER: &str = "bc0fc535-357a-4d83-8d64-34337222cc4b";
+const BIG_LEVELER: &str = "eb4e6d97-f5df-4290-b193-912f44f43a67";
+
+fn leveler(level: u32, id: &str) -> String {
+    format!(
+        "card oracle \"{id}\" as $s {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; counters = {{\"level\": {level}}}; }} card oracle \"{VAN}\" as $d {{ owner = A; zone = A.library; }} mana A = {{ red: 2 }};"
+    )
+}
+
+#[test]
+fn a_levelers_bars_are_printed_lines_so_a_band_ability_is_named_by_its_line() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 702.87a, 711.1, 711.2: level up is line 1; each band prints its bar, its
+    // size and then its abilities, so the second band's ability is line 7 and
+    // the first band's, no longer in force at level 3, is line 4.
+    let st = leveler(3, LEVELER);
+    let (code, out) = once(&st, "A activate $s ability printed 7;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert_eq!(once(&st, "A activate $s ability printed 4;").0, Code::Illegal);
+    // A band's keywords that follow one another are one line ("two keywords
+    // on a line"), so the pump after them is line 8 at the open band.
+    let big = leveler(8, BIG_LEVELER);
+    let (code, out) = once(&big, "A activate $s ability printed 8;");
+    assert_eq!(code, Code::Legal, "{out}");
+}
+
+#[test]
+fn a_room_is_cast_as_the_half_its_mode_names() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 709.5d: a Room is cast as one of its halves, never both; the fixture
+    // names the half as mode 1 or mode 2.
+    let room = "4122720b-cad9-4ebb-b458-be71411c21e3";
+    let st = c(room, "hand", "colorless: 6, red: 2");
+    for m in 1..=2 {
+        let act = format!(
+            "A cast $s hold choosing {{ mode_group 1 = [mode {m}]; }}; A pass priority; B pass priority;"
+        );
+        let (code, out) = once(&st, &act);
+        assert_eq!(code, Code::Legal, "mode {m}: {out}");
+        assert!(out.contains("$s.zone = battlefield;\n"), "mode {m}: {out}");
+    }
+}
+
+#[test]
+fn a_rooms_second_printed_unlock_line_pays_the_locked_half() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 116.2m, 709.5e: with the first half cast, the Room's line 4 unlocks the
+    // second; line 2 unlocks the first once the second was cast.
+    let room = "4122720b-cad9-4ebb-b458-be71411c21e3";
+    let st = c(room, "hand", "colorless: 12, red: 4") + &String::from("card oracle \"08c7db90-c0cf-4482-b7ee-bb033e5996d2\" as $o { owner = B; controller = B; zone = battlefield; } ");
+    for (m, line, pick) in [(1, 4, "A choose for $s choice 0 = [$o]; A pass priority; B pass priority;"), (2, 2, "")] {
+        let act = format!(
+            "A cast $s hold choosing {{ mode_group 1 = [mode {m}]; }}; A pass priority; B pass priority; \
+             {pick} A activate $s ability printed {line};"
+        );
+        let (code, out) = once(&st, &act);
+        assert_eq!(code, Code::Legal, "mode {m}: {out}");
+    }
 }

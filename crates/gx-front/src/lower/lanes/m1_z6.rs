@@ -1,9 +1,9 @@
 //! `gx-front::lower::lanes::m1_z6`: the M1Z-6 lane's lowering (CR 607.2a,
 //! 611.3a, 613.4b, 613.1d).
 //!
-//! The imprint creature's one conditional static, "as long as a card exiled
-//! with this is a creature card, its power and toughness and creature types
-//! are those of the last creature card exiled with it":
+//! The imprint creature's one conditional static: while a card exiled
+//! with it is a creature card, its power and toughness and creature types
+//! are those of the last creature card exiled with it:
 //! `Conditional { condition: CountObjects(creature cards exiled with the
 //! source) > 0, then: [Static over the source: SetBasePowerToughness (power
 //! of `LastLinkedExile`), SetBasePowerToughness (toughness of it),
@@ -68,7 +68,7 @@ fn creature_cards_exiled_with(z: &Value) -> bool {
                 && source(args(w)))
 }
 
-/// "A card exiled with this is a creature card": the count of them is above 0.
+/// A card exiled with this being a creature card: the count of them is above 0.
 fn condition(c: &Value) -> bool {
     let a = args(c);
     let (Some(left), Some(test)) = (a.get("left"), a.get("test")) else {

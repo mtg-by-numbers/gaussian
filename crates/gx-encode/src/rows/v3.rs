@@ -25,8 +25,8 @@
 mod obs;
 mod view;
 
-pub use obs::encode_obs_v3;
-pub use view::{encode_view_v3, encode_view_v3_with};
+pub use obs::{encode_obs_v3, encode_obs_v3_edges};
+pub use view::{encode_view_v3, encode_view_v3_edges, encode_view_v3_with};
 
 use gx_core::legal::class;
 use gx_prog::subtype_kinds::ty;
@@ -149,7 +149,24 @@ pub struct OutV3<'a> {
     pub opt_seats: &'a mut [[u8; 2]],
 }
 
-/// Row counts written by [`encode_obs_v3`] or [`encode_view_v3`].
+/// Caller-owned relation edge buffers populated alongside `rows/3` features.
+/// Zero heap allocation.
+pub struct EdgesV3<'a> {
+    /// Host object row index for each listed object (`NO_OBJ` if unattached).
+    pub obj_attached: &'a mut [u16],
+    /// Attacked object row index for each blocking object (`NO_OBJ` if not blocking).
+    pub obj_blocking: &'a mut [u16],
+    /// Attacked relative seat id (`0..SEATS3`) for each attacking object
+    /// (`NO_SEAT` if not attacking a seat).
+    pub obj_attack_seat: &'a mut [u8],
+    /// Stack-object to target-object pairs `(source_obj, target_obj)`.
+    pub targets: &'a mut [(u16, u16)],
+    /// Stack-object to target-seat pairs `(source_obj, target_seat)`.
+    pub target_seats: &'a mut [(u16, u8)],
+}
+
+/// Row counts and decision/edge metadata written by [`encode_obs_v3`],
+/// [`encode_view_v3`], [`encode_obs_v3_edges`], or [`encode_view_v3_edges`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EncodedV3 {
     /// Seat rows written.
@@ -158,6 +175,15 @@ pub struct EncodedV3 {
     pub objects: usize,
     /// Option rows written.
     pub options: usize,
+    /// Listed object row of the control frame posing the pending decision
+    /// (`NO_OBJ` when none or when encoding from `rows/2`).
+    pub posing_obj: u16,
+    /// Relative seat id (`0..SEATS3`) for each encoded seat row (`NO_SEAT` if unused/invalid).
+    pub seat_ids: [u8; SEATS3],
+    /// Stack-to-object edges written into [`EdgesV3::targets`] (`0` when no edge buffer).
+    pub n_targets: usize,
+    /// Stack-to-seat edges written into [`EdgesV3::target_seats`] (`0` when no edge buffer).
+    pub n_target_seats: usize,
 }
 
 /// Maps a [`Place`](crate::view::Place) code (`1..=6`) to a 6-way place bucket (`0..6`).
@@ -551,6 +577,29 @@ pub(super) fn check_out_v3(
         return Err(EncodeError::CellsTooSmall {
             need: options,
             have: out.opt_seats.len(),
+        });
+    }
+    Ok(())
+}
+
+/// Checks caller edge buffer lengths for `rows/3`.
+pub(super) fn check_edges_v3(objects: usize, edges: &EdgesV3<'_>) -> Result<(), EncodeError> {
+    if edges.obj_attached.len() < objects {
+        return Err(EncodeError::CellsTooSmall {
+            need: objects,
+            have: edges.obj_attached.len(),
+        });
+    }
+    if edges.obj_blocking.len() < objects {
+        return Err(EncodeError::CellsTooSmall {
+            need: objects,
+            have: edges.obj_blocking.len(),
+        });
+    }
+    if edges.obj_attack_seat.len() < objects {
+        return Err(EncodeError::CellsTooSmall {
+            need: objects,
+            have: edges.obj_attack_seat.len(),
         });
     }
     Ok(())

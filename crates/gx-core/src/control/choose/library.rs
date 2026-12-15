@@ -66,16 +66,19 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
 }
 
 /// Whether slot `i` is a candidate of the frame at `at` for `seat`: marked
-/// by [`begin`] and still in the seat's library (CR 701.23a).
+/// by [`begin`] and still in a library (CR 701.23a): the seat's own for a search; a look's
+/// set may be another seat's revealed cards, which that seat separates (CR 700.3c).
 #[inline]
 pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> bool {
+    let _ = seat;
     let s = g.regions().slots.len();
     let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
+    let n = g.regions().n;
     let here = marked
         && g.regions()
             .slots
             .get(i)
-            .is_some_and(|sl| sl.zone == zone::library(usize::from(seat)));
+            .is_some_and(|sl| sl.zone < zone::battlefield(n) && sl.zone % 3 == 0);
     here && (byte(g, at + CKIND) & PAIR == 0 || fits(g, at, s, i))
 }
 
@@ -233,10 +236,16 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;
     let lib = zone::library(usize::from(seat));
+    let seats = cx.g.regions().n;
     let mut word = 0u64;
     for i in 0..s {
-        // Most slots hold another seat's card or one that is in no library.
-        let here = cx.g.regions().slots.get(i).is_some_and(|sl| sl.zone == lib);
+        // Most slots hold another seat's card or one that is in no library. A look's set is
+        // the cards it names wherever their library is: an opponent may separate the cards
+        // of yours that were revealed (CR 700.3, 700.3c).
+        let here = cx.g.regions().slots.get(i).is_some_and(|sl| {
+            sl.zone == lib
+                || (within.is_some() && sl.zone < zone::battlefield(seats) && sl.zone % 3 == 0)
+        });
         let looked = here && within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
         // CR 508.1b: a card in a library is not attacking, and the atom is
         // read from the combat table once per slot anyway.

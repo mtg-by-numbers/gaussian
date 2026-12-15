@@ -166,6 +166,11 @@ pub fn end_turn_start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if any_used(cx.g) {
         n = stage_shield_ends(cx, 0, Ends::TurnBegins(seat))?;
     }
+    // CR 611.2a, 603.7: a delayed trigger "until your next turn" ends as that turn begins.
+    let r = cx.g.regions();
+    if !none_used(r.delayed_free, r.delayed.len()) {
+        n = super::super::trigger::expire_until_turn(cx, n, seat)?;
+    }
     if n == 0 && !can {
         return Ok((false, false));
     }

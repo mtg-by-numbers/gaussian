@@ -14,6 +14,7 @@ pub use policies::{Policies, RegisterError};
 
 use gx_encode::{Pending, SeatView};
 
+use crate::coverage::{self, Coverage};
 use crate::first::{self, First};
 use crate::fixed::{self, Fixed};
 use crate::hbot::{self, Hbot};
@@ -41,6 +42,8 @@ pub enum Baseline {
     Heuristic(Heuristic),
     /// [`Hbot`], the default policy port.
     Hbot(Hbot),
+    /// [`Coverage`], `fixed-commander` that departs from its default at a mode or an option.
+    Coverage(Coverage),
 }
 
 /// The registered names, in registry order.
@@ -53,6 +56,7 @@ pub fn names() -> &'static [&'static str] {
         "heuristic",
         "hbot",
         "hbot-v1",
+        "coverage",
     ]
 }
 
@@ -66,6 +70,7 @@ pub fn baseline(name: &str) -> Option<Baseline> {
         "heuristic" => Some(Baseline::Heuristic(Heuristic::new())),
         "hbot" => Some(Baseline::Hbot(Hbot::new())),
         "hbot-v1" => Some(Baseline::Hbot(Hbot::v1())),
+        "coverage" => Some(Baseline::Coverage(Coverage::new())),
         _ => None,
     }
 }
@@ -80,6 +85,7 @@ pub fn info(name: &str) -> Option<&'static Info> {
         "heuristic" => Some(&heuristic::INFO),
         "hbot" => Some(&hbot::INFO),
         "hbot-v1" => Some(&hbot::INFO_V1),
+        "coverage" => Some(&coverage::INFO),
         _ => None,
     }
 }
@@ -92,6 +98,7 @@ impl Policy for Baseline {
             Baseline::Fixed(p) => p.info(),
             Baseline::Heuristic(p) => p.info(),
             Baseline::Hbot(p) => p.info(),
+            Baseline::Coverage(p) => p.info(),
         }
     }
     fn reset(&mut self, seed: u64, seat: u8) {
@@ -101,6 +108,7 @@ impl Policy for Baseline {
             Baseline::Fixed(p) => p.reset(seed, seat),
             Baseline::Heuristic(p) => p.reset(seed, seat),
             Baseline::Hbot(p) => p.reset(seed, seat),
+            Baseline::Coverage(p) => p.reset(seed, seat),
         }
     }
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
@@ -110,6 +118,7 @@ impl Policy for Baseline {
             Baseline::Fixed(q) => q.choose(v, p, cx),
             Baseline::Heuristic(q) => q.choose(v, p, cx),
             Baseline::Hbot(q) => q.choose(v, p, cx),
+            Baseline::Coverage(q) => q.choose(v, p, cx),
         }
     }
     fn note(&self) -> crate::obs::Note {
@@ -119,6 +128,7 @@ impl Policy for Baseline {
             Baseline::Fixed(p) => p.note(),
             Baseline::Heuristic(p) => p.note(),
             Baseline::Hbot(p) => p.note(),
+            Baseline::Coverage(p) => p.note(),
         }
     }
     fn forced(&mut self, kind: gx_core::control::DecisionKind) -> bool {
@@ -128,6 +138,7 @@ impl Policy for Baseline {
             Baseline::Fixed(p) => p.forced(kind),
             Baseline::Heuristic(p) => p.forced(kind),
             Baseline::Hbot(p) => p.forced(kind),
+            Baseline::Coverage(p) => p.forced(kind),
         }
     }
 }

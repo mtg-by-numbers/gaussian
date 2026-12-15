@@ -56,10 +56,9 @@ fn of(p: Prop, o: ObjRef) -> Num {
     Num::Expr(Box::new(Expr::Of(p, o)))
 }
 
-/// CR 702.100a: evolve is "Whenever a creature you control enters, if that
-/// creature's power is greater than this creature's power and/or that
-/// creature's toughness is greater than this creature's toughness, put a
-/// +1/+1 counter on this creature." The intervening "if" (CR 603.4) is the
+/// CR 702.100a: evolve is a trigger on a creature of yours entering with a
+/// greater power and/or toughness than this creature's; it gets a
+/// +1/+1 counter. The intervening "if" (CR 603.4) is the
 /// trigger event's own test when the creature enters, and tested again on
 /// resolution with the entering creature as it last existed when it has left
 /// (CR 608.2h). At the event a noncreature source has no power or toughness

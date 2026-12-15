@@ -1,0 +1,54 @@
+# Four seats. The real instant (Oracle id c6901a89-ac7d-4797-a027-97bb1cf42e60)
+# targets an attacking creature. Its caster may put the creature on top of its
+# owner's library instead; saying yes does that alone, and the "if you don't"
+# step of returning it to the hand does not follow (CR 608.2c, 608.2d, 118.12).
+scenario a-real-may-put-it-on-the-library-yes-puts-it-on-top-and-not-in-the-hand
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer combat
+def "Stand-in Sweep" oracle c6901a89-ac7d-4797-a027-97bb1cf42e60
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ash Bear" as @bear
+card p2 hand "Stand-in Sweep" as @sweep
+card p2 battlefield "Stand-in Island" as @i1
+card p2 battlefield "Stand-in Island" as @i2
+card p2 battlefield "Stand-in Island" as @i3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @bear p2
+p1 pass
+p2 cast @sweep target @bear pay @i1 pay @i2 pay @i3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+zone @bear library
+count p1 library 6
+count p1 hand 0

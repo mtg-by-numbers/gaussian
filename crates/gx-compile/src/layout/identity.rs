@@ -74,7 +74,9 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                     Effect::AddManaWhenSpent(x) => spent_types(x, choices),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
                     Effect::AddManaCountedEach { colours, .. } => colours.clone(),
-                    Effect::CreateTokens(t) | Effect::CreateTokensTapped(t) => {
+                    Effect::CreateTokens(t)
+                    | Effect::CreateTokensTapped(t)
+                    | Effect::CreateTokensSized(t, ..) => {
                         out |= abilities_produced(
                             &t.face.abilities,
                             subtype_lands(&t.face.subtypes),
@@ -117,21 +119,53 @@ pub fn identity_of(faces: &[&Card]) -> u8 {
 /// identity, the colours it could produce, its basic land types and its
 /// [`kinds_of`] the front face; the rest is left as [`gx_prog::card::DeckFacts::new`] sets it.
 pub fn deck_facts(name: gx_prog::table::NameId, faces: &[&Card]) -> gx_prog::card::DeckFacts {
+    deck_facts_named(name, faces, &|_| None)
+}
+
+/// [`deck_facts`] with the deck's name table: `lookup` gives the id of the card
+/// a "partner with" ability names (CR 702.124j); a name it does not know pairs
+/// with no card, so that ability is left out.
+pub fn deck_facts_named(
+    name: gx_prog::table::NameId,
+    faces: &[&Card],
+    lookup: &dyn Fn(&str) -> Option<gx_prog::table::NameId>,
+) -> gx_prog::card::DeckFacts {
     use gx_prog::card::{DeckFacts, Identity, LandTypes};
     let mut f = DeckFacts::new(name);
     f.identity = Identity::from_bits(identity_of(faces));
     f.produces = Identity::from_bits(faces.iter().fold(0, |m, c| m | produced(c, true)));
     f.land_types = LandTypes::from_bits(faces.iter().fold(0, |m, c| m | land_types(c)));
     if let Some(front) = faces.first() {
-        f.pairings = pairings(front);
+        f.pairings = pairings(front, lookup);
         f.kinds = kinds_of(front);
+        f.copy_limit = copy_limit(front);
     }
     f
 }
 
+/// A card's own copy limit (CR 113.6n, 100.2a): the printed "any number" or
+/// "up to N" of the front face, else the row's.
+fn copy_limit(c: &Card) -> gx_prog::card::CopyLimit {
+    use gx_prog::card::CopyLimit;
+    if crate::toggle::on("deck-copies-dropped") {
+        return CopyLimit::Row;
+    }
+    c.abilities
+        .iter()
+        .find_map(|a| match a {
+            Ability::DeckCopies(None) => Some(CopyLimit::Any),
+            Ability::DeckCopies(Some(n)) => Some(CopyLimit::UpTo(*n)),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
 /// The deck check's pairings of a front face's partner abilities, at most
 /// two (CR 702.124a, 702.124g); the rest stay [`Pairing::None`].
-fn pairings(c: &Card) -> [gx_prog::card::Pairing; 2] {
+fn pairings(
+    c: &Card,
+    lookup: &dyn Fn(&str) -> Option<gx_prog::table::NameId>,
+) -> [gx_prog::card::Pairing; 2] {
     use gx_ir::keyword::Keyword as K;
     use gx_prog::card::Pairing;
     let mut out = [Pairing::None; 2];
@@ -144,6 +178,11 @@ fn pairings(c: &Card) -> [gx_prog::card::Pairing; 2] {
             Some(Pairing::Partner)
         }
         Ability::Keyword(K::PartnerText(t)) => Some(Pairing::PartnerText(*t)),
+        // CR 702.124j: pairs only with the card of that name.
+        Ability::Keyword(K::PartnerWith(_)) if crate::toggle::on("partner-with-as-partner") => {
+            Some(Pairing::Partner)
+        }
+        Ability::Keyword(K::PartnerWith(n)) => lookup(n).map(Pairing::PartnerWith),
         // CR 702.124k, 702.124m.
         Ability::Keyword(K::ChooseBackground) => Some(Pairing::ChooseBackground),
         Ability::Keyword(K::DoctorsCompanion) => Some(Pairing::DoctorsCompanion),

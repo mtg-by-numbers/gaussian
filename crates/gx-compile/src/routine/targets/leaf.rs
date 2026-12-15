@@ -24,16 +24,22 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
     for p in &c.parts {
         match p {
             CostPart::Mana(_)
+            | CostPart::ManaChosenX(_)
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
             | CostPart::Untap
+            | CostPart::Exert
+            | CostPart::TapHost
             | CostPart::DiscardHand
             | CostPart::PayEnergy(_)
-            | CostPart::PayEnergyAnyAmount => {}
+            | CostPart::PayEnergyAnyAmount
+            | CostPart::CollectEvidence(_)
+            | CostPart::Blight(_) => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } => obj_set(set, seen),
-            CostPart::Discard { filter: f, .. } => filter(f, seen),
+            CostPart::Discard { filter: f, .. }
+            | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
             // A tap of other permanents reads its set, so a target the set
@@ -119,25 +125,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         }
         Library::SearchPair { .. } | Library::SearchUpTo { .. } => pair_reads(l, seen),
         Library::Shuffle(p) => player_set(p, seen),
-        Library::Put {
-            from,
-            to,
-            controller,
-            ..
-        } => {
-            if let Chosen::Set(s) = from {
-                obj_set(s, seen);
-            }
-            player_ref(*controller, seen);
-            if let Chosen::Set(ObjSet::One(ObjRef::Target(i))) = from
-                && *i < 8
-            {
-                seen.moved_any |= 1 << *i;
-                if matches!(*to, Dest::Battlefield | Dest::BattlefieldUnderOwner) {
-                    seen.returned |= 1 << *i;
-                }
-            }
-        }
+        Library::Put { .. } | Library::PutAttacking { .. } => put_reads(l, seen),
         Library::Scry(p, n) | Library::Surveil(p, n) => {
             player_ref(*p, seen);
             value(n, seen);
@@ -156,6 +144,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::RevealTop { .. } => {}
+        Library::RevealPiles { player, .. } => player_ref(*player, seen),
         // CR 702.75a: `n` and `link` are numbers, so no target is named.
         Library::Hideaway { .. } => {}
         // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the
@@ -175,6 +164,18 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
             filter(pick, seen);
         }
+        Library::RevealArrangeCounters {
+            player,
+            n,
+            pick,
+            count,
+            ..
+        } => {
+            player_ref(*player, seen);
+            value(n, seen);
+            value(count, seen);
+            filter(pick, seen);
+        }
         Library::RevealUntilRest {
             player,
             filter: f,
@@ -188,6 +189,45 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             }
         }
         Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
+    }
+}
+
+fn put_reads(l: &Library, seen: &mut Seen) {
+    let (from, controller, returned, counters, at) = match l {
+        Library::Put {
+            from,
+            to,
+            controller,
+            ..
+        } => (
+            from,
+            *controller,
+            matches!(*to, Dest::Battlefield | Dest::BattlefieldUnderOwner),
+            None,
+            None,
+        ),
+        Library::PutAttacking {
+            from,
+            controller,
+            counters,
+            at,
+            ..
+        } => (from, *controller, true, counters.as_ref(), *at),
+        _ => return,
+    };
+    if let Chosen::Set(s) = from {
+        obj_set(s, seen);
+    }
+    player_ref(controller, seen);
+    counters.iter().for_each(|(_, n)| value(n, seen));
+    at.iter().for_each(|p| player_ref(*p, seen));
+    if let Chosen::Set(ObjSet::One(ObjRef::Target(i))) = from
+        && *i < 8
+    {
+        seen.moved_any |= 1 << *i;
+        if returned {
+            seen.returned |= 1 << *i;
+        }
     }
 }
 

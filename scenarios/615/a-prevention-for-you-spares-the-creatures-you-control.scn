@@ -1,7 +1,6 @@
-# "If a source would deal damage to you, prevent 2 of that damage": the
-# effect names the player, not the permanents the player controls. 3 damage
-# to p1's creature is dealt in full; 3 damage to p1 loses 2 to the prevention
-# (CR 615.1, 120.3).
+# A prevention of 2 of the damage a source would deal to you names the player,
+# not the permanents the player controls. 3 damage to p1's creature is dealt in
+# full; 3 damage to p1 loses 2 to the prevention (CR 615.1, 120.3).
 scenario a-prevention-for-you-spares-the-creatures-you-control
 cites 615.1 120.3
 source cr-rule 615.1

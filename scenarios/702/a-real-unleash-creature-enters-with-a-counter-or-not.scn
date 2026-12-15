@@ -1,5 +1,5 @@
-# CR 702.98a: "Unleash" means "You may have this permanent enter with an
-# additional +1/+1 counter on it." The real creature (Oracle id
+# CR 702.98a: unleash is an optional choice made as the permanent enters, to take an
+# extra +1/+1 counter. The real creature (Oracle id
 # 39d4373b-35b4-4ceb-b4d5-9ca474365eb0, a 5/3 with unleash) is cast twice. As
 # the first enters its controller takes the counter: a 6/4. As the second
 # enters they decline: a 5/3 with no counter.

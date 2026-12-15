@@ -1,0 +1,37 @@
+# A real artifact (Oracle id 92a5e50d-8477-4654-9c1b-219e4fe3c5ab) taps for {C}, or one mana of any
+# colour spent only on a multicoloured spell. With a Plains its {R} pays a {R}{W} instant (Oracle id
+# 800c258a-cfc4-4a54-a667-065ea8dea69e), not a {1}{R} one (Oracle id aafd44c1-74a9-4aa7-a4a2-67eb39a07478):
+# its {C} cannot pay the coloured pip (CR 106.6, 105.2b, 601.2g).
+scenario mana-for-multicoloured-spells-pays-a-multicoloured-spell-only
+cites 106.6 105.2
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Obelisk" oracle 92a5e50d-8477-4654-9c1b-219e4fe3c5ab
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Helix" oracle 800c258a-cfc4-4a54-a667-065ea8dea69e
+def "Stand-in Spear" oracle aafd44c1-74a9-4aa7-a4a2-67eb39a07478
+
+[setup]
+card p1 battlefield "Stand-in Obelisk" as @obelisk
+card p1 battlefield "Stand-in Plains" as @plains
+card p1 hand "Stand-in Helix" as @gold
+card p1 hand "Stand-in Spear" as @mono
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @gold
+not-castable @mono
+
+[actions]
+p1 cast @gold target p2 pay @obelisk 4 pay @plains 0
+
+[expect]
+zone @gold stack
+pool p1 0

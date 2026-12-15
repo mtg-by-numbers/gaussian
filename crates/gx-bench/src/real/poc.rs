@@ -88,6 +88,7 @@ pub(super) fn keep(
     legal: &std::collections::BTreeMap<String, [u8; 7]>,
 ) -> bool {
     super::legality::is_commander_legal(legal.get(&l.oracle_id))
+        && !l.is_meld_result()
         && l.kinds.iter().all(|k| poc_kind(k))
         && poc_shape(&l.card)
 }
@@ -212,6 +213,7 @@ pub(super) fn poc_shape(c: &Card) -> bool {
             | IrAbility::CounterBand(_)
             | IrAbility::EntersPrepared
             | IrAbility::CanBeCommander
+            | IrAbility::DeckCopies(_)
             | IrAbility::TriggersAgain(_)
             | IrAbility::Replacement(_) => return false,
         }

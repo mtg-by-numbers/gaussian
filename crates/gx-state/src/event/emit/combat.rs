@@ -90,6 +90,9 @@ pub const PAIR: u16 = 0x8000;
 const NO_ROW: u16 = 0xFFFF;
 /// `DeclareAttacker` and `DeclareBlocker` `flags` bit 0: entered, not declared.
 const ENTERED: u8 = 1;
+/// `DeclareBlocker` `flags` bit 2: no blocker, the attacker `a` becomes blocked
+/// (CR 509.1h, 509.3c).
+const BECOME_BLOCKED: u8 = 4;
 
 fn row_bytes(c: &Combatant) -> [u8; Combatant::SIZE] {
     let [o0, o1, o2, o3] = c.obj.to_le_bytes();
@@ -369,6 +372,9 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: &Event,
     ) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::DeclareBlocker;
+        if ev.flags() & BECOME_BLOCKED != 0 {
+            return self.fold_become_blocked(ev);
+        }
         let si = self.live(ev.a)?;
         let ai = self.live(ev.b)?;
         let arow = self.row_of(ai).ok_or(EmitError::BadOperand(k))?;
@@ -423,6 +429,32 @@ impl<B: MarkOps> Regions<'_, B> {
             Touched {
                 slot: Some(si as u16),
                 seats: if seat < self.n { 1 << seat } else { 0 },
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// `DeclareBlocker` with the become-blocked flag: `a` an unblocked attacker
+    /// gets its row marked blocked, with no blocker and no pair (CR 509.1h).
+    fn fold_become_blocked(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::DeclareBlocker;
+        let si = self.live(ev.a)?;
+        let arow = self.row_of(si).ok_or(EmitError::BadOperand(k))?;
+        let flags = self.combatants.get(arow).map_or(0, |c| c.flags);
+        if flags & role::MASK != role::ATTACKER || flags & row_flag::BLOCKED != 0 {
+            return Err(EmitError::BadOperand(k));
+        }
+        self.save_combatant(arow, ev.batch)?;
+        // Engine point (CR 509.1h): the attacker is not marked blocked.
+        if !crate::mutant::on("become-blocked-unmarked")
+            && let Some(a) = self.combatants.get_mut(arow)
+        {
+            a.flags |= row_flag::BLOCKED;
+        }
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
                 ..Touched::default()
             },
         ))
@@ -545,24 +577,27 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// A combat phase begins (`StepBegin` of [`BEGIN_COMBAT`], CR 507.1):
-    /// the header's declared flags and `defending` from an earlier combat
-    /// return to 0, journalled. Nothing is written when they are already 0;
-    /// returns whether the header was written (`emit` bumps `COMBAT` then).
+    /// A combat phase begins (`StepBegin` of [`BEGIN_COMBAT`], CR 507.1,
+    /// 506.8c-506.8d): `phase_ix` advances by one and any prior combat's
+    /// declared flags and `defending` return to 0, journalled. Returns whether
+    /// an earlier combat's flags or defending mask were cleared (`emit` bumps
+    /// `COMBAT` only then, since no derived view reads `phase_ix`).
     pub(super) fn combat_begins(&mut self, ev: &Event) -> Result<bool, EmitError> {
         let set = [at::DEFENDING, at::FLAGS]
             .iter()
             .any(|&f| self.combat.get(f).is_some_and(|&b| b != 0));
-        if !set {
-            return Ok(false);
-        }
         self.save_combat_header(ev.batch)?;
-        for f in [at::DEFENDING, at::FLAGS] {
-            if let Some(b) = self.combat.get_mut(f) {
-                *b = 0;
+        if let Some(p) = self.combat.get_mut(at::PHASE_IX) {
+            *p = p.saturating_add(1);
+        }
+        if set {
+            for f in [at::DEFENDING, at::FLAGS] {
+                if let Some(b) = self.combat.get_mut(f) {
+                    *b = 0;
+                }
             }
         }
-        Ok(true)
+        Ok(set)
     }
 
     /// Whether removing `row` empties the table.

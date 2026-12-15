@@ -7,6 +7,7 @@
 //! |---|---|
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(Constant n)] }` | `TapUntapped { count, set }` |
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(AnnouncedX)] }` | `TapX { set }` (the X no mana symbol shows, CR 107.3a, 601.2b) |
+//! | `ChangeTapState { tapped: true, selections: [`One(AttachedTo(Source))`, choose: null] }` | `TapHost` ("tap enchanted creature", CR 701.26a) |
 //! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set }` |
 //!
 //! The `Not Tapped` atom goes: the leg taps untapped permanents only
@@ -25,7 +26,9 @@
 use super::super::filter::set;
 use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
+use gx_ir::ability::Ability;
 use gx_ir::cost::CostPart;
+use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The cost part `k` with arguments `a` lowers to, or `None` for another
@@ -138,9 +141,23 @@ fn count_refusal(c: &Value) -> Refusal {
     }
 }
 
+/// "Tap enchanted creature" (CR 602.2b, 701.26a): the one object the source is
+/// attached to, no set and no count.
+fn is_host(sel: &Value) -> bool {
+    let one = field(sel, "objects");
+    let host = args(one);
+    kind(one) == Some("One")
+        && kind(host) == Some("AttachedTo")
+        && kind(args(host)) == Some("Source")
+        && field(sel, "choose").is_null()
+}
+
 /// "Tap `count` untapped objects of the set you control" (CR 602.2b).
 fn tap(a: &Value) -> Result<CostPart, Refusal> {
     let sel = one_selection(a)?;
+    if is_host(sel) {
+        return Ok(CostPart::TapHost);
+    }
     let choose = field(sel, "choose");
     if choose.get("Exactly").and_then(kind) == Some("AnnouncedX") {
         return Ok(CostPart::TapX {
@@ -154,6 +171,23 @@ fn tap(a: &Value) -> Result<CostPart, Refusal> {
         count,
         set: tap_set(field(sel, "objects"), true)?,
     })
+}
+
+/// A crew ability's resolution ends with its Vehicle becoming crewed (CR 702.122e), which
+/// a "whenever this Vehicle becomes crewed" trigger hears; any other ability is unchanged.
+pub(super) fn crewed(a: Ability, crew: bool) -> Ability {
+    match a {
+        Ability::Activated {
+            cost,
+            limits,
+            mut body,
+        } if crew => {
+            body.effects
+                .push(Effect::KeywordAct(Box::new(KeywordAct::BecomeCrewed)));
+            Ability::Activated { cost, limits, body }
+        }
+        a => a,
+    }
 }
 
 /// Crew N's cost (CR 702.122a): "tap any number of untapped objects of the

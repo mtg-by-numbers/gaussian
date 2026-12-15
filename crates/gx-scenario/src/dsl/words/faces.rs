@@ -17,14 +17,19 @@ pub struct FaceNames {
     pub aftermath: bool,
     /// `fuse`: a split card with fuse (CR 702.102a).
     pub fuse: bool,
+    /// `meld-with "Partner" "Melded"`: meld pair partner and melded card defs (CR 713).
+    pub meld: Option<(String, String)>,
+    /// `melds "Melded"`: spell effect that melds its two targeted permanents into `"Melded"`.
+    pub melds: Option<String>,
 }
 
 /// The layout words of `layout W` (gx-view `ce::part::layout`).
-pub const LAYOUTS: [(&str, u8); 10] = [
+pub const LAYOUTS: [(&str, u8); 11] = [
     ("split", 1),
     ("flip", 2),
     ("transforming", 3),
     ("modal", 4),
+    ("meld", 5),
     ("adventure", 6),
     ("prototype", 7),
     ("class", 8),
@@ -45,7 +50,7 @@ fn layout(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(
             line,
             format!(
-                "layout {w:?}: split, flip, transforming, modal, adventure, prototype, class, omen, prepare or room"
+                "layout {w:?}: split, flip, transforming, modal, meld, adventure, prototype, class, omen, prepare or room"
             ),
         );
     }
@@ -60,6 +65,18 @@ fn aftermath(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn fuse(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.faces.fuse = true;
+    Ok(())
+}
+
+fn meld_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let partner = c.string("a meld partner def name")?;
+    let melded = c.string("a melded card def name")?;
+    d.faces.meld = Some((partner, melded));
+    Ok(())
+}
+
+fn melds(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.faces.melds = Some(c.string("a melded card def name")?);
     Ok(())
 }
 
@@ -86,8 +103,18 @@ pub const WORDS: &[Word] = &[
         help: "fuse: a split card whose halves may be cast together from a hand (CR 702.102a)",
     },
     Word {
+        name: "meld-with",
+        parse: meld_with,
+        help: "meld-with \"Partner\" \"Melded\": meld pair partner and combined card (CR 713)",
+    },
+    Word {
+        name: "melds",
+        parse: melds,
+        help: "melds \"Melded\": melds its two targeted permanents into \"Melded\" (CR 701.42)",
+    },
+    Word {
         name: "layout",
         parse: layout,
-        help: "layout W: split, flip, transforming, modal, adventure, prototype, class, omen, prepare or room",
+        help: "layout W: split, flip, transforming, modal, meld, adventure, prototype, class, omen, prepare or room",
     },
 ];

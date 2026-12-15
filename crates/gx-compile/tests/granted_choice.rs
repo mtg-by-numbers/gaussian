@@ -100,3 +100,17 @@ fn two_grants_of_riot_are_two_entry_grants() {
     let riot: Vec<u8> = r.enter.grants.iter().map(|g| g.flags).collect();
     assert_eq!(riot, vec![gf::RIOT, gf::RIOT]);
 }
+
+/// CR 702.98a, 611.3a, 613.1f: a granted unleash is the entry grant and the
+/// bar on blocking, a combat check of the granter's face; riot and read ahead
+/// add no check.
+#[test]
+fn a_granted_unleash_adds_the_bar_on_blocking_and_the_others_do_not() {
+    let st = Subtypes::default();
+    let dogs = yours(vec![Filter::Subtype("Dog".into())]);
+    let r = compile(&gives(dogs.clone(), vec![choose(Choose::Unleash)], None), &st).expect("compiles");
+    assert_eq!(r.enter.grants[0].flags, gf::UNLEASH);
+    assert_eq!(r.combat.len(), 1, "one bar");
+    let r = compile(&gives(dogs, vec![choose(Choose::Riot)], None), &st).expect("compiles");
+    assert!(r.combat.is_empty());
+}

@@ -1,6 +1,7 @@
-# An ability that reads "the chosen type" is linked to the choice the permanent
-# made as it entered (CR 607.2, 614.1c): a static "creatures you control of the
-# chosen type get +1/+1" reaches only the creatures of that type, and a
+# An ability that refers to the chosen type is linked to the choice the
+# permanent made as it entered (CR 607.2, 614.1c): a static pump of +1/+1 for
+# the creatures its controller owns of that type reaches only the creatures of
+# that type, and a
 # creature type added in layer 4 (CR 613.1d) is seen by it, because each
 # layer's scope is decided as the layers stand (CR 613.6).
 scenario a-lord-pumps-only-the-chosen-type
@@ -55,7 +56,8 @@ toughness @gob 3
 power @elf 2
 toughness @elf 2
 
-# "This is the chosen type in addition to its other types" adds the subtype in
+# An effect that makes a creature the chosen type in addition to its other types
+# adds the subtype in
 # layer 4 (CR 613.1d), so the creature is a Goblin and the banner's static
 # reaches it in layer 7 (CR 613.1, 613.6).
 [actions]

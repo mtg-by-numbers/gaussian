@@ -57,5 +57,26 @@ pub(in crate::control) fn entering<
     {
         return Ok(());
     }
+    // Engine point (CR 400.7h): wrong, the grant is dropped when no granting
+    // permission remains on the battlefield as the spell resolves.
+    if gx_state::mutant::on("top-grant-needs-source-live")
+        && !live_grant_source(cx, s.controller())?
+    {
+        return Ok(());
+    }
     crate::mana::rider::grant_haste(cx, o, s.controller(), false)
+}
+
+#[cold]
+#[inline(never)]
+fn live_grant_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    use gx_prog::player_rule::{kind, permit};
+    use gx_view::derive::{Buffer, ViewId};
+    cx.pull(ViewId::Chars)?;
+    let p = super::Permits::of(cx.env.derive.prog, cx.g, &cx.d.view(), Some(seat));
+    Ok(p.of_kind(kind::PLAY_FROM_TOP)
+        .any(|r| r.n & permit::GRANT_HASTE != 0))
 }

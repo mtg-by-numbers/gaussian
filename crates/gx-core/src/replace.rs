@@ -20,6 +20,7 @@ use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flag
 
 mod alike;
 mod apnap;
+pub(crate) mod chance;
 mod counters;
 mod damage_amount;
 mod damage_to;
@@ -43,7 +44,7 @@ pub(crate) use filters::zone_class_of;
 pub use filters::{Affected, affected, decider, decider_in, source};
 use filters::{affected_ok, controller_of, owner_of, slot_of, source_ok, you_of};
 pub use numbering::numbering_ok;
-pub use phase1::phase1;
+pub use phase1::{phase1, phase1_via};
 use qual::qual_ok;
 pub use shield::add_event;
 pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested, zero_damage_stays};
@@ -111,6 +112,11 @@ pub enum ReplError {
     /// `routine::REPEAT` met a `Cause::Create` row: staged creations carry
     /// a pre-picked slot, so copying the row would collide at fold time.
     RepeatCreate,
+    /// An entry choice switched on a counter grant while a replacement of
+    /// entering counters is in play. The second pass puts those counters in
+    /// after the stage that applies it, so it refuses the pair by name rather
+    /// than leave the counters unmodified (CR 614.12, 616.1f).
+    EntryCounterReplaced,
 }
 
 impl From<DeriveError> for ReplError {
@@ -383,7 +389,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         }
         routine::REDIRECT => {
             if let Some(to) = redirect_zone(g, &ev, arg) {
-                set(rows, ev.with_c(pack_dest(to, Pos::Top)));
+                set(rows, values::redirected(g, &ev, to));
             }
             result::MODIFIED
         }
@@ -452,7 +458,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
         _ if unprev => 0,
         routine::REGENERATE => regen::apply(g, rows, at, &e)?,
         routine::UMBRA_ARMOR if repl_index::permanent::is_damage_to(e.routine) => {
-            let bit = damage_to::apply(g, ch, rows, at, &e);
+            let bit = damage_to::apply(g, ch, rows, at, &e, amount);
             // CR 614.5: one application per event. The wrong engine forgets
             // the to-source entry, so it applies once more (and stops: the
             // to-controller entry is still remembered).

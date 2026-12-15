@@ -91,8 +91,37 @@ fn a_yield_pays_not_its_own_cost() {
     let (one, mut b, mut ww) = (pips(0, 1), Supply::of([0; mana::CELLS]), [0; mana::CELLS]);
     super::super::merge(&mut b.cells, mana::word(key(2), 1));
     ww[0] = mana::word(key(0), 2);
-    assert!(!pays_after(&b, (&one, &ww), &[1, 0, 1, 0, 0, 0, 0, 0], 0));
-    assert!(pays_after(&b, (&one, &ww), &[2, 0, 0, 0, 0, 0, 0, 0], 0));
+    assert!(!pays_after(
+        &b,
+        (&one, &ww),
+        &[1, 0, 1, 0, 0, 0, 0, 0],
+        (0, COST_ADMIT)
+    ));
+    assert!(pays_after(
+        &b,
+        (&one, &ww),
+        &[2, 0, 0, 0, 0, 0, 0, 0],
+        (0, COST_ADMIT)
+    ));
+}
+
+/// CR 106.6, 702.73a: a unit restricted to the abilities of one creature type
+/// (subtype class 64) pays the cost of a mana ability whose source admits that
+/// class, and none other.
+#[test]
+fn a_subtype_restricted_unit_pays_the_cost_of_a_source_that_admits_it() {
+    let (mut b, mut ww) = (Supply::of([0; mana::CELLS]), [0; mana::CELLS]);
+    super::super::merge(&mut b.cells, mana::word(mana::key(64, 2, mana::GENERIC), 1));
+    ww[0] = mana::word(key(0), 2);
+    let (one, two) = (pips(0, 1), [2, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(!pays_after(&b, (&one, &ww), &two, (0, COST_ADMIT)));
+    assert!(pays_after(&b, (&one, &ww), &two, (0, COST_ADMIT | 1 << 64)));
+    assert!(!pays_after(
+        &b,
+        (&one, &ww),
+        &two,
+        (0, COST_ADMIT | 1 << 65)
+    ));
 }
 
 /// CR 601.2g, 605.1a: `{1}, {T}: Add {U}{B}` beside two `{G}` pays `{U}`,

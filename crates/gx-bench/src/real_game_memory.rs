@@ -207,6 +207,12 @@ impl RealWorld {
             .fold(0, |m, &x| m | 1 << arg_of(x))
     }
 
+    /// The legal list of `d` into `out`, its length: what the card ledger
+    /// counts as offered.
+    pub fn offered(&mut self, d: &Decision, out: &mut [u32; 512]) -> usize {
+        self.list(d, out)
+    }
+
     /// A `Choose` that is not a mana window: the first listed option, except
     /// a target (CR 601.2c, 115.1): an opponent seat if one is listed, else an
     /// object an opponent owns, else any listed option, one of them drawn by
@@ -305,5 +311,15 @@ mod attack_target_tests {
     fn one_combat_names_one_seat() {
         let l = lives([None, Some(40), Some(40), Some(40)]);
         assert_eq!(attack_target(&l, 7, 3, 11), attack_target(&l, 7, 3, 11));
+    }
+}
+
+impl RealWorld {
+    /// Keeps the peaks of `repl_index` entries and control bytes, outside the
+    /// measured calls (#625, #617).
+    fn peaks(&mut self) {
+        let c = &mut self.cmdr;
+        c.repl_max = c.repl_max.max(gx_view::repl_index::live_entries(&*self.d));
+        c.control_max = c.control_max.max(EmitStore::regions(&mut *self.g).control.used.into());
     }
 }

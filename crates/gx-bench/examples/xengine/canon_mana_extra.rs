@@ -8,7 +8,8 @@
 //! adds now, read off a trial: the step is taken, the pool read, and the state
 //! put back.
 
-use gx_core::control::{Decision, Env, Outcome, apply};
+use gx_core::control::{Decision, DecisionKind, Env, Outcome, StepError, apply};
+use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
@@ -54,6 +55,32 @@ impl<P: Program> CanonSession<'_, P> {
             return own;
         };
         let before = gx_core::mana::pool(self.g, d.seat);
+        let (done, all) = self.try_source(&d, idx, admit)?;
+        // A step that ends the payment (what it adds, a sacrifice trigger's too, pays the rest) leaves nothing in the
+        // pool to read: it added at least what the pool did not cover (`mana::owed`), which is what it counts for.
+        if let Ok(Outcome::Decision(next)) = done
+            && (next.kind, next.topic) != (d.kind, d.topic)
+            && let Some(rest) = self.paid_by(&d, &before, admit)
+            && rest.total > y.total
+        {
+            return Some(rest);
+        }
+        Some(if done.is_ok() && all.total > y.total {
+            all
+        } else {
+            y
+        })
+    }
+
+    /// What entry `idx` of payment window `d` adds to the pool, on a copy of the game, and what the copy asks next. The
+    /// mana that `admit` does not admit is left out.
+    fn try_source(
+        &mut self,
+        d: &Decision,
+        idx: u16,
+        admit: u128,
+    ) -> Option<(Result<Outcome, StepError>, LinearYield)> {
+        let before = gx_core::mana::pool(self.g, d.seat);
         let saved = crate::canon_state::Saved::take(self.g, self.d, self.x);
         let done = {
             let mut rng = CountingRng::new(0);
@@ -74,20 +101,31 @@ impl<P: Program> CanonSession<'_, P> {
                 all.push(unit::word(unit::key_of(c), more))?;
             }
         }
-        // A step that ends the payment (what it adds, a sacrifice trigger's too, pays the rest) leaves nothing in the
-        // pool to read: it added at least what the pool did not cover (`mana::owed`), which is what it counts for.
-        if let Ok(Outcome::Decision(next)) = done
-            && (next.kind, next.topic) != (d.kind, d.topic)
-            && let Some(rest) = self.paid_by(&d, &before, admit)
-            && rest.total > y.total
-        {
-            return Some(rest);
+        Some((done, all))
+    }
+
+    /// The mana ability `ab`, entry `idx` of the window, makes where its amount is none this planner reads off its ops
+    /// ("an amount of {G} equal to this creature's power"), read off a copy of the game that activates it (CR 605.3b).
+    pub(super) fn tried_yield(
+        &mut self,
+        idx: usize,
+        ab: &Ability<'_>,
+        admit: u128,
+    ) -> Option<LinearYield> {
+        let (d, idx) = (self.mana_plan.window?, u16::try_from(idx).ok()?);
+        if !ab.effect.targets.is_empty() {
+            return None;
         }
-        Some(if done.is_ok() && all.total > y.total {
-            all
-        } else {
-            y
-        })
+        let before = gx_core::mana::pool(self.g, d.seat);
+        let (done, all) = self.try_source(&d, idx, admit)?;
+        match done {
+            Ok(_) if all.total > 0 => Some(all),
+            // It paid all that was owed, and what was paid for is done.
+            Ok(Outcome::Decision(next)) if next.kind == DecisionKind::Priority => {
+                self.paid_by(&d, &before, admit)
+            }
+            _ => None,
+        }
     }
 
     /// The mana the pool `before` left owed for the locked cost of `d`, as one yield; `None` for none, or for a snow

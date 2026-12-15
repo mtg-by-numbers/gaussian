@@ -26,14 +26,14 @@ fn ops(o: ObjRef) -> Vec<String> {
 fn a_target_creature_is_the_operand() {
     let text = ops(ObjRef::Target(0));
     assert!(text[1..].iter().all(|l| l == "RET"), "{text:?}");
-    assert_eq!(text[0], "RESELECT r0");
+    assert_eq!(text[0], "RESELECT r0, #0");
     assert_eq!(Opcode::from_name("RESELECT"), Some(Opcode::Reselect));
 }
 
 /// The source itself is `ctx.self`.
 #[test]
 fn the_source_is_ctx_self() {
-    assert_eq!(ops(ObjRef::Source)[0], "RESELECT ctx.self");
+    assert_eq!(ops(ObjRef::Source)[0], "RESELECT ctx.self, #0");
 }
 
 /// An object the engine cannot name as an operand still refuses, never

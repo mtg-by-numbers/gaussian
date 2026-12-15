@@ -47,7 +47,8 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     {
         pick.max = pick.min;
     }
-    Ok((pick != ModePick::ONE).then_some(pick))
+    // CR 700.2e: a spell another player chooses the modes of takes this path too.
+    Ok((pick != ModePick::ONE || super::chooser::another(prog, spell)).then_some(pick))
 }
 
 /// Whether `seat` controls a phased-in commander on the battlefield (CR 903.3,
@@ -177,6 +178,10 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     pick: ModePick,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    // 700.2e: the controller first picks which other player chooses.
+    if super::chooser::list(cx, f, (spell, seat), sink) {
+        return Ok(());
+    }
     let chosen = cx.read(f.at as usize + MODES, 4) as u32;
     for v in (0..count(spell)).filter(|v| chosen & 1 << v == 0) {
         // 601.2b, 601.2c, 601.2d: only a mode whose targets can be chosen and fit divide.

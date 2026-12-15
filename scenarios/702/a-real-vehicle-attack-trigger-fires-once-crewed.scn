@@ -1,0 +1,48 @@
+# A real Vehicle (Oracle id 20932bca-52be-4288-9c7d-4154650c5ec9) has an attack trigger (CR 603.2). Four
+# seats: crewed by a large creature it attacks and the trigger goes on the stack. #5273: it never did in
+# 4,000 games although the Vehicle was crewed.
+scenario a-real-vehicle-attack-trigger-fires-once-crewed
+cites 702.122
+source cr-rule 702.122
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Stand-in Obelisk" oracle 20932bca-52be-4288-9c7d-4154650c5ec9
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Obelisk" as @v
+card p1 battlefield "Stand-in Wurm" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 activate @v ability 0
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @v p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1

@@ -1,5 +1,5 @@
-# "Whenever you cast a spell during an opponent's turn, put a +1/+1 counter
-# on this creature" (Oracle id 916cb70f) reads who the active player is when
+# A watcher that grows by a +1/+1 counter when its controller casts a spell
+# on an opponent's turn (Oracle id 916cb70f) reads who the active player is when
 # the spell is cast (CR 102.1). In its own turn the first seat casts a second
 # copy (it has flash): no trigger. In the second seat's turn, after that
 # seat's draw (the active player draws, CR 102.1), the first seat casts a

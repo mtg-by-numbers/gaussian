@@ -1,0 +1,64 @@
+# Four seats. A real creature (Oracle id 1c6a0d19-c7dd-4353-95ad-dfdef2d5d2d9)
+# has an end-step trigger that draws for its controller when they used a
+# graveyard this turn: by casting a spell from one or by activating an ability
+# of a card in one (CR 601.2a, 602.2a, 500.4). p1 activates the unearth of a real creature card (Oracle id
+# be9d1346-4416-4ade-ae84-7a4121e0bd12) in its graveyard, so at the end step p1
+# draws a card, after the unearthed creature's own exile trigger is ordered.
+scenario a-real-end-step-draw-asks-for-an-ability-activated-from-a-graveyard
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag trigger history activate oracle multiplayer
+def "Gravewatch Lab" oracle 1c6a0d19-c7dd-4353-95ad-dfdef2d5d2d9
+def "Grave Ghoul" oracle be9d1346-4416-4ade-ae84-7a4121e0bd12
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Gravewatch Lab" as @lab
+card p1 graveyard "Grave Ghoul" as @ghoul
+card p1 library "Moss Bear" as @first
+card p1 library "Filler Card" as @second
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ghoul battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+zone @first hand
+zone @second library
+library p1 @second

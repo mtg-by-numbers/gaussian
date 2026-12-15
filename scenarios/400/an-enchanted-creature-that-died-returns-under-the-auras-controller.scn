@@ -1,5 +1,5 @@
-# "When enchanted creature dies, return that card to the battlefield under your
-# control" (CR 400.7e, 603.6c): the trigger finds the card the creature became
+# An Aura's dies trigger returns the enchanted creature's card to the
+# battlefield under the Aura's controller (CR 400.7e, 603.6c): the trigger finds the card the creature became
 # in its owner's graveyard, and p1, the Aura's controller, gets it. The Aura
 # itself falls off as a state-based action (CR 704.5m) and stays in the graveyard.
 # Real Oracle cards, by Oracle id; the names here are invented:

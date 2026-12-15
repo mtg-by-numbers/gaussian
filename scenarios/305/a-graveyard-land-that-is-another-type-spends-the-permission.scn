@@ -1,0 +1,37 @@
+# A land card that is also another permanent type, played from the graveyard
+# under the each-turn permission, spends that permission as well (CR 305.2):
+# the second such land is not offered even with an extra land play. Four seats.
+scenario a-graveyard-land-that-is-another-type-spends-the-permission
+cites 305.2
+source cr-rule 305.2
+seats 4
+format commander
+tag play limit zones oracle
+def "Yard Lens" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Extra Plot" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Mixed Land A" oracle 8dc067bf-f78f-4ac4-b6e7-b305c42cf0bc
+def "Mixed Land B" oracle e996cd67-739c-40f4-b276-0042acf26c71
+
+[setup]
+card p1 battlefield "Yard Lens" as @lens
+card p1 battlefield "Extra Plot" as @extra
+card p1 graveyard "Mixed Land A" as @a
+card p1 graveyard "Mixed Land B" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @a
+playable @b
+
+[actions]
+p1 play @a
+
+[expect]
+zone @a battlefield
+lands-played p1 1
+not-playable @b

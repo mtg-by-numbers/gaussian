@@ -85,6 +85,10 @@ pub const OBJECT: u8 = 0x40;
 /// paid, choice word 0 takes it as it is in the zone it went to, 0 when that
 /// zone is hidden. No number is written.
 pub const BECAME: u8 = 0x20;
+/// The whole code of a [`RECORD_PAID`] casting record whose spell effect tests
+/// the paid object against `alt.filter` before it moves (CR 400.7j, 608.2h):
+/// writes `1` into the spell's X when the object passes `alt.filter`, else `0`.
+pub const MATCHES: u8 = 0x10;
 /// Discards every card of the activator's hand at once as a cost, in one
 /// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
 pub const DISCARD_HAND: u8 = 41;
@@ -93,7 +97,16 @@ pub const DISCARD_HAND: u8 = 41;
 /// that could add mana of type `n` (a `mana` type nibble, W U B R G C = 0..5),
 /// costs, timing and tapped state ignored (CR 106.7, 602.5b). A permanent whose
 /// own ability carries this leg is followed once; a cycle adds nothing.
+///
+/// With [`COULD_NONE`] set in `n` the leg is the ability's twin for a source
+/// with nothing to produce: it holds only when no permanent passing the filter
+/// could add any type whose bit (`1 << type`) is set in the low bits of `n`,
+/// and its body adds no mana (CR 106.7: "there's no type of mana it could
+/// produce"; the activation is still legal).
 pub const COULD_PRODUCE: u8 = 42;
+/// The bit of a [`COULD_PRODUCE`] leg's `n` that turns it into the "none of
+/// these types" twin; the low bits are a set of mana types, one bit each.
+pub const COULD_NONE: u16 = 0x100;
 /// Tap as many untapped permanents of the filter as the announced X (CR 602.2b,
 /// 107.3a), which no mana symbol shows. `n` is how many each X taps (1); the
 /// cost stage pays it as the [`crate::spell::leg::TAP_UNTAPPED`] leg of `n` times X.
@@ -117,3 +130,40 @@ pub const PAY_ENERGY: u8 = 47;
 /// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
 /// leg of `n` times X.
 pub const SACRIFICE_X: u8 = 48;
+/// Collect evidence `n`: exile any number of cards from the activator's
+/// graveyard whose total mana value is `n` or more (CR 701.59a); never offered
+/// unless the graveyard's cards total that much (CR 701.59b).
+pub const COLLECT_EVIDENCE: u8 = 49;
+/// Blight `n` as a cost (CR 701.68a): one `Choose` decision over the
+/// creatures the activator controls, the chosen one gaining `n` -1/-1 counters
+/// at once. `n` is the counters, never the picks (one creature): see
+/// `picks`.
+pub const BLIGHT: u8 = 50;
+/// Forage as a cost (CR 701.61a): exile `n` (three) cards from the
+/// activator's graveyard, one `Choose` decision each, or sacrifice one
+/// permanent passing the filter (a Food) in one decision. Once a card is
+/// exiled only graveyard cards are offered; a graveyard card passes whatever
+/// the filter says, which only tests a permanent (CR 701.61a).
+pub const FORAGE: u8 = 51;
+/// Exert the source as a cost (CR 701.43a, 602.2b): no decision; it will not
+/// untap during its controller's next untap step, and "whenever you exert"
+/// triggers hear it (`gx-core` `activate::costs::exert`).
+pub const EXERT_SELF: u8 = 52;
+/// Remove counters from one permanent the activator controls and chooses, as a
+/// cost (CR 118.3, 602.2b, 122.8): one `Choose` decision over the permanents
+/// passing the filter that hold the counters. `n` is the amount in bits 0 to 7
+/// and the counter kind in bits 8 to 15 (`gx_prog::filter::atom::ANY_COUNTER`
+/// for any kind), as the source-counter legs pack them; one pick is all it owes.
+pub const REMOVE_COUNTERS_FROM: u8 = 53;
+/// Activate no more than `n` times each turn (CR 602.5, 602.5b): tracked on
+/// the object and the ability, freed when the turn ends, and paid as the
+/// ability is activated by one more use. `n` is 1 to
+/// [`crate::spell_legs::MAX_PER_TURN_N`].
+pub const MAX_PER_TURN: u8 = 54;
+/// The most activations a [`MAX_PER_TURN`] leg counts (one engine mark id each).
+pub const MAX_PER_TURN_N: u16 = 8;
+/// Tap the permanent the source is attached to as a cost (CR 602.2b, 701.26a,
+/// 303.4): no decision, no summoning sickness test (CR 302.6); unpayable
+/// while the source is attached to nothing or the host is tapped, phased out
+/// or cannot be tapped (CR 614.17b). `n` unused.
+pub const TAP_HOST: u8 = 55;

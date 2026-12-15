@@ -1,0 +1,101 @@
+# A real creature's sacrifice ability (Oracle id
+# 88d0a394-79e2-42ac-9a37-1a7b78231941; CR 707.10, 707.10c, 903.8) copies p1's
+# next instant or sorcery spell once for each time p1 cast their commander from
+# the command zone this game: after two casts from the command zone, p1 gets two
+# copies of a targeted instant and aims them at p2 and p4 while the original
+# still hits p3 (four seats).
+scenario a-real-delayed-trigger-copies-once-per-commander-cast
+cites 707.10 707.10c 903.8
+source cr-rule 707.10
+seats 4
+format commander
+tag copy stack commander choose oracle multiplayer
+def "Storm Wyrm" oracle 88d0a394-79e2-42ac-9a37-1a7b78231941
+def "Red Captain" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+def "Spark Lash" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+commander p1 "Red Captain" as @cmdr
+card p1 battlefield "Storm Wyrm" as @wyrm
+card p1 hand "Spark Lash" as @bolt
+mana p1 {R}{2}{R}{2}{U}{R}
+card p2 hand "Spark Lash" as @kill
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cmdr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @kill target @cmdr
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose 1
+
+[expect]
+zone @cmdr command
+
+[actions]
+p1 cast @cmdr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @wyrm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmdr battlefield
+zone @wyrm graveyard
+
+[actions]
+p1 cast @bolt target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bolt graveyard
+life p2 37
+life p3 37
+life p4 37
+life p1 40
+events CastCommitted 4

@@ -1,6 +1,7 @@
-# Four seats. A real creature (Oracle id 60b03a44-a7bd-48fa-8c8f-1704aed02cd7):
-# "Whenever one or more creatures you control attack, you gain 1 life for each
-# attacking creature." The first seat declares two creatures at two different
+# Four seats. A real creature (Oracle id 60b03a44-a7bd-48fa-8c8f-1704aed02cd7)
+# has a trigger on one or more of your creatures attacking: you gain 1 life for
+# each attacking creature.
+# The first seat declares two creatures at two different
 # players: the ability triggers once for the declaration (CR 508.3d),
 # and it counts both attacking creatures when it resolves.
 scenario one-or-more-creatures-you-control-attack-triggers-once

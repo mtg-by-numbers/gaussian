@@ -1,6 +1,6 @@
-# Four seats. A real creature (Oracle id bba44fad-b3ca-4892-b7d1-2d03478062af):
-# "When this creature enters, you may exile target creature card from a
-# graveyard. If you do, you gain 2 life." The target is announced as the
+# Four seats. A real creature (Oracle id bba44fad-b3ca-4892-b7d1-2d03478062af)
+# has an enters trigger: its controller may exile a target creature card from a
+# graveyard and, if they do, gains 2 life. The target is announced as the
 # trigger goes on the stack (CR 601.2c); the move is the controller's choice
 # when it resolves (CR 608.2d), and the life follows only a move made (CR
 # 608.2c). The first copy exiles its target and gains; the second declines,

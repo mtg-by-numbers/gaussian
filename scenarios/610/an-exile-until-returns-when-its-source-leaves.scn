@@ -1,4 +1,5 @@
-# "When this enters, exile target creature until this leaves the battlefield"
+# An enters trigger exiles a target creature until its source leaves the
+# battlefield
 # (CR 610.3): the exile is a one-shot effect that the triggered ability
 # creates, and a second one-shot effect created when the source leaves
 # returns the creature at once, with nothing on the stack. It returns as a new object under its owner's control,

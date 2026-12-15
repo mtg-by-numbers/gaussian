@@ -1,6 +1,6 @@
-# "When this creature enters, you may draw a card": the ability goes on the
-# stack when it triggers, whether or not its controller means to draw, and
-# the choice is made as it resolves (603.5). No, and nothing is drawn.
+# An enters trigger that may draw a card goes on the stack when it triggers,
+# whether or not its controller means to draw, and the choice is made as it
+# resolves (603.5). The answer is no, and nothing is drawn.
 scenario an-optional-trigger-is-chosen-on-resolution
 cites 603.5
 source cr-rule 603.5

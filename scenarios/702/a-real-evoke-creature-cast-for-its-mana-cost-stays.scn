@@ -1,5 +1,5 @@
-# Four seats. CR 702.74a: "When this permanent enters, if its evoke cost was
-# paid, its controller sacrifices it." The same real evoke creature (Oracle
+# Four seats. CR 702.74a: an enters trigger sacrifices the permanent if its
+# evoke cost was paid. The same real evoke creature (Oracle
 # id 24d0f5e7-0d9e-4b76-900e-a7274e80312d) cast for its mana cost {4}{U}
 # (p1 declines the evoke cost) enters with one enters trigger only: p1 draws
 # two cards and the creature stays on the battlefield.

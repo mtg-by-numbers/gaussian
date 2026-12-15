@@ -18,8 +18,8 @@
 
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, counters, defs,
-    entry_from, entry_of, everywhere, filter, flags, put_u16, qual, regen_def, routine, same,
-    shield_def, u16_at, unearth,
+    entry_from, entry_of, everywhere, filter, flags, put_u16, qual, rebound, regen_def, routine,
+    same, shield_def, u16_at, unearth,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -287,6 +287,20 @@ pub(super) fn slot_defs<'p>(
         .map_or(&[], |(card, face)| defs(prog, card, face))
 }
 
+/// The replacement definitions of the permanent in slot `si`: [`slot_defs`] of
+/// its face, then of each component under the top of a merged one (CR 702.140e).
+#[inline]
+pub(super) fn piled_defs<'p>(
+    prog: &'p dyn Program,
+    (copies, piles): (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    slot: &Slot,
+    ch: &[u8],
+    si: usize,
+) -> impl Iterator<Item = &'p ReplDef> + Clone + use<'p> {
+    crate::chars::ability_faces(prog, (copies, piles), slot, ch, si)
+        .flat_map(move |(card, face)| defs(prog, card, face).iter())
+}
+
 /// Whether slot `si` offers its own entries: functions in its zone (on the
 /// battlefield, or an emblem in the command zone; CR 114.4), not phased out
 /// or face down, not stripped of its abilities in layer 6 (CR 613.1f, 614.4).
@@ -314,7 +328,11 @@ fn has_entries(
     (commanders && commander_here(slot, facts.n))
         || counters::lists(facts, slot)
         || unearth::unearth_here(facts, slot, si)
-        || (visible(prog, facts, ch, si, slot) && !slot_defs(prog, copies, slot, ch, si).is_empty())
+        || rebound::here(prog, facts, slot, si)
+        || (visible(prog, facts, ch, si, slot)
+            && piled_defs(prog, (copies, facts.piles), slot, ch, si)
+                .next()
+                .is_some())
         || everywhere::lists(prog, copies, slot, ch, si)
 }
 
@@ -336,7 +354,7 @@ fn add_slot(
             incarnation: slot.incarnation,
         }
         .to_u32();
-        for def in slot_defs(prog, copies, slot, ch, si) {
+        for def in piled_defs(prog, (copies, facts.piles), slot, ch, si) {
             b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
         }
     } else {
@@ -358,6 +376,9 @@ fn add_slot(
     }
     if unearth::unearth_here(facts, slot, si) {
         unearth::add(b, slot, si)?;
+    }
+    if rebound::here(prog, facts, slot, si) {
+        rebound::add(b, slot, si)?;
     }
     put_bit(b.buf, sources_at(&b.lay), si, b.n > first);
     Ok(())
@@ -390,6 +411,8 @@ fn finish(
                     continue;
                 };
                 def
+            } else if super::permanent::is_damage_to(sh.rider) {
+                super::permanent::shield_redirect(sh)
             } else {
                 shield_def(sh.source_filter)
             };
@@ -596,8 +619,11 @@ fn lists(prog: &dyn Program, facts: &Facts<'_>, (chars, copies): (&[u8], bool), 
         commander_here(slot, facts.n)
             || counters::lists(facts, slot)
             || unearth::unearth_here(facts, slot, si)
+            || rebound::here(prog, facts, slot, si)
             || (visible(prog, facts, chars, si, slot)
-                && !slot_defs(prog, copies, slot, chars, si).is_empty())
+                && piled_defs(prog, (copies, facts.piles), slot, chars, si)
+                    .next()
+                    .is_some())
             || everywhere::lists(prog, copies, slot, chars, si)
     })
 }
@@ -655,7 +681,7 @@ where
     let new = derive::owed_within(dr, SLOT_INPUTS, OWED, |si| {
         let f = facts.get_or_insert_with(|| g.facts());
         f.slots.get(si).is_some_and(|s| {
-            if commander_here(s, f.n) {
+            if commander_here(s, f.n) || rebound::here(prog, f, s, si) {
                 return true;
             }
             let on_bf = s.zone == bf;

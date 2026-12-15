@@ -1,5 +1,5 @@
-# Bestow (CR 702.103f): "If a bestowed Aura is attached to an illegal object
-# or player, it becomes unattached and ceases to be bestowed." The creature a
+# Bestow (CR 702.103f): a bestowed Aura attached to an illegal object or
+# player becomes unattached and ceases to be bestowed. The creature a
 # real bestowed Aura (green) enchants gains protection from green from a real
 # instant (Oracle id c77c23bc-efde-43ce-bf6f-7a8531d81d89, colour chosen as it
 # resolves); the Aura is attached illegally, so it becomes unattached and is

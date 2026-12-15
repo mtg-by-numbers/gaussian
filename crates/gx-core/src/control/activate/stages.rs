@@ -75,9 +75,39 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         // trigger-only intervening-"if" recheck.
         .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
     let obj = cx.emit_with(&ev, &[])?;
+    yard_tally(cx, b, seat, src)?;
     // CR 702.49b: a hand ability that leaves its card in the hand shows it.
     super::hand::reveal_source(cx, src, ab)?;
     Ok(obj)
+}
+
+/// CR 602.2, 500.4: an ability of a card in a graveyard, put on the stack, is
+/// counted for its activator this turn (`ACTIVATED_FROM_YARD`), for a program
+/// that reads it. The source is still where it was: its costs are paid after.
+fn yard_tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    batch: u16,
+    seat: u8,
+    src: ObjRef,
+) -> Result<(), StepError> {
+    use gx_prog::spell::tally::ACTIVATED_FROM_YARD;
+    if cx.env.derive.prog.tally_reads() & (1 << ACTIVATED_FROM_YARD) == 0 {
+        return Ok(());
+    }
+    let r = cx.g.regions();
+    let in_yard = r
+        .slots
+        .get(usize::from(src.slot))
+        .is_some_and(|s| gx_state::zone::kind(s.zone, r.n) == gx_state::zone::ZoneKind::Graveyard);
+    // Wrong engine (point `yard-activation-untallied`): never counted.
+    if !in_yard || gx_state::mutant::on("yard-activation-untallied") {
+        return Ok(());
+    }
+    let ev = Event::new(K::Tally, batch)
+        .with_seat(seat)
+        .with_c(u32::from(ACTIVATED_FROM_YARD) | 1 << 8);
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
 
 /// 605.3b: a mana ability's effect runs in the frame, from the op in
@@ -167,8 +197,48 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // continues.
     if let Some(pool) = pool {
         let produced = earlier | mana_trigger::produced(cx.g, seat, &pool);
-        mana_trigger::tap_for_mana(cx, seat, src, produced)?;
+        if produced != 0 && cx.env.derive.prog.has_mana_trigger() {
+            // The rows run in a stage of their own, so one that chooses a type
+            // can stop for the option and go on from it.
+            cx.set(at + super::HEARD, 1, u64::from(produced))?;
+            cx.set(at + super::ROW, 1, 0)?;
+            cx.set(at + CURSOR, 1, 0)?;
+            cx.set(at + super::ASKED, 1, 0)?;
+            cx.set_pc(f.at, super::stage::FOR_MANA)?;
+            return Ok(Flow::Continue);
+        }
     }
+    finish(cx, f, seat)
+}
+
+/// The "tapped for mana" rows that heard the tap of the mana ability in `f`
+/// (CR 106.12a, 605.4a), in order, from the first not yet run; then the
+/// activation ends. A row's choice of a mana type (CR 106.1b) stops the frame
+/// for the option, which runs the row on from there.
+pub(super) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    src: ObjRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let produced = cx.read(at + super::HEARD, 1) as u8;
+    let done = cx.read(at + super::ROW, 1) as usize;
+    let (answer, _) = resumed(cx, at)?;
+    let resume = answer.map(|a| (cx.read(at + CURSOR, 1) as u16, a));
+    if let Some(flow) = mana_trigger::tap_for_mana(cx, f, (seat, src), produced, (done, resume))? {
+        return Ok(flow);
+    }
+    finish(cx, f, seat)
+}
+
+/// The end of a mana ability's activation, once its effect and its rows ran.
+fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
     // CR 605.1b, 605.4a: the sacrifice rows the ability's own sacrifices pended
     // run now, after the mana it made was read for "tapped for mana" above.
     mana_trigger::sacrificed_for_mana(cx, seat)?;

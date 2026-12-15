@@ -267,6 +267,45 @@ pub enum CostPart {
         /// The objects chosen from.
         set: ObjSet,
     },
+    // SIGN: #5159 list 096 PR a, appended
+    /// Pay this mana cost with the `{X}` the payer picks as the payment is
+    /// made, from 0 up to what they can pay ("you may pay {X}{R}", CR 107.3f,
+    /// 118.1, 118.12): the X is the payment's number, not an announced one.
+    ManaChosenX(ManaCost),
+    // SIGN: #5223 PR 2 (collect evidence), appended
+    /// Collect evidence N: exile any number of cards from the payer's graveyard
+    /// with total mana value N or greater (CR 701.59a); a graveyard whose
+    /// cards total less cannot pay it (CR 701.59b).
+    CollectEvidence(u8),
+    // SIGN: #5223 PR 1, appended
+    /// Blight `n`: the payer puts `n` -1/-1 counters on one creature they
+    /// control, their choice (CR 701.68a); a cost, or a step a reflexive
+    /// trigger may follow (CR 701.68c).
+    Blight(u8),
+    // SIGN: #2394 (exert as a cost), appended
+    /// Exert the source (CR 701.43a, 602.2b): it does not untap during its
+    /// controller's next untap step; an exerted permanent exerts again at no
+    /// extra cost (701.43b).
+    Exert,
+    // SIGN: gx-d99c #5159 list 098 batch e, appended
+    /// Remove `count` counters (of `counter`, `None` for any kind) from one
+    /// permanent that passes `filter`, the payer's choice (CR 118.3, 602.2b,
+    /// 122.8). Only a permanent the payer controls is offered, and only one
+    /// holding the counters.
+    RemoveCountersFrom {
+        /// What the chosen permanent must be.
+        filter: Filter,
+        /// The kind (None: any).
+        counter: Option<Counter>,
+        /// How many, 1 to 255.
+        count: u8,
+    },
+    // SIGN: #2729 (tap the permanent the source is attached to), appended
+    /// Tap the permanent the source is attached to, "tap enchanted creature"
+    /// (CR 602.2b, 701.26a, 303.4): no decision, and no summoning sickness
+    /// test, as it is no `{T}` of that permanent (CR 302.6). Unpayable while
+    /// the source is attached to nothing or the host is already tapped.
+    TapHost,
 }
 
 /// A cost: its parts in printed order.

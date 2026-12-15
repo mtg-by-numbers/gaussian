@@ -1,0 +1,35 @@
+# Four seats. The same real planeswalker (Oracle id 12cc800c-c7be-4811-8207-fd01a99cc892); the exiled
+# card is a land, which is never cast (CR 305.9), so nothing is asked (CR 608.2d) and each opponent takes 2.
+scenario a-real-may-cast-an-exiled-land-is-not-asked-and-deals-damage
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag spell choice cast oracle multiplayer
+def "Stand-in Torch" oracle 12cc800c-c7be-4811-8207-fd01a99cc892
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 battlefield "Stand-in Torch" as @torch counter loyalty 4
+card p2 library "Chalk Flat" as @flat
+card p2 library "Filler Card" x 5
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {G}{1}
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @torch ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @flat exile
+life p1 38
+life p3 38
+life p4 38
+life p2 40

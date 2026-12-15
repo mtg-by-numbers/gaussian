@@ -1,0 +1,29 @@
+# A creature (Oracle id c552bd73-ce75-40fd-9d80-9e90b6f45274) taps for two mana
+# that pays only spells of one creature type and abilities of sources of it. An
+# artifact creature with changeling (Oracle id 6cb9d153-4eaa-4f32-8930-bd68cd99c128)
+# is every creature type (CR 702.73a), so one of those mana pays the {1} of its
+# ability, which adds one mana of any colour with no restriction (CR 106.6).
+# That mana alone pays the {G} of a spell of another type.
+scenario mana-of-one-creature-type-pays-the-ability-of-a-creature-of-every-type
+cites 106.6 702.73a
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Bard" oracle c552bd73-ce75-40fd-9d80-9e90b6f45274
+def "Stand-in Kin" oracle 6cb9d153-4eaa-4f32-8930-bd68cd99c128
+def "Stand-in Green" oracle ee86cce6-c7c1-40a6-896b-cde9b86bb532
+
+[setup]
+card p1 battlefield "Stand-in Bard" as @bard
+card p1 battlefield "Stand-in Kin" as @kin
+card p1 hand "Stand-in Green" as @green
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @green

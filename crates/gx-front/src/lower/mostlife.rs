@@ -1,5 +1,5 @@
-//! `gx-front::lower::mostlife`: the player set "a player whose life equals
-//! the greatest among all players" (CR 119.1, 506.2) of an attack's defender,
+//! `gx-front::lower::mostlife`: the player set of the one whose life is the
+//! greatest of all players (CR 119.1, 506.2) as an attack's defender,
 //! read as [`Cond::DefenderHasMostLife`] (CR 702.105a).
 //!
 //! The release spells it as `Matching` over a bound player: the bound

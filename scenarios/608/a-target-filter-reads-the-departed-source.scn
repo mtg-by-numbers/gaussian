@@ -1,5 +1,6 @@
-# "{1}: Gain 3 life. Target creature with power less than or equal to this
-# creature's power": the source's power is read as the target is chosen
+# An activated ability that costs {1}, gains 3 life and targets a creature whose
+# power is at most its source's power: the source's power is read as the target
+# is chosen
 # (CR 602.2b) and again as legality is rechecked on resolution (CR 608.2b).
 # The source has left the battlefield by then, so its power is read from its
 # last known information (CR 113.7a): the 2/2 target is still legal against a

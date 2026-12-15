@@ -38,15 +38,20 @@ const TWO: Pips = [0, 0, 0, 1, 0, 0, 0, 1];
 const fn row(test: u8, arg: u16, grant: u8) -> Row {
     Row { test, arg, grant, routine: 0 }
 }
-const ROWS: [Row; 3] = [
+const ROWS: [Row; 5] = [
     row(table::ANY_CREATURE, 0, table::HASTE_EOT),
     row(table::ANY_CREATURE, 0, table::HASTE_INDEF),
     row(table::CREATURE_SUBTYPE, 1, table::HASTE_EOT),
+    // A trigger for a spell of mana value 2 or more (3) and 3 or more (4).
+    Row { test: table::MANA_VALUE_AT_LEAST, arg: 2, grant: table::NO_GRANT, routine: 90 },
+    Row { test: table::MANA_VALUE_AT_LEAST, arg: 3, grant: table::NO_GRANT, routine: 91 },
 ];
-const RW: [[u32; 1]; 3] = [
+const RW: [[u32; 1]; 5] = [
     [mana::word(mana::key(rclass(0), R, 2), 1)],
     [mana::word(mana::key(rclass(1), R, 2), 1)],
     [mana::word(mana::key(rclass(2), R, 2), 1)],
+    [mana::word(mana::key(rclass(3), R, 2), 1)],
+    [mana::word(mana::key(rclass(4), R, 2), 1)],
 ];
 
 fn pool_of(u: &[(u8, u8)]) -> [u32; mana::CELLS] {
@@ -87,6 +92,7 @@ impl Program for Book {
             types,
             power: 2,
             toughness: 2,
+            mana_value: if c == 6 { 2 } else { 0 },
             ..Face::default()
         }
     }
@@ -336,4 +342,26 @@ fn a_cast_taken_back_leaves_no_mark_and_keeps_the_unit() {
     assert!(live);
     assert!(marks(&w, link::MANA_RIDER).is_empty());
     assert_eq!(pool(&w), before);
+}
+
+/// A rider for a mana value (CR 106.6, 202.3): a unit spent on a spell of that value or
+/// more marks it for the trigger, once for each unit; a lower value, or the same spell
+/// under a row that asks for more, marks nothing.
+#[test]
+fn a_mana_value_rider_marks_only_a_spell_of_that_value_or_more() {
+    let spend = |card: u16, rows: [u8; 2]| {
+        let (mut w, st, hs) = world([card]);
+        let mut d = w.main1(0);
+        for &r in rows.iter().take(if card == 6 { 2 } else { 1 }) {
+            d = w.pick(&d, code(class::MANA, operand(st, r)));
+        }
+        let _ = w.pick(&d, code(class::CAST, cast::operand(hs[0] as u16, 0, 0)));
+        (marks(&w, link::MANA_WHEN_SPENT), w.obj(hs[0]))
+    };
+    let (m, o) = spend(6, [3, 3]);
+    assert_eq!(m, [(o, 3 | 2 << 8)], "two units spent on a spell of value 2");
+    let (m, _) = spend(6, [4, 4]);
+    assert_eq!(m, [], "value 2 is below 3");
+    let (m, _) = spend(2, [3, 3]);
+    assert_eq!(m, [], "value 0 is below 2");
 }

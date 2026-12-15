@@ -1,0 +1,39 @@
+# A creature (Oracle id 33b1379f-b329-42cd-92ed-4811d44ed8dd) that is every
+# creature type as long as two or more creature cards are in its controller's
+# graveyard (CR 604.1), beside an artifact (Oracle id
+# f6de5bd7-7704-4a0c-a27a-9e565e49f5e9) whose permanents of one creature type
+# enter with an additional counter. As the creature enters, the condition is
+# read as it would hold with it on the battlefield (CR 614.12): the graveyard
+# is empty, so the creature is of no such type and enters with no counter.
+scenario a-conditional-every-creature-type-is-read-with-its-condition-as-it-enters
+cites 614.12
+source cr-rule 614.12
+seats 4
+format duel
+tag cast replacement oracle
+def "Stand-in Shifter" oracle 33b1379f-b329-42cd-92ed-4811d44ed8dd
+def "Stand-in Globe" oracle f6de5bd7-7704-4a0c-a27a-9e565e49f5e9
+def "Plain Rat" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+
+[setup]
+card p1 battlefield "Stand-in Globe"
+card p1 hand "Stand-in Shifter" as @shifter
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @shifter
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @shifter battlefield
+power @shifter 1
+toughness @shifter 1

@@ -218,6 +218,31 @@ pub enum Keyword {
         /// What the target must be.
         target: Box<crate::filter::Filter>,
     },
+    // #5218 (D-LABEL append): printed-keyword markers. The face's own
+    // ability the keyword expands to is lowered beside them; a marker carries
+    // no behaviour, only the printed word, so that the signature bit follows
+    // the keyword and not the shape of an equal ability printed without it.
+    /// 702.33a, 702.33c: the face prints kicker or multikicker.
+    Kicker,
+    /// 702.108a: the face prints prowess.
+    Prowess,
+    /// 702.85a: the face prints cascade.
+    Cascade,
+    /// 702.24a: the face prints cumulative upkeep.
+    CumulativeUpkeep,
+    // #4858 reconfigure (D-LABEL append)
+    /// 702.151a, 702.151b: reconfigure for a mana cost: an attach to another
+    /// creature you control and an unattach, each at sorcery speed, and the
+    /// Equipment is not a creature while attached.
+    Reconfigure(ManaCost),
+    // Deck-reasons batch D (D-LABEL append): the partner ability that names its
+    // partner; the deck check resolves the name against the deck's table.
+    /// 702.124j: "partner with [name]", the other card's name as printed.
+    PartnerWith(String),
+    // #3495 (D-LABEL append)
+    /// 701.49d: a dungeon only a venture that names it may begin; a free venture
+    /// never offers it. The release's flag of the dungeon, never a card's name.
+    VentureOnlyByName,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

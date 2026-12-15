@@ -1,0 +1,50 @@
+# A permission to play a land from the graveyard each turn gives one land
+# from there (CR 305.2): with an extra land play, the land played from the
+# graveyard spends the permission, and the second play is the hand's land,
+# not another graveyard land. Four seats.
+scenario a-graveyard-land-permission-gives-one-land-each-turn
+cites 305.2
+source cr-rule 305.2
+seats 4
+format commander
+tag play limit zones oracle
+def "Yard Lens" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Extra Plot" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Yard Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Yard Lens" as @lens
+card p1 battlefield "Extra Plot" as @extra
+card p1 graveyard "Yard Forest" as @yard1
+card p1 graveyard "Yard Forest" as @yard2
+card p1 hand "Yard Forest" as @hand
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @yard1
+playable @yard2
+playable @hand
+
+[actions]
+p1 play @yard1
+
+# The graveyard permission is spent: the other graveyard land is not offered,
+# and the extra land play is the hand's land.
+[expect]
+zone @yard1 battlefield
+lands-played p1 1
+not-playable @yard2
+playable @hand
+
+[actions]
+p1 play @hand
+
+[expect]
+zone @hand battlefield
+lands-played p1 2
+not-playable @yard2

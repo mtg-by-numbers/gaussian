@@ -1,6 +1,6 @@
-# A Virtuous Role token is a colourless Aura Role enchantment token with
-# "Enchant creature" and "Enchanted creature gets +1/+1 for each enchantment
-# you control" (CR 111.10, 111.10p): the Role counts itself, ignores an
+# A Virtuous Role token is a colourless Aura Role enchantment token that
+# enchants a creature and grants +1/+1 for each enchantment its controller
+# controls (CR 111.10, 111.10p): the Role counts itself, ignores an
 # opponent's enchantment, grows when you add another enchantment, and drops
 # when that enchantment phases out.
 scenario a-virtuous-role-counts-your-enchantments

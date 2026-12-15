@@ -7,14 +7,18 @@
 //! belong to the token's own abilities rather than the enclosing routine
 //! (CR 111.1, 115.1).
 
+pub(super) mod history;
 mod leaf;
 mod paid_by;
+mod reads;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
+pub(crate) use reads::paid_cond;
+use reads::{damage_from, may_by, note_paid_cond};
 
 mod seam;
 
@@ -49,6 +53,9 @@ struct Seen {
     paid_second: Option<Prop>,
     /// A `Paid` reference in any other position: no engine form (CR 400.7j).
     paid_other: bool,
+    /// The `(cost part, filter)` test `Cond::Is(ObjRef::Paid(k), f)` makes of a
+    /// paid object before it moves (CR 400.7j, 608.2h).
+    paid_cond: Option<(u8, Filter)>,
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
     /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
     paid_attacked: u8,
@@ -57,8 +64,12 @@ struct Seen {
     paid_held: u8,
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
+    /// A read of the event's group (`ObjSet::EventGroup`, [`reads_event_group`]).
+    event_group: bool,
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
     counted: Vec<(Option<Counter>, u8)>,
+    /// The history tests a condition makes of a target ([`history`]).
+    history: Vec<(u8, Filter)>,
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
@@ -179,6 +190,13 @@ pub(super) fn reads_outer(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.outer
+}
+
+/// Whether the body reads its trigger event's group (`ObjSet::EventGroup`, CR 603.12).
+pub(super) fn reads_event_group(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.event_group
 }
 
 /// Bit mask of cost part indexes `k` the body reads as an object's power
@@ -323,7 +341,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
-        ObjSet::EventGroup | ObjSet::Held => seen.outer = true,
+        ObjSet::EventGroup => seen.event_group = true,
+        ObjSet::Held => seen.outer = true,
         ObjSet::Created(_) | ObjSet::Found(_) => {}
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
@@ -393,7 +412,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
-        | Filter::HasFamily(_) => {}
+        | Filter::IsAttached
+        | Filter::HasFamily(_)
+        | Filter::CastFrom(_) => {}
     }
 }
 
@@ -430,6 +451,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
+            | Expr::SpellsLastTurnMax
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
@@ -488,13 +510,20 @@ fn cond(c: &Cond, seen: &mut Seen) {
             value(a, seen);
             value(b, seen);
         }
+        Cond::Is(ObjRef::Paid(k), f) => {
+            note_paid_cond(*k, f, seen);
+            filter(f, seen);
+        }
         Cond::Is(o, f) => {
             obj_ref(*o, seen);
             if let ObjRef::Target(i) = *o {
                 note_info(i, seen);
+                history::note(i, f, seen);
             }
             filter(f, seen);
         }
+        // `routine::flow::test` pushes the negation into the filter.
+        Cond::Not(x) if matches!(&**x, Cond::Is(ObjRef::Target(_), _)) => history::not_is(x, seen),
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -510,7 +539,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
-        Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::DayNight(_) => {}
+        Cond::SubjectHadCounters
+        | Cond::SubjectCounters(..)
+        | Cond::DayNight(_)
+        | Cond::FlipWon => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) => {}
@@ -528,6 +560,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::AltCostPaid
         | Cond::SourceCast(_)
         | Cond::Renowned
+        | Cond::TributeNotPaid
         | Cond::DefenderHasMostLife => {}
     }
 }
@@ -594,6 +627,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             recipient(to, seen);
             value(amount, seen);
         }
+        Effect::RedirectNext { shield, .. } => effect(shield, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {
@@ -622,7 +656,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::TapAnyNumber { set: s, .. }
         | Effect::PutWithCounter { set: s, .. }
         | Effect::Reveal(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) => obj_ref(*o, seen),
+        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => {
+            obj_ref(*o, seen)
+        }
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);
@@ -650,6 +686,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
         | Effect::CreateTokensTapped(k) => tokens(k, seen),
+        Effect::CreateTokensSized(k, (p, n)) => {
+            tokens(k, seen);
+            value(p, seen);
+            value(n, seen);
+        }
         other => effect_rest(other, seen),
     }
 }
@@ -666,8 +707,12 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         } => branches(c, then, otherwise, seen),
         Effect::May(v) | Effect::MayOnceEachTurn(v) => effects(v, seen),
         Effect::MayBy(p, v) => may_by(*p, v, seen),
-        // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
-        Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
+        Effect::ChooseOne(arms) | Effect::MayElse(arms) => exclusive_lists(&arms[..], seen),
+        Effect::MayCast(arms) => exclusive_lists(&arms[..], seen),
+        Effect::MayByElse(p, arms) => {
+            player_ref(*p, seen);
+            exclusive_lists(&arms[..], seen)
+        }
         Effect::ChooseAmong(lists) => exclusive_lists(lists, seen),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
@@ -688,34 +733,26 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::ExtraTurn(p) | gx_ir::effect::KeywordAct::RingTempts(p) => {
                 player_ref(*p, seen)
             }
-            gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
+            gx_ir::effect::KeywordAct::BecomeDayNight(_)
+            | gx_ir::effect::KeywordAct::BecomeCrewed => {}
+            gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {
+                obj_set(what, seen);
+                player_ref(*player, seen);
+                obj_set(host, seen);
+            }
+            gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
+            gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
                 player_ref(*who, seen);
                 value(count, seen);
             }
+            gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
         },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
         // keeps an exhaustive match over `Effect`).
         other => seam::other(other, seen),
     }
-}
-
-/// `MayBy`'s reads: the deciding player, then the steps.
-fn may_by(who: PlayerRef, steps: &[Effect], seen: &mut Seen) {
-    player_ref(who, seen);
-    effects(steps, seen);
-}
-
-/// `DamageFrom`'s reads: its source (whose information a target source
-/// keeps, CR 608.2h), recipient and amount.
-fn damage_from(source: ObjRef, to: &Recipient, amount: &Value, seen: &mut Seen) {
-    obj_ref(source, seen);
-    if let ObjRef::Target(i) = source {
-        note_info(i, seen);
-    }
-    recipient(to, seen);
-    value(amount, seen);
 }

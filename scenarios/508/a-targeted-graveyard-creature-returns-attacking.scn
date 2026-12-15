@@ -1,0 +1,40 @@
+# Four seats. Real creature 7e9d61d3-6ba7-45ac-a55c-a2f36595c5d2 (2/2) returns
+# a targeted graveyard creature tapped and attacking when it attacks (CR 508.4,
+# 508.7). p1 attacks p2, chooses p3 for the returned 2/2; p2 and p3 each take 2.
+scenario a-targeted-graveyard-creature-returns-attacking
+cites 508.4 508.7
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack graveyard oracle multiplayer
+def "Stand-in Caller" oracle 7e9d61d3-6ba7-45ac-a55c-a2f36595c5d2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+card p1 battlefield "Stand-in Caller" as @caller
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @caller p2
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose 1
+p1 pass-to p1 main2
+[expect]
+life p2 38
+life p3 38
+life p4 40
+count p1 graveyard 0

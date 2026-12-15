@@ -384,3 +384,36 @@ fn a_fork_carries_the_open_mark() {
     assert_eq!(fork_buf, buf);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// A caller `Undo` mark over an open game mark defers closing the older mark
+/// and restores it byte-for-byte on rollback.
+#[test]
+fn caller_over_mark_defers_older_game_close_and_restores_on_rollback() {
+    let armed = gx_alloc::check::arm();
+    let (mut buf, mut reg) = (MarkBuffer::<MARK_BUFFER_BYTES>::ZERO, region_bytes());
+    let m0 = buf.open(state(10)).unwrap();
+    write(&mut buf, &mut reg, 0, 0, 0, &[1; 8]).unwrap();
+    let (root_buf, root_reg) = (buf, reg);
+    let caller = buf.open_caller(state(20)).unwrap();
+    assert!(buf.has_caller_above(m0) && !buf.has_caller_above(caller));
+    buf.close_game(m0).unwrap();
+    assert_eq!(buf.close_game(m0), Err(MarkError::NoMark));
+    assert_eq!(buf.open_marks(), 2);
+    let m2 = buf.open(state(30)).unwrap();
+    write(&mut buf, &mut reg, 1, 0, 4, &[2; 8]).unwrap();
+    let m3 = buf.open(state(40)).unwrap();
+    assert_eq!(buf.close_game(m2), Err(MarkError::NotNewest));
+    buf.close_game(m3).unwrap();
+    buf.close_game(m2).unwrap();
+    assert_eq!(buf.open_marks(), 2);
+    let mut target = Flat {
+        bytes: &mut reg,
+        stride: STRIDE,
+    };
+    buf.rollback(caller, &mut target, &mut []).unwrap();
+    assert_eq!((reg, buf), (root_reg, root_buf));
+    assert!(!buf.has_caller_above(m0));
+    buf.close_game(m0).unwrap();
+    assert_eq!(buf, MarkBuffer::ZERO);
+    assert_eq!(armed.disarm(), 0);
+}

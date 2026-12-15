@@ -1,0 +1,45 @@
+# Four seats. A real artifact creature (Oracle id 922a030c-857b-4c61-93df-b70ebb32abd3) says other
+# artifacts its controller controls have ward {2} (CR 702.21a, 613.1f). Another artifact creature of
+# that controller has ward, and an opponent's spell that targets it with only {G} in the pool is
+# countered unless that player pays {2} (CR 702.21a), which they cannot: the spell is countered
+# and the creature keeps its size. The granting creature's own ward is its printed one.
+scenario a-real-artifact-lord-grants-ward-two-to-other-artifacts-you-control
+cites 702.21a 613.1f
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword static ward oracle multiplayer
+def "Bronze Lord" oracle 922a030c-857b-4c61-93df-b70ebb32abd3
+def "Tin Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Bronze Lord" as @lord
+card p1 battlefield "Tin Myr" as @myr
+card p1 battlefield "Plain Bear" as @bear
+card p2 hand "Swell" as @s
+mana p2 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+has-keyword @myr ward
+has-keyword @lord ward
+not-keyword @bear ward
+
+[actions]
+p2 cast @s target @myr
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+zone @s graveyard
+stats @myr 2 1

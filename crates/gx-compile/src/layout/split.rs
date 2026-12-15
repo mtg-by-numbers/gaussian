@@ -67,10 +67,50 @@ pub fn mana_split(
     let Some(split) = routine::mana_choices(body)? else {
         return Ok(None);
     };
-    let parts: Vec<Part> = halves(cost)
+    let mut parts: Vec<Part> = halves(cost)
         .into_iter()
         .flat_map(|c| split.iter().map(move |(b, id)| (c.clone(), b.clone(), *id)))
         .collect();
+    parts.extend(none(cost, limits, &split));
     let mana = |(c, b, id): &Part| ability_row(c, limits, b, st, *id).is_ok_and(|r| r.mana);
     Ok(Some(parts).filter(|v| v.first().is_none_or(mana)))
+}
+
+/// The ability that stands for "no type to produce" (CR 106.7) beside the
+/// per-type abilities of a "could produce" body: when no permanent could make
+/// any of the types the split has, the activation is still legal and adds no
+/// mana. Its body adds zero of each type, which is what the leg reads
+/// (`gx_prog::spell_legs::COULD_NONE`); `None` for any other ability.
+fn none(cost: &Cost, limits: &gx_ir::ability::Limits, split: &[(Body, u8)]) -> Option<Part> {
+    use gx_ir::ability::ActCond;
+    use gx_ir::effect::Effect;
+    // A hybrid cost splits into halves, each its own cost: not built.
+    if !matches!(limits.cond, Some(ActCond::CouldProduce(_)))
+        || halves(cost).len() != 1
+        || crate::toggle::on("could-twin-dropped")
+    {
+        return None;
+    }
+    let (first, _) = split.first()?;
+    let mut types = Vec::new();
+    for (b, _) in split {
+        let [Effect::AddMana(v)] = b.effects.as_slice() else {
+            return None;
+        };
+        let &[(m, 1)] = v.as_slice() else {
+            return None;
+        };
+        if !types.contains(&m) {
+            types.push(m);
+        }
+    }
+    let mut body = first.clone();
+    body.effects = vec![Effect::AddMana(types.into_iter().map(|m| (m, 0)).collect())];
+    Some((cost.clone(), body, 0))
+}
+
+/// Whether `body` is the one [`none`] makes: it adds zero of every type it names.
+pub fn is_none(body: &Body) -> bool {
+    use gx_ir::effect::Effect;
+    matches!(body.effects.as_slice(), [Effect::AddMana(v)] if !v.is_empty() && v.iter().all(|&(_, n)| n == 0))
 }

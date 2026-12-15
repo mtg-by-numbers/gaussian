@@ -1,5 +1,5 @@
-# A Food token is a colourless Food artifact token with "{2}, {T},
-# Sacrifice this token: You gain 3 life" (CR 111.10b).
+# A Food token is a colourless Food artifact token whose ability pays {2},
+# taps, and sacrifices itself to gain 3 life (CR 111.10b).
 scenario a-food-token-gains-three-life
 cites 111.10 111.10b
 source cr-rule 111.10b

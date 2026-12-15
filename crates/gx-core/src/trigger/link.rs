@@ -38,6 +38,9 @@ pub const NAMED: u8 = 8;
 /// `Delayed.flags` bit 4: the record owns held-object rows in the links pool
 /// under [`HELD_ID`] with `value == row` (CR 603.7c, 400.7; `trigger::held`).
 pub const HELD: u8 = 16;
+/// `Delayed.flags` bit 5: the record lasts until its controller's next turn begins
+/// (CR 611.2a, 603.7; `gx_prog::delayed::UNTIL_TURN`).
+pub const UNTIL_TURN: u8 = 32;
 /// The engine link id under which a [`HELD`] delayed record stores each owned
 /// object in the links pool (`marks::link::HELD`).
 pub const HELD_ID: u16 = crate::marks::link::HELD;
@@ -224,9 +227,26 @@ pub fn reflexive_for<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    (source, routine, ctl): (u32, u16, u8),
+    ids: (u32, u16, u8),
     amount: u32,
     seat: Option<u8>,
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    reflexive_group::<J, L, G>(g, d, log, ids, amount, (seat, 0))
+}
+
+/// [`reflexive_for`] whose trigger also holds `group`, a live object the first
+/// trigger's event named (or `0`), as a one-member event group, which its
+/// routine reads as "that creature" (CR 603.12, 603.2).
+pub fn reflexive_group<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (source, routine, ctl): (u32, u16, u8),
+    amount: u32,
+    (seat, group): (Option<u8>, u32),
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
@@ -245,7 +265,7 @@ where
         group_at: 0,
         reserve: seat.map_or(0, |s| u16::from(s) + 1),
     };
-    let mut w = [0u16; TRIG_RECORD_WORDS + TRIG_LKI_WORDS];
+    let mut w = [0u16; TRIG_RECORD_WORDS + TRIG_LKI_WORDS + 3];
     bytes_to_words(&pending_to_bytes(&p), &mut w);
     let mut ev = Event::new(K::TriggerPend, batch);
     let mut n = TRIG_RECORD_WORDS;
@@ -256,6 +276,14 @@ where
         bytes_to_words(&img, at);
         ev = ev.with_cause(pbit::SOURCE_LKI);
         n += TRIG_LKI_WORDS;
+    }
+    if group != 0 {
+        // As `pend_named` lays out a one-member live group after the images.
+        if let Some(dst) = w.get_mut(n..n + 3) {
+            dst.copy_from_slice(&[1, group as u16, (group >> 16) as u16]);
+        }
+        n += 3;
+        ev = ev.with_cause(ev.cause | pbit::GROUP);
     }
     emit::<J, L, G>(g, d, log, &ev, w.get(..n).ok_or(TrigError::Full)?)?;
     Ok(())

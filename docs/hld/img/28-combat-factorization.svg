@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="s28cf" viewBox="0 0 856 408" width="856" height="408" role="img" aria-label="Combat factorization comparing flat extendable pick-lists and sequential substeps with Menace pruning and closing batches">
+<title>Combat factorization comparing flat extendable pick-lists and sequential substeps with Menace pruning and closing batches</title>
+<style>.s28cf text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.s28cf .m{font-family:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,monospace}.s28cf .b{font-weight:600;font-size:12.5px}.s28cf .s{font-weight:600;font-size:11px}.s28cf .mu{fill:var(--svg-muted,#5d6570);font-size:10.5px}.s28cf .chip{fill:var(--svg-bg,#ffffff)}.s28cf .c1b{fill:color-mix(in srgb,#2f6fd6 5%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.s28cf .c2b{fill:color-mix(in srgb,#1f8a4c 5%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.s28cf .c3b{fill:color-mix(in srgb,#b07d00 6%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.s28cf .c4b{fill:color-mix(in srgb,#c9432c 5%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.2}.s28cf .tkb{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.5}.s28cf .prvb{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 3%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.s28cf .extb{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 2%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.s28cf .c1t{fill:color-mix(in srgb,#2f6fd6 80%,var(--svg-fg,#1c2128))}.s28cf .c2t{fill:color-mix(in srgb,#1f8a4c 80%,var(--svg-fg,#1c2128))}.s28cf .c3t{fill:color-mix(in srgb,#b07d00 76%,var(--svg-fg,#1c2128))}.s28cf .c4t,.s28cf .tr{fill:color-mix(in srgb,#c9432c 78%,var(--svg-fg,#1c2128))}.s28cf .kt{fill:var(--svg-accent,#0b6e69)}.s28cf .c1n{fill:color-mix(in srgb,#2f6fd6 13%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.s28cf .c2n{fill:color-mix(in srgb,#1f8a4c 13%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.s28cf .c3n{fill:color-mix(in srgb,#b07d00 13%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.s28cf .c4n,.s28cf .bad{fill:color-mix(in srgb,#c9432c 15%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.3}.s28cf .key{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 17%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.6}.s28cf .st0{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.s28cf .eng{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.s28cf .p1{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1}.s28cf .p2{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1}.s28cf .p3{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1}.s28cf .pk{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 16%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1}.s28cf .p0{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1}.s28cf .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.s28cf .lk{stroke:var(--svg-accent,#0b6e69);stroke-width:1.5;fill:none}.s28cf .lb{stroke:#2f6fd6;stroke-width:1.4;fill:none}.s28cf .la{stroke:#b07d00;stroke-width:1.4;fill:none}.s28cf .lr{stroke:#c9432c;stroke-width:1.5;fill:none}.s28cf .dsh{stroke-dasharray:5 3}.s28cf .wall{stroke:var(--svg-accent,#0b6e69);stroke-width:2;stroke-dasharray:6 4;fill:none}.s28cf .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.s28cf .ah{fill:var(--svg-muted,#5d6570)}.s28cf .ak{fill:var(--svg-accent,#0b6e69)}.s28cf .ab{fill:#2f6fd6}.s28cf .aa{fill:#b07d00}.s28cf .ar{fill:#c9432c}.s28cf .el{font-size:10.5px;fill:var(--svg-muted,#5d6570);paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:4px}@media (prefers-color-scheme: dark){.s28cf text{fill:#dde2e7}.s28cf .mu{fill:#9aa3ad}.s28cf .chip{fill:#111417}.s28cf .c1b{fill:#10192b;stroke:#5d90e8}.s28cf .c2b{fill:#0f1e16;stroke:#4eb879}.s28cf .c3b{fill:#1f190a;stroke:#d9a93a}.s28cf .c4b{fill:#24120e;stroke:#e06c56}.s28cf .tkb{fill:#0f2120;stroke:#5ec4bc}.s28cf .prvb{fill:#15191e;stroke:#7b848e}.s28cf .extb{fill:#14181c;stroke:#7b848e}.s28cf .c1t{fill:#7fa8ee}.s28cf .c2t{fill:#4eb879}.s28cf .c3t{fill:#d9a93a}.s28cf .c4t,.s28cf .tr{fill:#e06c56}.s28cf .kt{fill:#5ec4bc}.s28cf .c1n{fill:#1a2a45;stroke:#5d90e8}.s28cf .c2n{fill:#16301f;stroke:#4eb879}.s28cf .c3n{fill:#2c230f;stroke:#d9a93a}.s28cf .c4n,.s28cf .bad{fill:#3a1d17;stroke:#e06c56}.s28cf .key{fill:#15302e;stroke:#5ec4bc}.s28cf .st0{fill:#1c2126;stroke:#9aa3ad}.s28cf .eng{stroke:#9aa3ad}.s28cf .p1{fill:#1a2a45;stroke:#5d90e8}.s28cf .p2{fill:#16301f;stroke:#4eb879}.s28cf .p3{fill:#2c230f;stroke:#d9a93a}.s28cf .pk{fill:#15302e;stroke:#5ec4bc}.s28cf .p0{fill:#1c2126;stroke:#9aa3ad}.s28cf .ln{stroke:#9aa3ad}.s28cf .lk{stroke:#5ec4bc}.s28cf .lb{stroke:#5d90e8}.s28cf .la{stroke:#d9a93a}.s28cf .lr{stroke:#e06c56}.s28cf .wall{stroke:#5ec4bc}.s28cf .sep{stroke:#353c43}.s28cf .ah{fill:#9aa3ad}.s28cf .ak{fill:#5ec4bc}.s28cf .ab{fill:#5d90e8}.s28cf .aa{fill:#d9a93a}.s28cf .ar{fill:#e06c56}.s28cf .el{fill:#9aa3ad;stroke:#111417}}</style>
+<defs><marker id="s28cf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="s28cf-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ak"/></marker><marker id="s28cf-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ab"/></marker><marker id="s28cf-am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker><marker id="s28cf-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text x="14" y="21" class="b" style="font-size:13.5px">§1 &amp; §4 Combat factorization: pick-lists vs. sequential substeps</text>
+<text x="842" y="21" text-anchor="end" class="mu">Example: Attacker A1 has Menace (CR 702.111b); defenders B1, B2</text>
+<rect x="14" y="42" width="134" height="334" rx="10" class="tkb"/>
+<rect x="26" y="34" width="93" height="16" rx="3" class="chip"/><text x="31" y="46" class="s kt">declare frame</text>
+<text x="81" y="66" text-anchor="middle" class="mu">CR 508.1 / 509.1</text>
+<rect x="26" y="82" width="110" height="62" rx="6" class="key"/>
+<text x="81" y="103" text-anchor="middle" class="b">Undo mark (D6)</text>
+<text x="81" y="119" text-anchor="middle" class="mu">always open in</text>
+<text x="81" y="132" text-anchor="middle" class="mu">store (Slice 3a)</text>
+<rect x="26" y="164" width="110" height="84" rx="6" class="c2n"/>
+<text x="81" y="185" text-anchor="middle" class="b">Flow solver</text>
+<text x="81" y="201" text-anchor="middle" class="mu m">BlockProblem</text>
+<text x="81" y="216" text-anchor="middle" class="mu">in Scratch (D2)</text>
+<text x="81" y="232" text-anchor="middle" class="mu m">skip_mask: u64</text>
+<rect x="26" y="268" width="110" height="72" rx="6" class="st0"/>
+<text x="81" y="292" text-anchor="middle" class="b">No 32-node</text>
+<text x="81" y="308" text-anchor="middle" class="b">clone budget</text>
+<text x="81" y="326" text-anchor="middle" class="mu">0 heap alloc</text>
+<rect x="170" y="42" width="424" height="94" rx="10" class="c1b"/>
+<rect x="182" y="34" width="232" height="16" rx="3" class="chip"/><text x="187" y="46" class="s c1t">native · flat extendable pick-lists</text>
+<rect x="184" y="62" width="182" height="58" rx="6" class="c1n"/>
+<text x="275" y="83" text-anchor="middle" class="b">(creature, target) + DONE</text>
+<text x="275" y="99" text-anchor="middle" class="mu">1 step to declare 0 attackers</text>
+<text x="275" y="112" text-anchor="middle" class="mu">zero creature-order bias</text>
+<path d="M366 91H398" class="lb" marker-end="url(#s28cf-b)"/>
+<rect x="398" y="62" width="182" height="58" rx="6" class="c1n"/>
+<text x="489" y="83" text-anchor="middle" class="b">Extendable prefixes</text>
+<text x="489" y="99" text-anchor="middle" class="mu">every step keeps M reachable</text>
+<text x="489" y="112" text-anchor="middle" class="mu">core, gx-search, gx-web</text>
+<path d="M148 91H184" class="lk" marker-end="url(#s28cf-k)"/>
+<rect x="170" y="156" width="424" height="220" rx="10" class="c3b"/>
+<rect x="182" y="148" width="276" height="16" rx="3" class="chip"/><text x="187" y="160" class="s c3t">substeps · per-creature sequence (§4, GNN)</text>
+<rect x="184" y="218" width="128" height="72" rx="6" class="c3n"/>
+<text x="248" y="238" text-anchor="middle" class="b">Substep 1: B1</text>
+<text x="248" y="254" text-anchor="middle" class="mu m">can_skip(mask)</text>
+<text x="248" y="268" text-anchor="middle" class="mu m">options_excluding</text>
+<text x="248" y="282" text-anchor="middle" class="s c3t">pick A1 or skip</text>
+<path d="M148 254H184" class="la" marker-end="url(#s28cf-am)"/>
+<path d="M312 238H342V198H370" class="lk" marker-end="url(#s28cf-k)"/>
+<text x="336" y="189" text-anchor="middle" class="el kt">B1→A1</text>
+<rect x="370" y="170" width="210" height="58" rx="6" class="c2n"/>
+<text x="475" y="190" text-anchor="middle" class="b">Substep 2: B2 (A1 legal)</text>
+<text x="475" y="206" text-anchor="middle" class="mu">can_skip=false if A1 needs 2nd</text>
+<text x="475" y="219" text-anchor="middle" class="mu">or offers (B2, A1) for Menace</text>
+<path d="M312 272H342V316H370" class="lr" marker-end="url(#s28cf-r)"/>
+<text x="336" y="334" text-anchor="middle" class="el tr">B1 skip</text>
+<rect x="370" y="264" width="210" height="98" rx="6" class="bad"/>
+<text x="475" y="285" text-anchor="middle" class="b c4t">Menace trap pruned (702.111b)</text>
+<text x="475" y="302" text-anchor="middle" style="font-size:10.5px">skip_mask |= B1 ⇒ only B2 left</text>
+<text x="475" y="317" text-anchor="middle" style="font-size:10.5px">options_excluding prunes (B2, A1)</text>
+<text x="475" y="333" text-anchor="middle" class="mu">no 2nd blocker can satisfy Menace</text>
+<text x="475" y="350" text-anchor="middle" class="s c4t">Substep 2 offers only skip / A2</text>
+<rect x="618" y="42" width="224" height="334" rx="10" class="c2b"/>
+<rect x="630" y="34" width="119" height="16" rx="3" class="chip"/><text x="635" y="46" class="s c2t">commit &amp; rollback</text>
+<path d="M580 91H664V102" class="lb" marker-end="url(#s28cf-b)"/>
+<path d="M580 199H600V124H630" class="lk" marker-end="url(#s28cf-k)"/>
+<path d="M580 306H611V150H630" class="la" marker-end="url(#s28cf-am)"/>
+<rect x="630" y="102" width="170" height="64" rx="6" class="c3n"/>
+<text x="715" y="123" text-anchor="middle" class="b">Lock costs &amp; verify M</text>
+<text x="715" y="139" text-anchor="middle" class="mu m">pc::TOTAL (508.1h, 509.1d)</text>
+<text x="715" y="154" text-anchor="middle" class="mu">mana window if tax &gt; 0</text>
+<path d="M715 166V198" class="lr" marker-end="url(#s28cf-r)"/>
+<text x="723" y="187" class="el tr">cost fails (CR 734)</text>
+<rect x="630" y="198" width="170" height="52" rx="6" class="bad"/>
+<text x="715" y="219" text-anchor="middle" class="b c4t">Rollback to undo mark</text>
+<text x="715" y="236" text-anchor="middle" class="mu">truncate stack · emit nothing</text>
+<path d="M800 134H822V314H800" class="lk" marker-end="url(#s28cf-k)"/>
+<text x="822" y="226" text-anchor="middle" class="el kt">paid</text>
+<rect x="630" y="274" width="170" height="84" rx="6" class="key"/>
+<text x="715" y="297" text-anchor="middle" class="b">Closing trigger batch</text>
+<text x="715" y="314" text-anchor="middle" class="mu m">CR 508.1m · CR 509.1i</text>
+<text x="715" y="330" text-anchor="middle" class="mu">Slice 1 (216bee5da): 4-seat</text>
+<text x="715" y="345" text-anchor="middle" class="mu">triggers see whole board</text>
+<text x="14" y="396" class="mu">Both tracks share one authoritative solver and closing batch; D6 undo marks keep store forks clean.</text>
+</svg>

@@ -1,7 +1,6 @@
-//! Graft (CR 702.58a): "Graft N" means "This permanent enters with N +1/+1
-//! counters on it" and "Whenever another creature enters, if this permanent
-//! has a +1/+1 counter on it, you may move a +1/+1 counter from this permanent
-//! onto that creature." One printed ability is two: the entry counters
+//! Graft (CR 702.58a): "Graft N" means it enters with N +1/+1 counters, and
+//! when another creature enters while it has a +1/+1 counter, it may move one
+//! onto that creature. One printed ability is two: the entry counters
 //! (`Ability::Enter`, CR 614.1c, 122.6) and the enters trigger with its
 //! intervening "if" (CR 603.4) and optional single-counter move (CR 608.2d,
 //! 122.5). Each instance works separately (CR 702.58b): entry counters add up

@@ -1,6 +1,6 @@
-# "When this creature is turned face up, untap it" (CR 708.8): turning a
+# A trigger on a permanent being turned face up that untaps it (CR 708.8): turning a
 # face-down permanent face up gives it its face-up values (a 2/3 again) and
-# triggers its own "turned face up" ability; the same card already face up
+# triggers its own turned-face-up ability; the same card already face up
 # does not hear another permanent being turned face up.
 scenario a-real-card-triggers-when-it-is-turned-face-up
 cites 708.8

@@ -232,10 +232,10 @@ fn a_posed_attack_decision_asks_each_permanent_once() {
         w.create(BEAR, a);
     }
     let (_, more) = reach(&mut w, DecisionKind::DeclareAttackers);
-    // Ten more permanents cost twenty more asks: one for the listing, one for
-    // the attack-cost check that opens the undo mark. A listing made twice
-    // would cost thirty.
-    assert_eq!(more - calls, 20, "{calls} then {more}");
+    // Ten more permanents cost ten more asks: one per permanent for the
+    // listing (508.1a always opens the undo mark without a separate cost scan).
+    // A listing made twice would cost twenty.
+    assert_eq!(more - calls, 10, "{calls} then {more}");
 }
 
 /// `legal::keep` gives a scratch the list of a posed decision as `step` left

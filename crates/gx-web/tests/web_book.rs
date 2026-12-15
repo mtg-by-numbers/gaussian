@@ -1,6 +1,6 @@
 //! A web table's program (`gx_web::book::Book`) answers every `Program`
 //! read as the `RealBook` it holds, the defaulted methods included. On main
-//! before this change `Book` dropped `has_landwalk`, `has_flex_mana` and
+//! before this change `Book` dropped `has_landwalk`, `Features::flex_mana` and
 //! `basic_land_subtypes`, so web tables never applied landwalk in block
 //! legality (CR 702.14) and never counted a land with a choice of colours in
 //! autopay or the mana potential (CR 106.1). The first test is written in
@@ -83,11 +83,11 @@ fn a_web_table_applies_landwalk_and_flex_mana() {
     let inner = program();
     let book = Book::Shared(inner);
     assert!(book.has_landwalk(), "landwalk (CR 702.14)");
-    assert!(book.has_flex_mana(), "a choice of colours (CR 106.1)");
+    assert!(book.features().flex_mana, "a choice of colours (CR 106.1)");
     assert_ne!(book.basic_land_subtypes(), [0; 5]);
     assert_eq!(book.basic_land_subtypes(), inner.basic_land_subtypes());
     let own = Book::Own(std::sync::Arc::new(build()));
-    assert!(own.has_landwalk() && own.has_flex_mana());
+    assert!(own.has_landwalk() && own.features().flex_mana);
 }
 
 /// Every other read answers as the inner program, per card and per routine.

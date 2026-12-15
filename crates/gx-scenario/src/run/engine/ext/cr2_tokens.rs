@@ -70,15 +70,23 @@ pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
     let mut claimed: Vec<usize> = g
         .handles
         .values()
-        .filter(|b| b.obj.incarnation != AWAITED)
+        .filter(|b| {
+            b.obj.incarnation != AWAITED
+                && g.g
+                    .regions()
+                    .slots
+                    .get(usize::from(b.obj.slot))
+                    .is_some_and(|s| s.card == b.card)
+        })
         .map(|b| usize::from(b.obj.slot))
         .collect();
     for (_, h, card) in waiting {
         let found = {
-            // An emblem is no token (CR 114.1) but is made as one is, in the command zone.
+            // An emblem is no token (CR 114.1) but is made as one is, in the command zone;
+            // a melded permanent replaces its halves' slots with the combined card (CR 713).
             let command = zone::command(g.n());
             let r = g.g.regions();
-            let made = |s: &Slot| s.status & status::TOKEN != 0 || s.zone == command;
+            let made = |s: &Slot| s.status & status::TOKEN != 0 || s.zone == command || s.pile != 0;
             (0..r.slots.len()).find(|&i| {
                 !zone::bit(r.free, i)
                     && !claimed.contains(&i)

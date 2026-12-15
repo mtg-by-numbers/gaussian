@@ -78,5 +78,6 @@ fn build(a: &Value, clauses: &[Value]) -> Result<Effect, Refusal> {
         ability_any_zone: any_zone,
         prohibition: false,
         of_chosen: Some(of),
+        spell_prop: None,
     })))
 }

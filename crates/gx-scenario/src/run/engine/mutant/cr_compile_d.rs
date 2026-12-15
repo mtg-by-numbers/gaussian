@@ -28,6 +28,9 @@ group! {
     /// "[This card] can be your commander" is read as no ability: the deck
     /// check refuses a planeswalker commander that has it (wrong, CR 903.3a).
     CanBeCommanderDropped,
+    /// A real card's own "any number" or "up to N" copies text is read as no
+    /// ability: the deck check holds it to the row's limit (wrong, CR 113.6n).
+    DeckCopiesDropped,
     /// "After this phase, there is an additional combat phase" compiles to
     /// nothing: the turn goes on to its main phase (wrong, CR 500.8).
     AdditionalCombatDropped,
@@ -51,6 +54,12 @@ group! {
     /// "The number of +1/+1 counters on that creature" counts its -1/-1
     /// counters instead (wrong, CR 122.1).
     CountersOnReadsOtherKind,
+    /// "If it was dealt damage this turn" of an exiled target is tested after
+    /// the move, where its history is gone (wrong, CR 608.2h, 400.7).
+    HistoryTestAfterMove,
+    /// "Take the initiative" designates the monarch instead: the holder of the
+    /// initiative stays as it was (wrong, CR 727.1, 727.3).
+    TakeInitiativeMakesMonarch,
     /// "Remove a counter" puts the counter on instead (wrong, CR 122.1).
     RemoveCountersAdds,
     /// "If this (a creature an opponent controls) would die, exile it
@@ -153,6 +162,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-planeswalker-that-can-be-your-commander-leads-a-deck"],
     ),
     (
+        M::DeckCopiesDropped,
+        &["113.6n"],
+        &["a-real-card-sets-its-own-copy-limit-for-the-deck"],
+    ),
+    (
         M::AdditionalCombatDropped,
         &["500.8"],
         &["a-real-attack-trigger-adds-a-combat-phase-after-this-one"],
@@ -192,6 +206,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CountersOnReadsOtherKind,
         &["601.2c"],
         &["a-real-spell-reads-the-counters-on-its-target"],
+    ),
+    (
+        M::HistoryTestAfterMove,
+        &["608.2h"],
+        &["an-exiled-target-was-dealt-damage-this-turn-by-last-known-information"],
     ),
     (
         M::RemoveCountersAdds,
@@ -301,6 +320,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TakeInitiativeMakesMonarch,
+        &["727.1", "727.3"],
+        &["a-real-card-takes-the-initiative-from-its-holder"],
+    ),
+    (
         M::PayAnyPerformedIsFlag,
         &["107.14"],
         &["a-real-payment-of-any-amount-of-energy-deals-that-much"],
@@ -318,6 +342,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LoyaltyMinusAdds, "gx-compile::routine::m1p_loyalty"),
     (M::PrintedLoyaltyIsOne, "gx-front::lower::lanes::m1p_loyalty"),
     (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
+    (M::DeckCopiesDropped, "gx-compile::layout::identity"),
     (M::AdditionalCombatDropped, "gx-compile::routine::m1p_combat"),
     (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
     (M::SacrificeThisSkipped, "gx-compile::routine::sacrifice"),
@@ -325,6 +350,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachInstrToSource, "gx-compile::routine::attach"),
     (M::CountersDoubledByOne, "gx-compile::routine::counters_on"),
     (M::CountersOnReadsOtherKind, "gx-compile::routine::counters_on"),
+    (M::HistoryTestAfterMove, "gx-compile::routine::counters_on"),
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
@@ -349,6 +375,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
     (M::PayAnyPerformedIsFlag, "gx-compile::routine::pay_any"),
+    (M::TakeInitiativeMakesMonarch, "gx-compile::routine::seam"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -361,6 +388,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::LoyaltyMinusAdds => "loyalty-minus-adds",
         M::PrintedLoyaltyIsOne => "printed-loyalty-is-one",
         M::CanBeCommanderDropped => "can-be-commander-dropped",
+        M::DeckCopiesDropped => "deck-copies-dropped",
+        M::TakeInitiativeMakesMonarch => "take-initiative-makes-monarch",
         M::AdditionalCombatDropped => "additional-combat-dropped",
         M::FightFirstFightsItself => "fight-first-fights-itself",
         M::SacrificeThisSkipped => "sacrifice-this-skipped",
@@ -368,6 +397,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttachInstrToSource => "attach-to-source",
         M::CountersDoubledByOne => "counters-doubled-by-one",
         M::CountersOnReadsOtherKind => "counters-on-reads-other-kind",
+        M::HistoryTestAfterMove => "history-test-after-move",
         M::RemoveCountersAdds => "remove-counters-adds",
         M::DiesInsteadAnyObject => "dies-instead-any-object",
         M::GainLifeTimesAdds => "gain-life-times-adds",

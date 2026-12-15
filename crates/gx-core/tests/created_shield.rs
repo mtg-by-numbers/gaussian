@@ -535,10 +535,11 @@ fn shield_op_form_index_serves_two_body_rows_and_rejects_bad_form() {
 
     let mut pcx = PullCx::new(&Cards, &mut *x);
     let (t, o) = (target.to_u32(), other.to_u32());
-    for (a, b, both) in [(o, t, false), (t, o, false), (t, t, true)] {
+    // Both rows serve the last one, and each prevents all of it: no choice (CR 616.1, 615.6).
+    for (a, b) in [(o, t), (t, o), (t, t)] {
         let hit = Event::new(K::DamageDealt, 0).with_a(a).with_b(b).with_c(2).with_flags(DEALT_COMBAT);
         let out = act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &[hit], &[], &[]).unwrap();
-        assert!(if both { matches!(out, Acted::Suspended { .. }) } else { matches!(out, Acted::Done { result: r, .. } if r & result::PREVENTED != 0) });
+        assert!(matches!(out, Acted::Done { result: r, .. } if r & result::PREVENTED != 0));
     }
     assert_eq!((g.slots[target.slot as usize].damage, g.slots[other.slot as usize].damage), (0, 0));
 

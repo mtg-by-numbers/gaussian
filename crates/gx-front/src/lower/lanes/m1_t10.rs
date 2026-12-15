@@ -52,7 +52,7 @@ fn exempt(a: &Value, k: &str) -> bool {
 
 /// The one `PlayCards` argument object this lane lowers: an `Either` over
 /// the card exiled with the source, cast free, exactly one, not into exile.
-fn hidden_card(a: &Value) -> bool {
+pub(super) fn hidden_card(a: &Value) -> bool {
     if !crate::lower::play::plain_terms(a)
         .is_some_and(|(cost, exile)| cost.str() == Some("Free") && exile == &Value::Bool(false))
     {

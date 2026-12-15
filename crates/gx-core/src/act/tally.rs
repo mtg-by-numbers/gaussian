@@ -56,6 +56,9 @@
 //!   or a battle sets none (CR 508.1b), nor one put onto the battlefield
 //!   attacking (CR 508.4). Read with `BIT_COUNT`.
 //!
+//! - [`CAST_FROM_YARD`] (21): a committed spell cast from a graveyard (CR 601.2a)
+//!   counts once for its caster, read from the cast event's zone.
+//!
 //! - Watches (#4400, `Program::history_watches`; ids `WATCH_FROM + k`): a
 //!   permanent that enters under a seat's control and passes watch `k`'s
 //!   filter, tested on the post-batch `chars` (CR 603.6a, 613), or a
@@ -121,6 +124,8 @@ pub(crate) const SACRIFICES: usize = gx_prog::spell::tally::SACRIFICES as usize;
 pub(crate) const DESCENDED: usize = gx_prog::spell::tally::DESCENDED as usize;
 /// The `gx_prog::spell::tally::TOKENS_CREATED` id, as an index.
 pub(crate) const TOKENS_CREATED: usize = gx_prog::spell::tally::TOKENS_CREATED as usize;
+/// The `gx_prog::spell::tally::CAST_FROM_YARD` id, as an index.
+pub(crate) const CAST_FROM_YARD: usize = gx_prog::spell::tally::CAST_FROM_YARD as usize;
 /// The `gx_prog::spell::tally::OPPONENTS_ATTACKED` id, as an index.
 pub(crate) const OPPONENTS_ATTACKED: usize = gx_prog::spell::tally::OPPONENTS_ATTACKED as usize;
 
@@ -157,6 +162,7 @@ pub(super) struct Pre<'w> {
     descended: [u16; SEATS],
     tokens_created: [u16; SEATS],
     attacked: [u16; SEATS],
+    cast_yard: [u16; SEATS],
     /// The watches' deaths: made by the first one, so a program that watches
     /// nothing never fills the table.
     watch_died: &'w mut Option<WatchDied>,
@@ -179,6 +185,7 @@ impl<'w> Pre<'w> {
             descended: [0; SEATS],
             tokens_created: [0; SEATS],
             attacked: [0; SEATS],
+            cast_yard: [0; SEATS],
             watch_died,
             enter: [0; WORDS],
             any: false,
@@ -388,6 +395,7 @@ where
         let descended = pre.descended.get(s).copied().unwrap_or(0);
         let created = pre.tokens_created.get(s).copied().unwrap_or(0);
         let attacked = pre.attacked.get(s).copied().unwrap_or(0);
+        let cast_yard = pre.cast_yard.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (CREATURE_DIED_CONTROLLED, died_ctl),
@@ -402,6 +410,7 @@ where
             (DESCENDED, descended),
             (TOKENS_CREATED, created),
             (OPPONENTS_ATTACKED, attacked),
+            (CAST_FROM_YARD, cast_yard),
         ] {
             if n == 0 {
                 continue;
@@ -646,7 +655,9 @@ where
                 pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
                 pulled = true;
             }
-            tally_cast(d, usize::from(si), pre);
+            let yard = ev.cause == crate::exec::zone_code::GRAVEYARD
+                && pcx.prog.tally_reads() & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
+            tally_cast(d, usize::from(si), yard, pre);
             continue;
         }
         if k == Some(K::LinkSet) {
@@ -674,12 +685,21 @@ where
 /// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
 /// a creature, `INSTANT_SORCERY_SPELLS_CAST` when it is an instant or sorcery).
 /// Assumes `d` holds fresh `chars`.
-fn tally_cast<D: Buffer>(d: &D, si: usize, pre: &mut Pre<'_>) {
+fn tally_cast<D: Buffer>(d: &D, si: usize, yard: bool, pre: &mut Pre<'_>) {
     let Some(e) = chars::get(&d.view(), si) else {
         return;
     };
     let ty = chars::types(&e);
     let ctl = usize::from(e.controller());
+    // CR 601.2a: a spell cast from a graveyard counts for its caster.
+    // Wrong engine (point `yard-cast-untallied`): never counted.
+    if yard
+        && !gx_state::mutant::on("yard-cast-untallied")
+        && let Some(c) = pre.cast_yard.get_mut(ctl)
+    {
+        *c = c.saturating_add(1);
+        pre.any = true;
+    }
     if ty & CREATURE == 0
         && let Some(c) = pre.noncreature_cast.get_mut(ctl)
     {

@@ -70,6 +70,7 @@ fn warp_presentation_face_lowers() {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json(&body),
     };
     let card = lower::lower(&rec).expect("warp face lowers");

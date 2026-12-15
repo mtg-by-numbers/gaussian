@@ -1,6 +1,7 @@
 # A creature with every creature type (CR 205.3m, 702.73a) is of whatever
-# creature type a permanent's ability is linked to, so a static "creatures you
-# control of the chosen type get +1/+1" reaches it (CR 607.2, 613.6), though
+# creature type a permanent's ability is linked to, so a static +1/+1 for the
+# creatures its controller owns of the chosen type reaches it (CR 607.2, 613.6),
+# though
 # its subtype cells name no type at all.
 scenario an-all-types-creature-gets-the-chosen-type-lords-bonus
 cites 607.2 205.3m 702.73a

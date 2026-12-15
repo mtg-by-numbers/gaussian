@@ -79,6 +79,7 @@ fn effect_of(effect: &str) -> Result<Vec<Effect>, String> {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json(&tapper(effect)),
     };
     let card = lower::lower(&rec)?;
@@ -95,6 +96,20 @@ fn an_additional_land_play_for_the_turn_lowers() {
     assert_eq!(
         effect_of(&land_plays(1, "LiveObjects")),
         Ok(vec![Effect::TurnRule(Rule::ExtraLands(1))])
+    );
+}
+
+/// "You gain hexproof until end of turn" lowers to the hexproof rule for the
+/// turn (CR 702.11c, 611.2a); this was `EffectSubjects::Players`.
+#[test]
+fn hexproof_for_the_turn_lowers() {
+    let hexproof = land_plays(1, "LiveObjects").replace(
+        r#"{"AdditionalLandPlays": {"Exactly": {"args": 1, "kind": "Constant"}}}"#,
+        r#"{"GrantKeyword": "Hexproof"}"#,
+    );
+    assert_eq!(
+        effect_of(&hexproof),
+        Ok(vec![Effect::TurnRule(Rule::Hexproof)])
     );
 }
 

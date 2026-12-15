@@ -1,0 +1,70 @@
+# A real Aura (Oracle id 276eccd6-4a76-46e8-b604-94472e618115) whose host dies
+# returns its own card at the next end step (CR 603.7c, 400.7). Four seats: the
+# host is p2's, the Aura p1's, so the delayed trigger is p1's (CR 603.7d). The
+# Aura's card is in the graveyard through combat, and the trigger moves that
+# card, not the Aura that was on the battlefield.
+scenario a-real-aura-whose-host-died-returns-at-the-next-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed attach multiplayer oracle
+def "Revival Cord" oracle 276eccd6-4a76-46e8-b604-94472e618115
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Cub" as @host
+card p3 battlefield "Moss Cub" as @spare
+card p1 battlefield "Revival Cord" attached @host as @cord
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cord graveyard
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @cord graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+zone @cord graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @spare
+
+[actions]
+p1 choose @spare
+
+[expect]
+zone @cord battlefield
+attached @cord @spare
+controller @cord p1
+count p1 stack 0

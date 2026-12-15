@@ -1,0 +1,39 @@
+# Four seats. A meld card on the battlefield cannot be transformed (CR 713.1c):
+# the instruction is ignored and it stays its front face. A stand-in with a
+# second face to show the difference, told to transform by an opponent's spell.
+scenario a-meld-card-told-to-transform-stays-as-it-is
+cites 713.1c
+source cr-rule 713.1c
+seats 4
+format commander
+tag meld faces
+def "Joined Giant" creature 9/10 colour W
+def "Left Stand In" creature 3/2 colour W back "Hidden Side" layout meld meld-with "Right Stand In" "Joined Giant"
+def "Right Stand In" creature 2/1 colour W layout meld meld-with "Left Stand In" "Joined Giant"
+def "Hidden Side" creature 7/7 colour B
+def "Turn Rite" instant cost {0} target creature does "SET_FACE r0, #0, #0; RET"
+
+[setup]
+card p1 battlefield "Left Stand In" as @left
+card p2 hand "Turn Rite" as @turn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @left 3
+
+[actions]
+p1 pass
+p2 cast @turn target @left
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @left 3
+toughness @left 2

@@ -55,6 +55,8 @@ pub struct Seating {
     pub libraries: [Vec<u16>; N],
     /// Each seat's commander (CR 903.3), set up in the command zone.
     pub commanders: [Option<u16>; N],
+    /// Each seat's second commander (partner, CR 702.124), set up beside the first.
+    pub partners: [Option<u16>; N],
     /// The store's random seed.
     pub seed: u64,
     /// Commander rules: format row 0's multiplayer life (903.7) and the
@@ -86,6 +88,10 @@ pub struct CmdrStats {
     /// environment (lower bound on sources approximated in one listing;
     /// report-only, never a stall).
     pub mana_approx_max: u32,
+    /// Most live `repl_index` entries after a `step` or `apply` (#625).
+    pub repl_max: u32,
+    /// Deepest `control.used` there; a frame pushed and popped inside one call is unseen (#617).
+    pub control_max: u32,
     /// What the policy saw the engine roll back this turn.
     pub memo: Memory,
 }
@@ -203,6 +209,7 @@ impl RealWorld {
         let seating = Seating {
             libraries,
             commanders: cmdrs,
+            partners: [None; N],
             seed: 3,
             commander,
             // The Commander settings have always started with the default
@@ -242,8 +249,14 @@ impl RealWorld {
         let decks: [&[u16]; N] = core::array::from_fn(|i| s.libraries[i].as_slice());
         let seats = decks.iter().take_while(|d| !d.is_empty()).count();
         let short = seats < N;
-        let lists: [&[u16]; N] = core::array::from_fn(|i| s.commanders[i].as_slice());
-        w.stats.commanders = s.commanders.iter().filter(|c| c.is_some()).count() as u32;
+        let pairs: [[u16; 2]; N] = core::array::from_fn(|i| {
+            [s.commanders[i].unwrap_or(0), s.partners[i].unwrap_or(0)]
+        });
+        let lists: [&[u16]; N] = core::array::from_fn(|i| {
+            let n = usize::from(s.commanders[i].is_some()) + usize::from(s.partners[i].is_some());
+            &pairs[i][..n]
+        });
+        w.stats.commanders = lists.iter().map(|c| c.len() as u32).sum();
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &w.real.book, &mut *w.x);
@@ -309,6 +322,7 @@ impl RealWorld {
             Some(log) => step::<Full, Reach, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env),
         };
         self.cmdr.absorb(env.stalls, env.mana_approx);
+        self.peaks();
         r
     }
 
@@ -325,6 +339,7 @@ impl RealWorld {
             }
         };
         self.cmdr.absorb(env.stalls, env.mana_approx);
+        self.peaks();
         r
     }
 

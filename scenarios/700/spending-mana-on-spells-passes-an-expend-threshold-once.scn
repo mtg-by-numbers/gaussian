@@ -1,0 +1,129 @@
+# "Expend" (CR 700.14): a player expends N as the mana they have spent to cast
+# spells this turn reaches N. Mana an activated ability costs is not counted;
+# a payment that ends exactly on N reaches it; a threshold passed once is not
+# heard again by a later spell; one large payment passes two thresholds and
+# wakes both watchers; another seat's spending is its own count.
+scenario spending-mana-on-spells-passes-an-expend-threshold-once
+cites 700.14
+source cr-rule 700.14
+seats 4
+format commander
+tag trigger mana multiplayer
+def "Stand-in Four" artifact triggered expend-4 "GAIN_LIFE ctx.controller, #1; RET"
+def "Stand-in Eight" artifact triggered expend-8 "GAIN_LIFE ctx.controller, #10; RET"
+def "Cost One" instant cost {1} does "RET"
+def "Cost Three" instant cost {3} does "RET"
+def "Cost Six" instant cost {6} does "RET"
+def "Cost Nine" instant cost {9} does "RET"
+def "Tin Canon" artifact activated {2} "RET"
+
+[setup]
+card p1 battlefield "Stand-in Four" as @four
+card p1 battlefield "Stand-in Eight" as @eight
+card p1 battlefield "Tin Canon" as @canon
+card p2 battlefield "Stand-in Four" as @four2
+card p2 battlefield "Stand-in Eight" as @eight2
+card p1 hand "Cost One" as @one
+card p1 hand "Cost Three" as @three
+card p1 hand "Cost Six" as @six
+card p2 hand "Cost Nine" as @nine
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p2 {G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Three mana is under four: nothing.
+[actions]
+p1 cast @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three graveyard
+events TriggerPend 0
+
+# The ability's two mana are not spells' mana: the total stays three.
+[actions]
+p1 activate @canon
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 0
+life p1 40
+
+# One more mana ends on four exactly: the four-watcher wakes once.
+[actions]
+p1 cast @one
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+
+# Six more takes the total from four to ten: eight is passed, four is not
+# heard again.
+[actions]
+p1 cast @six
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 51
+
+# Another seat's nine from nothing passes four and eight in one payment.
+[actions]
+p1 pass
+p2 cast @nine
+
+[expect]
+events TriggerPend 4
+
+[actions]
+p2 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 51
+life p1 51

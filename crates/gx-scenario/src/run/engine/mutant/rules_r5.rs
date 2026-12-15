@@ -34,6 +34,9 @@ group! {
     /// battlefield: a creature card enters under "permanents can't enter"
     /// (CR 614.17d).
     CantEnterIgnored,
+    /// A "can't enter" that names a graveyard or a library stops a card
+    /// from every zone (CR 614.17d).
+    CantEnterFromAnyZone,
     /// A static prevention of a fixed amount prevents the whole damage
     /// event (CR 615.10).
     PreventAmountWhole,
@@ -69,6 +72,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReselectChecksRestrictions, "reselect-checks-restrictions"),
     (M::CantExileCostPayable, "cant-exile-cost-payable"),
     (M::CantEnterIgnored, "cant-enter-ignored"),
+    (M::CantEnterFromAnyZone, "cant-enter-from-any-zone"),
     (M::PreventAmountWhole, "prevent-amount-whole"),
     (M::ContainedLossOffered, "contained-loss-offered"),
     (M::DependencyWaitsOnce, "dependency-waits-once"),
@@ -125,6 +129,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-cant-enter-effect-from-another-permanent-stops-the-entry"],
     ),
     (
+        M::CantEnterFromAnyZone,
+        &["614.17d"],
+        &["a-card-from-a-graveyard-or-a-library-cannot-enter-while-the-effect-lasts"],
+    ),
+    (
         M::PreventAmountWhole,
         &["615.10", "702.64a"],
         &[
@@ -177,6 +186,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReselectChecksRestrictions, "gx-core::exec"),
     (M::CantExileCostPayable, "gx-core::control::activate::costs"),
     (M::CantEnterIgnored, "gx-core::replace::qual"),
+    (M::CantEnterFromAnyZone, "gx-core::replace::qual"),
     (M::PreventAmountWhole, "gx-core::replace"),
     (M::ContainedLossOffered, "gx-core::replace"),
     (M::DependencyWaitsOnce, "gx-view::chars::dep"),

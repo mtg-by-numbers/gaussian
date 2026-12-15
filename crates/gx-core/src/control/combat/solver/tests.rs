@@ -68,6 +68,8 @@ fn random_problem(rng: &mut Rng, big_boards: &mut usize) -> BlockProblem {
 fn oracle_dfs(
     prob: &BlockProblem,
     b: usize,
+    skip_mask: u64,
+    extra_a: Option<usize>,
     counts: &mut [u8; MAX_TEST_SIDE],
     pair_reward: i32,
     best: &mut Option<i32>,
@@ -75,8 +77,16 @@ fn oracle_dfs(
     if b == prob.nb {
         let mut total = pair_reward;
         for (a, &cnt) in counts.iter().enumerate().take(prob.na) {
+            let rem_cap = prob.a_cap[a].saturating_sub(u16::from(extra_a == Some(a)));
+            if u16::from(cnt) > rem_cap
+                || (extra_a == Some(a) && prob.a_fresh_menace[a] && cnt == 0)
+            {
+                return;
+            }
+            if extra_a == Some(a) {
+                continue;
+            }
             if prob.a_owed_menace[a] {
-                // Already had 1 declared blocker: 0 remaining leaves 1 total (illegal).
                 if cnt == 0 {
                     return;
                 }
@@ -94,7 +104,10 @@ fn oracle_dfs(
     }
 
     // Blocker `b` blocks nothing.
-    oracle_dfs(prob, b + 1, counts, pair_reward, best);
+    oracle_dfs(prob, b + 1, skip_mask, extra_a, counts, pair_reward, best);
+    if skip_mask & (1u64 << b) != 0 {
+        return;
+    }
 
     // Blocker `b` blocks one attacker `a` (tax-free completions only).
     for a in 0..prob.na {
@@ -104,16 +117,30 @@ fn oracle_dfs(
         }
         let delta = i32::from(prob.blk_req[b]) + i32::from(prob.pair_lure(b, a));
         counts[a] += 1;
-        oracle_dfs(prob, b + 1, counts, pair_reward + delta, best);
+        oracle_dfs(
+            prob,
+            b + 1,
+            skip_mask,
+            extra_a,
+            counts,
+            pair_reward + delta,
+            best,
+        );
         counts[a] -= 1;
     }
 }
 
-fn brute_force(prob: &BlockProblem) -> Option<i32> {
-    let mut counts = [0u8; MAX_TEST_SIDE];
-    let mut best = None;
-    oracle_dfs(prob, 0, &mut counts, 0, &mut best);
+fn brute_force_masked(prob: &BlockProblem, skip_mask: u64, extra_a: Option<usize>) -> Option<i32> {
+    if extra_a.is_some_and(|a| prob.a_cap[a] == 0) {
+        return None;
+    }
+    let (mut counts, mut best) = ([0u8; MAX_TEST_SIDE], None);
+    oracle_dfs(prob, 0, skip_mask, extra_a, &mut counts, 0, &mut best);
     best
+}
+
+fn brute_force(prob: &BlockProblem) -> Option<i32> {
+    brute_force_masked(prob, 0, None)
 }
 
 #[test]
@@ -125,7 +152,7 @@ fn max_reward_matches_exhaustive_enumeration() {
 
     for board_idx in 0..BOARDS {
         let prob = random_problem(&mut rng, &mut big_boards);
-        let got = prob.max_reward(&mut nodes, &mut arcs, None, None);
+        let got = prob.max_reward(&mut nodes, &mut arcs, 0, None);
         let want = brute_force(&prob);
         assert_eq!(
             got,
@@ -151,8 +178,10 @@ fn step_problem(prob: &BlockProblem, b: usize, a: usize) -> BlockProblem {
         next.att_rew[j] = prob.att_rew[j];
         next.a_owed_menace[j] = prob.a_owed_menace[j];
         next.a_fresh_menace[j] = prob.a_fresh_menace[j];
+        next.a_cap[j] = prob.a_cap[j];
     }
     next.att_rew[a] = 0;
+    next.a_cap[a] = prob.a_cap[a].saturating_sub(1);
     if prob.a_fresh_menace[a] {
         next.a_fresh_menace[a] = false;
         next.a_owed_menace[a] = true;
@@ -183,7 +212,7 @@ fn extendable_always_admits_free_witness_step() {
 
     for board_idx in 0..BOARDS {
         let prob = random_problem(&mut rng, &mut big_boards);
-        let Some(base_m) = prob.max_reward(&mut nodes, &mut arcs, None, None) else {
+        let Some(base_m) = prob.max_reward(&mut nodes, &mut arcs, 0, None) else {
             continue;
         };
         if base_m <= 0 {
@@ -195,11 +224,11 @@ fn extendable_always_admits_free_witness_step() {
                     continue;
                 }
                 let m_next = prob
-                    .max_reward(&mut nodes, &mut arcs, Some(b), Some(a))
+                    .max_reward(&mut nodes, &mut arcs, 1u64 << b, Some(a))
                     .expect("extendable pair must have a valid remainder");
                 let next = step_problem(&prob, b, a);
                 assert_eq!(
-                    next.max_reward(&mut nodes, &mut arcs, None, None),
+                    next.max_reward(&mut nodes, &mut arcs, 0, None),
                     Some(m_next),
                     "seed={SEED:#x} board_idx={board_idx} pair=({b}, {a}): post-step max_reward mismatch"
                 );
@@ -225,6 +254,83 @@ fn extendable_always_admits_free_witness_step() {
                         has_free_step,
                         "seed={SEED:#x} board_idx={board_idx} pair=({b}, {a}): positive remainder m_next={m_next} has no free extendable step"
                     );
+                }
+            }
+        }
+    }
+}
+
+fn random_capped_problem(rng: &mut Rng) -> BlockProblem {
+    let mut prob = BlockProblem::empty();
+    (prob.nb, prob.na) = (2 + rng.usize(4), 2 + rng.usize(3));
+    for b in 0..prob.nb {
+        prob.blk_req[b] = rng.usize(3) as u16;
+        for a in 0..prob.na {
+            if rng.bool() {
+                prob.set_edge(b, a, rng.bool(), rng.usize(3) as u16);
+            }
+        }
+    }
+    for a in 0..prob.na {
+        match rng.usize(4) {
+            1 => prob.a_owed_menace[a] = true,
+            2 => (prob.a_fresh_menace[a], prob.att_rew[a]) = (true, rng.usize(3) as u16),
+            _ => prob.att_rew[a] = rng.usize(3) as u16,
+        }
+        prob.set_attacker_cap(a, [0, 1, 2, 3, u16::MAX][rng.usize(5)]);
+    }
+    prob
+}
+
+#[test]
+fn max_blockers_cap_and_skip_mask_unit_cases() {
+    let (mut n, mut a) = ([FlowNode::ZERO; 128], [FlowArc::ZERO; 1024]);
+    let mk = |nb, cap, lure| {
+        let mut p = BlockProblem::empty();
+        (p.nb, p.na) = (nb, 1);
+        p.set_attacker_cap(0, cap);
+        (0..nb).for_each(|b| p.set_edge(b, 0, true, lure));
+        p
+    };
+    let mut p = mk(2, 1, 0);
+    (p.att_rew[0], p.a_fresh_menace[0]) = (1, true);
+    assert_eq!(p.max_reward(&mut n, &mut a, 0, None), Some(0));
+    assert!(!p.extendable_excluding(&mut n, &mut a, 0, 0, 0, 0));
+    assert!(p.can_skip_blocker(&mut n, &mut a, 0, 0, 0));
+
+    let mut p = mk(3, 2, 1);
+    assert_eq!(p.max_reward(&mut n, &mut a, 0, None), Some(2));
+    assert!(p.can_skip_blocker(&mut n, &mut a, 2, 0, 0));
+    assert!(!p.can_skip_blocker(&mut n, &mut a, 2, 1, 1));
+    assert!(p.extendable_excluding(&mut n, &mut a, 2, 1, 1, 0));
+    p.set_attacker_cap(0, 0);
+    assert_eq!(p.max_reward(&mut n, &mut a, 0, None), Some(0));
+    assert!(!p.extendable_excluding(&mut n, &mut a, 0, 0, 0, 0));
+
+    let mut q = mk(3, u16::MAX, 0);
+    q.a_owed_menace[0] = true;
+    assert!(q.can_skip_blocker(&mut n, &mut a, 0, 0b01, 1));
+    assert!(!q.can_skip_blocker(&mut n, &mut a, 0, 0b11, 2));
+}
+
+#[test]
+fn exhaustive_dfs_equivalence_with_skip_mask_and_caps() {
+    let mut rng = Rng(0xc4b2_5e1f_cafe_babe);
+    let (mut n, mut a) = ([FlowNode::ZERO; 128], [FlowArc::ZERO; 1024]);
+    for board in 0..400 {
+        let p = random_capped_problem(&mut rng);
+        for mask in 0..(1u64 << p.nb) {
+            let got = p.max_reward(&mut n, &mut a, mask, None);
+            assert_eq!(got, brute_force_masked(&p, mask, None), "b={board}");
+            let Some(m) = got else { continue };
+            for b in (0..p.nb).filter(|&b| mask & (1u64 << b) == 0) {
+                let nx = mask | (1u64 << b);
+                let sk = brute_force_masked(&p, nx, None).is_some_and(|r| r >= m);
+                assert_eq!(p.can_skip_blocker(&mut n, &mut a, m, mask, b), sk);
+                for j in (0..p.na).filter(|&j| p.is_legal(b, j)) {
+                    let ex =
+                        brute_force_masked(&p, nx, Some(j)).is_some_and(|r| p.gain(b, j) + r >= m);
+                    assert_eq!(p.extendable_excluding(&mut n, &mut a, m, mask, b, j), ex);
                 }
             }
         }

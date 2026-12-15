@@ -33,6 +33,7 @@ fn face(static_ability: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Absent".into(),
+        meld: None,
         card: parse(&card),
     }
 }

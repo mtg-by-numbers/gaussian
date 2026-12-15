@@ -1,0 +1,54 @@
+# A commander that melds with the other half of its meld pair produces a melded
+# permanent that is still its owner's commander (CR 903.3b). In a four-seat
+# Commander game p1's commander is one half of a meld pair and p1 also controls
+# the non-commander other half. A spell melds the non-commander half with the
+# commander half into a 21/21 with haste; when the melded permanent hits p2
+# unblocked in combat, its 21 combat damage counts as commander damage and p2
+# loses the game while still at 19 life.
+scenario a-melded-commander-remains-its-owners-commander
+cites 903.3b
+source cr-rule 903.3b
+seats 4
+format commander
+tag commander combat sba meld
+def "Eclipse Twin" legendary creature 21/21 colour W keywords haste
+def "Dawn Half" legendary creature 2/2 colour W layout meld meld-with "Dusk Half" "Eclipse Twin"
+def "Dusk Half" creature 2/2 colour W layout meld meld-with "Dawn Half" "Eclipse Twin"
+def "Meld Rite" sorcery cost {0} target creature target creature melds "Eclipse Twin"
+
+[setup]
+commander p1 "Dawn Half" battlefield as @dawn
+card p1 battlefield "Dusk Half" as @dusk
+card p1 hand "Meld Rite" as @rite
+await @twin "Eclipse Twin"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @dusk target @dawn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @twin battlefield
+power @twin 21
+toughness @twin 21
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @twin p2
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 19
+lost p2

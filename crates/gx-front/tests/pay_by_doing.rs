@@ -213,6 +213,53 @@ fn a_move_or_a_pick_of_other_objects_stays_refused() {
     assert!(refused(&[pay(&part, true, YOU), if_paid(&then, &[])]).contains("CostPart::PlayerAction"));
 }
 
+fn search(owner: &str, result: u32) -> String {
+    let choice = r#"{"constraints":[],"count":{"UpTo":{"kind":"Constant","args":1}},"filter":{"kind":"CardType","args":"Land"}}"#;
+    eff(
+        "Search",
+        &format!(
+            r#"{{"also":[],"choices":[{choice}],"either":false,"library_owner":{owner},"outside":false,"searcher":{YOU},"top":null}}"#
+        ),
+        result,
+    )
+}
+
+fn found_to_hand(result: u32) -> String {
+    let dest = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
+    let objects = format!(r#"{{"kind":"Selected","args":{result}}}"#);
+    eff("Move", &format!(r#"{{"destination":{dest},"objects":{objects},"qualifiers":[]}}"#), 1)
+}
+
+fn shuffle_you() -> String {
+    eff("Shuffle", &format!(r#"{{"excluding":null,"players":{}}}"#, one(YOU)), NONE - 2)
+}
+
+/// "You may search your library ...; if you do, [effect]" (CR 118.12b): the
+/// search is the optional action, so the rest follows only the choice to
+/// search and sits inside the one question, as the plain "you may" spelling
+/// of the search and the rest lowers.
+#[test]
+fn a_search_payment_is_one_may_over_the_search_and_the_rest() {
+    let body = [search(YOU, 0), found_to_hand(0), shuffle_you()];
+    let part = action_part(&body, YOU);
+    let got = lowered(&[pay(&part, true, YOU), if_paid(&[of_you("GainLife", 2)], &[])]).expect("lowers");
+    let [Effect::May(steps)] = got.as_slice() else { panic!("one May: {got:?}") };
+    assert_eq!(steps.len(), 4, "the search, the put, the shuffle and the gain: {steps:?}");
+    let mut plain = body.to_vec();
+    plain.push(of_you("GainLife", 2));
+    assert_eq!(got, may(&plain));
+    // a payment that is not optional, and a search of another player's library
+    let part = action_part(&body, YOU);
+    assert!(refused(&[pay(&part, false, YOU), if_paid(&[of_you("GainLife", 2)], &[])]).contains("CostPart::PlayerAction"));
+    let theirs = [search(r#"{"kind":"One","args":{"kind":"Opponent"}}"#, 0), found_to_hand(0), shuffle_you()];
+    let part = action_part(&theirs, YOU);
+    assert!(refused(&[pay(&part, true, YOU), if_paid(&[of_you("GainLife", 2)], &[])]).contains("CostPart::PlayerAction"));
+    // a put of cards the search did not find
+    let other = found_to_hand(0).replace(r#""args":0}"#, r#""args":3}"#);
+    let part = action_part(&[search(YOU, 0), other, shuffle_you()], YOU);
+    assert!(refused(&[pay(&part, true, YOU), if_paid(&[of_you("GainLife", 2)], &[])]).contains("CostPart::PlayerAction"));
+}
+
 fn refused(ins: &[String]) -> String {
     lowered(ins).err().unwrap_or_else(|| panic!("lowers, but should not"))
 }
@@ -221,14 +268,13 @@ fn refused(ins: &[String]) -> String {
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let then = [discard(1)];
-    // not optional, another payer, a second cost part, an else arm
+    // not optional, another payer, a second cost part
     assert!(refused(&[pay(&draw_part(1), false, YOU), if_paid(&then, &[])]).contains("CostPart::Draw"));
     let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
     let r = refused(&[pay(&draw_part(1), true, target), if_paid(&then, &[])]);
     assert!(r.contains("CostPart::Draw") || r.starts_with("shape:"), "{r}");
     let two = format!("{},{}", draw_part(1), draw_part(1));
     assert!(refused(&[pay(&two, true, YOU), if_paid(&then, &[])]).contains("CostPart::Draw"));
-    assert!(refused(&[pay(&draw_part(1), true, YOU), if_paid(&then, &[of_you("GainLife", 1)])]).contains("CostPart::Draw"));
     // a second payment in the list
     let again = [pay(&draw_part(1), true, YOU), if_paid(&then, &[]), pay(&draw_part(1), true, YOU)];
     assert!(refused(&again).contains("CostPart::Draw"));
@@ -295,6 +341,163 @@ fn real_faces_lower() {
         for f in fs.iter().filter(|f| f.oracle_id == id) {
             seen += 1;
             judged(f).unwrap_or_else(|e| panic!("{id} refused: {e:?}"));
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
+}
+
+fn if_not_paid(then: &[String], otherwise: &[String]) -> String {
+    format!(
+        r#"{{"kind":"If","args":{{"condition":{{"kind":"Not","args":{{"kind":"PaymentChosen","args":0}}}},"otherwise":{{"instructions":[{}]}},"then":{{"instructions":[{}]}}}}}}"#,
+        otherwise.join(","),
+        then.join(",")
+    )
+}
+
+fn else_of(first: &[String], second: &[String]) -> Vec<Effect> {
+    let first = lowered(first).expect("the first list lowers");
+    let second = lowered(second).expect("the second list lowers");
+    vec![Effect::MayElse(Box::new([first, second]))]
+}
+
+/// "If you don't" is a `Not` of the payment, or the `otherwise` arm of the
+/// `If` on it: both lower to one `MayElse` whose second list is the no (CR
+/// 608.2c, 608.2d). The action and what follows "if you do" are the first.
+#[test]
+fn if_you_dont_is_the_second_list_of_a_may_else() {
+    let act = pay(&action_part(&[of_you("GainLife", 3)], YOU), true, YOU);
+    let got = lowered(&[act.clone(), if_not_paid(&[of_you("Draw", 1)], &[])]).expect("lowers");
+    assert_eq!(got, else_of(&[of_you("GainLife", 3)], &[of_you("Draw", 1)]));
+    // both arms spelled out: "if you do, a; if you don't, b"
+    let got = lowered(&[act, if_paid(&[of_you("Draw", 2)], &[of_you("Draw", 1)])]).expect("lowers");
+    assert_eq!(got, else_of(&[of_you("GainLife", 3), of_you("Draw", 2)], &[of_you("Draw", 1)]));
+    // a draw part is an action too
+    let got = lowered(&[pay(&draw_part(1), true, YOU), if_not_paid(&[of_you("GainLife", 1)], &[])]).expect("lowers");
+    assert_eq!(got, else_of(&[of_you("Draw", 1)], &[of_you("GainLife", 1)]));
+}
+
+/// A discard or a pick of cards is read by the steps after it: no else arm.
+#[test]
+fn a_discard_or_a_pick_with_an_else_arm_stays_refused() {
+    let part = action_part(&[discard_hand(0)], YOU);
+    let no = [of_you("Draw", 1)];
+    assert!(refused(&[pay(&part, true, YOU), if_not_paid(&no, &[])]).contains("CostPart::PlayerAction"));
+    let part = action_part(&[pick_from_hand(0), put_picked_on_bottom(0)], YOU);
+    assert!(refused(&[pay(&part, true, YOU), if_not_paid(&no, &[])]).contains("CostPart::PlayerAction"));
+    // a payment in the else arm, or a second payment after the pair
+    let act = pay(&action_part(&[of_you("GainLife", 1)], YOU), true, YOU);
+    let again = [act.clone(), if_not_paid(&no, &[]), act.clone()];
+    assert!(refused(&again).contains("CostPart::PlayerAction"));
+    let inner = if_not_paid(std::slice::from_ref(&act), &[]);
+    assert!(refused(&[act, inner]).contains("CostPart::PlayerAction"));
+}
+
+fn lose_life_of(who: &str) -> String {
+    eff("LoseLife", &format!(r#"{{"amount":{},"players":{}}}"#, constant(3), one(who)), NONE)
+}
+
+/// "You may have target player lose 3 life": the controller chooses, the
+/// target player is the one the action acts on: one `May`. An action on
+/// another player than the doer stays refused, and so does a doer that is
+/// not the one the action acts on.
+#[test]
+fn a_target_player_is_the_doer_of_a_life_loss() {
+    let on = |who: &str, doer: &str| pay(&action_part(&[lose_life_of(who)], doer), true, YOU);
+    let got = lowered(&[on(TARGET, TARGET), if_paid(&[of_you("Draw", 1)], &[])]).expect("lowers");
+    assert_eq!(got, may(&[lose_life_of(TARGET), of_you("Draw", 1)]));
+    assert!(refused(&[on(YOU, TARGET), if_paid(&[], &[])]).contains("CostPart::PlayerAction"));
+    let other = r#"{"kind":"Target","args":{"index":1,"slot":1}}"#;
+    assert!(refused(&[on(other, TARGET), if_paid(&[], &[])]).contains("CostPart::PlayerAction"));
+    // a target doer of an action that is not a change of one player's life or cards
+    let burn = eff("Destroy", &format!(r#"{{"objects":{},"regeneration":true}}"#, one(TARGET)), NONE);
+    let part = action_part(&[burn], TARGET);
+    assert!(refused(&[pay(&part, true, YOU), if_paid(&[], &[])]).contains("CostPart::PlayerAction"));
+}
+
+const TARGET_DOER: &str = "154104b7-4125-4276-8bc7-9a6edfe48cb9";
+const ELSE_ARM: &str = "c6901a89-ac7d-4797-a027-97bb1cf42e60";
+
+/// The two real faces, a life loss by a target player and an "if you don't"
+/// return, lower.
+#[test]
+fn real_faces_of_a_target_doer_and_an_else_arm_lower() {
+    let Some(fs) = faces(&[TARGET_DOER, ELSE_ARM]) else { return };
+    for id in [TARGET_DOER, ELSE_ARM] {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            judged(f).unwrap_or_else(|e| panic!("{id} refused: {e:?}"));
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
+}
+
+const CONTROLLER: &str = r#"{"kind":"ControllerOf","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#;
+
+fn damage_to(who: &str, n: u32) -> String {
+    let a = format!(
+        r#"{{"additional":[],"amount":{},"preventable":true,"recipients":{{"kind":"Players","args":{}}},"rider":null,"source":{{"kind":"Source"}}}}"#,
+        constant(n),
+        one(who)
+    );
+    eff("DealDamage", &a, NONE)
+}
+
+/// "Destroy it unless its controller has it deal 2 damage to them": the
+/// controller of the target is the payer, asked in the controller's place; the
+/// damage to them is the yes, the destroy is the no (CR 118.12, 608.2c,
+/// 608.2d). A "may" with no else arm is one `MayBy`.
+#[test]
+fn a_payment_by_the_controller_of_a_target_is_a_may_by_else() {
+    let who = gx_ir::filter::PlayerRef::ControllerOf(gx_ir::filter::ObjRef::Target(0));
+    let paid = pay(&action_part(&[damage_to(CONTROLLER, 2)], CONTROLLER), true, CONTROLLER);
+    let got = lowered(&[paid.clone(), if_not_paid(&[destroy_target()], &[])]).expect("lowers");
+    let first = lowered(&[damage_to(CONTROLLER, 2)]).expect("the damage lowers");
+    let second = lowered(&[destroy_target()]).expect("the destroy lowers");
+    assert_eq!(got, vec![Effect::MayByElse(who, Box::new([first.clone(), second]))]);
+    // "if they do, ...": no else arm
+    let got = lowered(&[paid.clone(), if_paid(&[of_you("Draw", 1)], &[])]).expect("lowers");
+    let mut both = first.clone();
+    both.extend(lowered(&[of_you("Draw", 1)]).expect("lowers"));
+    assert_eq!(got, vec![Effect::MayBy(who, both)]);
+    // damage to someone else than the payer, a payer who is not the doer, a
+    // payment the payer is not asked about (not optional) and an action that
+    // is not the payer's own stay refused
+    let to_you = pay(&action_part(&[damage_to(YOU, 2)], CONTROLLER), true, CONTROLLER);
+    assert!(refused(&[to_you, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+    let by_you = pay(&action_part(&[damage_to(CONTROLLER, 2)], YOU), true, CONTROLLER);
+    assert!(refused(&[by_you, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+    let forced = pay(&action_part(&[damage_to(CONTROLLER, 2)], CONTROLLER), false, CONTROLLER);
+    assert!(refused(&[forced, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+    let gain = of_you("GainLife", 2);
+    let you_do = pay(&action_part(&[gain], CONTROLLER), true, CONTROLLER);
+    assert!(refused(&[you_do, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+}
+
+const UNLESS_DAMAGE: [&str; 6] = [
+    "3260bede-d78d-41a6-8fe1-95ce14a2ba8c",
+    "533b107c-fd66-45ef-b74e-e6bd9b75ea8f",
+    "5967c3d3-2ef1-4496-b51c-23478fa77f09",
+    "a896cedb-f10a-48ac-82e7-6ae1e8b5a439",
+    "d955a26a-d474-4dff-9eba-69fcfe92d8ae",
+    "e6681d22-821a-47c8-9c0d-042a7d44f843",
+];
+/// The damage goes to the controller of the ability, not the payer: not read here.
+const DAMAGE_TO_CONTROLLER: &str = "74f4743b-06a9-48e3-9fdf-27a56660ac8e";
+
+/// The six real faces of "unless its controller has it deal damage to them"
+/// no longer refuse `CostPart::PlayerAction`; the one whose damage goes to the
+/// other player does.
+#[test]
+fn real_faces_of_a_payment_by_a_controller_do_not_refuse_the_action() {
+    let ids: Vec<&str> = UNLESS_DAMAGE.iter().copied().chain([DAMAGE_TO_CONTROLLER]).collect();
+    let Some(fs) = faces(&ids) else { return };
+    for id in ids {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            let no = judged(f).err().unwrap_or_default().join(" ");
+            assert_eq!(no.contains("CostPart::PlayerAction"), id == DAMAGE_TO_CONTROLLER, "{id}: {no}");
         }
         assert!(seen > 0, "the release has {id}");
     }

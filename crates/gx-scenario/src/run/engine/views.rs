@@ -122,3 +122,78 @@ pub(super) fn off_rebuild<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
         ))
     }
 }
+
+/// What a relation test compares between two boards: every slot's `chars`
+/// entry (its history counters and copy value cleared), the trigger and
+/// replacement index bytes, and the pending decision's legal codes with
+/// its seat (CR 707.2: a copy has what the copied card has).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelationView {
+    /// The slot count.
+    pub s: usize,
+    pub chars: Vec<ChEntry>,
+    pub trig_index: Vec<u8>,
+    pub repl_index: Vec<u8>,
+    /// The deciding seat and the legal codes, when a decision is pending.
+    pub legal: Option<(u8, Vec<u32>)>,
+}
+
+/// A program-independent stand-in for a subtype id: a nonzero hash of its name (FNV-1a).
+fn name_key(name: Option<&str>) -> u16 {
+    let h = name.unwrap_or("").bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    // The fold to 16 bits; a zero maps to one, so a present subtype never reads as empty.
+    u16::try_from((h ^ (h >> 16)) & 0xffff).map_or(1, |k| k.max(1))
+}
+
+impl<G: Layout> Game<G> {
+    fn relation_view(&mut self) -> Result<RelationView, String> {
+        pull_all(self)?;
+        let v = self.d.view();
+        let chars = (0..v.s)
+            .map(|s| {
+                let mut e = steady(chars::get(&v, s).unwrap_or(ChEntry::ZERO));
+                // A subtype id numbers a name in the order the program met it, so two boards
+                // built from different defs number one name two ways: compare by name.
+                for id in &mut e.subtypes {
+                    if *id != 0 {
+                        *id = name_key(self.prog.subtype_name(*id));
+                    }
+                }
+                ChEntry {
+                    copy: Default::default(),
+                    ..e
+                }
+            })
+            .collect();
+        let (trig_index, repl_index, n) = (v.trig_index.to_vec(), v.repl_index.to_vec(), v.s);
+        let legal = match self.pending().map_err(|e| format!("{e:?}"))? {
+            Some(dec) => {
+                let codes = self.legal_codes(&dec).map_err(|e| format!("{e:?}"))?;
+                Some((dec.seat, codes))
+            }
+            None => None,
+        };
+        Ok(RelationView {
+            s: n,
+            chars,
+            trig_index,
+            repl_index,
+            legal,
+        })
+    }
+}
+
+impl super::CoreEngine {
+    /// Test support: the current game's [`RelationView`]; `None` before a setup.
+    pub fn relation_view(&mut self) -> Option<Result<RelationView, String>> {
+        use super::Either;
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.relation_view()),
+            Some(Either::N4(g)) => Some(g.relation_view()),
+            Some(Either::N8(g)) => Some(g.relation_view()),
+            None => None,
+        }
+    }
+}

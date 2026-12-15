@@ -29,6 +29,7 @@ mod counts;
 mod deck;
 mod ext;
 mod flags;
+mod follow;
 mod may;
 mod mutant;
 mod observe;
@@ -45,7 +46,7 @@ mod setup;
 mod snapshot;
 mod tape;
 mod verbs;
-mod views;
+pub mod views;
 
 pub use ask::ShieldGroup;
 pub use combat::{CombatDivision, ExcessTarget};
@@ -419,6 +420,7 @@ impl<G: Layout> Game<G> {
             Some(id) => id,
             None => self.next_card()?,
         };
+        self.prog.note_card(card);
         if let Some(r) = row {
             self.prog.bind(card, r).map_err(refused)?;
         }
@@ -472,11 +474,8 @@ impl<G: Layout> Game<G> {
         if held(at) {
             return Some(at);
         }
-        let mut all = (0..r.slots.len()).filter(|&i| held(i));
-        match (all.next(), all.next()) {
-            (Some(i), None) => Some(i),
-            _ => None,
-        }
+        let all: Vec<usize> = (0..r.slots.len()).filter(|&i| held(i)).collect();
+        self.unclaimed(h, &all)
     }
 
     /// An `op` action as a one-op routine through `exec`.

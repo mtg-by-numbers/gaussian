@@ -32,6 +32,7 @@ files! {
     headroom = "headroom.rs",
     history_atom = "history_atom.rs",
     id_registry = "id_registry.rs",
+    meld_partner_atom = "meld_partner_atom.rs",
     op_alloc = "op_alloc.rs",
     op_catalogue = "op_catalogue.rs",
     op_golden = "op_golden.rs",

@@ -1,7 +1,7 @@
 //! `gx-core::exec` `RESELECT` (CR 508.7, 802.2): its controller chooses again
 //! which player, planeswalker or battle an attacking creature attacks.
 //!
-//! - `RESELECT creature` offers the creature's controller the defenders of
+//! - `RESELECT creature, only` offers the creature's controller the defenders of
 //!   `control::combat::reselect` (an `OPTION` choice: `CHOOSE | i` is the
 //!   `i`-th defender of that list) and stages one `ReselectAttack` row for the
 //!   one picked. The creature stays attacking and is not considered to have
@@ -53,7 +53,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let (op, pc) = (at.ins.op, at.pc);
-        let [a, _, _] = at.ins.args;
+        let [a, b, _] = at.ins.args;
         // Back from the choice: take the pick out of the register, put the
         // routine's own value back.
         let pick = if self.aux & ASKED != 0 {
@@ -73,6 +73,11 @@ impl Exec<'_> {
         let Some(o) = self.val(at.routine, a, pc, op)? else {
             return Ok(());
         };
+        // `b` is the one seat offered, plus one (0: every defender).
+        let Some(only) = self.val(at.routine, b, pc, op)? else {
+            return Ok(());
+        };
+        let only = (only != 0).then(|| (only - 1) as u8);
         let Some(si) = live(g, o) else { return Ok(()) };
         let Some(now) = reselect::target_of(g, o) else {
             return Ok(());
@@ -96,14 +101,14 @@ impl Exec<'_> {
             return Ok(());
         }
         let active = g.regions().turn_plan.active;
-        let (total, _) = reselect::defenders(g, &*d, active, usize::MAX);
+        let (total, _) = reselect::defenders(g, &*d, active, usize::MAX, only);
         let index = match pick {
             Some(i) => i as usize,
             None if total == 1 => 0,
             None if total == 0 => return Ok(()),
             None => return self.ask_defender(g, total, pc),
         };
-        let Some(def) = reselect::defenders(g, &*d, active, index).1 else {
+        let Some(def) = reselect::defenders(g, &*d, active, index, only).1 else {
             return Ok(());
         };
         // Choosing the defender it attacks already changes nothing.

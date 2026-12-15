@@ -40,14 +40,37 @@ fn restore_control(c: &mut Control, m: &MarkState) {
 
 /// Opens an undo mark (CR 601.2a, 602.2a; 03 "Undo marks"): saves the
 /// control header and decision record and, under `Full`, the log's
-/// [`FullMark`](journal::FullMark) as the mark's first record.
+/// [`FullMark`](journal::FullMark) as the mark's first record. Under `Undo`,
+/// marks a caller mark opened over an existing mark so game-frame closes of
+/// older marks defer until this mark rolls back.
 pub fn open_mark<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    log: &L,
+) -> Result<MarkHandle, CapacityExceeded> {
+    open_mark_with::<J, L, G, true>(g, log)
+}
+
+/// Store half of [`open_mark`] without setting the caller-over-mark flag:
+/// used by game frames ([`open_mark_logged`]).
+pub(super) fn open_mark_inner<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    log: &L,
+) -> Result<MarkHandle, CapacityExceeded> {
+    open_mark_with::<J, L, G, false>(g, log)
+}
+
+#[inline(always)]
+fn open_mark_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized, const CALLER: bool>(
     g: &mut G,
     log: &L,
 ) -> Result<MarkHandle, CapacityExceeded> {
     let r = g.regions();
     let state = mark_state(r.control);
-    let h = r.mb.open(state)?;
+    let h = if CALLER && J::MODE == crate::journal::Mode::Undo {
+        r.mb.open_caller(state)?
+    } else {
+        r.mb.open(state)?
+    };
     if J::RECORDS_EVENTS
         && let Err(e) = r.mb.push_full(&log.mark())
     {

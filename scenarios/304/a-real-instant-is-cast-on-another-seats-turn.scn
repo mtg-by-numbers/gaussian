@@ -1,0 +1,43 @@
+# A real instant is cast by a player who has priority, on another seat's
+# turn (CR 304.1): it resolves and goes to its owner's graveyard. The
+# release's three-damage-to-any-target instant is aimed at another seat.
+scenario a-real-instant-is-cast-on-another-seats-turn
+cites 304.1
+source cr-rule 304.1
+seats 4
+format commander
+tag cast resolve oracle
+def "Quick Jolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p3 hand "Quick Jolt" as @jolt
+mana p3 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+
+[actions]
+p2 pass
+
+[expect]
+castable @jolt
+
+[actions]
+p3 cast @jolt target p4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p4 37
+zone @jolt graveyard

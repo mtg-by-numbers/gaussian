@@ -13,8 +13,12 @@
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::event_seat;
+use crate::act::entering::create_owner;
 use gx_prog::spell::{Cond, tally};
+use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::zone::Cause;
+use gx_view::derive::Program;
 
 /// Whether the this-turn tally of `c`'s kind equals its value (CR 603.2): a
 /// draw is one card (121.2), a cast one spell (601.2i), and life gained or
@@ -23,6 +27,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 pub(super) fn tally_nth<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
     ctl: u8,
     c: &Cond,
     seen: Option<(&Event, &[Event])>,
@@ -65,6 +70,7 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
             };
             s
         };
+    tally::assert_read(prog.tally_reads(), id as u16);
     let counted = g
         .regions()
         .history
@@ -80,6 +86,21 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
             let after = later
                 .iter()
                 .filter(|l| l.event_kind() == Some(K::Draw) && l.seat() == seat)
+                .count();
+            i64::from(counted) - after as i64 == i64::from(c.value)
+        }
+        tally::TOKENS_CREATED => {
+            if gx_state::mutant::on("first-token-created-counts-every-batch") {
+                return true;
+            }
+            let after = later
+                .iter()
+                .filter(|l| {
+                    l.event_kind() == Some(K::ZoneMove)
+                        && l.cause == Cause::Create as u8
+                        && l.flags() & CREATE_TOKEN != 0
+                        && create_owner(l) == seat
+                })
                 .count();
             i64::from(counted) - after as i64 == i64::from(c.value)
         }

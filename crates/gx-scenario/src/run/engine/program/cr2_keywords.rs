@@ -196,8 +196,14 @@ pub(super) fn row(
         let f = words::filter(0, &[], zone_bit::BATTLEFIELD, ids, Mutation::None)?;
         let mut consts = vec![0u32; MAX_WORDS];
         f.encode(&mut consts);
+        let word_idx = consts.len();
+        consts.push(gx_prog::op::choose_objs::pack(
+            0,
+            u8::MAX,
+            gx_prog::op::choose_objs::COUNTERS,
+        ));
         row.consts = consts;
-        row.ops = proliferate::build(wrong(mutation))?;
+        row.ops = proliferate::build(wrong(mutation), word_idx)?;
         // One set register: the chosen permanents to proliferate.
         row.regs = 1 << 4 | 1;
     }

@@ -5,16 +5,19 @@
 //! | `Effect::AddCombatAfterThis` | `ADD_COMBAT #130, ctx.controller` | 500.8, 506.1 |
 //! | `Effect::PutAttacking { from }` | `CHOOSE_HAND r0, #f, ctx.controller`; `FOR_EACH_IN r0, s0, #end`; `PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1`; `GET r1, ctx.self, #ATTACKED`; `ENTER_ATTACKING r0, r1`; `RESELECT r0`; `NEXT` | 508.4, 506.3, 508.7 |
 //!
+//! | `Effect::BecomeBlocked(o)` | `BECOME_BLOCKED o` | 509.1h, 509.3c |
+//!
 //! `#130` is the combat phase (`PHASE | 2`); the op adds it right after the
 //! phase the turn is in when it runs (`gx-core::exec::m1p_combat`). Every
 //! other IR shape of the lane refuses `engine:m1p combat not built`.
 
 use crate::filter::Refusal;
 use crate::routine::sacrifice::free_set;
-use crate::routine::{Compiled, Text, filter_ref_regs, player};
+use crate::routine::{Compiled, Text, emit_choose_hand_word, filter_ref_regs, player};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, PlayerRef};
 use gx_prog::filter::prop;
+use gx_prog::op::choose_hand;
 
 /// The combat phase as a turn-plan entry id (`PHASE | phase::COMBAT`).
 const COMBAT_PHASE: u8 = 0x80 | 2;
@@ -29,6 +32,11 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
 /// card put from the controller's hand onto the battlefield tapped and
 /// attacking (CR 508.4).
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Effect::BecomeBlocked(o) = e {
+        let creature = crate::routine::guards::resolve_obj(*o, t)?;
+        t.lines.push(format!("BECOME_BLOCKED {creature}"));
+        return Ok(());
+    }
     if let Effect::PutAttacking { from } = e {
         return put_attacking(from, c, t);
     }
@@ -66,7 +74,11 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let set_reg = free_set(t, "put attacking")?;
     let f = filter_ref_regs(c, from, t)?;
     let seat = player(&PlayerRef::You, t)?;
-    t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, {seat}"));
+    let mark = t.next;
+    let k = t.reg()?;
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
+    t.next = mark;
     let head = t.pc();
     t.lines.push(String::new());
     let (r, d) = (t.reg()?, t.reg()?);
@@ -77,7 +89,7 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         t.lines
             .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
         t.lines.push(format!("ENTER_ATTACKING r{r}, r{d}"));
-        t.lines.push(format!("RESELECT r{r}"));
+        t.lines.push(format!("RESELECT r{r}, #0"));
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();

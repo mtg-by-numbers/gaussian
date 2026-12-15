@@ -1,0 +1,51 @@
+# Four seats. A real creature card (Oracle id 32972d7a-c7c6-437c-8e7c-6c7d56b130e4)
+# may be cast from its owner's graveyard for {B}{B} and the sacrifice of two
+# creatures instead of its mana cost (CR 118.9, 601.3, 601.2h). p1 has three
+# other creatures, so it is offered from p1's graveyard and not from p2's. It
+# is cast for {B}{B}, not the printed cost, and p1 picks two of the three to
+# sacrifice: the third stays.
+scenario a-real-creature-casts-from-the-graveyard-sacrificing-two-creatures
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost sacrifice oracle multiplayer
+def "Rotted Wyrm" oracle 32972d7a-c7c6-437c-8e7c-6c7d56b130e4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Rotted Wyrm" as @wyrm
+card p2 graveyard "Rotted Wyrm" as @foreign
+card p1 battlefield "Moss Bear" as @b1
+card p1 battlefield "Moss Bear" as @b2
+card p1 battlefield "Moss Bear" as @b3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @wyrm yard-cost
+not-castable-as @foreign yard-cost
+
+[actions]
+p1 cast @wyrm as yard-cost
+
+[expect]
+decision p1 choose
+offered choose @b1
+offered choose @b3
+
+[actions]
+p1 choose @b1
+p1 choose @b2
+
+[expect]
+zone @b1 graveyard
+zone @b2 graveyard
+zone @b3 battlefield
+zone @wyrm stack
+pool p1 0

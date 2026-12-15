@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `TurnRule(Rule::ExtraLands(n))` | `GRANT_RULE #EXTRA_LANDS, #n` | 305.2 |
+//! | `TurnRule(Rule::Hexproof)` | `GRANT_RULE #HEXPROOF, #0` | 702.11c |
 //!
 //! The one instruction records the rule for the ability's controller until the
 //! turn ends (`gx-core`'s `marks::link::TURN_RULE`); the readers of the rule
@@ -29,6 +30,14 @@ pub(super) fn line(r: &Rule, t: &mut Text<'_>) -> Result<(), Refusal> {
                 return Err("engine:turn rule given twice".to_owned());
             }
             t.lines.push(line);
+            Ok(())
+        }
+        Rule::Hexproof => {
+            let same = format!("GRANT_RULE #{},", kind::HEXPROOF);
+            if t.lines.iter().any(|l| l.starts_with(&same)) {
+                return Err("engine:turn rule given twice".to_owned());
+            }
+            t.lines.push(format!("GRANT_RULE #{}, #0", kind::HEXPROOF));
             Ok(())
         }
         _ => Err("engine:turn rule".to_owned()),

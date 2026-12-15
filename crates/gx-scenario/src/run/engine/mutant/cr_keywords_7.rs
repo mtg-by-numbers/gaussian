@@ -1,6 +1,6 @@
 // group: CrKeywords7 + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_keywords_7`: a wrong engine of its own
-//! for the keyword actions built in #4858's seventh batch (learn, earthbend, recruit, endure). Each is a
+//! for the keyword actions built in #4858's seventh batch (learn, earthbend, recruit, endure, forage). Each is a
 //! wrong lowering behind `toggle::on("name")` ([`toggle`] names it); debug
 //! builds only.
 
@@ -26,8 +26,28 @@ group! {
     /// Endure always puts the counters: the controller is not asked (wrong,
     /// CR 701.63a).
     EndureCountersOnly,
+    /// Endure asks for the counters or the token even when the permanent is
+    /// gone (wrong, CR 701.63a, 608.2d).
+    EndureAsksWhenGone,
+    /// Recruit's test reads the card it drew, not the card it discarded, when
+    /// it is inside another effect (wrong, CR 608.2c, 701.70a).
+    RecruitReadsTheDraw,
     /// Endure's counter branch puts no counter (wrong, CR 701.63a).
     EndureNoCounters,
+    /// Forage sacrifices any permanent you control, not a Food (wrong,
+    /// CR 701.61a).
+    ForageSacrificesAny,
+    /// Forage exiles two cards, not three (wrong, CR 701.61a).
+    ForageExilesTwo,
+    /// Detain leaves the activated abilities usable (wrong, CR 701.35a).
+    DetainKeepsAbilities,
+    /// Detain ends with the turn, not at the detainer's next turn (wrong,
+    /// CR 701.35a).
+    DetainEndsThisTurn,
+    /// Detain of several targets holds only the first (wrong, CR 701.35a).
+    DetainFirstTargetOnly,
+    /// Collect evidence totals one less than printed (wrong, CR 701.59a).
+    EvidenceShortByOne,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -42,6 +62,14 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::RecruitNoToken => Some("recruit-no-token"),
         M::EndureCountersOnly => Some("endure-counters-only"),
         M::EndureNoCounters => Some("endure-no-counters"),
+        M::EndureAsksWhenGone => Some("endure-asks-when-gone"),
+        M::RecruitReadsTheDraw => Some("recruit-reads-the-draw"),
+        M::ForageSacrificesAny => Some("forage-sacrifices-any"),
+        M::ForageExilesTwo => Some("forage-exiles-two"),
+        M::DetainKeepsAbilities => Some("detain-keeps-abilities"),
+        M::DetainEndsThisTurn => Some("detain-ends-this-turn"),
+        M::DetainFirstTargetOnly => Some("detain-first-target-only"),
+        M::EvidenceShortByOne => Some("evidence-short-by-one"),
     }
 }
 
@@ -81,12 +109,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RecruitAnyDiscard,
         &["701.70a"],
-        &["a-real-recruit-after-discarding-a-land-card-makes-no-soldier"],
+        &["a-real-recruit-after-a-counter-spell-discards-a-land-and-makes-no-soldier"],
     ),
     (
         M::RecruitNoToken,
         &["701.70a"],
-        &["a-real-recruit-after-discarding-a-nonland-card-makes-a-soldier"],
+        &["a-real-recruit-after-a-counter-spell-discards-a-nonland-and-makes-a-soldier"],
     ),
     (
         M::EndureCountersOnly,
@@ -98,17 +126,65 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.63a"],
         &["a-real-endure-may-put-its-counters-on-the-creature"],
     ),
+    (
+        M::EndureAsksWhenGone,
+        &["701.63a"],
+        &["a-real-endure-with-the-creature-gone-makes-the-token-and-asks-nothing"],
+    ),
+    (
+        M::ForageSacrificesAny,
+        &["701.61a"],
+        &["a-real-forage-creature-sacrifices-a-food-when-the-graveyard-is-short"],
+    ),
+    (
+        M::ForageExilesTwo,
+        &["701.61a"],
+        &["a-real-forage-creature-exiles-three-graveyard-cards-and-returns-a-card"],
+    ),
+    (
+        M::DetainKeepsAbilities,
+        &["701.35a"],
+        &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
+    ),
+    (
+        M::DetainEndsThisTurn,
+        &["701.35a"],
+        &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
+    ),
+    (
+        M::DetainFirstTargetOnly,
+        &["701.35a"],
+        &["a-real-detain-up-to-two-targets-holds-both-creatures"],
+    ),
+    (
+        M::EvidenceShortByOne,
+        &["701.59a"],
+        &["a-real-collect-evidence-exiles-graveyard-cards-of-enough-mana-value"],
+    ),
+    (
+        M::RecruitReadsTheDraw,
+        &["701.70a"],
+        &[
+            "a-real-recruit-after-a-counter-spell-discards-a-land-and-makes-no-soldier",
+            "a-real-recruit-after-a-counter-spell-discards-a-nonland-and-makes-a-soldier",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::LearnForced, "gx-front::lower::keyword_act"),
     (M::LearnNoDraw, "gx-front::lower::keyword_act"),
-    (M::EarthbendNoHaste, "gx-front::lower::keyword_act"),
-    (M::EarthbendNoReturn, "gx-front::lower::keyword_act"),
-    (M::EarthbendReturnsUntapped, "gx-front::lower::keyword_act"),
     (M::RecruitAnyDiscard, "gx-front::lower::keyword_act"),
     (M::RecruitNoToken, "gx-front::lower::keyword_act"),
     (M::EndureCountersOnly, "gx-front::lower::keyword_act"),
     (M::EndureNoCounters, "gx-front::lower::keyword_act"),
+    (M::EndureAsksWhenGone, "gx-front::lower::keyword_act"),
+    (M::ForageSacrificesAny, "gx-front::lower::keyword_act"),
+    (M::ForageExilesTwo, "gx-front::lower::keyword_act"),
+    (M::DetainKeepsAbilities, "gx-front::lower::keyword_act"),
+    (M::DetainEndsThisTurn, "gx-front::lower::keyword_act"),
+    (M::DetainFirstTargetOnly, "gx-front::lower::keyword_act"),
+    (M::EvidenceShortByOne, "gx-front::lower::ability::costs"),
+    (M::RecruitReadsTheDraw, "gx-compile::routine::value"),
 ];

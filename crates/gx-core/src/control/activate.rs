@@ -127,6 +127,9 @@ const CURSOR: usize = offset_of!(CastFrame, cursor);
 const ANSWER: usize = offset_of!(CastFrame, modes);
 const ASKED: usize = ANSWER + 1;
 const HEARD: usize = ANSWER + 2;
+/// Byte 3 of the same word, in the [`stage::FOR_MANA`] stage: how many of the
+/// "tapped for mana" rows that heard the tap have run (CR 106.12a, 605.4a).
+const ROW: usize = ANSWER + 3;
 const PART: usize = offset_of!(CastFrame, part);
 const MARK: usize = offset_of!(CastFrame, mark);
 const PLAN: usize = offset_of!(CastFrame, plan);
@@ -192,6 +195,8 @@ fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
         && chars::get(&v, slot as usize).is_some_and(|e| {
             e.controller() == seat
+                // CR 701.35a: a detained permanent's abilities can't be activated.
+                && !chars::cant_activate_of(&e)
                 && (e.flags & ch_flag::LOST_ALL == 0
                     || e.granted != 0
                     || act_sets::basic_mana_mask(cx.env.derive.prog, &e, None) != 0)
@@ -692,6 +697,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::COMMIT if no_stack => stages::effect(cx, f, seat, src, &ab),
         stage::COMMIT => stages::commit(cx, f, seat),
+        stage::FOR_MANA if no_stack => stages::rows(cx, f, seat, src),
         _ => Err(StepError::BadFrame(f.at)),
     }
 }

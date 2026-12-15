@@ -1,0 +1,73 @@
+# A real creature (Oracle id 9d14c7bd-7802-401c-b02b-c7f3c51b007f; CR 700.14,
+# 603.2) that gets a +1/+1 counter whenever its controller expends 4. Two
+# two-mana creature spells (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0)
+# take the total from two to four: the counter comes with the second one and
+# not with the third, which takes it from four to six.
+scenario a-real-expend-four-watcher-hears-the-total-once
+cites 700.14
+source cr-rule 700.14
+seats 4
+format commander
+tag trigger mana history multiplayer oracle
+def "Expend Watcher" oracle 9d14c7bd-7802-401c-b02b-c7f3c51b007f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Expend Watcher" as @watch
+card p1 hand "Ash Bear" as @bear1
+card p1 hand "Ash Bear" as @bear2
+card p1 hand "Ash Bear" as @bear3
+mana p1 {G}{G}{G}{G}{G}{G}
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+card p3 library "Ash Bear" x 5
+card p4 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @watch 2
+
+[actions]
+p1 cast @bear1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear1 battlefield
+events TriggerPend 0
+power @watch 2
+
+# The second spell spends the third and fourth mana: expend 4.
+[actions]
+p1 cast @bear2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @watch 3
+
+# Six is past four: not heard again.
+[actions]
+p1 cast @bear3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+power @watch 3

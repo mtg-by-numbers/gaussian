@@ -46,6 +46,7 @@ fn face() -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: parse(&card),
     }
 }
@@ -80,6 +81,7 @@ fn refusal(s: &str) -> String {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: parse(&card),
     };
     lower::lower(&f).expect_err("the static refuses")

@@ -37,6 +37,31 @@ pub const EACH_PLAYER: u8 = 1 << 5;
 /// by a creature": once for each creature that blocks it, CR 509.3d). The
 /// trigger's subject stays the blocker ("that creature").
 pub const ATTACKER_SIDE: u8 = 1 << 6;
+/// On an `Attacks` row of a per-player batch ([`this::PER_PLAYER`](super::this::PER_PLAYER)),
+/// beside [`WALKERS`] or alone: the defender is not the ability's controller, a
+/// seat of an opponent or, with [`WALKERS`], a planeswalker one of them
+/// controls (CR 508.3a). Shares its bit with [`ATTACKER_SIDE`] of a `Blocks`
+/// row; no row is both.
+pub const OTHERS: u8 = 1 << 6;
+/// On a `Blocks` row without [`ATTACKER_SIDE`]: the trigger's subject ("that
+/// creature") is the attacker the declaration names, not the blocker (CR
+/// 509.3a, 603.2).
+pub const ATTACKER_SUBJECT: u8 = 1 << 7;
 /// The relation bits (bits 0 and 1), which [`FIRST`] and [`EACH_PLAYER`]
 /// sit above: an object-event path reads the relation alone.
 pub const RELATION: u8 = 0x03;
+/// Shift for a `ControlChange` row's new-controller relation (bits 2 and 3;
+/// disjoint from `Attacks` defender bits; CR 603.10d).
+pub const TO_SHIFT: u8 = 2;
+/// Mask for a `ControlChange` row's new-controller relation (bits 2 and 3).
+pub const TO_MASK: u8 = RELATION << TO_SHIFT;
+/// `ControlChange` new controller is the trigger's controller ("you gain control").
+pub const TO_YOU: u8 = YOU << TO_SHIFT;
+/// `ControlChange` new controller is an opponent of the trigger's controller.
+pub const TO_OPPONENT: u8 = OPPONENT << TO_SHIFT;
+
+/// Packs the `from` (prior controller) and `to` (new controller) relations of
+/// a `ControlChange` trigger row (CR 603.10d).
+pub const fn control(from: u8, to: u8) -> u8 {
+    (from & RELATION) | ((to & RELATION) << TO_SHIFT)
+}

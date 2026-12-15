@@ -30,7 +30,7 @@
 //! canonical (D1), so a fork or a rollback at a `TriggerOrder` decision
 //! poses the same list.
 
-use gx_state::event::emit::trig_put;
+use gx_state::event::emit::{pflag, trig_put};
 use gx_state::event::{EmitError, Event, EventKind as K, commit_guard, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 use gx_state::rng::ChanceSource;
@@ -41,6 +41,7 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::control::priority::apnap;
 use crate::legal::{Sink, class, class_of, code};
 
+mod count;
 pub(crate) mod targets;
 mod until;
 
@@ -69,7 +70,8 @@ fn used(free: &[u32], len: usize) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// One scan of the pending area (W4B-7 item 5): each seat's row count and
-/// lowest row, and the lowest row whose controller left the game.
+/// lowest row, and the lowest row whose controller left the game (an
+/// "until" return, a one-shot effect, is no such row).
 struct Census {
     count: [u16; 16],
     first: [u16; 16],
@@ -89,6 +91,11 @@ fn census<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for i in used(r.pending_free, r.pending.len()) {
         let Some(p) = r.pending.get(i) else { continue };
         let s = usize::from(p.controller & 15);
+        // A departed seat's "until" return still happens (CR 610.3, 800.4a):
+        // it is no trigger to drop (CR 800.4d); `until::returns` does it.
+        if live & (1 << s) == 0 && p.flags & pflag::ONE_SHOT != 0 {
+            continue;
+        }
         if live & (1 << s) == 0 {
             c.departed = c.departed.or(Some(i));
             continue;
@@ -455,7 +462,31 @@ fn placing_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// pays one word test per 32 rows, once per cleanup.
 pub(super) fn expire_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+) -> Result<usize, StepError> {
+    end_delayed(cx, n, None)
+}
+
+/// Stages from row `n` a `DelayedEnd` for every delayed record that lasts
+/// "until your next turn" (`link::UNTIL_TURN`) and whose controller is `seat`,
+/// whose turn begins now (CR 611.2a, 603.7); returns the new row count.
+pub(super) fn expire_until_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+    seat: u8,
+) -> Result<usize, StepError> {
+    if gx_state::mutant::on("delayed-until-turn-lasts") {
+        return Ok(n);
+    }
+    end_delayed(cx, n, Some(seat))
+}
+
+/// The one scan: `None` ends the records whose `expires` turn has come, `Some(seat)`
+/// those of `seat` that last until its next turn.
+fn end_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     mut n: usize,
+    turn_start: Option<u8>,
 ) -> Result<usize, StepError> {
     let words = cx.g.regions().delayed_free.len();
     for w in 0..words {
@@ -467,14 +498,16 @@ pub(super) fn expire_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         while used != 0 {
             let row = 32 * w + used.trailing_zeros() as usize;
             used &= used - 1;
-            let (exp, held) =
-                cx.g.regions()
-                    .delayed
-                    .get(row)
-                    .map_or((u16::MAX, false), |d| {
-                        (d.expires, d.flags & crate::trigger::link::HELD != 0)
-                    });
-            if exp != u16::MAX && u32::from(exp) <= turn {
+            let (ends, held) = cx.g.regions().delayed.get(row).map_or((false, false), |d| {
+                let ends = match turn_start {
+                    None => d.expires != u16::MAX && u32::from(d.expires) <= turn,
+                    Some(seat) => {
+                        d.flags & crate::trigger::link::UNTIL_TURN != 0 && d.controller == seat
+                    }
+                };
+                (ends, d.flags & crate::trigger::link::HELD != 0)
+            });
+            if ends {
                 super::step::stage(cx, n, Event::new(K::DelayedEnd, 0).with_c(row as u32))?;
                 n += 1;
                 if held {

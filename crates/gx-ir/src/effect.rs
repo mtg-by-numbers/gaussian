@@ -1,40 +1,31 @@
 //! `gx-ir::effect`: the typed IR: targets and one-shot effects (CR 115,
 //! 608.2c, 701).
 //!
-//! A [`Body`] is the targets an ability announces and the effects it runs
-//! in order (CR 601.2c, 608.2c). Each [`Effect`] acts on an object set, a
-//! player set or a target; the engine's op patterns are in
-//! `gx-compile::routine`.
+//! A [`Body`] is the targets an ability announces and the effects it runs in order
+//! (CR 601.2c, 608.2c). Each [`Effect`] acts on an object set, a player set or a
+//! target; the engine's op patterns are in `gx-compile::routine`.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
+use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use crate::value::Value;
-
 mod counter;
 pub use counter::Counter;
 mod destination;
 pub use destination::Destination;
 mod mana;
 pub use mana::Mana;
-mod choose_act;
-pub use choose_act::{ChooseAct, ChooseActKind};
-mod choose_rest;
-pub use choose_rest::{ChooseRest, RestChooser};
-mod choose_kinds;
-pub use choose_kinds::{ChooseKinds, KindsChooser};
-mod choose_cards;
-pub use choose_cards::ChooseCards;
-mod copy_spell;
-pub use copy_spell::CopySpell;
+mod choose;
+pub use choose::*;
+mod acts;
+pub use acts::*;
 mod recipient;
 pub use recipient::Recipient;
 mod target;
 pub use target::{Target, TargetBase, TargetForm, TargetKind};
-mod who;
-pub use who::Players;
-mod keyword_act;
-pub use keyword_act::{KeywordAct, ManifestKind};
+mod body;
+pub use body::TargetRead;
+pub use body::{Body, TargetCount};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
@@ -688,44 +679,71 @@ pub enum Effect {
     /// controller controls a commander as it is cast (CR 700.2, 700.2a,
     /// 903.3); `min` is 1 and no surcharge is carried.
     ModalCommander(Box<crate::modal::ModalPick>),
-}
-
-/// An ability's announced targets and its effects in order.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Body {
-    /// Targets, one spec per target (CR 601.2c).
-    pub targets: Vec<Target>,
-    /// Effects, in order (CR 608.2c).
-    pub effects: Vec<Effect>,
-    // M1T-5
-    /// The divided form of the target word that `targets` spreads one spec per
-    /// target (CR 601.2d): `Some` only a [`TargetForm::Divided`]; its `total`
-    /// is what the controller divides as the spell is put on the stack, and
-    /// `Value::Share(i)` reads target `i`'s share. `None` for no division.
-    pub divided: Option<TargetForm>,
-    // M1S-11
-    /// The per-player form of the target word that `targets` spreads one spec
-    /// per target (CR 115.1c): `Some` only a [`TargetForm::PerPlayer`]; target
-    /// `i` is the one announced for the `i`-th player of its `players`, filtered
-    /// `Relation::OpponentSeat(i)`. `None` for no per-player word.
-    pub per_player: Option<TargetForm>,
-    // #2728
-    /// The words of `targets` whose number the announced X sets (CR 601.2c,
-    /// 107.3a); empty for constants.
-    pub counts: Vec<TargetCount>,
-}
-
-/// A target word spread over `places` optional targets from `start` whose
-/// number the announced X bounds: at most X (`max_x`), at least X too (`min_x`).
-/// No more than eight targets in all (the engine's limit).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TargetCount {
-    /// The word's first target.
-    pub start: u8,
-    /// The places it spreads over.
-    pub places: u8,
-    /// "X target ...": fewer than X may not be chosen.
-    pub min_x: bool,
-    /// More than X may not be chosen.
-    pub max_x: bool,
+    // SIGN: #5159 list 096 PR a, appended
+    /// The controller gets one emblem with all of these abilities (CR 114.1,
+    /// 114.3): two or more, in printed order; one is [`Effect::CreateEmblem`].
+    CreateEmblemOf(Vec<crate::ability::Ability>),
+    /// Create token copies that enter attacking (CR 508.4, 707.2, 506.3):
+    /// `Option<PlayerRef>` is the player each attacks, or `None` for the
+    /// controller's choice of a player or planeswalker. Appended variant.
+    CreateTokenCopiesAttacking(
+        Box<crate::tokens::CopyTokens>,
+        Option<crate::filter::PlayerRef>,
+    ),
+    /// An unblocked attacking creature becomes blocked, though no creature
+    /// blocks it (CR 509.1h, 509.3c). Appended variant.
+    BecomeBlocked(ObjRef),
+    /// Tokens entering attacking a player or a planeswalker they control (CR 508.4, 508.7).
+    CreateTokensAttackingOrWalker(Box<crate::tokens::CreateTokens>, bool, PlayerRef),
+    /// Tokens that enter blocking the attacker (CR 509.4, 111.1). Appended.
+    CreateTokensBlocking(Box<crate::tokens::CreateTokens>, ObjRef),
+    /// A copy of a spell for named objects, without asking (CR 707.10d, 707.10e).
+    CopySpellTo(Box<CopySpellTo>),
+    // SIGN: #5159 list 098 PR b, appended
+    /// One token copy of each object of a set (CR 707.2, 701.7a, 608.2f).
+    CreateTokenCopiesEach(Box<crate::tokens::CopyEach>),
+    // SIGN: #5159 list 098 PR d, appended
+    /// Tokens whose power and toughness are the two numbers, worked out once, in
+    /// that order, as they are made (CR 111.3, 208.2, 608.2h): "an X/X token,
+    /// where X is ...", or a 1/X one. The face's own size is ignored.
+    CreateTokensSized(Box<crate::tokens::CreateTokens>, crate::tokens::Size),
+    // SIGN: #2727, appended
+    /// For each player of a set, one permanent is chosen (by that player or by
+    /// the controller), then all the picks are acted on together: "each
+    /// opponent chooses a creature they control. Return those creatures"
+    /// (CR 608.2d, 101.4).
+    ChooseEach(Box<ChooseEach>),
+    // #4578 (appended)
+    /// The controller may do the first list, and does the second when they
+    /// choose not to, or cannot (CR 608.2d, 608.2c): "you may ...; if you
+    /// don't, ...". The first list holds the steps of the "may" and what
+    /// follows "if you do".
+    MayElse(Box<[Vec<Effect>; 2]>),
+    // #3495, appended
+    /// The player takes the initiative (CR 727.2, 727.3): the designation moves
+    /// to them from its holder, and taking it again counts (CR 727.5).
+    TakeInitiative(crate::filter::PlayerRef),
+    // #4578 (appended)
+    /// [`Effect::MayElse`] with the named player as the one who chooses
+    /// (CR 608.2d, 608.2c): "destroy it unless its controller has it deal 2
+    /// damage to them" is this over the damage and the destroy. The steps
+    /// name their own players.
+    MayByElse(crate::filter::PlayerRef, Box<[Vec<Effect>; 2]>),
+    // #3479, appended
+    /// A shield (`PreventNext` or `PreventNextFromChosenSource`) that gives the
+    /// damage it covers a new recipient instead of preventing it (CR 614.9,
+    /// 615.7): the permanent that made it, or the controller of the effect. An
+    /// amount of `u16::MAX` is all the damage this turn.
+    RedirectNext {
+        /// The shield: which damage, to whom, how much.
+        shield: Box<Effect>,
+        /// Where the covered damage goes.
+        dest: crate::shield::RedirectTo,
+    },
+    // #4578 (appended)
+    /// An optional cast (CR 608.2g): the cast and the steps if cast, then the steps if not.
+    MayCast(Box<[Vec<Effect>; 2]>),
+    /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard
+    /// this turn (CR 305.1, 601.3, 611.2a): "play that milled card".
+    MayPlayThisTurn(ObjSet, bool),
 }

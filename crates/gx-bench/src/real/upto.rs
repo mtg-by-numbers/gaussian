@@ -41,3 +41,11 @@ pub fn counts_of(rows: &[Row], routine: u16) -> u16 {
     };
     mask.unwrap_or(0)
 }
+
+/// The target count the trigger whose routine is `routine` among `rows` reads
+/// from the game (`Program::trigger_count`); `None` for any other routine.
+pub fn read_of(rows: &[Row], routine: u16) -> Option<gx_prog::spell::CountRead> {
+    let k = routine.checked_sub(TRIGGERS)?;
+    let row = rows.get(usize::from(k / 8).checked_sub(1)?)?;
+    row.triggers.get(usize::from(k % 8))?.count_read
+}

@@ -1,7 +1,7 @@
 # Excess damage is what a creature is dealt beyond its lethal damage, found
 # once every source of the event batch has been counted (CR 120.10). The
-# 0/4 "Slag Warden" says "whenever this is dealt excess damage, you gain that
-# much life". One Warden is blocked by two 3/3 creatures: neither deals more
+# 0/4 "Slag Warden" triggers on taking excess damage, gaining its controller
+# that much life. One Warden is blocked by two 3/3 creatures: neither deals more
 # than lethal alone, but together they deal six, so the excess is two and p1
 # gains two. The other Warden is blocked by a 1/1 and a 2/2: three damage in
 # all stays under lethal, so there is no excess and no trigger.

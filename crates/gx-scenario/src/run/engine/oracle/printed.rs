@@ -56,6 +56,14 @@ pub(in crate::run::engine) fn ability_produces(
     false
 }
 
+/// Whether `ab` is the twin of a "could produce" mana ability for no type to
+/// produce (`gx_prog::spell_legs::COULD_NONE`, CR 106.7).
+fn is_none_twin(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| {
+        l.kind == gx_prog::spell_legs::COULD_PRODUCE && l.n & gx_prog::spell_legs::COULD_NONE != 0
+    })
+}
+
 /// The single fixed mana type (0..6) an unbranched constant mana ability adds,
 /// or `None` when it adds several types, a dynamic word, or none.
 fn single_mana_ty(ab: &Ability<'_>) -> Option<u8> {
@@ -206,6 +214,37 @@ fn select_token(
     }
 }
 
+/// A printed line of a permanent that lost its printed abilities (CR 305.7,
+/// 613.1f; `LOST_ALL`) names the `n`-th ability it has now: the ones its
+/// layer 4 and layer 6 effects gave it, in order, split mana merged as in
+/// [`granted_groups`]. `None` when the permanent keeps its printed abilities
+/// or has no `n`-th one left (the printed index then stands, and the engine
+/// refuses it).
+fn select_current(
+    prog: &super::super::Prog,
+    view: &gx_view::derive::View<'_>,
+    slot: usize,
+    face: (u16, u8),
+    n: usize,
+    chosen: Option<u8>,
+    producing: Option<u8>,
+) -> Option<super::super::Printed> {
+    use super::super::Printed;
+    if gx_view::chars::flags_at(view.chars, slot) & gx_view::chars::ch_flag::LOST_ALL == 0 {
+        return None;
+    }
+    let (idx, now): (Vec<u8>, Vec<Ability<'_>>) = (0..gx_view::act_sets::MAX_ABILITIES)
+        .filter_map(|i| {
+            gx_view::act_sets::ability_at(prog, view, Some(face), slot, i).map(|a| (i, a))
+        })
+        .unzip();
+    let group = granted_groups(&now).get(n)?.clone();
+    Some(match pick_in_group(&now, group, chosen, producing) {
+        Some(j) => Printed::Past(*idx.get(j)?),
+        None => Printed::NoColour,
+    })
+}
+
 /// Resolves a printed-ability line and optional `producing` colour to an ability index.
 pub(in crate::run::engine) fn select_printed(
     prog: &super::super::Prog,
@@ -229,6 +268,11 @@ pub(in crate::run::engine) fn select_printed(
             Printed::Missing
         };
     };
+    if matches!(&line, PrintedLine::Line(_))
+        && let Some(hit) = select_current(prog, view, slot, (card, face), n, chosen, producing)
+    {
+        return hit;
+    }
     match (line, producing) {
         (PrintedLine::Line(r), _) if r.is_empty() => {
             if gx_view::act_sets::own_count(prog, card, face) == 0 {
@@ -238,8 +282,20 @@ pub(in crate::run::engine) fn select_printed(
                 Printed::Other
             }
         }
+        // CR 106.7: no type named, on a line whose ability asks what could be
+        // produced: the ability that adds none of them.
         (PrintedLine::Line(r), None) => {
-            u8::try_from(r.start).map_or(Printed::Missing, Printed::Activated)
+            let at = r
+                .clone()
+                .rev()
+                .find(|&i| {
+                    u8::try_from(i)
+                        .ok()
+                        .and_then(|k| prog.ability(card, face, k))
+                        .is_some_and(|ab| is_none_twin(&ab))
+                })
+                .unwrap_or(r.start);
+            u8::try_from(at).map_or(Printed::Missing, Printed::Activated)
         }
         (PrintedLine::Line(r), Some(want)) => {
             let hit = r.into_iter().find(|&i| {
@@ -254,7 +310,15 @@ pub(in crate::run::engine) fn select_printed(
             }
         }
         (PrintedLine::Past { end, offset }, None) => {
-            u8::try_from(end + offset).map_or(Printed::Missing, Printed::Past)
+            let Ok(idx) = u8::try_from(end + offset) else {
+                return Printed::Missing;
+            };
+            // Past the printed lines only an ability the object has now
+            // (granted, a basic land's) is named; else none is (CR 113.1, 602.1).
+            match gx_view::act_sets::ability_at(prog, view, Some((card, face)), slot, idx) {
+                Some(_) => Printed::Past(idx),
+                None => Printed::Absent,
+            }
         }
         (PrintedLine::Past { offset, .. }, Some(want)) => {
             select_granted(prog, view, slot, (card, face), offset, chosen, Some(want))

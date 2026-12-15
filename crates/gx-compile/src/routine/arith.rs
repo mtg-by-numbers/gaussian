@@ -14,6 +14,7 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `CommanderCasts(p)` | `GET v, seat, #CMDR_CASTS`: the times the seat cast a commander from the command zone, both commanders added | 903.8, 601.2i |
+//! | `SpellsLastTurnMax` | `GET v, ctx.controller, #SPELLS_PREV_MAX`: the most spells one player cast in the turn before | 603.4, 601.2i |
 //! | `PartySize(p)` | `GET v, seat, #PARTY`: the most creatures filling distinct roles among Cleric, Rogue, Warrior and Wizard, 0 to 4 | 700.8a, 700.8b, 700.8c |
 //! | `LowestLife` | `GET acc, ctx.controller, #LIFE`, `FOR_EACH_SEAT s, #all, #end`, `GET v, s, #LIFE`, `MIN acc, acc, v`, `NEXT` (a seat that left is not visited) | 119.1, 800.4a |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
@@ -24,6 +25,7 @@
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
 //! | `Performed(CARRIED)` in a reflexive trigger's body (`reflexive::CARRIED`) | `ctx.event_n`, the amount the payment of any amount it follows paid, carried by `REFLEX` (`routine::pay_any`) | 603.12, 107.1c |
 //! | `Performed(i)`, effect `i` a life loss or gain, a draw, or damage to players (the life it took) | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
+//! | `Performed(i)`, effect `i` damage to an object target (the damage it marked) | the effect's own ops between `GET #DAMAGE` of the target before and after; the reader is the difference, never below 0 | 608.2c, 120.3e |
 //! | `Performed(i)`, effect `i` a payment of any amount | the register holding the number the payer picked, 0 when nothing was paid (`routine::pay_any`) | 107.1b, 608.2c |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
 //! | `SubjectCountersLki(PlusOne)` | `ctx.event_n`, the +1/+1 counters the source had as its own leaves-the-battlefield event occurred (the pending row's amount) | 603.10a, 702.43a |
@@ -40,7 +42,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{DistinctProp, Expr, Round};
-use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::effect::{Body, Effect, Recipient, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
@@ -131,6 +133,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::LowestLife => lowest_life(t),
         // CR 903.8, 601.2i: the casts of the player's commanders from the command zone.
         Expr::CommanderCasts(p) => seat_read(p, prop::CMDR_CASTS, t),
+        // CR 603.4, 601.2i: the most any one player cast last turn (the header byte).
+        Expr::SpellsLastTurnMax => seat_read(&PlayerRef::You, prop::SPELLS_PREV_MAX, t),
     }
 }
 
@@ -204,7 +208,14 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
         // CR 400.7, 400.7j: the register the move of target `i` left holds the
         // object it made (`exec::moved`), not the pre-move copy register.
-        ObjRef::TargetBecame(i) => format!("r{i}"),
+        ObjRef::TargetBecame(i) => {
+            // Wrong compile (CR 608.2h, 400.7): the number is the spell's own.
+            if crate::toggle::on("moved-property-reads-source") {
+                "ctx.self".into()
+            } else {
+                format!("r{i}")
+            }
+        }
         ObjRef::SourceBecame => {
             return Err("engine:object after a move not built: number".into());
         }
@@ -370,7 +381,13 @@ fn distinct(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     let zs = set_filter_owner(s)?;
-    if zs.event_group || zs.owner.is_some() || !zs.excluded.is_empty() || !zs.guards.is_empty() {
+    // "Other" permanents: the source alone may be left out, by the op's own flag.
+    let other = match zs.excluded[..] {
+        [] => 0,
+        [ObjRef::Source] => 0x80,
+        _ => return Err("compile:distinct set".into()),
+    };
+    if zs.event_group || zs.owner.is_some() || !zs.guards.is_empty() {
         return Err("compile:distinct set".into());
     }
     let f = filter_ref(c, &zs.filter, t.st)?;
@@ -380,7 +397,7 @@ fn distinct(
         DistinctProp::CardTypes => 2,
         DistinctProp::Colours => 3,
         DistinctProp::Names => 4,
-    };
+    } | other;
     let d = t.reg()?;
     t.lines.push(format!("COUNT_DISTINCT r{d}, {f}, #{code}"));
     Ok(format!("r{d}"))
@@ -522,6 +539,28 @@ fn measure(e: &Effect) -> Result<bool, Refusal> {
     }
 }
 
+/// The object target whose marked damage effect `e` raises, when `e` is
+/// damage to a target that is an object (CR 120.3, 120.3e): "damage dealt this
+/// way" then reads as the rise of the damage marked on it. A target that may
+/// be a player refuses, since its damage is life (CR 120.3a).
+fn object_damage(e: &Effect, t: &Text<'_>) -> Option<u8> {
+    let (Effect::Damage { to, .. } | Effect::DamageFrom { to, .. }) = e else {
+        return match e {
+            Effect::Unpreventable(inner) => object_damage(inner, t),
+            _ => None,
+        };
+    };
+    let i = match to {
+        Recipient::Target(i) | Recipient::Objects(ObjSet::One(ObjRef::Target(i))) => *i,
+        _ => return None,
+    };
+    matches!(
+        t.targets.get(usize::from(i)).map(|x| &x.kind),
+        Some(TargetKind::Object(_))
+    )
+    .then_some(i)
+}
+
 /// Emits one read of the quantity effect `e` changes into `acc`, signed: the
 /// sum of every seat's life total (a draw: the cards in every hand) is added
 /// when `plus`, else taken away. `regs` are the seat and value registers.
@@ -556,6 +595,15 @@ fn sum(
     Ok(())
 }
 
+/// One read of the damage marked on target `i` into `acc`, added when `plus`,
+/// else taken away (CR 120.3e, 120.4). `regs` are the unused seat register and
+/// the value register.
+fn marked(i: u8, plus: bool, (acc, _, v): (u8, u8, u8), t: &mut Text<'_>) {
+    let op = if plus { "ADD" } else { "SUB" };
+    t.lines.push(format!("GET r{v}, r{i}, #{}", prop::DAMAGE));
+    t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+}
+
 /// Opens effect `i`'s measure when a later instruction reads its amount: the
 /// registers and the first read. `None` when none does.
 pub(super) fn performed_before(
@@ -571,10 +619,14 @@ pub(super) fn performed_before(
     if matches!(e, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x)) {
         return Ok(None);
     }
-    let rises = measure(e)?;
+    let object = object_damage(e, t);
+    let rises = object.is_some() || measure(e)?;
     let regs = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{}, #0", regs.0));
-    sum(e, !rises, regs, c, t)?;
+    match object {
+        Some(i) => marked(i, false, regs, t),
+        None => sum(e, !rises, regs, c, t)?,
+    }
     Ok(Some(regs))
 }
 
@@ -587,8 +639,10 @@ pub(super) fn performed_after(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let rises = measure(e)?;
-    sum(e, rises, regs, c, t)?;
+    match object_damage(e, t) {
+        Some(i) => marked(i, true, regs, t),
+        None => sum(e, measure(e)?, regs, c, t)?,
+    }
     t.lines.push(format!("MAX r{0}, r{0}, #0", regs.0));
     t.performed.done.push((i, regs.0));
     Ok(())

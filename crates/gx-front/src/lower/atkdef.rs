@@ -1,8 +1,8 @@
 //! `gx-front::lower::atkdef`: the attack-event lowering family: a creature
 //! attacks a defending player or a planeswalker (CR 508.3a, 603.2).
 //!
-//! "Whenever a creature attacks you" and "whenever a creature attacks you or a
-//! planeswalker you control" lower to [`TriggerEvent::AttacksDefender`]: the
+//! A trigger on a creature attacking you, or you or a planeswalker you
+//! control, lowers to [`TriggerEvent::AttacksDefender`]: the
 //! `Attack` event spec's `attackers` filter, `by` null (no test on the
 //! attacking player) and `defenders` the ability's own controller, alone or
 //! with the planeswalkers that player controls. Every other shape refuses:

@@ -61,14 +61,14 @@ macro_rules! forward_program {
         fn has_aftermath(&$s) -> bool {
             $inner.has_aftermath()
         }
+        fn has_chance_rows(&$s) -> bool {
+            $inner.has_chance_rows()
+        }
         fn tally_clamp(&$s) -> &gx_prog::spell::tally::Clamp {
             $inner.tally_clamp()
         }
         fn tally_reads(&$s) -> u64 {
             $inner.tally_reads()
-        }
-        fn has_faces(&$s) -> bool {
-            $inner.has_faces()
         }
         fn part(&$s, routine: u16, part: u8) -> Option<$crate::ce::part::Part> {
             $inner.part(routine, part)
@@ -84,12 +84,6 @@ macro_rules! forward_program {
         }
         fn ability_by_routine(&$s, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
             $inner.ability_by_routine(routine)
-        }
-        fn has_triggers(&$s) -> bool {
-            $inner.has_triggers()
-        }
-        fn has_flex_mana(&$s) -> bool {
-            $inner.has_flex_mana()
         }
         fn features(&$s) -> $crate::ce::part::features::Features {
             $inner.features()
@@ -120,6 +114,9 @@ macro_rules! forward_program {
         }
         fn has_entries(&$s) -> bool {
             $inner.has_entries()
+        }
+        fn entry_bound(&$s, card: u16, face: u8) -> u8 {
+            $inner.entry_bound(card, face)
         }
         fn has_entry_sizes(&$s) -> bool {
             $inner.has_entry_sizes()
@@ -175,8 +172,14 @@ macro_rules! forward_program {
         fn target_counts(&$s, routine: u16) -> u16 {
             $inner.target_counts(routine)
         }
+        fn trigger_count(&$s, routine: u16) -> Option<gx_prog::spell::CountRead> {
+            $inner.trigger_count(routine)
+        }
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
+        }
+        fn mode_chooser(&$s, routine: u16) -> u8 {
+            $inner.mode_chooser(routine)
         }
         fn mode_commander(&$s, routine: u16) -> bool {
             $inner.mode_commander(routine)
@@ -198,6 +201,9 @@ macro_rules! forward_program {
         }
         fn once_with_prev(&$s, routine: u16) -> bool {
             $inner.once_with_prev(routine)
+        }
+        fn has_hand_stack_reads(&$s) -> bool {
+            $inner.has_hand_stack_reads()
         }
         fn trigger_cond_members(&$s, routine: u16) -> [gx_prog::spell::Cond; 2] {
             $inner.trigger_cond_members(routine)

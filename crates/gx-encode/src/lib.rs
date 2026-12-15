@@ -21,10 +21,12 @@ mod kit_library;
 pub mod registry;
 pub mod rows;
 pub mod schema;
+pub mod templates;
 pub mod view;
 
 pub use encoder::{EncodeError, HiddenEncoder, Out, SeatEncoder};
 pub use facts::{CardFacts, FaceFacts};
 pub use registry::{Entry, RegisterError, Registry, ResolveError, Resolved};
 pub use schema::{Block, Col, Elem, RowRef, Rows, Schema};
+pub use templates::{AbilityTemplate, CardTemplates, TemplateKey, TemplateKind};
 pub use view::{Board, FullView, Operand, Options, Pending, SeatView};

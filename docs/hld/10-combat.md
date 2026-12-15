@@ -341,7 +341,7 @@ it, replayed in walk order at the event (CR 702.164a-c, 613.1f, 120.3g; see
 Lethal for an assignment reads `chars` toughness and the `DAMAGE` facet; a
 deathtouch source needs 1 (702.2c). The running total of this step's earlier
 assignments to that creature (702.19b) is always 0 today: a creature blocks
-at most one attacker (no "block an additional creature" check records yet). In damage, banding (702.22j, k) changes
+at most one attacker unless a `BlockExtra` check lets it block an additional creature (509.1a; `BlockCapacity` is not yet in the solver: the extra pairs are offered after the requirement solve, which reads only creatures not yet blocking; damage still assigns a blocker's damage once, 510.1d). In damage, banding (702.22j, k) changes
 only which seat answers the `Choose`.
 
 **Banding in declare blockers (CR 702.22h, 702.22i).**
@@ -401,8 +401,16 @@ A defined token that enters attacking (`Effect::CreateTokensAttacking`,
 each token is `ENTER_ATTACKING` what its source attacks (`GET #ATTACKED`, dead
 for an enchantment), again at the first live opponent, and `RESELECT`ed. Inside
 a for-each-opponent loop it is `ENTER_ATTACKING` at the loop's seat, with no
-choice. The token is never declared; one that may not attack only enters. Each
-opponent's token of such a loop is made in its own step, not one batch.
+choice. The token is never declared; one that may not attack only enters. One
+token for each opponent (`players::attacking`) is made in one batch: the seats
+are pushed on a base-16 list, one `CREATE_TOKEN` per digit between `BATCH_OPEN`
+and `BATCH_CLOSE` (603.2c), then each collected token is `ENTER_ATTACKING` the
+seat of the same digit. "That player or a planeswalker they control"
+(`Effect::CreateTokensAttackingOrWalker`) adds `RESELECT token, seat + 1`: the
+second operand of `RESELECT` narrows the defenders offered to that seat and the
+planeswalkers it controls (0: every defender), so one defender is no question
+(508.4, 508.7, 101.3). A player the triggering event names lowers to
+`ENTER_ATTACKING` at `ctx.event_a`, with no choice.
 
 ### Read-sets and write-sets
 

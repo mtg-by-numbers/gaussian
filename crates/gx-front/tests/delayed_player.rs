@@ -37,6 +37,7 @@ fn face(players: &str, decider: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Absent".into(),
+        meld: None,
         card: parse(s.as_bytes()).expect("sample JSON parses"),
     }
 }

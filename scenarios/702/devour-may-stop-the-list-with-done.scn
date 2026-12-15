@@ -1,0 +1,62 @@
+# Devour 1 (CR 702.82a): the controller may stop the list of creatures to
+# sacrifice with DONE after any pick (CR 614.12a); only the creatures picked are
+# sacrificed and the counters follow them. The devourer is the real creature with
+# devour (Oracle id 5797684a-a022-45d2-aa2e-4d375b33017e).
+scenario devour-may-stop-the-list-with-done
+cites 702.82a 614.12a
+source cr-rule 702.82a
+seats 4
+format commander
+tag keyword counter oracle
+def "Devouring Ooze" oracle 5797684a-a022-45d2-aa2e-4d375b33017e
+def "Plain Attacker" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Plain Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+card p1 hand "Devouring Ooze" as @ooze
+card p1 battlefield "Plain Attacker" as @a
+card p1 battlefield "Plain Hound" as @b
+card p2 battlefield "Plain Attacker" as @theirs
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ooze
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @ooze stack
+offered choose @a
+offered choose @b
+not-offered choose @theirs
+offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @ooze stack
+not-offered choose @a
+offered choose @b
+offered choose done
+
+[actions]
+p1 choose done
+
+# One creature sacrificed: DONE ends the list, the other stays, and the 2/2
+# enters with one counter.
+[expect]
+zone @ooze battlefield
+zone @a graveyard
+zone @b battlefield
+zone @theirs battlefield
+stats @ooze 3 3

@@ -192,7 +192,7 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
 
 Each verb has a fixed argument shape: `play @h [face N]`; `cast @h` then key and value
 pairs (`mode`, `x`, `target`, `divide`, `pay`, `face N`, `as half|inset`);
-`activate @h [ability N]` then `target`, `sacrifice @h` and `discard @h` pairs;
+`activate @h [ability N]` then `target`, `sacrifice @h`, `discard @h` and `pay @m` pairs;
 `choose target SEAT|@h`;
 `attack @h SEAT|@h` or `attack done`; `block @h @h` or `block done`; `pass-to
 SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from `gx-prog::op`. `op NAME @a
@@ -215,7 +215,9 @@ cast answers it and pays from the pool (601.2h).
 as a mana ability or onto the stack as the engine lists it (602.2, 605.3b),
 then answers each `target SEAT|@h` pair (602.2b, 601.2c) and each `sacrifice
 @h` or `discard @h` pair, the object chosen for a cost part, in the order the
-Activate frame asks (targets first, then the cost parts). `choose target
+Activate frame asks (targets first, then the cost parts); a `pay @m` pair activates
+the mana ability of `@m` in the activation's mana window, and the `sacrifice @h` or
+`discard @h` after it is that mana ability's own cost (601.2g, 605.3a). `choose target
 SEAT|@h` answers a triggered ability's target decision as it is put on the
 stack (603.3d); the code is the slot + 16, as a cast's target. `attack
 @h SEAT|@w` answers the declare attackers decision with that creature attacking
@@ -302,9 +304,11 @@ def as the card's face 1 (a double-faced card's back, an Adventurer's inset),
 (`split`, `transforming`, `modal`, `adventure`) is the card's 02-card-def
 layout, which says which faces a cast offers. A cast names its face with
 `face N` and its mode with `as half` or `as inset`. A handle whose card was
-cast, went on an adventure, or was put onto the battlefield follows the card
-to the stack, exile or the battlefield for `cast`, `activate`, `pay` and
-`target`; a card in any other zone is gone. A card no `def` names has a
+drawn or returned to a hand, cast, went on an adventure, or was put onto the
+battlefield follows the card to the hand, stack, exile or the battlefield for
+`cast`, `play`, `activate`, `pay` and `target` (and onto the battlefield for
+`attack` and `block`); the card a `cast` or a `play` names also follows into a
+graveyard (a milled card a permission offers); a card in any other zone is gone. A card no `def` names has a
 blank face, as under `NoProgram`. `keywords K...` sets the face's printed
 keyword bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
 damage results and `exec` read them.
@@ -318,7 +322,7 @@ its set ops write. A spell row may also have `x` (its cost has `{X}`, announced
 at 601.2b and read by `ctx.x` at resolution), `modes N` (one of N modes
 announced first; with `modes-pick MIN MAX` from MIN to MAX of them, each once,
 and with `surcharge MANA` that cost more for each mode past the first, CR 700.2,
-702.120a), `divide N` (N divided among its targets, at least one each) and
+702.120a; `modes-chosen-by another`: another player chooses them, the caster picking which when there are several, CR 700.2e), `divide N` (N divided among its targets, at least one each) and
 `up-to` after a `target` (that target may be left unchosen, CR 601.2c).
 
 `activated ACOST "ASM"` gives any def an activated ability, in printed order:
@@ -553,10 +557,20 @@ when the game is over. A run whose last action leaves a decision other than
 priority open, with no `decision` expectation after that action, fails at line 0:
 an open choice proves nothing about what follows it.
 
+#### Engine-only scenarios
+
+A scenario whose actions are only `op` lines and passes proves the op, not that a
+player can reach it. It carries the header line `engine-only "reason"` (once, a
+non-empty quoted reason), or is listed in `scenarios/engine-only.txt`, the frozen
+list of the files that were that way when the check came in. The corpus test
+(`tests/corpus/engine_only.rs`) fails an unlisted file with no reason, a listed
+file that is no longer only ops (stale) and a listed file that has a reason. The
+list only shrinks: convert a file to a cast or an activation, then delete its line.
+
 #### AST (`dsl`)
 
 `Scenario { name, cites, source, vizier, seats, format, start, budget,
-tags, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
+tags, engine_only, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
 `Vec<Lined<Step>>` with `Step` one of `Act(Action)`, `Tape(TapeEntry)` and
 `Expect(Expect)`. Every node keeps its line; a `Problem { line, msg }` is the one
 error type, line 0 for a whole-file fault.
@@ -891,11 +905,21 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 - **A wrong engine that real cards reach.** Each template names one, and a test shows it fails
   under it at an `[expect]` fact, on cases that play real cards.
 
+<details>
+<summary>Templates, 8 rows</summary>
+
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
 | `block-matrix` | 509.1b, 702.9b, 702.13b, 702.28b, 702.31b, 702.36b, 702.118b | creatures whose abilities are all keywords, one an evasion keyword | `offered` / `not-offered block` against eight fixed blockers | `NoFlying` |
 | `short-pool` | 601.2h, 118.3, 107.4e | permanents with a plain cost and no cost-changing text | `castable` with the exact pool, `not-castable` one unit short | `RealFlexPipsUnread` |
 | `sacrifice-cost` | 118.8, 601.2b | instants and sorceries with a required sacrifice-one cost | `castable` / `not-castable`, from hand and with a free-cast permission | `OriginAdditionalCostUnchecked`, `AdditionalCostUnchecked` |
+| `x-symbols` | 107.3a, 601.2b, 601.2f, 601.2h | spells whose printed cost has one or more `{X}` symbols | `zone stack`, `pool 0`, `mana-value` counting every `{X}` at 2 | `XLeftOut` |
+| `lifelink-once` | 120.3f, 702.15e | lifelink creatures with power at least 2, double-blocked | `life` gained by power, `events TriggerPend 1`, one watcher counter | `LifelinkPerRecipient` |
+| `crewed-size` | 301.7b, 702.122a, 611.2a | Vehicles with printed P/T and one Crew ability | `has-type creature`, printed `stats`, `not-type creature` next turn | `VehicleSizeDropped` |
+| `flashback-exile` | 702.34a | instants and sorceries with a mana flashback cost, countered on the stack | `zone exile`, empty graveyard | `FlashbackStaysInGraveyard` |
+| `untap-lock` | 502.3, 611.2a | spells that lock a permanent's next untap step, paired with a control Aura | `tapped` after both the former and new controller's untap steps | `SkipUntapPinsController` |
+
+</details>
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an

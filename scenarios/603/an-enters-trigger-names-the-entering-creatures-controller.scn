@@ -1,4 +1,5 @@
-# "Whenever a creature enters, that player loses 2 life" (CR 603.2, 603.6):
+# An enters trigger on any creature makes the player who controls the entering
+# creature lose 2 life (CR 603.2, 603.6):
 # the player the event names is the entering creature's controller, read as
 # the event happened, not the first seat (CR 603.10a).
 scenario an-enters-trigger-names-the-entering-creatures-controller

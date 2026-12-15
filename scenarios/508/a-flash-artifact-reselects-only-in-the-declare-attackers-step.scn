@@ -1,5 +1,5 @@
-# "When this enters during the declare attackers step, you may reselect which
-# player or permanent target attacking creature is attacking" (CR 508.7a): the
+# A trigger on entering during the declare attackers step lets its controller
+# reselect what a target attacking creature is attacking (CR 508.7a): the
 # window is a fact of the entering event, tested when it occurs (CR 603.4,
 # 500.1). Cast at the declare attackers step, the flash permanent's trigger
 # offers the reselect and the attacker goes to the third seat; cast in the
@@ -11,8 +11,8 @@ source cr-rule 508.7a
 seats 4
 format commander
 tag combat attack trigger multiplayer
-def "Mirage Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0; RET" target creature where attacking may intervening step declare-attackers
-def "Late Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0; RET" target creature where attacking may intervening step declare-attackers
+def "Mirage Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0, #0; RET" target creature where attacking may intervening step declare-attackers
+def "Late Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0, #0; RET" target creature where attacking may intervening step declare-attackers
 def "Field Hound" creature 2/2
 def "Brush Bear" creature 3/3
 def "Gate Guard" creature 2/3

@@ -62,6 +62,21 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// The units spent of each row of the table in `cells` taking `take`.
+fn units_by_row(cells: &[u32; mana::CELLS], take: &[u16; mana::CELLS]) -> [u16; table::ROWS] {
+    let mut spent = [0u16; table::ROWS];
+    for (&c, &n) in cells.iter().zip(take) {
+        if let Some(r) = (n > 0)
+            .then(|| row_of(mana::class(mana::key_of(c))))
+            .flatten()
+            && let Some(x) = spent.get_mut(usize::from(r))
+        {
+            *x = x.saturating_add(n);
+        }
+    }
+    spent
+}
+
 #[cold]
 #[inline(never)]
 fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -84,17 +99,7 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     };
     let prog = cx.env.derive.prog;
     let rows = prog.mana_riders();
-    // The units spent of each row.
-    let mut spent = [0u16; table::ROWS];
-    for (&c, &n) in cells.iter().zip(take) {
-        if let Some(r) = (n > 0)
-            .then(|| row_of(mana::class(mana::key_of(c))))
-            .flatten()
-            && let Some(x) = spent.get_mut(usize::from(r))
-        {
-            *x = x.saturating_add(n);
-        }
-    }
+    let spent = units_by_row(cells, take);
     let down = s.status & status::FACE_DOWN != 0 || s.cast_as == cast_as::FACE_DOWN;
     let (types, subs) = if down {
         (prog.face_down(s.down).types, Subtypes::default())
@@ -112,6 +117,13 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         || prog.face(s.card, s.face).keywords & gx_view::chars::kw::CHANGELING != 0,
         |c| c.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
     );
+    // The value on the stack, X counted; face down is 0 (CR 202.3e, 708.2).
+    let mv = if down {
+        0
+    } else {
+        ch.map_or(prog.face(s.card, s.face).mana_value, |c| c.mana_value)
+    };
+    let mv_ignored = gx_state::mutant::on("mana-rider-mana-value-ignored");
     let any_spell = gx_state::mutant::on("mana-rider-any-spell");
     let any_triggers = gx_state::mutant::on("mana-rider-any-spell-triggers");
     let mut grant = 0u16;
@@ -129,6 +141,9 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                 }
                 table::SHARES_COMMANDER_TYPE => {
                     creature && !down && shares_commander(cx, s.controller(), &subs, all_types)?
+                }
+                table::MANA_VALUE_AT_LEAST => {
+                    mv >= u8::try_from(row.arg).unwrap_or(u8::MAX) || mv_ignored
                 }
                 _ => false,
             };

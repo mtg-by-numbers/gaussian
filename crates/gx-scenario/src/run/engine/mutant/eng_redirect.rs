@@ -17,6 +17,15 @@ group! {
     /// rule-wide `AppliedSetsDropped`, which clears the sets at a choice, cannot
     /// break it.
     RedirectAppliesTwice,
+    /// A shield that redirects "to you" reads "you" as the controller of the
+    /// object the shield protects, not of the effect that made it (CR 614.9).
+    RedirectToRecipientsController,
+    /// A "the next N" redirect sends the whole row to the new recipient while
+    /// the covered part is also redirected, so the rest is dealt twice (CR 615.7, 614.9).
+    RedirectNextTakesWholeRow,
+    /// A chosen-source redirect shield redirects the damage of every source
+    /// (CR 615.6, 614.9).
+    RedirectChosenSourceIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +33,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RedirectDropped, "redirect-dropped"),
     (M::DepartedSourceStillHit, "redirect-to-departed-lost"),
     (M::RedirectAppliesTwice, "redirect-applies-twice"),
+    (M::RedirectToRecipientsController, "redirect-to-recipients-controller"),
+    (M::RedirectNextTakesWholeRow, "redirect-next-n-whole"),
+    (M::RedirectChosenSourceIgnored, "redirect-source-any"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -50,6 +62,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.9"],
         &["two-redirects-that-point-at-each-other-apply-once-each"],
     ),
+    (
+        M::RedirectToRecipientsController,
+        &["614.9"],
+        &["a-real-all-damage-redirect-this-turn-goes-to-its-caster"],
+    ),
+    (
+        M::RedirectNextTakesWholeRow,
+        &["614.9"],
+        &["a-real-next-one-redirect-leaves-the-rest-of-the-damage-where-it-was"],
+    ),
+    (
+        M::RedirectChosenSourceIgnored,
+        &["614.9"],
+        &["a-real-chosen-source-redirect-sends-only-that-sources-next-damage-to-you"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -57,4 +84,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RedirectDropped, "gx-core::replace::damage_to"),
     (M::DepartedSourceStillHit, "gx-core::replace::damage_to"),
     (M::RedirectAppliesTwice, "gx-core::replace"),
+    (M::RedirectToRecipientsController, "gx-core::replace::damage_to"),
+    (M::RedirectNextTakesWholeRow, "gx-core::replace::damage_to"),
+    (M::RedirectChosenSourceIgnored, "gx-core::replace::source_ok"),
 ];

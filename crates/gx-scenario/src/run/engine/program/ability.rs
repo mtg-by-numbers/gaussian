@@ -94,11 +94,18 @@ fn carries_group(on: On) -> bool {
         | On::TurnedFaceUp
         | On::Countered
         | On::PhasesOut
+        | On::BecomesMonstrous
+        | On::Connives
+        | On::Fights
+        | On::Exerts
+        | On::Crewed
         | On::Sacrifice
         | On::LeaveGraveyard
         | On::Damage
         | On::BecomesTarget
-        | On::Unattached => true,
+        | On::Unattached
+        | On::ControlChange
+        | On::CreatesToken => true,
         On::Step(_)
         | On::Draw
         | On::GainLife
@@ -106,10 +113,12 @@ fn carries_group(on: On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::CommitsCrime
+        | On::Expend(_)
         | On::GetsEnergy
         | On::Room
         | On::Unlock
         | On::FullyUnlock
+        | On::ExertAttack
         | On::Unblocked
         | On::BlockersDeclared
         | On::ClassLevel
@@ -546,6 +555,12 @@ pub(super) fn tally_of(
         reads(&r.ops);
         r.abilities.iter().for_each(|a| reads(&a.ops));
         r.triggers.iter().for_each(|t| reads(&t.ops));
+    }
+    // CR 700.14: an expend trigger needs the mana tally counted.
+    for t in rows.iter().flat_map(|r| &r.triggers) {
+        if let On::Expend(n) = t.on {
+            all.compares(gx_prog::spell::tally::CAST_MANA, i32::from(n));
+        }
     }
     all
 }

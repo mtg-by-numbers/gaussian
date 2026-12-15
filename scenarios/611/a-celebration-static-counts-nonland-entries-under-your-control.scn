@@ -1,5 +1,6 @@
-# A static that applies "as long as two or more nonland permanents entered the
-# battlefield under your control this turn" is checked against the turn's
+# A static that applies once two or more nonland permanents entered the
+# battlefield under its controller's control this turn is checked against the
+# turn's
 # entries all the time (CR 611.3a, 500.4): a real creature (Oracle id
 # 68f7d1bf-48c7-483e-b17f-a60008854b46, a 3/1) gets +0/+2 once the second one
 # enters. A land entering is no nonland permanent, and a permanent entering

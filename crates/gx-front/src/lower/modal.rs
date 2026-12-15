@@ -37,6 +37,8 @@
 //! budget, else `max`), every copy with its own targets and marked as the same as
 //! the one before; more than [`MAX_MODES`] copies refuse by name. A weight other
 //! than 1 needs a budget.
+//! A spell whose one mode is chosen by "an opponent" (the grammar's `OneOf` of the controller's opponents) lowers to the same body with
+//! `Body::modes_by_other` set (CR 700.2e); a triggered or activated ability with another chooser, or a pick of several modes, refuses as before.
 //! An activated ability whose cost is paid first and whose modes are chosen as it is activated lowers like a triggered one (CR 602.2b, 700.2).
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -53,6 +55,7 @@ use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted};
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
     "ModeChooser::Controller",
+    "ModeChooser::OneOf",
     "ModeMechanism::Announced",
     "ModeAvailability::Any",
     "ModePicking::PlayerChoice",
@@ -63,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/12";
+pub const VERSION: &str = "modal/13";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -170,10 +173,11 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     if let Some(body) = lanes::m1p_implied::lower(x, modes, min, max, allow_pick) {
         return body;
     }
-    let announced = modes
-        .get("mechanism")
-        .and_then(|m| m.get("Announced"))
-        .is_some_and(|a| is(a, "chooser", "Controller") && is(a, "method", "PlayerChoice"));
+    let announced = modes.get("mechanism").and_then(|m| m.get("Announced"));
+    let other = announced.is_some_and(|a| allow_pick && opponent_chooser(a.get("chooser")));
+    let announced = announced.is_some_and(|a| {
+        (other || is(a, "chooser", "Controller")) && is(a, "method", "PlayerChoice")
+    });
     let rules = modes.get("rules");
     let rule = |k: &str, want: &str| rules.is_some_and(|r| is(r, k, want));
     if !announced
@@ -219,6 +223,9 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     if list.len() < 2 || usize::from(max) > list.len() {
         return Err(shape("modes count"));
     }
+    if other && (budget > 0 || repeat || min != 1 || max != 1) {
+        return Err(shape("modes rules"));
+    }
     let modal = Modal { modes: list };
     let effect = if budget > 0 || repeat {
         Effect::ModalWeighted(Box::new(ModalWeighted {
@@ -251,8 +258,21 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         targets,
         effects: vec![effect],
         counts,
+        modes_by_other: other && !crate::toggle::on("modes-by-other-forgotten"),
         ..Default::default()
     })
+}
+
+/// Whether `chooser` is "an opponent": one of the opponents of the ability's
+/// controller, who picks which when there are several (CR 700.2e).
+fn opponent_chooser(chooser: Option<&Value>) -> bool {
+    let Some(of) = chooser.and_then(|c| c.get("OneOf")) else {
+        return false;
+    };
+    is(of, "kind", "OpponentsOf")
+        && of
+            .get("args")
+            .is_some_and(|a| is(a, "kind", "AbilityController"))
 }
 
 /// The target list, the modes' effects and the count entries a modal body fills.

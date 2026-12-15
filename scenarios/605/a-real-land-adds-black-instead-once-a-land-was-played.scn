@@ -1,0 +1,44 @@
+# Four seats. A real land (Oracle id 8a83d284-75a0-4901-b7d9-c4b7586ee327) taps
+# for blue, or for black instead if its controller played a land this turn (CR 605.1, 305.2a,
+# 500.4). Before p1 plays a land its tap makes blue, which does not pay a {B}
+# creature spell; after p1 plays a land the second one taps for black, which does. A land
+# another seat played does not count.
+scenario a-real-land-adds-black-instead-once-a-land-was-played
+cites 605.1
+source cr-rule 605.1
+seats 4
+format commander
+tag land mana oracle multiplayer
+def "Tidal Bend" oracle 8a83d284-75a0-4901-b7d9-c4b7586ee327
+def "Dim Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Pale Rat" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+
+[setup]
+card p1 battlefield "Tidal Bend" as @r1
+card p1 battlefield "Tidal Bend" as @r2
+card p1 hand "Dim Marsh" as @pit
+card p1 hand "Pale Rat" as @rat
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+lands-played p2 1
+turn p1 main1
+priority p1
+
+# Case 1: no land played by p1 yet, so the tap adds blue.
+[actions]
+p1 activate @r1
+
+[expect]
+pool p1 1
+not-castable @rat
+
+# Case 2: p1 plays a land, so the next tap adds black and pays the spell.
+[actions]
+p1 play @pit
+p1 activate @r2
+
+[expect]
+pool p1 2
+castable @rat

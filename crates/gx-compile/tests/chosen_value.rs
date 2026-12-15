@@ -77,7 +77,7 @@ fn atoms_of(f: &pf::Filter) -> Vec<(u8, u8, i16)> {
 #[test]
 fn the_chosen_filters_are_atoms() {
     let st = Subtypes::default();
-    let atoms = |f: &Filter| atoms_of(&filter::compile(f, Site::Other, &st).expect("compiles"));
+    let atoms = |f: &Filter| atoms_of(&filter::compile_with(f, Site::Static, &st, filter::fills::SCOPE).expect("compiles"));
     let not = |f: Filter| Filter::Not(Box::new(f));
     assert_eq!(
         atoms(&Filter::ChosenType),

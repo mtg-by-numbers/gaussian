@@ -2,21 +2,21 @@
 //! 614.1c, 614.12, 113.6, 401.3). Four static `Replacement` abilities:
 //!
 //! - active `Battlefield`, event `Enter` of any filter but the source itself, body one `ModifyEvent` `SetTapped true`:
-//!   "creatures your opponents control enter tapped" is
+//!   creatures your opponents control entering tapped is
 //!   [`Repl::EntersTapped`], as is the same body over any other filter;
 //! - active `Battlefield`, event `ZoneChange` from nowhere in particular to
 //!   `Graveyard` of an instant or sorcery card (`AllOf[AnyOf[Instant, Sorcery],
 //!   OwnedBy(All), IsCard]` or `Not(Token)`), body one `ModifyEvent`
-//!   `SetDestination Exile`: "an instant or sorcery card that would be put into
-//!   a graveyard from anywhere is exiled instead" is [`Repl::ToGraveyardInstead`];
+//!   `SetDestination Exile`: an instant or sorcery card going to a graveyard
+//!   from anywhere being exiled instead is [`Repl::ToGraveyardInstead`];
 //! - active `Everywhere`, event `ZoneChange` from nowhere in particular to
 //!   `Graveyard` of `SameObject(Source)`, body `Reveal One(Source)` then
-//!   `ModifyEvent` `SetDestination OwnersLibraryShuffled`: "if this would be
-//!   put into a graveyard from anywhere, reveal it and shuffle it into its
-//!   owner's library instead" is [`Repl::SelfToLibraryShuffled`];
+//!   `ModifyEvent` `SetDestination OwnersLibraryShuffled`: this going to a
+//!   graveyard from anywhere, revealed and shuffled into its owner's library
+//!   instead, is [`Repl::SelfToLibraryShuffled`];
 //! - active `Battlefield`, event `Object` `Destroyed` of `SameObject(Source)`,
-//!   body one `CreateRegenerationShields` of `One(Source)`: "if this would be
-//!   destroyed, regenerate it" is [`Repl::RegenerateSelf`] (CR 701.19b, 614.8).
+//!   body one `CreateRegenerationShields` of `One(Source)`: regenerating this
+//!   instead of destroying it is [`Repl::RegenerateSelf`] (CR 701.19b, 614.8).
 //!
 //! - (sb-run16) active `Battlefield`, event `ZoneChange` to `Graveyard`, body
 //!   one `ModifyEvent` `SetDestination Exile`: from nowhere in particular of
@@ -153,8 +153,8 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
         Filter::Any,
     ]);
     match (field(x, "active").str()?, ins) {
-        // sb-run16: "if a card or token would be put into a graveyard from
-        // anywhere, exile it instead" (CR 614.1a). Schema 240 spells this
+        // sb-run16: a card or token going to a graveyard from anywhere is
+        // exiled instead (CR 614.1a). Schema 240 spells this
         // `AllOf[AnyOf[IsCard, Token], OwnedBy(All)]`.
         ("Battlefield", [one]) if objects == Filter::Any || objects == any_card_or_token => {
             (change(one)?.get("SetDestination")?.str() == Some("Exile")).then_some(
@@ -215,8 +215,8 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
     }
 }
 
-/// "If this creature (a permanent, a creature an opponent controls) would
-/// die, exile it instead" (sb-run16; CR 614.1a, 700.4): a battlefield
+/// This creature (a permanent, a creature an opponent controls) that would
+/// die is exiled instead (sb-run16; CR 614.1a, 700.4): a battlefield
 /// replacement of a move from the battlefield to a graveyard whose body is
 /// one `SetDestination Exile`, for the source itself, any permanent, or a
 /// creature an opponent controls. Any other `from`, object or body is `None`.

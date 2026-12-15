@@ -14,12 +14,13 @@
 //! beside a set register`.
 
 use super as choose_act;
-use super::super::{Compiled, Text, filter_ref_regs, player, sacrifice};
+use super::super::{Compiled, Text, emit_choose_objs_word, filter_ref_regs, player, sacrifice};
 use super::rest;
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseKinds, KindsChooser};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation, Zone};
 use gx_prog::filter::seats;
+use gx_prog::op::choose_objs;
 
 /// Most seats a game has (`gx-encode::view::MAX_SEATS`): the offsets a
 /// controller's pick list per player is unrolled over.
@@ -144,12 +145,7 @@ fn controller_lists(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    // `CHOOSE_OBJS` counts "up to n" unless the word is `CHOOSE_OBJS_ONE`.
-    let words = if l.up_to {
-        1
-    } else {
-        sacrifice::CHOOSE_OBJS_ONE
-    };
+    let min = u8::from(!l.up_to);
     // Test-only wrong compile: the controller picks only among their own.
     let seats = if crate::toggle::on("choose-kinds-own-only") {
         1
@@ -164,7 +160,7 @@ fn controller_lists(
         let f = filter_ref_regs(c, &of_kind(pick, kind, Some(rel)), t)?;
         let seat = player(&PlayerRef::You, t)?;
         let (k, mask) = (t.reg()?, t.reg()?);
-        t.lines.push(format!("ADD r{k}, {seat}, #{}", words << 8));
+        emit_choose_objs_word(k, &seat, min, 1, choose_objs::PLAIN, c, t);
         t.lines.push("SET_OP s0, s0, #0".into());
         t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
         t.lines.push(format!("SET_OP s{}, s0, #2", l.picks));

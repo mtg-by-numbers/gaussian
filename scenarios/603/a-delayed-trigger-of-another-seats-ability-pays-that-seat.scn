@@ -1,5 +1,5 @@
 # Seat 3 controls an artifact whose activated ability creates a delayed trigger
-# "at the beginning of the next end step, gain 3 life", and activates it during
+# for gaining 3 life at the next end step, and activates it during
 # seat 1's turn. The delayed trigger has the ability's source and is controlled
 # by the player who controlled the ability, seat 3, not by the active player
 # (CR 603.7e): at the end step seat 3 gains the life and no other seat does.

@@ -725,6 +725,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         head::DYN_CODES,
         u32::from(dyn_codes) | (u32::from(seats) << head::MONARCH_SEATS_SHIFT) | walked,
     );
+    crate::chars::seed::record_reads(r.prog, o, &*r.parts.ce_entries);
     // The fresh mask carries the bit the pull reads with it (gx-state
     // `set_dyn`): set only when the last build saw a live-zone dynamic static.
     r.parts.dr.set_dyn(dyn_codes != 0);

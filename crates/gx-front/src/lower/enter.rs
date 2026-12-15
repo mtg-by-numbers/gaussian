@@ -7,7 +7,7 @@
 //! modifiers, a self-replacement (CR 614.12). A counter amount is a
 //! constant, the X its spell was cast with (CR 107.3m), a count of the cards
 //! of a graveyard its controller owns (CR 122.6), a count of the permanents of
-//! a battlefield set, or the greatest power among them (CR 614.12, 208.1).
+//! a battlefield set, or the greatest power among them (CR 614.12, 208.1) or the sum of two counts (`sums`).
 //!
 //! A `SourceEntering` replacement whose one instruction is `ModifyEvent` of the
 //! entry state `Prepared` lowers to `Ability::EntersPrepared` (CR 723.3a,
@@ -16,8 +16,8 @@
 //! A body that is one `If` whose `then` only sets it tapped and that has no
 //! `otherwise` ("enters tapped unless you control ...", CR 614.1c, 608.2c)
 //! lowers its condition with `flow::condition` into `Entry::tapped_if`. One
-//! whose `then` only adds counters ("if it was kicked, it enters with two
-//! +1/+1 counters", CR 702.33d; "raid: if you attacked this turn", CR 508.1)
+//! whose `then` only adds counters (a kicked object entering with extra
+//! +1/+1 counters, CR 702.33d; the raid form, CR 508.1)
 //! lowers each amount to [`Num::When`] of the condition. Any other `If`
 //! refuses `shape:enter condition`.
 //!
@@ -46,10 +46,10 @@
 //! reveal and taps the land when they decline or hold none.
 //!
 //! A body of one `Optional` of its controller whose instructions are `ModifyEvent` of the entry
-//! change `CopyOf` (no exceptions, a permanent on the battlefield, no duration), and then maybe
-//! `SetTapped`, lowers to [`Entry::copy`]: it may enter as a copy of a permanent that passes the
-//! filter (CR 614.1c, 614.12, 707.2). Exceptions, another zone and a duration refuse
-//! `shape:enter copy exceptions`, `shape:enter copy zone` and `shape:enter copy until`.
+//! change `CopyOf` (no exception but "it has haste", a permanent on the battlefield, no duration but
+//! until end of turn), and then maybe `SetTapped`, lowers to [`Entry::copy`]: it may enter as a copy
+//! of a permanent that passes the filter (CR 614.1c, 614.12, 707.2, 707.9a). Another exception, zone
+//! or duration refuses `shape:enter copy exceptions`, `shape:enter copy zone`, `shape:enter copy until`.
 //!
 //! Refused by name: a condition of another shape (`shape:enter condition`), a payment
 //! (`shape:enter payment`), a choice of another shape (`shape:enter choice`), any other
@@ -59,6 +59,9 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod escaped;
+mod haste;
+mod sums;
+use sums::{counts_own_yard, on_battlefield};
 
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
@@ -66,7 +69,7 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, CopyEntry, Entry, Grant};
-use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
@@ -84,7 +87,7 @@ pub const KINDS: &[&str] = &[
     "BattlefieldState::Prepared",
     // "Escapes with counters" (CR 702.138c): the event's escaped state.
     "ObjectState::Escaped",
-    // "You may have it enter as a copy of a permanent" (CR 614.1c, 707.2).
+    // The optional enter-as-a-copy choice (CR 614.1c, 707.2).
     "BattlefieldState::CopyOf",
     "Instruction::Optional",
     // The X of the spell the permanent was (CR 107.3m); elsewhere still
@@ -103,7 +106,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/14";
+pub const VERSION: &str = "enter/15";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -325,7 +328,7 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     Ok(e)
 }
 
-/// "You may have it enter as a copy of a permanent" (CR 614.1c, 707.2): the `Optional` arguments
+/// The optional enter-as-a-copy choice (CR 614.1c, 707.2): the `Optional` arguments
 /// `a`, decided by its controller, with a `CopyOf` change of one battlefield set and maybe
 /// `SetTapped` (CR 614.1d), as [`CopyEntry`].
 fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
@@ -356,16 +359,12 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
     if !by_you {
         return Err(shape("enter copy"));
     }
-    if copy
-        .get("exceptions")
-        .and_then(Value::arr)
-        .is_none_or(|x| !x.is_empty())
-    {
-        return Err(shape("enter copy exceptions"));
-    }
-    if copy.get("until").is_some_and(|u| !matches!(u, Value::Null)) {
-        return Err(shape("enter copy until"));
-    }
+    let haste = haste::only(copy.get("exceptions"))?;
+    let until_end_of_turn = match copy.get("until") {
+        None | Some(Value::Null) => false,
+        Some(u) if u.str() == Some("EndOfTurn") => true,
+        Some(_) => return Err(shape("enter copy until")),
+    };
     let objects = copy.get("objects").ok_or_else(|| shape("enter copy"))?;
     let set = filter::set(objects)?;
     let ObjSet::Zone {
@@ -377,7 +376,12 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
         return Err(shape("enter copy zone"));
     };
     Ok(Entry {
-        copy: Some(CopyEntry { filter, tapped }),
+        copy: Some(CopyEntry {
+            filter,
+            tapped,
+            haste,
+            until_end_of_turn,
+        }),
         ..Entry::default()
     })
 }
@@ -408,8 +412,8 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
             tapped_if: Some(flow::condition(c)?),
             ..Entry::default()
         }),
-        // CR 614.1c, 608.2c: "if it was kicked, it enters with two +1/+1
-        // counters": each amount is the number when the condition holds as
+        // CR 614.1c, 608.2c: extra counters when it was kicked: each amount
+        // is the number when the condition holds as
         // it enters, else 0 (CR 614.12).
         (false, false) => {
             let cond = flow::condition(&subject_is_you(c))?;
@@ -427,8 +431,7 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
     }
 }
 
-/// "As this enters, you may reveal a <type> card from your hand. If you don't,
-/// it enters tapped" (CR 614.1c, 614.12, 701.20a, 118.12): an optional
+/// The reveal-or-enter-tapped land (CR 614.1c, 614.12, 701.20a, 118.12): an optional
 /// payment by the controller of one `Reveal` part of exactly one card, then
 /// `If(Not(PaymentChosen))` setting it tapped. It lowers to `tapped_if`
 /// `Not(hand holds a matching card)`: the reveal is made whenever a card of
@@ -512,7 +515,7 @@ fn reveal_entry(p: &Value, part: &Value, test: &Value) -> Result<Entry, Refusal>
 /// and the controller it enters under is the entry's "you" (CR 614.12:
 /// "if you attacked this turn" is spelled as the entering object's
 /// controller's attack history).
-fn subject_is_you(v: &Value) -> Value {
+pub(super) fn subject_is_you(v: &Value) -> Value {
     if kind(v) == Some("ControllerOf") && kind(args(v)) == Some("EventSubject") {
         return Value::Obj(vec![(
             "kind".into(),
@@ -662,42 +665,6 @@ fn counter(k: &Value) -> Result<Counter, Refusal> {
     super::counter::object_kind(k)
 }
 
-/// Whether `n` counts the cards of the entering permanent's controller's own
-/// graveyard.
-fn counts_own_yard(n: &Num) -> bool {
-    matches!(
-        n,
-        Num::Count(s) if matches!(
-            &**s,
-            ObjSet::Zone {
-                zone: Zone::Graveyard,
-                players: Some(PlayerSet::One(PlayerRef::You)),
-                ..
-            }
-        )
-    )
-}
-
-/// Whether `n` counts the permanents of a battlefield set, or is the
-/// greatest power among them (CR 122.6, 614.12, 208.1).
-fn on_battlefield(n: &Num) -> bool {
-    let bf = |s: &ObjSet| {
-        matches!(
-            s,
-            ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                ..
-            }
-        )
-    };
-    match n {
-        Num::Count(s) => bf(s),
-        Num::Expr(e) => matches!(&**e, Expr::Most(Prop::Power, s) if bf(s)),
-        _ => false,
-    }
-}
-
 /// A counter amount: a constant from 1 to 255, the X of the spell the
 /// permanent was (`CastX` of the source, CR 107.3m), or a count of the cards
 /// of a graveyard its controller owns (CR 122.6).
@@ -717,6 +684,7 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
             Ok(n @ Num::Count(_)) if counts_own_yard(&n) || on_battlefield(&n) => Ok(n),
             _ => Err(shape("enter counter amount")),
         },
+        Some("Add") => sums::amount(v), // CR 122.6, 614.1c
         // CR 614.12, 208.1: "the greatest power among other creatures you
         // control", read as it enters (the permanent is not yet among them).
         Some("Aggregate") => match filter::number(v) {

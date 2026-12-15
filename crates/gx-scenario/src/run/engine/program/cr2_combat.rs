@@ -289,7 +289,9 @@ pub(super) fn row(
             CheckKind::AttackHostController
             | CheckKind::CantAttackYou
             | CheckKind::CantAttackUnless
-            | CheckKind::GoadedBySource => false,
+            | CheckKind::GoadedBySource
+            | CheckKind::BlockExtra
+            | CheckKind::MayExert => false,
             CheckKind::None => true,
         };
         if drop {
@@ -297,8 +299,8 @@ pub(super) fn row(
         }
         let cost = match &c.pips {
             // A blocker limit's count is a plain number, in the first pip byte.
-            Some(s) if c.kind == CheckKind::MaxBlockers => {
-                let n = s.parse::<u8>().map_err(|_| format!("max-blockers {s}"))?;
+            Some(s) if matches!(c.kind, CheckKind::MaxBlockers | CheckKind::BlockExtra) => {
+                let n = s.parse::<u8>().map_err(|_| format!("blocker count {s}"))?;
                 [n, 0, 0, 0, 0, 0, 0, 0]
             }
             Some(s) => pips(s, false)?,

@@ -168,6 +168,9 @@ pub struct Outcome {
     pub plan_exact: u32,
     /// Two plans of one cast with one 16-bit signature: the first was kept.
     pub plan_merged: u32,
+    /// Node visits `Config::prior_quiet` held to the pass alone, or to fewer
+    /// keys than `prior_top_k` alone offers.
+    pub quiet: u32,
     /// Priority points `Config::skip_pass` played the base pass at instead of
     /// searching (two or more candidates, no node made).
     pub skipped: u32,
@@ -304,6 +307,7 @@ impl Default for Outcome {
             plan_exact: 0,
             plan_merged: 0,
             skipped: 0,
+            quiet: 0,
             lands_first: 0,
             raw_keyed: 0,
             nodes: 0,

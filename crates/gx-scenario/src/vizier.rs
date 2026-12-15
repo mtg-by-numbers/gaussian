@@ -14,6 +14,7 @@ mod answers;
 mod assign;
 mod cast;
 mod choice;
+mod combat;
 mod drive;
 mod library;
 mod observe;
@@ -22,6 +23,7 @@ mod payment;
 mod reserve;
 mod settle;
 mod skew;
+mod source;
 mod special;
 mod turns;
 mod types;
@@ -333,6 +335,8 @@ struct Driver<'a> {
     blockers: Vec<String>,
     /// Unspent initial-state `mana` per seat (non-expiring across step ends).
     sticky_mana: Vec<[u32; 6]>,
+    /// What each seat's mana abilities added, newest last (`source`).
+    made: Vec<source::Made>,
     /// The seed variant this run draws under (0 is the case's own).
     salt: u64,
     /// Pre-resolution snapshot for auto-resolved forced discards and singleton Army amass.
@@ -392,16 +396,7 @@ impl<'a> Driver<'a> {
             .map(|(a, h)| (h.clone(), a.clone()))
             .collect::<BTreeMap<_, _>>();
         let n = case.labels.len();
-        let mut sticky_mana = vec![[0u32; 6]; n];
-        for (p, units) in &case.mana {
-            if let Some(row) = sticky_mana.get_mut(*p) {
-                for (c, amt) in units {
-                    if let Some(i) = case::COLOURS.iter().position(|k| k == c) {
-                        row[i] += *amt;
-                    }
-                }
-            }
-        }
+        let sticky_mana = units::fixture_mana(case, n);
         Ok(Self {
             case,
             eng,
@@ -422,6 +417,7 @@ impl<'a> Driver<'a> {
             at: 0,
             blockers: Vec::new(),
             sticky_mana,
+            made: vec![Vec::new(); n],
             salt,
             auto_choice: choice::AutoChoiceSnap::default(),
             picked: Vec::new(),
@@ -531,6 +527,7 @@ impl<'a> Driver<'a> {
     /// yet named by `creating`, so subsequent actions can target or attack
     /// with them.
     fn bind_unnamed_tokens(&mut self) {
+        let mut fresh = false;
         for slot in self.eng.unbound_tokens() {
             let alias = loop {
                 self.next_token += 1;
@@ -544,7 +541,42 @@ impl<'a> Driver<'a> {
             if self.eng.bind_slot(&h, slot) {
                 self.handles.insert(alias.clone(), h);
                 self.auto_tokens.push(alias);
+                fresh = true;
             }
+        }
+        if fresh {
+            self.order_tokens_by_slot();
+        }
+    }
+
+    /// The corpus numbers a token no fixture named in object-arena order, the
+    /// order of the final observation ([`token_aliases`]), not the order the
+    /// tokens appeared in: a token made later can take an arena slot an
+    /// earlier object freed and so be `$created_token_1` (a case that names
+    /// it mid-way names it by that number). The live auto tokens are named
+    /// again in slot order, as the observation will name them, skipping
+    /// aliases a fixture or `creating` holds; a dead token's name is dropped.
+    fn order_tokens_by_slot(&mut self) {
+        let mut live: Vec<(usize, String)> = Vec::new();
+        for a in std::mem::take(&mut self.auto_tokens) {
+            if let Some(h) = self.handles.remove(&a)
+                && let Some(slot) = self.eng.handle_slot(&h)
+            {
+                live.push((slot, h));
+            }
+        }
+        live.sort_by_key(|(slot, _)| *slot);
+        self.next_token = 0;
+        for (_, h) in live {
+            let alias = loop {
+                self.next_token += 1;
+                let name = format!("created_token_{}", self.next_token);
+                if !self.handles.contains_key(&name) {
+                    break name;
+                }
+            };
+            self.handles.insert(alias.clone(), h);
+            self.auto_tokens.push(alias);
         }
     }
 

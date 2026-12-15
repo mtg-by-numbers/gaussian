@@ -383,6 +383,15 @@ fn add_program_triggers(
     Ok(())
 }
 
+/// Whether a look-back program row should clear `LOOK_BACK` (CR 603.10b mutant
+/// or CR 603.10d non-loss `ControlChange` with `to == YOU`).
+pub(super) fn drop_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {
+    use gx_prog::spell::On;
+    (t.on == On::PhasesOut && gx_state::mutant::on("phases-out-no-look-back"))
+        || (t.on == On::ControlChange
+            && t.seat & gx_prog::spell::seat::TO_MASK == gx_prog::spell::seat::TO_YOU)
+}
+
 /// Adds one entry for each used delayed record of the store (CR 603.7; D1:
 /// the index is rebuilt from them).
 fn add_delayed(
@@ -593,23 +602,24 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         }
         // The face whose abilities it has: a copy's copiable values (CR
         // 707.2, 613.2a), a transformed permanent's back (712.6d).
-        let seen = shown.then_some((slot.card, slot.face));
-        let Some((card, face)) =
-            seen.or_else(|| crate::chars::ability_face(prog, copies, slot, ch, si))
-        else {
-            continue;
-        };
-        for (k, def) in stub::defs(card).iter().enumerate() {
-            b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
+        let mut faces = crate::chars::ability_faces(prog, (copies, facts.piles), slot, ch, si);
+        if shown {
+            faces.show(slot.card, slot.face);
         }
-        add_program_triggers(
-            &mut b,
-            prog,
-            (slot.ctl_base, Where::Battlefield),
-            (card, face),
-            src,
-            si,
-        )?;
+        // A merged permanent has the triggers of every component (CR 702.140e).
+        for (card, face) in faces {
+            for (k, def) in stub::defs(card).iter().enumerate() {
+                b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
+            }
+            add_program_triggers(
+                &mut b,
+                prog,
+                (slot.ctl_base, Where::Battlefield),
+                (card, face),
+                src,
+                si,
+            )?;
+        }
     }
     add_delayed(&mut b, facts, prog)?;
     let (kinds, zq, state) = (b.kinds, b.zq, b.state);

@@ -1,5 +1,6 @@
-# A real creature (Oracle id b6f67539-9f76-42b2-96a8-575f27ba928e: "whenever
-# this attacks, untap all creatures defending player controls") attacks p3 in
+# A real creature (Oracle id b6f67539-9f76-42b2-96a8-575f27ba928e) with an
+# attack trigger that untaps all creatures the defending player controls
+# attacks p3 in
 # a four-seat game. The defending player is the player the attacker attacks
 # (CR 506.2): p3's tapped creature untaps, and the tapped creatures p2, p4 and
 # the attacker's controller hold stay tapped.

@@ -1,0 +1,55 @@
+# When an effect lets a player cast a nonland card, the rest of that effect
+# still finds the new object the card becomes on the stack (CR 400.7h). In a
+# four-seat game p1 controls a real creature (a1602bd0-f346-43cf-86ec-1dd300a7f2ed)
+# that lets p1 cast creature spells with power 4 or greater from the top of the
+# library and gives a creature spell cast that way haste until end of turn. p1
+# casts a real 4/3 creature (02d50c11-51e3-4b3f-bf3d-3b1775d514f6) from the top;
+# while it is on the stack, p2 destroys the granting creature with a real
+# instant (4c054431-3667-4e28-9d68-03b43447c35b). The spell still resolves with
+# haste because the grant already found it on the stack when it was cast.
+scenario a-real-cast-from-top-grant-follows-the-spell-when-its-source-leaves
+cites 400.7h
+source cr-rule 400.7h
+seats 4
+format commander
+tag zone cast permission keyword oracle
+def "Stand-in Guide" oracle a1602bd0-f346-43cf-86ec-1dd300a7f2ed
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Guide" as @guide
+card p1 library "Stand-in Wurm" as @wurm
+card p1 library "Stand-in Bear" x 5
+card p2 hand "Stand-in Doom" as @doom
+card p2 library "Stand-in Bear" x 5
+card p3 library "Stand-in Bear" x 5
+card p4 library "Stand-in Bear" x 5
+mana p1 {3}{G}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wurm as top-granted
+p1 pass
+p2 cast @doom target @guide
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @guide graveyard
+zone @wurm stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wurm battlefield
+has-keyword @wurm haste

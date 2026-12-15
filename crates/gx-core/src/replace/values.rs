@@ -3,8 +3,9 @@
 //! (07 "Algorithms"; CR 614.1, 615.1).
 
 use super::slot_of;
+use gx_state::event::emit::pile::with_orig_dest;
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::zone;
+use gx_state::zone::{self, Pos, pack_dest};
 
 /// The amount field of a row: damage, life, counters.
 pub(super) fn amount(ev: &Event) -> u32 {
@@ -38,6 +39,24 @@ pub(super) fn with_amount(ev: &Event, n: u32) -> Event {
             ev.with_c((ev.c() & 0xFF) | (n.min(0xFFFF) << 8))
         }
         _ => *ev,
+    }
+}
+
+/// `ev` redirected to zone `to`, on top. A pile (a melded or merged permanent)
+/// sent to the command zone keeps the destination it had, for the components
+/// that are not commanders (CR 903.9b, 903.9c).
+pub(super) fn redirected<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, to: u8) -> Event {
+    let out = ev.with_c(pack_dest(to, Pos::Top));
+    let pile = slot_of(g, ev.a)
+        .and_then(|si| g.regions().slots.get(si).map(|s| s.pile != 0))
+        .unwrap_or(false);
+    if pile
+        && ev.event_kind() == Some(K::ZoneMove)
+        && zone::kind(to, g.regions().n) == zone::ZoneKind::Command
+    {
+        out.with_b(with_orig_dest(ev.b, ev.c()))
+    } else {
+        out
     }
 }
 

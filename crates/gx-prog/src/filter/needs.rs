@@ -44,8 +44,9 @@ pub const DEFENDING: u16 = 1 << 12;
 /// An [`atom::COUNTERS`](super::atom::COUNTERS) atom: the candidate carries the
 /// count of the counter kind the atom names (CR 122.1).
 pub const COUNTERS: u16 = 1 << 13;
-/// An [`atom::EVENT_PLAYER`](super::atom::EVENT_PLAYER) atom: the context
-/// carries the seat the triggering event names (CR 603.2).
+/// An [`atom::EVENT_PLAYER`](super::atom::EVENT_PLAYER) or
+/// [`atom::EVENT_OBJECT`](super::atom::EVENT_OBJECT) atom: the context carries
+/// the seat or the object the triggering event names (CR 603.2).
 pub const EVENT_PLAYER: u16 = 1 << 14;
 /// An [`atom::PRINTED`](super::atom::PRINTED) atom: the candidate carries its
 /// printed ability kinds (CR 702.29b).
@@ -79,7 +80,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,
         atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
         atom::CHOSEN_COLOUR => CHOSEN,
-        atom::ATTACHED | atom::ATTACHED_TO_SOURCE => ATTACHED,
+        atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_ANY => ATTACHED,
         atom::ATTACHED_TO_TARGET => ATTACHED | TARGETS,
         atom::SOURCE_CARD => SOURCE_CARD,
         atom::PROTECTOR => PROTECTOR,
@@ -93,11 +94,14 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::ATTACKED_THIS_TURN
         | atom::DEALT_DAMAGE_THIS_TURN => DEFENDER,
         atom::EVENT_GROUP => EVENT_GROUP,
-        atom::TARGET_REF | atom::SHARES_NAME => TARGETS,
+        atom::TARGET_REF
+        | atom::SHARES_NAME
+        | atom::OWNER_TARGET_PLAYER
+        | atom::CONTROLLER_TARGET_PLAYER => TARGETS,
         atom::DEALT_TO_CONTROLLER => MARK,
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
-        atom::EVENT_PLAYER => EVENT_PLAYER,
+        atom::EVENT_PLAYER | atom::EVENT_OBJECT => EVENT_PLAYER,
         // The family atom shares the printed kinds' bit: the sites that fill one fill both.
         atom::PRINTED | atom::FAMILY => PRINTED,
         // Shares the counters bit: the sites that hold the store fill both.
@@ -120,7 +124,7 @@ pub(super) const fn extra_reads(
     use crate::op::spec::facet as f;
     match kind {
         atom::ATTACHED_TO_SOURCE => (0, f::ATTACH, f::ZONE),
-        atom::ATTACHED_TO_TARGET => (0, f::ATTACH, 0),
+        atom::ATTACHED_TO_TARGET | atom::ATTACHED_ANY => (0, f::ATTACH, 0),
         // CR 506.4c: the combat row's target and its planeswalker's controller.
         atom::ATTACKING_SEAT_OR_WALKER => (cf::CHARS_CONTROLLER, f::COMBAT, 0),
         atom::ENTERED_THIS_TURN
@@ -137,7 +141,7 @@ pub(super) const fn extra_reads(
         // CR 702.51a: the face the copy value names.
         atom::FAMILY => (cf::CHARS_COPY, 0, 0),
         // CR 201.2a: the candidate's name.
-        atom::SHARES_NAME => (cf::CHARS_NAME, 0, 0),
+        atom::SHARES_NAME | atom::MELD_PARTNER | atom::SOURCE_NAME => (cf::CHARS_NAME, 0, 0),
         _ => (cf::CHARS_PT, 0, 0),
     }
 }

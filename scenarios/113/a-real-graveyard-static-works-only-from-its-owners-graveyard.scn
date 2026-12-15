@@ -1,7 +1,7 @@
 # Four seats. A static ability that states the zone it functions in functions
 # only from that zone (CR 113.6b). A real creature card (Oracle id
-# eaabd151-2160-4bff-82c0-3fa88659be98) says "As long as this card is in your
-# graveyard and you control a Mountain, creatures you control have haste." With
+# eaabd151-2160-4bff-82c0-3fa88659be98) grants haste to its owner's creatures
+# while it is in their graveyard and they control a Mountain. With
 # a copy in p1's graveyard and a Mountain, p1's creatures have haste; without
 # the Mountain they do not; the same card on the battlefield or in exile gives
 # nothing from that ability, and a copy in p2's graveyard grants p1 nothing.

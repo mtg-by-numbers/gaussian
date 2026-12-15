@@ -1,0 +1,41 @@
+# The creature of Oracle id f104b361-8000-4eda-b530-1502528e09f9 watches the
+# creatures of its kind its controller attacks with. It attacks p3 beside a
+# creature of another kind that attacks p4 (no trigger), and is destroyed in
+# response to its own trigger. Its attack trigger still reads the seat it was
+# attacking (CR 508.5, 113.7a): p3 loses 1 life, p2 and p4 lose none.
+scenario a-real-attack-kind-watcher-loses-life-after-it-left-combat
+cites 508.5 508.5a 506.2
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Shard Sliver" oracle f104b361-8000-4eda-b530-1502528e09f9
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Shard Sliver" as @sliver
+card p1 battlefield "Fire Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sliver p3
+p1 attack @pup p4
+p1 op DESTROY @sliver
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 39
+life p4 40

@@ -60,13 +60,16 @@ pub(crate) fn target_of<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> Option<u32>
 }
 
 /// The defenders `attacking` may point a creature at (module docs): how many
-/// there are, and the `want`-th of them in list order when it exists. Caller
-/// pulled `ViewId::Chars` into `d`.
+/// there are, and the `want`-th of them in list order when it exists; `only`
+/// narrows the list to that seat and the planeswalkers and battles it holds
+/// (CR 508.4: "that player or a planeswalker they control"). Caller pulled
+/// `ViewId::Chars` into `d`.
 pub(crate) fn defenders<G: EmitStore, D: Buffer>(
     g: &mut G,
     d: &D,
     attacking: u8,
     want: usize,
+    only: Option<u8>,
 ) -> (usize, Option<Defender>) {
     let n = seats(g);
     let left = g
@@ -86,6 +89,7 @@ pub(crate) fn defenders<G: EmitStore, D: Buffer>(
     };
     let opponent = |s: usize| {
         (s != usize::from(attacking) || gx_state::mutant::on("reselect-offers-attacking-seat"))
+            && only.is_none_or(|o| usize::from(o) == s)
             && s < n
             && left & (1u8 << (s & 7)) == 0
     };

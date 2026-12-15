@@ -1,8 +1,8 @@
-# "Enchanted creature gets +1/+1 for each other creature you control" counts
-# the creatures its controller has and skips the creature it is attached to
-# (CR 613.4c, 301.5f, 303.4m): the host is one of "your creatures" and still
-# counts for nothing, an opponent's creature counts for nothing, and a
-# creature that arrives adds a point (CR 611.3a).
+# An Aura that gives its host +1/+1 for each other creature its controller
+# controls counts the creatures its controller has and skips the creature it is
+# attached to (CR 613.4c, 301.5f, 303.4m): the host is one of "your creatures"
+# and still counts for nothing, an opponent's creature counts for nothing, and
+# a creature that arrives adds a point (CR 611.3a).
 scenario an-aura-counts-other-creatures-not-its-host
 cites 613.4c 301.5f 303.4m 611.3a
 source cr-rule 613.4c

@@ -46,7 +46,7 @@ use colours::ability_colours;
 pub use faces::{compile_card, compile_lowered};
 mod identity;
 use identity::cost_colours;
-pub use identity::{deck_facts, identity, identity_of, kinds_of};
+pub use identity::{deck_facts, deck_facts_named, identity, identity_of, kinds_of};
 mod alt_targets;
 mod atkwith;
 mod blocked;
@@ -58,13 +58,13 @@ mod manatrig;
 mod nth;
 mod pending;
 pub mod upto;
-pub use keyword::{LANDWALK_ARG, PROTECTION_ARG, granted_bits, keyword_bit};
+pub use keyword::{LANDWALK_ARG, PROTECTION_ARG, ability_bit, granted_bits, keyword_bit};
 pub(crate) mod paid;
 mod split;
 mod statetrig;
 mod targeting;
 mod trigger;
-pub use split::mana_split;
+pub use split::{is_none as is_could_none, mana_split};
 pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
 use parts::{leg, spell_routine};
@@ -204,6 +204,8 @@ pub struct TriggerRow {
     /// the previous row's: the two are events of one printed ability
     /// (`Program::once_with_prev`).
     pub once_with_prev: bool,
+    /// Its target count read from the game (`Program::trigger_count`).
+    pub count_read: Option<gx_prog::spell::CountRead>,
 }
 
 impl Default for TriggerRow {
@@ -234,6 +236,7 @@ impl Default for TriggerRow {
             copy_names: Vec::new(),
             watches: Vec::new(),
             once_with_prev: false,
+            count_read: None,
         }
     }
 }
@@ -300,6 +303,9 @@ pub struct Row {
     /// A dungeon face's room graph: per room, the mask of the rooms its arrows lead
     /// to (CR 309.2a); its trigger `i` is room `i`'s ability. Empty for any other face.
     pub dungeon: Vec<u16>,
+    /// A dungeon face only a venture that names it may begin (CR 701.49d;
+    /// `Ability::VentureOnlyByName`): `Program::dungeons` takes it as `named`.
+    pub dungeon_named: bool,
     /// How many of `abilities`, at its end, its statics and effects grant
     /// (CR 113.10, 113.10a): served by routine only, never as the face's own.
     pub granted_abilities: u8,
@@ -359,6 +365,9 @@ pub struct Row {
     /// controller's control as it is cast (CR 700.2, 903.3;
     /// `Program::mode_commander`).
     pub mode_commander: bool,
+    /// Who chooses its spell's modes (CR 700.2e; `Program::mode_chooser`,
+    /// `gx_prog::spell::mode_chooser`).
+    pub mode_chooser: u8,
     /// Its spell's mode weights, own costs and repeat marks (CR 107.18,
     /// 700.2d, 700.2h; `Program::mode_weights`, `mode_costs`, `mode_same`).
     pub mode_extra: (Vec<u8>, Vec<spell::Pips>, u32),
@@ -460,6 +469,7 @@ impl Row {
             ops.iter().any(|op| {
                 op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
                     || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
+                    || op.opcode == gx_prog::op::Opcode::CopyStackObjectTo as u8
             })
         };
         has(&self.ops)
@@ -636,7 +646,7 @@ fn compile_rows(
     // CR 607.2a: the exiles of a face that reads a link write it.
     let _link = routine::linked::face(c);
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
-    row.dungeon = crate::dungeon::graph(c)?;
+    (row.dungeon, row.dungeon_named) = crate::dungeon::face(c)?;
     // Routine ids leave room for four checks; a face holds no more
     // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).
     if row.combat.len() > gx_prog::combat::MAX_PER_FACE {
@@ -658,5 +668,5 @@ fn compile_rows(
     riders::chosen_type(&row)?;
     row.mech.cast_from = row.reads_cast_from();
     crate::dungeon::refuse_free_venture(&row)?;
-    Ok(row)
+    routine::validate::finish_row(row)
 }

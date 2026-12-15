@@ -37,7 +37,7 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     t.lines.push(format!("ONCE_TAKEN r{r}, #{idx}"));
     let taken = hole(t);
     t.release(mark, c);
-    may::line_once(steps, Some(idx), c, t)?;
+    may::line_once(steps, Some(idx), None, c, t)?;
     let end = t.pc();
     fill(t, taken, format!("JUMP_IF r{r}, #{end}"));
     Ok(())

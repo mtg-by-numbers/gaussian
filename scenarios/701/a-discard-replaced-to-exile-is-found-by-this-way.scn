@@ -1,0 +1,55 @@
+# Four seats. A real creature (Oracle id 02238355-9c84-4ae0-b850-269f460144a8)
+# discards two cards when it enters, draws two, and makes a token for each
+# nonland card it discarded. p2 controls a real enchantment (Oracle id
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418) that exiles a card that would be put
+# into a graveyard instead. The discard is replaced but is still a discard
+# (CR 701.9c, 614.1a); the card went to exile, a public zone, so the rest of
+# the effect finds it (CR 400.7j): the nonland card makes one token, the land
+# card none.
+scenario a-discard-replaced-to-exile-is-found-by-this-way
+cites 701.9c 400.7j 614.1a
+source cr-rule 701.9c
+seats 4
+format commander
+tag discard replacement link oracle multiplayer
+def "Stand-in Pyro" oracle 02238355-9c84-4ae0-b850-269f460144a8
+def "Stand-in Peace" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Stand-in Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Pyro" as @pyro
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Red Peak" as @land
+mana p1 {1}{R}{R}
+card p2 battlefield "Stand-in Peace"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pyro
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pyro battlefield
+decision p1 choose
+
+[actions]
+p1 choose @bolt
+p1 choose @land
+
+[expect]
+zone @bolt exile
+zone @land exile
+count p1 battlefield 2

@@ -9,7 +9,8 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::filter::{Filter, Zone};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::value::Value;
 
@@ -190,4 +191,31 @@ fn a_party_size_is_one_get_of_the_seat() {
     let gain = Effect::GainLife(you(), num(Expr::PartySize(PlayerRef::You)));
     let got = compile(vec![gain]).expect("compiles");
     same(&got, &["GET r0, ctx.controller, #25", "GAIN_LIFE ctx.controller, r0"]);
+}
+
+/// "Deals 4 damage to target creature; you gain life equal to the damage dealt
+/// this way": the damage marked on the target before and after (CR 120.3e).
+#[test]
+fn damage_to_a_creature_reads_as_the_damage_it_marked() {
+    let hit = Effect::Damage {
+        to: Recipient::Target(0),
+        amount: Value::Fixed(4),
+    };
+    let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
+    let target = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Any,
+        players: Players::default(),
+    };
+    let b = Body {
+        targets: vec![target],
+        effects: vec![hit, gain],
+        ..Default::default()
+    };
+    let c = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let mut got = String::new();
+    gx_prog::op::disassemble(&c.ops, &mut got).expect("disassembles");
+    let get = format!("GET r3, r0, #{}", gx_prog::filter::prop::DAMAGE);
+    assert_eq!(got.matches(&get).count(), 2, "{got}");
+    assert!(got.contains("SUB r1, r1, r3") && got.contains("ADD r1, r1, r3"), "{got}");
 }

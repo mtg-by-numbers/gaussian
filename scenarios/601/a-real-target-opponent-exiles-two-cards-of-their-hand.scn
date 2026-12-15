@@ -1,5 +1,5 @@
-# Four seats. A real enchantment (Oracle id 795a9f45-e4ee-457c-b260-17b9f09c3ba6) has "{1}{B}, Sacrifice
-# this enchantment: Target opponent exiles two cards from their hand. Activate only as a sorcery." The
+# Four seats. A real enchantment (Oracle id 795a9f45-e4ee-457c-b260-17b9f09c3ba6) has an ability:
+# pay {1}{B} and sacrifice it, and a target opponent exiles two cards from their hand (sorcery timing only). The
 # targeted opponent chooses as the ability resolves (CR 608.2d): two cards of their own hand, one pick
 # after the other, and both are exiled together; the third card stays in hand.
 # The opponent is the ability's target, chosen as it is activated (CR 601.2c via 602.2b): only that

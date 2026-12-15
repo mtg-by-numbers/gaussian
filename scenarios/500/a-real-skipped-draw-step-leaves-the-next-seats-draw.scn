@@ -1,0 +1,44 @@
+# To skip a step is to proceed past it as though it did not exist (CR 500.11):
+# the second seat sets its next draw step to be skipped, draws nothing, and
+# the third seat's own draw step is untouched. Real 2/2 creatures (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) fill every library.
+scenario a-real-skipped-draw-step-leaves-the-next-seats-draw
+cites 500.11
+source cr-rule 500.11
+seats 4
+format commander
+tag turn skip multiplayer oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 library "Stand-in Bear" x 4
+card p2 library "Stand-in Bear" x 4
+card p3 library "Stand-in Bear" x 4
+card p4 library "Stand-in Bear" x 4
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 op SKIP_NEXT p2 draw
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p2 hand 0
+events Draw 0
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass-to p3 draw
+
+[expect]
+decision p3 priority draw
+count p3 hand 1
+count p3 library 3

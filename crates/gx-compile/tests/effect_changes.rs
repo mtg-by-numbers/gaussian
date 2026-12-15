@@ -66,7 +66,7 @@ fn set_base_pt() {
 fn add_and_set_types() {
     let v = vec![CardType::Artifact, CardType::Creature];
     let m = bit(CardType::Artifact) | bit(CardType::Creature);
-    assert_eq!(ops(vec![CdaChange::AddTypes(v.clone())]), [Op::AddTypes(m)]);
+    assert_eq!(ops(vec![CdaChange::AddTypes(v.clone())]), [Op::AddTypes(m.into())]);
     assert_eq!(ops(vec![CdaChange::SetTypes(v)]), [Op::SetTypes(m)]);
 }
 
@@ -104,7 +104,7 @@ fn animate_shape() {
             CdaChange::SetBasePt(3, 3)
         ]),
         [
-            Op::AddTypes(bit(CardType::Creature)),
+            Op::AddTypes(u32::from(bit(CardType::Creature))),
             Op::SetPt { p: 3, t: 3 }
         ]
     );
@@ -226,7 +226,7 @@ fn layer4_types_before_subtypes() {
         got,
         vec![
             Op::SetColors(1 << 3),
-            Op::AddTypes(bit(CardType::Creature)),
+            Op::AddTypes(u32::from(bit(CardType::Creature))),
             Op::SetPt { p: 2, t: 1 },
             Op::SetTypes(bit(CardType::Artifact) | bit(CardType::Creature)),
             Op::AddSubtypes(warrior),

@@ -120,6 +120,7 @@ pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Ref
         | TriggerEvent::Damage(_)
         | TriggerEvent::AttacksWith { .. }
         | TriggerEvent::AttacksPlayer { .. }
+        | TriggerEvent::AttacksEachDefender { .. }
         | TriggerEvent::Attacks(_)
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::Blocks(_) => true,

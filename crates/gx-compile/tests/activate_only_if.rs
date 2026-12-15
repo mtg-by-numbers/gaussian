@@ -232,3 +232,35 @@ fn a_total_or_graveyard_condition_compiles_to_its_leg() {
         assert_ne!(l.filter, ProgFilter::ANY);
     }
 }
+
+/// "Activate no more than three times each turn" compiles to one
+/// `MAX_PER_TURN` leg with the count, and a count of 0 or 9 refuses.
+#[test]
+fn a_max_per_turn_condition_compiles_to_one_leg() {
+    let row = compile(&card(Some(ActCond::MaxPerTurn(3))), &Subtypes::default()).expect("compiles");
+    let l = &row.abilities[0].legs;
+    assert_eq!(l.len(), 1);
+    assert_eq!((l[0].kind, l[0].n), (gx_prog::spell_legs::MAX_PER_TURN, 3));
+    for n in [0, 9] {
+        assert!(compile(&card(Some(ActCond::MaxPerTurn(n))), &Subtypes::default()).is_err());
+    }
+}
+
+/// "Activate only if enchanted permanent is untapped" and "tap enchanted
+/// creature" compile to a source-test leg with the host bit and a `TAP_HOST`
+/// leg (CR 602.5, 701.26a).
+#[test]
+fn a_host_condition_and_a_host_tap_compile_to_their_legs() {
+    let mut c = card(Some(ActCond::HostUntapped));
+    if let Ability::Activated { cost, .. } = &mut c.abilities[0] {
+        cost.parts = vec![CostPart::TapHost];
+    }
+    let row = compile(&c, &Subtypes::default()).expect("compiles");
+    let legs = &row.abilities[0].legs;
+    assert!(legs.iter().any(|l| l.kind == leg::REQUIRES_CONTROL
+        && l.n == leg::SOURCE_MATCHES | leg::HOST_UNTAPPED));
+    assert!(
+        legs.iter()
+            .any(|l| l.kind == gx_prog::spell_legs::TAP_HOST)
+    );
+}

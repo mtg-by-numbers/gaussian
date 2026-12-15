@@ -21,6 +21,8 @@ use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::statics::StaticCond;
 
+pub(crate) mod partner;
+
 use super::{Compiled, Text};
 use crate::filter::{Lit, Refusal};
 
@@ -30,18 +32,25 @@ thread_local! {
 }
 
 /// Holds the face's link until dropped, then restores the previous one.
-pub(crate) struct Face(Option<u8>);
+pub(crate) struct Face {
+    link: Option<u8>,
+    /// Dropped with the guard: restores the partner name ([`partner`]).
+    _partner: partner::Held,
+}
 
 impl Drop for Face {
     fn drop(&mut self) {
-        FACE.set(self.0);
+        FACE.set(self.link);
     }
 }
 
 /// Marks `c`'s first linked-exile reader's link as the face's, for the
 /// exiles compiled while the guard lives.
 pub(crate) fn face(c: &Card) -> Face {
-    Face(FACE.replace(card_link(c)))
+    Face {
+        link: FACE.replace(card_link(c)),
+        _partner: partner::hold(c),
+    }
 }
 
 fn card_link(c: &Card) -> Option<u8> {

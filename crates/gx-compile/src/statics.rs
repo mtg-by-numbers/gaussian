@@ -110,8 +110,8 @@ pub enum Op {
         /// Toughness.
         t: i16,
     },
-    /// Layer 4: adds these card types, 02-signature type bits (CR 613.1d).
-    AddTypes(u16),
+    /// Layer 4: adds these card types (bits 0 to 15) and supertypes (16 to 23) (CR 613.1d, 205.4).
+    AddTypes(u32),
     /// Layer 4: the card types become these (CR 613.1d).
     SetTypes(u16),
     /// Layer 5: adds these colours, WUBRG bits 0 to 4 (CR 613.1e).
@@ -154,6 +154,10 @@ pub enum Op {
     /// 208.2a, 613.4a): base power becomes `n`, the count `arg` names (read
     /// as [`Op::SetPtCount`]'s), and base toughness keeps its printed number.
     SetPowerCount(u64),
+    /// Layer 7a, a characteristic-defining ability of an `N/*` card (CR 604.3,
+    /// 208.2a, 613.4a): base toughness gains `n`, the count `arg` names (read
+    /// as [`Op::SetPtCount`]'s), power keeping its own.
+    SetToughnessCount(u64),
     /// Layer 7c: power and toughness each double the value the walk holds
     /// (CR 613.4c, 613.8b).
     Double,
@@ -657,6 +661,7 @@ pub fn row_with(
             }
             Change::Pump { .. } => return Err("engine:static amount".to_owned()),
             Change::SetBasePtExpr { .. } => return Err("engine:static set pt expr".to_owned()),
+            Change::BoastCostLess { .. } => return Err(no_part(c)),
             Change::Double => Op::Double,
             Change::GrantAbility(ref a) => {
                 let ops = crate::layout::granted::grant_all(a, st, granted)?;
@@ -668,8 +673,7 @@ pub fn row_with(
                 parts.push(crate::cda::part(x, &sc, st)?);
                 continue;
             }
-            // A rule of a seat is not a layer part (`crate::player_rule`); its
-            // subject must be the player, which this path is not.
+            // A rule of a seat is not a layer part (`crate::player_rule`).
             Change::Rule(ref x) if crate::player_rule::is_seat_rule(x) => {
                 return Err("engine:player rule scope".to_owned());
             }

@@ -43,8 +43,6 @@ pub(super) struct Afford {
     barrable: Option<super::bar::Lost>,
     /// Whether [`ruled_out_first`] has tried the cells-only walk.
     tried: bool,
-    /// Cached answer to [`super::potential::has_tap_pool`] for this listing.
-    tap_pool: Option<bool>,
     /// What the listing's crew costs share, from the first one on.
     pub(super) crew: Option<costs::Crew>,
 }
@@ -58,22 +56,8 @@ impl Afford {
             exact: true,
             barrable: None,
             tried: false,
-            tap_pool: None,
             crew: None,
         }
-    }
-
-    fn has_tap_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-        slot_cache: &mut Option<bool>,
-        cx: &mut Ctx<'_, '_, J, L, G, C>,
-        seat: u8,
-    ) -> Result<bool, StepError> {
-        if let Some(has) = *slot_cache {
-            return Ok(has);
-        }
-        let has = super::potential::has_tap_pool(cx, seat)?;
-        *slot_cache = Some(has);
-        Ok(has)
     }
 }
 
@@ -287,9 +271,8 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
     let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable)?;
-    let reserved = (ab.tap
-        && (is_source(cx, seat, slot)? || Afford::has_tap_pool(&mut af.tap_pool, cx, seat)?))
-    .then_some(slot);
+    let reserved =
+        (ab.tap && (is_source(cx, seat, slot)? || af.met.took_slot(slot))).then_some(slot);
     // The energy the ability's own cost takes is not there for a mana
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
     let energy = super::potential::spend(ab).1;
@@ -334,6 +317,7 @@ fn reduces_each(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
         .any(|l| matches!(l.kind, leg::REDUCE_EACH | leg::REDUCE_IF))
+        || costs::reduce::is_boast(ab)
 }
 
 /// Whether a walk that started at `mana_approx` `before` and ended at `after`

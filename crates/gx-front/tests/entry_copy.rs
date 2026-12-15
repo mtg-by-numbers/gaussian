@@ -66,11 +66,31 @@ fn entering_tapped_as_a_copy_is_the_copys() {
     assert!(!e.tapped);
 }
 
-/// Anything the first slice does not do stays refused, by name.
+const HASTE: &str = r#"[{"kind":"AddAbilities","args":[{"kind":"Keyword","args":{"kind":"Haste"}}]}]"#;
+
+/// CR 707.9a, 611.2a: "except it has haste" and "until end of turn" are the two things taken.
 #[test]
-fn exceptions_another_zone_and_a_duration_refuse() {
+fn the_haste_exception_and_the_end_of_turn_duration_lower() {
+    for (ex, until, haste, eot) in [
+        (HASTE, r#""EndOfTurn""#, true, true),
+        (HASTE, "null", true, false),
+        ("[]", r#""EndOfTurn""#, false, true),
+    ] {
+        let Ok(Ability::Enter(e)) = lower(&[optional(&[copy_of(ex, "Battlefield", until)])]) else {
+            panic!("not an entry");
+        };
+        let c = e.copy.expect("the copy entry");
+        assert_eq!((c.haste, c.until_end_of_turn), (haste, eot));
+    }
+}
+
+/// Anything the engine does not do stays refused, by name.
+#[test]
+fn another_exception_zone_and_duration_refuse() {
     let named = |b: String| lower(&[optional(&[b])]).err().unwrap_or_default();
     assert_eq!(named(copy_of(r#"[{"x":1}]"#, "Battlefield", "null")), "shape:enter copy exceptions");
+    let two = r#"[{"kind":"AddAbilities","args":[{"kind":"Keyword","args":{"kind":"Haste"}},{"kind":"Keyword","args":{"kind":"Flying"}}]}]"#;
+    assert_eq!(named(copy_of(two, "Battlefield", "null")), "shape:enter copy exceptions");
     assert_eq!(named(copy_of("[]", "Graveyard", "null")), "shape:enter copy zone");
-    assert_eq!(named(copy_of("[]", "Battlefield", r#""EndOfTurn""#)), "shape:enter copy until");
+    assert_eq!(named(copy_of("[]", "Battlefield", r#""UntilLeaves""#)), "shape:enter copy until");
 }

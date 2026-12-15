@@ -95,6 +95,26 @@ pub mod prop {
     /// night, as the header byte holds it. The operand is any seat and is
     /// ignored.
     pub const DAY_NIGHT: u8 = 30;
+    /// The damage marked on the object now (CR 120.3e, 120.6): 0 when none; a
+    /// departed object reads nothing.
+    pub const DAMAGE: u8 = 31;
+    /// The most spells any one player cast in the turn before this one (CR
+    /// 603.4, 601.2i; countered spells count, copies do not): 0 on the first
+    /// turn. The operand is any seat and is ignored.
+    pub const SPELLS_PREV_MAX: u8 = 32;
+    /// The properties whose operand is a seat, read by `GET` from the seat's
+    /// own fields or the game's header (`gx-core::exec::each`).
+    pub const SEAT_PROPS: [u8; 9] = [
+        LIFE,
+        MONARCH,
+        ATTACKED_THIS_TURN,
+        SPEED,
+        MAX_SPEED,
+        STEP,
+        CMDR_CASTS,
+        DAY_NIGHT,
+        SPELLS_PREV_MAX,
+    ];
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in
@@ -115,6 +135,12 @@ pub mod mana_spent {
     /// Flag in [`crate::spell::Cond::tally_id`] high byte: read the event's
     /// subject object rather than the ability's source (CR 603.2).
     pub const EVENT_SUBJECT: u16 = 0x0100;
+    /// Flag in the same id: compare with the source's power instead of the
+    /// row's number (CR 702.191a); a noncreature source has none, so the
+    /// test fails (CR 208.3).
+    pub const VS_POWER: u16 = 0x0200;
+    /// Flag in the same id: compare with the source's toughness (CR 702.191a).
+    pub const VS_TOUGHNESS: u16 = 0x0400;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

@@ -1,7 +1,7 @@
 # An effect can add an activated ability, and the ability keeps its
-# activation instructions (CR 113.10, 113.10a). A real instant: "Until end of
-# turn, target creature gains '{T}: Return target nonland permanent to its
-# owner's hand.'" (Oracle id 2707f9f4-2b80-47ac-af0a-99fc53af94bf). Before it
+# activation instructions (CR 113.10, 113.10a). A real instant gives a target
+# creature, for the turn, a tap ability that bounces a target nonland
+# permanent to its owner's hand (Oracle id 2707f9f4-2b80-47ac-af0a-99fc53af94bf). Before it
 # resolves p1's 2/2 has no ability; after, p1 activates it and returns p2's
 # creature to p2's hand.
 scenario a-real-spell-grants-an-ability-until-end-of-turn

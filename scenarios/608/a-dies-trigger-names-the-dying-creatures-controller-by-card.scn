@@ -1,5 +1,6 @@
-# A real card (by Oracle id; the name here is invented): "whenever a creature an
-# opponent controls dies, that player loses 2 life". The creature that died was
+# A real card (by Oracle id; the name here is invented) whose dies trigger makes
+# the controller of a creature an opponent owned lose 2 life. The creature that
+# died was
 # controlled by p2, so p2 loses the life, read as the controller it had when it
 # left the battlefield (CR 608.2h), and the watcher's controller loses none.
 scenario a-dies-trigger-names-the-dying-creatures-controller-by-card

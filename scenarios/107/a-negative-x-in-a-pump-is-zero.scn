@@ -1,0 +1,63 @@
+# Four seats. A real creature (Oracle id 52058c39-4edf-40f5-af18-e6de93f302a3)
+# pumps each other creature its controller has by its own power whenever it
+# attacks. p1 gives it -4/-0 with a real instant (Oracle id
+# 7da64f81-64d0-4019-a208-9ee8b6782d85), so its power is -3. A calculation that
+# would give a negative number for the result of an effect gives 0 instead
+# (CR 107.1b): the other creature (a real 6/7, Oracle id
+# 4a74cccb-5d75-4362-9c9e-2622096544fe) stays 6/7 and deals 6, not 3. A life
+# total is a game value, not the result of an effect, and stays below zero.
+scenario a-negative-x-in-a-pump-is-zero
+cites 107.1b
+source cr-rule 107.1b
+seats 4
+format commander
+tag arithmetic pump trigger oracle multiplayer
+def "Stand-in Master" oracle 52058c39-4edf-40f5-af18-e6de93f302a3
+def "Stand-in Giant" oracle 4a74cccb-5d75-4362-9c9e-2622096544fe
+def "Stand-in Stream" oracle 7da64f81-64d0-4019-a208-9ee8b6782d85
+
+[setup]
+card p1 battlefield "Stand-in Master" as @master
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 hand "Stand-in Stream" as @stream
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @stream
+p1 choose target @master
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @master -3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @master p2
+p1 attack @giant p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @giant 6
+toughness @giant 7
+
+[actions]
+p1 op SET_LIFE p3 -2
+
+[expect]
+life p3 -2

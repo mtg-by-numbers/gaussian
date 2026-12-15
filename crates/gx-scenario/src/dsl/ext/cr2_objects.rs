@@ -84,6 +84,10 @@ fn index_handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Int(n), Arg::Handle(c.handle()?)])
 }
 
+fn count(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![Arg::Int(i64::from(c.uint("a stack count")?))])
+}
+
 /// Expectation words of the `objects` lane.
 pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
@@ -125,6 +129,11 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "stack-source",
         parse: index_handle,
         help: "stack-source N @h: the Nth stack object from the top (0 is the top) is an ability whose source is the object the card of @h is now (CR 113.7, 603.7e)",
+    },
+    ExtWord {
+        name: "stack",
+        parse: count,
+        help: "stack N: total objects on the stack across all seats (CR 405.1)",
     },
     ExtWord {
         name: "now-counter",

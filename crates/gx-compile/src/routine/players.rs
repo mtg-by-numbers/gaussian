@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `ForEach { binding, seats, body }` | `FOR_EACH_SEAT s, #all or #opponents, #end`, the body, `NEXT` | 608.2c, 101.4 |
 //! | the same, body creates or moves objects | `BATCH_OPEN`, `FOR_EACH_SEAT ...`, the body, `NEXT`, `BATCH_CLOSE` | 101.4 |
+//! | the body is one `ChooseCards` of the bound seat's own hand or graveyard, moved to a hand, graveyard, exile or (one card) library ([`chosen`]) | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; then one `MOVE_SET sP` | 101.4, 608.2d |
 //! | `Cond::OpponentHasMore(m)`, `Expr::OpponentsWithMore(m)` ([`opponent_more`]) | the controller's measure (`GET ... #LIFE`, or `COUNT`), `FOR_EACH_SEAT` over the opponents reading each one's (a count: an inner `FOR_EACH_OBJ` adding 1 where `GET ... #CONTROLLER` or `#OWNER` is the seat), `LT`, then `MAX` (some) or `ADD` (how many) | 603.4, 119.1 |
 //! | `Cond::HighestAmong(p, f)` ([`highest`]) | `FOR_EACH_OBJ` over `f` taking the `MAX` of `GET ... #p`, a second loop over it testing the controller and the equal value | 603.4, 202.3 |
 //!
@@ -40,11 +41,13 @@ use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 use gx_prog::spell::cond;
 
+mod attacking;
+mod chosen;
 mod together;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if together::line(x, c, t)? {
+    if together::line(x, c, t)? || attacking::line(x, c, t)? || chosen::line(x, c, t)? {
         return Ok(());
     }
     let code = match x.seats {
@@ -204,11 +207,16 @@ fn bind_recipient(to: &Recipient, k: u8, r: u8) -> Recipient {
     }
 }
 
-/// `e` with the bound player `k` read from register `r`, through nested
-/// conditions, optional steps and inner loops (an inner loop that rebinds `k`
-/// keeps its own).
-fn bind(e: &Effect, k: u8, r: u8) -> Effect {
-    let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect();
+/// A damage redirect with its shield bound as `e` is (CR 614.9).
+fn redirect_bound(shield: &Effect, dest: gx_ir::shield::RedirectTo, k: u8, r: u8) -> Effect {
+    Effect::RedirectNext {
+        shield: Box::new(bind(shield, k, r)),
+        dest,
+    }
+}
+
+/// `Damage` or `PreventNext` with its recipient and amount bound as `e` is.
+fn to_amount_bound(e: &Effect, k: u8, r: u8) -> Effect {
     match e {
         Effect::Damage { to, amount } => Effect::Damage {
             to: bind_recipient(to, k, r),
@@ -218,12 +226,25 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             to: bind_recipient(to, k, r),
             amount: number(amount, k, r),
         },
+        other => other.clone(),
+    }
+}
+
+/// `e` with the bound player `k` read from register `r`, through nested
+/// conditions, optional steps and inner loops (an inner loop that rebinds `k`
+/// keeps its own).
+fn bind(e: &Effect, k: u8, r: u8) -> Effect {
+    let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect::<Vec<_>>();
+    let two = |a: &[Vec<Effect>; 2]| Box::new([all(&a[0]), all(&a[1])]);
+    match e {
+        Effect::Damage { .. } | Effect::PreventNext { .. } => to_amount_bound(e, k, r),
         Effect::PreventNextFromChosenSource { sources, to } => {
             Effect::PreventNextFromChosenSource {
                 sources: sources.clone(),
                 to: to.as_ref().map(|to| bind_recipient(to, k, r)),
             }
         }
+        Effect::RedirectNext { shield, dest } => redirect_bound(shield, *dest, k, r),
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::DrawUpTo { player: p, n } => Effect::DrawUpTo {
             player: player(p, k, r),
@@ -263,7 +284,9 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::MayOnceEachTurn(v) => Effect::MayOnceEachTurn(all(v)),
         Effect::MayBy(p, v) => Effect::MayBy(player(p, k, r), all(v)),
         Effect::Library(l) => Effect::Library(Box::new(bind_library(l, k, r))),
-        Effect::ChooseOne(a) => Effect::ChooseOne(Box::new([all(&a[0]), all(&a[1])])),
+        Effect::ChooseOne(a) => Effect::ChooseOne(two(a)),
+        Effect::MayElse(a) => Effect::MayElse(two(a)),
+        Effect::MayByElse(p, a) => Effect::MayByElse(player(p, k, r), two(a)),
         Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
             source: *source,
@@ -276,12 +299,9 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         })),
         Effect::BindValue(id, v) => Effect::BindValue(*id, number(v, k, r)),
         Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
+        Effect::TakeInitiative(p) => Effect::TakeInitiative(player(p, k, r)),
         Effect::Venture(p) => Effect::Venture(player(p, k, r)),
         Effect::Populate(p) => Effect::Populate(player(p, k, r)),
-        Effect::CopySpell(x) => Effect::CopySpell(Box::new(gx_ir::effect::CopySpell {
-            controller: player(&x.controller, k, r),
-            ..(**x).clone()
-        })),
         Effect::LookAtRandomInHand { player: p, n } => Effect::LookAtRandomInHand {
             player: player(p, k, r),
             n: *n,
@@ -368,6 +388,10 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
 /// `bind` for the attached-arrival effects; `None` for any other effect.
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
+        Effect::MayCast(a) => {
+            let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect();
+            Effect::MayCast(Box::new([all(&a[0]), all(&a[1])]))
+        }
         Effect::PutOntoBattlefieldWithCounters {
             set,
             controller,
@@ -399,6 +423,11 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             controller: player(controller, k, r),
             host: *host,
         },
+        Effect::CopySpell(x) => Effect::CopySpell(Box::new(gx_ir::effect::CopySpell {
+            controller: player(&x.controller, k, r),
+            times: number(&x.times, k, r),
+            ..(**x).clone()
+        })),
         _ => return None,
     })
 }

@@ -1,6 +1,6 @@
-# An intervening "if" can count the cards in the hand of the player the event
-# names (CR 603.4, 108.3): "At the beginning of each player's end step, if
-# that player has two or fewer cards in hand, that player loses 2 life"
+# An intervening condition can count the cards in the hand of the player the
+# event names (CR 603.4, 108.3): an end step trigger on each player's end step
+# that costs that player 2 life when they hold two or fewer cards
 # counts the hand of the player whose end step it is, not its controller's.
 # p1 holds five cards at its own end step: no trigger. p2 holds one at its
 # end step: the trigger fires and p2 loses 2, while p1 still holds five.

@@ -1,0 +1,31 @@
+# CR 702.33g, 601.2c: a spell that is not kicked has no kicked-only target, so a
+# target after it that has no choice does not take away the first one. With no land to
+# sacrifice the kicker is not offered at all, and the lone real creature (Oracle ids
+# 4ea19457-97ef-4ac8-b67c-41be1109ca73 and 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is the
+# first target's one choice. Four seats.
+scenario a-real-kicker-spell-unkicked-lists-its-first-target-though-a-kicked-one-has-no-choice
+cites 702.33g
+source cr-rule 702.33g
+seats 4
+format commander
+tag keyword cost kicker oracle multiplayer
+def "Shield Stand-in" oracle 4ea19457-97ef-4ac8-b67c-41be1109ca73
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Shield Stand-in" as @spell
+card p2 battlefield "Ash Bear" as @bear
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered target @bear

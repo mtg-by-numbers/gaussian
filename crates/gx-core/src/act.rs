@@ -353,7 +353,12 @@ where
             .map_err(ActError::Frame)?;
         return Ok(Acted::Suspended { frame, batch });
     }
-    match replace::phase1(g, d, pcx, rows, 0, None)? {
+    let chance_shuf = if pcx.prog.has_chance_rows() {
+        run.shuf
+    } else {
+        None
+    };
+    match replace::phase1_via(g, d, pcx, rows, 0, None, chance_shuf)? {
         Phase1::Choose {
             cursor,
             cand,

@@ -12,6 +12,7 @@
 //! them). Refusals: `engine:choose act in a mana ability`, `... in a batch`
 //! (a suspension would split it, D4) and `engine:choose act set`.
 
+mod each;
 mod kinds;
 mod rest;
 
@@ -24,7 +25,10 @@ use gx_ir::filter::{ObjSet, Zone};
 pub(super) fn takes(e: &Effect) -> bool {
     matches!(
         e,
-        Effect::ChooseAct(_) | Effect::ChooseRest(_) | Effect::ChooseKinds(_)
+        Effect::ChooseAct(_)
+            | Effect::ChooseRest(_)
+            | Effect::ChooseKinds(_)
+            | Effect::ChooseEach(_)
     )
 }
 
@@ -34,6 +38,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::ChooseAct(x) => x,
         Effect::ChooseRest(x) => return rest::line(x, c, t),
         Effect::ChooseKinds(x) => return kinds::line(x, c, t),
+        Effect::ChooseEach(x) => return each::line(x, c, t),
         _ => return Ok(()),
     };
     if !c.adds.is_empty() {

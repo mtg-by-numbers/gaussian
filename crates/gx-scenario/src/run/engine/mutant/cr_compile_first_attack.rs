@@ -18,6 +18,10 @@ group! {
     /// once each turn": a loss before the source arrived leaves the next one
     /// the first (wrong, CR 603.2, against 603.2h).
     LifeLossIsOnceEachTurn,
+    /// "The first time you create tokens each turn" is "this triggers only once
+    /// each turn": a creation before the source arrived leaves the next one the
+    /// first (wrong, CR 603.2, against 603.2h).
+    TokenCreatedIsOnceEachTurn,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -39,6 +43,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2h"],
         &["a-life-loss-before-the-source-arrived-is-not-the-first-of-the-turn"],
     ),
+    (
+        M::TokenCreatedIsOnceEachTurn,
+        &["603.2h"],
+        &["a-real-first-token-creation-counts-turn-tally"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -46,6 +55,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FirstAttackIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::FirstAttackCountsEveryAttack, "gx-compile::layout::nth"),
     (M::LifeLossIsOnceEachTurn, "gx-compile::layout::nth"),
+    (M::TokenCreatedIsOnceEachTurn, "gx-compile::layout::nth"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -54,5 +64,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::FirstAttackIsOnceEachTurn => "first-attack-is-once-each-turn",
         M::FirstAttackCountsEveryAttack => "first-attack-counts-every-attack",
         M::LifeLossIsOnceEachTurn => "first-life-loss-is-once-each-turn",
+        M::TokenCreatedIsOnceEachTurn => "first-token-created-is-once-each-turn",
     }
 }

@@ -1,11 +1,13 @@
 //! `gx-core::control::combat::block::send`: the declaration point of the
-//! `DeclareBlockers` frame (CR 509.1, 509.3e, 509.3g).
+//! `DeclareBlockers` frame (CR 509.1, 509.1i, 509.2a, 509.3e, 509.3g).
 //!
 //! Once the last defending seat is done, every blocker is declared: the frame
-//! stages one `Act` of cause [`act_kind::BLOCKERS_DECLARED`] per live
-//! attacking row and proposes the rows as one batch, before the declare
-//! blockers step gives priority (CR 509.2a). A trigger that waits for "every
-//! blocker is declared" sees the whole declaration, never one pair of it.
+//! observes every declared `DeclareBlocker` pair together in one closing batch
+//! (CR 509.1i, 509.3, 702.25a), then stages one `Act` of cause
+//! [`act_kind::BLOCKERS_DECLARED`] per live attacking row and proposes the
+//! rows as one batch, before the declare blockers step gives priority
+//! (CR 509.2a). Every block trigger sees the whole declaration after
+//! characteristics are derived, never one mid-declaration pair.
 
 use gx_state::event::emit::{act_kind, combat_flag, combat_role};
 use gx_state::event::{Event, EventKind as K};
@@ -33,6 +35,9 @@ pub(super) fn declared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<(), StepError> {
     cx.set_pc(f.at, super::pc::POP)?;
     super::super::pull(cx)?;
+    if !super::per_blocker_mutant() {
+        observe_blockers(cx)?;
+    }
     let seat = crate::control::step::active(cx.g);
     let mut k = 0;
     for i in 0..super::super::n_rows(cx.g) {
@@ -62,5 +67,46 @@ pub(super) fn declared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
     }
     propose(cx, f.at, k)?;
+    Ok(())
+}
+
+/// CR 509.1i, 509.2a, 509.3, 702.25a: observes all declared `DeclareBlocker`
+/// pairs together in one closing batch after every defending seat has declared
+/// and characteristics are derived, then pends any flanking triggers.
+fn observe_blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let mut k = 0usize;
+    for p in 0..super::super::n_pairs(cx.g) {
+        let Some(pr) = super::super::pair(cx.g, p) else {
+            continue;
+        };
+        let Some(b) = super::super::row(cx.g, usize::from(pr.blocker)) else {
+            continue;
+        };
+        if b.flags & combat_flag::ENTERED != 0 || !super::super::is(cx.g, &b, combat_role::BLOCKER)
+        {
+            continue;
+        }
+        let Some(a) = super::super::row(cx.g, usize::from(pr.attacker)) else {
+            continue;
+        };
+        let ev = Event::new(K::DeclareBlocker, 0).with_a(b.obj).with_b(a.obj);
+        stage(cx, k, ev)?;
+        k += 1;
+    }
+    if k == 0 {
+        return Ok(());
+    }
+    let env = &mut *cx.env;
+    let rows = env.staged.get(..k).unwrap_or(&[]);
+    crate::trigger::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows)
+        .map_err(crate::trigger::step_error)?;
+    for j in 0..k {
+        let Some((blk, att)) = cx.env.staged.get(j).map(|e| (e.a, e.b)) else {
+            continue;
+        };
+        super::pend_flanking_pair(cx, blk, att)?;
+    }
     Ok(())
 }

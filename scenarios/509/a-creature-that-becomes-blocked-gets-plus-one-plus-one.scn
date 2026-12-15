@@ -1,5 +1,5 @@
-# "Whenever a creature you control becomes blocked, it gets +1/+1 until end of
-# turn" on a real card (Oracle id 11b12954-dd1b-4c50-8433-15d8c1a15e29, a 3/2)
+# A real card (Oracle id 11b12954-dd1b-4c50-8433-15d8c1a15e29, a 3/2) has a
+# trigger that gives a blocked creature you control +1/+1 until end of turn; it
 # acts on the creature the event names (CR 509.3c, 603.2): the card and a
 # vanilla 2/2 attack, and only the 2/2 is blocked, so only the 2/2 grows. The
 # unblocked card does not trigger and stays 3/2.

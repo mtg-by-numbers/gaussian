@@ -562,7 +562,7 @@ fn a_same_zone_move_repositions_in_an_ordered_zone() {
 }
 
 /// CR 500.1: `TurnBegin` zeroes every seat's
-/// this-turn tallies (casts, life, draws) and the attacked-seats masks;
+/// this-turn tallies (casts, life, draws), after it keeps the most any one seat cast (CR 603.4) and the attacked-seats masks;
 /// the commander casts (CR 903.8, for the game) and the `HISTORY` ids stay.
 /// It writes only its write-set, and an undo mark restores it byte-equal.
 #[test]
@@ -574,6 +574,7 @@ fn turn_begin_resets_this_turn_tallies_and_attacks() {
     let (mut g, mut d) = game();
     let at = core::mem::offset_of!(CombatHeader, attacked_seats);
     g.history[1][tally::CASTS] = 2;
+    g.history[3][tally::CASTS] = 3;
     g.history[2][tally::LIFE_GAINED] = 5;
     g.history[3][tally::FIRST] = 1;
     g.history[0][tally::COMMANDER_CASTS] = 1;
@@ -596,6 +597,8 @@ fn turn_begin_resets_this_turn_tallies_and_attacks() {
         "TurnBegin wrote {t:#x}"
     );
     assert_eq!(g.history[1][tally::CASTS], 0);
+    // CR 603.4: the most any one seat cast, read before the tallies cleared.
+    assert_eq!(g.header.spells_prev_max, 3);
     assert_eq!(g.history[2][tally::LIFE_GAINED], 0);
     assert_eq!(g.history[3][tally::FIRST], 0);
     assert_eq!(

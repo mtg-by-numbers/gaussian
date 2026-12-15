@@ -1,0 +1,53 @@
+# Proliferate gives each chosen permanent one more counter of every kind it
+# already has (CR 701.34a, 122.1), including a kind with no rules meaning of
+# its own. Real cards: b7326fd9-7648-4db3-b506-61a7de8a4094 (a creature that
+# grows spore counters and spends three for a token) and
+# 43f2d81e-aa01-4fa9-9046-6a27a05dbd2d (an artifact that proliferates for
+# {4} and tap). One creature holds a +1/+1 counter and a spore counter, one
+# holds only spore counters: both are offered, both grow in every kind, and
+# the player's own poison counter grows too. Four seats.
+scenario proliferate-adds-every-kind-the-permanent-holds
+cites 122.1
+source cr-rule 122.1
+seats 4
+format commander
+tag multiplayer counters decision oracle
+def "Spore Grower" oracle b7326fd9-7648-4db3-b506-61a7de8a4094
+def "Spread Engine" oracle 43f2d81e-aa01-4fa9-9046-6a27a05dbd2d
+
+[setup]
+card p1 battlefield "Spore Grower" as @mixed counter +1/+1 1 counter spore 1
+card p1 battlefield "Spore Grower" as @only counter spore 2
+card p1 battlefield "Spread Engine" as @eng
+mana p1 {1}{1}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 1
+p1 activate @eng
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mixed
+offered choose @only
+offered choose p2
+
+[actions]
+p1 choose @mixed
+p1 choose @only
+p1 choose p2
+
+[expect]
+counter @mixed +1/+1 2
+counter @mixed spore 2
+counter @only spore 3
+poison p2 2

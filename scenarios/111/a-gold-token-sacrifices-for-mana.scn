@@ -1,5 +1,5 @@
-# A Gold token is a colourless Gold artifact token with "Sacrifice this
-# token: Add one mana of any color" (CR 111.10c): no {T} in the cost.
+# A Gold token is a colourless Gold artifact token that sacrifices itself to
+# add one mana of any colour (CR 111.10c): no {T} in the cost.
 scenario a-gold-token-sacrifices-for-mana
 cites 111.10 111.10c
 source cr-rule 111.10c

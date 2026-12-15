@@ -3,7 +3,7 @@
 //! and its comparison with the right side.
 
 use super::{Atom, Candidate, Filter, FilterCx, atom, cmp, defender, sig, turn_history, x};
-use super::{NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR};
+use super::{NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR, NO_TARGET_SEAT};
 
 pub(super) fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
     let Some((v, k)) = lhs(f, a, c, cx) else {
@@ -37,6 +37,17 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         atom::ATTACHED_TO_SOURCE => {
             Some((i16::from(cx.source != 0 && c.attached_to == cx.source), 1))
         }
+        // CR 603.2, 608.2h: the object the event names, "other than" it under `NE`.
+        atom::EVENT_OBJECT => Some((
+            i16::from(cx.event_object != 0 && c.obj == cx.event_object),
+            1,
+        )),
+        // CR 701.42b, 201.2a: the candidate bears the name of the source's meld partner.
+        atom::MELD_PARTNER => Some((i16::from(c.name != 0 && c.name == cx.meld_name), 1)),
+        // CR 201.2a, 201.5: the candidate bears the source's own name.
+        atom::SOURCE_NAME => Some((i16::from(c.name != 0 && c.name == cx.source_name), 1)),
+        // CR 301.5, 303.4, 702.151a: candidate is attached to some object.
+        atom::ATTACHED_ANY => Some((i16::from(c.attached_to != 0), 1)),
         // CR 301.5, 303.4, 115.3, 608.2c: candidate is attached to target `value`.
         atom::ATTACHED_TO_TARGET => Some((
             i16::from(
@@ -45,6 +56,32 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
                         .targets
                         .get(a.value as u16 as usize)
                         .is_some_and(|&t| t == c.attached_to),
+            ),
+            1,
+        )),
+        // CR 108.3, 115.1: the candidate's owner is the player chosen as
+        // earlier target `value`.
+        atom::OWNER_TARGET_PLAYER => Some((
+            i16::from(
+                cx.target_seats
+                    .get(a.value as u16 as usize)
+                    .is_some_and(|&s| {
+                        let own = (c.sig >> sig::OWNER) as u8;
+                        s != NO_TARGET_SEAT && own != 0 && own.trailing_zeros() == u32::from(s)
+                    }),
+            ),
+            1,
+        )),
+        // CR 109.4, 115.1: the candidate's controller is the player chosen as
+        // earlier target `value`.
+        atom::CONTROLLER_TARGET_PLAYER => Some((
+            i16::from(
+                cx.target_seats
+                    .get(a.value as u16 as usize)
+                    .is_some_and(|&s| {
+                        let ctl = (c.sig >> sig::CTL) as u8;
+                        s != NO_TARGET_SEAT && ctl != 0 && ctl.trailing_zeros() == u32::from(s)
+                    }),
             ),
             1,
         )),
@@ -64,7 +101,14 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
         atom::WORN => Some((i16::from(c.worn & a.value as u8 != 0), 1)),
         // CR 508.1b, 506.4c: the player, or a planeswalker that player controls.
-        atom::ATTACKING_SEAT_OR_WALKER => Some((defender::seat_or_walker(c.defender), 1)),
+        atom::ATTACKING_SEAT_OR_WALKER => Some((
+            if a.value == i16::from(defender::OTHER) {
+                defender::other_or_walker(c.defender)
+            } else {
+                defender::seat_or_walker(c.defender)
+            },
+            1,
+        )),
         _ => turn_history_lhs(a.kind, c.turn_history),
     }
 }

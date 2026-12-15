@@ -229,9 +229,11 @@ impl Exec<'_> {
             x: gx_prog::filter::x_i16(self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0)),
             ..FilterCx::default()
         };
+        self.fill_names(g, d, f, &mut cx);
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
         // source's own, read only for an atom that asks for it.
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
+        self.fill_event(g, f, &mut cx); // CR 603.2
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.
@@ -335,7 +337,8 @@ impl Exec<'_> {
     /// The number of different values of property `prop` (0 powers, 1 basic
     /// land types, 2 card types, 3 colours, 4 names) among the objects passing `f`.
     /// Types and colours fold to a bit mask, powers to a fixed list that
-    /// refuses past 64 distinct powers or 128 distinct names.
+    /// refuses past 64 distinct powers or 128 distinct names. Bit 7 of `prop`
+    /// leaves the routine's own source out of the set ("other" permanents).
     fn count_distinct<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -351,11 +354,17 @@ impl Exec<'_> {
         self.pull_chars(g, d, pc)?;
         let basics = self.work.derive.prog.basic_land_subtypes();
         let (mut mask, mut n) = (0u32, 0usize);
+        let (other, prop) = (prop & OTHER != 0, prop & !OTHER);
+        let source = self.ctx_of(Ctx::Source);
         let mut powers = [0i16; 64];
         let mut names = [0u32; 128];
         let mut from = 0usize;
         while let Some(o) = self.query_next(g, d, f, from) {
             from = usize::from(ObjRef::from_u32(o).slot) + 1;
+            // CR 109.2: "other" leaves the source out. Engine point: counts it.
+            if other && o == source && !gx_state::mutant::on("distinct-counts-the-source") {
+                continue;
+            }
             let Some(e) = self.query_entry(g, d, o) else {
                 continue;
             };
@@ -528,6 +537,9 @@ impl Exec<'_> {
         Ok(())
     }
 }
+
+/// Bit of `COUNT_DISTINCT`'s index operand: leave the routine's source out.
+const OTHER: u8 = 0x80;
 
 /// The answer of `TARGETS_ANY` (some of `n` chosen targets fit, `hits`) or
 /// `TARGETS_ONLY` (every one does; CR 115.9b, 115.9c).

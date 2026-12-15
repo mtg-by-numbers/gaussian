@@ -1,5 +1,5 @@
-# A static ability that applies "as long as you control two or more
-# artifacts" is checked against the board all the time (CR 611.3a, 604.1):
+# A static ability that applies while its controller controls two or more
+# artifacts is checked against the board all the time (CR 611.3a, 604.1):
 # the creature (not an artifact itself) is 4/4 with two artifacts and 2/2
 # with one, an opponent's artifacts never count, and it is 4/4 again when a
 # second artifact enters. A phased-out artifact is treated as though it does

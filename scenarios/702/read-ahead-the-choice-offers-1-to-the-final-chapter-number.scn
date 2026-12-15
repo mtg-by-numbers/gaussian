@@ -1,5 +1,5 @@
-# Read ahead: "As this Saga enters, choose a number between one and this Saga's
-# final chapter number" (CR 702.155b). A three-chapter Saga offers exactly 1, 2
+# Read ahead (CR 702.155b): the choice on entering runs from one up to the Saga's
+# final chapter number. A three-chapter Saga offers exactly 1, 2
 # and 3, never 0 and never 4: the answers are chapters 1 to 3. Choosing 1 gives
 # one lore counter, so chapter I triggers.
 scenario read-ahead-the-choice-offers-1-to-the-final-chapter-number

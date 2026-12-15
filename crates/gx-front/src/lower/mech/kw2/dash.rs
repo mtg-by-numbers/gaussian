@@ -1,13 +1,10 @@
 //! Dash (CR 702.109a), blitz (CR 702.152a) and warp (CR 702.185a): an
 //! alternative cost with a rider on the permanent the spell becomes.
 //!
-//! CR 702.109a: "Dash [cost]" means "You may cast this spell by paying
-//! [cost] rather than its mana cost," "If this spell's dash cost was paid,
-//! return the permanent this spell becomes to its owner's hand at the
-//! beginning of the next end step," and "As long as this permanent's dash
-//! cost was paid, it has haste." CR 702.152a: blitz is the same with
-//! "sacrifice the permanent this spell becomes" and "it has haste and 'When
-//! this creature dies, draw a card.'" CR 702.185a: warp is offered only from
+//! CR 702.109a: "Dash [cost]" means an alternative cost to cast the spell; if
+//! it was paid, the permanent returns to its owner's hand at the next end
+//! step and has haste. CR 702.152a: blitz is the same with a sacrifice
+//! instead of the return, and a draw when it dies. CR 702.185a: warp is offered only from
 //! the hand, grants no haste, and exiles the permanent at the beginning of
 //! the next end step with permission for its owner to cast it from exile on
 //! a later turn.

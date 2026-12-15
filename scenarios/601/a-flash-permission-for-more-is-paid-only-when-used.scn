@@ -1,7 +1,6 @@
-# A real creature card says "You may cast this spell as though it had flash
-# if you pay {2} more to cast it." (CR 601.3c: cast as though it had flash
-# only by paying an additional cost, which the player must be able to pay;
-# 702.8a). Cast in its
+# A real creature card can be cast at flash timing if {2} more is paid (CR
+# 601.3c: flash by paying an additional cost, which the player must be able to
+# pay; 702.8a). Cast in its
 # controller's main phase with an empty stack it needs no permission and pays
 # its printed {U}{U}. Cast while a spell is on the stack it needs the
 # permission and pays {2}{U}{U} (CR 601.2f: the total cost is the mana cost

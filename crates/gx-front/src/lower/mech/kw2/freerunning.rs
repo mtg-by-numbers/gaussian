@@ -1,7 +1,6 @@
-//! Freerunning (CR 702.173a): "Freerunning [cost]" means "You may cast this
-//! spell by paying [cost] rather than paying its mana cost if a player was
-//! dealt combat damage this turn by an Assassin or a commander you
-//! controlled."
+//! Freerunning (CR 702.173a): "Freerunning [cost]" means an alternative cost
+//! to cast the spell, offered if an Assassin or a commander you controlled
+//! dealt combat damage to a player this turn.
 //!
 //! One printed ability lowers to a conditional alternative cost
 //! (`Casting::If(Compare(TurnHistory(One(You), FreerunningDamage), Ge, 1),

@@ -1,0 +1,46 @@
+# Four seats. A real Aura (Oracle id 09381494-393d-4ddf-b79f-7c0ae5dce912) on a land
+# adds "one mana of any color" whenever that land is tapped for mana, for the land's
+# controller (CR 106.12a, 605.4a, 106.1b). The choice is a decision when the mana is
+# chosen: p1 taps the enchanted land for {G}, is asked for the colour and picks red,
+# so {R}{G} is paid with no stack. Before the tap the potential counts the extra unit:
+# a {R}{G} creature is castable from the one land.
+scenario a-real-aura-adds-one-mana-of-any-colour-the-tapper-chooses
+cites 605.4
+source cr-rule 605.4
+seats 4
+format commander
+tag mana trigger oracle multiplayer attach
+def "Haven Wrap" oracle 09381494-393d-4ddf-b79f-7c0ae5dce912
+def "Lone Tree" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Twin Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Lone Tree" as @wrapped
+card p2 battlefield "Haven Wrap" as @wrap attached @wrapped
+card p1 hand "Twin Goblin" as @gob
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @gob
+
+[actions]
+p1 activate @wrapped
+p1 choose 3
+
+[expect]
+tapped @wrapped
+pool p1 2
+count p1 stack 0
+castable @gob
+
+[actions]
+p1 cast @gob
+
+[expect]
+zone @gob stack
+pool p1 0

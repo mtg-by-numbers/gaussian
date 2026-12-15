@@ -1,4 +1,4 @@
-# "Whenever this creature deals combat damage to a player" triggers as the
+# A trigger on this creature dealing combat damage to a player fires as the
 # damage is dealt and is put on the stack before the active player gets
 # priority (CR 510.3a), though no one could cast a spell or activate an
 # ability while the damage was being dealt (CR 603.2a). At four seats the

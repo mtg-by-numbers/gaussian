@@ -1,5 +1,5 @@
-# Player two casts a spell that creates a delayed trigger "at the beginning of
-# the next end step, draw a card" during player one's turn: the trigger is
+# Player two casts a spell that creates a delayed trigger to draw a card at the
+# next end step, during player one's turn: the trigger is
 # controlled by player two, the spell's controller, so player two draws and no
 # one else does (603.7d, 603.3a, 603.7).
 scenario a-delayed-trigger-belongs-to-the-spells-controller

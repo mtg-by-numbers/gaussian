@@ -5,9 +5,8 @@
 //! cost or filter, refuses `engine:mechanic Fading`. The wrong compiles
 //! (`enter_counters`) sit behind `gx_front::toggle`.
 //!
-//! Ravenous (CR 702.156a) is in `ravenous`, not here. Vanishing (CR 702.63a)
-//! is not here either: it needs a trigger on the last counter's removal, which
-//! the IR has no event for.
+//! Ravenous (CR 702.156a) is in `ravenous` and vanishing (CR 702.63a) in
+//! `vanishing`, not here.
 
 use crate::json::Value;
 use crate::lower::lanes::m1_l25::counter_id;

@@ -1,0 +1,95 @@
+# Four seats. Real cards 168d5711 and 0636b6c3 trigger per token created by
+# their controller (CR 111.2, 603.2, 603.2c) and ignore a resolved spell copy
+# (CR 608.3f, 707.10f).
+scenario a-real-token-create-trigger-fires-per-token
+cites 608.3f 707.10f
+source cr-rule 111.2
+seats 4
+format duel
+tag trigger token copy oracle multiplayer
+def "Hearth Baker" oracle 168d5711-4459-440f-8de4-aabffd47c44d
+def "Nightwing Scavenger" oracle 0636b6c3-0662-420a-b30d-f0a14e7c512d
+def "Field Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Pair Muster" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Storm Aura" oracle a4280cea-386b-450d-a7e9-29c7aa58ce5a
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @opp_hound
+card p1 hand "Hearth Baker" as @baker
+card p1 hand "Storm Aura" as @storm
+card p3 battlefield "Nightwing Scavenger" as @wing
+card p3 hand "Pair Muster" as @muster3
+mana p1 {4}{W}{U}
+mana p3 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @baker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @hound 3
+life p2 20
+[actions]
+p1 cast @storm target @opp_hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @opp_hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+power @hound 3
+tokens p1 2
+[actions]
+p1 pass
+p2 pass
+p3 cast @muster3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 trigger-order
+
+[actions]
+p3 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @hound 3
+life p1 18
+life p2 18
+life p4 18

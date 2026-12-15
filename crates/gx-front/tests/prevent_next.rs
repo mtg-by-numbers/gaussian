@@ -12,6 +12,7 @@ use gx_front::fields;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Effect, Recipient, TargetKind};
 use gx_front::ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_front::ir::shield::RedirectTo;
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
@@ -128,7 +129,7 @@ fn recipient_shapes_lower_and_read_all_fields() {
 /// non-`SameObject` object filters.
 #[test]
 fn out_of_scope_shapes_stay_refused() {
-    let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"Players"}}}},"kind":"ModifyEvent"}"#;
+    let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"args":{"index":0,"slot":1},"kind":"Target"},"kind":"One"},"kind":"Objects"}}}},"kind":"ModifyEvent"}"#;
     let gain_life = r#"{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"}"#;
     let limit_3 = r#"{"TotalDamage":{"args":3,"kind":"Constant"}}"#;
     let limit_x = r#"{"TotalDamage":{"kind":"AnnouncedX"}}"#;
@@ -146,7 +147,7 @@ fn out_of_scope_shapes_stay_refused() {
             any_src,
             &[PREVENT],
         ),
-        // RedirectDamage body.
+        // RedirectDamage body to a chosen target (#3479 PR 4).
         total_damage_op(
             SAME_TARGET,
             limit_3,
@@ -300,6 +301,37 @@ fn release_total_damage_cards_lower() {
     }
 }
 
+/// CR 615.11: a `DamageToEach` limit over an untargeted set of permanents
+/// lowers to one `PreventNext` over a battlefield set; a single named object
+/// is not such a set.
+#[test]
+fn release_damage_to_each_card_lowers_over_a_set() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("prevent_next: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let id = "e980e565-2612-467e-aff1-e0a9ec1b80e9";
+    let lowered = ix
+        .lower_one(id)
+        .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+        .unwrap_or_else(|| panic!("{id} should lower"));
+    let has = lowered.card.abilities.iter().any(|a| match a {
+        Ability::Activated { body: b, .. } => b.effects.iter().any(|e| {
+            matches!(
+                e,
+                Effect::PreventNext {
+                    to: Recipient::Objects(ObjSet::Zone { .. }),
+                    amount: Num::Fixed(1),
+                }
+            )
+        }),
+        _ => false,
+    });
+    assert!(has, "{id}: expected a PreventNext over a set in {:?}", lowered.card.abilities);
+}
+
 /// CR 601.2b, 601.2c, 615.1, 615.7, 700.2a: a modal spell whose later mode
 /// holds an externally-tagged `DamageRecipients::Target` shifts its target
 /// slot past earlier modes' targets (both offset 1 and offset 2).
@@ -414,4 +446,43 @@ fn release_modal_prevent_next_cards_shift_mode_two_target() {
             "{id}: mode 2 must target slot 1"
         );
     }
+}
+
+/// CR 614.9, 615.7: a created redirect to this permanent or to you lowers to a
+/// `RedirectNext` over the prevention shield of the same shape: all the damage
+/// this turn (`u16::MAX`), the next N, or a chosen source's next damage. The
+/// chosen source with destination "this" refuses: the shield row has no room
+/// for the permanent beside the source.
+#[test]
+fn release_created_redirect_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("prevent_next: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let all = Num::Fixed(i32::from(u16::MAX));
+    let target = || Recipient::Objects(ObjSet::One(ObjRef::Target(0)));
+    let wrap = |shield, dest| Effect::RedirectNext {
+        shield: Box::new(shield),
+        dest,
+    };
+    let next = |amount| Effect::PreventNext {
+        to: target(),
+        amount,
+    };
+    let cases = [
+        ("e02164ba-34f8-4a5f-a05b-dd3ef3f8ceae", wrap(next(all), RedirectTo::Controller)),
+        ("45f3b9f2-3fce-4f91-bcbd-de069e5f9e4c", wrap(next(Num::Fixed(1)), RedirectTo::Source)),
+    ];
+    for (id, want) in cases {
+        let lowered = ix.lower_one(id).expect("lowers").expect("the card lowers");
+        let has = lowered.card.abilities.iter().any(|a| match a {
+            Ability::Spell(b) | Ability::Activated { body: b, .. } => b.effects.contains(&want),
+            _ => false,
+        });
+        assert!(has, "{id}: expected {want:?} in {:?}", lowered.card.abilities);
+    }
+    let beacon = ix.lower_one("a1ed2274-7774-4c65-a95b-28ae5e225994");
+    assert!(!matches!(beacon, Ok(Some(_))), "chosen source to this must refuse");
 }

@@ -26,6 +26,7 @@ pub mod attn;
 pub mod batch;
 pub mod cards;
 pub mod corpus;
+pub mod eval_corpus;
 pub mod export;
 pub mod fit;
 pub mod init;

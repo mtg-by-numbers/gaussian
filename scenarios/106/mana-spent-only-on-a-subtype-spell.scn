@@ -1,5 +1,5 @@
-# Mana may be restricted to spells of one creature subtype: "{T}: add {W}.
-# Spend this mana only to cast an Angel spell" pays an Angel creature spell
+# Mana may be restricted to spells of one creature subtype: a tap ability
+# adding {W} solely to cast an Angel spell pays an Angel creature spell
 # (CR 106.6) and not a creature spell without the subtype; a restriction on
 # the spells a unit may pay never admits an ability (CR 106.6a), so the {W}
 # left in the pool does not pay an artifact's {1} ability.

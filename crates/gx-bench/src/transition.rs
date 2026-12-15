@@ -36,3 +36,15 @@ pub mod n8 {
     include!("scale.rs");
     include!("statics_dirty.rs");
 }
+
+/// The two-seat layout (S = 320). Only the rows that need no real-card
+/// deck: those games are four-seat decks.
+pub mod n2 {
+    use gx_state::fork::n2 as fk;
+    use gx_state::scratch::n2::Scratch;
+    use gx_state::store::n2 as lay;
+    include!("world.rs");
+    include!("benches.rs");
+    include!("scale.rs");
+    include!("statics_dirty.rs");
+}

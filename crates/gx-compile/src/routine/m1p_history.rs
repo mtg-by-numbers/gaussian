@@ -53,6 +53,9 @@ pub(crate) fn id(h: History) -> Result<u16, Refusal> {
         History::Crimes => Ok(tally::CRIMES),
         History::Descended => Ok(tally::DESCENDED),
         History::TokensCreated => Ok(tally::TOKENS_CREATED),
+        History::CastFromGraveyard => Ok(tally::CAST_FROM_YARD),
+        History::ActivatedFromGraveyard => Ok(tally::ACTIVATED_FROM_YARD),
+        History::LandsPlayed => Ok(tally::LANDS_PLAYED),
         History::Attacked => super::raid::not_built(),
     }
 }

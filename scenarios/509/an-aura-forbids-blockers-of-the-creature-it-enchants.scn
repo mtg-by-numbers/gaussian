@@ -1,4 +1,4 @@
-# "Enchanted creature can't be blocked by creatures with power 2 or less"
+# An Aura that stops creatures with power 2 or less from blocking the enchanted creature
 # (CR 509.1b, 303.4m): the static over the object its source is attached to
 # compiles to one combat check whose scope is that object. The small creature
 # cannot block the enchanted attacker and can block the other one. Four seats.

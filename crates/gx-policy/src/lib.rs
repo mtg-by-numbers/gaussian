@@ -40,13 +40,14 @@
 //!
 //! [`seed`] is the seeding contract and [`draw`] the one draw; [`first`],
 //! [`random`], [`replay`], [`fixed`], [`heuristic`] and [`hbot`] are the baselines; [`registry`] finds the
-//! baselines by name; [`mode`] is the view mode; [`clairvoyant`] is the
+//! baselines by name; [`mode`] is the view and play mode; [`clairvoyant`] is the
 //! cheating trait and its call; [`obs`] is the generic observability sink and
 //! trace v2 record grammar.
 
 #![forbid(unsafe_code)]
 
 pub mod clairvoyant;
+pub mod coverage;
 pub mod draw;
 pub mod first;
 pub mod fixed;
@@ -68,12 +69,16 @@ use gx_state::event::EmitStore;
 use gx_view::derive::View;
 
 pub use clairvoyant::{ClairvoyantPolicy, answer_clairvoyant, answer_clairvoyant_with_names};
+pub use coverage::Coverage;
 pub use draw::draw;
 pub use first::First;
 pub use fixed::Fixed;
 pub use hbot::Hbot;
 pub use heuristic::Heuristic;
-pub use mode::ViewMode;
+pub use mode::{
+    AutoDecision, CombatDamageMode, ElideCounts, ElideReason, ManaMode, PlayMode, PriorityPass,
+    ViewMode,
+};
 pub use random::Random;
 pub use registry::{Baseline, Policies, RegisterError, baseline, info, names};
 pub use replay::Replay;

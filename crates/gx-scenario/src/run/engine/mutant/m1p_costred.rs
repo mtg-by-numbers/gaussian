@@ -33,6 +33,9 @@ group! {
     /// The listing counts a tap of the alternative cost that leaves its mana
     /// unpayable (CR 601.2b). Engine point `alt-listing-tap-ignores-mana`.
     AltListingTapIgnoresMana,
+    /// A second copy in hand is listed for what the first one's alternative
+    /// cost comes to (CR 118.9, 601.2f). Engine point `other-ways-answer-kept`.
+    OtherWaysAnswerKept,
     /// A cast that needed its card's own flash-for permission skips the
     /// surcharge (CR 601.3c). Engine point `flash-for-surcharge-unpaid`.
     FlashForSurchargeUnpaid,
@@ -70,6 +73,11 @@ group! {
     /// Undaunted counts an opponent who has left the game (CR 702.125b).
     /// Engine point `undaunted-counts-departed`.
     UndauntedCountsDeparted,
+    /// A reduction that waits on a this-turn tally ("if a creature died this
+    /// turn", "if an opponent cast two or more spells") reads the caster's own
+    /// seat alone (CR 601.2f, 700.4). Engine point
+    /// `reduction-tally-reads-caster`.
+    ReductionTallyReadsCaster,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -81,6 +89,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltOfferedUnpayable, "alt-offered-unpayable"),
     (M::AltCostConditionIgnored, "alt-cost-condition-ignored"),
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
+    (M::OtherWaysAnswerKept, "other-ways-answer-kept"),
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
     (M::TargetsMatchIgnored, "targets-match-ignored"),
     (M::TargetStageIgnoresCostRoute, "target-stage-ignores-cost-route"),
@@ -100,6 +109,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ModeListingNoTax, "mode-listing-no-tax"),
     (M::OriginModeCostUnchecked, "origin-mode-cost-unchecked"),
     (M::UndauntedCountsDeparted, "undaunted-counts-departed"),
+    (M::ReductionTallyReadsCaster, "reduction-tally-reads-caster"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -146,7 +156,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AltCostConditionIgnored,
         &["601.2f"],
-        &["a-conditional-alternative-cost-counts-the-battlefield"],
+        &[
+            "a-conditional-alternative-cost-counts-the-battlefield",
+            "a-real-alternative-cost-counts-the-attacking-creatures",
+            "a-real-free-alternative-cost-needs-your-own-commander",
+        ],
     ),
     (
         M::AltCostConditionIgnored,
@@ -160,6 +174,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-spell-payable-only-by-its-alternative-cost-is-listed",
             "a-cost-tapping-three-lands-needs-a-set-that-leaves-the-mana",
         ],
+    ),
+    (
+        M::OtherWaysAnswerKept,
+        &["601.2f"],
+        &["a-second-copy-is-judged-by-its-own-alternative-cost"],
     ),
     (
         M::FlashForSurchargeUnpaid,
@@ -198,6 +217,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-spell-costs-less-while-an-opponent-controls-creatures",
             "a-real-spell-costs-less-for-each-attacking-creature",
+            "a-real-alternative-cost-counts-the-attacking-creatures",
+            "a-real-free-alternative-cost-needs-your-own-commander",
         ],
     ),
     (
@@ -220,6 +241,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.125b"],
         &["a-real-undaunted-spell-does-not-count-an-opponent-who-left"],
     ),
+    (
+        M::ReductionTallyReadsCaster,
+        &["601.2f"],
+        &[
+            "a-real-spell-costs-less-if-a-creature-died-this-turn",
+            "a-real-spell-costs-less-once-an-opponent-cast-two-spells",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -231,6 +260,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AltOfferedUnpayable, "gx-core::control::cast::origin"),
     (M::AltCostConditionIgnored, "gx-core::control::cast::affinity"),
     (M::AltListingTapIgnoresMana, "gx-core::control::cast::origin"),
+    (M::OtherWaysAnswerKept, "gx-core::control::cast::costmods"),
     (
         M::FlashForSurchargeUnpaid,
         "gx-core::control::cast::flash_for",
@@ -256,6 +286,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModeListingNoTax, "gx-core::control::cast::mode_cost"),
     (M::OriginModeCostUnchecked, "gx-core::control::cast::origin"),
     (M::UndauntedCountsDeparted, "gx-core::control::cast::affinity"),
+    (M::ReductionTallyReadsCaster, "gx-core::control::cast::affinity"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

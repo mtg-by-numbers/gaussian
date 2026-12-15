@@ -1,5 +1,5 @@
-# An Aura whose static says "enchanted creature doesn't untap during its
-# controller's untap step unless that player is the monarch" (CR 502.3, 611.3a)
+# An Aura whose static keeps its host from untapping in its controller's untap step
+# unless that player is the monarch (CR 502.3, 611.3a)
 # reads the monarch designation of the controller of its host (CR 726.2), not
 # whether some player is the monarch (CR 726.5) and not its own controller. The
 # host is p2's tapped creature; p1 controls the Aura. With no monarch the host

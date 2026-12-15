@@ -9,21 +9,37 @@ group! {
     /// The `ADD_COUNTERS` row names no putting seat, so "you put counters"
     /// hears whoever holds the turn (CR 122.6a broken).
     OpNamesNoPutter,
+    /// A replacement of "you put counters" reads the controller of the
+    /// permanent that gets them (CR 122.6a broken).
+    PutterIsRecipientController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::OpNamesNoPutter, "add-counters-op-names-no-putter")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::OpNamesNoPutter, "add-counters-op-names-no-putter"),
+    (M::PutterIsRecipientController, "counter-putter-is-recipient-controller"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::OpNamesNoPutter,
-    &["122.6a", "122.6"],
-    &["an-add-counters-op-names-the-player-who-puts-them"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OpNamesNoPutter,
+        &["122.6a", "122.6"],
+        &["an-add-counters-op-names-the-player-who-puts-them"],
+    ),
+    (
+        M::PutterIsRecipientController,
+        &["122.6a", "122.6"],
+        &["a-replacement-keyed-on-you-put-counters-reads-the-putting-player"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::OpNamesNoPutter, "gx-core::exec::seat_ops")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::OpNamesNoPutter, "gx-core::exec::seat_ops"),
+    (M::PutterIsRecipientController, "gx-core::replace::filters"),
+];

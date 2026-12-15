@@ -47,6 +47,7 @@ fn kind_of(a: &Ability) -> &'static str {
         Ability::EntersPrepared => "EntersPrepared",
         Ability::CanBeCommander => "CanBeCommander",
         Ability::TriggersAgain(_) => "TriggersAgain",
+        Ability::DeckCopies(_) => "DeckCopies",
     }
 }
 

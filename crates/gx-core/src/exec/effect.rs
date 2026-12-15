@@ -271,13 +271,11 @@ impl Exec<'_> {
         let bad = ExecError::Operand { pc, op };
         let [a, b, c] = ins.args;
         let form = Self::imm(c);
-        if matches!(
-            form,
-            gx_prog::op::SHIELD_ONCE_SOURCE | gx_prog::op::SHIELD_ONCE_SOURCE_ANY
-        ) {
+        if super::shield::once_source(form) {
             return self.once_source_shield_step(g, routine, ins, pc);
         }
-        let plain = form == gx_prog::op::SHIELD_PLAIN;
+        let rider = super::shield::redirect_rider(form);
+        let plain = form == gx_prog::op::SHIELD_PLAIN || rider.is_some();
         if form > 0x7F && !plain {
             return Err(bad);
         }
@@ -310,7 +308,11 @@ impl Exec<'_> {
                 .unwrap_or(0),
             remaining,
             source_filter: if plain { 0 } else { form },
-            rider: if plain { 0 } else { self.routine_id(g) },
+            rider: if plain {
+                rider.unwrap_or(0)
+            } else {
+                self.routine_id(g)
+            },
             bits_controller: self
                 .ctx
                 .slots
@@ -501,6 +503,9 @@ impl Exec<'_> {
         let Some(regs) = self.part_regs(prog, rid, part, bad)? else {
             return Ok(());
         };
+        if full_records::is_noop_mod_pt(prog, rid, part, &first, regs) {
+            return Ok(());
+        }
         let src = self
             .ctx
             .slots
@@ -584,26 +589,6 @@ impl Exec<'_> {
             .slots
             .get(Ctx::Controller as usize)
             .map_or(0, |&s| s as u8);
-        let sets_state = |p: &gx_view::ce::part::Part| {
-            matches!(
-                p.op,
-                gx_view::ce::part::Op::AddTypes
-                    | gx_view::ce::part::Op::SetTypes
-                    | gx_view::ce::part::Op::RemoveTypes
-                    | gx_view::ce::part::Op::AddSubtypes
-                    | gx_view::ce::part::Op::RemoveSubtypes
-                    | gx_view::ce::part::Op::SetSubtypes
-                    | gx_view::ce::part::Op::SetCreatureSubtypes
-                    | gx_view::ce::part::Op::AddColors
-                    | gx_view::ce::part::Op::SetColors
-                    | gx_view::ce::part::Op::AddKeywords
-                    | gx_view::ce::part::Op::RemoveKeywords
-                    | gx_view::ce::part::Op::SetPt
-                    | gx_view::ce::part::Op::SetPower
-                    | gx_view::ce::part::Op::SetToughness
-            ) && !p.cda
-                && !p.from_regs
-        };
         // The record's parts: all set a state, and one is layer 4.
         let mut l4 = false;
         let mut written = 0u16;
@@ -611,7 +596,7 @@ impl Exec<'_> {
             let Some(p) = prog.part(rec.routine, rec.part.wrapping_add(i)) else {
                 break;
             };
-            if !sets_state(&p) {
+            if !guard::sets_state(&p) {
                 return Ok(());
             }
             l4 |= p.layer == gx_view::ce::part::layer::L4;

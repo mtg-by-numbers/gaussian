@@ -128,18 +128,31 @@ fn ability_index(i: u32) -> Result<u8, Refusal> {
 
 impl<G: Layout> Game<G> {
     /// A handle's live slot, or a refusal naming it.
-    /// A handle whose card has moved to the stack (cast), to exile (an
-    /// Adventure resolved, CR 716.3d) or onto the battlefield (a permanent
-    /// the handle named, a face-down one included) follows it there; a card
-    /// in any other zone is gone (16 "Handles", CR 400.7: the move made a new
-    /// object).
+    /// A handle whose card has moved to a hand (drawn or returned), to the
+    /// stack (cast), to exile (an Adventure resolved, CR 716.3d) or onto the
+    /// battlefield (a permanent the handle named, a face-down one included)
+    /// follows it there; a card in any other zone is gone (16 "Handles",
+    /// CR 400.7: the move made a new object).
     pub(super) fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
+        self.slot_following(h, false)
+    }
+
+    /// [`Self::slot_of`] for the card a `cast` or a `play` names: it also
+    /// follows the card into a graveyard (a milled card, offered by a play
+    /// permission over it, CR 701.17a, 305.1, 601.3). A target stays strict.
+    pub(super) fn slot_of_card(&mut self, h: &str) -> Result<u32, Refusal> {
+        self.slot_following(h, true)
+    }
+
+    fn slot_following(&mut self, h: &str, graveyard: bool) -> Result<u32, Refusal> {
         let n = self.g.regions().n;
         let moved = self.follow(h).filter(|&i| {
             self.g.regions().slots.get(i).is_some_and(|s| {
-                s.zone == zone::stack(n)
+                zone::kind(s.zone, n) == zone::ZoneKind::Hand
+                    || s.zone == zone::stack(n)
                     || s.zone == zone::exile(n)
                     || s.zone == zone::battlefield(n)
+                    || graveyard && zone::kind(s.zone, n) == zone::ZoneKind::Graveyard
             })
         });
         self.live_slot(h)
@@ -234,7 +247,7 @@ impl<G: Layout> Game<G> {
         let Some(Arg::Handle(h)) = a.args.first() else {
             return Err(refused("cast @h"));
         };
-        let slot = self.slot_of(h)?;
+        let slot = self.slot_of_card(h)?;
         let p = self.pairs(a)?;
         let choose = |k: Kind, v: u32| Answer::of(k, code(class::CHOOSE, v));
         let (face, mode) = ((p.face & 0xf) as u8, (p.face >> 4) as u8);
@@ -273,6 +286,11 @@ impl<G: Layout> Game<G> {
         // `target SEAT|@h` pairs, then `sacrifice @h`, `discard @h` and `move @h` cost
         // choices, in the order the Activate frame asks (602.2b, 601.2c,
         // 601.2h): targets, then cost parts.
+        // From the first `pay @m` on, the pairs are the mana window's (601.2g, 605.3a).
+        let at = tail
+            .iter()
+            .position(|a| matches!(a, Arg::Word(w) if w == "pay"));
+        let (tail, paying) = tail.split_at(at.unwrap_or(tail.len()));
         let mut targets = Vec::new();
         let mut costs: Vec<(&str, u32)> = Vec::new();
         for pair in tail.chunks(2) {
@@ -295,6 +313,10 @@ impl<G: Layout> Game<G> {
         // the engine refuses it. An index past the card's abilities is the
         // engine's refusal too (16 "Failure modes").
         // A granted ability counts as the face's (CR 113.10a).
+        // Whether ability `i` is a mana ability (CR 605.1a): the engine lists it
+        // as `MANA`, any other as `ACTIVATE`, never both; `None` when the
+        // card table does not say (the face has no such ability to read).
+        let mut mana = None;
         if let Some(at) = self.ability_face(slot as usize) {
             let v = gx_view::derive::Buffer::view(&*self.d);
             let has = self.prog.ability(at.0, at.1, 0).is_some()
@@ -309,13 +331,21 @@ impl<G: Layout> Game<G> {
             if let Some(ab) =
                 gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
             {
+                mana = Some(ab.mana);
                 cast_costs::strip_self_costs(ab.costs, slot, &mut costs);
             }
         }
         let o = gx_core::control::activate::operand(slot as u16, i8);
+        // The class follows the ability asked for; only when the table does not
+        // say is either class taken, and never another index (602.2, 605.1a).
+        let (want, alt) = match mana {
+            Some(true) => (code(class::MANA, o), None),
+            Some(false) => (code(class::ACTIVATE, o), None),
+            None => (code(class::ACTIVATE, o), Some(code(class::MANA, o))),
+        };
         let mut out = vec![Answer {
-            want: code(class::ACTIVATE, o),
-            alt: Some(code(class::MANA, o)),
+            want,
+            alt,
             kind: Kind::Verb,
         }];
         out.extend(
@@ -328,6 +358,27 @@ impl<G: Layout> Game<G> {
                 .iter()
                 .map(|&(_, s)| Answer::of(Kind::Cost, code(class::CHOOSE, s + 16))),
         );
+        out.extend(self.window_answers(paying)?);
+        Ok(out)
+    }
+
+    /// The answers of `pay @m` pairs, each followed by the `sacrifice @h` or `discard @h`
+    /// pairs that are that mana ability's own cost (CR 601.2g, 605.3a, 602.2b).
+    fn window_answers(&mut self, paying: &[Arg]) -> Result<Vec<Answer>, Refusal> {
+        let mut out = Vec::new();
+        for pair in paying.chunks(2) {
+            match pair {
+                [Arg::Word(w), Arg::Handle(t)] if w == "pay" => {
+                    let o = gx_core::control::activate::operand(self.slot_of(t)? as u16, 0);
+                    out.push(Answer::of(Kind::Pay, code(class::MANA, o)));
+                }
+                [Arg::Word(w), Arg::Handle(t)] if matches!(w.as_str(), "sacrifice" | "discard") => {
+                    let c = code(class::CHOOSE, self.slot_of(t)? + 16);
+                    out.push(Answer::of(Kind::Cost, c));
+                }
+                other => return Err(refused(format!("activate {other:?}"))),
+            }
+        }
         Ok(out)
     }
 
@@ -406,9 +457,11 @@ impl<G: Layout> Game<G> {
         let ex = z == zone::exile(n) && !(as_ == cast_as::ON_ADVENTURE && ctl == seat);
         let lib = z == zone::library(usize::from(own));
         let cs: &[(u8, u8)] = match (gy, ex, lib) {
-            // Face 1 of mode 9 is retrace (CR 702.81a), face 2 jump-start (CR 702.133a).
-            (true, _, _) => &[(0, 8), (0, 9), (1, 9), (2, 9), (0, 10)],
-            (_, true, _) => &[(0, 12), (1, 12), (2, 12)],
+            // Face 1 of mode 9 is retrace (CR 702.81a), face 2 jump-start (CR 702.133a),
+            // face 3 escape (CR 702.138a); faces 3, 4 and 6 of mode 12 are a held
+            // permission's casts (CR 609.4b, 701.65a).
+            (true, _, _) => &[(0, 8), (0, 9), (1, 9), (2, 9), (3, 9), (0, 10)],
+            (_, true, _) => &[(0, 12), (1, 12), (2, 12), (3, 12), (4, 12), (6, 12)],
             (_, _, true) => &[(0, 13), (1, 13)],
             _ => &[(0, 0), (0, 14)],
         };

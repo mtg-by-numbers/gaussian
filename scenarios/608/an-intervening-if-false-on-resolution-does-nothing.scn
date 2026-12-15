@@ -1,6 +1,6 @@
-# "At the beginning of your end step, if you control two or more artifacts,
-# you gain 2 life": the condition holds when the end step begins, so the
-# ability triggers; one artifact leaves before it resolves, so the "if" is
+# An end step trigger that gains its controller 2 life if they control two or
+# more artifacts: the condition holds when the end step begins, so the ability
+# triggers; one artifact leaves before it resolves, so the condition is
 # false on resolution and the ability does nothing (608.2a).
 scenario an-intervening-if-false-on-resolution-does-nothing
 cites 608.2a

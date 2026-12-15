@@ -1,5 +1,5 @@
-# "Whenever this creature becomes the target of a spell or ability, put a -1/-1
-# counter on it" (CR 603.2, 115.1, 122.1a): the trigger's body reads the
+# A trigger on this creature becoming the target of a spell or ability puts a
+# -1/-1 counter on it (CR 603.2, 115.1, 122.1a): the trigger's body reads the
 # targeted permanent, the one its event names. An opponent's spell on the
 # creature shrinks it; the same spell on another creature does nothing to it.
 scenario a-becomes-target-trigger-reads-the-creature-that-was-targeted

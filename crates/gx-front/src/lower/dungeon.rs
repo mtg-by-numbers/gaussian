@@ -27,7 +27,7 @@ pub struct Dungeons {
 }
 
 /// Whether a face's reading has the Dungeon card type.
-fn is_dungeon(card: &Value) -> bool {
+pub(super) fn is_dungeon(card: &Value) -> bool {
     card.get("characteristics")
         .and_then(|c| c.get("card_types"))
         .and_then(Value::arr)

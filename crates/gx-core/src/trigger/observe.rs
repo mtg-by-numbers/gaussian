@@ -8,8 +8,8 @@
 use super::group::{EntryMatch, batch_in_matches, batch_in_pending, same_ability};
 use super::subject::subject_of;
 use super::{
-    Match, Matches, TrigError, bits, carry, dmgtrig, group, last_turn, link, program, slot_of,
-    subject, turn_no,
+    Match, Matches, TrigError, bits, carry, dmgtrig, group, last_removed, last_turn, link, program,
+    slot_of, subject, turn_no,
 };
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, bucket};
@@ -106,10 +106,24 @@ pub(super) struct Seen<'a> {
 
 /// Whether delayed entry `e`'s event names the object its record follows,
 /// when it follows one (CR 603.7c; `link::NAMED`).
-pub(super) fn named_ok<G: Source + ?Sized>(g: &G, e: &TrigEntry, at: &Seen<'_>) -> bool {
+pub(super) fn named_ok<G: Source + ?Sized>(
+    g: &G,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> bool {
+    // CR 603.7c, 510.2: a damage event's object is the side its row is about
+    // (the source, or the recipient for "is dealt damage"), not a moved object.
+    let who = if at.ev.kind == K::DamageDealt as u8
+        && !gx_state::mutant::on("delayed-damage-names-none")
+    {
+        dmgtrig::named_side(prog, e, at.ev)
+    } else {
+        at.subject
+    };
     g.facts().delayed.get(e.row as usize).is_none_or(|r| {
         r.flags & link::NAMED == 0
-                || r.named == at.subject
+                || r.named == who
                 // Engine point (CR 603.7c): any object's event triggers it.
                 || gx_state::mutant::on("delayed-named-ignored")
     })
@@ -329,10 +343,8 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         out.push(m)?;
                     }
                 }
-                EntryMatch::GroupMember(ctl) => {
-                    group::append_continuation(
-                        &idx, out, i as u16, ri as u16, from, ctl, at.subject,
-                    )?;
+                EntryMatch::GroupMember(ctl, key) => {
+                    group::append_continuation(&idx, out, (i, ri), from, (ctl, key), at.subject)?;
                 }
                 EntryMatch::Fold => fold_counters(&idx, out, rows, (&e, ri)),
                 EntryMatch::None => {}
@@ -401,6 +413,12 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
         // Engine point (CR 509.3c, 603.2): the declaration of blockers
         // names no attacker for its group.
         0
+    } else if ev.kind == K::DeclareBlocker as u8
+        && e.flags & flags::GROUP != 0
+        && attacker_subject(prog, e)
+    {
+        // CR 509.3a, 603.2: "that creature" of a block row is the attacker.
+        ev.b
     } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
         // CR 303.4, 603.2: a step row about the controller of the
         // enchanted object reads that object as "that creature".
@@ -413,6 +431,17 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
     } else {
         at.subject
     }
+}
+
+/// Whether `e`'s block row names the attacker as its subject ([`seat::ATTACKER_SUBJECT`]).
+#[cold]
+#[inline(never)]
+fn attacker_subject(prog: &dyn Program, e: &TrigEntry) -> bool {
+    // Engine point (CR 509.3a, 603.2): the group names the blocker, as a plain block row's does.
+    !gx_state::mutant::on("block-group-names-the-blocker")
+        && prog
+            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
+            .is_some_and(|t| t.seat & gx_prog::spell::seat::ATTACKER_SUBJECT != 0)
 }
 
 /// The tests after the bucket: qualifier, subject filter, "one or more",
@@ -433,17 +462,16 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return EntryMatch::None;
     }
+    if !crate::replace::chance::trig_ok(ev, e.qualifier) {
+        return EntryMatch::None;
+    }
     // CR 121.4: a draw from an empty library draws no card, so
     // nothing triggers; the row itself stays for 704.5b and draw replacements.
     if kind_of(ev.kind) == Some(K::Draw) && m.before().get(at.ri).is_some_and(|b| b.no_card()) {
         return EntryMatch::None;
     }
-    // CR 122.1a: a counters row's qualifier is the counter kind it hears
-    // (`gx-view::trig_index::program_entry`), never a step id.
-    if kind_of(ev.kind) == Some(K::AddCounters)
-        && e.qualifier != 0
-        && ev.c() & 0xff != u32::from(e.qualifier)
-    {
+    // CR 122.1a, 702.63a: a counters row's qualifier is the counter kind it hears.
+    if !last_removed::heard(g, ev, e.qualifier) {
         return EntryMatch::None;
     }
     // CR 603.2c, 608.2f: the counters one instruction puts on one object are
@@ -476,10 +504,22 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return EntryMatch::None;
         }
     }
-    if e.flags & flags::DELAYED != 0 && !named_ok(g, e, at) {
+    if e.flags & flags::DELAYED != 0 && !named_ok(g, prog, e, at) {
         return EntryMatch::None;
     }
-    let ctl = controller_of(g, d, e);
+    // CR 603.10d: a control-loss trigger looks back to the source's controller
+    // before the change (the pre-fold store, since `chars` already holds layer 2's
+    // new controller). Wrong engine reads the new controller via `controller_of`.
+    let ctl = if ev.kind == K::ControlChange as u8
+        && e.flags & (flags::LOOK_BACK | flags::DELAYED) == flags::LOOK_BACK
+        && !program::control_change::reads_new_controller()
+    {
+        slot_of(g, e.source)
+            .and_then(|si| g.regions().slots.get(si))
+            .map_or(0, |s| s.controller())
+    } else {
+        controller_of(g, d, e)
+    };
     if !subject_ok(g, d, prog, e, at, ctl) {
         return EntryMatch::None;
     }
@@ -493,10 +533,11 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // for each player, so an attacker of a player no leader covers leads.
         if batch_in_matches(idx, e, m)
             && !(ev.kind == K::DeclareAttacker as u8
-                && super::attack::opens_new_player(g, prog, (idx, e), (ev, m)))
+                && super::attack::opens_new_player(g, d, prog, (idx, e), (ev, m)))
         {
             return if e.flags & flags::GROUP != 0 && !is_once {
-                EntryMatch::GroupMember(ctl)
+                // CR 603.2c: a per-player attack row's member names its defender.
+                EntryMatch::GroupMember(ctl, super::attack::member_key(prog, e, ev))
             } else {
                 EntryMatch::None
             };

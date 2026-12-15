@@ -4,9 +4,7 @@ A **policy** answers one decision for one seat from what that seat may know. **D
 
 ![Who owns what: drivers own the games, the seeds, forks and counts and step the engine; a policy sees only a seat view, a pending decision and a context and answers with an index.](img/policies-architecture.svg)
 
-<div class="stats"><a class="stat" href="#baselines"><span class="stat-q">Registered baselines</span><span class="stat-v">6</span><span class="stat-u">in gx-policy::registry</span><span class="stat-c">first, random, fixed, fixed-commander, heuristic, hbot</span></a><a class="stat" href="#parity-runs"><span class="stat-q">Identical games, all engines</span><span class="stat-v">—</span><span class="stat-u">canon-fixed</span><span class="stat-c">No parity run yet</span></a><a class="stat" href="#parity-runs"><span class="stat-q">Mean agreement depth</span><span class="stat-v">—</span><span class="stat-u">decisions before divergence</span><span class="stat-c">No parity run yet</span></a><a class="stat" href="#parity-runs"><span class="stat-q">Games compared</span><span class="stat-v">—</span><span class="stat-u">four-engine parity</span><span class="stat-c">No parity run yet</span></a></div>
-
-No parity run yet: parity figures arrive at publish time from `parity.json` and are never committed to tracked files.
+Six registered baseline policies live in `gx-policy::registry` (`first`, `random`, `fixed`, `fixed-commander`, `heuristic`, `hbot`). No parity run yet: parity figures arrive at publish time from `parity.json` and are never committed to tracked files.
 
 ## Where to start
 

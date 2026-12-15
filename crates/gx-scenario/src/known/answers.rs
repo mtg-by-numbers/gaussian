@@ -14,6 +14,7 @@
 //! [`unanswered`] names it and the case is refused.
 
 use super::{Handles, Res, only_keys};
+use crate::dsl::{Lined, Problem, Step, Verb};
 use gx_front::json::Value;
 use std::fmt::Write;
 
@@ -75,4 +76,30 @@ pub(super) fn unanswered(msg: &str) -> Option<String> {
         return None;
     }
     Some(named(kind))
+}
+
+/// When another seat tried to act (`pN acts but pM decides`) with a verb other
+/// than `choose` while a non-priority decision `open` was pending, names that
+/// open decision; a priority mismatch (`open == None`) or a `choose` stays a
+/// difference.
+pub(super) fn unanswered_seat(
+    p: &Problem,
+    steps: &[Lined<Step>],
+    open: Option<&str>,
+) -> Option<String> {
+    let open = open?;
+    let refused = p.msg.split("action refused: ").nth(1)?;
+    if !refused.contains(" acts but ") || !refused.ends_with(" decides") {
+        return None;
+    }
+    let act = steps.iter().find_map(|s| match &s.item {
+        Step::Act(a) if s.line == p.line => Some(a),
+        _ => None,
+    })?;
+    if act.verb == Verb::Choose {
+        return None;
+    }
+    Some(format!(
+        "the case gives no answer to the open {open} decision"
+    ))
 }

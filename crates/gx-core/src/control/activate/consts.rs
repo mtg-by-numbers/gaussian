@@ -60,4 +60,9 @@ pub mod stage {
     pub const MODE: u16 = 11;
     /// 602.2b, 601.2i (605.3b: a mana ability's effect).
     pub const COMMIT: u16 = 8;
+    /// 106.12a, 605.4a: the "tapped for mana" rows that heard a mana ability's
+    /// tap, run in order after its effect; a row that chooses a mana type
+    /// stops here for the option and runs on from it. A new number, so no
+    /// earlier frame changes meaning.
+    pub const FOR_MANA: u16 = 12;
 }

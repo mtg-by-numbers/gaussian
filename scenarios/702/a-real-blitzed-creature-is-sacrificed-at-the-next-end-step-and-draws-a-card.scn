@@ -1,9 +1,7 @@
-# Four seats. "Blitz [cost]" means "You may cast this spell by paying [cost]
-# rather than its mana cost," "If this spell's blitz cost was paid, sacrifice
-# the permanent this spell becomes at the beginning of the next end step,"
-# and "As long as this permanent's blitz cost was paid, it has haste and
-# 'When this creature dies, draw a card.'" (CR 702.152a). A real 3/1
-# creature with "When this creature dies, create a Treasure token" and blitz
+# Four seats. Blitz is an alternative cost (CR 702.152a): a spell cast for it
+# is sacrificed at the beginning of the next end step, and while its blitz cost
+# was paid the permanent has haste and a draw-a-card death trigger. A real 3/1
+# creature with a death trigger that creates a Treasure token and blitz
 # {2}{R} (Oracle id 469f25de-c180-47e9-9b1b-e23269139bbd), mana cost {1}{R}:
 # p1 chooses the blitz cost with four mana and one stays. It enters with
 # haste; at the beginning of the end step its sacrifice trigger resolves, both

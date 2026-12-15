@@ -25,18 +25,24 @@ pub(crate) fn refuses(tap: bool) -> bool {
     tap && !gx_state::mutant::on("convoke-pays-mana-ability-cost")
 }
 
-/// Whether a unit of `key` may pay a mana ability's cost (CR 106.6, 605.1a):
-/// an unrestricted unit does, and so does one that may be spent on any
-/// activated ability (ability use `Any`, [`admit`](crate::control::admit)
-/// class code `c & 7 == 1`), since the cost is an ability's. A unit for spells
-/// only, or for the abilities of one kind of source, pays none: the search
-/// only refuses.
-pub(crate) fn pays_cost(key: u16) -> bool {
+/// Whether a unit of `key` may pay the cost of a mana ability whose source
+/// admits the classes `mask` as an ability (CR 106.6, 605.1a): an unrestricted
+/// unit does, and so does one restricted to a use the source's ability meets,
+/// the abilities of any source, of its card types or of its creature types
+/// (a changeling has every one, CR 702.73a), since the cost is an ability's.
+/// A unit for spells only pays none: the search only refuses. [`COST_ADMIT`]
+/// is the mask of a source nothing is known of.
+pub(crate) fn pays_cost(key: u16, mask: u128) -> bool {
     if refuses(mana::ty(key) == TAP_PAY_TYPE) {
         return false;
     }
     let c = super::super::typed::class_or_max(key);
-    c == 0 || (c < 64 && c & 7 == 1 && !gx_state::mutant::on("coupled-cost-skips-ability-mana"))
+    let mask = if gx_state::mutant::on("coupled-cost-skips-ability-mana") {
+        0
+    } else {
+        mask
+    };
+    c == 0 || (c < 128 && mask >> c & 1 != 0)
 }
 
 /// The `admit` mask of a mana ability's cost: the classes [`pays_cost`] lets

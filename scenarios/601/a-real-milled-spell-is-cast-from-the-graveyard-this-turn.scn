@@ -1,0 +1,98 @@
+# A mill that lets its controller play the milled card this turn (CR 601.1a, 701.17a, 601.3, 611.2a):
+# a milled nonland card is offered as a cast at its own mana cost with its own
+# timing, to the controller alone, and the permission ends with the turn
+# (CR 611.2a). A card that was not milled this way is not offered.
+# A real artifact with a tap ability that mills a card and lets its controller
+# play that card this turn (Oracle id 2c654772-c786-4966-a46e-9556bbf31d7c) stands on p1's battlefield.
+# Two of them mill two real 3/1 creatures with mana cost {1}{B}; a third copy
+# lies in the graveyard already and is never offered. The first milled one is
+# cast in the main phase; the second is not offered in the end step (the cast
+# keeps its timing) and not in the next turn (the permission ended).
+scenario a-real-milled-spell-is-cast-from-the-graveyard-this-turn
+cites 601.1a
+source cr-rule 601.1a
+seats 4
+format commander
+tag cast graveyard mill oracle multiplayer
+def "Ark Stand-in" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "Grave Revenant" oracle 2345b243-ed0d-4556-8017-d533db1fbc74
+def "Grave Revenant Two" oracle 2345b243-ed0d-4556-8017-d533db1fbc74
+def "Grave Revenant Old" oracle 2345b243-ed0d-4556-8017-d533db1fbc74
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Ark Stand-in" as @ark
+card p1 battlefield "Ark Stand-in" as @ark2
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 battlefield "Stand-in Swamp" as @s2
+card p1 library "Grave Revenant" as @milled
+card p1 library "Grave Revenant Two" as @second
+card p1 library "Filler Card" x 5
+card p1 graveyard "Grave Revenant Old" as @old
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-impulse @old
+
+[actions]
+p1 activate @ark
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ark2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @milled graveyard
+zone @second graveyard
+decision p1 priority main1
+castable-impulse @milled
+castable-impulse @second
+not-castable-impulse @old
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 cast @milled as impulse
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @milled battlefield
+zone @second graveyard
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+not-castable-impulse @second
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+zone @second graveyard
+not-castable-impulse @second
+not-castable-impulse @old

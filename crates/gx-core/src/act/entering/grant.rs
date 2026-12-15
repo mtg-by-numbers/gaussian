@@ -42,7 +42,7 @@ use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, status};
 use gx_view::ce::part::{Program, copy_val};
-use gx_view::chars::{self, ch_flag, has_subtype, kw};
+use gx_view::chars::{self, ch_flag, has_subtype, kw, values_patched};
 use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 
 use crate::replace::ReplError;
@@ -95,10 +95,17 @@ pub(crate) struct Entering {
     ctl: u8,
     /// The printed face's card and face index (0, 0 face down).
     face: (u16, u8),
+    /// The copy-exception patch the face is read with (CR 707.9b), `0` for none.
+    patch: u8,
+    /// The face's colours, with the exceptions'.
+    colours: u8,
     sig: Option<u128>,
     /// Whether it is a token the move creates (CR 111.1): a granted choice
     /// for "creatures that aren't tokens" skips it.
     token: bool,
+    /// Whether `face` is the card it enters as a copy of, not the card that moves
+    /// (CR 614.12, 707.5).
+    copied: bool,
 }
 
 impl Entering {
@@ -108,6 +115,16 @@ impl Entering {
     }
 
     /// The seat that will control it.
+    /// The copy-exception patch the face has.
+    pub(crate) const fn patch(&self) -> u8 {
+        self.patch
+    }
+
+    /// The face it enters as when that is a copied card's, not its own.
+    pub(crate) const fn copied_face(&self) -> Option<(u16, u8)> {
+        if self.copied { Some(self.face) } else { None }
+    }
+
     pub(crate) const fn controller(&self) -> u8 {
         self.ctl
     }
@@ -127,6 +144,15 @@ impl Entering {
         } else {
             chars::types_entry(self.types)
         };
+        if self.printed && self.patch != 0 {
+            // CR 707.9b: the types and colours its copy exceptions give, in the printed entry.
+            let mut s = u128::from_le_bytes(e.signature);
+            let (ty, co) = (gx_prog::filter::sig::TYPES, gx_prog::filter::sig::COLOURS);
+            let colours = u128::from(chars::colour_byte(u64::from(self.colours)));
+            s &= !(0xFFFF_u128 << ty | 0xFF_u128 << co);
+            s |= u128::from(self.types) << ty | colours << co;
+            e.signature = s.to_le_bytes();
+        }
         if let Some(sig) = self.sig {
             e.signature = sig.to_le_bytes();
             e.subtypes = self.subtypes;
@@ -172,23 +198,40 @@ impl Entering {
             changeling: false,
             ctl,
             face: (0, 0),
+            patch: 0,
+            colours: 0,
             sig: None,
             token: false,
+            copied: false,
         }
     }
 
     /// Printed face `face` of `card` under `ctl`.
-    fn face(prog: &dyn Program, (card, face): (u16, u8), ctl: u8) -> Self {
-        let printed = prog.face(card, face);
+    fn face<G: EmitStore + ?Sized>(
+        (g, prog): (&mut G, &dyn Program),
+        (card, face): (u16, u8),
+        (patch, ctl): (u8, u8),
+    ) -> Self {
+        let (printed, subtypes) = if patch == 0 {
+            (
+                prog.face(card, face),
+                object_subtypes(prog.subtypes(card, face)),
+            )
+        } else {
+            values_patched(prog, g.regions().patches, copy_val::pack(card, face, patch))
+        };
         Self {
             types: printed.types,
-            subtypes: object_subtypes(prog.subtypes(card, face)),
+            subtypes,
+            patch,
+            colours: printed.colours,
             printed: true,
             changeling: printed.keywords & kw::CHANGELING != 0,
             ctl,
             face: (card, face),
             sig: None,
             token: false,
+            copied: false,
         }
     }
 }
@@ -219,12 +262,36 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     ev: &Event,
     down: Option<u8>,
 ) -> Option<Entering> {
+    let mut ent = printed_info(g, prog, rows, si, ev, down)?;
+    // CR 616.1c, 614.12a, 707.5: the copy its controller chose is applied before any other
+    // replacement effect, so the object is read as the copied card it enters as.
+    if down.is_none()
+        && let Some(v) = super::copying::staged_copy(rows, ev)
+        && copy_val::face(v) & copy_val::PROFILE == 0
+    {
+        let f = (copy_val::card(v), copy_val::face(v));
+        ent = Entering::face((g, prog), f, (copy_val::patch(v), ent.ctl));
+        ent.copied = true;
+    }
+    Some(ent)
+}
+
+fn printed_info<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &[Event],
+    si: usize,
+    ev: &Event,
+    down: Option<u8>,
+) -> Option<Entering> {
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
         if face & copy_val::PROFILE != 0 {
             return Some(Entering::face_down(prog, face & !copy_val::PROFILE, ctl).made());
         }
-        return Some(Entering::face(prog, (card, face), ctl).made());
+        return Some(
+            Entering::face((g, prog), (card, face), (super::own::create_patch(ev), ctl)).made(),
+        );
     }
     let r = g.regions();
     let slot = r.slots.get(si)?;
@@ -247,10 +314,10 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
         return Some(Entering::face_down(prog, profile, ctl));
     }
     if let Some((card, face)) = super::meld::face(rows, ev) {
-        return Some(Entering::face(prog, (card, face), ctl));
+        return Some(Entering::face((g, prog), (card, face), (0, ctl)));
     }
-    let face = super::enter_face_of(ev, slot);
-    Some(Entering::face(prog, (slot.card, face), ctl))
+    let (card, face) = (slot.card, super::enter_face_of(ev, slot));
+    Some(Entering::face((g, prog), (card, face), (0, ctl)))
 }
 
 /// What `ev` puts onto the battlefield as it would exist there (CR 614.12, 701.7b).
@@ -264,20 +331,10 @@ pub(crate) fn entering_read<G: EmitStore + ?Sized>(
     let si = gx_state::store::ObjRef::from_u32(ev.a).slot as usize;
     let down = super::face_down_profile(staged, ev);
     let mut ent = entering_info(g, prog, staged, si, ev, down)?;
-    let mut face = super::meld::face(staged, ev);
-    // CR 616.1c, 614.12a, 707.5: the copy its controller chose is applied before any other
-    // replacement effect, so the object is read as the copied card it enters as.
-    if down.is_none()
-        && let Some(v) = super::copying::staged_copy(staged, ev)
-        && copy_val::face(v) & copy_val::PROFILE == 0
-    {
-        let f = (copy_val::card(v), copy_val::face(v));
-        ent = Entering::face(prog, f, ent.ctl);
-        face = Some(f);
-    }
+    let face = ent.copied_face().or_else(|| super::meld::face(staged, ev));
     if ent.printed
         && !gx_state::mutant::on("repl-entering-read-printed")
-        && let Some((p, _)) = super::remove_all::project_in(g, prog, ch, (si, face), ev)
+        && let Some((p, _)) = super::remove_all::project_in(g, prog, ch, (si, face, ent.patch), ev)
     {
         ent.project(p);
     }
@@ -433,11 +490,12 @@ fn count_per(
 }
 
 /// The "as it enters" choices battlefield grants pose to an entering object,
-/// one for each instance of riot (CR 702.136b); read ahead is redundant when
-/// repeated (CR 702.155c).
+/// one for each instance of riot or unleash (CR 702.136b, 702.98a); read ahead
+/// is redundant when repeated (CR 702.155c).
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct Asked {
     pub riot: u8,
+    pub unleash: u8,
     pub ahead: bool,
     /// The object asks read ahead already (its own, or one a grant posed).
     held: bool,
@@ -446,15 +504,20 @@ pub(crate) struct Asked {
 impl Asked {
     /// Whether no choice was posed.
     pub(crate) const fn none(&self) -> bool {
-        self.riot == 0 && !self.ahead
+        self.riot == 0 && self.unleash == 0 && !self.ahead
     }
 
     /// Poses the choice of a grant with `flags` to `ent`; whether the grant's
-    /// counter is added (riot's, not read ahead's).
+    /// counter is added (riot's or unleash's, not read ahead's).
     fn pose(&mut self, flags: u8, ent: &Entering, prog: &dyn Program) -> bool {
         if flags & grant_flags::CHOICE != grant_flags::READ_AHEAD {
             // CR 702.136b: each instance works separately, so each asks.
-            self.riot = self.riot.saturating_add(1);
+            let n = if flags & grant_flags::CHOICE == grant_flags::UNLEASH {
+                &mut self.unleash
+            } else {
+                &mut self.riot
+            };
+            *n = n.saturating_add(1);
             return true;
         }
         // CR 702.155b: a Saga with no chapter has nothing to choose; read ahead
@@ -469,8 +532,8 @@ impl Asked {
 
 /// Adds to `out` the entering counters granted to an object entering as `ent`
 /// (CR 614.1c, 614.12, 122.6) by the batch's `granters`, and returns it with
-/// the "as it enters" choices they grant (riot, read ahead, CR 614.1c):
-/// each riot instance asks, read ahead only when `ahead` says the
+/// the "as it enters" choices they grant (riot, unleash, read ahead, CR 614.1c):
+/// each riot or unleash instance asks, read ahead only when `ahead` says the
 /// object does not ask it already.
 pub(super) fn counters<G: EmitStore + ?Sized>(
     g: &mut G,

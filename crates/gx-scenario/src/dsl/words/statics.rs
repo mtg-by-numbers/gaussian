@@ -96,6 +96,12 @@ pub enum SubOp {
     /// "Your opponents can't win the game": a `GameOver` row of the can't
     /// class, affected every other seat (CR 101.2, 104.2b).
     CantWinOpponents,
+    /// "Cards in graveyards can't enter the battlefield": a `ZoneMove` row of
+    /// the can't class on the entering move, from a graveyard only, any card
+    /// (CR 614.17d).
+    CantEnterFromGraveyard,
+    /// As [`SubOp::CantEnterFromGraveyard`], from a library.
+    CantEnterFromLibrary,
 }
 
 /// Whom a `static` affects.
@@ -276,6 +282,8 @@ fn player_op(w: &str) -> Option<SubOp> {
     match w {
         "cant-lose" => Some(SubOp::CantLose),
         "cant-win-opponents" => Some(SubOp::CantWinOpponents),
+        "cant-enter-from-graveyard" => Some(SubOp::CantEnterFromGraveyard),
+        "cant-enter-from-library" => Some(SubOp::CantEnterFromLibrary),
         _ => None,
     }
 }
@@ -287,11 +295,29 @@ fn player_def(op: SubOp) -> Option<ReplDef> {
     let (kind, qualifier, affected) = match op {
         SubOp::CantLose => (EventKind::SeatLeaves, qual::LOST, filter::YOU),
         SubOp::CantWinOpponents => (EventKind::GameOver, qual::WON, filter::OPPONENT),
+        SubOp::CantEnterFromGraveyard => (
+            EventKind::ZoneMove,
+            gx_view::repl_index::rebound::FROM_GRAVEYARD,
+            filter::ANY,
+        ),
+        SubOp::CantEnterFromLibrary => (
+            EventKind::ZoneMove,
+            gx_view::repl_index::rebound::FROM_LIBRARY,
+            filter::ANY,
+        ),
         _ => return None,
     };
+    let enter = matches!(
+        op,
+        SubOp::CantEnterFromGraveyard | SubOp::CantEnterFromLibrary
+    );
     Some(ReplDef {
         kind,
-        zq: 0,
+        zq: if enter {
+            1 << gx_state::zone::ZoneClass::Enter as u16
+        } else {
+            0
+        },
         qualifier,
         class: class::CANT,
         flags: 0,
@@ -329,7 +355,7 @@ fn sub_static(
 ) -> Result<SubStatic, Problem> {
     let line = c.line;
     let first = c.word(
-        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, set-pt-linked, add-types-linked, pump, pump-per, grant, lose-keyword, grants-toxic, grants-protection-from, cant-untap, cant-lose or cant-win-opponents",
+        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, set-pt-linked, add-types-linked, pump, pump-per, grant, lose-keyword, grants-toxic, grants-protection-from, cant-untap, cant-lose, cant-win-opponents, cant-enter-from-graveyard or cant-enter-from-library",
     )?;
     if let Some(op) = player_op(first) {
         return Ok(SubStatic {

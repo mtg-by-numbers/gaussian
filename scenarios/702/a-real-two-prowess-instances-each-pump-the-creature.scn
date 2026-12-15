@@ -1,5 +1,5 @@
-# CR 702.108b: "If a creature has multiple instances of prowess, each triggers
-# separately." The real creature printed with two instances of prowess (Oracle
+# CR 702.108b: each instance of prowess on a creature triggers on its own.
+# The real creature printed with two instances of prowess (Oracle
 # id 873fa095-5662-407a-bd24-9a1c4712a428, a 4/6 flyer) is on the battlefield as its
 # controller casts a noncreature spell: two triggers each give it +1/+1, so it
 # is 6/8 and not 5/7. Four seats.

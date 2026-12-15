@@ -72,7 +72,8 @@ fn a_case_reads_with_the_profile_defaults() {
             choices: vec![],
             costs: vec![],
             x: None,
-            hold: true
+            hold: true,
+            back: false
         }
     );
     assert_eq!(c.actions[1], Act::Pass(0));
@@ -116,6 +117,27 @@ fn choices_combat_and_activations_read() {
             by: 0,
             picks: PickList::Targets(vec![Target::Object("a".into())]),
         }
+    );
+}
+
+#[test]
+fn an_attacker_may_name_its_own_defender() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = battlefield; }}"),
+        "A attack [$a -> $w, $b, $c -> B] at A;",
+    ))
+    .expect("reads");
+    let Act::Attack { attackers, at, .. } = &c.actions[0] else {
+        panic!("an attack");
+    };
+    assert_eq!(*at, Target::Player(0));
+    assert_eq!(
+        *attackers,
+        [
+            ("a".to_string(), Some(Target::Object("w".into()))),
+            ("b".to_string(), None),
+            ("c".to_string(), Some(Target::Player(1))),
+        ]
     );
 }
 
@@ -272,7 +294,10 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         refused(&one, "A activate $a ability printed 1 producing snow;"),
         (uns, "action:producing")
     );
-    assert_eq!(refused(&one, "A cast $a face back;"), (uns, "action:face"));
+    assert_eq!(
+        refused(&one, "A cast prepared $a;"),
+        (uns, "action:cast-prepared")
+    );
     assert_eq!(
         refused(&one, "A choose for $a choice 1 = \"text\";"),
         (uns, "action:choose-value")
@@ -398,4 +423,22 @@ fn standalone_library_cards_order_descending_by_alias() {
     let c = read(&src).expect("reads standalone library cards");
     let aliases: Vec<&str> = c.cards.iter().map(|x| x.alias.as_str()).collect();
     assert_eq!(aliases, ["second", "first", "bottom"]);
+}
+
+#[test]
+fn a_library_written_top_to_bottom_keeps_its_order() {
+    let c = read(&case(
+        &format!(
+            "zone A.library top_to_bottom {{ card oracle \"{ID1}\" as $top; card oracle \"{ID2}\" as $low; }}"
+        ),
+        "A pass priority;",
+    ))
+    .expect("reads");
+    let names: Vec<&str> = c.cards.iter().map(|c| c.alias.as_str()).collect();
+    assert_eq!(names, ["top", "low"], "the first written card is the top");
+    let (code, kind) = refused(
+        &format!("zone A.library sideways {{ card oracle \"{ID1}\" as $x; }}"),
+        "A pass priority;",
+    );
+    assert_eq!((code, kind), (Code::Unsupported, "state:zone"));
 }

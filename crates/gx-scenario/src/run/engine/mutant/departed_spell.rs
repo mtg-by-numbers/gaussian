@@ -34,6 +34,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-spell-that-left-the-stack-is-copied-as-it-last-was",
             "a-real-casualty-spell-sacrificing-a-big-enough-creature-is-copied",
             "a-real-storm-spell-copies-once-per-spell-cast-before-it-by-any-player",
+            "a-real-delayed-copy-trigger-copies-a-countered-spell",
         ],
     ),
     (

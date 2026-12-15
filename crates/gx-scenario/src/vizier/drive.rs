@@ -150,6 +150,7 @@ impl Driver<'_> {
                 "{at} does not produce {}",
                 producing.unwrap_or("")
             ))),
+            Printed::Absent => Err(Refusal::illegal(format!("{at}: no such ability"))),
             Printed::Missing => Err(Refusal::unsupported("action:ability-printed", at)),
         }
     }
@@ -420,6 +421,7 @@ impl Driver<'_> {
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
         let mana = matches!(&src, Arg::Handle(h) if self.eng.is_mana_ability(h, index));
+        let made = mana.then(|| self.pool_of(*by)).transpose()?;
         // CR 605.3b: a mana ability never uses the stack, so it preserves held
         // stack items and leaves any trigger it caused for the case's passes.
         let res_to = (!*hold && !mana).then_some(before);
@@ -445,27 +447,26 @@ impl Driver<'_> {
             .map_err(|e| self.classify_activate_skew(*by, &src, index, e));
         self.settle_held(*by, held, res)?;
         if self.cost_stage_pending()? {
-            return Err(Refusal::illegal("incomplete cost payment"));
+            // CR 602.2b: the cost is still open; a `payment cancel` next backs out of it.
+            return if self.next_cancels(at, *by) {
+                Ok(())
+            } else {
+                Err(Refusal::illegal("incomplete cost payment"))
+            };
         }
         if mana && prep.is_none() {
             self.mana_floor = (!*hold).then_some(before);
         }
         let no_prep = prep.is_none();
         self.finish_or_resolve(at, prep, res_to)?;
+        if let Some(b) = made {
+            self.made_by(*by, source, &b)?;
+        }
         if res_to.is_some() && no_prep {
             self.settle_combat_after_cast(at)?;
         }
         if let (Some(alias), Some(before)) = (creating, before_stack) {
-            let new_stack = self.new_stack_slot(&before)?;
-            let new_token = self.eng.unbound_tokens().into_iter().next();
-            let slot = if *hold {
-                new_stack.or(new_token)
-            } else {
-                new_token.or(new_stack)
-            };
-            if let Some(s) = slot {
-                self.bind_created(alias, s);
-            }
+            self.bind_activated(alias, &before, *hold)?;
         }
         Ok(())
     }
@@ -501,7 +502,8 @@ impl Driver<'_> {
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
-        self.note_pay_produced(*by, &before)
+        self.note_pay_produced(*by, &before)?;
+        self.made_by(*by, source, &before)
     }
 
     fn stack_slots(&mut self) -> Result<Vec<usize>, Refusal> {
@@ -513,7 +515,7 @@ impl Driver<'_> {
             .unwrap_or_default())
     }
 
-    fn new_stack_slot(&mut self, before: &[usize]) -> Result<Option<usize>, Refusal> {
+    pub(super) fn new_stack_slot(&mut self, before: &[usize]) -> Result<Option<usize>, Refusal> {
         let r = self.read()?;
         Ok(r.zones
             .iter()
@@ -542,98 +544,6 @@ impl Driver<'_> {
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
             Some(Err(RunRefusal::Refused(m))) => Err(Refusal::fault(format!("reading: {m}"))),
             None => Err(Refusal::fault("no game")),
-        }
-    }
-
-    /// The engine slot an alias names, `usize::MAX` when unbound (so the
-    /// declaration itself reports the unknown alias, in written order).
-    fn slot_of(&mut self, alias: &str) -> usize {
-        match self.handle(alias) {
-            Ok(Arg::Handle(h)) => self.eng.handle_slot(&h).unwrap_or(usize::MAX),
-            _ => usize::MAX,
-        }
-    }
-
-    fn attack(
-        &mut self,
-        idx: usize,
-        by: usize,
-        attackers: &[String],
-        at: &Target,
-        hold: bool,
-    ) -> Result<(), Refusal> {
-        self.blockers_declared = false;
-        self.blockers.clear();
-        let mut manual = false;
-        if self.pass_until(by, "attackers")? {
-            let at_arg = self.target(at)?;
-            // The engine's attacker cursor only moves forward (CR 508.1a), so
-            // declare in ascending slot order whatever order the case wrote.
-            let mut order: Vec<&String> = attackers.iter().collect();
-            order.sort_by_key(|x| self.slot_of(x));
-            for x in order {
-                let h = self.handle(x)?;
-                self.apply(by, Verb::Attack, vec![h, at_arg.clone()])?;
-            }
-            let prep = self.begin_pay(idx, by)?;
-            self.done(by, "attackers", Verb::Attack)?;
-            manual = prep.is_some();
-            if prep.is_some() {
-                self.finish_or_resolve(idx, prep, None)?;
-            } else if self.read()?.decision == Some((by as u8, "attackers")) {
-                self.auto_declined = true;
-            }
-            if !attackers.is_empty() {
-                self.attacks[by] += 1;
-                if let Target::Player(p) = at {
-                    self.defending = vec![*p];
-                }
-            }
-        } else if !attackers.is_empty() {
-            return Err(Refusal::illegal("no attackers declaration for that player"));
-        }
-        if hold || manual {
-            Ok(())
-        } else {
-            self.finish_combat()
-        }
-    }
-
-    fn block(&mut self, idx: usize, by: usize, pairs: &[(String, String)]) -> Result<(), Refusal> {
-        if self.pass_until(by, "blockers")? {
-            let mut order: Vec<&(String, String)> = pairs.iter().collect();
-            order.sort_by_key(|(b, _)| self.slot_of(b));
-            for (b, at) in order {
-                let args = vec![self.handle(b)?, self.handle(at)?];
-                self.apply(by, Verb::Block, args)?;
-                if !self.blockers.iter().any(|x| x == b) {
-                    self.blockers.push(b.clone());
-                }
-            }
-            let prep = self.begin_pay(idx, by)?;
-            self.done(by, "blockers", Verb::Block)?;
-            self.blockers_declared = true;
-            if prep.is_some() {
-                self.finish_or_resolve(idx, prep, None)?;
-            } else if self.read()?.decision == Some((by as u8, "blockers")) {
-                self.auto_declined = true;
-            }
-        } else if !pairs.is_empty() {
-            return Err(Refusal::illegal("no blockers declaration for that player"));
-        } else {
-            self.blockers_declared = true;
-        }
-        Ok(())
-    }
-
-    /// Ends a declaration the engine has not closed itself (it closes one
-    /// when no other creature can join it).
-    fn done(&mut self, by: usize, kind: &str, verb: Verb) -> Result<(), Refusal> {
-        match self.read()?.decision {
-            Some((p, k)) if usize::from(p) == by && k == kind => {
-                self.apply(by, verb, vec![Arg::Word("done".into())])
-            }
-            _ => Ok(()),
         }
     }
 
@@ -689,9 +599,10 @@ impl Driver<'_> {
     /// Passes priority until `by` is asked for its `kind` combat declaration.
     /// Returns `Ok(true)` when that decision is posed, or `Ok(false)` once the
     /// declare step passes without offering it (CR 508.8, 509.1).
-    fn pass_until(&mut self, by: usize, kind: &str) -> Result<bool, Refusal> {
+    pub(super) fn pass_until(&mut self, by: usize, kind: &str) -> Result<bool, Refusal> {
         let mut window = DeclareStep::new(by, kind);
         for _ in 0..PASSES {
+            self.answer_unscripted()?;
             let r = self.read()?;
             window.observe(r.turn, r.active, r.step);
             match r.decision {

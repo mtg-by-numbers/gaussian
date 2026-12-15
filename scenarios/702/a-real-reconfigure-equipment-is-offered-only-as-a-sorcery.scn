@@ -1,0 +1,29 @@
+# Four seats. Both reconfigure abilities (CR 702.151a) are activated only as a
+# sorcery: a real Equipment creature (Oracle id
+# 1aaddaeb-baab-42b6-a442-d97339da54db, reconfigure {4}) with its mana ready is
+# not offered when its controller has priority in another player's main phase,
+# whether it is attached (its unattach) or not (its attach).
+scenario a-real-reconfigure-equipment-is-offered-only-as-a-sorcery
+cites 702.151a
+source cr-rule 702.151a
+seats 4
+format commander
+tag keyword attach oracle multiplayer
+def "Stand-in Gauntlet" oracle 1aaddaeb-baab-42b6-a442-d97339da54db
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Field Hound" as @other
+card p1 battlefield "Stand-in Gauntlet" as @gauntlet attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{4}
+turn p2 main1
+priority p1
+
+[expect]
+not-offered activate @gauntlet 0
+not-offered activate @gauntlet 1

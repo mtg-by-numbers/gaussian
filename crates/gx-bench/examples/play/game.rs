@@ -14,8 +14,10 @@ use gx_prog::card::DeckFacts;
 use gx_state::journal::{Full, NoJournal};
 use gx_state::store::n4::Store;
 
+use super::ledger::{self, Cards};
 use super::live;
 use super::metrics::Metrics;
+use super::peaks::Peaks;
 use super::policy_seat::PolicySeat;
 use super::runfile;
 use super::search::Search;
@@ -97,6 +99,7 @@ impl Setup {
 pub struct Table {
     libraries: [Vec<u16>; 4],
     commanders: [Option<u16>; 4],
+    partners: [Option<u16>; 4],
     colours: [u8; 4],
     names: Vec<String>,
     facts: Vec<DeckFacts>,
@@ -104,6 +107,8 @@ pub struct Table {
     policy: Policy,
     /// The printed card facts a policy seat reads, built when a seat is one.
     card_facts: Option<CardFacts>,
+    /// Each dense card id's Oracle id and activated-ability count, for the ledger.
+    cards: Cards,
 }
 
 /// The engine policy a run's seat names stand for: one name for all four
@@ -135,13 +140,16 @@ pub fn link_table(
             r.by_reason.len()
         )
     })?;
-    if let Some(k) = l.commanders.iter().position(|c| c.len() > 1) {
-        return Err(format!("seat {k}: two commanders are not supported yet"));
+    if let Some(k) = l.commanders.iter().position(|c| c.len() > 2) {
+        return Err(format!("seat {k}: more than two commanders (CR 702.124g)"));
     }
     let cmdr = |k: usize| l.commanders.get(k).and_then(|c| c.first()).copied();
+    let partner = |k: usize| l.commanders.get(k).and_then(|c| c.get(1)).copied();
+    let cards = Cards::of(pool, four, &l.book);
     let table = Table {
         libraries: core::array::from_fn(|k| l.decks.get(k).cloned().unwrap_or_default()),
         commanders: core::array::from_fn(cmdr),
+        partners: core::array::from_fn(partner),
         colours: core::array::from_fn(|k| {
             cmdr(k)
                 .and_then(|c| l.facts.get(usize::from(c)))
@@ -155,6 +163,7 @@ pub fn link_table(
             let cards = u16::try_from(l.book.len()).unwrap_or(u16::MAX);
             CardFacts::build(&l.book, cards)
         }),
+        cards,
     };
     Ok((table, l.book))
 }
@@ -210,8 +219,24 @@ pub struct Extras<'a> {
     pub trace: Option<&'a mut Trace>,
     /// Per-seat metrics to add this game to.
     pub metrics: Option<&'a mut Metrics>,
+    /// Pool peaks to add this game to.
+    pub peaks: Option<&'a mut Peaks>,
     /// The policy seats of this game, by seat position.
     pub bots: [Option<PolicySeat>; 4],
+    /// The actions this game used, for the card ledger.
+    pub ledger: Option<ledger::Game>,
+}
+
+impl Extras<'_> {
+    /// After `d` was answered in `w`: the metrics and the pool peaks read it.
+    fn answered(&mut self, w: &RealWorld, d: &gx_core::control::Decision) {
+        if let Some(m) = self.metrics.as_deref_mut() {
+            m.after(w, d, w.stats.chosen);
+        }
+        if let Some(p) = self.peaks.as_deref_mut() {
+            p.sample(w);
+        }
+    }
 }
 
 /// The play loop's running state, kept outside the loop so a panic leaves it.
@@ -235,6 +260,7 @@ fn drive(
     x: &mut Extras,
     st: &mut Drive,
     facts: Option<&CardFacts>,
+    cards: &Cards,
 ) {
     while w.stats.turns <= st.setup.max_turns {
         if w.stats.decisions >= cap {
@@ -256,6 +282,9 @@ fn drive(
         }
         if x.panic_at == Some(w.stats.decisions) {
             panic!("fault: forced panic at decision {}", w.stats.decisions);
+        }
+        if let Some(g) = x.ledger.as_mut() {
+            g.seen(w, &d, cards, st.setup.seats);
         }
         if let Some(m) = x.metrics.as_deref_mut() {
             m.before(w, &d);
@@ -284,11 +313,12 @@ fn drive(
             }
         };
         live::applied(&d);
-        if let Some(m) = x.metrics.as_deref_mut() {
-            m.after(w, &d, w.stats.chosen);
-        }
+        x.answered(w, &d);
         if let Some(t) = x.trace.as_deref_mut() {
             t.answered(w.stats.chosen);
+        }
+        if let Some(g) = x.ledger.as_mut() {
+            g.answered(w, w.stats.chosen);
         }
         match r {
             Ok(Outcome::Decision(next)) => d = next,
@@ -359,6 +389,7 @@ impl Table {
                 }
             }),
             commanders: if two { [None; 4] } else { self.commanders },
+            partners: if two { [None; 4] } else { self.partners },
             seed,
             commander: !two,
             options: setup.options,
@@ -375,6 +406,21 @@ impl Table {
             book,
         };
         (real, seating)
+    }
+
+    /// Folds the ledger of a clean game of the first `seats` seats into `t`.
+    pub fn ledger_add(&self, t: &ledger::Shared, g: &ledger::Game, seats: usize) {
+        let dealt = (0..seats.min(4))
+            .flat_map(|k| {
+                self.libraries[k]
+                    .iter()
+                    .copied()
+                    .chain(self.commanders[k])
+                    .chain(self.partners[k])
+            })
+            .collect();
+        let mut t = t.lock().unwrap_or_else(|e| e.into_inner());
+        t.add(&self.cards, &dealt, g);
     }
 
     /// Plays `seed` to its end, the turn cap or `cap` decisions. The program
@@ -420,16 +466,19 @@ impl Table {
         let caught = if x.trace.is_some() {
             quiet(true);
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                drive(&mut w, d, cap, x, &mut st, facts);
+                drive(&mut w, d, cap, x, &mut st, facts, &self.cards);
             }));
             quiet(false);
             r.is_err()
         } else {
-            drive(&mut w, d, cap, x, &mut st, facts);
+            drive(&mut w, d, cap, x, &mut st, facts, &self.cards);
             false
         };
         if let Some(m) = x.metrics.as_deref_mut() {
             m.end(&w);
+        }
+        if let Some(p) = x.peaks.as_deref_mut() {
+            p.end();
         }
         if let Some(t) = x.trace.as_deref_mut() {
             if let Some(r) = w.reach.as_deref() {

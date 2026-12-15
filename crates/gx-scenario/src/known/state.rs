@@ -146,11 +146,20 @@ fn zone(who: &str, z: &str, v: &Value, h: &Handles, t: &mut String) -> Res<()> {
 /// engine holds such facts and the case does not give them, so they are not
 /// looked at. A case with no `state` expectation is not counted.
 pub(super) fn unread(case: &Value) -> bool {
-    let states: Vec<&Value> = case
-        .get("expect")
+    let inline = case
+        .get("steps")
         .and_then(Value::arr)
         .unwrap_or(&[])
         .iter()
+        .filter(|s| s.get("op").and_then(Value::str) == Some("expect"))
+        .flat_map(|s| s.get("facts").and_then(Value::arr).unwrap_or(&[]));
+    let top = case
+        .get("expect")
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter();
+    let states: Vec<&Value> = inline
+        .chain(top)
         .filter(|e| e.get("state").is_some())
         .collect();
     let seats = case.get("seats").and_then(Value::int).unwrap_or(2);

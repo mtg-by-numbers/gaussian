@@ -1,5 +1,5 @@
-//! `gx-front::lower::lanes::once_each_turn`: "you may do it, but only once each
-//! turn" as the whole body of a triggered ability (CR 603.2h, 608.2d): a
+//! `gx-front::lower::lanes::once_each_turn`: an optional action limited to once
+//! each turn as the whole body of a triggered ability (CR 603.2h, 608.2d): a
 //! `PlayersDo` of the controller, optional, limited, with one program. It lowers
 //! to [`Effect::MayOnceEachTurn`] around the program's effects; the limit is on
 //! the action, not `TriggerEvent::OnceEachTurn`. Any other `PlayersDo` keeps its

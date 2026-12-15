@@ -1,0 +1,54 @@
+# A real Aura (Oracle id 276eccd6-4a76-46e8-b604-94472e618115) whose host dies
+# holds its own card for the next end step (CR 603.7c). Four seats. The card is
+# exiled before that step, so it is a new object elsewhere and the delayed
+# trigger finds nothing to return (CR 400.7).
+scenario a-real-aura-whose-card-left-the-graveyard-is-not-returned
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed attach multiplayer oracle
+def "Revival Cord" oracle 276eccd6-4a76-46e8-b604-94472e618115
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Cub" as @host
+card p3 battlefield "Moss Cub" as @spare
+card p1 battlefield "Revival Cord" attached @host as @cord
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cord graveyard
+
+[actions]
+p1 op EXILE @cord
+
+[expect]
+zone @cord exile
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cord exile
+count p1 stack 0

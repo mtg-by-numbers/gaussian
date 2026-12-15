@@ -51,6 +51,7 @@ fn card(ability: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json::parse(body.as_bytes()).expect("card json"),
     }
 }
@@ -163,4 +164,24 @@ fn spell_targeting_event_lowers_uncounted_and_refuses_counted() {
     assert!(format!("{targets:?}").contains("Opponent"));
     let counted = format!(r#"{{"SpellTargeting":{{"count":["GreaterOrEqual",{{"kind":"Constant","args":1}}],"players":{YOU},"spells":{{"kind":"Any"}},"targets":null}}}}"#);
     assert_eq!(event(&counted), Err("EventSpec::SpellTargeting".into()));
+}
+
+const SINGLE: &str = r#"{"kind":"OnStack","args":"SingleTarget"}"#;
+
+/// CR 115.9b, 707.10: "a spell that targets only a single creature you
+/// control" lowers to the exactly-one-target cast event, with the rest of the
+/// `AllOf` as the spell filter; without the single-target member it stays
+/// `CastTargeting`, and a lone single-target member refuses.
+#[test]
+fn only_a_single_target_lowers_to_its_own_event() {
+    let spells = format!(r#"{{"kind":"AllOf","args":[{SINGLE},{AURA},{CREATURE_YOU_CONTROL}]}}"#);
+    let Ok(TriggerEvent::CastTargetingOnly { players, spells, targets }) = event(&cast(&spells)) else {
+        panic!("cast targeting only expected: {:?}", event(&cast(&spells)));
+    };
+    assert_eq!((players, spells), (you(), Filter::Subtype("Aura".into())));
+    assert!(format!("{targets:?}").contains("Creature"));
+    let alone = format!(r#"{{"kind":"AllOf","args":[{SINGLE},{AURA}]}}"#);
+    assert!(event(&cast(&alone)).is_err());
+    let twice = format!(r#"{{"kind":"AllOf","args":[{SINGLE},{THIS},{THIS}]}}"#);
+    assert_eq!(event(&cast(&twice)), Err("shape:spell targets twice".into()));
 }

@@ -120,7 +120,8 @@ fn the_release_shapes_lower_and_compile() {
                 _ => {}
             }
         }
-        if any {
+        // A Class compiles with its level bars (`compile_lowered`), not alone.
+        if any && l.levels.is_empty() {
             cards += 1;
             let row = gx_compile::layout::compile(&l.card, &st)
                 .expect("a card with a replacement definition compiles");

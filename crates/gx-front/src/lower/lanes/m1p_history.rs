@@ -36,8 +36,8 @@
 //! [`Cond::OpponentHistory`]). Any other spell or object filter, player set,
 //! measure or window refuses by shape.
 //!
-//! "If you attacked with creatures with total power N or greater this combat"
-//! (CR 603.4, 508.1, 508.4, 207.2c) is a `PlayerDid` condition for the
+//! The condition that you attacked with creatures of total power N or greater
+//! this combat (CR 603.4, 508.1, 508.4, 207.2c) is a `PlayerDid` condition for the
 //! controller with window `ThisCombat` and event `AttackedWithTotalPower`
 //! comparing with a constant; [`player_did`] lowers it to `Cond::OnEvent` over
 //! `Expr::Sum(Prop::Power, ...)` of attacking creatures the controller
@@ -285,6 +285,9 @@ fn turn_life(h: History) -> Num {
 /// one event is a this-turn tally of at least 1 point. `None` when `left` is
 /// no such count; any other window or comparison refuses by shape.
 pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
+    if let Some(r) = super::last_turn_casts::none_cast(left, t) {
+        return Some(r);
+    }
     if kind(left) != Some("EventHistory") {
         return None;
     }
@@ -411,7 +414,9 @@ pub(super) fn history_players(v: &Value) -> Result<PlayerSet, Refusal> {
 /// The spell-cast tally for object filter `v`: any spell, any noncreature
 /// spell, or any instant or sorcery spell (CR 601.2i, 205.2a).
 fn spell_history(v: &Value) -> Result<History, Refusal> {
-    let h = if kind(v) == Some("Any") {
+    let h = if super::m1p_yard_history::cast_from_graveyard(v) {
+        History::CastFromGraveyard
+    } else if kind(v) == Some("Any") {
         History::SpellsCast
     } else if kind(v) == Some("Not") && card_type(args(v), "Creature") {
         History::NoncreatureSpellsCast
@@ -644,14 +649,17 @@ pub fn opponent_active(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
     Ok(Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You))))
 }
 
-/// "If you attacked with creatures with total power N or greater this combat"
-/// (CR 603.4, 508.1, 508.4, 207.2c): a `PlayerDid` whose event is
+/// The condition that you attacked with creatures of total power N or greater
+/// this combat (CR 603.4, 508.1, 508.4, 207.2c): a `PlayerDid` whose event is
 /// `AttackedWithTotalPower` for `AbilityController` in `ThisCombat` against a
 /// constant lowers to an event-time sum of powers of attacking creatures the
 /// controller controls. `None` for any other `PlayerDid` event (which keeps
 /// its `Condition::PlayerDid` refusal); any other player, window or number on
 /// `AttackedWithTotalPower` refuses by shape.
 pub fn player_did(a: &Value) -> Answer<Cond> {
+    if at(a, "event").str() == Some("ActivatedGraveyardAbility") {
+        return Some(super::m1p_yard_history::activated(a));
+    }
     let raw = at(a, "event").get("AttackedWithTotalPower")?;
     Some(attacked_total_power(a, raw))
 }
@@ -723,14 +731,13 @@ fn tally_player_did(v: &Value, n: &mut [u32; 3]) {
 /// `PlayerDid` in `a` (and every `ThisCombat` for the window kind) is the
 /// exact shape [`player_did`] lowers.
 fn exempt(a: &Value, k: &str) -> bool {
-    if k == "PlayerEvent::CreatesToken" {
-        return super::m1p_tokens::exempt(a);
-    }
     if !matches!(
         k,
         "Condition::PlayerDid"
             | "ObjectWindow::ThisCombat"
+            | "ObjectWindow::ThisTurn"
             | "PlayerHistory::AttackedWithTotalPower"
+            | "PlayerHistory::ActivatedGraveyardAbility"
     ) {
         return false;
     }

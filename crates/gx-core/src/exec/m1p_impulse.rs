@@ -45,9 +45,10 @@ use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_prog::spell::impulse_bits::{WINDOW_END, window as w};
 use gx_prog::spell::tally::MAX_WATCHES;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::Source;
+use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError};
 use super::At;
@@ -57,11 +58,16 @@ use crate::marks::link::{EXILE_HELD, EXILE_PERMIT};
 
 impl Exec<'_> {
     /// `IMPULSE_EXILE seat, n, #window`.
-    pub(super) fn m1p_impulse_step<G: EmitStore + Source>(
+    pub(super) fn m1p_impulse_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
         at: &At<'_, '_>,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let (ins, pc) = (at.ins, at.pc);
         let op: Opcode = ins.op;
         let [a, b, c] = ins.args;
@@ -115,7 +121,7 @@ impl Exec<'_> {
         } else {
             (
                 EXILE_PERMIT,
-                exile_permit::window(until, player, turn, active, cursor),
+                timed_mark(until, player, (turn, active, cursor), window),
             )
         };
         let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
@@ -149,6 +155,37 @@ impl Exec<'_> {
                 pc,
             )?;
         }
+        self.leave_taken::<J, L, G>(g, d, log, (window, n), (pc, op))
+    }
+
+    /// CR 608.2c, 603.7c: the cards taken are the objects the exile made, left in the set register
+    /// a later instruction reads (the window's result bits): the moves are emitted first, since a
+    /// move clears its slot from every set, and the cards are the top `n` of exile.
+    fn leave_taken<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (window, n): (u16, usize),
+        (pc, op): (u16, Opcode),
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let reg = w::RESULT.get(window);
+        if reg == 0 || gx_state::mutant::on("impulse-result-left-empty") {
+            return Ok(());
+        }
+        self.flush::<J, L, G>(g, d, log, pc)?;
+        let (_, base) = self.set_reg(g, Arg::Imm(reg - 1), pc, op)?;
+        for j in 0..n {
+            let r = g.regions();
+            let seg = zone::segment(r.order, r.zones, r.index, zone::exile(r.n));
+            let Some(&si) = seg.get(j) else { break };
+            let at = base + usize::from(si) / 64 * 8;
+            let v = Self::word(g, at) | 1 << (si % 64);
+            Self::put_word::<J, L, G>(g, d, log, at, v, pc)?;
+        }
         Ok(())
     }
 }
@@ -180,6 +217,12 @@ fn chosen(frames: &[u8], picked: Option<usize>, si: u16) -> bool {
     })
 }
 
+/// A timed permit's mark: the window `until` of the player, cast only when the
+/// window says so (CR 601.2, 305.1).
+fn timed_mark(until: u8, player: u8, now: (u32, u8, u8), win: u16) -> u16 {
+    exile_permit::window(until, player, now, w::CAST_ONLY.get(win) != 0)
+}
+
 /// The held mark's value for `player` under window operand `win`.
 fn held_of(win: u16, player: u8) -> u16 {
     let spend = Spend::of(w::ANY_TYPE.get(win) != 0, w::ANY_COLOUR.get(win) != 0);
@@ -195,13 +238,10 @@ fn held_of(win: u16, player: u8) -> u16 {
 /// 12, any type with any colour, or a held window's flag on another window.
 fn unknown(win: u16) -> bool {
     let held = w::UNTIL.get(win) == 3;
-    let only_held = w::CAST_ONLY.mask()
-        | w::ANY_TYPE.mask()
-        | w::ANY_COLOUR.mask()
-        | w::FACE_DOWN.mask()
-        | w::WATCH.mask();
+    let only_held =
+        w::ANY_TYPE.mask() | w::ANY_COLOUR.mask() | w::FACE_DOWN.mask() | w::WATCH.mask();
     (w::CHOOSE.get(win) != 0 && held)
-        || win >> WINDOW_END != 0
+        || u32::from(win) >> WINDOW_END != 0
         || (w::ANY_TYPE.get(win) != 0 && w::ANY_COLOUR.get(win) != 0)
         || (!held && win & only_held != 0)
 }

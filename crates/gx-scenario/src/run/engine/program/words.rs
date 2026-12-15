@@ -265,14 +265,11 @@ fn apply_where(
         Where::AttackingYou => {
             push_atom(f, atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU))?;
         }
-        // CR 506.4, 611.3a: the signature's attacking status bit
-        // (`AttackingScopeIgnored` drops the literal: every object passes).
+        // CR 506.4, 611.3a: the signature's attacking/blocking status bit
+        // (`AttackingScopeIgnored` drops attacking: every object passes).
         Where::Attacking if m == Mutation::Cr2Status(Cr2StatusM::AttackingScopeIgnored) => {}
-        Where::Attacking => {
-            let bit = 1u128 << (sig::STATUS + gx_prog::filter::status::ATTACKING);
-            c.mask |= bit;
-            c.want |= bit;
-        }
+        Where::Attacking => set_sig_status(c, gx_prog::filter::status::ATTACKING),
+        Where::Blocking => set_sig_status(c, gx_prog::filter::status::BLOCKING),
         Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
         Where::PowerRead(..) | Where::AnotherTarget(_) | Where::AttackedYou => read::word(w, f, m)?,
         // CR 903.3: the object's commander marker, read from the slot.
@@ -305,6 +302,8 @@ fn apply_where(
         }
         Where::NotSourceCard => push_atom(f, atom::SOURCE_CARD, cmp::NE, 1)?,
         Where::SourceCard => push_atom(f, atom::SOURCE_CARD, cmp::EQ, 1)?,
+        // CR 701.42b: the name of the card `Program::meld_pair` gives the source.
+        Where::MeldPartner => push_atom(f, atom::MELD_PARTNER, cmp::EQ, 1)?,
         // CR 607.2: the source's chosen type or colour (`ChosenAtomIgnoresMark`: all match).
         Where::ChosenType if m == Mutation::ChosenAtomIgnoresMark => {}
         Where::ChosenType => push_atom(f, atom::CHOSEN_TYPE, cmp::EQ, 1)?,
@@ -571,4 +570,11 @@ pub(super) fn filtered(
     }
     spell_target_card_only(&mut t, *k, mutation);
     Ok(t)
+}
+
+/// Requires signature status bit `status_bit` to be set on clause `c`.
+fn set_sig_status(c: &mut Clause, status_bit: u32) {
+    let bit = 1u128 << (sig::STATUS + status_bit);
+    c.mask |= bit;
+    c.want |= bit;
 }

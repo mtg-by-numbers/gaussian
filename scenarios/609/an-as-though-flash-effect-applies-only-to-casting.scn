@@ -1,5 +1,5 @@
-# An "as though" effect applies only to the stated effect (CR 609.4):
-# "You may cast creature spells as though they had flash" lets p1 cast a
+# An as-though effect applies only to the stated effect (CR 609.4): a permission
+# to cast creature spells as though they had flash lets p1 cast a
 # creature spell in an opponent's end step, while a sorcery remains uncastable,
 # and once on the battlefield the creature does not have the flash keyword.
 scenario an-as-though-flash-effect-applies-only-to-casting

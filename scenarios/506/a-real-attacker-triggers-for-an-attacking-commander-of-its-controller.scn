@@ -1,0 +1,45 @@
+# CR 506.5, 603.2: a real creature (Oracle id a613b00e-d6e8-4470-a7dc-5eab5e48dce0) also triggers
+# when a commander its controller controls attacks alone. Here a different creature is p1's
+# commander and attacks alone: the stand-in does not attack, yet its trigger returns the
+# artifact card from the graveyard to the battlefield. Four seats.
+scenario a-real-attacker-triggers-for-an-attacking-commander-of-its-controller
+cites 506.5
+source cr-rule 506.5
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer commander
+def "Stand-in Enforcer" oracle a613b00e-d6e8-4470-a7dc-5eab5e48dce0
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gear Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Enforcer" as @hero
+card p1 battlefield "Field Hound" commander as @cmdr
+card p1 graveyard "Gear Myr" as @myr
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cmdr p2
+
+[expect]
+events TriggerPend 1
+decision p1 choose
+offered choose @myr
+
+[actions]
+p1 choose @myr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @myr battlefield

@@ -143,7 +143,7 @@ fn unsupported_arrivals_refuse() {
         r#"{"kind":"Move","args":{"objects":{"kind":"One","args":{"kind":"Source"}},"destination":{"Exile":{"arrival":{"counters":[[{"Named":"ScreamCounter"},{"kind":"Constant","args":2}]],"states":[]},"visibility":"FaceUp"}},"qualifiers":[]}}"#,
     );
     let cases = [
-        (bf_move(TARGET0, YOU, true, "[]", r#"[{"Attacking":{"or_planeswalker":false,"player":null}}]"#, "null"), "shape:arrival"),
+        (bf_move(TARGET0, YOU, true, "[]", r#"[{"Attacking":{"or_planeswalker":true,"player":null}}]"#, "null"), "shape:arrival"),
         (bf_move(TARGET0, YOU, false, &two, "[]", "null"), "shape:arrival"),
         (bf_move(TARGET0, YOU, false, &pair(PLUS1, &k_const(1)), "[]", YOU), "shape:arrival"),
         (bf_move(TARGET0, YOU, false, &pair(PLUS1, &k_const(-1)), "[]", "null"), "shape:arrival"),
@@ -191,7 +191,7 @@ fn release_battlefield_arrival_faces_lower() {
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
     for id in [
-        "5297f646-8235-47da-a290-a6883b374977",
+        "0c92432d-ac76-47d2-af7a-fdffd4b546a2",
         "be5138fd-3e92-42b9-93c5-311e66bd443f",
         "ebed900f-6de3-4ae7-9795-fae34882298d",
     ] {

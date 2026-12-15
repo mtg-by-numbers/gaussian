@@ -177,7 +177,8 @@ fn crew_is_a_power_tap_cost() {
                     ..Limits::default()
                 }
             );
-            assert_eq!(body.effects.len(), 1, "the crew effect lowers");
+            // The crew effect, then the Vehicle becoming crewed (CR 702.122e).
+            assert_eq!(body.effects.len(), 2, "the crew effect lowers");
             cost.parts.clone()
         }
         other => panic!("not an activated ability: {other:?}"),
@@ -211,18 +212,22 @@ fn a_crew_ability_is_an_ordinary_activated_ability() {
         body,
         Body {
             targets: Vec::new(),
-            effects: vec![Effect::Continuous(Continuous {
-                duration: gx_ir::continuous::Duration::EndOfTurn,
-                changes: vec![add(CardType::Artifact), add(CardType::Creature)],
-                on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
-            })],
+            effects: vec![
+                Effect::Continuous(Continuous {
+                    duration: gx_ir::continuous::Duration::EndOfTurn,
+                    changes: vec![add(CardType::Artifact), add(CardType::Creature)],
+                    on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+                }),
+                // CR 702.122e: resolving a crew ability is the Vehicle becoming crewed.
+                Effect::KeywordAct(Box::new(gx_ir::effect::KeywordAct::BecomeCrewed)),
+            ],
             ..Default::default()
         }
     );
 }
 
 /// CR 602.2b: a tap cost of another shape keeps its refusal: a tap of
-/// permanents the activator does not control, and a tap of one designated
+/// permanents the activator does not control, and a counted tap of one designated
 /// object.
 #[test]
 fn other_tap_shapes_keep_their_refusals() {
@@ -232,11 +237,17 @@ fn other_tap_shapes_keep_their_refusals() {
         r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{NOT_TAPPED}],"kind":"AllOf"}}"#
     );
     assert_eq!(refused(ordinary(&tap_part(1, &filter))), "shape:tap cost");
-    // The source's own attached permanent ("tap the enchanted creature").
+    // The source's own attached permanent ("tap the enchanted creature") is
+    // `TapHost` now; with a count it is still no shape the leg carries.
     let attached = r#"{"ChangeTapState":{"selections":[{"choose":null,
         "objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"One"}}],
         "symbol":false,"tapped":true}}"#;
-    assert_eq!(refused(ordinary(attached)), "shape:tap cost");
+    assert_eq!(
+        cost_of(&activated(ordinary(attached))).parts,
+        vec![CostPart::TapHost]
+    );
+    let counted = attached.replace(r#""choose":null"#, r#""choose":{"Exactly":{"args":1,"kind":"Constant"}}"#);
+    assert_eq!(refused(ordinary(&counted)), "shape:tap cost");
 }
 
 /// CR 702.122a: only one total-power constraint reads as crew; another

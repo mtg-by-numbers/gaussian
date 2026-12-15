@@ -75,6 +75,7 @@ fn face(layout: &str, printed_pt: &str, card_json: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: printed_pt.into(),
+        meld: None,
         card: json::parse(card_json.as_bytes()).expect("card json parses"),
     }
 }

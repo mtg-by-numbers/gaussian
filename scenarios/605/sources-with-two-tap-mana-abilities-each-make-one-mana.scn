@@ -1,5 +1,5 @@
-# Two lands and a creature each have the two {T} mana abilities "{T}: add {C}"
-# and "{T}: add one mana of any colour, spend it only to cast a Dragon spell":
+# Two lands and a creature each have two {T} mana abilities, one adding {C} and
+# one adding a mana of any colour that can be spent only on a Dragon spell:
 # every permanent taps once, so three of them make three mana, never six
 # (CR 605.3a, 106.6). A {2}{W} Dragon is castable (the two {C} pay the generic
 # part and the third source's restricted mana the {W}), a {3}{W} Dragon is

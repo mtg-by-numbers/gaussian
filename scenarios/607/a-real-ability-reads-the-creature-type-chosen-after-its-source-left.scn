@@ -1,8 +1,9 @@
-# "{U}, Sacrifice this creature: Untap all creatures of the creature type of
-# your choice" (Oracle id e1c6e606-c4e4-4067-8cb9-46753785dfeb). Its source
-# is sacrificed to activate it, so the type chosen as the ability resolves
-# (CR 608.2d) is kept on the ability itself, and the untap reads it as "the
-# chosen type" (CR 607.2, 205.3m): the tapped Goblin untaps, the tapped Bear
+# A real creature (Oracle id e1c6e606-c4e4-4067-8cb9-46753785dfeb) whose
+# activated ability costs {U} and a sacrifice of itself and untaps every
+# creature of a type its controller picks. Its source is sacrificed to activate
+# it, so the type chosen as the ability resolves (CR 608.2d) is kept on the
+# ability itself, and the untap reads it as the chosen type (CR 607.2, 205.3m):
+# the tapped Goblin untaps, the tapped Bear
 # does not.
 scenario a-real-ability-reads-the-creature-type-chosen-after-its-source-left
 cites 607.2 205.3m

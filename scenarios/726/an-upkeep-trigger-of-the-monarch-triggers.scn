@@ -1,4 +1,4 @@
-# "At the beginning of your upkeep, if you're the monarch, create a 5/5 Dragon with flying": p1 holds the crown as their upkeep begins, so the ability triggers and, still the monarch as it resolves, p1 gets the Dragon: the monarch is the player who holds that designation (CR 726.2).
+# An upkeep trigger that makes a 5/5 flying Dragon when its controller is the monarch: p1 holds the crown as their upkeep begins, so the ability triggers and, still the monarch as it resolves, p1 gets the Dragon: the monarch is the player who holds that designation (CR 726.2).
 scenario an-upkeep-trigger-of-the-monarch-triggers
 cites 726.2
 source cr-rule 726.2

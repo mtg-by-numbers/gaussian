@@ -96,6 +96,10 @@ fn commander_game(seed: u64) -> Option<u64> {
         s.life
     );
     println!(
+        "real_commander: seed {seed} repl_max={} control_max={}",
+        r.cmdr.repl_max, r.cmdr.control_max
+    );
+    println!(
         "real_commander: seed {seed} by_kind[priority,mana,attackers,blockers,choose,mulligan,order]={:?} by_topic[plain,mana,target,announce,hand,permanent,yesno,replacement,state]={:?}",
         s.by_kind, r.cmdr.by_topic
     );
@@ -329,6 +333,10 @@ fn fixed_decks_are_pinned_legal_and_play() {
         "real_commander: fixed seed 3 stalls={} mana_approx={} mana_approx_max={}",
         r.cmdr.stalls, r.cmdr.mana_approx, r.cmdr.mana_approx_max
     );
+    println!("real_commander: fixed seed 3 repl_max={} control_max={}", r.cmdr.repl_max, r.cmdr.control_max);
+    assert!(r.cmdr.control_max > 0, "fixed seed 3: control stack read");
+    assert!(r.cmdr.control_max as usize <= 6 * gx_state::store::n4::S, "fixed seed 3: control_max past 6 x S");
+    assert!(r.cmdr.repl_max >= 1, "fixed seed 3: the 903.9b entry was seen");
     assert_eq!(r.stats.allocs, 0, "fixed seed 3: allocated while armed");
     assert_eq!(r.cmdr.stalls, 0, "fixed seed 3: capacity stalls");
     assert!(
@@ -449,4 +457,28 @@ fn print_fixed_ids() {
         println!("    \"{}\",", oid(basic));
     }
     println!("];");
+}
+
+/// CR 712.1, 701.42a: a melded card is no card of a deck or a pool. Neither the Commander decks'
+/// program, nor the proof-of-concept pool holds one, and the link pool refuses its Oracle id by name
+/// (a list line, the stand-in stock). Counts only.
+#[test]
+fn no_deck_and_no_pool_holds_a_melded_card() {
+    use gx_bench::real_cmdr::link::{MELD_RESULT, Pool};
+    let dir = gx_front::ogram::default_dir();
+    let Some(dir) = dir else { return skip() };
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let all = gx_front::lower::cached(&rel).expect("the release lowers");
+    let melded: Vec<_> = all.iter().filter(|l| l.is_meld_result()).collect();
+    assert!(!melded.is_empty(), "the pool holds melded cards");
+    let names: std::collections::BTreeSet<&str> = melded.iter().map(|l| l.name.as_str()).collect();
+    println!("real_commander: melded cards in the release={}", names.len());
+    let c = real_cmdr::load().unwrap_or_else(|_| panic!("the decks load"));
+    assert!(c.names.iter().all(|n| !names.contains(n.as_str())), "a deck's program holds one");
+    let p = gx_bench::real::load().unwrap_or_else(|_| panic!("the pool loads"));
+    assert!(p.names.iter().all(|n| !names.contains(n.as_str())), "the proof-of-concept pool holds one");
+    let pool = Pool::load().unwrap_or_else(|_| panic!("the link pool loads"));
+    for l in &melded {
+        assert_eq!(pool.reasons(&l.oracle_id), [MELD_RESULT], "{}", l.oracle_id);
+    }
 }

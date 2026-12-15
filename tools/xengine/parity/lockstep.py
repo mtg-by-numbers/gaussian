@@ -3,10 +3,16 @@
     python3 -I tools/xengine/parity/lockstep.py run --corpus tools/xengine/parity/corpus/pairs15.toml \
         --decks DIR --gx BIN --gorge BIN [--cards DIR] [--jobs N] [--policy P ...] --out DIR \
         [--commit SHA] [--date ISO] [--publish FILE] [--known TSV]
-    python3 -I tools/xengine/parity/lockstep.py digest --decks DIR
+    python3 -I tools/xengine/parity/lockstep.py digest --decks DIR [--seats 4]
 
 Design: docs/hld/12-state-blob.md, "Cross-engine parity". The record formats are in
 crates/gx-oracle/src/trace.rs and canon.rs; the per-game comparison is parity.py's.
+
+A four-seat corpus (`seats = 4`, `corpus/pods4.toml`) names `[[pod]]` tables of four decks the same way
+and plays them as one table each: the leader takes `--seats 4` (the pod directory's four `*.txt` files,
+in name order, seated by `g % 4`), the follower the pod pair `fdc-common`, and both read the one
+`start.jsonl` the leader wrote, whose line per game deals every seat. `games_per_pair` then counts games
+per pod, and `pair` in the outputs names a pod.
 
 A corpus file names deck pairs by file name and sha256 (the deck files hold card names, so they live
 outside the repository under `--decks`, one directory per pair) and how many games each pair plays.
@@ -54,6 +60,10 @@ POLICIES = ("canon-fixed", "canon-random", "canon-heuristic")
 # One driver process stays inside the gate's ten-minute job: a slow pair is split, never waited on.
 PROCESS_TIMEOUT_S = 540
 SCHEMA = "parity/lockstep/1"
+# Seat count to the corpus table that lists its decks, and to the follower's pair name for the table:
+# two seats are `pair-common`; four are the Commander pod pair `fdc-common`.
+TABLES = {2: "pair", 4: "pod"}
+FOLLOWER_PAIR = {2: "pair-common", 4: "fdc-common"}
 KNOWN = os.path.join(_HERE, "known-classes.tsv")
 # The exit status of a run that published its number and found a drop or an expired stale row.
 ALERT = 3
@@ -69,25 +79,31 @@ def sha256_file(path):
 
 
 def load_corpus(path):
-    """The corpus file as {"name", "seats", "games_per_pair", "policies", "pairs": [{"id", "decks"}]}."""
+    """The corpus file as {"name", "seats", "games_per_pair", "policies", "pairs": [{"id", "decks"}]}.
+
+    A two-seat corpus lists `[[pair]]` tables of two decks, a four-seat one `[[pod]]` tables of four;
+    either way each table is one entry of "pairs".
+    """
     with open(path, "rb") as f:
         doc = tomllib.load(f)
-    pairs = doc.get("pair") or []
+    seats = doc.get("seats")
+    if seats not in TABLES:
+        raise CorpusError(f"{path}: seats must be 2 or 4")
+    table = TABLES[seats]
+    pairs = doc.get(table) or []
     games = doc.get("games_per_pair")
-    if doc.get("seats") != 2:
-        raise CorpusError(f"{path}: seats must be 2 (four-seat pods are a later corpus)")
     if type(games) is not int or games < 1:
         raise CorpusError(f"{path}: games_per_pair must be a positive integer")
     if not pairs or len({p.get("id") for p in pairs}) != len(pairs):
-        raise CorpusError(f"{path}: needs [[pair]] tables with distinct ids")
+        raise CorpusError(f"{path}: needs [[{table}]] tables with distinct ids")
     for p in pairs:
         decks = p.get("decks")
-        if not isinstance(decks, dict) or len(decks) != 2:
-            raise CorpusError(f"{path}: pair {p.get('id')} needs two decks")
+        if not isinstance(decks, dict) or len(decks) != seats:
+            raise CorpusError(f"{path}: {table} {p.get('id')} needs {seats} decks")
     policies = doc.get("policies") or list(POLICIES)
     if any(pol not in POLICIES for pol in policies):
         raise CorpusError(f"{path}: policies must be among {', '.join(POLICIES)}")
-    return {"name": doc.get("name", ""), "seats": 2, "games_per_pair": games, "policies": policies,
+    return {"name": doc.get("name", ""), "seats": seats, "games_per_pair": games, "policies": policies,
             "pairs": [{"id": p["id"], "decks": dict(p["decks"])} for p in pairs]}
 
 
@@ -109,14 +125,14 @@ def seeds(corpus, index):
     return list(range(index * g + 1, index * g + g + 1))
 
 
-def leader_cmd(gx, deck_dir, n, policy):
-    return [gx, "--seats", "2", "--decks", deck_dir, "--games", str(n), "--seed-list", "seeds.txt",
+def leader_cmd(gx, deck_dir, n, policy, seats=2):
+    return [gx, "--seats", str(seats), "--decks", deck_dir, "--games", str(n), "--seed-list", "seeds.txt",
             "--policy", policy, "--start-out", "start.jsonl", "--facts-out", "facts.tsv",
             "--trace", f"{LEADER}.trace", "--trace-verbose"]
 
 
-def follower_cmd(gorge, cards, deck_dir, n, policy):
-    return [gorge, "-row", "canon", "-pair", "pair-common", "-decks", deck_dir, "-cards", cards,
+def follower_cmd(gorge, cards, deck_dir, n, policy, seats=2):
+    return [gorge, "-row", "canon", "-pair", FOLLOWER_PAIR[seats], "-decks", deck_dir, "-cards", cards,
             "-start", "start.jsonl", "-facts", "facts.tsv", "-policy", policy, "-games", str(n),
             "-seed-list", "seeds.txt", "-trace", f"{FOLLOWER}.trace", "-trace-verbose",
             "-script", f"{LEADER}.trace", "-lslog", f"ls-{FOLLOWER}.tsv", "-pay-min"]
@@ -154,9 +170,9 @@ def run_job(job):
         f.write("".join(f"{s}\n" for s in job["seeds"]))
     n, deck_dir = len(job["seeds"]), os.path.join(job["decks"], job["pair"])
     res = {"pair": job["pair"], "policy": job["policy"], "games": n, "doc": None, "failed": None, "lockstep": {}}
-    rc = _run(leader_cmd(job["gx"], deck_dir, n, job["policy"]), work, f"{LEADER}.out")
+    rc = _run(leader_cmd(job["gx"], deck_dir, n, job["policy"], job["seats"]), work, f"{LEADER}.out")
     if rc == 0:
-        rc = _run(follower_cmd(job["gorge"], job["cards"], deck_dir, n, job["policy"]), work, f"{FOLLOWER}.out")
+        rc = _run(follower_cmd(job["gorge"], job["cards"], deck_dir, n, job["policy"], job["seats"]), work, f"{FOLLOWER}.out")
         who = FOLLOWER
     else:
         who = LEADER
@@ -252,7 +268,7 @@ def cmd_run(a):
         raise CorpusError("--cards (or GORGE_CARDS) names the sister engine's card corpus")
     policies = a.policy or corpus["policies"]
     jobs = [{"out": os.path.abspath(a.out), "decks": os.path.abspath(a.decks), "gx": os.path.abspath(a.gx),
-             "gorge": os.path.abspath(a.gorge), "cards": cards, "pair": p["id"], "policy": pol,
+             "gorge": os.path.abspath(a.gorge), "cards": cards, "seats": corpus["seats"], "pair": p["id"], "policy": pol,
              "seeds": seeds(corpus, i)}
             for pol in policies for i, p in enumerate(corpus["pairs"])]
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.jobs)) as pool:
@@ -283,14 +299,14 @@ def cmd_run(a):
 
 
 def cmd_digest(a):
-    """Prints the [[pair]] tables of a corpus file for the pair directories under --decks."""
+    """Prints the [[pair]] (or, with --seats 4, [[pod]]) tables of a corpus file for the directories under --decks."""
     for pair in sorted(os.listdir(a.decks)):
         d = os.path.join(a.decks, pair)
         if not os.path.isdir(d):
             continue
         names = sorted(n for n in os.listdir(d) if n.endswith(".txt"))
         decks = ", ".join(f'"{n}" = "{sha256_file(os.path.join(d, n))}"' for n in names)
-        print(f'[[pair]]\nid = "{pair}"\ndecks = {{ {decks} }}\n')
+        print(f'[[{TABLES[a.seats]}]]\nid = "{pair}"\ndecks = {{ {decks} }}\n')
     return 0
 
 
@@ -312,6 +328,7 @@ def main(argv=None):
     r.add_argument("--known", default=KNOWN, help="the known-classes table (default known-classes.tsv)")
     d = sub.add_parser("digest")
     d.add_argument("--decks", required=True)
+    d.add_argument("--seats", type=int, choices=sorted(TABLES), default=2)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "digest":

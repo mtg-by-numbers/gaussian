@@ -1,0 +1,41 @@
+# "Activate only during your turn, before attackers are declared" refers to
+# the turn-based action of declaring attackers (CR 506.8a, 506.8g): offered in
+# the beginning of combat step, and closed once the declare attackers step has
+# begun even when zero attackers are declared. Four seats.
+scenario before-attackers-declared-closes-even-with-no-attackers
+cites 506.8a 506.8g
+source cr-rule 506.8a
+seats 4
+format commander
+tag combat activate timing oracle multiplayer
+def "Dawn Healer" oracle 0d059577-0790-4033-b719-a74b6a62262e
+
+[setup]
+card p1 battlefield "Dawn Healer" as @healer1
+card p1 battlefield "Dawn Healer" as @healer2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[expect]
+offered activate @healer1
+
+[actions]
+p1 activate @healer1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 41
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+[expect]
+not-offered activate @healer2

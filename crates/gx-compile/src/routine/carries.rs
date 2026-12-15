@@ -31,12 +31,19 @@ pub fn carries_group(on: &On) -> bool {
         | On::TurnedFaceUp
         | On::Countered
         | On::PhasesOut
+        | On::BecomesMonstrous
+        | On::Connives
+        | On::Exerts
+        | On::Fights
+        | On::Crewed
         | On::Sacrifice
         | On::LeaveGraveyard
         | On::Damage
         | On::BecomesTarget
         | On::BlockersDeclared
-        | On::Unattached => true,
+        | On::Unattached
+        | On::ControlChange
+        | On::CreatesToken => true,
         On::Step(_)
         | On::Draw
         | On::GainLife
@@ -44,10 +51,12 @@ pub fn carries_group(on: &On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::CommitsCrime
+        | On::Expend(_)
         | On::GetsEnergy
         | On::Room
         | On::Unlock
         | On::FullyUnlock
+        | On::ExertAttack
         | On::Unblocked
         | On::ClassLevel
         | On::DayNightChanges

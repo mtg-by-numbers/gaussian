@@ -1,5 +1,5 @@
-# Two "if a source would deal damage to an opponent, it deals double" effects
-# and a third that adds one, all on one damage event: the damaged player chooses
+# Two effects that double the damage a source would deal to an opponent, and a
+# third that adds one, all on one damage event: the damaged player chooses
 # which applies first (CR 616.1), and each applies once. Adding first makes it
 # (2 + 1) x 2 x 2 = 12; any other order gives less. The two doublers are two
 # cards, so their order is asked too. The doublers name opponents

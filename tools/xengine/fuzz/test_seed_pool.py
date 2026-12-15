@@ -2,7 +2,7 @@
 
     python3 -I tools/xengine/fuzz/test_seed_pool.py
 """
-import ast, contextlib, gzip, hashlib, io, json, re, sys, tempfile, unittest
+import ast, contextlib, gzip, hashlib, io, json, re, sys, tempfile, unittest, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -208,6 +208,51 @@ class TestPool(unittest.TestCase):
                 self.assertIn(tok, out)
             for forbidden in ("Epsilon Hybrid", "Omega Ghost"):
                 self.assertNotIn(forbidden, out)
+
+    def test_diff_atomic_all_fields_and_two_way_ledger(self):
+        hdr = ("oracle_id\tname\tfaces\tlayout\tmana_value\tsnow\thybrid\tphyrexian\tx\tno_cost\t"
+               "colours\tidentity\ttypes\tsupertypes\tkeywords\tmana_cost\tsubtypes\tpower_str\ttoughness_str\tloyalty\tdefense")
+        rows = [
+            (_cid(1), "Synth Star", 1, "normal", 1, 0, 0, 0, 2, 0, 16, 16, 8, 2, 1, "{X}{X}{G}", "Bear,Time Lord", "*", "4", "", ""),
+            (_cid(2), "Synth Walker", 1, "normal", 3, 0, 0, 0, 0, 0, 2, 2, 2048, 2, 0, "{2}{U}", "Adept", "", "", "4", ""),
+            (_cid(3), "Synth Battle", 1, "normal", 2, 0, 0, 0, 0, 0, 8, 8, 2, 0, 0, "{1}{R}", "Siege", "", "", "", "5"),
+            (_cid(4), "Synth Bad", 1, "normal", 2, 0, 0, 0, 1, 0, 1, 1, 8, 0, 0, "{X}{W}", "Goblin", "1", "2", "0", ""),
+        ]
+        mc = lambda oid, **kw: {"identifiers": {"xOracleId": oid}, "layout": "normal", **kw}
+        atomic = {"data": {
+            "Synth Star": [
+                mc(_cid(1), manaCost="{X}{X}{G}", manaValue=1.0, colors=["G"], colorIdentity=["G"], supertypes=["Legendary"],
+                   types=["Creature"], subtypes=["Time Lord", "Bear"], power="*", toughness="4", keywords=["Flying", "Wind Walk"]),
+                mc(_cid(99), manaCost="{B}", manaValue=1.0, colors=["B"], colorIdentity=["B"], types=["Instant"]),
+            ],
+            "Synth Walker": [mc(_cid(2), manaCost="{2}{U}", manaValue=3.0, colors=["U"], colorIdentity=["U"], supertypes=["Legendary"], types=["Planeswalker"], subtypes=["Adept"], loyalty="4", keywords=[])],
+            "Synth Battle": [mc(_cid(3), manaCost="{1}{R}", manaValue=2.0, colors=["R"], colorIdentity=["R"], supertypes=[], types=["Battle"], subtypes=["Siege"], defense="5")],
+            "Synth Bad": [mc(_cid(4), manaCost="{X}{X}{W}", manaValue=1.0, colors=["W", "U"], colorIdentity=["W", "U"], supertypes=["Snow"], types=["Creature"], subtypes=["Elf"], power="2", toughness="3", loyalty="3", defense="4", keywords=["Reach"])],
+        }}
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            facts, src, ledger = p / "facts.tsv", p / "atomic.json.zip", p / "ledger.tsv"
+            facts.write_text("\n".join([hdr] + ["\t".join(map(str, r)) for r in rows]) + "\n", encoding="utf-8")
+            with zipfile.ZipFile(src, "w") as zf:
+                zf.writestr("atomic.json", json.dumps(atomic))
+            ledger.write_text("oracle_id\tfield\towner\treason\n", encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(pool.main(["diff", "--facts", str(facts), "--oracle-source", str(src), "--ledger", str(ledger)]), 1)
+            out = buf.getvalue()
+            want = ("mana_cost", "mana_value", "colours", "colour_identity", "supertypes", "subtypes", "power", "toughness", "loyalty", "defense", "keywords")
+            for f in want:
+                self.assertIn(f"DIFF {_cid(4)} {f}:", out)
+            for clean in (_cid(1), _cid(2), _cid(3), "Synth Bad"):
+                self.assertNotIn(clean, out)
+            ledger.write_text("oracle_id\tfield\towner\treason\n" + "".join(f"{_cid(4)}\t{f}\tours\tok\n" for f in want), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(pool.main(["diff", "--facts", str(facts), "--oracle-source", str(src), "--ledger", str(ledger)]), 0)
+            ledger.write_text(ledger.read_text(encoding="utf-8") + f"{_cid(1)}\tpower\tours\tstale\n", encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(pool.main(["diff", "--facts", str(facts), "--oracle-source", str(src), "--ledger", str(ledger)]), 1)
+            self.assertIn(f"STALE {_cid(1)} power:", buf.getvalue())
 
 
 if __name__ == "__main__":

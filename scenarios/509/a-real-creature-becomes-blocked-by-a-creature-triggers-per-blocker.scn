@@ -1,0 +1,65 @@
+# A real card (Oracle id f4d17f41-efd6-4173-ab6e-28b6fbcee10d, a 2/2) whose
+# becomes-blocked-by trigger pumps itself by +2/+2 until end of turn triggers
+# once for each blocker (CR 509.3d): one copy blocked by two vanilla 2/2s ends
+# at 6/6, and a second copy nothing blocks stays 2/2. Four seats: the attack
+# goes to p2.
+scenario a-real-creature-becomes-blocked-by-a-creature-triggers-per-blocker
+cites 509.3d
+source cr-rule 509.3d
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Cliff Raider" oracle f4d17f41-efd6-4173-ab6e-28b6fbcee10d
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Cliff Raider" as @blocked
+card p1 battlefield "Cliff Raider" as @free
+card p2 battlefield "Field Hound" as @h1
+card p2 battlefield "Field Hound" as @h2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blocked p2
+p1 attack @free p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+power @blocked 2
+
+[actions]
+p2 block @h1 @blocked
+p2 block @h2 @blocked
+
+[expect]
+blocked @blocked
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @blocked 6
+power @free 2

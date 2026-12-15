@@ -80,6 +80,10 @@ fn kind_of(a: &Arg) -> Kinds {
 /// Writes each `copy-limit` and `commander-copy-limit` fact into the facts of
 /// the card it names (CR 113.6n, 903.5e), as the mutation reads them.
 fn deck_rules(sc: &Scenario, mutation: Mutation, names: &[&str], pool: &mut [DeckFacts]) {
+    // A real card's own facts, compiled from its text, meet the wrong engine too.
+    for facts in pool.iter_mut() {
+        super::mutant::cr_8_903::deck_rule(mutation, facts);
+    }
     for st in &sc.setup {
         let Setup::Ext(f) = &st.item else { continue };
         let Some((Arg::Name(n), rest)) = f.args.split_first() else {

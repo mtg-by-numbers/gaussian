@@ -37,6 +37,10 @@ pub struct CostMod {
     /// the source permanent multiplying [`Self::pips`], or 0 when the amount
     /// is constant (CR 601.2f, 122.1).
     pub per_counter: u8,
+    /// A mask of card types (`1 << type bit`, the signature order): the pips
+    /// are multiplied by the number of permanents of those types the caster
+    /// controls when the cost is set (CR 601.2f, 702.41a), or 0 when not.
+    pub per_type: u16,
     /// The pips it adds or takes, in [`Pips`] order (W, U, B, R, G, C, `{S}`, generic).
     pub pips: Pips,
     /// What a spell must be for the change to apply, tested on the spell's
@@ -49,6 +53,7 @@ impl CostMod {
     pub const NONE: CostMod = CostMod {
         flags: 0,
         per_counter: 0,
+        per_type: 0,
         pips: [0; 8],
         filter: Filter::ANY,
     };

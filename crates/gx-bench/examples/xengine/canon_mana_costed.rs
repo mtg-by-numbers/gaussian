@@ -304,7 +304,16 @@ impl Search<'_> {
                 (rem[rn], rn) = (p, rn + 1);
             }
         }
-        rn = s.add_altpay((d, codes, pips), (&mut rem, &mut rm), rn, &st.3.0[..st.3.1]);
+        // A creature whose mana ability taps nothing may still be tapped for convoke (CR 702.51a, 602.2b).
+        let untapped = |&(r, ab): &(u16, u8)| {
+            let costed = self.2.iter().find(|c| (c.0, c.3) == (r, ab));
+            costed.is_some_and(|c| c.1 & (F_TAP | F_SAC) == 0)
+        };
+        let (mut gone, mut ng) = ([(0u16, 0u8); MAX_CANDS], 0);
+        for &step in st.3.0[..st.3.1].iter().filter(|s| !untapped(s)) {
+            (gone[ng], ng) = (step, ng + 1);
+        }
+        rn = s.add_altpay((d, codes, pips), (&mut rem, &mut rm), rn, &gone[..ng]);
         let (mut ch, mut asg) = ([false; MAX_CANDS], [unit::NO_TYPE; MAX_CANDS]);
         let (rs, cs, ag) = (&mut rem[..rn], &mut ch[..rn], &mut asg[..rn]);
         if rm.over

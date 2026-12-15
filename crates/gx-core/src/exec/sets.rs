@@ -62,8 +62,9 @@ pub mod cast_flag {
     pub const TRANSFORMED: u16 = 32;
     /// Cast at most one candidate (CR 608.2g): with two or more the caster
     /// chooses which one (`Choose` kind `SET`), and the others stay where
-    /// they are. "You may cast" is [`MAY`](Self::MAY)'s job, not this bit's
-    /// (`MAY | ONE` is not built).
+    /// they are. With [`MAY`](Self::MAY) too ("you may cast a spell"), the
+    /// pick list is the one question, posed with one candidate or more and
+    /// with none a pick (CR 608.2d), and no yes or no comes before it.
     pub const ONE: u16 = 64;
     /// Cast by paying its madness cost rather than its mana cost (CR
     /// 702.35a, 702.35b): the madness trigger's cast of the card it exiled
@@ -85,6 +86,9 @@ pub mod cast_flag {
     /// the low three bits hold the playable options' mask, and register 7 holds
     /// the controller's answer (1 = yes, 0 = no or unplayable).
     pub const MAY_DONE: u32 = 0x200;
+    /// The `aux` bit of a `CAST` with `ONE | MAY` whose pick list (none allowed)
+    /// was posed: the re-run casts the pick, or nothing, without asking again.
+    pub const SET_ASKED: u32 = 0x400;
 }
 
 /// `TAKE_TOP`'s count flag: only the one card at that depth (bit 16; a

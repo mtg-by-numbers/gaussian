@@ -38,4 +38,24 @@ impl Filter {
             .take(usize::from(self.atoms_n))
             .any(|a| a.kind == atom::SHARES_NAME)
     }
+
+    /// Whether an atom tests the source's meld partner, so
+    /// [`FilterCx::meld_name`](super::FilterCx::meld_name) must be filled
+    /// (CR 701.42b).
+    pub fn reads_meld_partner(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::MELD_PARTNER)
+    }
+
+    /// Whether an atom tests the source's own name, so
+    /// [`FilterCx::source_name`](super::FilterCx::source_name) must be filled
+    /// (CR 201.2a, 201.5).
+    pub fn reads_source_name(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::SOURCE_NAME)
+    }
 }

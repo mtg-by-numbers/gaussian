@@ -223,7 +223,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
-        | Filter::HasFamily(_) => {}
+        | Filter::IsAttached
+        | Filter::HasFamily(_)
+        | Filter::CastFrom(_) => {}
     }
 }
 
@@ -250,6 +252,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
+            | Expr::SpellsLastTurnMax
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
             Expr::StartingLife(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
@@ -279,7 +282,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             obj_ref(*o, seen);
             filter(f, seen);
         }
-        Cond::DayNight(_) => {}
+        Cond::DayNight(_) | Cond::FlipWon => {}
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -297,7 +300,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::DefenderHasMostLife | Cond::OpponentCount(..) => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::TributeNotPaid | Cond::DefenderHasMostLife | Cond::OpponentCount(..) => {}
     }
 }
 
@@ -325,6 +328,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             recipient(to, seen);
             value(amount, seen);
         }
+        Effect::RedirectNext { shield, .. } => effect(shield, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {
@@ -354,7 +358,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
         | Effect::Unprepare(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) => obj_ref(*o, seen),
+        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
             set,
@@ -396,12 +400,38 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
+        Effect::CreateTokensSized(k, (p, n)) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            value(p, seen);
+            value(n, seen);
+        }
         Effect::CreateTokensAttached(k, host, _) => {
             player_ref(k.who, seen);
             value(&k.count, seen);
             obj_ref(*host, seen);
         }
+        Effect::CreateTokensBlocking(k, host) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            obj_ref(*host, seen);
+        }
         Effect::CreateTokensAttacking(k, _, at) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            at.iter().for_each(|p| player_ref(*p, seen));
+        }
+        Effect::CreateTokensAttackingOrWalker(k, _, at) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            player_ref(*at, seen);
+        }
+        Effect::CreateTokenCopiesEach(k) => {
+            obj_set(&k.of, seen);
+            player_ref(k.who, seen);
+        }
+        Effect::CreateTokenCopiesAttacking(k, at) => {
+            obj_ref(k.of, seen);
             player_ref(k.who, seen);
             value(&k.count, seen);
             at.iter().for_each(|p| player_ref(*p, seen));
@@ -440,7 +470,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(*p, seen);
             effects(v, seen);
         }
-        Effect::ChooseOne(arms) => {
+        Effect::MayByElse(p, arms) => {
+            player_ref(*p, seen);
+            effects(&arms[0], seen);
+            effects(&arms[1], seen);
+        }
+        Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
             effects(&arms[0], seen);
             effects(&arms[1], seen);
         }
@@ -486,15 +521,24 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p) => player_ref(*p, seen),
-            gx_ir::effect::KeywordAct::BecomeDayNight(_) => {}
+            gx_ir::effect::KeywordAct::BecomeDayNight(_)
+            | gx_ir::effect::KeywordAct::BecomeCrewed => {}
+            gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
-            gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
+            gx_ir::effect::KeywordAct::PhaseOut(s)
+            | gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
                 player_ref(*who, seen);
                 value(count, seen);
             }
+            gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {
+                obj_set(what, seen);
+                player_ref(*player, seen);
+                obj_set(host, seen);
+            }
+            gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
         },
-        Effect::BecomeMonarch(p) | Effect::Venture(p) => player_ref(*p, seen),
+        Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::Venture(p) => player_ref(*p, seen),
         Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }
@@ -504,6 +548,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        Effect::MayPlayThisTurn(set, _) => obj_set(set, seen),
         Effect::TurnRule(_) => {}
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
@@ -527,8 +572,17 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
         }
+        Effect::CopySpellTo(x) => {
+            obj_ref(x.spell, seen);
+            player_ref(x.controller, seen);
+            match &x.to {
+                gx_ir::effect::CopyTo::One(o) => obj_ref(*o, seen),
+                gx_ir::effect::CopyTo::Each(set) => obj_set(set, seen),
+            }
+        }
         Effect::AddCombatAfterThis
         | Effect::CreateEmblem(_)
+        | Effect::CreateEmblemOf(_)
         | Effect::LoseGame(_)
         | Effect::WinGame(_)
         | Effect::ModesUnchosen { .. }
@@ -586,6 +640,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
         }
+        Effect::ChooseEach(x) => obj_set(&x.set, seen),
         Effect::ChooseKinds(x) => {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);

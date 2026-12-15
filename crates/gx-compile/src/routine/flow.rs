@@ -38,7 +38,6 @@ mod may;
 pub(in crate::routine) mod once;
 mod row;
 mod union;
-
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
@@ -77,7 +76,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // CR 118.12: "unless they pay {2}. If they do, ..." is one `If` with
             // both arms: no to the payment has a consequence here too.
             if !otherwise.is_empty() {
-                super::pay::unless(k, t);
+                super::pay::unless(k, c, t);
             }
             let jump = hole(t);
             // The condition's result is read by the jump alone: any scratch
@@ -128,6 +127,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => may::line(steps, c, t)?,
+        Effect::MayElse(_) | Effect::MayCast(_) | Effect::MayByElse(..) => may::line_else(e, c, t)?,
         // CR 603.2h, 608.2d: the controller may do the steps, unless the action was taken this turn.
         Effect::MayOnceEachTurn(steps) => once::line(steps, c, t)?,
         // CR 608.2d, 800.4a: the named player chooses (the seat is read first, so
@@ -367,8 +367,7 @@ fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let f = filter_ref_regs(c, &Filter::Any, t)?;
     let seat = super::player(&PlayerRef::You, t)?;
     let k = t.reg()?;
-    let w = super::put_from_hand::choose_word(1, true, false);
-    t.lines.push(format!("ADD r{k}, {seat}, #{w}"));
+    super::emit_choose_hand_word(k, &seat, 0, 1, gx_prog::op::choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
     t.next = mark;
     t.lines.push(format!("MOVE_SET s{set}, #3, #4"));
@@ -623,24 +622,16 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             t.lines.push(format!("{name} {d}, {x}, {y}"));
             d
         }
-        C::Is(o, f) => {
-            if let Some(r) = super::counter_test::source_read(*o, f, c, t)? {
-                return Ok(r);
-            }
-            super::counter_test::guard(*o, f, &t.lines, t.targets.len())?;
-            let f = filter_ref_regs(c, f, t)?;
-            let o = info_obj(*o, t)?;
-            let d = t.reg()?;
-            t.lines.push(format!("TEST r{d}, {f}, {o}"));
-            format!("r{d}")
-        }
+        C::Is(o, f) => is_cond(*o, f, c, t)?,
         C::Not(x) => match &**x {
-            C::Is(o, f) => test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?,
+            C::Is(o, f) if !matches!(o, ObjRef::Paid(_)) => {
+                test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?
+            }
             _ => {
                 if let Some(r) = drawn_not_test(x, c, t)? {
                     return Ok(r);
                 }
-                let r = test(x, c, t).inspect(|_| super::pay::unless(x, t))?;
+                let r = test(x, c, t).inspect(|_| super::pay::unless(x, c, t))?;
                 t.lines.push(format!("EQ {r}, {r}, #0"));
                 r
             }
@@ -699,12 +690,13 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
         // CR 732.1: the game's designation, read as the instruction runs.
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
+        C::FlipWon => cmps::flip_won(t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
-        C::SubjectHadCounters | C::SubjectCounters(..) => return cmps::not_built(),
+        C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
-        C::DuringStep(st) => step_now(*st, t)?,
+        C::DuringStep(st) => cmps::step_now(*st, t)?,
         // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.
@@ -721,22 +713,28 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     })
 }
 
-/// The register holding 1 when the turn is in the step `st` now, else 0 (CR
-/// 500.1): `GET #STEP` against the step's id.
-fn step_now(st: gx_ir::ability::Step, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let seat = super::player(&PlayerRef::You, t)?;
-    let d = t.reg()?;
-    t.lines.push(format!("GET r{d}, {seat}, #{}", prop::STEP));
-    let id = crate::layout::parts::step_id(st);
-    t.lines.push(format!("EQ r{d}, r{d}, #{id}"));
-    Ok(format!("r{d}"))
-}
-
 /// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).
 fn seat_prop(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     let seat = super::player(p, t)?;
     let d = t.reg()?;
     t.lines.push(format!("GET r{d}, {seat}, #{code}"));
+    Ok(format!("r{d}"))
+}
+
+/// Compiles `Cond::Is(o, f)` (paid-object `ctx.x`, counter pre-read, or `TEST`, CR 400.7j, 608.2h).
+fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if matches!(o, ObjRef::Paid(_)) && t.paid_cond {
+        c.x = true;
+        let d = t.reg()?;
+        t.lines.push(format!("NE r{d}, ctx.x, #0"));
+        return Ok(format!("r{d}"));
+    }
+    if let Some(r) = super::counters_on::answered(o, f, c, t)? {
+        return Ok(r);
+    }
+    super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
+    let (f, o, d) = (filter_ref_regs(c, f, t)?, info_obj(o, t)?, t.reg()?);
+    t.lines.push(format!("TEST r{d}, {f}, {o}"));
     Ok(format!("r{d}"))
 }
 

@@ -301,7 +301,7 @@ where
             }
             if room {
                 crate::trigger::room::pend_entered::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
-                crate::trigger::door::pend_opened::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
+                crate::trigger::door::pend_opened::<J, L, G>(g, d, log, pcx, (rows, batch))?;
             }
             Ok(())
         })();

@@ -1,0 +1,55 @@
+# Four seats. A real {G}{U} instant (Oracle id f43e36ea-6bf5-45bd-a4ad-cc507ae45641): choose
+# one: counter target spell unless its controller pays {2}; destroy target enchantment; target
+# creature has base power and toughness 5/5 until end of turn. p1 picks the third mode on a
+# creature of its own, which resolves. Then p1 casts the same mode at a second creature and
+# answers its own spell with the first mode while it has no mana left to pay: that spell is
+# countered and the second creature stays as it is (CR 700.2, 701.6a, 118.12). The mode with a
+# payment and the test after it fit the routine's eight registers beside the three targets.
+scenario a-real-modal-spell-with-a-payment-runs-its-last-mode-and-counters-an-unpaid-spell
+cites 701.6
+source cr-rule 701.6
+seats 4
+format commander
+tag modal counter pay multiplayer oracle
+def "Stand-in Charm" oracle f43e36ea-6bf5-45bd-a4ad-cc507ae45641
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Charm" as @charm1
+card p1 hand "Stand-in Charm" as @charm2
+card p1 hand "Stand-in Charm" as @charm3
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Moss Bear" as @other
+mana p1 {G}{U}{G}{U}{G}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm1 mode 2 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @charm1 graveyard
+power @bear 5
+toughness @bear 5
+
+[actions]
+p1 cast @charm2 mode 2 target @other
+p1 cast @charm3 mode 0 target @charm2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @charm2 graveyard
+zone @charm3 graveyard
+power @other 2
+toughness @other 2

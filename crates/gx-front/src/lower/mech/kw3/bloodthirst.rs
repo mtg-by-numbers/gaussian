@@ -1,5 +1,5 @@
-//! Bloodthirst N (CR 702.54a): "If an opponent was dealt damage this turn,
-//! this permanent enters with N +1/+1 counters on it." A static ability that
+//! Bloodthirst N (CR 702.54a): it enters with N +1/+1 counters if an opponent
+//! was dealt damage this turn. A static ability that
 //! is a replacement on how the permanent enters (CR 614.1c), so it lowers to
 //! the face's own entry with a conditional +1/+1 amount: the test is "an
 //! opponent was dealt damage this turn" ([`Cond::OpponentHistory`]), read as

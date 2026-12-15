@@ -1,8 +1,7 @@
 # When one ability of a linked pair exiled several cards and the other refers
-# to "the exiled card", "the ability refers to each of the exiled cards ...
-# If that ability performs any actions on 'the' card, it performs that action
-# on each exiled card" (CR 607.3). One warden exiles a creature twice over;
-# when it dies, its reader returns both cards, not only the first.
+# to the exiled card, the reader acts on each exiled card, not only the first
+# (CR 607.3). One warden exiles a creature twice over; when it dies, its reader
+# returns both cards.
 scenario a-reader-of-the-exiled-card-acts-on-each-card-exiled
 cites 607.3
 source cr-rule 607.3

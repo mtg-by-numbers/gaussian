@@ -224,6 +224,8 @@ WORKLOAD = re.compile(r"^\s?-?(?:objects?|cards?|seats?|games?|turns?|permanents
                       re.I)
 ESTIMATE = re.compile(r"\b(?:about|roughly|around|an estimate|estimated?|by design)\b|~", re.I)
 SENTENCE = re.compile(r"[.;!?](?=\s|$)")
+# Files the pages workflow's `measure` job rewrites before the build: their committed values lag the site's.
+LIVE_SOURCES = ("docs/hld/spec/analytics.json",)
 MEASURED_AT = re.compile(r"measured at\s*(?:`|<code>)?[0-9a-f]{7,40}\b", re.I)
 PIN = re.compile(r"<!-- pin \S+ \S+(?: \S+)? -->[^<]*<!-- /pin -->")
 HEXID = re.compile(r"(?<![0-9A-Za-z-])(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{7,64})(?![0-9A-Za-z-])")
@@ -544,7 +546,9 @@ def violations(doc=None, root=DOCS):
     """Every number on a page under docs/ that is not a manifest value, as (path, line text, number)."""
     doc = doc or read()
     pages = doc.get("pages", {})
-    every = {vkey(r[1]) for e in pages.values() for r in e.get("rows", [])}
+    # A row read from a file the pages build re-measures (LIVE_SOURCES) is no value for another page's prose:
+    # the committed copy passes here and the site build, on the fresh measure, refuses the same line (#5363).
+    every = {vkey(r[1]) for e in pages.values() for r in e.get("rows", []) if r[2] not in LIVE_SOURCES}
     out = []
     for dp, dn, fn in os.walk(root):
         dn.sort()

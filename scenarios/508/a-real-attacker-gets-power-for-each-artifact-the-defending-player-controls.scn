@@ -1,0 +1,39 @@
+# Four seats. A real creature (Oracle id aff21bd1-87b0-409c-bfad-08f3690ef220): whenever it
+# attacks, it gets +1/+0 until end of turn for each artifact the defending player controls.
+# It attacks p2, who controls two artifacts; p3 controls one more that is not counted (CR
+# 508.1, 506.2, 608.2h). Its trigger reads that count twice in one routine (the power and the
+# toughness it adds nothing to), and the second count reuses the first one's registers.
+scenario a-real-attacker-gets-power-for-each-artifact-the-defending-player-controls
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag attack count trigger multiplayer oracle
+def "Stand-in Usurper" oracle aff21bd1-87b0-409c-bfad-08f3690ef220
+def "Bronze Sentinel" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 battlefield "Stand-in Usurper" as @usurper
+card p2 battlefield "Bronze Sentinel" as @a1
+card p2 battlefield "Bronze Sentinel" as @a2
+card p3 battlefield "Bronze Sentinel" as @a3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @usurper p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @usurper 5
+toughness @usurper 3

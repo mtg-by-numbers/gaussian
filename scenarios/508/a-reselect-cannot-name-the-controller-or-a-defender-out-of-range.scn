@@ -13,7 +13,7 @@ seats 4
 format commander
 tag combat attack multiplayer
 def "Brush Bear" creature 3/3
-def "Turncoat Lens" artifact activated {T} "RESELECT r0; RET" target creature
+def "Turncoat Lens" artifact activated {T} "RESELECT r0, #0; RET" target creature
 
 [setup]
 card p1 battlefield "Brush Bear" as @bear

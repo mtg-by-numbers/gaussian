@@ -1,5 +1,5 @@
-//! `gx-front::lower::owners`: "each player gains control of all [permanents]
-//! they own" (CR 613.1b, 611.2c, 108.3).
+//! `gx-front::lower::owners`: every player gaining control of the permanents
+//! they own (CR 613.1b, 611.2c, 108.3).
 //!
 //! The parser reads it as a loop over all players whose one instruction is an
 //! indefinite, snapshot continuous effect on the permanents the loop's player

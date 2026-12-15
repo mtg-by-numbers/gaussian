@@ -25,10 +25,13 @@
 //! `engine:chosen up to count` (`0`, or the reserved `254`), `engine:chosen up to
 //! library order` (several cards to a library, no order choice).
 
-use super::{Compiled, Text, dest, filter_ref_regs, guards, player, sacrifice};
+use super::{
+    Compiled, Text, dest, emit_choose_objs_word, filter_ref_regs, guards, player, sacrifice,
+};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{ChosenUpTo, Filter, ObjSet, PlayerRef, Relation, Zone};
+use gx_prog::op::choose_objs;
 
 /// Conjoins `Filter::Tapped` onto `filter` unless already present
 /// (CR 701.26b, 608.2d: only tapped permanents can be untapped).
@@ -62,8 +65,7 @@ pub(super) fn choose(
     if x.player != PlayerRef::You {
         return Err("compile:chosen up to player".into());
     }
-    // 254 is `SOURCE_WORD` in `gx-core::exec::choice::objs`.
-    if x.n == 0 || x.n == 254 {
+    if x.n == 0 {
         return Err("engine:chosen up to count".into());
     }
     if !matches!(
@@ -116,8 +118,7 @@ pub(super) fn choose(
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
     let mask = t.reg()?;
-    t.lines
-        .push(format!("ADD r{k}, {seat}, #{}", u32::from(n) << 8));
+    emit_choose_objs_word(k, &seat, 0, n, choose_objs::PLAIN, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     Ok(())
 }

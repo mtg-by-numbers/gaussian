@@ -1,0 +1,42 @@
+# Four seats. A real enchantment (Oracle id 238b270c-152a-48e5-a955-65f5cb80c174)
+# hears every Forest tapped for mana and adds one more {G} for that Forest's
+# controller, not for its own (CR 106.12a, 605.4a, 605.1b). p2 controls it and p1
+# taps p1's Forest: p1 has {G}{G}, p2 nothing, with no stack. A land that is
+# not a Forest adds nothing more.
+scenario a-real-global-tapped-for-mana-trigger-adds-for-the-tapper
+cites 605.4
+source cr-rule 605.4
+seats 4
+format commander
+tag mana trigger oracle multiplayer
+def "Lush Bloom" oracle 238b270c-152a-48e5-a955-65f5cb80c174
+def "Lone Tree" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Cliff Edge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p2 battlefield "Lush Bloom" as @bloom
+card p1 battlefield "Lone Tree" as @f1
+card p1 battlefield "Cliff Edge" as @m1
+card p2 battlefield "Lone Tree" as @f2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+pool p1 1
+pool p2 0
+
+[actions]
+p1 activate @f1
+
+[expect]
+tapped @f1
+pool p1 3
+pool p2 0
+count p1 stack 0

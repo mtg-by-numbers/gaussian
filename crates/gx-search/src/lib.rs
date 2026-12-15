@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod batched;
 pub mod clair;
 pub mod determinise;
 pub mod eval;

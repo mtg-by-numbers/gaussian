@@ -7,17 +7,19 @@
 //! | `Discard::Cards { One(p), Count(p's hand) }` ("discard your hand") | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ ...; SET_ADD sN, r, #0; NEXT`; `MOVE_SET sN, #3, #4`: every card, no choice | 701.9a, 101.3 |
 //!
 //! A card a replacement sent elsewhere (madness exiles it) was still
-//! discarded, so it stays in the set (CR 702.35a); a count, a sum or a move
-//! over the set tests the cards where they now are. A discard by several players, a count that is neither a
+//! discarded, so it stays in the set (CR 702.35a, 701.9c) and a count, a sum
+//! or a move over the set reads it wherever it now is (CR 400.7j), unlike a
+//! mill's set, which also tests the graveyard (`mill_this_way`). A discard by several players, a count that is neither a
 //! constant of 1 to 31 nor the hand, one in a batch (the choice suspends the
 //! routine) or at random refuse by name.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, each_obj, filter_ref, player, sacrifice};
+use super::{Compiled, Text, each_obj, emit_choose_hand_word, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Zone};
 use gx_ir::value::Value;
+use gx_prog::op::choose_hand;
 
 /// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
 const PICK_MAX: i32 = 31;
@@ -54,8 +56,8 @@ pub(super) fn line(
             let any = filter_ref(c, &Filter::Any, t.st)?;
             let seat = player(who, t)?;
             let k = t.reg()?;
-            let word = u32::try_from(*n).map_err(|_| "engine:discard this way count")? << 8;
-            t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
+            let n = u8::try_from(*n).map_err(|_| "engine:discard this way count")?;
+            emit_choose_hand_word(k, &seat, n, n, choose_hand::HAND, c, t);
             t.lines.push(format!("CHOOSE_HAND r{reg}, {any}, r{k}"));
         }
         Value::Count(s)
@@ -71,6 +73,7 @@ pub(super) fn line(
         .push(format!("MOVE_SET s{reg}, #{GRAVEYARD}, #{cause}"));
     sacrifice::record_this_way(t);
     t.this_way.note_milled();
+    t.this_way.note_discarded();
     if *who == gx_ir::filter::PlayerRef::You {
         t.this_way.note_yours();
     }

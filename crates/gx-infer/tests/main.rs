@@ -18,6 +18,7 @@ macro_rules! files {
 
 files! {
     attn_net = "attn_net.rs",
+    batch_uds = "batch_uds.rs",
     file = "file.rs",
     kit = "kit.rs",
     mlp2_net = "mlp2_net.rs",

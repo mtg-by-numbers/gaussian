@@ -1,5 +1,6 @@
 # A "whenever a creature dies" watcher does not trigger on a creature that
-# is exiled, and a dying creature does trigger it.
+# is exiled, and a dying creature does trigger it. Each move is made by a spell
+# a player casts, and the trigger the death puts on the stack is resolved.
 scenario dies-trigger-reads-the-move
 cites 603.6c 603.2
 source cr-rule 603.6c
@@ -9,26 +10,38 @@ tag trigger zone
 def "Gravewatch Heron" creature 1/1 ability "Stub Death Watch"
 def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
 def "Reed Vole" creature 2/2
+def "Quick Snap" instant cost {B} target creature does "DESTROY r0; RET"
+def "Banish" sorcery cost {0} target creature does "EXILE r0; RET"
 
 [setup]
 card p1 battlefield "Gravewatch Heron"
 card p2 battlefield "Marsh Vole" as @bear
 card p2 battlefield "Reed Vole" as @gone
+card p1 hand "Banish" as @ban
+card p1 hand "Quick Snap" as @snap
+mana p1 {B}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
 [actions]
-p1 op EXILE @gone
+p1 cast @ban target @gone
+p1 pass
+p2 pass
 
 [expect]
+zone @gone exile
 count p2 exile 1
 events TriggerPend 0
+decision p1 priority main1
 
 [actions]
-p1 op DESTROY @bear
+p1 cast @snap target @bear
+p1 pass
+p2 pass
 
 [expect]
+zone @bear graveyard
 count p2 graveyard 1
 events TriggerPend 1

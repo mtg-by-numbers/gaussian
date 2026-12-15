@@ -1,4 +1,4 @@
-# "Whenever you attack with two or more creatures, draw a card" (CR 508.3d):
+# A trigger on you attacking with two or more creatures draws a card (CR 508.3d):
 # a real card's trigger hears the whole declaration of attackers once.
 # The first seat declares three creatures: the second makes the declaration
 # two or more and the trigger is put on the stack once; the third adds none.

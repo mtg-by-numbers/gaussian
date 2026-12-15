@@ -365,6 +365,27 @@ fn max_blockers(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `block-extra N [SCOPE] [who "FILTER"]`: the creatures in scope can block `N`
+/// additional creatures (CR 509.1a), the source itself by default. The count
+/// rides in the word's `pips` as its decimal text.
+fn block_extra(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = c.uint("an additional block count")?;
+    if !(1..=255).contains(&n) {
+        return err(line, format!("block-extra {n}: 1 to 255"));
+    }
+    let (scope, who) = scope_and_who(c, line)?;
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind: CheckKind::BlockExtra,
+        scope,
+        flags: 0,
+        pips: Some(n.to_string()),
+        by: None,
+        who,
+    });
+    Ok(())
+}
+
 /// `combat-check cant-attack-you [SCOPE] [or-planeswalkers] [who "FILTER"]` and
 /// `combat-check cant-attack-unless "FILTER" [SCOPE] [who "FILTER"]`: the
 /// creatures in scope (that pass `who`) can't attack the source's controller,
@@ -455,6 +476,11 @@ pub const WORDS: &[Word] = &[
         name: "max-blockers",
         parse: max_blockers,
         help: "max-blockers N [SCOPE] [who \"FILTER\"]: creatures in scope can't be blocked by more than N creatures (CR 509.1b); self by default, your-creatures or all with who for a static over others",
+    },
+    Word {
+        name: "block-extra",
+        parse: block_extra,
+        help: "block-extra N [SCOPE] [who \"FILTER\"]: creatures in scope can block N additional creatures (CR 509.1a); self by default, your-creatures or all with who for a static over others",
     },
     Word {
         name: "combat-check",

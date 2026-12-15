@@ -1,6 +1,6 @@
-# A real creature (Oracle id 1ef2415f-f88f-41fb-b084-ea52631a60c1): "Whenever
-# another multicolored creature you control dies, return it to its owner's
-# hand at the beginning of the next end step." Two such creatures die at once:
+# A real creature (Oracle id 1ef2415f-f88f-41fb-b084-ea52631a60c1) whose watcher
+# returns each other multicolored creature its controller owns to its owner's
+# hand at the next end step after it dies. Two such creatures die at once:
 # each makes its own ability and its own delayed trigger, holding its own card
 # (CR 603.7c, 400.7). Both cards are in the graveyard until the end
 # step, and both are in the hand after it. Four seats.

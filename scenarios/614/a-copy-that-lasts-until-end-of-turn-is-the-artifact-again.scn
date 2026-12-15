@@ -1,0 +1,51 @@
+# A permanent that enters as a copy only until end of turn is the copy through the end step and
+# the printed artifact again after the cleanup step (CR 614.1c, 514.2). Four seats.
+scenario a-copy-that-lasts-until-end-of-turn-is-the-artifact-again
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag copy entry duration oracle
+def "Stand-in Mirror" oracle 4d67e2a7-4aa7-44cc-853b-500d7aac046d
+def "Stand-in Hulk" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+
+[setup]
+card p3 battlefield "Stand-in Hulk" as @hulk counter +1/+1 3
+card p1 hand "Stand-in Mirror" as @mirror
+mana p1 {R}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @mirror
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @hulk
+
+[expect]
+has-type @mirror creature
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+has-type @mirror creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+not-type @mirror creature
+has-type @mirror artifact
+zone @mirror battlefield

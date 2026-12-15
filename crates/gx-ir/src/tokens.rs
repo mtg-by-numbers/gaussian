@@ -56,6 +56,9 @@ impl TokenFace {
     }
 }
 
+/// A token's size worked out as it is made: power, then toughness (CR 208.2).
+pub type Size = (Value, Value);
+
 /// "Create N tokens" (CR 701.7a): how many, who creates them and what
 /// they are.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -109,6 +112,21 @@ pub struct CopyTokens {
     pub who: PlayerRef,
     /// The object copied.
     pub of: crate::filter::ObjRef,
+    /// Copy exceptions applied as part of the copiable values (CR 707.9b).
+    pub except: CopyExcept,
+    /// Each token enters tapped (CR 701.7a, 110.5b).
+    pub tapped: bool,
+}
+
+/// "For each object of a set, create a token that is a copy of it" (CR 707.2,
+/// 701.7a, 608.2f): one token per member, all made together; the members are read
+/// as they are when the effect resolves.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CopyEach {
+    /// The player who creates them.
+    pub who: PlayerRef,
+    /// The objects copied.
+    pub of: crate::filter::ObjSet,
     /// Copy exceptions applied as part of the copiable values (CR 707.9b).
     pub except: CopyExcept,
     /// Each token enters tapped (CR 701.7a, 110.5b).

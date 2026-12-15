@@ -192,10 +192,10 @@ fn an_attacking_target_player_refuses() {
 }
 
 /// "Attacking you or a planeswalker you control" compiles to its own atom
-/// (CR 508.1b, 506.4c), `Relation::You` only; any other relation refuses by
-/// name.
+/// (CR 508.1b, 506.4c), for `Relation::You` and `Relation::Opponent`; any other
+/// relation refuses by name.
 #[test]
-fn an_attacking_player_or_walker_filter_compiles_for_you_only() {
+fn an_attacking_player_or_walker_filter_compiles_for_you_and_opponents() {
     let body = Body {
         targets: Vec::new(),
         effects: vec![Effect::Destroy(battlefield(Filter::AttackingPlayerOrWalker(
@@ -204,9 +204,17 @@ fn an_attacking_player_or_walker_filter_compiles_for_you_only() {
         ..Default::default()
     };
     compile(&body, &Subtypes::default()).expect("the filter compiles");
+    let opp = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Destroy(battlefield(Filter::AttackingPlayerOrWalker(
+            Relation::Opponent,
+        )))],
+        ..Default::default()
+    };
+    compile(&opp, &Subtypes::default()).expect("the opponents' filter compiles");
     assert_eq!(
         refusal(Effect::Destroy(battlefield(
-            Filter::AttackingPlayerOrWalker(Relation::Opponent)
+            Filter::AttackingPlayerOrWalker(Relation::TargetPlayer(0))
         ))),
         "engine:attacking player or planeswalker relation"
     );
@@ -280,14 +288,16 @@ fn a_lasting_effect_on_a_target_players_objects_compiles() {
 }
 
 #[test]
-fn a_nested_relation_to_a_target_player_refuses() {
-    // Under a negation the relation is no loop guard: still refused by name.
-    assert_eq!(
-        refusal(Effect::Destroy(battlefield(Filter::Not(Box::new(
-            Filter::Controller(Relation::TargetPlayer(0))
-        ))))),
-        "engine:target player not built"
-    );
+fn a_nested_relation_to_a_target_player_compiles() {
+    // A negated relation is the atom's `NE` (CR 109.4, 115.1): no refusal.
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Destroy(battlefield(Filter::Not(Box::new(
+            Filter::Controller(Relation::TargetPlayer(0)),
+        ))))],
+        ..Default::default()
+    };
+    assert!(compile(&body, &Subtypes::default()).is_ok());
 }
 
 #[test]

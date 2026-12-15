@@ -1,0 +1,53 @@
+# A real creature card printed */*+1 (Oracle id 7fd7457a-388d-4cca-a7cf-86b4ea922037)
+# whose characteristic-defining ability makes its power equal to the number of card
+# types among the cards in all graveyards and its toughness that number plus one
+# (CR 205.2a, 208.2a, 604.3a, 613.4a). Two creature cards count as one type, so the
+# four cards of three types make it 3/4; a type whose last card leaves the
+# graveyards takes one off both sides, and the copy in hand reads the same.
+scenario a-card-types-cda-counts-types-and-adds-to-toughness
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag multiplayer layer cda oracle
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quiet Shrine" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+def "Errand Abroad" oracle 0012bc78-e69d-4a67-a302-e5fe0dfd4407
+def "Yard Hound" oracle 7fd7457a-388d-4cca-a7cf-86b4ea922037
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Yard Hound" as @hound
+card p1 hand "Yard Hound" as @held
+card p1 graveyard "Plain Bear"
+card p2 graveyard "Plain Bear"
+card p3 graveyard "Quiet Shrine" as @shrine
+card p4 graveyard "Errand Abroad"
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+turn p1 main1 number 3
+priority p1
+
+[expect]
+power @hound 3
+toughness @hound 4
+power @held 3
+toughness @held 4
+
+[actions]
+p3 op MOVE @shrine exile
+
+[expect]
+power @hound 2
+toughness @hound 3
+power @held 2
+toughness @held 3

@@ -440,3 +440,54 @@ fn a_continuous_table_seats_hbot_under_autopay_shard_a() {
     assert_eq!(done.games, 1);
     assert_eq!(done.bad, 0);
 }
+
+/// An error's signature names its variant and no payload; a halt keeps its kind (#5173).
+#[test]
+fn an_error_signature_is_the_variant_alone_shard_b() {
+    for (message, want) in [
+        ("Illegal { code: 9, slot: 3 }", "Illegal"),
+        ("Stuck(17)", "Stuck"),
+        ("Error { at: \"apply\", what: \"OutOfRange\" }", "apply:OutOfRange"),
+        (
+            "Error { at: \"apply\", what: \"Stall(CapacityExceeded { what: Pending, need: 1 })\" }",
+            "apply:Stall",
+        ),
+        ("halt: Capacity(Stack)", "halt:Capacity"),
+        ("seat: Link", "seat"),
+        ("none", "none"),
+    ] {
+        assert_eq!(play::error_variant(message), want, "{message}");
+    }
+}
+
+/// The soak writes a ledger beside its rows: each dealt card with its game count, each used
+/// action with its own, and a land is played where a card is dealt (#5173).
+#[test]
+fn the_soak_writes_a_ledger_of_dealt_cards_and_used_actions_shard_c() {
+    let dir = scratch("ledger");
+    let rf = run_file(6, 20_000, "[\"0123\"]", "stop_after_cycles = 1\n");
+    let Some(done) = run(&rf, &opts(&dir)) else {
+        return;
+    };
+    let text = std::fs::read_to_string(dir.join("ledger/ledger.tsv")).expect("a ledger");
+    let rows: Vec<Vec<&str>> = text.lines().map(|l| l.split('\t').collect()).collect();
+    assert!(rows.iter().all(|f| f.len() == 4 && matches!(f[0], "D" | "E" | "U" | "O")), "{text}");
+    // The most games any line of this kind (and key, for `U`) counts.
+    let games = |kind: &str, key: &str| -> u64 {
+        let wants = |f: &&Vec<&str>| f[0] == kind && (kind == "D" || f[2] == key);
+        rows.iter()
+            .filter(wants)
+            .map(|f| f[3].parse::<u64>().expect("a count"))
+            .max()
+            .unwrap_or(0)
+    };
+    let clean = done.games - done.bad;
+    assert!(games("D", "") <= clean && games("D", "") > 0, "{text}");
+    assert!(games("U", "land") > 0 && games("U", "cast") > 0, "{text}");
+    assert!(games("U", "land") <= clean, "a card is used at most once per game");
+    // What a priority decision lists is counted: every card cast was offered, a card in play
+    // stands (`s`), and a card's triggered and static counts are written once per block.
+    assert!(games("O", "cast") >= games("U", "cast") && games("O", "land") >= games("U", "land"), "{text}");
+    assert!(games("U", "s") > 0, "{text}");
+    assert!(rows.iter().any(|f| f[0] == "E" && f[2] != "0"), "a card with a triggered ability: {text}");
+}

@@ -1,0 +1,43 @@
+# A real sorcery (Oracle id 619ef7e1-33cd-4470-a1d4-83c5f1f5c31e): a target
+# player discards two cards, then draws as many as they discarded that way.
+# One of p2's cards reveals itself and shuffles into its owner's library
+# instead of reaching a graveyard (Oracle id
+# 6c1d22d4-f28e-4041-a9b6-1575e8929b61). It was still discarded (CR 701.9c),
+# so p2 draws two cards: the count does not read the graveyard. The library is
+# hidden, so the card is not among the ones the effect can still find
+# (CR 400.7j), but a count needs no card.
+scenario a-discard-count-reads-a-card-shuffled-into-the-library
+cites 701.9c
+source cr-rule 701.9c
+seats 2
+format duel
+def "Stand-in Forget" oracle 619ef7e1-33cd-4470-a1d4-83c5f1f5c31e
+def "Card N" oracle 6c1d22d4-f28e-4041-a9b6-1575e8929b61
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Forget" as @spell
+mana p1 {U}{U}
+card p2 hand "Card N" as @nexus
+card p2 hand "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+tape shuffle p2 5 6 1 2 3 4
+p1 cast @spell target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @nexus
+p2 choose @bear
+
+[expect]
+zone @bear graveyard
+count p2 hand 2

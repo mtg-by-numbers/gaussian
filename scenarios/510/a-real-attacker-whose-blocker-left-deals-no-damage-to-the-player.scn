@@ -1,0 +1,38 @@
+# A 3/3 attacker is blocked by a 2/2 that leaves the battlefield before
+# damage. The attacker stays blocked and, with no blocker left, assigns no
+# combat damage: the player it attacked keeps their life (CR 510.1c).
+scenario a-real-attacker-whose-blocker-left-deals-no-damage-to-the-player
+cites 510.1c
+source cr-rule 510.1c
+seats 2
+format duel
+tag combat oracle
+def "Stone Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stone Ox" as @atk
+card p2 battlefield "Field Hound" as @blk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p2 block @blk @atk
+p1 op MOVE @blk exile
+
+[expect]
+blocked @atk
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 20
+damage @atk 0

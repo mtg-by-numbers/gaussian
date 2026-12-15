@@ -66,6 +66,7 @@ fn face(mods: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json(&format!(
             r#"{{"characteristics":{{"card_types":["Artifact"],"color_indicator":[],"defense":null,"loyalty":null,
                 "mana_cost":[{{"Generic":2}},{{"Color":"Blue"}}],"power_toughness":null,"subtypes":[],"supertypes":[]}},

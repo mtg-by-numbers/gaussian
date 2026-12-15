@@ -91,6 +91,38 @@ fn game(shape: &mut Shape, r: &Real) {
     note(shape, "file", &header_line(&h));
 }
 
+/// Plays until the first cleanup discard (`Choose` over hand) so `wire.txt`
+/// pins the pick-list `min` and `max` fields too.
+fn discard_ask(shape: &mut Shape, r: &'static Real) {
+    let setup = gx_server::real::setup(r, gx_server::real::SEED, false);
+    let mut s = Session::new(&r.book, r.names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..200 {
+        let mut ask = None;
+        for seat in 0..N as u8 {
+            for line in s.take_out(seat) {
+                note(shape, "server", &line);
+                let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                if wire::kind(&v) == "decision" {
+                    if v.get("min").is_some() {
+                        return;
+                    }
+                    ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
+                }
+            }
+        }
+        let Some((seat, a)) = ask else { break };
+        let id = a
+            .options
+            .iter()
+            .find(|o| matches!(o.act.as_str(), "keep" | "pass" | "done"))
+            .or(a.options.first())
+            .map_or(0, |o| o.id);
+        s.answer(seat, &Answer { tag: a.tag, ids: vec![id] })
+            .unwrap_or_else(|e| panic!("{}", e.reason()));
+    }
+    panic!("wire_golden: no Choose decision with min/max reached");
+}
+
 /// The golden file's client kinds, every server kind and `bye`.
 fn candidates(shape: &Shape) -> BTreeSet<String> {
     let mut c: BTreeSet<String> = BTreeSet::new();
@@ -344,6 +376,7 @@ fn the_wire_message_set_is_pinned() {
     };
     let mut shape = Shape::new();
     game(&mut shape, r);
+    discard_ask(&mut shape, r);
     let cands = candidates(&shape);
     let mut taken = table(&mut shape, r, &cands);
     taken.extend(closing(r, &cands));

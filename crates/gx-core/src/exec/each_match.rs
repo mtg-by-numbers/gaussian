@@ -14,6 +14,19 @@ use super::mutants::{fails, unseen};
 use crate::exec::{Exec, ExecError, SEAT_LIMIT};
 
 impl Exec<'_> {
+    /// Fills `cx.meld_name` and `cx.source_name` for filter `f` (CR 701.42b, 201.2a, 201.5).
+    pub(crate) fn fill_names<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        d: &G::Derived,
+        f: &pf::Filter,
+        cx: &mut FilterCx,
+    ) where
+        G::Derived: Buffer,
+    {
+        crate::filter_cx::fill_names(g, &d.view(), self.work.derive.prog, f, cx, self.stack_obj);
+    }
+
     /// The objects attached to `source` as it left, when it is gone and `f`
     /// asks what is attached to it (CR 113.7a, 608.2h); `None` otherwise. A
     /// record cut short (more attached than it holds) is a pool capacity
@@ -103,6 +116,8 @@ impl Exec<'_> {
         let source = self.ctx_of(Ctx::Source);
         let mut cx = FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
+            // CR 115.1c: the seats in the game, read by a per-seat control test.
+            seats: super::seats(g) as u8,
             source,
             attached: if f.reads_attached() {
                 crate::trigger::attached_of(g.regions().slots, source)
@@ -121,9 +136,11 @@ impl Exec<'_> {
             mark: crate::target::mark_of(g, f, source),
             ..FilterCx::default()
         };
+        self.fill_names(g, d, f, &mut cx);
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
         // source's own, read only for an atom that asks for it.
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
+        self.fill_event(g, f, &mut cx); // CR 603.2
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.

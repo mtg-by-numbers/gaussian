@@ -26,6 +26,10 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::ZoneChange",
     "EventSpec::Turn",
     "EventSpec::Object",
+    // A block pair (CR 509.3a, 509.3d), `TriggerEvent::{Blocks, BecomesBlockedBy}`.
+    "EventSpec::Pair",
+    "PairEvent::Blocks",
+    "PairEvent::BecomesBlockedBy",
     "EventSpec::Player",
     "EventSpec::Spell",
     "EventSpec::Batch",
@@ -59,22 +63,39 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::LeavesGraveyard",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
     "ObjectEvent::PhasesOut",
+    // "When this creature becomes monstrous" (CR 701.37a), `TriggerEvent::BecomesMonstrous`.
+    "ObjectEvent::BecomesMonstrous",
+    // "Whenever a creature connives" (CR 701.50f), `TriggerEvent::Connives`.
+    "ObjectEvent::Connives",
+    // "Whenever a creature fights" (CR 701.14a), `TriggerEvent::Fights`.
+    "ObjectEvent::Fights",
+    // "Whenever this Vehicle becomes crewed" (CR 702.122e), `TriggerEvent::Crewed`.
+    "ObjectEvent::Crewed",
     // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
     // Attachment state (CR 301.5, 303.4, 700.9), `lower::transform::state`.
     "ObjectState::Equipped",
     "ObjectState::Enchanted",
+    // "Unblocked attacking creature" (CR 509.1h), `lower::transform::state`.
+    "ObjectState::Unblocked",
     "KeywordAction::Transform",
     "KeywordAction::Convert",
     "PlayerEvent::GainsLife",
     "PlayerEvent::LosesLife",
     // "Whenever a player loses the game" (CR 603.9), `TriggerEvent::PlayerLoses`.
     "PlayerEvent::LosesGame",
+    // A trigger on losing control of an object, or on an opponent gaining control of one from you (CR 603.10d).
+    "PlayerEvent::LosesControl",
+    "EventSpec::ControlChanges",
     // "Whenever you sacrifice a permanent" (CR 701.21a), `TriggerEvent::Sacrifices`.
     "PlayerEvent::Sacrifices",
+    // "Whenever you create a token" (CR 111.2, 603.2), `TriggerEvent::CreatesToken`.
+    "PlayerEvent::CreatesToken",
     // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.
     "PlayerEvent::CommitsCrime",
+    // "Whenever you expend N" (CR 700.14), `TriggerEvent::Expends`.
+    "PlayerEvent::Expends",
     // "Whenever you get {E}" (CR 107.14), `TriggerEvent::GetsEnergy`.
     "PlayerEvent::GetsEnergy",
     "PlayerEvent::Draws",
@@ -124,6 +145,8 @@ pub const LOWERED: &[&str] = &[
     "CostPart::DiscardHand",
     "CostPart::Life",
     "CostPart::Energy",
+    "CostPart::Exert",
+    "CostPart::TapHost",
     // A tap of other permanents (CR 602.2b) and crew's total-power tap
     // (CR 702.122a); the constraint is crew's own.
     "CostPart::Constrained",
@@ -249,11 +272,14 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::BecomeNight",
     "PlayerEvent::DayNightChanges",
     "KeywordAction::Venture",
+    "KeywordAction::TakeInitiative",
     "KeywordAction::Explore",
     "KeywordAction::Connive",
     "KeywordAction::TakeExtraTurn",
     "KeywordAction::Monstrosity",
     "ObjectKeywordAction::PhaseOut",
+    "ObjectKeywordAction::Airbend",
+    "ObjectKeywordAction::Detain",
     "Operation::KeywordEach",
     "KeywordAction::Amass",
     "KeywordAction::TapOrUntap",
@@ -265,6 +291,14 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Earthbend",
     "KeywordAction::Recruit",
     "KeywordAction::Endure",
+    "KeywordAction::Forage",
+    "KeywordAction::Blight",
+    "KeywordAction::Airbend",
+    "KeywordAction::Detain",
+    "KeywordAction::CollectEvidence",
+    "CostPart::Keyword",
+    "CostKeyword::Blight",
+    "CostKeyword::Forage",
     "ActivatedKeyword::Exhaust",
     "ActivatedKeyword::Boast",
     "ManaProduction::Amount",

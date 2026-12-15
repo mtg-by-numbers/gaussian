@@ -23,7 +23,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::effect::Destination;
+use crate::effect::{Counter, Destination};
 use crate::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
 use crate::flow::Cond;
 use crate::value::Value;
@@ -104,6 +104,10 @@ pub enum Rest {
     /// The bottom of the library, in an order the player chooses and shows to
     /// nobody (CR 401.4).
     BottomChosen,
+    // SIGN: #3495, appended
+    /// The cards not taken stay in the library where they are, and nothing
+    /// is put back: a later instruction shuffles (CR 401.4, 701.24a).
+    Stay,
 }
 
 // SIGN: #4369 PR 3, appended
@@ -391,5 +395,57 @@ pub enum Library {
         player: PlayerRef,
         /// How many cards from the top.
         n: u8,
+    },
+    /// Put `from` onto the battlefield under `controller`, tapped if `tapped`,
+    /// with optional entering `counters`, and attacking `at` (or the
+    /// controller's choice of a player or planeswalker when `None`; CR 508.4,
+    /// 506.3, 400.6, 110.2a, 122.6). Appended variant.
+    PutAttacking {
+        /// What moves onto the battlefield.
+        from: Chosen,
+        /// Who controls it as it enters.
+        controller: PlayerRef,
+        /// It enters tapped (CR 614.1d).
+        tapped: bool,
+        /// Optional entering counter kind and count (CR 122.6).
+        counters: Option<(crate::effect::Counter, Value)>,
+        /// The player it attacks, or `None` for the controller's choice.
+        at: Option<PlayerRef>,
+    },
+    // SIGN: #5159 batch d, appended
+    /// `player` reveals the top `n` cards of their library (CR 701.20a); an opponent
+    /// `player` chooses separates them into two piles, either of which may be empty
+    /// (CR 700.3, 700.3d); `player` puts one pile into their hand and the other where `rest`
+    /// says (CR 401.4: [`Rest::BottomChosen`], an order they choose; [`Rest::Graveyard`]).
+    /// The cards stay in the library while they are separated (CR 700.3c).
+    RevealPiles {
+        /// Whose library, who reveals and chooses a pile.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: u8,
+        /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
+        rest: Rest,
+    },
+    // SIGN: #3495, appended
+    /// [`Library::RevealArrange`] onto the battlefield under `player`'s
+    /// control, each card taken entering with `count` counters of `counter`
+    /// (CR 701.20a, 110.2a, 122.6, 614.1c).
+    RevealArrangeCounters {
+        /// Who reveals and chooses, and whose library.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+        /// What a taken card must be.
+        pick: Filter,
+        /// How many are taken.
+        take: Take,
+        /// It enters tapped.
+        tapped: bool,
+        /// The kind of counter it enters with.
+        counter: Counter,
+        /// How many of them.
+        count: Value,
+        /// Where the others go.
+        rest: Rest,
     },
 }

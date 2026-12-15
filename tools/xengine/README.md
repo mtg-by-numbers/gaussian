@@ -254,6 +254,26 @@ that gaussian and a partner both support.
   outside the repository. Only the sister engine's pool hash (inside a corpus file) and counts-only
   summaries may ever be committed.
 
+- **Export and import (`fuzz/export.py`, `fuzz/summary.py import`, #3695)**: `export.py export --corpus DIR --out OUT`
+  writes the decks and `.ids.tsv` files, `seeds.tsv` (`pair<TAB>seed`), `RUN.tsv` (run seed, deck size, pool hash,
+  profile), `DIGESTS.tsv` (sha256 per deck file, to prove the other host regenerated them identically) and `FILES.txt`,
+  the only paths the outside runner may copy; `export.py check --out OUT` exits 1 for a listed file outside that set.
+  The runner and its driver stay outside the repository. `summary.py import --counts C --export OUT --into PRIVATE.json`
+  reads the returned counts file (`schema fuzz/counts/1`: games, identical, `excluded_by_reason`, `classes`, `pool_hash`,
+  `deck_digests`; any other field, a name included, is refused, as are a pool hash or deck digests that differ from the
+  export) and adds it to the private summary.
+- **Format `partner-b` (#3697)**: `export.py export ... --format partner-b --start start.jsonl` takes the file that
+  `xengine --deal ordered --start-out` wrote for the corpus and adds `decks/pXX/*.order.tsv` (`index<TAB>Oracle id`,
+  every card in the order the ordered deal deals it) and `start.jsonl`, refusing a start file whose seeds, decks or
+  deal order do not fit the corpus. The order is carried by the start file and the order files, not by the partner's
+  match constructor, so the driver deals from them and need not keep decklist order. `canon_map.rs` names no engine and
+  reads the start line as a per-seat card order, so it needs no change for the partner's trace. The result import is
+  the one above; `summary.py import` reads `format` from `RUN.tsv` and, for `partner-b`, also tags every class
+  `edition-check` (private summary key `edition_check`, class to count, and the headline): the partner's rules
+  edition differs from ours, so a first difference is edition drift until someone has read the class. A row of
+  `known-classes.tsv` whose `corpus` is `fuzz-partnerb-*` is scoped to every corpus of that family (`standing.for_corpus`,
+  fnmatch) and to none outside it; such rows stay in the private summary, never committed with third-party content.
+
 ```sh
 python3 -I tools/xengine/fuzz/pool.py build --facts FACTS.tsv --partner-ids PARTNER.txt \
   --format legacy --profile sister --pin gaussian=SHA --out OUT_POOL
@@ -264,3 +284,7 @@ python3 -I tools/xengine/fuzz/fuzzdeck.py self-check
 python3 -I tools/xengine/fuzz/fuzzdeck.py corpus --facts FACTS.tsv --pool OUT_POOL \
   --pairs 4 --seed 1 --profile mixed --deck-size 60 --out OUT_CORPUS
 ```
+
+### The card ledger (#5173)
+
+After each block the soak appends to `GX_SOAK_DIR/ledger/ledger.tsv`, after the cursor is saved (a kill loses a block's lines and never doubles them); a batch run does the same into the file `GX_LEDGER` names. Only a game that ended clean counts. `D<TAB>oracle<TAB>abilities<TAB>games` says a card was in a deck of that many games and has that many activated abilities; `U<TAB>oracle<TAB>key<TAB>games` says its key (`land`, `cast`, `a<i>` for activated ability `i` in printed order, mana abilities included) was used in that many. `tools/xengine/fuzz/cardledger.py fold --ledger FILE --pool IDS --out DIR` sorts every pool card into never dealt, dealt and nothing used, partly played or full (a land play or a cast and every activated ability), prints "compiled cards with every ability played in a clean game: X of N", and writes `weights.tsv`, which `fuzzdeck.py corpus --weights` multiplies into the spell weights so the next decks are dealt toward what is unplayed. `E<TAB>oracle<TAB>triggers<TAB>statics` gives its triggered and static counts; key `t<i>` is triggered ability `i` put on the stack (read from the stack at each priority decision) and `s` is the card standing on the battlefield (its statics in force), both needed for `full`; `O<TAB>oracle<TAB>key<TAB>games` counts a key in a priority decision's legal list (offered; `t` and `s` are never listed), and `fold` also writes `unused.tsv` (`oracle key offered used`, each key a dealt card never used) and reports keys offered and never used. `a<i>` past a card's count (an ability the card was granted) is counted apart in the report. The loop: the soak or a batch run writes the ledger, `cardledger.py fold` writes the weights, `fuzzdeck.py corpus --weights` deals the next decks. A seat with `policy = "coverage"` (`gx-policy`, `fixed-commander` that takes a mode, option or "may" other than its default one time in two, seeded) reaches the kicked, modal and optional branches the default rule player never takes. The soak plays four-seat Commander tables of committed lists; a batch run (`GX_LEDGER=FILE play RUNFILE`) is what plays the generated two-seat decks.

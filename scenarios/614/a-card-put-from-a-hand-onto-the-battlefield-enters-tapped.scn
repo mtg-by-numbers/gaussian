@@ -1,10 +1,10 @@
-# "You may put a land card from your hand onto the battlefield tapped": a
-# card the instruction puts enters tapped, as the instruction says, and a card
-# whose own replacement says so enters tapped through the same put (614.1d).
-# Around those two facts, the choice is the spell's controller's, made as it
-# resolves (608.2d), and it may be declined; a card that fails the filter is
-# not offered; and a hand with no matching card asks nothing at all. Only
-# 614.1d is cited: it is the fact a mutant breaks, and the other rows are
+# An instruction that puts a land card from a hand onto the battlefield
+# tapped: a card the instruction puts enters tapped, as the instruction
+# says, and a card whose own replacement says so enters tapped through the same
+# put (614.1d). Around those two facts, the choice is the spell's controller's,
+# made as it resolves (608.2d), and it may be declined; a card that fails the
+# filter is not offered; and a hand with no matching card asks nothing at all.
+# Only 614.1d is cited: it is the fact a mutant breaks, and the other rows are
 # guards (16 "Dry proves nothing").
 scenario a-card-put-from-a-hand-onto-the-battlefield-enters-tapped
 cites 614.1d
@@ -12,8 +12,8 @@ source cr-rule 614.1d
 seats 2
 format duel
 tag resolve put
-def "Hearth Survey" sorcery cost {0} filter "land in-hand" does "CHOOSE_HAND r0, #0, ctx.controller; BATCH_OPEN; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #2; BATCH_CLOSE; RET"
-def "Hearth Survey Tapped" sorcery cost {0} filter "land in-hand" does "CHOOSE_HAND r0, #0, ctx.controller; BATCH_OPEN; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; NEXT #2; BATCH_CLOSE; RET"
+def "Hearth Survey" sorcery cost {0} filter "land in-hand" does "LOAD r2, #256; MUL r2, r2, #256; ADD r2, r2, ctx.controller; CHOOSE_HAND r0, #0, r2; BATCH_OPEN; FOR_EACH_IN r1, s0, #8; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #5; BATCH_CLOSE; RET"
+def "Hearth Survey Tapped" sorcery cost {0} filter "land in-hand" does "LOAD r2, #256; MUL r2, r2, #256; ADD r2, r2, ctx.controller; CHOOSE_HAND r0, #0, r2; BATCH_OPEN; FOR_EACH_IN r1, s0, #8; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; NEXT #5; BATCH_CLOSE; RET"
 def "Chalk Flat" land
 def "Reed Flats" land enters-tapped
 def "Bramble Cub" creature 1/1

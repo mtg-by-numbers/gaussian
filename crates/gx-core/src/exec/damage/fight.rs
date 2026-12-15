@@ -16,8 +16,9 @@
 //! Cost: runs only when a routine holds these ops; nothing on the priority path.
 
 use gx_prog::op::Instr;
-use gx_state::event::EmitStore;
+use gx_state::event::emit::act_kind;
 use gx_state::event::emit::{COLLECT_NONE, set_tail};
+use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone;
@@ -121,6 +122,38 @@ impl Exec<'_> {
         fight_powers(g, d, x, y).is_none()
     }
 
+    /// `Act(FOUGHT)` for each creature of a pair that fought (CR 701.14a, 701.14b):
+    /// one for each, a creature that fights itself only one (CR 701.14c). Staged
+    /// with the pair's damage, so a creature that dies of it still fought.
+    fn stage_fought<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (x, y): (u32, u32),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        // Engine point (CR 701.14a): a fight is never heard.
+        if gx_state::mutant::on("fight-not-an-act") {
+            return Ok(());
+        }
+        let who = if x == y { [x, 0] } else { [x, y] };
+        for o in who.into_iter().filter(|&o| o != 0) {
+            let Some(si) = live(g, o) else { continue };
+            let Some(e) = chars::get(&d.view(), si) else {
+                continue;
+            };
+            let ev = Event::new(EventKind::Act, 0)
+                .with_a(o)
+                .with_seat(e.controller())
+                .with_cause(act_kind::FOUGHT);
+            self.stage(ev, pc)?;
+        }
+        Ok(())
+    }
+
     /// One op of this module.
     pub(in crate::exec) fn fight_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -178,6 +211,7 @@ impl Exec<'_> {
                     if py > 0 {
                         self.stage(crate::exec::damage(y, x, py, false), pc)?;
                     }
+                    self.stage_fought(g, d, (x, y), pc)?;
                 }
                 Ok(())
             }

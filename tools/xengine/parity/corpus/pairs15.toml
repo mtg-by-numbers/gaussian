@@ -1,4 +1,4 @@
-# pairs15: the first fixed lockstep corpus. Fifteen two-seat pairs of 40-card two-colour decks drawn
+# pairs15: the first fixed lockstep corpus. Fifteen two-seat pairs of 60-card two-colour decks drawn
 # from one recent core set's cards that both engines support; each pair plays 8 seeds, so a policy is
 # 120 games. The deck files hold card names and live outside the repository (one directory per pair,
 # named by `id`); the digests below pin them, and lockstep.py stops on any other deck. Regenerate

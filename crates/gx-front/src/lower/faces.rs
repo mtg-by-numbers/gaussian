@@ -8,7 +8,9 @@
 //! [`super::split`]) layouts with exactly two faces lower, a split card of two
 //! Room enchantments as [`Layout::Room`] (CR 709.5), an `adventure` whose
 //! inset carries the Omen subtype as [`Layout::Omen`] (CR 721.1); every other
-//! multi-face layout keeps its one `Layout::<layout>` refusal.
+//! multi-face layout keeps its one `Layout::<layout>` refusal. A `meld` record lowers as
+//! [`Layout::Meld`] (CR 701.42, 712.1) with its partner and melded card named
+//! ([`Lowered::meld`]).
 //! A `prepare` layout with two faces lowers as [`Layout::Prepare`] (CR 723.1): the
 //! card is its main face, and face 1 is the prepare spell, never cast from the
 //! card (CR 723.3, 723.4).
@@ -30,8 +32,27 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
     let [front, rest @ ..] = faces else {
         return Err(vec!["Layout::missing".into()]);
     };
+    // CR 701.42b, 201.2a: the one name a lowered card may test is its meld partner's, since
+    // the compiler reads that name from the program's pair and holds no other.
+    // Another card's name test lowers as before: the compiler refuses a name outside a meld set.
+    let partner = front.meld.as_ref().map(|m| m.0.as_str());
+    if front.layout == "meld"
+        && faces
+            .iter()
+            .any(|f| super::meld::foreign_name(&f.card, partner))
+    {
+        return Err(vec![shape("name filter")]);
+    }
     if rest.is_empty() {
-        return judge_as(schema, front, false);
+        // CR 701.42, 712.1: a meld card, and the card two of them make, is one record each;
+        // the partner and the melded card come from the record's context.
+        let meld = front.layout == "meld";
+        let mut one = judge_as(schema, front, meld)?;
+        if meld {
+            one.layout = Layout::Meld;
+            one.meld = front.meld.clone();
+        }
+        return Ok(one);
     }
     let layout = match (front.layout.as_str(), rest.len()) {
         ("transform", 1) => Layout::Transforming,

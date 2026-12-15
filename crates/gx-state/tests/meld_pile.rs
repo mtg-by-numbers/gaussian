@@ -1,6 +1,6 @@
 //! Meld event emission and pile creation/departure (CR 701.42a, 713.5c, 713.8).
 gx_alloc::install!();
-use gx_state::event::emit::pile::{PILE_MELD, REVERSE_ORDER, pack_comp};
+use gx_state::event::emit::pile::{COMP_TOKEN, MAX_COMPONENTS, MERGE_OVER, PILE_MELD, PILE_MERGE, REVERSE_ORDER, pack_comp, pile_comp};
 use gx_state::event::emit::{NO_BODY, RESOLVE_KIND, RESOLVE_OBJ, face_change, frame_bytes, frame_set, set_tail};
 use gx_state::event::verify::StoreFacets;
 use gx_state::event::{EmitError, Event, EventKind as K, WRITES, emit, emit_batch, open_mark, rollback};
@@ -83,4 +83,55 @@ fn set_face_meld_and_pile_departure() {
     h2.0.piles_free.fill(0);
     let (c, snap2) = (h2.mv(0, 2, bf, Cause::Create, 10), h2.0.clone());
     assert!(matches!(h2.em_res(&meld(c)), Err(EmitError::Capacity(k)) if k.what == Capacity::Pile) && *h2.0 == *snap2);
+}
+
+fn merge(a: ObjRef, card: u16, flags: u8, over: bool) -> Event {
+    let c = if over { MERGE_OVER } else { 0 };
+    Event::new(K::SetFace, 1).with_a(a.to_u32()).with_c(c).with_b(pack_comp(card, 0, 0, flags)).with_cause(face_change::MERGE)
+}
+#[test]
+fn set_face_merge_over_under_and_departure() {
+    let (mut h, bf, gy) = (H::new(), zone::battlefield(n4::N), zone::graveyard(0));
+    let a = h.mv(0, 0, bf, Cause::Create, 10);
+    let ts0 = h.0.slots[a.slot as usize].timestamp;
+    let (snap, m) = h.mark();
+    h.em(merge(a, 11, 0, true));
+    let (s, p) = (h.0.slots[a.slot as usize], h.0.piles[0]);
+    assert!((s.card, s.pile, bit(&h.0.piles_free, 0), s.zone) == (11, 1, false, bf));
+    assert!(s.timestamp > ts0 && s.incarnation == a.incarnation);
+    assert!((p.obj, p.len, p.flags, p.refs) == (a.to_u32(), 2, PILE_MERGE, 1));
+    assert!((p.comp_0_top as u16, p.comp_1 as u16) == (11, 10));
+    h.rb(&snap, m);
+    assert!(h.0.slots[a.slot as usize].pile == 0 && bit(&h.0.piles_free, 0));
+    // Under: the permanent keeps showing its own card; a second merge grows the pile.
+    h.em(merge(a, 11, 0, false));
+    assert_eq!(h.0.slots[a.slot as usize].card, 10);
+    h.em(merge(a, 12, 0, true));
+    let p = h.0.piles[0];
+    assert!((p.len, p.comp_0_top as u16, p.comp_1 as u16, p.comp_2 as u16) == (3, 12, 10, 11));
+    assert_eq!(h.0.slots[a.slot as usize].card, 12);
+    // The pile leaves: every card reaches its owner's graveyard.
+    h.mv(2, a.to_u32(), gy, Cause::Destroy, 0);
+    let mut cards: Vec<u16> = h.seg(gy).iter().map(|&i| h.0.slots[i as usize].card).collect();
+    cards.sort();
+    assert!(cards == [10, 11, 12] && bit(&h.0.piles_free, 0) && h.0.piles[0] == Pile::ZERO);
+}
+#[test]
+fn set_face_merge_token_top_and_limits() {
+    let (mut h, bf) = (H::new(), zone::battlefield(n4::N));
+    let a = h.mv(0, 0, bf, Cause::Create, 10);
+    h.em(merge(a, 11, COMP_TOKEN, true));
+    assert!(h.0.slots[a.slot as usize].status & zone::status::TOKEN != 0);
+    h.em(merge(a, 12, 0, true));
+    assert!(h.0.slots[a.slot as usize].status & zone::status::TOKEN == 0);
+    // A meld pile and a card off the battlefield refuse; a pile of ten stalls.
+    let ex = zone::exile(n4::N);
+    let x = h.mv(0, 1, ex, Cause::Create, 20);
+    assert_eq!(h.em_res(&merge(x, 21, 0, true)), Err(EmitError::BadOperand(K::SetFace)));
+    for i in 3..MAX_COMPONENTS as u16 {
+        h.em(merge(a, 30 + i, 0, false));
+    }
+    let snap = h.0.clone();
+    assert!(matches!(h.em_res(&merge(a, 99, 0, false)), Err(EmitError::Capacity(k)) if k.what == Capacity::Pile) && *h.0 == *snap);
+    assert_eq!(pile_comp(&h.0.piles[0], 0) as u16, 12);
 }

@@ -1,11 +1,12 @@
 //! Compiling `Effect::PlayCards` (CR 608.2g, 608.2d, 118.9): fills `s0` from
 //! the plain zone set and emits `CAST s0, #flags, #65535` with `ONE` (one
-//! card, its caster's choice among the candidates) and without `MAY` (the
-//! enclosing `Effect::May` already asks the optional question).
+//! card, its caster's choice among the candidates). A `May` of the one step is
+//! `ONE | MAY`, the pick list with none on it the only question (CR 608.2d);
+//! the plain step has no `MAY`.
 
 gx_alloc::install!();
 
-use gx_compile::effects::{CAST_FREE, CAST_ONE};
+use gx_compile::effects::{CAST_FREE, CAST_MAY, CAST_ONE};
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::Ability;
@@ -53,7 +54,10 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
         .iter()
         .filter_map(|o| Instr::decode(*o).ok())
         .collect();
-    assert!(ops.iter().any(|i| i.op == Opcode::ChooseMay));
+    assert!(
+        !ops.iter().any(|i| i.op == Opcode::ChooseMay),
+        "no yes or no before the pick list"
+    );
     assert!(ops.iter().any(|i| i.op == Opcode::SetOp));
     assert!(ops.iter().any(|i| i.op == Opcode::ForEachObj));
     assert!(ops.iter().any(|i| i.op == Opcode::SetAdd));
@@ -62,8 +66,8 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
     assert_eq!(casts[0].args[0], Arg::Imm(0), "set s0");
     assert_eq!(
         casts[0].args[1],
-        Arg::Imm(CAST_FREE | CAST_ONE),
-        "FREE and ONE, no MAY"
+        Arg::Imm(CAST_FREE | CAST_ONE | CAST_MAY),
+        "FREE, ONE and MAY"
     );
     assert_eq!(casts[0].args[2], Arg::Imm(0xFFFF), "no extra cap");
     assert!(

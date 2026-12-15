@@ -3,8 +3,8 @@
 //! `Operation::CreateReplacement` with `ReplacementLimit::NextOccurrence` and
 //! `Duration::EndOfTurn` (CR 608.2d, 615.1, 615.6, 615.7, 615.9).
 //!
-//! "The next time a [filtered] source of your choice would deal damage [to
-//! recipient] this turn, prevent that damage" lowers to
+//! Preventing the next damage a chosen source (of a filter) would deal this
+//! turn, to a recipient or not, lowers to
 //! [`Effect::PreventNextFromChosenSource`], across source filters (`Any`,
 //! `Color`, `CardType`, `AnyOf`, `Chosen(Color)`) and recipients (`Any`,
 //! `Target`, `Objects` `SameObject`, `Players` `One(You | Target)`).
@@ -179,11 +179,12 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
     let op = field(na, "operation");
     let ra = (kind(op) == Some("CreateReplacement")).then(|| args(op))?;
     let ev = field(ra, "event");
+    let dest = super::prevent_next::redirect_dest(field(ra, "body"));
     let dmg = field(ev, "Damage");
     if !keys(ra, CREATE_KEYS)
         || field(ra, "duration").str() != Some("EndOfTurn")
         || field(ra, "limit").str() != Some("NextOccurrence")
-        || !prevents_all_only(field(ra, "body"))
+        || (!prevents_all_only(field(ra, "body")) && dest.is_none())
         || !keys(ev, &["Damage"])
         || !keys(dmg, DAMAGE_KEYS)
         || field(dmg, "grouping").str() != Some("SourceRecipient")
@@ -207,7 +208,14 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
     } else {
         sources
     };
-    Some(to.map(|to| Effect::PreventNextFromChosenSource { sources, to }))
+    // The row keeps the one permanent a destination "this" needs apart from the
+    // chosen source, so only the controller can be the destination here.
+    if dest == Some(gx_ir::shield::RedirectTo::Source) {
+        return Some(Err("engine:redirect from a chosen source to this".into()));
+    }
+    Some(to.map(|to| {
+        super::prevent_next::redirected(Effect::PreventNextFromChosenSource { sources, to }, dest)
+    }))
 }
 
 /// Lowers the chosen-source prevention pair at `ins[at]` and `ins[at + 1]` to

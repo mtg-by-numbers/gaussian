@@ -80,7 +80,7 @@ macro_rules! baseline_make {
 }
 
 /// One factory per entry of [`names`], in the same order.
-fn baseline_makers() -> [Make; 7] {
+fn baseline_makers() -> [Make; 8] {
     [
         baseline_make!("first"),
         baseline_make!("random"),
@@ -89,6 +89,7 @@ fn baseline_makers() -> [Make; 7] {
         baseline_make!("heuristic"),
         baseline_make!("hbot"),
         baseline_make!("hbot-v1"),
+        baseline_make!("coverage"),
     ]
 }
 

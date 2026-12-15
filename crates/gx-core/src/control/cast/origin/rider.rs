@@ -106,7 +106,14 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         expires: u16::MAX,
         kind: K::StepBegin as u8,
         qualifier: crate::control::step::id::END + 1,
-        controller: s.controller(),
+        // CR 603.7g: the delayed trigger is controlled by the controller of
+        // the object with the static ability when the action was taken.
+        // Engine point: gives it to the active player instead.
+        controller: if gx_state::mutant::on("rider-delayed-controller-active") {
+            cx.g.regions().turn_plan.active
+        } else {
+            s.controller()
+        },
         flags: 1,
         player: 0,
         reserve: [0; 3],

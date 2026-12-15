@@ -1,10 +1,9 @@
-# "If an effect replaces a draw within a sequence of card draws, all actions
-# required by the replacement are completed, if possible, before resuming the
-# sequence" (CR 614.11a). Two draws under "draw two instead": the first draw
-# is replaced by two whole draws, and only then does the sequence go on to its
-# second draw, which is replaced by two more, so four cards are drawn. CR
-# 121.6b says the same: "the replacement effect is completed before resuming
-# the sequence".
+# When an effect replaces one draw within a sequence of draws, every action the
+# replacement calls for is completed, if possible, before the sequence resumes
+# (CR 614.11a, 121.6b). Two draws under a replacement that draws two instead:
+# the first draw is replaced by two whole draws, and only then does the
+# sequence go on to its second draw, which is replaced by two more, so four
+# cards are drawn.
 scenario a-replaced-draw-finishes-its-draws-before-the-sequence-resumes
 cites 614.11a 121.6b
 source cr-rule 614.11a

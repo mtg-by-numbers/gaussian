@@ -1,4 +1,4 @@
-# A watcher for "whenever one or more creature cards leave your graveyard"
+# A watcher for one or more creature cards leaving your graveyard
 # triggers once for a whole batch of its owner's creature cards (CR 603.2c,
 # 603.10a); a land card leaving is not a creature card, and a card leaving an
 # opponent's graveyard is not leaving yours (CR 404.1). A second watcher for

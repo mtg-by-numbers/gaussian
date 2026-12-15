@@ -78,6 +78,23 @@ pub const TOKENS_CREATED: u16 = 19;
 /// attack (CR 508.4). The number is not a count: a read carries
 /// [`BIT_COUNT`], which `GET_TALLY` answers with the bits set.
 pub const OPPONENTS_ATTACKED: u16 = 20;
+/// Spells the seat cast this turn from a graveyard (CR 601.2a, 601.2i): the
+/// row's id 21, written beside `CastCommitted` in `gx-core::act::tally`.
+pub const CAST_FROM_YARD: u16 = 21;
+/// Abilities of cards in a graveyard the seat activated this turn (CR 602.2):
+/// the row's id 22, written as the ability goes on the stack
+/// (`gx-core::control::activate`). A mana ability is no stack object and is
+/// not counted.
+pub const ACTIVATED_FROM_YARD: u16 = 22;
+/// Lands the seat played this turn (CR 305.1, 500.4): the row's id 23. Not a
+/// `history` row: a read answers the seat record's `lands_played`, which a land
+/// play (not a land an effect puts onto the battlefield) counts and a turn's
+/// start clears.
+pub const LANDS_PLAYED: u16 = 23;
+/// Mana the seat spent to cast spells this turn (CR 700.14, 601.2h): the row's
+/// id 24, written as a spell's cost is paid (`gx-core::mana::expend`) for a
+/// program that reads it. Mana spent on an ability is not counted.
+pub const CAST_MANA: u16 = 24;
 /// Every this-turn tally id above, with its name: the registry the id
 /// test reads (no id twice, every constant listed, every id under
 /// [`WATCH_FROM`]). A new tally is a line here.
@@ -102,12 +119,21 @@ pub const ALL: &[(u16, &str)] = &[
     (DESCENDED, "DESCENDED"),
     (TOKENS_CREATED, "TOKENS_CREATED"),
     (OPPONENTS_ATTACKED, "OPPONENTS_ATTACKED"),
+    (CAST_FROM_YARD, "CAST_FROM_YARD"),
+    (ACTIVATED_FROM_YARD, "ACTIVATED_FROM_YARD"),
+    (LANDS_PLAYED, "LANDS_PLAYED"),
+    (CAST_MANA, "CAST_MANA"),
 ];
 
 /// The tallies `act` writes only for a program that reads them
 /// (`Program::tally_reads`), a mask by id: [`DESCENDED`], [`TOKENS_CREATED`],
-/// [`OPPONENTS_ATTACKED`].
-pub const GATED: u64 = 1 << DESCENDED | 1 << TOKENS_CREATED | 1 << OPPONENTS_ATTACKED;
+/// [`OPPONENTS_ATTACKED`], [`CAST_FROM_YARD`], [`ACTIVATED_FROM_YARD`], [`CAST_MANA`].
+pub const GATED: u64 = 1 << DESCENDED
+    | 1 << TOKENS_CREATED
+    | 1 << OPPONENTS_ATTACKED
+    | 1 << CAST_FROM_YARD
+    | 1 << ACTIVATED_FROM_YARD
+    | 1 << CAST_MANA;
 
 /// The ids whose stored number is a mask of seats, not a count: a read must
 /// carry [`BIT_COUNT`] (a read without it is a compile error).
@@ -136,13 +162,13 @@ pub fn assert_read(reads: u64, id: u16) {
 }
 
 /// The first id of the watched filters (#4400): watch `k` of the program counts
-/// in id `WATCH_FROM + k`. Ids 21 to 23 stay free; ids from
+/// in id `WATCH_FROM + k`. Ids from
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).
-pub const WATCH_FROM: u16 = 24;
+pub const WATCH_FROM: u16 = 25;
 /// Most watched filters one program holds; more is a build error, never a wrap.
-pub const MAX_WATCHES: usize = 24;
+pub const MAX_WATCHES: usize = 23;
 /// A flag on the id of a watch in a routine or row the compiler built: the
 /// low byte is `WATCH_FROM` plus the watch's index in that routine's own list
 /// (`Row::watches`); the program's link rewrites it to the program's id and

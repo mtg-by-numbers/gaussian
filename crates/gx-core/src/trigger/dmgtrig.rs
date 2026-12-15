@@ -231,6 +231,23 @@ pub(super) fn subject(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> u32 {
     }
 }
 
+/// The object a delayed record that follows one object compares with a damage
+/// event (CR 603.7c, 120.3): the recipient when its row tests the recipient and
+/// that is an object, else the source `ev.a`; `0` for a player recipient. Unlike
+/// [`subject`] it reads any entry, grouped or not.
+#[cold]
+#[inline(never)]
+pub(super) fn named_side(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> u32 {
+    let recipient = prog
+        .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
+        .is_some_and(|t| t.seat & bits::ON_RECIPIENT != 0);
+    match recipient {
+        true if ev.b >= SEAT_LIMIT => ev.b,
+        true => 0,
+        false => ev.a,
+    }
+}
+
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT: u8 = 1;
 

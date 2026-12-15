@@ -2,8 +2,6 @@
 
 Commander in four-seat pods is the headline format, and the store is sized for up to eight seats. A player leaving the game is one procedure in `control::leave` that runs CR 800.4a's steps as one batch, or as a few batches in a fixed order when a late departure does not fit one. A loss found by a state-based action is two batches: `SeatLeaves` in the SBA batch, then the departure batch (split further when it does not fit).
 
-<div class="stats"><div class="stat"><span class="stat-q">Seats, at most</span><span class="stat-v">8</span><span class="stat-u">one left bit each</span></div><div class="stat"><span class="stat-q">Commander bookkeeping</span><span class="stat-v">12</span><span class="stat-u">bytes in each seat record</span></div><div class="stat"><span class="stat-q">Damage matrix</span><span class="stat-v">N x 2N</span><span class="stat-u">commander damage</span></div><div class="stat"><span class="stat-q">Leaving the game</span><span class="stat-v">1</span><span class="stat-u">event batch when it fits (see Split departure)</span></div></div>
-
 Commander in four-seat pods is the headline format, and the store is sized for
 it: a const seat count `N` of 2, 4 or 8, one layout each ([D30](00-decisions.md)), one `left` bit per seat, APNAP as a rotate
 over a u8 seat mask, one pass counter in the `Priority` frame
@@ -445,7 +443,7 @@ reads for that seat only.
 | A departed player would pay a cost | 800.4f | not built: no payer check for a departed seat is in the code |
 | A departed player would choose for an object | 800.4g | the object's resolving spell or ability picks a live player, who makes the choice (the proxy `Choose` kind, `control::choose::player`); whether to pay a cost (800.4f) stays declined |
 | A rule asks a departed player to choose | 800.4h | the next seat in turn order chooses |
-| A commander merged or melded | 903.3b, 903.3c, 903.9c | each component in the pile keeps its own `cmdr` marker; the return moves every component |
+| A commander merged or melded | 903.3b, 903.3c, 903.9c | each component in the pile keeps its own `cmdr` marker; the 903.9b move to the command zone takes only the component that is a commander, and each other component goes where the move was going (`ZoneMove.b` keeps that destination, `gx-state::event::emit::pile::ORIG_DEST`) |
 | Two commanders (partner) | 903.3, 903.8 | two commander indexes per seat; tax and damage per commander |
 | All remaining seats leave at once | 104.4a | the game is a draw |
 

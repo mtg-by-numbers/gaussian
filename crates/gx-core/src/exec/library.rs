@@ -270,7 +270,9 @@ impl Exec<'_> {
             self.stage(ev, pc)?;
             return self.moved::<J, L, G>(g, d, log, a, o, pc);
         }
-        let mut face = if flags & put_flag::TAPPED != 0 {
+        let mut face = if flags & put_flag::TAPPED != 0
+            && !gx_state::mutant::on("put-onto-battlefield-enters-untapped")
+        {
             enter_face::TAPPED
         } else {
             0

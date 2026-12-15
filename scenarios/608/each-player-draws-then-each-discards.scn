@@ -1,5 +1,5 @@
-# CR 608.2e: a spell whose text is two separate one-step actions over several
-# players, "each player draws a card, then each player discards a card". The
+# CR 608.2e: a spell made of two separate one-step actions over several players,
+# each player drawing a card and then each player discarding a card. The
 # first action is made for every player in APNAP order and then processed: all
 # four seats have drawn before the first discard choice is posed. Only then
 # does the second action ask, in APNAP order, one seat at a time.

@@ -57,14 +57,16 @@ pub use build::{form_counts, reset_form_counts};
 mod bits;
 mod codec;
 use codec::{entry_bytes, entry_from, put_u16, u16_at};
+pub mod chance;
 pub mod commander;
 mod counters;
 mod defs;
+pub mod energy;
 pub mod everywhere;
 pub mod permanent;
 pub mod program;
+pub mod rebound;
 mod same;
-
 pub mod unearth;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
@@ -354,10 +356,10 @@ pub mod qual {
     /// row, [`COMBAT`] or [`WON`], is no cause row: the probe reads the
     /// event).
     pub fn row(q: u8) -> Option<Row> {
-        let causes = if q == DISCARDED {
-            1 << Cause::Discard as u32
-        } else {
-            *CAUSES.get(usize::from(q.checked_sub(1)?))?
+        let causes = match q {
+            DISCARDED => 1 << Cause::Discard as u32,
+            super::rebound::RESOLVED => 1 << Cause::Resolve as u32,
+            _ => *CAUSES.get(usize::from(q.checked_sub(1)?))?,
         };
         let (from, to) = (ALL, ALL);
         Some(Row { causes, from, to })
@@ -549,6 +551,13 @@ pub fn read<D: Buffer + ?Sized>(d: &D) -> Result<ReplIndex<'_>, DeriveError> {
     })
 }
 
+/// Entries live in the index as it stands, without a pull (report-only:
+/// the peak over a game answers whether E is enough; 0 if the region does
+/// not read).
+pub fn live_entries<D: Buffer + ?Sized>(d: &D) -> u32 {
+    read(d).map_or(0, |i| count(&i.live()))
+}
+
 /// Pulls the view current without reading it.
 pub fn refresh_only<G, D, P, W>(g: &G, d: &mut D, prog: &P, w: &mut W) -> Result<Pull, DeriveError>
 where
@@ -584,9 +593,9 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
             .get(usize::from(r.slot))
             .filter(|s| s.incarnation == r.incarnation && prev.is_none_or(|p| r.slot > p))
             .and_then(|s| {
-                let own = crate::chars::ability_face(prog, copies, s, v.chars, usize::from(r.slot))
-                    .map_or(&[][..], |(c, fa)| defs(prog, c, fa));
-                slot_step(own, &idx, n, i, src)
+                let own =
+                    build::piled_defs(prog, (copies, f.piles), s, v.chars, usize::from(r.slot));
+                same::slot_step(own, &idx, n, i, src)
             });
         let Some(step) = step else { return false };
         (i, prev) = (i + step, Some(r.slot));
@@ -595,37 +604,6 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
         let sh = idx.entry(j).shield;
         sh != NIL && prev_sh.replace(sh).is_none_or(|p| sh > p)
     })
-}
-
-fn slot_step(defs: &[ReplDef], idx: &ReplIndex<'_>, n: usize, i: usize, src: u32) -> Option<usize> {
-    let eq = |k: usize, d: &ReplDef| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
-    let mut step = 0;
-    if defs.first().is_some_and(|d0| eq(0, d0)) {
-        let all = defs.iter().enumerate().all(|(k, d)| eq(k, d));
-        step = all.then_some(defs.len())?;
-    } else {
-        // CR 113.6: outside the battlefield, only the definitions that
-        // function in every zone.
-        let mut own = defs.iter().filter(|d| everywhere::is(d));
-        if own.next().is_some_and(|d| eq(0, d)) {
-            let mut k = 1;
-            for d in own {
-                if !eq(k, d) {
-                    return None;
-                }
-                k += 1;
-            }
-            step = k;
-        }
-    }
-    // CR 122.1c, 122.1h: the counter rules entries, in this order, whichever
-    // the permanent carries.
-    for d in [shield_damage_def(), shield_destroy_def(), finality_def()] {
-        step += usize::from(eq(step, &d));
-    }
-    step += usize::from(eq(step, &commander_def()));
-    step += usize::from(eq(step, &unearth_def()));
-    (step > 0).then_some(step)
 }
 
 /// The builder of one rebuild: writes entries into the region.
@@ -700,7 +678,7 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
         reserve: 0,
         shield,
     };
-    e.set_class(def.class);
+    e.set_class(chance::build_class(def));
     e.set_flags(def.flags);
     e
 }

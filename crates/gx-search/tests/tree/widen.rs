@@ -208,3 +208,117 @@ fn widen_report() {
         }
     }
 }
+
+// (p2) `Config::prior_quiet`: a priority point whose non-pass priors are all
+// under the threshold offers the pass alone first, then widens as
+// `prior_top_k = 1` would (never a hard cut).
+
+use gx_infer::mlp::test_net;
+use gx_search::eval::{Evaluator, Net, Prior, Spec};
+use gx_search::sim::leaf::Leaf;
+use gx_search::sim::{Never, Root, SearchCtx};
+use gx_search::tree::Outcome;
+use gx_simd::Level;
+
+/// The seeded test net's policy head as the tree's prior.
+fn net_prior() -> Evaluator {
+    let mut s = Spec::DEFAULT;
+    s.set_net(Some(Net::from_bytes(&test_net(7, 4, None), Level::SCALAR).expect("net")));
+    s.set_prior(Prior::Net);
+    s.resolve()
+}
+
+fn quiet_cfg(sims: u32, quiet: u32) -> Config {
+    Config {
+        sims,
+        leaf: Leaf::Played,
+        stop_early: false,
+        prior_quiet: quiet,
+        widen_visits: 4,
+        ..Config::DEFAULT
+    }
+}
+
+/// Every root's outcome and its root keys, under `e` and `c`.
+fn quiet_runs(
+    fx: &roots::Fixture,
+    e: Evaluator,
+    c: &Config,
+) -> Vec<(Outcome, Vec<gx_search::tree::key::EdgeKey>)> {
+    let program = fx.program();
+    let mut s = Searcher::new(program).with_eval(e);
+    fx.all()
+        .map(|r| {
+            let root = Root::new(&r.g, &r.d, program, r.dec, &r.codes);
+            let o = s.run(&root, &SearchCtx { seed: SEED }, c, &mut Never);
+            let t = s.tree();
+            let keys = t.edges_of(0).take(usize::from(t.node(0).n_edges));
+            (o, keys.map(|e| t.edge(e).key).collect())
+        })
+        .collect()
+}
+
+/// Off is today's search bit for bit, with a net prior or without one; a
+/// threshold of 1 (no seeded prior is under it) is the same; and a quiet
+/// threshold with no prior, or at a point with no pass, changes nothing.
+#[test]
+fn quiet_off_is_unchanged() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let off = quiet_runs(&fx, net_prior(), &quiet_cfg(24, 0));
+    assert_eq!(off, quiet_runs(&fx, net_prior(), &quiet_cfg(24, 1)));
+    assert!(off.iter().all(|(o, _)| o.quiet == 0));
+    // No net prior: the rule never fires, whatever the threshold.
+    let none = quiet_runs(&fx, super::no_base_prior(), &quiet_cfg(24, 0));
+    assert_eq!(none, quiet_runs(&fx, super::no_base_prior(), &quiet_cfg(24, 65_536)));
+    // A root with no pass among its keys offers every candidate, as off does
+    // (deeper nodes may still be quiet).
+    let on = quiet_runs(&fx, net_prior(), &quiet_cfg(24, 65_536));
+    let mut seen = 0;
+    for ((_, ka), (_, kb)) in off.iter().zip(&on) {
+        if !ka.iter().any(|k| k.is_priority_pass()) {
+            let (mut a, mut b) = (ka.clone(), kb.clone());
+            a.sort();
+            b.sort();
+            assert_eq!(a, b, "a point with no pass lost a candidate");
+            seen += 1;
+        }
+    }
+    assert!(seen > 0, "no root without a pass: the test proves nothing");
+}
+
+/// With every non-pass prior under the threshold, the root offers the pass
+/// alone for its first `widen_visits` visits and a second key then; the
+/// counter says so, and the first key is the pass.
+#[test]
+fn quiet_offers_the_pass_first_then_widens() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    // A quiet point has its pass first; fewer than `widen_visits` sims leave
+    // one edge, and `widen_visits + 1` sims leave a second.
+    let (few, more) = (
+        quiet_runs(&fx, net_prior(), &quiet_cfg(4, 65_536)),
+        quiet_runs(&fx, net_prior(), &quiet_cfg(5, 65_536)),
+    );
+    let (mut held, mut widened) = (0, 0);
+    for ((_, ka), (p, kb)) in few.iter().zip(&more) {
+        let n = usize::from(p.root_n);
+        let seeded = n >= 2 && p.root_prior[..n].iter().all(|&x| x > 0);
+        if !seeded || !kb.iter().any(|k| k.is_priority_pass()) {
+            continue;
+        }
+        held += 1;
+        assert_eq!(ka.len(), 1, "4 visits offer the pass alone");
+        assert!(ka[0].is_priority_pass());
+        assert_eq!(kb[0], ka[0]);
+        assert_eq!(kb.len(), 2, "the second key is admitted at 5 visits");
+        assert!(p.quiet > 0);
+        widened += 1;
+    }
+    assert!(held > 0, "no root was quiet: the test proves nothing");
+    assert!(widened > 0);
+}

@@ -1,0 +1,55 @@
+# Four seats. A real {2}{U} sorcery with overload {6}{U} (Oracle id dd45c284-c34c-4085-8066-dbeee223fb6e)
+# makes a token copy of one target artifact creature you control; paid with its overload cost
+# (CR 702.96a, 702.96b) it has no target and makes one token copy of each artifact creature its
+# controller controls (CR 707.2, 701.7a, 608.2f), not of a creature that is not an artifact nor of an
+# opponent's artifact creature.
+scenario a-real-overload-token-copy-makes-a-copy-of-each-artifact-creature-you-control
+cites 702.96a 702.96b
+source cr-rule 707.2
+seats 4
+format commander
+tag keyword token copy overload oracle multiplayer
+def "Twin Parade" oracle dd45c284-c34c-4085-8066-dbeee223fb6e
+def "Tin Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Twin Parade" as @march
+card p1 battlefield "Tin Myr" as @myr1
+card p1 battlefield "Tin Myr" as @myr2
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Tin Myr" as @foe
+mana p1 {6}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Overloaded: no target; one copy of each of the two artifact creatures p1 controls.
+[actions]
+p1 cast @march
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 priority
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 5
+tokens p1 2 artifact
+count p2 battlefield 1
+pool p1 0
+zone @march graveyard

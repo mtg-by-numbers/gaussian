@@ -1,0 +1,66 @@
+# A real card (Oracle id 0340cfcb-fc96-40d2-8175-31a0093615bb, a 7/7) whose
+# trigger on a block pair destroys "that creature" and gains life equal to
+# that creature's toughness reads the other creature of each pair (CR 509.3c,
+# 509.3d, 603.2, 608.2h), the one just destroyed: blocked by a 2/2 it gains 2
+# (not its own 7), and blocking a 2/2 it gains 2. Four seats: p1 attacks p2
+# with one real copy and one 2/2; p2 blocks the real copy with a 2/2 and the
+# 2/2 with its own real copy. Both 2/2s die and each real copy lives.
+scenario a-block-pair-body-reads-the-other-creatures-toughness
+cites 509.3c 509.3d
+source cr-rule 509.3d
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Pit Wurm" oracle 0340cfcb-fc96-40d2-8175-31a0093615bb
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pit Wurm" as @a
+card p1 battlefield "Field Hound" as @v
+card p2 battlefield "Pit Wurm" as @c
+card p2 battlefield "Field Hound" as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @v p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @h @a
+p2 block @c @v
+
+[expect]
+blocked @a
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h graveyard
+zone @v graveyard
+life p1 42
+life p2 42

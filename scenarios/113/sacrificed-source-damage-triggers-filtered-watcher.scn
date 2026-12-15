@@ -1,8 +1,8 @@
 # CR 113.7a, 608.2h: a creature sacrificed as the cost of its own activated
 # ability still deals the damage when the ability resolves, using its last
 # known information from the battlefield. A trigger that filters on the
-# damage source ("whenever a creature you control deals damage to an
-# opponent") matches against that LKI for its controller, and does not
+# damage source (watching for a creature its controller controls dealing
+# damage to an opponent) matches against that LKI for its controller, and does not
 # trigger when another player's sacrificed creature deals damage.
 scenario sacrificed-source-damage-triggers-filtered-watcher
 cites 113.7a 608.2h

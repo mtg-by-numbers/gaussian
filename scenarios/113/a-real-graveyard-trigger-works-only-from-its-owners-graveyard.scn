@@ -1,7 +1,7 @@
 # Four seats. An ability that states the zones it functions in functions only
-# from those zones (CR 113.6b). A real artifact creature card with "Whenever a
-# Gate you control enters, you may put this card from your graveyard on top of
-# your library." (Oracle id 386c5895-9713-4c28-9ba8-8ca0caa06c13): when p1
+# from those zones (CR 113.6b). A real artifact creature card triggers when a
+# Gate its owner controls enters, letting them put it from their graveyard on
+# top of their library (Oracle id 386c5895-9713-4c28-9ba8-8ca0caa06c13): when p1
 # plays a real Gate land (Oracle id ad1712d8-809f-410c-8b91-ffe6fb8a69a1), the
 # copy in p1's graveyard triggers, and the copies on the battlefield and in
 # p1's hand do not. The copy in p2's graveyard does not either: its ability

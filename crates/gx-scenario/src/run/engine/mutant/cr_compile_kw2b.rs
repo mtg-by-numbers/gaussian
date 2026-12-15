@@ -22,6 +22,12 @@ group! {
     /// Every "partner—[text]" ability pairs as plain partner, so different
     /// texts and partner combine (wrong, CR 702.124f, 702.124i).
     PartnerTextAsPartner,
+    /// A "partner with [name]" ability pairs as plain partner, so it combines
+    /// with any other partner ability (wrong, CR 702.124j).
+    PartnerWithAsPartner,
+    /// The entry search of a "partner with [name]" card finds any card, not the
+    /// one it names (wrong, CR 702.124j).
+    PartnerWithSearchesAny,
     /// A legendary Background enchantment card is not read as a Background,
     /// so it cannot be a "choose a Background" commander's pair (wrong,
     /// CR 702.124k).
@@ -188,6 +194,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["only-the-same-partner-text-pairs-two-real-commanders"],
     ),
     (
+        M::PartnerWithSearchesAny,
+        &["702.124j"],
+        &["a-partner-with-card-entering-lets-a-target-player-search-for-the-named-card"],
+    ),
+    (
+        M::PartnerWithAsPartner,
+        &["702.124j"],
+        &["a-partner-with-commander-pairs-only-with-the-card-it-names"],
+    ),
+    (
         M::PartnerDropped,
         &["702.124h"],
         &["two-real-partner-commanders-make-a-legal-hundred-card-deck"],
@@ -216,6 +232,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LivingWeaponAttachDropped,
         &["702.92", "702.92a"],
         &["a-living-weapon-equipment-attaches-to-its-germ"],
+    ),
+    (
+        M::PartnerWithAsPartner,
+        &["702.124j"],
+        &["a-partner-with-commander-pairs-only-with-the-card-it-names"],
     ),
     (
         M::PartnerDropped,
@@ -488,6 +509,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LivingWeaponAttachDropped, "gx-front::lower::mech"),
     (M::PartnerDropped, "gx-compile::layout::identity"),
     (M::PartnerTextAsPartner, "gx-compile::layout::identity"),
+    (M::PartnerWithAsPartner, "gx-compile::layout::identity"),
+    (M::PartnerWithSearchesAny, "gx-front::lower::cmdr"),
     (M::BackgroundKindDropped, "gx-compile::layout::identity"),
     (M::GiftToCaster, "gx-front::lower::filter"),
     (M::TypecyclingDraws, "gx-front::lower::cycling"),
@@ -555,6 +578,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::LivingWeaponAttachDropped => "living-weapon-attach-dropped",
         M::PartnerDropped => "partner-dropped",
         M::PartnerTextAsPartner => "partner-text-as-partner",
+        M::PartnerWithAsPartner => "partner-with-as-partner",
+        M::PartnerWithSearchesAny => "partner-with-search-any-card",
         M::BackgroundKindDropped => "background-kind-dropped",
         M::GiftToCaster => "gift-to-caster",
         M::TypecyclingDraws => "typecycling-draws",

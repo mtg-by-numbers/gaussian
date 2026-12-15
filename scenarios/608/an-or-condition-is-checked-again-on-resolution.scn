@@ -1,9 +1,10 @@
-# An intervening "if" is checked when the event happens and again as the
+# An intervening condition is checked when the event happens and again as the
 # ability resolves (CR 603.4); an ability whose condition is false then does
 # nothing (CR 608.2a). A real creature (Oracle id
-# 525d1562-4fb6-4df3-ab6d-ab6a94c866e0): "When this creature dies, if there's a
-# Desert card in your graveyard or you control a Desert, target opponent
-# discards a card." The creature dies with a Desert card in its controller's
+# 525d1562-4fb6-4df3-ab6d-ab6a94c866e0) whose dies trigger makes a target
+# opponent discard a card if a Desert card is in its controller's graveyard or
+# they control a Desert. The creature dies with a Desert card in its
+# controller's
 # graveyard, so it triggers; the Desert leaves the graveyard while the ability
 # waits on the stack, so neither member holds on resolution: no discard. A
 # second time the Desert stays: the opponent discards.

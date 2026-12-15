@@ -33,6 +33,8 @@ fn needs_flush(i: &Instr) -> bool {
         | Opcode::Cast
         | Opcode::CopyStackObject
         | Opcode::CopyStackObjectSame
+        | Opcode::CopyStackObjectTo
+        | Opcode::OrderCopies
         | Opcode::ChangeTargets
         | Opcode::Hideaway
         | Opcode::Hidden

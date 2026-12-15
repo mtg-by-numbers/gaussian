@@ -1,0 +1,54 @@
+# Four seats. A real artifact (Oracle id 1e105ab7-fb10-4cfd-ac2f-5e11488cf1b0):
+# for {1}, the next time a source of your choice would deal damage to target
+# creature this turn, that damage is dealt to you instead (CR 614.9). Only the
+# chosen source's first hit goes to the first seat; its second hit and another
+# source's hit are dealt to the target.
+scenario a-real-chosen-source-redirect-sends-only-that-sources-next-damage-to-you
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag replace damage choose oracle multiplayer
+def "Mirror Plate" oracle 1e105ab7-fb10-4cfd-ac2f-5e11488cf1b0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mirror Plate" as @plate
+card p2 battlefield "Moss Bear" as @target
+card p3 battlefield "Moss Bear" as @chosen
+card p4 battlefield "Moss Bear" as @other
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @plate ability 0
+p1 choose target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @chosen
+
+[actions]
+p1 choose @chosen
+p4 op DEAL_DAMAGE @other @target 1
+p3 op DEAL_DAMAGE @chosen @target 2
+
+[expect]
+life p1 38
+damage @target 1
+
+[actions]
+p3 op DEAL_DAMAGE @chosen @target 1
+
+[expect]
+life p1 38
+damage @target 2

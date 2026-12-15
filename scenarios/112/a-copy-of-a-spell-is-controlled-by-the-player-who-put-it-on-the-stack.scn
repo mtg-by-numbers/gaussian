@@ -1,4 +1,4 @@
-# "A spell's controller is, by default, the player who put it on the stack"
+# By default, a spell is controlled by the player who put it on the stack
 # (CR 112.2). p1 casts a spell that gains its controller 3 life; p2 copies
 # it. The copy is p2's: it resolves first and gives p2 the life, and then the
 # original gives p1 its own 3.

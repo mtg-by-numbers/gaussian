@@ -227,11 +227,13 @@ fn the_held_window_is_the_index_operand() {
     assert_ne!(args[0], Arg::Imm(0), "the library's player is read");
 }
 
-/// Cast only needs the held window, and the owner may not play: refused by name.
+/// Cast only for a turn is the window with bit 3 set (CR 601.2, 305.1); the
+/// owner may not play: refused by name.
 #[test]
 fn a_held_part_without_its_window_refuses() {
     let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false, false));
-    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"));
+    let (args, _) = impulse(&b).expect("compiles");
+    assert_eq!(args[2], Arg::Imm(0b10_1000), "cast only for a turn");
     let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false, false));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held player"));
 }
@@ -298,4 +300,40 @@ fn a_loop_over_some_players_reads_each_ones_library() {
     assert_eq!(ops[get].args[1], ops[head].args[0], "each one's own counters");
     assert_eq!(ops[exile].args[0], ops[head].args[0], "each one's own library");
     assert_eq!(ops[exile].args[2], Arg::Imm(0b1110_0110));
+}
+
+/// CR 608.2c, 603.7c: a delayed trigger that holds what the exile took (`Moved(0)`, the exile's own
+/// effect) makes the op leave the cards in a set register (window bits 13 to 15, the register plus
+/// one) and `DELAY` holds that register; with no such reader the window has no result bits.
+#[test]
+fn a_held_reader_makes_the_exile_leave_its_cards_in_a_set_register() {
+    use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+    use gx_ir::filter::ObjSet;
+    use gx_prog::spell::impulse_bits::window as w;
+    let exile = Effect::Library(Box::new(Library::ExilePlayable {
+        player: PlayerRef::You,
+        n: Value::Fixed(2),
+        choose_one: false,
+        until: PlayUntil::YourNextEndStep,
+    }));
+    let delayed = Effect::DelayedTrigger(Box::new(DelayedTrigger {
+        event: TriggerEvent::Step {
+            step: Step::End,
+            players: PlayerSet::One(PlayerRef::You),
+        },
+        body: Body::default(),
+        subject: None,
+        once: true,
+        next: true,
+        hold: Some(ObjSet::Moved(0)),
+        player: None,
+    }));
+    let window = |effects: Vec<Effect>| {
+        let b = Body { targets: Vec::new(), effects, ..Default::default() };
+        let (args, _) = impulse(&b).expect("compiles");
+        let Arg::Imm(win) = args[2] else { panic!("an immediate window") };
+        win
+    };
+    assert_eq!(w::RESULT.get(window(vec![exile.clone(), delayed])), 1, "register 0, plus one");
+    assert_eq!(w::RESULT.get(window(vec![exile])), 0);
 }

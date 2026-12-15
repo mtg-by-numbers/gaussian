@@ -1,10 +1,10 @@
-# "If a replacement effect would replace an event, but that event never
-# happens, the replacement effect simply doesn't do anything" (CR 614.7).
-# "If a creature would be destroyed, exile it instead" is in play, and a spell
-# tries to destroy an indestructible creature: it is not destroyed (CR 702.12b),
-# so the event the replacement waits for never happens and the creature is not
-# exiled. Likewise a draw of no cards under "draw two instead" draws nothing.
-# A creature that is destroyed is exiled, so the replacement does work.
+# A replacement effect whose event never happens does nothing (CR 614.7). A
+# replacement that exiles a creature that would be destroyed is in play, and a
+# spell tries to destroy an indestructible creature: it is not destroyed
+# (CR 702.12b), so the event the replacement waits for never happens and the
+# creature is not exiled. Likewise a draw of no cards under a replacement that
+# draws two instead draws nothing. A creature that is destroyed is exiled, so
+# the replacement does work.
 scenario a-replacement-of-an-event-that-never-happens-does-nothing
 cites 614.7
 source cr-rule 614.7

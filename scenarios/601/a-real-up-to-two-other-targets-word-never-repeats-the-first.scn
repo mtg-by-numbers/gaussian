@@ -1,7 +1,7 @@
 # Four seats. A real 7/7 flying creature (Oracle id
-# 060deaff-44d6-4f03-9568-bcb7add80255): "Whenever this creature attacks, it
-# deals 4 damage to any target and 3 damage to each of up to two other
-# targets." Targets are announced in order and one word never takes the same
+# 060deaff-44d6-4f03-9568-bcb7add80255): an attack trigger deals 4 damage to any
+# target and 3 damage to each of up to two other targets. Targets are announced
+# in order and one word never takes the same
 # object or player twice (CR 601.2c, through 603.3d for a triggered ability);
 # "other" also keeps the later word off the first target, whether that is a
 # player or an object. p1 attacks p2, names p3 first; the later word is not

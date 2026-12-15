@@ -146,7 +146,8 @@ pub const FAMILY: u8 = 32;
 /// It is attacking the ability's controller or a planeswalker that controller
 /// controls (CR 508.1b, 506.4c): `EQ` is, `NE` is not. Read against
 /// [`Candidate::defender`]'s seat code, true for [`defender::YOU`] and
-/// [`defender::YOUR_WALKER`].
+/// [`defender::YOUR_WALKER`]. With `value` [`defender::OTHER`]: another seat or
+/// a planeswalker another seat controls ([`defender::OTHER_WALKER`]).
 pub const ATTACKING_SEAT_OR_WALKER: u8 = 33;
 /// The candidate has the same name as earlier target `value` (`value <
 /// MAX_TARGET_REFS`; CR 201.2a, 115.3, 608.2c): `EQ` shares it, `NE` does not.
@@ -154,6 +155,40 @@ pub const ATTACKING_SEAT_OR_WALKER: u8 = 33;
 /// [`FilterCx::names`](super::FilterCx::names); a target that is not chosen,
 /// not an object or nameless matches nothing (`EQ` false, `NE` true).
 pub const SHARES_NAME: u8 = 34;
+/// The candidate's owner is the player chosen as earlier target `value`
+/// (`value < MAX_TARGET_REFS`; CR 108.3, 115.1, 115.3): `EQ` is, `NE` is not.
+/// Reads the candidate's owner signature bits against
+/// [`FilterCx::target_seats`](super::FilterCx::target_seats); a target that is
+/// not chosen or not a player matches nothing (`EQ` false, `NE` true).
+pub const OWNER_TARGET_PLAYER: u8 = 35;
+/// The candidate is attached to some object (CR 301.5, 303.4, 702.151a):
+/// `EQ` it is, `NE` it is not. Read against
+/// [`Candidate::attached_to`](super::Candidate::attached_to).
+pub const ATTACHED_ANY: u8 = 36;
+/// The candidate is the meld partner of the ability's source card (CR 701.42b,
+/// 201.2a): `EQ` it is, `NE` it is not. Reads
+/// [`Candidate::name`](super::Candidate::name) against
+/// [`FilterCx::meld_name`](super::FilterCx::meld_name), the name of the card
+/// `Program::meld_pair` gives the source; a source with no pair matches nothing
+/// (`EQ` false, `NE` true).
+pub const MELD_PARTNER: u8 = 37;
+/// The candidate is the object the triggering event names (CR 603.2, 608.2h):
+/// `EQ` is, `NE` is "other than" it. Reads [`Candidate::obj`](super::Candidate::obj)
+/// against [`FilterCx::event_object`](super::FilterCx::event_object); an ability
+/// with no such object matches nothing (`EQ` false, `NE` true).
+pub const EVENT_OBJECT: u8 = 38;
+/// The candidate is controlled by the player chosen as earlier target `value`
+/// (`value < MAX_TARGET_REFS`; CR 109.4, 115.1, 115.3): `EQ` is, `NE` is not.
+/// Reads the candidate's controller signature bits against
+/// [`FilterCx::target_seats`](super::FilterCx::target_seats); a target that is
+/// not chosen or not a player matches nothing (`EQ` false, `NE` true).
+pub const CONTROLLER_TARGET_PLAYER: u8 = 39;
+/// The candidate has the same name as the ability's source (CR 201.2a, 201.5):
+/// `EQ` shares it, `NE` does not. Reads
+/// [`Candidate::name`](super::Candidate::name) against
+/// [`FilterCx::source_name`](super::FilterCx::source_name); a nameless source
+/// or candidate matches nothing (`EQ` false, `NE` true).
+pub const SOURCE_NAME: u8 = 40;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -194,6 +229,12 @@ pub const ALL: &[(u8, &str)] = &[
     (FAMILY, "FAMILY"),
     (ATTACKING_SEAT_OR_WALKER, "ATTACKING_SEAT_OR_WALKER"),
     (SHARES_NAME, "SHARES_NAME"),
+    (OWNER_TARGET_PLAYER, "OWNER_TARGET_PLAYER"),
+    (ATTACHED_ANY, "ATTACHED_ANY"),
+    (MELD_PARTNER, "MELD_PARTNER"),
+    (EVENT_OBJECT, "EVENT_OBJECT"),
+    (CONTROLLER_TARGET_PLAYER, "CONTROLLER_TARGET_PLAYER"),
+    (SOURCE_NAME, "SOURCE_NAME"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

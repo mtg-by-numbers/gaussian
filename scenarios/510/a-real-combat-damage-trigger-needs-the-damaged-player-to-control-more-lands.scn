@@ -1,0 +1,68 @@
+# Four seats. A real flier (Oracle id ac8cf699-f67b-44da-bb79-eb95cfc0026d)
+# has a combat damage trigger that names the damaged player by how many lands
+# they control against the controller's. It hits p2, who controls two lands to
+# p1's none. The count is made as the damage is dealt (CR 603.2, 510.2): the
+# trigger goes on the stack, the creature returns to its owner's hand, and p1
+# searches for the basic land and puts it onto the battlefield tapped.
+scenario a-real-combat-damage-trigger-needs-the-damaged-player-to-control-more-lands
+cites 510.1a
+source cr-rule 510.1a
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Map Hawk" oracle ac8cf699-f67b-44da-bb79-eb95cfc0026d
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Map Hawk" as @hawk
+card p2 battlefield "Chalk Flat" x 2
+card p1 library "Chalk Flat" as @found
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hawk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hawk hand
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @found
+
+[actions]
+p1 choose @found
+
+[expect]
+zone @found battlefield
+tapped @found

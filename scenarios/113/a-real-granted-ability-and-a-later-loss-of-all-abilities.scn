@@ -1,6 +1,6 @@
 # Of an effect that adds an ability and one that removes all abilities, the
-# later one prevails (CR 113.10a, 113.10c, 613.1f, 613.7). A real Aura grants
-# "{B}: This creature gets +1/+1 until end of turn" (Oracle id
+# later one prevails (CR 113.10a, 113.10c, 613.1f, 613.7). A real Aura gives
+# the enchanted creature a {B} pump of +1/+1 for the turn (Oracle id
 # f3f2db4b-4a07-453c-ae18-aeec0adc8d3d); another real Aura makes its creature
 # lose all abilities (Oracle id 32249228-e300-4865-b977-5e1f285d02f2). On
 # p2's first creature the grant came first, so the ability is gone; on the

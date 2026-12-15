@@ -100,6 +100,10 @@ pub const ACTIVE: u8 = 24;
 /// spell that targets this creature", tested when the event occurs and
 /// never at resolution. A player target never passes.
 pub const SPELL_TARGETS: u8 = 25;
+/// The [`SPELL_TARGETS`] row's `value` for "a spell that targets only a
+/// single ..." (CR 707.10d): the spell's targets are all one object, and it
+/// passes the filter. Any other value is "at least one target passes".
+pub const ONLY_TARGET: i16 = 2;
 /// The source's spell, or the permanent it became, was cast for its
 /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
 /// 702.74a, 603.4).
@@ -192,6 +196,27 @@ pub const OPP_COUNT: u8 = 44;
 /// was not cast) compares by `cmp` with `value` (CR 603.4): "if X is 5 or
 /// more" on an enters trigger.
 pub const CAST_X: u8 = 45;
+/// The other creature of the block pair the event names passes the filter
+/// (CR 509.3a, 509.3d, 603.2): "whenever this creature blocks or becomes
+/// blocked by a white creature". `value` 0 reads the attacker (the row's own
+/// creature blocked), 1 the blocker (the row's own creature was blocked).
+pub const BLOCK_PAIR_OTHER: u8 = 46;
+/// At least `value` (by `cmp`) creatures passing the filter were declared as
+/// attacking the defending player of the `DeclareAttacker` event, a seat or the
+/// controller of a planeswalker (CR 508.1b, 508.3b; never a battle, never one
+/// that entered attacking, CR 508.4): "whenever one or more creatures attack
+/// one of your opponents or a planeswalker they control". The row's seat bits
+/// say which defenders it hears; this counts the same ones.
+pub const ATTACKERS_ON_DEFENDER: u8 = 47;
+/// The source entered with tribute and the opponent it chose did not have it
+/// enter with the counters (CR 702.104a, 702.104b, 603.4): the source's tribute
+/// mark is not "paid".
+pub const TRIBUTE_UNPAID: u8 = 48;
+/// The most spells any one player cast in the turn before this one (CR 603.4,
+/// 601.2i; the header's `spells_prev_max`) compared by `cmp` with `value`: "if
+/// no spells were cast last turn", "if a player cast two or more spells last
+/// turn".
+pub const SPELLS_LAST_TURN_MAX: u8 = 49;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -242,4 +267,8 @@ pub const ALL: &[(u8, &str)] = &[
     (LOWEST_LIFE, "LOWEST_LIFE"),
     (OPP_COUNT, "OPP_COUNT"),
     (CAST_X, "CAST_X"),
+    (BLOCK_PAIR_OTHER, "BLOCK_PAIR_OTHER"),
+    (ATTACKERS_ON_DEFENDER, "ATTACKERS_ON_DEFENDER"),
+    (TRIBUTE_UNPAID, "TRIBUTE_UNPAID"),
+    (SPELLS_LAST_TURN_MAX, "SPELLS_LAST_TURN_MAX"),
 ];

@@ -1,0 +1,38 @@
+# Four seats. A spell melds two targeted stand-in cards, but the second belongs to
+# and is controlled by another player: nothing melds and that player's card stays
+# where it was (CR 701.42a: the player must own and control both cards).
+scenario a-card-another-player-controls-is-not-melded
+cites 701.42a
+source cr-rule 701.42a
+seats 4
+format commander
+tag meld zones
+def "Joined Giant" creature 9/10 colour W
+def "Left Stand In" creature 3/2 colour W layout meld meld-with "Right Stand In" "Joined Giant"
+def "Right Stand In" creature 2/1 colour W layout meld meld-with "Left Stand In" "Joined Giant"
+def "Meld Rite" sorcery cost {0} target creature target creature melds "Joined Giant"
+
+[setup]
+card p1 battlefield "Left Stand In" as @left
+card p2 battlefield "Right Stand In" as @right
+card p1 hand "Meld Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @left target @right
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @left battlefield
+zone @right battlefield
+count p1 battlefield 1
+count p2 battlefield 1
+count p2 exile 0

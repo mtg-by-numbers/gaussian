@@ -13,7 +13,9 @@ use gx_state::zone;
 #[cold]
 #[inline(never)]
 pub(super) fn tally<G: EmitStore>(g: &mut G, ev: &Event, si: Option<u16>, pre: &mut Pre<'_>) {
-    let own = if ev.cause == zone::Cause::Create as u8 {
+    let own = if ev.cause == zone::Cause::Create as u8
+        && ev.flags() & gx_state::event::emit::CREATE_TOKEN != 0
+    {
         usize::from(create_owner(ev))
     } else if ev.cause == zone::Cause::Resolve as u8
         && gx_state::mutant::on("tokens-created-counts-spell-copies")

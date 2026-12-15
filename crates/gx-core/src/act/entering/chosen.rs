@@ -26,8 +26,9 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use crate::chosen::{
-    CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, ENTRY_COPY_LINK,
-    MARK_PENDING, REVEAL_LINK, RIOT_LINK, UNLEASH_LINK,
+    AMPLIFY_LINK, CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK,
+    DEVOUR_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK, TRIBUTE_ASKING,
+    TRIBUTE_LINK, UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in flag order
@@ -69,6 +70,9 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | RIOT_LINK
             | REVEAL_LINK
             | UNLEASH_LINK
+            | DEVOUR_LINK
+            | AMPLIFY_LINK
+            | TRIBUTE_LINK
             | ENTRY_COPY_LINK
     )
     .then_some(ev.b as u16)
@@ -77,7 +81,10 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
 /// Whether `ev` is a mark row still waiting for its controller's answer, or
 /// an Aura's host row still waiting for its choice (CR 303.4f).
 pub(crate) fn pending(ev: &Event) -> bool {
-    (link_of(ev).is_some() && (ev.b >> 16) as u16 == MARK_PENDING) || super::aura::host_pending(ev)
+    let v = (ev.b >> 16) as u16;
+    // CR 702.104a: tribute asks twice, the opponent to ask and then that opponent.
+    let asking = link_of(ev) == Some(TRIBUTE_LINK) && v & 0xFF00 == TRIBUTE_ASKING;
+    (link_of(ev).is_some() && v == MARK_PENDING) || asking || super::aura::host_pending(ev)
 }
 
 /// Whether `ev` is a read-ahead or riot mark row still waiting for its
@@ -93,6 +100,9 @@ pub(crate) fn is_ahead(link: u16) -> bool {
     link == super::chapter::READ_AHEAD_LINK
         || link == ENTRY_COPY_LINK
         || link == UNLEASH_LINK
+        || link == DEVOUR_LINK
+        || link == AMPLIFY_LINK
+        || link == TRIBUTE_LINK
         || (link == RIOT_LINK && !gx_state::mutant::on("riot-asked-after-replacements"))
 }
 

@@ -1,6 +1,7 @@
-# Four seats. A real instant (Oracle id 4c4559a5-a7a4-4a40-8a8f-e7375c741748):
-# "Target creature gets +2/+0 until end of turn. When that creature dies this
-# turn, you draw a card." Its target is chosen as it is cast (CR 601.2c). The
+# Four seats. A real instant (Oracle id 4c4559a5-a7a4-4a40-8a8f-e7375c741748)
+# gives a target creature +2/+0 until end of turn and sets up a delayed trigger:
+# when that creature dies this turn, its controller draws a card.
+# Its target is chosen as it is cast (CR 601.2c). The
 # creature then attacks, so its object carries a fact of this turn (the seat
 # it attacked), and it is destroyed in combat: the delayed trigger that
 # follows it goes on the stack holding that creature's last known information

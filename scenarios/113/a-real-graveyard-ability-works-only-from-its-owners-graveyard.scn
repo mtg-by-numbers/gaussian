@@ -1,11 +1,11 @@
 # Four seats. An ability of a card in a graveyard works only when it says it
-# works there (CR 113.6b). A real creature card with "{1}{B}: Return this card
-# from your graveyard to the battlefield tapped" (Oracle id
+# works there (CR 113.6b). A real creature card whose {1}{B} ability returns
+# itself tapped from its owner's graveyard to the battlefield (Oracle id
 # 9dbc3530-b278-4c8d-b2cc-a09dfac9d5e5): its ability is offered from p1's
 # graveyard, not from the battlefield or the hand, and the card returns tapped
-# under p1's control as a new object (CR 400.7). A real creature card with
-# "{4}{B}{B}, Exile this card from your graveyard: Create two 2/2 black Zombie
-# creature tokens. Activate only as a sorcery." (Oracle id
+# under p1's control as a new object (CR 400.7). Another real creature card
+# pays {4}{B}{B} and exiles itself from its owner's graveyard at sorcery speed
+# to create two 2/2 black Zombie tokens (Oracle id
 # ea6ee33f-0cba-4e96-817f-dc89c9064ead): not offered while an ability is on
 # the stack; its cost exiles it as it is activated, and it makes two tokens.
 scenario a-real-graveyard-ability-works-only-from-its-owners-graveyard

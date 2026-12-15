@@ -134,15 +134,18 @@ pub fn sacrifice_spell() -> gx_prog::spell::Spell<'static> {
     }
 }
 
-/// The lowest event batch with a pending "until" return of a live seat.
+/// The lowest event batch with a pending "until" return. The controller of
+/// the record may have left the game: the return is a one-shot effect, not
+/// a triggered ability of its controller (CR 610.3), so it is not one of the
+/// triggers a departure drops (CR 800.4d) and still happens (CR 800.4a: the
+/// record's source left the battlefield by leaving the game).
 fn lowest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Option<u16> {
-    let live = u32::from(cx.live_mask());
     let r = cx.g.regions();
     used(r.pending_free, r.pending.len())
         .filter_map(|i| r.pending.get(i))
-        .filter(|p| p.flags & pflag::ONE_SHOT != 0 && live & (1 << (p.controller & 15)) != 0)
+        .filter(|p| p.flags & pflag::ONE_SHOT != 0)
         .map(|p| p.batch)
         .min()
 }
@@ -191,7 +194,6 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     batch: u16,
     drop: u16,
 ) -> Result<(), ExecError> {
-    let live = u32::from(cx.live_mask());
     let active = super::super::step::active(cx.g);
     let prog = cx.env.derive.prog;
     let env = &mut *cx.env;
@@ -217,9 +219,6 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 _ => continue,
             }
         };
-        if live & (1 << (p.controller & 15)) == 0 {
-            continue;
-        }
         let routine = p.ability & !gx_view::trig_index::ABILITY_RECORD;
         // A real card's exile names the engine's own return routine (CR
         // 610.3); a program row serves every other.

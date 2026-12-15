@@ -40,6 +40,9 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             } if otherwise.is_empty() && matches!(&**inner, Cond::All(v) if v.is_empty()) => {
                 scan_union(then, targets, multi, player_arms);
             }
+            Effect::RedirectNext { shield, .. } => {
+                scan_union(std::slice::from_ref(&**shield), targets, multi, player_arms);
+            }
             Effect::Damage { to, .. }
             | Effect::DamageFrom { to, .. }
             | Effect::PreventNext { to, .. }
@@ -73,9 +76,10 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
                 *multi += 1;
                 *player_arms += 1;
             }
-            Effect::BecomeMonarch(_) | Effect::Venture(_) | Effect::Populate(_) => {
-                *player_arms += 1
-            }
+            Effect::BecomeMonarch(_)
+            | Effect::TakeInitiative(_)
+            | Effect::Venture(_)
+            | Effect::Populate(_) => *player_arms += 1,
             Effect::Library(lib) => {
                 if let Library::Shuffle(p) = &**lib {
                     classify_player_set(p, multi, player_arms);

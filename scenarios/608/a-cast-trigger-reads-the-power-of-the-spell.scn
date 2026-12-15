@@ -1,5 +1,5 @@
-# "Whenever you cast a creature spell, if that spell's power is 4 or greater,
-# draw a card" tests the object the cast names, the spell on the stack (CR
+# A cast trigger that draws a card when its controller casts a creature spell of
+# power 4 or greater tests the object the cast names, the spell on the stack (CR
 # 603.2, 601.2i): a power-4 spell draws, a power-3 one does not. A spell
 # countered in response to the trigger is read as it last was (CR 608.2h), so
 # the trigger still draws.

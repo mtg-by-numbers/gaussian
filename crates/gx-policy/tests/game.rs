@@ -72,6 +72,11 @@ fn heuristic_plays_alone_as_in_a_series_shard_e() {
     plays_alone_as_in_a_series("heuristic");
 }
 
+#[test]
+fn coverage_plays_alone_as_in_a_series_shard_f() {
+    plays_alone_as_in_a_series("coverage");
+}
+
 /// Every registered baseline has its own test above; `hbot` is Experimental
 /// and has its own series in `tests/hbot*.rs`, not a full game of the picker
 /// decks.
@@ -86,7 +91,8 @@ fn every_baseline_has_a_series_test() {
             "fixed-commander",
             "heuristic",
             "hbot",
-            "hbot-v1"
+            "hbot-v1",
+            "coverage"
         ]
     );
 }

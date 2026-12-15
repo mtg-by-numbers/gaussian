@@ -25,6 +25,8 @@ use super::{Unit, kw};
 mod attack_where;
 mod effect_block;
 mod effect_reqs;
+mod exert;
+mod extra;
 mod goaded;
 use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::mana;
@@ -285,19 +287,15 @@ impl Active {
         self.max_blockers
     }
 
-    /// Whether attacker `a`, the combat row `row`, may take another declared blocker
-    /// (CR 509.1b): the least [`Kind::MaxBlockers`] limit whose scope covers
-    /// `a` and whose `who` it passes must exceed the blockers already declared, and a menace
-    /// attacker with no blocker yet needs room for two, so both together make
-    /// it unblockable (CR 702.111b).
-    pub(super) fn room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    /// Remaining declared-blocker capacity of attacker `a` under
+    /// [`Kind::MaxBlockers`] checks (`u16::MAX` when uncapped, CR 509.1b).
+    pub(super) fn max_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         a: &Unit,
-        row: usize,
-    ) -> bool {
-        let have = super::block::blocker_counts(cx, row).1;
-        let mut max = usize::MAX;
+        have: usize,
+    ) -> u16 {
+        let mut max = u16::MAX;
         for r in self.rows.iter().take(self.n) {
             if r.check.kind != Kind::MaxBlockers
                 || !matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
@@ -313,11 +311,14 @@ impl Active {
                 continue;
             };
             if passes(cx, &c.who, a, (r.ctl, r.slot)) {
-                max = max.min(usize::from(r.check.pips[0]));
+                max = max.min(u16::from(r.check.pips[0]));
             }
         }
-        let need = if a.any(kw::MENACE) && have == 0 { 2 } else { 1 };
-        max >= have + need
+        if max == u16::MAX {
+            u16::MAX
+        } else {
+            max.saturating_sub(u16::try_from(have).unwrap_or(u16::MAX))
+        }
     }
 
     /// Total mana cost for creature `u` to attack `d` (CR 508.1g-508.1h).
@@ -521,6 +522,7 @@ fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let mut c = chars::candidate(prog, &e, u.obj.to_u32(), f, r.slots.get(si));
     crate::facts::fill_turn_history(&mut c, f, &r, si);
+    chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
     pf::test(f, &c, &fcx)
 }
 

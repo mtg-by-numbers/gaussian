@@ -1,5 +1,5 @@
-//! Bushido (CR 702.45a): "Bushido N" means "Whenever this creature blocks or
-//! becomes blocked, it gets +N/+N until end of turn." One printed ability
+//! Bushido (CR 702.45a): "Bushido N" means a trigger on blocking or becoming
+//! blocked that gives it +N/+N until end of turn. One printed ability
 //! with two trigger conditions is two triggered abilities with one body (the
 //! anyof split, CR 603.2): a creature blocks and becomes blocked in different
 //! combats only (CR 506.4), so no occurrence matches both. Each instance

@@ -1,13 +1,10 @@
-# Four seats. "Madness [cost]" means "If a player would discard this card,
-# that player discards it, but exiles it instead of putting it into their
-# graveyard" and "When this card is exiled this way, its owner may cast it by
-# paying [cost] rather than paying its mana cost." (CR 702.35a). Casting it
-# this way is an alternative cost (CR 702.35b). A real creature card with
-# "Discard a card: this gets +1/+1 until end of turn" and madness {2}{B}
-# (Oracle id 64aa732c-d939-48c7-b1d6-c73fa1eedb40): p1 discards a second copy
-# to the first one's ability. It is exiled, not put into the graveyard, its
-# trigger goes on the stack above the ability, and p1 casts it from exile for
-# {2}{B}, less than its mana cost {3}{B}, while the ability waits.
+# Four seats. Madness (CR 702.35a) replaces a discard of the card: it is exiled instead
+# of going to the graveyard, and a trigger lets its owner cast it for the madness cost.
+# Casting it this way uses an alternative cost (CR 702.35b). A real creature card with
+# a discard-to-pump ability and madness {2}{B} (Oracle id 64aa732c-d939-48c7-b1d6-c73fa1eedb40):
+# p1 discards a second copy to the first one's ability. It is exiled, not put into the
+# graveyard, its trigger goes on the stack above the ability, and p1 casts it from exile
+# for {2}{B}, less than its mana cost {3}{B}, while the ability waits.
 scenario a-real-madness-card-is-cast-for-its-madness-cost
 cites 702.35 702.35a 702.35b
 source cr-rule 702.35a

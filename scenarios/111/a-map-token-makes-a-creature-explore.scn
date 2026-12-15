@@ -1,6 +1,6 @@
-# A Map token is a colourless Map artifact token with "{1}, {T}, Sacrifice
-# this token: Target creature you control explores. Activate only as a
-# sorcery" (CR 111.10, 111.10s, 701.44a).
+# A Map token is a colourless Map artifact token that pays {1}, taps, and
+# sacrifices itself at sorcery speed to make a target creature its controller
+# controls explore (CR 111.10, 111.10s, 701.44a).
 scenario a-map-token-makes-a-creature-explore
 cites 111.10 111.10s 701.44a
 source cr-rule 111.10s

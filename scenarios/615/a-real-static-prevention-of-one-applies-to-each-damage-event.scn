@@ -1,5 +1,5 @@
-# Four seats. A real artifact (Oracle id e5fa232a-c8f2-4532-88bf-60d1223181b0):
-# "if a source would deal damage to you, prevent 1 of that damage". A static
+# Four seats. A real artifact (Oracle id e5fa232a-c8f2-4532-88bf-60d1223181b0)
+# prevents 1 of the damage any source would deal to its controller. A static
 # prevention of a specific amount prevents only that amount of each damage
 # event, separately for each event (CR 615.10): two 3-damage events to p1 each
 # lose 1, and p2, whom it does not name, takes the full 3.

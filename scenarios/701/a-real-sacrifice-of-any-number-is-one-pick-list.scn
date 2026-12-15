@@ -1,5 +1,6 @@
-# A real card (by Oracle id; the name here is invented): "when this enters,
-# sacrifice any number of other permanents, then draw that many cards". The
+# A real card (by Oracle id; the name here is invented) whose enters trigger
+# has its controller sacrifice any number of their other permanents and then
+# draw that many cards. The
 # controller makes one choice of a set, posed as one list of their other
 # permanents and a done, never a yes or no per permanent with no object named
 # (CR 608.2d). The source and an opponent's permanent are not offered

@@ -1,0 +1,58 @@
+# Four seats. A static replacement creating a delayed trigger gives it to the
+# object's controller when it applies, not the active player (CR 603.7f, 702.88a).
+# On p1's turn, p2 casts real rebound instant 0366ccfd-c717-4ea2-8176-86e184f920f4;
+# p2 gets the delayed upkeep trigger at p2's upkeep and casts it free from exile.
+scenario a-real-rebound-instant-gives-its-delayed-trigger-to-its-controller
+cites 603.7f
+source cr-rule 603.7f
+seats 4
+format commander
+tag keyword trigger oracle multiplayer
+def "Rift Spark" oracle 0366ccfd-c717-4ea2-8176-86e184f920f4
+
+[setup]
+card p2 hand "Rift Spark" as @spark
+card p2 hand "Filler Card" as @junk
+mana p2 {1}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @spark
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @spark exile
+count p2 graveyard 1
+count p2 hand 1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+count p2 stack 1
+count p1 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+new-object @spark
+zone @spark stack

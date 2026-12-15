@@ -1,4 +1,4 @@
-//! `gx-front::lower::lanes::sb_colour`: "the colour of your choice" chosen as
+//! `gx-front::lower::lanes::sb_colour`: a colour of the controller's choice made as
 //! the ability resolves (CR 608.2d, 105.1), a reason the single-blocker
 //! census ranked (sb-run6).
 //!
@@ -6,9 +6,9 @@
 //! |---|---|
 //! | `ChooseValue { kind: Color, choosers: One(AbilityController), options: [AnyColor], count: Exactly 1 }` (result unused), then the instructions up to the last that names `Chosen(Color)` | `Effect::ChooseAmong` of five lists, W U B R G: each those instructions with `Chosen(Color)` read as that colour |
 //!
-//! "Target creature you control gains protection from the colour of your
-//! choice until end of turn", "return all permanents of the colour of your
-//! choice", "creatures of the chosen colour". The choice is one decision of
+//! A target creature of yours gaining protection from the chosen colour until
+//! end of turn, all permanents of the chosen colour returned, or creatures of
+//! the chosen colour. The choice is one decision of
 //! five options on resolution (CR 608.2d), not a mode chosen on casting (CR
 //! 700.2). Any other chooser, option set or reference keeps the refusal:
 //! another player choosing, a choice nothing names, a name of the choice past

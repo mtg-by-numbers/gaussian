@@ -1,0 +1,39 @@
+# "Cast this spell only during combat before blockers are declared" names
+# "during combat" alongside the combat point, so in a turn with two combat
+# phases it may be cast at that time during the second combat phase too
+# (CR 506.8c). Four seats.
+scenario during-combat-before-blockers-works-in-a-second-combat-phase
+cites 506.8c
+source cr-rule 506.8c
+seats 4
+format commander
+tag combat cast timing oracle multiplayer
+def "Rousing Horn" oracle 60a7f61c-41ad-4dce-b556-a99bf38c3d73
+def "Twin-Wave Wing" oracle 0f5a3a09-2f07-4774-9e0f-e99d9a444166
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Rousing Horn" as @horn
+card p1 battlefield "Twin-Wave Wing" as @wing
+card p1 battlefield "Red Ridge" as @r1
+card p1 battlefield "Red Ridge" as @r2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+# First combat phase: Twin-Wave Wing attacks and adds a second combat phase.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wing p2
+p1 pass-to p1 begin-combat
+
+# Second combat phase, beginning of combat: first combat dealt 3, still castable.
+[expect]
+life p2 37
+castable @horn

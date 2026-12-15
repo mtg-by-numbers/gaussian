@@ -206,6 +206,9 @@ fn has(s: &str, parts: &[&str]) {
 const MAESTROS: &str = "3b207754-9172-426a-8efc-a9c3912d94bb";
 const ALCHEMY: &str = "66d65cda-e3d1-4a00-8ff3-c6d5ef0ab0c1";
 const DREAMS: &str = "77acdc13-e1b5-4a6c-9be1-b987e8256f10";
+const ARTIFICER: &str = "fc2768a5-621b-48de-9160-4dbaeddb3de1";
+const SPROUT: &str = "55adf2f0-f023-4f41-ae9d-3c002e9e6e8d";
+const BACKER: &str = "a74e41b4-6284-453c-a586-d575735dca65";
 const KESKIT: &str = "e665acb1-a839-46c6-b5ae-ad189213bee4";
 
 /// The chains of real cards: one to the hand and the rest to the graveyard, a
@@ -218,7 +221,12 @@ fn real_cards_lower() {
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
-    let want: [(&str, &[&str]); 4] = [
+    let want: [(&str, &[&str]); 7] = [
+        // A number the game gives: the greatest mana value among artifacts, the
+        // X the source was cast with, a bound power.
+        (ARTIFICER, &["n: Expr(Most(ManaValue", "rest: BottomChosen"]),
+        (SPROUT, &["RevealArrange { player: You, n: X", "Compare(ManaValue, Le, X)", "take: Any"]),
+        (BACKER, &["n: Bound(0)", "Compare(ManaValue, Le, Bound(0))", "rest: Bottom"]),
         (MAESTROS, &["n: Fixed(5)", "take: Exactly(1)", "rest: Graveyard"]),
         (ALCHEMY, &["n: Fixed(4)", "take: Exactly(1)", "rest: Graveyard"]),
         (KESKIT, &["n: Fixed(3)", "take: Exactly(2)", "rest: Graveyard"]),

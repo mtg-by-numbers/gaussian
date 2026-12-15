@@ -1,5 +1,5 @@
-# CR 702.182a: "Job select" means "When this Equipment enters, create a
-# 1/1 colorless Hero creature token, then attach this Equipment to it." The real
+# CR 702.182a: job select is an enters trigger that creates a 1/1 colorless
+# Hero creature token and attaches the Equipment to it. The real
 # Equipment (Oracle id 1b524149-340e-4f94-9520-6a5258fabb00) gives the
 # equipped creature +1/+0, so the Hero is 2/1 only while it is attached.
 scenario a-real-job-select-equipment-makes-a-hero-and-attaches

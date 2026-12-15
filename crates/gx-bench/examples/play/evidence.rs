@@ -82,6 +82,30 @@ pub fn clean(s: &str) -> String {
         .collect()
 }
 
+/// The error's variant alone, no payload: an engine error that names its `at` and `what` is
+/// `at:what` (the leading word of `what`), a halt keeps its kind (`halt:Kind`), any other message its leading identifier.
+pub fn error_variant(message: &str) -> String {
+    let quoted = |key: &str| {
+        let rest = &message[message.find(&format!("{key}: \""))? + key.len() + 3..];
+        Some(rest[..rest.find('"')?].to_owned())
+    };
+    if let (Some(at), Some(what)) = (quoted("at"), quoted("what")) {
+        let what: String = what
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect();
+        return clean(&format!("{at}:{what}"));
+    }
+    let (head, rest) = message
+        .strip_prefix("halt: ")
+        .map_or(("", message), |r| ("halt:", r));
+    let id: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    clean(&format!("{head}{id}"))
+}
+
 impl Evidence {
     /// Opens (and makes) `root`, reading its index.
     pub fn open(root: &Path, max_mb: u64) -> std::io::Result<Self> {

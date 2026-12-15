@@ -437,7 +437,12 @@ impl Leavers<'_> {
     fn pending<G: GameStore>(&self, g: &mut G, rows: &mut Rows<'_>) -> Result<(), StepError> {
         let r = g.regions();
         for (i, p) in r.pending.iter().enumerate() {
-            if word_used(r.pending_free, i) && seat_in(self.mask, p.controller & 15) {
+            // An "until" return is a one-shot effect, not a trigger (CR 610.3):
+            // it is still done after its controller left.
+            if word_used(r.pending_free, i)
+                && seat_in(self.mask, p.controller & 15)
+                && p.flags & gx_state::event::emit::pflag::ONE_SHOT == 0
+            {
                 rows.push(
                     Event::new(EventKind::TriggerPut, 0)
                         .with_c(i as u32)
@@ -446,7 +451,15 @@ impl Leavers<'_> {
             }
         }
         for (i, d) in r.delayed.iter().enumerate() {
-            if word_used(r.delayed_free, i) && seat_in(self.mask, d.controller) {
+            // An "until" record is not a trigger: its source leaving the
+            // game is the event it waits for (CR 610.3, 800.4a), and it ends
+            // when that return is done.
+            if word_used(r.delayed_free, i)
+                && seat_in(self.mask, d.controller)
+                && (d.flags & crate::trigger::link::UNTIL == 0
+                    // Engine point (CR 610.3): a departure ends the record.
+                    || gx_state::mutant::on("leaver-until-record-ends"))
+            {
                 rows.push(Event::new(EventKind::DelayedEnd, 0).with_c(i as u32))?;
                 if d.flags & crate::trigger::link::HELD != 0 {
                     crate::trigger::held::end_rows(r.links, r.links_free, i as u16, |ev| {

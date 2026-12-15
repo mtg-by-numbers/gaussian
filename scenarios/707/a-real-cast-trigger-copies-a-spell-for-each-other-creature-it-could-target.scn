@@ -1,0 +1,68 @@
+# A real creature (Oracle id 9f7d5e1c-bf5b-4ab9-bd6e-2627b4d22b36; CR 707.10d,
+# 603.2) hears an instant its controller casts that targets only this
+# creature, and copies it for each other creature that player controls the spell
+# could target: two ordinary creatures get a copy each, a creature with
+# protection from green (Oracle id 58e4f299-bb32-4727-8498-a364166adc38) is not a
+# legal target and gets none, and an opponent's creature is not in the set.
+# No copy asks for a target (four seats).
+scenario a-real-cast-trigger-copies-a-spell-for-each-other-creature-it-could-target
+cites 707.10d 707.10
+source cr-rule 707.10d
+seats 4
+format commander
+tag copy stack trigger targets oracle multiplayer
+def "Echo Grinder" oracle 9f7d5e1c-bf5b-4ab9-bd6e-2627b4d22b36
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Emerald Lurker" oracle 58e4f299-bb32-4727-8498-a364166adc38
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Echo Grinder" as @grinder
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p1 battlefield "Emerald Lurker" as @ward
+card p2 battlefield "Ash Bear" as @obear
+card p1 hand "Swell" as @s
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @grinder
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @a 5
+power @b 5
+power @ward 2
+power @obear 2

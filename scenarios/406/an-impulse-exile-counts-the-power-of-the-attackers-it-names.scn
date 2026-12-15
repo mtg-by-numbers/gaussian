@@ -1,0 +1,56 @@
+# An impulse exile whose number is the total power of the group a trigger
+# watches (CR 406.1, 603.2, 508.1; Oracle id 84137013): the controller attacks
+# with a creature of the named kind (power 5) and a plain one (power 2), the
+# trigger watches only the first, so five cards are exiled, not seven, and they
+# may be cast this turn.
+scenario an-impulse-exile-counts-the-power-of-the-attackers-it-names
+cites 406.1 508.1
+source cr-rule 406.1
+seats 4
+format commander
+tag combat exile cast trigger multiplayer oracle
+def "Gloom Herald" oracle 84137013-7a23-4bc8-b855-04889373fdae
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Scout" oracle d8dd7e7f-0053-44bb-bac0-1a08843d4c49
+
+[setup]
+card p1 battlefield "Gloom Herald" as @herald
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Quick Scout" as @first
+card p1 library "Quick Scout" x 3
+card p1 library "Quick Scout" as @fifth
+card p1 library "Quick Scout" as @sixth
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @herald p2
+p1 attack @bear p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first exile
+zone @fifth exile
+zone @sixth library
+
+[actions]
+p1 op ADD_MANA p1 271104
+
+[expect]
+castable-impulse @first
+castable-impulse @fifth

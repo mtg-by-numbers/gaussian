@@ -1,0 +1,35 @@
+# Four seats. The trigger of the real creature (Oracle id
+# 154104b7-4125-4276-8bc7-9a6edfe48cb9) watches lands its own controller
+# controls: a land another seat plays makes no trigger, so nobody is asked and
+# no life or counter changes (CR 603.2, 118.12).
+scenario a-real-may-have-a-target-player-lose-life-of-another-seats-land-asks-nothing
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Stand-in Demon" oracle 154104b7-4125-4276-8bc7-9a6edfe48cb9
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Demon" as @demon
+card p2 hand "Stand-in Swamp" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 play @land
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land battlefield
+life p3 40
+life p1 40
+counter @demon +1/+1 0

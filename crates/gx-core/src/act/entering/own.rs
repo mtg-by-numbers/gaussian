@@ -27,6 +27,15 @@ pub(crate) fn create_owner(ev: &Event) -> u8 {
     }
 }
 
+/// The copy-exception patch a created token holds (`CREATE_PATCH`, CR 707.9b), `0` for none.
+pub(crate) fn create_patch(ev: &Event) -> u8 {
+    if ev.cause == Cause::Create as u8 && ev.flags() & gx_state::event::emit::CREATE_PATCH != 0 {
+        (ev.b >> 24) as u8
+    } else {
+        0
+    }
+}
+
 /// The entry of `(card, face)`, if non-empty and active at Class level 1
 /// (CR 717.2a). Normalizes prototyped faces (`face == 1`, `layout::PROTOTYPE`)
 /// via `chars::printed_face` so prototyped permanents and token copies of them
@@ -294,6 +303,8 @@ where
         chose = true;
         grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
     }
+    let (more, picks) = pick_marks(rows, acc, (at, ev.batch, me), e)?;
+    (at, chose) = (more, chose || picks);
     // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
     let x = if create {
         0
@@ -318,9 +329,27 @@ where
     Ok((at, chose))
 }
 
+/// Where the entering object is: its slot, meld face, ref, the next mark row,
+/// the face it enters down as, and whether its own entry has unleash.
+type Where = (
+    usize,
+    Option<(u16, u8)>,
+    u32,
+    usize,
+    Option<u8>,
+    Option<Entry>,
+);
+
+/// Whether the move `ev` has the "may enter as a copy" of `entry` to ask (CR 614.1c, 707.2): its
+/// grants are read once the copy is answered, for the card it enters as (CR 616.1c;
+/// `copying::restage`).
+pub(super) fn asks_copy(entry: Option<Entry>, ev: &Event) -> bool {
+    ev.cause != Cause::Create as u8 && entry.is_some_and(|e| e.copies().is_some())
+}
+
 /// What battlefield permanents grant the object slot `si` entering by `ev`
 /// (CR 614.1c, 614.12): their counters into `acc`, and the mark rows of the
-/// choices they pose at `at` (riot, read ahead; CR 702.136a, 702.155a). Returns the next row and whether a
+/// choices they pose at `at` (riot, unleash, read ahead; CR 702.136a, 702.98a, 702.155a). Returns the next row and whether a
 /// choice was posed.
 pub(super) fn granted<G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
@@ -329,21 +358,31 @@ pub(super) fn granted<G: EmitStore + Source>(
         &mut grant::Granters<'_>,
         &mut grant::Counters,
     ),
-    (si, mf, me, at, down): (usize, Option<(u16, u8)>, u32, usize, Option<u8>),
+    (si, mf, me, at, down, own): Where,
     ev: &Event,
 ) -> Result<(usize, bool), ReplError>
 where
     G::Derived: Buffer,
 {
+    if asks_copy(own, ev) {
+        return Ok((at, false));
+    }
+    let own_unleash = own.is_some_and(|e| e.unleash);
     let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, ev, down) else {
         return Ok((at, false));
     };
     super::retype::project(g, d, pcx, &mut ent, (si, mf), ev)?;
     // Read ahead is redundant (CR 702.155c): an object that asks it already is
-    // not asked again. Each instance of riot works separately (CR 702.136b).
+    // not asked again. Each instance of riot or unleash works separately
+    // (CR 702.136b, 702.98a).
     let ahead = chapter::ahead(g, pcx.prog, ev);
-    let asked;
+    let mut asked;
     (*acc, asked) = grant::counters(&mut *g, &*d, gs, pcx.prog, (&ent, ahead), *acc)?;
+    // Wrong engine (CR 702.98a): a grant of unleash to an object that has it
+    // already is not asked (one mark per kind).
+    if own_unleash && gx_state::mutant::on("granted-choice-asked-once") {
+        asked.unleash = 0;
+    }
     if asked.none() {
         return Ok((at, false));
     }
@@ -351,7 +390,7 @@ where
 }
 
 /// Stages the mark rows of the choices battlefield permanents grant the
-/// entering object `me` (riot, read ahead; CR 614.1c, 702.136a, 702.155a) at
+/// entering object `me` (riot, unleash, read ahead; CR 614.1c, 702.136a, 702.98a, 702.155a) at
 /// `at`, one row for each instance, before its counters: the entry stage lowers
 /// the +1/+1 counter row the grants added, or raises the Saga's lore row, by
 /// the answers. Returns the next row.
@@ -362,14 +401,43 @@ pub(super) fn granted_marks(
     asked: grant::Asked,
 ) -> Result<usize, ReplError> {
     let ahead = u8::from(asked.ahead);
-    for (n, link) in [
-        (asked.riot, crate::chosen::RIOT_LINK),
-        (ahead, chapter::READ_AHEAD_LINK),
+    for (n, link, flag) in [
+        (asked.riot, crate::chosen::RIOT_LINK, 0),
+        (asked.unleash, crate::chosen::UNLEASH_LINK, 1),
+        (ahead, chapter::READ_AHEAD_LINK, 0),
     ] {
         for _ in 0..n {
-            insert(rows, at, chosen::mark_row(batch, me, link))?;
+            // Operand 1 marks a granted instance (`replace::entry::kept_value`).
+            insert(rows, at, chosen::mark_row(batch, me, link).with_c(flag))?;
             at += 1;
         }
     }
     Ok(at)
+}
+
+/// Stages the mark rows of devour's and amplify's pick lists and tribute's opponent
+/// (CR 702.82a, 702.38a, 702.104a) at `at`: asked before phase 1 runs, with a +1/+1
+/// counter row (merged with the others) of one counter that the answer sets to the
+/// amount it earns. Returns the next row and
+/// whether a list was posed.
+fn pick_marks(
+    rows: &mut Rows<'_>,
+    acc: &mut grant::Counters,
+    (mut at, batch, me): (usize, u16, u32),
+    e: &Entry,
+) -> Result<(usize, bool), ReplError> {
+    let mut posed = false;
+    for (n, link) in [
+        (e.devour, crate::chosen::DEVOUR_LINK),
+        (e.amplify, crate::chosen::AMPLIFY_LINK),
+        (e.tribute, crate::chosen::TRIBUTE_LINK),
+    ] {
+        if n != 0 {
+            insert(rows, at, chosen::mark_row(batch, me, link))?;
+            at += 1;
+            posed = true;
+            grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
+        }
+    }
+    Ok((at, posed))
 }

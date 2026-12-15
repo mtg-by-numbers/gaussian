@@ -1,5 +1,5 @@
-# CR 702.85c: "If a spell has multiple instances of cascade, each triggers
-# separately." The real legendary creature printed with two instances of
+# CR 702.85c: each instance of cascade on a spell triggers on its own.
+# The real legendary creature printed with two instances of
 # cascade (Oracle id ad9b7fbc-61c8-43ee-a65c-99206fd1e4df, mana value 8) is
 # cast: two cascade triggers go on the stack above it. The first finds the
 # vanilla mana value 3 creature (Oracle id 03ce2235-50d9-4f67-b588-166b9b37c664)

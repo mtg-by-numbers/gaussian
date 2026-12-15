@@ -1,8 +1,8 @@
 //! `gx-front::lower::library::look_read`: one reader of "look at (or reveal) the
 //! top N cards of your library, take some, put the rest somewhere" (CR 701.20a,
 //! 701.20e, 608.2d, 401.4), part by part, each refused by its name
-//! (`shape:look <part>`): `who` (you, from your library), `count` (a constant
-//! or X), `take` (`UpTo k`, `AnyNumber`, or `AsManyAsCan k` / `Exactly k`, a
+//! (`shape:look <part>`): `who` (you, from your library), `count` (a constant, X, or a number
+//! the game gives: a mana value, a power, a count of objects), `take` (`UpTo k`, `AnyNumber`, or `AsManyAsCan k` / `Exactly k`, a
 //! mandatory take), `constraint` (none, or `CanMoveTo` the take's own place),
 //! `to` (your hand, or the battlefield under your control, tapped or not) and
 //! `rest` (the graveyard, or the bottom at random).
@@ -22,8 +22,9 @@ use super::look::{
 use super::{field, plain};
 use crate::json::Value;
 use crate::lower::ability::instructions;
+use crate::lower::filter::number;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, with};
-use crate::lower::lanes::m1p_look::{count_node, top_take_of};
+use crate::lower::lanes::m1p_look::top_take_of;
 use crate::lower::{args, empty, kind, shape};
 use gx_ir::effect::Destination;
 use gx_ir::library::Dest;
@@ -98,6 +99,8 @@ fn rest_to(i: &Value, r0: i64, moved: i64) -> Option<&'static str> {
 /// The take's arguments: how many (`UpTo k` is an `Int`, else "Any" or
 /// "Exactly" and `take_n`), the filter, whether it is shown, the place, the
 /// `Move`'s result and the instructions the take used.
+type Take0 = (&'static str, bool);
+
 struct Take<'a> {
     count: Value,
     take_n: Option<i64>,
@@ -107,6 +110,8 @@ struct Take<'a> {
     moved: i64,
     used: usize,
     mandatory: bool,
+    /// The counter kind and count the card enters with (CR 122.6).
+    counters: Option<(&'a Value, &'a Value)>,
 }
 
 /// More cards than any look takes: a mandatory take of this many is of every
@@ -152,7 +157,38 @@ fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static st
         moved,
         used: 1,
         mandatory: every,
+        counters: None,
     })
+}
+
+/// A battlefield arrival under your control with one counter entry: whether it
+/// enters tapped, and the counter kind and count (CR 110.2a, 122.6).
+fn arrives_with(d: &Value) -> Option<(bool, (&Value, &Value))> {
+    let b = d.get("Battlefield")?;
+    let arr = field(b, "arrival");
+    let tapped = match arr.get("tapped") {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return None,
+    };
+    let [one] = arr.get("counters")?.arr()? else {
+        return None;
+    };
+    let [k, n] = one.arr()? else { return None };
+    let c = field(b, "controller");
+    let ok = !matches!(arr.get("controller"), Some(v) if !matches!(v, Value::Null))
+        && empty(arr.get("states"))
+        && c.get("Player").is_some_and(is_you);
+    ok.then_some((tapped, (k, n)))
+}
+
+/// The place a take goes and what it enters with: your hand, or the battlefield.
+fn take_dest(d: &Value) -> Option<(Take0, Option<(&Value, &Value)>)> {
+    match move_dest(d) {
+        Some((Dest::Zone(Destination::Hand), t)) => Some((("Hand", t), None)),
+        Some((Dest::Battlefield, t)) => Some((("Battlefield", t), None)),
+        _ => arrives_with(d).map(|(t, k)| (("Battlefield", t), Some(k))),
+    }
 }
 
 /// A take read from `body`; `None` when it does not read the looked-at cards.
@@ -212,10 +248,8 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
         return Some(Err("take"));
     }
     let dest = field(m, "destination");
-    let to = match move_dest(dest) {
-        Some((Dest::Zone(Destination::Hand), t)) => ("Hand", t),
-        Some((Dest::Battlefield, t)) => ("Battlefield", t),
-        _ => return Some(Err("to")),
+    let Some((to, counters)) = take_dest(dest) else {
+        return Some(Err("to"));
     };
     let allowed = match field(a, "constraints").arr().unwrap_or(&[]) {
         [] => true,
@@ -234,7 +268,28 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
         moved,
         used: i + 1,
         mandatory,
+        counters,
     }))
+}
+
+/// `v` with every "the X the source was cast with" read as X: the chain is the
+/// source's own enters trigger, whose X the compiler keeps in `ctx.x` and lets
+/// no other body read (CR 107.3m).
+fn cast_x(v: &Value) -> Value {
+    match v {
+        Value::Obj(_) if kind(v) == Some("CastX") && kind(args(v)) == Some("Source") => {
+            Value::Obj(vec![("kind".to_owned(), Value::Str("AnnouncedX".into()))])
+        }
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), cast_x(x))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(cast_x).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// Whether `n` is a number the engine reads: a constant, X, or a count of the
+/// game the shared lowering reads (a mana value, a power, a number of objects).
+fn counted(n: &Value) -> bool {
+    number(&cast_x(n)).is_ok()
 }
 
 /// "Put them back in any order": no take, the looked-at cards all go to the
@@ -259,7 +314,7 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
     };
     let part = if !is_you(owner) || (head == "LookAt" && !is_you(field(h, "player"))) {
         Some("who")
-    } else if !count_node(n) {
+    } else if !counted(n) {
         Some("count")
     } else if !ok || rest.is_empty() {
         Some("rest")
@@ -271,7 +326,7 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
     }
     let s = |v: &str| Value::Str(v.into());
     let mut out = vec![
-        ("n", n.clone()),
+        ("n", cast_x(n)),
         ("pick", Value::Null),
         ("take", Value::Int(0)),
         ("reveal", Value::Bool(head == "Reveal")),
@@ -326,17 +381,25 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     if !is_you(owner) || (head == "LookAt" && !is_you(field(h, "player"))) {
         return Some((used, Err("who")));
     }
-    if !count_node(n) {
+    if !counted(n) {
         return Some((used, Err("count")));
     }
-    let Some(rest) = rest_at.and_then(|i| rest_to(i, r0, take.moved)) else {
+    // A take that enters with counters leaves the others where they are: a
+    // later instruction shuffles (CR 401.4).
+    let stays = take.counters.is_some() && !rest_at.is_some_and(|i| mentions(i, r0));
+    let rest = if stays {
+        Some("Stay")
+    } else {
+        rest_at.and_then(|i| rest_to(i, r0, take.moved))
+    };
+    let Some(rest) = rest else {
         return Some((used, Err("rest")));
     };
     let s = |v: &str| Value::Str(v.into());
     let (to, tapped) = take.to;
     let mut out = vec![
-        ("n", n.clone()),
-        ("pick", take.pick.cloned().unwrap_or(Value::Null)),
+        ("n", cast_x(n)),
+        ("pick", take.pick.map_or(Value::Null, cast_x)),
         ("take", take.count),
         ("reveal", Value::Bool(take.show || head == "Reveal")),
         ("to", s(to)),
@@ -346,6 +409,11 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     ];
     if let Some(k) = take.take_n {
         out.push(("take_n", Value::Int(k)));
+    }
+    if let Some((k, n)) = take.counters {
+        out.push(("counter", k.clone()));
+        out.push(("count", n.clone()));
+        out.push(("moved", Value::Int(take.moved)));
     }
     if head == "Reveal" {
         out.push(("reveal_all", Value::Bool(true)));
@@ -388,4 +456,61 @@ pub(in crate::lower) fn rest_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Va
     let before = instructions(&ins[..start])?.len();
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
     Ok(Some(with(n, EFFECT, Value::Int(idx))))
+}
+
+/// Whether `n` is `Matching { filter, objects }` where `objects` is one
+/// unmarked `Transition { Before }` (alone, or the one member of a `Union`):
+/// the test of the kind of card a look put into the hand.
+pub(in crate::lower) fn is_taken(n: &Value) -> bool {
+    kind(n) == Some("Matching")
+        && taken_of(args(n).get("objects").unwrap_or(&Value::Null)).is_some()
+}
+
+/// The unmarked `Transition { Before }` `objects` names, alone or as the one
+/// member of a `Union`.
+fn taken_of(objects: &Value) -> Option<&Value> {
+    let t = match (kind(objects), args(objects).arr()) {
+        (Some("Union"), Some([one])) => one,
+        _ => objects,
+    };
+    let before = args(t).get("phase").and_then(Value::str) == Some("Before");
+    (kind(t) == Some("Transition") && before && t.get(EFFECT).is_none()).then_some(t)
+}
+
+/// `n` (see [`is_taken`]) with its `Transition` marked by the effect index of
+/// the look whose take is the earlier `Move` of result `r` in `ins[..j]` to
+/// the hand: `ObjSet::MovedWhere(i, filter)` of a look is the cards it took
+/// that pass the filter, as they are in the hand (CR 608.2c, 400.7j, 701.20a).
+/// `Ok(None)` for any other read, which keeps its refusal.
+pub(in crate::lower) fn taken_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let Some(t) = taken_of(args(n).get("objects").unwrap_or(&Value::Null)) else {
+        return Ok(None);
+    };
+    let Some(r) = args(t).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some(i) = ins[..j].iter().position(|x| {
+        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
+    }) else {
+        return Ok(None);
+    };
+    let Some((_, "Move", m)) = effect_op(&ins[i]) else {
+        return Ok(None);
+    };
+    if kind(field(m, "objects")) != Some("Selected") {
+        return Ok(None);
+    }
+    let Some(start) = (0..i).find(|&k| {
+        matches!(read(ins, k), Some((used, Ok(p))) if k + used > i
+            && p.iter().any(|(n, v)| *n == "to" && v.str() == Some("Hand")))
+    }) else {
+        return Ok(None);
+    };
+    let before = instructions(&ins[..start])?.len();
+    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    Ok(Some(with(
+        n,
+        "args",
+        with(args(n), "objects", with(t, EFFECT, Value::Int(idx))),
+    )))
 }

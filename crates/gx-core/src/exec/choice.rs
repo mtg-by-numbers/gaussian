@@ -27,7 +27,7 @@
 //! pull and one filter test; `CHOOSE_MAY` one frame push and one decision.
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
+use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode, choose_hand};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -101,6 +101,11 @@ impl Exec<'_> {
                 if self.skip_impossible_fight(g, d, routine, a, pc) {
                     return Ok(());
                 }
+                // CR 305.2a, 305.2b, 608.2d: likewise for a hidden land when
+                // no land can be played.
+                if self.skip_unplayable_hidden(g, d, routine, a, seat, pc) {
+                    return Ok(());
+                }
                 return Err(ExecError::Choose {
                     pc: pc.wrapping_add(1),
                     kind: kind::FLOW,
@@ -146,29 +151,23 @@ impl Exec<'_> {
             self.clear_set::<J, L, G>(g, d, log, reg, pc)?;
             return Ok(());
         };
-        // A hand choice is one seat's own cards, never an APNAP round. The
-        // seat operand's count word (gx-compile `put_from_hand`): `n` in bits
-        // 8-12, "up to" in bit 13, the graveyard in bit 14; a word of 0 is
-        // one card "you may" choose or not, "up to" alone any number
-        // (CR 608.2d). A chooser with fewer
-        // candidates than `n` picks them all (CR 609.3).
+        // A hand choice is one seat's own cards, never an APNAP round: operand
+        // `c` carries `(seat, min, max, mode)` (`gx_prog::op::choose_hand`,
+        // CR 608.2d, 609.3). `max == 0` clears `reg` and skips without
+        // suspending.
         if from_hand {
-            let word = s >> 8;
-            let seat = Self::seat(g, s & 0xFF, pc, op)?;
-            let n = (word & 0x1F) as u8;
-            let (min, max) = match (n, word & 0x20 != 0) {
-                // "Up to" with no count is any number of the candidates.
-                (0, true) => (0, u8::MAX),
-                (0, false) => (0, 1),
-                (n, true) => (0, n),
-                (n, false) => (n, n),
-            };
-            let zone = if word & 0x80 != 0 {
-                kind::SET_ZONE
-            } else if word & 0x40 != 0 {
-                kind::GRAVE_ZONE
-            } else {
-                kind::HAND_ZONE
+            let (seat_raw, min, max, mode) = choose_hand::unpack(s);
+            let seat = Self::seat(g, u32::from(seat_raw), pc, op)?;
+            if max == 0 {
+                self.clear_set::<J, L, G>(g, d, log, reg, pc)?;
+                return Ok(());
+            }
+            let min = min.min(max);
+            let zone = match mode {
+                choose_hand::HAND => kind::HAND_ZONE,
+                choose_hand::GRAVE => kind::GRAVE_ZONE,
+                choose_hand::SET => kind::SET_ZONE,
+                _ => return Err(ExecError::Operand { pc, op }),
             };
             return Err(ExecError::Choose {
                 pc: pc.wrapping_add(1),
@@ -257,9 +256,11 @@ impl Exec<'_> {
             x: gx_prog::filter::x_i16(slot(Slot::X)),
             ..FilterCx::default()
         };
+        self.fill_names(g, d, f, &mut cx);
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
         // source's own, read only for an atom that asks for it.
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
+        self.fill_event(g, f, &mut cx); // CR 603.2
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.
@@ -402,6 +403,14 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose {
             kind: kind::OPTION, ..
         } => option::option_resolve(cx, f, e, regs, kept, last),
+        // CR 707.10d, 707.10e: whether the object is a legal target for the copy.
+        ExecError::Legal { .. } => {
+            crate::control::resolve::copy_legal::answer(cx, f, e, regs, kept)
+        }
+        // CR 707.10d: the copies go on the stack in the order their controller chooses.
+        ExecError::Order { .. } => {
+            crate::control::resolve::copy_order::answer(cx, f, e, regs, kept)
+        }
         _ => Err(exec_error(e, last)),
     }
 }

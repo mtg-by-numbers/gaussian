@@ -152,9 +152,22 @@ impl SeatView<'_> {
     /// A listed object carries no face, so the printed face (face 0) is the
     /// one read: an action names its face in [`super::Act::face`].
     pub fn facts_of<'t>(&self, o: &Object, p: &Pending<'t>) -> Option<&'t FaceFacts> {
+        self.facts_of_face(o, 0, p)
+    }
+
+    /// The printed facts of face `face` of `o`'s card
+    /// ([`CardFacts`](crate::facts::CardFacts)) as the viewer may read them:
+    /// `None` when the viewer does not know `o` (`!o.known || o.card == 0`),
+    /// when `p` carries no table, or when the table does not hold that face.
+    pub fn facts_of_face<'t>(
+        &self,
+        o: &Object,
+        face: u8,
+        p: &Pending<'t>,
+    ) -> Option<&'t FaceFacts> {
         if !o.known || o.card == 0 {
             return None;
         }
-        p.facts?.get(o.card, 0)
+        p.facts?.get(o.card, face)
     }
 }

@@ -25,6 +25,9 @@ group! {
     /// An entering object that copies another is read as its own printed face, not as the
     /// copied card (wrong, CR 616.1c, 614.12a, 707.5).
     ReplEnteringReadIgnoresCopy,
+    /// An entering object that copies a permanent with copy exceptions is read without them,
+    /// so an added type, subtype or colour is lost (wrong, CR 707.9b, 707.9d, 614.12).
+    ReplEnteringReadDropsExceptions,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -34,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplEnteringReadFromZone, "repl-entering-read-from-zone"),
     (M::ReplEnteringReadPrinted, "repl-entering-read-printed"),
     (M::ReplEnteringReadIgnoresCopy, "repl-entering-read-ignores-copy"),
+    (M::ReplEnteringReadDropsExceptions, "repl-entering-read-drops-exceptions"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -82,6 +86,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-that-enters-as-a-copy-of-a-noncreature-enters-untapped",
         ],
     ),
+    (
+        M::ReplEnteringReadDropsExceptions,
+        &["614.12", "707.9b"],
+        &[
+            "a-real-artifact-that-enters-as-a-copy-of-a-made-creature-enters-tapped",
+            "a-real-artifact-that-enters-as-a-copy-of-a-copy-of-a-made-creature-enters-tapped",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -102,6 +114,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::ReplEnteringReadPrinted, "gx-core::act::entering::grant"),
     (M::ReplEnteringReadIgnoresCopy, "gx-core::act::entering::copying"),
+    (M::ReplEnteringReadDropsExceptions, "gx-core::act::entering::grant"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is

@@ -4,8 +4,10 @@ the rebuild check at every decision and the cost of each list, kept as one data 
 it prints what changed and exits 1 only when a rebuild differs from the incremental state. It builds nothing.
 
   python3 -I tools/bench/cmdr_sched.py --lists DIR --bin BIN --out DATA_DIR [--commit SHA] [--against FILE]
-      [--seeds 1,2,3] [--only 001,002]
+      [--seeds 1,2,3] [--only 001,002] [--standins]
 
+--standins plays a list that has a card which does not compile with a stand-in for it (its line says so);
+without it that list fails to link.
 DIR holds `*.ids.tsv` lists (they are not in the repository: the path is an argument, never a file in it).
 With no DIR, no lists, or no card release the run says so and exits 2: never a silent pass.
 BIN is a release `gx-bench`. A list's cost is the user instructions of one run of its table at four seats,
@@ -50,9 +52,9 @@ def instructions(stderr):
     return None
 
 
-def measure(binary, files, seeds):
+def measure(binary, files, seeds, standins=False):
     """(plays, decisions, instructions, error) of one table at four seats."""
-    cmd = ["perf", "stat", "-x,", "-e", "instructions:u", binary, "--cmdr-table", "0", seeds, *files]
+    cmd = ["perf", "stat", "-x,", "-e", "instructions:u", binary, "--cmdr-table", "0", seeds, *files, *(["--standins"] if standins else [])]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True)
     except FileNotFoundError:
@@ -64,16 +66,16 @@ def measure(binary, files, seeds):
     return plays, sum(n for n, _ in plays.values()), ir, None
 
 
-def one(binary, seeds, item):
+def one(binary, seeds, item, standins=False):
     name, files = item
     code, out, err = (lambda p: (p.returncode, p.stdout, p.stderr))(
-        subprocess.run([binary, "--cmdr-table", "check", seeds, *files], capture_output=True, text=True))
+        subprocess.run([binary, "--cmdr-table", "check", seeds, *files, *(["--standins"] if standins else [])], capture_output=True, text=True))
     line, ok = P.verdict(name, (code, out, err))
     row = {"check": ok, "line": line}
     if not ok:
         m = re.search(r"\((\d+), (\d+), (\d+)\)", err + out)
         row["at"] = {"seed": int(m[1]), "decision": int(m[2]), "slot": int(m[3])} if m else None
-    plays, decisions, ir, bad = measure(binary, files, seeds)
+    plays, decisions, ir, bad = measure(binary, files, seeds, standins)
     row.update(plays=plays, decisions=decisions, instructions=ir, error=bad)
     return name, row
 
@@ -142,7 +144,7 @@ def run(args):
         return 2
     todo = [("mix", P.MIX)] + [(os.path.basename(p)[: -len(".ids.tsv")], [p]) for p in paths]
     with ThreadPoolExecutor(max_workers=min(6, R.workers(len(todo)))) as ex:
-        rows = dict(ex.map(lambda t: one(args.bin, args.seeds, t), todo))
+        rows = dict(ex.map(lambda t: one(args.bin, args.seeds, t, args.standins), todo))
     if all(r["decisions"] == 0 and not r["check"] for r in rows.values()):
         print("cmdr_sched: no table played a game: is the card release linked (tools/cards/fetch.sh)? "
               + next(iter(rows.values()))["line"], file=sys.stderr)
@@ -185,6 +187,8 @@ def main(argv=None):
     ap.add_argument("--against")
     ap.add_argument("--seeds", default="1,2,3")
     ap.add_argument("--only")
+    ap.add_argument("--standins", action="store_true",
+                    help="play every list with a stand-in for each card that does not compile (as training does)")
     return run(ap.parse_args(argv))
 
 

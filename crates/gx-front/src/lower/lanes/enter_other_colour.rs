@@ -1,5 +1,5 @@
-//! `gx-front::lower::lanes::enter_other_colour`: "as this enters, choose a
-//! colour other than X" (CR 614.1c, 614.12, 105.1), a reason the
+//! `gx-front::lower::lanes::enter_other_colour`: a colour chosen as it enters,
+//! other than a named one (CR 614.1c, 614.12, 105.1), a reason the
 //! single-blocker census ranked (lane `cards`, issue 2366).
 //!
 //! | Replacement | Lowers to |

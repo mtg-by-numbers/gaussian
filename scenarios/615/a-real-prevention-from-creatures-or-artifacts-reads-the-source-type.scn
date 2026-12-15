@@ -1,10 +1,10 @@
-# Four seats. Two real permanents: "if a creature would deal damage to you,
-# prevent 1 of that damage" (Oracle id c420d9c8-dc54-46b8-bd22-39c21019c3d7)
-# under p1, and "if an artifact would deal damage to you, prevent 1 of that
-# damage" (790d3ee2-8b93-464c-9b16-afe62db0048c) under p2. Each applies to
-# damage from a source of its card type (CR 609.7, 615.2), 1 of each event
-# (CR 615.10). p3 deals 3 with a creature, 3 with a noncreature artifact and
-# 2 with an artifact creature: p1 loses 2 and 3; p2 loses 2, 3 and 1.
+# Four seats. Two real permanents: one prevents 1 of the damage a creature would
+# deal to its controller (Oracle id c420d9c8-dc54-46b8-bd22-39c21019c3d7) under
+# p1, and the other does the same for an artifact (790d3ee2-8b93-464c-9b16-afe62db0048c)
+# under p2. Each applies to damage from a source of its card type
+# (CR 609.7, 615.2), 1 of each event (CR 615.10). p3 deals 3 with a creature,
+# 3 with a noncreature artifact and 2 with an artifact creature: p1 loses 2 and
+# 3; p2 loses 2, 3 and 1.
 scenario a-real-prevention-from-creatures-or-artifacts-reads-the-source-type
 cites 615.10 609.7
 source cr-rule 615.10

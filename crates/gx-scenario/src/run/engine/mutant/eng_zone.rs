@@ -24,6 +24,10 @@ group! {
     /// A rebound spell cast from anywhere, not only a hand, is exiled as it
     /// resolves (wrong, CR 702.88a).
     ReboundIgnoresCastZone,
+    /// Rebound's exile is a replacement of another class than the other
+    /// effects on the spell's move, so it applies first and its controller is
+    /// not asked (wrong, CR 616.1, 616.1e).
+    ReboundNoChoice,
     /// Rebound's trigger fires at the next upkeep of any player, not its
     /// controller's (wrong, CR 702.88a).
     ReboundAnyUpkeep,
@@ -54,6 +58,9 @@ group! {
     /// `COUNT_DISTINCT` of names counts the named objects, not their
     /// different names (wrong, CR 201.2).
     DistinctNamesCountsObjects,
+    /// `COUNT_DISTINCT` of the permanents "other than" the source counts the
+    /// source's own kinds too (wrong, CR 608.2h).
+    DistinctCountsTheSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -62,6 +69,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SpellEffectsDropped, "ce-carry-dropped"),
     (M::SpellShieldsDropped, "shield-carry-dropped"),
     (M::ReboundIgnoresCastZone, "rebound-ignores-cast-zone"),
+    (M::ReboundNoChoice, "rebound-no-choice"),
     (M::ReboundAnyUpkeep, "rebound-any-upkeep"),
     (M::ReboundNotOnce, "rebound-not-once"),
     (M::ReboundCastPaysManaCost, "rebound-cast-pays-mana-cost"),
@@ -72,6 +80,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DistinctCountsObjects, "distinct-counts-objects"),
     (M::DistinctReadsPrintedPower, "distinct-reads-printed-power"),
     (M::DistinctNamesCountsObjects, "distinct-names-counts-objects"),
+    (M::DistinctCountsTheSource, "distinct-counts-the-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -102,6 +111,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ReboundIgnoresCastZone,
         &["702.88", "702.88a"],
         &["a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep"],
+    ),
+    (
+        M::ReboundNoChoice,
+        &["616.1", "616.1e"],
+        &["rebound-and-an-exile-instead-effect-are-one-choice-of-the-caster"],
     ),
     (
         M::ReboundAnyUpkeep,
@@ -155,6 +169,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.1"],
         &["the-different-names-among-a-group-count-once-each"],
     ),
+    (
+        M::DistinctCountsTheSource,
+        &["608.2h"],
+        &["an-impulse-exile-counts-the-kinds-among-other-permanents"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -162,7 +181,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraNewObjectLost, "gx-core::act::lki::read"),
     (M::SpellEffectsDropped, "gx-state::event::emit::ce"),
     (M::SpellShieldsDropped, "gx-state::event::emit::shields"),
-    (M::ReboundIgnoresCastZone, "gx-core::control::cast::origin::rebound"),
+    (M::ReboundIgnoresCastZone, "gx-view::repl_index::rebound"),
+    (M::ReboundNoChoice, "gx-view::repl_index::rebound"),
     (M::ReboundAnyUpkeep, "gx-core::trigger::rebound"),
     (M::ReboundNotOnce, "gx-core::trigger::rebound"),
     (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),
@@ -173,4 +193,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DistinctCountsObjects, "gx-core::exec::query"),
     (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
     (M::DistinctNamesCountsObjects, "gx-core::exec::query"),
+    (M::DistinctCountsTheSource, "gx-core::exec::query"),
 ];

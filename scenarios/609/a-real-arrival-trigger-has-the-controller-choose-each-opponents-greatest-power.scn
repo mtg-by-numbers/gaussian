@@ -1,0 +1,78 @@
+# Four-seat Commander: a real creature, as it enters, has its controller choose
+# for each opponent a creature that opponent controls with the greatest power
+# among theirs, then destroys the chosen creatures together (Oracle id
+# 43296f8b-58d9-446e-a538-1c4921552c41). The first opponent has two tied
+# greatest creatures, so the controller picks one of them; a smaller creature of
+# theirs is not offered; the second opponent has one; the third has none; the
+# controller's own greater creature stays (CR 608.2d, 101.4, 609.1).
+scenario a-real-arrival-trigger-has-the-controller-choose-each-opponents-greatest-power
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag multiplayer choose oracle
+def "Sky Cat" oracle 43296f8b-58d9-446e-a538-1c4921552c41
+def "Tall Brute" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Squire" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Five Elemental" oracle a152674f-be29-40ab-8dd9-376fd4eb3bb8
+def "Mid Beast" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Five Elemental" as @mine
+card p2 battlefield "Tall Brute" as @tied1
+card p2 battlefield "Tall Brute" as @tied2
+card p2 battlefield "Stand-in Squire" as @small
+card p3 battlefield "Five Elemental" as @big
+card p3 battlefield "Mid Beast" as @spare
+card p1 library "Chalk Flat" x 10
+card p1 hand "Sky Cat" as @cat
+mana p1 {5}{W}{W}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @cat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cat battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @tied1
+offered choose @tied2
+not-offered choose @small
+not-offered choose @big
+
+[actions]
+p1 choose @tied2
+
+[expect]
+decision p1 choose
+offered choose @big
+not-offered choose @spare
+
+[actions]
+p1 choose @big
+
+[expect]
+zone @tied2 graveyard
+zone @tied1 battlefield
+zone @small battlefield
+zone @big graveyard
+zone @spare battlefield
+zone @mine battlefield

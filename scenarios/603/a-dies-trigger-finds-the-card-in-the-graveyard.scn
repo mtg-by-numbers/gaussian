@@ -1,4 +1,4 @@
-# "When enchanted creature dies, return this to its owner's hand": by the time the
+# A trigger on the enchanted creature dying returns this to its owner's hand: by the time the
 # trigger resolves the Aura has left the battlefield (it fell off with its host,
 # CR 704.5m), so the card to return is the one it became in the graveyard, found
 # by the card and not by the reference it had (CR 603.6e, 400.7). An Aura card

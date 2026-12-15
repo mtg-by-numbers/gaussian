@@ -14,14 +14,33 @@ use crate::pair::stats::{self, Estimate};
 /// The document's schema version. A field's meaning changing bumps it.
 pub const SCHEMA: u32 = 2;
 
+/// Metadata for a `--deck-pool` run, recorded in the result document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PoolMeta {
+    /// Directory scanned for `*.ids.tsv` deck lists.
+    pub dir: String,
+    /// Number of valid single-commander decks in the pool (after split).
+    pub count: usize,
+    /// Number of candidate files in the split skipped as invalid/multi-commander/un-standin-able.
+    pub skipped: usize,
+    /// Pod schedule (`"random"` or `"round-robin"`).
+    pub schedule: &'static str,
+    /// Pool split (`"all"`, `"train"`, or `"eval"`).
+    pub split: &'static str,
+}
+
 /// Where a run's decks came from, as the document prints it, with the
-/// run's stand-in stamp (always written; zeros when nothing was stood in).
+/// run's stand-in stamp (always written; zeros when nothing was stood in) and,
+/// for fixed decks and lists, the digest of the cards played
+/// ([`super::cards_digest`]).
 #[derive(Clone, Copy, Debug)]
 pub enum Decks<'a> {
     /// `gx-bench`'s fixed decks.
-    Fixed(&'a Stamp),
+    Fixed(&'a Stamp, u64),
     /// Deck lists by file stem.
-    Lists(&'a [String], &'a Stamp),
+    Lists(&'a [String], &'a Stamp, u64),
+    /// A pool of `.ids.tsv` decks sampled into 4-deck pods per seed.
+    Pool(&'a PoolMeta),
 }
 
 /// One seat's share of the candidate's games (rotation `seat`).
@@ -213,14 +232,35 @@ fn settings_b(b: &Bounds) -> String {
     )
 }
 
+/// The digest of the cards played and the card release, as two keys.
+fn cards_keys(cards: u64) -> String {
+    format!(
+        "\"cards\": \"{cards:016x}\", \"release\": \"{}\"",
+        super::record::cards()
+    )
+}
+
 /// Where the decks came from, as its object.
 fn decks(d: Decks<'_>) -> String {
     match d {
-        Decks::Fixed(st) => format!("{{\"source\": \"fixed\", \"standins\": {}}}", st.json()),
-        Decks::Lists(stems, st) => format!(
-            "{{\"source\": \"lists\", \"stems\": {}, \"standins\": {}}}",
+        Decks::Fixed(st, cards) => format!(
+            "{{\"source\": \"fixed\", \"standins\": {}, {}}}",
+            st.json(),
+            cards_keys(cards)
+        ),
+        Decks::Lists(stems, st, cards) => format!(
+            "{{\"source\": \"lists\", \"stems\": {}, \"standins\": {}, {}}}",
             strings(stems),
-            st.json()
+            st.json(),
+            cards_keys(cards)
+        ),
+        Decks::Pool(p) => format!(
+            "{{\"source\": \"pool\", \"dir\": {}, \"count\": {}, \"skipped\": {}, \"schedule\": {}, \"split\": {}}}",
+            quote(&p.dir),
+            p.count,
+            p.skipped,
+            quote(p.schedule),
+            quote(p.split)
         ),
     }
 }
@@ -406,7 +446,7 @@ mod tests {
             command: &command,
             rule: None,
             seats: 4,
-            decks: Decks::Fixed(&Stamp::none(4)),
+            decks: Decks::Fixed(&Stamp::none(4), 0),
             candidate: "heuristic",
             field: "random",
             seeds: (1, 50),
@@ -577,9 +617,15 @@ mod tests {
         let text = sample();
         assert!(
             text.contains(
-                "\"decks\": {\"source\": \"fixed\", \"standins\": {\"picker\": 2, \
+                &[
+                    "\"decks\": {\"source\": \"fixed\", \"standins\": {\"picker\": 2, \
                  \"per_deck\": [0, 0, 0, 0], \"commander\": [false, false, false, false], \
-                 \"digest\": \"0000000000000000\"}}"
+                 \"digest\": \"0000000000000000\"}, \
+                 \"cards\": \"0000000000000000\", \"release\": \"",
+                    gx_front::ogram::FACES_SHA256,
+                    "\"}",
+                ]
+                .concat()
             ),
             "{text}"
         );
@@ -621,7 +667,7 @@ mod tests {
             command: &command,
             rule: None,
             seats: 4,
-            decks: Decks::Lists(&["001".to_owned()], &stamp),
+            decks: Decks::Lists(&["001".to_owned()], &stamp, 0x1234),
             seeds: (1, 2),
             cap: 20_000,
             games: 8,
@@ -657,9 +703,15 @@ mod tests {
         assert!(text.contains("  \"kind\": \"seats\",\n"), "{text}");
         assert!(
             text.contains(
+                &[
                 "\"decks\": {\"source\": \"lists\", \"stems\": [\"001\"], \"standins\": \
                  {\"picker\": 1, \"per_deck\": [2, 0, 0, 0], \"commander\": [true, false, false, false], \
-                 \"digest\": \"00abcdef01234567\"}}"
+                 \"digest\": \"00abcdef01234567\"}, \
+                 \"cards\": \"0000000000001234\", \"release\": \"",
+                gx_front::ogram::FACES_SHA256,
+                "\"}",
+            ]
+            .concat()
             ),
             "{text}"
         );
@@ -671,5 +723,22 @@ mod tests {
         assert!(text.contains("\"arm\": \"d\""), "{text}");
         assert!(text.ends_with("}\n  ]\n}\n"), "{text}");
         assert!(!text.contains(",\n}") && !text.contains(",\n  ]"), "{text}");
+    }
+
+    #[test]
+    fn pool_decks_object_prints_dir_count_skipped_schedule_and_split() {
+        let meta = PoolMeta {
+            dir: "/tmp/precons".to_owned(),
+            count: 96,
+            skipped: 5,
+            schedule: "round-robin",
+            split: "train",
+        };
+        let rendered = decks(Decks::Pool(&meta));
+        assert_eq!(
+            rendered,
+            "{\"source\": \"pool\", \"dir\": \"/tmp/precons\", \"count\": 96, \
+             \"skipped\": 5, \"schedule\": \"round-robin\", \"split\": \"train\"}"
+        );
     }
 }

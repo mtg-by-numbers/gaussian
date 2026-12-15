@@ -1,10 +1,9 @@
 //! The token-copy keywords that read back an optional additional cost: squad
 //! (CR 702.157a), and offspring (CR 702.175a) once the program serves a compiled
 //! card's copy exceptions (offspring's copy is 1/1; it stays refused
-//! `engine:mechanic Offspring` until then). Each prints "[keyword] [cost]": "You
-//! may pay an additional [cost] as you cast this spell", and "When this
-//! permanent enters, if its [keyword] cost was paid, create [N] token copies of
-//! it". One printed ability lowers to the optional cost, in the kicker family's
+//! `engine:mechanic Offspring` until then). Each prints "[keyword] [cost]": an
+//! optional additional cost as it is cast, and an enters trigger that makes
+//! token copies of it if that cost was paid. One printed ability lowers to the optional cost, in the kicker family's
 //! shape, and one enters trigger whose intervening "if" reads the permanent's
 //! own kick bits (CR 607.2: the trigger is linked to the cost paid for that
 //! spell). A token copy, or a permanent put onto the battlefield without being
@@ -97,8 +96,8 @@ pub fn abilities(
     })
 }
 
-/// "When this permanent enters, if its cost was paid, create `count` token
-/// copies of it" (CR 603.4, 707.2).
+/// The enters trigger that makes `count` token copies of it if its cost was
+/// paid (CR 603.4, 707.2).
 fn enters(count: Num, except: CopyExcept) -> Ability {
     Ability::Triggered {
         event: TriggerEvent::ZoneChange {

@@ -15,12 +15,15 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, filter_ref_regs, player, put_from_hand, sacrifice};
+use super::{
+    Compiled, Text, emit_choose_objs_word, filter_ref_regs, player, put_from_hand, sacrifice,
+};
 use crate::filter::Refusal;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{ChooseCards, Destination};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::Pay;
+use gx_prog::op::{choose_hand, choose_objs};
 use std::borrow::Cow;
 
 /// Compiles `x` when it is an optional single-object choice payment (milled
@@ -78,7 +81,17 @@ enum PickKind {
 /// when it is not a controller single-object choice in one zone.
 fn pick_spec(part: &CostPart) -> Option<(PickKind, &Filter)> {
     let you = |p: &Option<PlayerSet>| p.is_none() || *p == Some(PlayerSet::One(PlayerRef::You));
-    let hw = |gy| put_from_hand::choose_word(1, true, gy);
+    let hw = |gy| {
+        choose_hand::pack(
+            0,
+            1,
+            if gy {
+                choose_hand::GRAVE
+            } else {
+                choose_hand::HAND
+            },
+        )
+    };
     let ow = sacrifice::CHOOSE_OBJ_UPTO;
     let dst = |to| {
         if to == Destination::Hand {
@@ -152,6 +165,13 @@ fn pick_spec(part: &CostPart) -> Option<(PickKind, &Filter)> {
 /// (CR 118.12, 608.2d): discard, tap untapped, sacrifice, zone move of 1, or
 /// a `OneOf` whose options are all the same single-object pick in one zone.
 fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    // CR 701.68a, 608.2d: blight N is one creature you control or none, never a yes or no first.
+    if let CostPart::Blight(n) = part
+        && *n > 0
+        && !crate::toggle::on("blight-asks-yes-no")
+    {
+        return Some(blight_one(*n, c, t));
+    }
     let (kind, filter) = match part {
         CostPart::OneOf(opts) if opts.len() >= 2 => {
             let mut kind = None;
@@ -178,7 +198,7 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
         PickKind::Discard => move_one(
             &filter,
             "CHOOSE_HAND",
-            put_from_hand::choose_word(1, true, false),
+            choose_hand::pack(0, 1, choose_hand::HAND),
             (3, 4),
             "discard",
             c,
@@ -215,7 +235,13 @@ fn pick_one(
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
     let k = t.reg()?;
-    t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
+    if op == "CHOOSE_HAND" {
+        c.words.push(word);
+        t.lines
+            .push(format!("ADD r{k}, {seat}, k@F{}", c.words.len() - 1));
+    } else {
+        t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
+    }
     t.lines.push(format!("{op} r{set}, {f}, r{k}"));
     t.next = mark;
     Ok((n, set, paid, mark))
@@ -263,7 +289,7 @@ fn move_any(
     let seat = player(&PlayerRef::You, t)?;
     let k = t.reg()?;
     let mask = t.reg()?;
-    t.lines.push(format!("ADD r{k}, {seat}, #{}", 1u32 << 8));
+    emit_choose_objs_word(k, &seat, 0, 1, choose_objs::PLAIN, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     t.next = mark;
     t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
@@ -297,6 +323,44 @@ fn tap_one(filter: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     }
     t.next = mark;
     t.chosen_pays.push((n, paid));
+    Ok(())
+}
+
+/// Optional blight N (CR 701.68a, 608.2d): one pick list over the creatures you control with
+/// `DONE` (`CHOOSE_OBJ` up to one), then N -1/-1 counters on the pick; paid when one was picked.
+fn blight_one(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+    let (ord, set, paid, mark) = pick_one(
+        &creature,
+        "CHOOSE_OBJ",
+        sacrifice::CHOOSE_OBJ_UPTO,
+        "blight",
+        c,
+        t,
+    )?;
+    t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
+    let o = t.reg()?;
+    // Wrong compile (scenario mutant): one counter whatever the count (CR 701.68a).
+    let n = if crate::toggle::on("blight-pick-one-counter") {
+        1
+    } else {
+        n
+    };
+    t.lines.push("BATCH_OPEN".into());
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!(
+        "ADD_COUNTERS r{o}, #{}, #{n}",
+        super::counter::MINUS_ONE
+    ));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines.push("BATCH_CLOSE".into());
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
+    t.next = mark;
+    t.chosen_pays.push((ord, paid));
     Ok(())
 }
 

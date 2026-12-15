@@ -85,12 +85,15 @@ fn each_bench_does_its_work() {
         let b = suite::find(name, seats).unwrap();
         (b.run)(n).unwrap().work
     };
-    for seats in [4, 8] {
-        assert_eq!(
-            work("transition", seats, 10_000),
-            0,
-            "a game ended inside the run"
-        );
+    for seats in [2, 4, 8] {
+        // A two-seat game of 100-card decks ends within 10,000 transitions
+        // and restarts from its snapshot (counted: about one copy per game).
+        let restarts = work("transition", seats, 10_000);
+        if seats == 2 {
+            assert!(restarts <= 6, "{restarts} restarts in 10,000 transitions");
+        } else {
+            assert_eq!(restarts, 0, "a game ended inside the run");
+        }
         assert_eq!(work("cast_resolve", seats, 2), 2);
         assert!(work("trigger_wipe", seats, 1) >= u64::from(seats));
         assert_eq!(work("replace_choice", seats, 3), 3, "one choice per draw");
@@ -105,4 +108,25 @@ fn each_bench_does_its_work() {
         (fork.run)(1).unwrap().bytes,
         gx_bench::transition::n4::FORK_BYTES
     );
+}
+
+/// The two-seat rows are report-only: in `all()` (so the suite runs them
+/// once above) and in no row of the gate list (#3566).
+#[test]
+fn two_seat_rows_are_report_only() {
+    let gate = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/bench/gate-rows.json"
+    ))
+    .unwrap_or_default();
+    let rows: Vec<_> = suite::all().filter(|b| b.seats == 2).collect();
+    assert!(rows.len() >= 15, "the two-seat rows are registered");
+    for b in rows {
+        assert!(b.waiting.is_empty(), "{} needs no deck", b.name);
+        assert!(
+            !gate.contains(&format!("\"{}@2\"", b.name)),
+            "{}@2 is in the gate rows",
+            b.name
+        );
+    }
 }

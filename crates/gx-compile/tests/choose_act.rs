@@ -250,3 +250,76 @@ fn the_controller_picks_per_seat_per_kind() {
     // any controller's permanents are offered to the controller.
     assert_eq!(got.matches("opcode: 55,").count(), 16, "{got}");
 }
+
+// `Effect::ChooseEach` (CR 608.2d, 101.4): one pick per player of a set, then one act.
+
+use gx_ir::arith::Expr;
+use gx_ir::effect::{ChooseEach, EachChooser, EachSeats};
+use gx_ir::filter::{Prop, Relation};
+use gx_ir::value::{Cmp, Value};
+
+/// A creature with the greatest power among the creatures the loop's player controls.
+fn greatest_of_theirs() -> ObjSet {
+    let theirs = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::Bound(0)),
+        ]),
+    };
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::Type(CardType::Creature),
+            Filter::Compare(Prop::Power, Cmp::Eq, Value::Expr(Box::new(Expr::Most(Prop::Power, theirs)))),
+        ]),
+    }
+}
+
+fn each(seats: EachSeats, chooser: EachChooser) -> Body {
+    body(
+        Vec::new(),
+        vec![Effect::ChooseEach(Box::new(ChooseEach {
+            seats,
+            chooser,
+            binding: 0,
+            set: greatest_of_theirs(),
+            act: ChooseActKind::Destroy,
+        }))],
+    )
+}
+
+/// The opponent picks at its own seat, the greatest power is read at that seat,
+/// and the picks are one batch.
+#[test]
+fn each_opponent_chooses_in_a_seat_loop_and_the_picks_are_one_batch() {
+    same(
+        &each(EachSeats::Opponents, EachChooser::Seat),
+        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #14\nLOAD r1, #0\nFOR_EACH_OBJ r2, #0, #11\nGET r4, r2, #4\nEQ r5, r4, r0\nJUMP_IF r5, #8\nJUMP #10\nGET r3, r2, #1\nMAX r1, r1, r3\nNEXT #3\nCHOOSE_OBJ r1, #10, r0\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #18\nDESTROY r0\nNEXT #15\nBATCH_CLOSE\nRET",
+    );
+}
+
+/// The controller picks one for each opponent offset, exactly one each.
+#[test]
+fn the_controller_chooses_once_for_each_opponent_offset() {
+    let b = each(EachSeats::Opponents, EachChooser::Controller);
+    let compiled = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let mut asm = String::new();
+    gx_prog::op::disassemble(&compiled.ops, &mut asm).expect("disassembles");
+    assert_eq!(asm.matches("CHOOSE_OBJS").count(), 7, "{asm}");
+    // Exactly one each: the packed (min 1, max 1, plain) choose word, once per offset.
+    let one = gx_prog::op::choose_objs::pack(1, 1, gx_prog::op::choose_objs::PLAIN);
+    assert_eq!(compiled.words.iter().filter(|w| **w == one).count(), 7, "{asm}");
+}
+
+/// The controller cannot choose for every player, and nothing is chosen in a batch.
+#[test]
+fn a_controller_over_every_player_is_refused() {
+    let b = each(EachSeats::All, EachChooser::Controller);
+    let got = routine::compile(&b, &Subtypes::default());
+    assert!(got.is_err(), "{got:?}");
+}

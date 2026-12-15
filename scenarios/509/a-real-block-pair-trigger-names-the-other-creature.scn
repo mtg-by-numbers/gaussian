@@ -1,0 +1,66 @@
+# A real card (Oracle id 287cb63c-d52d-4871-83d1-792a41ae7adc, a 4/4) whose
+# trigger on a block pair deals 3 damage to "that creature" names the other
+# creature of each pair (CR 509.3c, 509.3d, 603.2): as a blocker it hits the
+# attacker it blocks, and as an attacker blocked it hits the blocker. Four
+# seats: p1 attacks p2 with one real copy and one 2/2; p2 blocks the real copy
+# with a 2/2 and the 2/2 with its own real copy. Both 2/2s die and neither
+# real copy is marked.
+scenario a-real-block-pair-trigger-names-the-other-creature
+cites 509.3c 509.3d
+source cr-rule 509.3d
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Pit Brute" oracle 287cb63c-d52d-4871-83d1-792a41ae7adc
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pit Brute" as @a
+card p1 battlefield "Field Hound" as @v
+card p2 battlefield "Pit Brute" as @c
+card p2 battlefield "Field Hound" as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @v p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @h @a
+p2 block @c @v
+
+[expect]
+blocked @a
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h graveyard
+zone @v graveyard
+damage @a 0
+damage @c 0

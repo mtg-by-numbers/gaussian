@@ -7,16 +7,23 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
     for p in &c.parts {
         match p {
             CostPart::Mana(_)
+            | CostPart::ManaChosenX(_)
+            | CostPart::Blight(_)
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
             | CostPart::Untap
+            | CostPart::Exert
+            | CostPart::TapHost
             | CostPart::DiscardHand
             | CostPart::PayEnergy(_)
-            | CostPart::PayEnergyAnyAmount => {}
+            | CostPart::PayEnergyAnyAmount
+            | CostPart::CollectEvidence(_) => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } => obj_set(set, seen),
-            CostPart::Discard { filter: f, .. } => filter(f, seen),
+            CostPart::Discard { filter: f, .. } | CostPart::RemoveCountersFrom { filter: f, .. } => {
+                filter(f, seen)
+            }
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
             CostPart::TapUntapped { set, .. }
@@ -96,6 +103,23 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::Hideaway { .. } | Library::RevealTop { .. } => {}
+        Library::RevealPiles { player, .. } => player_ref(*player, seen),
+        Library::PutAttacking {
+            from,
+            controller,
+            counters,
+            at,
+            ..
+        } => {
+            if let Chosen::Set(s) = from {
+                obj_set(s, seen);
+            }
+            player_ref(*controller, seen);
+            if let Some((_, count)) = counters {
+                value(count, seen);
+            }
+            at.iter().for_each(|p| player_ref(*p, seen));
+        }
         Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
@@ -128,6 +152,18 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             if let Some(v) = cast_free {
                 value(v, seen);
             }
+        }
+        Library::RevealArrangeCounters {
+            player,
+            n,
+            pick,
+            count,
+            ..
+        } => {
+            player_ref(*player, seen);
+            value(n, seen);
+            value(count, seen);
+            filter(pick, seen);
         }
         Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
     }

@@ -1,8 +1,8 @@
-# Cards are drawn one at a time, each a draw (CR 121.2), and "if you've drawn
-# three or more cards this turn" asks about the controller's own draws. A
-# real creature (Oracle id d9060fff-0b65-4b3d-930d-6e36315b802c): "At the
-# beginning of each end step, if you've drawn three or more cards this turn,
-# create a 3/3 blue Angel creature token with flying." In its controller's
+# Cards are drawn one at a time, each a draw (CR 121.2), and a turn draw
+# threshold asks about the controller's own draws. A real creature (Oracle id
+# d9060fff-0b65-4b3d-930d-6e36315b802c) triggers at each end step if its
+# controller drew three or more cards that turn, creating a 3/3 blue flying
+# Angel token. In its controller's
 # turn the controller draws 2 and the opponent 3: no trigger. In the
 # opponent's turn its controller draws 3: the ability triggers at that end
 # step and makes the token.

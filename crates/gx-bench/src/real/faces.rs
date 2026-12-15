@@ -1,5 +1,5 @@
 //! `gx-bench::real::faces`: the cards with more than one face in the real-card
-//! program (CR 712.1, 716.1, 709.1; `Program::layout`, `Program::has_faces`).
+//! program (CR 712.1, 716.1, 709.1; `Program::layout`, `Features::faces`).
 //!
 //! A transforming or modal double-faced card, an Adventure card and a split
 //! card compile to one row per face (`gx_compile::layout::compile_card`): two
@@ -122,6 +122,42 @@ pub fn siege(rows: &[Row], st: &Subtypes) -> Result<u16, Refusal> {
     }
 }
 
+/// The meld pair of each card, by card id - 1 (`(0, 0)` for none), and the layout code of the
+/// meld cards in `layouts` (CR 701.42, 712.1). A pair needs its partner and the card it makes in
+/// the program, found by name; a card whose record names one that is absent has no pair, so it
+/// is never offered to a meld. A "partner with" card's pair is the card it names and no melded
+/// card (CR 702.124j): the engine reads the name from it, for the search of its entry trigger.
+fn meld_pairs(cards: &[&Lowered], layouts: &mut [u8]) -> Vec<(u16, u16)> {
+    let id = |name: &str| {
+        let at = cards.iter().position(|l| l.name == name)?;
+        u16::try_from(at + 1).ok()
+    };
+    let mut out = vec![(0, 0); cards.len()];
+    for (i, l) in cards.iter().enumerate() {
+        let named = l.card.abilities.iter().find_map(|a| match a {
+            gx_front::ir::ability::Ability::Keyword(
+                gx_front::ir::keyword::Keyword::PartnerWith(n),
+            ) => Some(n),
+            _ => None,
+        });
+        if let Some(p) = named.and_then(|n| id(n.as_str()))
+            && l.layout != Layout::Meld
+        {
+            out[i] = (p, 0);
+        }
+        if l.layout != Layout::Meld {
+            continue;
+        }
+        layouts[i] = Layout::Meld as u8;
+        if let Some((partner, result)) = &l.meld
+            && let (Some(p), Some(m)) = (id(partner), id(result))
+        {
+            out[i] = (p, m);
+        }
+    }
+    out
+}
+
 /// Each card's rows and layout, by card id - 1.
 pub struct Faces {
     /// The row id of face 0 (the card id), of faces 1 to 3 (0 for none; a Room's face 3 is
@@ -137,6 +173,9 @@ pub struct Faces {
     aftermath: bool,
     /// Whether some card is a Room (`Program::has_rooms`, CR 709.5).
     rooms: bool,
+    /// Each card's meld partner and melded card ids (`Program::meld_pair`, CR 701.42b); `(0, 0)`
+    /// for a card with no pair in the program.
+    melds: Vec<(u16, u16)>,
     any: bool,
     /// The program's subtype id of `Siege` (`Program::siege_subtype`, CR
     /// 310.12), `0` when no row is a battle.
@@ -186,13 +225,16 @@ impl Faces {
             layouts.push(lay);
         }
         let rooms = layouts.contains(&(Layout::Room as u8));
+        let melds = meld_pairs(cards, &mut layouts);
+        let melded = melds.iter().any(|&p| p.1 != 0);
         Self {
             rows,
             layouts,
             splits,
             aftermath,
             rooms,
-            any: next > base,
+            melds,
+            any: next > base || melded,
             siege: 0,
             role: 0,
         }
@@ -230,6 +272,12 @@ impl Faces {
             .unwrap_or(0)
     }
 
+    /// The partner and the melded card of `card` (`Program::meld_pair`, CR 701.42b, 713.1).
+    pub fn meld_pair(&self, card: u16) -> Option<(u16, u16)> {
+        let at = usize::from(card).checked_sub(1)?;
+        self.melds.get(at).copied().filter(|&p| p != (0, 0))
+    }
+
     /// The `split` flags of `card` (`Program::split_flags`).
     pub fn split_flags(&self, card: u16) -> u8 {
         usize::from(card)
@@ -250,7 +298,7 @@ impl Faces {
         self.rooms
     }
 
-    /// Whether some card has a face past face 0 (`Program::has_faces`).
+    /// Whether some card has a face past face 0 (`Features::faces`).
     pub fn any(&self) -> bool {
         self.any
     }

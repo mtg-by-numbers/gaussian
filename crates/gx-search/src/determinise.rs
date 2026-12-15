@@ -25,16 +25,19 @@
 
 mod deal;
 mod marks;
+mod memory;
+
+pub use memory::{BeliefPins, MAX_HAND_PINS, MAX_LIB_BOTTOM, MAX_LIB_TOP, ObservationMemory};
 
 use crate::clair::Sight;
 
 use gx_policy::seed::{self, tag};
 use gx_state::event::facet;
 use gx_state::event::{DerivedRegions, EmitDerived, EmitStore};
-use gx_state::fork::n4;
+use gx_state::play::fork as n4;
+use gx_state::play::store as lay;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::n4 as lay;
 use gx_state::zone::{self, ZoneKind};
 use gx_view::ce::relocate;
 use gx_view::chars::adopt;
@@ -233,6 +236,32 @@ impl Redeal {
         seat: u8,
         ws: u64,
     ) -> Result<Dealt, Refused> {
+        self.world_of_inner(sr, (g, d), seat, ws, None)
+    }
+
+    /// Like [`Self::world_of`], constrained by `pins` ([`ObservationMemory`]):
+    /// remembered hand cards and known library positions stay fixed, falling
+    /// back cleanly on stale pins. Zero allocation.
+    pub fn world_of_pinned(
+        &mut self,
+        sr: &crate::seat::root::SeatRoot,
+        g: &mut St,
+        d: &mut Dv,
+        seat: u8,
+        ws: u64,
+        pins: &ObservationMemory,
+    ) -> Result<Dealt, Refused> {
+        self.world_of_inner(sr, (g, d), seat, ws, (!pins.is_empty()).then_some(pins))
+    }
+
+    fn world_of_inner(
+        &mut self,
+        sr: &crate::seat::root::SeatRoot,
+        (g, d): (&mut St, &mut Dv),
+        seat: u8,
+        ws: u64,
+        pins: Option<&ObservationMemory>,
+    ) -> Result<Dealt, Refused> {
         let (root_g, root_d) = (sr.store(), sr.derived());
         let stamp = sr.stamp();
         let hit = stamp != 0
@@ -242,10 +271,10 @@ impl Redeal {
             && self.cache_move_rows == self.move_rows;
         n4::fork(root_g, root_d, g, d);
         let (hidden, moved) = if hit {
-            self.deal_from_cache(g, ws)
+            self.deal_from_cache(g, ws, pins)
         } else {
             self.check_marks(g, seat)?;
-            self.deal_identities_cached(g, seat, ws)
+            self.deal_identities_cached(g, seat, ws, pins)
         };
         reseed_chance(g, ws);
         let links_blanked = self.blank_hidden_links(g, seat);

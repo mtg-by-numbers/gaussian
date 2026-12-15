@@ -106,6 +106,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Nightbound => None,      // 702.145a
         K::Mutate(_) => None,       // 702.140a: the mutate mana cost
         K::Encore(_) => None,       // 702.141a: the encore mana cost
+        K::Reconfigure(_) => None,  // 702.151a: the reconfigure mana cost
         K::Unearth(_) => None,      // 702.84a: the unearth mana cost
         K::EnchantWhere(_) => None, // 702.5a: the filter the Aura may enchant
         // M1P-0b (seam M1P): the keywords lane builds these.
@@ -117,6 +118,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         // not a `Keyword::<name>` kind (`gx-front::lower::cmdr::deck_rule`).
         K::Partner => None,          // 702.124h
         K::PartnerText(_) => None,   // 702.124i: the text's id
+        K::PartnerWith(_) => None,   // 702.124j: the partner's name
+        K::VentureOnlyByName => None, // 701.49d: a dungeon's flag, no keyword of 702
         K::ChooseBackground => None, // 702.124k
         K::DoctorsCompanion => None, // 702.124m
         // Rules chunk r27: a `Mechanic` node (`gx-front::lower::mech::kw3::unearth`).
@@ -137,6 +140,9 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Megamorph(_) => None, // 702.37b: the turn-face-up mana cost
         K::Annihilator(_) => None, // 702.86a: the sacrifice count
         K::StartYourEngines => None, // 702.179a: Start your engines!
+        // #5218: markers the front end pushes beside the expansion of a
+        // printed kicker, prowess, cascade or cumulative upkeep.
+        K::Kicker | K::Prowess | K::Cascade | K::CumulativeUpkeep => None,
     }
 }
 

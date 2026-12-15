@@ -1,8 +1,8 @@
 # Four seats. A trigger that says it works in the command zone or on the
 # battlefield (CR 113.6b, 903.6) triggers from either. A real commander
-# (Oracle id b229f314-a5e5-41a3-a8c6-217a3c5a61c3) with "Whenever you attack
-# with one or more Knights, if this is in the command zone or on the
-# battlefield, draw a card, then discard a card" sits in p1's command zone. p1
+# (Oracle id b229f314-a5e5-41a3-a8c6-217a3c5a61c3) whose trigger fires from
+# either zone when its controller attacks with one or more Knights, letting
+# them draw and discard a card, sits in p1's command zone. p1
 # attacks with two Knights: one trigger, p1 loots. Another seat that attacks
 # with a Knight does not trigger it (the ability is its owner's, CR 113.8,
 # 603.3a). A real vanilla Knight (Oracle id 920cc1a7-ac6b-44c0-ade7-347f05bba0f2)

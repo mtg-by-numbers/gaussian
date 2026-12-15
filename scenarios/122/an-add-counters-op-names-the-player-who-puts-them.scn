@@ -1,6 +1,6 @@
 # A counter put by an effect is put by a player (CR 122.6, 122.6a): the counter
-# row an ADD_COUNTERS op stages names the ability's controller, so "whenever
-# you put a +1/+1 counter on this creature" hears the player who put it, not
+# row an ADD_COUNTERS op stages names the ability's controller, so a trigger
+# watching for its controller putting a +1/+1 counter on it hears the player who put it, not
 # whoever happens to hold the turn. An opponent's counter on p1's creature,
 # put during p1's own turn, is not put by p1.
 scenario an-add-counters-op-names-the-player-who-puts-them

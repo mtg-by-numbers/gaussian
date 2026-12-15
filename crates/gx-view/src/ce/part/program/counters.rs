@@ -27,7 +27,7 @@ macro_rules! items {
                 | flag(self.has_entries(), r::BOUND)
                 | flag(self.has_sagas(), r::SAGA)
                 | flag(self.siege_subtype() != 0, r::SIEGE)
-                | flag(self.has_madness(), r::MADNESS)
+                | flag(self.has_madness() || self.has_rebound(), r::MADNESS)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
         }

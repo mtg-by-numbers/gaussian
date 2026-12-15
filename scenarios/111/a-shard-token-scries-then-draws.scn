@@ -1,4 +1,4 @@
-# A Shard token has "{2}, Sacrifice this token: Scry 1, then draw a card"
+# A Shard token pays {2} and sacrifices itself to scry 1 and then draw a card
 # (CR 111.10e). The scry (CR 701.22a) is done before the draw:
 # bottoming the top card makes the next one the card drawn.
 scenario a-shard-token-scries-then-draws

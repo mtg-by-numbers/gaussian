@@ -1,6 +1,5 @@
-# Station's ability (CR 702.184a): "tap another untapped creature you control:
-# put charge counters on this equal to the tapped creature's power; activate
-# only as a sorcery". A 3-power creature that came under control this turn may
+# Station's ability (CR 702.184a): tap another untapped creature you control to put
+# charge counters on the permanent equal to that creature's power, at sorcery speed. A 3-power creature that came under control this turn may
 # be tapped, since the tap is a cost and not that creature's own {T}; a creature
 # of power 0 puts none (CR 107.1b). Stand-in cards.
 scenario station-puts-the-tapped-creatures-power-as-charge-counters

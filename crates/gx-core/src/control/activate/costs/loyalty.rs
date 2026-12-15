@@ -27,7 +27,8 @@ use gx_view::sba_cand::{counter, counters_in};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid};
-use crate::marks::link::{ACT_ONCE, ACT_ONCE_GRANT};
+use crate::marks::link::{ACT_COUNT, ACT_ONCE, ACT_ONCE_GRANT};
+use gx_prog::spell_legs::MAX_PER_TURN_N;
 
 /// Bit 15 of `LinkedAbilityRecord.link`: marks a per-turn activation record,
 /// disjoint from card `LINK` ops (`0..=255`); from the engine mark registry
@@ -41,8 +42,11 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// (`mana::spent`, `mana::rider`) are written for every spell cast in a
 /// program that reads them, so they must not outlive the spell and the
 /// permanent it became; a delayed trigger that names the object may still read
-/// them (see `delayed_reads`).
-pub const OBJECT_MARKS: [u16; 8] = [
+/// them (see `delayed_reads`). The size choice, the madness mark, the haste
+/// of suspend and of an alternative cost, the mana rider and the prepared
+/// copy's tag are read only for the object they name while it is that object,
+/// so none outlives it either.
+pub const OBJECT_MARKS: [u16; 14] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -51,6 +55,12 @@ pub const OBJECT_MARKS: [u16; 8] = [
     crate::marks::link::SPENT_GC,
     crate::marks::link::SPENT_SNOW,
     crate::marks::link::MANA_WHEN_SPENT,
+    crate::marks::link::CHOSEN_SIZE,
+    crate::marks::link::MADNESS,
+    crate::marks::link::SUSPEND_HASTE,
+    crate::marks::link::ALT_HASTE,
+    crate::marks::link::MANA_RIDER,
+    crate::marks::link::PREPARED_COPY,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
@@ -147,7 +157,10 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // An "only once" mark is one row for each ability (the value is its
     // routine), so a second ability's use leaves the first one's spent
     // (CR 602.5b, 702.177).
-    let ev = if link == ACT_ONCE || link == ACT_ONCE_GRANT {
+    let ev = if link == ACT_ONCE
+        || link == ACT_ONCE_GRANT
+        || (ACT_COUNT..ACT_COUNT + MAX_PER_TURN_N).contains(&link)
+    {
         ev.with_cause(gx_state::event::emit::LINK_BY_VALUE)
     } else {
         ev
@@ -198,11 +211,14 @@ pub(super) fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<Paid, StepError> {
     let link = once_link(key);
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    if !live || used(cx.g, src.slot, link) {
+    // CR 113.7a, 602.2b: as in `pay_once_ever`, a sacrificed source has no mark to write.
+    if live && used(cx.g, src.slot, link) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
-    mark(cx, src, link, None)?;
+    if live {
+        mark(cx, src, link, None)?;
+    }
     Ok(Paid::On(Flow::Continue))
 }
 
@@ -236,6 +252,85 @@ pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16
         })
 }
 
+/// How many times the ability `routine` of `slot`'s object was activated this
+/// turn, "activate no more than N times each turn" (CR 602.5b): the live
+/// [`ACT_COUNT`] ids `0..=7` with that routine as value. The owner is the
+/// object's `ObjRef`, so a new object (CR 400.7) counts none; the sweep frees
+/// the rows when a turn begins.
+pub(super) fn uses_this_turn<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> u16 {
+    let r = g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return 0;
+    };
+    let owner = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    // Wrong engine (CR 602.5b): no use is ever found, so the limit is void.
+    if gx_state::mutant::on("max-per-turn-count-ignored") {
+        return 0;
+    }
+    crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .filter(|rec| {
+            rec.owner == owner
+                && rec.value == routine
+                && (ACT_COUNT..ACT_COUNT + MAX_PER_TURN_N).contains(&rec.link)
+        })
+        .count() as u16
+}
+
+/// Whether the use limit leg `l` (`ONCE_PER_TURN`, `ONCE_EVER` or
+/// `MAX_PER_TURN`) of `ab` at place `at` is spent for the object in `slot`
+/// (CR 602.5b): the ability is not offered.
+pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    (ab, l, at): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg, u8),
+) -> bool {
+    let routine = ab.effect.routine;
+    match l.kind {
+        gx_prog::spell::leg::ONCE_PER_TURN => used(
+            cx.g,
+            slot,
+            once_link(super::once_per_turn_key(l.n, routine)),
+        ),
+        gx_prog::spell_legs::MAX_PER_TURN => uses_this_turn(cx.g, slot, routine) >= l.n,
+        _ => {
+            let grant = super::grant_key(cx, slot, ab, at);
+            spent(cx.g, slot, super::once_ever_key(l.n, routine), grant)
+        }
+    }
+}
+
+/// Pays a "no more than `n` times each turn" leg on `src` (CR 602.5b): fails
+/// when the ability's `n` uses of the turn are spent, else writes use number
+/// `uses` of the turn.
+pub(super) fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    (routine, n): (u16, u16),
+    next: u8,
+) -> Result<Paid, StepError> {
+    let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
+    let uses = if live {
+        uses_this_turn(cx.g, src.slot, routine)
+    } else {
+        0
+    };
+    // CR 113.7a, 602.2b: as in `pay_once_ever`, a sacrificed source has no mark to write.
+    if live && uses >= n {
+        return Ok(Paid::Fail);
+    }
+    cx.set(f.at as usize + PART, 1, u64::from(next))?;
+    if live {
+        mark(cx, src, ACT_COUNT + uses, Some(routine))?;
+    }
+    Ok(Paid::On(Flow::Continue))
+}
+
 /// Pays an "activate only once" restriction leg on `src` (CR 602.5b): writes
 /// the object-lifetime mark for the ability `routine`, or for its grant.
 pub(super) fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -246,10 +341,21 @@ pub(super) fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     next: u8,
 ) -> Result<Paid, StepError> {
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    if !live || spent(cx.g, src.slot, routine, grant) {
+    // CR 113.7a, 602.2b: a mana ability paid for this one may have sacrificed its
+    // source; the restriction was met when the ability was proposed, and a gone
+    // object keeps no mark (400.7), so the leg is paid with nothing to write.
+    // Engine point `once-ever-gone-source-fails`: wrong, the activation is
+    // rolled back as if the source could not be marked.
+    if !live && gx_state::mutant::on("once-ever-gone-source-fails") {
+        return Ok(Paid::Fail);
+    }
+    if live && spent(cx.g, src.slot, routine, grant) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
+    if !live {
+        return Ok(Paid::On(Flow::Continue));
+    }
     match grant {
         0 => mark(cx, src, ACT_ONCE, Some(routine))?,
         g => mark(cx, src, ACT_ONCE_GRANT, Some(g))?,

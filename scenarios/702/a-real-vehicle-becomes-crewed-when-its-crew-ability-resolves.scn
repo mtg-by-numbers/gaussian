@@ -1,0 +1,57 @@
+# CR 702.122e: "whenever this Vehicle becomes crewed" means "whenever a crew ability of this
+# Vehicle resolves". A real Vehicle (Oracle id 3c1a2a2d-656f-4021-b046-59e14383a8c8) with such a
+# trigger sets another Vehicle its controller has to become an artifact creature until end of
+# turn. Four seats: nothing is heard while the crew ability is on the stack (it has not
+# resolved); once it resolves the trigger targets the other Vehicle, which becomes a creature
+# until end of turn (CR 702.122a, 611.2a).
+scenario a-real-vehicle-becomes-crewed-when-its-crew-ability-resolves
+cites 702.122e
+source cr-rule 702.122e
+seats 4
+format commander
+tag trigger activate oracle multiplayer
+def "Stand-in Mech" oracle 3c1a2a2d-656f-4021-b046-59e14383a8c8
+def "Stand-in Obelisk" oracle 20932bca-52be-4288-9c7d-4154650c5ec9
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Mech" as @mech
+card p1 battlefield "Stand-in Obelisk" as @obelisk
+card p1 battlefield "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mech ability 0
+p1 choose @wurm
+
+[expect]
+tapped @wurm
+not-type @mech creature
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @mech creature
+events TriggerPend 1
+decision p1 choose
+offered choose @obelisk
+
+[actions]
+p1 choose @obelisk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @obelisk creature

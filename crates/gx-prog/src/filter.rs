@@ -50,6 +50,10 @@ pub mod sig {
     pub const OWNER: u32 = 40;
     /// Zone, one-hot (library 0 to command 6).
     pub const ZONE: u32 = 48;
+    /// The zone a spell is being cast from, one-hot (library 0 to command 6), in the
+    /// zone field's upper byte (CR 601.2a): set only where a cost modifier's spell
+    /// filter reads it (`Active::collect`), so every other candidate holds none.
+    pub const CAST_FROM: u32 = ZONE + 8;
     /// Status: 16 bits.
     pub const STATUS: u32 = 64;
     /// Keywords: 48 bits.
@@ -131,6 +135,7 @@ pub mod atom;
 pub use atom::turn_history;
 mod codec;
 mod codes;
+mod cx;
 mod eval;
 mod family;
 pub mod needs;
@@ -163,6 +168,8 @@ pub const NO_DEFENDING: u8 = u8::MAX;
 /// [`FilterCx::event_player`] of an ability whose event names no player (a
 /// seat is 0 to 7, CR 102.1).
 pub const NO_EVENT_PLAYER: u8 = u8::MAX;
+/// [`FilterCx::target_seats`] of an earlier target that is no chosen player.
+pub const NO_TARGET_SEAT: u8 = u8::MAX;
 
 /// Subtype id cells a face carries (CR 205.3): no card of the pinned release
 /// prints more than four; 0 is an empty cell (02 "Subtypes in faces and
@@ -331,6 +338,16 @@ impl Filter {
         self.needs & needs::SUBTYPES != 0
     }
 
+    /// Whether a clause tests the zone the spell is cast from ([`sig::CAST_FROM`]), so
+    /// the candidate must be given it (CR 601.2a): a scan of at most [`MAX_CLAUSES`] masks.
+    pub fn reads_cast_from(&self) -> bool {
+        const MASK: u128 = 0x7f << sig::CAST_FROM;
+        self.clauses
+            .iter()
+            .take(usize::from(self.n))
+            .any(|c| c.mask & MASK != 0)
+    }
+
     /// Whether an atom tests the commander marker, so [`Candidate::commander`]
     /// must be filled (CR 903.3): one bit test, and a decoded filter answers too.
     pub const fn reads_commander(&self) -> bool {
@@ -489,6 +506,8 @@ impl Filter {
                 }
                 atom::CHOSEN_COLOUR => chars |= cf::CHARS_COLORS,
                 atom::SOURCE => ctx |= f::ZONE,
+                // CR 603.2: the candidate's reference against the event group's object.
+                atom::EVENT_OBJECT => ctx |= f::STACK,
                 // The new object the source became in its public destination zone.
                 atom::SOURCE_CARD => ctx |= f::ZONE,
                 atom::ATTACHED => ctx |= f::ATTACH,
@@ -642,6 +661,10 @@ pub struct FilterCx {
     pub targets: [u32; MAX_TARGET_REFS],
     /// The earlier targets' name ids (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
     pub names: [u32; MAX_TARGET_REFS],
+    /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for
+    /// none, for [`atom::OWNER_TARGET_PLAYER`] and [`atom::CONTROLLER_TARGET_PLAYER`]; a filter with no such atom never
+    /// reads them.
+    pub target_seats: [u8; MAX_TARGET_REFS],
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
     /// for a filter that [reads it](Filter::reads_mark).
     pub mark: u16,
@@ -653,37 +676,19 @@ pub struct FilterCx {
     /// [`NO_EVENT_PLAYER`]: filled only for a filter that
     /// [reads it](Filter::reads_event_player).
     pub event_player: u8,
+    /// The object the triggering event names (`ObjRef::to_u32`, CR 603.2), 0 for
+    /// none: filled only for a filter that [reads it](Filter::reads_event_player).
+    pub event_object: u32,
     /// Number of seats in the game (`0` when unset), read by
     /// [`atom::SEAT_OFFSET`] (CR 115.1c).
     pub seats: u8,
-}
-
-impl FilterCx {
-    /// The context with no controller, no source and no choice: what a filter
-    /// with only signature tests needs.
-    pub const EMPTY: Self = Self {
-        controller: 0,
-        source: 0,
-        attached: 0,
-        source_card: 0,
-        chosen_type: 0,
-        chosen_colour: NO_CHOSEN_COLOUR,
-        protector: NO_PROTECTOR,
-        x: 0,
-        x1: 0,
-        targets: [0; MAX_TARGET_REFS],
-        names: [0; MAX_TARGET_REFS],
-        mark: 0,
-        defending: NO_DEFENDING,
-        event_player: NO_EVENT_PLAYER,
-        seats: 0,
-    };
-}
-
-impl Default for FilterCx {
-    fn default() -> Self {
-        Self::EMPTY
-    }
+    /// The name id of the source card's meld partner (CR 701.42b, 201.2a), 0 for
+    /// none: read through `Program::meld_pair`, and only for a filter that
+    /// [reads it](Filter::reads_meld_partner).
+    pub meld_name: u32,
+    /// The name id of the ability's source (CR 201.2a, 201.5), 0 for none: read
+    /// only for a filter that [reads it](Filter::reads_source_name).
+    pub source_name: u32,
 }
 
 const fn one_hot(seat: u8, at: u32) -> u128 {

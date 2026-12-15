@@ -1,9 +1,9 @@
 # To exile an object is to move it to the exile zone from wherever it is
 # (CR 701.13a), and a replacement effect can exile what would be put into a
 # graveyard instead (CR 614.1a). A real enchantment (Oracle id
-# 087f9ad7-e74f-40e2-8102-1ed2925d0418): "If a card or token would be put
-# into a graveyard from anywhere, exile it instead." A destroyed creature of
-# either player and two milled cards are all exiled.
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418) exiles any card or token that would
+# go to a graveyard from anywhere. A destroyed creature of either player and
+# two milled cards are all exiled.
 scenario a-real-card-bound-for-a-graveyard-is-exiled-instead
 cites 701.13a
 source cr-rule 701.13a

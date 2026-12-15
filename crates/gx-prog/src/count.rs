@@ -9,7 +9,7 @@
 //! which costs no bytes (it sits in the padding of `Part` and `Operand`):
 //! bits 0..5 are [`EXT_SUPERTYPES`], bit 7 is [`EXT_FLAGS`] (set, bits 8..16 are
 //! the colour, token, attachment and counters tests below; clear, bits 8..16 are the
-//! `ModPtCount` multipliers of [`pack_scale`]), bits 5 and 6 are free. A
+//! `ModPtCount` multipliers of [`pack_scale`]), bit 5 is [`EXT_DISTINCT_TYPES`], bit 6 is free. A
 //! reader tests `ext` only when it is not zero.
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -122,8 +122,13 @@ pub const EXT_TOKEN: u16 = 1 << 14;
 /// 604.3; "for each charge counter on it"). No other `arg` bit is read.
 pub const EXT_COUNTERS: u16 = 1 << 15;
 
-/// The `ext` bits no count uses: bits 5 and 6.
-pub const FREE_EXT: u16 = 0x0060;
+/// Bit 5 of a count `ext` under [`COUNT_YARD`]: the count is the number of
+/// different card types among the counted graveyard cards (CR 205.2a, 604.3),
+/// not the number of cards.
+pub const EXT_DISTINCT_TYPES: u16 = 1 << 5;
+
+/// The `ext` bits no count uses: bit 6.
+pub const FREE_EXT: u16 = 0x0040;
 
 /// The `ext` bits that hold [`pack_scale`]'s multipliers when [`EXT_FLAGS`] is
 /// clear.

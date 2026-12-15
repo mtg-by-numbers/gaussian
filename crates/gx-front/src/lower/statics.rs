@@ -18,15 +18,16 @@
 //! 613.4a) and every other shape of that kind keeps its own refusal.
 //! A `Conditional` (CR 611.3a) lowers through [`conditional`] to the one
 //! `Static` carrying the one condition it names (CR 110.5, 611.3a, 903.3,
-//! 119.1); a `then` of two or more statics is one static per item, each
-//! carrying that same condition, through [`conditional_list`] (one printed
-//! sentence with several static effects under one condition, CR 611.3a);
-//! an "unless" on that static's own attack and block restrictions is
-//! [`StaticCond::NoOtherPower`] (CR 508.1c, 509.1b), and a `Compare` of the
+//! 119.1); a `then` of two or more statics, or one with an `otherwise` list of
+//! statics, is one static per item through [`conditional_list`]: each `then`
+//! item carries that condition and each `otherwise` item carries its negation
+//! (CR 611.3a); an "unless" on that static's own attack and block restrictions
+//! is [`StaticCond::NoOtherPower`] (CR 508.1c, 509.1b), and a `Compare` of the
 //! controller's life against their `StartingLife` plus a constant is
 //! [`StaticCond::LifeOverStart`] (CR 119.1, 103.4); a `PlayerIsActive` of the
-//! ability's controller is [`StaticCond::DuringYourTurn`] (CR 102.1, 500.1). Any `otherwise` branch and
-//! every condition this module does not read keep their refusals.
+//! ability's controller is [`StaticCond::DuringYourTurn`] (CR 102.1, 500.1).
+//! Every non-array `otherwise` and every condition this module does not read
+//! keep their refusals.
 //! Everything else refuses by its kind name:
 //! another static kind (`StaticKind::*`), another change (`Change::*`), a pump
 //! amount that is not a constant (`Expr::*`), any other object reference
@@ -46,7 +47,7 @@ use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{CardType, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
-use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::Value as Num;
 use std::cell::RefCell;
 
@@ -296,6 +297,12 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Landwalk") => {
             super::mech::landwalk(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
         }
+        // CR 702.21a, 613.1f: granted ward, a mana or life cost.
+        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Ward") => {
+            super::ability::ward::ward(a)
+                .unwrap_or_else(|| Err("Keyword::Ward".into()))
+                .map(Change::GrantKeyword)
+        }
         Some("GrantKeyword") => {
             let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
@@ -525,14 +532,14 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
 }
 
 /// The abilities one printed ability `a` lowers to when it is a `Conditional`
-/// whose `then` holds two or more statics (CR 611.3a): one static per item,
-/// each carrying the one condition the `Conditional` names, in `then` order.
-/// One printed sentence with several static effects under one condition says
-/// exactly what that many statics with that condition say. `None` for today's
-/// path: not a `Conditional`, or a `then` of fewer than two items (one item is
-/// [`conditional`]'s, and an empty list stays its `shape:conditional list`).
-/// Any item that is not a `Static`, and the condition on each item, refuse as
-/// [`conditional`] refuses them.
+/// whose `then` holds two or more statics or whose `otherwise` is non-inert
+/// (CR 611.3a): one static per item in `then` order followed by `otherwise`
+/// order, `then` carrying the condition and `otherwise` carrying its negation.
+/// `None` for the single-ability path: not a `Conditional`, an empty `then`
+/// (keeps `shape:conditional list` / `shape:conditional otherwise`), or one
+/// `then` item with an inert `otherwise` ([`conditional`]). Any item that is
+/// not a `Static`, and the condition on each item, refuse as [`conditional`]
+/// refuses them.
 pub fn conditional_list(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     let mut a = a;
     while kind(a) == Some("WithPresentation") {
@@ -543,30 +550,49 @@ pub fn conditional_list(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     }
     let x = args(a);
     let then = x.get("then").and_then(Value::arr).unwrap_or(&[]);
-    if then.len() < 2 {
+    let otherwise = x.get("otherwise").unwrap_or(&Value::Null);
+    if then.is_empty() || (then.len() < 2 && is_inert(otherwise)) {
         return None;
     }
-    Some(split_list(x, then))
+    Some(split_list(x, then, otherwise))
 }
 
-/// One static per item of a `Conditional`'s `then` list, each with the
-/// `Conditional`'s condition computed for its own static (CR 611.3a: the
-/// condition reads the static, so it is never shared from another item).
-fn split_list(x: &Value, then: &[Value]) -> Result<Vec<Ability>, Refusal> {
-    cond_keys(x, &["condition", "then", "otherwise"])?;
-    if !is_inert(x.get("otherwise").unwrap_or(&Value::Null)) {
-        return Err(shape("conditional otherwise"));
+/// Negates a static condition, collapsing a double negation so
+/// `StaticCond::Not` stays one level deep (CR 611.3a).
+fn negate(c: StaticCond) -> StaticCond {
+    match c {
+        StaticCond::Not(inner) => *inner,
+        other => StaticCond::Not(Box::new(other)),
     }
-    let mut out = Vec::with_capacity(then.len());
-    for one in then {
-        if kind(one) != Some("Static") {
-            return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
+}
+
+/// One static per item of a `Conditional`'s `then` and (when present)
+/// `otherwise` lists, each with the condition computed for its own static
+/// (CR 611.3a: the condition reads the static, so it is never shared from
+/// another item; `otherwise` items carry its negation).
+fn split_list(x: &Value, then: &[Value], otherwise: &Value) -> Result<Vec<Ability>, Refusal> {
+    cond_keys(x, &["condition", "then", "otherwise"])?;
+    let else_items = if is_inert(otherwise) {
+        &[][..]
+    } else if let Some(arr) = otherwise.arr() {
+        arr
+    } else {
+        return Err(shape("conditional otherwise"));
+    };
+    let c = x.get("condition").unwrap_or(&Value::Null);
+    let mut out = Vec::with_capacity(then.len() + else_items.len());
+    for (items, invert) in [(then, false), (else_items, true)] {
+        for one in items {
+            if kind(one) != Some("Static") {
+                return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
+            }
+            let Ability::Static(mut s) = super::ability::ability(one)? else {
+                return Err(shape("conditional then"));
+            };
+            let g = cond(c, &s)?;
+            s.cond = Some(if invert { negate(g) } else { g });
+            out.push(Ability::Static(s));
         }
-        let Ability::Static(mut s) = super::ability::ability(one)? else {
-            return Err(shape("conditional then"));
-        };
-        s.cond = Some(cond(x.get("condition").unwrap_or(&Value::Null), &s)?);
-        out.push(Ability::Static(s));
     }
     Ok(out)
 }

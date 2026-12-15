@@ -65,6 +65,9 @@ pub enum Site {
     TriggerSubject,
     /// A combat restriction or requirement (CR 508.1, 509.1).
     Combat,
+    /// A cost modifier's spell filter, tested as a spell's cost is set (CR 601.2f): what
+    /// [`Site::Other`] is, and the zone the spell is cast from is filled.
+    SpellCost,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }
@@ -96,6 +99,8 @@ pub(crate) struct Scratch<'a> {
     x: std::cell::Cell<bool>,
     /// `(value, register)` pairs a routine computed before the op.
     pub(crate) regs: &'a [(Value, u8)],
+    /// Whether the site is a meld set, where `Filter::Named` is the partner's name.
+    pub(crate) partner: bool,
 }
 
 /// The `needs` bits ([`needs::X`], [`needs::OPERANDS`], [`needs::TARGETS`])
@@ -116,12 +121,18 @@ pub mod fills {
         | needs::EVENT_PLAYER
         | needs::ATTACHED
         | needs::SOURCE_CARD
-        | needs::MARK;
+        | needs::MARK
+        | needs::DEFENDER
+        | needs::CHOSEN;
     /// A cost leg's object filter, at payment (CR 601.2h).
-    pub const COST: u16 = operand_x::AT_COST | needs::ATTACHED | needs::SOURCE_CARD;
+    pub const COST: u16 =
+        operand_x::AT_COST | needs::ATTACHED | needs::SOURCE_CARD | needs::DEFENDER | needs::CHOSEN;
     /// A blocking restriction, as blockers are declared (CR 509.1b): the
     /// source's attachment is read (CR 301.5).
     pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED;
+    /// The blocker side of a blocking restriction: [`COMBAT`], and the
+    /// blocker's counters are counted as blockers are declared (CR 122.1).
+    pub const COMBAT_BLOCKER: u16 = COMBAT | counters::AT_COMBAT;
     /// A blocking restriction a resolving effect makes: it has no source
     /// permanent to read an attachment from.
     pub const COMBAT_EFFECT: u16 = operand_read::AT_COMBAT;
@@ -133,17 +144,34 @@ pub mod fills {
         | family::AT_ROUTINE
         | needs::ATTACHED
         | needs::SOURCE_CARD
-        | needs::MARK;
+        | needs::EVENT_PLAYER
+        | needs::MARK
+        | needs::DEFENDER
+        | needs::CHOSEN;
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
-    pub const TRIGGER: u16 =
-        operand_read::AT_TRIGGER | counters::AT_TRIGGER | family::AT_TRIGGER | needs::ATTACHED;
+    pub const TRIGGER: u16 = operand_read::AT_TRIGGER
+        | counters::AT_TRIGGER
+        | family::AT_TRIGGER
+        | needs::ATTACHED
+        | needs::CHOSEN;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
-    pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED;
+    pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
     /// A replacement's affected filter, as the event is probed (CR 614.1): the
-    /// probe reads no attachment.
-    pub const REPLACEMENT: u16 = counters::AT_SCOPE;
+    /// probe reads no attachment and no combat state.
+    pub const REPLACEMENT: u16 = counters::AT_SCOPE | needs::CHOSEN;
+    /// The source's entry choice (CR 607.2) and no more: a replacement's
+    /// damage source, a cost modifier's spell, a play-from-the-top permission
+    /// and a protection quality.
+    pub const CHOICE: u16 = needs::CHOSEN;
+    /// A trigger's intervening count (CR 603.4): `trigger::cond` fills whom
+    /// each creature attacks and the source's choice.
+    pub const COND: u16 = needs::DEFENDER | needs::CHOSEN;
+    /// The facts every site fills, so no `fills` word names them: the
+    /// candidate builder (`gx-view::chars::candidate`) reads the subtype cells
+    /// and the commander mark for any filter that asks (CR 205.3, 903.3).
+    pub const EVERYWHERE: u16 = needs::SUBTYPES | needs::COMMANDER;
     /// An activation condition on the ability's own source (CR 602.5b).
-    pub const ACTIVATION: u16 = counters::AT_ACTIVATION;
+    pub const ACTIVATION: u16 = counters::AT_ACTIVATION | needs::ATTACHED;
     /// A state trigger's condition on its own source (CR 603.8).
     pub const STATE: u16 = counters::AT_STATE;
 }
@@ -163,6 +191,12 @@ pub const SOURCE_CARD_SITE: &str = "engine:source card site";
 /// The refusal of a filter that reads the seats the source dealt damage to
 /// (CR 510.2) at a site that does not fill them.
 pub const MARK_SITE: &str = "engine:damage history site";
+
+/// The refusal of a read of the source's entry choice (CR 607.2) at a site that does not fill it.
+pub const CHOSEN_SITE: &str = "engine:chosen value site";
+
+/// The refusal of a read of whom the object attacks (CR 508.1b) at a site that does not fill it.
+pub const DEFENDER_SITE: &str = "engine:attacked player site";
 
 /// The refusal of a counters atom at a site that does not count them.
 pub(crate) const COUNTER_SITE: &str = counters::SITE;
@@ -237,7 +271,9 @@ fn prop_atom(p: Prop) -> Result<u8, Refusal> {
 fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     match (owner, r) {
-        (_, Relation::TargetPlayer(_)) => Err("engine:target player not built".into()),
+        // CR 108.3, 115.1: an object a chosen player owns.
+        (true, Relation::TargetPlayer(k)) => relation::owned_by_target(k, neg),
+        (false, Relation::TargetPlayer(k)) => relation::controlled_by_target(k, neg),
         (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
         (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),
@@ -361,6 +397,11 @@ pub(super) fn literal(
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
         Filter::Equipped => worn_lit(atom::worn::EQUIPPED, neg),
         Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
+        // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
+        // (its own slot's attachment, read where the attachment is filled).
+        Filter::IsAttached => {
+            Lit::Atom(atom::ATTACHED_ANY, [cmp::EQ, cmp::NE][usize::from(neg)], 1)
+        }
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
         Filter::HasFamily(f) => Lit::Atom(
@@ -376,8 +417,12 @@ pub(super) fn literal(
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
-        // #3940: the name test has no program atom yet.
-        Filter::Named(_) => return Err("engine:name filter".into()),
+        // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
+        // source's meld partner, so the compiler names no card id: the engine reads
+        // the partner through `Program::meld_pair` (`FilterCx::meld_name`). At any
+        // other site the name has no atom (#3940).
+        Filter::Named(_) if !sx.partner => return Err("engine:name filter".into()),
+        Filter::Named(_) => Lit::Atom(atom::MELD_PARTNER, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 903.3, 903.3d: the slot's commander marker, never a characteristic.
         Filter::Commander => Lit::Atom(atom::COMMANDER, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 607.2, 614.1c: the source's own entry choice, read through the
@@ -422,9 +467,19 @@ pub(super) fn literal(
             Lit::Atom(atom::SOURCE_CARD, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
         Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,
+        // CR 603.2, 608.2h: the object the triggering event names, read where the
+        // engine fills it (`needs::EVENT_PLAYER`; a routine in a trigger's body).
+        Filter::SameObject(ObjRef::EventSubject) => {
+            Lit::Atom(atom::EVENT_OBJECT, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
         Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
+        // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
+        Filter::CastFrom(z) if site == Site::SpellCost => {
+            sig_lit(sig::CAST_FROM + zone_code(*z), neg)
+        }
+        Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }
@@ -437,6 +492,7 @@ pub(super) fn literal(
 fn attacking(kind: u8, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     let code = match (r, kind) {
         (Relation::You, _) => defender::YOU,
+        (Relation::Opponent, atom::ATTACKING_SEAT_OR_WALKER) => defender::OTHER,
         (Relation::Opponent, atom::ATTACKING_SEAT) => defender::OTHER,
         // A target player's seat is not a code the atom has.
         (_, atom::ATTACKING_SEAT) => return Err("engine:attacking player relation".into()),
@@ -530,6 +586,14 @@ pub(crate) fn compile_in(
     if missing & needs::MARK != 0 {
         return Err(MARK_SITE.into());
     }
+    // CR 607.2: the source's entry choice is read only where the engine fills it.
+    if pf.needs & needs::CHOSEN & !fills != 0 {
+        return Err(CHOSEN_SITE.into());
+    }
+    // CR 508.1b: only a combat read counts; the bit is shared with the history atoms.
+    if fills & needs::DEFENDER == 0 && pf.reads_combat_defender() {
+        return Err(DEFENDER_SITE.into());
+    }
     if missing != 0 {
         return Err(operand::NUMBER.into());
     }
@@ -546,6 +610,16 @@ pub fn compile_regs(
 ) -> Result<pf::Filter, Refusal> {
     let sx = Scratch {
         regs,
+        ..Scratch::default()
+    };
+    compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
+}
+
+/// [`compile_regs`] for the set an `Effect::Meld` chooses from (CR 701.42a): the
+/// one site where `Filter::Named` compiles, to the meld-partner atom.
+pub fn compile_partner(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    let sx = Scratch {
+        partner: true,
         ..Scratch::default()
     };
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)

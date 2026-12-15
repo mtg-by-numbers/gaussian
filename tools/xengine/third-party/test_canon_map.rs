@@ -521,6 +521,34 @@ fn order_occurrence_renumbers_over_the_unplaced() {
     assert_eq!(order_occurrences(&refs, &[2, 3]), [0, 0]);
 }
 
+/// CR 509.1c: attacker 10 must be blocked if able, 11 may be: blocking 11 with the only blocker leaves the requirement
+/// unmet, with one more blocker it does not. An attacker with menace (702.111b) takes two.
+#[test]
+fn a_block_is_listed_only_if_the_requirements_can_still_be_met() {
+    let obeyed = |b: &[(u8, u8)]| u32::from(b.iter().any(|p| p.1 == 10));
+    let reach = |allowed: &[(u8, u8)], chosen: &[(u8, u8)], limits: &[(u8, u32, u32)]| blocks_reach(allowed, chosen, limits, &obeyed, 1, &mut 100);
+    let one = [(1, 10), (1, 11)];
+    assert_eq!([reach(&one, &[], &[]), reach(&one, &[(1, 11)], &[]), reach(&one, &[(1, 10)], &[])], [Some(true), Some(false), Some(true)]);
+    let two = [(1, 10), (1, 11), (2, 10), (2, 11)];
+    assert_eq!(reach(&two, &[(1, 11)], &[]), Some(true));
+    let menace = [(10, 2, u32::MAX)];
+    assert_eq!([reach(&two, &[(1, 10)], &menace), reach(&two, &[(1, 11)], &menace)], [Some(true), Some(false)]);
+    assert_eq!(blocks_reach(&two, &[(1, 11)], &[], &obeyed, 1, &mut 0), None);
+}
+
+/// CR 603.3b, 113.2c: one source's triggers are numbered as printed, a keyword's at its keyword (702.74a, 702.157a).
+#[test]
+fn a_triggers_place_is_the_line_that_prints_it() {
+    let evoked = "Flash\nWhen this creature enters, exile a card.\nEvoke\u{2014}Discard a card.";
+    assert_eq!(printed_line(evoked, "When Alpha enters, if its evoke cost was paid, its controller sacrifices it."), 2);
+    assert_eq!(printed_line(evoked, "When Alpha enters, exile a card."), 1);
+    let squad = "Squad {2} (When this creature enters, create that many tokens.)\nOath \u{2014} When this creature enters, draw a card.";
+    assert_eq!(printed_line(squad, "Squad: When this creature enters, if its squad cost was paid, create tokens."), 0);
+    assert_eq!(printed_line(squad, "Oath \u{2014} When this creature enters, draw a card."), 1);
+    let two = "Whenever this creature attacks, draw a card.\nWhenever this creature blocks, gain 1 life.";
+    assert_eq!([printed_line(two, "Whenever Alpha blocks, you gain 1 life."), printed_line(two, "Whenever Alpha attacks, draw.")], [1, 0]);
+}
+
 #[test]
 fn observed_shuffle_is_an_r_line_and_relabels_the_library() {
     // The library before the answer, top first, by ref; a search took 17, then the engine shuffled.
@@ -670,6 +698,9 @@ fn counted_yield_nouns() {
 #[test]
 fn a_cost_names_the_card_it_takes() {
     let land = "This land enters tapped.\n{T}: Add {B}.\n{1}{B}, {T}, Exile a creature card from your graveyard: Create a token.";
+    let cost_card = |text, ordinal| cost_cards(text, ordinal).map(|c| c.0);
+    assert_eq!(cost_cards("{4}{B}, Exile another creature card from your graveyard: Return this.", 0), Some((CostCard::GraveyardCreature, 1, true)));
+    assert_eq!(cost_cards("{B}, Exile three creature cards from your graveyard: Draw a card.", 0), Some((CostCard::GraveyardCreature, 3, false)));
     assert_eq!(cost_card(land, 0), Some(CostCard::GraveyardCreature));
     assert_eq!(cost_card(land, 1), None);
     assert_eq!(cost_card("{2}, {T}, Discard a card at random: Regenerate target creature.", 0), Some(CostCard::Hand));
@@ -1387,6 +1418,37 @@ fn a_payment_for_an_effect_is_a_may() {
     }
 }
 
+/// A payment of no mana that does something when made ("remove a counter? If you do, you gain 1 life") is a `YES` / `NO`.
+#[test]
+fn a_payment_of_no_mana_for_an_effect_is_a_may() {
+    assert!(does_something_then("remove a vitality counter from this Aura?", "If you do, you gain 1 life"));
+    assert!(does_something_then("sacrifice a creature?", "When you do, draw a card"));
+    assert!(!does_something_then("remove a counter?", "Otherwise it is destroyed"));
+    assert!(!does_something_then("pay {2}?", "If you do, draw a card"));
+}
+
+/// A card whose one "you may" forage or collect evidence is followed by "When you do", with no "unless" and no "if you don't", offers a
+/// `YES` / `NO` (CR 608.2d, 603.12); "you may pay {2}. If you don't" is an unless (CR 118.12a); "If you do" and a mana
+/// payment are left alone.
+#[test]
+fn a_may_then_card_is_a_may() {
+    assert!(may_then("When this creature enters, you may forage. When you do, return target permanent card from your graveyard to your hand."));
+    assert!(!may_then("Haste\nWhen Itzquinth enters, you may pay {2}. When you do, target Dinosaur you control deals damage."));
+    assert!(may_then("Whenever this creature attacks, you may collect evidence 3. When you do, put a +1/+1 counter on target creature."));
+    assert!(!may_then("When this creature enters, you may pay {2}. If you don't, blight 2."));
+    assert!(!may_then("Counter target spell unless its controller pays {3}."));
+    assert!(!may_then("Whenever this creature attacks, you may pay {1}{W}. If you do, it endures 1."));
+    assert!(!may_then("When this creature enters, you may sacrifice another creature or artifact. When you do, put a counter."));
+    assert!(!may_then("You may pay {1}. If you do, draw a card. You may sacrifice it. If you do, gain 2 life."));
+}
+
+/// Endure's yes or no is a two-mode choice (CR 701.63a); another "put counters?" is not.
+#[test]
+fn endure_is_two_modes() {
+    assert!(is_endure("PutCounters", "put the +1/+1 counters on it instead of creating a Spirit token?"));
+    assert!(!is_endure("PutCounters", "put a +1/+1 counter on each Plant creature you control?"));
+}
+
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
 /// the lowest of those (`canon.rs`, grain rule 2).
 #[test]
@@ -1612,4 +1674,36 @@ fn a_sacrifice_that_a_listener_adds_to_pays_alone() {
     assert_eq!(best_units(&[perm(16, &[0])], &need(2)), None, "its own mana alone does not pay");
     let units: Vec<usize> = (0..own + listened).collect();
     assert_eq!(best_units(&[perm(16, &units)], &need(2)).unwrap(), [0, 1]);
+}
+
+/// Modes that cost pawprints and may repeat: the budget and each mode's weight, in printed order (CR 700.2d, 700.2i).
+#[test]
+fn pawprint_modes_are_read_from_the_text() {
+    let text = "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} \u{2014} Make a Goat.\n{P}{P} \u{2014} Exile target Goat.\n{P}{P}{P} \u{2014} Return a Goat.";
+    assert_eq!(pawprint_modes(text), Some((5, vec![1, 2, 3])));
+    assert_eq!(pawprint_modes("Choose up to five {P} worth of modes.\n{P} \u{2014} Make a Goat."), None, "a mode chosen once only");
+    assert_eq!(pawprint_modes("Choose one \u{2014}\n\u{2022} Make a Goat."), None);
+}
+
+/// The `C` and `F` records (#5174) are gaussian's own bytes and hash (`gx-oracle` `trace/chars.rs`, the golden line
+/// its tests and `test_chars.py` share): entries sorted by ref, no power or toughness off a creature (CR 208.3),
+/// colours only W U B R G; side data, and nothing at all with the flag off.
+#[test]
+fn chars_record_matches_gaussians_golden() {
+    let mut rows = [
+        perm_chars(0x0102, canon::view_types::LAND, 0, Some(5), Some(5)),
+        perm_chars(3, canon::view_types::CREATURE, 0x04 | 0x20, Some(2), Some(-1)),
+    ];
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.chars(&mut rows);
+    assert!(s.lines.is_empty(), "off by default");
+    s.trace_chars = true;
+    s.chars(&mut rows);
+    assert_eq!(s.lines, "C\t3\t12\t5b75765a5c1204e2\nF\t3\t12\t020003000200ffff02040201000000000100\n");
+    let roll = s.finish(0, 1).1;
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(roll, bare.finish(0, 1).1, "not in the rolling digest");
+    assert_eq!(perm_chars(1, canon::view_types::CREATURE, 0, Some(70_000), None).power, i16::MAX);
 }

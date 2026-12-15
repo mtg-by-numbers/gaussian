@@ -1,5 +1,5 @@
-# "Whenever a land you control enters, if that land is a Plains, gain 3 life;
-# otherwise gain 1 life" tests the object the event names against a filter
+# A trigger on a land you control entering gains 3 life if that land is a
+# Plains and 1 life otherwise; it tests the object the event names against a filter
 # (CR 603.2, 608.2h): a Plains entering gains 3, a Forest 1. A land that is a
 # Plains by an effect reads as one while it is still on the battlefield, and a
 # Plains bounced in response reads as a Plains from the copy the trigger held

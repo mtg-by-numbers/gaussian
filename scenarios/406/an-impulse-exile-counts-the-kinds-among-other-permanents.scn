@@ -1,0 +1,54 @@
+# An impulse exile whose number is the kinds of card among the other nonland
+# permanents its controller has (CR 406.1, 608.2h; Oracle id 542be13f):
+# two artifacts and an enchantment are two kinds, the land is no kind of
+# nonland permanent, and the source itself is left out, so two cards are
+# exiled, not three; they may be cast this turn, the third card stays in the library.
+scenario an-impulse-exile-counts-the-kinds-among-other-permanents
+cites 406.1 608.2h
+source cr-rule 406.1
+seats 4
+format commander
+tag exile cast trigger multiplayer oracle
+def "Key Hoard" oracle 542be13f-b9c0-4b79-b486-be576c531a82
+def "Dull Trinket" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+def "Quiet Aura" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Quick Scout" oracle d8dd7e7f-0053-44bb-bac0-1a08843d4c49
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Key Hoard"
+card p1 battlefield "Dull Trinket"
+card p1 battlefield "Dull Trinket"
+card p1 battlefield "Quiet Aura"
+card p1 battlefield "Plain Forest"
+card p1 library "Quick Scout" as @first
+card p1 library "Quick Scout" as @second
+card p1 library "Quick Scout" as @third
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first exile
+zone @second exile
+zone @third library
+
+[actions]
+p1 op ADD_MANA p1 271104
+
+[expect]
+castable-impulse @first
+castable-impulse @second

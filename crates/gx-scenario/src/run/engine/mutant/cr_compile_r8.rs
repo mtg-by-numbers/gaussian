@@ -22,6 +22,9 @@ group! {
     /// A rebound face compiles without rebound, so the spell resolves into
     /// its owner's graveyard (wrong, CR 702.88a).
     ReboundNotCompiled,
+    /// A disguise face compiles without the disguise keyword bit, so the
+    /// face-up permanent does not have it (wrong, CR 702.168a).
+    DisguiseBitNotCompiled,
     /// Explore puts the +1/+1 counter on the permanent when it reveals a land
     /// too (wrong, CR 701.44a).
     ExploreLandCounted,
@@ -66,6 +69,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EchoEntryFlagDropped,
         &["702.30", "702.30a"],
         &["a-real-echo-creature-is-sacrificed-unless-its-echo-is-paid"],
+    ),
+    (
+        M::DisguiseBitNotCompiled,
+        &["702.168a"],
+        &[
+            "a-real-disguise-card-cast-face-up-has-disguise",
+            "a-second-real-disguise-card-cast-face-up-has-disguise",
+        ],
     ),
     (
         M::ReboundNotCompiled,
@@ -126,6 +137,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EchoSacrificeDropped, "gx-front::lower::mech::kw2::echo"),
     (M::EchoEntryFlagDropped, "gx-compile::enter"),
     (M::ReboundNotCompiled, "gx-compile::mech"),
+    (M::DisguiseBitNotCompiled, "gx-compile::mech"),
     (M::ExploreLandCounted, "gx-compile::routine::seam::explore"),
     (M::ExploreNeverBins, "gx-compile::routine::seam::explore"),
     (M::AmassTokenAlways, "gx-front::lower::tokens"),
@@ -147,6 +159,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::EchoSacrificeDropped => "echo-sacrifice-dropped",
         M::EchoEntryFlagDropped => "echo-entry-flag-dropped",
         M::ReboundNotCompiled => "rebound-not-compiled",
+        M::DisguiseBitNotCompiled => "disguise-bit-not-compiled",
         M::ExploreLandCounted => "explore-land-gets-counter",
         M::ExploreNeverBins => "explore-never-bins",
         M::AmassTokenAlways => "amass-token-always",

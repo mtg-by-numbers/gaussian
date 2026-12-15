@@ -57,8 +57,52 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     if let Some(x) = act.get("Monstrosity") {
         return Some(monstrosity(actor, x));
     }
+    if let Some(x) = act.get("Detain") {
+        return Some(detain(actor, x));
+    }
     let x = act.get("PhaseOut").filter(|x| x.get("object").is_some())?;
     Some(phase_out(actor, x))
+}
+
+/// "Detain [object]" (CR 701.35a): until the next turn of the ability's controller, the
+/// object can't attack or block and its activated abilities can't be activated; the
+/// actor is the ability's controller.
+fn detain(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("detain"))?;
+    if !is_you(actor) {
+        return Err(shape("detain actor"));
+    }
+    detain_set(gx_ir::filter::ObjSet::One(obj_ref(field(x, "object"))?))
+}
+
+/// The hold of a detain on the objects of one set (CR 701.35a): the continuous
+/// effect that bans attacks, blocks and activations until the detainer's next turn.
+fn detain_set(set: gx_ir::filter::ObjSet) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::{change::Change, continuous::Continuous, continuous::Duration, rule::Rule};
+    // Mutant: a second target of a set is not held.
+    if crate::toggle::on("detain-first-target-only")
+        && matches!(set, gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::Target(i)) if i > 0)
+    {
+        return Ok(Vec::new());
+    }
+    let rule = |r| Change::Rule(Box::new(r));
+    let mut changes = vec![rule(Rule::CantAttack), rule(Rule::CantBlock)];
+    // Mutant: the activated abilities stay usable.
+    if !crate::toggle::on("detain-keeps-abilities") {
+        changes.push(rule(Rule::CantActivate));
+    }
+    // Mutant: the hold ends with the turn.
+    let duration = if crate::toggle::on("detain-ends-this-turn") {
+        Duration::EndOfTurn
+    } else {
+        Duration::UntilYourNextTurn
+    };
+    let on = super::effects::recipient(set);
+    Ok(vec![Effect::Continuous(Continuous {
+        duration,
+        changes,
+        on,
+    })])
 }
 
 /// "Take an extra turn": the actor is one player ("you" or a target); a count
@@ -93,8 +137,8 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     )))])
 }
 
-/// "Become the monarch" (CR 726.2) and "venture into the dungeon" (CR 701.49a; naming a
-/// dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
+/// "Become the monarch" (CR 726.2), "take the initiative" (CR 727.2) and "venture into the
+/// dungeon" (CR 701.49a; naming a dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     // CR 701.66a, 701.63a, 701.70a: earthbend, endure and recruit.
     if let Some(x) = act.get("Earthbend") {
@@ -105,6 +149,18 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     }
     if act.str() == Some("Recruit") {
         return Some(recruit(a));
+    }
+    if let Some(x) = act.get("Airbend") {
+        return Some(airbend(a, x));
+    }
+    if act.str() == Some("Forage") {
+        return Some(forage(a));
+    }
+    if let Some(x) = act.get("Blight") {
+        return Some(blight(a, x));
+    }
+    if let Some(x) = act.get("CollectEvidence") {
+        return Some(collect_evidence(a, x));
     }
     if let Some(x) = act.get("GainEnergy") {
         return Some(gain_energy(a, x));
@@ -124,7 +180,7 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
             Err(shape("day or night actor"))
         });
     }
-    let k @ ("BecomeMonarch" | "Venture" | "Learn") = act.str()? else {
+    let k @ ("BecomeMonarch" | "Venture" | "Learn" | "TakeInitiative") = act.str()? else {
         return None;
     };
     Some(match (player_set(field(a, "actor")), k) {
@@ -132,10 +188,143 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
         (Ok(_), "Learn") => Err(super::shape("learn actor")),
         (Err(e), _) => Err(e),
         (Ok(PlayerSet::One(p)), "Venture") => Ok(vec![Effect::Venture(p)]),
+        (Ok(PlayerSet::One(p)), "TakeInitiative") => Ok(vec![Effect::TakeInitiative(p)]),
+        (Ok(_), "TakeInitiative") => Err(super::shape("initiative actor")),
         (Ok(PlayerSet::One(p)), _) => Ok(vec![Effect::BecomeMonarch(p)]),
         (Ok(_), "Venture") => Err(super::shape("venture actor")),
         (Ok(_), _) => Err(super::shape("monarch actor")),
     })
+}
+
+/// "Airbend" (CR 701.65a): the one permanent named is exiled, and its owner may
+/// cast it for {2} while it stays exiled. The actor is the ability's controller.
+fn airbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("airbend"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("airbend actor"));
+    }
+    Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Airbend(
+        obj_ref(field(x, "object"))?,
+    )))])
+}
+
+/// "Forage" as an instruction (CR 701.61a): one payment of the two ways (CR 118.8).
+/// The actor is the ability's controller.
+fn forage(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    if !is_you(field(a, "actor")) {
+        return Err(shape("forage actor"));
+    }
+    let cost = gx_ir::cost::Cost {
+        parts: vec![forage_cost()],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+}
+
+/// "Blight N" as an instruction (CR 701.68a): one payment of the cost part, by the ability's
+/// controller; another player's blight is not lowered.
+fn blight(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["amount"]).map_err(|_| shape("blight"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("blight actor"));
+    }
+    let cost = gx_ir::cost::Cost {
+        parts: vec![blight_cost(field(x, "amount"))?],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+}
+
+/// The cost part of "blight N" (CR 701.68a): a fixed amount of 1 to 255.
+fn blight_cost(amount: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
+    match number(amount)? {
+        gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => {
+            Ok(gx_ir::cost::CostPart::Blight(n as u8))
+        }
+        _ => Err(shape("blight amount")),
+    }
+}
+
+/// "Blight N" and "forage" as a part of a cost (CR 701.68a, 701.61a): the
+/// `Keyword` cost part; any other action refuses by name.
+pub(super) fn cost_part(x: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
+    match field(x, "action").str() {
+        Some("Forage") => Ok(forage_cost()),
+        Some("Blight") => blight_cost(field(x, "amount")),
+        Some(other) => Err(format!("CostPart::Keyword[{other}]")),
+        None => Err(shape("keyword cost")),
+    }
+}
+
+/// Forage as one cost part (CR 701.61a): exile three cards from your graveyard
+/// or sacrifice a Food you control.
+fn forage_cost() -> gx_ir::cost::CostPart {
+    use gx_ir::cost::{Cost, CostPart};
+    use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
+    let yard = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(gx_ir::filter::PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    let food = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        // Mutant: any permanent you control.
+        filter: Filter::AllOf(if crate::toggle::on("forage-sacrifices-any") {
+            vec![Filter::Controller(Relation::You)]
+        } else {
+            vec![
+                Filter::Subtype("Food".into()),
+                Filter::Controller(Relation::You),
+            ]
+        }),
+    };
+    let exile = CostPart::Move {
+        set: yard,
+        // Mutant: two cards, not three.
+        count: if crate::toggle::on("forage-exiles-two") {
+            2
+        } else {
+            3
+        },
+        to: gx_ir::effect::Destination::Exile,
+    };
+    let sac = CostPart::Sacrifice {
+        set: food,
+        count: 1,
+    };
+    let one = |p| Cost { parts: vec![p] };
+    // Mutant: the exile is the only way.
+    let ways = if crate::toggle::on("forage-exile-only") {
+        vec![one(exile.clone()), one(exile)]
+    } else {
+        vec![one(exile), one(sac)]
+    };
+    CostPart::OneOf(ways)
+}
+
+/// "Collect evidence N" as an instruction (CR 701.59a): one payment of graveyard cards of
+/// total mana value N or more, by the ability's controller.
+fn collect_evidence(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::cost::{Cost, CostPart};
+    super::statics::check_keys(x, &["amount"]).map_err(|_| shape("collect evidence"))?;
+    if !is_you(field(a, "actor")) {
+        return Err(shape("collect evidence actor"));
+    }
+    let gx_ir::value::Value::Fixed(n) = number(field(x, "amount"))? else {
+        return Err(shape("collect evidence amount"));
+    };
+    // Mutant: the evidence totals one less than printed.
+    let n = if crate::toggle::on("evidence-short-by-one") {
+        n - 1
+    } else {
+        n
+    };
+    let n = u8::try_from(n).ok().filter(|&n| n >= 1);
+    let cost = Cost {
+        parts: vec![CostPart::CollectEvidence(
+            n.ok_or_else(|| shape("collect evidence amount"))?,
+        )],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
 }
 
 /// "Get {E}..." (CR 107.14): the actors each put that many energy counters on
@@ -167,15 +356,17 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
 }
 
-/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a) or of `Goad`: one `PhaseOut` per set
+/// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a), `Airbend` (CR 701.65a), `Detain` (CR 701.35a) or of `Goad`: one act per set
 /// of the objects (a union of targets is several sets), for the caller to
 /// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
 /// shape.
 pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    // A goad of a set (CR 701.15a) is one effect (`lanes::goad`).
+    // A goad of a set or target union (CR 701.15a) (`lanes::goad`).
     if field(field(a, "action"), "Goad").obj().is_some() {
-        return super::lanes::goad::each(a).map(|e| vec![e]);
+        return super::lanes::goad::each(a);
     }
+    let airbend = field(a, "action").str() == Some("Airbend");
+    let detain = field(a, "action").str() == Some("Detain");
     let phase = field(field(a, "action"), "PhaseOut");
     if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
         return Err(shape("phase out each"));
@@ -191,8 +382,21 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         set_list(objects, &mut sets)?;
     }
-    let phase = |s| Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)));
-    Ok(sets.into_iter().map(phase).collect())
+    if detain {
+        let mut out = Vec::new();
+        for s in sets {
+            out.extend(detain_set(s)?);
+        }
+        return Ok(out);
+    }
+    let act = |s| {
+        Effect::KeywordAct(Box::new(if airbend {
+            KeywordAct::AirbendEach(s)
+        } else {
+            KeywordAct::PhaseOut(s)
+        }))
+    };
+    Ok(sets.into_iter().map(act).collect())
 }
 
 /// `Operation::Manifest` from the top of the actor's own library, and
@@ -374,10 +578,40 @@ pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(out)
 }
 
+/// Moves the effect indices a keyword action's effects read (`ObjSet::Moved`,
+/// `ObjSet::MovedWhere` in an `If`'s test) from "in this list" to "in the body"
+/// (CR 608.2c): `at(i)` is the index the list's effect `i` has. The compile
+/// numbers the top-level effects of a body, and an effect inside a nested one
+/// takes its enclosing top-level effect's number. Called where the list is
+/// appended to a body, so every keyword action that reads its own earlier effect
+/// writes the index within its list and none holds a fixed body index.
+pub(super) fn rebase(list: &mut [Effect], at: &dyn Fn(u8) -> usize) -> Result<(), Refusal> {
+    use gx_ir::filter::ObjSet;
+    use gx_ir::flow::Cond;
+    use gx_ir::value::Value as Num;
+    for e in list {
+        if let Effect::If {
+            cond,
+            then,
+            otherwise,
+        } = e
+        {
+            if let Cond::Compare(Num::Count(set), _, _) = cond
+                && let ObjSet::Moved(i) | ObjSet::MovedWhere(i, _) = &mut **set
+            {
+                *i = u8::try_from(at(*i)).map_err(|_| shape("effect index"))?;
+            }
+            rebase(then, at)?;
+            rebase(otherwise, at)?;
+        }
+    }
+    Ok(())
+}
+
 /// "Recruit" (CR 701.70a): draw a card, then discard a card; if the card
 /// discarded is not a land, create a 1/1 white Human Soldier creature token.
 /// The discard reads what this instruction discarded (`ObjSet::MovedWhere` of
-/// its index, CR 608.2c): with an empty hand nothing is discarded and no token
+/// its index in this list, CR 608.2c; `rebase` moves it to the body): with an empty hand nothing is discarded and no token
 /// is made. Only "you" recruits.
 pub(super) fn recruit(a: &Value) -> Result<Vec<Effect>, Refusal> {
     use gx_ir::discard::Discard;
@@ -440,9 +674,10 @@ pub(super) fn recruit(a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// amount that is not a constant (an X, a count) refuses `shape:endure amount`;
 /// only "you" endures.
 pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::filter::{CardType, Colour, ObjSet, PlayerRef};
+    use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, Zone};
+    use gx_ir::flow::Cond;
     use gx_ir::tokens::{CreateTokens, TokenFace};
-    use gx_ir::value::Value as Num;
+    use gx_ir::value::{Cmp, Value as Num};
     super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape("endure"))?;
     if !is_you(field(a, "actor")) {
         return Err(shape("endure actor"));
@@ -485,5 +720,26 @@ pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         who: PlayerRef::You,
         face,
     }))];
-    Ok(vec![Effect::ChooseOne(Box::new([counters, token]))])
+    let choice = Effect::ChooseOne(Box::new([counters, token.clone()]));
+    // The counters cannot be put on a permanent that has left the battlefield,
+    // so the choice is not offered and the token is made (CR 701.63a, 608.2d).
+    // Mutant: the choice is asked whether or not the permanent is there.
+    if crate::toggle::on("endure-asks-when-gone") {
+        return Ok(vec![choice]);
+    }
+    Ok(vec![Effect::If {
+        // The same object, one of the battlefield's: a read of the permanent
+        // itself sees it as it last existed (CR 400.7, 608.2h).
+        cond: Cond::Compare(
+            Num::Count(Box::new(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::SameObject(obj),
+            })),
+            Cmp::Ge,
+            Num::Fixed(1),
+        ),
+        then: vec![choice],
+        otherwise: token,
+    }])
 }

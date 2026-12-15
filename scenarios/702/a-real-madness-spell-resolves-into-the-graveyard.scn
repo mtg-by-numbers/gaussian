@@ -1,11 +1,10 @@
-# Four seats. "After resolving, a madness spell goes to the zone it would
-# normally go to" (CR 702.35c): a spell cast for its madness cost is not
-# exiled when it leaves the stack, unlike a flashback spell. A real creature
-# card with "Discard a card: this gets +1/+1 until end of turn" (Oracle id
-# 64aa732c-d939-48c7-b1d6-c73fa1eedb40) is the discard outlet. A real instant
-# with "deals 3 damage to any target" and madness {R} (Oracle id
-# f07bd49d-8e71-4d56-be2a-638514011318) is discarded, exiled and cast for {R}
-# at p2 (CR 702.35a, 702.35b); it resolves and goes to p1's graveyard.
+# Four seats. A madness spell that resolves goes to the zone it would normally go to
+# (CR 702.35c): a spell cast for its madness cost is not exiled when it leaves the stack,
+# unlike a flashback spell. A real creature card with a discard-to-pump ability (Oracle id
+# 64aa732c-d939-48c7-b1d6-c73fa1eedb40) is the discard outlet. A real instant that deals
+# 3 damage to any target and has madness {R} (Oracle id f07bd49d-8e71-4d56-be2a-638514011318)
+# is discarded, exiled and cast for {R} at p2 (CR 702.35a, 702.35b); it resolves and goes
+# to p1's graveyard.
 scenario a-real-madness-spell-resolves-into-the-graveyard
 cites 702.35c
 source cr-rule 702.35c

@@ -80,6 +80,7 @@ gx_tests(
     bundle_size = 20,
     heavy = ["source_cache"],
     card_data = [
+        "finish_decks_095",
         "anytype",
         "anyof_words",
         "attacked_by_damage",
@@ -95,6 +96,7 @@ gx_tests(
         "hideaway_census",
         "host_monarch_static",
         "incubate",
+        "last_turn_casts",
         "look_arrange",
         "look_read",
         "misread",
@@ -102,6 +104,7 @@ gx_tests(
         "once_each_turn",
         "page_cost_census",
         "pay_any",
+        "pay_by_cast",
         "pay_by_doing",
         "pool_digital_default",
         "prepare_cards",
@@ -172,6 +175,7 @@ gx_tests(
         "loses_ability",
         "lower_index",
         "mana_spent",
+        "meld",
         "megamorph",
         "ninjutsu",
         "performed",
@@ -221,6 +225,7 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "finish_decks_095",
         "activate_only_if",
         "additional_cost_parts",
         "backup",
@@ -258,6 +263,7 @@ gx_tests(
         "loses_ability",
         "lower_index",
         "mana_spent",
+        "meld",
         "megamorph",
         "ninjutsu",
         "poison_counters",
@@ -288,6 +294,9 @@ gx_tests(
     ],
     oracle = ORACLE,
     compile_data = ["src/lib.rs", "readings.toml"],
-    data = {"lowered_cache": glob(["src/**/*.rs"])},
+    data = {
+        "lowered_cache": glob(["src/**/*.rs"]),
+        "no_quoted_text": glob(["src/**/*.rs"]),
+    },
     deps = ["//crates/gx-ir:gx_ir"],
 )

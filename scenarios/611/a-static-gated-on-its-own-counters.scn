@@ -1,6 +1,7 @@
 # A static gated on its own source applies only while the source passes the
-# test (CR 611.3a, 122.1): "creatures you control get +1/+1 as long as this has
-# three or more page counters on it". Two counters: no bonus. The third counter
+# test (CR 611.3a, 122.1): a +1/+1 for the creatures its controller owns while
+# the source has three or more page counters on it. Two counters: no bonus. The
+# third counter
 # turns it on for every creature its controller has, at once, and a counter
 # removed turns it off again. Counters on another permanent change nothing.
 scenario a-static-gated-on-its-own-counters

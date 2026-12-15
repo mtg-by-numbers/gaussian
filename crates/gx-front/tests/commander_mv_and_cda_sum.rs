@@ -41,6 +41,7 @@ fn face(types: &str, sides: &str, abilities: &str) -> FaceRec {
         }
         .into(),
         card: parse(&card),
+        meld: None,
     }
 }
 

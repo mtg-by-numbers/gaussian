@@ -1,6 +1,7 @@
 # A continuous effect from a resolved spell fixes the set it affects as the
-# spell resolves (CR 611.2c): "creatures you control get +1/+1 until end of
-# turn" reaches the creature already there and not one that enters later. The
+# spell resolves (CR 611.2c): a +1/+1 until end of turn for the creatures its
+# controller owns reaches the creature already there and not one that enters
+# later. The
 # same bonus as a static ability is not locked in: it applies at
 # any moment to whatever its text names, so a creature that enters later
 # gets it at once.

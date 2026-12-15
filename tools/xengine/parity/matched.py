@@ -12,7 +12,7 @@ writes `S` sync points, and an `E` record carries each engine's own native decis
 rule works at two levels (B4):
 
 1. Across engines, `match` keeps each trace's header and its `D`, `E` and `X` records (every side record,
-   `S` included, is dropped) and runs parity.py's per-game comparison on that, whose `E` test is game,
+   `S` included, is dropped, but the `C` and `F` layer results a run under `XENGINE_TRACE_CHARS=1` writes) and runs parity.py's per-game comparison on that, whose `E` test is game,
    winner, turns and canonical count. The matched set S is every game identical there with no `X` record
    on either side. With fewer than `--min` games (20) there is no speed row, only the divergence census.
 2. Within each engine, `hash` gives the `trace_hash` a timed run of S must print: the fold, in play order,
@@ -37,7 +37,7 @@ import parity  # noqa: E402
 FNV_OFFSET = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
 MASK = (1 << 64) - 1
-KEEP = ("#", "D", "E", "X", "G")
+KEEP = ("#", "D", "E", "X", "G", "C", "F")
 DIGEST = ("D", "S", "E")
 MIN_MATCHED = 20
 
@@ -49,7 +49,8 @@ def fnv(h, data):
 
 
 def strip(text):
-    """The trace with only its header and its D, E, X and G records (G is side data)."""
+    """The trace with only its header and its D, E, X and G records (G is side data), and the C and F layer
+    results (side data, written only under `XENGINE_TRACE_CHARS=1`; parity.py pairs them by k, class `chars`)."""
     return "".join(l for l in text.splitlines(keepends=True) if l.split("\t", 1)[0].split(" ", 1)[0] in KEEP)
 
 

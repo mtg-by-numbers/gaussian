@@ -1,0 +1,28 @@
+# A real creature (Oracle id 9ceac4c6-e62e-4445-852c-b2c621e4a83b) gives its controller's enchantment spells
+# cast from hand cascade (CR 702.85a, 702.85c). Four seats: p1 casts a real enchantment and a cascade trigger
+# goes on the stack above it. #5273: it never did in 4,000 games although the creature was cast 18 times.
+scenario a-real-granted-cascade-goes-on-the-stack-when-an-enchantment-spell-is-cast
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag keyword trigger cast oracle multiplayer
+def "Stand-in Maw" oracle 9ceac4c6-e62e-4445-852c-b2c621e4a83b
+def "Echo Tower" oracle 3a646245-b8b7-4f91-a312-d5eea9a9e49a
+
+[setup]
+card p1 battlefield "Stand-in Maw"
+card p1 hand "Echo Tower" as @e
+mana p1 {U}{U}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+
+[expect]
+count p1 stack 2

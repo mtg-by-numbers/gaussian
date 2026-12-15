@@ -54,8 +54,8 @@ const DISCARD_ANY: &str = "M1pDiscardAny";
 const TAP_ANY: &str = "M1pTapAny";
 const CHOOSE_ACT: &str = "M1pChooseAct";
 const EFFECT: &str = "effect";
-/// Highest finite "up to" count `CHOOSE_OBJS` takes (`254` is `SOURCE_WORD`).
-const MAX_UPTO: i64 = 253;
+/// Highest finite "up to" count `CHOOSE_OBJS` takes (`255` is `AnyNumber`).
+const MAX_UPTO: i64 = 254;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)

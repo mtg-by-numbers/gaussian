@@ -29,7 +29,11 @@ fn sorcery(share: Filter) -> Card {
         types: vec![CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),
-        cost: Some(ManaCost { pips: [0, 0, 1, 0, 0, 0], generic: 1, ..ManaCost::default() }),
+        cost: Some(ManaCost {
+            pips: [0, 0, 1, 0, 0, 0],
+            generic: 1,
+            ..ManaCost::default()
+        }),
         pt: None,
         abilities: vec![Ability::Spell(Body {
             targets: vec![Target {
@@ -53,10 +57,23 @@ fn a_name_shared_with_a_target_compiles() {
 }
 
 #[test]
+fn a_name_shared_with_the_source_compiles() {
+    let row = layout::compile(
+        &sorcery(Filter::SharesNameWith(ObjRef::Source)),
+        &Subtypes::default(),
+    );
+    assert!(row.is_ok(), "{:?}", row.err());
+}
+
+#[test]
 fn a_name_shared_with_anything_else_refuses_by_name() {
-    for o in [ObjRef::Source, ObjRef::Target(4)] {
+    for o in [ObjRef::EventSubject, ObjRef::Target(4)] {
         let row = layout::compile(&sorcery(Filter::SharesNameWith(o)), &Subtypes::default());
-        assert_eq!(row.err().as_deref(), Some("engine:filter shares name"), "{o:?}");
+        assert_eq!(
+            row.err().as_deref(),
+            Some("engine:filter shares name"),
+            "{o:?}"
+        );
     }
 }
 
@@ -65,7 +82,9 @@ fn a_negated_name_relation_refuses_by_name() {
     // CR 201.2c: "a different name" is false for an object with no name; the
     // atom's NE is true for one, so the negated form is not lowered.
     let row = layout::compile(
-        &sorcery(Filter::Not(Box::new(Filter::SharesNameWith(ObjRef::Target(0))))),
+        &sorcery(Filter::Not(Box::new(Filter::SharesNameWith(
+            ObjRef::Target(0),
+        )))),
         &Subtypes::default(),
     );
     assert_eq!(row.err().as_deref(), Some("engine:filter different name"));

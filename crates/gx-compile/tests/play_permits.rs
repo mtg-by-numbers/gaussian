@@ -220,7 +220,7 @@ fn a_permission_over_objects_or_other_seats_refuses() {
 /// A filter the engine cannot test refuses with its own reason.
 #[test]
 fn a_filter_refusal_passes_through() {
-    let bad = Filter::SameObject(gx_front::ir::filter::ObjRef::EventSubject);
+    let bad = Filter::SameObject(gx_front::ir::filter::ObjRef::EventDestination);
     let got = compile(you(), Change::CastFromHandFree(Box::new(bad)));
     assert_eq!(got.err(), Some("engine:filter same object atom".to_owned()));
 }

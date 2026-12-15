@@ -1,0 +1,44 @@
+# Four seats. A real artifact (Oracle id 9e9cde32-0568-44bc-a00a-9709f15c1350)
+# makes its controller get twice as many energy counters as they would
+# (CR 107.14, 614.1a). Its controller casts a real instant (Oracle id
+# 4262a726-d1da-4bdc-ab14-73212aa83f9c) that gives two: four arrive. The replacement names the
+# energy counter and nothing else (CR 122.1): a poison counter put on its
+# controller and a +1/+1 counter on its controller's creature arrive as they
+# would.
+scenario a-real-doubler-of-energy-doubles-only-the-energy-its-controller-gets
+cites 107.14 122.1
+source cr-rule 107.14
+seats 4
+format commander
+tag replacement counters energy oracle multiplayer
+def "Stand-in Doubler" oracle 9e9cde32-0568-44bc-a00a-9709f15c1350
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Doubler"
+card p1 battlefield "Moss Bear" as @mine
+card p1 hand "Stand-in Insight" as @one
+card p2 hand "Stand-in Insight" as @two
+mana p1 {U}
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p1 poison 1
+p1 op ADD_COUNTERS @mine +1/+1 1
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 4
+poison p1 1
+counter @mine +1/+1 1

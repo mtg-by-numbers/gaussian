@@ -1,7 +1,7 @@
-# CR 702.92a: "Living weapon" means "When this Equipment enters, create a
-# 0/0 black Phyrexian Germ creature token, then attach this Equipment to
-# it." The real card gives +1/+1 to the creature it is attached to, so the
-# Germ survives only because the Equipment is attached to it.
+# CR 702.92a: living weapon is an enters trigger that creates a 0/0 black
+# Phyrexian Germ creature token and attaches the Equipment to it. The real
+# card gives +1/+1 to the creature it is attached to, so the Germ survives
+# only because the Equipment is attached to it.
 scenario a-living-weapon-equipment-attaches-to-its-germ
 cites 702.92 702.92a
 source cr-rule 702.92a

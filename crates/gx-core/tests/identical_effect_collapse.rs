@@ -48,6 +48,13 @@ const RT_QUIET: u16 = 203;
 /// Permanents whose one static is `RT_READER` and `RT_QUIET`.
 const G_READER: u16 = 4;
 const G_QUIET: u16 = 5;
+/// A stand-in permanent: "{0}: gets +0/+0 until end of turn" (layer 7c no-op).
+const G_ZERO_PUMP: u16 = 6;
+/// A stand-in permanent: "{0}: gets +X/+0 until end of turn" via `from_regs` with X = 0.
+const G_ZERO_REGS_PUMP: u16 = 7;
+/// Routines for single-part `+0/+0` `Op::ModPt` (literal and `from_regs`).
+const RT_ZERO_PUMP: u16 = 204;
+const RT_ZERO_REGS_PUMP: u16 = 205;
 const READER: [Static; 1] = [Static { routine: RT_READER, parts: 1, zones: 0 }];
 const QUIET: [Static; 1] = [Static { routine: RT_QUIET, parts: 1, zones: 0 }];
 
@@ -55,6 +62,7 @@ const DECK: [u16; 20] = [G_FILLER; 20];
 
 struct Book {
     ops: [Instr; 2],
+    zero_ops: [Instr; 2],
 }
 
 impl Book {
@@ -65,21 +73,35 @@ impl Book {
             &mut ops,
         )
         .expect("assembles");
-        Self { ops }
+        let mut zero_ops = [Instr::ZERO; 2];
+        assemble(
+            &format!("ADD_EFFECT #0, ctx.self, #{}\nRET", dur::END_OF_TURN),
+            &mut zero_ops,
+        )
+        .expect("assembles");
+        Self { ops, zero_ops }
     }
 
     fn shape(&self) -> Ability<'_> {
+        self.ability_of(&self.ops, RT_BECOME, 1)
+    }
+
+    fn zero_pump(&self, routine: u16, regs: u8) -> Ability<'_> {
+        self.ability_of(&self.zero_ops, routine, regs)
+    }
+
+    fn ability_of<'a>(&self, ops: &'a [Instr], routine: u16, regs: u8) -> Ability<'a> {
         Ability {
             any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,
             effect: Spell {
-                ops: &self.ops,
+                ops,
                 consts: &[],
                 timing: Timing::Instant,
-                routine: RT_BECOME,
-                regs: 1,
+                routine,
+                regs,
                 ..Spell::EMPTY
             },
             costs: &[],
@@ -98,11 +120,24 @@ impl Program for Book {
     }
 
     fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
-        (card == G_SHAPER && i == 0).then(|| self.shape())
+        if i != 0 {
+            return None;
+        }
+        match card {
+            G_SHAPER => Some(self.shape()),
+            G_ZERO_PUMP => Some(self.zero_pump(RT_ZERO_PUMP, 1)),
+            G_ZERO_REGS_PUMP => Some(self.zero_pump(RT_ZERO_REGS_PUMP, 2)),
+            _ => None,
+        }
     }
 
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
-        (routine == RT_BECOME).then(|| self.shape())
+        match routine {
+            RT_BECOME => Some(self.shape()),
+            RT_ZERO_PUMP => Some(self.zero_pump(RT_ZERO_PUMP, 1)),
+            RT_ZERO_REGS_PUMP => Some(self.zero_pump(RT_ZERO_REGS_PUMP, 2)),
+            _ => None,
+        }
     }
 
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
@@ -134,6 +169,32 @@ impl Program for Book {
         match (routine, i) {
             (RT_READER, 0) => return Some(wide(layer::L4, Op::SetTypes, 1 << 3)),
             (RT_QUIET, 0) => return Some(wide(layer::L6, Op::AddKeywords, 1)),
+            (RT_ZERO_PUMP, 0) => {
+                return Some(Part {
+                    ext: 0,
+                    layer: layer::L7C,
+                    op: Op::ModPt,
+                    arg: 0,
+                    p: 0,
+                    t: 0,
+                    from_regs: false,
+                    cda: false,
+                    filter: Filter::SELF,
+                });
+            }
+            (RT_ZERO_REGS_PUMP, 0) => {
+                return Some(Part {
+                    ext: 0,
+                    layer: layer::L7C,
+                    op: Op::ModPt,
+                    arg: 0,
+                    p: 0,
+                    t: 1,
+                    from_regs: true,
+                    cda: false,
+                    filter: Filter::SELF,
+                });
+            }
             _ => {}
         }
         (matches!(routine, RT_BECOME | RT_OTHER) && i == 0).then_some(Part {
@@ -429,4 +490,22 @@ fn a_rollback_restores_the_older_record() {
     rollback::<J, Log, St>(&mut w.g, &mut w.d, &mut w.log, m, &mut [], &[]).unwrap();
     assert!(*w.g == snap, "the older record is back, byte for byte");
     assert_eq!(w.live(RT_BECOME), 1);
+}
+
+/// Repeated single-part `+0/+0` `Op::ModPt` activations (literal and
+/// `from_regs` with `X = 0`) stage zero `CeRecord`s and never exhaust
+/// `Store.ce` past 160.
+#[test]
+fn zero_mod_pt_stages_no_ce_record() {
+    for (card, routine) in [
+        (G_ZERO_PUMP, RT_ZERO_PUMP),
+        (G_ZERO_REGS_PUMP, RT_ZERO_REGS_PUMP),
+    ] {
+        let mut w = World::new();
+        w.put(card, 0);
+        for _ in 0..170 {
+            w.activate();
+        }
+        assert_eq!(w.live(routine), 0, "no-op +0/+0 stages no record");
+    }
 }

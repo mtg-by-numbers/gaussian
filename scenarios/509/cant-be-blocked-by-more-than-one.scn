@@ -1,5 +1,5 @@
-# "Each creature you control with power 4 or greater can't be blocked by more
-# than one creature" (CR 509.1b): a combat check over the controller's
+# A static that stops each creature you control with power 4 or greater from
+# being blocked by more than one creature (CR 509.1b): a combat check over the controller's
 # creatures that pass `who`, not a `chars` rule bit. The seat's 4-power
 # attacker takes one blocker and is not offered a second; its 3-power attacker
 # is outside the set and takes two. Restrictions combine (CR 509.1b): a

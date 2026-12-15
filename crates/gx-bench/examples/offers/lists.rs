@@ -19,6 +19,8 @@ type Decks = ([Vec<u16>; N], [Vec<u16>; N]);
 pub struct Table {
     pub live: RealWorld,
     pub work: RealWorld,
+    /// The third world `--under` plays on.
+    pub aux: RealWorld,
     libraries: [Vec<u16>; N],
     commanders: [Vec<u16>; N],
 }
@@ -88,9 +90,11 @@ fn world(pool: &Pool, group: &[(String, String)]) -> Result<(RealWorld, Decks), 
 pub fn table(pool: &Pool, group: &[(String, String)]) -> Result<Table, String> {
     let (live, (libraries, commanders)) = world(pool, group)?;
     let (work, _) = world(pool, group)?;
+    let (aux, _) = world(pool, group)?;
     Ok(Table {
         live,
         work,
+        aux,
         libraries,
         commanders,
     })

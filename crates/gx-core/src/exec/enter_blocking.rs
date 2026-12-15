@@ -37,6 +37,8 @@ use crate::control::combat::{self, ty};
 const LEFT_AT: usize = 4;
 /// `DeclareBlocker` `flags` bit 1: entered blocking, not declared (CR 509.4).
 const ENTERED_BLOCKER: u8 = 2;
+/// `DeclareBlocker` `flags` bit 2: the attacker becomes blocked, no blocker.
+const BECOME_BLOCKED: u8 = 4;
 pub(super) use combat::count::{blockers_changed, live_blocker_count};
 
 impl Exec<'_> {
@@ -108,6 +110,50 @@ impl Exec<'_> {
             return Ok(());
         }
         self.stage(blockers_changed(atk, before, before + 1, seat), pc)
+    }
+}
+
+impl Exec<'_> {
+    /// `BECOME_BLOCKED attacker` (CR 509.1h, 509.3c): a live attacker nothing
+    /// blocks becomes a blocked creature, with no blocker declared. An attacker
+    /// that is already blocked, or is not attacking, is left alone (CR 608.2b).
+    pub(super) fn become_blocked_step<G: EmitStore>(
+        &mut self,
+        g: &mut G,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError> {
+        let (op, pc) = (at.ins.op, at.pc);
+        let Some(atk) = self.val(at.routine, at.ins.args[0], pc, op)? else {
+            return Ok(());
+        };
+        if live(g, atk).is_none() {
+            return Ok(());
+        }
+        let Some((arow, _)) = attacker_row(g, atk) else {
+            return Ok(());
+        };
+        let blocked = g
+            .regions()
+            .combatants
+            .get(arow)
+            .is_some_and(|c| c.flags & gx_state::event::emit::combat_flag::BLOCKED != 0);
+        if blocked {
+            return Ok(());
+        }
+        self.stage(
+            Event::new(K::DeclareBlocker, 0)
+                .with_a(atk)
+                .with_flags(BECOME_BLOCKED),
+            pc,
+        )?;
+        // CR 509.3c: "becomes blocked" also hears a block an effect makes; the
+        // count row names one blocker for the attacker's own row.
+        // Engine point (CR 509.3c): the effect announces nothing.
+        if gx_state::mutant::on("become-blocked-unannounced") {
+            return Ok(());
+        }
+        let seat = crate::control::step::active(g);
+        self.stage(blockers_changed(atk, 0, 1, seat), pc)
     }
 }
 

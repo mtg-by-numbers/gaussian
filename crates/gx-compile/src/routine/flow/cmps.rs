@@ -63,6 +63,8 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::MaxSpeed(_) => "MaxSpeed",
         C::DayNight(_) => "DayNight",
+        C::FlipWon => "FlipWon",
+        C::TributeNotPaid => "TributeNotPaid",
     };
     Err(format!("engine:intervening if {name}"))
 }
@@ -141,8 +143,9 @@ pub(super) fn retest(
     c: &mut super::Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
-    // CR 603.10a: the subject as it last existed never changes; the row's test holds.
-    if matches!(k, C::SubjectCounters(..)) && t.trigger {
+    // CR 603.10a, 702.104b: the subject as it last existed, and how its tribute
+    // was settled, never change; the row's test holds.
+    if matches!(k, C::SubjectCounters(..) | C::TributeNotPaid) && t.trigger {
         return Ok(());
     }
     if (matches!(k, C::Monarch(_)) && crate::toggle::on("monarch-resolve-check-skipped"))
@@ -155,4 +158,36 @@ pub(super) fn retest(
     t.lines.push(format!("JUMP_IF {d}, #{next}"));
     t.lines.push("RET".into());
     Ok(())
+}
+
+/// "If you win the flip" (CR 705.2): `FLIP rF, ctx.controller`, then 1 in a
+/// register when the controller, calling heads, wins (heads is 0).
+pub(super) fn flip_won(t: &mut super::Text<'_>) -> Result<String, Refusal> {
+    let (f, d) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("FLIP r{f}, ctx.controller"));
+    // Scoped wrong compiles (CR 705.2): tails wins, or every flip does.
+    let want = u8::from(crate::toggle::on("flip-tails-wins"));
+    if crate::toggle::on("flip-always-won") {
+        t.lines.push(format!("LOAD r{d}, #1"));
+    } else {
+        t.lines.push(format!("EQ r{d}, r{f}, #{want}"));
+    }
+    Ok(format!("r{d}"))
+}
+
+/// The register holding 1 when the turn is in the step `st` now, else 0 (CR
+/// 500.1): `GET #STEP` against the step's id.
+pub(super) fn step_now(
+    st: gx_ir::ability::Step,
+    t: &mut super::Text<'_>,
+) -> Result<String, Refusal> {
+    let seat = super::super::player(&gx_ir::filter::PlayerRef::You, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!(
+        "GET r{d}, {seat}, #{}",
+        gx_prog::filter::prop::STEP
+    ));
+    let id = crate::layout::parts::step_id(st);
+    t.lines.push(format!("EQ r{d}, r{d}, #{id}"));
+    Ok(format!("r{d}"))
 }

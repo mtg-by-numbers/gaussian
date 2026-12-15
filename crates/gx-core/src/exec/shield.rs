@@ -1,14 +1,40 @@
 //! `gx-core::exec::shield`: staging helpers for `SHIELD` rows, including
 //! single-event (`ONCE`) chosen-source prevention shields (CR 615.1, 615.6–615.8).
 
-use gx_prog::op::{Ctx, Instr, Opcode, SHIELD_ONCE_SOURCE_ANY};
+use gx_prog::op::{self as pop, Ctx, Instr, Opcode};
 use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
-use gx_view::repl_index::filter;
+use gx_view::repl_index::{filter, permanent};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live};
+
+/// The `rider` of a redirect `SHIELD` form: the routine that deals the damage
+/// to the creating permanent or to the controller (CR 614.9), or `None` for a
+/// form that prevents.
+pub(super) fn redirect_rider(form: u16) -> Option<u16> {
+    match form {
+        pop::SHIELD_REDIRECT_THIS => Some(permanent::damage_to(permanent::DAMAGE_TO_SOURCE)),
+        pop::SHIELD_REDIRECT_YOU
+        | pop::SHIELD_ONCE_SOURCE_YOU
+        | pop::SHIELD_ONCE_SOURCE_ANY_YOU => {
+            Some(permanent::damage_to(permanent::DAMAGE_TO_CONTROLLER))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `form` stages a chosen-source `ONCE` shield row.
+pub(super) fn once_source(form: u16) -> bool {
+    matches!(
+        form,
+        pop::SHIELD_ONCE_SOURCE
+            | pop::SHIELD_ONCE_SOURCE_ANY
+            | pop::SHIELD_ONCE_SOURCE_YOU
+            | pop::SHIELD_ONCE_SOURCE_ANY_YOU
+    )
+}
 
 impl Exec<'_> {
     /// Stages a `ONCE` plain prevention shield row for a chosen damage source
@@ -22,7 +48,11 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let (op, [a, b, c]) = (Opcode::Shield, ins.args);
-        let any_recip = Self::imm(c) == SHIELD_ONCE_SOURCE_ANY;
+        let form = Self::imm(c);
+        let any_recip = matches!(
+            form,
+            pop::SHIELD_ONCE_SOURCE_ANY | pop::SHIELD_ONCE_SOURCE_ANY_YOU
+        );
         let recipient = if any_recip {
             0
         } else {
@@ -54,7 +84,7 @@ impl Exec<'_> {
             } else {
                 filter::SHIELD_SOURCE
             },
-            rider: 0,
+            rider: redirect_rider(form).unwrap_or(0),
             bits_controller: ctl,
             flags: shield_flag::ONCE,
         };

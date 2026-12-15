@@ -1,6 +1,6 @@
-# "If the draw is replaced, the additional action is not performed on any
-# cards that are drawn as a result of that replacement effect" (CR 121.6c);
-# "the additional action is not performed" at all when nothing is drawn
+# Replacing a draw skips any follow-up action on cards drawn through that
+# replacement (CR 121.6c), and skips the follow-up action altogether when
+# nothing is drawn
 # (CR 614.11b). The draw is replaced by gaining life: no card is drawn, the
 # top card stays in the library, and the action that would have put the drawn
 # card into the graveyard has no card to act on.

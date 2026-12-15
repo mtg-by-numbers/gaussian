@@ -1,8 +1,7 @@
-# "As an additional cost to cast this spell, sacrifice a creature or pay
-# {3}{B}" on a real card: the caster announces which way it pays as the spell
-# is cast (CR 601.2b: "If the spell has ... additional costs that could be
-# paid ..., the player announces those intentions"), and pays that way only
-# (CR 118.8: "Some spells ... have additional costs"). With a creature and
+# A real card has an additional cost to cast it: sacrifice a creature or pay
+# {3}{B}. The caster announces which way it pays as the spell is cast (CR
+# 601.2b: intentions about additional costs are announced), and pays that way
+# only (CR 118.8: some spells have additional costs). With a creature and
 # the mana for both, both ways are offered; taking the mana leaves the
 # creature on the battlefield and adds {3}{B} to the total. With the mana for
 # only the printed cost, the sacrifice is the one way: no question is asked,

@@ -49,8 +49,22 @@ fn names(v: &[&str]) -> Types {
 fn static_add_and_set_types() {
     let v = vec![CardType::Artifact, CardType::Creature];
     let m = types::ARTIFACT | types::CREATURE;
-    assert_eq!(ops(vec![CdaChange::AddTypes(v.clone())]), [Op::AddTypes(m)]);
+    assert_eq!(
+        ops(vec![CdaChange::AddTypes(v.clone())]),
+        [Op::AddTypes(u32::from(m))]
+    );
     assert_eq!(ops(vec![CdaChange::SetTypes(v)]), [Op::SetTypes(m)]);
+}
+
+/// CR 205.4, 613.1d: a supertype added rides in bits 16 to 23 of the types
+/// part, at its bit in `Face::supertypes` (legendary is bit 1).
+#[test]
+fn static_add_supertype() {
+    use gx_ir::filter::Supertype;
+    assert_eq!(
+        ops(vec![CdaChange::AddSupertypes(vec![Supertype::Legendary])]),
+        [Op::AddTypes(1 << 17)]
+    );
 }
 
 /// CR 613.1d, 205.3m, 702.73a: static creature-type changes add or set listed
@@ -339,7 +353,7 @@ fn static_layer4_types_before_subtypes() {
         got,
         vec![
             Op::SetPt { p: 3, t: 3 },
-            Op::AddTypes(types::CREATURE),
+            Op::AddTypes(u32::from(types::CREATURE)),
             Op::AddSubtypes(warrior),
             Op::AddChosenType,
             Op::AddTypesLinked(1),

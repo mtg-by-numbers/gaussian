@@ -125,14 +125,17 @@ fn chosen_from_hand(
             format!("LOOK_AT {o}, {chooser_seat}")
         }
     })?;
-    let w = t.reg()?;
-    let mask = t.reg()?;
-    t.lines.push(format!("ADD r{w}, {from_seat}, #1"));
-    t.lines.push(format!("MUL r{w}, r{w}, #256"));
-    t.lines.push(format!("MUL r{w}, r{w}, #256"));
+    let (shift, base) = (c.words.len(), c.words.len() + 1);
+    c.words.push(1u32 << 28);
+    c.words.push(gx_prog::op::choose_objs::pack(
+        count,
+        count,
+        gx_prog::op::choose_objs::HAND,
+    ));
+    let (w, mask) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("MUL r{w}, {from_seat}, k@F{shift}"));
     t.lines.push(format!("ADD r{w}, r{w}, {chooser_seat}"));
-    t.lines
-        .push(format!("ADD r{w}, r{w}, #{}", u32::from(count) << 8));
+    t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{w}"));
     t.lines.push("MOVE_SET s0, #3, #4".into());
     Ok(())

@@ -5,7 +5,7 @@ One four-seat Commander table of the committed M1 id lists
 (`crates/gx-bench/tests/m1/{001,002,004,005}.ids.tsv`), played with the release
 build and stand-in cards, measured in three ways:
 
-  1. Two native play runs, at a small and the full seed range, difference their
+  1. Two native `pair` runs, at a small and the full seed range, difference their
      wall time and decisions (or `perf stat`'s task-clock when the PMU is
      readable): decisions per second in play, with process start and the
      one-per-process card-data load cancelled.
@@ -18,7 +18,7 @@ build and stand-in cards, measured in three ways:
      per decision. Skipped, and the page says so, when it is not.
 
 The generator builds nothing: it runs the binaries the job already built. The
-native runs use the release `play` example; the Callgrind runs use the same
+native runs use the release `pair` binary; the Callgrind runs use the same
 code as `--profile profiling` (the release profile plus line tables), so
 inlined frames resolve to the crate that owns them. Its numbers are
 derived pins: only the pins bot writes the page
@@ -41,6 +41,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402
@@ -52,16 +53,16 @@ ROOT = R.ROOT
 LISTS = os.path.join(ROOT, "crates", "gx-bench", "tests", "m1")
 DECKS = ("001", "002", "004", "005")
 GX_BENCH = os.path.join(ROOT, "target", "release", "gx-bench")
-PLAY = os.path.join(ROOT, "target", "release", "play")
-CG_PLAY = os.path.join(ROOT, "target", "profiling", "play")
+PAIR = os.path.join(ROOT, "target", "release", "pair")
+CG_PAIR = os.path.join(ROOT, "target", "profiling", "pair")
 TOOL = "tools/bench/cmdr_profile.py"
 PERF_EVENTS = "task-clock,cycles:u,instructions:u"
 CAP = 20000
 PHASES = ("card-data load", "per-game setup", "per-decision play")
 # What a run pays per game, not per decision: linking and seating a table. Every
 # other instruction scales with the decisions (play) or is paid once (the load).
-SETUP_FILES = ("crates/gx-bench/examples/play/game.rs", "crates/gx-bench/examples/play/decks.rs",
-               "crates/gx-bench/examples/play/runner.rs", "crates/gx-bench/src/real_cmdr/",
+SETUP_FILES = ("crates/gx-run/src/pair/game.rs", "crates/gx-run/src/pair/seats.rs",
+               "crates/gx-run/src/pair/share.rs", "crates/gx-bench/src/real_cmdr/",
                "crates/gx-bench/src/real/")
 
 
@@ -91,40 +92,22 @@ def count_pair(spec):
     return lo, hi
 
 
-def run_text(name, first, last, out):
-    """A play run file: the committed id lists, stood in, four cyclic orders."""
-    decks = ", ".join(f'"{d}"' for d in DECKS)
-    return "\n".join([
-        f"# {name}: the Commander profile's seeds, ids only, stood in.",
-        "[run]",
-        f'name = "{name}"',
-        f"decks = [{decks}]",
-        'lists = "ids"',
-        "standins = true",
-        'orders = "cyclic"',
-        f"seeds = [{first}, {last}]",
-        f"cap = {CAP}",
-        f'out = "{out}"',
-        "",
-        "[[seat]]",
-        'policy = "commander"',
-        "",
-        "[expect]",
-        "loops = 0",
-        "panics = 0",
-        "errors = 0",
-        "",
-    ])
+def result_path(first, last, tag):
+    """The result file of one run: `pair` writes results under target/ only."""
+    return os.path.join(ROOT, "target", "pair", "cmdr-profile", f"{tag}-{first}-{last}.json")
 
 
-def play_command(play_bin, run_file):
-    return [play_bin, run_file, "--workers", "1"]
+def pair_command(pair_bin, first, last, lists, tag, sha="HEAD"):
+    """One four-seat table of the id lists, stood in, four rotations, one job."""
+    return [pair_bin, "--seats", ",".join(["fixed-commander"] * 4), "--seeds", f"{first}..{last}",
+            "--lists", lists, "--decks", ",".join(DECKS), "--standins", "true",
+            "--rotations", "4", "--cap", str(CAP), "--commit", sha, "--summary", "--jobs", "1",
+            "--live", "0", "--out", result_path(first, last, tag)]
 
 
-def callgrind_command(play_bin, run_file, out_file, lists):
-    return ["env", "-i", "PATH=/usr/bin:/bin", f"GX_DECKS_DIR={lists}", "valgrind",
-            "--tool=callgrind", "--cache-sim=no", "--vgdb=no",
-            f"--callgrind-out-file={out_file}", play_bin, run_file, "--workers", "1"]
+def callgrind_command(pair_cmd, out_file):
+    return ["env", "-i", "PATH=/usr/bin:/bin", "valgrind", "--tool=callgrind", "--cache-sim=no",
+            "--vgdb=no", f"--callgrind-out-file={out_file}", *pair_cmd]
 
 
 def annotate_command(out_file, inclusive):
@@ -135,34 +118,21 @@ def annotate_command(out_file, inclusive):
     return cmd
 
 
-def perf_command(play_bin, run_file, slot):
-    return ["perf", "stat", "-x,", "-e", PERF_EVENTS, "--", *G._taskset_prefix(slot["core"]),
-            play_bin, run_file, "--workers", "1"]
+def perf_command(pair_cmd, slot):
+    return ["perf", "stat", "-x,", "-e", PERF_EVENTS, "--", *G._taskset_prefix(slot["core"]), *pair_cmd]
 
 
-def default_play(bin_path):
+def default_pair(bin_path):
     if bin_path:
-        return os.path.join(os.path.dirname(os.path.abspath(bin_path)), "play")
-    return PLAY
+        return os.path.join(os.path.dirname(os.path.abspath(bin_path)), "pair")
+    return PAIR
 
 
-def run_files(a, scratch):
+def seed_runs(a):
+    """The seed ranges the runs take: the low and full native runs, the two Callgrind counts."""
     first, last = seed_range(a.seeds)
-    lo_last = min(last, first + a.low_seeds - 1)
     cg_lo, cg_hi = count_pair(a.callgrind_seeds)
-    out = []
-    for tag, hi in (("low", lo_last), ("all", last)):
-        out.append((f"play, seeds {first}-{hi}", os.path.join(scratch, f"play-{first}-{hi}.toml"),
-                    os.path.join(scratch, f"play-{first}-{hi}.jsonl")))
-    for tag, n in (("low", cg_lo), ("high", cg_hi)):
-        out.append((f"Callgrind, seeds {first}-{first + n - 1}",
-                    os.path.join(scratch, f"cg-{first}-{first + n - 1}.toml"),
-                    os.path.join(scratch, f"cg-{first}-{first + n - 1}.jsonl")))
-    for n in (cg_lo, cg_hi):
-        out.append((f"perf stat, seeds {first}-{first + n - 1}",
-                    os.path.join(scratch, f"perf-{first}-{first + n - 1}.toml"),
-                    os.path.join(scratch, f"perf-{first}-{first + n - 1}.jsonl")))
-    return first, lo_last, last, cg_lo, cg_hi, out
+    return first, min(last, first + a.low_seeds - 1), last, first + cg_lo - 1, first + cg_hi - 1
 
 
 def scratch_dir():
@@ -173,22 +143,22 @@ def scratch_dir():
 
 def plan(a):
     """Every command the run executes, in order (dry-run prints this)."""
-    scratch = scratch_dir()
-    first, lo_last, last, cg_lo, cg_hi, files = run_files(a, scratch)
-    play_bin = a.play_bin or default_play(a.bin)
-    cg_bin = a.cg_bin or CG_PLAY
+    first, lo_last, last, cg_lo, cg_hi = seed_runs(a)
+    pair_bin = a.pair_bin or default_pair(a.bin)
+    cg_bin = a.cg_bin or CG_PAIR
     out = [(["python3", "-I", TOOL, *sys.argv[1:]], "the page and its manifest rows")]
-    out.append((play_command(play_bin, files[0][1]), files[0][0]))
-    out.append((play_command(play_bin, files[1][1]), files[1][0]))
-    for i, n in ((2, cg_lo), (3, cg_hi)):
-        cg = files[i][1].replace(".toml", ".out")
-        out.append((callgrind_command(cg_bin, files[i][1], cg, a.lists), files[i][0]))
+    for hi in (lo_last, last):
+        out.append((pair_command(pair_bin, first, hi, a.lists, "pair"), f"pair, seeds {first}-{hi}"))
+    for hi in (cg_lo, cg_hi):
+        cmd = pair_command(cg_bin, first, hi, a.lists, "cg")
+        cg = os.path.join(scratch_dir(), f"cg-{first}-{hi}.out")
+        out.append((callgrind_command(cmd, cg), f"Callgrind, seeds {first}-{hi}"))
         out.append((annotate_command(cg, False), "self Ir"))
         out.append((annotate_command(cg, True), "inclusive Ir"))
     if pmu_readable() and shutil.which("perf"):
-        slot = {"core": (os.cpu_count() or 1) - 1}
-        for i, n in ((4, cg_lo), (5, cg_hi)):
-            out.append((perf_command(play_bin, files[i][1], slot), files[i][0]))
+        for hi in (cg_lo, cg_hi):
+            cmd = pair_command(pair_bin, first, hi, a.lists, "perf")
+            out.append((perf_command(cmd, {"core": (os.cpu_count() or 1) - 1}), f"perf stat, seeds {first}-{hi}"))
     else:
         out.append((["#", "perf stat skipped: the PMU is not readable"], "no cycles tile"))
     return out
@@ -198,6 +168,8 @@ def plan(a):
 
 
 def run(cmd, timeout, env=None):
+    if "--out" in cmd:
+        os.makedirs(os.path.dirname(cmd[cmd.index("--out") + 1]), exist_ok=True)
     p = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, timeout=timeout, env=env)
     if p.returncode != 0:
         tail = ((p.stdout or "") + (p.stderr or "")).strip().splitlines()[-6:]
@@ -205,63 +177,36 @@ def run(cmd, timeout, env=None):
     return p
 
 
-def read_play(out_path, text, seeds):
-    """One play run: its games, decisions, outcomes and wall time."""
-    rows = []
-    if os.path.exists(out_path):
-        with open(out_path, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    rows.append(json.loads(line))
+def read_pair(cmd, text, seeds, wall_ms):
+    """One pair run: its games, decisions and outcomes from the summary line and the result file."""
     summary = None
     for line in reversed((text or "").splitlines()):
-        line = line.strip()
-        if line.startswith("{") and line.endswith("}"):
+        if line.startswith('{"games"') and line.endswith("}"):
             summary = json.loads(line)
             break
-    if summary is None or not rows:
+    with open(cmd[cmd.index("--out") + 1], encoding="utf-8") as f:
+        result = json.load(f)
+    if summary is None or not summary.get("games"):
         return None
-    return {
-        "seeds": seeds,
-        "games": len(rows),
-        "decisions": sum(r.get("decisions", 0) for r in rows),
-        "ended": summary.get("ended", 0),
-        "deccap": summary.get("deccap", 0),
-        "turncap": summary.get("turncap", 0),
-        "panics": summary.get("panics", 0),
-        "errors": summary.get("errors", 0),
-        "wall_ms": summary.get("wall_ms", 0),
-        "commit": summary.get("commit", ""),
-        "standins": summary.get("standins"),
-    }
+    return {"seeds": seeds, "games": summary["games"], "decisions": result["decisions"],
+            "ended": summary["ended"], "deccap": summary["deccap"], "turncap": summary["turncap"], "wall_ms": wall_ms,
+            "standins": (result.get("decks") or {}).get("standins")}
 
 
-def env_for(lists):
-    e = dict(os.environ)
-    e["GX_DECKS_DIR"] = lists
-    return e
-
-
-def measure_play(play_bin, scratch, first, last, a):
-    rf = os.path.join(scratch, f"play-{first}-{last}.toml")
-    out = os.path.join(scratch, f"play-{first}-{last}.jsonl")
-    with open(rf, "w", encoding="utf-8") as f:
-        f.write(run_text(f"cmdr-profile-{first}-{last}", first, last, out))
-    p = run(play_command(play_bin, rf), a.play_timeout, env=env_for(a.lists))
-    got = read_play(out, p.stdout, (first, last))
+def measure_pair(pair_bin, first, last, a):
+    cmd = pair_command(pair_bin, first, last, a.lists, "pair", commit())
+    t = time.monotonic()
+    p = run(cmd, a.pair_timeout)
+    got = read_pair(cmd, p.stdout, (first, last), (time.monotonic() - t) * 1000.0)
     if got is None:
-        raise RuntimeError(f"play seeds {first}-{last} wrote no rows")
+        raise RuntimeError(f"pair seeds {first}-{last} played no game")
     return got
 
 
-def measure_callgrind(cg_bin, scratch, first, last, tag, a):
-    rf = os.path.join(scratch, f"cg-{first}-{last}.toml")
+def measure_callgrind(cg_bin, scratch, first, last, a):
+    cmd = pair_command(cg_bin, first, last, a.lists, "cg", commit())
     out = os.path.join(scratch, f"cg-{first}-{last}.out")
-    rows = os.path.join(scratch, f"cg-{first}-{last}.jsonl")
-    with open(rf, "w", encoding="utf-8") as f:
-        f.write(run_text(f"cmdr-profile-cg-{tag}", first, last, rows))
-    p = run(callgrind_command(cg_bin, rf, out, a.lists), a.timeout, env={"PATH": "/usr/bin:/bin"})
+    p = run(callgrind_command(cmd, out), a.timeout, env={"PATH": "/usr/bin:/bin"})
     summary = G.read_callgrind_summary(out)
     if not summary or "Ir" not in summary:
         return None
@@ -271,16 +216,12 @@ def measure_callgrind(cg_bin, scratch, first, last, tag, a):
         "incl": G.annotate_file(out, inclusive=True),
         "files": annotate_by_file(out),
     }
-    return cg, read_play(rows, p.stdout, (first, last))
+    return cg, read_pair(cmd, p.stdout, (first, last), 0)
 
 
-def measure_perf(play_bin, scratch, first, last, slot, a):
-    rf = os.path.join(scratch, f"perf-{first}-{last}.toml")
-    rows = os.path.join(scratch, f"perf-{first}-{last}.jsonl")
-    with open(rf, "w", encoding="utf-8") as f:
-        f.write(run_text(f"cmdr-profile-perf-{first}-{last}", first, last, rows))
-    p = run(perf_command(play_bin, rf, slot), a.perf_timeout, env=env_for(a.lists))
-    return G.parse_perf_stat(p.stderr)
+def measure_perf(pair_bin, first, last, slot, a):
+    cmd = pair_command(pair_bin, first, last, a.lists, "perf", commit())
+    return G.parse_perf_stat(run(perf_command(cmd, slot), a.perf_timeout).stderr)
 
 
 def pmu_readable(path="/proc/sys/kernel/perf_event_paranoid"):
@@ -364,7 +305,7 @@ def phase_split(lo_cg, hi_cg, p_lo, p_hi, headline):
     }
 
 
-def play_rates(low, high):
+def native_rates(low, high):
     """Decisions per second in play: the two native runs' difference cancels the load."""
     dw = high["wall_ms"] - low["wall_ms"]
     dd = high["decisions"] - low["decisions"]
@@ -414,48 +355,46 @@ def commit():
 
 
 def collect(a):
-    play_bin = a.play_bin or default_play(a.bin)
-    cg_bin = a.cg_bin or CG_PLAY
-    if not os.path.exists(play_bin):
-        raise SystemExit(f"cmdr_profile: {play_bin} is missing; build it with "
-                         f"`cargo build --release -p gx-bench --bin play`")
-    if not os.path.exists(cg_bin):
-        raise SystemExit(f"cmdr_profile: {cg_bin} is missing; build it with "
-                         f"`cargo build --profile profiling -p gx-bench --bin play`")
+    pair_bin = a.pair_bin or default_pair(a.bin)
+    cg_bin = a.cg_bin or CG_PAIR
+    for path, profile in ((pair_bin, "--release"), (cg_bin, "--profile profiling")):
+        if not os.path.exists(path):
+            raise SystemExit(f"cmdr_profile: {path} is missing; build it with "
+                             f"`cargo build {profile} -p gx-run --bin pair`")
     scratch = scratch_dir()
     os.makedirs(scratch, exist_ok=True)
-    first, lo_last, last, cg_lo_n, cg_hi_n, _ = run_files(a, scratch)
+    first, lo_last, last, cg_lo_last, cg_hi_last = seed_runs(a)
     doc = {"commit": commit(), "build": R.build_profile(), "machine": R.cpu_model(),
            "command": "python3 -I " + quoted([TOOL, *sys.argv[1:]]),
-           "seeds": last - first + 1, "play": None, "callgrind": None, "perf": None}
+           "seeds": last - first + 1, "native": None, "callgrind": None, "perf": None}
 
-    low = measure_play(play_bin, scratch, first, lo_last, a)
-    high = measure_play(play_bin, scratch, first, last, a)
-    doc["play"] = {"low": low, "high": high}
-    rate = play_rates(low, high)
+    low = measure_pair(pair_bin, first, lo_last, a)
+    high = measure_pair(pair_bin, first, last, a)
+    doc["native"] = {"low": low, "high": high}
+    rate = native_rates(low, high)
     if rate is not None:
-        doc["play"]["decisions_per_s"] = rate
+        doc["native"]["decisions_per_s"] = rate
 
-    cg_lo = measure_callgrind(cg_bin, scratch, first, first + cg_lo_n - 1, "low", a)
-    cg_hi = measure_callgrind(cg_bin, scratch, first, first + cg_hi_n - 1, "high", a)
+    cg_lo = measure_callgrind(cg_bin, scratch, first, cg_lo_last, a)
+    cg_hi = measure_callgrind(cg_bin, scratch, first, cg_hi_last, a)
     if cg_lo and cg_hi and cg_lo[1] and cg_hi[1]:
         (lo_cg, p_lo), (hi_cg, p_hi) = cg_lo, cg_hi
         got = callgrind_numbers(lo_cg, hi_cg, p_lo, p_hi, high)
         if got:
-            got["seeds"] = (first + cg_lo_n - 1, first + cg_hi_n - 1)
+            got["seeds"] = (cg_lo_last, cg_hi_last)
             doc["callgrind"] = got
 
     if pmu_readable() and shutil.which("perf"):
         try:
             with G.quiet_slot(max_wait=a.quiet_wait) as slot:
-                e_lo = measure_perf(play_bin, scratch, first, first + cg_lo_n - 1, slot, a)
-                e_hi = measure_perf(play_bin, scratch, first, first + cg_hi_n - 1, slot, a)
+                e_lo = measure_perf(pair_bin, first, cg_lo_last, slot, a)
+                e_hi = measure_perf(pair_bin, first, cg_hi_last, slot, a)
             if cg_lo and cg_hi and cg_lo[1] and cg_hi[1]:
                 dd_cg = cg_hi[1]["decisions"] - cg_lo[1]["decisions"]
                 got = perf_rates(e_lo, e_hi, dd_cg)
                 doc["perf"] = got or {"skipped": "hardware counter skipped: no counter delta"}
                 if got and got.get("decisions_per_s"):
-                    doc["play"]["decisions_per_s"] = got["decisions_per_s"]
+                    doc["native"]["decisions_per_s"] = got["decisions_per_s"]
         except (RuntimeError, ValueError) as e:
             doc["perf"] = {"skipped": f"hardware counter skipped: {e}"}
     else:
@@ -498,10 +437,10 @@ def symbol_table(rows, prefix):
     return out
 
 
-def standins_sentence(play):
-    """The play run's stand-in stamp as the page states it: the picker version, the stand-ins per
+def standins_sentence(native):
+    """The pair run's stand-in stamp as the page states it: the picker version, the stand-ins per
     deck, which commanders were stood in and the digest of the Oracle id pairs."""
-    st = ((play or {}).get("high") or {}).get("standins")
+    st = ((native or {}).get("high") or {}).get("standins")
     if not st:
         return "Stand-ins: not recorded by this build."
     per = ", ".join(str(n) for n in st.get("per_deck", []))
@@ -513,7 +452,7 @@ def standins_sentence(play):
 def render(doc):
     """The page as text; every measured number traces to the manifest."""
     commit_ = doc.get("commit") or "unknown"
-    play = doc.get("play")
+    native = doc.get("native")
     cg = doc.get("callgrind")
     perf = doc.get("perf") or {}
     machine = doc.get("machine") or "machine class not recorded"
@@ -523,18 +462,18 @@ def render(doc):
                       f"One four-seat Commander table of the committed M1 id lists, stood in with cards every "
                       f"engine supports, played to its end or its cap. Numbers from: gaussian commit "
                       f"`{commit_}`, {build}, one worker on {machine}. The command: `{command}`. "
-                      f"{standins_sentence(play)}", ""]
+                      f"{standins_sentence(native)}", ""]
 
-    if play:
-        high = play["high"]
-        dps = measured(play.get("decisions_per_s"), "play.decisions_per_s", "decisions/s")
+    if native:
+        high = native["high"]
+        dps = measured(native.get("decisions_per_s"), "native.decisions_per_s", "decisions/s")
         per_dec = measured((cg or {}).get("ir_per_decision"), "callgrind.ir_per_decision")
         cycles = measured((perf or {}).get("cycles_per_decision"), "perf.cycles_per_decision", "cycles")
-        games = measured(high["games"], "play.games", "games")
-        seeds = measured(doc.get("seeds"), "play.seeds", "seeds")
-        ended = measured(100.0 * high["ended"] / high["games"], "play.ended_share", "%")
+        games = measured(high["games"], "native.games", "games")
+        seeds = measured(doc.get("seeds"), "native.seeds", "seeds")
+        ended = measured(100.0 * high["ended"] / high["games"], "native.ended_share", "%")
         tiles.append(tile("where-the-instructions-go", "Decisions a second", fmt(dps),
-                          "decisions/s in play", "one worker, release profile, load cancelled"))
+                          "decisions/s", "one worker, release profile, load cancelled"))
         tiles.append(tile("where-the-instructions-go", "One decision", fmt(per_dec), "instructions",
                           "Callgrind, two seed counts, setup included"))
         tiles.append(tile("where-the-instructions-go", "One decision, cycles", fmt(cycles), "cycles",
@@ -579,8 +518,7 @@ def render(doc):
         out.append("</details>")
         doc.setdefault("images", {})[doc["img"]] = svg
     else:
-        out.append("Not measured: this host could not take the Callgrind pair (no `play_j` symbol or no "
-                   "Callgrind output). Nothing here is a stale number.")
+        out.append("Not measured: this host could not take the Callgrind pair (no Callgrind output). Nothing here is a stale number.")
     out.append("")
 
     out += ["## The symbols behind a decision", ""]
@@ -603,11 +541,11 @@ def render(doc):
         out.append("")
 
     out += ["## How it is measured", ""]
-    if play:
+    if native:
         out.append(f"Two native runs over the table, at seeds "
-                   f"{fmt(measured(play['low']['seeds'][0], 'play.low.lo', 'seeds'))} to "
-                   f"{fmt(measured(play['low']['seeds'][1], 'play.low.hi', 'seeds'))} and at "
-                   f"{fmt(measured(play['high']['seeds'][1], 'play.high.hi', 'seeds'))}: their difference "
+                   f"{fmt(measured(native['low']['seeds'][0], 'native.low.lo', 'seeds'))} to "
+                   f"{fmt(measured(native['low']['seeds'][1], 'native.low.hi', 'seeds'))} and at "
+                   f"{fmt(measured(native['high']['seeds'][1], 'native.high.hi', 'seeds'))}: their difference "
                    f"cancels process start and the card-data load, leaving decisions per second in play.")
         out.append("")
     if cg:
@@ -638,14 +576,14 @@ def main(argv=None):
     ap.add_argument("--seeds", default="1-64", help="the headline seed range LO-HI (default 1-64)")
     ap.add_argument("--low-seeds", type=int, default=4, help="the low run's seed count (default 4)")
     ap.add_argument("--callgrind-seeds", default="4,12", help="the two Callgrind seed counts (default 4,12)")
-    ap.add_argument("--bin", default=None, help="the release gx-bench binary (locates the play binary)")
-    ap.add_argument("--play-bin", default=None, help="the release play binary (default: beside --bin)")
+    ap.add_argument("--bin", default=None, help="a release binary beside `pair` (locates it)")
+    ap.add_argument("--pair-bin", default=None, help="the release pair binary (default: beside --bin)")
     ap.add_argument("--cg-bin", default=None,
-                    help="the profiling play binary for Callgrind (default: target/profiling/play)")
+                    help="the profiling pair binary for Callgrind (default: target/profiling/pair)")
     ap.add_argument("--out", default=os.path.join(ROOT, "docs", "bench", "commander-games.md"))
     ap.add_argument("--img", default=os.path.join(ROOT, "docs", "bench", "img", "commander-games.svg"))
     ap.add_argument("--timeout", type=int, default=240, help="seconds one Callgrind run may take")
-    ap.add_argument("--play-timeout", type=int, default=120, help="seconds one play run may take")
+    ap.add_argument("--pair-timeout", type=int, default=120, help="seconds one pair run may take")
     ap.add_argument("--perf-timeout", type=int, default=120, help="seconds one perf run may take")
     ap.add_argument("--quiet-wait", type=int, default=120, help="seconds perf waits for a quiet machine")
     ap.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
@@ -654,7 +592,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     a.lists = os.path.abspath(a.lists)
     a.bin = os.path.abspath(a.bin) if a.bin else GX_BENCH
-    a.play_bin = os.path.abspath(a.play_bin) if a.play_bin else None
+    a.pair_bin = os.path.abspath(a.pair_bin) if a.pair_bin else None
     a.cg_bin = os.path.abspath(a.cg_bin) if a.cg_bin else None
     a.out = os.path.abspath(a.out)
     a.img = os.path.abspath(a.img)

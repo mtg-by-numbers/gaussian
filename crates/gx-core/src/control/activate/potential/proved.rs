@@ -87,7 +87,7 @@ pub fn object_reps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         ab.tap.then_some(slot),
     );
     for l in ab.costs.iter().filter(|l| costs::takes_objects(l.kind)) {
-        let (want, mut have) = (l.n.max(1), 0u16);
+        let (want, mut have) = (costs::takes(l), 0u16);
         costs::each_unordered(cx, l, who, |s| {
             if matches!(
                 l.kind,

@@ -389,8 +389,9 @@ impl<B: MarkOps> Regions<'_, B> {
             .get(old)
             .and_then(|r| r.get(tally::CASTS))
             .map_or(0, |&v| u8::try_from(v).unwrap_or(u8::MAX));
-        if cast != self.header.spells_prev_active {
-            self.save_header(header_at::SPELLS_PREV_ACTIVE, 1, ev.batch)?;
+        let most = self.most_cast(cast);
+        if cast != self.header.spells_prev_active || most != self.header.spells_prev_max {
+            self.save_header(header_at::SPELLS_PREV_ACTIVE, 2, ev.batch)?;
         }
         self.clear_sick_save(s, ev.batch)?;
         // CR 305.2: the seat's lands played this turn start at zero.
@@ -403,6 +404,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // This-turn tallies and the seats attacked this turn start again.
         let fresh = self.this_turn_save(ev.batch)?;
         self.header.spells_prev_active = cast;
+        self.header.spells_prev_max = most;
         self.header.seat_fields[Self::ACTIVE] = s as u8;
         self.header.seat_fields[Self::PRIORITY] = s as u8;
         p.turn_no = p.turn_no.wrapping_add(1);
@@ -468,7 +470,11 @@ impl<B: MarkOps> Regions<'_, B> {
                 attacked |= 1 << s;
             }
         }
-        if attacked != 0 {
+        let has_phase = self
+            .combat
+            .get(super::combat::at::PHASE_IX)
+            .is_some_and(|&x| x != 0);
+        if attacked != 0 || has_phase {
             self.save_combat_header(ev)?;
         }
         Ok((tallies, attacked))
@@ -516,6 +522,9 @@ impl<B: MarkOps> Regions<'_, B> {
             {
                 *b = 0;
             }
+        }
+        if let Some(p) = self.combat.get_mut(super::combat::at::PHASE_IX) {
+            *p = 0;
         }
     }
 

@@ -76,13 +76,17 @@ pub mod tag {
     /// The search's one root candidate drawn from the moves the limit cuts.
     pub const CAND_RANDOM: u64 = u64::from_be_bytes(*b"candrand");
 
+    /// The `coverage` baseline's departure from its default answer.
+    pub const COVERAGE: u64 = u64::from_be_bytes(*b"coverage");
+
     /// Every tag with its name: the table `golden/seed.tsv` repeats.
-    pub const ALL: [(&str, u64); 6] = [
+    pub const ALL: [(&str, u64); 7] = [
         ("simulation", SIMULATION),
         ("redeal", REDEAL),
         ("chance", CHANCE),
         ("tiebreak", TIEBREAK),
         ("random", RANDOM),
         ("candrand", CAND_RANDOM),
+        ("coverage", COVERAGE),
     ];
 }

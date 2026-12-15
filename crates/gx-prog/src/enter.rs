@@ -58,6 +58,16 @@ pub mod counted {
     ];
 }
 
+/// The bits of a "may enter as a copy" row's `value` (CR 614.1d, 707.9a, 611.2a).
+pub mod copy {
+    /// It enters tapped when it is a copy.
+    pub const TAPPED: i16 = 1;
+    /// The copy has haste.
+    pub const HASTE: i16 = 2;
+    /// It is a copy only until end of turn.
+    pub const UNTIL_END_OF_TURN: i16 = 4;
+}
+
 /// The values of [`Entry::bound`]: which of the day and night keywords the face
 /// carries (CR 702.145a).
 pub mod bound {
@@ -139,6 +149,22 @@ pub struct Entry {
     /// as `gx_core::chosen`'s unleash mark; the mark stays on the permanent and
     /// its block check reads it (`gx_core::control::combat::block`).
     pub unleash: bool,
+    /// Devour N (CR 702.82a): as it enters, its controller picks any number of
+    /// the creatures they control to sacrifice, and it enters with N +1/+1
+    /// counters for each; 0 for no devour. The pick is one list, asked before
+    /// phase 1 like riot's (CR 614.12a); the count is kept as
+    /// `gx_core::chosen`'s devour mark (CR 702.82b). Every flag bit is taken,
+    /// so it is a field of its own.
+    pub devour: u8,
+    /// Amplify N (CR 702.38a): as it enters, its controller picks any number of
+    /// the cards in their hand that share a creature type with it and reveals
+    /// them, and it enters with N +1/+1 counters for each; 0 for no amplify.
+    pub amplify: u8,
+    /// Tribute N (CR 702.104a): as it enters, its controller chooses an
+    /// opponent, who may put N additional +1/+1 counters on it; 0 for no
+    /// tribute. Asked before phase 1 like unleash's (CR 614.12a); the answer
+    /// is kept as `gx_core::chosen`'s tribute mark (CR 702.104b).
+    pub tribute: u8,
     /// Counter pair 1 is added only when this test holds, read as the
     /// permanent would enter, before it is on the battlefield ("if it was
     /// kicked, it enters with two +1/+1 counters", CR 702.33d; "if you
@@ -189,6 +215,9 @@ impl Entry {
         sizes: [None; 2],
         riot: false,
         unleash: false,
+        devour: 0,
+        amplify: 0,
+        tribute: 0,
         pair1_if: Cond::NONE,
         reveal: Cond::NONE,
         except: 0,
@@ -208,6 +237,9 @@ impl Entry {
             || self.riot
             || self.reveal.kind != cond::NONE
             || self.unleash
+            || self.devour != 0
+            || self.amplify != 0
+            || self.tribute != 0
             || self.prepared
             || self.bound != bound::NONE
             || self.copy.kind != cond::NONE
@@ -218,8 +250,16 @@ impl Entry {
         if self.copy.kind == cond::NONE {
             None
         } else {
-            Some((&self.copy, self.copy.value != 0))
+            Some((&self.copy, self.copy.value & copy::TAPPED != 0))
         }
+    }
+
+    /// Whether its copy has haste, and whether it is a copy only until end of turn (CR 707.9a).
+    pub const fn copy_extras(&self) -> (bool, bool) {
+        (
+            self.copy.value & copy::HASTE != 0,
+            self.copy.value & copy::UNTIL_END_OF_TURN != 0,
+        )
     }
 
     /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the
@@ -271,8 +311,10 @@ pub mod grant_flags {
     /// controller chooses a +1/+1 counter or haste as it enters. The grant's
     /// counter is the +1/+1 counter that choice may drop.
     pub const RIOT: u8 = 2;
-    // Bit 4 is kept for unleash (CR 702.98a), whose grant is refused until its
-    // second ability (the bar on blocking) is read from the granter.
+    /// The grant gives the entering object unleash (CR 702.98a), as
+    /// [`RIOT`] gives riot. Its second ability, the bar on blocking, is a combat
+    /// check of the granter's face, not read from the entering object.
+    pub const UNLEASH: u8 = 4;
     /// The grant gives an entering Saga read ahead (CR 702.155a): its
     /// controller chooses the chapter it enters at. It adds no counter of its
     /// own; the Saga's lore counter is raised to the answer.
@@ -280,7 +322,7 @@ pub mod grant_flags {
     /// Only a card entering matches, never a token (CR 111.1, 614.12).
     pub const NONTOKEN: u8 = 16;
     /// The bits that make a grant an "as it enters" choice, not counters.
-    pub const CHOICE: u8 = RIOT | READ_AHEAD;
+    pub const CHOICE: u8 = RIOT | UNLEASH | READ_AHEAD;
 }
 
 /// A permanent's replacement on how *other* objects its controller will control

@@ -60,6 +60,7 @@ fn retrace_presentation_face_and_real_faces_lower() {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json(&format!(
             r#"{{"characteristics":{{"card_types":["Sorcery"],"supertypes":[],"subtypes":[],"color_indicator":[],"mana_cost":[{{"Color":"Red"}}],"power_toughness":null}},"abilities":[{spell},{retrace}]}}"#
         )),

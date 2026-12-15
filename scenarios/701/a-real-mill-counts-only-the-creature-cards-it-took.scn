@@ -1,5 +1,5 @@
-# A real creature: "When this creature enters, mill four cards. You gain 1
-# life for each creature card milled this way." p1's top four cards are two
+# A real creature whose enters trigger mills four cards and gains its controller
+# 1 life for each creature card milled that way. p1's top four cards are two
 # real 1/1 creature cards and two real basic lands, so the four milled cards
 # hold two creature cards: p1 gains 2 life (CR 608.2c; the milled cards are
 # the ones in the set, CR 400.7j), and all four reach the graveyard (CR 701.17a).

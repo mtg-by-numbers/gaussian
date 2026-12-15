@@ -1,5 +1,5 @@
-# A Treasure token is a colourless Treasure artifact token with "{T},
-# Sacrifice this token: Add one mana of any color" (CR 111.10a). The mana
+# A Treasure token is a colourless Treasure artifact token that taps and
+# sacrifices itself for one mana of any colour (CR 111.10a). The mana
 # ability needs no stack: the mana is in the pool at once, and the token,
 # sacrificed as a cost, is gone.
 scenario a-treasure-token-sacrifices-for-mana

@@ -100,9 +100,12 @@ pub const KINDS: &[&str] = &[
     "RuleChange::UntapStep",
     "RuleChange::AttackException",
     "RuleChange::CombatDamage",
+    "RuleChange::TapPowerBonus",
+    "TapPowerCost::Crew",
     "AttackCheck::Defender",
     "CombatDamageRule::UseToughness",
     "UntapBehavior::Skip",
+    "UntapBehavior::Additional",
     "RequirementAmount::AtLeast",
     "RequirementAmount::Each",
     "ObjectAction::Attack",
@@ -418,10 +421,20 @@ fn untap_step(v: &Value) -> Result<Rule, Refusal> {
             return Err("RuleChange::UntapStep".into());
         }
     }
+    let players = v.get("players").unwrap_or(&Value::Null);
+    // CR 502.3: "untap during each other player's untap step", every player but the controller.
+    if v.get("behavior").and_then(Value::str) == Some("Additional") {
+        let others =
+            tagged(players, "OthersThan") && kind(args(players)) == Some("AbilityController");
+        return if others {
+            Ok(Rule::UntapEachOtherStep)
+        } else {
+            Err(shape("untap step who"))
+        };
+    }
     if v.get("behavior").and_then(Value::str) != Some("Skip") {
         return Err(shape("untap step behavior"));
     }
-    let players = v.get("players").unwrap_or(&Value::Null);
     let who = args(players);
     let affected = args(who);
     let exact = tagged(players, "One")
@@ -481,6 +494,22 @@ fn attack_exception(v: &Value) -> Result<Rule, Refusal> {
     }
 }
 
+/// The rule a `TapPowerBonus` body `v` lowers to (CR 702.122a): "crews Vehicles as
+/// though its power were 2 greater" is [`Rule::CrewBonus`]. Another cost (saddle) or
+/// another amount refuses by shape.
+fn tap_power_bonus(v: &Value) -> Result<Rule, Refusal> {
+    let two = kind(v.get("bonus").unwrap_or(&Value::Null)) == Some("Constant")
+        && args(v.get("bonus").unwrap_or(&Value::Null)).int() == Some(2);
+    if v.obj().is_some_and(|p| p.len() == 2)
+        && v.get("cost").and_then(Value::str) == Some("Crew")
+        && two
+    {
+        Ok(Rule::CrewBonus(2))
+    } else {
+        Err(shape("tap power bonus"))
+    }
+}
+
 /// The change a static's `Change` `c` of kind `Rule` lowers to, or `None` for any other kind (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
@@ -505,6 +534,7 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("CombatDamage", v)) if v.str() == Some("UseToughness") => {
             Ok(Change::Rule(Box::new(Rule::ToughnessDamage)))
         }
+        Some(("TapPowerBonus", v)) => tap_power_bonus(v).map(|r| Change::Rule(Box::new(r))),
         Some((k, _)) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),
     })

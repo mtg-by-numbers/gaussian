@@ -1,4 +1,4 @@
-# A static ability that applies "as long as you have 25 or more life" is
+# A static ability that applies while its controller has 25 or more life is
 # checked against the board all the time (CR 611.3a): at 24 life it does
 # nothing (another player's 30 life does not count); gaining one life raises
 # the total to exactly 25 (CR 119.3) and it applies; losing that one life

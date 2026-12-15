@@ -116,3 +116,17 @@ fn phasing_out_until_an_event_refuses() {
     let until = r#"{"WhileOnBattlefield":{"kind":"Source"}}"#;
     assert!(effects_of(&each(until, r#"{"kind":"Targets","args":0}"#)).is_err());
 }
+
+#[test]
+fn becomes_monstrous_event_lowers() {
+    let ev = parse(
+        br#"{"Object":{"event":"BecomesMonstrous","objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#,
+    )
+    .expect("sample JSON parses");
+    assert_eq!(
+        gx_front::lower::ability::trigger_event(&ev),
+        Ok(gx_front::ir::ability::TriggerEvent::BecomesMonstrous(
+            gx_front::ir::filter::Filter::SameObject(ObjRef::Source)
+        ))
+    );
+}

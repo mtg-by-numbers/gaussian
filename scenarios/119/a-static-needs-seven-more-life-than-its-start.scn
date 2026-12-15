@@ -1,5 +1,5 @@
-# A static ability gated on "as long as you have at least seven more life than
-# your starting life total" compares the controller's life total with the
+# A static ability gated on holding at least seven more life than the
+# controller's starting life total compares their life total with the
 # starting total the game recorded for that seat (CR 611.3a, 119.1, 103.4). In
 # a Commander game every seat starts at 40 (CR 119.1c), so the Angel's bonus is
 # off at 46 life (six more), on at 47 (seven more), and off again back at 40;

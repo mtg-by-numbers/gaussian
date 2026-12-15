@@ -1,0 +1,55 @@
+# Four seats. A real creature (Oracle id 38515f89-348b-4cf3-b7bd-1f6fe4ce2fba,
+# power equal to the creatures its controller has, vigilance) makes, whenever
+# its controller attacks, one 1/1 token for each opponent, tapped and attacking
+# that player or a planeswalker they control. p1 attacks p2 with it; p3 has a
+# planeswalker (a real one, Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba). Each token starts at its own opponent (CR 508.4) and only p3's
+# has more than one defender to offer, so the one question is p3's (CR 508.7):
+# p1 picks the planeswalker (index 1 after p3 itself). The planeswalker loses
+# 1 loyalty, p3 loses nothing, p2 takes the creature's 4 and its token's 1, p4
+# its token's 1.
+scenario an-attacking-token-for-an-opponent-may-attack-their-planeswalker
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack token oracle multiplayer
+def "Stand-in Cathar" oracle 38515f89-348b-4cf3-b7bd-1f6fe4ce2fba
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Cathar" as @cathar
+card p3 battlefield "Mind Sage" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cathar p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 pass-to p1 main2
+
+[expect]
+life p2 35
+life p3 40
+life p4 39
+counter @seer loyalty 4

@@ -24,6 +24,8 @@
 //! least `n & 0xFF`, or exactly that many with [`leg::EXACT`] (CR 602.5b).
 //! [`leg::SOURCE_MATCHES`] holds while the ability's own source passes the
 //! leg's filter (CR 602.5b): "activate only if this is a creature".
+//! With [`leg::HOST_UNTAPPED`] too it tests the permanent the source is
+//! attached to, untapped, instead ([`super::taphost`]).
 //! [`tally::ACT_HISTORY`] compares a this-turn tally of the activator with a
 //! constant (CR 602.5b, 500.4): "activate only if a creature died this turn".
 
@@ -78,8 +80,16 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.n & leg::LIFE_ABOVE_START != 0 {
         return life_over_start(cx, seat, l.n & !leg::LIFE_ABOVE_START);
     }
-    // CR 602.5b, 102.1: "activate only during your turn".
+    // CR 602.5b, 102.1: "activate only during your turn" or combat timing window (CR 506.8g).
     if l.n & leg::YOUR_TURN != 0 {
+        if l.n & leg::COMBAT_WINDOW != 0 {
+            return gx_state::mutant::on("activate-combat-window-ignored")
+                || crate::control::cast::turn_bound::combat_window_ok(
+                    cx.g,
+                    seat,
+                    (l.n & 0x000F) as u8,
+                );
+        }
         // CR 503.1: the upkeep is the activator's own, so the active seat is
         // tested with the step.
         return crate::control::step::active(cx.g) == seat
@@ -110,6 +120,10 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .seats
             .get(usize::from(seat))
             .is_some_and(|s| s.speed >= 4);
+    }
+    // CR 602.5b, 303.4: "activate only if enchanted creature is untapped".
+    if l.n & leg::HOST_UNTAPPED != 0 {
+        return super::taphost::untapped(cx, slot);
     }
     // CR 602.5b: "activate only if this is a creature": the source alone is
     // tested, as the walk tests a permanent (it is the one the seat controls,

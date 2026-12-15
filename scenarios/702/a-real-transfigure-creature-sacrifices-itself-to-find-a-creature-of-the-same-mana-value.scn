@@ -1,0 +1,73 @@
+# Four seats. Transfigure (CR 702.71a) is an activated ability: its cost is a
+# mana payment and sacrificing the permanent itself, at sorcery speed only, and
+# it searches the library for a creature card with the same mana value as the
+# permanent, puts it onto the battlefield and shuffles. A real creature of mana
+# value 4 with transfigure {1}{B}{B} (Oracle id 49815e6d-b9c5-4e45-949e-34d34b3543e8)
+# sits on p1's battlefield twice. Activating one sacrifices it at once as a
+# cost and blocks the other while
+# the ability is on the stack (sorcery timing). The library holds a creature
+# of mana value 4, a noncreature card of mana value 4, and creatures of mana
+# value 3 and 5: only the equal creature may be found.
+scenario a-real-transfigure-creature-sacrifices-itself-to-find-a-creature-of-the-same-mana-value
+cites 702.71a
+source cr-rule 702.71a
+seats 4
+format commander
+tag keyword transfigure oracle zone search
+def "Stand-in Shifter" oracle 49815e6d-b9c5-4e45-949e-34d34b3543e8
+def "Stand-in Brute" oracle 028fa430-722d-45aa-b415-3f84076091a9
+def "Stand-in Banner" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Stand-in Lesser" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Stand-in Greater" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+
+[setup]
+tape shuffle p1 6 5 4 3 2 1
+card p1 battlefield "Stand-in Shifter" as @shift
+card p1 battlefield "Stand-in Shifter" as @shift_b
+card p1 library "Stand-in Brute" as @match
+card p1 library "Stand-in Banner" as @thing
+card p1 library "Stand-in Lesser" as @three
+card p1 library "Stand-in Greater" as @five
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @shift 0
+offered activate @shift_b 0
+
+[actions]
+p1 activate @shift
+
+[expect]
+zone @shift graveyard
+not-offered activate @shift_b 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @match
+not-offered choose @thing
+not-offered choose @three
+not-offered choose @five
+
+[actions]
+p1 choose @match
+
+[expect]
+zone @match battlefield
+zone @thing library
+zone @three library
+zone @five library
+zone @shift graveyard
+zone @shift_b battlefield
+events Shuffle 1

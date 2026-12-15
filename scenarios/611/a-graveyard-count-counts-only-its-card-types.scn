@@ -1,7 +1,7 @@
 # A static applies only while its condition holds (CR 611.3a): a real creature
 # (Oracle id 8e3f4987-6f31-4bc5-8bcd-6adb0440ee7c, a 1/2) gets +1/+0 and has
-# haste "as long as there are two or more instant and/or sorcery cards in your
-# graveyard". Cards of other types in that graveyard do not count; a second
+# haste while two or more instant and/or sorcery cards are in its controller's
+# graveyard. Cards of other types in that graveyard do not count; a second
 # instant card put there turns the bonus and the keyword on.
 scenario a-graveyard-count-counts-only-its-card-types
 cites 611.3a

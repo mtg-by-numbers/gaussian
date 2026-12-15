@@ -1,5 +1,5 @@
-# "An ability that modifies the rules for deck construction functions before
-# the game begins" (CR 113.6n). A card whose own text lets a deck hold any
+# An ability that alters deck-construction rules takes effect before the game
+# starts (CR 113.6n). A card whose own text lets a deck hold any
 # number of cards with its name makes p1's thirty copies legal; a card that
 # allows up to seven makes p3's seven copies legal; p2's thirty copies of a card
 # with no such text break the one-copy rule of the format (CR 903.5b).

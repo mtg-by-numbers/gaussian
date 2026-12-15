@@ -49,6 +49,7 @@ fn face(types: &str, ability: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json::parse(card.as_bytes()).expect("valid json"),
     }
 }
@@ -66,8 +67,10 @@ fn extra_paid_target_lowers_as_kicked_only() {
         &spell(&[ARTIFACT_OR_ENCHANTMENT], &[DESTROY_0]),
     );
     let card = lowered("Instant", &a).expect("kicker branch lowers");
-    assert_eq!(card.abilities.len(), 2);
+    // The cost, the spell, and the printed-kicker marker (#5218).
+    assert_eq!(card.abilities.len(), 3);
     assert!(matches!(&card.abilities[0], Ability::Casting(c) if matches!(**c, Casting::Kicker(_))));
+    assert_eq!(card.abilities[2], Ability::Keyword(gx_ir::keyword::Keyword::Kicker));
     let Ability::Spell(b) = &card.abilities[1] else {
         panic!("expected a spell");
     };

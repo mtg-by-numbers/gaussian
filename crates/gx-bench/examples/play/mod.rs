@@ -6,9 +6,12 @@
 mod decks;
 mod evidence;
 pub mod game;
+pub mod ledger;
 pub mod live;
 pub mod metrics;
+pub mod peaks;
 mod policy_seat;
+pub mod pools;
 mod report;
 mod rows;
 pub mod runfile;
@@ -30,6 +33,8 @@ use gx_policy::Policies;
 // The test reads `prepare`; the example does not.
 #[allow(unused_imports)]
 pub use decks::{IdsSource, PrepError, prepare};
+#[allow(unused_imports)]
+pub use evidence::error_variant;
 pub use rows::Row;
 pub use runfile::RunFile;
 #[allow(unused_imports)]
@@ -60,6 +65,8 @@ pub struct Opts {
     /// Continuous mode: the directory every soak path is relative to
     /// (`GX_SOAK_DIR`).
     pub soak_dir: Option<std::path::PathBuf>,
+    /// The card ledger file a batch run appends to (`GX_LEDGER`); the soak keeps its own.
+    pub ledger: Option<(std::path::PathBuf, ledger::Shared)>,
     /// Tests only: panic at this decision of every game.
     pub fault_panic_at: Option<u64>,
     /// Tests only: stop the soak after this many games, as a stop request would.
@@ -92,6 +99,8 @@ pub struct Done {
     /// The one-line JSON summary.
     pub summary: String,
     pub rows: Vec<Row>,
+    /// The pool peaks table (`[run] peaks`), empty when the key is off.
+    pub peaks: String,
 }
 
 /// The short commit of the checkout holding `dir`, or `unknown`.
@@ -204,6 +213,35 @@ fn print_metrics(sh: &Shared<'_>, items: &[Item]) {
         runner::one_game_x(sh, &mut cache, it, &mut x);
     }
     eprintln!("{}", m.table());
+}
+
+/// The tables a run file asks for, after the games; the pool peaks table is returned.
+fn print_tables(rf: &RunFile, sh: &Shared<'_>, items: &[Item]) -> String {
+    if rf.run.metrics {
+        print_metrics(sh, items);
+    }
+    if rf.run.peaks {
+        peaks_table(sh, items)
+    } else {
+        String::new()
+    }
+}
+
+/// The pool peaks, in one more pass on this thread in item order, so they never depend on the worker count.
+fn peaks_table(sh: &Shared<'_>, items: &[Item]) -> String {
+    let mut p = peaks::Peaks::default();
+    let mut cache = None;
+    for it in items {
+        p.game(it.order, it.seed);
+        let mut x = game::Extras {
+            peaks: Some(&mut p),
+            ..game::Extras::default()
+        };
+        runner::one_game_x(sh, &mut cache, it, &mut x);
+    }
+    let table = p.table();
+    eprintln!("{table}");
+    table
 }
 
 /// Plays the items not in `have`, appends their rows to `out` as they finish, and returns every
@@ -333,6 +371,7 @@ pub fn execute(
         }),
         stop: None,
         fault: opts.fault_panic_at,
+        ledger: opts.ledger.as_ref().map(|l| &l.1),
     };
     let items = items_of(orders.len(), rf.run.seeds);
     let seats_of = |idx: usize| {
@@ -368,9 +407,7 @@ pub fn execute(
         .same_at_workers
         .as_ref()
         .map(|counts| same_at(&sh, &items, &rows, counts));
-    if rf.run.metrics {
-        print_metrics(&sh, &items);
-    }
+    let peaks = print_tables(rf, &sh, &items);
     let verdicts = report::verdicts(rf, &rows, same);
     let failures = failures(&verdicts, &rows);
     let summary = report::summary(
@@ -387,6 +424,7 @@ pub fn execute(
         failures,
         summary,
         rows,
+        peaks,
     })
 }
 
@@ -431,11 +469,13 @@ fn rows_live(
         live::Writer::start(run, live::path_for(out), every)
     });
     let rows = write_rows(sh, items, out, opts.workers, have);
+    // Before `same_at` and the metrics pass play games again: only the run's own games count.
+    let flushed = opts.ledger.as_ref().map_or(Ok(()), ledger::flush);
     if let Some(w) = live {
         live::Run::leave();
         w.finish();
     }
-    rows
+    rows.and_then(|r| flushed.map(|()| r).map_err(|msg| Fail { code: 1, msg }))
 }
 
 const USAGE: &str = "usage: play RUNFILE.toml [--workers N] [--resume] [--live SECS] [--soak-dir DIR]\n       play --check RUNFILE.toml...";
@@ -489,6 +529,9 @@ pub fn cli(args: &[String]) -> ExitCode {
             .map_or(1, |n| n.get().saturating_sub(2).max(1)),
         resume: false,
         live: 5,
+        ledger: std::env::var_os("GX_LEDGER")
+            .filter(|s| !s.is_empty())
+            .map(|p| (std::path::PathBuf::from(p), ledger::Shared::default())),
         soak_dir: std::env::var_os("GX_SOAK_DIR")
             .filter(|s| !s.is_empty())
             .map(std::path::PathBuf::from),

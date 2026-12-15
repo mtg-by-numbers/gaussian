@@ -43,6 +43,38 @@ fn the_row_counts_the_attackers_of_one_player() {
     }
 }
 
+fn each_row(opponents: bool, walkers: bool) -> gx_compile::layout::TriggerRow {
+    let ev = TriggerEvent::AttacksEachDefender {
+        attackers: Filter::Type(CardType::Creature),
+        min: 2,
+        opponents,
+        walkers,
+    };
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+        ..Default::default()
+    };
+    layout::trigger_row(&ev, &body, &Subtypes::default()).expect("the row compiles")
+}
+
+/// The defender bits say whose seat or planeswalker the row hears, and the
+/// count reads the defender's attackers, planeswalkers included, only when
+/// the row hears them.
+#[test]
+fn the_defender_row_names_its_defenders() {
+    let r = each_row(true, true);
+    assert_eq!(r.on, On::Attacks);
+    assert_eq!(r.seat, seat::OTHERS | seat::WALKERS);
+    assert_eq!(r.cond.kind, cond::ATTACKERS_ON_DEFENDER);
+    assert_eq!(i32::from(r.cond.value), 2);
+    assert_eq!(r.this & (this::BATCH | this::PER_PLAYER), this::BATCH | this::PER_PLAYER);
+    assert_eq!(each_row(false, true).seat, seat::WALKERS);
+    let r = each_row(true, false);
+    assert_eq!(r.seat, seat::OTHERS);
+    assert_eq!(r.cond.kind, cond::ATTACKERS_ON_PLAYER);
+}
+
 /// Real cards of the pool (Oracle ids) that read the batch compile to a row
 /// with the per-player bit; the compile result of each is reported.
 #[test]
@@ -53,7 +85,7 @@ fn real_cards_compile_with_a_per_player_row() {
         println!("attacks_player: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const IDS: [&str; 7] = [
+    const IDS: [&str; 8] = [
         "e3b70a85-4296-411f-a673-7992b0c8a9aa",
         "467c9fe6-d1d3-4242-bc0c-e522b4f21d56",
         "9b836c32-84f0-41ae-b7d9-67b92c743c60",
@@ -61,6 +93,7 @@ fn real_cards_compile_with_a_per_player_row() {
         "fec6a4a7-4ded-4062-b99b-c1826dea7113",
         "2962cfc6-6557-4aee-a95a-8ca3bb06eb29",
         "72eabfcc-61b6-4a07-9a9c-b40a9c05cf66",
+        "9cb741ae-14d6-4a8d-bfad-703abfe3682c",
     ];
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");

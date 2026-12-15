@@ -8,7 +8,7 @@ client hello game,seat,token,v
 client resync v
 file record game,pins,seats,setup,v
 server created game,tokens,v
-server decision answerer,kind,multi,options,pay,seat,seq,stack,tag,topic,v,view
+server decision answerer,kind,max,min,multi,options,pay,seat,seq,stack,tag,topic,v,view
 server over decisions,life,seq,turns,v,winners
 server refused reason,tag,v
 server replay answers,setup,v

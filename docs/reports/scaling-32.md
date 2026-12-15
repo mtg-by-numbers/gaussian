@@ -11,8 +11,6 @@
 
 Does the four-seat Commander bench (`play`, run files under `runs/`) get faster with every core you give it? One AWS c7a.8xlarge (32 physical cores, no SMT), worker counts 1 to 32, the same games at every count.
 
-<div class="stats"><a class="stat" href="#does-it-scale-across-cores"><span class="stat-q">Speed-up at 32 workers</span><span class="stat-v">31.7x</span><span class="stat-u">commander policy, c7a.8xlarge, measured at 51f894bb35</span><span class="stat-c">99% of the ideal 32x</span></a><a class="stat" href="#does-it-scale-across-cores"><span class="stat-q">Games per second, 32 workers</span><span class="stat-v">4,450</span><span class="stat-u">four-seat Commander games, c7a.8xlarge, measured at 51f894bb35</span><span class="stat-c">140.5 on one worker</span></a><a class="stat" href="#does-it-scale-across-cores"><span class="stat-q">Uniform policy at 32 workers</span><span class="stat-v">31.6x</span><span class="stat-u">speed-up, c7a.8xlarge, measured at 51f894bb35 + uniform</span><span class="stat-c">99% of the ideal 32x</span></a></div>
-
 <!-- core-scaling:begin -->
 ## Does it scale across cores?
 

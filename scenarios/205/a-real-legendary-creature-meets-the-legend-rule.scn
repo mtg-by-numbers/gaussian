@@ -1,0 +1,33 @@
+# A permanent with the legendary supertype is subject to the legend rule
+# (CR 205.4d). Two copies of one real legendary creature under one
+# controller force that controller to keep one; a third copy under another
+# seat is not affected.
+scenario a-real-legendary-creature-meets-the-legend-rule
+cites 205.4d
+source cr-rule 205.4d
+seats 4
+format commander
+tag supertype sba oracle
+def "Old Wall" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+
+[setup]
+card p1 battlefield "Old Wall" as @a
+card p1 battlefield "Old Wall" as @b
+card p2 battlefield "Old Wall" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a battlefield
+zone @b graveyard
+zone @c battlefield

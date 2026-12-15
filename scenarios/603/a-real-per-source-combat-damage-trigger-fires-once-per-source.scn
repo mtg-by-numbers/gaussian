@@ -1,9 +1,9 @@
-# Real enchantment with "whenever a creature you control deals combat damage,
-# you gain that much life" (Oracle id 84528204-faf2-45cb-bce0-365b8adf5339;
-# CR 603.2c, 510.2, 120.3): simultaneous combat damage from one trampler split
+# Real enchantment (Oracle id 84528204-faf2-45cb-bce0-365b8adf5339; CR 603.2c,
+# 510.2, 120.3) that gains its controller life equal to the combat damage each
+# of their creatures deals. Simultaneous combat damage from one trampler split
 # across a 2/2 blocker (2) and the defending player (3) triggers once for that
 # source with event amount 5, alongside one trigger for a second unblocked 2/2
-# attacker (event amount 2) — two triggers in all, gaining 7 life total, while
+# attacker (event amount 2): two triggers in all, gaining 7 life total, while
 # subsequent noncombat damage does not trigger the combat-only ability.
 scenario a-real-per-source-combat-damage-trigger-fires-once-per-source
 cites 603.2c

@@ -152,8 +152,8 @@ class Lockstep(Run):
         with open(pub, encoding="utf-8") as a, open(os.path.join(self.out, "summary.json"), encoding="utf-8") as b:
             self.assertEqual(a.read(), b.read())
 
-    def test_corpus_refuses_four_seats_and_unknown_policies(self):
-        for bad in ('seats = 4\ngames_per_pair = 1\n', 'seats = 2\ngames_per_pair = 0\n',
+    def test_corpus_refuses_other_seat_counts_and_unknown_policies(self):
+        for bad in ('seats = 3\ngames_per_pair = 1\n', 'seats = 2\ngames_per_pair = 0\n',
                     'seats = 2\ngames_per_pair = 1\npolicies = ["fixed"]\n'):
             _write(self.corpus, bad + '[[pair]]\nid = "p00"\ndecks = { "a" = "x", "b" = "y" }\n')
             with self.assertRaises(lockstep.CorpusError):
@@ -162,6 +162,58 @@ class Lockstep(Run):
     def test_the_committed_corpus_loads(self):
         corpus = lockstep.load_corpus(os.path.join(HERE, "corpus", "pairs15.toml"))
         self.assertEqual((len(corpus["pairs"]), corpus["games_per_pair"]), (15, 8))
+
+
+    def test_the_committed_pod_corpus_loads(self):
+        corpus = lockstep.load_corpus(os.path.join(HERE, "corpus", "pods4.toml"))
+        self.assertEqual((corpus["seats"], len(corpus["pairs"]), corpus["games_per_pair"]), (4, 1, 120))
+        self.assertEqual(len(corpus["pairs"][0]["decks"]), 4)
+
+    def test_two_seat_commands_are_unchanged(self):
+        self.assertEqual(lockstep.leader_cmd("gx", "d", 8, "canon-fixed")[1:3], ["--seats", "2"])
+        self.assertEqual(lockstep.follower_cmd("g", "c", "d", 8, "canon-fixed")[3:5], ["-pair", "pair-common"])
+
+    def test_four_seat_commands_seat_four_and_follow_as_the_pod_pair(self):
+        self.assertEqual(lockstep.leader_cmd("gx", "d", 8, "canon-fixed", 4)[1:3], ["--seats", "4"])
+        f = lockstep.follower_cmd("g", "c", "d", 8, "canon-fixed", 4)
+        self.assertEqual(f[3:5], ["-pair", "fdc-common"])
+        self.assertEqual(f[f.index("-start") + 1], "start.jsonl")
+
+
+class Pods(Run):
+    """The same fake drivers over a corpus of one four-deck pod."""
+
+    def setUp(self):
+        super().setUp()
+        os.makedirs(os.path.join(self.decks, "q00"))
+        digests = []
+        for name in ("a.txt", "b.txt", "c.txt", "d.txt"):
+            body = f"pod q00 {name}\n"
+            _write(os.path.join(self.decks, "q00", name), body)
+            digests.append(f'"{name}" = "{hashlib.sha256(body.encode()).hexdigest()}"')
+        _write(self.corpus, 'name = "tiny4"\nseats = 4\ngames_per_pair = 3\npolicies = ["canon-fixed"]\n\n'
+               f'[[pod]]\nid = "q00"\ndecks = {{ {", ".join(digests)} }}\n')
+
+    def test_a_pod_plays_its_games_and_counts_them(self):
+        rc, out, _ = self.run_tool()
+        self.assertEqual(rc, 0)
+        self.assertIn("canon-fixed: 3 of 3 games identical (100.0%)", out.splitlines()[0])
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "q00", "canon-fixed", "gaussian.trace")))
+
+    def test_a_pod_needs_four_decks_and_a_pair_needs_two(self):
+        _write(self.corpus, 'seats = 4\ngames_per_pair = 1\n[[pod]]\nid = "q"\ndecks = { "a" = "x", "b" = "y" }\n')
+        with self.assertRaises(lockstep.CorpusError):
+            lockstep.load_corpus(self.corpus)
+        _write(self.corpus, 'seats = 4\ngames_per_pair = 1\n[[pair]]\nid = "q"\ndecks = { "a" = "x", "b" = "y" }\n')
+        with self.assertRaises(lockstep.CorpusError):
+            lockstep.load_corpus(self.corpus)
+
+    def test_digest_prints_pod_tables_for_four_seats(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            lockstep.main(["digest", "--decks", os.path.join(self.decks), "--seats", "4"])
+        self.assertIn("[[pod]]\nid = \"q00\"", buf.getvalue())
+        self.assertIn("[[pod]]\nid = \"p00\"", buf.getvalue())
 
 
 # A known-classes table: the fake follower's one sub-class (start:projection_hash) and one that never occurs.

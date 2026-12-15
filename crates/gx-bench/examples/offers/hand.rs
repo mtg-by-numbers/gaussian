@@ -5,13 +5,19 @@
 //! to make the `{1}` sacrifices `SPAWN`, and then the only creature left is
 //! `ACT` itself, tapped by its own `{T}` (CR 107.5, 601.2h, 602.2b): no
 //! candidate for the tap leg. A listed activation here is a dead end.
+//!
+//! `Hand::under` is the first position of `--under` (#5170): `SRC` has "{T}, tap an untapped
+//! creature you control: add {G}" beside a creature `HELP`, and the hand holds `SPELL`, whose
+//! cost is {G}. The cast is payable (tap `HELP` for the cost, then `SRC` for {G}).
 
 use gx_core::control::game::{self, Setup};
+use gx_core::control::step::id::MAIN1;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
-use gx_core::legal;
+use gx_core::legal::{self, class, class_of};
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, GENERIC, Leg, Spell, Timing, leg, mana_bit};
+use gx_state::event::emit::EmitStore;
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -19,6 +25,8 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Program};
+
+use gx_bench::real_cmdr::link::{self, List, Pool};
 
 use super::Arena;
 
@@ -28,13 +36,24 @@ type Dv = n4::Derived;
 const FILLER: u16 = 1;
 const ACT: u16 = 2;
 const SPAWN: u16 = 3;
+const SRC: u16 = 4;
+const HELP: u16 = 5;
+const SPELL: u16 = 6;
+const FILTER: u16 = 7;
+const BASIC: u16 = 8;
+const SAC: u16 = 9;
+const UB: [u32; 2] = [
+    mana::word(mana::key(0, 1, mana::GENERIC), 1),
+    mana::word(mana::key(0, 2, mana::GENERIC), 1),
+];
 const GREEN: [u32; 1] = [mana::word(mana::key(0, 4, mana::GENERIC), 1)];
+const SAC_OTHER: [Leg; 1] = [creature_leg(leg::SACRIFICE_OTHER)];
 const TAP_CREATURE: [Leg; 1] = [creature_leg(leg::TAP_UNTAPPED)];
 const SAC_SELF: [Leg; 1] = [creature_leg(leg::SACRIFICE_SELF)];
 
 const fn creature_leg(kind: u8) -> Leg {
     let mut f = Filter::ANY;
-    if kind == leg::TAP_UNTAPPED {
+    if kind == leg::TAP_UNTAPPED || kind == leg::SACRIFICE_OTHER {
         let m = (gx_compile::layout::types::CREATURE as u128) << pf::sig::TYPES;
         (
             f.clauses[0].mask,
@@ -45,24 +64,41 @@ const fn creature_leg(kind: u8) -> Leg {
     }
     Leg {
         kind,
-        n: if kind == leg::TAP_UNTAPPED { 1 } else { 0 },
+        n: if kind == leg::SACRIFICE_SELF { 0 } else { 1 },
         filter: f,
     }
 }
 
 /// The invented program (`ops`: add mana, gain life; each ends in `RET`).
-struct Book([Op; 2], [Op; 3]);
+struct Book([Op; 2], [Op; 3], bool, [Op; 3]);
 
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let mut f = Face::default();
-        if card == ACT || card == SPAWN {
+        if matches!(card, ACT | SPAWN | SRC | HELP | FILTER | BASIC | SAC) {
             (f.types, f.power, f.toughness) = (gx_compile::layout::types::CREATURE, 1, 1);
         }
         f
     }
-    fn spell(&self, _: u16, _: u8) -> Option<Spell<'_>> {
-        None
+    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
+        if card != SPELL {
+            return None;
+        }
+        Some(Spell {
+            cost: if self.2 {
+                [0, 1, 1, 0, 0, 0, 0, 0]
+            } else {
+                [0, 0, 0, 0, 1, 0, 0, 0]
+            },
+            timing: Timing::Instant,
+            ops: &self.1,
+            regs: 1,
+            routine: 100 + SPELL,
+            ..Spell::EMPTY
+        })
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        self.spell(r.checked_sub(100)?, 0)
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         let mut a = Ability::default();
@@ -73,6 +109,24 @@ impl Program for Book {
             }
             (SPAWN, 0) => {
                 (a.mana, a.costs) = (mana_bit(false, true, false, false), &SAC_SELF);
+                (a.effect.ops, a.effect.consts) = (&self.0, &GREEN);
+            }
+            (SRC, 0) => {
+                (a.tap, a.mana, a.costs) =
+                    (true, mana_bit(false, true, false, false), &TAP_CREATURE);
+                (a.effect.ops, a.effect.consts) = (&self.0, &GREEN);
+            }
+            (FILTER, 0) => {
+                (a.tap, a.cost[GENERIC]) = (true, 1);
+                a.mana = mana_bit(false, true, false, false);
+                (a.effect.ops, a.effect.consts) = (&self.3, &UB);
+            }
+            (SAC, 0) => {
+                (a.mana, a.costs) = (mana_bit(false, true, false, false), &SAC_OTHER);
+                (a.effect.ops, a.effect.consts) = (&self.0, &GREEN);
+            }
+            (BASIC, 0) => {
+                (a.tap, a.mana) = (true, mana_bit(false, true, false, false));
                 (a.effect.ops, a.effect.consts) = (&self.0, &GREEN);
             }
             _ => return None,
@@ -90,26 +144,127 @@ pub struct Hand {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
-    book: Book,
+    book: Box<dyn Program>,
 }
+
+/// A real-card position of `--under` (#5170): cards of the release by Oracle id (the names are
+/// stand-ins), the shape of the issue named. Each is a payable cast that the listing must offer.
+/// (board, hand, graveyard): `bard` is #4440 (a source of two mana, each of any colour, spent on
+/// Elementals), `wood` is #4455 (a source that taps another permanent), `parents` and `tender`
+/// are #3783 (tap two creatures, exile a card of the graveyard), `gate` is #4314 (a source of
+/// whole bundles, "{W/B}, {T}: {W}{W}, {W}{B} or {B}{B}").
+const BOARDS: [(&str, [&[&str]; 3]); 5] = [
+    ("bard", [&[BARD, WOODS], &[CAT], &[]]),
+    ("wood", [&[WOODS, WASTE, POLLINATOR], &[ENFORCER], &[]]),
+    ("parents", [&[PARENTS, OX], &[SHIELDMATE], &[]]),
+    ("tender", [&[TENDER], &[SHIELDMATE], &[OX]]),
+    ("gate", [&[SWAMP, HEATH], &[AETHERBORN], &[]]),
+];
+const BARD: &str = "c552bd73-ce75-40fd-9d80-9e90b6f45274";
+const CAT: &str = "b3f609b5-fb4e-4e66-a70a-53bbe0fa2b9a";
+const WOODS: &str = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
+const WASTE: &str = "05d24b0c-904a-46b6-b42a-96a4d91a0dd4";
+const POLLINATOR: &str = "0a356d04-2e86-435b-9766-27b93b468a61";
+const ENFORCER: &str = "be8d3788-709b-4d10-861c-a6f27d4b63a6";
+const PARENTS: &str = "b1266feb-516e-4b44-b750-7988ca6e6e55";
+const TENDER: &str = "9a39ca64-e1a9-42ef-8efd-6aa3edde3d93";
+const OX: &str = "19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8";
+const SHIELDMATE: &str = "0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb";
+const SWAMP: &str = "56719f6a-1a6c-4c0a-8d21-18f7d7350b68";
+const HEATH: &str = "42bf259d-4bb9-49c3-b4ec-223dca62f4d6";
+const AETHERBORN: &str = "0c6a6587-2b3f-40d1-a5f2-06128da0d52e";
 
 impl Hand {
     /// The game at the first priority decision (seat 1, the first active seat), with `ACT` and
     /// `SPAWN` on seat 1's battlefield, neither summoning sick.
     pub fn start() -> (Self, Decision) {
+        Self::with(&[ACT, SPAWN], &[], false)
+    }
+
+    /// The first position of `--under`: see the module's text.
+    pub fn under() -> (Self, Decision) {
+        Self::with(&[SRC, HELP], &[SPELL], false)
+    }
+
+    /// The sacrifice position of `--under`: `SAC` has "Sacrifice another creature: add {G}"
+    /// beside `HELP`, and `SPELL` costs {G}.
+    pub fn sac() -> (Self, Decision) {
+        Self::with(&[SAC, HELP], &[SPELL], false)
+    }
+
+    /// The filter position of `--under`: `FILTER` has "{1}, {T}: add {U}{B}", `BASIC` has
+    /// "{T}: add {G}", and `SPELL` costs {U}{B}: payable only through `BASIC`, then `FILTER`.
+    pub fn filter() -> (Self, Decision) {
+        Self::with(&[FILTER, BASIC], &[SPELL], true)
+    }
+
+    /// The real-card position `which` of [`BOARDS`]; `None` without the card-data release, or
+    /// for a name that is not one. Both decks are one land, so no draw adds an action.
+    pub fn real(which: &str) -> Option<(Self, Decision)> {
+        let zones = BOARDS.iter().find(|b| b.0 == which)?.1;
+        let mut ids: Vec<&str> = zones.iter().flat_map(|z| z.iter().copied()).collect();
+        ids.push(SWAMP);
+        let mut distinct = ids.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        let list = List {
+            main: distinct.iter().map(|&c| (c.to_owned(), 1)).collect(),
+            commanders: vec![],
+        };
+        let pool = Pool::load().map_err(|e| eprintln!("pool: {e:?}")).ok()?;
+        let l = link::link(&pool, &[list])
+            .map_err(|r| eprintln!("link: {:?}", r.by_reason))
+            .ok()?;
+        let id = |c: &str| l.decks[0][distinct.iter().position(|&x| x == c).unwrap()];
+        let at = [zone::battlefield(4), zone::hand(1), zone::graveyard(1)];
+        let put: Vec<(u16, u8)> = (0..3)
+            .flat_map(|k| zones[k].iter().map(move |&c| (c, k)))
+            .map(|(c, k)| (id(c), at[k]))
+            .collect();
+        let (mut h, mut d) = Self::build(Box::new(l.book), id(SWAMP), &put);
+        // Sorcery-speed casts are listed in a main phase: pass to the first one.
+        while h.g.regions().turn_plan.cursor != MAIN1 {
+            let pass = (h.list(&d).iter()).position(|&c| class_of(c) == class::PASS)?;
+            let Outcome::Decision(n) = h.answer(&d, pass as u16).ok()? else {
+                return None;
+            };
+            d = n;
+        }
+        Some((h, d))
+    }
+
+    /// The game at its first priority decision with `board` on seat 1's battlefield, neither
+    /// summoning sick, and `hand` in its hand.
+    fn with(board: &[u16], hand: &[u16], filter: bool) -> (Self, Decision) {
         let (mut add, mut gain) = ([Op::ZERO; 2], [Op::ZERO; 3]);
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+        let mut two = [Op::ZERO; 3];
+        assemble(
+            "ADD_MANA ctx.controller, k0\nADD_MANA ctx.controller, k1\nRET",
+            &mut two,
+        )
+        .unwrap();
         assemble("GAIN_LIFE ctx.controller, #1\nRET", &mut gain).unwrap();
+        let book = Book(add, gain, filter, two);
+        let put: Vec<(u16, u8)> = (board.iter().map(|&c| (c, zone::battlefield(4))))
+            .chain(hand.iter().map(|&c| (c, zone::hand(1))))
+            .collect();
+        Self::build(Box::new(book), FILLER, &put)
+    }
+
+    /// The game of `program`, every deck of `deck`, with each card of `put` created in its zone.
+    fn build(book: Box<dyn Program>, deck: u16, put: &[(u16, u8)]) -> (Self, Decision) {
         let mut h = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: Book(add, gain),
+            book,
         };
         h.g.set_rng(&Xoshiro256::from_seed(7));
-        let decks: [&[u16]; 2] = [&[FILLER; 20]; 2];
+        let cards = [deck; 20];
+        let decks: [&[u16]; 2] = [&cards; 2];
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &h.book, &mut *h.x);
+        let mut env = Env::new(&mut src, &*h.book, &mut *h.x);
         let mut log = ();
         let mut cx =
             Ctx::<NoJournal, (), St, StoreRng>::new(&mut h.g, &mut h.d, &mut log, &mut env);
@@ -122,14 +277,14 @@ impl Hand {
             },
         )
         .unwrap();
-        for card in [ACT, SPAWN] {
+        for &(card, to) in put {
             let slot = (0..cx.g.slots.len())
                 .find(|&i| zone::bit(&cx.g.free, i))
                 .unwrap();
             let ev = Event::new(K::ZoneMove, 0)
                 .with_a(slot as u32)
                 .with_b(u32::from(card) | 1 << 24)
-                .with_c(pack_dest(zone::battlefield(4), Pos::Top))
+                .with_c(pack_dest(to, Pos::Top))
                 .with_cause(Cause::Create as u8);
             let o = cx.emit_with(&ev, &[]).unwrap();
             cx.g.slots[usize::from(o.slot)].status &= !status::SICK;
@@ -163,7 +318,7 @@ impl Arena for Hand {
     }
     fn list(&mut self, d: &Decision) -> Vec<u32> {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
         let mut log = ();
         let mut cx =
             Ctx::<NoJournal, (), St, StoreRng>::new(&mut self.g, &mut self.d, &mut log, &mut env);
@@ -174,9 +329,12 @@ impl Arena for Hand {
         legal::enumerate(&mut cx, f, d.kind, &mut legal::Sink::all(&mut out));
         out
     }
+    fn flooded(&mut self, d: &Decision) -> Vec<u32> {
+        super::under::flood(&self.g, &self.d, &*self.book, d)
+    }
     fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
         apply::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
             .map_err(|e| format!("{e:?}"))
     }

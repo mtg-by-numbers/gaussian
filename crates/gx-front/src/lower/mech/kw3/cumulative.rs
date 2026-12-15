@@ -1,7 +1,5 @@
-//! Cumulative upkeep (CR 702.24a): "At the beginning of your upkeep, if this
-//! permanent is on the battlefield, put an age counter on this permanent.
-//! Then you may pay [cost] for each age counter on it. If you don't,
-//! sacrifice it." It expands into an upkeep trigger whose intervening "if"
+//! Cumulative upkeep (CR 702.24a): each upkeep, an age counter, then the cost
+//! once per age counter, or the permanent is sacrificed. It expands into an upkeep trigger whose intervening "if"
 //! (CR 603.4) counts the source on the battlefield, an age counter put on
 //! it, one optional payment of the cost times its age counters
 //! ([`Effect::PayPerCounter`]) and "sacrifice this" when it was not paid.

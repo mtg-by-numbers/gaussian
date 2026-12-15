@@ -111,3 +111,101 @@ fn a_few_seeded_games_are_checked() {
         r.decisions, r.tried, r.completed, r.failed, r.over_limit, r.abilities.len()
     );
 }
+
+/// `offers --under` on the filter position of the hand-made module ("{1}, {T}: add {U}{B}" beside a
+/// source of one unit, a spell that costs {U}{B}): the cast is listed, so nothing is
+/// under-offered. With the engine's coupled sources left out of the mana potential (a local edit
+/// of `potential::coupled::fill`, run through the binary), the cast is not listed and the check
+/// prints `UNDER` after the two mana abilities, the source first and then the filter.
+#[test]
+fn the_filter_position_lists_its_cast() {
+    let mut r = Report::default();
+    offers::run_hand_under(300, "filter", &mut r);
+    assert_eq!((r.decisions, r.under.listed, r.under.tried, r.under.under), (1, 1, 0, 0));
+}
+
+/// The other two (a source that taps another creature, a source that sacrifices another, each
+/// with a spell of {G}): the cast is listed.
+#[test]
+fn the_tap_and_sacrifice_positions_list_their_cast() {
+    for which in ["tap", "sac"] {
+        let mut r = Report::default();
+        offers::run_hand_under(300, which, &mut r);
+        assert_eq!((r.decisions, r.under.listed, r.under.tried, r.under.under), (1, 1, 0, 0), "{which}");
+    }
+}
+
+/// The real-card positions of `hand.rs` (the shapes of #4440, #4455, #3783 twice, #4314): on main
+/// each lists its cast, so nothing is under-offered. With the fix of its issue taken out of the
+/// engine locally (not committed), the binary prints `UNDER` for each.
+#[test]
+fn the_real_card_positions_list_their_cast() {
+    if gx_front::ogram::default_dir().is_none() {
+        return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+    }
+    for which in ["bard", "wood", "parents", "tender", "gate"] {
+        let mut r = Report::default();
+        offers::run_hand_under(300, which, &mut r);
+        assert_eq!((r.decisions, r.under.tried, r.under.under), (1, 0, 0), "{which}");
+        assert!(r.under.listed >= 1, "{which}");
+    }
+}
+
+/// A mana set that unlocks an action: the search finds the sets in either order. The toy's pool
+/// listing has one action more than its plain listing; it is listed after mana ability 2 and
+/// then 1 (never 1 then 2), and `search` completes it.
+#[test]
+fn under_finds_the_sets_in_the_order_the_abilities_need() {
+    struct Mana {
+        done: Vec<u32>,
+        asked: Vec<u32>,
+    }
+    const M1: u32 = gx_core::legal::code(class::MANA, 0x100);
+    const M2: u32 = gx_core::legal::code(class::MANA, 0x200);
+    const CAST: u32 = gx_core::legal::code(class::CAST, 0x300);
+    let unlocked = |d: &[u32]| d == [M2, M1];
+    impl Arena for Mana {
+        fn restore(&mut self, from: &Self) {
+            self.done.clone_from(&from.done);
+        }
+        fn list(&mut self, d: &Decision) -> Vec<u32> {
+            if d.kind == DecisionKind::Choose {
+                return vec![code(class::DONE, 0)];
+            }
+            let mut v = vec![code(class::PASS, 0)];
+            v.extend([M1, M2].into_iter().filter(|c| !self.done.contains(c)));
+            if self.done == [M2, M1] {
+                v.push(CAST);
+            }
+            v
+        }
+        fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+            let c = self.list(d)[usize::from(i)];
+            self.asked.push(c);
+            if d.kind == DecisionKind::Choose {
+                return Ok(Outcome::Decision(Decision { kind: DecisionKind::Priority, ..*d }));
+            }
+            if c == CAST {
+                return Ok(Outcome::Decision(Decision { kind: DecisionKind::Choose, ..*d }));
+            }
+            self.done.push(c);
+            Ok(Outcome::Decision(*d))
+        }
+        fn same(&self, other: &Self) -> bool {
+            self.done == other.done && self.asked.is_empty()
+        }
+        fn card(&self, _: u16) -> u16 {
+            0
+        }
+        fn board(&self) -> String {
+            format!("{:?}", self.done)
+        }
+    }
+    let _ = unlocked;
+    let mk = || Mana { done: vec![], asked: vec![] };
+    let (live, mut work, mut aux) = (mk(), mk(), mk());
+    let d = Decision { seat: 0, answerer: 0, kind: DecisionKind::Priority, topic: Topic::Plain, frame: 0, count: 4, tag: 0 };
+    let mut left = 100;
+    let got = offers::under::reach((&live, &mut work, &mut aux), &d, CAST, &mut vec![], &mut left);
+    assert_eq!(got, offers::under::Reach::Found(vec![M2, M1]));
+}

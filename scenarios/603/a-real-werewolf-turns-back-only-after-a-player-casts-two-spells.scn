@@ -1,0 +1,85 @@
+# A real double-faced creature (Oracle id 0d397c05-a680-4274-972f-6a5f778b5133), back face up, transforms at the beginning of each upkeep if a player cast two or more spells last turn (CR 603.4, 601.2i). Two seats cast one spell each in the first turn, so no one player cast two and the next upkeep does not trigger it; the previous turn's active seat casts two in the next turn, during another seat's turn, so the upkeep after that triggers it and it turns back to its 4/4 front face.
+scenario a-real-werewolf-turns-back-only-after-a-player-casts-two-spells
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger turn oracle
+def "Stand-in Wolf" oracle 0d397c05-a680-4274-972f-6a5f778b5133
+def "Quiet Charm" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+
+[setup]
+card p1 battlefield "Stand-in Wolf" as @w back-face
+mana p2 {1}{R}
+mana p3 {1}{R}
+card p2 hand "Quiet Charm" as @a
+card p3 hand "Quiet Charm" as @b
+card p4 hand "Quiet Charm" as @c
+card p4 hand "Quiet Charm" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 main2
+priority p2
+
+[actions]
+p2 cast @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @b
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p4 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 0
+power @w 6
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+# Four red mana, generic-spendable (type red, count 4: 0x00042300).
+p4 op ADD_MANA p4 271104
+p4 cast @c
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 cast @d
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @w 4
+decision p1 choose

@@ -1,6 +1,6 @@
 # Four seats. A real mana Vehicle (Oracle id
-# c1eb530c-dd36-40ae-8617-6bb6969565e1): "{T}: Add one mana of any color.
-# Crew 3". Crewing it makes it an artifact creature until end of turn (CR
+# c1eb530c-dd36-40ae-8617-6bb6969565e1) that taps for one mana of any colour and has
+# crew 3. Crewing it makes it an artifact creature until end of turn (CR
 # 702.122a, 611.2a); when that turn is over it is a noncreature artifact again
 # (CR 301.7b, 514.2) and stays on the battlefield, not dying to a 0-toughness
 # state-based action. Its crew is its sixth ability: the mana ability is

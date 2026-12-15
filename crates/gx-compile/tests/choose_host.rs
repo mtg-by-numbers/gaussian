@@ -47,7 +47,7 @@ fn a_choice_compiles_to_one_pick_list_and_an_attach_loop() {
     )
     .expect("compiles");
     let want = assemble_text(
-        "ADD r0, ctx.controller, #64768\nCHOOSE_OBJS r1, #0, r0\nFOR_EACH_IN r2, s0, #5\nATTACH_TO ctx.self, r2\nNEXT #2\nRET",
+        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nFOR_EACH_IN r2, s0, #5\nATTACH_TO ctx.self, r2\nNEXT #2\nRET",
     )
     .expect("expected text assembles");
     assert_eq!(format!("{:?}", got.ops), format!("{want:?}"));

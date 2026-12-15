@@ -66,9 +66,9 @@ pub trait Program {
     fn layout(&self, _card: u16) -> u8 {
         layout::NORMAL
     }
-    /// The meld partner card id and combined melded card id of meld card `card`
-    /// (CR 701.42b, 713.1, 713.2): `Some((partner, melded))`, or `None` when
-    /// `card` is not part of a meld pair.
+    /// The partner and melded card ids of meld card `card` (CR 701.42b, 713.1):
+    /// `Some((partner, melded))`, `None` for no pair. A partner-with card's is
+    /// the card it names, melded 0 (CR 702.124j).
     fn meld_pair(&self, _card: u16) -> Option<(u16, u16)> {
         None
     }
@@ -78,9 +78,9 @@ pub trait Program {
         0
     }
     /// Whether some card has an aftermath half (CR 702.127a); false by default.
-    fn has_aftermath(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]    fn has_aftermath(&self) -> bool { false }
+    /// Whether some card has a coin or die replacement or trigger (CR 705.3, 706.2); false by default.
+    #[rustfmt::skip]    fn has_chance_rows(&self) -> bool { false }
     /// The loop fingerprint's tally caps (04 "Loop detection"); masked by default.
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &gx_prog::spell::tally::Clamp::MASKED
@@ -91,11 +91,6 @@ pub trait Program {
     /// (`gx_prog::spell::tally::GATED`) only when its bit is set.
     fn tally_reads(&self) -> u64 {
         self.tally_clamp().reads()
-    }
-    /// Whether any card has a non-normal layout (split, flip, double-faced, meld,
-    /// Adventurer) or face-down cast ([`Self::has_face_down_cast`]): precomputed.
-    fn has_faces(&self) -> bool {
-        false
     }
     /// Part `part` of routine `routine`, if a layer part. None by default.
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
@@ -122,11 +117,6 @@ pub trait Program {
     fn ability_by_routine(&self, _: u16) -> Option<gx_prog::spell::Ability<'_>> {
         None
     }
-    /// Whether any card has a triggered ability: a game with none never asks
-    /// [`trigger`](Self::trigger) per slot (`trig_index`'s rebuild). False by default.
-    fn has_triggers(&self) -> bool {
-        false
-    }
     /// Whether any card of the program has a static ability: a flag the
     /// program keeps, so a game with none never asks [`statics`](Self::statics)
     /// per slot (`ce`'s rebuild and quiet test, CR 604.5, 604.6). True by
@@ -141,13 +131,10 @@ pub trait Program {
     fn statics_off_field(&self) -> Option<&[u64]> {
         None
     }
-    /// Whether a card has two or more `{T}`-only mana abilities (05 "Mana potential").
-    fn has_flex_mana(&self) -> bool {
-        false
-    }
-    /// The program-wide facts as one value, read by the engine; the old flags by default.
+    /// The program-wide facts as one value, read by the engine; none by default
+    /// ([`features::Features::NONE`]).
     fn features(&self) -> features::Features {
-        features::Features::of(self)
+        features::Features::NONE
     }
     /// Whether any card has a "tapped for mana" trigger (CR 106.12a,
     /// precomputed): false costs the tap-for-mana hook one flag test.
@@ -218,6 +205,13 @@ pub trait Program {
         let _ = (card, face);
         gx_prog::enter::Entry::NONE
     }
+    /// The day and night keyword byte of [`entry`](Self::entry) (`Entry::bound`;
+    /// CR 702.145a), without copying the whole entry: the day and night check
+    /// reads it for every permanent at every priority. The same byte as
+    /// `self.entry(card, face).bound`, which is the default body.
+    fn entry_bound(&self, card: u16, face: u8) -> u8 {
+        self.entry(card, face).bound
+    }
     /// The loyalty printed on face `face` of card `card` (CR 209.1, 306.5b): the
     /// counters it enters with, from the same [`entry`](Self::entry) rows the
     /// entering path reads. 0 by default, and for a face that enters with none.
@@ -265,9 +259,8 @@ pub trait Program {
     /// Whether any card of the program has hybrid or Phyrexian pips in its
     /// optional side-list (CR 107.4e, 107.4f). False by default, so ordinary
     /// programs never read [`flex_pips`](Self::flex_pips).
-    fn has_flex_pips(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]
+    fn has_flex_pips(&self) -> bool { false }
     /// Optional side-list of hybrid and Phyrexian mana symbols for face `face`
     /// of card `card` (CR 107.4e, 107.4f, 118.13). Empty for ordinary cards.
     fn flex_pips(&self, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
@@ -276,9 +269,8 @@ pub trait Program {
     }
     /// Whether some face changes what spells cost ([`cost_mods`](Self::cost_mods)):
     /// casting reads no modifier when false (CR 601.2f). False by default.
-    fn has_cost_mods(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]
+    fn has_cost_mods(&self) -> bool { false }
     /// The cost modifiers of face `face` of card `card` (CR 601.2f; the
     /// w10-costred brief fills it). None by default.
     fn cost_mods(&self, card: u16, face: u8) -> &[gx_prog::costmod::CostMod] {
@@ -299,9 +291,8 @@ pub trait Program {
     /// Whether any counted P/T part counts untapped objects
     /// ([`COUNT_UNTAPPED`](crate::ce::part::COUNT_UNTAPPED)); false keeps a
     /// tap-only refresh on the status patch (CR 110.5, 604.3).
-    fn has_count_status(&self) -> bool {
-        false
-    }
+    #[rustfmt::skip]
+    fn has_count_status(&self) -> bool { false }
     /// Target index bounds per mode of modal spell `routine` (CR 700.2a,
     /// 601.2c); empty when not modal.
     fn mode_targets(&self, _: u16) -> &[u8] {
@@ -328,6 +319,9 @@ pub trait Program {
     fn mode_pick(&self, _: u16) -> gx_prog::spell::ModePick {
         gx_prog::spell::ModePick::ONE
     }
+    /// Who chooses modal spell `routine`'s modes (CR 700.2e): a `gx_prog::spell::mode_chooser` code; the controller by default.
+    #[rustfmt::skip]
+    fn mode_chooser(&self, _: u16) -> u8 { gx_prog::spell::mode_chooser::CONTROLLER }
     /// Whether modal spell `routine` takes its extra modes only while its
     /// caster controls a commander as it is cast (CR 700.2, 903.3).
     fn mode_commander(&self, _: u16) -> bool {
@@ -597,7 +591,7 @@ pub trait Program {
         &[]
     }
     /// Whether any face carries a player rule ([`player_rules`](Self::player_rules)):
-    /// the readers read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c). False by default.
+    /// readers read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c); true if `has_turn_rules` is.
     fn has_player_rules(&self) -> bool {
         false
     }

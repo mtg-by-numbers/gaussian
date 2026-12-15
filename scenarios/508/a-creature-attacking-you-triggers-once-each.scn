@@ -1,4 +1,4 @@
-# "Whenever a creature attacks you or a planeswalker you control" (CR 508.3a)
+# A trigger on a creature attacking you or a planeswalker you control (CR 508.3a)
 # triggers once for each creature declared against its controller (CR 603.2):
 # two creatures attack the second seat and one the third, so each of the two
 # watchers on the second seat's battlefield fires twice (four triggers) and the

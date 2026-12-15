@@ -11,7 +11,7 @@ format commander
 tag combat attack multiplayer
 def "Field Hound" creature 2/2
 def "Calm Banner" enchantment cant-attack yours
-def "Turncoat Lens" artifact activated {T} "RESELECT r0; RET" target creature
+def "Turncoat Lens" artifact activated {T} "RESELECT r0, #0; RET" target creature
 
 [setup]
 card p1 battlefield "Field Hound" as @hound

@@ -102,7 +102,10 @@ pub mod count;
 mod dep;
 pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
-pub use copy::{ability_face, copies, face_of, face_of_patched, printed_face, rewrites_abilities};
+pub use copy::{
+    ability_face, copies, face_of, face_of_patched, printed_face, rewrites_abilities,
+    values_patched,
+};
 pub(crate) use dep::{
     reads_colours as dep_reads_colours, reads_keywords as dep_reads_keywords,
     reads_pt as dep_reads_pt, reads_types as dep_reads_types, writes_colours as dep_writes_colours,
@@ -112,29 +115,35 @@ pub(crate) use dep::{
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use dep::{refmode, trial_count};
+pub use pile_faces::{AbilityFaces, ability_faces, lower_faces};
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
 mod granted;
-pub use granted::{high_water as granted_high_water, landwalks as granted_landwalks};
-pub(crate) use granted::{protections as granted_protections, routines as granted_routines};
+pub use granted::{
+    high_water as granted_high_water, landwalks as granted_landwalks,
+    protections as granted_protections, routines as granted_routines,
+};
 mod members;
 use members::{counter_pt_pass, seed_walk};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use {granted::pool_writes, granted::records_read, members::words_visited};
 mod patch;
+mod pile_faces;
 mod protect;
 pub use protect::{face_entry, protected_from, types_entry};
 mod rules;
 pub use rules::{
-    attack_player, block_reqs, cant_untap, combat_damage, ignore_defender, toughness_damage,
+    attack_player, block_reqs, cant_activate, cant_activate_of, cant_untap, combat_damage,
+    crew_bonus, ignore_defender, toughness_damage,
 };
 mod scope;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use scope::count::count_passes;
 pub(crate) mod seed;
+pub use seed::{WIDE, board_reads_hand_or_stack, hand_stack_writes};
 mod subtype;
 mod trace;
 
@@ -435,7 +444,7 @@ impl Walk<'_, '_> {
             };
             let p = &resolved;
             match (p.op, regs) {
-                (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, x, r),
+                (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, (Some(o), x), r),
                 (Op::Copy, None) => {}
                 (Op::SetTypes | Op::RemoveTypes, _) => {
                     apply(p, x, (ctl, self.f.left), regs);

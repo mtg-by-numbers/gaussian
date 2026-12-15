@@ -69,7 +69,13 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .map(|s| s.cast_as);
     if matches!(
         as_,
-        Some(FLASHBACK | MADNESS | foretell::CAST_AS | gx_state::event::emit::cast_as::FACE_DOWN)
+        Some(
+            FLASHBACK
+                | MADNESS
+                | foretell::CAST_AS
+                | super::exile_permit::HELD_CAST_AS_TWO
+                | gx_state::event::emit::cast_as::FACE_DOWN
+        )
     ) {
         return false;
     }

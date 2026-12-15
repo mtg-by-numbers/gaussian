@@ -1,6 +1,6 @@
-# "At the beginning of your end step, if a creature entered the battlefield
-# under your control this turn, create a 1/1 flying token" (Oracle id 6d24fc3e),
-# an intervening "if" tested when the step begins (CR 603.4). A creature enters
+# An end step trigger (Oracle id 6d24fc3e) that creates a 1/1 flying token if a
+# creature entered under its controller's control this turn, an intervening
+# condition tested when the step begins (CR 603.4). A creature enters
 # under the control of the seat that controls it there (CR 110.1, 603.6a), so a
 # creature the other seat puts onto the battlefield during this seat's turn is
 # no such entry: no trigger. Then this seat casts one of its own: the trigger

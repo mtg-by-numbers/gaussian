@@ -2,28 +2,15 @@
 //! card text (08 "Observe": `sig_test` and the residual; CR 603.2, 603.6a,
 //! 603.10a, 109.5).
 //!
-//! The entry carries [`filter::PROGRAM`](gx_view::trig_index::filter::PROGRAM);
-//! its `ability` is the trigger's effect routine, which names the program
-//! row ([`Program::trigger_by_routine`]). A player event (draw, life, a
-//! step) tests the event's seat against the row's [`seat`] relation; an
-//! object event tests the row's [`this`] relation, then the object's
-//! controller and the row's compiled filter on the object's `chars` (the
-//! pre-batch entry for a look-back event, so a creature that died is seen
-//! as it last existed, CR 603.10a; the entry on the battlefield for an
-//! enters event, CR 603.6a). Then the row's trigger-time condition
-//! (`Program::trigger_cond`: an intervening "if", CR 603.4, or the event's
-//! own condition, 603.2) is tested through `super::cond::holds`, with the
-//! state as the event saw it (the pre-batch store for a look-back event,
-//! 603.10a).
-//!
-//! Cost: one program row lookup per candidate entry, and one condition
-//! lookup and one kind compare per entry whose subject passed; a row with
-//! no condition pays nothing more. A candidate is an entry already in the
-//! event's bucket, so an event nothing listens to never reaches here (08
-//! "Per-event cost").
+//! `filter::PROGRAM` entries look up `Program::trigger_by_routine` and test
+//! seat, `this`, filter on `chars` (pre-batch for look-back, post-batch for
+//! enters), and `Program::trigger_cond` via `super::cond::holds`.
 
 pub(crate) mod chapter;
+pub(crate) mod control_change;
+mod created;
 mod energy;
+mod keyword;
 
 use super::{Seen, condition_holds, dmgtrig, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
@@ -41,6 +28,8 @@ use gx_view::trig_index::condition;
 /// or "blocks" trigger (03, 08 "Bucket keys").
 const ENTERED_ATTACKER: u8 = 1;
 const ENTERED_BLOCKER: u8 = 2;
+/// `DeclareBlocker` flags bit 2: an attacker becomes blocked with no blocker.
+const BECOMES_BLOCKED: u8 = 4;
 
 /// The `BLOCKERS_DECLARED` `Act`'s flags bit 0: the attacker's combat row is
 /// marked blocked (CR 509.1h), even when nothing blocks it any more.
@@ -69,6 +58,10 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
             seat_ok(t.seat, event_seat(g, at.ev), ctl)
                 || gx_state::mutant::on("becomes-target-seat-ignored")
         }
+        (On::Connives, act_kind::CONNIVED) => true,
+        (On::Fights, act_kind::FOUGHT) => true,
+        (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
+        (On::Crewed, act_kind::CREWED) => true,
         _ => false,
     }
 }
@@ -77,15 +70,25 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
 fn declared_cause(cause: u8) -> bool {
     matches!(
         cause,
-        act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET
+        act_kind::BLOCKERS_DECLARED
+            | act_kind::BECOMES_TARGET
+            | act_kind::CONNIVED
+            | act_kind::EXERTED
+            | act_kind::FOUGHT
+            | act_kind::CREWED
     )
 }
 
 /// The seat relation the object path tests the row's subject against: the
-/// row's own, except a becomes-a-target row's, which is the targeting
-/// player's ([`declared_ok`]).
+/// row's own, except rows that already checked seats (`BecomesTarget`, `ControlChange`).
 fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
-    if t.on == gx_prog::spell::On::BecomesTarget {
+    if matches!(
+        t.on,
+        gx_prog::spell::On::BecomesTarget
+            | gx_prog::spell::On::ControlChange
+            | gx_prog::spell::On::Exerts
+            | gx_prog::spell::On::Crewed
+    ) {
         seat::ANY
     } else {
         t.seat & seat::RELATION
@@ -93,8 +96,9 @@ fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
 }
 
 /// Engine point (CR 509.3a): only the first blocker of an attacker triggers.
-fn later_blocker_dropped<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
-    gx_state::mutant::on("block-trigger-first-blocker-only") && already_blocked(g, obj)
+fn later_blocker_dropped<G: EmitStore + ?Sized>(g: &mut G, blocker: u32, attacker: u32) -> bool {
+    gx_state::mutant::on("block-trigger-first-blocker-only")
+        && not_first_blocker(g, blocker, attacker)
 }
 
 /// Whether row `t` is a "becomes blocked by a creature" row (CR 509.3d): a
@@ -131,30 +135,36 @@ fn block_ok<G: EmitStore + ?Sized>(
 ) -> bool {
     // Engine point (CR 509.3b): "blocks" also hears a block an effect made.
     let hears = !blocked_by(t) && gx_state::mutant::on("blocks-hears-entered");
+    // CR 509.3a, 509.3d: an attacker made blocked by an effect is no block pair.
+    if ev.flags() & BECOMES_BLOCKED != 0 {
+        return false;
+    }
     if ev.flags() & ENTERED_BLOCKER != 0
         && !hears
         && (!blocked_by(t) || gx_state::mutant::on("blocked-by-skips-entered"))
     {
         return false;
     }
-    if later_blocker_dropped(g, ev.b) {
+    if later_blocker_dropped(g, ev.a, ev.b) {
         return false;
     }
     // Engine point (CR 509.3d): "becomes blocked by" fires for the first
     // blocker only.
     !(blocked_by(t)
         && gx_state::mutant::on("blocked-by-first-blocker-only")
-        && already_blocked(g, ev.b))
+        && not_first_blocker(g, ev.a, ev.b))
 }
 
-/// Whether a second block pair names attacker `obj`: the pair of the event
-/// being observed is in the table already, so this blocker is not the first.
-fn already_blocked<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+/// Whether an earlier live block pair names `attacker` with another blocker.
+fn not_first_blocker<G: EmitStore + ?Sized>(g: &mut G, blocker: u32, attacker: u32) -> bool {
     use crate::control::combat::{n_pairs, pair, row};
-    let blocks = |g: &mut G, p: usize| {
-        pair(g, p).is_some_and(|pr| row(g, usize::from(pr.attacker)).is_some_and(|c| c.obj == obj))
-    };
-    (0..n_pairs(g)).filter(|&p| blocks(g, p)).count() > 1
+    (0..n_pairs(g))
+        .find_map(|p| {
+            let pr = pair(g, p)?;
+            let a = row(g, usize::from(pr.attacker))?;
+            (a.obj == attacker).then(|| row(g, usize::from(pr.blocker)).map(|b| b.obj))?
+        })
+        .is_some_and(|first| first != blocker)
 }
 
 /// Whether the `ZoneMove` at `at` counters a spell (CR 701.6a): cause
@@ -242,8 +252,9 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 }
         }
         gx_prog::spell::On::Enter => from_zone_ok(g, t, at),
-        // CR 707.10, 112.2: the copy of a spell, never a copied ability.
         gx_prog::spell::On::CopiesSpell => copies_spell(g, at),
+        gx_prog::spell::On::ControlChange => control_change::seats_ok(g, t, at, ctl),
+        gx_prog::spell::On::CreatesToken => created::ok(g, at),
         _ => true,
     }
 }
@@ -481,7 +492,9 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 508.3a: an attack row that names a defender rejects an attack
         // on anyone else, then falls through to the attacker's own test; a
         // plain "whenever a creature attacks" carries no such bit.
-        Some(K::DeclareAttacker) if t.seat & (seat::DEFENDER | seat::WALKERS) != 0 => {
+        Some(K::DeclareAttacker)
+            if t.seat & (seat::DEFENDER | seat::WALKERS | seat::OTHERS) != 0 =>
+        {
             let ok = super::attack::defender_of(g, d, at)
                 .is_some_and(|def| super::attack::accepts(t.seat, def, ctl));
             if !ok {
@@ -504,25 +517,17 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
         Some(K::SetFace) if t.on == gx_prog::spell::On::ClassLevel => return false,
-        // CR 508.3f, 509.3e, 509.3g: the declaration of blockers names each
-        // attacker it counts, so these rows fall through to the object path
-        // (subject, `this` relation, filter).
-        // CR 603.2, 115.1: a permanent becomes a target, the same way.
+        Some(K::Designate) if !keyword::monstrous_ok(t.on, ev) => return false,
+        // CR 508.3f, 509.3e, 509.3g, 115.1, 701.50f: object-naming `Act` rows
+        // fall through to the object path (subject, `this` relation, filter).
         Some(K::Act) if declared_cause(ev.cause) => {
             if !declared_ok(g, t, at, ctl) {
                 return false;
             }
         }
-        // CR 701.62b ("whenever a player manifests dread"), CR 701.54d
-        // ("whenever the Ring tempts you") and CR 700.13 (a crime).
+        // CR 701.62b, 701.54d, 700.13: seat-only `Act` rows.
         Some(K::Act) => {
-            let want = match t.on {
-                gx_prog::spell::On::ManifestDread => act_kind::MANIFEST_DREAD,
-                gx_prog::spell::On::RingTempts => act_kind::RING_TEMPTS,
-                gx_prog::spell::On::CommitsCrime => act_kind::CRIME,
-                _ => return false,
-            };
-            return ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl);
+            return keyword::seat_act_ok(t, ev, event_seat(g, ev), ctl);
         }
         // CR 603.2, 120.1, 615.13: damage dealt, or prevented, is the dmgtrig family's.
         Some(K::DamageDealt | K::ShieldUse) => return dmgtrig::matches(g, d, prog, t, e, at, ctl),
@@ -540,11 +545,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if (rel == this::SOURCE && !same && !any_blocker) || (rel == this::OTHER && same) {
         return false;
     }
-    // CR 603.10c: "whenever this becomes unattached" fires on leaving,
-    // unattaching, or re-attaching to a different host only if the permanent
-    // was attached before the batch (store is pre-batch in phase 2). Reading
-    // `s.attached` directly ensures SBA 704.5n/p unattaching after the host
-    // already left (stale `attached`) still triggers.
+    // CR 603.10c: "whenever this becomes unattached" requires prior attachment.
     if t.on == gx_prog::spell::On::Unattached {
         let prev = slot_of(g, at.subject)
             .and_then(|si| g.regions().slots.get(si))
@@ -553,30 +554,26 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return false;
         }
     }
-    if t.seat == seat::ANY && t.filter.is_any() {
+    if (t.seat == seat::ANY || t.on == gx_prog::spell::On::ControlChange) && t.filter.is_any() {
         return true;
     }
     let v = d.view();
     let si = slot_of(g, filter_subject(t, at));
-    let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
+    let Some(ch) = keyword::subject_chars(g, &v, t.on, si, filter_subject(t, at)) else {
         return false;
     };
-    // CR 122.6, 122.6a: the seat bits of a counters row the entry staged name
-    // the player who put the counters, which that row carries; every other
-    // row's seat is its subject's controller. The relation alone: an attack
-    // row's higher bits ([`seat::FIRST`], [`seat::EACH_PLAYER`],
-    // [`seat::DEFENDER`], [`seat::WALKERS`]) say which defence the row waits
-    // for, never which relation the object stands in.
-    let who = subject_seat(g, t, at, si, ch.controller());
+    // CR 122.6: counters seat is the placer; every other row's seat is the subject's controller.
+    let who = subject_seat(g, t, at, si, (ch.controller(), ctl));
     if !seat_ok(object_seat(t), who, ctl) {
         return false;
     }
-    t.filter.is_any() || {
+    t.filter.is_any() || created::ignores_filter(t.on) || {
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch));
         came_from(&mut c, (t, e), at, r.n);
+        control_change::prior_controller(&mut c, slot, t, at);
         let attached = if t.filter.reads_attached() {
             super::attached_of(r.slots, e.source)
         } else {
@@ -588,6 +585,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             attached,
             source_card: 0,
             protector: crate::chosen::protector_cx(g, &t.filter, e.source),
+            source_name: crate::filter_cx::source_name(g, &v, prog, &t.filter, e.source, 0),
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom
@@ -627,11 +625,12 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
     t: &gx_prog::spell::Trigger<'_>,
     at: &Seen<'_>,
     si: Option<usize>,
-    ctl_of: u8,
+    (ctl_of, ctl): (u8, u8),
 ) -> u8 {
     let ev = at.ev;
     match ev.event_kind() {
         Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
+        Some(K::ZoneMove) if t.on == On::CreatesToken => created::creator(ev, ctl_of, ctl),
         Some(K::ZoneMove | K::CastCommitted) if t.on == gx_prog::spell::On::LeaveGraveyard => {
             if gx_state::mutant::on("leaves-graveyard-reads-mover") {
                 event_seat(g, ev)

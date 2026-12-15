@@ -1,6 +1,6 @@
 # Two creatures with lifelink deal combat damage at the same time: their
-# controller gains life from each, and "whenever you gain life for the first
-# time each turn" triggers once, on the first of those gains (CR 603.2, 119.9,
+# controller gains life from each, and a trigger on the first life gain each
+# turn fires once, on the first of those gains (CR 603.2, 119.9,
 # 120.3f, 702.15b). Both gains are folded before either is observed, so the
 # tally of the first already holds the second's points.
 scenario two-lifelink-sources-dealing-damage-together-are-one-first-gain

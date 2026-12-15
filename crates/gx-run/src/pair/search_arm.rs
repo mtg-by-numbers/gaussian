@@ -88,6 +88,7 @@ use gx_view::ce::part::Program;
 
 use crate::pair::arm::{Arm, Bot, Pos};
 use crate::pair::clair_arm::ClairPol;
+use crate::pair::game::St;
 use crate::pair::live as lv;
 
 /// The walk depth of a `search-flat-<sims>` or `search-tree-<sims>` arm.
@@ -154,6 +155,7 @@ struct Seat {
     base: Bot,
     depth: depth::Tally, // this seat's leaves, added to the run's on drop
     qgap: qgap::Tally,   // this seat's root Q-gaps (`--report qgap`), likewise
+    reuse: reuse::Probe, // `--report reuse` (report only)
     /// The search the last answer ran, until taken ([`Arm::take_root`]).
     root: Option<tree::Outcome>,
 }
@@ -185,6 +187,7 @@ static DEPTHS: AtomicU64 = AtomicU64::new(0);
 /// The knob counters of every tree search: passes skipped (`skip_pass`), and
 /// the payment-plan edges merged, short and floating (`payment_plans`).
 static SKIPPED: AtomicU64 = AtomicU64::new(0);
+static QUIET: AtomicU64 = AtomicU64::new(0);
 static PLAN_MERGED: AtomicU64 = AtomicU64::new(0);
 static PLAN_SHORT: AtomicU64 = AtomicU64::new(0);
 static PLAN_FLOAT: AtomicU64 = AtomicU64::new(0);
@@ -282,6 +285,7 @@ pub fn of<'p>(
                 base,
                 depth: depth::Tally::ZERO,
                 qgap: qgap::Tally::ZERO,
+                reuse: reuse::Probe::NEW,
                 root: None,
             },
         }) as Box<dyn Arm + 'p>
@@ -307,6 +311,7 @@ pub(crate) fn clair<'p>(
             base,
             depth: depth::Tally::ZERO,
             qgap: qgap::Tally::ZERO,
+            reuse: reuse::Probe::NEW,
             root: None,
         },
     })
@@ -323,7 +328,7 @@ pub fn report() -> Option<String> {
         format!(
             "pair: tree cost: {n} searches; per search {:.1} nodes, {:.1} decisions walked, \
          {:.1} replayed, {:.2} diverged, {:.1} deep; {} declaration steps played by macro; \
-         transposition: {} probes, {} hits ({:.1}%); knobs per search: {:.2} skipped, \
+         transposition: {} probes, {} hits ({:.1}%); knobs per search: {:.2} skipped, {:.2} quiet, \
          {:.2} plans merged, {:.2} plans short, {:.2} plans floating, {:.2} plans exact; \
          plans played by the seat: {} searches listed a plan, {} chose one, {} played to the \
          cast, {} dropped; live pool at the cast: {} exact, {} short, {} floating; resume per \
@@ -339,6 +344,7 @@ pub fn report() -> Option<String> {
             TT_HITS.load(Ordering::Relaxed),
             hit_rate(),
             per(&SKIPPED),
+            per(&QUIET),
             per(&PLAN_MERGED),
             per(&PLAN_SHORT),
             per(&PLAN_FLOAT),
@@ -455,6 +461,7 @@ fn count(o: &tree::Outcome, worlds: u32) {
     TT_HITS.fetch_add(u64::from(o.tt_hits), Ordering::Relaxed);
     DEPTHS.fetch_add(u64::from(o.max_depth), Ordering::Relaxed);
     SKIPPED.fetch_add(u64::from(o.skipped), Ordering::Relaxed);
+    QUIET.fetch_add(u64::from(o.quiet), Ordering::Relaxed);
     PLAN_MERGED.fetch_add(u64::from(o.plan_merged), Ordering::Relaxed);
     PLAN_SHORT.fetch_add(u64::from(o.plan_short), Ordering::Relaxed);
     PLAN_FLOAT.fetch_add(u64::from(o.plan_float), Ordering::Relaxed);
@@ -535,6 +542,7 @@ impl Seat {
         if !searched(dec, prev) {
             return base.unwrap_or_else(|| self.base.answer(pos, dec, codes, cx));
         }
+        self.reuse_before(s.tree(), &*pos.g, dec);
         let scx = SearchCtx { seed: cx.seed };
         let live = (&mut *pos.g, &mut *pos.d, &mut *pos.x);
         let sole = s.answer_sole(live, dec, codes, &scx, &self.cfg);
@@ -546,6 +554,7 @@ impl Seat {
         count(&o, self.cfg.worlds);
         self.depth.add(&o);
         self.qgap.add(&o);
+        self.reuse_after(&*pos.g, o.searched);
         self.root = Some(o);
         if o.choice != o.base {
             let class =
@@ -581,6 +590,16 @@ impl Arm for SearchArm<'_> {
         self.st.prev = None;
         self.st.decl = None;
         self.st.follow = Follow::NONE;
+        self.st.reuse.reset(seat);
+    }
+
+    fn saw(&mut self, g: &St, dec: &Decision, codes: &[u32], i: u16) {
+        let tree = match &self.s {
+            Engine::Tree(s) => s.tree(),
+            Engine::TreeHbot(s) => s.tree(),
+            _ => return,
+        };
+        self.st.see(tree, g, dec, codes, i);
     }
 
     fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16 {
@@ -618,5 +637,8 @@ impl Arm for SearchArm<'_> {
 
 mod depth;
 pub mod qgap;
+pub mod reuse;
+#[cfg(test)]
+mod reuse_tests;
 #[cfg(test)]
 mod tests;

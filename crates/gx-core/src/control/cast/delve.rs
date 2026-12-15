@@ -219,7 +219,8 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let at = choose::push(cx, &spec)?;
     visit_yard(cx, seat, None, None, |cx, slot| {
         choose::object::mark(cx, at, slot).map(|()| true)
-    })
+    })?;
+    choose::clamp_bounds(cx, at)
 }
 
 /// The pick list closed with `n` cards picked: each pays one generic of the

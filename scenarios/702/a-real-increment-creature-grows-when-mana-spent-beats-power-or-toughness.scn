@@ -1,0 +1,81 @@
+# CR 702.191a: increment is a trigger on its controller casting a spell, with an
+# intervening condition (CR 603.4): the mana spent to cast the spell is
+# greater than the creature's power or its toughness. It then adds a +1/+1
+# counter. The real 3/4 with increment (Oracle id
+# 9494c499-6ead-491f-aeb0-6dbfac4d960c) sees three vanilla creature spells.
+# Three mana is not greater than power 3 or toughness 4: no trigger. Four is
+# greater than the power only: it triggers and the creature becomes 4/5. Five
+# beats the power of 4 again: one more counter, 5/6. Four seats.
+scenario a-real-increment-creature-grows-when-mana-spent-beats-power-or-toughness
+cites 702.191 702.191a
+source cr-rule 702.191a
+seats 4
+format commander
+tag keyword trigger counter oracle multiplayer
+def "Hungry Giraffe" oracle 9494c499-6ead-491f-aeb0-6dbfac4d960c
+def "Cheap Brute" oracle 092f2c34-1f75-4998-b219-2cf1ca73656d
+def "Mid Brute" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Big Brute" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+
+[setup]
+card p1 battlefield "Hungry Giraffe" as @grower
+card p1 hand "Cheap Brute" as @cheap
+card p1 hand "Mid Brute" as @mid
+card p1 hand "Big Brute" as @big
+mana p1 {9}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cheap
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cheap battlefield
+events TriggerPend 0
+stats @grower 3 4
+
+[actions]
+p1 cast @mid
+
+[expect]
+events TriggerPend 1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @grower +1/+1 1
+stats @grower 4 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @big
+
+[expect]
+events TriggerPend 2
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @grower +1/+1 2
+stats @grower 5 6

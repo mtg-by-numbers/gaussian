@@ -1,0 +1,45 @@
+# Four seats. A meld card's ability picks, among the creatures on the battlefield,
+# the one the program names as its meld pair (CR 701.42b) and melds with it
+# (CR 701.42a): a stand-in decoy of the same kind beside it is left alone. The ability names
+# no partner and no melded card: the engine reads both from the source's pair.
+scenario a-meld-card-finds-the-partner-its-program-names-among-same-kind-cards
+cites 701.42b
+source cr-rule 701.42b
+seats 4
+format commander
+tag meld filter
+def "Joined Giant" creature 9/10 colour W
+def "Left Stand In" creature 3/2 colour W layout meld meld-with "Right Stand In" "Joined Giant" activated {0} "LOAD r2, ctx.self; CHOOSE_OBJ r0, #0, ctx.controller; FOR_EACH_IN r1, s0, #5; MELD r2, r1, #0; NEXT #2; RET" filter "creature meld-partner you-control"
+def "Right Stand In" creature 2/1 colour W layout meld meld-with "Left Stand In" "Joined Giant"
+def "Decoy Stand In" creature 2/2 colour W
+
+[setup]
+card p1 battlefield "Left Stand In" as @left
+card p1 battlefield "Decoy Stand In" as @decoy
+card p1 battlefield "Right Stand In" as @right
+await @giant "Joined Giant"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @left
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @right
+
+[expect]
+zone @giant battlefield
+zone @decoy battlefield
+count p1 battlefield 2
+count p1 exile 0

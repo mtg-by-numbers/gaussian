@@ -16,6 +16,8 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
 
+#[path = "airbend.rs"]
+mod airbend;
 #[path = "copy_value.rs"]
 mod copy_value;
 #[path = "delay.rs"]
@@ -122,6 +124,8 @@ impl Exec<'_> {
                 return self.turns_step::<J, L, G, C>(g, d, log, chance, at);
             }
             Opcode::EnterBlocking => self.enter_blocking_step(g, d, at)?,
+            // CR 509.1h: an unblocked attacker becomes blocked.
+            Opcode::BecomeBlocked => self.become_blocked_step(g, at)?,
             // CR 508.7: choose again what an attacking creature attacks.
             Opcode::Reselect => self.reselect_step(g, d, at)?,
             Opcode::PhaseOut
@@ -141,6 +145,8 @@ impl Exec<'_> {
             }
             // CR 601.3: a this-turn cast permission on one card.
             Opcode::MayCast => self.may_cast_step(g, at)?,
+            // CR 305.1, 601.3: a this-turn play permission on one graveyard card.
+            Opcode::MayPlay => self.may_play_step(g, at)?,
             // CR 607.2a: the cards an ability's source linked.
             Opcode::LinkedSet => self.linked_set_step::<J, L, G>(g, d, log, at)?,
             // CR 707.2: an object's copiable values (CORE-4).
@@ -157,7 +163,7 @@ impl Exec<'_> {
             // CR 701.19c: a destroy no regeneration shield replaces.
             Opcode::DestroyNoRegen => self.destroy_no_regen_step::<J, L, G>(g, d, log, at)?,
             // CR 601.2, 305.1: exile the top cards, playable for a time (M1P impulse lane).
-            Opcode::ImpulseExile => self.m1p_impulse_step(g, at)?,
+            Opcode::ImpulseExile => self.m1p_impulse_step::<J, L, G>(g, d, log, at)?,
             // CR 701.20, 401.4: look at the top cards and take some (M1P look lane).
             Opcode::LookArrange => self.m1p_look_step(at, Opcode::LookArrange)?,
             // CR 500.8, 506.1: an additional combat phase (M1P combat lane).
@@ -181,6 +187,8 @@ impl Exec<'_> {
             // CR 603.2h: the once-each-turn action's test and its record.
             Opcode::OnceTaken => self.once_taken_step(g, at)?,
             Opcode::OnceMark => self.once_mark_step(g, at)?,
+            // CR 701.65a: exile the permanent for its owner to cast for {2}.
+            Opcode::Airbend => self.airbend_step(g, at)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers

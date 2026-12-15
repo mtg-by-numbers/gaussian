@@ -1,5 +1,5 @@
-# "Enchanted creature has flying. Enchanted creature can block only creatures
-# with flying" on a real Aura (Oracle id eda37caa-d676-460a-804b-3ba9d8a8d044)
+# A real Aura (Oracle id eda37caa-d676-460a-804b-3ba9d8a8d044) gives the
+# enchanted creature flying and lets it block only flyers; it
 # compiles to one combat check whose blocker side is the object it is
 # attached to (CR 509.1b, 303.4m): the enchanted vanilla creature (Oracle id
 # 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is offered as a blocker of the flying

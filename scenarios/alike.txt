@@ -6,10 +6,13 @@
 # take it out or give the pair a line here (the alike_check test).
 ActivationTimeTriggersAreLost CastTimeTriggersAreLost ActivationTimeTriggersAreLost: triggers put on stack by an activation are popped; CastTimeTriggersAreLost: triggers put on stack by a cast are popped
 AdventureInsetTakesMainTypes InsetSpellKeepsCardFace AdventureInsetTakesMainTypes: compile gives the inset the main face types; InsetSpellKeepsCardFace: inset spell on the stack reads face 0
+AirbendOnlyExiles AirbentPaysManaCost AirbendOnlyExiles: the compile only exiles the permanent and gives no permission; AirbentPaysManaCost: the engine lists the cast at the card's own mana cost
 AppliedSetsDropped ChildrenStartUnapplied AppliedSetsDropped: applied sets of waiting runs cleared after a decision; ChildrenStartUnapplied: new child rows start with an empty applied set
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AttackWatchCountsAny ConditionIgnored AttackWatchCountsAny: attack tally counts every attacker, filter ignored; ConditionIgnored: held permission never asks its condition
 BattleCryInstancesRedundant OnlyFirstInstanceTriggers BattleCryInstancesRedundant: program build keeps only the first trigger row; OnlyFirstInstanceTriggers: trigger index skips every trigger after the first
+BeforeAtkOpenInDeclareStep BeforeAtkZero BeforeAtkOpenInDeclareStep: the before-attackers window stays open for an activation throughout the declare attackers step; BeforeAtkZero: it stays open there only while zero attackers are declared
+BeforeBlkZero CombatWindowOpensInMain1 BeforeBlkZero: the before-blockers window stays open when zero blockers are declared; CombatWindowOpensInMain1: the during-combat window also opens in the first main phase
 BoastAttackGateDropped BoastOnceEachTurnDropped BoastAttackGateDropped: attacked-this-turn condition dropped; BoastOnceEachTurnDropped: once-each-turn limit dropped
 BoundCountClobbered InvestigateCountedOnce BoundCountClobbered: compile branch test reuses the bound count register; InvestigateCountedOnce: lowering makes one clue for each-opponent count
 BrawlNoCommanderRule BrawlNoPlaneswalker BrawlNoCommanderRule: Brawl has no commander rule; BrawlNoPlaneswalker: Brawl commander cannot be a planeswalker
@@ -17,8 +20,8 @@ CaseSolveSkipped SolvedDesignationDropped CaseSolveSkipped: solve trigger resolv
 CastPassesPriority ResolvePassesPriority CastPassesPriority: seat passes priority at once after a cast; ResolvePassesPriority: seat passes priority again after a resolution
 CastSpellNotANewSource OwnCastStackRowUnlisted CastSpellNotANewSource: new spell is not a trigger source; OwnCastStackRowUnlisted: spell lists no own cast row
 CastTargetsDropped CastTargetsNegated CastTargetsDropped: cast trigger drops its target test; CastTargetsNegated: cast trigger target test inverted
-ClashBeatsOnlyOne ClashWinsTies ClashBeatsOnlyOne: clash compares against the last card only; ClashWinsTies: clash tie in mana value wins
 ClashCasterDecides ClashControllerFirst ClashCasterDecides: caster chooses for every seat; ClashControllerFirst: each seat chooses, caster first
+ClashEveryone ClashOpponentNotChosen ClashEveryone: every player clashes, none chosen; ClashOpponentNotChosen: the clash is with the first other seat, not the caster's pick
 CloakHasNoWard CloakNoWard CloakHasNoWard: core cloaks with the manifest profile; CloakNoWard: test program maps cloak profile to a plain face
 ColourlessNotMana GreenNotMana ColourlessNotMana: colourless units vanish from the pool; GreenNotMana: green units vanish from the pool
 CommandCardListsNothing TriggerListedFromYards CommandCardListsNothing: command-zone triggers never listed; TriggerListedFromYards: triggers also listed from graveyards
@@ -43,7 +46,6 @@ FightEachNeverFights FightEachPairsTheTokens FightEachNeverFights: fight is a no
 FinalChapterIsChapterCount SagaFinalIsFirstChapter FinalChapterIsChapterCount: final chapter is the count of chapters; SagaFinalIsFirstChapter: final chapter is the lowest number
 FlankingExtraInstanceDropped FlankingOneInstance FlankingExtraInstanceDropped: one instance dropped when several; FlankingOneInstance: always counts one instance
 FlashListedOnlyInMainPhases NoFlash FlashListedOnlyInMainPhases: flash cast hidden outside main phases; NoFlash: card table drops flash
-ForManaTriggerUsesStack PotentialMissesForManaTrigger ForManaTriggerUsesStack: mana trigger row loses its marker, uses the stack; PotentialMissesForManaTrigger: potential leaves out the trigger extra mana
 FrontUpShowsBackSize PutDfcEntersBackFace FrontUpShowsBackSize: front face shows the back face size; PutDfcEntersBackFace: put double-faced card enters back face
 GrantTriggerOnRole SorcererNoScry GrantTriggerOnRole: role scope filter grants the trigger wrongly; SorcererNoScry: sorcerer role grants nothing
 HeldEndsWithTurn HeldForTheOwner HeldEndsWithTurn: held permission expires at end of turn; HeldForTheOwner: held permission goes to the owner
@@ -60,6 +62,7 @@ NoShroud ShroudReadAsHexproof NoShroud: card table drops shroud; ShroudReadAsHex
 NoWither WitherAsDamage NoWither: card table drops wither; WitherAsDamage: wither dealt as damage, not counters
 OneAtATime UnionArmsSplit OneAtATime: batch open and close removed; UnionArmsSplit: batch open moved just before the loop
 OpponentHistoryEvery OpponentHistoryStrict OpponentHistoryEvery: needs every opponent, not some; OpponentHistoryStrict: at-least compared as more-than
+OpponentsIncludeYou WalkerOwnLeader OpponentsIncludeYou: an opponents-only attack row also hears an attack on its controller; WalkerOwnLeader: an attacker of a planeswalker is its own player for the per-player leader
 OwnReductionNotInHand SelfStaticOnlyOnBattlefield OwnReductionNotInHand: engine zeroes in-hand own reduction; SelfStaticOnlyOnBattlefield: program drops the reduce casting rows
 PaidNumbersSwapped PaidSecondNumberIsTheFirst PaidNumbersSwapped: second number takes the other of power and toughness; PaidSecondNumberIsTheFirst: second number repeats the first
 PendingSourceIsFirstPermanent StackedSourceIsFirstPermanent PendingSourceIsFirstPermanent: waiting trigger row source rewritten; StackedSourceIsFirstPermanent: stack object source rewritten

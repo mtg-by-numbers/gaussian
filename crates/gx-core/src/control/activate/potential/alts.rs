@@ -8,8 +8,8 @@
 //! {C}` (class 0) and `{T}: add {W}` / `{T}: add {U}` (class 64) has two
 //! buckets, one per class, because one mana unit carries one class; the
 //! source makes one unit under one of them (it taps once, CR 605.3a). Per type the first
-//! ability adding it names the unit's key, so abilities that share a key stay
-//! one unit with every type in its mask.
+//! ability adding it names the unit's key, unless a later one adds it without a
+//! restriction, so abilities that share a key stay one unit with every type in its mask.
 
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
@@ -151,12 +151,25 @@ impl Alts {
 
     fn record_unit(&mut self, k: u16) {
         let t = usize::from(unit::ty(k));
-        if self.mask & (1 << t) == 0
-            && let Some(key) = self.keys.get_mut(t)
-        {
-            *key = k;
-        }
+        let seen = self.mask & (1 << t) != 0;
         self.mask |= 1 << t;
+        let Some(key) = self.keys.get_mut(t) else {
+            return;
+        };
+        if !seen {
+            *key = k;
+        } else if unit::class(*key) != 0
+            && unit::class(*key) != unit::class(k)
+            && !gx_state::mutant::on("first-ability-names-the-restriction")
+        {
+            // CR 106.6: mana that pays anything stands for mana of the same
+            // type that does not; two restrictions are two alternatives.
+            if unit::class(k) == 0 {
+                *key = k;
+            } else {
+                self.units = false;
+            }
+        }
     }
 
     fn record_const(&mut self, k: u16, amt: u8) {

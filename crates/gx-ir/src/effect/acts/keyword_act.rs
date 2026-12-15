@@ -1,0 +1,104 @@
+//! `gx-ir::effect::keyword_act`: the payload of [`super::Effect::KeywordAct`]
+//! (CR 701): keyword actions the engine performs as one action. Later actions
+//! append a variant here.
+
+use crate::filter::{ObjRef, ObjSet, PlayerRef};
+use crate::value::Value;
+
+/// One keyword action (CR 701).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KeywordAct {
+    /// The permanent connives `n` times at once (CR 701.50a): its controller
+    /// draws `n` cards, then discards `n` cards, and the permanent gets a
+    /// +1/+1 counter for each nonland card discarded this way (CR 701.50e).
+    /// A permanent gone from the battlefield connives by its last known
+    /// information: its last controller still draws and discards, and no
+    /// counter is put (CR 701.50c).
+    Connive(ObjRef, Value),
+
+    /// The player takes an extra turn after the current one (CR 500.7): the
+    /// turn is added right after the current turn, ahead of any extra turn
+    /// added earlier, so the newest is taken first. A seat that has left the
+    /// game takes none (CR 800.4a).
+    ExtraTurn(PlayerRef),
+    /// The source permanent becomes monstrous (CR 701.37a): when it is not
+    /// monstrous yet it gets `n` +1/+1 counters and the designation
+    /// (CR 701.37b); a monstrous or gone source does nothing at all
+    /// (CR 701.37a, 608.2b).
+    Monstrosity(Value),
+    /// The objects of the set phase out together as one batch, with what is
+    /// attached to them (CR 702.26g). A set that names none does nothing, and
+    /// a member that is gone is skipped.
+    PhaseOut(ObjSet),
+    /// The player manifests, cloaks or manifests dread (`kind`) the top of
+    /// their own library, `count` times, one card at a time (CR 701.40a,
+    /// 701.40e, 701.58a, 701.58e, 701.62a). The player is also the controller
+    /// of each new permanent; `count` is read once (CR 608.2h).
+    Manifest {
+        /// The acting player, whose library is used.
+        who: PlayerRef,
+        /// Which of the three actions.
+        kind: ManifestKind,
+        /// How many times; a number below one does nothing.
+        count: Value,
+    },
+    /// The Ring tempts the player (CR 701.54a): their Ring emblem is made on
+    /// the first tempt and its level rises by one (CR 701.54c); they choose a
+    /// creature they control as their Ring-bearer, when they control one; and
+    /// the event happens even with none (CR 701.54d). A seat that has left the
+    /// game is not tempted (CR 800.4a).
+    RingTempts(PlayerRef),
+    // #2378 (D-LABEL, appended)
+    /// It becomes day or night (CR 732.1): the game's designation is set to
+    /// that one, from neither or from the other; when it already is, nothing
+    /// happens and nothing is heard.
+    BecomeDayNight(crate::flow::DayNight),
+    // #5223 (appended)
+    /// The permanent is airbent (CR 701.65a): it is exiled, and for as long as
+    /// it stays exiled its owner may cast it by paying {2} rather than its
+    /// mana cost. A permanent that is gone is not exiled and gets no permission
+    /// (CR 608.2b); an airbent spell is not built.
+    Airbend(ObjRef),
+    /// Every permanent of the set is airbent together, as one batch (CR 701.65a,
+    /// 608.2f): "up to two target creatures", "any number of target
+    /// permanents", "all other creatures". A target that was not chosen, a
+    /// member that is gone and one that is not a permanent are skipped.
+    AirbendEach(ObjSet),
+    // SIGN: #5159 deck 117 (appended)
+    /// The source Vehicle becomes crewed (CR 702.122e): a crew ability of it
+    /// resolves, which a "whenever this becomes crewed" trigger hears.
+    BecomeCrewed,
+    /// `player` chooses one permanent of the battlefield set `host`, then any number of the
+    /// permanents of the battlefield set `what`, as the instruction resolves, and each of those
+    /// is attached to the host (CR 701.3a, 608.2d): one chosen permanent, then any number of
+    /// attachments moved onto it. With no host nothing is attached; what cannot be
+    /// attached to the pick stays where it is (CR 701.3b).
+    AttachAnyToChosen {
+        /// The Auras, Equipment or Fortifications that may be attached: a battlefield `Zone` set.
+        what: ObjSet,
+        /// Who chooses.
+        player: PlayerRef,
+        /// The permanents the host is chosen among: a battlefield `Zone` set.
+        host: ObjSet,
+    },
+    // #4760 (appended)
+    /// "Clash with an opponent" (CR 701.30a, 701.30b): the controller chooses
+    /// one opponent, and only those two players clash. Both reveal the top
+    /// card of their library; then each, in turn order from the active player,
+    /// may put theirs on the bottom (CR 701.30c); then the cards move together.
+    /// The effects run only when the controller's card has the greater mana
+    /// value: "if you win" (CR 701.30d). A tie is won by nobody. With no
+    /// opponent left nothing happens.
+    Clash(Vec<crate::effect::Effect>),
+}
+
+/// The three face-down actions of [`KeywordAct::Manifest`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ManifestKind {
+    /// Manifest (CR 701.40a).
+    Manifest,
+    /// Cloak (CR 701.58a).
+    Cloak,
+    /// Manifest dread (CR 701.62a).
+    Dread,
+}

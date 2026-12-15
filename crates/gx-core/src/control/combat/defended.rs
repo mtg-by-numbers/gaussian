@@ -104,11 +104,12 @@ pub(crate) fn defending_of_stack<G: EmitStore + ?Sized>(
     saved_attack_defender(g, prog, stack_obj)
 }
 
-/// The defending seat saved on an `On::Attacks` triggered ability's stack
-/// object (`counters_1` bits 0 to 15, stored as `seat + 1`; CR 508.5, 113.7a,
-/// 800.4a), or [`gx_prog::filter::NO_DEFENDING`] when `stack_obj` is not one
+/// The defending seat saved on an `On::Attacks` or `On::BlockersDeclared`
+/// triggered ability's stack object (`counters_1` bits 0 to 15 for an attack,
+/// `REF_SEAT` for a blocked trigger, stored as `seat + 1`; CR 508.5, 113.7a,
+/// 702.130a, 800.4a), or [`gx_prog::filter::NO_DEFENDING`] when `stack_obj` is not one
 /// or that seat has left the game. Engine point:
-/// `defending-fallback-ignores-on-attacks` omits the `On::Attacks` check.
+/// `defending-fallback-ignores-on-attacks` omits the trigger-kind check.
 fn saved_attack_defender<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
@@ -132,15 +133,24 @@ fn saved_attack_defender<G: EmitStore + ?Sized>(
     {
         return NONE;
     }
-    if !gx_state::mutant::on("defending-fallback-ignores-on-attacks")
-        && !prog
-            .trigger_by_routine(s.stack_ability)
-            .is_some_and(|t| t.on == gx_prog::spell::On::Attacks)
-    {
-        return NONE;
-    }
-    let Some(seat) = (s.counters_1 & 0xFFFF)
-        .checked_sub(1)
+    let (count, on) = (
+        s.counters_1 & 0xFFFF,
+        prog.trigger_by_routine(s.stack_ability).map(|t| t.on),
+    );
+    // CR 702.130a, 603.7c: a blocked trigger keeps the seat in `REF_SEAT` (its
+    // count rides in `counters_1`); an attack trigger in `counters_1`. Engine
+    // point: every trigger reads `counters_1`, a blocker count as a seat.
+    let by_count = gx_state::mutant::on("defending-fallback-ignores-on-attacks");
+    let saved = match on {
+        Some(gx_prog::spell::On::BlockersDeclared) if !by_count => {
+            crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
+        }
+        Some(gx_prog::spell::On::Attacks) => Some(count),
+        _ if by_count => Some(count),
+        _ => return NONE,
+    };
+    let Some(seat) = saved
+        .and_then(|x| x.checked_sub(1))
         .and_then(|x| u8::try_from(x).ok())
     else {
         return NONE;
@@ -254,6 +264,7 @@ pub(crate) fn defender_code<B: ?Sized>(
 
 /// [`YOUR_WALKER`](gx_prog::filter::defender::YOUR_WALKER) when the attacker in
 /// slot `si` attacks a planeswalker that `you` controls now (CR 508.1b, 506.4c),
+/// [`OTHER_WALKER`](gx_prog::filter::defender::OTHER_WALKER) for another seat's,
 /// else [`NONE`](gx_prog::filter::defender::NONE): a battle is neither (CR
 /// 310.8), and a planeswalker that left, stopped being one or changed
 /// controller is not one of yours, though the creature stays attacking.
@@ -265,7 +276,7 @@ fn walker_code<B: ?Sized>(
     (si, you): (usize, u8),
     f: &Filter,
 ) -> u8 {
-    use gx_prog::filter::defender::{NONE, YOUR_WALKER};
+    use gx_prog::filter::defender::{NONE, OTHER_WALKER, YOUR_WALKER};
     if !f.reads_walker() || gx_state::mutant::on("attacking-walker-not-counted") {
         return NONE;
     }
@@ -278,11 +289,20 @@ fn walker_code<B: ?Sized>(
     let Some(e) = chars::get(v, usize::from(slot)) else {
         return NONE;
     };
-    let mine = e.controller() == you || gx_state::mutant::on("attacking-walker-any-controller");
-    if chars::types(&e) & ty::PLANESWALKER != 0 && mine {
-        YOUR_WALKER
-    } else {
+    if chars::types(&e) & ty::PLANESWALKER == 0 {
+        return NONE;
+    }
+    // CR 506.4c: its controller now; an opponent's is the other relation's.
+    if e.controller() == you || gx_state::mutant::on("attacking-walker-any-controller") {
+        if gx_state::mutant::on("attacking-your-walker-is-an-opponents") {
+            OTHER_WALKER
+        } else {
+            YOUR_WALKER
+        }
+    } else if gx_state::mutant::on("attacking-opponents-walker-not-counted") {
         NONE
+    } else {
+        OTHER_WALKER
     }
 }
 

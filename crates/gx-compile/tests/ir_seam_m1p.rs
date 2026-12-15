@@ -334,11 +334,11 @@ fn one_of_cost_refuses() {
     assert_eq!(got, want("engine:m1p addcost not built"));
 }
 
-/// `CostPart::Behold` (CR 701.4).
+/// `CostPart::Behold` (CR 701.4a, 702.57b): the behold leg an activation pays
+/// (`gx-core` `activate::costs`), which forecast's reveal uses.
 #[test]
-fn behold_cost_refuses() {
-    let got = face(paid_with(CostPart::Behold(Filter::Any)));
-    assert_eq!(got, want("engine:m1p addcost not built"));
+fn behold_cost_compiles() {
+    assert_eq!(face(paid_with(CostPart::Behold(Filter::Any))), None);
 }
 
 // --- lanes kw, combat: the keywords.

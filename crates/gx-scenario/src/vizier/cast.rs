@@ -21,14 +21,27 @@ fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
         (L::BESTOW | L::ADVENTURE | L::OMEN | L::PROTOTYPE, Some(1) | None) => (0, 0, &[], None),
         (L::SPLIT, Some(2)) if afm => (2, 11, &[], None),
         (L::SPLIT, None) if afm && gy => (2, 11, &[], None),
-        (L::SPLIT, Some(2)) => (2, 1, &[], None),
+        (L::SPLIT | L::ROOM, Some(2)) => (2, 1, &[], None),
         (L::SPLIT, Some(3)) => (0, 2, &[], None),
-        (L::SPLIT, Some(1) | None) => (1, 1, &[], None),
+        (L::SPLIT | L::ROOM, Some(1) | None) => (1, 1, &[], None),
         (L::MODAL, Some(m @ (1 | 2))) if m0 == 0 => ((m - 1) as u8, 0, &[], None),
         (L::MODAL, None) if m0 == 0 => (0, 0, &[], None),
         (_, Some(m @ (1 | 2))) if alt && m0 == 0 => (0, 0, &[], Some(m == 2)),
         (L::NORMAL, Some(1 | 2)) if m0 == 0 && i.2 == 1 => (0, 0, &[], None),
         _ => (0, 0, ms, None),
+    }
+}
+
+/// The modes `plan` reads for a cast that says `face back`: the form `mode 2`
+/// names on an adventure, omen, modal double-faced or prototype card (CR 712.8b,
+/// 715.3, 719.3). A card with one face has no back to cast; a back that is not
+/// cast by name (a transforming card, split, room) stays unsupported.
+fn back_modes<'a>(i: CastInfo, ms: &[u32], buf: &'a [u32; 1]) -> Result<&'a [u32], Refusal> {
+    match i.0 {
+        _ if !ms.is_empty() => Err(Refusal::unsupported("action:face", "face with mode")),
+        L::ADVENTURE | L::OMEN | L::PROTOTYPE | L::MODAL => Ok(&buf[..]),
+        L::NORMAL => Err(Refusal::illegal("the card has no back face to cast")),
+        _ => Err(Refusal::unsupported("action:face", "back")),
     }
 }
 
@@ -167,10 +180,15 @@ impl Driver<'_> {
         &mut self,
         by: usize,
         card: &str,
-        modes: &[u32],
+        (modes, back): (&[u32], bool),
     ) -> Option<(String, (u8, u8))> {
         let h = self.handles.get(card)?.clone();
         let info = self.eng.cast_info(by as u8, &h)?.ok()?;
+        let modes = if back {
+            back_modes(info, modes, &[2]).ok()?
+        } else {
+            modes
+        };
         let (mut face, mut mode, _, _) = plan(info, modes);
         if info.0 == L::NORMAL {
             (face, mode) = info.4;
@@ -189,6 +207,7 @@ impl Driver<'_> {
             costs,
             x,
             hold,
+            back,
             ..
         } = a
         else {
@@ -201,6 +220,11 @@ impl Driver<'_> {
             return Err(Refusal::fault("a handle"));
         };
         let mut info = ok(self.eng.cast_info(*by as u8, &h))?;
+        let modes = if *back {
+            back_modes(info, modes, &[2])?
+        } else {
+            modes
+        };
         let (mut face, mut mode, sp, alt) = plan(info, modes);
         let km = lone_cost_mode(info, modes, alt);
         if prep.is_none() && info.4 != (2, 12) {

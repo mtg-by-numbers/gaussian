@@ -1,5 +1,5 @@
-# "Whenever an opponent casts a spell, you may draw a card unless that player
-# pays {1}" (CR 118.12a): the casting opponent is asked whether to pay. A
+# A trigger when an opponent casts a spell lets its controller draw unless
+# that caster pays {1} (CR 118.12a): the casting opponent is asked whether to pay. A
 # payment stops the draw; declining lets the trigger's controller draw.
 scenario a-real-cast-trigger-asks-the-caster-to-pay
 cites 118.12a

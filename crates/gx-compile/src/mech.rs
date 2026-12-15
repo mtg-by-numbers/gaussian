@@ -34,8 +34,9 @@
 //! - Morph (702.37a), megamorph (702.37b) and disguise (702.168a): records the
 //!   turn-face-up cost and disguise flag in [`Mech::morph`] and the megamorph
 //!   flag in [`Mech::megamorph`] (the face-down cast cost is always `{3}`,
-//!   CR 708.4). A noncreature face, `{X}` cost, or duplicate morph refuses
-//!   `engine:morph variant`. Its hybrid and Phyrexian symbols ride in
+//!   CR 708.4). A face of any card type may carry it (CR 702.37a: the card
+//!   is cast face down whatever it is). An `{X}` cost or a duplicate morph
+//!   refuses `engine:morph variant`. Its hybrid and Phyrexian symbols ride in
 //!   `Row::morph_legs` (`Program::morph_flex`); more than eight refuse
 //!   `engine:flex pip in ability cost`.
 //! - Rebound (702.88a): [`Mech::rebound`] on an instant or sorcery face,
@@ -70,7 +71,7 @@ use gx_prog::filter::atom;
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 use gx_prog::spell::{self, Pips, Target};
 
-use crate::filter::{Refusal, Site, Subtypes, compile, zone_code};
+use crate::filter::{Refusal, Site, Subtypes, compile, compile_with, fills, zone_code};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
@@ -80,6 +81,7 @@ pub mod encore;
 mod foretell;
 pub mod myriad;
 mod plot;
+mod reconfigure;
 mod suspend;
 
 /// [`Mech::attach`] codes, equal to `gx_view::ce::part::attach`.
@@ -192,6 +194,10 @@ pub fn bit(k: Keyword) -> u64 {
         // CR 702.73a: the face's signature bit; layer 4 reads it in every zone.
         Keyword::Changeling => kw::CHANGELING,
         Keyword::HexproofFrom(_) => kw::HEXPROOF_FROM,
+        // CR 702.168a: disguise is a static ability of the card, so the face
+        // up permanent has it; the face-down face has no keywords (708.2a).
+        // The wrong compile leaves the bit off.
+        Keyword::Disguise(_) if !crate::toggle::on("disguise-bit-not-compiled") => kw::DISGUISE,
         _ => 0,
     }
 }
@@ -445,7 +451,7 @@ pub(crate) fn contextual(compiled: &gx_prog::filter::Filter) -> bool {
 /// ([`PROTECTED_BY_CHOSEN`]), so a check reads the choice before it tests. A
 /// face past [`MAX_PROTECTION_FILTERS`] refuses.
 fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
-    let compiled = compile(f, Site::Other, st)?;
+    let compiled = compile_with(f, Site::Other, st, fills::CHOICE)?;
     if compiled == gx_prog::filter::Filter::ANY {
         row.mech.protection |= PROTECTED_FROM_EVERYTHING;
         return Ok(());
@@ -474,9 +480,16 @@ fn enchant(
         return Err("engine:enchant filter".into());
     }
     row.mech.attach = attach::AURA;
-    row.mech.enchant = h.types;
+    // Compile toggle (CR 303.4): wrong, an Aura's enchant keyword drops its
+    // host type restriction and accepts any permanent.
+    let types = if crate::toggle::on("aura-enchant-any-permanent") {
+        0
+    } else {
+        h.types
+    };
+    row.mech.enchant = types;
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
-    let mut t = Target::plain(battlefield, h.types, false);
+    let mut t = Target::plain(battlefield, types, false);
     // CR 702.5a, 303.4a: the enchant ability restricts the Aura
     // spell's target, and what the Aura may enchant (704.5m).
     if let Some(r) = h.controller {
@@ -617,7 +630,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::EquipWhere { cost, target } => return equip_where(cost, target, (c, row), st),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
         Keyword::Morph(m) | Keyword::Megamorph(m) | Keyword::Disguise(m) => {
-            if !c.is(gx_ir::filter::CardType::Creature) || m.x > 0 || row.mech.morph.is_some() {
+            if m.x > 0 || row.mech.morph.is_some() {
                 return Err("engine:morph variant".into());
             }
             // CR 107.4e, 107.4f, 602.2b: each symbol is announced as an
@@ -665,6 +678,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::StartYourEngines => return start_your_engines(row),
         Keyword::Myriad => return myriad::keyword(row),
         Keyword::Rebound => return rebound(c, row),
+        // CR 702.151a, 702.151b: two abilities and a type-loss static row.
+        Keyword::Reconfigure(m) => return reconfigure::keyword(m, c, row, st),
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {

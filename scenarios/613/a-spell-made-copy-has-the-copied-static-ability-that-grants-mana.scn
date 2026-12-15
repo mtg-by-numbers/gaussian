@@ -1,0 +1,42 @@
+# Four seats. A real instant (Oracle id c915f815-77d7-4e08-b178-82b29a58bb03)
+# makes a creature a copy of another creature until end of turn. The other
+# creature (Oracle id 0aeeb0d7-15a3-4722-ad67-8fc7fe89220d) has "Tokens you
+# control have '{T}: Add {G}.'": the copy has that static ability (CR 707.2),
+# so its controller's token taps for {G} and pays a one-green spell
+# (CR 613.1f, 611.3a).
+scenario a-spell-made-copy-has-the-copied-static-ability-that-grants-mana
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag copy token oracle multiplayer
+def "Stand-in Reflect" oracle c915f815-77d7-4e08-b178-82b29a58bb03
+def "Stand-in Grantor" oracle 0aeeb0d7-15a3-4722-ad67-8fc7fe89220d
+def "Bramble Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Pip" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Stand-in Seed" oracle 5f601f48-d24b-4883-9fde-b3f620e7c9ea
+
+[setup]
+card p1 battlefield "Bramble Cub" as @cub
+card p1 battlefield "Stand-in Seed" as @tok token
+card p1 hand "Stand-in Reflect" as @reflect
+card p1 hand "Stand-in Pip" as @pip
+card p2 battlefield "Stand-in Grantor" as @grantor
+mana p1 {1}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reflect target @cub target @grantor
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @cub Elf
+castable @pip

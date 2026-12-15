@@ -1,5 +1,5 @@
-# Real Aura granting +2/+2, trample, and "whenever enchanted creature deals
-# damage, you gain that much life" (Oracle id
+# Real Aura granting +2/+2, trample, and a trigger that gains its controller
+# life equal to any damage the enchanted creature deals (Oracle id
 # 15397a59-70a8-441f-abf7-230405a1602b; CR 120.3, 603.2c, 510.2): an enchanted
 # 2/2 becomes a 4/4 trampler; when blocked by a 1/1 it deals 1 combat damage to
 # the blocker and 3 to the defending player simultaneously, triggering once

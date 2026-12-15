@@ -20,11 +20,12 @@ use gx_ir::keyword::Keyword;
 
 mod costs;
 mod event;
+mod nest;
 mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
 mod unions;
-mod ward;
+pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
 pub(in crate::lower) use costs::{cost_part, count_one};
@@ -367,11 +368,24 @@ fn excess_rider(
     })
 }
 
+/// The first lane that lowers a pair (or triple) of instructions at `i`, a flip
+/// and the "if you win" after it included (`super::lanes::coin_flip`).
+fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    super::lanes::m1_t15::pair(ins, i)
+        .or_else(|| super::lanes::choose_act::pair(ins, i))
+        .or_else(|| super::lanes::sb_colour::split(ins, i))
+        .or_else(|| super::lanes::prevent_source::pair(ins, i))
+        .or_else(|| super::lanes::coin_flip::pair(ins, i))
+        .or_else(|| super::lanes::hand_discard::triple(ins, i))
+        .or_else(|| super::lanes::meld_chain::triple(ins, i))
+}
+
 /// Lowers a slice of `Instruction` values (shared by [`body`] and
 /// `flow::effects`), matching whole look-take, reveal-until and post-search
 /// reveal chains (`super::library::look`) before single-instruction arms.
 pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
     let _scope = super::library::SearchScope::enter();
+    let enclosing = nest::enclosing();
     let mut out = Vec::with_capacity(ins.len());
     let mut searched = Vec::new();
     let mut i = 0;
@@ -386,13 +400,14 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // damage source and its next-occurrence prevention
         // (`super::lanes::prevent_source`), or of a revealed hand and its
         // chosen discard (`super::lanes::hand_discard`).
-        if let Some((used, res)) = super::lanes::m1_t15::pair(ins, i)
-            .or_else(|| super::lanes::choose_act::pair(ins, i))
-            .or_else(|| super::lanes::sb_colour::split(ins, i))
-            .or_else(|| super::lanes::prevent_source::pair(ins, i))
-            .or_else(|| super::lanes::hand_discard::triple(ins, i))
-        {
+        if let Some((used, res)) = lane_pair(ins, i) {
             out.push(res?);
+            i += used;
+            continue;
+        }
+        // An optional cast with a step per outcome (`super::lanes::pay_by_cast`).
+        if let Some((used, res)) = super::lanes::pay_by_cast::pair(ins, i) {
+            out.extend(res?);
             i += used;
             continue;
         }
@@ -403,8 +418,12 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
             i += used;
             continue;
         }
-        // A noted set and the uses that read it again (`super::lanes::note_objects`).
-        if let Some((used, res)) = super::lanes::note_objects::run(ins, i) {
+        // A card chosen among those a destroy put into graveyards, put onto the
+        // battlefield changed (`super::lanes::arrive_changes`); a noted set and
+        // the uses that read it again (`super::lanes::note_objects`).
+        if let Some((used, res)) = super::lanes::arrive_changes::run(ins, i)
+            .or_else(|| super::lanes::note_objects::run(ins, i))
+        {
             out.extend(res?);
             i += used;
             continue;
@@ -423,12 +442,13 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
                     i.checked_sub(1).map(|j| &ins[j]),
                 )?);
             } else {
-                out.extend(effects_of(op)?);
+                out.extend(nest::effects_at(op, out.len(), enclosing)?);
             }
         } else {
             // A conditional or a choice (CR 608.2c, 608.2d): the flow
             // family, else today's refusal by the instruction's kind.
-            let e = match super::flow::instruction(inst) {
+            let r = nest::nested(inst, out.len(), enclosing);
+            let e = match r {
                 Some(r) => r?,
                 None => return Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
             };
@@ -479,6 +499,7 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    let x = &*super::lanes::m1_t13::tapper_body(x, ev);
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
     if let Some(r) = super::lanes::triggered(x, ev) {
         return r;
@@ -506,6 +527,14 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     };
     let (ev, lead) = cast_lead(ev, lead)?;
     let ev = &*ev;
+    // CR 603.2: "deals damage to a player who ...", that player tested at the event.
+    let matched = super::dmgtrig::matching(ev).transpose()?;
+    let (ev, lead) = match matched {
+        Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
+        Some((v, e)) => (std::borrow::Cow::Owned(v), Some(e)),
+        None => (std::borrow::Cow::Borrowed(ev), lead),
+    };
+    let ev = &*ev;
     // CR 702.105a, 508.1: "attacks a player with the most life" is the
     // source's attack with dethrone's test of the defender at the declaration.
     let (event, lead) = match super::atkdef::most_life(ev) {
@@ -522,6 +551,7 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // while the announcement and the body lower, so "not the card this became"
     // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to
     // hidden zones (hand, library) cannot track the moved card.
+    let event = super::lanes::m1p_combat::pair_subject(event, x.get("body"));
     let _moved_to = super::filter::self_moved_to(match &event {
         TriggerEvent::ZoneChange { to, objects, .. }
             if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
@@ -651,7 +681,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             if !matches!(origin, Some("Ordinary" | "Crew")) {
                 return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
             }
-            activated(x)
+            activated(x).map(|a| tapcost::crewed(a, origin == Some("Crew")))
         }
         Some("Triggered") => triggered(x, field(x, "event")),
         // A cost modifier (CR 601.2f) is the costred family's; any other

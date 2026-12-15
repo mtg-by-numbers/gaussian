@@ -4,8 +4,8 @@
 //! |---|---|---|
 //! | `Ability::Scoped` of the hand wrapping an `Activated` ability | `Ability::Scoped` (`Scoped { zone: Hand, .. }`) | 113.6b |
 //! | `Ability::Scoped` of the graveyard wrapping an `Activated` ability | `Scoped { zone: Graveyard, .. }` | 113.6b, 602.2 |
-//! | `Ability::Scoped` of the graveyard wrapping a `Static` over objects ("as long as this card is in your graveyard and you control a [filter], ...") | `Scoped { zone: Graveyard, .. }` around that `Ability::Static`, its condition on the static | 113.6b, 604.2, 611.3a |
-//! | `Ability::Scoped` of the graveyard wrapping a `Triggered` ability ("whenever ..., return this card from your graveyard ...") | `Scoped { zone: Graveyard, .. }` around that `Ability::Triggered`, listed while the card is in its owner's graveyard | 113.6b |
+//! | `Ability::Scoped` of the graveyard wrapping a `Static` over objects (a condition on the graveyard and on what its controller has) | `Scoped { zone: Graveyard, .. }` around that `Ability::Static`, its condition on the static | 113.6b, 604.2, 611.3a |
+//! | `Ability::Scoped` of the graveyard wrapping a `Triggered` ability (one that returns its own card from the graveyard) | `Scoped { zone: Graveyard, .. }` around that `Ability::Triggered`, listed while the card is in its owner's graveyard | 113.6b |
 //! | `ActivationOrigin::Cycling` (a search included: typecycling) | `Scoped.cycling` | 702.29a, 702.29e |
 //! | `DiscardKind::Cycling` | a kind this family owns; the event itself is the discard family's | 702.29c |
 //! | `Ability::Scoped` of the stack wrapping a `Triggered` ability on its own source's cast ("when you cast this spell") | that `Ability::Triggered`, listed while the spell is on the stack | 113.6k |
@@ -326,7 +326,7 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     }
     // A graveyard ability's cost need not move the card (CR 113.6b: it says
     // where it works, and a battlefield permanent is never in a graveyard).
-    if zone == ScopeZone::Hand && !discards_itself(&cost.parts) {
+    if zone == ScopeZone::Hand && !moves_itself(&cost.parts) {
         return Err(shape("scoped without discarding itself"));
     }
     Ok(Ability::Scoped(Box::new(Scoped {
@@ -335,6 +335,15 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
         reinforce: false,
         ability: lowered,
     })))
+}
+
+/// Whether a hand ability's cost discards its source or, as forecast does,
+/// reveals it (CR 702.57b).
+fn moves_itself(parts: &[CostPart]) -> bool {
+    discards_itself(parts)
+        || parts
+            .iter()
+            .any(|p| matches!(p, CostPart::Behold(Filter::SameObject(ObjRef::Source))))
 }
 
 /// The toggle `typecycling-draws` (a wrong compile, CR 702.29e): a cycling

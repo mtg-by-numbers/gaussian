@@ -193,3 +193,24 @@ pub fn cursor_event<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef) -> Option<Eve
         .get(cursor)
         .map(Event::from_bytes)
 }
+
+/// Every staged row of the suspended `Replace` frame `f`, copied into `out`,
+/// and the cursor row's place: the whole batch a CR 615.7 shield split is
+/// about, read without a context as [`cursor_event`] is. `None` when `f` is
+/// not a well-formed frame or `out` cannot hold its rows.
+pub fn batch_rows<G: EmitStore + ?Sized>(
+    g: &mut G,
+    f: FrameRef,
+    out: &mut [Event],
+) -> Option<(usize, usize)> {
+    let r = g.regions();
+    let o = Off::at(G::SLOTS);
+    let frame = Frame::new(r.frames, f).ok()?;
+    let k = usize::from(frame.u16_at(o.count()).ok()?);
+    let cursor = usize::from(frame.u16_at(o.cursor()).ok()?);
+    let rows = frame.rows(o.rows(), k).ok()?;
+    for (slot, b) in out.get_mut(..k)?.iter_mut().zip(rows) {
+        *slot = Event::from_bytes(b);
+    }
+    (cursor < k).then_some((cursor, k))
+}

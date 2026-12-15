@@ -1,8 +1,8 @@
 # A cost that discards or exiles a card, or taps a creature, can make X a number
-# of that object (CR 400.7j, 602.2b): "discard a creature card: you gain life
-# equal to its mana value", "exile a creature card from your graveyard: you
-# gain life equal to its power", "tap an untapped creature you control: you
-# gain life equal to its power". The number is the object's as it was paid:
+# of that object (CR 400.7j, 602.2b): discarding a creature card gains life
+# equal to its mana value, exiling a creature card from graveyard gains life
+# equal to its power, and tapping an untapped creature you control gains life
+# equal to its power. The number is the object's as it was paid:
 # the card in hand has mana value 3 and power 2, so a wrong number shows.
 scenario x-is-the-paid-cards-or-tapped-creatures-number
 cites 400.7j

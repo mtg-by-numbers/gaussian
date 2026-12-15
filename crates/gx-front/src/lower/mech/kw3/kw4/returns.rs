@@ -14,16 +14,14 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 
-/// CR 702.93a: undying is "When this permanent is put into a graveyard from
-/// the battlefield, if it had no +1/+1 counters on it, return it to the
-/// battlefield under its owner's control with a +1/+1 counter on it."
+/// CR 702.93a: undying is a dies trigger, only if it had no +1/+1 counter: it
+/// returns under its owner's control with one +1/+1 counter.
 pub(super) fn undying() -> Ability {
     returns(Counter::PlusOne, "undying-ignores-counters")
 }
 
-/// CR 702.79a: persist is "When this permanent is put into a graveyard from
-/// the battlefield, if it had no -1/-1 counters on it, return it to the
-/// battlefield under its owner's control with a -1/-1 counter on it."
+/// CR 702.79a: persist is a dies trigger, only if it had no -1/-1 counter: it
+/// returns under its owner's control with one -1/-1 counter.
 pub(super) fn persist() -> Ability {
     returns(Counter::MinusOne, "persist-ignores-counters")
 }

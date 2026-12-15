@@ -1,6 +1,6 @@
 # A granted ability keeps its activation instructions (CR 113.10a), its {T}
-# cost among them. A real enchantment: "Creatures you control have '{T}: Add
-# one mana of any color.'" (Oracle id 043f869d-b11c-4c0d-9591-2bf0df7bde55).
+# cost among them. A real enchantment lets creatures its controller controls
+# tap for one mana of any colour (Oracle id 043f869d-b11c-4c0d-9591-2bf0df7bde55).
 # With a creature p1 has controlled since the turn began, a {U} instant is
 # castable; once that creature is gone, the one left came under p1's control
 # this turn and cannot pay {T} (CR 302.6), so the instant is not castable.

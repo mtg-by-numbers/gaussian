@@ -1,0 +1,54 @@
+# CR 608.2d, 118.3: the same real creature (Oracle id
+# 3c7ea603-c985-4107-806b-a467b5fcca36) as in the search that puts the land
+# onto the battlefield. When an opponent controls more lands, its controller is
+# asked whether to put the found card onto the battlefield tapped; declining
+# leaves it for the instruction that follows, which puts it into the hand.
+# Four seats.
+scenario a-real-search-declined-puts-the-land-in-hand
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag cost counters search oracle multiplayer
+def "Counter Scout" oracle 3c7ea603-c985-4107-806b-a467b5fcca36
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 battlefield "Counter Scout" as @scout counter +1/+1 1
+card p1 battlefield "Ash Bear" as @marked counter +1/+1 1
+card p2 battlefield "Stand-in Plains" as @their_land
+card p1 library "Stand-in Plains" as @found
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @scout
+p1 choose @marked
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @found
+
+[actions]
+p1 choose @found
+
+[expect]
+decision p1 choose
+zone @found library
+
+[actions]
+p1 choose no
+
+[expect]
+zone @found hand
+

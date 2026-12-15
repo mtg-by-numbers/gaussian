@@ -78,7 +78,7 @@ fn line(set: &ObjSet, counter: Counter, c: &mut Compiled, t: &mut Text<'_>) -> R
 
 /// Compiles `PutOntoBattlefieldWithCounters` into `t` (CR 110.2a, 122.1,
 /// 122.6, 400.6, 608.2c).
-fn line_with(
+pub(super) fn line_with(
     set: &ObjSet,
     (controller, tapped): (PlayerRef, bool),
     (kind, count): (Counter, &Value),

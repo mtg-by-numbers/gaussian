@@ -522,6 +522,8 @@ impl Driver<'_> {
                     .all(|&c| self.picked.contains(&(c as usize)));
             let rule = order
                 || p.topic == "replacement"
+                // An exert the case does not name is declined (CR 508.1g, 701.43d).
+                || p.exert
                 || (p.topic == "statebased" && p.choices == [0, 1])
                 || (p.topic == "announce" && !p.mode && !p.done && p.choices.len() == 1);
             let forced = p.topic == "permanent"
@@ -532,6 +534,12 @@ impl Driver<'_> {
                 return Ok(());
             };
             let seat = usize::from(seat);
+            // CR 903.9b: the owner may decline a commander's move to the command
+            // zone; a case that does not say moves it nowhere.
+            if let Some(no) = p.decline {
+                self.apply(seat, Verb::Choose, vec![Arg::Int(i64::from(no))])?;
+                continue;
+            }
             if forced {
                 for &c in &p.choices {
                     self.apply(seat, Verb::Choose, vec![Arg::Int(i64::from(c))])?;

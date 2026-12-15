@@ -28,6 +28,11 @@ pub struct PendingChoice {
     /// The opponent a per-opponent yes/no question is about (myriad asks once
     /// for each, CR 702.116a), when the open decision is one.
     pub seat: Option<u8>,
+    /// Whether the decision is an attacker's optional exert (CR 508.1g, 701.43d).
+    pub exert: bool,
+    /// The code that declines the open replacement, when it is a commander's
+    /// move to its owner's hand or library that the owner may decline (CR 903.9b).
+    pub decline: Option<u32>,
 }
 
 /// A priority-decision action probed before settling the stack.
@@ -278,7 +283,7 @@ impl<G: Layout> Game<G> {
         Ok(Some(picked))
     }
 
-    fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
+    pub(super) fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
         use gx_core::control::{DecisionKind, Topic};
         let Some(dec) = self.pending()? else {
             return Ok(None);
@@ -337,7 +342,16 @@ impl<G: Layout> Game<G> {
             .and_then(|d| self.choose_frame_bounds(&d))
             .map_or(0, |(min, _, picked)| min.saturating_sub(picked));
         let seat = self.asked_seat(&dec);
+        let exert = {
+            let r = self.g.regions();
+            ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
+                f.kind == FrameKind::DeclareAttackers && f.pc == ctl::combat::attack::pc::EXERT
+            })
+        };
+        let decline = self.commander_decline(&dec, &choices);
         Ok(Some(PendingChoice {
+            decline,
+            exert,
             topic,
             required,
             ckind,
@@ -346,6 +360,28 @@ impl<G: Layout> Game<G> {
             mode,
             seat,
         }))
+    }
+
+    /// The decline code of an open replacement whose only entry is a commander's
+    /// 903.9b rules entry (the owner applies or declines it), read from the
+    /// legal list; `None` for any other decision.
+    fn commander_decline(&mut self, dec: &ctl::Decision, choices: &[u32]) -> Option<u32> {
+        use gx_core::control::Topic;
+        if dec.topic != Topic::Replacement {
+            return None;
+        }
+        let f = {
+            let r = self.g.regions();
+            ctl::frame_at(r.frames, r.control.used, dec.frame)?
+        };
+        let cand = ctl::replace::choices(&mut *self.g, f);
+        let mut cx = gx_view::derive::PullCx::new(&self.prog, &mut *self.walk);
+        let idx =
+            gx_view::repl_index::pull(&*self.g, &mut *self.d, &self.prog, &mut cx.work).ok()?;
+        let i = gx_view::repl_index::first(&cand)?;
+        let owner_decides = gx_view::repl_index::commander::owner_decides(&idx.entry(i));
+        let no = 0x8000 | i as u32;
+        (owner_decides && choices.contains(&no)).then_some(no)
     }
 
     fn madness_turn_priority(&mut self, seat: u8) -> Result<bool, Refusal> {
@@ -434,7 +470,6 @@ impl<G: Layout> Game<G> {
         let byte = |off: usize| r.frames.get(at + off).copied().unwrap_or(0);
         if byte(offset_of!(FrameChoose, ckind)) != kind::OBJECT | MIXED
             || byte(offset_of!(FrameChoose, min)) != 0
-            || byte(offset_of!(FrameChoose, max)) != u8::MAX
         {
             return false;
         }
@@ -448,7 +483,7 @@ impl<G: Layout> Game<G> {
             return false;
         };
         ctl::resolve::effect_of(&self.prog, slot)
-            .is_some_and(|sp| prev_op_is_proliferate(sp.ops, usize::from(res.pc)))
+            .is_some_and(|sp| prev_op_is_proliferate(sp.ops, sp.consts, usize::from(res.pc)))
     }
 
     fn proliferate_unmarked(
@@ -525,6 +560,8 @@ impl<G: Layout> Game<G> {
                     S::Suspend => land::action::SUSPEND,
                     S::Foretell => land::action::FORETELL,
                     S::Plot => land::action::PLOT,
+                    S::UnlockLeft => land::action::UNLOCK_LEFT,
+                    S::UnlockRight => land::action::UNLOCK_RIGHT,
                     S::FaceDown => return Ok(false),
                 };
                 return Ok(
@@ -612,13 +649,26 @@ fn battlefield_status(
     (s.zone == zone::battlefield(n) && s.status & status::PHASED_OUT == 0).then_some(s.status)
 }
 
-fn prev_op_is_proliferate(ops: &[gx_prog::op::d02_ir_program_filters::Op], pc: usize) -> bool {
-    use gx_prog::op::{Arg, Instr, Opcode};
-    let Some(w) = pc.checked_sub(1).and_then(|i| ops.get(i)) else {
+fn prev_op_is_proliferate(
+    ops: &[gx_prog::op::d02_ir_program_filters::Op],
+    consts: &[u32],
+    pc: usize,
+) -> bool {
+    use gx_prog::op::{Arg, Instr, Opcode, choose_objs};
+    let Some((add, ch)) = pc.checked_sub(2).and_then(|i| {
+        Some((
+            Instr::decode(*ops.get(i)?).ok()?,
+            Instr::decode(*ops.get(i + 1)?).ok()?,
+        ))
+    }) else {
         return false;
     };
-    matches!(
-        Instr::decode(*w),
-        Ok(ins) if ins.op == Opcode::ChooseObjs && matches!(ins.args[2], Arg::Ctx(_))
-    )
+    ch.op == Opcode::ChooseObjs
+        && add.op == Opcode::Add
+        && add.args[0] == ch.args[2]
+        && matches!(
+            add.args[2],
+            Arg::Const(k)
+                if consts.get(usize::from(k)).is_some_and(|&w| choose_objs::unpack(w).3 == choose_objs::COUNTERS)
+        )
 }

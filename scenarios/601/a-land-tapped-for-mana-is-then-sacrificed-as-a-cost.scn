@@ -1,6 +1,6 @@
-# Four seats. "The player activates mana abilities" before paying the total
-# cost, and "the player pays the total cost. ... Partial payments are not
-# allowed" in any order the player chooses (CR 601.2g, 601.2h). A sorcery
+# Four seats. Mana abilities are activated before the total cost is paid, and
+# the costs are paid in any order the player chooses, with no partial payment
+# (CR 601.2g, 601.2h). A sorcery
 # costing {R} with a required additional cost of sacrificing a land is cast by
 # a seat whose only land is the one that makes its red mana: the land is
 # tapped for mana and then sacrificed, and the spell is cast. A cost that

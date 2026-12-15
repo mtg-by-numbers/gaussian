@@ -8,6 +8,9 @@
 
 use super::walk::same;
 use super::*;
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
+use gx_state::store::d06_layers::CeRecord;
+use gx_view::ce::part::copy_val;
 
 /// A refresh from zero holds what the pulled views hold.
 fn zero(w: &mut World, what: &str) {
@@ -151,4 +154,55 @@ fn a_rollback_over_a_source_that_leaves() {
         assert_eq!(w.entries(), 1);
         zero(&mut w, "untapped");
     }
+}
+
+/// CR 707.2, 613.2a: a tapped source becomes a copy of a card with no gate: its
+/// own static is gone, the code with it; when the copy ends the gate is back.
+#[test]
+fn a_tapped_source_that_becomes_a_copy() {
+    let mut w = tapped_gate(SENTRY);
+    let mut r = CeRecord {
+        src: w.obj(0),
+        scope: w.obj(0),
+        routine: COPY,
+        regs: copy_val::to_regs(copy_val::pack(BYSTANDER, 0, 0)),
+        dur_kind: dur::END_OF_TURN,
+        ..CeRecord::ZERO
+    };
+    r.set_flags(ce_flag::LOCKED);
+    let mut words = [0u16; RECORD_WORDS];
+    assert!(record_to_words(&r, &mut words));
+    w.em_with(Event::new(EventKind::CeAdd, 0).with_c(0), &words);
+    assert!(w.rebuilds(), "the record came");
+    zero(&mut w, "copy");
+    is_quiet_again(&mut w, "copy");
+    w.em_with(Event::new(EventKind::CeEnd, 0).with_c(0), &[]);
+    assert!(w.rebuilds(), "the record went");
+    zero(&mut w, "copy ended");
+    w.turn(0, EventKind::Untap);
+    assert!(w.rebuilds(), "the gate is back");
+    assert_eq!(w.entries(), 1);
+    zero(&mut w, "untapped");
+}
+
+/// A source enters, taps and leaves between pulls of `ce` alone: the `chars`
+/// entry of its slot is older than the code `ce` recorded (zone byte 0). By
+/// reading, that can only keep a code too long, never drop one: the slot has
+/// the static now, so its leaving rebuilds.
+#[test]
+fn a_source_that_enters_and_leaves_between_two_pulls_of_ce() {
+    let mut w = sentry_board(BYSTANDER);
+    w.create(0, 3, SENTRY);
+    w.turn(3, EventKind::Tap);
+    assert!(w.rebuilds(), "the source entered");
+    assert_eq!(w.entries(), 0);
+    w.leave(3);
+    assert!(w.rebuilds(), "the source left before chars saw it");
+    zero(&mut w, "left");
+    // The code went with it: a creature entering and leaving is quiet.
+    w.create(2, 4, TAPPER);
+    assert!(!w.rebuilds(), "a creature enters");
+    w.leave(4);
+    assert!(!w.rebuilds(), "it leaves");
+    zero(&mut w, "quiet");
 }

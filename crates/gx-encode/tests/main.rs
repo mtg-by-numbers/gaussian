@@ -18,6 +18,7 @@ macro_rules! files {
 
 files! {
     card_facts = "card_facts.rs",
+    card_templates = "card_templates.rs",
     choose_name = "choose_name.rs",
     choose_object_operand = "choose_object_operand.rs",
     conformance = "conformance.rs",
@@ -36,7 +37,10 @@ files! {
     rows3 = "rows3.rs",
     rows4 = "rows4.rs",
     schema = "schema.rs",
+    seat_view_complete = "seat_view_complete.rs",
+    seat_view_extra = "seat_view_extra.rs",
     seat_view_lazy = "seat_view_lazy.rs",
     seat_view_object_at = "seat_view_object_at.rs",
     view_fixes = "view_fixes.rs",
+    viewer_handles = "viewer_handles.rs",
 }

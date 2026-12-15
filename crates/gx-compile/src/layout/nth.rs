@@ -75,6 +75,13 @@ fn tally(
         (On::Cast, TriggerEvent::Cast { spells, .. }) => cast_tally(spells)?,
         (On::GainLife, _) if n == 1 => spell::tally::LIFE_GAINED,
         (On::LoseLife, _) if n == 1 => spell::tally::LIFE_LOST,
+        // CR 111.2, 603.2: "the first time you create (one or more) tokens each
+        // turn" counts the seat's tokens-created tally (unfiltered tokens only).
+        (On::CreatesToken, TriggerEvent::CreatesToken { objects, .. })
+            if n == 1 && matches!(objects, Filter::Any | Filter::Token) =>
+        {
+            spell::tally::TOKENS_CREATED
+        }
         // No M1 card gains or loses life a second or later time in a turn:
         // the tally counts points, so "the second time" is not the tally's `2`.
         (On::GainLife, _) => return Err("engine:nth life gain".into()),
@@ -121,13 +128,22 @@ pub(super) fn cond(
         ),
         // Wrong compile (scenario mutant): "the first time" as the once-each-turn
         // mark (CR 603.2h: a loss before the source arrived leaves the next first).
-        Some(1) if on == On::LoseLife && crate::toggle::on("first-life-loss-is-once-each-turn") => {
+        Some(1)
+            if (on == On::LoseLife && crate::toggle::on("first-life-loss-is-once-each-turn"))
+                || (on == On::CreatesToken
+                    && crate::toggle::on("first-token-created-is-once-each-turn")) =>
+        {
             (
                 routine::trigger_cond_on(body, on, st)?,
                 this::ONCE_EACH_TURN,
             )
         }
-        Some(n) if matches!(on, On::Draw | On::GainLife | On::LoseLife | On::Cast) => {
+        Some(n)
+            if matches!(
+                on,
+                On::Draw | On::GainLife | On::LoseLife | On::Cast | On::CreatesToken
+            ) =>
+        {
             (tally(on, n, ev, body, st)?, 0)
         }
         // CR 603.2h, 603.4: once each turn, and any intervening "if" too.

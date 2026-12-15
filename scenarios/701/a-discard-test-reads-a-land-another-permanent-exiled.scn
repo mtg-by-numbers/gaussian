@@ -1,0 +1,39 @@
+# A real sorcery (Oracle id 43d69e13-27df-43a9-b610-6628dc02e3b4): a target
+# player discards a card, and if it is a land card the spell returns to its
+# owner's hand. p2 holds only a real basic land, and an enchantment exiles any
+# card that would reach a graveyard. The land went to exile, a public zone, and
+# was still discarded (CR 701.9c), so the test finds a land: the spell
+# returns to p1's hand (CR 400.7j, 608.2c).
+scenario a-discard-test-reads-a-land-another-permanent-exiled
+cites 701.9c 400.7j
+source cr-rule 701.9c
+seats 2
+format duel
+def "Stand-in Miasma" oracle 43d69e13-27df-43a9-b610-6628dc02e3b4
+def "Stand-in Peace" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stand-in Miasma" as @spell
+mana p1 {1}{B}
+card p2 hand "Plain Forest" as @land
+card p2 battlefield "Stand-in Peace"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @land
+
+[expect]
+zone @land exile
+zone @spell hand

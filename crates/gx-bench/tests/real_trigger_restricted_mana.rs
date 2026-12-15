@@ -72,6 +72,7 @@ fn book() -> RealBook {
                         ability_any_zone: false,
                         prohibition: false,
                         of_chosen: None,
+                        spell_prop: None,
                     }))],
                     ..Default::default()
                 },

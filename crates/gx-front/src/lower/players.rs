@@ -76,6 +76,12 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         {
             Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::Source)))
         }
+        // CR 506.2, 508.5: the attacker a single-attack trigger fired for.
+        Some("DefendingPlayerOf")
+            if kind(args(p)) == Some("EventSubject") && super::evsubj::attacker_event() =>
+        {
+            Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::EventSubject)))
+        }
         _ => None,
     }
 }
@@ -89,7 +95,7 @@ fn binding(v: &Value) -> Result<u8, Refusal> {
 
 /// A `ForEachPlayer`'s arguments `a` (CR 608.2c, 101.4).
 fn for_each(a: &Value) -> Result<Effect, Refusal> {
-    // CR 613.1b, 108.3: "each player gains control of all ... they own".
+    // CR 613.1b, 108.3: every player gains control of the objects they own.
     if let Some(r) = super::owners::regain(a) {
         return r;
     }

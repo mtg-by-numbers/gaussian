@@ -44,11 +44,17 @@
 //! once the source has left the battlefield, so it does not say whether the
 //! sacrifice was done.
 //!
+//! A body that reads the first trigger's event group ("put a counter on that
+//! creature", `ObjSet::EventGroup`) compiles when the first trigger's event is
+//! a single event that names an object: `REFLEX` carries that object into the
+//! trigger as its one-member group ([`reads_event_group`]; the row that owns
+//! the routine refuses a batch or an event without an object).
+//!
 //! Refused: a trigger after any instruction but the one right before it
 //! (`compile:reflexive index`), after another kind of instruction
 //! (`engine:reflexive after <kind>`), or whose body reads the triggering
-//! event or a value bound outside it (`compile:reflexive reads outer`: its
-//! own routine has neither).
+//! event's subject or a value bound outside it (`compile:reflexive reads outer`:
+//! its own routine has neither).
 
 use super::mill_this_way;
 use super::sacrifice::{free_set, record_this_way, source_counted};
@@ -71,6 +77,26 @@ use gx_prog::filter::prop;
 /// `lower::lanes::m1_t12` writes it. No effect list is that long, so it never
 /// names an effect of the body itself.
 pub const CARRIED: u8 = u8::MAX;
+
+thread_local! {
+    /// Set while [`row`] compiles a reflexive trigger's row: its body may read
+    /// the first trigger's event group, which `REFLEX` carries (CR 603.12).
+    static IN_ROW: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Whether a reflexive trigger's row is being compiled ([`row`]).
+pub(crate) fn in_row() -> bool {
+    IN_ROW.with(core::cell::Cell::get)
+}
+
+/// Whether a reflexive trigger in `list` (nested lists included) reads the
+/// group of the event that triggered the routine (CR 603.12, 603.2); the
+/// routine's own row must then carry that group.
+pub(crate) fn reads_event_group(list: &[Effect]) -> bool {
+    crate::walk::all(list)
+        .into_iter()
+        .any(|e| matches!(e, Effect::Reflexive { body, .. } if targets::reads_event_group(body)))
+}
 
 /// Refuses `list` (and every list nested in it) when a reflexive trigger in
 /// it is not one this module compiles: it follows the instruction it names,
@@ -106,6 +132,8 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 if targets::reads_carried(body) && !any {
                     return Err("compile:reflexive reads outer".into());
                 }
+                // The first trigger's event group is carried by `REFLEX`; the
+                // row that owns this routine checks its event has one.
                 if targets::reads_outer(body) {
                     return Err("compile:reflexive reads outer".into());
                 }
@@ -117,7 +145,10 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
             Effect::May(steps) | Effect::MayBy(_, steps) | Effect::MayOnceEachTurn(steps) => {
                 checked(steps)?
             }
-            Effect::ChooseOne(arms) => checked(&arms[0])? + checked(&arms[1])?,
+            Effect::ChooseOne(arms)
+            | Effect::MayElse(arms)
+            | Effect::MayCast(arms)
+            | Effect::MayByElse(_, arms) => checked(&arms[0])? + checked(&arms[1])?,
             Effect::ChooseAmong(lists) => lists.iter().map(|l| checked(l)).sum::<Result<_, _>>()?,
             Effect::ForEachPlayer(x) => checked(&x.body)?,
             Effect::Modal(m) => m
@@ -255,7 +286,10 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         Effect::Draw(PlayerSet::One(_), _) => Ok(()),
         Effect::CreateTokens(_)
         | Effect::CreateTokensAttached(..)
-        | Effect::CreateTokensAttacking(..) => Ok(()),
+        | Effect::CreateTokensAttacking(..)
+        | Effect::CreateTokensAttackingOrWalker(..)
+        | Effect::CreateTokensBlocking(..)
+        | Effect::CreateTokenCopiesAttacking(..) => Ok(()),
         Effect::Library(x)
             if matches!(
                 **x,
@@ -348,7 +382,10 @@ pub(crate) fn row(
             .for_each(|t| source_card(&mut t.filter));
     }
     let a = Ability::Triggered { event, body };
-    crate::layout::granted::compile(&a, st, granted)
+    let was = IN_ROW.with(|c| c.replace(true));
+    let r = crate::layout::granted::compile(&a, st, granted);
+    IN_ROW.with(|c| c.set(was));
+    r
 }
 
 /// Compiles the reflexive trigger of the instruction just compiled (effect
@@ -458,7 +495,10 @@ pub(super) fn step(
         Effect::Draw(..) => drawn(e, c, t),
         Effect::CreateTokens(_)
         | Effect::CreateTokensAttached(..)
-        | Effect::CreateTokensAttacking(..) => made(e, c, t),
+        | Effect::CreateTokensAttacking(..)
+        | Effect::CreateTokensAttackingOrWalker(..)
+        | Effect::CreateTokensBlocking(..)
+        | Effect::CreateTokenCopiesAttacking(..) => made(e, c, t),
         Effect::Library(x) => library_op(x, e, c, t),
         Effect::AddMana(_)
         | Effect::AddManaMore(_)

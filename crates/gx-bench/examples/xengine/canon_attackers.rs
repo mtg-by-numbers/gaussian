@@ -19,6 +19,7 @@ use gx_view::ce::part::Program;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::Buffer;
 
+use super::super::mana::never_paid;
 use super::super::{Cand, CanonSession};
 use crate::canon_state::CountingRng;
 
@@ -81,13 +82,15 @@ fn has_vigilance(d: &Dv, slot: u16) -> bool {
         .is_some_and(|e| chars::keywords(&e) & combat::kw::VIGILANCE != 0)
 }
 
+/// Whether `ab` makes mana for its `{T}` or its own sacrifice, its conditions met by the list that offers it: "any type a
+/// land could produce" is one (CR 106.7, 605.1a).
 fn is_free_mana(ab: &Ability<'_>) -> bool {
     ab.mana
         && ab.cost == [0; 8]
         && ab
             .costs
             .iter()
-            .all(|l| matches!(l.kind, leg::SACRIFICE_SELF | leg::REQUIRES_CONTROL))
+            .all(|l| l.kind == leg::SACRIFICE_SELF || never_paid(l.kind))
 }
 
 #[inline]
@@ -659,5 +662,33 @@ impl<P: Program> CanonSession<'_, P> {
             });
         }
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Ability, is_free_mana, leg};
+    use gx_prog::spell::Leg;
+
+    /// "Any color a land an opponent controls could produce" is a condition, not a cost (CR 106.7, 605.1a): the rock pays
+    /// an attack's cost. A life payment is a cost.
+    #[test]
+    fn a_condition_of_a_mana_ability_is_no_cost() {
+        let free = |kind| {
+            let costs = [Leg {
+                kind,
+                n: 1,
+                filter: gx_prog::filter::Filter::ANY,
+            }];
+            is_free_mana(&Ability {
+                tap: true,
+                mana: true,
+                costs: &costs,
+                ..Ability::default()
+            })
+        };
+        assert!(free(gx_prog::spell_legs::COULD_PRODUCE));
+        assert!(free(leg::SACRIFICE_SELF));
+        assert!(!free(leg::LIFE));
     }
 }

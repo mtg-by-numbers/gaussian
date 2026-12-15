@@ -1,0 +1,43 @@
+# CR 118.3, 601.2g: while the cost of an ability is paid, mana abilities are activated
+# first, and a cost "{2}, {T}, sacrifice this" needs its source afterwards: a source already
+# sacrificed or tapped cannot be paid with. A real Food artifact (Oracle id
+# 04a0382f-7e4e-4450-ae70-18999379d875) is the source, and a real creature (Oracle id
+# f2f09757-1931-47c0-a5f0-39280445489d) has a mana ability that sacrifices a Food. The Food
+# being activated is no Food to give up for that mana: the ability is not offered, and the
+# activation is not left with a source that is gone. Four seats.
+scenario a-real-mana-ability-cannot-sacrifice-the-source-it-pays-for
+cites 118.3 601.2g
+source cr-rule 118.3
+seats 4
+format commander
+tag cost mana oracle multiplayer
+def "Food Stand-in" oracle 04a0382f-7e4e-4450-ae70-18999379d875
+def "Forager Stand-in" oracle f2f09757-1931-47c0-a5f0-39280445489d
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Food Stand-in" as @food
+card p1 battlefield "Forager Stand-in" as @goose
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @food ability 0
+
+[expect]
+decision p1 choose
+offered activate @goose 1
+
+[actions]
+p1 activate @goose ability 1
+
+[expect]
+decision p1 choose
+not-offered choose @food
+zone @food battlefield

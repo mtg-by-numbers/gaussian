@@ -1,5 +1,5 @@
-# "Whenever another player attacks with two or more creatures, they draw a card
-# if none of those creatures attacked you" (CR 508.3d): the real
+# A trigger on another player attacking with two or more creatures lets that
+# player draw a card if none of the creatures attacked you (CR 508.3d): the real
 # card's trigger hears the second seat's declaration of two creatures once, and
 # the attacking player draws when neither attacked the watcher's controller.
 # The watcher's own-attack trigger does not hear another player's attack, so

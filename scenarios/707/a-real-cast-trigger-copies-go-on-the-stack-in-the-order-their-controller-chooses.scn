@@ -1,0 +1,67 @@
+# The real creature of its sibling scenario (Oracle id 9f7d5e1c-bf5b-4ab9-bd6e-2627b4d22b36;
+# CR 707.10d, 603.2) copies an instant its controller casts for each other
+# creature that player controls the spell could target. Two copies are made,
+# so their controller orders them (CR 707.10d): the first pick goes on the stack
+# first, the last on top. Picking the copy for the second creature first puts the
+# copy for the first creature on top, and it resolves first: set order would
+# resolve the copy for the second creature first. Four seats.
+scenario a-real-cast-trigger-copies-go-on-the-stack-in-the-order-their-controller-chooses
+cites 707.10d 707.10
+source cr-rule 707.10d
+seats 4
+format commander
+tag copy stack trigger targets oracle multiplayer
+def "Echo Grinder" oracle 9f7d5e1c-bf5b-4ab9-bd6e-2627b4d22b36
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Echo Grinder" as @grinder
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p1 hand "Swell" as @s
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @grinder
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 2
+power @a 5
+power @b 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+power @a 5
+power @b 5

@@ -224,6 +224,7 @@ fn linked_lists_play_the_built_game() {
     let seating = n4::Seating {
         libraries: core::array::from_fn(|i| real.decks[i % 4].clone()),
         commanders: core::array::from_fn(|i| Some(l.commanders[i % 4][0])),
+        partners: [None; 4],
         seed: 1,
         commander: true,
         options: gx_core::control::game::Options::DEFAULT,
@@ -248,6 +249,32 @@ fn linked_lists_play_the_built_game() {
     assert_eq!(hash, want.reach.hash(), "chain hash");
     assert_eq!(w.stats.turns, want.stats.turns, "turns");
     assert_eq!(w.stats.winners, want.stats.winners, "winners");
+}
+
+/// Two commanders at one seat (CR 702.124b, 903.6): both are linked, seated
+/// in the command zone with the seat's identity their union (CR 702.124c,
+/// 903.4), the game plays, and its commander-damage matrix has a cell for
+/// each commander (CR 903.10a, 702.124d).
+#[test]
+fn two_commanders_are_seated_and_play() {
+    let Some(p) = pool() else { return skip() };
+    let c = real_cmdr::load().unwrap_or_else(|e| panic!("{e:?}"));
+    let mut lists = lists_of(p, &c);
+    let second = oracle_of(p, &c, c.commanders[1]);
+    lists[0].commanders.push(second);
+    // The deck stays 100 cards with its two commanders (CR 702.124b).
+    match lists[0].main.last_mut() {
+        Some((_, n)) if *n > 1 => *n -= 1,
+        _ => {
+            lists[0].main.pop();
+        }
+    }
+    let l = link::link(p, &lists).unwrap_or_else(|r| panic!("{:?}", r.by_reason));
+    assert_eq!(l.commanders[0], vec![c.commanders[0], c.commanders[1]]);
+    let runs = gx_bench::real_cmdr::playable::play(p, &lists, &[1, 2], TURNS)
+        .unwrap_or_else(|e| panic!("two commanders play: {e}"));
+    assert_eq!(runs.len(), 2);
+    assert!(runs.iter().all(|r| r.stalls == 0), "{runs:?}");
 }
 
 /// A fresh pool lowers nothing at load and, after the four decks are linked,

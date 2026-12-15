@@ -1,0 +1,27 @@
+# Four seats. The same land as in
+# a-could-produce-source-with-no-type-to-produce-offers-the-ability-that-adds-none, with
+# a Plains-type land of its controller's beside it: a type of mana it could
+# produce exists, so the ability for {W} is offered and the one that adds
+# nothing is not (CR 106.7).
+scenario a-could-produce-source-offers-no-twin-while-a-type-can-be-produced
+cites 106.7
+source cr-rule 106.7
+seats 4
+format duel
+tag mana oracle
+def "Mirror Pool" oracle 67f43ac6-2a58-4b53-b5d7-0330e2a252e2
+def "Stand-in AM" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Mirror Pool" as @pool
+card p1 battlefield "Stand-in AM"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @pool 0
+not-offered activate @pool 6

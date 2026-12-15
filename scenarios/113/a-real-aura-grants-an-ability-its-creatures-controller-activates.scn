@@ -1,7 +1,7 @@
 # An added activated ability keeps its activation instructions (CR 113.10a),
 # and only the controller of the object that has it may activate it (CR
-# 602.2). A real Aura: enchanted creature has "{B}: This creature gets +1/+1
-# until end of turn" (Oracle id f3f2db4b-4a07-453c-ae18-aeec0adc8d3d). p1's
+# 602.2). A real Aura grants the enchanted creature a {B} activation for +1/+1
+# until end of turn (Oracle id f3f2db4b-4a07-453c-ae18-aeec0adc8d3d). p1's
 # Aura enchants p2's 2/2: p1 is not offered the ability, p2 is, and p2's
 # activation pumps the creature.
 scenario a-real-aura-grants-an-ability-its-creatures-controller-activates

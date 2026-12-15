@@ -84,7 +84,7 @@ If a table fails, run `check` on the old binary too. The same decisions fail the
 
 Add a small test on a built board that counts the work and fails on the old code.
 
-The same check runs on a schedule, between passes: `python3 -I tools/bench/cmdr_sched.py --lists DIR --out DATA_DIR` plays every list, checks it against a rebuild, takes each list's instructions a decision (`perf stat`) and writes `DATA_DIR/<commit>.json`. It prints the lists whose play or cost changed since the newest earlier file (with the commit range) and one `OPEN ISSUE` line per new rebuild difference (list, seed, decision, range; a cause is named once through `reported.txt`). With no lists it says so and exits 2. It is report-only: the schedule is operator tooling.
+The same check runs on a schedule, between passes: `python3 -I tools/bench/cmdr_sched.py --lists DIR --out DATA_DIR` plays every list, checks it against a rebuild, takes each list's instructions a decision (`perf stat`) and writes `DATA_DIR/<commit>.json`. It prints the lists whose play or cost changed since the newest earlier file (with the commit range) and one `OPEN ISSUE` line per new rebuild difference (list, seed, decision, range; a cause is named once through `reported.txt`). With no lists it says so and exits 2. `--standins` (also on `cmdr_pass.py check` and `gx-bench --cmdr-table check`) plays a list that has a card which does not compile with a stand-in for it, as training does, and says so on its line; without it that list fails to link. It is report-only: the schedule is operator tooling.
 
 ## 6. Measure
 

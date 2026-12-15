@@ -1,5 +1,5 @@
-//! Spectacle (CR 702.137a): "Spectacle [cost]" means "You may rather than pay
-//! this spell's mana cost pay [cost] if an opponent lost life this turn."
+//! Spectacle (CR 702.137a): "Spectacle [cost]" means an alternative cost to
+//! cast the spell, offered if an opponent lost life this turn.
 //!
 //! One printed ability lowers to a conditional alternative cost
 //! (`Casting::If(Cond::OpponentHistory(History::LifeLost, Cmp::Ge, 1),

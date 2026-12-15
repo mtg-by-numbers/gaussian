@@ -20,6 +20,9 @@ group! {
     DelayedNamedIgnored,
     /// A compiled card's delayed trigger "this turn" never ends (CR 603.7b).
     DelayedThisTurnLasts,
+    /// A compiled card's delayed trigger "until your next turn" never ends as that
+    /// turn begins (CR 611.2a).
+    DelayedUntilTurnLasts,
     /// A discard's madness replacement exiles the card but does not mark it,
     /// so no madness trigger pends (CR 702.35a).
     MadnessNotMarked,
@@ -39,6 +42,16 @@ group! {
     /// A delayed trigger made by an ability is controlled by the active
     /// player, not by the controller of the ability that made it (CR 603.7e).
     DelayedControllerActive,
+    /// A delayed trigger that follows one object reads a damage event as naming
+    /// no object, so it never hears that object's damage (CR 603.7c, 510.2).
+    DelayedDamageNamesNone,
+    /// The context holds no seat for an earlier target that is a player, so a
+    /// target filter on "that player's graveyard" matches no card (wrong,
+    /// CR 108.3, 701.24a).
+    TargetOwnerUnread,
+    /// The same, for a filter on "permanents that player controls": the
+    /// chosen player's seat is unread, so none is theirs (wrong, CR 608.2c, 115.1).
+    TargetControllerUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,12 +60,16 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ShieldSubtypeNotRechecked, "shield-subtype-not-rechecked"),
     (M::DelayedNamedIgnored, "delayed-named-ignored"),
     (M::DelayedThisTurnLasts, "delayed-this-turn-lasts"),
+    (M::DelayedUntilTurnLasts, "delayed-until-turn-lasts"),
     (M::MadnessNotMarked, "madness-not-marked"),
     (M::MadnessDeclineStays, "madness-decline-stays"),
     (M::MadnessPaysManaCost, "madness-pays-mana-cost"),
     (M::MadnessSpellExiled, "madness-spell-exiled"),
     (M::DiesCountersReadZero, "dies-counters-read-zero"),
     (M::DelayedControllerActive, "delayed-controller-active"),
+    (M::DelayedDamageNamesNone, "delayed-damage-names-none"),
+    (M::TargetOwnerUnread, "target-owner-unread"),
+    (M::TargetControllerUnread, "target-controller-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -80,6 +97,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DelayedThisTurnLasts,
         &["601.2c"],
         &["a-real-spells-delayed-trigger-ends-with-the-turn"],
+    ),
+    (
+        M::DelayedUntilTurnLasts,
+        &["500.12"],
+        &["a-real-sorcerys-until-your-next-turn-trigger-ends-as-that-turn-begins"],
     ),
     (
         M::MadnessNotMarked,
@@ -114,6 +136,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7e"],
         &["a-delayed-trigger-of-another-seats-ability-pays-that-seat"],
     ),
+    (
+        M::DelayedDamageNamesNone,
+        &["603.7c"],
+        &["a-real-this-turn-trigger-draws-for-the-chosen-creatures-combat-damage"],
+    ),
+    (
+        M::TargetOwnerUnread,
+        &["701.24a"],
+        &["a-real-enter-trigger-shuffles-the-chosen-players-graveyard-cards-in"],
+    ),
+    (
+        M::TargetControllerUnread,
+        &["109.1"],
+        &["a-real-spell-destroys-a-land-the-chosen-opponent-controls"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -122,10 +159,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShieldSubtypeNotRechecked, "gx-core::replace"),
     (M::DelayedNamedIgnored, "gx-core::trigger"),
     (M::DelayedThisTurnLasts, "gx-core::exec::delay"),
+    (M::DelayedUntilTurnLasts, "gx-core::control::trigger"),
     (M::MadnessNotMarked, "gx-core::replace::rider"),
     (M::MadnessDeclineStays, "gx-core::trigger::madness"),
     (M::MadnessPaysManaCost, "gx-core::control::cast::origin::madness"),
     (M::MadnessSpellExiled, "gx-core::control::cast::origin"),
     (M::DiesCountersReadZero, "gx-core::trigger"),
     (M::DelayedControllerActive, "gx-core::exec::delay"),
+    (M::DelayedDamageNamesNone, "gx-core::trigger"),
+    (M::TargetOwnerUnread, "gx-core::filter_cx::targets"),
+    (M::TargetControllerUnread, "gx-core::filter_cx::targets"),
 ];

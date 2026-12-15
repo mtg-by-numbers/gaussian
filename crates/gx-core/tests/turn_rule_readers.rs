@@ -58,7 +58,7 @@ impl gx_view::ce::part::Program for Book {
         }
     }
     fn has_player_rules(&self) -> bool {
-        self.rules
+        true // a turn rule holds the flag too
     }
     fn has_turn_rules(&self) -> bool {
         true

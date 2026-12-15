@@ -1,7 +1,7 @@
-# Four seats. A real creature (Oracle id d4f28a4b-d821-4132-bdec-4c528318f8e2):
-# "Whenever this creature attacks, you may pay {5}{R}{R}. If you do, untap all
-# attacking creatures and after this phase, there is an additional combat
-# phase." The added phase goes directly after the combat phase the trigger
+# Four seats. A real creature (Oracle id d4f28a4b-d821-4132-bdec-4c528318f8e2)
+# has an attack trigger: its controller may pay {5}{R}{R}, and if they do, all
+# attacking creatures untap and an additional combat phase follows this one.
+# The added phase goes directly after the combat phase the trigger
 # resolved in (CR 500.8): the first end of combat step is followed by a second
 # beginning of combat step, not by the postcombat main phase. In the second
 # combat the lands that paid are still tapped, so nothing is paid and no

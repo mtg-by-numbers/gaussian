@@ -28,7 +28,7 @@ fn patch(ops: &mut [Op], ids: &[u16]) -> Result<(), String> {
         };
         // A token's card is argument 1, an emblem's argument 0 (CR 114.1).
         let at = match ins.op {
-            Opcode::CreateToken => 1,
+            Opcode::CreateToken | Opcode::CreateTokenSized => 1,
             Opcode::CreateEmblem => 0,
             // The Ring's emblem (CR 701.54c) is the third operand of the
             // `DESIGNATE seat, RING_TEMPT_STEP` of a tempt, and only there.

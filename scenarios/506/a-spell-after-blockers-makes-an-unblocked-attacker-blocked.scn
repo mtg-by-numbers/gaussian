@@ -1,0 +1,59 @@
+# "Cast this spell only during combat after blockers are declared" closes until
+# the declare blockers step has begun (CR 506.8, 506.8f). The spell makes an
+# unblocked attacking creature a blocked one (CR 509.1h, 506.4), so it deals no
+# combat damage to the defending player. Four seats.
+scenario a-spell-after-blockers-makes-an-unblocked-attacker-blocked
+cites 506.8 506.8f
+source cr-rule 506.8f
+seats 4
+format commander
+tag combat cast timing oracle multiplayer
+def "Dusk Veil" oracle d6efbbf9-1449-45ce-b187-30041eb36d93
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 hand "Dusk Veil" as @veil
+card p2 battlefield "Red Ridge" as @r1
+card p2 battlefield "White Meadow" as @w1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+[expect]
+not-castable @veil
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+castable @veil
+[actions]
+p2 cast @veil target @hound pay @w1 pay @r1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+blocked @hound
+zone @veil graveyard
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 40

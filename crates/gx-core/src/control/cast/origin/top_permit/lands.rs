@@ -13,13 +13,15 @@
 
 use gx_prog::player_rule::{kind, permit};
 use gx_prog::subtype_kinds::ty;
+use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
-use super::{gather, passes};
+use super::{LAND_BIT, TYPES, gather, passes, spent};
 use crate::control::cast::SlotWalk;
 use crate::control::{Ctx, GameStore, StepError};
 
@@ -60,7 +62,10 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
             walk.insert(s);
         }
     }
-    let all = p.any(kind::PLAY_FROM_GRAVE_PER_TYPE);
+    // CR 305.2, 601.3: the per-type permission gives one land each turn; a
+    // source whose land bit is spent offers none.
+    let used = spent(cx.g, &p);
+    let all = per_type_open(&p, &used);
     if !all && !p.any(kind::PLAY_LANDS_FROM_GRAVE) {
         return Ok(());
     }
@@ -116,4 +121,69 @@ pub(in crate::control) fn land_ok<
         }
     }
     Ok(false)
+}
+
+/// Whether a per-type source of `p` has not yet given its land this turn.
+fn per_type_open(p: &super::Permits, used: &[(ObjRef, u16)]) -> bool {
+    p.of_kind(kind::PLAY_FROM_GRAVE_PER_TYPE).any(|s| {
+        used.iter()
+            .find(|(o, _)| *o == s.obj)
+            .is_none_or(|&(_, v)| v & LAND_BIT == 0)
+    })
+}
+
+/// Spends the per-type permission's land for the land play of the card in
+/// `slot` just begun (CR 305.2, 601.3): a graveyard land no filter rule
+/// admits takes the land bit of the first source with it unspent. Turn end
+/// frees the row (CR 514.2).
+pub(in crate::control) fn spend_land<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<(), StepError> {
+    if !cx.env.derive.prog.has_play_permits() {
+        return Ok(());
+    }
+    let n = usize::from(seat);
+    let Some(card) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .filter(|x| x.zone == zone::graveyard(n))
+            .map(|x| x.card)
+    else {
+        return Ok(());
+    };
+    let p = gather(cx, seat)?;
+    if p.n == 0 || gx_state::mutant::on("permit-grave-land-unspent") {
+        return Ok(());
+    }
+    let prog = cx.env.derive.prog;
+    let entry = chars::get(&cx.d.view(), usize::from(slot));
+    if p.of_kind(kind::PLAY_LANDS_FROM_GRAVE)
+        .any(|src| passes(prog, cx.g, seat, card, entry, src))
+    {
+        return Ok(());
+    }
+    let used = spent(cx.g, &p);
+    let Some((obj, value)) = p.of_kind(kind::PLAY_FROM_GRAVE_PER_TYPE).find_map(|s| {
+        let v = used
+            .iter()
+            .find(|(o, _)| *o == s.obj)
+            .map_or(0, |&(_, v)| v);
+        (v & LAND_BIT == 0).then_some((s.obj, v | LAND_BIT))
+    }) else {
+        return Ok(());
+    };
+    let b = cx.batch()?;
+    let ev = Event::new(K::LinkSet, b)
+        .with_a(obj.to_u32())
+        .with_b(u32::from(TYPES) | (u32::from(value) << 16));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }

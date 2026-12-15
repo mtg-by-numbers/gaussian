@@ -445,7 +445,7 @@ name = "DeclareBlocker"
 group = "combat"
 writes = ["COMBAT", "HISTORY"]
 payload = [{ operand = "a", width = 32, means = "blocker" }, { operand = "b", width = 32, means = "attacker" }, { operand = "flags", width = 4, means = "first pair, entered" }]
-names = "509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking`"
+names = "509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking`; flags bit 2 is 509.1h with `a` an unblocked attacker and no blocker: its row is marked blocked, no pair (`BECOME_BLOCKED`)"
 
 [[kind]]
 ordinal = 47

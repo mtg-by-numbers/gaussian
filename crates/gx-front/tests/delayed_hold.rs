@@ -125,12 +125,13 @@ fn a_reference_with_no_new_object_refuses() {
     }
 }
 
-/// CR 603.7c: the event subject itself (not the object it became) is not a
-/// held object.
+/// CR 603.7c, 608.2h: the event subject itself ("it" of the creating trigger, not
+/// the object it became) is held as it is when the trigger resolves.
 #[test]
-fn the_event_subject_refuses() {
-    let got = of_trigger(OTHER_DIES, r#"{"kind":"EventSubject"}"#, ANY);
-    assert!(got.is_err(), "{got:?}");
+fn the_event_subject_is_held() {
+    let (hold, body) = of_trigger(OTHER_DIES, r#"{"kind":"EventSubject"}"#, ANY).expect("lowers");
+    assert_eq!(hold, Some(ObjSet::One(ObjRef::EventSubject)));
+    assert!(is_held_move(&body), "{body:?}");
 }
 
 /// CR 603.7c: two different outer references in one body refuse.
@@ -280,4 +281,88 @@ fn an_intervening_if_does_not_stop_the_held_card() {
     };
     assert_eq!(d.hold, Some(ObjSet::One(ObjRef::EventDestination)));
     assert!(is_held_move(&d.body.effects), "{:?}", d.body.effects);
+}
+
+/// "Exile the top X cards of your library. You may play them until your next end step. At the
+/// beginning of your next end step, deal 2 damage to each opponent for each of those cards still
+/// exiled" (CR 603.7a, 603.7c, 400.7, 608.2c): the exile and its permission are the impulse lane's
+/// one effect, and the delayed trigger holds what that effect took (`ObjSet::Moved(0)`), counting
+/// the cards it still holds.
+#[test]
+fn a_delayed_trigger_that_counts_the_impulse_cards_holds_them() {
+    let cards = r#"{"kind":"Zone","args":{"kind":"Card","scope":{"Shared":"Exile"},"filter":{"kind":"InSet","args":{"kind":"Transition","args":{"phase":"After","result":0}}}}}"#;
+    let exile = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Move","args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"qualifiers":[],"objects":{"kind":"Take","args":{"count":{"kind":"Constant","args":2},"from":"Top","objects":{"kind":"Zone","args":{"kind":"Card","filter":{"kind":"Any"},"scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Library"}}}}}}}}}}"#.to_owned();
+    let permit = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Players":{YOU}}},"duration":{{"UntilNext":{{"players":{YOU},"point":"EndStepBegins"}}}},"evaluation":"LiveObjects","source":{{"kind":"Source"}},"changes":[{{"kind":"PlayerRule","args":{{"PlayPermission":{{"action":"Either","cards":{cards},"cast_effects":null,"counter_payment":null,"filter":{{"kind":"Any"}},"origins":["Exile"],"terms":null}}}}}}]}}}}}}}}"#
+    );
+    let damage = r#"{"kind":"Effect","args":{"result":4294967294,"operation":{"kind":"DealDamage","args":{"additional":[],"preventable":true,"rider":null,"source":{"kind":"Source"},"recipients":{"kind":"Players","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}},"amount":{"kind":"Multiply","args":[{"kind":"Constant","args":2},{"kind":"CountObjects","args":{"kind":"Transition","args":{"phase":"After","result":0}}}]}}}}}"#.to_owned();
+    let when = r#"{"ZoneChange":{"from":null,"objects":{"kind":"SameObject","args":{"kind":"Source"}},"to":"Battlefield"}}"#;
+    let (hold, effects) = held_second(ability::ability(&triggered(
+        when,
+        &[exile, permit, delayed(YOU, &[damage])],
+    )))
+    .expect("lowers");
+    assert_eq!(hold, Some(ObjSet::Moved(0)));
+    assert_eq!(effects.len(), 1, "{effects:?}");
+}
+
+/// The delayed trigger of the body's second effect (the first is the impulse exile).
+fn held_second(a: Result<Ability, String>) -> Result<(Option<ObjSet>, Vec<Effect>), String> {
+    let Ability::Triggered { body, .. } = a? else {
+        return Err("not a trigger".into());
+    };
+    match body.effects.as_slice() {
+        [Effect::Library(_), Effect::DelayedTrigger(d)] => Ok((d.hold.clone(), d.body.effects.clone())),
+        other => Err(format!("{other:?}")),
+    }
+}
+
+/// An Aura's host leaving to a graveyard.
+const HOST_DIES: &str = r#"{"ZoneChange":{"from":"Battlefield",
+    "objects":{"kind":"SameObject","args":{"kind":"AttachedTo","args":{"kind":"Source"}}},"to":"Graveyard"}}"#;
+const AURA_CARD: &str = r#"{"kind":"AuraAfterEnchantedLeft","args":{
+    "aura":{"kind":"Source"},"host":{"kind":"EventSubject"}}}"#;
+
+/// CR 603.7c, 400.7, 704.5m: "when enchanted creature dies, return this card at the
+/// next end step" holds the card the Aura became, read as the host's trigger resolves.
+#[test]
+fn the_card_an_aura_became_is_held() {
+    let (hold, body) = of_trigger(HOST_DIES, AURA_CARD, ANY).expect("lowers");
+    assert_eq!(hold, Some(ObjSet::One(ObjRef::SourceBecame)));
+    assert!(is_held_move(&body), "{body:?}");
+}
+
+/// The Aura's own card is the only one read that way: another host reference refuses.
+#[test]
+fn an_aura_read_for_another_host_refuses() {
+    let other = AURA_CARD.replace("EventSubject", "Source");
+    let got = of_trigger(HOST_DIES, &other, ANY);
+    assert!(got.is_err(), "{got:?}");
+}
+
+/// "Populate; ... sacrifice it at the next end step": the token the populate
+/// made is the one the delayed trigger holds, by its result, as a token creation's.
+#[test]
+fn the_token_a_populate_made_is_held() {
+    let populate = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Keyword","args":{
+        "action":{"Populate":{"times":null}},"actor":{"kind":"One","args":{"kind":"AbilityController"}}}}}}"#;
+    let created = r#"{"kind":"Created","args":0}"#;
+    let sacrifice = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Sacrifice","args":{{
+        "choose":null,"objects":{created},"players":{YOU}}}}}}}}}"#
+    );
+    let delayed = delayed(ANY, &[sacrifice]);
+    let a = ability::ability(&triggered(
+        r#"{"Turn":{"players":{"kind":"All"},"point":"CombatBegins"}}"#,
+        &[populate.to_owned(), delayed],
+    ))
+    .expect("lowers");
+    let Ability::Triggered { body, .. } = a else {
+        panic!("not a trigger");
+    };
+    let Some(Effect::DelayedTrigger(d)) = body.effects.last() else {
+        panic!("{:?}", body.effects);
+    };
+    assert!(matches!(d.hold, Some(ObjSet::Created(_))), "{:?}", d.hold);
+    assert!(d.once, "{d:?}");
 }

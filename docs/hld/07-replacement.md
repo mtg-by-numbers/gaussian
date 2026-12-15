@@ -2,8 +2,6 @@
 
 Every event batch is tested against `repl_index` before any member is written, so the common event pays one AND and one branch. At a choice the staged batch moves into a `Replace` frame.
 
-<div class="stats"><div class="stat"><span class="stat-q">Empty bucket</span><span class="stat-v">1</span><span class="stat-u">AND and one branch, empty bucket</span></div><div class="stat"><span class="stat-q">Staged event</span><span class="stat-v">16</span><span class="stat-u">bytes in the Replace frame</span></div><div class="stat"><span class="stat-q">Rule order</span><span class="stat-v">616.1</span><span class="stat-u">earliest class first</span></div><div class="stat"><span class="stat-q">Applied twice</span><span class="stat-v">never</span><span class="stat-u">each entry recorded, CR 614.5</span></div></div>
-
 An op never writes an event directly: it calls `act` with an event batch, often
 of one. Replacement is phase 1 of 03's [batch
 contract](03-events-journal.md#event-batches): every proposed member is tested
@@ -314,10 +312,10 @@ already has, tests each against the printed face the object enters as (a face-do
 entry has no subtypes), and counts a scaling grant before the batch is written,
 so neither the entering object nor anything entering with it is counted
 (CR 614.12). A grant may instead
-carry an "as it enters" choice another permanent gives (riot, read ahead:
+carry an "as it enters" choice another permanent gives (riot, unleash, read ahead:
 `grant_flags::CHOICE`): `grant::counters` returns the choices that met the object, and
 `own::granted` stages their mark rows before its counters, the same rows the object's
-own entry stages; each riot instance asks (CR 702.136b; the answers ride one mark, a haste answer kept), and only read ahead is asked once (CR 702.155c). A granted unleash is refused by name until its bar on blocking (CR 702.98a, 611.3a) is read from the granter. A game whose program has no grant (`has_entry_grants()` false) pays one
+own entry stages; each riot or unleash instance asks (CR 702.136b, 702.98a; the answers ride one mark, a haste answer kept), and only read ahead is asked once (CR 702.155c). A granted unleash's bar on blocking is a combat check of the granter's face (the objects of its set with a +1/+1 counter can't block, CR 702.98a, 611.3a, 613.1f), so it ends with the granter, and the mark of a granted unleash alone never bars (`chosen::UNLEASH_GRANTED`). A game whose program has no grant (`has_entry_grants()` false) pays one
 flag test per entering move. A program that has grant cards pays the pass only
 while a permanent *on the battlefield* carries grants: the gate walks the
 battlefield once per batch, off the slots and their copiable values, with no
@@ -379,6 +377,27 @@ with its own mark row.
 
 Cost: an entry without the flags pays one flag test in the entry rewrite,
 and a batch with no staged mark never sees the entry stage.
+
+**Devour and amplify** (CR 702.82a, 702.38a, 614.12a): "as it enters, sacrifice any number of
+creatures" and "reveal any number of cards from your hand that share a creature type with it" are
+entries (`Entry::devour`, `Entry::amplify`: the counters each pick earns) asked at the read-ahead
+stage: one `DEVOUR_LINK` or `AMPLIFY_LINK` mark after the move and one placeholder +1/+1 counter row.
+The question is one `Choose` frame of the object kind with a minimum of none and `DONE`, never a yes or
+no for each creature, over the creatures its controller controls or the cards of its hand that share a
+creature type and are not moving in the batch. `replace::entry::devour::picked` writes the answer into
+the held batch: a sacrifice (or `Reveal`) row for each pick before the entering move, the counter row
+set to N for each pick (dropped for none), and the number devoured on the mark the permanent keeps
+(CR 702.82b); the amplify mark is taken out.
+
+**Tribute** (CR 702.104a, 702.104b, 614.12a): "as it enters, choose an opponent; that player may put N
+additional +1/+1 counters on it" is an entry (`Entry::tribute`) asked at the read-ahead stage like unleash:
+one `TRIBUTE_LINK` mark after the move and one placeholder +1/+1 counter row. The mark holds `MARK_PENDING`
+until an opponent is chosen (a word-kind `Choose` over the opponents still in the game, skipped when one is
+left), then `TRIBUTE_ASKING` plus that opponent's seat while they answer (a second word-kind `Choose`, seated
+at the opponent: 0 pays, 1 declines), then `TRIBUTE_PAID` or `TRIBUTE_UNPAID`, which the permanent keeps.
+`replace::entry::tribute` settles the counter row to N or none. "If tribute wasn't paid" is
+`Cond::TributeNotPaid`, the row `cond::TRIBUTE_UNPAID`: it reads the mark when the event occurs and is not
+asked again on resolution, since the answer is fixed once the permanent is on the battlefield.
 
 **Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
 a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it
@@ -579,6 +598,13 @@ not, the entry does nothing to the row. The entry is class other with no prevent
 damage is redirected too. The entry is already in the row's applied set (614.5), and the phase 1
 loop probes the changed row again (616.1f), so a prevention or doubling of the new recipient applies.
 Life loss, marking, lifelink and commander damage are staged from the final row.
+
+A redirect a resolution creates (CR 614.9, 615.7) is a plain shield row whose `rider` holds the
+routine id of sub-code 1 or 2 (`permanent::shield_redirect`: no prevention flag). `damage_to` reads
+the destination off the row: `Shield::source` (the permanent that made it) or its controller. The
+covered part (all of the row, or the next N) becomes a row of its own for the new recipient, the rest
+is dealt as before, and a `ShieldUse` takes the covered amount. A chosen source lives in
+`Shield::source`, so a shield to "this" cannot also key on one: it refuses (as a chosen target does).
 
 ### Read-sets and write-sets
 

@@ -431,6 +431,26 @@ fn upcoming_players_lists_only_queued_extra_turns() {
     has(&out, &["turn.upcoming_players = []"]);
 }
 
+/// An extra-turn sorcery (CR 500.7): taken before the declared turns.
+const EXTRA_TURN: &str = "89aa65d9-2502-40b0-90b6-b25a8e9f6155";
+
+#[test]
+fn a_queued_extra_turn_is_listed_before_the_turns_the_fixture_declared() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        &format!(
+            "turn {{ number = 2; active = A; phase = precombat_main; step = none; upcoming = [B, A]; }}\n\
+             mana A = {{ blue: 2, colorless: 3 }}\n\
+             card oracle \"{EXTRA_TURN}\" as $x {{ owner = A; zone = A.hand; }}"
+        ),
+        "A cast $x;\nA pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["turn.upcoming_players = [A, B, A]"]);
+}
+
 #[test]
 fn creature_types_follow_the_rules_release() {
     use gx_scenario::vizier::creature_types;

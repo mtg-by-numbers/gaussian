@@ -42,6 +42,17 @@ pub(super) fn target(
         ))
 }
 
+/// CR 709.5b: the card whose halves the permanent in slot `si` has: the card
+/// of its copiable values (a copy of a Room has the Room's), else `own`.
+#[inline]
+pub(crate) fn card_of(v: &gx_view::derive::View<'_>, si: usize, own: u16) -> u16 {
+    // Engine point (CR 709.5b): the permanent's own card.
+    if gx_state::mutant::on("room-copy-reads-own-card") {
+        return own;
+    }
+    gx_view::chars::get(v, si).map_or(own, |e| gx_view::ce::part::copy_val::card(e.copy))
+}
+
 impl Exec<'_> {
     /// `SET_FACE a, b, c` on the live object in slot `si`: `b` the change code,
     /// `c` the face, or for a door change the door (module docs).
@@ -56,7 +67,7 @@ impl Exec<'_> {
         let (mut code, mut want) = (Self::imm(b) as u8, Self::imm(c) as u8);
         let door = matches!(code, UNLOCK | LOCK | FLIP_DOOR);
         if door {
-            let Some(x) = self.door_pick(g, si, (code, want), pc)? else {
+            let Some(x) = self.door_pick(g, v, si, (code, want), pc)? else {
                 return Ok(());
             };
             (code, want) = x;
@@ -65,7 +76,7 @@ impl Exec<'_> {
             let r = g.regions();
             r.slots.get(si).and_then(|s| {
                 target(
-                    self.work.derive.prog.layout(s.card),
+                    self.work.derive.prog.layout(card_of(v, si, s.card)),
                     si,
                     s,
                     r.facts,
@@ -93,6 +104,7 @@ impl Exec<'_> {
     fn door_pick<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
+        v: &gx_view::derive::View<'_>,
         si: usize,
         (code, want): (u8, u8),
         pc: u16,
@@ -106,7 +118,8 @@ impl Exec<'_> {
             let s = r.slots.get(si);
             let room = s.is_some_and(|s| {
                 s.zone == zone::battlefield(r.n)
-                    && self.work.derive.prog.layout(s.card) == gx_view::ce::part::layout::ROOM
+                    && self.work.derive.prog.layout(card_of(v, si, s.card))
+                        == gx_view::ce::part::layout::ROOM
             });
             (room, r.facts.get(si).copied().unwrap_or(0))
         };

@@ -1,5 +1,6 @@
-# "Whenever a creature you control dies, you gain life equal to its power"
-# reads the departed creature through the event group of a single-event
+# A dies trigger on each creature its controller owns gains that player life
+# equal to the departed creature's power. It reads the creature through the
+# event group of a single-event
 # trigger, so it reports the power it had before it left the battlefield
 # (CR 603.2, 603.10).
 scenario a-single-dies-trigger-reads-its-held-image

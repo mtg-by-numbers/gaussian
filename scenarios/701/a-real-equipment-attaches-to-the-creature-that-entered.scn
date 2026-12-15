@@ -1,6 +1,6 @@
-# Four seats. A real Equipment (Oracle id 11b969f2-ff68-4c9e-b3f3-839736084303):
-# "Equipped creature gets +2/+1. Whenever a creature you control enters,
-# attach this Equipment to that creature." The trigger moves it from the
+# Four seats. A real Equipment (Oracle id 11b969f2-ff68-4c9e-b3f3-839736084303)
+# gives the equipped creature +2/+1 and has a trigger that attaches it to each
+# creature its controller controls as it enters. The trigger moves it from the
 # creature it equips onto the creature that entered (CR 701.3a): the
 # new creature gets the bonus and the old one loses it.
 scenario a-real-equipment-attaches-to-the-creature-that-entered

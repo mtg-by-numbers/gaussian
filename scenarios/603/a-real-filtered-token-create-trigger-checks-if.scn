@@ -1,0 +1,75 @@
+# Four seats. Real card a720f3d3 transforms on creating a Blood token with five
+# or more Blood tokens (CR 111.2, 603.2, 603.4): under five fails the if at
+# trigger time, the fifth Blood transforms it, and a non-Blood token does not.
+scenario a-real-filtered-token-create-trigger-checks-if
+cites 603.4
+source cr-rule 603.2
+seats 4
+format duel
+tag trigger token transform oracle multiplayer
+def "Crimson Alchemist" oracle a720f3d3-c2d7-4e50-8cc6-600120380e9c
+def "Blood Rite" oracle 105cea6e-18e9-4dec-a533-0dca4d41320b
+def "Blood Relic" oracle 35553c2a-0150-49e4-81da-f356c6a17253
+def "Sprout Call" oracle 424c6f5e-b386-47e9-b3fe-25b263097d40
+
+[setup]
+card p1 battlefield "Crimson Alchemist" as @alch1
+card p1 hand "Blood Rite" as @br1
+card p1 hand "Blood Rite" as @br2
+card p1 hand "Blood Relic" as @rel1
+card p1 hand "Crimson Alchemist" as @alch2
+card p1 hand "Sprout Call" as @sprout
+mana p1 {4}{B}{B}{B}{R}{G}
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @br1 target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @alch1 2
+
+[actions]
+p1 cast @br2 target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @rel1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @alch1 3
+toughness @alch1 3
+
+[actions]
+p1 cast @alch2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @sprout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @alch2 2

@@ -1,5 +1,5 @@
-# A stand-in hideaway land (Oracle id 7cb9e29f-835f-4155-a2a5-4b778866c773):
-# "you may play the exiled card without paying its mana cost" when the
+# A stand-in hideaway land (Oracle id 7cb9e29f-835f-4155-a2a5-4b778866c773) that
+# lets its controller play the exiled card without paying its mana cost when the
 # controller's creatures have total power 10 or more. No card was exiled (or
 # it was played already), so there is nothing to play: a player cannot choose
 # an impossible option, so no question is asked (CR 608.2d).

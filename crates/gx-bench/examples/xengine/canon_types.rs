@@ -6,7 +6,7 @@ use std::mem::offset_of;
 
 use gx_core::control::{Ctx, Decision, Env, FrameKind, choose, frame_at};
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, target};
-use gx_oracle::canon::{act, owner_flag, pack};
+use gx_oracle::canon::{act, owner_flag, pack, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
@@ -84,6 +84,20 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    /// Renumbers the `MODE` candidates of a spell whose modes may be chosen
+    /// more than once (CR 700.2d): the engine writes such a mode as copies next
+    /// to each other (bit `v` of `same` set when mode `v` repeats the one
+    /// before), the contract names the printed mode, so copy `v` is the count
+    /// of first copies before it.
+    pub(super) fn printed_modes(&mut self, same: u32) {
+        for c in self.cands.iter_mut() {
+            let u = unpack(c.code);
+            if u.act == act::MODE {
+                c.code = pack(act::MODE, 0, 0, printed_mode(u.x, same), 0);
+            }
+        }
+    }
+
     /// A plain choose (CR 608.2d) by its kind: a damage or object count, an
     /// object pick, a colour or a creature type.
     pub(super) fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
@@ -104,6 +118,8 @@ impl<P: Program> CanonSession<'_, P> {
             // A colour, one of a resolving instruction's numbered options
             // (CR 608.2d, 700.2) or a word (CR 614.1c): the follower's
             // enumerated ask, its ordinal as a mode.
+            // Which defender a creature put onto the battlefield attacking attacks (CR 508.4, 508.7).
+            Some(choose::kind::OPTION) if self.asks_defender(d) => self.encode_defenders(codes),
             Some(choose::kind::COLOUR | choose::kind::OPTION | choose::kind::WORD) => {
                 self.encode_numbers(codes, act::MODE)
             }
@@ -149,6 +165,15 @@ pub(super) fn creature_type_rank(name: &str) -> Option<u16> {
     found.then_some(before)
 }
 
+/// The printed mode of copy `v` of a modal spell whose modes may repeat (bit
+/// `i` of `same` set when copy `i` repeats copy `i - 1`, CR 700.2d): the count
+/// of first copies after copy 0 up to `v`.
+pub(super) fn printed_mode(v: u16, same: u32) -> u16 {
+    (1..=u32::from(v).min(31))
+        .filter(|&i| same & 1 << i == 0)
+        .count() as u16
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,5 +190,19 @@ mod tests {
         assert!(list(&[0, OBJECT_BASE + 4, OBJECT_BASE + 9]));
         assert!(!list(&[OBJECT_BASE + 4, OBJECT_BASE + 9]));
         assert!(!list(&[0, 1]));
+    }
+
+    /// Five copies of a one-pawprint mode, two of a two-pawprint mode and one
+    /// of a three-pawprint mode are modes 0, 1 and 2 as printed.
+    #[test]
+    fn a_repeated_mode_copy_is_its_printed_mode() {
+        let same = 0b0101_1110;
+        let got: Vec<u16> = (0..8).map(|v| printed_mode(v, same)).collect();
+        assert_eq!(got, [0, 0, 0, 0, 0, 1, 1, 2]);
+        assert_eq!(
+            printed_mode(3, 0),
+            3,
+            "modes that never repeat keep their place"
+        );
     }
 }

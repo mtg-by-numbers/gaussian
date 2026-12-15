@@ -1,6 +1,6 @@
-# An effect that refers to "creatures" refers to those on the battlefield
-# unless it says another zone (609.2): with one creature on the battlefield
-# and one in the graveyard, "if you own two or more creatures, draw a card"
+# An effect that refers to creatures refers to those on the battlefield unless
+# it names another zone (609.2): with one creature on the battlefield and one in
+# the graveyard, a draw conditioned on owning two or more creatures
 # is false and nothing is drawn.
 scenario an-effect-counts-only-permanents-on-the-battlefield
 cites 609.2

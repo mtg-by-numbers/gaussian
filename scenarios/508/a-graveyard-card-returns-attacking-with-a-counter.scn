@@ -1,0 +1,50 @@
+# Four seats. Real graveyard card 40bb7b6b-a75d-4b59-ba45-a5801dcd59a1 (1/1)
+# returns tapped and attacking with a +1/+1 counter when p1 attacks with three
+# creatures and pays two red mana (CR 508.4, 508.7, 122.6). p1 chooses p4 as
+# its defender: p2 takes 6 from the three attackers and p4 takes 2.
+scenario a-graveyard-card-returns-attacking-with-a-counter
+cites 508.4 508.7 122.6
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack graveyard counter oracle multiplayer
+def "Stand-in Phoenix" oracle 40bb7b6b-a75d-4b59-ba45-a5801dcd59a1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+[setup]
+card p1 graveyard "Stand-in Phoenix" as @phx
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bear" as @b3
+card p1 battlefield "Stand-in Peak" as @m1
+card p1 battlefield "Stand-in Peak" as @m2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p2
+p1 attack @b3 p2
+p1 activate @m1
+p1 activate @m2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+[expect]
+decision p1 choose
+[actions]
+p1 choose 2
+p1 pass-to p1 main2
+[expect]
+life p2 34
+life p3 40
+life p4 38
+count p1 graveyard 0

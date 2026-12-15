@@ -1,0 +1,32 @@
+# A permanent connives and its controller discards a nonland card, while an
+# opponent's enchantment exiles any card that would reach a graveyard. The
+# card goes to exile, a public zone, and was still discarded, so the
+# conniving permanent gets its counter (CR 701.9c, 701.50a, 400.7j).
+scenario a-connive-discard-exiled-by-another-permanent-still-counts
+cites 701.9c
+source cr-rule 701.9c
+seats 2
+format duel
+def "Card A" oracle 5df80355-b12a-4989-94e5-1e0fa27350e8
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Peace" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 battlefield "Card A" as @src
+card p1 hand "Plain Bear" as @card
+card p2 battlefield "Stand-in Peace"
+mana p1 {3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p1 choose @card
+
+[expect]
+zone @card exile
+counter @src +1/+1 1

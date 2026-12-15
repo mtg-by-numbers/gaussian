@@ -97,7 +97,7 @@ fn activate_reads_the_face_shown() {
     assert!(refusal(&o).contains("not legal"), "{o:?}");
 }
 
-/// 16 "Handles": a handle follows its card to the stack, exile or the
+/// 16 "Handles": a handle follows its card to a hand, the stack, exile or the
 /// battlefield only; a target naming a card that moved elsewhere is refused
 /// (CR 400.7), and `choose target` takes exactly one argument.
 #[test]

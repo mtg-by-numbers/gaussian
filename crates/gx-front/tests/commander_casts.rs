@@ -44,6 +44,7 @@ fn face(a: &str) -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: json::parse(card.as_bytes()).expect("sample JSON parses"),
     }
 }
@@ -93,12 +94,11 @@ fn the_kinds_are_exempt_only_inside_the_count() {
 }
 
 /// The release's faces by the first eight digits of the Oracle id, and what
-/// each refuses with: none for the cards the count lowers whole; one copies
-/// the spell it follows and one has another trigger, each by its own shape.
+/// each refuses with: none for the cards the count lowers whole.
 const FACES: [(&str, &[&str]); 4] = [
     ("5564c782", &[]),
     ("67f0cef6", &[]),
-    ("88d0a394", &["shape:copy spell object"]),
+    ("88d0a394", &[]),
     ("ead75ea4", &[]),
 ];
 

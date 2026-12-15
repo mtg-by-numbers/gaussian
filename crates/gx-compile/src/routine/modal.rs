@@ -27,10 +27,12 @@ pub(super) fn line(x: &Modal, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         return Err("engine:modes".into());
     }
     let word = t.reg()?;
-    let test = t.reg()?;
     let mark = t.next;
     t.lines.push(format!("MODE r{word}"));
     for (m, (_, effects)) in x.modes.iter().enumerate() {
+        // The test register lives from the bit test to the jump only: the mode's
+        // own registers may start at it, and the next mode picks a free one again.
+        let test = t.reg()?;
         if m > 0 {
             t.lines.push(format!("DIV r{word}, r{word}, #2"));
         }
@@ -39,6 +41,7 @@ pub(super) fn line(x: &Modal, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         t.lines.push(format!("NE r{test}, r{word}, r{test}"));
         let skip = t.pc();
         t.lines.push(String::new());
+        t.next = test;
         super::created::lines(effects, c, t)?;
         t.release(mark, c);
         let next = t.pc();

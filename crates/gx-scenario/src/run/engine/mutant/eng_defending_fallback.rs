@@ -12,27 +12,46 @@ group! {
     /// another trigger's event amount (such as a blocker count) as a defending
     /// seat minus 1 (CR 508.5, 509.3e).
     DefendingFallbackIgnoresOnAttacks,
+    /// A blocked trigger that an effect staged (a change row) saves no
+    /// defending seat (CR 508.5, 509.3c, 603.7c).
+    BecomeBlockedSavesNoDefender,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::DefendingFallbackIgnoresOnAttacks,
-    "defending-fallback-ignores-on-attacks",
-)];
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::DefendingFallbackIgnoresOnAttacks,
+        "defending-fallback-ignores-on-attacks",
+    ),
+    (
+        M::BecomeBlockedSavesNoDefender,
+        "become-blocked-saves-no-defender",
+    ),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::DefendingFallbackIgnoresOnAttacks,
-    &["508.5", "509.3e"],
-    &["a-blocker-count-trigger-does-not-read-its-count-as-a-defending-player"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DefendingFallbackIgnoresOnAttacks,
+        &["508.5", "509.3e"],
+        &["a-blocker-count-trigger-does-not-read-its-count-as-a-defending-player"],
+    ),
+    (
+        M::BecomeBlockedSavesNoDefender,
+        &["702.130a"],
+        &["afflict-costs-the-life-once-an-effect-made-it-blocked-and-its-source-is-gone"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::DefendingFallbackIgnoresOnAttacks,
-    "gx-core::control::combat::defended",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::DefendingFallbackIgnoresOnAttacks,
+        "gx-core::control::combat::defended",
+    ),
+    (M::BecomeBlockedSavesNoDefender, "gx-core::trigger"),
+];

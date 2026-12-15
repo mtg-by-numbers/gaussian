@@ -120,6 +120,45 @@ fn ability(a: &Value) -> Answer<Ability> {
     }
 }
 
+/// The abilities a `Conditional` on `ChosenWord` lowers to when its one `then`
+/// ability is a trigger on several events ("each of your main phases",
+/// CR 505.1, 603.2): one anchored ability for each event, the same word on
+/// all of them (CR 607.2m). `None` for any other shape.
+pub fn anchored_split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    let x = args(a);
+    if kind(a) != Some("Conditional") || kind(x.get("condition")?) != Some("ChosenWord") {
+        return None;
+    }
+    let [one] = x.get("then")?.arr()? else {
+        return None;
+    };
+    let abs = crate::lower::anyof::abilities(one)?;
+    Some(abs.and_then(|abs| {
+        let word = word_index(args(x.get("condition").unwrap_or(&Value::Null)))?;
+        if !empty(x.get("otherwise")) {
+            return Err(shape("anchor otherwise"));
+        }
+        // Wrong lowering (scenario mutant): only the first alternative is anchored.
+        let keep = if crate::toggle::on("anchored-main-phase-first-only") {
+            1
+        } else {
+            usize::MAX
+        };
+        Ok(abs
+            .into_iter()
+            .take(keep)
+            .map(|ability| Ability::Anchored {
+                word,
+                ability: Box::new(ability),
+            })
+            .collect())
+    }))
+}
+
 /// The arguments of the `ChooseValue` of kind `Word` in the body of a
 /// `SourceEntering` replacement `x`, if it makes one.
 fn word_choice(x: &Value) -> Option<&Value> {

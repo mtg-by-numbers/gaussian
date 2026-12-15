@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="s28as" viewBox="0 0 856 392" width="856" height="392" role="img" aria-label="Private vs. public RL interface boundary showing engine-private store/derived/Scratch, the public contract, and engine-agnostic consumers">
+<title>Private vs. public RL interface boundary showing engine-private store/derived/Scratch, the public contract, and engine-agnostic consumers</title>
+<style>.s28as text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.s28as .m{font-family:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,monospace}.s28as .b{font-weight:600;font-size:12.5px}.s28as .s{font-weight:600;font-size:11px}.s28as .mu{fill:var(--svg-muted,#5d6570);font-size:10.5px}.s28as .chip{fill:var(--svg-bg,#ffffff)}.s28as .c1b{fill:color-mix(in srgb,#2f6fd6 5%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.s28as .c2b{fill:color-mix(in srgb,#1f8a4c 5%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.s28as .c3b{fill:color-mix(in srgb,#b07d00 6%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.s28as .c4b{fill:color-mix(in srgb,#c9432c 5%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.2}.s28as .tkb{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.5}.s28as .prvb{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 3%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.s28as .extb{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 2%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.s28as .c1t{fill:color-mix(in srgb,#2f6fd6 80%,var(--svg-fg,#1c2128))}.s28as .c2t{fill:color-mix(in srgb,#1f8a4c 80%,var(--svg-fg,#1c2128))}.s28as .c3t{fill:color-mix(in srgb,#b07d00 76%,var(--svg-fg,#1c2128))}.s28as .c4t,.s28as .tr{fill:color-mix(in srgb,#c9432c 78%,var(--svg-fg,#1c2128))}.s28as .kt{fill:var(--svg-accent,#0b6e69)}.s28as .c1n{fill:color-mix(in srgb,#2f6fd6 13%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.s28as .c2n{fill:color-mix(in srgb,#1f8a4c 13%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.s28as .c3n{fill:color-mix(in srgb,#b07d00 13%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.s28as .c4n,.s28as .bad{fill:color-mix(in srgb,#c9432c 15%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.3}.s28as .key{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 17%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.6}.s28as .st0{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.2}.s28as .eng{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.s28as .p1{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1}.s28as .p2{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1}.s28as .p3{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1}.s28as .pk{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 16%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1}.s28as .p0{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1}.s28as .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.s28as .lk{stroke:var(--svg-accent,#0b6e69);stroke-width:1.5;fill:none}.s28as .lb{stroke:#2f6fd6;stroke-width:1.4;fill:none}.s28as .la{stroke:#b07d00;stroke-width:1.4;fill:none}.s28as .lr{stroke:#c9432c;stroke-width:1.5;fill:none}.s28as .dsh{stroke-dasharray:5 3}.s28as .wall{stroke:var(--svg-accent,#0b6e69);stroke-width:2;stroke-dasharray:6 4;fill:none}.s28as .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.s28as .ah{fill:var(--svg-muted,#5d6570)}.s28as .ak{fill:var(--svg-accent,#0b6e69)}.s28as .ab{fill:#2f6fd6}.s28as .aa{fill:#b07d00}.s28as .ar{fill:#c9432c}.s28as .el{font-size:10.5px;fill:var(--svg-muted,#5d6570);paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:4px}@media (prefers-color-scheme: dark){.s28as text{fill:#dde2e7}.s28as .mu{fill:#9aa3ad}.s28as .chip{fill:#111417}.s28as .c1b{fill:#10192b;stroke:#5d90e8}.s28as .c2b{fill:#0f1e16;stroke:#4eb879}.s28as .c3b{fill:#1f190a;stroke:#d9a93a}.s28as .c4b{fill:#24120e;stroke:#e06c56}.s28as .tkb{fill:#0f2120;stroke:#5ec4bc}.s28as .prvb{fill:#15191e;stroke:#7b848e}.s28as .extb{fill:#14181c;stroke:#7b848e}.s28as .c1t{fill:#7fa8ee}.s28as .c2t{fill:#4eb879}.s28as .c3t{fill:#d9a93a}.s28as .c4t,.s28as .tr{fill:#e06c56}.s28as .kt{fill:#5ec4bc}.s28as .c1n{fill:#1a2a45;stroke:#5d90e8}.s28as .c2n{fill:#16301f;stroke:#4eb879}.s28as .c3n{fill:#2c230f;stroke:#d9a93a}.s28as .c4n,.s28as .bad{fill:#3a1d17;stroke:#e06c56}.s28as .key{fill:#15302e;stroke:#5ec4bc}.s28as .st0{fill:#1c2126;stroke:#9aa3ad}.s28as .eng{stroke:#9aa3ad}.s28as .p1{fill:#1a2a45;stroke:#5d90e8}.s28as .p2{fill:#16301f;stroke:#4eb879}.s28as .p3{fill:#2c230f;stroke:#d9a93a}.s28as .pk{fill:#15302e;stroke:#5ec4bc}.s28as .p0{fill:#1c2126;stroke:#9aa3ad}.s28as .ln{stroke:#9aa3ad}.s28as .lk{stroke:#5ec4bc}.s28as .lb{stroke:#5d90e8}.s28as .la{stroke:#d9a93a}.s28as .lr{stroke:#e06c56}.s28as .wall{stroke:#5ec4bc}.s28as .sep{stroke:#353c43}.s28as .ah{fill:#9aa3ad}.s28as .ak{fill:#5ec4bc}.s28as .ab{fill:#5d90e8}.s28as .aa{fill:#d9a93a}.s28as .ar{fill:#e06c56}.s28as .el{fill:#9aa3ad;stroke:#111417}}</style>
+<defs><marker id="s28as-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="s28as-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ak"/></marker><marker id="s28as-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ab"/></marker><marker id="s28as-am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker><marker id="s28as-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<rect x="14" y="18" width="236" height="360" rx="10" class="prvb"/>
+<rect x="26" y="10" width="201" height="16" rx="3" class="chip"/><text x="31" y="22" class="s mu">engine-private · never exposed</text>
+<rect x="296" y="18" width="280" height="360" rx="10" class="tkb"/>
+<rect x="308" y="10" width="238" height="16" rx="3" class="chip"/><text x="313" y="22" class="s kt">public contract · only seam (§1–§11)</text>
+<rect x="620" y="18" width="222" height="360" rx="10" class="extb"/>
+<rect x="632" y="10" width="182" height="16" rx="3" class="chip"/><text x="637" y="22" class="s mu">public consumers · external</text>
+<path d="M273 30V364" class="wall"/>
+<rect x="28" y="42" width="208" height="86" rx="6" class="st0"/>
+<text x="132" y="64" text-anchor="middle" class="b">Rules state</text>
+<text x="132" y="82" text-anchor="middle" class="mu">store: flat Copy buffer (slots,</text>
+<text x="132" y="96" text-anchor="middle" class="mu">hidden libraries, hands, undo marks)</text>
+<text x="132" y="114" text-anchor="middle" class="s c4t">private · never leaks raw slots</text>
+<rect x="28" y="154" width="208" height="80" rx="6" class="st0"/>
+<text x="132" y="176" text-anchor="middle" class="b">Cached derived state</text>
+<text x="132" y="194" text-anchor="middle" class="mu">derived: CR 613 layers, P/T,</text>
+<text x="132" y="208" text-anchor="middle" class="mu">continuous effects, indexes</text>
+<text x="132" y="224" text-anchor="middle" class="mu">lazily rebuilt on dirty read</text>
+<rect x="28" y="260" width="208" height="86" rx="6" class="st0"/>
+<text x="132" y="282" text-anchor="middle" class="b">Rules &amp; combat solver</text>
+<text x="132" y="300" text-anchor="middle" class="mu">step / apply · exact flow solver</text>
+<text x="132" y="314" text-anchor="middle" class="mu">per-thread Scratch (never forked)</text>
+<text x="132" y="332" text-anchor="middle" class="s kt">no_std · zero heap alloc</text>
+<path d="M132 128V154" class="ln" marker-end="url(#s28as-a)"/>
+<path d="M132 234V260" class="ln" marker-end="url(#s28as-a)"/>
+<rect x="310" y="42" width="252" height="74" rx="6" class="key"/>
+<text x="322" y="63" class="b">Decisions &amp; modes</text>
+<rect x="498" y="49" width="56" height="17" rx="4" class="pk"/><text x="526.0" y="61.0" text-anchor="middle" class="m s kt" style="font-size:10px">§1 · §2</text>
+<text x="322" y="82" class="mu">factorized steps, (min, max), can_skip</text>
+<text x="322" y="98" class="mu">manual vs. autopay / elide flags</text>
+<rect x="310" y="128" width="252" height="78" rx="6" class="c1n"/>
+<text x="322" y="149" class="b">Observations &amp; IDs</text>
+<rect x="454" y="135" width="100" height="17" rx="4" class="p1"/><text x="504.0" y="147.0" text-anchor="middle" class="m s c1t" style="font-size:10px">§3 · §10 · §11</text>
+<text x="322" y="168" class="mu">SeatView (masked) vs. FullView</text>
+<text x="322" y="182" class="mu">CR 400.7 handle H(K_v, slot, inc)</text>
+<text x="322" y="196" class="mu">out-of-band Oracle ID templates</text>
+<rect x="310" y="218" width="252" height="74" rx="6" class="c2n"/>
+<text x="322" y="239" class="b">Branching, tape &amp; logs</text>
+<rect x="467" y="225" width="87" height="17" rx="4" class="p2"/><text x="510.5" y="237.0" text-anchor="middle" class="m s c2t" style="font-size:10px">§5 · §8 · §9</text>
+<text x="322" y="258" class="mu">opaque Copy forks · D6 undo marks</text>
+<text x="322" y="274" class="mu">chance tapes · gxgame/1, gxtrain/1</text>
+<rect x="310" y="304" width="252" height="60" rx="6" class="c3n"/>
+<text x="322" y="325" class="b">Validation &amp; parity</text>
+<rect x="528" y="311" width="26" height="17" rx="4" class="p3"/><text x="541.0" y="323.0" text-anchor="middle" class="m s c3t" style="font-size:10px">§6</text>
+<text x="322" y="344" class="mu">CR ledger · canon trace · gx-vizier</text>
+<path d="M236 85H296" class="lk" marker-end="url(#s28as-k)"/>
+<path d="M236 194H296" class="lk" marker-end="url(#s28as-k)"/>
+<path d="M236 303H296" class="lk" marker-end="url(#s28as-k)"/>
+<rect x="634" y="42" width="194" height="74" rx="6" class="eng"/>
+<text x="644" y="62" class="b">SpellBench v2</text>
+<rect x="792" y="49" width="28" height="16" rx="4" class="p0"/><text x="806.0" y="60.0" text-anchor="middle" class="m s" style="font-size:10px">§4</text>
+<text x="644" y="81" class="mu">NDJSON stdio (n2, D30)</text>
+<text x="644" y="96" class="mu">cross-engine evaluation</text>
+<path d="M576 79H634" class="lk" marker-end="url(#s28as-k)"/>
+<rect x="634" y="132" width="194" height="76" rx="6" class="c1n"/>
+<text x="644" y="152" class="b">GPU RL trainer</text>
+<rect x="792" y="139" width="28" height="16" rx="4" class="p1"/><text x="806.0" y="150.0" text-anchor="middle" class="m s c1t" style="font-size:10px">§7</text>
+<text x="644" y="171" class="mu">Async binary UDS framing</text>
+<text x="644" y="186" class="mu">Entity GNN / PPO / IS-MCTS</text>
+<path d="M576 170H634" class="lk" marker-end="url(#s28as-k)"/>
+<rect x="634" y="224" width="194" height="74" rx="6" class="c2n"/>
+<text x="644" y="244" class="b">CPU search &amp; bots</text>
+<rect x="764" y="231" width="56" height="16" rx="4" class="p2"/><text x="792.0" y="242.0" text-anchor="middle" class="m s c2t" style="font-size:10px">§5 · §7</text>
+<text x="644" y="263" class="mu">in-process i8 nets (gx-infer)</text>
+<text x="644" y="278" class="mu">MCTS rollouts &amp; SeatRoot</text>
+<path d="M576 261H634" class="lk" marker-end="url(#s28as-k)"/>
+<rect x="634" y="314" width="194" height="50" rx="6" class="st0"/>
+<text x="644" y="334" class="b">Compliance &amp; parity</text>
+<rect x="792" y="321" width="28" height="16" rx="4" class="p3"/><text x="806.0" y="332.0" text-anchor="middle" class="m s c3t" style="font-size:10px">§6</text>
+<text x="644" y="353" class="mu">lockstep &amp; CR corpus runs</text>
+<path d="M576 339H634" class="lk" marker-end="url(#s28as-k)"/>
+</svg>

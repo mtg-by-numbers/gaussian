@@ -1,5 +1,5 @@
-# "Whenever another player attacks with two or more creatures, they draw a card
-# if none of those creatures attacked you" (CR 508.3d): the third seat
+# A trigger on another player attacking with two or more creatures lets that
+# player draw a card if none of the creatures attacked you (CR 508.3d): the third seat
 # declares two creatures, one at the watcher's controller. The real card's
 # trigger hears the declaration once, and the attacking player draws nothing:
 # one of the attackers attacked the watcher's controller as declared.

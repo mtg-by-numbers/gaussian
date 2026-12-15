@@ -70,6 +70,7 @@ pub mod modal;
 mod modeword;
 pub mod mostlife;
 // Wave 11.
+pub mod cast_filter;
 pub mod casting;
 pub mod cda;
 pub mod counter;
@@ -97,7 +98,7 @@ pub use case::CaseMarks;
 use census::{MEMO_INIT, MEMO_LOWERED, MEMO_VERDICTS, census_beside, memo_get, memo_put};
 pub use census_out::census_into;
 pub use class::ClassLevel;
-pub(crate) use dedup::{keyword_redundant, push_ability};
+pub(crate) use dedup::{keyword_redundant, push_printed as push_ability};
 pub use faces::judge_card;
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::{Card, Layout};
@@ -271,6 +272,8 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     mech::kw2::kickcopy::check_face(abs)?;
     mech::kw3::casualty::check_face(abs)?;
     mech::kw3::bargain::check_face(abs)?;
+    // CR 201.5: hold the face's own name so a self-name filter lowers to `SharesNameWith(Source)`.
+    let _face_name = meld::hold_name(&f.name);
     // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the
     // words of its own face's entry choice (CORE-3, `lanes::core_word`).
     let words = lanes::core_word::face_words(abs);
@@ -370,6 +373,20 @@ pub struct Lowered {
     /// Where a Case's to-solve trigger and solved abilities sit in
     /// `card.abilities` (CR 720.3a, 720.3c); `None` for any other layout.
     pub case: Option<CaseMarks>,
+    /// A meld card's partner and the card the pair makes, by name (CR 701.42b, 712.1);
+    /// `None` for any other card and for the melded card itself.
+    pub meld: Option<(String, String)>,
+}
+
+impl Lowered {
+    /// Whether this card exists only as the result of a meld: a `meld`-layout
+    /// record that names no partner (CR 701.42a, 712.1). It is never a card of a
+    /// deck or a pool; every list of cards to deal, pick or count leaves it out
+    /// through this one test.
+    #[must_use]
+    pub fn is_meld_result(&self) -> bool {
+        self.layout == Layout::Meld && self.meld.is_none()
+    }
 }
 
 /// Per-card front-end refusal kinds by Oracle id (empty when lowered).
@@ -527,7 +544,8 @@ pub(crate) fn judge_as(
         || (f.layout == "case" && case::is_case_face(&f.card))
         || (f.layout == "prototype" && proto::is_prototype_face(&f.card))
         || f.layout == "leveler"
-        || f.layout == "saga")
+        || f.layout == "saga"
+        || (f.layout == "double_faced_token" && dungeon::is_dungeon(&f.card)))
     {
         return Err(vec![format!("Layout::{}", f.layout)]);
     }
@@ -589,6 +607,7 @@ pub(crate) fn judge_as(
             faces: Vec::new(),
             levels,
             case,
+            meld: None,
         })
         .map_err(|r| vec![r])
 }

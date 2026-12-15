@@ -1,0 +1,33 @@
+# No creature is declared as an attacker: the declare blockers and combat
+# damage steps are skipped (CR 508.8), the next priority is in the end of combat
+# step, and the idle real 2/2 creature (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is untouched.
+scenario a-real-combat-without-attackers-skips-to-end-of-combat
+cites 508.8
+source cr-rule 508.8
+seats 2
+format duel
+tag combat step oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack done
+
+[expect]
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end-combat
+untapped @bear
+events DamageDealt 0

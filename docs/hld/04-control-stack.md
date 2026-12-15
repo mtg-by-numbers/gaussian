@@ -586,7 +586,7 @@ and new holders, and no `chars`, `ce` or index entry moves.
 |---|---|---|
 | A seat leaves while holding priority | 800.4 | `SeatLeaves` lowers the live count; priority moves to the next live seat; passes are kept |
 | A mandatory loop | 104.4b, 733.4 | masked fingerprint repeats at one period twice: `GameOver`, draw |
-| A cast fails after a mana ability moved, shuffled or revealed library cards | 734.1 | that mana ability is not reversible: rollback re-emits the keep records ([05](05-cast-resolve.md)); a hand reveal is reversible and is undone |
+| A cast fails after a mana ability moved, shuffled or revealed library cards | 734.1 | that mana ability is not reversible, nor is every earlier one when a kept one paid mana: rollback re-emits the keep records; a hand or exile reveal, a tap, life paid and a sacrifice to the graveyard are reversible and undone. The ruling and its four classes are in [05, Rollback](05-cast-resolve.md); no engine path records a keep yet, so today all are undone |
 | Frame bytes over capacity, a large staged batch at a replacement choice included | none | capacity stall, counted as a declared limit |
 | Undo mark buffer overflows | 734 | capacity stall ([D6](00-decisions.md)), never a fork |
 | A view's pool runs out (`DeriveError::Capacity`), or a transition's staged rows or the replacement staging are full (`ReplError::Staging`) | none | capacity stall (`Capacity::View`, `Capacity::Staging`), counted in `env.stalls` like every other: one mapping, `control::derive_error` and `control::act_error`, for every frame ([D6, D9](00-decisions.md)); each stall names its buffer (`Capacity::name`, a `View` stall its view), and `pair` counts them by that name |

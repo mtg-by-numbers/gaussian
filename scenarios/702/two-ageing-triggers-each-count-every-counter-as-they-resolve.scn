@@ -1,0 +1,60 @@
+# CR 702.24b: a permanent with several instances of cumulative upkeep has each
+# trigger separately, and the age counters belong to none of them: each reads
+# the whole count as it resolves. The stand-in permanent has two upkeep triggers
+# of that shape (put a counter, then count them all; the count is the life its
+# controller gains). The first to resolve sees one counter and the second sees
+# two, so three life in all; a trigger that counted only its own counter would
+# give two. Four seats: the triggers are their controller's only.
+scenario two-ageing-triggers-each-count-every-counter-as-they-resolve
+cites 702.24 702.24b
+source cr-rule 702.24b
+seats 4
+format commander
+tag keyword trigger counter multiplayer
+def "Twin Hourglass" artifact triggered upkeep "ADD_COUNTERS ctx.self, #12, #1; COUNT_COUNTERS r1, ctx.self, #12; GAIN_LIFE ctx.controller, r1; RET" triggered upkeep "ADD_COUNTERS ctx.self, #12, #1; COUNT_COUNTERS r1, ctx.self, #12; GAIN_LIFE ctx.controller, r1; RET"
+
+[setup]
+card p1 battlefield "Twin Hourglass" as @glass
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @glass charge 1
+life p1 41
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @glass charge 2
+life p1 43
+life p2 40

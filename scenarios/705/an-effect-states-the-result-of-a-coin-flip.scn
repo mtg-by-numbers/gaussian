@@ -1,0 +1,35 @@
+# A replacement stating a coin flip's outcome overrides the drawn side (CR 705.3):
+# p1's tails draw reads as heads (+4 life), while p2 has no replacement (-4 life).
+scenario an-effect-states-the-result-of-a-coin-flip
+cites 705.3
+source cr-rule 705.3
+seats 4
+format commander
+tag coin replace
+def "Toss Decree" sorcery cost {R} target player does "FLIP r1, ctx.controller; JUMP_IF r1, #4; GAIN_LIFE ctx.controller, #4; JUMP #5; LOSE_LIFE ctx.controller, #4; FLIP r1, r0; JUMP_IF r1, #9; GAIN_LIFE r0, #4; RET; LOSE_LIFE r0, #4; RET"
+
+[setup]
+card p1 battlefield "Stub Coin Always Heads"
+card p1 hand "Toss Decree" as @a
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape coin tails
+tape coin tails
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+life p2 36
+events Chance 2
+tape-empty

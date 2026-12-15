@@ -53,6 +53,12 @@ pub const MANA_SUB_PAIR: u16 = 0x1000;
 /// plain "only" restriction does not.
 pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
 
+/// The flag, with [`MANA_SUB_PAIR`], on an entry of `Program::mana_subtypes` whose
+/// class pays only a spell with a property (CR 106.6, 105.2: "cast a colorless
+/// spell"): its low two bits are `gx_ir::mana::SpellProp::code` (1 colourless,
+/// 2 multicoloured, 3 devoid). It pays no ability and no cost-only frame.
+pub const MANA_SUB_PROP: u16 = 0x0400;
+
 mod flex;
 
 pub use flex::{FlexKind, FlexPip};
@@ -247,6 +253,15 @@ impl Default for ModePick {
 
 pub mod mode_history;
 
+/// Who chooses a modal spell's modes (`Program::mode_chooser`, CR 700.2e).
+pub mod mode_chooser {
+    /// The spell's controller, as 700.2a says.
+    pub const CONTROLLER: u8 = 0;
+    /// A player other than the controller; the controller decides which one
+    /// when there are several (CR 700.2e).
+    pub const ANOTHER: u8 = 1;
+}
+
 /// Whether an activated ability is a mana ability (CR 605.1a): it has no
 /// target, it could add mana, it is not a loyalty ability, and neither its
 /// cost nor its effect moves a card to or from a library. The compiler sets
@@ -370,6 +385,37 @@ pub enum On {
     /// Day becomes night or night becomes day (CR 732.1, 603.2): a `SetFace` of change
     /// `DAY_NIGHT` from one of the two, never from neither. Appended.
     DayNightChanges,
+    /// Control of a permanent changes (CR 603.10d): a `ControlChange` row;
+    /// looks back when matching control loss. Appended.
+    ControlChange,
+    /// A permanent becomes monstrous (CR 701.37a, 603.2): a `Designate` row of
+    /// `MONSTROUS` on an object (`seat == SEAT_NONE`). Appended.
+    BecomesMonstrous,
+    /// A permanent completes a connive (CR 701.50f, 603.2): an `Act` row of
+    /// action `CONNIVED`, `a` the permanent and `seat` its controller. Appended.
+    Connives,
+    /// A player creates a token on the battlefield (CR 111.2, 603.2): a
+    /// `ZoneMove` with `Cause::Create` and `CREATE_TOKEN`, matched post-batch
+    /// for the creator seat, never on a resolved spell copy (CR 608.3f,
+    /// 707.10f). Appended.
+    CreatesToken,
+    /// Linked trigger for a creature's own optional attack exert cost
+    /// (CR 701.43d, 607.2h): never heard from the event stream; pended directly
+    /// when that optional cost is paid. Appended.
+    ExertAttack,
+    /// A player exerts a permanent (CR 701.43, 603.2): an `Act` row of action
+    /// `EXERTED`, `a` the permanent and `seat` the exerting player. Appended.
+    Exerts,
+    /// A creature fights (CR 701.14a, 603.2): an `Act` row of action `FOUGHT`,
+    /// `a` the creature and `seat` its controller. Appended.
+    Fights,
+    /// A Vehicle becomes crewed (CR 702.122e, 603.2): an `Act` row of action
+    /// `CREWED`, `a` the Vehicle and `seat` its controller. Appended.
+    Crewed,
+    /// A player's mana spent to cast spells this turn reaches `n` (CR 700.14):
+    /// an `Act` of action `EXPEND` whose total passes from below `n` to at
+    /// least `n`; `seat` the spender. Appended.
+    Expend(u8),
 }
 
 impl On {
@@ -393,6 +439,8 @@ impl On {
                 | Self::LeaveGraveyard
                 // CR 732.1: it reads the designation the batch changes, as it was.
                 | Self::DayNightChanges
+                // CR 603.10d: control-loss triggers look back to the prior controller.
+                | Self::ControlChange
         )
     }
 
@@ -406,7 +454,11 @@ impl On {
         self.looks_back()
             && !matches!(
                 self,
-                Self::Unattached | Self::PlayerLoses | Self::PhasesOut | Self::DayNightChanges
+                Self::Unattached
+                    | Self::PlayerLoses
+                    | Self::PhasesOut
+                    | Self::DayNightChanges
+                    | Self::ControlChange
             )
     }
 }
@@ -448,6 +500,21 @@ pub struct Trigger<'a> {
     /// pending row's and the stack object's `ability`; below `0x8000`,
     /// whose bit names a delayed or reflexive record).
     pub effect: Spell<'a>,
+}
+
+/// A triggered ability's target count read from the game (CR 603.3d, 601.2c):
+/// the word's first target, the routine's ops `from..to` that compute the
+/// count into register `reg`. The word's places at or past it are not asked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CountRead {
+    /// The first target of the word.
+    pub start: u8,
+    /// The first op that computes the count.
+    pub from: u16,
+    /// One past the last.
+    pub to: u16,
+    /// The register they leave it in.
+    pub reg: u8,
 }
 
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks
@@ -542,6 +609,9 @@ pub mod leg {
     /// With [`YOUR_TURN`]: the step cursor must be the upkeep too, "activate
     /// only during your upkeep" (CR 602.5b, 503.1).
     pub const YOUR_UPKEEP: u16 = 0x0001;
+    /// With [`YOUR_TURN`]: test the combat timing window in `n & 0x000F`
+    /// (`crate::casting::combat_window`; CR 506.8, 506.8g).
+    pub const COMBAT_WINDOW: u16 = 0x0080;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that counts every card in
     /// the activator's graveyard, or their hand with [`IN_HAND`]: at least
     /// `n & 0xFF` cards, or exactly that many with [`EXACT`] (CR 602.5b,
@@ -560,6 +630,11 @@ pub mod leg {
     /// the source attacked this turn (tested by the leg's filter), and tagged
     /// so keyword cost reductions scope to boast abilities.
     pub const BOAST: u16 = 0x0001;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg alongside
+    /// [`SOURCE_MATCHES`]: the permanent the source is attached to, not the
+    /// source, must be untapped (CR 602.5, 303.4b, 701.26a). The filter is
+    /// unused.
+    pub const HOST_UNTAPPED: u16 = 0x0002;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests max speed:
     /// activate only if the activator has max speed (`speed >= 4`, CR 702.178a,
     /// 702.179e, 602.5b). The rest of `n` and the filter are unused.

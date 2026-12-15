@@ -1,5 +1,5 @@
-# Four seats. "Spectacle [cost]" means "You may rather than pay this spell's
-# mana cost pay [cost] if an opponent lost life this turn." (CR 702.137a). A
+# Four seats. Spectacle (CR 702.137a) is an alternative cost that may be paid only if an
+# opponent lost life this turn. A
 # real {2}{R} sorcery with spectacle {R} that deals 3 damage to any target
 # (Oracle id c43b616e-ef87-4c12-810b-a1a3260168fa): with only {R} in pool, p1
 # cannot cast it before any opponent loses life, nor after only p1 loses life

@@ -1,5 +1,5 @@
-# "Whenever you gain life for the first time during each of your turns,
-# create a 1/1 white Cat creature token" (Oracle id 52f1b5a4): a gain during
+# A trigger that creates a 1/1 white Cat token on the first life gain of each
+# of its controller's turns (Oracle id 52f1b5a4): a gain during
 # another seat's turn does not trigger it (CR 102.1, 603.2), and the first
 # gain of the controller's own next turn does, once (CR 119.9: a gain of 2 is
 # one event).

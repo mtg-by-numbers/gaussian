@@ -78,3 +78,22 @@ fn a_set_phases_out_inside_one_batch() {
     assert!(at("FOR_EACH_OBJ") < at("PHASE_OUT r"), "{text}");
     assert!(at("PHASE_OUT r") < at("BATCH_CLOSE"), "{text}");
 }
+
+#[test]
+fn becomes_monstrous_trigger_compiles_and_refuses_x() {
+    let ev = TriggerEvent::BecomesMonstrous(Filter::SameObject(ObjRef::Source));
+    let ok = Body {
+        effects: vec![Effect::Draw(gx_ir::filter::PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+        ..Default::default()
+    };
+    let row = layout::trigger_row(&ev, &ok, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.on, gx_prog::spell::On::BecomesMonstrous);
+    let with_x = Body {
+        effects: vec![Effect::Draw(gx_ir::filter::PlayerSet::One(PlayerRef::You), Value::X)],
+        ..Default::default()
+    };
+    assert_eq!(
+        layout::trigger_row(&ev, &with_x, &Subtypes::default()).err(),
+        Some("compile:X in a trigger".to_owned())
+    );
+}

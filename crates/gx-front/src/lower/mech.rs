@@ -134,8 +134,8 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
     }
 }
 
-/// CR 702.108a: prowess expands into "Whenever you cast a noncreature spell,
-/// this creature gets +1/+1 until end of turn."
+/// CR 702.108a: prowess expands into a trigger on casting a noncreature
+/// spell that gives this creature +1/+1 until end of turn.
 fn prowess() -> Ability {
     let spells = kw2::prowess_spells();
     Ability::Triggered {
@@ -441,9 +441,9 @@ fn yours_parts() -> [Filter; 2] {
 
 /// The Station ability (CR 702.184a).
 ///
-/// "Tap another untapped creature you control: put a number of charge counters
-/// on this permanent equal to the tapped creature's power. Activate only as a
-/// sorcery." The cost records the tapped creature, and its power is read as
+/// An activated ability: tap another untapped creature you control to put
+/// charge counters on this permanent equal to that creature's power, at sorcery
+/// speed. The cost records the tapped creature, and its power is read as
 /// the ability resolves, else the number paid stands if it left (CR 608.2h); a
 /// negative number puts none (CR 107.1b). `None` for a mechanic that carries a cost, a filter
 /// or an amount.
@@ -500,8 +500,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)
     };
     match name {
-        // CR 702.107a: "{cost}, {T}: put a +1/+1 counter on this
-        // permanent. Activate only as a sorcery."
+        // CR 702.107a: pay the cost and tap to put a +1/+1 counter on this
+        // permanent, at sorcery speed.
         "Outlast" => Ok(Ability::Activated {
             cost: Cost {
                 parts: vec![CostPart::Mana(c()?), CostPart::Tap],
@@ -523,9 +523,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // CR 702.184a: tap another creature, charge counters equal to its power.
         "Station" => station(x).ok_or_else(refused),
         "Fortify" => Ok(Ability::Keyword(Keyword::Fortify(c()?))),
-        // CR 702.46a: "When this permanent is put into a graveyard from the
-        // battlefield, you may return target Spirit card with mana value N
-        // or less from your graveyard to your hand."
+        // CR 702.46a: a dies trigger that may return a Spirit card of mana
+        // value N or less from the graveyard to hand.
         "Soulshift" => {
             if !null(x.get("cost")) || !null(x.get("filter")) {
                 return Err(refused());
@@ -573,9 +572,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // tapped and attacking."
         // 702.49d: the commander form also works from the command zone.
         "Ninjutsu" | "CommanderNinjutsu" => ninjutsu(x, &refused, &c, name == "CommanderNinjutsu"),
-        // CR 702.135a: "When this permanent is put into a graveyard from the
-        // battlefield, create N 1/1 white and black Spirit creature tokens
-        // with flying."
+        // CR 702.135a: a dies trigger that creates N 1/1 white and black
+        // flying Spirit tokens.
         "Afterlife" => afterlife(x, &refused),
         // CR 702.19c: trample over planeswalkers.
         "TrampleOverPlaneswalkers" => unit_keyword(x, Keyword::TrampleOverPlaneswalkers, &refused),
@@ -619,9 +617,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Toxic" => kw2::toxic(x, &refused),
         // CR 702.86a: printed or granted annihilator N.
         "Annihilator" => kw2::annihilator(x, &refused),
-        // CR 702.75a: "When this permanent enters, look at the top N cards
-        // of your library, exile one of them face down, put the rest on the
-        // bottom in a random order." The first link id is 0: the face's own
+        // CR 702.75a: an enters trigger that looks at the top N cards, exiles
+        // one face down and bottoms the rest at random. The first link id is 0: the face's own
         // hideaway pair is the only one it prints.
         "Hideaway" => hideaway(x, &refused),
         // CR 702.112a: renown N.

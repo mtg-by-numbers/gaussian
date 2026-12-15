@@ -1,0 +1,33 @@
+# Haste is a static ability (CR 702.10a): a creature with it that came under its
+# controller's control this turn may attack, and one without it may not.
+# Real Oracle cards:
+# - Stand-in Robber (b909ff27-423f-4e84-887b-7840149a85be): a 2/1 with haste.
+# - Stand-in Wurm (02d50c11-51e3-4b3f-bf3d-3b1775d514f6): a 4/3 with no abilities.
+scenario a-real-haste-creature-attacks-the-turn-it-arrives
+cites 702.10a
+source cr-rule 702.10a
+seats 4
+format commander
+tag combat keyword oracle
+def "Stand-in Robber" oracle b909ff27-423f-4e84-887b-7840149a85be
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Stand-in Robber" sick as @robber
+card p1 battlefield "Stand-in Wurm" sick as @wurm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @robber p2
+not-offered attack @wurm p2

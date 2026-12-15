@@ -14,11 +14,14 @@ group! {
     /// The effect on "those creatures" is read live: a creature that enters later
     /// is in it (wrong, CR 608.2c, 611.2c).
     ThoseCreaturesReadLive,
+    /// A multi-target goad binds only its first chosen target (wrong, CR 701.15a).
+    GoadTargetsOnlyFirst,
 }
 
 const SET: &str = "a-real-goad-of-a-set-binds-only-the-creatures-then-there";
 const PLAYER: &str = "a-real-goad-by-target-player-binds-only-that-players-creatures";
 const THOSE: &str = "those-creatures-after-a-goad-are-the-goaded-set-not-a-live-one";
+const MULTI: &str = "a-real-goad-of-multiple-targets-binds-each-chosen-creature";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -27,6 +30,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SetGoadForgetsTheGoader, &["701.15b"], &[SET, PLAYER]),
     (M::SetGoadHoldsLaterCreatures, &["701.15a"], &[SET]),
     (M::ThoseCreaturesReadLive, &["701.15a"], &[THOSE]),
+    (M::GoadTargetsOnlyFirst, &["701.15a"], &[MULTI]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -42,6 +46,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::ThoseCreaturesReadLive,
         "gx-front::lower::lanes::sb_affected",
     ),
+    (M::GoadTargetsOnlyFirst, "gx-front::lower::lanes::goad"),
 ];
 
 /// The `gx_state::mutant::on` name the engine point turns on.
@@ -53,5 +58,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::SetGoadForgetsTheGoader => None,
         M::SetGoadHoldsLaterCreatures => Some("set-goad-holds-later-creatures"),
         M::ThoseCreaturesReadLive => Some("those-creatures-read-live"),
+        M::GoadTargetsOnlyFirst => Some("goad-targets-only-first"),
     }
 }

@@ -1,10 +1,10 @@
-# An intervening "if" can compare a life total or a total power with a number
-# (CR 603.4, 119.1, 208.1). "At the beginning of your end step, if creatures
-# you control have total power 8 or greater, draw a card" adds the powers of
-# p1's creatures (5 and 3: one more card), not their number. "At the
-# beginning of your upkeep, if you have 10 or less life, you gain 1 life"
-# reads its controller's life. "At the beginning of each player's end step,
-# if that player has 5 or less life, that player loses 2 life" reads the
+# An intervening condition can compare a life total or a total power with a
+# number (CR 603.4, 119.1, 208.1). An end step trigger that draws a card when
+# the total power of its controller's creatures is 8 or greater adds the powers
+# of p1's creatures (5 and 3: one more card), not their number. An upkeep
+# trigger that gains 1 life when its controller has 10 or less life reads its
+# controller's life. An end step trigger on each player's end step that costs
+# that player 2 life at 5 or less reads the
 # life of the player whose end step it is: p1 at 20 at p1's end step does
 # not trigger it, and p2 at 5 at p2's end step does. A false condition when
 # the step begins means no trigger at all (603.4).

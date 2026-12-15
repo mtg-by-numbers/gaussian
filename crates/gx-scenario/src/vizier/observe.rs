@@ -100,7 +100,7 @@ impl Driver<'_> {
     fn players(&self, r: &GameRead, obs: &mut Obs) -> Result<(), Refusal> {
         let n = self.case.labels.len();
         for (i, s) in r.seats.iter().enumerate().take(n) {
-            let mana = mana_units(&s.pool_cells, &self.sticky_mana[i])?;
+            let mana = mana_units(&s.pool_cells, &self.sticky_mana[i], &self.made[i])?;
             let p = slot(obs, i, n);
             p.life = i64::from(s.life);
             p.participation = match (s.left, self.conceded[i]) {
@@ -160,9 +160,15 @@ impl Driver<'_> {
         obs.active = (!left).then_some(active);
         obs.phase = phase;
         obs.step = step;
-        // The queued extra turns, next first; normal turns follow the seat order
-        // and are not listed (CR 500.7).
+        // The queued extra turns, next first (CR 500.7). While any is queued the
+        // fixture's own normal turns follow them, the list the case declared
+        // (CR 500.1); with none queued the list is empty.
         obs.upcoming = r.extra_turns.iter().map(|&s| usize::from(s)).collect();
+        if !obs.upcoming.is_empty() && r.turn == self.case.turn_number {
+            let c = &self.case;
+            let k = super::turns::extra_turns(c.labels.len(), c.active, &c.upcoming).len();
+            obs.upcoming.extend_from_slice(&c.upcoming[k..]);
+        }
         if let Some((p, "priority")) = r.decision {
             let holder = usize::from(p);
             obs.priority = Some(holder);

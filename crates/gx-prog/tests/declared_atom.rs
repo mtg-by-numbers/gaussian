@@ -164,3 +164,41 @@ fn the_wider_seat_atom_reports_its_reads() {
     let plain = with(atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU));
     assert!(!plain.reads_walker());
 }
+
+/// CR 508.1b, 506.4c, 102.3: `ATTACKING_SEAT_OR_WALKER` with the value `OTHER`
+/// holds for an attacker of another seat and of a planeswalker another seat
+/// controls (`OTHER_WALKER`), not for the controller or its planeswalker; `NE`
+/// is the complement, and the value `YOU` still reads the controller's side.
+#[test]
+fn the_wider_seat_atom_reads_an_opponent_beside_their_walker() {
+    let opp = |c| with(atom::ATTACKING_SEAT_OR_WALKER, c, i16::from(defender::OTHER));
+    for (code, want) in [
+        (defender::NONE, false),
+        (defender::YOU, false),
+        (defender::OTHER, true),
+        (defender::YOUR_WALKER, false),
+        (defender::OTHER_WALKER, true),
+    ] {
+        assert_eq!(filter::test(&opp(cmp::EQ), &cand(0, code), &cx(0)), want, "{code}");
+        assert_eq!(filter::test(&opp(cmp::NE), &cand(0, code), &cx(0)), !want, "ne {code}");
+    }
+    let you = with(atom::ATTACKING_SEAT_OR_WALKER, cmp::EQ, i16::from(defender::YOU));
+    assert!(!filter::test(&you, &cand(0, defender::OTHER_WALKER), &cx(0)));
+}
+
+/// `EVENT_OBJECT` (CR 603.2, 608.2h): `EQ` is the object the event names, `NE`
+/// is "other than" it; with no such object `EQ` matches nothing and `NE` all.
+/// It shares the event-player fill (`reads_event_player`).
+#[test]
+fn the_event_object_atom_excludes_only_the_events_object() {
+    let (eq, ne) = (with(atom::EVENT_OBJECT, cmp::EQ, 1), with(atom::EVENT_OBJECT, cmp::NE, 1));
+    assert!(eq.reads_event_player() && ne.needs & needs::EVENT_PLAYER != 0);
+    let cx = FilterCx { event_object: 0x0100_0007, ..FilterCx::default() };
+    let at = |obj| Candidate { obj, ..Candidate::default() };
+    assert!(filter::test(&eq, &at(0x0100_0007), &cx));
+    assert!(!filter::test(&eq, &at(0x0100_0008), &cx));
+    assert!(!filter::test(&ne, &at(0x0100_0007), &cx));
+    assert!(filter::test(&ne, &at(0x0100_0008), &cx));
+    let none = FilterCx::default();
+    assert!(!filter::test(&eq, &at(0), &none) && filter::test(&ne, &at(0x0100_0007), &none));
+}

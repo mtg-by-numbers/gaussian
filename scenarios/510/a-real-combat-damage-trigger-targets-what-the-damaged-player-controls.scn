@@ -1,8 +1,8 @@
-# "That player controls" in a combat-damage trigger's target is the player the
+# The player named in a combat-damage trigger's target is the player the
 # source dealt combat damage to (CR 510.1a, 603.2, 603.3d). A real creature
-# (Oracle id c744b5f4-fbcf-48b8-9d60-5e9c6ac297e0: "whenever this deals combat
-# damage to a player, you may destroy target artifact or enchantment that
-# player controls") hits p2 in a four-seat game: only p2's artifacts may be
+# (Oracle id c744b5f4-fbcf-48b8-9d60-5e9c6ac297e0) whose trigger may destroy an
+# artifact or enchantment that player controls hits p2 in a four-seat game:
+# only p2's artifacts may be
 # targeted, never another opponent's nor its controller's own.
 scenario a-real-combat-damage-trigger-targets-what-the-damaged-player-controls
 cites 510.1a

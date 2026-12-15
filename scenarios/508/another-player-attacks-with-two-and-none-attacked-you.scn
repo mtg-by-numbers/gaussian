@@ -20,7 +20,7 @@ def "Ash Bear" creature 3/3
 def "Tally Post" enchantment triggered attacks "COUNT r0, #0; EQ r0, r0, #0; JUMP_IF r0, #4; JUMP #5; DRAW ctx.active, #1; RET; RET" filter "creature attacking attacked-you"
 # 33410 = the combat phase (0x82) added after the combat phase (0x82).
 def "Second Dawn" artifact activated {T} "ADD_STEP #33410, ctx.controller; RET"
-def "Turncoat Lens" artifact activated {T} "RESELECT r0; RET" target creature
+def "Turncoat Lens" artifact activated {T} "RESELECT r0, #0; RET" target creature
 
 [setup]
 card p1 battlefield "Tally Post"

@@ -28,14 +28,18 @@ pub mod ent_counters;
 pub mod frenzy;
 pub mod kw4;
 pub mod mobilize;
+pub mod pick;
 pub mod ravenous;
+pub mod reconfigure;
 pub mod recover;
 pub mod scavenge;
+pub mod transfigure;
 pub mod transmute;
 pub mod unearth;
+pub mod vanishing;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 17] = [
+pub const MECHANICS: [&str; 19] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
@@ -52,6 +56,8 @@ pub const MECHANICS: [&str; 17] = [
     "JumpStart",
     "Fading",
     "Ravenous",
+    "Vanishing",
+    "VanishingEnters",
     "Escape",
 ];
 
@@ -62,16 +68,14 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
     let plain = null(x.get("cost")) && null(x.get("filter"));
     let unit = plain && null(x.get("amount"));
     Some(match name {
-        // CR 702.163a: "When this Equipment enters, create a 2/2 red Rebel
-        // creature token, then attach this Equipment to it."
+        // CR 702.163a: on entering, make a 2/2 red Rebel token and attach to it.
         "ForMirrodin" if unit => Ok(equip_token(
             "Rebel",
             vec![Colour::R],
             (2, 2),
             ("for-mirrodin-attach-dropped", "for-mirrodin-on-attack"),
         )),
-        // CR 702.182a: "When this Equipment enters, create a 1/1 colorless
-        // Hero creature token, then attach this Equipment to it."
+        // CR 702.182a: on entering, make a 1/1 colorless Hero token and attach to it.
         "JobSelect" if unit => Ok(equip_token(
             "Hero",
             Vec::new(),
@@ -90,6 +94,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.156a: entry counters and an enters trigger, which
         // `ravenous::abilities` makes; never one.
         "Ravenous" => Err(refused()),
+        // CR 702.63a-b: entry counters and two triggers, which
+        // `vanishing::abilities` makes; never one.
+        "Vanishing" | "VanishingEnters" => Err(refused()),
         // CR 702.153a: the optional cost and the cast trigger, which
         // `casualty::abilities` makes; never one.
         "Casualty" => Err(refused()),
@@ -118,17 +125,25 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| unearth::mechanic(name, x))
                 .or_else(|| mobilize::mechanic(name, x))
                 .or_else(|| unleash::mechanic(name, x))
+                .or_else(|| pick::mechanic(name, x))
                 .or_else(|| bestow::mechanic(name, x))
                 .or_else(|| cumulative::mechanic(name, x))
                 .or_else(|| scavenge::mechanic(name, x))
                 .or_else(|| transmute::mechanic(name, x))
+                .or_else(|| transfigure::mechanic(name, x))
                 .or_else(|| recover::mechanic(name, x))
                 .or_else(|| embalm::mechanic(name, x))
                 .or_else(|| encore::mechanic(name, x))
-                .or_else(|| trig::mechanic(name, x))
-                .or_else(|| frenzy::mechanic(name, x));
+                .or_else(|| later(name, x));
         }
     })
+}
+
+/// [`mechanic`] for the last of its children, kept apart for the length of one function.
+fn later(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
+    trig::mechanic(name, x)
+        .or_else(|| frenzy::mechanic(name, x))
+        .or_else(|| reconfigure::mechanic(name, x))
 }
 
 /// The abilities of a printed bushido, casualty or fading ability `a`, which lower to
@@ -139,6 +154,7 @@ pub fn cost_and_triggers(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         .or_else(|| bargain::abilities(a))
         .or_else(|| ent_counters::abilities(a))
         .or_else(|| ravenous::abilities(a))
+        .or_else(|| vanishing::abilities(a))
 }
 
 /// Whether this module or its child lowers mechanic `m`.
@@ -148,11 +164,14 @@ pub fn lowers(m: &str) -> bool {
         || unearth::MECHANICS.contains(&m)
         || mobilize::MECHANICS.contains(&m)
         || unleash::MECHANICS.contains(&m)
+        || pick::MECHANICS.contains(&m)
         || bestow::MECHANICS.contains(&m)
         || cumulative::MECHANICS.contains(&m)
         || scavenge::MECHANICS.contains(&m)
         || transmute::MECHANICS.contains(&m)
+        || transfigure::MECHANICS.contains(&m)
         || recover::MECHANICS.contains(&m)
+        || reconfigure::MECHANICS.contains(&m)
         || embalm::MECHANICS.contains(&m)
         || encore::MECHANICS.contains(&m)
         || trig::MECHANICS.contains(&m)
@@ -241,9 +260,8 @@ fn equip_token(
     }
 }
 
-/// CR 702.123a: fabricate N is "When this permanent enters, you may put N
-/// +1/+1 counters on it. If you don't, create N 1/1 colorless Servo artifact
-/// creature tokens." When the permanent is gone, no counter can be put on it,
+/// CR 702.123a: fabricate N is an enters trigger: N +1/+1 counters on it, or
+/// else N 1/1 colorless Servo tokens. When the permanent is gone, no counter can be put on it,
 /// so the Servos are made (CR 400.7, 608.2b). The wrong compiles always put
 /// the counters, or offer the choice when the permanent is gone.
 fn fabricate(n: i32) -> Ability {
@@ -284,8 +302,8 @@ fn fabricate(n: i32) -> Ability {
     }
 }
 
-/// CR 702.134a: mentor is "Whenever this creature attacks, put a +1/+1
-/// counter on target attacking creature with lesser power." The wrong compile
+/// CR 702.134a: mentor is an attack trigger: a +1/+1 counter on an attacking
+/// creature of lesser power. The wrong compile
 /// drops the power test.
 fn mentor() -> Ability {
     let mut filter = vec![Filter::Type(CardType::Creature), Filter::Attacking];
@@ -314,8 +332,8 @@ fn mentor() -> Ability {
     }
 }
 
-/// CR 702.91a: battle cry is "Whenever this creature attacks, each other
-/// attacking creature gets +1/+0 until end of turn." The set is fixed when the
+/// CR 702.91a: battle cry is an attack trigger: each other attacking creature
+/// gets +1/+0 until end of turn. The set is fixed when the
 /// ability resolves (CR 611.2c). The wrong compile pumps the source too.
 fn battle_cry() -> Ability {
     let mut filter = vec![Filter::Type(CardType::Creature), Filter::Attacking];

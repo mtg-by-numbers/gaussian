@@ -54,10 +54,6 @@ pub const SOURCE: u8 = 0x40;
 /// `reg`, CR 608.2d, 701.9a).
 pub const HAND: u8 = 0x80;
 
-/// The count word `CHOOSE_OBJS` reads for a source-of-damage choice: no other
-/// choice asks for 254 permanents (255 is `ANY`, "any number of").
-pub const SOURCE_WORD: u8 = 0xFE;
-
 /// Third tail byte: the mixed frame is a source-of-damage choice
 /// ([`begin_source`], CR 120.7, 609.7a).
 pub(super) const SOURCE_FLAG: u8 = 1;
@@ -121,6 +117,29 @@ pub(super) fn source_zone(sl: &Slot, n: usize) -> bool {
     }
 }
 
+/// The slots of objects an ability on the stack refers to as its source that
+/// have since left the zone they were in and are still in a zone (CR 609.7a:
+/// "any object referred to by an object on the stack ... even if that object is
+/// no longer in the zone"): the slot of the ability's `stack_source` whose
+/// incarnation has moved on.
+pub(super) fn referred(slots: &[Slot], n: usize) -> impl Iterator<Item = usize> + '_ {
+    slots
+        .iter()
+        .filter(move |a| {
+            a.zone == zone::stack(n)
+                && a.stack_source != 0
+                && a.stack_source != gx_state::event::emit::SOURCELESS
+        })
+        .map(|a| gx_state::store::ObjRef::from_u32(a.stack_source))
+        .filter(|o| {
+            !gx_state::mutant::on("source-pick-ignores-stack-refs")
+                && slots
+                    .get(usize::from(o.slot))
+                    .is_some_and(|s| s.zone != zone::NONE && s.incarnation != o.incarnation)
+        })
+        .map(|o| usize::from(o.slot))
+}
+
 /// Marks the candidates of the source-of-damage frame `at` ([`source_zone`]
 /// slots that pass `f`) and flags the frame.
 pub(crate) fn begin_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -177,6 +196,15 @@ fn seat_open<G: EmitStore>(g: &mut G, at: usize, s: usize) -> bool {
 /// Whether the mixed frame at `at` has a seat left to pick.
 pub(super) fn seat_left<G: EmitStore>(g: &mut G, at: usize) -> bool {
     is(g, at) && (0..SEATS).any(|s| seat_open(g, at, s))
+}
+
+/// Number of candidate seats not yet picked in the mixed frame at `at`.
+pub(super) fn open_seats<G: EmitStore>(g: &mut G, at: usize) -> usize {
+    if !is(g, at) {
+        return 0;
+    }
+    let t = tail(g, at);
+    (byte(g, t) & !byte(g, t + 1)).count_ones() as usize
 }
 
 /// Lists `CHOOSE | seat` for every open seat of a mixed frame, ascending;

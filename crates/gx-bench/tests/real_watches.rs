@@ -2,7 +2,7 @@
 //! that watch the same filter share one tally id after linking
 //! (`gx_bench::real::watches`), two routines whose local id 0 names different
 //! filters keep their own, a trigger row's condition and a routine's loop caps
-//! move with it, an id the routine's list lacks and more than 24 watches fail
+//! move with it, an id the routine's list lacks and more than the most watches fail
 //! the build. Hand-built rows, no card data.
 
 gx_alloc::install!();
@@ -91,15 +91,16 @@ fn an_id_missing_from_its_list_fails_the_build() {
 }
 
 #[test]
-fn more_than_twenty_four_watches_fail_the_build_with_a_clear_text() {
+fn more_than_the_most_watches_fail_the_build_with_a_clear_text() {
     let ok: Vec<Row> = (0..tally::MAX_WATCHES as u32)
         .map(|s| row(0, watch(edge::DIED, s)))
         .collect();
-    assert_eq!(link(&mut ok.clone(), &mut []).expect("24 fit").all().len(), 24);
+    assert_eq!(link(&mut ok.clone(), &mut []).expect("the most fit").all().len(), tally::MAX_WATCHES);
     let mut over = ok;
     over.push(row(0, watch(edge::DIED, 99)));
-    let err = link(&mut over, &mut []).err().expect("25 do not");
-    assert!(err.contains("more than 24 distinct watched filters"), "{err}");
+    let err = link(&mut over, &mut []).err().expect("one more does not");
+    let want = format!("more than {} distinct watched filters", tally::MAX_WATCHES);
+    assert!(err.contains(&want), "{err}");
 }
 
 /// #4402: a held permission's window names its watch (routine-local index plus

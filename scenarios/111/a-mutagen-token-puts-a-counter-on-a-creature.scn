@@ -1,6 +1,6 @@
-# A Mutagen token is a colourless Mutagen artifact token with "{1}, {T},
-# Sacrifice this token: Put a +1/+1 counter on target creature. Activate
-# only as a sorcery" (CR 111.10, 111.10v).
+# A Mutagen token is a colourless Mutagen artifact token that pays {1}, taps,
+# and sacrifices itself at sorcery speed to put a +1/+1 counter on a target
+# creature (CR 111.10, 111.10v).
 scenario a-mutagen-token-puts-a-counter-on-a-creature
 cites 111.10 111.10v
 source cr-rule 111.10v

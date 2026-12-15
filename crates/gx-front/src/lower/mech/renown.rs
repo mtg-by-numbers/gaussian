@@ -1,6 +1,5 @@
-//! Renown N (CR 702.112a): "Whenever this creature deals combat damage to a
-//! player, if it isn't renowned, put N +1/+1 counters on it and it becomes
-//! renowned." One printed ability is one trigger: a combat-damage event whose
+//! Renown N (CR 702.112a): on combat damage to a player, if it isn't renowned,
+//! N +1/+1 counters and it becomes renowned. One printed ability is one trigger: a combat-damage event whose
 //! source is this creature, an intervening "if it isn't renowned" (CR 603.4:
 //! [`Cond::Renowned`] negated, tested when the damage is dealt and again on
 //! resolution, so a second instance already on the stack does nothing,

@@ -1,5 +1,5 @@
-# "An object's ability that modifies how that particular object enters the
-# battlefield functions as that object is entering the battlefield" (CR
+# An ability that changes how its own object enters the battlefield applies
+# as that object enters (CR
 # 113.6h): a permanent whose own ability says it enters tapped is already
 # tapped as it enters, with no event tapping it afterwards; a plain permanent
 # enters untapped.

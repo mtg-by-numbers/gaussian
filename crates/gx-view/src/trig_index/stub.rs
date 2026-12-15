@@ -195,6 +195,11 @@ stubs! {
         flags: flags::BATCH,
         ..on(K::ZoneMove, filter::CREATURE, effect::GAIN_1)
     }];
+    /// Gain 1 life whenever you roll a die (CR 706.6; test card set only).
+    DIE_ROLL_WATCH = 0xF781, "Stub Die Roll Watch" => [TrigDef {
+        qualifier: gx_state::event::Purpose::Die as u8 + 1,
+        ..on(K::Chance, filter::YOUR_SEAT, effect::GAIN_1)
+    }];
 }
 
 /// Ability `ability` of card `card`.

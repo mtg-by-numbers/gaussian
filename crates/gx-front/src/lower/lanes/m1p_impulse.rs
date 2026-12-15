@@ -11,9 +11,9 @@
 //! number the shared lowering reads, read as the instruction runs (CR 608.2h)
 //! and never below zero (CR 107.1b). The kinds taken: a count of objects ("the
 //! top X cards, where X is the number of ..."), the opponents you attacked this
-//! turn, a property of one object (power, mana value), X as announced, and a sum,
-//! difference or product of those. The number may not read the result of this
-//! same exile; any other kind refuses by name.
+//! turn, a property of one object (power, mana value), X as announced, a count of
+//! kinds or a sum over a set, and a sum, difference or product of those.
+//! The number may not read the result of this same exile; any other kind refuses by name.
 //!
 //! | `duration` | `PlayUntil` | CR |
 //! |---|---|---|
@@ -45,10 +45,9 @@
 //!
 //! One permission after a loop: a `ForEachPlayer` whose body is exactly the
 //! exile from the loop's player's library, then the permission over the
-//! `Transition` of its result (the cards of every pass). It is the loop with the
-//! one instruction inside: each card gets its own mark, so one permission over
-//! all of them and one per card are the same rule (CR 611.2a, 400.7). With any
-//! other instruction in the body the pair is not matched.
+//! `Transition` of its result (the cards of every pass): each card gets its own
+//! mark, so one permission over all and one per card are the same rule (CR
+//! 611.2a, 400.7). With any other instruction in the body the pair is not matched.
 //!
 //! The pair is one effect with no result of its own, so the `ability` hook
 //! rewrites every body (a spell, a trigger or an activated ability's own, a
@@ -58,14 +57,14 @@
 //! permission is any other shape (another action, origin, filter or duration)
 //! refuses `shape:impulse permission`; a later instruction that reads the
 //! exiled cards' result refuses `shape:impulse result`; a `Take` with no
-//! permission after it keeps the shared refusal by kind. The "choose one of
-//! them" form has no parse tree in the release yet and refuses with the
-//! other kinds.
+//! permission after it keeps the shared refusal by kind. A "you may exile"
+//! whose permission follows it lowers as the same effect inside the choice.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Answer, Hooks};
 use crate::json::Value;
+use super::m1_thisway::body_map_with;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
@@ -129,14 +128,19 @@ const OP: &str = "ImpulseExile";
 
 /// An ability holding a pair, lowered from a copy with the pair rewritten.
 fn ability(a: &Value) -> Answer<Ability> {
-    match rewrite(a) {
+    // CR 603.7c: "those cards that are still exiled", read by a delayed trigger, is held first.
+    let held = match body_map_with(a, &super::m1p_delayed::held_after) {
+        Ok(h) => h,
+        Err(e) => return Some(Err(e)),
+    };
+    match rewrite(held.as_ref().unwrap_or(a)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
 }
 
-/// The rewritten `ImpulseExile` operation as an effect.
+/// The rewritten `ImpulseExile` as an effect.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if k != OP {
         return None;
@@ -165,8 +169,8 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if until != HeldUntil::WhileExiled && face_down {
         return Some(Err(shape("impulse face down")));
     }
-    // Cast only, mana of any type or colour and a condition need the permission's own mark.
-    if until != HeldUntil::WhileExiled && (cast_only || any_mana || any_colour || condition.is_some())
+    // Mana of any type or colour and a condition need the permission's own mark.
+    if until != HeldUntil::WhileExiled && (any_mana || any_colour || condition.is_some())
         || any_mana && any_colour
     {
         return Some(Err(shape("impulse permission")));
@@ -192,7 +196,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         HeldUntil::WhileExiled => None,
     };
     Some(Ok(Effect::Library(Box::new(match plain {
-        Some(until) if owner == PlayerRef::You => Library::ExilePlayable {
+        Some(until) if owner == PlayerRef::You && !cast_only => Library::ExilePlayable {
             player: PlayerRef::You,
             n,
             choose_one: choose,
@@ -256,26 +260,22 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     let mut changed = false;
     let mut i = 0;
     while i < ins.len() {
-        if let Some(top) = exile(&ins[i]).or_else(|| each(&ins[i]))
+        if let Some(top) = top_of(&ins[i])
             && let Some((next, r, chose)) = permission_after(ins, i, &top)
         {
             let window = until_of(next, r)?;
             if top.face_down != looks(next)? {
                 return Err(shape("impulse face down"));
             }
-            // The loop's result holds the cards of every pass; one card of it
-            // is not all of them.
-            let looped = kind(&ins[i]) == Some("ForEachPlayer");
-            if looped && !all_of(next) {
+            let wrapped = kind(&ins[i]) != Some("Effect");
+            if kind(&ins[i]) == Some("ForEachPlayer") && !all_of(next) {
                 return Err(shape("impulse permission"));
             }
-            // CR 406.1, 608.2d: one chosen card, from the controller's own
-            // library, for a window that ends on time; the rest stay refused.
-            if chose && (looped || top.face_down || window.until == "held") {
+            // CR 406.1, 608.2d: a pick is one card of the own library, timed.
+            if chose && (wrapped || top.face_down || window.until == "held") {
                 return Err(shape("impulse choose one"));
             }
-            // CR 608.2c: a later instruction naming the result reads cards
-            // this lane's one effect has no register for.
+            // CR 608.2c: a later reader of the result has no register here.
             let used = i + 2 + usize::from(chose);
             if ins[used..]
                 .iter()
@@ -284,7 +284,7 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
                 return Err(shape("impulse result"));
             }
             let one = instruction(&top, &window, chose);
-            out.push(if looped { with_body(&ins[i], one) } else { one });
+            out.push(if wrapped { with_body(&ins[i], one) } else { one });
             changed = true;
             i = used;
             continue;
@@ -303,7 +303,7 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
 /// instruction, or the one after a pick of one of the exiled cards by the
 /// controller (CR 608.2d), whose result the permission then names. The flag
 /// is whether a pick stood between.
-fn permission_after<'a>(ins: &'a [Value], i: usize, top: &Top<'_>) -> Option<(&'a Value, i64, bool)> {
+pub(super) fn permission_after<'a>(ins: &'a [Value], i: usize, top: &Top<'_>) -> Option<(&'a Value, i64, bool)> {
     let next = ins.get(i + 1)?;
     if permission_of(next).is_some() && reads(next, top.result) {
         return Some((next, top.result, false));
@@ -338,13 +338,13 @@ fn pick_of(inst: &Value, r: i64) -> Option<i64> {
 }
 
 /// An instruction that exiles the top cards of one library.
-struct Top<'a> {
+pub(super) struct Top<'a> {
     /// How many: the count node.
     count: &'a Value,
     /// Whose library: the player node.
     owner: &'a Value,
     /// The instruction's result id.
-    result: i64,
+    pub(super) result: i64,
     /// They are exiled face down (CR 406.3).
     face_down: bool,
 }
@@ -364,6 +364,23 @@ fn each(inst: &Value) -> Option<Top<'_>> {
     own.then_some(top)
 }
 
+/// The [`Top`] of an exile, alone, in a loop or in a choice.
+fn top_of(inst: &Value) -> Option<Top<'_>> {
+    exile(inst).or_else(|| each(inst)).or_else(|| lone(inst))
+}
+
+/// The [`Top`] of a controller's `Optional` holding only such an exile.
+fn lone(inst: &Value) -> Option<Top<'_>> {
+    let a = args(inst);
+    let [one] = a.get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    let mine = |v: &Value| kind(v) == Some("AbilityController");
+    (kind(inst) == Some("Optional") && mine(a.get("decider")?))
+        .then(|| exile(one))?
+        .filter(|t| mine(t.owner))
+}
+
 /// The loop `inst` with `one` as its whole body.
 fn with_body(inst: &Value, one: Value) -> Value {
     let mut out = inst.clone();
@@ -379,7 +396,7 @@ fn with_body(inst: &Value, one: Value) -> Value {
 
 /// The [`Top`] of an instruction outside a loop: the library is the
 /// controller's, the triggering event's player's or a target's.
-fn exile(inst: &Value) -> Option<Top<'_>> {
+pub(super) fn exile(inst: &Value) -> Option<Top<'_>> {
     take(inst).filter(|t| {
         matches!(
             kind(t.owner),
@@ -448,11 +465,14 @@ fn take(inst: &Value) -> Option<Top<'_>> {
 /// Whether `count` is a kind of number this lane takes (the shared lowering
 /// then reads it as the instruction runs, CR 608.2h): a constant, a count of
 /// objects, the opponents you attacked, a property of one object, X and a sum,
-/// difference or product of those. Any other kind refuses by its own name.
+/// difference or product of those, and a count of kinds or a sum over a set.
+/// Any other kind refuses by its own name.
 fn counted(count: &Value) -> bool {
     match kind(count) {
         Some("Constant") => args(count).int().is_some_and(|n| n >= 0),
-        Some("CountObjects" | "ObjectProperty" | "AnnouncedX") => true,
+        // "That many": the damage of the trigger's event (CR 603.2, 120.3).
+        Some("CountObjects" | "ObjectProperty" | "AnnouncedX" | "EventAmount") => true,
+        Some("CountDistinct" | "Aggregate" | "CountCounters") => true,
         Some("CountPlayers") => kind(args(count)) == Some("OpponentsAttackedBy"),
         Some("Add" | "Subtract" | "Multiply") => args(count)
             .arr()
@@ -552,8 +572,7 @@ fn cards_node(cards: &Value) -> &Value {
     }
 }
 
-/// What a pair's permission says beyond the cards: the window, whether it casts
-/// only and whether mana of any type pays.
+/// What a pair's permission says beyond the cards: window, cast only, mana.
 struct Window {
     until: &'static str,
     cast_only: bool,
@@ -563,9 +582,8 @@ struct Window {
     condition: Option<Value>,
 }
 
-/// What a permission's terms hold: mana of any type or of any colour (CR
-/// 609.4b: the two are not alike, {C} is no colour), and the node of a
-/// condition on the turn.
+/// What a permission's terms hold: mana of any type or colour (CR 609.4b), and
+/// the node of a condition on the turn.
 type Spend = (bool, bool);
 type Terms<'a> = (Spend, Option<&'a Value>);
 
@@ -594,11 +612,10 @@ fn terms_of(p: &Value) -> Option<Terms<'_>> {
     Some((any, condition))
 }
 
-/// What a permission's shape holds: the mana flags, cast only and the condition.
+/// The mana flags, cast only and the condition of a permission.
 type Shape<'a> = (Spend, bool, Option<&'a Value>);
 
-/// The permission's own shape: its terms, cards, origin and action. Returns the
-/// any-type and any-colour flags, the cast-only flag (CR 601.2, 305.1) and the condition.
+/// The permission's own shape: its terms, cards, origin and action (CR 601.2, 305.1).
 fn permission_shape(p: &Value) -> Result<Shape<'_>, Refusal> {
     let deny = || shape("impulse permission");
     crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins", "terms"])
@@ -623,9 +640,8 @@ fn permission_shape(p: &Value) -> Result<Shape<'_>, Refusal> {
     Ok((any, cast_only, condition))
 }
 
-/// The window the pair's permission names, or the shape refusal when any part
-/// of the permission is not the one this lane lowers (CR 601.2, 305.1). `r` is
-/// the exile's result: a `WhileExiled` duration names it too.
+/// The window the pair's permission names, or the shape refusal for any part
+/// this lane does not lower. `r` is the exile's result (`WhileExiled` names it).
 fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
     let deny = || shape("impulse permission");
     let op = args(inst).get("operation").ok_or_else(deny)?;
@@ -661,9 +677,9 @@ fn until_of(inst: &Value, r: i64) -> Result<Window, Refusal> {
             && args(n).get("phase").and_then(Value::str) == Some("After");
         return if same { Ok(window("held")) } else { Err(deny()) };
     }
-    // The windows that end on time hold no cast only and no any type: the
-    // mark that carries them has no bit for either.
-    if cast_only || any || colour || condition.is_some() {
+    // The windows that end on time hold no any type: the mark that carries
+    // them has no bit for it. Cast only has one (CR 601.2, 305.1).
+    if any || colour || condition.is_some() {
         return Err(deny());
     }
     if d.str() == Some("EndOfTurn") {
@@ -698,8 +714,7 @@ fn mentions(v: &Value, r: i64) -> bool {
     }
 }
 
-/// The one `ImpulseExile` instruction for the cards of `top` and the
-/// permission's `window`.
+/// The one `ImpulseExile` instruction for `top` and the permission's `window`.
 fn instruction(top: &Top<'_>, window: &Window, choose: bool) -> Value {
     let obj =
         |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());

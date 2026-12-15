@@ -128,7 +128,8 @@ fn the_registry_names_every_baseline() {
             "fixed-commander",
             "heuristic",
             "hbot",
-            "hbot-v1"
+            "hbot-v1",
+            "coverage"
         ]
     );
     for name in names() {
@@ -144,7 +145,7 @@ fn the_registry_names_every_baseline() {
         assert_eq!(i.tier, tier);
         assert_eq!(
             i.memory_bytes == 0,
-            !name.starts_with("fixed") && *name != "heuristic" && !name.starts_with("hbot")
+            !name.starts_with("fixed") && *name != "heuristic" && *name != "coverage" && !name.starts_with("hbot")
         );
     }
     assert!(baseline("nope").is_none() && info("nope").is_none());

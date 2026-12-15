@@ -1,5 +1,5 @@
-# Four seats. "When this permanent enters, if its evoke cost was paid, its
-# controller sacrifices it" (CR 702.74a). p1 evokes; p2 takes control in
+# Four seats. Evoke's sacrifice is a trigger on entering when the evoke cost was paid; its
+# controller is the one who sacrifices the permanent (CR 702.74a). p1 evokes; p2 takes control in
 # response to the triggers; p2, the controller, sacrifices it.
 scenario an-evoked-creature-another-player-controls-is-sacrificed-by-that-player
 cites 702.74a 701.21a

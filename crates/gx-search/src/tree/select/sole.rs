@@ -8,7 +8,7 @@ use gx_core::legal::{class, class_of};
 use gx_policy::Policy;
 use gx_policy::seed::{self, tag};
 use gx_state::event::EmitStore;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::scratch::Scratch;
 
 use super::{Outcome, Searcher};
 use crate::clair::Sight;

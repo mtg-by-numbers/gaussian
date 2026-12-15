@@ -25,6 +25,9 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
                 | gx_ir::effect::Effect::MayBy(..)
                 | gx_ir::effect::Effect::MayOnceEachTurn(_)
                 | gx_ir::effect::Effect::ChooseOne(_)
+                | gx_ir::effect::Effect::MayElse(_)
+                | gx_ir::effect::Effect::MayCast(_)
+                | gx_ir::effect::Effect::MayByElse(..)
                 | gx_ir::effect::Effect::ChooseAmong(_)
                 | gx_ir::effect::Effect::ChooseCreatureType
         )
@@ -50,6 +53,8 @@ pub(crate) fn ability_row(
             }
             CostPart::Tap => tap = true,
             CostPart::Untap => legs.push(parts::untap_leg()),
+            CostPart::Exert => legs.push(parts::exert_leg()),
+            CostPart::TapHost => legs.push(parts::tap_host_leg()),
             other => legs.push(leg(other, st)?),
         }
     }
@@ -96,12 +101,7 @@ pub(crate) fn ability_row(
     let loyalty = parts::loyalty(cost);
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
     let c = paid::object_read(c, !mana && paid, (&mut legs, body, st))?;
-    // CR 602.2, 605.3b: the listing offers other seats only a stack ability
-    // (class `ACTIVATE`), so a mana ability that any player may activate is
-    // refused by name, never offered to the controller alone.
-    if mana && limits.any_player {
-        return Err("engine:any-player mana ability".into());
-    }
+    parts::check_mana_limits(&legs, mana, limits)?;
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
     if let (true, Some(why)) = (mana, mana_blocker(&body.effects)) {
@@ -223,6 +223,31 @@ impl TrigTables {
     }
 }
 
+/// Whether `b` is the row for "no type to produce" (CR 106.7) and the face has
+/// no room for it: it is the row a face does without, and never takes the place
+/// of another's. `(idx, rows)` is the ability being compiled and the rows so far.
+fn no_room_for_twin(c: &Card, (idx, rows): (usize, usize), b: &Body, st: &Subtypes) -> bool {
+    super::split::is_none(b) && rows + 1 + rows_after(c, idx, st) > MAX_ABILITIES
+}
+
+/// The rows the abilities of `c` after the one at `idx` can take, counted
+/// high: two for a keyword or scoped one, a split ability's own for an
+/// activated one.
+fn rows_after(c: &Card, idx: usize, st: &Subtypes) -> usize {
+    c.abilities
+        .iter()
+        .skip(idx + 1)
+        .map(|a| match a {
+            Ability::Activated { cost, limits, body } => mana_split(cost, limits, body, st)
+                .ok()
+                .flatten()
+                .map_or(1, |v| v.len()),
+            Ability::Keyword(_) | Ability::Scoped(_) => 2,
+            _ => 0,
+        })
+        .sum()
+}
+
 /// Compiles a face's keyword, activated, triggered and static abilities
 /// into `row` and returns its spell body. The token and effect tables stay
 /// row-aligned with `row.abilities`: a row a keyword adds (equip, fortify)
@@ -241,6 +266,7 @@ pub(super) fn abilities<'a>(
     let mut spell_body = None;
     for (idx, a) in c.abilities.iter().enumerate() {
         let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
+        row.keywords |= super::ability_bit(a);
         match a {
             Ability::Keyword(k) => {
                 crate::cycling::unearth::keyword(k, c, row, st, (&mut ta, &mut ea))?;
@@ -249,7 +275,6 @@ pub(super) fn abilities<'a>(
                 trig.pad(row.triggers.len());
             }
             Ability::Spell(b) => {
-                paid::none(b)?;
                 spell_body = Some(b);
             }
             Ability::Activated { cost, limits, body } => {
@@ -266,6 +291,9 @@ pub(super) fn abilities<'a>(
                 let parts = split.iter().flatten().cloned();
                 for (cost, b, id) in parts.chain(whole) {
                     let (cost, b) = (&cost, &b);
+                    if split.is_some() && no_room_for_twin(c, (idx, row.abilities.len()), b, st) {
+                        continue;
+                    }
                     if row.abilities.len() == MAX_ABILITIES {
                         return Err("engine:ability count".into());
                     }
@@ -288,9 +316,13 @@ pub(super) fn abilities<'a>(
                 }
             }
             Ability::Triggered { event, body } => {
-                trig.push_triggered(event, body, st, (row, idx))?
+                trig.push_triggered(event, body, st, (row, idx))?;
+                link_exert(event, row)?;
             }
-            Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
+            Ability::Static(s)
+                if matches!(s.scope, gx_ir::statics::Scope::Players(_))
+                    || crate::player_rule::untap_others(s) =>
+            {
                 crate::player_rule::seat_static(s, st, row)?;
             }
             // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an
@@ -320,7 +352,7 @@ pub(super) fn abilities<'a>(
             // CR 204.2: read for the face's colours above; no row of its own.
             Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
-            Ability::CanBeCommander => {}
+            Ability::CanBeCommander | Ability::DeckCopies(_) => {}
             Ability::Replacement(r) => {
                 let mut pf = crate::replace::ProgFilters::new(st, &mut row.repl_filters);
                 crate::replace::row(r, &mut row.repl, &mut pf)?;
@@ -339,6 +371,24 @@ pub(super) fn abilities<'a>(
     Ok(spell_body)
 }
 
+/// Links a face's `ExertedAsAttacks` trigger index onto its preceding
+/// `Kind::MayExert` combat check (CR 701.43d, 607.2h).
+fn link_exert(event: &gx_ir::ability::TriggerEvent, row: &mut Row) -> Result<(), Refusal> {
+    if matches!(event, gx_ir::ability::TriggerEvent::ExertedAsAttacks) {
+        let slot =
+            u8::try_from(row.triggers.len()).map_err(|_| "engine:triggers per face".to_owned())?;
+        if let Some(c) = row
+            .combat
+            .iter_mut()
+            .rev()
+            .find(|c| c.kind == gx_prog::combat::Kind::MayExert && c.pips[0] == 0)
+        {
+            c.pips[0] = slot;
+        }
+    }
+    Ok(())
+}
+
 /// A static ability's row; a static that gives its objects an "as it enters"
 /// choice is an entry grant of the face instead (CR 113.10, 614.1c).
 fn static_row(
@@ -347,7 +397,7 @@ fn static_row(
     row: &mut Row,
     granted: &mut Vec<super::granted::Granted>,
 ) -> Result<(), Refusal> {
-    if let Some(r) = crate::enter::choice_grant(s, st, &mut row.enter) {
+    if let Some(r) = crate::enter::choice_grant(s, st, (&mut row.enter, &mut row.combat)) {
         return r;
     }
     if row.statics.len() == crate::statics::MAX_STATICS {

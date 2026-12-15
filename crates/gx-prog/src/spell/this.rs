@@ -59,6 +59,25 @@ pub const PER_SOURCE: u8 = 0x10;
 /// for a `-1/-1` counters row: every test of this bit also tests
 /// `On::Tapped`.
 pub const FOR_MANA: u8 = PER_RECIPIENT;
+/// A [`FOR_MANA`] row that hears a tap for any mana type, "whenever a land is
+/// tapped for mana" (CR 106.12a), and adds its routine's constant mana for the
+/// player who tapped, "its controller" (CR 605.4a). It shares a bit with
+/// [`FROM_GRAVEYARD`], [`SPELL_SOURCE`] and [`EXCESS`] (other rows only): every
+/// test of it also tests `On::Tapped`.
+pub const FOR_MANA_TAPPER: u8 = 0x04;
+/// The `trig_index` qualifier of a [`FOR_MANA_TAPPER`] row: it hears every mana
+/// type, so it names none (past the types of `gx_state::event::mana`).
+pub const MANA_ANY: u8 = 15;
+
+/// The qualifier of a "tapped for mana" row with `this`: [`MANA_ANY`] for a
+/// [`FOR_MANA_TAPPER`] row, else `own`, the one type it hears.
+pub const fn qualifier(this: u8, own: u8) -> u8 {
+    if this & FOR_MANA_TAPPER != 0 {
+        MANA_ANY
+    } else {
+        own
+    }
+}
 /// A discard row (`On::Discard`) that hears only a card discarded to pay
 /// a cycling cost, "when you cycle this card" (CR 702.29c). Without it
 /// the row is "cycles or discards", which a cycled card triggers once

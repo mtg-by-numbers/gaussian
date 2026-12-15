@@ -56,6 +56,12 @@ pub trait MarkOps: Copy {
     fn truncate_to(&mut self, head: usize);
     /// [`MarkBuffer::close`].
     fn close(&mut self, h: MarkHandle) -> Result<(), MarkError>;
+    /// [`MarkBuffer::open_caller`].
+    fn open_caller(&mut self, state: MarkState) -> Result<MarkHandle, CapacityExceeded>;
+    /// [`MarkBuffer::has_caller_above`].
+    fn has_caller_above(&self, h: MarkHandle) -> bool;
+    /// [`MarkBuffer::close_game`].
+    fn close_game(&mut self, h: MarkHandle) -> Result<(), MarkError>;
     /// [`MarkBuffer::rollback_kept`].
     fn rollback_kept<T: UndoTarget>(
         &mut self,
@@ -132,6 +138,15 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     }
     fn close(&mut self, h: MarkHandle) -> Result<(), MarkError> {
         Self::close(self, h)
+    }
+    fn open_caller(&mut self, state: MarkState) -> Result<MarkHandle, CapacityExceeded> {
+        Self::open_caller(self, state)
+    }
+    fn has_caller_above(&self, h: MarkHandle) -> bool {
+        Self::has_caller_above(self, h)
+    }
+    fn close_game(&mut self, h: MarkHandle) -> Result<(), MarkError> {
+        Self::close_game(self, h)
     }
     fn rollback_kept<T: UndoTarget>(
         &mut self,

@@ -368,6 +368,16 @@ pub enum Filter {
     /// name the reference has as the effect applies. Only an earlier target
     /// is lowered.
     SharesNameWith(ObjRef),
+    // #2733 statics over the spells you cast (D-LABEL append)
+    /// The spell was cast from this zone (CR 601.2a): read where a spell is being
+    /// cast and its cost is set (a cost modifier's spell filter, CR 601.2f); a
+    /// copy was not cast (CR 707.10).
+    CastFrom(Zone),
+    // #4858 reconfigure (D-LABEL append)
+    /// The permanent is attached to an object (CR 301.5, 303.4, 702.151a):
+    /// "activate only if this permanent is attached to a creature" reads it on
+    /// the source.
+    IsAttached,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

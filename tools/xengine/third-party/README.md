@@ -39,7 +39,11 @@ kept and its size checked against the line; `--games` caps the lines played), `-
 that order, repeats included), `--ops 25,50,75 [--ops-reps N]` (copy, fork and undo at those shares of each
 game, `xe_ops.rs`). A canonical policy needs `--start`; `trace_hash` joins
 the stdout JSON (an FNV-1a digest over every game's rolling digest of its `D` and `E` lines).
-`XENGINE_ENGINE_COMMIT` and `XENGINE_START_SHA256` fill the trace header's `commit` and `start`. Every deal and
+`XENGINE_ENGINE_COMMIT` and `XENGINE_START_SHA256` fill the trace header's `commit` and `start`. `XENGINE_TRACE_CHARS=1`
+adds gaussian's `C` record (and, with `--trace-verbose`, its `F` bytes) at each sync point, the game's start and each
+priority decision posed (#5174): every battlefield permanent by ref, its power and toughness after the engine's
+own layer 7, its card types and colours (CR 613.1d, 613.1e, 613.4; `gx-oracle` `trace/chars.rs`), side data that
+`parity.py` pairs with gaussian's by k (class `chars`). Every deal and
 answer runs inside `xe_engine_step`, the frame Callgrind's toggle and the DHAT split count as the engine.
 
 Staging: with `THIRD_PARTY_EXAMPLES` (a directory of the clone's bench crate) and `GAUSSIAN_DIR` set, `run.sh`
@@ -83,7 +87,7 @@ permanent's units under its ref first (up to 14 permanents) so a multi-mana perm
 source; all single-mana payments go straight through `canon_map::plan_payment` with no 14-permanent limit. A
 cast's or activation's cost counts the cost changes
 (the card's own and the battlefield's) of each of its ways; one that reads the targets takes the cheapest
-candidate target. A cast whose text ties `{X}` to a target's mana value is offered when some candidate's value is payable. A cast with `{X}` and targets announces `X` (`NUMBER`, 0 to
+candidate target, and the cast offers only the targets its cost can be paid with (CR 601.2c, 601.2h). A cast whose text ties `{X}` to a target's mana value is offered when some candidate's value is payable. A cast with `{X}` and targets announces `X` (`NUMBER`, 0 to
 the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
 creature you control", or "Elf on the battlefield") counts the permanents it names, and is no source when they are none. An unless payment
 spends through the same plan, and mana the engine has already taken off its remaining cost is no source there.
@@ -99,11 +103,14 @@ A mana ability that sacrifices or taps other permanents ("Sacrifice an artifact:
 are such permanents, and one that sacrifices is used only when nothing else pays. Partner B lets the action name those
 permanents and asks nothing: `canon_map::given_up` picks them by the contract's rule, and each is a `G` record.
 `{X}` is offered over the values that
-can be paid and, where a target's mana value is `X`, have a target. Partner B's own bounds of the announcement hold too (no
+can be paid (a cost reduction is taken off the total that holds X's value, CR 601.2f) and, where a target's mana value is `X`, have a target. Partner B's own bounds of the announcement hold too (no
 more than the legal targets of an "X target"; the X of a cost no mana symbol shows). A multikicker or squad cost is announced
 the same way: `NUMBER` of times, or `YES` / `NO` when it can be paid once at most. A mana ability whose cost is one hybrid symbol is
 a costed source for each half, and the colours or the type of mana it picks as it resolves are the plan's, no decision
-(`canon_map::combined_yield`, `canon_map::spread_units`). An unless payment that cannot be made is not asked.
+(`canon_map::combined_yield`, `canon_map::spread_units`). The X of "tap X untapped artifacts" leaves out those the mana
+of the same cost has to come from (CR 601.2g, 601.2h). Modes that cost pawprints and may repeat are picked one at a time within the budget, a chosen one offered again (CR 700.2d, `canon_map::pawprint_modes`). A number, and any amount of {E} (partner B asks for one counter at a
+time), is one `MODE` list; so are the targets a copy may have, the one it has among them (CR 707.10c). Blocks that are
+required are the pick list of blocks that still let the declaration obey them (`canon_map::blocks_reach`, CR 509.1c). An unless payment that cannot be made is not asked.
 While mana abilities are on offer, the engine's remaining cost is net of the mana made, so the pool is never
 counted again. A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`): first mana
 abilities only, with the creatures, artifacts and graveyard cards planned though not listed yet and `ConfirmCasting`
@@ -114,8 +121,8 @@ is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_fla
 source ref and its owner seat — and every other decision carries `0`, an attack declaration included.
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
-keep every hand), colors with a count over one, numbers, the payment-free announce of an ability's
-`{X}`, replacement choices, and the `S` sync-point lines (no projection yet). A creature type is `MODE` over
+keep every hand), colors with a count over one, the payment-free announce of an ability's
+`{X}`, and the `S` sync-point lines (no projection yet). Which replacement or prevention effect applies first (CR 616.1) is `REPLACE`, one option per effect, none asked where gaussian's equal-effects rule asks none (`canon_choose::replacement`, `canon_glue::alike`); whose damage a shield prevents (CR 615.7) is one `NUMBER` per source, of the splits an order of whole sources reaches (`canon_choose::shield_split`). A creature type is `MODE` over
 the contract's list (`canon_map::CREATURE_TYPES`, the golden file's copy); cards looked at
 and split among places are one `PICK` per card of each place but the one that takes the rest, with `DONE` once the
 fewest are chosen, then one `PICK` per card for the order of the rest where the card says "in any order" (CR 401.4;

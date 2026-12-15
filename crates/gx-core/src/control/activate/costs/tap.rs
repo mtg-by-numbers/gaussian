@@ -75,7 +75,15 @@ fn power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
 ) -> i64 {
-    i64::from(gx_view::chars::power(&cx.d.view(), si).unwrap_or(0))
+    let own = i64::from(gx_view::chars::power(&cx.d.view(), si).unwrap_or(0));
+    // CR 702.122a: "crews Vehicles as though its power were 2 greater".
+    let bonus =
+        gx_view::chars::crew_bonus(&cx.d.view(), si) && !gx_state::mutant::on("crew-bonus-ignored");
+    own + if bonus {
+        i64::from(gx_view::chars::ch_flag::spare::CREW_BONUS_POWER)
+    } else {
+        0
+    }
 }
 
 /// Whether `seat` can pay leg `l` now (CR 602.2b, 702.122a): [`leg::TAP_UNTAPPED`]
@@ -88,6 +96,9 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     l: &Leg,
     w: Who,
 ) -> bool {
+    if super::evidence::is(l.kind) {
+        return super::evidence::payable(cx, l, w);
+    }
     let need = i64::from(l.n);
     if l.kind != leg::TAP_POWER {
         let mut have = 0i64;
@@ -215,6 +226,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     w: Who,
     sink: &mut Sink,
 ) {
+    if super::evidence::is(l.kind) {
+        return super::evidence::list(cx, f, l, w, sink);
+    }
     let set = open(cx, f, l, w);
     for si in members(&set, 0) {
         if !sink.push(code(class::CHOOSE, si as u32 + SLOT_BASE)) {
@@ -368,6 +382,9 @@ pub(super) fn stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     l: &Leg,
     part: u8,
 ) -> Result<(), StepError> {
+    if super::evidence::is(l.kind) {
+        return super::evidence::stop(cx, f, l, part);
+    }
     if !may_stop(cx, f, l) {
         return Err(StepError::OutOfRange);
     }

@@ -38,6 +38,7 @@ fn delve_face() -> FaceRec {
         readings: 1,
         face_index: 0,
         printed_pt: "Known".into(),
+        meld: None,
         card: v,
     }
 }

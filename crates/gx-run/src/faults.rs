@@ -69,7 +69,7 @@ impl Stall {
 
 /// The answered option as text: its code, its action and, for one that names a card in a
 /// slot, the card id.
-fn describe(live: &Live, code: u32) -> String {
+pub(crate) fn describe(live: &Live, code: u32) -> String {
     let slot = match operand::decode(code) {
         Action::Cast { slot, .. }
         | Action::Activate { slot, .. }

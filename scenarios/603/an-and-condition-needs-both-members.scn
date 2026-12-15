@@ -1,7 +1,8 @@
-# An intervening "if" is checked when the trigger event happens (CR 603.4).
-# A real creature (Oracle id d7d8784f-8d2d-4f7b-a6fb-5c841936d9e5): "When this
-# creature enters, if you control an artifact and an enchantment, draw a card
-# and gain 1 life." With neither, or with an artifact alone, nothing triggers;
+# An intervening condition is checked when the trigger event happens (CR 603.4).
+# A real creature (Oracle id d7d8784f-8d2d-4f7b-a6fb-5c841936d9e5) whose enters
+# trigger draws a card and gains 1 life only if its controller controls both an
+# artifact and an enchantment. With neither, or with an artifact alone, nothing
+# triggers;
 # with both, it triggers and resolves.
 scenario an-and-condition-needs-both-members
 cites 603.4

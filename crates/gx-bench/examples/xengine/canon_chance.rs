@@ -95,6 +95,8 @@ enum Row {
     /// The record of the `ZoneMove` rows just before it, which put cards from
     /// outside the library on its bottom in a random order.
     Placed(BottomRec),
+    /// A pick whose card was only looked at, with that card's slot.
+    Looked(u16),
     Lib(LibOp),
 }
 
@@ -121,6 +123,8 @@ pub struct ChanceLog {
     /// Bottom records ever seen and not rolled back, and the draws they hold.
     bottoms: u64,
     bottom_draws: u64,
+    /// Picks whose card was only looked at, not rolled back.
+    looks: u64,
     /// Picks among one card since the last [`Self::forget_ones`].
     ones: u64,
     /// Bottom records taken and not yet handed over ([`Self::take_bottoms`]).
@@ -176,6 +180,7 @@ impl Default for ChanceLog {
             chances: 0,
             bottoms: 0,
             bottom_draws: 0,
+            looks: 0,
             ones: 0,
             taken: Vec::new(),
             libs: Vec::new(),
@@ -231,6 +236,7 @@ impl ChanceLog {
         self.chances = 0;
         self.bottoms = 0;
         self.bottom_draws = 0;
+        self.looks = 0;
         self.ones = 0;
         self.taken.clear();
         self.settled.clear();
@@ -241,7 +247,7 @@ impl ChanceLog {
         match r {
             Row::Shuffle(s) => self.recycle_order(s.order),
             Row::Bottom(_, order, _) => self.recycle_order(order),
-            Row::Chance(_) | Row::Lib(_) | Row::Placed(_) => {}
+            Row::Chance(_) | Row::Lib(_) | Row::Placed(_) | Row::Looked(_) => {}
         }
     }
 
@@ -275,9 +281,9 @@ impl ChanceLog {
     }
 
     /// Random draws the shared records explain: one a shuffle, one a bottom
-    /// pick.
+    /// pick, one a look.
     pub fn explained(&self) -> u64 {
-        self.shuffles + self.bottom_draws
+        self.shuffles + self.bottom_draws + self.looks
     }
 
     /// Whether a pick among one card moved the generator since the last
@@ -348,6 +354,7 @@ impl ChanceLog {
                     self.base += 1;
                     self.taken.push(rec);
                 }
+                Row::Looked(_) => self.base += 1,
                 Row::Lib(op) => {
                     self.base += 1;
                     if let LibOp::Move(slot, ..) = op
@@ -414,6 +421,7 @@ impl FullLog for ChanceLog {
         Some(self)
     }
     fn append(&mut self, ev: &Event) {
+        self.looked_card(ev);
         match ev.event_kind() {
             Some(EventKind::Shuffle) => {
                 let order = self.staged.take().unwrap_or_default();
@@ -480,6 +488,7 @@ impl FullLog for ChanceLog {
             match &r {
                 Row::Shuffle(_) => self.shuffles -= 1,
                 Row::Chance(_) => self.chances -= 1,
+                Row::Looked(_) => self.looks -= 1,
                 Row::Bottom(_, _, Some(b)) | Row::Placed(b) => {
                     self.bottoms -= 1;
                     self.bottom_draws -= b.order.len() as u64 - 1;

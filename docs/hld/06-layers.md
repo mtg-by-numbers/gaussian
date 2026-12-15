@@ -2,8 +2,6 @@
 
 `chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers (dependency order for layers 2, 4, 5, 6 and 7; see [Approximations](#approximations)). A transition that writes nothing a layer reads costs one AND.
 
-<div class="stats"><div class="stat"><span class="stat-q">Cost when nothing moved</span><span class="stat-v">1</span><span class="stat-u">64-bit AND</span></div><div class="stat"><span class="stat-q">Entries</span><span class="stat-v">1</span><span class="stat-u">per slot, with a signature</span></div><div class="stat"><span class="stat-q">Refresh order</span><span class="stat-v">3</span><span class="stat-u">ce, then chars, then indexes</span></div><div class="stat"><span class="stat-q">Dependency graph</span><span class="stat-v">613.8</span><span class="stat-u">target: per layer</span></div></div>
-
 `chars` is never rebuilt from nothing during play. `chars` has one entry per
 slot and a signature for every slot (D9). `derive` is pull-based (D4): a read of
 `chars` while its inputs are dirty refreshes first, in dependency order `ce`,
@@ -226,7 +224,7 @@ the cells-only walk, the mana window) read index `i` past the face through
 `activate::plain::ability_in`, and only a printed ability enters their
 plain-ability memo, since a granted index names no face's ability. A program
 with a granted cost-free mana ability has flexible sources
-(`Program::has_flex_mana`): the grant joins whatever the permanent prints.
+(`Features::flex_mana`): the grant joins whatever the permanent prints.
 
 ![LKI spill pool header, 8 bytes](img/06-lki-spill-pool.svg)
 
@@ -1122,7 +1120,24 @@ type set that reaches the other's source (305.7).
 
 <a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
 8 of `ce_orders`) is written at every build, so a refresh tests one word and
-never decodes the list.
+never decodes the list. Bit 31, `READS_HAND_STACK`, says that a counted size or
+condition reads a hand or the stack (`unread::zones`); a cast's listing tests it
+before it judges targets with the card on the stack (05, CR 601.2c), and only
+when the program says some static may read either zone (`Program::has_hand_stack_reads`,
+read once with the environment), so a program without one pays no read per card.
+
+The move of a card from a hand to the stack changes only what a hand or the
+stack count reads, so the listing then asks what that can write
+(`chars::hand_stack_writes`): power and toughness when every such part is a counted
+power or toughness and no part or condition reads power or toughness; the
+source alone when the part is a characteristic-defining or self-only one;
+every field otherwise. It tries the move only when the in-hand test passes (the
+listing refuses a cast that fails it whatever the stack gives) and a target
+filter reads a field written (or X, an earlier target or a computed operand),
+and, for the power-or-toughness case, a counted object is in a zone the target
+takes candidates from. A candidate is judged by its characteristics, zone and
+status, and the card is never its own candidate, so with none of these the stack
+has the candidates the hand has (CR 601.2a, 601.2c).
 
 <details>
 <summary>Full numbers: header bits, 6 rows</summary>

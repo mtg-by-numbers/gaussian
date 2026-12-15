@@ -1,4 +1,4 @@
-# "Target creature and another target creature with power 1 or less": with
+# A spell targets one creature and another creature with power 1 or less: with
 # the 1/1 as the only candidate for the second target, choosing the 1/1 first
 # would leave nothing to choose for the second (CR 115.3, 601.2c), so the
 # first list does not offer it, and after the 2/2 the second list is the 1/1.

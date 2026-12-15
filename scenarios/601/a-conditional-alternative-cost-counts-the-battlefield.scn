@@ -1,6 +1,6 @@
 # Four seats. A real sorcery (Oracle id 6cf50e21-0f60-4e9a-b910-ebe1bad2a29e)
-# costs {3}{B}{B}, and "you may pay {B} rather than pay this spell's mana cost
-# if there are thirteen or more creatures on the battlefield" (CR 118.9). The
+# costs {3}{B}{B}, and may be cast for {B} instead of its mana cost when
+# thirteen or more creatures are on the battlefield (CR 118.9). The
 # condition counts every player's creatures and is read as the total cost is
 # determined (CR 601.2f). Its caster has one basic land that makes {B}. With twelve
 # creatures on the battlefield neither cost can be paid, so it is not listed;

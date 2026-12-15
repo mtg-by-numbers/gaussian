@@ -194,13 +194,22 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         | Effect::ChooseAct(_)
         | Effect::ChooseRest(_)
         | Effect::ChooseKinds(_)
+        | Effect::ChooseEach(_)
         | Effect::PutFromHand { upto: 1, .. }
         | Effect::LookAtRandomInHand { .. }
         | Effect::PutAttacking { .. } => true,
+        // "Choose a card named X, exile it and this, meld them": the one pick (`lanes::meld_chain`).
+        Effect::Meld { .. } => true,
         // "Create a token, then attach this to it": the one token created.
         Effect::CreateTokenAndAttach(_) => true,
         // "Attach this to a permanent of your choice": the one pick (`lanes::sb_host`).
         Effect::AttachToChosen { .. } => true,
+        // "Choose a Dwarf. Attach any number of Equipment to it": the one host
+        // (`lanes::attach_any`).
+        Effect::KeywordAct(k) => matches!(
+            **k,
+            gx_front::ir::effect::KeywordAct::AttachAnyToChosen { .. }
+        ),
         // `Reveal`/`LookAt` + `ChooseObjects` + `DiscardObjects` (`lanes::hand_discard`):
         // picks up to `count` (as many as possible, CR 609.3).
         Effect::Discard(d) => matches!(**d, gx_front::ir::discard::Discard::ChosenFromHand { .. }),
@@ -275,7 +284,7 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
 /// `Count::AsManyAsCan` must hold an `Effect::Sacrifice { one: true, .. }` (or
-/// `Effect::ChooseMove`, `Effect::ChooseCards`, `Effect::ChooseAct`, `Effect::ChooseRest`, `Effect::ChooseKinds`, `Effect::CreateTokenAndAttach`,
+/// `Effect::ChooseMove`, `Effect::ChooseCards`, `Effect::ChooseAct`, `Effect::ChooseRest`, `Effect::ChooseKinds`, `Effect::ChooseEach`, `Effect::CreateTokenAndAttach`,
 /// `Effect::AttachToChosen`,
 /// `Effect::PutFromHand { upto: 1, .. }`, `Effect::LookAtRandomInHand`, `Effect::PutAttacking`, an exact
 /// `Library::Search`, or a

@@ -79,10 +79,11 @@ fn facts_table_is_deterministic_and_matches_compiled_cards() {
     let table = list_cards_facts_table().expect("facts table");
     let mut lines = table.lines();
     assert_eq!(lines.next(), Some(FACTS_HEADER));
+    let ncols = FACTS_HEADER.split('\t').count();
     let (mut by_id, mut prev) = (BTreeMap::new(), "");
     for line in lines {
         let cols: Vec<&str> = line.split('\t').collect();
-        assert_eq!(cols.len(), 28, "{line}");
+        assert_eq!(cols.len(), ncols, "{line}");
         assert!(cols[0] > prev, "unsorted: {} <= {prev}", cols[0]);
         prev = cols[0];
         by_id.insert(cols[0], cols);
@@ -114,15 +115,17 @@ fn facts_table_is_deterministic_and_matches_compiled_cards() {
         (basic.name.as_str(), "1", "normal", "0", "1", "row")
     );
     assert_eq!(
-        (&bc[5..11], bc[19], bc[26]),
+        (&bc[5..11], bc[19], bc[26], bc[28]),
         (
             &["0", "0", "0", "0", "0", "0"][..],
             bprod.as_str(),
-            bleg.as_str()
+            bleg.as_str(),
+            ""
         )
     );
+    assert!(!bc[29].is_empty(), "basic land subtypes");
 
-    let (cr, row) = env
+    let (cr, _) = env
         .all
         .iter()
         .find_map(|l| {
@@ -131,16 +134,25 @@ fn facts_table_is_deterministic_and_matches_compiled_cards() {
                 .then_some((l, r))
         })
         .expect("compiled coloured creature");
-    let mut want = String::new();
-    let cdf = layout::deck_facts(NameId(0), &[&cr.card]);
-    card_facts::format_facts_row(
-        cr,
-        &row,
-        &cdf,
-        legality_of(env.legal.get(&cr.oracle_id)),
-        &mut want,
+    let one = facts_table_for(std::slice::from_ref(cr), &env.legal);
+    assert_eq!(
+        by_id[cr.oracle_id.as_str()].join("\t"),
+        one.lines().nth(1).unwrap()
     );
-    assert_eq!(by_id[cr.oracle_id.as_str()].join("\t"), want.trim_end());
+    assert!(
+        by_id.values().any(|c| !c[32].is_empty() && c[32] != "0"),
+        "loyalty"
+    );
+    assert!(
+        by_id.values().any(|c| !c[33].is_empty() && c[33] != "0"),
+        "defense"
+    );
+    assert!(
+        by_id
+            .values()
+            .any(|c| c[15] == "2" && c[28].contains("{X}{X}")),
+        "double-X"
+    );
 }
 
 #[test]
@@ -221,7 +233,7 @@ fn synthetic_facts_row_and_resolve() {
     use gx_prog::spell::{FlexPip, GENERIC, SNOW, Timing};
     let mut row = layout::Row::default();
     (row.types, row.supertypes, row.colours, row.keywords) = (types::CREATURE, 2, 0b0100_0101, 9);
-    (row.power, row.toughness, row.mana_value, row.x, row.timing) = (4, 5, 9, 1, Timing::Instant);
+    (row.power, row.toughness, row.mana_value, row.x, row.timing) = (4, 5, 9, 2, Timing::Instant);
     (row.cost[0], row.cost[2], row.cost[SNOW], row.cost[GENERIC]) = (1, 2, 1, 3);
     row.flex = vec![
         FlexPip::hybrid(0, 1),
@@ -247,15 +259,29 @@ fn synthetic_facts_row_and_resolve() {
         LandTypes::FOREST,
         CopyLimit::UpTo(7),
     );
+    let mstr = card_facts::format_mana_cost(false, row.cost, row.x, &row.flex);
+    let vf = card_facts::ViewFacts {
+        row,
+        identity: 31,
+        extra: [
+            mstr.clone(),
+            "Bear".into(),
+            "4".into(),
+            "5".into(),
+            "".into(),
+            "".into(),
+        ],
+    };
     let leg = Legality::NONE.with(LegalityField::Legacy, Status::Legal);
     let mut line = String::new();
-    card_facts::format_facts_row(&l, &row, &df, leg, &mut line);
+    card_facts::format_facts_row(&l, &vf, &df, leg, &mut line);
     let t = types::CREATURE;
     let lw = leg.0;
     let want = format!(
-        "id-0\tSynth\t1\tnormal\t9\t1\t0\t2\t0\t0\t0\t3\t1\t2\t2\t2\t0\t5\t31\t17\t{t}\t2\t4\t5\t9\tinstant\t{lw}\t7\n"
+        "id-0\tSynth\t1\tnormal\t9\t1\t0\t2\t0\t0\t0\t3\t1\t2\t2\t2\t0\t5\t31\t17\t{t}\t2\t4\t5\t9\tinstant\t{lw}\t7\t{mstr}\tBear\t4\t5\t\t\n"
     );
     assert_eq!(line, want);
+    assert_eq!(mstr, "{X}{X}{3}{W}{B}{B}{S}{W/U}{B/P}{R/G/P}");
     let ns = names::Names::of(vec![("id-1".into(), 0, "Élan's Relic".into(), true)]);
     let got = resolve_text(&ns, "# hdr\n\n  ELAN\u{2019}S   RELIC  \nMissing\n");
     assert_eq!(got, "ELAN\u{2019}S   RELIC\tid-1\nMissing\t\n");

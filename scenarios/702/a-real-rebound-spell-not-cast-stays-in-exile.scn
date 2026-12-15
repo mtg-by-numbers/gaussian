@@ -1,6 +1,6 @@
 # Four seats. Rebound's trigger is a delayed triggered ability of the next
-# upkeep only (CR 702.88a, 603.7b): "at the beginning of your next upkeep,
-# you may cast this card from exile". A real sorcery with rebound (Oracle id
+# upkeep only (CR 702.88a, 603.7b); it lets the owner cast the card from exile then. A real
+# sorcery with rebound (Oracle id
 # 69501650-ed48-4ebf-9287-b0338c5bc5d5) cast from p1's hand resolves into
 # exile. Another seat's upkeep puts no trigger; at p1's next upkeep p1
 # declines the cast, so the card stays in exile, and at p1's upkeep after

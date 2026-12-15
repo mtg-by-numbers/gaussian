@@ -1,6 +1,5 @@
-# One event can cross several chapter numbers (CR 715.2b): "when one or more
-# lore counters are put onto this Saga, if its lore count was below N and
-# became at least N". Two lore counters put on a Saga holding one trigger
+# One event can cross several chapter numbers (CR 715.2b): each chapter whose number
+# the count newly reaches triggers. Two lore counters put on a Saga holding one trigger
 # chapters II and III together; resolving both gains 2 + 4 life.
 scenario two-lore-counters-at-once-trigger-chapters-ii-and-iii
 cites 715.2b

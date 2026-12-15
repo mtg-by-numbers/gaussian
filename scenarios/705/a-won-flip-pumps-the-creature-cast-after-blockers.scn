@@ -1,0 +1,53 @@
+# A spell cast only during combat after blockers are declared flips a coin
+# (CR 705.1, 506.8f); its controller wins the flip (CR 705.2), so the target
+# attacker gets +1/+1 and deals 3 to the player it attacks. Four seats.
+scenario a-won-flip-pumps-the-creature-cast-after-blockers
+cites 705.1 705.2 506.8f
+source cr-rule 705.2
+seats 4
+format commander
+tag combat cast timing oracle multiplayer coin
+def "Bright Hex" oracle 1f0b3549-2d24-49e8-85bc-55e3a5e5f6b8
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 hand "Bright Hex" as @spell
+card p2 battlefield "Red Ridge" as @r1
+card p2 battlefield "White Meadow" as @w1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape coin heads
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[actions]
+p2 cast @spell target @hound pay @w1 pay @r1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events Chance 1
+life p2 37
+tape-empty

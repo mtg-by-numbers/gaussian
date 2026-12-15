@@ -1,6 +1,6 @@
-# Four seats. A real land (Oracle id 84856b92-5ce8-47f3-9a1c-78d6a3e26aca):
-# "{5}, {T}: Mill two cards, then you may sacrifice this land. When you do,
-# return target permanent card from your graveyard to your hand." The
+# Four seats. A real land (Oracle id 84856b92-5ce8-47f3-9a1c-78d6a3e26aca) has
+# an ability costing {5} and a tap: mill two cards, then the controller may sacrifice
+# this land, and when they do, a target permanent card returns from their graveyard to their hand. The
 # reflexive trigger is made only when the sacrifice was done (CR 603.12,
 # 701.21a). The land is sacrificed: the trigger goes on the stack and takes
 # its target then (CR 601.2c). A second land that left the battlefield while

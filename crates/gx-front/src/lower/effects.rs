@@ -267,7 +267,7 @@ pub(crate) fn read_as(a: &Value, on: Recipient) -> Recipient {
 
 /// Whether `d` is `UntilNextTurn` of the ability's controller, with no
 /// argument beyond that (CR 611.2a, 500.1). Another player's turn is not.
-fn your_next_turn(d: &Value) -> bool {
+pub(crate) fn your_next_turn(d: &Value) -> bool {
     d.obj().is_some_and(|o| o.len() == 1)
         && d.get("UntilNextTurn").is_some_and(|p| {
             kind(p) == Some("AbilityController") && p.get("args").is_none_or(Value::is_null)

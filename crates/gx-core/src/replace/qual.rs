@@ -28,6 +28,11 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     if e.qualifier == qual::ANY {
         return true;
     }
+    // CR 608.2b, 702.88a: a spell removed without resolving (its move's `b`
+    // is nonzero, `control::resolve::finish`) is not one that resolves.
+    if e.qualifier == gx_view::repl_index::rebound::RESOLVED && ev.b != 0 {
+        return false;
+    }
     if let Some(r) = super::damage_amount::noncombat(e, ev) {
         return r;
     }
@@ -42,15 +47,44 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
         if e.qualifier == qual::WON {
             return ev.event_kind() == Some(K::GameOver);
         }
+        // "If you would get one or more {E}" (CR 107.14, 122.1): a seat counter
+        // row of the energy id, never an object's counter or another seat counter.
+        if e.qualifier == gx_view::repl_index::energy::QUAL {
+            return ev.event_kind() == Some(K::AddCounters)
+                && ev.a == 0
+                // Engine point (CR 122.1): any seat counter is heard, not just energy.
+                && ((ev.c() & 0xff) as u8 == gx_state::event::counter::ENERGY
+                    || gx_state::mutant::on("energy-repl-hears-any-seat-counter"))
+                && ev.c() >> 8 != 0;
+        }
         let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
-        return qual::row(e.qualifier).is_some_and(|r| r.causes & cause != 0);
+        return match qual::row(e.qualifier) {
+            Some(r) => r.causes & cause != 0,
+            None => super::chance::qual_ok(e.qualifier, ev),
+        };
     }
     let from = slot_of(g, ev.a).map_or(zone::NONE, |si| {
         g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone)
     });
     let n = g.regions().n;
     let (fk, tk) = (zone::kind(from, n), zone::kind(unpack_dest(ev.c()).0, n));
+    if let Some(r) = from_row(e.qualifier, fk) {
+        return r;
+    }
     qual::test(e.qualifier, ev.cause, fk, tk)
+}
+
+/// A "can't enter" row that names the zone the card comes from (CR 614.17d):
+/// whether the move comes from it, `None` for any other qualifier.
+fn from_row(q: u8, from: zone::ZoneKind) -> Option<bool> {
+    use gx_view::repl_index::rebound::{FROM_GRAVEYARD, FROM_LIBRARY};
+    let want = match q {
+        FROM_GRAVEYARD => zone::ZoneKind::Graveyard,
+        FROM_LIBRARY => zone::ZoneKind::Library,
+        _ => return None,
+    };
+    // Engine point (CR 614.17d): the zone a "can't enter" names is not read.
+    Some(from == want || gx_state::mutant::on("cant-enter-from-any-zone"))
 }
 
 /// Whether a "would win the game" entry hears `ev` (CR 104.2b, 101.2): the

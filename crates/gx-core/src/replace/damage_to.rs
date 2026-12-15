@@ -7,13 +7,15 @@
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
-use super::{ReplEntry, Rows, result, slot_of, you_of};
+use super::shield::{shield_used, use_shield_as};
+use super::{Event, ReplEntry, Rows, amount, result, slot_of, with_amount, you_of};
 use crate::control::combat::ty;
 use gx_state::event::{EmitStore, EventKind as K};
+use gx_state::store::d07_replacement::Shield;
 use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::permanent;
+use gx_view::repl_index::{self, permanent};
 
 /// Whether `obj` is a live, phased-in battle, creature or planeswalker on the
 /// battlefield (CR 120.3).
@@ -39,6 +41,7 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
     rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
+    chosen: u8,
 ) -> u8 {
     let Some(ev) = rows.ev.get(at).copied() else {
         return 0;
@@ -59,12 +62,21 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
     } else if sub == permanent::DAMAGE_TO_SOURCE {
         // CR 614.9: a source that left, or stopped being a creature,
         // planeswalker or battle, is not a recipient any more.
-        if !takes_damage(g, ch, e.source) && !gx_state::mutant::on("redirect-to-departed-lost") {
+        // A shield row's destination is the permanent that made it (CR 615.1).
+        let this = shield_row(g, e).map_or(e.source, |s| s.source);
+        if !takes_damage(g, ch, this) && !gx_state::mutant::on("redirect-to-departed-lost") {
             return 0;
         }
-        e.source
+        this
     } else {
-        let Some(seat) = you_of(g, ch, e) else {
+        // Engine point (CR 614.9; wrong): "you" is read as the controller of the
+        // recipient the shield protects, the entry's source.
+        let row =
+            shield_row(g, e).filter(|_| !gx_state::mutant::on("redirect-to-recipients-controller"));
+        let Some(seat) = row
+            .map(|s| Some(s.controller()))
+            .unwrap_or_else(|| you_of(g, ch, e))
+        else {
             return 0;
         };
         if !seat_in_game(g, u32::from(seat)) {
@@ -75,8 +87,44 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
     if !seat_in_game(g, ev.b) {
         return 0;
     }
-    if let Some(r) = rows.ev.get_mut(at) {
-        *r = ev.with_b(to);
+    if e.shield == repl_index::NIL {
+        if let Some(r) = rows.ev.get_mut(at) {
+            *r = ev.with_b(to);
+        }
+        return result::MODIFIED;
+    }
+    shield_apply(g, rows, at, e, ev.with_b(to), chosen)
+}
+
+/// The shield row of entry `e`, if it is one.
+fn shield_row<G: EmitStore + Source + ?Sized>(g: &G, e: &ReplEntry) -> Option<Shield> {
+    (e.shield != repl_index::NIL)
+        .then(|| g.facts().shields.get(e.shield as usize).copied())
+        .flatten()
+}
+
+/// A redirect shield's use (CR 614.9, 615.7): the part it covers, all of the
+/// row or the next N, goes to the new recipient as a row of its own and the
+/// rest is dealt as before; the `ShieldUse` ends or lowers the shield.
+fn shield_apply<G: Source + ?Sized>(
+    g: &G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+    moved: Event,
+    chosen: u8,
+) -> u8 {
+    let used = shield_used(g, rows, at, e, chosen, true);
+    let n = amount(&moved);
+    let whole = if gx_state::mutant::on("redirect-next-n-whole") {
+        n
+    } else {
+        used
+    };
+    let part = with_amount(&moved, whole.min(n));
+    let ok = rows.insert_child(at, part).is_ok();
+    if !ok || use_shield_as(g, rows, at, e, chosen, true).is_err() {
+        return 0;
     }
     result::MODIFIED
 }

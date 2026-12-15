@@ -250,9 +250,6 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let prog = cx.env.derive.prog;
     let face = prog.face(s.card, 0);
-    if face.types & super::combat::ty::CREATURE == 0 {
-        return None;
-    }
     // CR 702.37e: a morph card turns up for its morph cost, even with no mana
     // cost; any other face-down creature card (manifest, cloak) needs a mana
     // cost to pay (CR 701.40b, 701.58b).
@@ -267,6 +264,14 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let both_ways = cloaked
         || (down(gx_view::ce::part::face_down::MANIFEST) && manifest_mana_way(prog, s.card));
     if by_mana && (!both_ways || morph.is_none()) {
+        return None;
+    }
+    // CR 702.37e: a morph or disguise card of another type turns up for its
+    // turn-up cost; the mana-cost ways are for creature cards only.
+    // Engine point (CR 702.168d): wrong, only a creature card turns up.
+    if face.types & super::combat::ty::CREATURE == 0
+        && (morph.is_none() || by_mana || gx_state::mutant::on("noncreature-morph-stays-down"))
+    {
         return None;
     }
     if let Some(c) = morph.filter(|_| !by_mana) {

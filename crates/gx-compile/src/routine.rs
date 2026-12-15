@@ -26,6 +26,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::filter::{self, Refusal, Site, Subtypes};
+pub use flow::once::compile_trigger_once;
 use gx_ir::effect::{Body, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
@@ -34,18 +36,8 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
 
-use crate::filter::{self, Refusal, Site, Subtypes};
-pub use flow::once::compile_trigger_once;
-
-mod counter_test;
-mod guards;
-mod mana_choices;
-mod operand;
-mod sacrifice_special;
-mod seats;
-mod tokens;
-// The lowering families' routine shapes (`gx-front::lower::families`):
-// stubs that refuse by `engine:<family>` until each family fills its own.
+mod drawn_lines;
+use drawn_lines::{drawn_line, reveal_line};
 mod arith;
 mod attach;
 mod carries;
@@ -55,6 +47,7 @@ mod choose_among;
 mod choose_type;
 mod chosen;
 pub(crate) mod copy_spell;
+mod counter_test;
 mod counters_each;
 mod counters_on;
 pub(crate) mod created;
@@ -62,6 +55,7 @@ mod damage;
 mod dest;
 mod discard;
 mod discard_this_way;
+mod divided;
 mod draw_up_to;
 mod each_obj;
 mod emblem;
@@ -69,9 +63,17 @@ mod evmember;
 mod fight;
 mod flow;
 mod follow;
+mod guards;
+mod mana_choices;
+mod meld;
+mod operand;
+mod sacrifice_special;
+mod seats;
+mod tokens;
 mod turn_rule;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
+mod clash;
 mod hidden;
 pub mod keyword_act;
 mod library;
@@ -111,8 +113,10 @@ mod door;
 mod transform;
 pub mod untap_next;
 pub mod until;
+pub mod validate;
 mod value;
 mod word;
+mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
@@ -120,7 +124,7 @@ pub(crate) use guards::{
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
-pub(crate) use operand::filter_ref_regs;
+pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs};
 use seats::each_seat;
 pub(crate) use value::amount;
 pub(super) use value::player;
@@ -175,6 +179,9 @@ pub struct Compiled {
     pub copy_names: Vec<String>,
     /// The watched filters it reads ([`gx_prog::spell::tally::watch_local`]).
     pub watches: Vec<gx_prog::spell::tally::Watch>,
+    /// A trigger's read target count: its word's first target, the ops that
+    /// compute it (the routine's first) and the register they leave it in.
+    pub count_read: Option<gx_prog::spell::CountRead>,
 }
 
 impl Compiled {
@@ -222,6 +229,9 @@ pub(crate) struct Text<'s> {
     /// The paid object itself rode in choice word 0 (`ctx.event_a`): its
     /// property is read as the routine runs (CR 608.2h, 400.7j).
     paid_object: bool,
+    /// A `Cond::Is(ObjRef::Paid(_), _)` test recorded its pre-move `0`/`1`
+    /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h).
+    paid_cond: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -247,7 +257,7 @@ pub(crate) struct Text<'s> {
     prologue: usize,
     /// The registers the prologue counted a moved lone target's counters
     /// into, `(kind, target, register)` (`routine::counters_on`).
-    pub(super) pre_counts: Vec<(Option<gx_ir::effect::Counter>, u8, u8)>,
+    pub(super) pre_counts: counters_on::PreReads,
     /// The one register every `CREATE_TOKEN` of `tokens::line` writes its
     /// new token to (no compiled routine reads it), taken on first use.
     pub(super) token_dest: Option<u8>,
@@ -278,8 +288,9 @@ pub(crate) struct Text<'s> {
     pub(super) held: bool,
     /// The face index of the ability's once-each-turn action ([`flow::once`]).
     pub(super) once: Option<u8>,
-    /// The target words gathered into set registers ([`word`]).
-    words: Vec<Vec<u8>>,
+    /// The target words gathered into set registers, when the body was
+    /// compiled with them ([`word`]).
+    word: Option<word::Plan>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -306,6 +317,10 @@ pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<
 
 /// [`filter_ref`] for a filter already compiled.
 pub(crate) fn place_filter(c: &mut Compiled, pf: &gx_prog::filter::Filter) -> String {
+    // CR 603.2, 608.2h: "other than the event's object" reads the event group, so
+    // the trigger keeps it for the body.
+    let reads = |a: &gx_prog::filter::Atom| a.kind == gx_prog::filter::atom::EVENT_OBJECT;
+    c.reads_group |= pf.atoms.iter().take(usize::from(pf.atoms_n)).any(reads);
     let off = c.words.len();
     c.words.resize(off + pf.words(), 0);
     if let Some(w) = c.words.get_mut(off..) {
@@ -328,7 +343,7 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let Some(r) = word::line(e, c, t) {
+    if let Some(r) = word::line(e, c, t).or_else(|| word_library::effect(e, c, t)) {
         return r;
     }
     if t.batched && !t.after_batch.is_empty() && dest::reads_or_moves_library(e) {
@@ -382,7 +397,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::May(_)
         | Effect::MayBy(..)
         | Effect::Intervening(_)
-        | Effect::ChooseOne(_) => flow::line(e, c, t)?,
+        | Effect::ChooseOne(_)
+        | Effect::MayElse(_)
+        | Effect::MayByElse(..) => flow::line(e, c, t)?,
         Effect::Library(x) => library::line(x, c, t)?,
         Effect::PutWithCounter { .. } | Effect::PutOntoBattlefieldWithCounters { .. } => {
             put_counter::effect(e, c, t)?
@@ -398,7 +415,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Reveal(s) => reveal_line(s, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
-        // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
@@ -409,6 +425,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }
         | Effect::PreventNextFromChosenSource { .. }
+        | Effect::RedirectNext { .. }
         | Effect::PlayHidden { .. }
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
@@ -416,7 +433,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Populate(_)
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
+        | Effect::CreateTokensSized(..)
         | Effect::BecomeMonarch(_)
+        | Effect::TakeInitiative(_)
         | Effect::Venture(_)
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
@@ -435,18 +454,19 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// M1P and later effects dispatched out of [`line`].
 fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
-        // #3940: the pair-by-name search and the `MELD` op are not wired yet.
-        Effect::Meld { .. } => return Err("engine:meld".into()),
+        Effect::Meld { objects, .. } => meld::line(objects, c, t)?,
+        Effect::MayPlayThisTurn(set, only) => cast_permit::play(set, *only, c, t)?,
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
-        | Effect::PutSelfAttacking { .. } => m1p::combat::line(e, c, t)?,
+        | Effect::PutSelfAttacking { .. }
+        | Effect::BecomeBlocked(_) => m1p::combat::line(e, c, t)?,
         _ if m1p::fight::owns(e) => m1p::fight::line(e, c, t)?,
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
         }
-        Effect::CreateEmblem(_) => emblem::line(t)?,
-        Effect::CopySpell(x) => copy_spell::line(x, c, t)?,
+        Effect::CreateEmblem(_) | Effect::CreateEmblemOf(_) => emblem::line(t)?,
+        Effect::CopySpell(_) | Effect::CopySpellTo(_) => copy_spell::effect(e, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
@@ -456,6 +476,9 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         }
         Effect::CreateTokensAttached(..)
         | Effect::CreateTokensAttacking(..)
+        | Effect::CreateTokensAttackingOrWalker(..)
+        | Effect::CreateTokensBlocking(..)
+        | Effect::CreateTokenCopiesAttacking(..)
         | Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
@@ -498,47 +521,6 @@ pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
         return None;
     };
     sacrifice::drawn_reg(*k, t)
-}
-
-/// `DRAW seat, #1; DRAWN rN` for a single-card draw whose drawn card a later
-/// instruction reads (CR 121.6c, 614.11b).
-fn drawn_line(
-    p: &gx_ir::filter::PlayerSet,
-    n: &Value,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let gx_ir::filter::PlayerSet::One(who) = p else {
-        return Err(sacrifice::THIS_WAY.into());
-    };
-    if *n != Value::Fixed(1) || t.batched {
-        return Err(sacrifice::THIS_WAY.into());
-    }
-    c.library = true;
-    let seat = player(who, t)?;
-    t.lines.push(format!("DRAW {seat}, #1"));
-    let reg = t.reg()?;
-    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
-    // omits `DRAWN`, so the follow-up action never sees the drawn card.
-    if crate::toggle::on("drawn-op-omitted") {
-        t.lines.push(format!("LOAD r{reg}, #0"));
-    } else {
-        t.lines.push(format!("DRAWN r{reg}"));
-    }
-    sacrifice::record_drawn(t, reg);
-    Ok(())
-}
-
-/// `REVEAL rN, #255` for a drawn card (CR 701.20a, 121.6c).
-fn reveal_line(s: &ObjSet, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let ObjSet::Moved(k) = s else {
-        return Err("compile:reveal set".into());
-    };
-    let Some(reg) = sacrifice::drawn_reg(*k, t) else {
-        return Err("compile:reveal set".into());
-    };
-    t.lines.push(format!("REVEAL r{reg}, #255"));
-    Ok(())
 }
 
 /// The intervening "if" a triggered ability's body tests when its event
@@ -620,12 +602,7 @@ fn compile_tried(
     held_once: (bool, Option<u8>, bool),
 ) -> Result<Compiled, Refusal> {
     let first = compile_at(b, st, (trigger, became, held_once), None);
-    match (&first, word::plan(b)) {
-        (Err(e), Some(p)) if word::wants(e) => {
-            compile_at(b, st, (trigger, became, held_once), Some(&p)).or(first)
-        }
-        _ => first,
-    }
+    word::retry(first, b, st, (trigger, became, held_once))
 }
 
 fn compile_at(
@@ -652,6 +629,7 @@ fn compile_at(
         reads_event_subject: false,
         paid_second: targets::paid_second(b),
         paid_object: held_once.2,
+        paid_cond: targets::paid_cond(b).is_some(),
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
@@ -659,7 +637,7 @@ fn compile_at(
         after_batch: Vec::new(),
         copies: [NO_COPY; 8],
         prologue: 0,
-        pre_counts: Vec::new(),
+        pre_counts: Default::default(),
         token_dest: None,
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
@@ -671,13 +649,9 @@ fn compile_at(
         chosen_pays: Vec::new(),
         held: held_once.0,
         once: held_once.1,
-        words: plan.map(|p| p.words.clone()).unwrap_or_default(),
+        word: plan.cloned(),
     };
-    // CR 608.2h: take each read target's original reference before the first
-    // effect, so a read after the target moves uses the stale reference (the
-    // `Resolve` frame's target LKI) instead of the followed register. A target
-    // the body never moves keeps its followed register and needs no copy, so a
-    // body without a moving effect gains no register.
+    // CR 608.2h: a target read after it moves keeps its original reference (its LKI).
     follow::check_late(b)?;
     reflexive::check(&b.effects)?;
     word::gather(&mut t);
@@ -686,17 +660,17 @@ fn compile_at(
         return Err("compile:target read after return".into());
     }
     for i in 0..8u8 {
-        if info & (1 << i) == 0 {
-            continue;
+        if info & (1 << i) != 0 {
+            let k = t.reg()?;
+            t.lines.push(format!("LOAD r{k}, r{i}"));
+            t.copies[usize::from(i)] = k;
         }
-        let k = t.reg()?;
-        t.lines.push(format!("LOAD r{k}, r{i}"));
-        t.copies[usize::from(i)] = k;
     }
-    counters_on::pre_count(b, &mut t)?;
+    value::prologue(b, trigger, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
-    for (i, e) in b.effects.iter().enumerate() {
+    let fused = divided::run(b, &mut c, &mut t)?;
+    for (i, e) in b.effects.iter().enumerate().filter(|_| !fused) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.at = i;
@@ -741,6 +715,5 @@ fn compile_at(
     }
     c.regs = c.regs.max(t.peak).max(t.next).max(1) | crate::effects::sets(&t.lines);
     c.reads_event_subject = t.reads_event_subject;
-    c.ops = assemble_text(text.trim_end())?;
-    Ok(c)
+    validate::finish(c, text.trim_end())
 }

@@ -1,6 +1,6 @@
-# "Some effects perform additional actions on a card after it's drawn" (CR
-# 121.6c). A real creature (Oracle id 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed):
-# "{T}: Draw a card and reveal it. If it isn't a land card, discard it."
+# Some effects perform extra actions on a card right after it is drawn (CR
+# 121.6c). A real creature (Oracle id 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed)
+# taps to draw and reveal a card, discarding it if it is not a land card.
 # Drawing a nonland card reveals it and discards it; drawing a land card
 # reveals it and keeps it in hand.
 scenario a-real-card-reveals-its-drawn-card-and-discards-a-nonland

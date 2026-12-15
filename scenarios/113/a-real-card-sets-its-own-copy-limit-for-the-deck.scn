@@ -1,0 +1,35 @@
+# Four seats. A real creature whose own text lets a deck hold any number of
+# copies of it (Oracle id 0e488c6c-aae2-450f-b969-7bb5a1b37a66): the ability
+# works before the game, in deck construction (CR 113.6n). p1's thirty copies are
+# legal, while p2's two copies of a real creature without such text break the
+# format's one-copy rule (CR 903.5b, 100.2a), and p3's two copies of the
+# any-number creature beside a commander of its colour are legal too.
+scenario a-real-card-sets-its-own-copy-limit-for-the-deck
+cites 113.6n
+source cr-rule 113.6n
+seats 4
+format commander
+tag deck commander multiplayer oracle
+def "Blue Lord" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Any Sage" oracle 0e488c6c-aae2-450f-b969-7bb5a1b37a66
+def "Plain Blue" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+def "Deep Tide" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+commander p1 "Blue Lord"
+card p1 library "Any Sage" x 30
+card p1 library "Deep Tide" x 69
+commander p2 "Blue Lord"
+card p2 library "Plain Blue" x 2
+card p2 library "Deep Tide" x 97
+commander p3 "Blue Lord"
+card p3 library "Any Sage" x 2
+card p3 library "Deep Tide" x 97
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 copies
+deck p3 legal

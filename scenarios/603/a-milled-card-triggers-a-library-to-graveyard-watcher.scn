@@ -1,5 +1,5 @@
-# A trigger's condition names its event (CR 603.1): "whenever a card is put
-# into a graveyard from a library" matches a milled card, tested as the card
+# A trigger's condition names its event (CR 603.1): a watcher for a card put into
+# a graveyard from a library matches a milled card, tested as the card
 # was before the move, in the library. A creature destroyed on the battlefield
 # and a spell that goes from the stack to the graveyard are moves to a
 # graveyard too, but neither came from a library, so the watcher stays quiet.

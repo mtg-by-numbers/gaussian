@@ -1,6 +1,6 @@
-# "If an event can't happen, a player can't choose to pay a cost that
-# includes that event" (CR 614.17b). Exiling a permanent as a cost is an
-# exile event; under "cards can't be exiled" the only creature is no candidate
+# When an event cannot happen, nobody can choose to pay a cost that includes
+# it (CR 614.17b). Exiling a permanent as a cost is an exile event; under an
+# effect that stops cards from being exiled the only creature is no candidate
 # for the cost, so the ability is not offered; once the effect is gone it is.
 scenario an-exile-cost-cannot-use-a-permanent-that-cant-be-exiled
 cites 614.17b

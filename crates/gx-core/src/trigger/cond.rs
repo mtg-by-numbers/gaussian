@@ -274,6 +274,17 @@ fn ring_bearer<G: EmitStore + ?Sized>(
     ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
 }
 
+/// CR 603.4, 726.2: whether the controller `ctl` is the monarch, their own
+/// designation bit. Engine point: the test always holds.
+fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
+    let bit = 1u8 << gx_state::event::designation::MONARCH;
+    gx_state::mutant::on("monarch-trigger-cond-ignored")
+        || g.regions()
+            .seats
+            .get(usize::from(ctl))
+            .is_some_and(|s| s.designations & bit != 0)
+}
+
 /// CR 702.112a, 603.4: the source's renowned designation against the row.
 /// Engine point: the designation reads as unset.
 fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
@@ -320,6 +331,18 @@ fn tally<G: EmitStore + ?Sized>(
     cx: &FilterCx,
     power: bool,
 ) -> i32 {
+    // CR 701.42b: a name test reads the source's meld partner through the program.
+    let fixed;
+    let cx = if f.reads_meld_partner() || f.reads_source_name() {
+        fixed = FilterCx {
+            meld_name: crate::filter_cx::meld_name(g, prog, f, cx.source),
+            source_name: crate::filter_cx::source_name(g, v, prog, f, cx.source, 0),
+            ..*cx
+        };
+        &fixed
+    } else {
+        cx
+    };
     let r = g.regions();
     // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): a count of
     // permanents also takes cards of other zones, as if they stood on the board.
@@ -420,6 +443,9 @@ fn event_seat<G: EmitStore + ?Sized>(
     ev: Option<&Event>,
 ) -> Option<u8> {
     let e = ev?;
+    if e.event_kind() == Some(K::ZoneMove) && e.cause == zone::Cause::Create as u8 {
+        return Some(crate::act::entering::create_owner(e));
+    }
     if e.seat() != gx_state::event::SEAT_NONE {
         return Some(e.seat());
     }
@@ -595,6 +621,12 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }
         cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
+        // CR 603.4, 601.2i: the most spells one player cast in the turn before.
+        cond::SPELLS_LAST_TURN_MAX => compare(
+            i32::from(g.regions().header.spells_prev_max),
+            c.cmp,
+            c.value,
+        ),
         // CR 603.4: "that player" is the filter's "you".
         cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
             let cx = FilterCx {
@@ -626,7 +658,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 509.3e: the declared blocker count (`arms::event_n_holds`).
         cond::EVENT_N => ev.is_some_and(|e| arms::event_n_holds(c, e)),
         cond::GIFT_PROMISED => gift_promised(g, source),
-        cond::MANA_SPENT => arms::mana_spent_holds(g, c, source, ev),
+        cond::MANA_SPENT => arms::mana_spent_holds(g, d, c, source, ev),
         // CR 107.3m, 603.4: "if X is 5 or more" on the source's own enters trigger.
         cond::CAST_X => compare(arms::source_cast_x(g, source), c.cmp, c.value),
         // CR 702.74a, 603.4: "if its evoke cost was paid".
@@ -635,24 +667,36 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::CAST_FROM => cast_from(g, source, c.value),
         // CR 601.2a, 603.2: the cast zone `CastCommitted` carries.
         cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(e, c.value)),
+        // CR 509.3a, 509.3d, 603.2: the creature of the block pair the row's
+        // own filter does not read: the blocker (`a` of the event, value 1, for a
+        // "becomes blocked by" row) or the attacker (`b`, value 0).
+        cond::BLOCK_PAIR_OTHER => ev.is_some_and(|e| {
+            // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads
+            // the row's own creature.
+            let own = gx_state::mutant::on("block-pair-other-reads-own");
+            let other = if (c.value == 1) != own { e.a } else { e.b };
+            e.event_kind() == Some(K::DeclareBlocker)
+                && (gx_state::mutant::on("block-pair-other-ignored")
+                    || obj_matches((g, &v, prog), (other, &c.filter, &cx), false))
+        }),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
         cond::KICKED => kicked_row(g, source, c),
         // CR 702.112a, 603.4: the source's own designation when the event occurs.
         cond::RENOWNED => renowned_row(g, source, c),
+        cond::TRIBUTE_UNPAID => crate::chosen::tribute_unpaid(g, source), // CR 702.104b
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         // CR 603.4: the controller against the other seats.
         cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT | cond::HIGHEST_OF | cond::OPP_COUNT => {
             compare::holds(g, &v, prog, c, &cx, ctl)
         }
-        // CR 603.2: "the Nth time this turn", counted after the event's own
-        // fold. A draw is one card (121.2), so the tally is the count; life
-        // gained is the event's points (119.9), so a first gain (n = 1) holds
-        // when nothing was gained before it, i.e. when the tally is this
-        // gain's own amount.
-        cond::TALLY_NTH => nth::tally_nth(g, &v, ctl, c, seen),
+        // CR 603.2: "the Nth time this turn", counted after the event's own fold. A
+        // draw is one card (121.2), so the tally is the count; life gained is the
+        // event's points (119.9), so a first gain (n = 1) holds when nothing was
+        // gained before it, i.e. when the tally is this gain's own amount.
+        cond::TALLY_NTH => nth::tally_nth(g, &v, prog, ctl, c, seen),
         // CR 603.2: per-object this-turn count under the link id in the filter slot.
         cond::OBJ_TURN_NTH => turn_count::obj_turn_nth(g, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
@@ -661,14 +705,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 603.4, 726.2: "if you're the monarch", the controller's own
         // designation bit when the event occurs (`prop::MONARCH` reads the
         // same bit on resolution). Engine point: the test always holds.
-        cond::MONARCH => {
-            let bit = 1u8 << gx_state::event::designation::MONARCH;
-            gx_state::mutant::on("monarch-trigger-cond-ignored")
-                || g.regions()
-                    .seats
-                    .get(usize::from(ctl))
-                    .is_some_and(|s| s.designations & bit != 0)
-        }
+        cond::MONARCH => monarch_row(g, ctl),
         // CR 603.4, 500.4: a this-turn tally when the event occurs, the same
         // read `GET_TALLY` makes as the ability resolves.
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
@@ -687,11 +724,20 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::ATTACKS_ALONE => ev.is_some_and(|e| super::attack::declared_alone(g, e)),
         // CR 603.2h: the action, not the trigger, is limited; declining uses nothing up.
         cond::ONCE_NOT_TAKEN => !crate::marks::once_taken(g, source, c.value as u8),
+        // CR 508.3b: the attackers of the player, or the planeswalker's
+        // controller, this declaration attacks.
+        cond::ATTACKERS_ON_DEFENDER => ev.is_some_and(|e| {
+            let n = super::attack::count_on_defender(g, d, prog, &c.filter, &cx, e);
+            compare(n, c.cmp, c.value)
+        }),
         cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
         // CR 702.179e, 603.4: max speed (`speed >= 4`) on the tested seat.
         cond::MAX_SPEED => max_speed_holds(g, &v, c, ctl, ev),
         // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
-        cond::SPELL_TARGETS => ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e)),
+        cond::SPELL_TARGETS => {
+            let only = c.value == cond::ONLY_TARGET;
+            ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e, only))
+        }
         _ => false,
     }
 }

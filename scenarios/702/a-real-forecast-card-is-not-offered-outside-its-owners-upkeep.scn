@@ -1,0 +1,24 @@
+# Four seats. Forecast (CR 702.57b) may be activated only during the upkeep of
+# the card's owner: a real sorcery with forecast {2}{U} (Oracle id
+# c3416e6c-ec46-410c-ab80-6e8fdb89f42d) held by p1 with its mana and
+# priority, is not offered in p1's precombat main phase.
+scenario a-real-forecast-card-is-not-offered-outside-its-owners-upkeep
+cites 702.57b
+source cr-rule 702.57b
+seats 4
+format commander
+tag keyword forecast oracle zone hand multiplayer
+def "Stand-in Foresight" oracle c3416e6c-ec46-410c-ab80-6e8fdb89f42d
+
+[setup]
+card p1 hand "Stand-in Foresight" as @mine
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @mine 0

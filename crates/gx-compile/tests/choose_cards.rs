@@ -10,6 +10,8 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
 use gx_ir::effect::{Body, ChooseCards, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::players::{ForEach, Seats};
+use gx_prog::op::choose_hand;
 
 fn cards(zone: Zone, player: PlayerRef) -> ObjSet {
     ObjSet::Zone {
@@ -55,7 +57,7 @@ fn a_card_of_your_graveyard_moves_to_your_hand() {
         Some(Destination::Hand),
     ));
     let want =
-        text("ADD r0, ctx.controller, #16640\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #1, #0\nRET");
+        text("ADD r0, ctx.controller, k10\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #1, #0\nRET");
     assert_eq!(got.as_deref(), Ok(want.as_str()));
 }
 
@@ -77,9 +79,7 @@ fn a_target_exiles_two_cards_of_their_hand() {
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let ops: Vec<(u16, u16, u16, u16)> =
         got.ops.iter().map(|o| (o.code(), o.a, o.b, o.c)).collect();
-    // ADD rK, the target's seat, #512; CHOOSE_HAND (0x3B) r0, #0, rK;
-    // MOVE_SET (0x56) s0, #5, #3.
-    assert_eq!(ops[0].3, 512, "{ops:?}");
+    assert_eq!(got.words[10], choose_hand::pack(2, 2, choose_hand::HAND));
     assert_eq!(
         (ops[1].0, ops[1].1, ops[1].3),
         (0x3B, 0, ops[0].1),
@@ -103,7 +103,7 @@ fn up_to_sets_the_up_to_bit() {
         Some(Destination::Hand),
     ));
     let want =
-        text("ADD r0, ctx.controller, #25088\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #1, #0\nRET");
+        text("ADD r0, ctx.controller, k10\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #1, #0\nRET");
     assert_eq!(got.as_deref(), Ok(want.as_str()));
 }
 
@@ -113,7 +113,7 @@ fn up_to_sets_the_up_to_bit() {
 fn onto_the_battlefield_puts_each_card_in_one_batch() {
     let got = compiled(choose(PlayerRef::You, Zone::Graveyard, 1, false, None));
     let want = text(
-        "ADD r0, ctx.controller, #16640\nCHOOSE_HAND r0, #0, r0\nBATCH_OPEN\n\
+        "ADD r0, ctx.controller, k10\nCHOOSE_HAND r0, #0, r0\nBATCH_OPEN\n\
          FOR_EACH_IN r1, s0, #6\nPUT_ONTO_BATTLEFIELD r1, ctx.controller, #0\nNEXT #3\n\
          BATCH_CLOSE\nRET",
     );
@@ -133,7 +133,7 @@ fn several_cards_to_library_emit_order_loop() {
         Some(Destination::LibraryTop),
     ));
     let want_top = text(
-        "ADD r0, ctx.controller, #512\n\
+        "ADD r0, ctx.controller, k10\n\
          CHOOSE_HAND r0, #0, r0\n\
          MOVE_SET s0, #0, #0\n\
          COUNT_SET r1, s0, #0\n\
@@ -141,7 +141,7 @@ fn several_cards_to_library_emit_order_loop() {
          JUMP_IF r1, #16\n\
          SET_OP s1, s0, #1\n\
          LOAD r0, #33025\n\
-         SEARCH r0, #10, ctx.controller\n\
+         SEARCH r0, #11, ctx.controller\n\
          SET_OP s1, s0, #3\n\
          MOVE_SET s0, #0, #0\n\
          COUNT_SET r1, s1, #0\n\
@@ -161,7 +161,7 @@ fn several_cards_to_library_emit_order_loop() {
         Some(Destination::LibraryBottom),
     ));
     let want_bottom = text(
-        "ADD r0, ctx.controller, #768\n\
+        "ADD r0, ctx.controller, k10\n\
          CHOOSE_HAND r0, #0, r0\n\
          MOVE_SET s0, #256, #0\n\
          COUNT_SET r1, s0, #0\n\
@@ -169,7 +169,7 @@ fn several_cards_to_library_emit_order_loop() {
          JUMP_IF r1, #16\n\
          SET_OP s1, s0, #1\n\
          LOAD r0, #33025\n\
-         SEARCH r0, #10, ctx.controller\n\
+         SEARCH r0, #11, ctx.controller\n\
          SET_OP s1, s0, #3\n\
          MOVE_SET s0, #256, #0\n\
          COUNT_SET r1, s1, #0\n\
@@ -226,5 +226,37 @@ fn the_shapes_not_built_refuse_by_name() {
     assert_eq!(
         compiled(Effect::ChooseCards(Box::new(x))),
         Err("engine:choose cards count".into())
+    );
+}
+
+/// "Each player puts a card from their hand somewhere": every seat chooses in
+/// turn order into one gathered set, then one `MOVE_SET` moves them all
+/// (CR 101.4, 608.2d); several cards into a library refuse by name.
+#[test]
+fn each_player_chooses_then_all_the_cards_move_at_once() {
+    let each = |n: u8, to: Destination, seats: Seats| {
+        Effect::ForEachPlayer(Box::new(ForEach {
+            binding: 0,
+            seats,
+            body: vec![choose(PlayerRef::Bound(0), Zone::Hand, n, false, Some(to))],
+        }))
+    };
+    let got = compiled(each(1, Destination::LibraryTop, Seats::All));
+    let want = text(
+        "SET_OP s1, s1, #0\n\
+         FOR_EACH_SEAT r0, #0, #6\n\
+         ADD r1, r0, k10\n\
+         CHOOSE_HAND r0, #0, r1\n\
+         SET_OP s1, s0, #2\n\
+         NEXT #1\n\
+         MOVE_SET s1, #0, #0\n\
+         RET",
+    );
+    assert_eq!(got.as_deref(), Ok(want.as_str()));
+    let opp = compiled(each(2, Destination::Exile, Seats::Opponents)).unwrap();
+    assert!(opp.contains("opcode: 59"));
+    assert_eq!(
+        compiled(each(2, Destination::LibraryTop, Seats::All)),
+        Err("engine:each player orders chosen cards".into())
     );
 }

@@ -16,6 +16,7 @@ impl RealWorld {
         let seating = Seating {
             libraries: core::array::from_fn(|i| c.decks[i % 4].clone()),
             commanders: core::array::from_fn(|i| Some(c.commanders[i % 4])),
+            partners: [None; N],
             seed,
             commander: true,
             options,

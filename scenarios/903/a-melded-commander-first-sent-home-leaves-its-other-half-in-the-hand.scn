@@ -1,0 +1,57 @@
+# A commander that is a melded permanent is returned to its owner's hand by an
+# opponent's spell. Its owner chooses to put the commander into the command zone
+# instead (CR 903.9b); only the card that is a commander goes there, and the
+# component that is not a commander goes to the hand (CR 903.9c). The commander is the first target.
+scenario a-melded-commander-first-sent-home-leaves-its-other-half-in-the-hand
+cites 903.9c
+source cr-rule 903.9c
+seats 4
+format commander
+tag commander replacement meld
+def "Eclipse Twin" legendary creature 21/21 colour W
+def "Dawn Half" legendary creature 2/2 colour W layout meld meld-with "Dusk Half" "Eclipse Twin"
+def "Dusk Half" creature 2/2 colour W layout meld meld-with "Dawn Half" "Eclipse Twin"
+def "Meld Rite" sorcery cost {0} target creature target creature melds "Eclipse Twin"
+def "Recall Gust" instant cost {0} target creature does "MOVE r0, #1, #0; RET"
+
+[setup]
+commander p1 "Dawn Half" battlefield as @dawn
+card p1 battlefield "Dusk Half" as @dusk
+card p1 hand "Meld Rite" as @rite
+card p2 hand "Recall Gust" as @gust
+await @twin "Eclipse Twin"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @dawn target @dusk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @twin battlefield
+
+[actions]
+p1 pass
+p2 cast @gust target @twin
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @twin
+
+[expect]
+zone @dawn command
+zone @dusk hand
+count p1 hand 1
