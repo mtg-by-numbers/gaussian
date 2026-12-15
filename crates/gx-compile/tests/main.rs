@@ -288,6 +288,7 @@ files! {
     pay_by_doing_objects = "pay_by_doing_objects.rs",
     pay_chosen = "pay_chosen.rs",
     pay_counters = "pay_counters.rs",
+    pay_object = "pay_object.rs",
     pay_one_of = "pay_one_of.rs",
     pay_x = "pay_x.rs",
     per_player_targets = "per_player_targets.rs",

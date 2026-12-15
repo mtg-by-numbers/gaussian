@@ -1,0 +1,57 @@
+# Four seats. The real Equipment (Oracle id 1eed017a-342a-47a8-9395-890ef0bd1eb2)
+# is attached to p1's creature: whenever the equipped creature deals combat
+# damage to a player, its controller may sacrifice it, and if they do they draw
+# cards equal to its power. The object paid is the creature the event names
+# (CR 118.12, 701.21a, 608.2h): p1 sacrifices the 2-power attacker and draws two.
+scenario a-real-equipment-may-sacrifice-the-creature-it-equips-for-cards
+cites 701.21a 118.12
+source cr-rule 701.21a
+seats 4
+format commander
+tag combat cost trigger attach oracle multiplayer
+def "Stand-in Chopper" oracle 1eed017a-342a-47a8-9395-890ef0bd1eb2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Chopper" attached @bear as @chopper
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear graveyard
+zone @chopper battlefield
+count p1 hand 2

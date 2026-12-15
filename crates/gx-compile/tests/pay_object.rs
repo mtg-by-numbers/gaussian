@@ -1,0 +1,104 @@
+//! "Unless that player sacrifices it" in a resolving payment (CR 118.12,
+//! 608.2d, 701.21a): a sacrifice of the one object the ability names (a target
+//! or the event's object) is a pick the payer makes, not a cost-only frame's
+//! leg, which holds neither the targets nor the event. Hand-built IR only.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine;
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::pay::{Pay, PayBy};
+use gx_ir::value::Value;
+
+fn sacrifice(set: ObjSet) -> Pay {
+    Pay {
+        cost: Cost {
+            parts: vec![CostPart::Sacrifice { set, count: 1 }],
+        },
+    }
+}
+
+fn then_damage(to: PlayerRef) -> Vec<Effect> {
+    vec![Effect::If {
+        cond: Cond::Not(Box::new(Cond::Paid(0))),
+        then: vec![Effect::Damage {
+            to: Recipient::Players(PlayerSet::One(to)),
+            amount: Value::Fixed(2),
+        }],
+        otherwise: Vec::new(),
+    }]
+}
+
+fn compile(pay: Effect, then: Vec<Effect>) -> Result<Vec<u32>, String> {
+    let mut effects = vec![pay];
+    effects.extend(then);
+    let body = Body {
+        targets: Vec::new(),
+        effects,
+        ..Default::default()
+    };
+    routine::compile(&body, &Subtypes::default()).map(|c| c.words)
+}
+
+fn by(payer: PlayerRef, set: ObjSet) -> Effect {
+    Effect::PayBy(Box::new(PayBy {
+        payer,
+        pay: sacrifice(set),
+        must: false,
+    }))
+}
+
+/// CR 118.12, 701.21a: the target's controller picks the target or declines, and
+/// "unless" reads whether it moved, with no cost-only frame (no `PAY_COST` op).
+#[test]
+fn a_target_the_payer_may_sacrifice_is_a_pick() {
+    let target = ObjSet::One(ObjRef::Target(0));
+    let payer = PlayerRef::ControllerOf(ObjRef::Target(0));
+    let w = compile(by(payer, target), then_damage(PlayerRef::ControllerOf(ObjRef::Target(0))));
+    assert!(w.is_ok(), "{w:?}");
+}
+
+/// The event's one object (an `EventGroup` of one, CR 603.2) is named the same way.
+#[test]
+fn the_events_object_the_controller_may_sacrifice_is_a_pick() {
+    let w = compile(
+        Effect::Pay(Box::new(sacrifice(ObjSet::EventGroup))),
+        then_damage(PlayerRef::You),
+    );
+    assert!(w.is_ok(), "{w:?}");
+}
+
+/// A mandatory payment keeps its refusal: nothing is asked, and the pick may decline.
+#[test]
+fn a_mandatory_sacrifice_of_a_target_stays_refused() {
+    let w = compile(
+        Effect::PayBy(Box::new(PayBy {
+            payer: PlayerRef::ControllerOf(ObjRef::Target(0)),
+            pay: sacrifice(ObjSet::One(ObjRef::Target(0))),
+            must: true,
+        })),
+        Vec::new(),
+    );
+    assert_eq!(w, Err("engine:cost sacrifice target".to_owned()));
+}
+
+/// After another player's payment, damage to the source's controller is "that
+/// player" read as the wrong player, so the payment is not compiled.
+#[test]
+fn damage_to_the_source_controller_after_the_payer_stays_refused() {
+    let w = compile(
+        by(
+            PlayerRef::ControllerOf(ObjRef::Target(0)),
+            ObjSet::One(ObjRef::Target(0)),
+        ),
+        then_damage(PlayerRef::ControllerOf(ObjRef::Source)),
+    );
+    assert_eq!(
+        w,
+        Err("engine:pay consequence hits the source's controller".to_owned())
+    );
+}

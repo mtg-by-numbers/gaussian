@@ -39,10 +39,10 @@
 //! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
 //! of an any-number or per-counter payment (`engine:pay X`), `{X}` or a per-counter scale beside a hybrid or Phyrexian symbol (`engine:flex pip in
 //! resolving payment`), an any-amount payment of one (the same), a move of a target (`engine:cost names a target`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
-//! a fixed number of one kind from the source (`engine:pay counters`), a sacrifice of a target or of
-//! the event group (`engine:cost sacrifice target`, `engine:cost sacrifice event group`: the frame
-//! reads neither; a payment of one card milled this way is a pick instead,
-//! `pay_chosen`); the card the source became exiled from its graveyard is one
+//! a fixed number of one kind from the source (`engine:pay counters`); a sacrifice of a target or of the
+//! event group is no leg (the frame reads neither): one object the ability names, optional, is the
+//! payer's pick (`pay_object`), as is a payment of one card milled this way (`pay_chosen`);
+//! the card the source became exiled from its graveyard is one
 //! `EXILE_FROM_GRAVEYARD` leg over the source's card (any other zone it became
 //! in refuses `engine:cost move set`); a leg the
 //! activation cost refuses refuses as it.
@@ -424,6 +424,9 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     if let Some(r) = super::pay_chosen::line(x, c, t) {
         return r;
     }
+    if let Some(r) = super::pay_object::line(x, None, c, t) {
+        return r;
+    }
     let scale = line_value(x, c, t)?;
     pair(x, c, t, scale, None)
 }
@@ -480,6 +483,11 @@ fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusa
 /// payer's seat goes into a register first, and both ops carry
 /// [`PAY_PAYER`] with that register's number above [`PAYER_SHIFT`].
 pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !x.must
+        && let Some(r) = super::pay_object::line(&x.pay, Some(&x.payer), c, t)
+    {
+        return r;
+    }
     let who = super::player(&x.payer, t)?;
     let r = match who.strip_prefix('r').and_then(|n| n.parse::<u16>().ok()) {
         Some(r) => r,
