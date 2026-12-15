@@ -80,6 +80,9 @@ group! {
     /// Coupled potential counts only the first bundle of a source whose peers
     /// are each a whole bundle of mana (wrong, CR 106.1, 605.1a, 601.2g).
     CoupledBundlesFirstOnly,
+    /// Coupled potential counts only the first of two whole bundles that are
+    /// not every way to choose (wrong, CR 106.1, 605.1a, 601.2g).
+    CoupledBundlePairFirstOnly,
     /// Coupled potential counts only the first half of a source whose cost is
     /// a hybrid symbol (wrong, CR 107.4e, 601.2g, 605.1a).
     CoupledHybridFirstHalfOnly,
@@ -165,6 +168,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::CoupledBundlesFirstOnly,
         "coupled-bundles-first-only",
+    ),
+    (
+        M::CoupledBundlePairFirstOnly,
+        "coupled-bundle-pair-first-only",
     ),
     (
         M::CoupledHybridFirstHalfOnly,
@@ -325,6 +332,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-paid-source-of-whole-bundles-pays-a-cast-with-any-of-them"],
     ),
     (
+        M::CoupledBundlePairFirstOnly,
+        &["605.3a", "601.2g"],
+        &["a-paid-source-of-two-irregular-bundles-pays-a-cast-with-either"],
+    ),
+    (
         M::CoupledHybridFirstHalfOnly,
         &["107.4e"],
         &["a-filter-lands-hybrid-cost-is-paid-by-either-colour"],
@@ -443,6 +455,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::coupled",
     ),
     (
+        M::CoupledBundlePairFirstOnly,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
         M::CoupledHybridFirstHalfOnly,
         "gx-core::control::activate::potential::coupled",
     ),
@@ -514,6 +530,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostSkipsMulti
         | M::CoupledCostSkipsAbilityMana
         | M::CoupledBundlesFirstOnly
+        | M::CoupledBundlePairFirstOnly
         | M::CoupledHybridFirstHalfOnly
         | M::FirstAbilityNamesTheRestriction
         | M::CoupledCostSourceMaskIgnored
