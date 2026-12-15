@@ -1,7 +1,7 @@
 //! A program linked per game from its deck lists (CR 100.2a, 903.5).
 //!
 //! A program holds at most [`ID_SPACE`] cards (its routine ids: triggers at
-//! `0x4800 + card * 8`, below the engine's reserved `0x7C00`), so the whole
+//! `0x4800 + card * 8` and, past the eighth, `0x6800 + card * 4`, below the engine's reserved `0x7C00`), so the whole
 //! compiled pool is never one program. A game's program is the cards its lists
 //! name:
 //!

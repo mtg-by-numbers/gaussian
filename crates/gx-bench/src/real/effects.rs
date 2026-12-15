@@ -17,7 +17,7 @@ use gx_compile::rule::Ring;
 use gx_compile::statics::{Op as COp, Rel as CRel, Scope};
 use gx_view::ce::part::{Filter, Op, Part, Rel, layer, linked};
 
-use super::{ABILITIES, TRIGGERS, statics::BASE};
+use super::{ABILITIES, TRIGGERS, statics::BASE, trigger_routine, trigger_split};
 
 /// `AddTypes`' argument for the legendary supertype (`gx_view::sba_cand::ty`, bit 1 above the 16 type bits).
 const LEGENDARY: u64 = (gx_view::sba_cand::ty::LEGENDARY as u64) << 16;
@@ -111,7 +111,7 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
         COp::GrantTrigger(i) => (
             layer::L6,
             Op::GrantTrigger,
-            u64::from(TRIGGERS + card_of(routine) * 8 + u16::from(i)),
+            u64::from(trigger_routine(card_of(routine), i).unwrap_or(0)),
             0,
             0,
         ),
@@ -144,17 +144,12 @@ fn table(rows: &[Row], routine: u16) -> Option<&Table> {
     if routine < BASE {
         return e(routine).map(|x| &x.spell);
     }
-    let (base, triggers) = if routine >= TRIGGERS {
-        (TRIGGERS, true)
-    } else if routine >= ABILITIES {
-        (ABILITIES, false)
-    } else {
-        return None;
-    };
-    let k = routine.checked_sub(base)?;
-    let x = e(k / 8)?;
-    let tables = if triggers { &x.triggers } else { &x.abilities };
-    tables.get(usize::from(k % 8))
+    if routine >= TRIGGERS {
+        let (c, i) = trigger_split(routine)?;
+        return e(c)?.triggers.get(usize::from(i));
+    }
+    let k = routine.checked_sub(ABILITIES)?;
+    e(k / 8)?.abilities.get(usize::from(k % 8))
 }
 
 /// Part `part` of the effects routine `routine` makes, if it has one.
@@ -176,7 +171,7 @@ fn card_of(routine: u16) -> u16 {
     if routine < BASE {
         routine
     } else if routine >= TRIGGERS {
-        (routine - TRIGGERS) / 8
+        trigger_split(routine).map_or(0, |(c, _)| c)
     } else {
         routine.saturating_sub(ABILITIES) / 8
     }

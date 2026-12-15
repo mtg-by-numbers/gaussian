@@ -44,7 +44,7 @@ mod windows;
 pub use rows::compile_row;
 pub(crate) use rows::{colour_of, deck_facts};
 use windows::ABILITIES;
-pub use windows::TRIGGERS;
+pub use windows::{FAR, NEAR, TRIGGERS, trigger_routine, trigger_split};
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{Row, types};
@@ -277,10 +277,7 @@ impl Program for RealBook {
         trig::printed_ability(routine).is_some_and(|(c, i)| self.cases.ability_solved(c, i))
     }
     fn trigger_solves_by_routine(&self, routine: u16) -> bool {
-        let Some(k) = routine.checked_sub(TRIGGERS) else {
-            return false;
-        };
-        self.cases.solves(k / 8, (k % 8) as u8)
+        trigger_split(routine).is_some_and(|(c, i)| self.cases.solves(c, i))
     }
     fn basic_land_subtypes(&self) -> [u16; 5] {
         self.mech.basics()
@@ -325,8 +322,8 @@ impl Program for RealBook {
         self.trigger_printed(self.dfc.row_of(card, f), i)
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
-        let k = routine.checked_sub(TRIGGERS)?;
-        self.trigger_row(k / 8, (k % 8) as u8)
+        let (c, i) = trigger_split(routine)?;
+        self.trigger_row(c, i)
     }
     fn has_entries(&self) -> bool {
         self.enter.any() || self.sagas.any_read_ahead()
