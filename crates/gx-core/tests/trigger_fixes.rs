@@ -333,14 +333,15 @@ fn trigger_state_record_is_freed_when_its_source_leaves() {
     assert_ne!(w.g.trig_free[0] & 1, 0);
 }
 
-/// W4B-10, W4B-7 item 6: the `TriggerOrder` frame is its header: the
-/// pending area is canonical (D1) and nothing is kept in the frame.
+/// W4B-10, W4B-7 item 6: the `TriggerOrder` frame is its header and one
+/// word, the round's bound (CR 603.3b): the pending area is canonical (D1),
+/// so rows and their order are never kept in the frame.
 #[test]
-fn trigger_order_frame_is_its_header() {
+fn trigger_order_frame_is_its_header_and_the_rounds_bound() {
     let s = n4::S;
     assert_eq!(
         control::frame_size(control::FrameKind::TriggerOrder, s, 0),
-        FrameHeader::SIZE
+        FrameHeader::SIZE + 8
     );
 }
 

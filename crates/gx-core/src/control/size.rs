@@ -40,9 +40,10 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         // object-capable targets.
         FrameKind::Resolve => resolve_size(s, k, 0),
         FrameKind::Choose => FrameChoose::SIZE,
-        // The header only: the placing seat and its rows are read from the
-        // pending area each time, never kept (04 frame table, D1; W4B-10).
-        FrameKind::TriggerOrder => FrameHeader::SIZE,
+        // The header and the round's bound, one batch id: the placing seat and
+        // its rows are read from the pending area each time, never kept (04
+        // frame table, D1; W4B-10; CR 603.3b).
+        FrameKind::TriggerOrder => FrameHeader::SIZE + 8,
         // Head, 24 S-bit sets, 6 seat masks, padded (09-sba-frame-map.toml).
         FrameKind::Sba => pad8(SbaFrame::SIZE + SBA_OBJECT_CHECKS * (s / 8) + SBA_SEAT_MASKS),
         // ReplaceFrame is drawn at four seats with k = 1 and m = 1: its two

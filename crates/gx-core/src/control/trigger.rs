@@ -76,10 +76,38 @@ struct Census {
     count: [u16; 16],
     first: [u16; 16],
     departed: Option<usize>,
+    /// A live row waits for the next round (see [`bound`]).
+    held: bool,
+}
+
+/// The frame byte of the round's bound: the batch of the round's first put,
+/// plus [`BOUND_SET`], in the four bytes after the header.
+const BOUND_AT: usize = gx_state::event::emit::frame::HEADER;
+/// Set in the stored bound when a put has started the round (batch 0 is a
+/// batch like any other).
+const BOUND_SET: u64 = 1 << 16;
+
+/// The batch of this round's first put, if one has been made (CR 603.3b): a
+/// row of that batch or a later one triggered while the round's triggers
+/// were being put, so it waits for the next round. Kept in the frame, which
+/// a fork or a rollback copies with the store (D1).
+fn bound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<u16> {
+    let v = cx.read(f.at as usize + BOUND_AT, 4);
+    (v & BOUND_SET != 0).then_some(v as u16)
+}
+
+/// Whether a row of event batch `batch` triggered after the bound (u16
+/// batch ids wrap: a later batch is less than half the range ahead).
+fn held(bound: Option<u16>, batch: u16) -> bool {
+    bound.is_some_and(|b| batch.wrapping_sub(b) < 0x8000)
 }
 
 fn census<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    bound: Option<u16>,
 ) -> Census {
     let live = u32::from(cx.live_mask());
     let r = cx.g.regions();
@@ -87,6 +115,7 @@ fn census<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         count: [0; 16],
         first: [u16::MAX; 16],
         departed: None,
+        held: false,
     };
     for i in used(r.pending_free, r.pending.len()) {
         let Some(p) = r.pending.get(i) else { continue };
@@ -98,6 +127,10 @@ fn census<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         if live & (1 << s) == 0 {
             c.departed = c.departed.or(Some(i));
+            continue;
+        }
+        if row_held(bound, p.batch) {
+            c.held = true;
             continue;
         }
         if let (Some(n), Some(f)) = (c.count.get_mut(s), c.first.get_mut(s)) {
@@ -112,17 +145,25 @@ fn census<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    bound: Option<u16>,
     sink: &mut Sink,
 ) {
     let r = cx.g.regions();
     for i in used(r.pending_free, r.pending.len()) {
         // `nth` stops at its entry (04 "Legal lists"): no scan past it.
-        if r.pending.get(i).is_some_and(|p| p.controller == seat)
+        if r.pending
+            .get(i)
+            .is_some_and(|p| p.controller == seat && !row_held(bound, p.batch))
             && !sink.push(code(class::ORDER, i as u32))
         {
             return;
         }
     }
+}
+
+/// [`held`], but a row waits only where the mutant leaves the rule in place.
+fn row_held(bound: Option<u16>, batch: u16) -> bool {
+    held(bound, batch) && !gx_state::mutant::on("trigger-during-put-joins-order")
 }
 
 /// Whether any pending row is used.
@@ -285,6 +326,11 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     program: bool,
 ) -> Result<(), StepError> {
     let b = cx.batch()?;
+    // CR 603.3b: what triggers from here until the round's last trigger is
+    // on the stack waits for the next round.
+    if bound(cx, f).is_none() {
+        cx.set(f.at as usize + BOUND_AT, 4, BOUND_SET | u64::from(b))?;
+    }
     // A compiled trigger's object says so: its `stack_ability` is a routine
     // id, never resolved as a stub's index.
     let push = Event::new(K::PushAbility, b)
@@ -354,7 +400,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             targets::Stage::Done => cx.set_pc(f.at, 0).map(|()| Flow::Continue),
         };
     }
-    let c = census(cx);
+    let bnd = bound(cx, f);
+    let c = census(cx, bnd);
     if let Some(row) = c.departed {
         drop_row(cx, row)?;
         return Ok(Flow::Continue);
@@ -365,6 +412,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Flow::Continue);
     }
     match placing(cx, &c) {
+        // The round is done: what triggered while it ran is the next one.
+        None if c.held => {
+            cx.set(f.at as usize + BOUND_AT, 4, 0)?;
+            Ok(Flow::Continue)
+        }
         None => {
             cx.pop()?;
             Ok(Flow::Continue)
@@ -426,8 +478,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind != DecisionKind::TriggerOrder {
         return Ok(());
     }
-    if let Some(seat) = placing_seat(cx) {
-        rows_of(cx, seat, sink);
+    let bound = bound(cx, f);
+    if let Some(seat) = placing_seat(cx, bound) {
+        rows_of(cx, seat, bound, sink);
     }
     Ok(())
 }
@@ -436,13 +489,16 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// controller bit (no counts, no lowest row): the listing's first step.
 fn placing_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    bound: Option<u16>,
 ) -> Option<u8> {
     let n = cx.layout_seats();
     let live = cx.live_mask();
     let r = cx.g.regions();
     let mut has = 0u32;
     for i in used(r.pending_free, r.pending.len()) {
-        if let Some(p) = r.pending.get(i) {
+        if let Some(p) = r.pending.get(i)
+            && !row_held(bound, p.batch)
+        {
             has |= 1 << (p.controller & 15);
         }
     }

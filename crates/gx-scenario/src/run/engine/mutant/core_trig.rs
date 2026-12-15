@@ -55,6 +55,11 @@ group! {
     /// Engine point `batch-attack-names-no-player` in
     /// `gx-core::trigger::player::subject_byte`.
     BatchAttackNamesNoPlayer,
+    /// A trigger set off while the triggers are being put joins the same
+    /// ordering instead of waiting until all of them are on the stack (CR
+    /// 603.3b). Engine point `trigger-during-put-joins-order` in
+    /// `gx-core::control::trigger`.
+    TriggerDuringPutJoinsOrder,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -69,6 +74,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StampsInSlotOrder, "stamps-in-slot-order"),
     (M::EnterFromAnyZone, "enter-from-any-zone"),
     (M::BatchAttackNamesNoPlayer, "batch-attack-names-no-player"),
+    (M::TriggerDuringPutJoinsOrder, "trigger-during-put-joins-order"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -142,6 +148,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.6a"],
         &["an-enters-from-a-graveyard-trigger-ignores-a-cast-creature"],
     ),
+    (
+        M::TriggerDuringPutJoinsOrder,
+        &["603.3b"],
+        &["a-trigger-set-off-while-triggers-are-put-waits-for-all-of-them"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -158,6 +169,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EventPlayerIsController, "gx-core::trigger::player"),
     (M::StampsInSlotOrder, "gx-core::act::entering::stamps"),
     (M::EnterFromAnyZone, "gx-core::trigger::program"),
+    (M::TriggerDuringPutJoinsOrder, "gx-core::control::trigger"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
