@@ -54,7 +54,11 @@ const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
 
 /// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`), and
 /// whether `n > 1` requires the owner's library-order loop (CR 401.4).
-fn set_move(d: Destination, n: u8, c: &mut Compiled) -> Result<(u16, u8, bool), Refusal> {
+pub(super) fn set_move(
+    d: Destination,
+    n: u8,
+    c: &mut Compiled,
+) -> Result<(u16, u8, bool), Refusal> {
     Ok(match d {
         Destination::Hand => (1, 0, false),
         Destination::Graveyard => (3, 0, false),
@@ -118,6 +122,18 @@ pub(super) fn order_in_library(
 /// they move (CR 608.2d, 400.3); fewer candidates than `n` are all picked
 /// (CR 609.3) unless "up to" lets the chooser stop.
 pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    cards_into(x, None, c, t)
+}
+
+/// [`cards`], and with `gather` (a set register) the picks are added to that
+/// set and nothing moves: "each player chooses" asks every seat first and the
+/// caller moves the union at once (CR 101.4).
+pub(super) fn cards_into(
+    x: &ChooseCards,
+    gather: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if !c.adds.is_empty() {
         return Err("engine:choose cards in a mana ability".into());
     }
@@ -148,27 +164,16 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         return Err("engine:choose cards count".into());
     }
     // CR 101.4: "each player" chooses in turn order and then the cards move
-    // at once; a loop of choose-and-move would show each later chooser the
-    // earlier moves.
+    // at once (`players::chosen` gathers the picks); a bare loop of
+    // choose-and-move would show each later chooser the earlier moves.
     if matches!(x.player, PlayerRef::Bound(_)) {
         return Err("engine:each player chooses cards".into());
     }
     let to = x.to.map(|d| set_move(d, x.n, c)).transpose()?;
-    let set_reg = match milled {
-        // Copy into a fresh set register so `CHOOSE_HAND` does not overwrite
-        // the mill's set register when a later instruction reads it too
-        // (unless multi-card library ordering requires `s0`).
-        Some(reg) if !matches!(to, Some((_, _, true))) => {
-            let pick = sacrifice::free_set(t, "choose cards")?;
-            t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
-            pick
-        }
-        Some(reg) => reg,
-        None => sacrifice::free_set(t, "choose cards")?,
-    };
-    if matches!(to, Some((_, _, true))) && (set_reg != 0 || sacrifice::names_set(t, 1)) {
-        return Err("engine:order of chosen cards beside a set register".into());
+    if gather.is_some() && matches!(to, Some((_, _, true))) {
+        return Err("engine:each player orders chosen cards".into());
     }
+    let set_reg = pick_reg(milled, matches!(to, Some((_, _, true))), t)?;
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
@@ -185,14 +190,13 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     } else {
         [choose_hand::HAND, choose_hand::GRAVE][usize::from(grave)]
     };
-    let (min, max) = match (n, x.upto) {
-        (0, true) => (0, u8::MAX),
-        (0, false) => (0, 1),
-        (n, true) => (0, n),
-        (n, false) => (n, n),
-    };
+    let (min, max) = bounds(n, x.upto);
     emit_choose_hand_word(k, &seat, min, max, mode, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
+    if let Some(all) = gather {
+        t.lines.push(format!("SET_OP s{all}, s{set_reg}, #2"));
+        return Ok(());
+    }
     match to {
         Some((zone, cause, order)) => {
             t.lines
@@ -254,4 +258,30 @@ fn put_loop(set_reg: u8, seat: &str, tapped: bool, t: &mut Text<'_>) -> Result<(
         *l = format!("FOR_EACH_IN r{r}, s{set_reg}, #{end}");
     }
     Ok(())
+}
+
+/// The set register `CHOOSE_HAND` delivers into: a fresh copy of a milled set
+/// (unless library ordering needs `s0` itself), else the first free one.
+fn pick_reg(milled: Option<u8>, ordered: bool, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    Ok(match milled {
+        // Copy into a fresh set register so `CHOOSE_HAND` does not overwrite
+        // the mill's set register when a later instruction reads it too.
+        Some(reg) if !ordered => {
+            let pick = sacrifice::free_set(t, "choose cards")?;
+            t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
+            pick
+        }
+        Some(reg) => reg,
+        None => sacrifice::free_set(t, "choose cards")?,
+    })
+}
+
+/// The fewest and most cards `CHOOSE_HAND` picks for `n` (CR 609.3).
+fn bounds(n: u8, upto: bool) -> (u8, u8) {
+    match (n, upto) {
+        (0, true) => (0, u8::MAX),
+        (0, false) => (0, 1),
+        (n, true) => (0, n),
+        (n, false) => (n, n),
+    }
 }
