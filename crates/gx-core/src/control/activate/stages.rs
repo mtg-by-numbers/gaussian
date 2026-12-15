@@ -76,6 +76,7 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
     let obj = cx.emit_with(&ev, &[])?;
     yard_tally(cx, b, seat, src)?;
+    activated(cx, b, seat, src)?;
     // CR 702.49b: a hand ability that leaves its card in the hand shows it.
     super::hand::reveal_source(cx, src, ab)?;
     Ok(obj)
@@ -107,6 +108,40 @@ fn yard_tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_seat(seat)
         .with_c(u32::from(ACTIVATED_FROM_YARD) | 1 << 8);
     cx.emit_with(&ev, &[])?;
+    Ok(())
+}
+
+/// CR 700.10, 602.2: an ability of a permanent put on the stack is counted for
+/// its activator (`ACTIVATIONS`) and sets the permanent's activated-this-turn
+/// bit, for a program that reads either. The bit is the permanent's own, so it
+/// stays when it loses the ability or its activator leaves the game.
+fn activated<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    batch: u16,
+    seat: u8,
+    src: ObjRef,
+) -> Result<(), StepError> {
+    use gx_prog::spell::tally::ACTIVATIONS;
+    if cx.env.derive.prog.tally_reads() & (1 << ACTIVATIONS) == 0 {
+        return Ok(());
+    }
+    let r = cx.g.regions();
+    let on_battlefield = r.slots.get(usize::from(src.slot)).is_some_and(|s| {
+        gx_state::zone::kind(s.zone, r.n) == gx_state::zone::ZoneKind::Battlefield
+    });
+    // Wrong engine (point `activation-bit-unset`): the permanent is not marked.
+    if !on_battlefield || gx_state::mutant::on("activation-bit-unset") {
+        return Ok(());
+    }
+    let tally = Event::new(K::Tally, batch)
+        .with_seat(seat)
+        .with_c(u32::from(ACTIVATIONS) | 1 << 8);
+    cx.emit_with(&tally, &[])?;
+    let mark = Event::new(K::Designate, batch)
+        .with_a(src.to_u32())
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_c(u32::from(gx_state::facts::id::ACTIVATED_THIS_TURN) | 1 << 8);
+    cx.emit_with(&mark, &[])?;
     Ok(())
 }
 

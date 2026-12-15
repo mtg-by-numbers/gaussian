@@ -375,6 +375,9 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                             && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? =>
                     {
                         cx.set(at + MODES, 4, 1u64 << v)?;
+                        // CR 700.17: the chooser faces a dilemma.
+                        let chooser = modes::chooser::seat_of(cx, f, (prog, &spell), seat);
+                        crate::trigger::dilemma::record(cx, chooser)?;
                         cx.set(at + PART, 1, 2)?;
                         // 601.2c: the target stage starts at the mode's first target.
                         cx.set(at + CURSOR, 1, modes::start(prog, &spell, v) as u64)?;

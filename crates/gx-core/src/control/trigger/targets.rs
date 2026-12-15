@@ -437,6 +437,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
         mark_mode(cx, &t.effect, by.1, m)?;
         write_mode(cx, o, MODE_TAG | 1u32 << m)?;
+        // CR 700.17: the controller faces a dilemma.
+        crate::trigger::dilemma::record(cx, by.0)?;
         let first = {
             let prog = cx.env.derive.prog;
             modes::range_with(cx.g, prog, &t.effect, o, false).next_from(0)

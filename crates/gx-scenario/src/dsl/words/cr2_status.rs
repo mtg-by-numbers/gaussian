@@ -576,6 +576,7 @@ pub const WORDS: &[Word] = &[
 pub const TRIGGERS: &[&str] = &[
     "ring-tempts",
     "commits-crime",
+    "faces-dilemma",
     "expend-4",
     "expend-8",
     "taps",

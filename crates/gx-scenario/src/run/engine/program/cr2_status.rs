@@ -32,6 +32,11 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "commits-crime",
         on: |_| (On::CommitsCrime, seat::YOU),
     },
+    // "Whenever you face a dilemma" (CR 700.17).
+    TriggerWord {
+        name: "faces-dilemma",
+        on: |_| (On::Dilemma, seat::YOU),
+    },
     // "Whenever you expend 4" and "whenever you expend 8" (CR 700.14).
     TriggerWord {
         name: "expend-4",

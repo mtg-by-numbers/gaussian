@@ -1,0 +1,96 @@
+# Four seats. "Facing a dilemma" (CR 700.17): a player faces one whenever they
+# choose one or more modes for a spell or ability. Every seat's stand-in
+# watcher gains 1 life whenever its controller faces a dilemma. The first
+# sorcery's modes are chosen by another player (CR 700.2e): the caster picks
+# p3, so p3 faces the dilemma and p1 does not. The second sorcery's modes are
+# chosen by its caster, who faces the next one. The count read at the end is
+# the caster's own: one.
+scenario choosing-modes-is-facing-a-dilemma-for-the-chooser
+cites 700.17 700.2e
+source cr-rule 700.17
+seats 4
+format commander
+tag cast modes trigger multiplayer
+def "Stand-in Verdict" sorcery cost {0} modes 2 modes-chosen-by another does "RET"
+def "Stand-in Choice" sorcery cost {0} modes 2 does "RET"
+def "Dilemma Watch" artifact triggered faces-dilemma "GAIN_LIFE ctx.controller, #1; RET"
+def "Tally Read" instant cost {0} does "GET_TALLY r0, ctx.controller, #25; GAIN_LIFE ctx.controller, r0; RET"
+
+[setup]
+card p1 battlefield "Dilemma Watch" as @w1
+card p3 battlefield "Dilemma Watch" as @w3
+card p1 hand "Stand-in Verdict" as @verdict
+card p1 hand "Stand-in Choice" as @choice
+card p1 hand "Tally Read" as @read1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+life p1 40
+life p3 40
+
+# p1 picks p3 to choose; p3 chooses a mode and faces the dilemma.
+[actions]
+p1 cast @verdict
+p1 choose 2
+p3 choose 1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 41
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @verdict graveyard
+
+# p1 chooses the mode of its own sorcery and faces a dilemma.
+[actions]
+p1 cast @choice
+p1 choose 0
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+life p3 41
+zone @choice graveyard
+
+# p1 has faced one dilemma this turn: the one it chose for itself.
+[actions]
+p1 cast @read1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
