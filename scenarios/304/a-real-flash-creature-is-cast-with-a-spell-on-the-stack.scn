@@ -1,0 +1,53 @@
+# A card that may be cast "any time" needs only priority (CR 304.5): the second
+# seat casts a creature spell in its main phase and the first seat, given
+# priority with that spell still on the stack, casts a flash creature in
+# response; it resolves first. Real Oracle cards:
+# - a basic land that taps for {G}.
+# - Quick Cat (1d5e32b1-1a2d-4b3d-80f2-f8c688b90587): a 3/2 creature with flash
+#   that costs {2}{G}.
+# - Gain Beast (0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb): a 2/1 creature without
+#   flash that costs {1}{G}.
+scenario a-real-flash-creature-is-cast-with-a-spell-on-the-stack
+cites 304.5
+source cr-rule 304.5
+seats 2
+format duel
+tag cast keyword oracle
+def "Quick Cat" oracle 1d5e32b1-1a2d-4b3d-80f2-f8c688b90587
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Gain Beast" oracle 0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb
+
+[setup]
+card p1 hand "Quick Cat" as @cat
+card p1 battlefield "Stand-in Wood" as @l1
+card p1 battlefield "Stand-in Wood" as @l2
+card p1 battlefield "Stand-in Wood" as @l3
+card p2 hand "Gain Beast" as @beast
+card p2 battlefield "Stand-in Wood" as @m1
+card p2 battlefield "Stand-in Wood" as @m2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @beast
+p2 activate @m1
+p2 activate @m2
+p2 pass
+
+[expect]
+zone @beast stack
+castable @cat
+
+[actions]
+p1 cast @cat
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 pass
+p2 pass
+
+[expect]
+zone @cat battlefield
+zone @beast stack

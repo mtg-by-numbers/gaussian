@@ -105,6 +105,9 @@ fn each_refusal_reason_has_a_case() {
     let exile = with("life p1 40", "count p1 exile 0");
     assert_eq!(refused(&exile, Relation::Pad), Some(Reason::CountExile));
     assert_eq!(refused(&exile, Relation::Rotate(1)), None);
+    let yes = with("p3 pass # then p1", "p3 choose yes");
+    assert_eq!(refused(&yes, Relation::Pad), Some(Reason::ChooseYesNo));
+    assert_eq!(refused(&yes, Relation::Rotate(1)), None);
     let deck = with("life p1 40", "deck p1 legal");
     assert_eq!(refused(&deck, Relation::Pad), Some(Reason::DeckFact));
     assert_eq!(refused(&deck, Relation::Rotate(1)), None);
