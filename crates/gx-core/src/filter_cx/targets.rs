@@ -91,6 +91,15 @@ pub(crate) fn set_targets<
             .filter(|&s| u32::from(s) < SEAT_LIMIT && !gx_state::mutant::on("target-owner-unread"))
             .unwrap_or(gx_prog::filter::NO_TARGET_SEAT);
     }
+    // CR 109.4, 115.1: a filter that reads the controller the target chose.
+    if gx_state::mutant::on("target-controller-unread")
+        && f.atoms
+            .iter()
+            .take(usize::from(f.atoms_n))
+            .any(|a| a.kind == gx_prog::filter::atom::CONTROLLER_TARGET_PLAYER)
+    {
+        fx.target_seats = [gx_prog::filter::NO_TARGET_SEAT; gx_prog::filter::MAX_TARGET_REFS];
+    }
     fill_names(g, d, f, fx);
 }
 

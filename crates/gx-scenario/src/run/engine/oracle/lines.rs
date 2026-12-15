@@ -162,10 +162,6 @@ pub(super) fn printed_lines(
         // One printed ability that compiled to two (bushido, graft, gift): the
         // second prints on the first's line.
         if idx > 0 && companion(&c.abilities[idx - 1], a) {
-            // A keyword companion still takes its place in the keyword groups.
-            if matches!(a, Ability::Keyword(_)) {
-                next_group(&mut skip, &mut groups);
-            }
             continue;
         }
         // A band's keyword grants that follow one another print on one line
@@ -187,7 +183,7 @@ pub(super) fn printed_lines(
                 continue;
             }
             Ability::Keyword(_) => {
-                next_group(&mut skip, &mut groups);
+                skip = groups.next().map_or(0, |g| g.saturating_sub(1));
                 (1, special_of(a))
             }
             Ability::Enter(e) => (entry_lines(e), None),
@@ -204,24 +200,12 @@ pub(super) fn printed_lines(
     out
 }
 
-/// A keyword ability's place in the text's keyword groups: it opens a group
-/// (`skip` more keywords share its line) or is one of those still to come.
-fn next_group(skip: &mut usize, groups: &mut core::slice::Iter<'_, usize>) {
-    if *skip > 0 {
-        *skip -= 1;
-    } else {
-        *skip = groups.next().map_or(0, |g| g.saturating_sub(1));
-    }
-}
-
 /// Whether `a` is the second ability one printed line compiled to, after `prev`
 /// (CR 113.1): bushido's two triggers (CR 702.45a), graft's entry counters and
 /// its enters trigger (CR 702.58a), and a permanent's gift with its enters
-/// trigger (CR 702.174b); also a keyword that follows the row of its own
-/// effect: kicker's casting option (CR 702.33a), cumulative upkeep's and
-/// prowess's trigger (CR 702.24a, 702.108a).
+/// trigger (CR 702.174b).
 fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::Ability) -> bool {
-    use gx_front::ir::ability::{Ability, Step, TriggerEvent};
+    use gx_front::ir::ability::{Ability, TriggerEvent};
     use gx_front::ir::effect::Effect;
     use gx_front::ir::filter::{Filter, ObjRef};
     use gx_front::ir::flow::Cond;
@@ -245,21 +229,6 @@ fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::A
                     .iter()
                     .any(|f| matches!(f, Effect::MoveCounters { from: ObjRef::Source, .. }) || matches!(f, Effect::May(v) if v.iter().any(|g| matches!(g, Effect::MoveCounters { from: ObjRef::Source, .. }))))
         }
-        (Ability::Casting(_), Ability::Keyword(Keyword::Kicker)) => true,
-        (
-            Ability::Triggered {
-                event: TriggerEvent::Step { step: Step::Upkeep, .. },
-                ..
-            },
-            Ability::Keyword(Keyword::CumulativeUpkeep),
-        )
-        | (
-            Ability::Triggered {
-                event: TriggerEvent::Cast { .. },
-                ..
-            },
-            Ability::Keyword(Keyword::Prowess),
-        ) => true,
         (Ability::Keyword(Keyword::Gift), Ability::Triggered { body, .. }) => {
             matches!(body.effects.first(), Some(Effect::Intervening(Cond::GiftPromised)))
         }
