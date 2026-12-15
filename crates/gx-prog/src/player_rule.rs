@@ -14,6 +14,10 @@
 
 use crate::filter::Filter;
 
+/// Bit of `GRANT_RULE`'s kind operand: the rule lasts the rest of the game, not
+/// the turn (CR 611.2a, 402.2). Not a [`kind`]: the row holds the kind alone.
+pub const FOR_GAME: u16 = 0x20;
+
 /// Most player rules one face holds.
 pub const MAX_PER_FACE: usize = 4;
 

@@ -38,6 +38,9 @@ pub mod link {
     pub const ENGINE: (u16, u16) = (0x7F00, 0x7FFF);
     /// Engine marks freed when any turn begins: this-turn classes only.
     pub const PER_TURN: (u16, u16) = (0x7E00, 0x7EFF);
+    /// Engine marks the rest of the game (the rule of a seat, whose owner
+    /// is a spell that has resolved and gone): never swept, never reclaimed.
+    pub const GAME: (u16, u16) = (0x7C00, 0x7CFF);
     /// Bit 15 of `link`: the once-each-turn activation key
     /// (`ACT_LIMIT_BIT | routine`, CR 602.5b), disjoint from card ids and from
     /// `ENGINE`. A bit, not an id.
@@ -99,15 +102,19 @@ pub mod link {
     /// until end of turn (CR 611.2a, 305.2, 702.11c): the value packs the seat,
     /// the rule's kind and its number (`turn_rule::pack`). The owner is the
     /// object on the stack as its `GRANT_RULE` op runs (live then, as a
-    /// `LinkSet` needs; the ability's source may be gone, CR 113.7a), one for
-    /// each resolution, so a permanent that gives the rule twice has two rows
-    /// (CR 305.2). The rule is the seat's and the row is read by seat alone:
-    /// it stays when the owner leaves the stack (CR 400.7), and nothing frees
-    /// it but the turn sweep, which does not ask the owner, and a full pool
-    /// reclaims only engine marks and card links, never this id. Per-turn: the
-    /// sweep frees it when the next turn begins, and CR 514.2 ends the effect
-    /// in the cleanup step, after which nothing reads it.
+    /// `LinkSet` needs; the source may be gone, CR 113.7a), one for each
+    /// resolution, so a permanent that gives the rule twice has two rows (CR
+    /// 305.2). The rule is the seat's and read by seat alone: it stays when the
+    /// owner leaves the stack (CR 400.7), and only the turn sweep frees it
+    /// (a full pool reclaims engine marks and card links, never this id).
+    /// Per-turn; CR 514.2 ends the effect in the cleanup step.
     pub const TURN_RULE: u16 = 0x7E08;
+    /// Id like [`TURN_RULE`] (same value) for a rule that lasts the rest of the
+    /// game (CR 611.2a, 402.2). Its range, [`GAME`], is no engine mark and no
+    /// per-turn mark: the turn sweep never frees it and a full pool never
+    /// reclaims a row of it, so the dead owner (the spell that resolved) does
+    /// not end it. The rule is the seat's, read by seat alone.
+    pub const GAME_RULE: u16 = 0x7C00;
     /// The first of eight ids, one for each ability index of a face (the id is
     /// `ONCE_TAKEN + index`): the action "you may do it, but only once each
     /// turn" of a triggered ability was taken this turn (CR 603.2h, 400.7).
@@ -306,6 +313,7 @@ pub mod link {
         (EXILE_HELD, "EXILE_HELD"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
+        (GAME_RULE, "GAME_RULE"),
         (ONCE_TAKEN, "ONCE_TAKEN_0"),
         (ONCE_TAKEN + 1, "ONCE_TAKEN_1"),
         (ONCE_TAKEN + 2, "ONCE_TAKEN_2"),
@@ -391,6 +399,7 @@ pub mod link {
         EXILE_HELD,
         PERMIT_TYPES,
         TURN_RULE,
+        GAME_RULE,
         ATTACKED_SEATS,
         EXERT_ATTACK,
         MODES_GAME,

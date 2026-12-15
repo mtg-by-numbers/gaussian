@@ -1,0 +1,37 @@
+# A real creature with "hexproof from artifacts, creatures, and enchantments"
+# is several separate hexproof abilities (CR 702.11f): an opponent's
+# enchantment spell, the last of its qualities, cannot target it, while an
+# opponent's red instant, which matches none of them, can.
+scenario a-real-hexproof-from-two-qualities-blocks-each-of-them
+cites 702.11f
+source cr-rule 702.11f
+seats 2
+format duel
+tag keyword target oracle
+def "Triad Stand-in" oracle 3ddde895-12aa-488a-94fb-27a1064bdb72
+def "Lift Stand-in" oracle 6a4068b0-fb4f-429c-a94e-47849f3eb7ef
+def "Blast Stand-in" oracle c0899c12-5462-4ff1-a9e5-d99cffa7c6cc
+
+[setup]
+card p2 battlefield "Triad Stand-in" as @triad
+card p1 hand "Lift Stand-in" as @aura
+card p1 hand "Blast Stand-in" as @red
+mana p1 {U}
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @aura
+castable @red
+
+[actions]
+p1 cast @red target @triad
+p1 pass
+p2 pass
+
+[expect]
+damage @triad 4
+zone @triad battlefield

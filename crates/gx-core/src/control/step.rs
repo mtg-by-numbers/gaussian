@@ -611,7 +611,7 @@ pub fn max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     s: usize,
 ) -> Result<u32, StepError> {
     let m = cx.g.regions().seats.get(s).map_or(0, |x| x.hand_mod);
-    if player_rules::any(cx, s as u8, gx_prog::player_rule::kind::NO_MAX_HAND)? {
+    if player_rules::no_max_hand(cx, s as u8)? {
         return Ok(u32::MAX);
     }
     Ok((HAND_SIZE + m as i32).max(0) as u32)
