@@ -23,6 +23,9 @@ group! {
     InfectLostInExile,
     /// An infect source puts one counter, whatever the damage (CR 702.90).
     InfectOneCounter,
+    /// Infect damage to a player also makes that player lose that much life
+    /// (CR 702.90b).
+    InfectPlayerAlsoLosesLife,
     /// Fear is read as "artifact creatures only": a black creature that is no
     /// artifact may not block (CR 702.36).
     FearArtifactOnly,
@@ -49,6 +52,9 @@ group! {
     /// A creature with menace may block only beside another potential blocker
     /// (CR 702.111).
     MenaceBlockerNeedsPartner,
+    /// A lone blocker of a menace attacker owes no second blocker, so the
+    /// declaration may end with one (CR 702.111b).
+    MenaceSecondBlockerNotOwed,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +65,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::InfectHeldInfoUnread, "infect-lki-ignored"),
     (M::InfectLostInExile, "infect-lost-in-exile"),
     (M::InfectOneCounter, "infect-one-counter"),
+    (M::InfectPlayerAlsoLosesLife, "infect-player-also-loses-life"),
     (M::FearArtifactOnly, "fear-artifact-only"),
     (M::FlashNeedsEmptyStack, "flash-needs-empty-stack"),
     (M::TrampleNoBlockerAssignsNone, "trample-no-blocker-assigns-none"),
@@ -68,6 +75,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ProtectionBlockColourOnly, "protection-block-colour-only"),
     (M::MenaceCannotBlock, "menace-cannot-block"),
     (M::MenaceBlockerNeedsPartner, "menace-blocker-needs-partner"),
+    (M::MenaceSecondBlockerNotOwed, "menace-second-blocker-not-owed"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -164,6 +172,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.111"],
         &["a-creature-with-menace-may-block-alone"],
     ),
+    (
+        M::InfectPlayerAlsoLosesLife,
+        &["702.90b"],
+        &["a-real-infect-creature-gives-a-player-poison-and-no-life-loss"],
+    ),
+    (
+        M::MenaceSecondBlockerNotOwed,
+        &["702.111b"],
+        &["a-real-menace-attacker-is-owed-its-second-blocker"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -174,6 +192,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::InfectHeldInfoUnread, "gx-core::act"),
     (M::InfectLostInExile, "gx-core::act"),
     (M::InfectOneCounter, "gx-core::act"),
+    (M::InfectPlayerAlsoLosesLife, "gx-core::act"),
     (M::FearArtifactOnly, "gx-core::control::combat"),
     (M::FlashNeedsEmptyStack, "gx-core::control::cast"),
     (M::TrampleNoBlockerAssignsNone, "gx-core::control::combat"),
@@ -183,4 +202,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ProtectionBlockColourOnly, "gx-core::control::combat"),
     (M::MenaceCannotBlock, "gx-core::control::combat"),
     (M::MenaceBlockerNeedsPartner, "gx-core::control::combat"),
+    (M::MenaceSecondBlockerNotOwed, "gx-core::control::combat"),
 ];

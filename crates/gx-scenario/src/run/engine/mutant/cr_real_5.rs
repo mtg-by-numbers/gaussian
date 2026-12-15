@@ -21,7 +21,7 @@ group! {
     /// CR 702.124).
     CommanderCastsFirstOnly,
     /// "Your commander" is the first commander only (wrong, CR 702.124e).
-    SecondCommanderIgnored,
+    LieutenantFirstCommanderOnly,
     /// Every creature is a Time Lord Doctor to a Doctor's companion (wrong, CR
     /// 702.124m).
     DoctorKindAnyCreature,
@@ -30,7 +30,7 @@ group! {
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::PartnerTaxPooled, "partner-tax-pooled"),
-    (M::SecondCommanderIgnored, "second-commander-ignored"),
+    (M::LieutenantFirstCommanderOnly, "second-commander-ignored"),
     (M::CommanderCastsFirstOnly, "commander-casts-first-only"),
 ];
 
@@ -66,7 +66,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["two-commanders-casts-are-added"],
     ),
     (
-        M::SecondCommanderIgnored,
+        M::LieutenantFirstCommanderOnly,
         &["702.124e"],
         &["a-lieutenant-sees-either-of-two-real-commanders"],
     ),
@@ -84,7 +84,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MentorCounterOnSelf, "gx-front::lower::mech"),
     (M::PartnerTaxPooled, "gx-core::control"),
     (M::CommanderCastsFirstOnly, "gx-view::chars"),
-    (M::SecondCommanderIgnored, "gx-view::chars"),
+    (M::LieutenantFirstCommanderOnly, "gx-view::chars"),
     (M::DoctorKindAnyCreature, "gx-compile::layout"),
 ];
 

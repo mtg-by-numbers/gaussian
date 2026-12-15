@@ -415,6 +415,12 @@ fn menace_blocker_point(u: &Unit) -> bool {
     u.any(kw::MENACE) && gx_state::mutant::on("menace-blocker-needs-partner")
 }
 
+/// See [`owed_menace`].
+#[cold]
+fn menace_second_point() -> bool {
+    gx_state::mutant::on("menace-second-blocker-not-owed")
+}
+
 /// Engine point (CR 702.36b): fear read as "artifact creatures only", so a
 /// black creature that is no artifact may not block. Debug builds only.
 #[cold]
@@ -580,6 +586,11 @@ pub(crate) fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Option<usize> {
+    // Engine point (CR 702.111b): a lone declared blocker of a menace attacker
+    // owes no second one. Debug builds only.
+    if menace_second_point() {
+        return None;
+    }
     (0..super::super::n_rows(cx.g)).find(|&row| {
         attacker_unit(cx, row, seat).is_some_and(|a| a.any(kw::MENACE))
             && blocker_counts(cx, row) == (1, 1)
