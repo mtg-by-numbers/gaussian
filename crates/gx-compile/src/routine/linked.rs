@@ -30,6 +30,81 @@ use crate::filter::{Lit, Refusal};
 thread_local! {
     /// The link the face being compiled reads, set by [`face`].
     static FACE: Cell<Option<u8>> = const { Cell::new(None) };
+    /// The printed paragraph of the ability being compiled (CR 603.11), `0`
+    /// when none is recorded: the paragraph's own link id, in place of the
+    /// face's, for every link that ability reads or writes ([`mapped`]).
+    static PARA: Cell<u8> = const { Cell::new(0) };
+}
+
+/// Holds one ability's paragraph link until dropped.
+pub(crate) struct Paragraph {
+    face: Option<u8>,
+    para: u8,
+}
+
+impl Drop for Paragraph {
+    fn drop(&mut self) {
+        FACE.set(self.face);
+        PARA.set(self.para);
+    }
+}
+
+/// Marks ability `idx` of `c` as compiled inside its printed paragraph (CR
+/// 603.11, 607.2h): the paragraph's number is its link id, written by the
+/// paragraph's exiles when one of its abilities reads a link, and read by
+/// the abilities of that paragraph only, once two paragraphs of the face
+/// each read one ([`split`]). An ability with no paragraph recorded keeps the
+/// face's link.
+pub(crate) fn paragraph(c: &Card, idx: usize) -> Paragraph {
+    let held = Paragraph {
+        face: FACE.get(),
+        para: PARA.get(),
+    };
+    let p = c.paragraph(idx);
+    if p != 0 && split(c) && !crate::toggle::on("paragraph-link-is-face-wide") {
+        let own = (0..c.abilities.len()).filter(|&j| c.paragraph(j) == p);
+        PARA.set(p);
+        FACE.set(card_link(own.map(|j| &c.abilities[j])).map(|_| p));
+    }
+    held
+}
+
+/// Whether the face has two paragraphs that each read a link: with one, every
+/// link of the face is that paragraph's and nothing tells it from the
+/// face's (CR 607.2h), so the face keeps its one link.
+fn split(c: &Card) -> bool {
+    let mut seen: Vec<u8> = Vec::new();
+    for (i, a) in c.abilities.iter().enumerate() {
+        let p = c.paragraph(i);
+        if p != 0 && !seen.contains(&p) && card_link(core::iter::once(a)).is_some() {
+            seen.push(p);
+        }
+    }
+    seen.len() > 1
+}
+
+/// A static row of the ability being compiled, its links read as its
+/// paragraph's (CR 603.11).
+pub(crate) fn remap_static(r: &mut crate::statics::StaticRow) {
+    use crate::statics::{Op, cond};
+    if r.cond == cond::LINKED_CREATURE_CARD {
+        r.arg.1 = mapped(r.arg.1);
+    }
+    for p in &mut r.parts {
+        match &mut p.op {
+            Op::SetPtLinked(n) | Op::AddTypesLinked(n) => *n = mapped(*n),
+            _ => {}
+        }
+    }
+}
+
+/// The link id `n` as the ability being compiled sees it: its paragraph's
+/// when it has one (CR 603.11), else `n`.
+fn mapped(n: u8) -> u8 {
+    match PARA.get() {
+        0 => n,
+        p => p,
+    }
 }
 
 /// Holds the face's link until dropped, then restores the previous one.
@@ -49,7 +124,7 @@ impl Drop for Face {
 /// exiles compiled while the guard lives.
 pub(crate) fn face(c: &Card) -> Face {
     Face {
-        link: FACE.replace(card_link(c)),
+        link: FACE.replace(card_link(c.abilities.iter())),
         _partner: partner::hold(c),
     }
 }
@@ -59,8 +134,8 @@ pub(super) fn face_link() -> Option<u8> {
     FACE.get()
 }
 
-fn card_link(c: &Card) -> Option<u8> {
-    c.abilities.iter().find_map(|a| {
+fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
+    abilities.into_iter().find_map(|a| {
         // CR 607.2a, 611.3a: a static that reads the link ("as long as a card
         // exiled with this is a creature card") makes the face's exile the writer.
         if let Ability::Static(s) = a
@@ -111,7 +186,7 @@ pub(super) fn line(
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
     if let Some(link) = reader(s) {
-        return Some(read(link, d, alone, c, t));
+        return Some(read(mapped(link), d, alone, c, t));
     }
     let link = FACE.get().filter(|_| d == Destination::Exile)?;
     Some(write(s, link, alone, c, t))

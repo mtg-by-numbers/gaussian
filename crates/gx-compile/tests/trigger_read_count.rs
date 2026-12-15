@@ -62,6 +62,7 @@ fn a_spell_with_a_read_count_refuses() {
         cost: None,
         pt: None,
         abilities: vec![gx_ir::ability::Ability::Spell(body(read(Value::Kicks)))],
+        paragraphs: Vec::new(),
     };
     assert!(layout::compile(&card, &Subtypes::default()).is_err());
 }

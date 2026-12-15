@@ -119,6 +119,7 @@ fn compile_cond_five() -> Row {
             limits: Limits::default(),
             body,
         }],
+        paragraphs: Vec::new(),
     };
     layout::compile(&card, &Subtypes::default())
         .expect("5-colour conditional mana creature compiles")
@@ -158,6 +159,7 @@ fn compile_single_ability(effects: Vec<Effect>, sacrifice_self: bool) -> Row {
                 ..Default::default()
             },
         }],
+        paragraphs: Vec::new(),
     };
     layout::compile(&card, &Subtypes::default()).expect("single-ability artifact compiles")
 }
@@ -170,6 +172,7 @@ fn compile_big_beast() -> Row {
         cost: None,
         pt: Some((4, 4)),
         abilities: Vec::new(),
+        paragraphs: Vec::new(),
     };
     layout::compile(&card, &Subtypes::default()).expect("4/4 beast compiles")
 }

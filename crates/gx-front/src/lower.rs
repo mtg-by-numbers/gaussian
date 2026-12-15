@@ -35,6 +35,7 @@ mod kinds;
 pub mod mech;
 pub mod meld;
 pub mod misread;
+mod paragraphs;
 pub mod play;
 pub mod predefined;
 pub mod proto;
@@ -322,6 +323,8 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
                 for a in abs {
                     push_ability(&mut card, one_shot, a)?;
                 }
+                // CR 603.11: a static and the triggers after it share a paragraph.
+                card.paragraphs = paragraphs::of(&card.abilities);
                 Ok((mech::kw3::bestow::layout(&card), Vec::new(), None))
             }
         });

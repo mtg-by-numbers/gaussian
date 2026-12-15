@@ -266,6 +266,8 @@ pub(super) fn abilities<'a>(
     let mut spell_body = None;
     for (idx, a) in c.abilities.iter().enumerate() {
         let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
+        // CR 603.11: the links this ability reads or writes are its paragraph's.
+        let _para = crate::routine::linked::paragraph(c, idx);
         row.keywords |= super::ability_bit(a);
         match a {
             Ability::Keyword(k) => {
@@ -403,7 +405,8 @@ fn static_row(
     if row.statics.len() == crate::statics::MAX_STATICS {
         return Err("engine:static count".into());
     }
-    let r = crate::statics::row_with(s, st, &mut row.combat, granted)?;
+    let mut r = crate::statics::row_with(s, st, &mut row.combat, granted)?;
+    crate::routine::linked::remap_static(&mut r);
     row.ascend |= r.ascend;
     row.statics.push(r);
     Ok(())

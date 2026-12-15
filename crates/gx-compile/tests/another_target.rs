@@ -50,6 +50,7 @@ fn sorcery(targets: Vec<Target>) -> Card {
             ],
             ..Default::default()
         })],
+        paragraphs: Vec::new(),
     }
 }
 

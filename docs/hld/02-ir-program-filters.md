@@ -884,6 +884,15 @@ leads both (4,290 cards, 369 asking); defender is asked about most after it.
 **Card layout** (`gx-compile::layout`): one card definition per Oracle card; the face
 table holds every face the CR treats as a set of characteristics.
 
+**Card paragraphs** (`gx_ir::card::Card::paragraphs`, appended by owner decision 12-15, #4923):
+a list parallel to the lowered abilities that gives each the printed paragraph it came from
+(`0`: none recorded; an empty or short list records none for the rest). `gx-front`
+(`lower::paragraphs`) numbers a static ability and the triggered abilities after it as one
+paragraph (CR 603.11, 607.2h). `gx-compile::routine::linked` gives each such paragraph its own
+link id (its number) once two paragraphs of a face each read a link; a face with one reading
+paragraph, and every ability with no paragraph, keeps the face's one link. The field is not part of
+the compiled face: no row or layout byte changes.
+
 <details>
 <summary>Full numbers: algorithms, 8 rows</summary>
 

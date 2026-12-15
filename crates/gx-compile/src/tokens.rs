@@ -133,6 +133,7 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
         cost: None,
         pt: f.pt,
         abilities: f.abilities.clone(),
+        paragraphs: Vec::new(),
     };
     let mut row = layout::compile(&card, st).map_err(|_| "engine:token ability".to_owned())?;
     // A printed devoid keeps the row colourless (CR 702.114a, 604.3).
@@ -174,6 +175,7 @@ fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
         cost: None,
         pt: None,
         abilities: abilities.to_vec(),
+        paragraphs: Vec::new(),
     };
     let row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
     let key = TokenFace {
@@ -209,6 +211,7 @@ fn ring_emblem(st: &Subtypes) -> Result<Face, Refusal> {
         cost: None,
         pt: None,
         abilities: Vec::new(),
+        paragraphs: Vec::new(),
     };
     let row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
     let key = TokenFace {

@@ -64,9 +64,23 @@ pub struct Card {
     /// Abilities in printed order, intrinsic mana abilities (CR 305.6)
     /// after them.
     pub abilities: Vec<Ability>,
+    /// The printed paragraph each ability came from, parallel to
+    /// `abilities` (CR 603.11, 607.2h): abilities with the same nonzero
+    /// number were printed in one paragraph, so a static ability and the
+    /// triggered abilities after it are linked to each other and to no other
+    /// ability of the face. `0` is "no paragraph recorded" and an empty or short list
+    /// records none for the abilities past it: such an ability is linked as
+    /// the whole face is. Appended by owner decision 12-15 (#4923).
+    pub paragraphs: Vec<u8>,
 }
 
 impl Card {
+    /// The printed paragraph of ability `i`, `0` when none is recorded.
+    #[must_use]
+    pub fn paragraph(&self, i: usize) -> u8 {
+        self.paragraphs.get(i).copied().unwrap_or(0)
+    }
+
     /// Whether it has the card type.
     pub fn is(&self, t: CardType) -> bool {
         self.types.contains(&t)
