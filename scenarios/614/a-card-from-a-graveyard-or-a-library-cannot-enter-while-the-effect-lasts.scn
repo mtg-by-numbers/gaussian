@@ -1,0 +1,45 @@
+# Four seats: an invented artifact says cards in graveyards and cards in
+# libraries can't enter the battlefield (CR 614.17d), the two rows a real
+# card's "can't enter" ability compiles to (`gx-compile` unit test, same
+# qualifier rows). A card put onto the battlefield from a graveyard or a
+# library stays where it is, whoever owns it. A card from a hand enters, since
+# the effect names the zone it comes from. Once the artifact is gone the same
+# moves succeed.
+scenario a-card-from-a-graveyard-or-a-library-cannot-enter-while-the-effect-lasts
+cites 614.17d
+source cr-rule 614.17d
+seats 4
+format commander
+tag replace entry
+def "Sealed Slab" artifact static cant-enter-from-graveyard static cant-enter-from-library
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Sealed Slab" as @slab
+card p2 graveyard "Plain Bear" as @gy
+card p3 library "Plain Bear" as @lib
+card p4 hand "Plain Bear" as @hand
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @gy battlefield
+p1 op MOVE @lib battlefield
+p1 op MOVE @hand battlefield
+
+[expect]
+zone @gy graveyard
+zone @lib library
+zone @hand battlefield
+
+[actions]
+p1 op EXILE @slab
+p1 op MOVE @gy battlefield
+p1 op MOVE @lib battlefield
+
+[expect]
+zone @gy battlefield
+zone @lib battlefield

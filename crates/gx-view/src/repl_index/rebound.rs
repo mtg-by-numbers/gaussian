@@ -27,6 +27,13 @@ use gx_state::zone::{self, ZoneClass, status};
 /// a spell that did not resolve (CR 608.2b).
 pub const RESOLVED: u8 = 9;
 
+/// The qualifier rows of a move from a graveyard, and from a library, any
+/// cause ("cards in graveyards can't enter", CR 614.17d):
+/// `gx-core::replace::qual` reads the move's from-zone.
+pub const FROM_GRAVEYARD: u8 = 13;
+/// See [`FROM_GRAVEYARD`].
+pub const FROM_LIBRARY: u8 = 14;
+
 /// The [`routine::MADNESS`] argument that makes the entry rebound's.
 pub const ARG: u16 = 1;
 

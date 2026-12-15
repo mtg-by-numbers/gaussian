@@ -25,6 +25,9 @@
 //! - [`Repl::RegenerateSelf`]: each destruction of the source itself, by
 //!   the `REGENERATE` routine with no shield row (CR 701.19b, 614.8).
 //!
+//! - [`Repl::CantEnter`] (CR 614.17d): a `CANT` drop of the entering move
+//!   of an object passing the filter, from the named zone only.
+//!
 //! Every other filter or destination refuses by name.
 
 use crate::filter::Refusal;
@@ -43,6 +46,11 @@ pub const TO_GRAVEYARD: u16 = 1 << 7;
 /// The zone-move class bits of every move to a graveyard: from the battlefield
 /// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`).
 pub const GRAVEYARD: u16 = 1 << 1 | TO_GRAVEYARD;
+
+/// The qualifier rows of a move from a graveyard and from a library
+/// (`gx_view::repl_index::rebound::FROM_GRAVEYARD`, `FROM_LIBRARY`).
+const FROM_GRAVEYARD: u8 = 13;
+const FROM_LIBRARY: u8 = 14;
 
 /// [`routine::ZONE_REPL`]'s argument: the entering object enters tapped.
 pub const TAPPED: u16 = 2;
@@ -232,6 +240,37 @@ const fn regenerate_self() -> ReplDef {
     }
 }
 
+/// [`Repl::CantEnter`]: a `CANT` drop of every move to the battlefield by an
+/// object passing `cards`, from the one zone when named (CR 614.17d, 614.17c).
+fn cant_enter(
+    cards: &Filter,
+    from: Option<Zone>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<ReplDef, Refusal> {
+    let qualifier = match from {
+        None => qual::ANY,
+        Some(Zone::Graveyard) => FROM_GRAVEYARD,
+        Some(Zone::Library) => FROM_LIBRARY,
+        Some(_) => return Err("engine:zonerepl cant-enter zone".into()),
+    };
+    let affected = if *cards == Filter::Any {
+        filter::ANY
+    } else {
+        entering_reads(cards)?;
+        pf.code(cards)?
+    };
+    Ok(ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: ENTER,
+        qualifier,
+        class: class::CANT,
+        flags: 0,
+        routine: routine::code(routine::DROP, 0),
+        affected,
+        source: filter::ANY,
+    })
+}
+
 /// The M1P-8b lane's compile path for `r`, pushing its definition onto `out`.
 pub(crate) fn row(
     r: &Repl,
@@ -244,6 +283,10 @@ pub(crate) fn row(
         }
         return Ok(());
     }
+    if let Repl::CantEnter { cards, from } = r {
+        out.push(cant_enter(cards, *from, pf)?);
+        return Ok(());
+    }
     out.push(def(r, pf)?);
     Ok(())
 }
@@ -251,6 +294,43 @@ pub(crate) fn row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cant_enter_compiles_to_a_can_t_drop_of_the_entering_move() {
+        let st = crate::filter::Subtypes::default();
+        for (from, q) in [
+            (None, qual::ANY),
+            (Some(Zone::Graveyard), FROM_GRAVEYARD),
+            (Some(Zone::Library), FROM_LIBRARY),
+        ] {
+            let (mut out, mut rows) = (Vec::new(), Vec::new());
+            let mut pf = ProgFilters::new(&st, &mut rows);
+            let r = Repl::CantEnter {
+                cards: Filter::Type(CardType::Creature),
+                from,
+            };
+            row(&r, &mut out, &mut pf).expect("compiles");
+            let [d] = out.as_slice() else {
+                panic!("one row")
+            };
+            assert_eq!(
+                (d.kind, d.zq, d.qualifier, d.class),
+                (kind::ZONE_MOVE, ENTER, q, class::CANT)
+            );
+            assert_eq!(d.routine, routine::code(routine::DROP, 0));
+            assert_ne!(d.affected, filter::ANY, "the type is read");
+        }
+        let (mut out, mut rows) = (Vec::new(), Vec::new());
+        let mut pf = ProgFilters::new(&st, &mut rows);
+        let r = Repl::CantEnter {
+            cards: Filter::Any,
+            from: Some(Zone::Hand),
+        };
+        assert!(
+            row(&r, &mut out, &mut pf).is_err(),
+            "a hand is no named source"
+        );
+    }
 
     #[test]
     fn enters_tapped_any_compiles() {

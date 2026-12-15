@@ -560,7 +560,8 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::ToGraveyardInstead { .. }
         | Repl::DiesInstead { .. }
         | Repl::SelfToLibraryShuffled { .. }
-        | Repl::RegenerateSelf => {
+        | Repl::RegenerateSelf
+        | Repl::CantEnter { .. } => {
             return crate::routine::m1p::zonerepl::row(r, out, pf);
         }
         Repl::RedirectDamage {

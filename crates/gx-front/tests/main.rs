@@ -51,6 +51,7 @@ files! {
     bound_value = "bound_value.rs",
     bushido = "bushido.rs",
     cant_be_countered = "cant_be_countered.rs",
+    cant_enter = "cant_enter.rs",
     cascade = "cascade.rs",
     cascade_given = "cascade_given.rs",
     case_layout = "case_layout.rs",

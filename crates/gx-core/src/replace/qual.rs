@@ -68,7 +68,23 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     });
     let n = g.regions().n;
     let (fk, tk) = (zone::kind(from, n), zone::kind(unpack_dest(ev.c()).0, n));
+    if let Some(r) = from_row(e.qualifier, fk) {
+        return r;
+    }
     qual::test(e.qualifier, ev.cause, fk, tk)
+}
+
+/// A "can't enter" row that names the zone the card comes from (CR 614.17d):
+/// whether the move comes from it, `None` for any other qualifier.
+fn from_row(q: u8, from: zone::ZoneKind) -> Option<bool> {
+    use gx_view::repl_index::rebound::{FROM_GRAVEYARD, FROM_LIBRARY};
+    let want = match q {
+        FROM_GRAVEYARD => zone::ZoneKind::Graveyard,
+        FROM_LIBRARY => zone::ZoneKind::Library,
+        _ => return None,
+    };
+    // Engine point (CR 614.17d): the zone a "can't enter" names is not read.
+    Some(from == want || gx_state::mutant::on("cant-enter-from-any-zone"))
 }
 
 /// Whether a "would win the game" entry hears `ev` (CR 104.2b, 101.2): the
