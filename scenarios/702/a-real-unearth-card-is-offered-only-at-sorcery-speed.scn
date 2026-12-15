@@ -1,0 +1,42 @@
+# "Activate only as a sorcery" (CR 702.84a): unearth is a graveyard ability
+# that, like any sorcery-speed activation, is offered only in its controller's
+# main phase with an empty stack (CR 602.5d). A real creature with unearth {B}
+# (Oracle id be9d1346-4416-4ade-ae84-7a4121e0bd12) in p1's graveyard is offered
+# in their main phase, not while a real instant (Oracle id
+# 86ef6474-613f-41fb-931c-d4279b03ed99) they cast is on the stack, and offered
+# again once it has resolved.
+scenario a-real-unearth-card-is-offered-only-at-sorcery-speed
+cites 702.84 702.84a
+source cr-rule 702.84a
+seats 2
+format duel
+tag keyword unearth stack oracle timing
+def "Grave Ghoul" oracle be9d1346-4416-4ade-ae84-7a4121e0bd12
+def "Quick Spark" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+
+[setup]
+card p1 graveyard "Grave Ghoul" as @ghoul
+card p1 hand "Quick Spark" as @spark
+mana p1 {1}{R}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @ghoul 0
+
+[actions]
+p1 cast @spark
+
+[expect]
+count p1 stack 1
+not-offered activate @ghoul 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+offered activate @ghoul 0

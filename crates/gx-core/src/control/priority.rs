@@ -731,7 +731,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             }
         } else {
             super::special::suspend::list(cx, h, false, sink)?;
-            let ss = stack_has_split_second(cx);
+            let ss = stack_has_split_second(cx) & !super::special::spares_controller(cx.g, h);
             if has_mana && !(ss && split_second_mana_point()) {
                 super::activate::try_list(cx, h, class::MANA, sink)?;
             }

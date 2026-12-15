@@ -160,6 +160,13 @@ pub(super) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(())
 }
 
+/// Engine point (CR 702.29a): cycling is offered only with an empty stack, as
+/// if it had sorcery timing. Debug builds only.
+#[cold]
+fn cycling_empty_stack_point() -> bool {
+    gx_state::mutant::on("cycling-needs-empty-stack")
+}
+
 /// [`try_list`] for a program that has hand abilities.
 #[inline(never)]
 fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -186,6 +193,10 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for &s in zone::segment(r.order, r.zones, r.index, zone::command(r.n)) {
         walk.insert(s);
     }
+    let stack_busy = {
+        let r = cx.g.regions();
+        !zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
+    };
     let mut af = Afford::new();
     while let Some(slot) = walk.pop() {
         let Some((card, face, mut want)) = printed(cx, seat, slot) else {
@@ -198,6 +209,7 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 break;
             };
             if ab.zone != 0
+                && !(ab.zone & CYCLING != 0 && stack_busy && cycling_empty_stack_point())
                 && try_ready_in(cx, seat, slot, &ab, false, &mut af, 0)?
                 && !sink.push(code(class::ACTIVATE, operand(slot, i)))
             {

@@ -1,0 +1,37 @@
+# Damage dealt to a creature by a source with wither is not marked on it: its
+# source's controller puts that many -1/-1 counters on it instead (CR 702.80a).
+# A real 2/1 with wither (Oracle id d097b223-c558-4592-abb9-44dc8eb52a61)
+# attacks and is blocked by a real 3/3 (Oracle id
+# 4c9f5359-249e-488b-9a7e-db1a43c2b1f4): the blocker lives as a 1/1 with two
+# counters and no marked damage.
+scenario a-real-wither-creature-leaves-the-survivor-counters-and-no-damage
+cites 702.80a
+source cr-rule 702.80a
+seats 2
+format duel
+tag combat keyword damage oracle
+def "Blight Stand-in" oracle d097b223-c558-4592-abb9-44dc8eb52a61
+def "Elephant Stand-in" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+
+[setup]
+card p1 battlefield "Blight Stand-in" as @wither
+card p2 battlefield "Elephant Stand-in" as @elephant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @wither p2
+p1 pass
+p2 pass
+p2 block @elephant @wither
+p1 pass-to p1 main2
+
+[expect]
+zone @wither graveyard
+zone @elephant battlefield
+damage @elephant 0
+counter @elephant -1/-1 2
+toughness @elephant 1

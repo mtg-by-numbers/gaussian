@@ -23,6 +23,14 @@
 
 use core::mem::offset_of;
 
+/// Engine point (CR 702.61a): split second does not bind the controller of the
+/// spell on top of the stack. Debug builds only.
+#[cold]
+pub(super) fn spares_controller<G: gx_state::event::EmitStore>(g: &mut G, holder: u8) -> bool {
+    gx_state::mutant::on("split-second-spares-controller")
+        && super::priority::stack_top(g).is_some_and(|(_, c)| c == holder)
+}
+
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing};

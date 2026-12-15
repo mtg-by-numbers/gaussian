@@ -547,7 +547,7 @@ fn double_each(
     let head = t.lines.len();
     t.lines.push(String::new());
     let skip_mark = t.next;
-    let skips = emit_skips(&mut t.lines, &mut t.next, r, excluded)?;
+    let skips = emit_skips(t, r, excluded)?;
     t.release(skip_mark, c);
     load_size(&format!("r{r}"), c, t)?;
     t.lines.push(format!("ADD_EFFECT #{part}, r{r}, #{dur}"));
@@ -683,7 +683,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             t.lines.push("SET_OP s0, s0, #0".into());
             let head = t.lines.len();
             t.lines.push(String::new());
-            let mut skips = emit_skips(&mut t.lines, &mut t.next, r, &excluded)?;
+            let mut skips = emit_skips(t, r, &excluded)?;
             skips.extend(emit_guards(r, &[], None, &seats, t)?);
             keep_pump_regs(early_pump, t)?;
             t.lines.push(format!("SET_ADD s0, r{r}, #0"));
@@ -729,7 +729,7 @@ pub(crate) fn play_cards(
     t.lines.push("SET_OP s0, s0, #0".into());
     let head = t.lines.len();
     t.lines.push(String::new());
-    let skips = emit_skips(&mut t.lines, &mut t.next, r, &excluded)?;
+    let skips = emit_skips(t, r, &excluded)?;
     t.lines.push(format!("SET_ADD s0, r{r}, #0"));
     let nx = t.lines.len();
     t.lines.push(format!("NEXT #{head}"));

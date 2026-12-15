@@ -27,6 +27,15 @@ group! {
     /// reads the sum of the batch; the later copies read the first hit
     /// (CR 603.2c, 603.2d).
     ExtraCopyDamageSumFirstOnly,
+    /// An extra-trigger ability that names a step doubles the triggers of
+    /// every step, not only that one (CR 603.2d, 603.2b).
+    ExtraTriggerAnyStep,
+    /// An extra-trigger ability that names a spell cast by one seat hears
+    /// every seat's casts (CR 603.2d).
+    ExtraTriggerCastAnySeat,
+    /// An extra-trigger ability that names a permanent turned face up also
+    /// hears a transform (CR 603.2d, 701.28b).
+    ExtraTriggerFaceUpHearsTransform,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +46,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExtraCopiesCountAsMembers, "extra-copies-count-as-members"),
     (M::ExtraTriggerSourceUnread, "extra-trigger-source-unread"),
     (M::ExtraCopyDamageSumFirstOnly, "extra-copy-damage-sum-first-only"),
+    (M::ExtraTriggerAnyStep, "extra-trigger-any-step"),
+    (M::ExtraTriggerCastAnySeat, "extra-trigger-cast-any-seat"),
+    (M::ExtraTriggerFaceUpHearsTransform, "extra-trigger-face-up-hears-set-face"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -78,6 +90,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2d"],
         &["two-attackers-hitting-a-seat-give-every-extra-damage-trigger-the-whole-sum"],
     ),
+    (
+        M::ExtraTriggerAnyStep,
+        &["603.2d"],
+        &["an-extra-trigger-on-an-upkeep-leaves-an-end-step-trigger-alone"],
+    ),
+    (
+        M::ExtraTriggerCastAnySeat,
+        &["603.2d"],
+        &["an-extra-trigger-on-an-opponents-cast-leaves-your-cast-alone"],
+    ),
+    (
+        M::ExtraTriggerFaceUpHearsTransform,
+        &["603.2d"],
+        &["an-extra-trigger-on-a-turn-face-up-leaves-a-transform-alone"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -88,4 +115,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExtraCopiesCountAsMembers, "gx-core::trigger::group"),
     (M::ExtraTriggerSourceUnread, "gx-core::trigger::again"),
     (M::ExtraCopyDamageSumFirstOnly, "gx-core::trigger::dmgtrig"),
+    (M::ExtraTriggerAnyStep, "gx-core::trigger::again"),
+    (M::ExtraTriggerCastAnySeat, "gx-core::trigger::again"),
+    (M::ExtraTriggerFaceUpHearsTransform, "gx-core::trigger::again"),
 ];

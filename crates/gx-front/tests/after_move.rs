@@ -297,3 +297,29 @@ fn a_return_of_no_exile_in_the_may_refuses() {
         assert_eq!(e, vec!["shape:this way source".to_string()]);
     }
 }
+
+/// "When this enters, you may sacrifice a token. When you do, exile target
+/// creature an opponent controls until this leaves": the exile and its return
+/// sit in a reflexive trigger's own body.
+const REFLEXIVE_EXILE_UNTIL: &str = r#"{"abilities":[{"args":{"kind":"Vigilance"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"choose":{"AsManyAsCan":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"kind":"Token"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Sacrifice"},"result":0},"kind":"Effect"},{"args":{"operation":{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":1},"kind":"Effect"},{"args":{"operation":{"args":{"duration":{"WhileOnBattlefield":{"kind":"Source"}},"objects":{"args":{"phase":"After","result":1},"kind":"Transition"}},"kind":"ReturnAfter"},"result":4294967295},"kind":"Effect"}]},"condition":null,"performed":0},"kind":"ReflexiveTrigger"},"result":4294967294},"kind":"Effect"}]},"decider":{"kind":"AbilityController"}},"kind":"Optional"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":1},{"Color":"White"}],"power_toughness":[2,2],"subtypes":["Halfling","Soldier"],"supertypes":[]}}"#;
+
+/// CR 603.12, 610.3a, 608.2d: the return names the exile made first in the
+/// reflexive trigger's own body, whose effects are numbered from 0.
+#[test]
+fn an_exile_and_its_return_inside_a_reflexive_trigger_lower() {
+    let Some(r) = judge(REFLEXIVE_EXILE_UNTIL) else {
+        return;
+    };
+    let l = r.expect("the reflexive exile until this leaves lowers");
+    let s = shown(&l);
+    assert!(s.contains("ReturnAfter { objects: Moved(0), until: Source }"), "{s}");
+}
+
+/// A return naming a result no exile of the reflexive body made keeps the refusal.
+#[test]
+fn a_return_of_no_exile_in_the_reflexive_body_refuses() {
+    let card = edited(REFLEXIVE_EXILE_UNTIL, r#""phase":"After","result":1"#, r#""phase":"After","result":7"#);
+    if let Some(e) = refused(&card) {
+        assert_eq!(e, vec!["shape:this way source".to_string()]);
+    }
+}

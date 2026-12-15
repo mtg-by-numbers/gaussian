@@ -112,6 +112,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ExaltedOnTwoAttackers,
+        &["702.83"],
+        &["a-real-exalted-creature-is-silent-when-two-creatures-attack"],
+    ),
+    (
         M::IntimidateReadAsFear,
         &["702.13"],
         &["intimidate-twice-needs-a-shared-colour"],
