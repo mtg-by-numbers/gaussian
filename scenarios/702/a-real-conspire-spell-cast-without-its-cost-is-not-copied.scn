@@ -1,0 +1,47 @@
+# CR 702.78a, 118.3: conspire is an additional cost that cannot be
+# chosen unless it can be paid, and a spell cast without it is not copied. The
+# real sorcery with conspire that deals 3 damage to any target (Oracle id
+# 566b4dcc-b7d7-4443-b2d0-954f1fc33a11) is cast with one untapped creature of
+# its colour, one tapped and one of another colour: only one can be tapped, so
+# no kick is offered, nothing is tapped, and p2 loses 3 life once. Four seats.
+scenario a-real-conspire-spell-cast-without-its-cost-is-not-copied
+cites 702.78a 118.3
+source cr-rule 702.78a
+seats 4
+format commander
+tag keyword cost copy oracle multiplayer
+def "Scorch Rite" oracle 566b4dcc-b7d7-4443-b2d0-954f1fc33a11
+def "Red Imp" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Blue Imp" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 hand "Scorch Rite" as @rite
+card p1 battlefield "Red Imp" as @red
+card p1 battlefield "Red Imp" as @tired tapped
+card p1 battlefield "Blue Imp" as @blue
+mana p1 {R}{C}{C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target p2
+
+[expect]
+untapped @red
+untapped @blue
+events TriggerPend 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+count p1 stack 0

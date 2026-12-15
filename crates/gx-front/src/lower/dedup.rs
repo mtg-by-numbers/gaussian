@@ -171,8 +171,9 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
         return Ok(());
     }
     // Bushido: two triggers of one printed ability (CR 702.45a); casualty: an
-    // optional sacrifice cost and a cast trigger (CR 702.153a).
-    if let Some(abs) = mech::kw3::cost_and_triggers(a) {
+    // optional sacrifice cost and a cast trigger (CR 702.153a); conspire: a tap
+    // cost of the face's colours and the same trigger (CR 702.78a).
+    if let Some(abs) = mech::kw3::cost_and_triggers(a, card.cost.as_ref()) {
         card.abilities.extend(abs?);
         return Ok(());
     }
