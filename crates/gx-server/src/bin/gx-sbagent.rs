@@ -10,7 +10,7 @@ use gx_server::sbagent::policy::{First, Heuristic, Random};
 use gx_server::sbagent::{Agent, AgentConfig};
 use gx_server::shadow::{LeafMode, Prior, SearchConfig, ShadowCatalog, ShadowConfig, ShadowPolicy};
 
-const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [-h|--help] [-V|--version]";
+const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--determinizations N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [--no-choice-search] [-h|--help] [-V|--version]";
 const VER: &str = env!("CARGO_PKG_VERSION");
 
 fn print_ok(s: &str) -> Result<(), String> {
@@ -27,6 +27,11 @@ fn parse_arg<T: core::str::FromStr>(
     f: &str,
 ) -> Result<T, String> {
     next_arg(it, f)?.parse().map_err(|_| format!("bad {f}"))
+}
+
+fn parse_pos_u32(it: &mut impl Iterator<Item = String>, f: &str) -> Result<u32, String> {
+    let v: u32 = parse_arg(it, f)?;
+    (v >= 1).then_some(v).ok_or_else(|| format!("bad {f}"))
 }
 
 fn run() -> Result<(), String> {
@@ -49,6 +54,7 @@ fn run() -> Result<(), String> {
             "--sims" => sc.sims = parse_arg(&mut it, "--sims")?,
             "--decision-ms" => sc.decision_ms = parse_arg(&mut it, "--decision-ms")?,
             "--min-sims" => sc.min_sims = parse_arg(&mut it, "--min-sims")?,
+            "--determinizations" | "--dets" => sc.determinizations = parse_pos_u32(&mut it, &arg)?,
             "--leaf-mode" => {
                 sc.leaf_mode = Some(LeafMode::parse(&next_arg(&mut it, "--leaf-mode")?)?)
             }
@@ -58,6 +64,8 @@ fn run() -> Result<(), String> {
                 sc.prior = Some(Prior::of(&s).ok_or_else(|| format!("bad --prior: {s}"))?);
             }
             "--no-stop-early" => sc.stop_early = false,
+            "--no-choice-search" => sc.choice_search = false,
+            "--choice-search" => sc.choice_search = true,
             other => return Err(format!("unknown argument: {other}")),
         }
     }

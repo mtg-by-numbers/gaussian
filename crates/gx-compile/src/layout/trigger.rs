@@ -150,10 +150,11 @@ pub(super) fn trigger_row_with(
     manatrig::row_shape((&c, ev), targets.len(), for_mana)?;
     routine::counters_lki(ev, batch || nth.is_some(), &c)?;
     routine::source_counters(ev, &c)?;
-    check_event_reads(ev, &c, (&on, seat), batch, held)?;
+    let (row, reads) = reflex_marks(ev, body, &on, batch)?;
+    check_event_reads(ev, &c, (&on, seat), (batch, held || row))?;
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
-    this |= event_bits(ev, batch, nth, c.reads_group && !held);
+    this |= event_bits(ev, batch, nth, (c.reads_group || reads) && !held && !row);
     let own_attack = own_attack(ev);
     let first_attack = own_attack && nth == Some(1) && !once;
     let got = atkwith::cond(
@@ -232,19 +233,38 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
     Ok((ev, batch, nth, once))
 }
 
+/// `(is a reflexive trigger's row, its reflexive trigger reads the event group)`
+/// of a row on `on` (CR 603.12, 603.2): `REFLEX` carries the first trigger's one
+/// event object, which that row marks as its group; the reflexive row itself
+/// marks none. Refuses a read of an event with no single object.
+fn reflex_marks(
+    ev: &TriggerEvent,
+    body: &Body,
+    on: &On,
+    batch: bool,
+) -> Result<(bool, bool), Refusal> {
+    let reads = routine::reflexive::reads_event_group(&body.effects);
+    if reads && !(routine::carries_group(on) && !batch && dmgtrig_groups(ev, batch)) {
+        return Err("engine:event group without a batch of objects".into());
+    }
+    Ok((routine::reflexive::in_row(), reads))
+}
+
+/// Whether a damage row reads a group of one object; a batch of damage or damage
+/// grouped by its sources has none built. True for every other event.
+fn dmgtrig_groups(ev: &TriggerEvent, batch: bool) -> bool {
+    !matches!(ev, TriggerEvent::Damage(x) if batch || !crate::dmgtrig::groups(x))
+}
+
 /// The refusals for a routine that reads the event's group or subject, given
 /// the row's `(on, seat)`.
 fn check_event_reads(
     ev: &TriggerEvent,
     c: &routine::Compiled,
     (on, seat): (&On, u8),
-    batch: bool,
-    held: bool,
+    (batch, held): (bool, bool),
 ) -> Result<(), Refusal> {
-    use TriggerEvent as T;
-    // A damage row reads a group of one object; a batch of damage or damage
-    // grouped by its sources has none built.
-    let damage_groups = !matches!(ev, T::Damage(x) if batch || !crate::dmgtrig::groups(x));
+    let damage_groups = dmgtrig_groups(ev, batch);
     // CR 303.4, 603.2: a step row about the enchanted object's controller names
     // that object, "that creature" (`gx-core::trigger::subject::step_host`).
     let host_step = seat == seat::HOST_CONTROLLER && !batch;

@@ -2,7 +2,9 @@
 //! hidden-zone redeal, bidirectional candidate mapper and shadow policy.
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
+pub mod choice_eval;
 pub mod map;
+pub mod multidet;
 pub mod prog;
 pub mod search;
 pub mod stage;
@@ -50,8 +52,28 @@ pub trait Decider {
     ) -> Option<CombatPlan> {
         None
     }
+    fn decide_choice(&mut self, _sess: &ShadowSession, _req: &Choose, _seed: u64) -> Option<u64> {
+        None
+    }
     fn extra_stats_json(&self) -> Option<String> {
         None
+    }
+    fn determinizations(&self) -> u32 {
+        1
+    }
+    fn decide_multi(
+        &mut self,
+        _: (&ShadowSession, &Choose, u64),
+        _: &mut ShadowStats,
+    ) -> Result<Option<u64>, String> {
+        Ok(None)
+    }
+    fn plan_combat_multi(
+        &mut self,
+        _: (&ShadowSession, &Choose, (bool, u64), u64),
+        _: &mut ShadowStats,
+    ) -> Result<Option<CombatPlan>, String> {
+        Ok(None)
     }
 }
 
@@ -187,12 +209,21 @@ impl<D: Decider> ShadowPolicy<D> {
         let Some(sess) = self.session.as_ref() else {
             return self.fallback(req, "no_session");
         };
-        let staged = match stage::stage_observation(sess, req, dec_seed) {
-            Ok(s) => s,
-            Err(e) => return self.fallback(req, &format!("stage:{e}")),
+        let plan = if self.decider.determinizations() > 1 {
+            let arg = (sess, req, (is_block, gid), dec_seed);
+            match self.decider.plan_combat_multi(arg, &mut self.stats) {
+                Ok(Some(p)) => p,
+                Ok(None) => return self.fallback(req, &format!("unmapped:{kind}")),
+                Err(e) => return self.fallback(req, &e),
+            }
+        } else {
+            let staged = match stage::stage_observation(sess, req, dec_seed) {
+                Ok(s) => s,
+                Err(e) => return self.fallback(req, &format!("stage:{e}")),
+            };
+            record_stage(&mut self.stats, &staged);
+            self.plan_combat(staged, req, is_block, gid)
         };
-        record_stage(&mut self.stats, &staged);
-        let plan = self.plan_combat(staged, req, is_block, gid);
         let pick = map::pick_combat_candidate(&plan, req);
         if let Some(s) = self.session.as_mut() {
             s.combat_plan = Some(plan);
@@ -235,12 +266,6 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             self.stats.mapped_ok += 1;
             return self.fallback.choose(req);
         }
-        if req.decision.context.kind == "choice"
-            && kind != "declare_attack"
-            && kind != "declare_block"
-        {
-            return self.fallback(req, &format!("choice:{kind}"));
-        }
         let sess = self.session.get_or_insert_with(|| {
             let gs = GameStart {
                 seat: req.decision.acting_seat.clone(),
@@ -251,8 +276,32 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
         let dec_seed =
             splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         sess.decision_idx += 1;
+        if req.decision.context.kind == "choice"
+            && kind != "declare_attack"
+            && kind != "declare_block"
+        {
+            if let Some(cid) = self.decider.decide_choice(sess, req, dec_seed) {
+                self.stats.mapped_ok += 1;
+                self.stats.choice_eval_ok += 1;
+                return cid;
+            }
+            return self.fallback(req, &format!("choice:{kind}"));
+        }
         if kind == "declare_attack" || kind == "declare_block" {
             return self.choose_combat(req, kind, dec_seed);
+        }
+        if self.decider.determinizations() > 1 {
+            return match self
+                .decider
+                .decide_multi((sess, req, dec_seed), &mut self.stats)
+            {
+                Ok(Some(cid)) => {
+                    self.stats.mapped_ok += 1;
+                    cid
+                }
+                Ok(None) => self.fallback(req, &format!("unmapped_pick:{kind}")),
+                Err(e) => self.fallback(req, &e),
+            };
         }
         let mut staged = match stage::stage_observation(sess, req, dec_seed) {
             Ok(s) => s,
@@ -307,7 +356,7 @@ pub(crate) fn record_combat_code(
     }
 }
 
-fn record_stage(stats: &mut ShadowStats, staged: &StagedState) {
+pub(crate) fn record_stage(stats: &mut ShadowStats, staged: &StagedState) {
     if staged.lossy_reasons.is_empty() {
         stats.staged_ok += 1;
         return;

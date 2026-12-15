@@ -53,7 +53,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/18";
+pub const VERSION: &str = "flow/19";
 
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
 /// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
@@ -557,21 +557,21 @@ fn controls_cond(v: &Controls<'_>) -> Result<Cond, Refusal> {
     ))
 }
 
-/// Lowers a `Compare` condition `a` (number comparison or life-history check).
+/// Lowers a `Compare` condition `a` (number comparison, life-history or paid-cost check).
 fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
-    let t = field(a, "test");
+    let (left, t) = (field(a, "left"), field(a, "test"));
     if kind(t) != Some("Compare") {
         return Err(format!("NumberTest::{}", kind(t).unwrap_or("?")));
     }
-    let ta = args(t);
-    // CR 119.9, 119.3: "if you gained (lost) life this turn".
-    if let Some(r) = super::lanes::m1p_history::occurred(field(a, "left"), t) {
+    if let Some(r) = super::lanes::m1p_history::occurred(left, t)
+        .or_else(|| super::lanes::paid_cast::cond(left, t))
+    {
         return r;
     }
     Ok(Cond::Compare(
-        number(field(a, "left"))?,
-        comparison(field(ta, "comparison"))?,
-        number(field(ta, "value"))?,
+        number(left)?,
+        comparison(field(args(t), "comparison"))?,
+        number(field(args(t), "value"))?,
     ))
 }
 

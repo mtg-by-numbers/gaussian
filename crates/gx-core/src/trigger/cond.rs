@@ -333,9 +333,10 @@ fn tally<G: EmitStore + ?Sized>(
 ) -> i32 {
     // CR 701.42b: a name test reads the source's meld partner through the program.
     let fixed;
-    let cx = if f.reads_meld_partner() {
+    let cx = if f.reads_meld_partner() || f.reads_source_name() {
         fixed = FilterCx {
             meld_name: crate::filter_cx::meld_name(g, prog, f, cx.source),
+            source_name: crate::filter_cx::source_name(g, v, prog, f, cx.source, 0),
             ..*cx
         };
         &fixed
@@ -620,6 +621,12 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }
         cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
+        // CR 603.4, 601.2i: the most spells one player cast in the turn before.
+        cond::SPELLS_LAST_TURN_MAX => compare(
+            i32::from(g.regions().header.spells_prev_max),
+            c.cmp,
+            c.value,
+        ),
         // CR 603.4: "that player" is the filter's "you".
         cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
             let cx = FilterCx {

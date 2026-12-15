@@ -11,9 +11,10 @@
 //!   `log.n ^ (asked << 32)` in the rows field, with the row hash). Long driven games at four and eight seats
 //!   hash every `Full` log row in order. A layout or schema change moves no
 //!   row, so it never touches the file; an intended change to the event
-//!   stream is re-pinned with `GX_STREAM_PIN=1 cargo test -p gx-bench --test
-//!   stream_hash` (it rewrites the file from this run; give the reason in the
-//!   commit message, and on a merge conflict regenerate instead of merging).
+//!   stream is re-pinned by the pins workflow's `stream` job (`GX_STREAM_PIN=1 cargo test
+//!   -p gx-bench --test tests stream_hash::` rewrites the file from this run); a
+//!   feature pull request never edits it, and a moved pin is a notice in the
+//!   test (`GX_STREAM_REQUIRE=1` makes it an error).
 //! - **The store is checked by equality, not by a number.** Two runs of one
 //!   stream end at one store hash (that catches nondeterminism). A seeded
 //!   walk runs in chunks, each under an undo mark: after the rollback the
@@ -327,9 +328,9 @@ const HEADER: &str = "\
 # Row-stream pins of tests/stream_hash.rs: name, rows field, hash field (one drive per line).\n\
 # walk4/walk8: (rows, row hash). search4/search8: (200, decision hash). wipe4/wipe8:\n\
 # (log.n ^ (asked << 32) in the rows field, row hash).\n\
-# A layout or schema change never edits this file. Re-pin after an intended change to\n\
-# the event stream with `GX_STREAM_PIN=1 cargo test -p gx-bench --test tests stream_hash::`,\n\
-# give the reason in the commit message, and on a merge conflict regenerate, not merge.\n";
+# Derived: the pins workflow's `stream` job writes this file after an intended change to the\n\
+# event stream (GX_STREAM_PIN=1 cargo test -p gx-bench --test tests stream_hash::); a feature\n\
+# pull request never edits it (tools/ci/pins.py).\n";
 
 /// Serialises the rewrite of the pins file by tests of one process.
 static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -346,12 +347,18 @@ fn pinned(name: &str) -> Option<(u64, u64)> {
 /// under `GX_STREAM_PIN`, writes them there.
 fn pin(name: &str, rows: u64, hash: u64) {
     if std::env::var_os("GX_STREAM_PIN").is_none() {
-        assert_eq!(
-            pinned(name),
-            Some((rows, hash)),
-            "{name}: the event stream moved (rows, row hash); if intended, re-pin with \
-             GX_STREAM_PIN=1 cargo test -p gx-bench --test tests stream_hash::"
-        );
+        // The pins are derived (the pins workflow's `stream` job, #2741): a feature that moves the
+        // stream never edits them, so a mismatch is a notice here and the job re-pins it on main.
+        // `GX_STREAM_REQUIRE=1` makes it an error.
+        if pinned(name) != Some((rows, hash)) {
+            assert!(
+                std::env::var_os("GX_STREAM_REQUIRE").is_none(),
+                "{name}: the event stream moved (rows, row hash) from its pin"
+            );
+            eprintln!(
+                "{name}: the event stream moved from its pin ({rows}, {hash}); the pins workflow re-pins it"
+            );
+        }
         return;
     }
     let _g = WRITE

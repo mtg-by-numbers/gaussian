@@ -7,13 +7,13 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types;
-use gx_state::event::{Event, emit};
+use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, static_cond};
-use gx_view::chars::{self, ch_flag};
+use gx_view::chars::{self, ch_flag, kw};
 use gx_view::derive::Buffer;
 
 /// A 1/1 with "+2/+2 to this unless you control two artifacts".
@@ -22,6 +22,11 @@ const NO_ARTIFACTS: u16 = 1;
 const RESTRICTED: u16 = 3;
 /// An artifact.
 const URN: u16 = 4;
+/// Invented Equipment: equipped creature has deathtouch during your turn;
+/// otherwise, it has reach.
+const DART_TUBE: u16 = 5;
+/// Invented 1/1 creature to equip.
+const SCOUT: u16 = 6;
 
 const PUMP: [Static; 1] = [Static {
     routine: 40,
@@ -33,13 +38,25 @@ const RULE: [Static; 1] = [Static {
     parts: 1,
     zones: 0,
 }];
+const TURN_EQUIP: [Static; 2] = [
+    Static {
+        routine: 42,
+        parts: 1,
+        zones: 0,
+    },
+    Static {
+        routine: 43,
+        parts: 1,
+        zones: 0,
+    },
+];
 
 struct Prog;
 
 impl Program for Prog {
     fn face(&self, card: u16, _face: u8) -> Face {
         Face {
-            types: if card == URN {
+            types: if matches!(card, URN | DART_TUBE) {
                 types::ARTIFACT
             } else {
                 types::CREATURE
@@ -54,18 +71,36 @@ impl Program for Prog {
         match (face, card) {
             (0, NO_ARTIFACTS) => &PUMP,
             (0, RESTRICTED) => &RULE,
+            (0, DART_TUBE) => &TURN_EQUIP,
             _ => &[],
         }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        let (layer, op, arg, p, t) = match (routine, i) {
-            (40, 0) => (layer::L7C, Op::ModPt, 0, 2, 2),
+        let (layer, op, arg, p, t, filter) = match (routine, i) {
+            (40, 0) => (layer::L7C, Op::ModPt, 0, 2, 2, Filter::SELF),
             (41, 0) => (
                 layer::RULES,
                 Op::Rule,
                 u64::from(ch_flag::CANT_ATTACK >> ch_flag::RULE_SHIFT),
                 0,
                 0,
+                Filter::SELF,
+            ),
+            (42, 0) => (
+                layer::L6,
+                Op::AddKeywords,
+                kw::DEATHTOUCH,
+                0,
+                0,
+                Filter::ATTACHED,
+            ),
+            (43, 0) => (
+                layer::L6,
+                Op::AddKeywords,
+                kw::REACH,
+                0,
+                0,
+                Filter::ATTACHED,
             ),
             _ => return None,
         };
@@ -78,7 +113,7 @@ impl Program for Prog {
             t,
             from_regs: false,
             cda: false,
-            filter: Filter::SELF,
+            filter,
         })
     }
     fn has_rules(&self) -> bool {
@@ -93,12 +128,14 @@ impl Program for Prog {
     fn static_cond(&self, card: u16, _face: u8, _i: u8) -> u8 {
         match card {
             NO_ARTIFACTS | RESTRICTED => static_cond::CONTROLS_AT_LEAST,
+            DART_TUBE => static_cond::DURING_YOUR_TURN,
             _ => static_cond::NONE,
         }
     }
-    fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
+    fn static_cond_arg(&self, card: u16, _face: u8, i: u8) -> (u16, u8) {
         match card {
             NO_ARTIFACTS | RESTRICTED => (types::ARTIFACT, 2 | static_cond::NOT),
+            DART_TUBE if i == 1 => (0, static_cond::NOT),
             _ => (0, 0),
         }
     }
@@ -178,7 +215,10 @@ fn a_negated_count_sets_the_restriction_while_short() {
     w.create(0, 2, URN);
     assert!(!cant_attack(w.read(0).1), "two artifacts: it can");
     w.leave(2);
-    assert!(cant_attack(w.read(0).1), "one artifact left: it can't again");
+    assert!(
+        cant_attack(w.read(0).1),
+        "one artifact left: it can't again"
+    );
 }
 
 // CR 611.3a, 205.2a, 404.1, 709.4: the card types among a graveyard.
@@ -255,7 +295,12 @@ impl World {
     /// Moves the live slot `slot` to `zone`.
     fn send(&mut self, slot: u16, zone: u8) {
         let o = self.g.obj(slot).expect("live").to_u32();
-        self.emit(&Event::zone_move(0, o, pack_dest(zone, Pos::Top), Cause::Destroy));
+        self.emit(&Event::zone_move(
+            0,
+            o,
+            pack_dest(zone, Pos::Top),
+            Cause::Destroy,
+        ));
     }
 
     /// Slot `slot`'s power after a pull, under the program `Gates`.
@@ -283,4 +328,43 @@ fn card_types_in_a_graveyard_move_a_static_both_ways() {
     assert_eq!(w.power(0), 3, "artifact, land and creature: three types");
     w.send(5, zone::hand(0));
     assert_eq!(w.power(0), 1, "the land creature left: one type again");
+}
+
+/// CR 102.1, 301.5, 611.3a: equipped creature has deathtouch during its
+/// controller's turn (and not reach), and reach during an opponent's turn
+/// (and not deathtouch), refreshing cleanly across turn changes.
+#[test]
+fn equipment_with_during_your_turn_and_otherwise_switches_keywords() {
+    let mut w = World::new();
+    w.emit(
+        &Event::new(K::GameSetup, 0)
+            .with_seat(0)
+            .with_b(20)
+            .with_c(2),
+    );
+    w.emit(&Event::new(K::TurnBegin, 0).with_seat(0));
+    w.create(0, 0, SCOUT);
+    w.create(0, 1, DART_TUBE);
+    let scout = w.g.obj(0).expect("scout").to_u32();
+    let tube = w.g.obj(1).expect("tube").to_u32();
+    w.emit(&Event::new(K::Attach, 0).with_a(tube).with_b(scout));
+
+    let kws = |w: &mut World| {
+        chars::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).expect("chars");
+        chars::keywords(&chars::get(&w.d.view(), 0).expect("scout"))
+    };
+
+    let own = kws(&mut w);
+    assert_ne!(own & kw::DEATHTOUCH, 0, "deathtouch on your turn");
+    assert_eq!(own & kw::REACH, 0, "not reach on your turn");
+
+    w.emit(&Event::new(K::TurnBegin, 0).with_seat(1));
+    let opp = kws(&mut w);
+    assert_eq!(opp & kw::DEATHTOUCH, 0, "not deathtouch on opponent's turn");
+    assert_ne!(opp & kw::REACH, 0, "reach on opponent's turn");
+
+    w.emit(&Event::new(K::TurnBegin, 0).with_seat(0));
+    let back = kws(&mut w);
+    assert_ne!(back & kw::DEATHTOUCH, 0, "deathtouch returns on your turn");
+    assert_eq!(back & kw::REACH, 0, "reach ends on your turn");
 }

@@ -1,0 +1,33 @@
+# A creature with shadow can block or be blocked by only creatures with
+# shadow, so it can't block a creature without it (CR 702.28b). A real
+# creature without shadow attacks; the defender's real creature without shadow
+# is offered as a blocker and its real shadow creature is not.
+scenario a-real-shadow-creature-cannot-block-a-creature-without-shadow
+cites 702.28b
+source cr-rule 702.28b
+seats 2
+format duel
+tag combat keyword oracle
+def "Plain Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gloom Stand-in" oracle 6ccb3ac8-0509-431b-a196-d3cbf4fa80ae
+def "Merfolk Stand-in" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 battlefield "Plain Stand-in" as @a
+card p2 battlefield "Merfolk Stand-in" as @ok
+card p2 battlefield "Gloom Stand-in" as @shade
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @ok @a
+not-offered block @shade @a

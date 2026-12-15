@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::program::mana`: `mana-choice` compiled to one
 //! mana ability per colour (w7-mana; CR 106.1, 605.1a), the table's
-//! flexible-mana flag (`Program::has_flex_mana`), and its restricted-mana
+//! flexible-mana flag (`Features::flex_mana`), and its restricted-mana
 //! flag (`Program::has_restricted_mana`, CR 106.6).
 
 use super::super::mutant::Mutation;
@@ -373,7 +373,7 @@ mod tests {
         });
         assert!(
             flex(&prog, Mutation::None),
-            "program with plain + REQUIRES_CONTROL mana abilities must report has_flex_mana"
+            "program with plain + REQUIRES_CONTROL mana abilities must report Features::flex_mana"
         );
 
         let mut prog2 = ScenarioProgram::default();
@@ -383,7 +383,7 @@ mod tests {
         });
         assert!(
             flex(&prog2, Mutation::None),
-            "program with two REQUIRES_CONTROL mana abilities must report has_flex_mana"
+            "program with two REQUIRES_CONTROL mana abilities must report Features::flex_mana"
         );
     }
 }

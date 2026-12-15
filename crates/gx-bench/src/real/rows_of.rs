@@ -91,7 +91,7 @@ impl RealBook {
 }
 
 /// Whether some row has two or more cost-free mana abilities, or a granted one
-/// (`Program::has_flex_mana`). A granted one joins the abilities of whatever it
+/// (`Features::flex_mana`). A granted one joins the abilities of whatever it
 /// is granted to (CR 113.10a, 605.1a), so it makes the program flexible on its
 /// own. Moved out of [`super::RealBook::of`] unchanged, the file-length cap.
 pub(super) fn flex(rows: &[gx_compile::layout::Row]) -> bool {

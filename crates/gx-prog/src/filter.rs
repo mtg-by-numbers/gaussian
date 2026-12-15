@@ -686,6 +686,9 @@ pub struct FilterCx {
     /// none: read through `Program::meld_pair`, and only for a filter that
     /// [reads it](Filter::reads_meld_partner).
     pub meld_name: u32,
+    /// The name id of the ability's source (CR 201.2a, 201.5), 0 for none: read
+    /// only for a filter that [reads it](Filter::reads_source_name).
+    pub source_name: u32,
 }
 
 const fn one_hot(seat: u8, at: u32) -> u128 {

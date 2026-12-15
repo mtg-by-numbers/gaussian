@@ -445,18 +445,48 @@ fn two_statics_refuse() {
     );
 }
 
-/// The release writes the "else" branch as `[]`; any other is refused.
+/// Non-array `otherwise` refuses; an `otherwise` list of statics lowers on the
+/// card path with the negated condition (CR 611.3a, 102.1).
 #[test]
-fn otherwise_refuses() {
-    let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"Not","args":{"kind":"Tapped"}}}}"#;
-    let v = parse(&wrapped(
-        c,
+fn otherwise_lowers_with_negated_condition() {
+    let your_turn = r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#;
+    let bad = parse(&wrapped(
+        your_turn,
         &[ordinary(PUMP)],
         r#"{"kind":"Constant","args":1}"#,
     ));
     assert_eq!(
-        ability::ability(&v).expect_err("refused"),
+        ability::ability(&bad).expect_err("refused"),
         "shape:conditional otherwise"
+    );
+    assert_eq!(
+        statics::conditional_list(&bad)
+            .expect("card path")
+            .expect_err("refused"),
+        "shape:conditional otherwise"
+    );
+    let att = r#"{"Objects":{"kind":"One","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}}"#;
+    let dt = r#"{"kind":"GrantKeyword","args":{"kind":"Deathtouch"}}"#;
+    let rch = r#"{"kind":"GrantKeyword","args":{"kind":"Reach"}}"#;
+    let ab = wrapped(
+        your_turn,
+        &[static_over(att, dt)],
+        &format!("[{}]", static_over(att, rch)),
+    );
+    let list = card_statics(&[ab]);
+    let [a, b] = list.as_slice() else {
+        panic!("expected two statics, got {list:?}")
+    };
+    assert_eq!(
+        (&a.scope, &a.cond),
+        (&Scope::Attached, &Some(StaticCond::DuringYourTurn))
+    );
+    assert_eq!(a.changes, vec![Change::GrantKeyword(Keyword::Deathtouch)]);
+    assert_eq!(b.scope, Scope::Attached);
+    assert_eq!(b.changes, vec![Change::GrantKeyword(Keyword::Reach)]);
+    assert_eq!(
+        b.cond,
+        Some(StaticCond::Not(Box::new(StaticCond::DuringYourTurn)))
     );
 }
 

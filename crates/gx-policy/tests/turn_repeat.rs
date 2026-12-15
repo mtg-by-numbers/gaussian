@@ -21,6 +21,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::Buffer as _;
 
@@ -122,7 +123,9 @@ impl Program for Book {
             _ => None,
         }
     }
-    fn has_flex_mana(&self) -> bool { true }
+    fn features(&self) -> Features {
+        Features { flex_mana: true, ..Features::NONE }
+    }
 }
 
 fn run_seat0<P: Policy>(cards: &[(u32, u16, u8)], mut pols: [P; 4]) -> (bool, u32, u32, i32) {

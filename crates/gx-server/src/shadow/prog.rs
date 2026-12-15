@@ -27,6 +27,7 @@ pub struct ShadowStats {
     pub staged_ok: u64,
     pub staged_lossy: u64,
     pub mapped_ok: u64,
+    pub choice_eval_ok: u64,
     pub fallbacks: u64,
     pub fallback_reasons: BTreeMap<String, u64>,
     pub lossy_reasons: BTreeMap<String, u64>,
@@ -39,7 +40,9 @@ impl ShadowStats {
     }
     pub fn to_json_with(&self, extra: Option<(&str, &str)>) -> String {
         let mut o = Out::new();
-        o.obj().uint("decisions", self.decisions);
+        o.obj()
+            .uint("choice_eval_ok", self.choice_eval_ok)
+            .uint("decisions", self.decisions);
         o.uint("fallbacks", self.fallbacks);
         write_map(&mut o, "fallback_reasons", &self.fallback_reasons);
         write_map(&mut o, "lossy_reasons", &self.lossy_reasons);

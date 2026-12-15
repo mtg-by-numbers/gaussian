@@ -376,7 +376,6 @@ fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect, Refusal>)
         .or_else(|| super::lanes::sb_colour::split(ins, i))
         .or_else(|| super::lanes::prevent_source::pair(ins, i))
         .or_else(|| super::lanes::coin_flip::pair(ins, i))
-        .or_else(|| super::lanes::hand_discard::triple(ins, i))
         .or_else(|| super::lanes::meld_chain::triple(ins, i))
 }
 
@@ -421,7 +420,8 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // A card chosen among those a destroy put into graveyards, put onto the
         // battlefield changed (`super::lanes::arrive_changes`); a noted set and
         // the uses that read it again (`super::lanes::note_objects`).
-        if let Some((used, res)) = super::lanes::arrive_changes::run(ins, i)
+        if let Some((used, res)) = super::lanes::hand_discard::triple(ins, i)
+            .or_else(|| super::lanes::arrive_changes::run(ins, i))
             .or_else(|| super::lanes::note_objects::run(ins, i))
         {
             out.extend(res?);

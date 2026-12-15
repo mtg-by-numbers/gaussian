@@ -92,11 +92,6 @@ pub trait Program {
     fn tally_reads(&self) -> u64 {
         self.tally_clamp().reads()
     }
-    /// Whether any card has a non-normal layout (split, flip, double-faced, meld,
-    /// Adventurer) or face-down cast ([`Self::has_face_down_cast`]): precomputed.
-    fn has_faces(&self) -> bool {
-        false
-    }
     /// Part `part` of routine `routine`, if a layer part. None by default.
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         let _ = (routine, part);
@@ -122,11 +117,6 @@ pub trait Program {
     fn ability_by_routine(&self, _: u16) -> Option<gx_prog::spell::Ability<'_>> {
         None
     }
-    /// Whether any card has a triggered ability: a game with none never asks
-    /// [`trigger`](Self::trigger) per slot (`trig_index`'s rebuild). False by default.
-    fn has_triggers(&self) -> bool {
-        false
-    }
     /// Whether any card of the program has a static ability: a flag the
     /// program keeps, so a game with none never asks [`statics`](Self::statics)
     /// per slot (`ce`'s rebuild and quiet test, CR 604.5, 604.6). True by
@@ -141,13 +131,10 @@ pub trait Program {
     fn statics_off_field(&self) -> Option<&[u64]> {
         None
     }
-    /// Whether a card has two or more `{T}`-only mana abilities (05 "Mana potential").
-    fn has_flex_mana(&self) -> bool {
-        false
-    }
-    /// The program-wide facts as one value, read by the engine; the old flags by default.
+    /// The program-wide facts as one value, read by the engine; none by default
+    /// ([`features::Features::NONE`]).
     fn features(&self) -> features::Features {
-        features::Features::of(self)
+        features::Features::NONE
     }
     /// Whether any card has a "tapped for mana" trigger (CR 106.12a,
     /// precomputed): false costs the tap-for-mana hook one flag test.

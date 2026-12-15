@@ -669,7 +669,7 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             break;
         };
         // Any legged free mana ability, or a layer-4 intrinsic basic-land mana
-        // ability (which `Program::has_flex_mana` cannot see at build time),
+        // ability (which `Features::flex_mana` cannot see at build time),
         // requires the full flexible source path.
         if ab.mana
             && super::free(&ab)

@@ -47,6 +47,8 @@ files! {
     seed_u64 = "seed_u64.rs",
     session = "session.rs",
     session_life = "session_life.rs",
+    shadow_choice_eval = "shadow_choice_eval.rs",
+    shadow_multidet = "shadow_multidet.rs",
     shadow_no_leak = "shadow_no_leak.rs",
     shadow_prog = "shadow_prog.rs",
     shadow_search = "shadow_search.rs",

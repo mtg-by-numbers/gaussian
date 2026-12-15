@@ -582,11 +582,12 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     super::kicked::check(b, tgts)?;
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
+    let paid = super::paid::mark_spell(row, b, st)?;
     let r = routine::compile(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
-    if r.x && row.x == 0 {
+    if r.x && row.x == 0 && !paid {
         return Err("compile:X without {X}".into());
     }
     if r.reads_group {
