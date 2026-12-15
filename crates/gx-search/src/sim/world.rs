@@ -23,8 +23,8 @@
 
 use gx_core::control::Decision;
 use gx_core::legal;
-use gx_state::fork::n4 as fk;
-use gx_state::scratch::n4::Scratch;
+use gx_state::play::fork as fk;
+use gx_state::play::scratch::Scratch;
 
 // `super::super`, not `crate`: tests/dup_rollouts compiles this file inside a module.
 use super::super::determinise::{Dv, Redeal, St};

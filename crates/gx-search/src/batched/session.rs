@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 
 use gx_core::control::{Decision, Outcome};
 use gx_core::legal;
-use gx_state::{fork::n4, scratch::n4::Scratch};
+use gx_state::play::{fork as n4, scratch::Scratch};
 use gx_view::ce::part::Program;
 
 use crate::clair::Sight;
