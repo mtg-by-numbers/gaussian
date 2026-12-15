@@ -1,0 +1,40 @@
+# CR 702.149a: training is an attack trigger: whenever the creature and at least one
+# other creature with power greater than its own attack, it gets a +1/+1 counter. The
+# real creature (Oracle id 40d6e1ff-995b-42fc-8146-8d5e5f1adcd9, a 1/4 with training)
+# attacks beside a vanilla 2/2, which has the greater power, so it grows to 2/5. Four
+# seats: the attack goes to p2.
+scenario a-real-training-creature-grows-beside-a-greater-attacker
+cites 702.149 702.149a
+source cr-rule 702.149a
+seats 4
+format commander
+tag keyword trigger combat counter oracle multiplayer
+
+def "Drill Recruit" oracle 40d6e1ff-995b-42fc-8146-8d5e5f1adcd9
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Drill Recruit" as @recruit
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @recruit p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @recruit +1/+1 1
+stats @recruit 2 5
+counter @hound +1/+1 0

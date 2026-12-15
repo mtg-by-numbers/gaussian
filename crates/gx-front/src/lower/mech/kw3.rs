@@ -39,8 +39,9 @@ pub mod unearth;
 pub mod vanishing;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 21] = [
+pub const MECHANICS: [&str; 22] = [
     "BattleCry",
+    "Training",
     "ForMirrodin",
     "JobSelect",
     "Fabricate",
@@ -115,7 +116,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.54a: the face's own entry with a conditional counter amount.
         "Bloodthirst" | "BloodthirstX" => return bloodthirst::mechanic(name, x),
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
-        "Mentor" if unit => Ok(mentor()),
+        "Mentor" | "Training" if unit => Ok(attack_counter(name)),
         // CR 702.133a: a graveyard cast permission with a discard cost.
         "JumpStart" if unit => Ok(Ability::Casting(Box::new(Casting::JumpStart))),
         "JumpStart" => Err(refused()),
@@ -340,6 +341,48 @@ fn mentor() -> Ability {
                 },
                 1,
             )],
+            ..Default::default()
+        },
+    }
+}
+
+/// The attack trigger of mentor (CR 702.134a) or training (CR 702.149a).
+fn attack_counter(name: &str) -> Ability {
+    if name == "Mentor" {
+        mentor()
+    } else {
+        training()
+    }
+}
+
+/// CR 702.149a: training is an attack trigger of the creature itself, with
+/// the event's own condition (CR 603.2, 603.4): at least one other attacking
+/// creature has power greater than this creature's. It is tested when the
+/// creature attacks, and the counter goes on the source. The wrong
+/// compiles drop the power test, or put the counter on the greater attacker.
+fn training() -> Ability {
+    let mut filter = vec![
+        Filter::Type(CardType::Creature),
+        Filter::Attacking,
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ];
+    if !toggle::on("training-any-power") {
+        filter.push(Filter::Compare(Prop::Power, Cmp::Gt, source_power()));
+    }
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(filter),
+    };
+    let seen = Cond::Compare(Num::Count(Box::new(set)), Cmp::Ge, Num::Fixed(1));
+    Ability::Triggered {
+        event: attacks(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![
+                Effect::Intervening(Cond::OnEvent(Box::new(seen))),
+                counter(ObjRef::Source, 1),
+            ],
             ..Default::default()
         },
     }

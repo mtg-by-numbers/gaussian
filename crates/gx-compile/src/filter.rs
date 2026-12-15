@@ -167,8 +167,9 @@ pub mod fills {
     /// and a protection quality.
     pub const CHOICE: u16 = needs::CHOSEN;
     /// A trigger's intervening count (CR 603.4): `trigger::cond` fills whom
-    /// each creature attacks and the source's choice.
-    pub const COND: u16 = needs::DEFENDER | needs::CHOSEN;
+    /// each creature attacks, the source's choice and its own power or
+    /// toughness ([`kind::PROP_OF`](gx_prog::filter::operand::kind) only).
+    pub const COND: u16 = needs::DEFENDER | needs::CHOSEN | operand_read::AT_TRIGGER;
     /// The facts every site fills, so no `fills` word names them: the
     /// candidate builder (`gx-view::chars::candidate`) reads the subtype cells
     /// and the commander mark for any filter that asks (CR 205.3, 903.3).
