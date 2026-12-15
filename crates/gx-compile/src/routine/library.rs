@@ -198,8 +198,16 @@ fn up_to_count(max: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String
     super::amount(max, c, t)
 }
 
-/// Compiles a library instruction `x` into `t`.
+/// Compiles a library instruction `x` into `t`, recording whether it used a
+/// library set (`s1`, `SEARCH`, `SCRY`, `SURVEIL`) on the current path.
 pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let start = t.lines.len();
+    dispatch(x, c, t)?;
+    look::note_lines(start, t);
+    Ok(())
+}
+
+fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
         Library::Search { .. } | Library::SearchUpTo { .. } => search(x, c, t)?,
         Library::SearchPair { .. } => pair::search(x, c, t)?,
