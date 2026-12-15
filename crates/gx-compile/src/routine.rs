@@ -94,6 +94,7 @@ mod modal;
 pub mod pay;
 mod pay_any;
 mod pay_chosen;
+mod pay_object;
 pub(in crate::routine) mod players;
 mod populate;
 pub mod prepared;
@@ -216,6 +217,8 @@ pub(crate) struct Text<'s> {
     bound_values: Vec<(u8, u8)>,
     /// The enclosing body's target specifications (for owner checks).
     targets: &'s [Target],
+    /// The enclosing body's effects (a payment reads what follows it).
+    effects: &'s [Effect],
     /// The body is a triggered ability's (CR 603.1): its "that player" reads
     /// the trigger event's subject seat from `ctx.event_a` (D-M5, 603.2).
     trigger: bool,
@@ -625,6 +628,7 @@ fn new_text<'s>(
         bound: Vec::new(),
         bound_values: Vec::new(),
         targets: &b.targets,
+        effects: &b.effects,
         trigger,
         became,
         reads_event_subject: false,
