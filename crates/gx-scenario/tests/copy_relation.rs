@@ -157,6 +157,11 @@ fn ids(root: &std::path::Path) -> Vec<String> {
 /// the lords the copy scenarios copy (the sample is every seventh card of a corpus that changes).
 const LORDS: &[&str] = &["e3886fe8-9b76-4613-8891-4ec74657c087", "d236b3fc-0d3f-4d99-875d-e32a33fe5767"];
 
+/// Cards that failed the comparison once, compared first whatever the sample reaches: a card with
+/// subtypes and a static that reduces its boast cost (#5540: the two boards numbered its subtypes
+/// differently, which the comparison read as a difference).
+const FIXED: &[&str] = &["06b77a80-4968-4385-960a-fb66bb4faa94"];
+
 /// A plain creature.
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
 
@@ -222,7 +227,7 @@ fn a_copy_of_a_card_matches_the_card_on_a_four_seat_board() {
     if !has_cards() {
         return;
     }
-    let (checked, diffs) = compare(None, &[]);
+    let (checked, diffs) = compare(None, FIXED);
     assert!(checked >= SAMPLE, "only {checked} cards were comparable");
     assert!(diffs.is_empty(), "{} differences:\n{}", diffs.len(), diffs.join("\n"));
 }
