@@ -1,0 +1,55 @@
+# The same Aura token on p2's creature: when that creature attacks p1, the Aura's controller, it is not attacking an opponent of p1, so it keeps its power and its controller p2 loses 2 life (CR 508.1b, 608.2h).
+scenario a-real-aura-token-drains-its-host-attacking-its-controller
+cites 508.1b 608.2h
+source cr-rule 508.1b
+seats 4
+format commander
+tag combat attack trigger token attach oracle multiplayer
+def "Stand-in Obligator" oracle 64c986f0-e786-419c-9b51-8c316c8fae0e
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stand-in Obligator" as @scriv
+card p2 battlefield "Ash Bear" as @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scriv p4
+
+[expect]
+decision p1 choose
+offered target @host
+
+[actions]
+p1 choose target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @host 3
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @host p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @host 3
+life p2 38
