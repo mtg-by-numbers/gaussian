@@ -33,6 +33,9 @@ group! {
     /// Mentor may target any attacking creature, not only one with lesser
     /// power (wrong, CR 702.134a).
     MentorAnyPower,
+    /// Training fires beside any other attacker, not only a greater-power one
+    /// (wrong, CR 702.149a).
+    TrainingAnyPower,
     /// Battle cry pumps its own source too, not only each other attacking
     /// creature (wrong, CR 702.91a).
     BattleCryPumpsSource,
@@ -117,6 +120,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::MentorAnyPower,
         &["702.134a"],
         &["a-real-mentor-creature-grows-a-lesser-attacker"],
+    ),
+    (
+        M::TrainingAnyPower,
+        &["702.149a"],
+        &["a-real-training-creature-stays-beside-an-equal-attacker"],
     ),
     (
         M::BattleCryPumpsSource,
@@ -206,6 +214,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FabricateAlwaysCounters, "gx-front::lower::mech::kw3"),
     (M::FabricateChoiceWhenGone, "gx-front::lower::mech::kw3"),
     (M::MentorAnyPower, "gx-front::lower::mech::kw3"),
+    (M::TrainingAnyPower, "gx-front::lower::mech::kw3"),
     (M::BattleCryPumpsSource, "gx-front::lower::mech::kw3"),
     (M::BattleCryNeverEnds, "gx-front::lower::mech::kw3"),
     (M::EvolvePowerOnly, "gx-front::lower::mech::kw3::kw4"),
@@ -232,6 +241,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::FabricateAlwaysCounters => "fabricate-always-counters",
         M::FabricateChoiceWhenGone => "fabricate-choice-when-gone",
         M::MentorAnyPower => "mentor-any-power",
+        M::TrainingAnyPower => "training-any-power",
         M::BattleCryPumpsSource => "battle-cry-pumps-source",
         M::BattleCryNeverEnds => "battle-cry-never-ends",
         M::EvolvePowerOnly => "evolve-power-only",

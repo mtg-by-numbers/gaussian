@@ -362,6 +362,22 @@ fn cond_fills(on: Option<On>) -> u16 {
     if on.is_some() { filter::fills::COND } else { 0 }
 }
 
+/// The compiled filter of a count row. CR 603.4: the trigger path reads the
+/// source's own characteristic and no other computed value (`trigger::operand`).
+fn count_filter(
+    f: &Filter,
+    on: Option<On>,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    let g = filter::compile_with(f, Site::Other, st, cond_fills(on))?;
+    let own = |o: &gx_prog::filter::Operand| o.kind == gx_prog::filter::operand::kind::PROP_OF;
+    if g.ops.iter().take(usize::from(g.ops_n)).all(own) {
+        Ok(g)
+    } else {
+        Err("engine:filter number".into())
+    }
+}
+
 /// The row `Cond` of the folded condition `f`.
 fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
     Ok(match f {
@@ -380,7 +396,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             };
             Cond {
                 kind,
-                filter: filter::compile_with(&f, Site::Other, st, cond_fills(on))?,
+                filter: count_filter(&f, on, st)?,
                 cmp: code(op),
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
