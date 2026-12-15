@@ -1,7 +1,7 @@
 // group: EngCommandZone + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_command_zone`: engine points for a
 //! triggered ability that works in the command zone or on the battlefield
-//! (CR 113.6b, 113.8, 903.6). A variant is a one-line wrong branch behind
+//! (CR 113.6b, 113.8, 903.6, 601.2f). A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
 //! debug build only.
@@ -30,6 +30,11 @@ group! {
     /// An activated ability of the command zone alone is offered from the
     /// battlefield too (CR 113.6b, 903.6).
     CommandAbilityOnBattlefield,
+    /// A card in the command zone lowers no cost, so a reduction that works
+    /// there changes nothing (CR 113.6b, 903.6, 601.2f).
+    CommandCostModUnlisted,
+    /// An "other" spell reduction lowers its own source card too (CR 601.2f).
+    OtherSpellIncludesItsOwnSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +52,11 @@ pub const POINTS: &[(M, &str)] = &[
         "command-alone-trigger-on-battlefield",
     ),
     (M::CommandAbilityOnBattlefield, "command-ability-on-battlefield"),
+    (M::CommandCostModUnlisted, "command-zone-cost-mod-unlisted"),
+    (
+        M::OtherSpellIncludesItsOwnSource,
+        "other-spell-includes-its-own-source",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -93,6 +103,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.6b"],
         &["a-real-command-zone-ability-puts-its-commander-onto-the-battlefield"],
     ),
+    (
+        M::CommandCostModUnlisted,
+        &["113.6b"],
+        &["a-real-command-zone-cost-reduction-lowers-other-spells-and-not-its-own-card"],
+    ),
+    (
+        M::OtherSpellIncludesItsOwnSource,
+        &["601.2f"],
+        &["a-real-command-zone-cost-reduction-lowers-other-spells-and-not-its-own-card"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -104,4 +124,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnotherSeatsAttackCounts, "gx-core::trigger::program"),
     (M::CommandAloneTriggerOnBattlefield, "gx-view::trig_index::rebuild"),
     (M::CommandAbilityOnBattlefield, "gx-core::control::activate::hand"),
+    (M::CommandCostModUnlisted, "gx-core::control::cast::costmods"),
+    (M::OtherSpellIncludesItsOwnSource, "gx-core::control::cast::costmods"),
 ];
