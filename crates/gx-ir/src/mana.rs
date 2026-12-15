@@ -168,6 +168,9 @@ pub enum SpentOn {
     /// spell has none, CR 708.2). The compile refuses it by name until the
     /// engine reads it.
     SharesCommanderType,
+    /// A spell of this mana value or more, of any kind, as it is on the stack
+    /// with its X counted (CR 106.6, 202.3e; a face-down spell has value 0, CR 708.2).
+    ManaValueAtLeast(u8),
 }
 
 /// Mana that may be spent on anything and, when a unit of it is spent on a

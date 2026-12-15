@@ -21,6 +21,9 @@ pub const CREATURE_SUBTYPE: u8 = 1;
 /// [`Row::test`]: a creature spell that shares a creature type with a commander its
 /// controller owns, in any zone ([`Row::arg`] unused; CR 903.3, 205.3m, 702.73a).
 pub const SHARES_COMMANDER_TYPE: u8 = 2;
+/// [`Row::test`]: a spell of any kind whose mana value on the stack is [`Row::arg`] or more
+/// (CR 106.6, 202.3e; a face-down spell has 0, CR 708.2).
+pub const MANA_VALUE_AT_LEAST: u8 = 3;
 
 /// [`Row::grant`]: no haste.
 pub const NO_GRANT: u8 = 0;
@@ -32,9 +35,9 @@ pub const HASTE_INDEF: u8 = 2;
 /// One rider of a program (CR 106.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Row {
-    /// The spell test ([`ANY_CREATURE`], [`CREATURE_SUBTYPE`], [`SHARES_COMMANDER_TYPE`]).
+    /// The spell test ([`ANY_CREATURE`], [`CREATURE_SUBTYPE`], [`SHARES_COMMANDER_TYPE`], [`MANA_VALUE_AT_LEAST`]).
     pub test: u8,
-    /// The test's operand: a subtype id.
+    /// The test's operand: a subtype id, or a mana value.
     pub arg: u16,
     /// Haste granted to the permanent the spell becomes.
     pub grant: u8,
