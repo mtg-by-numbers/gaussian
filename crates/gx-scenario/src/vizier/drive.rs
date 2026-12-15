@@ -497,7 +497,8 @@ impl Driver<'_> {
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
-        self.note_pay_produced(*by, &before)
+        self.note_pay_produced(*by, &before)?;
+        self.made_by(*by, source, &before)
     }
 
     fn stack_slots(&mut self) -> Result<Vec<usize>, Refusal> {

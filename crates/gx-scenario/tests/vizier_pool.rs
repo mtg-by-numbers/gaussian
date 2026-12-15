@@ -138,3 +138,26 @@ fn a_declined_payment_inside_an_attack_that_passed_the_upkeep_is_accepted_once()
     let twice = format!("{acts}\nB payment cancel;");
     assert_eq!(run_once(&state, &twice).0, Code::Illegal);
 }
+
+const UPKEEP_PER_ARTIFACT: &str = "7a756cd1-29a8-4edf-bb74-fbb5b4020022";
+const ONE_DRAW_ARTIFACT: &str = "a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba";
+const PAINFUL_COLOURLESS_LAND: &str = "23467047-6dba-4498-b783-1ebc4f74b8c2";
+
+#[test]
+fn mana_made_inside_an_open_payment_names_its_source() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 605.3a, 106.4: the land's mana is made while the upkeep payment asks;
+    // the payment is then declined and the mana stays in the pool, made by the land.
+    let state = format!(
+        "turn {{ number = 2; active = B; phase = ending; step = end; upcoming = [A, B]; }}\n\
+         priority {{ holder = B; started_with = B; passed = []; }}\n\
+         card oracle \"{UPKEEP_PER_ARTIFACT}\" as $flux {{ owner = B; controller = B; zone = battlefield; }}\n\
+         card oracle \"{ONE_DRAW_ARTIFACT}\" as $art {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{PAINFUL_COLOURLESS_LAND}\" as $tomb {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let acts = "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;\n\
+                A activate $tomb ability printed 1;\nA payment cancel;";
+    check(&state, acts, &["A.mana[0].source = $tomb", "$art.zone = A.graveyard"]);
+}
