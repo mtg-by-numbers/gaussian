@@ -14,9 +14,13 @@ group! {
     /// Bare combat-point window reopens in a second combat phase (CR 506.8d).
     FirstCombatLater,
     /// Skipped blockers/damage leaves "before blockers" open in end of combat (CR 506.8e).
-    SkippedEndCombat,
+    BeforeBlkOpenInEndCombat,
     /// A skipped combat phase leaves "before combat damage" open in the second main phase (CR 506.8e).
-    SkippedCombatMain2,
+    BeforeDmgOpenInMain2,
+    /// A "during combat before blockers" window also opens in the first main phase (CR 506.8).
+    CombatWindowOpensInMain1,
+    /// "Before attackers are declared" stays open throughout the declare attackers step (CR 506.8g, 506.8a).
+    BeforeAtkOpenInDeclareStep,
     /// Activated ability combat timing window ignored (CR 506.8g).
     ActIgnored,
     /// An attacker made blocked by an effect is not marked blocked (CR 509.1h).
@@ -34,9 +38,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BeforeBlkZero, "before-blockers-allows-zero-declared"),
     (M::DuringCombatFirstOnly, "during-combat-first-phase-only"),
     (M::FirstCombatLater, "first-combat-allows-later-combat"),
-    (M::SkippedEndCombat, "before-skipped-allows-end-combat"),
+    (M::BeforeBlkOpenInEndCombat, "before-skipped-allows-end-combat"),
     (M::ActIgnored, "activate-combat-window-ignored"),
-    (M::SkippedCombatMain2, "before-skipped-combat-allows-main2"),
+    (M::CombatWindowOpensInMain1, "combat-window-opens-in-main1"),
+    (M::BeforeAtkOpenInDeclareStep, "act-before-attackers-open-in-declare-step"),
+    (M::BeforeDmgOpenInMain2, "before-skipped-combat-allows-main2"),
     (M::BecomeBlockedUnmarked, "become-blocked-unmarked"),
     (M::BecomeBlockedUnannounced, "become-blocked-unannounced"),
     (M::AfterBlkSkipped, "after-blockers-opens-when-skipped"),
@@ -51,12 +57,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         "before-blockers-declared-closes-even-with-no-blockers",
         "before-combat-damage-closes-after-the-first-combat-phase",
     ]),
+    (M::CombatWindowOpensInMain1, &["506.8"], &["before-blockers-declared-closes-even-with-no-blockers"]),
+    (M::BeforeAtkOpenInDeclareStep, &["506.8g"], &["before-attackers-declared-closes-even-with-no-attackers"]),
     (M::BeforeAtkZero, &["506.8a"], &["before-attackers-declared-closes-even-with-no-attackers"]),
     (M::BeforeBlkZero, &["506.8b"], &["before-blockers-declared-closes-even-with-no-blockers"]),
     (M::DuringCombatFirstOnly, &["506.8c"], &["during-combat-before-blockers-works-in-a-second-combat-phase"]),
     (M::FirstCombatLater, &["506.8d"], &["before-combat-damage-closes-after-the-first-combat-phase"]),
-    (M::SkippedEndCombat, &["506.8e"], &["before-blockers-closes-at-end-of-combat-when-blockers-are-skipped"]),
-    (M::SkippedCombatMain2, &["506.8e"], &["before-combat-damage-closes-when-the-combat-phase-is-skipped"]),
+    (M::BeforeBlkOpenInEndCombat, &["506.8e"], &["before-blockers-closes-at-end-of-combat-when-blockers-are-skipped"]),
+    (M::BeforeDmgOpenInMain2, &["506.8e"], &["before-combat-damage-closes-when-the-combat-phase-is-skipped"]),
     (M::ActIgnored, &["506.8g"], &[
         "before-attackers-declared-closes-even-with-no-attackers",
         "before-combat-damage-closes-after-the-first-combat-phase",
@@ -76,9 +84,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BeforeBlkZero, "gx-core::control::cast::turn_bound"),
     (M::DuringCombatFirstOnly, "gx-core::control::cast::turn_bound"),
     (M::FirstCombatLater, "gx-core::control::cast::turn_bound"),
-    (M::SkippedEndCombat, "gx-core::control::cast::turn_bound"),
-    (M::SkippedCombatMain2, "gx-core::control::cast::turn_bound"),
+    (M::BeforeBlkOpenInEndCombat, "gx-core::control::cast::turn_bound"),
+    (M::BeforeDmgOpenInMain2, "gx-core::control::cast::turn_bound"),
     (M::ActIgnored, "gx-core::control::activate::costs::requires"),
+    (M::CombatWindowOpensInMain1, "gx-core::control::cast::turn_bound"),
+    (M::BeforeAtkOpenInDeclareStep, "gx-core::control::cast::turn_bound"),
     (M::BecomeBlockedUnmarked, "gx-state::event::emit::combat"),
     (M::BecomeBlockedUnannounced, "gx-core::exec::enter_blocking"),
     (M::AfterBlkSkipped, "gx-core::control::cast::turn_bound"),
