@@ -48,11 +48,20 @@ pub enum Fact {
     SourceCard,
     /// The seats the source dealt combat damage this turn (CR 510.2).
     Mark,
+    /// Whom the object attacks, by `defender_code` (CR 508.1b, 509.1h); only a
+    /// combat read counts: the bit is shared with the this-turn history atoms.
+    Defender,
+    /// The source's entry choice, by `chosen::fill_cx` (CR 607.2).
+    Chosen,
+    /// The subtype cells, by `chars::candidate` at every site (CR 205.3).
+    Subtypes,
+    /// The commander mark, by `chars::candidate` at every site (CR 903.3).
+    Commander,
 }
 
 impl Fact {
     /// Every guarded fact, in the order of the walk.
-    pub const ALL: [Fact; 10] = [
+    pub const ALL: [Fact; 14] = [
         Fact::X,
         Fact::Operands,
         Fact::Targets,
@@ -63,6 +72,10 @@ impl Fact {
         Fact::Attached,
         Fact::SourceCard,
         Fact::Mark,
+        Fact::Defender,
+        Fact::Chosen,
+        Fact::Subtypes,
+        Fact::Commander,
     ];
 
     /// The [`needs`] bit a filter that reads this fact carries.
@@ -78,18 +91,18 @@ impl Fact {
             Fact::Attached => needs::ATTACHED,
             Fact::SourceCard => needs::SOURCE_CARD,
             Fact::Mark => needs::MARK,
+            Fact::Defender => needs::DEFENDER,
+            Fact::Chosen => needs::CHOSEN,
+            Fact::Subtypes => needs::SUBTYPES,
+            Fact::Commander => needs::COMMANDER,
         }
     }
 }
 
-/// The [`needs`] bits no site check guards yet: a filter that reads one
-/// compiles at every site. Listed so a new bit must be classed.
-pub const UNGUARDED: u16 = needs::EVENT_GROUP
-    | needs::COMMANDER
-    | needs::DEFENDER
-    | needs::SUBTYPES
-    | needs::CHOSEN
-    | needs::PROTECTOR;
+/// The [`needs`] bits no filter of the IR can produce: the event group is a
+/// routine's own loop set and the protector has no IR spelling (the walk test
+/// compiles every shape). Listed so a new bit must be classed.
+pub const UNGUARDED: u16 = needs::EVENT_GROUP | needs::PROTECTOR;
 
 /// The first fact `f` reads that an object walk does not fill, by its name.
 /// The walks are the counted reduction (`gx-core::control::cast::affinity`,
@@ -157,17 +170,27 @@ pub struct Row {
     pub site: Site,
     /// The [`fills`] word the compiler enforces there.
     pub fills: u16,
-    /// The facts the engine fills there.
+    /// The facts the engine fills there, beyond [`fills::EVERYWHERE`].
     pub facts: &'static [Fact],
 }
 
+impl Row {
+    /// Whether the engine fills `fact` at this site.
+    pub fn fills_fact(&self, fact: Fact) -> bool {
+        fills::EVERYWHERE & fact.bit() != 0 || self.facts.contains(&fact)
+    }
+}
+
 use Fact::{
-    Attached, Counters, Defending, EventPlayer, Mark, Operands, Printed, SourceCard, Targets, X,
+    Attached, Chosen, Counters, Defender, Defending, EventPlayer, Mark, Operands, Printed,
+    SourceCard, Targets, X,
 };
 
-/// Every filter site and the facts it fills. A site that fills nothing beyond
-/// the object ([`Site::Other`] through [`compile`](super::compile): a
-/// spell's own target-match reduction, an effect's scope) is the row `plain`.
+/// Every filter site and the facts it fills, read from the `FilterCx` builders
+/// ([`Subtypes`] and [`Commander`] are filled everywhere). A site that fills
+/// nothing beyond the object ([`Site::Other`] through [`compile`](super::compile))
+/// is the row `plain`: its many callers build their own candidates, so it
+/// declares only what all of them fill.
 pub const SITES: &[Row] = &[
     Row {
         name: "plain",
@@ -190,16 +213,21 @@ pub const SITES: &[Row] = &[
             Attached,
             SourceCard,
             Mark,
+            Defender,
+            Chosen,
         ],
     },
     // A cost leg reads the card its source became (`yard::source_card`) and
-    // no damage history of it.
+    // no damage history of it. Its pick (`activate::costs::pick`) and its
+    // check (`cast::costs`) both fill the choice and the attacked player.
     Row {
         name: "cost",
         site: Site::Cost,
         fills: fills::COST,
-        facts: &[Attached, SourceCard],
+        facts: &[Attached, SourceCard, Defender, Chosen],
     },
+    // A blocking check builds its candidate and context from the declaration
+    // alone: no choice, no attacked player.
     Row {
         name: "combat",
         site: Site::Combat,
@@ -227,35 +255,49 @@ pub const SITES: &[Row] = &[
             Attached,
             SourceCard,
             Mark,
+            Defender,
+            Chosen,
         ],
     },
+    // A trigger subject's candidate (`fill_subject`) holds no attacked player.
     Row {
         name: "trigger",
         site: Site::TriggerSubject,
         fills: fills::TRIGGER,
-        facts: &[Operands, Counters, Printed, Attached],
+        facts: &[Operands, Counters, Printed, Attached, Chosen],
     },
     Row {
         name: "scope",
         site: Site::Static,
         fills: fills::SCOPE,
-        facts: &[Counters, Attached],
+        facts: &[Counters, Attached, Defender, Chosen],
     },
-    // The replacement probe reads no attachment (`ProgFilters::code`).
+    // The replacement probe reads no attachment (`ProgFilters::code`) and no
+    // combat state; the entry's choice is filled (`program_filter::row`).
     Row {
         name: "replacement",
         site: Site::Other,
         fills: fills::REPLACEMENT,
-        facts: &[Counters],
+        facts: &[Counters, Chosen],
     },
-    // A damage source that has left is read from its last-known characteristics,
-    // which hold no counters (`ProgFilters::source`).
+    // A replacement's departed damage source, a cost modifier's spell, a
+    // play-from-the-top permission and a protection quality fill the entry
+    // choice and nothing else (`fills::CHOICE`).
     Row {
-        name: "replacement source",
+        name: "choice",
         site: Site::Other,
-        fills: 0,
-        facts: &[],
+        fills: fills::CHOICE,
+        facts: &[Chosen],
     },
+    // An intervening count reads the attacked player and the choice
+    // (`trigger::cond`).
+    Row {
+        name: "trigger condition",
+        site: Site::Other,
+        fills: fills::COND,
+        facts: &[Defender, Chosen],
+    },
+    // The potential scan skips an activation filter that reads a choice.
     Row {
         name: "activation",
         site: Site::Other,

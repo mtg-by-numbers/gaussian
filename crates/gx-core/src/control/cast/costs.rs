@@ -214,12 +214,15 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let mut cand = chars::candidate(prog, &e, obj.to_u32(), &l.filter, r.slots.get(si));
     crate::facts::fill_turn_history(&mut cand, &l.filter, &r, si);
-    let fx = FilterCx {
+    // CR 508.1b, 607.2: whom it attacks and the source's choice, as the pick fills them.
+    cand.defender = crate::control::combat::defender_code(&r, &v, si, seat, &l.filter);
+    let mut fx = FilterCx {
         controller: seat,
         source: o.to_u32(),
         protector: crate::chosen::protector_cx(cx.g, &l.filter, o.to_u32()),
         ..FilterCx::default()
     };
+    crate::chosen::fill_resolving(cx.g, &l.filter, &mut fx, 0);
     pf::test(&l.filter, &cand, &fx).then_some(obj)
 }
 

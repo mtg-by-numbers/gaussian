@@ -33,7 +33,8 @@ fn body_put(paid: u8) -> Body {
 #[test]
 fn unblocked_and_ninjutsu_compile_and_refuse_bad_sites() {
     let st = Subtypes::default();
-    let f = filter::compile(&Filter::Unblocked, Site::Cost, &st).expect("Unblocked");
+    let f = filter::compile_with(&Filter::Unblocked, Site::Cost, &st, filter::fills::COST)
+        .expect("Unblocked");
     assert!(f.reads_defender());
     assert!(
         f.atoms[..usize::from(f.atoms_n)]

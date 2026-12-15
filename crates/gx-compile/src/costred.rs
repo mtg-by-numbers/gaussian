@@ -10,7 +10,7 @@
 //! refused `engine:cost modifier of the spell itself`: a row is read from
 //! the battlefield.
 
-use crate::filter::{Refusal, Site, Subtypes, compile};
+use crate::filter::{Refusal, Site, Subtypes};
 use crate::routine::counter;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Counter, Mana};
@@ -59,7 +59,8 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Who::Opponents => flag::OPPONENTS,
         Who::All => flag::YOU | flag::OPPONENTS,
     };
-    let filter = compile(&m.spells, Site::SpellCost, st)?;
+    let filter =
+        crate::filter::compile_with(&m.spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
     // A row is read from the battlefield, where "this spell" is no spell.
     if filter
         .atoms
