@@ -141,6 +141,11 @@ pub(super) fn nth_cond(word: &str, n: u8, m: Mutation) -> Option<Cond> {
     match word {
         "draw" => Some(gx_prog::spell::tally_nth(tally::DRAWS, i16::from(n))),
         "gain-life" => Some(gx_prog::spell::tally_nth(tally::LIFE_GAINED, i16::from(n))),
+        // CR 111.2, 603.2: one count per token created.
+        "creates-token" => Some(gx_prog::spell::tally_nth(
+            tally::TOKENS_CREATED,
+            i16::from(n),
+        )),
         "attacks" => Some(gx_prog::spell::obj_turn_nth(
             gx_core::marks::link::ATTACKS_TURN,
             gx_prog::filter::cmp::EQ,
@@ -172,6 +177,8 @@ fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
         "end" => (On::Step(10), seat::YOU),
         "gain-life" => (On::GainLife, seat::YOU),
         "draw" => (On::Draw, seat::YOU),
+        // CR 111.2: "whenever you create a token", the creator is "you".
+        "creates-token" => (On::CreatesToken, seat::YOU),
         // "Whenever you cast a spell" (CR 601.2i).
         "cast" => (mutation.cast_trigger_on(), seat::YOU),
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the

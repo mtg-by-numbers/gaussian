@@ -58,6 +58,33 @@ fn a_second_draw_each_turn_compiles_to_the_draw_row_and_its_count() {
     assert_eq!(row.cond.value, 2);
 }
 
+/// "Whenever you create your second token each turn" (CR 111.2, 603.2): the
+/// token-creation row with the tokens-created tally counting 2; a token of one
+/// kind has no tally of its own and refuses.
+#[test]
+fn a_second_token_created_each_turn_compiles_to_the_tokens_tally() {
+    use gx_ir::filter::Filter;
+    let made = |objects, n| {
+        row_of(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::CreatesToken {
+                players: PlayerSet::One(PlayerRef::You),
+                objects,
+            }),
+            n,
+        ))
+    };
+    for n in [1, 2, 3] {
+        let row = made(Filter::Any, n).expect("the trigger compiles");
+        assert_eq!(row.on, On::CreatesToken);
+        assert_eq!(row.seat, seat::YOU);
+        assert_eq!(row.cond.kind, cond::TALLY_NTH);
+        assert_eq!(row.cond.tally_id(), Some(tally::TOKENS_CREATED));
+        assert_eq!(row.cond.value, i16::from(n));
+    }
+    let kind = Filter::Subtype("Blood".into());
+    assert!(made(kind, 2).is_err());
+}
+
 /// "Whenever you gain life for the first time each turn": count one, on the
 /// life tally, which counts points rather than events (CR 119.9).
 #[test]
