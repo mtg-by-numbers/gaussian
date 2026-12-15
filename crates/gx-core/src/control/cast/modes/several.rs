@@ -25,7 +25,7 @@ use gx_view::derive::Program;
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::kick::Pay;
-use super::super::{CURSOR, MAX_MODES, MODES, PART, stage};
+use super::super::{CURSOR, MAX_MODES, MODES, PART, SEAT, stage};
 use super::pick::{Picked, Ranges};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -261,6 +261,10 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let at = f.at as usize;
     let prog = cx.env.derive.prog;
+    // CR 700.17: the chooser faces a dilemma.
+    let seat = cx.read(at + SEAT, 1) as u8;
+    let chooser = super::chooser::seat_of(cx, f, (prog, spell), seat);
+    crate::trigger::dilemma::record(cx, chooser)?;
     let offsets = prog.mode_targets(spell.routine);
     let first = Picked::of(Ranges::new(offsets, spell.targets.len().min(8), word)).start();
     cx.set(at + PART, 1, 2)?;

@@ -375,6 +375,9 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                             && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? =>
                     {
                         cx.set(at + MODES, 4, 1u64 << v)?;
+                        // CR 700.17: the chooser faces a dilemma.
+                        let chooser = modes::chooser::seat_of(cx, f, (prog, &spell), seat);
+                        crate::trigger::dilemma::record(cx, chooser)?;
                         cx.set(at + PART, 1, 2)?;
                         // 601.2c: the target stage starts at the mode's first target.
                         cx.set(at + CURSOR, 1, modes::start(prog, &spell, v) as u64)?;
@@ -513,7 +516,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<u16, StepError> {
     // CR 107.3a, 119.4: an X paid in life goes up to the life the caster can lose.
     if spell.x == 0 && super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
-        return Ok(super::x_leg::most(cx, seat));
+        return Ok(super::x_leg::most(cx, o, seat));
     }
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
@@ -589,7 +592,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     // CR 107.3a: the same X is also paid in life or permanents, when the cost says so.
     if super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
-        return Ok(lo.min(super::x_leg::most(cx, seat)));
+        return Ok(lo.min(super::x_leg::most(cx, o, seat)));
     }
     Ok(lo)
 }

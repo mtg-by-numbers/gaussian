@@ -56,6 +56,12 @@ const LIFE_WITH_MANA: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Mana":[{"G
 
 const LIFE_X: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"kind":"AnnouncedX"}}]},"optional":false,"repetition":"Once"}}"#;
 
+/// `728d2e30`: "discard X cards", the X announced with the spell.
+const DISCARD_X: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count":{"kind":"AnnouncedX"},"filter":{"kind":"Any"},"random":false}}]},"optional":false,"repetition":"Once"}}"#;
+
+/// A random discard of X stays refused.
+const RANDOM_X: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count":{"kind":"AnnouncedX"},"filter":{"kind":"Any"},"random":true}}]},"optional":false,"repetition":"Once"}}"#;
+
 const LIFE_ZERO: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"args":0,"kind":"Constant"}}]},"optional":false,"repetition":"Once"}}"#;
 
 const TAP_CREATURES: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"ChangeTapState":{"selections":[{"choose":{"Exactly":{"args":3,"kind":"Constant"}},"objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":"White","kind":"Color"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Tapped"},"kind":"Not"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}],"symbol":false,"tapped":true}}]},"optional":false,"repetition":"Once"}}"#;
@@ -77,6 +83,12 @@ const MOVE_SOURCE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"desti
 const MOVE_HAND_TO_HAND: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
 
 const MOVE_X: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const MOVE_X_HAND: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const MOVE_X_RETURN: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const MOVE_X_BATTLEFIELD: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
 
 const TWO_PARTS: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"args":2,"kind":"Constant"}},{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]},"optional":false,"repetition":"Once"}}"#;
 
@@ -190,8 +202,11 @@ fn other_shapes_keep_the_refusal() {
         TAP_ANY,
         MOVE_SOURCE,
         MOVE_HAND_TO_HAND,
-        MOVE_X,
         TWO_PARTS,
+        RANDOM_X,
+        MOVE_X_HAND,
+        MOVE_X_RETURN,
+        MOVE_X_BATTLEFIELD,
         OPTIONAL,
     ] {
         assert_eq!(refusal(x), "shape:additional cost parts", "{x}");
@@ -263,6 +278,10 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
         ("a9e33138-e1c0-4b69-b868-1ce8493c073d", "PayLife(Fixed(3))"),
         // The X of the spell, paid in life (CR 107.3a).
         ("025939a0-424a-41bf-8fc9-2ef9ea5485f7", "PayLife(X)"),
+        // The X of the spell, paid in cards (CR 107.3a).
+        ("728d2e30-2f36-4054-81db-29b01e376a82", "DiscardX"),
+        ("561c68d8-b727-48d8-a832-2e42d1345fac", "ExileX"),
+        ("00e36265-0cd8-4084-adf5-d1ed44f0d689", "ExileX"),
         // Tap untapped permanents.
         ("07c7e4d4-6452-437b-9f17-b0ec1fd9f702", "TapUntapped"),
         ("18ba355d-a25f-4a5d-b734-11739b0b86af", "TapUntapped"),
@@ -288,13 +307,55 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    for id in [
-        "00e36265-0cd8-4084-adf5-d1ed44f0d689",
-        "eb23bbb0-dd12-44f1-8645-d92f46cbe8ff",
+    let id = "eb23bbb0-dd12-44f1-8645-d92f46cbe8ff";
+    assert!(
+        ix.lower_one(id).expect("lookup ok").is_none(),
+        "{id} should stay refused"
+    );
+}
+
+/// `728d2e30`: "discard X cards" is one `DiscardX` part (CR 107.3a, 701.9a).
+#[test]
+fn discard_x_lowers_to_a_discard_x_part() {
+    let Casting::AdditionalCost(c) = lowered(DISCARD_X) else {
+        panic!("not an additional cost")
+    };
+    assert_eq!(
+        c.parts,
+        vec![CostPart::DiscardX {
+            filter: gx_ir::filter::Filter::Any
+        }]
+    );
+}
+
+/// `561c68d8`: "exile X cards from your graveyard" is one `ExileX` part of the
+/// caster's graveyard (CR 107.3a, 406.2).
+#[test]
+fn exile_x_from_the_graveyard_lowers_to_an_exile_x_part() {
+    let Casting::AdditionalCost(c) = lowered(MOVE_X) else {
+        panic!("not an additional cost")
+    };
+    let [CostPart::ExileX { set }] = c.parts.as_slice() else {
+        panic!("not one exile X part: {:?}", c.parts)
+    };
+    assert!(matches!(
+        set,
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            ..
+        }
+    ));
+}
+
+/// The shared cost lowering is untouched: an X discard or exile outside an
+/// additional cost keeps its refusal (an activation cost reads `ability::cost`).
+#[test]
+fn the_shared_cost_lowering_still_refuses_an_x_discard_and_an_x_exile() {
+    for (part, why) in [
+        (r#"{"Discard":{"count":{"kind":"AnnouncedX"},"filter":{"kind":"Any"},"random":false}}"#, "shape:discard count"),
+        (r#"{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}"#, "shape:cost move count"),
     ] {
-        assert!(
-            ix.lower_one(id).expect("lookup ok").is_none(),
-            "{id} should stay refused"
-        );
+        let c = json(&format!(r#"{{"parts":[{part}]}}"#));
+        assert_eq!(gx_front::lower::ability::cost(&c).expect_err("refused"), why);
     }
 }

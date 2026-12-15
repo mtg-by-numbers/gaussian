@@ -270,3 +270,27 @@ fn a_reflexive_exile_until_the_source_leaves_follows_a_counter() {
     let n = |code: u16| got.ops.iter().filter(|o| u16::from(o.opcode) == code).count();
     assert_eq!((n(34), n(130)), (2, 1), "{:?}", got.ops);
 }
+
+/// CR 603.4, 610.3a: "exile that creature until this leaves" under an
+/// intervening "if" (effect 0) exiles each creature of the trigger event's
+/// group, guarded on the source, and links each one that reached exile.
+#[test]
+fn an_event_group_exile_until_the_source_leaves_links_each_object() {
+    use gx_ir::flow::Cond;
+    let b = body(vec![
+        Effect::Intervening(Cond::All(Vec::new())),
+        Effect::Move(ObjSet::EventGroup, Destination::Exile),
+        Effect::ReturnAfter { objects: ObjSet::Moved(1), until: ObjRef::Source },
+    ]);
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let text = format!("{:?}", got.ops);
+    assert!(text.contains("32572"), "the return routine is linked: {text}");
+    let codes: Vec<Opcode> = got
+        .ops
+        .iter()
+        .map(|o| gx_prog::op::Instr::decode(*o).expect("valid op").op)
+        .collect();
+    for want in [Opcode::ForEachObj, Opcode::Exile, Opcode::Link, Opcode::Delay] {
+        assert!(codes.contains(&want), "{want:?} in {codes:?}");
+    }
+}

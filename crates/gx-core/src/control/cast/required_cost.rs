@@ -265,8 +265,8 @@ fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     l: &Leg,
 ) -> Result<bool, StepError> {
-    // CR 107.3a: X may be 0, which pays nothing.
-    if l.kind == gx_prog::spell_legs::LIFE_X {
+    // CR 107.3a: X may be 0, which pays nothing (of life, cards or permanents).
+    if gx_prog::spell_legs::pays_x(l.kind) {
         return Ok(true);
     }
     if l.kind == leg::LIFE {

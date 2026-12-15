@@ -1,0 +1,50 @@
+# Four seats. The same real enchantment (Oracle id
+# 1f0548f8-5dec-44b5-b5a9-e55fa4366e08): its target's controller, p2, declines
+# to sacrifice the target, so the target deals damage equal to its mana value
+# (2) to p2 and stays (CR 118.12, 701.21a). The other seats are never asked.
+scenario a-real-end-step-trigger-deals-damage-when-the-target-is-not-sacrificed
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger target oracle multiplayer
+def "Stand-in Bane" oracle 1f0548f8-5dec-44b5-b5a9-e55fa4366e08
+
+[setup]
+card p1 battlefield "Stand-in Bane" as @mine
+card p2 battlefield "Stand-in Bane" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose done
+
+[expect]
+zone @theirs battlefield
+life p2 38
+life p1 40
+life p3 40
+life p4 40

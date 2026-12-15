@@ -147,6 +147,7 @@ fn mana_card(cond: Option<Cond>) -> Row {
                 ..Default::default()
             },
         }],
+        paragraphs: Vec::new(),
     };
     layout::compile(&card, &Subtypes::default()).expect("mana source compiles")
 }
@@ -159,6 +160,7 @@ fn creature(power: i16) -> Row {
         cost: None,
         pt: Some((power, power)),
         abilities: Vec::new(),
+        paragraphs: Vec::new(),
     };
     layout::compile(&card, &Subtypes::default()).expect("creature compiles")
 }

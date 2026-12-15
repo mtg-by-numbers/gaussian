@@ -44,6 +44,7 @@ fn sorcery(share: Filter) -> Card {
             effects: vec![Effect::Destroy(set)],
             ..Default::default()
         })],
+        paragraphs: Vec::new(),
     }
 }
 

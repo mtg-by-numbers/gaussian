@@ -255,7 +255,9 @@ fn the_seat_blob_redacts_choose_frames_by_the_kind_tables() {
     use gx_core::control::choose::{kind, pick_shape};
     use gx_state::event::emit::{CHOOSE_KIND, choose_pick};
     assert_eq!(CHOOSE_KIND, gx_core::control::FrameKind::Choose as u8);
-    for k in 0..=kind::LAST {
+    // `PILE` is past the nibble: a frame of it is redacted as its host kind.
+    assert_eq!(kind::host(kind::PILE), kind::SET);
+    for k in 0..=kind::PLAYER {
         let (objects, framed) = pick_shape(k);
         assert_eq!(choose_pick::OBJECT_KINDS >> k & 1 != 0, objects, "kind {k}");
         assert_eq!(choose_pick::FRAMED_KINDS >> k & 1 != 0, framed, "kind {k}");

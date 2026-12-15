@@ -1,0 +1,51 @@
+# A static pump over the creatures that entered the battlefield under its
+# controller's control this turn (CR 603.6a, 110.1, 613.4c). A real enchantment
+# (Oracle id da35de40-6fde-4018-bda8-b0ae91ed872a) gives creatures its
+# controller controls +X/+X. Four seats: a creature p1 casts and a token copy
+# p1 makes enter under p1's control, so X is 2 and every creature p1 controls
+# is 2 larger; a creature that enters under p2's control does not count for p1.
+scenario a-real-enchantment-pumps-by-the-creatures-that-entered-under-its-controller
+cites 110.1
+source cr-rule 110.1
+seats 4
+format commander
+tag static history layers multiplayer oracle
+def "Entry Banner" oracle da35de40-6fde-4018-bda8-b0ae91ed872a
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Entry Banner" as @banner
+card p1 battlefield "Filler Bear" as @mine
+card p1 hand "Quick Flyer" as @fly
+card p2 battlefield "Filler Bear" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @mine 2
+
+[actions]
+p1 cast @fly
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fly battlefield
+power @mine 3
+power @fly 1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @mine p1
+p2 op CREATE_TOKEN_COPY @theirs p2
+
+[expect]
+power @mine 4
+power @fly 2
+power @theirs 2

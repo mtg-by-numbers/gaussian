@@ -255,6 +255,13 @@ pub enum WatchEdge {
     /// then (CR 608.2h); one put onto the battlefield attacking was not
     /// declared (CR 508.4) and never counts.
     Attacked,
+    // #5512 (owner decision 12-15, D-LABEL append)
+    /// A token created and put onto the battlefield (CR 111.2, 603.6a: "the
+    /// Treasure tokens you created this turn"): counted once for the player
+    /// whose effect created it, whoever the token enters under, as it enters.
+    /// A copy of a permanent spell that becomes a token is not created
+    /// (CR 608.3f, 707.10f).
+    Created,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

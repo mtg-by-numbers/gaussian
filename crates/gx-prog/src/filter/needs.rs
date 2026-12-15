@@ -92,7 +92,8 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::ENTERED_THIS_TURN
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN
-        | atom::DEALT_DAMAGE_THIS_TURN => DEFENDER,
+        | atom::DEALT_DAMAGE_THIS_TURN
+        | atom::ACTIVATED_THIS_TURN => DEFENDER,
         atom::EVENT_GROUP => EVENT_GROUP,
         atom::TARGET_REF
         | atom::SHARES_NAME
@@ -130,7 +131,8 @@ pub(super) const fn extra_reads(
         atom::ENTERED_THIS_TURN
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN
-        | atom::DEALT_DAMAGE_THIS_TURN => (0, f::DESIGNATION, 0),
+        | atom::DEALT_DAMAGE_THIS_TURN
+        | atom::ACTIVATED_THIS_TURN => (0, f::DESIGNATION, 0),
         // CR 700.9: the attachment chain, the counter cells, each attachment's
         // types and controller, and the host's controller.
         atom::WORN => (

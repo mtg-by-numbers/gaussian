@@ -66,10 +66,19 @@ fn a_host_test_reading_power_or_status_refuses() {
     let power = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
     assert_eq!(
         compile(pump(), power).err().as_deref(),
-        Some("engine:static host matches reads")
+        Some("engine:static host matches reads characteristic")
     );
     assert_eq!(
         compile(pump(), Filter::Tapped).err().as_deref(),
-        Some("engine:static host matches reads")
+        Some("engine:static host matches reads status")
     );
+}
+
+/// CR 611.3a, 120.3: a test of the host's this-turn history compiles, and the
+/// view decides it against the host's own flag.
+#[test]
+fn a_host_history_test_compiles_with_its_filter() {
+    let r = compile(pump(), Filter::WasDealtDamageThisTurn).expect("compiles");
+    assert_eq!(r.cond, cond::HOST_MATCHES);
+    assert!(r.cond_filter.expect("the filter rides on the row").reads_turn_history());
 }

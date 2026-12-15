@@ -68,6 +68,10 @@ pub enum Site {
     /// A cost modifier's spell filter, tested as a spell's cost is set (CR 601.2f): what
     /// [`Site::Other`] is, and the zone the spell is cast from is filled.
     SpellCost,
+    /// A triggered ability's target, chosen once the ability is on the stack
+    /// holding its event group (CR 603.3d, 603.2c): what [`Site::Other`] is, and
+    /// the total over the event group is read.
+    TriggerTarget,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }

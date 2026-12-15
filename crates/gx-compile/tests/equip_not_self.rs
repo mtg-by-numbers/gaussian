@@ -22,6 +22,7 @@ fn card(subtype: &str) -> Card {
         cost: None,
         pt: None,
         abilities: vec![],
+        paragraphs: Vec::new(),
     }
 }
 

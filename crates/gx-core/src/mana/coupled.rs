@@ -122,6 +122,58 @@ pub(crate) fn flex_word(key: u16, mask: u8, n: u8) -> u32 {
 /// all of them.
 pub(crate) const INDEPENDENT: u32 = 1 << 30;
 
+/// An entry whose two words are two whole bundles to choose between, not a sum
+/// (CR 106.1, 605.1a: one ability per bundle): bit 31 of `words[0]`, each
+/// bundle the count of each type in four bits ([`bundle_pair`]).
+pub(crate) const BUNDLE_PAIR: u32 = 1 << 31;
+
+/// The two bundles `a` and `b` (units of each type, at most 15) of keys with
+/// the attribute nibble of `rest` (bits 12 to 15) and no class, as one entry's
+/// words, in a fixed order so equal sets compare equal: the attribute is
+/// bits 24 to 27 of the second word.
+pub(crate) fn bundle_pair(
+    rest: u16,
+    a: [u8; mana::TYPES],
+    b: [u8; mana::TYPES],
+) -> [u32; COUPLED_WORDS] {
+    let pack = |v: [u8; mana::TYPES]| {
+        v.iter()
+            .enumerate()
+            .fold(0u32, |m, (t, &n)| m | u32::from(n & 0xf) << (4 * t))
+    };
+    let (x, y) = (pack(a), pack(b));
+    [
+        x.min(y) | BUNDLE_PAIR,
+        x.max(y) | u32::from(rest >> 12) << 24,
+    ]
+}
+
+/// The key attribute and the bundles of a [`BUNDLE_PAIR`] entry's words, as
+/// counts per type.
+fn bundles_of(ws: [u32; COUPLED_WORDS]) -> (u8, [[u8; mana::TYPES]; 2]) {
+    let unpack = |w: u32| {
+        let mut v = [0u8; mana::TYPES];
+        for (t, n) in v.iter_mut().enumerate() {
+            *n = (w >> (4 * t)) as u8 & 0xf;
+        }
+        v
+    };
+    (
+        (ws[1] >> 24) as u8 & 0xf,
+        [unpack(ws[0] & 0x00ff_ffff), unpack(ws[1] & 0x00ff_ffff)],
+    )
+}
+
+/// One bundle's counts as plain words, one per type held.
+fn bundle_words(attr: u8, v: [u8; mana::TYPES]) -> [u32; COUPLED_WORDS] {
+    let mut out = [0u32; COUPLED_WORDS];
+    let held = v.iter().enumerate().filter(|(_, n)| **n > 0);
+    for (o, (t, &n)) in out.iter_mut().zip(held) {
+        *o = mana::word(mana::key(0, t as u8, attr), n);
+    }
+    out
+}
+
 impl Coupled {
     /// Zeroed literal for [`Supply::of`]: zeroed in place.
     #[inline(always)]
@@ -186,7 +238,7 @@ impl Coupled {
         let [a, b] = words;
         if a == 0 {
             words = [b, 0];
-        } else if b != 0 {
+        } else if b != 0 && a & BUNDLE_PAIR == 0 {
             let (k0, k1) = (mana::key_of(a), mana::key_of(b));
             if k0 == k1
                 && let Some(sum) = (((a >> 16) & 0xff) as u8).checked_add(((b >> 16) & 0xff) as u8)
@@ -244,7 +296,16 @@ impl Coupled {
         for (((c, ws), &f), &k) in entries.zip(&self.count).take(n) {
             let paid: u32 =
                 c.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(mana::count(f));
-            let added: u32 = ws.iter().map(|&w| (w >> 16) & 0xff).sum();
+            let added: u32 = if ws[0] & BUNDLE_PAIR != 0 {
+                bundles_of(*ws)
+                    .1
+                    .iter()
+                    .map(|v| v.iter().map(|&n| u32::from(n)).sum())
+                    .max()
+                    .unwrap_or(0)
+            } else {
+                ws.iter().map(|&w| (w >> 16) & 0xff).sum()
+            };
             out = out.saturating_add(added.saturating_sub(paid).saturating_mul(u32::from(k)));
         }
         out
@@ -344,7 +405,16 @@ fn refuted(s: &Supply, pips: &WidePips, admit: u128) -> bool {
         }
         // `REPEAT` is the largest count, so it is capped like any other.
         for _ in 0..k.min(each) {
-            all.add(ws);
+            if ws[0] & BUNDLE_PAIR == 0 {
+                all.add(ws);
+                continue;
+            }
+            // Either bundle: every type at the larger of its two counts.
+            let (attr, [x, y]) = bundles_of(ws);
+            for t in 0..mana::TYPES {
+                let n = x.get(t).copied().max(y.get(t).copied()).unwrap_or(0);
+                all.add([mana::word(mana::key(0, t as u8, attr), n), 0]);
+            }
         }
     }
     let mut free = *s;
@@ -450,6 +520,12 @@ impl<'a> Search<'a> {
     /// type for all `n`, CR 106.1).
     fn alts(&self, ws: [u32; COUPLED_WORDS]) -> ([[u32; COUPLED_WORDS]; mana::TYPES], usize) {
         let mut out = [[0; COUPLED_WORDS]; mana::TYPES];
+        if ws[0] & BUNDLE_PAIR != 0 {
+            let (attr, [x, y]) = bundles_of(ws);
+            out[0] = bundle_words(attr, x);
+            out[1] = bundle_words(attr, y);
+            return (out, 2);
+        }
         let (m, n) = (
             (ws[0] >> 24) as u8 & TYPE_BITS,
             ((ws[0] >> 16) & 0xff) as u8,

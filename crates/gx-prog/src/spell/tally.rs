@@ -95,6 +95,14 @@ pub const LANDS_PLAYED: u16 = 23;
 /// id 24, written as a spell's cost is paid (`gx-core::mana::expend`) for a
 /// program that reads it. Mana spent on an ability is not counted.
 pub const CAST_MANA: u16 = 24;
+/// Dilemmas the seat faced this turn (CR 700.17): the spells and abilities it
+/// chose one or more modes for, the row's id 25 (`gx-core::trigger::dilemma`),
+/// for a program that reads it or hears a dilemma.
+pub const DILEMMAS: u16 = 25;
+/// Abilities of permanents the seat activated this turn (CR 700.10): the row's
+/// id 26. Its read bit is also what makes `gx-core::control::activate` set
+/// each source's per-object activated-this-turn bit.
+pub const ACTIVATIONS: u16 = 26;
 /// Every this-turn tally id above, with its name: the registry the id
 /// test reads (no id twice, every constant listed, every id under
 /// [`WATCH_FROM`]). A new tally is a line here.
@@ -123,6 +131,8 @@ pub const ALL: &[(u16, &str)] = &[
     (ACTIVATED_FROM_YARD, "ACTIVATED_FROM_YARD"),
     (LANDS_PLAYED, "LANDS_PLAYED"),
     (CAST_MANA, "CAST_MANA"),
+    (DILEMMAS, "DILEMMAS"),
+    (ACTIVATIONS, "ACTIVATIONS"),
 ];
 
 /// The tallies `act` writes only for a program that reads them
@@ -133,7 +143,9 @@ pub const GATED: u64 = 1 << DESCENDED
     | 1 << OPPONENTS_ATTACKED
     | 1 << CAST_FROM_YARD
     | 1 << ACTIVATED_FROM_YARD
-    | 1 << CAST_MANA;
+    | 1 << CAST_MANA
+    | 1 << DILEMMAS
+    | 1 << ACTIVATIONS;
 
 /// The ids whose stored number is a mask of seats, not a count: a read must
 /// carry [`BIT_COUNT`] (a read without it is a compile error).
@@ -166,9 +178,9 @@ pub fn assert_read(reads: u64, id: u16) {
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).
-pub const WATCH_FROM: u16 = 25;
+pub const WATCH_FROM: u16 = 27;
 /// Most watched filters one program holds; more is a build error, never a wrap.
-pub const MAX_WATCHES: usize = 23;
+pub const MAX_WATCHES: usize = 21;
 /// A flag on the id of a watch in a routine or row the compiler built: the
 /// low byte is `WATCH_FROM` plus the watch's index in that routine's own list
 /// (`Row::watches`); the program's link rewrites it to the program's id and
@@ -191,6 +203,10 @@ pub mod edge {
     /// declaration is made, as it was then; not one put onto the battlefield
     /// attacking (CR 508.4).
     pub const ATTACKED: u8 = 2;
+    /// A token created (CR 111.2) and put onto the battlefield: counted for the
+    /// creator, whoever the token enters under, tested on the post-batch
+    /// `chars` (a `Cause::Create` row only; a spell copy is none, CR 608.3f).
+    pub const CREATED: u8 = 3;
 }
 
 /// One watched filter: the permanents that cross `edge` under a seat's control
@@ -198,7 +214,7 @@ pub mod edge {
 /// filter holds no controller test.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Watch {
-    /// [`edge::ENTERED`], [`edge::DIED`] or [`edge::ATTACKED`].
+    /// [`edge::ENTERED`], [`edge::DIED`], [`edge::ATTACKED`] or [`edge::CREATED`].
     pub edge: u8,
     /// What the permanent must be.
     pub filter: crate::filter::Filter,

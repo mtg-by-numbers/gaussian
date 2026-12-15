@@ -13,6 +13,7 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::value::Value as Num;
 
 const TARGET: &str = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+const OPPONENTS: &str = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
 const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
 
 /// A life event of `players` as the release spells it.
@@ -63,6 +64,28 @@ fn damage_dealt_to_a_player_lowers_to_the_tally() {
             Ok(tally(PlayerSet::One(r), History::DamageTaken))
         );
     }
+}
+
+/// CR 102.2, 102.3, 119.3, 120.3a: what "your opponents" lost or were dealt is
+/// every seat's tally less the controller's own.
+#[test]
+fn the_opponents_total_is_every_seat_less_the_controllers() {
+    let every = |h| tally(PlayerSet::All, h);
+    let own = |h| tally(PlayerSet::One(PlayerRef::You), h);
+    let less = |h| Ok(Num::Expr(Box::new(Expr::Sub(every(h), own(h)))));
+    assert_eq!(
+        lower(&life("LosesLife", OPPONENTS)),
+        less(History::LifeLost)
+    );
+    assert_eq!(
+        lower(&life("GainsLife", OPPONENTS)),
+        less(History::LifeGained)
+    );
+    assert_eq!(lower(&damage(OPPONENTS)), less(History::DamageTaken));
+    // Opponents of a chosen player are not the controller's.
+    let of_target = OPPONENTS.replace("AbilityController", "EventSubject");
+    assert!(lower(&life("LosesLife", &of_target)).is_err());
+    assert!(lower(&damage(&of_target)).is_err());
 }
 
 /// Every other measure, window, source or recipient refuses.
