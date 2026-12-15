@@ -412,7 +412,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ChooseAmong(lists) => choose_among::line(lists, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
-        Effect::Reveal(s) => reveal_line(s, t)?,
+        Effect::Reveal(s) => reveal_line(s, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
