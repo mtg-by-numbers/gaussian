@@ -232,7 +232,7 @@ pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 115.3: a divided spell's targets are one instance of the word
     // "target", so an earlier one is not offered again.
     let taken = if i > 0 && lookahead && !gx_state::mutant::on("divided-targets-may-repeat") {
-        divided_taken(cx, me, i.min(MAX_TARGET_REFS))
+        divided_taken(cx, me, i.min(8))
     } else {
         None
     };
@@ -348,7 +348,7 @@ pub(crate) fn answer_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if upto::repeats(cx, o, v, usize::from(i)) {
         return true;
     }
-    divided_taken(cx, o.slot, usize::from(i).min(MAX_TARGET_REFS))
+    divided_taken(cx, o.slot, usize::from(i).min(8))
         .is_some_and(|t| t.iter().take(usize::from(i)).any(|&x| x == v))
 }
 
