@@ -542,98 +542,6 @@ impl Driver<'_> {
         }
     }
 
-    /// The engine slot an alias names, `usize::MAX` when unbound (so the
-    /// declaration itself reports the unknown alias, in written order).
-    fn slot_of(&mut self, alias: &str) -> usize {
-        match self.handle(alias) {
-            Ok(Arg::Handle(h)) => self.eng.handle_slot(&h).unwrap_or(usize::MAX),
-            _ => usize::MAX,
-        }
-    }
-
-    fn attack(
-        &mut self,
-        idx: usize,
-        by: usize,
-        attackers: &[String],
-        at: &Target,
-        hold: bool,
-    ) -> Result<(), Refusal> {
-        self.blockers_declared = false;
-        self.blockers.clear();
-        let mut manual = false;
-        if self.pass_until(by, "attackers")? {
-            let at_arg = self.target(at)?;
-            // The engine's attacker cursor only moves forward (CR 508.1a), so
-            // declare in ascending slot order whatever order the case wrote.
-            let mut order: Vec<&String> = attackers.iter().collect();
-            order.sort_by_key(|x| self.slot_of(x));
-            for x in order {
-                let h = self.handle(x)?;
-                self.apply(by, Verb::Attack, vec![h, at_arg.clone()])?;
-            }
-            let prep = self.begin_pay(idx, by)?;
-            self.done(by, "attackers", Verb::Attack)?;
-            manual = prep.is_some();
-            if prep.is_some() {
-                self.finish_or_resolve(idx, prep, None)?;
-            } else if self.read()?.decision == Some((by as u8, "attackers")) {
-                self.auto_declined = true;
-            }
-            if !attackers.is_empty() {
-                self.attacks[by] += 1;
-                if let Target::Player(p) = at {
-                    self.defending = vec![*p];
-                }
-            }
-        } else if !attackers.is_empty() {
-            return Err(Refusal::illegal("no attackers declaration for that player"));
-        }
-        if hold || manual {
-            Ok(())
-        } else {
-            self.finish_combat()
-        }
-    }
-
-    fn block(&mut self, idx: usize, by: usize, pairs: &[(String, String)]) -> Result<(), Refusal> {
-        if self.pass_until(by, "blockers")? {
-            let mut order: Vec<&(String, String)> = pairs.iter().collect();
-            order.sort_by_key(|(b, _)| self.slot_of(b));
-            for (b, at) in order {
-                let args = vec![self.handle(b)?, self.handle(at)?];
-                self.apply(by, Verb::Block, args)?;
-                if !self.blockers.iter().any(|x| x == b) {
-                    self.blockers.push(b.clone());
-                }
-            }
-            let prep = self.begin_pay(idx, by)?;
-            self.done(by, "blockers", Verb::Block)?;
-            self.blockers_declared = true;
-            if prep.is_some() {
-                self.finish_or_resolve(idx, prep, None)?;
-            } else if self.read()?.decision == Some((by as u8, "blockers")) {
-                self.auto_declined = true;
-            }
-        } else if !pairs.is_empty() {
-            return Err(Refusal::illegal("no blockers declaration for that player"));
-        } else {
-            self.blockers_declared = true;
-        }
-        Ok(())
-    }
-
-    /// Ends a declaration the engine has not closed itself (it closes one
-    /// when no other creature can join it).
-    fn done(&mut self, by: usize, kind: &str, verb: Verb) -> Result<(), Refusal> {
-        match self.read()?.decision {
-            Some((p, k)) if usize::from(p) == by && k == kind => {
-                self.apply(by, verb, vec![Arg::Word("done".into())])
-            }
-            _ => Ok(()),
-        }
-    }
-
     pub(super) fn stack_count(&mut self) -> Result<usize, Refusal> {
         Ok(self
             .read()?
@@ -686,7 +594,7 @@ impl Driver<'_> {
     /// Passes priority until `by` is asked for its `kind` combat declaration.
     /// Returns `Ok(true)` when that decision is posed, or `Ok(false)` once the
     /// declare step passes without offering it (CR 508.8, 509.1).
-    fn pass_until(&mut self, by: usize, kind: &str) -> Result<bool, Refusal> {
+    pub(super) fn pass_until(&mut self, by: usize, kind: &str) -> Result<bool, Refusal> {
         let mut window = DeclareStep::new(by, kind);
         for _ in 0..PASSES {
             self.answer_unscripted()?;

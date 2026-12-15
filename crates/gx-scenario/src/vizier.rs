@@ -14,6 +14,7 @@ mod answers;
 mod assign;
 mod cast;
 mod choice;
+mod combat;
 mod drive;
 mod library;
 mod observe;

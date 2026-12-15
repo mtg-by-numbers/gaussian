@@ -349,7 +349,11 @@ impl Reader<'_> {
         let mut attackers = Vec::new();
         for it in items(l) {
             match it {
-                [Tok::Alias(x)] => attackers.push(x.clone()),
+                [Tok::Alias(x)] => attackers.push((x.clone(), None)),
+                [Tok::Alias(x), Tok::Sym("->"), d] => {
+                    let d = self.target(std::slice::from_ref(d))?;
+                    attackers.push((x.clone(), Some(d)));
+                }
                 _ => return Err(uns("action:attack-form", s)),
             }
         }
