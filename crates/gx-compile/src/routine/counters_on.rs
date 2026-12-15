@@ -117,6 +117,9 @@ pub(super) fn answered(
     {
         return Ok(Some(r));
     }
+    if o == ObjRef::SourceBecame {
+        return super::follow::became_is(f, c, t).map(Some);
+    }
     super::counter_test::source_read(o, f, c, t)
 }
 

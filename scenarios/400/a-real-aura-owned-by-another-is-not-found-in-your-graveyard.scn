@@ -1,0 +1,35 @@
+# The Aura is p2's card but p1 controls it, so its trigger is p1's: when the
+# land dies the card became a new object in p2's graveyard (CR 400.7e, 108.3),
+# which is not the graveyard the instruction names, so the condition fails and
+# nothing returns (CR 400.7e). Real Oracle card, by Oracle id; the names here
+# are invented.
+scenario a-real-aura-owned-by-another-is-not-found-in-your-graveyard
+cites 400.7e
+source cr-rule 400.7e
+seats 2
+format duel
+tag trigger attach zone owner oracle
+engine-only "the land is destroyed by an op, since the case needs only the Aura and its land in play"
+def "Spirit Wrap" oracle ada3c285-3449-4037-8b44-42e128456a65
+def "Wild Flat" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Pale Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Wild Flat" as @host
+card p2 battlefield "Spirit Wrap" attached @host controller p1 as @wrap
+card p1 library "Pale Flat" x 5
+card p2 library "Pale Flat" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @host
+p1 pass
+p2 pass
+
+[expect]
+zone @host graveyard
+zone @wrap graveyard
+count p1 stack 0
+count p1 hand 0
+count p2 hand 0

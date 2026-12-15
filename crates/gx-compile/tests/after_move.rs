@@ -23,7 +23,7 @@ use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::library::{Chosen, Dest, Library};
@@ -558,4 +558,33 @@ fn an_effect_after_a_put_stays_a_step_of_its_own() {
             op(Opcode::AddEffect)
         ]
     );
+}
+
+/// CR 400.7, 608.2c: "when enchanted creature dies, if this card is in your
+/// graveyard, you may return it": the condition names the card the source
+/// became, found in the graveyard the trigger's event names and counted, and
+/// the return after it moves that card.
+#[test]
+fn a_test_of_the_card_the_source_became_counts_it_in_its_zone() {
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::If {
+            cond: Cond::Is(
+                ObjRef::SourceBecame,
+                Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)]),
+            ),
+            then: vec![Effect::May(vec![Effect::Move(
+                one(ObjRef::SourceBecame),
+                Destination::Hand,
+            )])],
+            otherwise: Vec::new(),
+        }],
+        ..Default::default()
+    };
+    let c = routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
+        .expect("the test of the source's new card compiles");
+    let k = codes(&c);
+    let at = |op: Opcode| k.iter().position(|&x| x == op as u16);
+    let (count, mv) = (at(Opcode::CountSet), at(Opcode::Move));
+    assert!(count.is_some() && mv.is_some() && count < mv, "{}", text(&c));
 }
