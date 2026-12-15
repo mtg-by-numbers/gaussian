@@ -190,7 +190,8 @@ fn two_seat_end_to_end_nulls_rotations_and_records() {
     let pt = "--seats search-tree-4,search-tree-4 --game-seats 2 --rotations 1 --seeds 1..1";
     let at = format!("{pt} --cap 150 --train-record {dt} --train-all-seats");
     run_to(&at, &format!("{dt}/out.json"));
-    let bytes = std::fs::read(format!("{dt}/out.gxtrain")).unwrap();
+    let bytes = std::fs::read(format!("{dt}/out.gxtrain.zst")).unwrap();
+    assert!(gx_log::train::is_zstd(&bytes));
     gx_log::train::inspect(&bytes).unwrap();
     let tr = gx_log::train::read(&bytes).unwrap();
     let (r, samples) = (&tr.games[0].result, &tr.games[0].samples);
@@ -251,7 +252,8 @@ fn card_keys_do_not_depend_on_the_pairing() {
         let at = at.to_string_lossy();
         let more = format!("--cap 150 --train-record {at} --train-all-seats --train-encoder {enc}");
         run_to(&format!("{base} {more}"), &format!("{at}/out.json"));
-        let bytes = std::fs::read(format!("{at}/out.gxtrain")).unwrap();
+        let bytes = std::fs::read(format!("{at}/out.gxtrain.zst")).unwrap();
+        assert!(gx_log::train::is_zstd(&bytes));
         gx_log::train::read(&bytes).unwrap()
     };
     let (two, four) = (record("rows/2"), record("rows/4"));

@@ -526,3 +526,37 @@ fn a_sighted_header_says_how_the_search_saw_and_an_older_file_says_nothing() {
     }
     assert_eq!(gx_log::train::sight(&sighted[..12]), None, "a cut header");
 }
+
+#[test]
+fn zstd_framed_files_round_trip_transparently_and_deterministically() {
+    use std::io::Write;
+    let h = head();
+    let mut raw = Vec::new();
+    gx_log::train::header_sighted(&h, "peek", &mut raw);
+    let mut w = Writer::marking();
+    for k in 0..8 {
+        w.sample(&h, &decision(&owned(k))).expect("fits");
+    }
+    w.finish(&h, &ending(7, End::Over), &mut raw).expect("fits");
+
+    let compressed = gx_log::train::compress(&raw).expect("compress");
+    assert!(gx_log::train::is_zstd(&compressed));
+    assert!(!gx_log::train::is_zstd(&raw));
+    assert!(compressed.len() < raw.len(), "zstd should shrink gxtrain/1");
+
+    // Streaming ZstdWriter produces bit-for-bit identical bytes to compress().
+    let mut zw = gx_log::train::ZstdWriter::new(Vec::new()).expect("zstd writer");
+    zw.write_all(&raw[..17]).expect("write part 1");
+    zw.write_all(&raw[17..]).expect("write part 2");
+    let streamed = zw.finish().expect("finish");
+    assert_eq!(streamed, compressed, "streaming zstd is deterministic");
+
+    assert_eq!(read(&compressed), read(&raw));
+    assert_eq!(gx_log::train::sight(&compressed), gx_log::train::sight(&raw));
+    assert_eq!(inspect(&compressed), inspect(&raw));
+
+    // Truncated or corrupted zstd frame is refused cleanly as Refused::Format.
+    let truncated = &compressed[..compressed.len() / 2];
+    assert_eq!(read(truncated), Err(Refused::Format));
+    assert_eq!(gx_log::train::sight(truncated), None);
+}

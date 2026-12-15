@@ -74,8 +74,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     its last tree kept under the line played (report only)
   --record DIR      every game as a gxgame/1 frame in DIR/<result stem>.gxgame
                     (a path under target/; off by default)
-  --train-record DIR the first-listed arm's searched decisions as a gxtrain/1
-                    file in DIR/<result stem>.gxtrain (under target/; off by default)
+  --train-record DIR the first-listed arm's searched decisions as a zstd-compressed
+                    gxtrain/1 file in DIR/<result stem>.gxtrain.zst (under target/; off by default)
   --train-encoder NAME  the seat encoder those samples read (rows/2)
   --train-all-seats     with --train-record: record searched decisions from every
                         seat, not only the first-listed arm

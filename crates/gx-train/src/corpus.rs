@@ -30,19 +30,27 @@ use gx_log::game::{End, fnv64};
 use gx_log::train::{self, Header, Refused, Sample};
 use std::path::{Path, PathBuf};
 
-/// Every `*.gxtrain` file in `dir`, sorted by name: one run's records, so a
-/// replay window over the last N iterations is their directories in order.
-/// A directory with none is an error, never an empty corpus.
+/// Whether `path` names a `gxtrain/1` corpus file (`.gxtrain.zst` or legacy `.gxtrain`).
+pub fn is_train_file(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    name.ends_with(".gxtrain") || name.ends_with(".gxtrain.zst")
+}
+
+/// Every `*.gxtrain` and `*.gxtrain.zst` file in `dir`, sorted by name: one
+/// run's records, so a replay window over the last N iterations is their
+/// directories in order. A directory with none is an error, never an empty corpus.
 pub fn files_in(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "gxtrain"))
+        .filter(|p| is_train_file(p))
         .collect();
     v.sort();
     if v.is_empty() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            "no .gxtrain file",
+            "no .gxtrain or .gxtrain.zst file",
         ));
     }
     Ok(v)

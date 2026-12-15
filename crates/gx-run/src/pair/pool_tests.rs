@@ -193,7 +193,7 @@ fn precon_pool_jobs_1_and_jobs_2_produce_byte_identical_gxtrain() {
     let policies = gx_policy::Policies::builtin();
     let run_jobs = |jobs: &str, stem: &str| -> Vec<u8> {
         let out_json = format!("target/pair-tests/{stem}.json");
-        let train_file = format!("target/pair-tests/{stem}.gxtrain");
+        let train_file = format!("target/pair-tests/{stem}.gxtrain.zst");
         let _ = std::fs::remove_file(&train_file);
         let argv: Vec<String> = [
             "--candidate",
