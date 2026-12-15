@@ -1,0 +1,63 @@
+# Two real creatures (Oracle id 310f141c-7f37-4729-aed6-dd9c09db448d: whenever
+# it or another creature dies, target player loses 1 life and you gain 1 life;
+# Oracle id 116eea43-4235-4608-8c6a-599e860ae2f1: whenever you commit a crime,
+# untap it) in a four-seat game. The first death trigger of p1 is put on the
+# stack and targets an opponent, a crime, which triggers the second creature
+# while the triggers are still being put. Only the second death trigger was
+# pending when the putting began: it goes on the stack with no order to choose,
+# then the crime trigger, which waits until every trigger of the first round is
+# on the stack (CR 603.3b, 700.13).
+scenario a-trigger-set-off-while-triggers-are-put-waits-for-all-of-them
+cites 603.3b
+source cr-rule 603.3b
+seats 4
+format commander
+tag trigger multiplayer target
+def "Stand-in Drain" oracle 310f141c-7f37-4729-aed6-dd9c09db448d
+def "Stand-in Bandit" oracle 116eea43-4235-4608-8c6a-599e860ae2f1
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Stand-in Drain" as @drain
+card p1 battlefield "Ash Bear" as @bear
+card p1 battlefield "Stand-in Bandit" as @bandit tapped
+card p3 battlefield "Stand-in Drain" as @watcher
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+p1 op DESTROY @drain
+
+[expect]
+events TriggerPend 4
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 choose p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p3 trigger-order
+
+[actions]
+p3 order 1
+p3 choose p1
+p3 choose p1
+
+[expect]
+decision p1 priority main1
+count p1 stack 3
+count p3 stack 2
+stack-source 0 @bandit
+stack-source 1 @watcher

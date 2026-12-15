@@ -88,6 +88,7 @@ files! {
     tap_own_mutant = "tap_own_mutant.rs",
     template = "template.rs",
     trig_faces = "trig_faces.rs",
+    trigger_round_mutant = "trigger_round_mutant.rs",
     until_return_id = "until_return_id.rs",
     vizier = "vizier.rs",
     vizier_aliases = "vizier_aliases.rs",
