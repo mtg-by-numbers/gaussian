@@ -5,7 +5,7 @@ Measured at commit `a8af5367e`, with `gx-ledger` run twice (Issue #4303, PR 1 of
 | Ledger run | Rows at `a8af5367e` | After the pull requests |
 |---|---:|---:|
 | without the release (the issue's count) | 214 | 198 (PR 1), 181 (PR 2), 169 (PR 3) |
-| with the release linked | 134 | 121 (PR 1), 104 (PR 2), 84 (PR 3) |
+| with the release linked | 134 | 121 (PR 1), 104 (PR 2), 84 (PR 3), 39 (PR 4, re-measured at `ab2385dee`), 7 (PR 4 after) |
 
 ```
 cargo run -p gx-scenario --bin gx-ledger -- --out .spike/ledger.tsv
@@ -306,3 +306,13 @@ The first 20 carry the first pull request's decision, rows 21 to 40 the second's
 ## Not changed
 
 Rows 2, 3 and 11 (603.1b, 603.3c, 111.4) are proven by real-Oracle scenarios whose mutants lower card text (`gx-front::lower`), which a hand-written card cannot reach. They read follows with the release linked and stay `follows`; without it the run counts them dry.
+
+## PR 4 (rows 61 onwards, re-measured at `ab2385dee`)
+
+With the release linked the class held 39 rows at `ab2385dee` (the mutant lists had moved since the report). This pull request leaves 7:
+
+- own mutant rows (the existing wrong engine of the sibling, one id each): 116.2f, 116.2h, 116.2k, 601.4, 604.7, 613.8, 613.8b, 701.39a, 701.41a, 701.46a, 723.2a, 702.61c, 702.92a, 702.142, 702.174j, 702.178, 702.178a, 702.179f, 702.185b, 702.170b, 702.138c, 732.2, 732.2b, 732.2c;
+- group titles that no scenario cited (cite added, own mutant row): 701.35, 701.48, 701.61, 701.70, 702.87, 711.2, 715.2;
+- claim now `gx partial` (a sibling subrule is unbuilt or has no scenario): 700.8 (700.8d), 701.12 (701.12d to 701.12h), 702.26 (702.26n), 702.85 (702.85b), 702.125 (702.125c), 702.138 (702.138d), 702.142 (702.142b), 702.157 (702.157b), 702.175 (702.175b).
+
+Still open (7): 122.4, 309.6, 614.1b, 614.17, 700.3c, 700.3d, 702.145a: each passes but no mutant fails the scenario on an expectation.

@@ -76,3 +76,29 @@ fn a_static_pump_counts_the_casts() {
         })
     );
 }
+
+/// CR 903.8, 601.2f: a reduction scaled by the casts is a row with the
+/// `PER_CMDR_CAST` flag and its pips once; an increase scaled by them refuses.
+#[test]
+fn a_cost_reduction_by_the_casts_is_a_flagged_row() {
+    use gx_compile::costred::{self, Rows};
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_ir::filter::{CardType, Filter};
+    use gx_prog::costmod::flag;
+    use gx_prog::spell::GENERIC;
+
+    let m = |increase| CostMod {
+        who: Who::You,
+        spells: Filter::Type(CardType::Instant),
+        pips: vec![(None, 1)],
+        increase,
+        scale: Scale::PerCommanderCast,
+        coloured_only: false,
+    };
+    let mut rows = Rows::default();
+    costred::row(&m(false), &Subtypes::default(), &mut rows).expect("compiles");
+    let r = rows.mods[0];
+    assert_eq!(r.flags, flag::YOU | flag::PER_CMDR_CAST);
+    assert_eq!((r.pips[GENERIC], r.per_counter, r.per_type), (1, 0, 0));
+    assert!(costred::row(&m(true), &Subtypes::default(), &mut Rows::default()).is_err());
+}

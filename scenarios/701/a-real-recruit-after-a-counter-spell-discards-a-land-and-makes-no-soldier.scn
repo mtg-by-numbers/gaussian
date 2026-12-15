@@ -3,7 +3,7 @@
 # of mana value 2 or less (Oracle id dbcf2a79-b455-43ac-9cf0-9e63708800f4)
 # counters a two-mana spell, then recruits: the land card it discards makes no token. Four seats.
 scenario a-real-recruit-after-a-counter-spell-discards-a-land-and-makes-no-soldier
-cites 701.70a
+cites 701.70 701.70a
 source cr-rule 701.70a
 seats 4
 format commander

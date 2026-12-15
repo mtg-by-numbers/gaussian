@@ -5,7 +5,7 @@
 # activation is on the stack, and each resolution adds one counter.
 # Made-up card: no real leveler compiles in the pinned release.
 scenario level-up-puts-a-level-counter-at-sorcery-speed
-cites 702.87a
+cites 702.87 702.87a
 source cr-rule 702.87a
 seats 4
 format commander

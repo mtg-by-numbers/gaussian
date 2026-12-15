@@ -35,6 +35,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-chapter-ability-is-a-triggered-ability-that-outlives-its-saga"],
     ),
     (
+        M::TriggeredNeedsItsSource,
+        &["715.2"],
+        &["a-chapter-ability-is-a-triggered-ability-that-outlives-its-saga"],
+    ),
+    (
         M::ClassLevelEndsWithItsType,
         &["717.2b"],
         &["a-class-that-stops-being-a-class-keeps-its-level"],

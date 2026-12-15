@@ -1,0 +1,68 @@
+# A real creature (Oracle id 5bd81d2f-46a1-4536-92e7-28c7e1892735: whenever one
+# or more modified creatures you control attack, untap them and add a combat
+# phase after this one; it triggers only once each turn) in a four-seat game.
+# p1 attacks with a plain creature and one with a counter: the declaration
+# has one modified attacker, so the batch fires once (CR 603.2c). In the
+# added combat the modified creature attacks again: the limit is spent, so
+# nothing triggers (CR 603.2h): `events` counts from the first action, so the
+# one pend of the first combat is still the only one.
+scenario a-modified-attackers-trigger-fires-once-each-turn
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag combat trigger oracle multiplayer batch
+def "Stand-in Squad" oracle 5bd81d2f-46a1-4536-92e7-28c7e1892735
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Stand-in Squad"
+card p1 battlefield "Ash Bear" as @plain
+card p1 battlefield "Ash Bear" as @marked counter +1/+1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @plain p2
+p1 attack @marked p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @marked
+decision p1 priority attackers
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @marked p3
+p1 pass
+
+[expect]
+events TriggerPend 1
