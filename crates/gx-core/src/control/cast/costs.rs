@@ -598,6 +598,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         spell_legs::FORAGE => [super::forage_leg::event(cx, obj, owner)],
         _ => [Event::tap(0, obj.to_u32())],
     };
+    super::paid_cost::record(cx, o, seat, &l, usize::from(si))?;
     let env = &mut *cx.env;
     let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
         .map_err(|e| super::super::replace::step_error(e, f))?;

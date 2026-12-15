@@ -229,6 +229,9 @@ pub(crate) struct Text<'s> {
     /// The paid object itself rode in choice word 0 (`ctx.event_a`): its
     /// property is read as the routine runs (CR 608.2h, 400.7j).
     paid_object: bool,
+    /// A `Cond::Is(ObjRef::Paid(_), _)` test recorded its pre-move `0`/`1`
+    /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h).
+    paid_cond: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -626,6 +629,7 @@ fn compile_at(
         reads_event_subject: false,
         paid_second: targets::paid_second(b),
         paid_object: held_once.2,
+        paid_cond: targets::paid_cond(b).is_some(),
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
@@ -656,12 +660,11 @@ fn compile_at(
         return Err("compile:target read after return".into());
     }
     for i in 0..8u8 {
-        if info & (1 << i) == 0 {
-            continue;
+        if info & (1 << i) != 0 {
+            let k = t.reg()?;
+            t.lines.push(format!("LOAD r{k}, r{i}"));
+            t.copies[usize::from(i)] = k;
         }
-        let k = t.reg()?;
-        t.lines.push(format!("LOAD r{k}, r{i}"));
-        t.copies[usize::from(i)] = k;
     }
     value::prologue(b, trigger, &mut c, &mut t)?;
     t.prologue = t.lines.len();

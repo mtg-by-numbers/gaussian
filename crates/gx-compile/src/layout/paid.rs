@@ -22,7 +22,7 @@ use gx_prog::spell::{self, leg};
 
 use crate::filter::Refusal;
 use crate::routine::targets::{
-    paid_attacked_mask, paid_held_mask, paid_mask, paid_other, paid_prop, paid_second,
+    paid_attacked_mask, paid_cond, paid_held_mask, paid_mask, paid_other, paid_prop, paid_second,
 };
 
 /// Whether `f` excludes the ability's source at any depth (CR 109.2).
@@ -50,6 +50,9 @@ fn another(set: &ObjSet) -> bool {
 /// (CR 107.3c).
 pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
     reads_departed_source(cost, body)?;
+    if paid_cond(body).is_some() {
+        return Err("compile:paid object two reads".into());
+    }
     let held = paid_held_mask(body);
     if held == 0 {
         return mark_read(cost, body, legs);
@@ -266,11 +269,75 @@ fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool, Re
     Ok(false)
 }
 
+/// Marks a spell reading a pre-move property or filter test of its required
+/// additional sacrifice/discard (`RECORD_PAID` casting record, CR 400.7j, 608.2h).
+pub(super) fn mark_spell(
+    row: &mut super::Row,
+    body: &Body,
+    st: &crate::filter::Subtypes,
+) -> Result<bool, Refusal> {
+    let (mask, cond) = (paid_mask(body), paid_cond(body));
+    let extra = paid_attacked_mask(body) | paid_held_mask(body);
+    if mask == 0 && cond.is_none() && extra == 0 && !paid_other(body) {
+        return Ok(false);
+    }
+    let mut addl = row
+        .casting
+        .records
+        .iter()
+        .filter(|r| r.flags & gx_prog::casting::flag::ADDITIONAL != 0 && r.alt.kind != 0);
+    let (Some(rec), None) = (addl.next(), addl.next()) else {
+        return Err("compile:paid object outside activation".into());
+    };
+    if extra != 0
+        || paid_other(body)
+        || paid_second(body).is_some()
+        || (mask != 0 && cond.is_some())
+    {
+        return Err("compile:paid object two reads".into());
+    }
+    if row.x != 0 {
+        return Err("compile:paid object with x".into());
+    }
+    let pay_kind = rec.alt.kind;
+    if !matches!(pay_kind, leg::SACRIFICE | leg::DISCARD) || rec.alt.n != 1 {
+        return Err("compile:paid object leg kind".into());
+    }
+    let (code, filter) = match cond {
+        Some((0, f)) => (
+            gx_prog::spell_legs::MATCHES,
+            crate::filter::compile(&f, crate::filter::Site::Other, st)?,
+        ),
+        Some(_) => return Err("compile:paid object leg".into()),
+        None if mask != 1 => return Err("compile:paid object leg".into()),
+        None => {
+            let p = paid_prop(body).ok_or_else(|| "compile:paid object two reads".to_owned())?;
+            (code_of(p)?, gx_prog::filter::Filter::ANY)
+        }
+    };
+    if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    row.casting.records.push(gx_prog::casting::Casting {
+        flags: 0,
+        alt: spell::Leg {
+            kind: gx_prog::spell_legs::RECORD_PAID,
+            n: u16::from(pay_kind) << 8 | u16::from(code),
+            filter,
+        },
+        ..Default::default()
+    });
+    Ok(true)
+}
+
 /// Refuses `compile:paid object outside activation` when a body outside an
 /// activated ability reads a paid object: only an activation has cost parts
 /// (CR 400.7j).
 pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
-    if paid_mask(body) | paid_attacked_mask(body) | paid_held_mask(body) != 0 || paid_other(body) {
+    if paid_mask(body) | paid_attacked_mask(body) | paid_held_mask(body) != 0
+        || paid_cond(body).is_some()
+        || paid_other(body)
+    {
         return Err("compile:paid object outside activation".into());
     }
     Ok(())
