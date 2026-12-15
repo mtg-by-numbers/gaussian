@@ -41,6 +41,7 @@ pub(super) fn lookup<'p, G: GameStore>(
     g: &mut G,
     prog: &'p dyn Program,
     o: ObjRef,
+    (routine, fl): (u16, u8),
 ) -> (Option<usize>, Option<Spell<'p>>, bool, Option<u16>) {
     let r = g.regions();
     match gx_state::store::resolve(r.slots, o)
@@ -52,8 +53,26 @@ pub(super) fn lookup<'p, G: GameStore>(
             s.stack_source != 0,
             card_of(s),
         ),
-        None => (None, None, false, None),
+        // The spell left the stack while it resolved: the frame's routine.
+        None => (None, resumed(prog, routine, fl), false, None),
     }
+}
+
+/// The spell a `Resolve` frame that already ran (`RECHECKED`) keeps running
+/// after its stack object left the stack (CR 608.2, 400.7: "exile this spell"
+/// then more text), found by the routine the frame holds; none for an
+/// ability, whose frame holds no routine.
+pub(crate) fn departed<'p>(prog: &'p dyn Program, routine: u16, fl: u8) -> Option<Spell<'p>> {
+    if routine == 0 || fl & super::flag::RECHECKED == 0 {
+        return None;
+    }
+    prog.spell_by_routine(routine)
+}
+
+/// [`departed`] for the run that resumes after a choice (a wrong engine drops
+/// the text left, CR 608.2).
+pub(crate) fn resumed<'p>(prog: &'p dyn Program, routine: u16, fl: u8) -> Option<Spell<'p>> {
+    departed(prog, routine, fl).filter(|_| !gx_state::mutant::on("departed-spell-text-lost"))
 }
 
 /// The half a fused spell's frame runs: the left (face 1) until

@@ -295,20 +295,30 @@ pub(super) fn push_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     top: ObjRef,
     ctl: u8,
 ) -> Result<(), StepError> {
-    let (k, m) = {
+    let (k, m, routine) = {
         let prog = cx.env.derive.prog;
         // The routine the `Resolve` frame runs, found the same way.
-        let spell =
-            cx.g.regions()
-                .slots
-                .get(top.slot as usize)
-                .and_then(|s| super::resolve::effect_of(prog, s));
+        let slot = cx.g.regions().slots.get(top.slot as usize).copied();
+        let spell = slot
+            .as_ref()
+            .and_then(|s| super::resolve::effect_of(prog, s));
+        // A spell's routine rides in the frame: the spell may leave the stack
+        // while it resolves (CR 608.2, "exile this spell"), and the frame
+        // still runs the rest of its text (`resolve::fused::departed`).
+        let routine = slot.as_ref().map_or(0, |s| {
+            if s.stack_source == 0 {
+                s.stack_ability
+            } else {
+                0
+            }
+        });
         match spell {
             Some(sp) => (
                 usize::from(sp.regs >> 4),
                 object_targets(cx, prog, &sp, top),
+                routine,
             ),
-            None => (0, 0),
+            None => (0, 0, 0),
         }
     };
     let mut body = [0u8; FrameResolve::SIZE - H];
@@ -318,6 +328,10 @@ pub(super) fn push_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     if let Some(b) = body.get_mut(offset_of!(FrameResolve, ctl) - H) {
         *b = ctl;
+    }
+    let r = offset_of!(FrameResolve, routine) - H;
+    if let Some(b) = body.get_mut(r..r + 2) {
+        b.copy_from_slice(&routine.to_le_bytes());
     }
     // The set tail and the target LKI tail are zeroed by the push (body
     // shorter than the frame).
