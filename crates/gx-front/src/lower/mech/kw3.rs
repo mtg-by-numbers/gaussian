@@ -39,7 +39,7 @@ pub mod unearth;
 pub mod vanishing;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 19] = [
+pub const MECHANICS: [&str; 20] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
@@ -52,6 +52,7 @@ pub const MECHANICS: [&str; 19] = [
     "Bloodthirst",
     "Casualty",
     "Bargain",
+    "Replicate",
     "BloodthirstX",
     "JumpStart",
     "Fading",
@@ -102,6 +103,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Casualty" => Err(refused()),
         // CR 702.166a: the optional cost, which `bargain::abilities` makes.
         "Bargain" => Err(refused()),
+        // CR 702.56a: the repeatable cost and the cast trigger, which
+        // `replicate::abilities` makes; never one.
+        "Replicate" => Err(refused()),
         // CR 702.136a: the face's own entry with the riot choice.
         "Riot" => return riot::mechanic(name, x),
         // CR 702.54a: the face's own entry with a conditional counter amount.
@@ -152,6 +156,7 @@ pub fn cost_and_triggers(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     bushido::abilities(a)
         .or_else(|| casualty::abilities(a))
         .or_else(|| bargain::abilities(a))
+        .or_else(|| replicate::abilities(a))
         .or_else(|| ent_counters::abilities(a))
         .or_else(|| ravenous::abilities(a))
         .or_else(|| vanishing::abilities(a))
@@ -400,6 +405,7 @@ pub mod bloodthirst;
 pub mod bushido;
 pub mod casualty;
 pub mod graft;
+pub mod replicate;
 pub mod riot;
 pub mod trig;
 pub mod unleash;

@@ -272,6 +272,7 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     mech::kw2::kickcopy::check_face(abs)?;
     mech::kw3::casualty::check_face(abs)?;
     mech::kw3::bargain::check_face(abs)?;
+    mech::kw3::replicate::check_face(abs)?;
     // CR 201.5: hold the face's own name so a self-name filter lowers to `SharesNameWith(Source)`.
     let _face_name = meld::hold_name(&f.name);
     // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the

@@ -17,6 +17,11 @@ group! {
     CasualtyAnyCreature,
     /// Casualty pays its cost but copies nothing (wrong, CR 702.153a).
     CasualtyNeverCopies,
+    /// Replicate copies the spell once however often its cost was paid (wrong,
+    /// CR 702.56a).
+    ReplicateCopiesOnce,
+    /// Replicate pays its cost but copies nothing (wrong, CR 702.56a).
+    ReplicateNeverCopies,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -27,6 +32,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::StormReadsTallyAtResolution => Some("storm-reads-tally-at-resolution"),
         M::CasualtyAnyCreature => Some("casualty-any-creature"),
         M::CasualtyNeverCopies => Some("casualty-never-copies"),
+        M::ReplicateCopiesOnce => Some("replicate-copies-once"),
+        M::ReplicateNeverCopies => Some("replicate-never-copies"),
     }
 }
 
@@ -60,6 +67,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.153a"],
         &["a-real-casualty-spell-sacrificing-a-big-enough-creature-is-copied"],
     ),
+    (
+        M::ReplicateCopiesOnce,
+        &["702.56a"],
+        &["a-real-replicate-spell-paid-twice-is-copied-twice"],
+    ),
+    (
+        M::ReplicateNeverCopies,
+        &["702.56a"],
+        &["a-real-replicate-spell-paid-twice-is-copied-twice"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -69,4 +86,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StormReadsTallyAtResolution, "gx-front::lower::mech::kw3::trig"),
     (M::CasualtyAnyCreature, "gx-front::lower::mech::kw3::casualty"),
     (M::CasualtyNeverCopies, "gx-front::lower::mech::kw3::casualty"),
+    (M::ReplicateCopiesOnce, "gx-front::lower::mech::kw3::replicate"),
+    (M::ReplicateNeverCopies, "gx-front::lower::mech::kw3::replicate"),
 ];
