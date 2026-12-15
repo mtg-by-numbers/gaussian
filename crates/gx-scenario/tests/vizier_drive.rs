@@ -573,6 +573,33 @@ fn printed_ability_numbers_follow_the_text_lines() {
     assert_eq!(code, Code::Legal, "{out}");
 }
 
+/// A kicker creature (stand-in "kicker regenerator") with a `{B}` ability.
+const KICKER: &str = "712d7eb4-4044-4852-a5da-57635d3086b0";
+/// An enchantment with cumulative upkeep, then a `{1}{U}` ability.
+const UPKEEP: &str = "f2cedb38-12b0-4489-a62b-9b6a3776d695";
+/// A creature with trample, prowess, then an activated ability.
+const PROWESS: &str = "f08d8fc5-c7fb-4913-92fc-06a0d4311d71";
+
+#[test]
+fn a_keyword_and_its_own_row_print_one_line() {
+    if !have_release() {
+        return;
+    }
+    let on_bf = |id: &str| {
+        format!(
+            "card oracle \"{id}\" as $c {{ owner = A; controller = A; zone = battlefield; \
+             controlled_since = before_current_turn; }}\nmana A = {{ black: 2, blue: 2, red: 2, colorless: 2 }};"
+        )
+    };
+    // Kicker's casting option, cumulative upkeep's and prowess's trigger print
+    // with their keyword on one line (CR 702.33a, 702.24a, 702.108a): the
+    // ability after it is line 2 (line 3 after trample's own).
+    for (id, n) in [(KICKER, 2), (UPKEEP, 2), (PROWESS, 3)] {
+        let (code, out) = run(&on_bf(id), &format!("A activate $c ability printed {n};"));
+        assert_ne!(code, Code::Unsupported, "{id}: {out}");
+    }
+}
+
 #[test]
 fn non_hold_cast_after_blocks_runs_combat_to_its_end() {
     if !have_release() {
