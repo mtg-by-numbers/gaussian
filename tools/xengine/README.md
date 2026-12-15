@@ -254,6 +254,15 @@ that gaussian and a partner both support.
   outside the repository. Only the sister engine's pool hash (inside a corpus file) and counts-only
   summaries may ever be committed.
 
+- **Export and import (`fuzz/export.py`, `fuzz/summary.py import`, #3695)**: `export.py export --corpus DIR --out OUT`
+  writes the decks and `.ids.tsv` files, `seeds.tsv` (`pair<TAB>seed`), `RUN.tsv` (run seed, deck size, pool hash,
+  profile), `DIGESTS.tsv` (sha256 per deck file, to prove the other host regenerated them identically) and `FILES.txt`,
+  the only paths the outside runner may copy; `export.py check --out OUT` exits 1 for a listed file outside that set.
+  The runner and its driver stay outside the repository. `summary.py import --counts C --export OUT --into PRIVATE.json`
+  reads the returned counts file (`schema fuzz/counts/1`: games, identical, `excluded_by_reason`, `classes`, `pool_hash`,
+  `deck_digests`; any other field, a name included, is refused, as are a pool hash or deck digests that differ from the
+  export) and adds it to the private summary.
+
 ```sh
 python3 -I tools/xengine/fuzz/pool.py build --facts FACTS.tsv --partner-ids PARTNER.txt \
   --format legacy --profile sister --pin gaussian=SHA --out OUT_POOL
