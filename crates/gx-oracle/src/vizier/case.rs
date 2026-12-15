@@ -101,6 +101,8 @@ pub enum Act {
         choices: Vec<(u32, CastChoice)>,
         costs: Vec<(&'static str, String)>,
         x: Option<u32>,
+        /// `divisions N = [a, b]`: each target's share of a divided amount (CR 601.2d).
+        divisions: Vec<u32>,
         hold: bool,
         /// `face back`: the card's other face, the form `mode 2` names on a
         /// card with two (CR 712.8b).
@@ -197,6 +199,14 @@ pub enum Act {
         card: String,
     },
     Concede(usize),
+    /// `P keep opening_hand` and `P mulligan`: the opening-hand decision (CR 103.5).
+    Keep(usize),
+    /// `P variables x = N, y = M`: the numbers a pending choice asks for, in order (CR 107.3, 608.2d).
+    Variables {
+        by: usize,
+        values: Vec<(String, u32)>,
+    },
+    Mulligan(usize),
     /// `checkpoint`: the state saved and restored before the next action.
     Checkpoint,
     /// `assert_replay`: the state equals a replay of the actions before it.

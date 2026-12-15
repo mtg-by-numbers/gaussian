@@ -263,6 +263,7 @@ impl Driver<'_> {
             choices,
             costs,
             x,
+            divisions,
             hold,
             back,
             ..
@@ -323,7 +324,7 @@ impl Driver<'_> {
             let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.step_cast(
                     (at, *by, *x, &h, info, alt, defer_mana),
-                    (sp, km, groups),
+                    (sp, km, groups, divisions),
                     targets,
                     choices,
                     costs,
@@ -439,6 +440,17 @@ impl Driver<'_> {
         Ok(false)
     }
 
+    /// Answers the next share of a divided amount, when the fixture gave one
+    /// (CR 601.2d); true when it answered, so the loop probes again.
+    fn share(&mut self, by: usize, divisions: &[u32], at: &mut usize) -> Result<bool, Refusal> {
+        let Some(&n) = divisions.get(*at) else {
+            return Ok(false);
+        };
+        *at += 1;
+        self.pick(by, Arg::Int(i64::from(n)))?;
+        Ok(true)
+    }
+
     /// A lone player target for a spell with no target slot is corpus skew.
     fn untargeted_player(&mut self, h: &str, targets: &[Target], ti: usize) -> Result<(), Refusal> {
         if let ([Target::Player(_)], 0) = (targets, ti)
@@ -467,7 +479,7 @@ impl Driver<'_> {
             Option<bool>,
             bool,
         ),
-        (sp, km, groups): (&[u32], Option<bool>, &[usize]),
+        (sp, km, groups, divisions): (&[u32], Option<bool>, &[usize], &[u32]),
         targets: &[Target],
         choices: &[(u32, CC)],
         costs: &[(&'static str, String)],
@@ -476,7 +488,7 @@ impl Driver<'_> {
         let (mut gi, mut gt, mut kmd, mut woff) = (0, 0, false, None);
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
-        let mut inferred = false;
+        let (mut inferred, mut di) = (false, 0);
         for _ in 0..64 {
             let (p, dn, _, ua) = ok(self.eng.cast_probe(h))?;
             ualt = ua;
@@ -527,6 +539,7 @@ impl Driver<'_> {
                     self.apply(by, Verb::Choose, vec![Arg::Word("target".into()), t])?;
                 }
                 CP::Mode | CP::Target if dn => self.pick(by, Arg::Word("done".into()))?,
+                CP::Share if self.share(by, divisions, &mut di)? => {}
                 CP::CostLeg if ci < costs.len() => {
                     ci += 1;
                     let ch = self.handle(&costs[ci - 1].1)?;

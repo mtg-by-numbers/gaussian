@@ -1,0 +1,75 @@
+# The hand size limit is lifted for the rest of the game (CR 402.2, 611.2a) by
+# a real sorcery (Oracle id 83d8eda7-b8d2-479a-b1ec-de56833a3182) that exiles
+# itself before it gives the rule: the spell has left the stack by then
+# (CR 400.7), yet the rule is p1's and holds. With eight more cards in hand p1
+# discards nothing at its cleanup step, nor at its next turn's, in a four-seat game.
+scenario a-real-sorcery-that-exiles-itself-first-still-lifts-the-hand-size
+cites 402.2
+source cr-rule 402.2
+seats 4
+format commander
+tag turn hand oracle multiplayer
+def "Stand-in Hoard" oracle 83d8eda7-b8d2-479a-b1ec-de56833a3182
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Hoard" as @sage
+card p1 hand "Stand-in Bear" x 8
+card p2 hand "Stand-in Bear" as @spare
+card p2 hand "Stand-in Bear" x 6
+mana p1 {5}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sage exile
+count p1 hand 8
+
+# The cleanup step of the turn discards nothing: the game goes on to p2.
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+count p1 hand 8
+
+# Another seat's hand is still cut at its cleanup step.
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @spare
+
+[expect]
+count p2 hand 7
+zone @spare graveyard
+
+# The rule outlasts the turn it was given in: at p1's next cleanup it still
+# keeps all its cards, the eight and the one it drew.
+[actions]
+p3 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+count p1 hand 9

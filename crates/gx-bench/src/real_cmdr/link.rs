@@ -72,7 +72,14 @@ pub struct Pool {
     verdicts: BTreeMap<String, Vec<String>>,
     /// Legality status codes by Oracle id ([`ogram::Release::legalities`]).
     legal: BTreeMap<String, [u8; 7]>,
+    /// The release's directory, to read its dungeon cards on first need.
+    dir: std::path::PathBuf,
+    /// The release's dungeon cards (CR 309.1), read once on first need.
+    dungeons: OnceLock<Option<std::sync::Arc<lower::dungeon::Dungeons>>>,
 }
+
+/// The kinds of a card that ventures or takes the initiative (CR 701.49a, 726.2).
+const VENTURES: [&str; 2] = ["KeywordAction::Venture", "KeywordAction::TakeInitiative"];
 
 impl Pool {
     /// Opens the release's lowered-cache index and reads the verdicts and
@@ -91,6 +98,8 @@ impl Pool {
             slots,
             verdicts,
             legal,
+            dir,
+            dungeons: OnceLock::new(),
         })
     }
 
@@ -124,6 +133,18 @@ impl Pool {
                 }
             }
         }
+    }
+
+    /// The release's dungeon cards, from outside the game (CR 701.49a, 701.49d):
+    /// none when the release cannot be read.
+    fn dungeon_cards(&self) -> &[lower::Lowered] {
+        self.dungeons
+            .get_or_init(|| {
+                let rel = ogram::Release::open(&self.dir).ok()?;
+                lower::dungeon::cards(&rel).ok()
+            })
+            .as_ref()
+            .map_or(&[], |d| d.cards.as_slice())
     }
 
     /// Every lowered card, in Oracle-id order (lowers them all: for the
@@ -320,7 +341,16 @@ fn assemble(
         return Err(Refused::one(OVERSIZE, n as usize, Vec::new()));
     }
     pool.fill(chosen.iter().copied());
-    let cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered(i)).collect();
+    let mut cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered(i)).collect();
+    // A game with a card that ventures or takes the initiative holds the
+    // dungeons from outside the game (CR 701.49a, 701.49d, 726.2), after the
+    // lists' cards: their ids stay the same.
+    if cards
+        .iter()
+        .any(|l| VENTURES.iter().any(|k| l.kinds.contains(*k)))
+    {
+        cards.extend(pool.dungeon_cards());
+    }
     let book = RealBook::of(&cards)
         .map_err(|e| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]))?;
     let facts = deck_facts(&cards, &book.rows, &pool.legal);

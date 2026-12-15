@@ -13,9 +13,12 @@
 //!
 //! The shared lowering refuses this shape twice (`EffectEvaluation::LiveObjects`
 //! and `EffectSubjects::Players`), so this lane answers before either. It
-//! answers only for a rule it lowers: additional land plays, and hexproof for
-//! the controller (CR 702.11c, "you gain hexproof until end of turn"). Every
-//! other rule keeps today's refusals, and so does any player but the controller.
+//! answers only for a rule it lowers: additional land plays, hexproof for the
+//! controller (CR 702.11c), spells cast as though they had flash this turn
+//! (CR 601.3e, `Rule::FlashSpells`, the spell filter kept), and, lasting the
+//! rest of the game (`Indefinite`), no maximum hand size (CR 402.2,
+//! [`Effect::GameRule`]). Every other rule or duration keeps today's refusals,
+//! and so does any player but the controller.
 //!
 //! Hexproof also lowers with `UntilNextTurn` of the controller (CR 611.2a,
 //! 500.1) to [`Effect::TurnRuleUntilYourNextTurn`]; a land-play rule with that
@@ -48,8 +51,9 @@ fn controller(affected: &Value) -> bool {
         && kind(args(players)) == Some("AbilityController")
 }
 
-/// The one rule the change names, when it is `AdditionalLandPlays`
-/// (its count) or `GrantKeyword` of hexproof (no count).
+/// The one rule the change names: `AdditionalLandPlays` (its count),
+/// `GrantKeyword` of hexproof, `SpellTiming` flash (its spell filter) or
+/// `HandSize` unlimited (the last two of a name the second item carries).
 fn named(c: &Value) -> Option<(&str, &Value)> {
     if kind(c) != Some("PlayerRule") {
         return None;
@@ -58,6 +62,10 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
         [(k, v)] if k == "AdditionalLandPlays" || (k == "GrantKeyword" && v.str() == Some("Hexproof")) => {
             Some((k.as_str(), v))
         }
+        [(k, v)] if k == "SpellTiming" && v.get("timing").and_then(Value::str) == Some("Flash") => {
+            v.get("spells").map(|f| (k.as_str(), f))
+        }
+        [(k, v)] if k == "HandSize" && v.str() == Some("Unlimited") => Some((k.as_str(), v)),
         _ => None,
     }
 }
@@ -68,7 +76,7 @@ fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
     let d = a.get("duration").unwrap_or(&Value::Null);
     let until = super::super::effects::your_next_turn(d);
     if k != "CreateContinuousEffect"
-        || !(d.str() == Some("EndOfTurn") || until)
+        || !(d.str() == Some("EndOfTurn") || d.str() == Some("Indefinite") || until)
         || kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source")
         || !matches!(
             a.get("evaluation").and_then(Value::str),
@@ -82,11 +90,24 @@ fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
         return None;
     };
     let (name, n) = named(change)?;
+    // The hand size lasts the rest of the game; every other rule, the turn.
+    if (name == "HandSize") != (d.str() == Some("Indefinite")) {
+        return None;
+    }
     // A key this lane does not read would lower a broader rule: refuse by shape.
     if let Err(e) = super::super::statics::check_keys(a, &[
         "kind", "affected", "changes", "duration", "evaluation", "source",
     ]) {
         return Some(Err(e));
+    }
+    if name == "HandSize" {
+        return Some(Ok(Effect::GameRule(Rule::NoMaxHandSize)));
+    }
+    if name == "SpellTiming" {
+        // CR 601.3e: the rule is for the turn alone.
+        return (!until).then(|| {
+            super::super::filter::filter(n).map(|f| Effect::TurnRule(Rule::FlashSpells(f)))
+        });
     }
     if name == "GrantKeyword" {
         let rule = Rule::Hexproof;

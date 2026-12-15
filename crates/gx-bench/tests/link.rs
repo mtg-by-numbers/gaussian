@@ -455,3 +455,105 @@ fn time_pool_all() {
     );
     assert_eq!(count, fresh.lowered_count());
 }
+
+/// A stand-in card whose ability takes the initiative (CR 726.2), by Oracle id.
+const INITIATIVE: &str = "269a02ca-1425-4b32-81f3-440e1caadb17";
+
+/// A game holding a card that takes the initiative or ventures holds the
+/// release's dungeons from outside the game (CR 701.49a, 701.49d), so the
+/// venture it triggers has a dungeon to begin (CR 726.2, 309.4c); a game
+/// without one links none, and the cards' ids do not move.
+#[test]
+fn an_initiative_card_brings_the_dungeons_into_the_program() {
+    use gx_view::ce::part::Program;
+    let Some(p) = pool() else { return skip() };
+    let plain = p
+        .lowered_ids()
+        .find(|id| *id != INITIATIVE && p.reasons(id).is_empty())
+        .expect("a plain card")
+        .to_owned();
+    let list = |c: &str| link::List {
+        main: vec![(c.to_owned(), 1)],
+        commanders: Vec::new(),
+    };
+    let with = link::link(p, &[list(INITIATIVE)]).expect("links");
+    let without = link::link(p, &[list(&plain)]).expect("links");
+    assert!(
+        without.book.dungeons().is_empty(),
+        "no dungeon without a card that ventures"
+    );
+    let ds = with.book.dungeons();
+    assert!(!ds.is_empty(), "the initiative's dungeon is linked");
+    assert!(
+        ds.iter().all(|d| d.card > 1),
+        "the dungeons follow the lists' cards"
+    );
+    assert_eq!(with.decks, vec![vec![1]], "the list's card keeps id 1");
+}
+
+/// The five basic lands by Oracle id, one per colour.
+const BASICS: [&str; 5] = [
+    "ac8cc74d-e43b-4118-bba0-dfa8b9c04d45",
+    "5b2460a5-6ae5-4cad-ba94-1a9e98e6e4c0",
+    "56719f6a-1a6c-4c0a-8d21-18f7d7350b68",
+    "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+    "5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d",
+];
+
+/// A two-seat real-card game whose decks hold a card that takes the
+/// initiative: the card's ability resolves, the initiative's venture trigger
+/// fires (CR 726.2), the dungeon comes from outside the game (CR 701.49a,
+/// 701.49d) and its first room's ability triggers (CR 309.4c): a dungeon
+/// card of the program is the source of a trigger put on the stack.
+#[test]
+fn a_real_game_that_takes_the_initiative_ventures() {
+    use gx_core::control::Outcome;
+    use gx_bench::real_cmdr::link::Pool;
+    use gx_bench::transition::n4::{Policy, RealWorld, Seating};
+    let Some(p) = pool() else { return skip() };
+    let _: &Pool = p;
+    let mut main = vec![(INITIATIVE.to_owned(), 24)];
+    main.extend(BASICS.iter().map(|b| ((*b).to_owned(), 7)));
+    let list = link::List { main, commanders: Vec::new() };
+    let l = link::link(p, &[list.clone(), list]).expect("links");
+    let dungeons: Vec<u16> = {
+        use gx_view::ce::part::Program;
+        l.book.dungeons().iter().map(|d| d.card).collect()
+    };
+    assert!(!dungeons.is_empty(), "the dungeons are linked");
+    let libs = [l.decks[0].clone(), l.decks[1].clone(), Vec::new(), Vec::new()];
+    let real = Real {
+        lowerable: l.book.len(),
+        decks: libs.clone(),
+        names: l.names.clone(),
+        colours: [0; 4],
+        spells: [24; 4],
+        facts: l.facts.clone(),
+        book: l.book,
+    };
+    let seating = Seating {
+        libraries: libs,
+        commanders: [None; 4],
+        partners: [None; 4],
+        seed: 7,
+        commander: false,
+        options: gx_core::control::game::Options::DEFAULT,
+        policy: Policy::Commander,
+        record: true,
+    };
+    let (mut w, mut d) = RealWorld::seat(real, seating).expect("seats");
+    while w.stats.turns <= 20 {
+        match w.play_j::<gx_state::journal::Full>(&d).expect("plays") {
+            Outcome::Decision(next) => d = next,
+            _ => break,
+        }
+    }
+    let reach = w.reach.as_deref().expect("recorded");
+    let from_room: u32 = dungeons
+        .iter()
+        .map(|&c| reach.counts.triggered.get(usize::from(c)).copied().unwrap_or(0))
+        .sum();
+    println!("link: initiative game casts={} room_triggers={from_room}", w.stats.casts);
+    assert!(w.stats.casts > 0, "the initiative card was cast");
+    assert!(from_room > 0, "a room's ability triggered: the venture happened");
+}

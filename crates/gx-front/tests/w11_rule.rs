@@ -129,3 +129,12 @@ fn the_rest_refuses_by_name() {
     );
     assert!(change(r#"{"kind":"Pump","args":{}}"#).is_none());
 }
+
+/// CR 602.5: "its activated abilities can't be activated" lowers to the one rule
+/// that bars every activation; a filtered one stays refused.
+#[test]
+fn an_activation_prohibition_lowers() {
+    let c = |body: &str| format!(r#"{{"kind":"Rule","args":{{"Prohibit":{body}}}}}"#);
+    assert_eq!(rule_of(&c(r#"{"Activate":"Any"}"#)), Rule::CantActivate);
+    assert!(rule::KINDS.contains(&"ObjectAction::Activate"));
+}
