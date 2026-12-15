@@ -3002,7 +3002,10 @@ impl Canon {
                 // "unless" (a payment or a loss); only the latter, worded "pay ..., or ...", is gaussian's
                 // `UNLESS` (CR 118.12), the former its ordinary `YES` / `NO` choose (`canon.rs`).
                 // Extort (CR 702.101a) asks a bare "pay {cost}?" for an effect.
-                let may = pays_for_an_effect(question.ask) || does_something_then(question.ask, question.detail) || question.verb == "Extort";
+                let may = pays_for_an_effect(question.ask)
+                    || does_something_then(question.ask, question.detail)
+                    || question.verb == "Extort"
+                    || may_then(game.cards.get(game.state.obj(*source).card).text);
                 // gaussian asks a payment only when it can be paid now (CR 118.12; `exec/pay.rs` step 1): otherwise
                 // the decline is the one answer.
                 if find(options, ActionKind::PayCost).is_none() && {
@@ -3098,6 +3101,9 @@ impl Canon {
             // An offer to put targets back into the library, made when none was chosen: there is nothing to do, and
             // gaussian does not ask (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "ShuffleIntoLibrary" && !yes_empties_graveyard(game, me, request) => Answer::No,
+            // Endure (CR 701.63a): a choice between two outcomes, counters or a Spirit token, not a "may"; gaussian's
+            // `CHOOSE` of `MODE` 0 (the counters, printed first) and 1 (the token). Partner B asks it as a yes or no.
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if is_endure(q.verb, q.ask) => self.two_modes(game, me),
             // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian
             // only when there is something to reveal (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "RevealChosenTypeToHand" && !yes_fills_hand(game, me, request) => Answer::No,
