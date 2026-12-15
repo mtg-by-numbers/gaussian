@@ -4,6 +4,7 @@
     python3 -I tools/xengine/fuzz/fuzzdeck.py corpus --facts FACTS.tsv --out DIR \\
         [--pool POOL_OR_IDS] [--pairs N] [--seed S] [--profile mixed|aggro|midrange|control|ramp|chaos] \\
         [--deck-size 60|40] [--partner NAME] [--games-per-pair G] [--weights WEIGHTS.tsv]
+        [--screen-hands] [--judge CMD ...]
     python3 -I tools/xengine/fuzz/fuzzdeck.py self-check [--no-subprocess] [--dump-digests]
 
 Design: tools/xengine/README.md ("Fuzzed corpora"), epic #3685 / F3 #3690 / F4 #3691.
@@ -456,9 +457,42 @@ def generate_deck(cards, pool_hash, facts_hash, profile="mixed", run_seed=1, ind
     raise ValueError(f"deck index={index} profile={profile} rejected after {manabase.MAX_DECK_ATTEMPTS} attempts")
 
 
+MAX_JUDGE_ROUNDS, HAND_SIZE, HAND_LANDS, SCREEN_SPAN = 6, 7, (2, 5), 64
+
+
+def hand_lands(entries, cards, game_seed, seat):
+    """Lands in a seven-card hand drawn from the deck by a seeded shuffle (a stand-in: it is not either engine's shuffle)."""
+    cs = [is_land(cards[o]) for o, n in entries for _ in range(n)]
+    st = seed.seat_seed(game_seed, seat)
+    for i in range(len(cs) - 1, len(cs) - 1 - HAND_SIZE, -1):
+        st = seed.splitmix64(st)
+        j = seed.below(st, i + 1)
+        cs[i], cs[j] = cs[j], cs[i]
+    return sum(cs[-HAND_SIZE:])
+
+
+def screen_seeds(decks, cards, first, count):
+    """The first `count` seeds from `first` up whose opening hands hold between 2 and 5 lands for both seats."""
+    got, s = [], first
+    while len(got) < count and s < first + SCREEN_SPAN * count:
+        if all(HAND_LANDS[0] <= hand_lands(d["entries"], cards, s, k) <= HAND_LANDS[1] for k, d in enumerate(decks)):
+            got.append(s)
+        s += 1
+    if len(got) < count:
+        raise ValueError(f"hand screen found {len(got)} of {count} seeds from {first}")
+    return got
+
+
 def write_corpus(cards, pool_hash, facts_hash, out_dir, pairs=4, run_seed=1, profile="mixed",
-                 deck_size=DEFAULT_DECK_SIZE, partner="sister", games_per_pair=8):
-    """Write corpus: decks/pXX/{a,b}-<COL>.{txt,ids.tsv}, decks.tsv, corpus.toml and CORPUS.json."""
+                 deck_size=DEFAULT_DECK_SIZE, partner="sister", games_per_pair=8, screen_hands=False, rounds=None):
+    """Write corpus: decks/pXX/{a,b}-<COL>.{txt,ids.tsv}, decks.tsv, corpus.toml and CORPUS.json.
+
+    Each pair lists its `seeds`: pair i plays i*G+1 ..= i*G+G (lockstep.py's rule), or with `screen_hands`
+    the first G seeds from there whose opening hands pass `screen_seeds`. `rounds` maps a pair id to the
+    judge round that regenerated it (0 when absent): that round is part of the deck index, so a pair
+    judged out is dealt different decks.
+    """
+    rounds = rounds or {}
     if validate_deck_size(deck_size) and pairs < 1:
         raise ValueError(f"pairs must be >= 1, got {pairs}")
     out = Path(out_dir)
@@ -472,15 +506,16 @@ def write_corpus(cards, pool_hash, facts_hash, out_dir, pairs=4, run_seed=1, pro
     for p in range(pairs):
         pid, pdir = f"p{p:0{width}d}", out / "decks" / f"p{p:0{width}d}"
         pdir.mkdir(parents=True, exist_ok=True)
-        pair_kv = []
+        pair_kv, pair_decks = [], []
         for seat_idx, prefix in enumerate(("a", "b")):
             deck = generate_deck(cards, pool_hash, facts_hash, profile=profile, run_seed=run_seed,
-                                 index=2 * p + seat_idx, deck_size=deck_size, colour_uses=c_uses,
+                                 index=2 * p + seat_idx + 4096 * rounds.get(pid, 0), deck_size=deck_size, colour_uses=c_uses,
                                  card_uses=u_uses, stats=stats)
             record_deck_usage(deck, c_uses, u_uses)
             stem = f"{prefix}-{deck['colour_code']}"
             (pdir / f"{stem}.txt").write_bytes(deck["txt_bytes"])
             (pdir / f"{stem}.ids.tsv").write_bytes(deck["ids_bytes"])
+            pair_decks.append(deck)
             pair_kv.append(f'"{stem}.txt" = "{deck["txt_sha256"]}"')
             tsv_rows.append({**deck, "pair": pid, "seat": seat_idx, "profile": profile, "colours": deck["colour_code"]})
             decks_meta.append({"pair": pid, "seat": seat_idx, "index": deck["index"], "filename": f"{stem}.txt",
@@ -493,15 +528,44 @@ def write_corpus(cards, pool_hash, facts_hash, out_dir, pairs=4, run_seed=1, pro
                                "curve": {str(k): v for k, v in deck["curve"].items()},
                                "curve_targets": ({str(k): v for k, v in deck["curve_targets"].items()} if deck["curve_targets"] else None),
                                "txt_sha256": deck["txt_sha256"], "ids_sha256": deck["ids_sha256"]})
-        toml += ["[[pair]]", f'id = "{pid}"', f"decks = {{ {', '.join(pair_kv)} }}", ""]
+        first = p * games_per_pair + 1
+        seeds = screen_seeds(pair_decks, cards, first, games_per_pair) if screen_hands else list(range(first, first + games_per_pair))
+        toml += ["[[pair]]", f'id = "{pid}"', f"decks = {{ {', '.join(pair_kv)} }}", f"seeds = [{', '.join(map(str, seeds))}]", ""]
     (out / "corpus.toml").write_text("\n".join(toml), encoding="utf-8")
     (out / "decks.tsv").write_text(manabase.format_decks_tsv(tsv_rows), encoding="utf-8")
     dshare = manabase.degenerate_share(stats)
     meta = {"schema": CORPUS_SCHEMA, "name": name, "family": family, "fuzz_version": FUZZ_VERSION, "profile": profile,
-            "seed": int(run_seed), "deck_size": deck_size, "pool_hash": pool_hash, "facts_hash": facts_hash, "pairs": pairs,
+            "seed": int(run_seed), "deck_size": deck_size, "screen_hands": bool(screen_hands),
+            "judge_rounds": {k: v for k, v in sorted(rounds.items()) if v}, "pool_hash": pool_hash, "facts_hash": facts_hash, "pairs": pairs,
             "stats": {**stats, "degenerate_share": manabase.format_fraction_4dp(dshare)}, "decks": decks_meta}
     (out / "CORPUS.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return meta
+
+
+def run_judge(cmd, out_dir):
+    """Pairs one engine's deck check refuses: `cmd` plus the corpus directory, one pair id per stdout line."""
+    r = subprocess.run([*cmd, str(out_dir)], capture_output=True, text=True, check=True)
+    return {ln.strip() for ln in r.stdout.splitlines() if ln.strip()}
+
+
+def judge_loop(write, judges, out_dir, max_rounds=MAX_JUDGE_ROUNDS):
+    """Write the corpus, ask every judge, regenerate the pairs refused, and ask again: at most `max_rounds` rounds.
+
+    `write(rounds)` writes the corpus and returns its meta; a judge is `judge(out_dir)` returning refused pair
+    ids. Raises ValueError naming the pairs still refused after the last round.
+    """
+    rounds, refused = {}, set()
+    for rnd in range(max_rounds):
+        meta = write(dict(rounds))
+        refused = set().union(*(j(out_dir) for j in judges)) if judges else set()
+        if not refused:
+            return meta
+        known = {d["pair"] for d in meta["decks"]}
+        if refused - known:
+            raise ValueError(f"judge named pairs not in the corpus: {sorted(refused - known)}")
+        for pid in refused:
+            rounds[pid] = rounds.get(pid, 0) + 1
+    raise ValueError(f"{len(refused)} pairs still refused after {max_rounds} rounds: {sorted(refused)}")
 
 
 SYNTH_HEADER = ("oracle_id\tname\tfaces\tlayout\tmana_value\tpip_w\tpip_u\tpip_b\tpip_r\tpip_g\tpip_c\tgeneric\tsnow\thybrid\t"
@@ -596,8 +660,9 @@ def main(argv=None):
     for f, kw in (("--facts", {"required": True}), ("--pool", {}), ("--out", {"required": True}),
                   ("--pairs", {"type": int, "default": 4}), ("--seed", {"type": int, "default": 1}),
                   ("--profile", {"choices": PROFILES, "default": "mixed"}), ("--deck-size", {"type": int, "default": DEFAULT_DECK_SIZE}),
-                  ("--weights", {}), ("--partner", {"default": "sister"}), ("--games-per-pair", {"type": int, "default": 8})):
+                  ("--weights", {}), ("--partner", {"default": "sister"}), ("--judge", {"action": "append", "default": []}), ("--games-per-pair", {"type": int, "default": 8})):
         cp.add_argument(f, **kw)
+    cp.add_argument("--screen-hands", action="store_true")
     sc = sub.add_parser("self-check", help="verify golden digests and determinism across PYTHONHASHSEED")
     for f in ("--no-subprocess", "--dump-digests"):
         sc.add_argument(f, action="store_true")
@@ -606,8 +671,10 @@ def main(argv=None):
         if a.cmd == "corpus":
             validate_deck_size(a.deck_size)
             cards, ph, fh = load_facts_and_pool(a.facts, a.pool, a.weights)
-            meta = write_corpus(cards, ph, fh, a.out, pairs=a.pairs, run_seed=a.seed, profile=a.profile,
-                                deck_size=a.deck_size, partner=a.partner, games_per_pair=a.games_per_pair)
+            write = lambda rounds: write_corpus(cards, ph, fh, a.out, pairs=a.pairs, run_seed=a.seed, profile=a.profile,
+                                                deck_size=a.deck_size, partner=a.partner, games_per_pair=a.games_per_pair,
+                                                screen_hands=a.screen_hands, rounds=rounds)
+            meta = judge_loop(write, [lambda d, c=c: run_judge(c.split(), d) for c in a.judge], a.out)
             print(f"fuzzdeck corpus: {meta['name']} ({meta['pairs']} pairs, deck_size={meta['deck_size']}, hash={ph[:8]})")
         elif a.dump_digests:
             print(json.dumps(self_check_digests(), sort_keys=True))
