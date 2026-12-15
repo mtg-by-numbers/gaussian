@@ -46,6 +46,7 @@ files! {
     seed_u64 = "seed_u64.rs",
     session = "session.rs",
     session_life = "session_life.rs",
+    shadow_prog = "shadow_prog.rs",
     soak = "soak.rs",
     spellbench_combat = "spellbench_combat.rs",
     spellbench_core = "spellbench_core.rs",

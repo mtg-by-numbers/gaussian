@@ -16,6 +16,7 @@ pub mod record;
 pub mod sbagent;
 pub mod search_settings;
 pub mod session;
+pub mod shadow;
 pub mod spellbench;
 pub mod table;
 pub mod view;
