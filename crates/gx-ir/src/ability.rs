@@ -335,6 +335,16 @@ pub enum Repl {
     /// instead": the seat energy counters an `AddCounters` row puts on its
     /// controller, times `n` (CR 107.14, 614.1a, 122.1).
     GetEnergyTimes(u8),
+    // #2394 RS-614-17d (D-LABEL append)
+    /// "Cards passing `cards` (in `from`) can't enter the battlefield": a
+    /// "can't" effect on an entering object (CR 614.17d, 614.17c), `from`
+    /// the zone they come from, or any zone when `None`.
+    CantEnter {
+        /// What cannot enter.
+        cards: Filter,
+        /// The zone it must come from; `None` is every zone.
+        from: Option<Zone>,
+    },
 }
 
 /// One ability of a face.

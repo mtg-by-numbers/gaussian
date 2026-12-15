@@ -313,6 +313,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::DiesInstead { .. }
                 | Repl::SelfToLibraryShuffled { .. }
                 | Repl::RegenerateSelf
+                | Repl::CantEnter { .. }
                 | Repl::UmbraArmor,
             ) => {}
             Ability::Anchored { ability, .. } => {
