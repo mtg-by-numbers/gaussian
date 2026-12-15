@@ -329,7 +329,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
         Casting::If(cond, rule) => {
-            crate::routine::m1p::costred::conditional(cond, rule, st, &rows.records)?
+            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows);
         }
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,

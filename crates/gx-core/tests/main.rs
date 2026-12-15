@@ -30,6 +30,7 @@ files! {
     alternative_cost_taps = "alternative_cost_taps.rs",
     amount_negative = "amount_negative.rs",
     anchor_words = "anchor_words.rs",
+    and_costred = "and_costred.rs",
     another_target = "another_target.rs",
     ascend_lapsed = "ascend_lapsed.rs",
     ascend_static = "ascend_static.rs",
