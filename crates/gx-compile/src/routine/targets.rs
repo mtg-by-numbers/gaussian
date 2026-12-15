@@ -407,6 +407,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageToControllerBySource
         | Filter::Transformed
         | Filter::Unblocked
+        | Filter::HadToAttack
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn

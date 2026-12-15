@@ -391,7 +391,7 @@ impl Active {
                     .get(usize::from(o.slot))
                     .is_some_and(chars::is_commander),
             // A spell on the stack is not attacking (CR 508.1b).
-            defender: pf::defender::NONE,
+            defender: 0,
             // CR 122.1: a cost modifier's filter compiles no counters atom.
             counters: 0,
             printed: 0,
@@ -452,7 +452,7 @@ pub(super) fn face_candidate(
         obj: 0,
         commander,
         // A spell on the stack is not attacking (CR 508.1b).
-        defender: pf::defender::NONE,
+        defender: 0,
         // CR 122.1: a site that compiles no counters atom (`filter::compile`
         // refuses `engine:counter filter site`) reads no count.
         counters: 0,

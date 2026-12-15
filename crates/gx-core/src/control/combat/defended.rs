@@ -236,6 +236,21 @@ pub(crate) fn is_unblocked_attacker<B: ?Sized>(r: &Regions<'_, B>, si: usize) ->
     })
 }
 
+/// Whether slot `si` is an attacker whose row says it had to attack (CR 506.7):
+/// the bit the declaration set, kept until the combat ends.
+pub(crate) fn had_to_attack<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> bool {
+    let n = super::rows(r.combat).min(r.combatants.len());
+    r.combatants.get(..n).is_some_and(|rows| {
+        rows.iter().any(|c| {
+            c.obj != 0
+                && c.flags & gx_state::event::emit::combat_role::MASK
+                    == gx_state::event::emit::combat_role::ATTACKER
+                && usize::from(ObjRef::from_u32(c.obj).slot) == si
+                && c.flags & gx_state::event::emit::combat_flag::HAD_TO != 0
+        })
+    })
+}
+
 /// The [`gx_prog::filter::defender`] code of slot `si` for controller `you`
 /// (CR 508.1b, 509.1h, 508.7a): seat code, [`UNBLOCKED`](gx_prog::filter::defender::UNBLOCKED)
 /// (only when `f` tests it) and the declared seat plus 1 in the high nibble.
@@ -246,18 +261,23 @@ pub(crate) fn defender_code<B: ?Sized>(
     si: usize,
     you: u8,
     f: &Filter,
-) -> u8 {
-    let mut code = attacked_seat(r, si).map_or(gx_prog::filter::defender::NONE, |s| {
+) -> u16 {
+    let seat = attacked_seat(r, si).map_or(gx_prog::filter::defender::NONE, |s| {
         gx_prog::filter::defender::code(s, you)
-    }) | super::declared::declared_bits(r, si)
-        << gx_prog::filter::defender::DECLARED_SHIFT;
+    });
+    let mut code = u16::from(seat)
+        | u16::from(super::declared::declared_bits(r, si))
+            << gx_prog::filter::defender::DECLARED_SHIFT;
+    if f.reads_had_to() && had_to_attack(r, si) {
+        code |= gx_prog::filter::defender::HAD_TO;
+    }
     if f.reads_unblocked() && is_unblocked_attacker(r, si) {
-        code |= gx_prog::filter::defender::UNBLOCKED;
+        code |= u16::from(gx_prog::filter::defender::UNBLOCKED);
     }
     // CR 506.4c: an attacker of a permanent: only a filter that may hold the
     // planeswalker atom pays for the controller of the permanent.
-    if code & gx_prog::filter::defender::SEAT_MASK == 0 && f.may_read_walker() {
-        code |= walker_code(r, v, (si, you), f);
+    if code & u16::from(gx_prog::filter::defender::SEAT_MASK) == 0 && f.may_read_walker() {
+        code |= u16::from(walker_code(r, v, (si, you), f));
     }
     code
 }

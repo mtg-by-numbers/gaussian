@@ -25,7 +25,7 @@ fn attacked() -> filter::Filter {
 /// now as `live`.
 fn cand(declared: Option<u8>, live: u8) -> Candidate {
     Candidate {
-        defender: declared.map_or(0, |s| (s + 1) << defender::DECLARED_SHIFT) | live,
+        defender: declared.map_or(0, |s| u16::from(s + 1) << defender::DECLARED_SHIFT) | u16::from(live),
         ..Candidate::default()
     }
 }

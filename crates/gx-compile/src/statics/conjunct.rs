@@ -95,8 +95,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         }
         // CR 712.6: the walk tests no status atom; refused by name.
         Filter::Transformed => return Err(atom("transformed")),
-        // CR 509.1h: unblocked status reads combat rows and step, not a static walk.
-        Filter::Unblocked => return Err(atom("unblocked")),
+        // CR 509.1h, 506.7: unblocked and had-to-attack read combat rows, not a static walk.
+        Filter::Unblocked | Filter::HadToAttack => return Err(atom("a combat row")),
         // CR 120.2a, 120.3, 403.4, 508.6: per-object this-turn history reads the
         // facts word, handled by the program scope (`program_scope`).
         Filter::EnteredThisTurn

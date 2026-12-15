@@ -336,7 +336,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }) else {
         return false;
     };
-    let Some(c) = source_candidate(g, prog, (&t.filter, &ch), (&v, si, obj)) else {
+    let Some(c) = source_candidate(g, prog, (&t.filter, &ch), (&v, si, obj), ctl) else {
         return false;
     };
     let mut cx = FilterCx {
@@ -396,6 +396,7 @@ fn source_candidate<G: EmitStore + Source + ?Sized>(
     prog: &dyn Program,
     (f, ch): (&pf::Filter, &gx_state::store::d06_layers::ChEntry),
     (v, si, obj): (&gx_view::derive::View<'_>, Option<usize>, u32),
+    you: u8,
 ) -> Option<pf::Candidate> {
     // CR 903.3: a departed commander still answers its card's marker.
     let slots = g.regions().slots;
@@ -408,6 +409,10 @@ fn source_candidate<G: EmitStore + Source + ?Sized>(
         return (!f.reads_worn()).then_some(c);
     };
     let r = g.regions();
+    // CR 506.7, 508.1b: the combat read, from the combatant table.
+    if f.reads_combat_defender() {
+        c.defender = crate::control::combat::defender_code(&r, v, si, you, f);
+    }
     // A wrong read: the source's counters are never counted.
     if !gx_state::mutant::on("damage-source-counters-unread") {
         chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));

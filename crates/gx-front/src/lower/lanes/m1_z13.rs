@@ -123,6 +123,25 @@ fn is_leaves_subject_if(ii: &Value, ev: &Value) -> bool {
         && args(ii).get("filter").is_some_and(|f| !has_counters(f))
 }
 
+/// The `sources` filter of a combat damage event whose subject is its source
+/// (CR 510.2, 603.2).
+fn combat_damage_sources(ev: &Value) -> Option<&Value> {
+    let d = ev.get("Damage")?;
+    (d.get("kind").and_then(Value::str) == Some("Combat")
+        && d.get("subject").and_then(Value::str) == Some("Source"))
+    .then(|| d.get("sources"))
+    .flatten()
+}
+
+/// Whether `ii` is an `ObjectMatches(EventSubject, _)` on a combat damage
+/// trigger (CR 506.7, 603.4): the creature that dealt the damage, as it
+/// dealt it, so the filter conjoins onto the event's `sources`.
+fn is_damage_subject_if(ii: &Value, ev: &Value) -> bool {
+    subject_of(ii) == Some(true)
+        && combat_damage_sources(ev).is_some()
+        && args(ii).get("filter").is_some_and(|f| !has_counters(f))
+}
+
 /// Whether a triggered ability's body or leaves-battlefield intervening-if
 /// tests its event subject.
 fn exempt(a: &Value, k: &str) -> bool {
@@ -133,7 +152,8 @@ fn exempt(a: &Value, k: &str) -> bool {
         return false;
     };
     if let Some(ii) = t.get("intervening_if")
-        && is_leaves_subject_if(ii, t.get("event").unwrap_or(&Value::Null))
+        && (is_leaves_subject_if(ii, t.get("event").unwrap_or(&Value::Null))
+            || is_damage_subject_if(ii, t.get("event").unwrap_or(&Value::Null)))
     {
         return true;
     }
@@ -209,6 +229,33 @@ fn convert(es: &mut [Effect]) -> usize {
     n
 }
 
+/// A combat damage trigger whose intervening "if" tests the creature that dealt
+/// the damage (CR 506.7, 603.4): the test conjoins onto the event's `sources`.
+fn damage_subject_if(x: &Value, ev: &Value) -> Option<Result<Ability, crate::lower::Refusal>> {
+    if let Some(ii) = x.get("intervening_if")
+        && is_damage_subject_if(ii, ev)
+        && let Some(srcs) = combat_damage_sources(ev)
+        && let Some(cond_f) = args(ii).get("filter")
+    {
+        let merged = Value::Obj(vec![
+            ("kind".into(), Value::Str("AllOf".into())),
+            ("args".into(), Value::Arr(vec![srcs.clone(), cond_f.clone()])),
+        ]);
+        let ev2 = map_members(ev, |k, v| {
+            if k == "Damage" {
+                map_members(v, |dk, dv| if dk == "sources" { merged.clone() } else { dv.clone() })
+            } else {
+                v.clone()
+            }
+        });
+        let x2 = map_members(x, |k, v| {
+            if k == "intervening_if" { Value::Null } else { v.clone() }
+        });
+        return Some(shared_triggered(&x2, &ev2));
+    }
+    None
+}
+
 /// A triggered ability whose body tests its event's object (CR 603.2,
 /// 608.2h): the shared lowering of the ability with that test read as a
 /// source test, then the test turned into the event subject's. Also handles
@@ -236,6 +283,9 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
             if k == "intervening_if" { Value::Null } else { v.clone() }
         });
         return Some(shared_triggered(&x2, &ev2));
+    }
+    if let Some(r) = damage_subject_if(x, ev) {
+        return Some(r);
     }
     let body = x.get("body")?;
     let (mut subject, mut source) = (0, 0);

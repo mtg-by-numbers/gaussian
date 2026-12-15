@@ -535,7 +535,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
-        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch));
+        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch, ctl));
         came_from(&mut c, (t, e), at, r.n);
         control_change::prior_controller(&mut c, slot, t, at);
         let attached = if t.filter.reads_attached() {
@@ -692,7 +692,7 @@ fn fill_subject<B: ?Sized>(
     f: &pf::Filter,
     view: (&gx_view::derive::View<'_>, &dyn Program),
     r: &gx_state::event::emit::Regions<'_, B>,
-    (si, ch): (Option<usize>, &gx_state::store::d06_layers::ChEntry),
+    (si, ch, you): (Option<usize>, &gx_state::store::d06_layers::ChEntry, u8),
 ) {
     crate::facts::fill_turn_history_opt(c, f, r, si);
     // CR 702.51a: the face the subject has, live or held (a cast event's is a spell
@@ -705,6 +705,10 @@ fn fill_subject<B: ?Sized>(
         c.family = 0;
     }
     if let Some(si) = si {
+        // CR 506.7, 508.1b: the combat read, from the combatant table.
+        if f.reads_combat_defender() {
+            c.defender = crate::control::combat::defender_code(r, view.0, si, you, f);
+        }
         // A wrong read: the subject's counters are never counted.
         if !gx_state::mutant::on("trigger-subject-counters-unread") {
             chars::fill_counters(c, f, r.counter_spill, r.slots.get(si));

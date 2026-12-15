@@ -519,7 +519,7 @@ impl Filter {
                 // CR 508.1b: the seat the combat table's attacker row names,
                 // which declarations and removals write (`COMBAT`).
                 // CR 509.1h, 702.49c: unblocked status reads combat rows too.
-                atom::ATTACKING_SEAT | atom::UNBLOCKED => own |= f::COMBAT,
+                atom::ATTACKING_SEAT | atom::UNBLOCKED | atom::HAD_TO_ATTACK => own |= f::COMBAT,
                 // CR 508.7a: the declared defender is the facts word's field.
                 atom::ATTACKED_CONTROLLER_THIS_COMBAT => ctx |= f::DESIGNATION,
                 // CR 310.9e: the candidate's controller, and the protector
@@ -600,9 +600,10 @@ pub struct Candidate {
     pub commander: bool,
     /// The seat it attacks, as a [`defender`] code (CR 508.1b) in the low
     /// nibble, and the seat it was declared against plus 1 (CR 508.7a) in the
-    /// high one ([`defender::declared`]); filled only for a filter that
+    /// high one ([`defender::declared`]), and the [`defender::HAD_TO`] bit (CR
+    /// 506.7); filled only for a filter that
     /// [reads it](Filter::reads_defender).
-    pub defender: u8,
+    pub defender: u16,
     /// The count of the counter kind the filter's [`atom::COUNTERS`] atom
     /// names (CR 122.1), clamped to `i16::MAX`: filled only for a filter that
     /// [reads it](Filter::reads_counters), else 0.

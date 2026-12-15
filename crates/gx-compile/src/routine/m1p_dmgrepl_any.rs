@@ -172,6 +172,7 @@ fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::Attacking
         | Filter::Blocking
         | Filter::Unblocked
+        | Filter::HadToAttack
         | Filter::AttackingPlayer(_)
         | Filter::AttackingPlayerOrWalker(_)
         | Filter::AttackedControllerThisCombat

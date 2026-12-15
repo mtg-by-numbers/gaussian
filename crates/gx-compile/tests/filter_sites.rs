@@ -197,7 +197,7 @@ fn listed(f: &Filter) {
         | F::Unblocked | F::EnteredThisTurn | F::WasDealtDamageThisTurn
         | F::AttackedThisTurn | F::DealtDamageThisTurn | F::AttachedTo(_) | F::Modified
         | F::Equipped | F::Enchanted | F::HasFamily(_) | F::AttackingPlayerOrWalker(_)
-        | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached => {}
+        | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack => {}
     }
 }
 

@@ -436,7 +436,7 @@ ordinal = 45
 name = "DeclareAttacker"
 group = "combat"
 writes = ["COMBAT", "HISTORY"]
-payload = [{ operand = "seat", width = 4, means = "attacking seat, layer 2's controller of the attacker (none: the store's)" }, { operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "target" }, { operand = "c", width = 24, means = "a permanent target's layer-2 controller plus one (0: the store's)" }, { operand = "flags", width = 4, means = "entered" }]
+payload = [{ operand = "seat", width = 4, means = "attacking seat, layer 2's controller of the attacker (none: the store's)" }, { operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "target" }, { operand = "c", width = 24, means = "a permanent target's layer-2 controller plus one (0: the store's)" }, { operand = "flags", width = 4, means = "bit 0 entered, not declared (CR 508.4); bit 1 had to attack: an effect required it to attack as it was declared (CR 506.7)" }]
 names = "508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking`"
 
 [[kind]]

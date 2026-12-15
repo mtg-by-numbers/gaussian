@@ -194,6 +194,13 @@ pub const SOURCE_NAME: u8 = 40;
 /// bit [`turn_history::ACTIVATED`].
 pub const ACTIVATED_THIS_TURN: u8 = 41;
 
+/// The candidate is an attacking creature that had to attack this combat
+/// (CR 506.7): `EQ` is, `NE` is not. Read against
+/// [`Candidate::defender`](super::Candidate::defender)'s
+/// [`defender::HAD_TO`](super::defender::HAD_TO) bit, which the combatant row's
+/// `HAD_TO` flag sets from the declaration until the combat ends.
+pub const HAD_TO_ATTACK: u8 = 42;
+
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
     (POWER, "POWER"),
@@ -240,6 +247,7 @@ pub const ALL: &[(u8, &str)] = &[
     (CONTROLLER_TARGET_PLAYER, "CONTROLLER_TARGET_PLAYER"),
     (SOURCE_NAME, "SOURCE_NAME"),
     (ACTIVATED_THIS_TURN, "ACTIVATED_THIS_TURN"),
+    (HAD_TO_ATTACK, "HAD_TO_ATTACK"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

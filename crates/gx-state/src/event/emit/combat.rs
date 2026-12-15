@@ -74,7 +74,7 @@ pub mod row_flag {
     pub const BLOCKED: u8 = 4;
     /// Forced unblocked by an effect.
     pub const FORCED_UNBLOCKED: u8 = 8;
-    /// Had to attack (CR 508.1d).
+    /// Had to attack (CR 506.7, 508.1d): an effect required it to attack as it was declared.
     pub const HAD_TO: u8 = 16;
     /// Entered attacking or blocking, not declared (CR 508.4, 509.4).
     pub const ENTERED: u8 = 32;
@@ -90,6 +90,9 @@ pub const PAIR: u16 = 0x8000;
 const NO_ROW: u16 = 0xFFFF;
 /// `DeclareAttacker` and `DeclareBlocker` `flags` bit 0: entered, not declared.
 const ENTERED: u8 = 1;
+/// `DeclareAttacker` `flags` bit 1: an effect required it to attack as it was
+/// declared (CR 506.7), kept as [`row_flag::HAD_TO`].
+pub const HAD_TO_ATTACK: u8 = 2;
 /// `DeclareBlocker` `flags` bit 2: no blocker, the attacker `a` becomes blocked
 /// (CR 509.1h, 509.3c).
 const BECOME_BLOCKED: u8 = 4;
@@ -328,7 +331,13 @@ impl<B: MarkOps> Regions<'_, B> {
         c.obj = ev.a;
         c.target = ev.b;
         c.declared_target = ev.b;
-        c.flags = role::ATTACKER | if entered { row_flag::ENTERED } else { 0 };
+        c.flags = role::ATTACKER
+            | if entered { row_flag::ENTERED } else { 0 }
+            | if ev.flags() & HAD_TO_ATTACK != 0 && !entered {
+                row_flag::HAD_TO
+            } else {
+                0
+            };
         self.put_row(i, c);
         if attacked {
             let mut t = Combatant::ZERO;

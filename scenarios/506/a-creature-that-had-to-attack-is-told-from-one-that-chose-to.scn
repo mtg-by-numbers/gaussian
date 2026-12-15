@@ -1,0 +1,65 @@
+# CR 506.7: a creature "had to attack" if an effect required it to attack as
+# attackers were declared, and a creature that chose to attack did not. A real
+# permanent (Oracle id 81dad7c5-5950-4c45-adb0-cf1a15a74250) of p1 triggers
+# when a creature deals combat damage to one of p1's opponents, if that
+# creature had to attack this combat. Four seats: p2's creature must attack
+# (stand-in AD, 4ac9116f-36bc-4d71-b696-d6ee064e1d58); p2's other creature
+# attacks by choice. Both hit p3 unblocked, and only the first one triggers.
+scenario a-creature-that-had-to-attack-is-told-from-one-that-chose-to
+cites 506.7
+source cr-rule 506.7
+seats 4
+format commander
+tag combat trigger multiplayer oracle
+def "Stand-in Watcher" oracle 81dad7c5-5950-4c45-adb0-cf1a15a74250
+def "Stand-in AD" oracle 4ac9116f-36bc-4d71-b696-d6ee064e1d58
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @watcher
+card p2 battlefield "Stand-in AD" as @forced
+card p2 battlefield "Stand-in Bear" as @chosen
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+offered attack @forced p3
+
+[actions]
+p2 attack @forced p3
+
+[expect]
+decision p2 attackers attackers
+offered attack @chosen p3
+
+[actions]
+p2 attack @chosen p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+power @watcher 4
+life p3 33
+count p1 hand 1
