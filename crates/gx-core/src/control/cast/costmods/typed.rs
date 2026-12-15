@@ -113,21 +113,33 @@ pub(super) fn slot_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     })
 }
 
-/// The printed face and the seat a modifier of the source slot `si` counts for,
-/// or `None` when the source works none: a card in the command zone has no
-/// controller, so its owner counts (CR 113.6b, 113.8, 903.6); a permanent that
-/// lost all abilities works none (CR 613.1f).
-pub(super) fn source_of(
+/// The printed face a modifier of the source slot `si` is read from, or `None` when
+/// the slot has none. A card in the command zone is read as printed (CR 113.6b, 903.6).
+/// Cheap: the caller checks the modifier list before [`source_ctl`].
+pub(super) fn source_face(
     prog: &dyn Program,
     (copies, v): (bool, &gx_view::derive::View<'_>),
     (s, si): (&gx_state::store::d01_store_identity_zones::Slot, u16),
     in_command: bool,
-) -> Option<((u16, u8), u8)> {
+) -> Option<(u16, u8)> {
     if in_command {
         let off = gx_state::mutant::on("command-zone-cost-mod-unlisted");
-        return (!off).then(|| ((s.card, s.face), s.owner()));
+        return (!off).then_some((s.card, s.face));
     }
-    let cf = chars::ability_face(prog, copies, s, v.chars, usize::from(si))?;
+    chars::ability_face(prog, copies, s, v.chars, usize::from(si))
+}
+
+/// The seat a modifier of the source slot `si` counts for, or `None` when the source
+/// works none: a card in the command zone has no controller, so its owner counts
+/// (CR 113.6b, 113.8, 903.6); a permanent that lost all abilities works none (CR 613.1f).
+pub(super) fn source_ctl(
+    v: &gx_view::derive::View<'_>,
+    (s, si): (&gx_state::store::d01_store_identity_zones::Slot, u16),
+    in_command: bool,
+) -> Option<u8> {
+    if in_command {
+        return Some(s.owner());
+    }
     let e = chars::get(v, usize::from(si))?;
-    (e.flags & ch_flag::LOST_ALL == 0).then(|| (cf, e.controller()))
+    (e.flags & ch_flag::LOST_ALL == 0).then(|| e.controller())
 }
