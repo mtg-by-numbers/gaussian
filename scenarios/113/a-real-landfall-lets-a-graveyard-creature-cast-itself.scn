@@ -1,0 +1,64 @@
+# A creature card in its owner's graveyard has a landfall trigger that works
+# from there (CR 113.6b): while the card is in its owner's graveyard and it is
+# its owner's turn (an intervening condition, checked as the land enters and
+# again as the trigger resolves, CR 603.4), the trigger lets the owner cast
+# that very card this turn. The permission names the card itself, so it is
+# cast at its own mana cost with the card's normal timing (CR 601.3).
+# A real 3/1 creature with mana cost {1}{B} (Oracle id
+# 2345b243-ed0d-4556-8017-d533db1fbc74) lies in p1's graveyard. It is not
+# castable until p1 plays a land; the land's trigger resolves and it is cast
+# from the graveyard, and resolves onto the battlefield. A second copy in
+# another seat's graveyard hears nothing: the land is not that seat's.
+scenario a-real-landfall-lets-a-graveyard-creature-cast-itself
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag cast graveyard trigger oracle multiplayer
+def "Grave Revenant" oracle 2345b243-ed0d-4556-8017-d533db1fbc74
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 graveyard "Grave Revenant" as @mine
+card p3 graveyard "Grave Revenant" as @theirs
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 battlefield "Stand-in Swamp" as @s2
+card p1 hand "Stand-in Swamp" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Before the land, nothing in a graveyard is offered.
+[expect]
+not-castable-turn @mine
+not-castable-turn @theirs
+
+[actions]
+p1 play @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The trigger resolved: only p1's own card is named.
+[expect]
+decision p1 priority main1
+castable-turn @mine
+not-castable-turn @theirs
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 cast @mine as turn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine battlefield
+zone @theirs graveyard
+not-castable-turn @theirs

@@ -5,7 +5,7 @@
 //! graveyard until end of turn (a tap ability to cast a target Zombie card
 //! from it) is one `CreateContinuousEffect`
 //! over the controller with one `PlayerRule::PlayPermission` of `CastSpell`
-//! for exactly one target card, `filter` `Any`, `origins` `["Graveyard"]`,
+//! for exactly one target card (or the ability's own source card), `filter` `Any`, `origins` `["Graveyard"]`,
 //! `duration` `EndOfTurn` and source the ability's itself. It lowers to
 //! [`Effect::MayCastThisTurn`]: the permission names one designated object,
 //! so both readings of the effect (live and snapshot) name the same card
@@ -109,9 +109,10 @@ fn target_card(p: &Value) -> Result<ObjRef, String> {
     if kind(cards) != Some("One") {
         return Err(deny());
     }
-    // CR 611.2c: exactly one target card, never a set of them.
+    // CR 611.2c: exactly one designated card, never a set of them: a target,
+    // or the ability's own source card ("cast it from your graveyard", CR 113.6b).
     match super::super::filter::set(cards) {
-        Ok(ObjSet::One(o @ ObjRef::Target(_))) => Ok(o),
+        Ok(ObjSet::One(o @ (ObjRef::Target(_) | ObjRef::Source))) => Ok(o),
         _ => Err(deny()),
     }
 }
