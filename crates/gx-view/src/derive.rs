@@ -223,9 +223,7 @@ pub struct Facts<'a> {
     pub format: u8,
     /// The slots (01): `ce`, `chars` and `repl_index` sources.
     pub slots: &'a [Slot],
-    /// The store's slot high-water mark (01 "Slot high-water mark"), at
-    /// most S: every slot at or past it is a never-used free slot, so a
-    /// rebuild that collects from live slots stops there.
+    /// The store's slot high-water mark (01 "Slot high-water mark"), at most S.
     pub slot_high: usize,
     /// The `ce` records (06).
     pub ce: &'a [CeRecord],
@@ -289,14 +287,17 @@ pub trait Source {
     /// The fields views read.
     fn facts(&self) -> Facts<'_>;
 
-    /// The shield pool's free mask (set = free) and rows (07), without
-    /// building [`Facts`]: a caller that reads only these (the cleanup's
-    /// `ShieldEnd` walk, `gx_core::control::leave::shield_ends`) pays two
-    /// loads. The default builds [`Facts`]; a store overrides it with its
-    /// own two fields.
+    /// The shield pool's free mask (set = free) and rows (07), without building
+    /// [`Facts`]: a caller that reads only these pays two loads.
     fn shields_live(&self) -> (&[u32], &[gx_state::store::d07_replacement::Shield]) {
         let f = self.facts();
         (f.shields_free, f.shields)
+    }
+
+    /// The active seat (13-seat-header byte 2), without building [`Facts`].
+    #[inline]
+    fn active_seat(&self) -> u8 {
+        self.facts().active
     }
 }
 
@@ -549,10 +550,8 @@ fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WalkParts<'_>) -> Result<(
     }
 }
 
-/// Refreshes view `v` if stale, after the views it depends on, in dependency
-/// order (D4; 06 "Flow"). Returns what it did. A failed refresh leaves the
-/// view stale (F4). Each view's module reads it after a pull
-/// (`sba_cand::pull`, `chars::get`, `ce::entries`).
+/// Refreshes view `v` if stale, after its dependencies (D4; 06 "Flow").
+/// A failed refresh leaves `v` stale (F4).
 pub fn pull<G, D, P, W>(
     g: &G,
     d: &mut D,

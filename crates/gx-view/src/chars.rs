@@ -224,40 +224,44 @@ pub fn from_bytes(b: &[u8]) -> ChEntry {
 /// Card type bit of a creature (02-signature bit order).
 const CREATURE: u16 = 1 << 3;
 
-/// Whether the object has a power and toughness to read: a noncreature
-/// object has none, even with a printed one, until it is a creature (CR
-/// 208.3, 208.3a); the layer walk still applies the effects that change them.
+/// Whether the object has power/toughness (CR 208.3, 208.3a).
 fn has_size(e: &ChEntry) -> bool {
     types(e) & CREATURE != 0
 }
 
 /// Toughness after layer 7 (CR 613.4; 704.5f, 704.5g read it); 0 for no
 /// value (CR 208.5), as for a noncreature object (CR 208.3).
+#[inline]
 pub fn toughness(v: &View<'_>, slot: usize) -> Option<i16> {
     get(v, slot).map(|e| if has_size(&e) { e.toughness } else { 0 })
 }
 
 /// Power after layer 7; 0 for no value (CR 208.5, 208.3).
+#[inline]
 pub fn power(v: &View<'_>, slot: usize) -> Option<i16> {
     get(v, slot).map(|e| if has_size(&e) { e.power } else { 0 })
 }
 
 /// Card types after layer 4 (02-signature bit order).
+#[inline]
 pub fn types(e: &ChEntry) -> u16 {
     field(sig_of(e), sig::TYPES, 16) as u16
 }
 
 /// Signature status bits (02-signature `status`: bit 13 card, bit 14 permanent).
+#[inline]
 pub fn status(e: &ChEntry) -> u16 {
     field(sig_of(e), sig::STATUS, 16) as u16
 }
 
 /// Colours after layer 5.
+#[inline]
 pub fn colours(e: &ChEntry) -> u8 {
     field(sig_of(e), sig::COLOURS, 8) as u8
 }
 
 /// Keywords after layer 6 (48 bits).
+#[inline]
 pub fn keywords(e: &ChEntry) -> u64 {
     field(sig_of(e), sig::KEYWORDS, 48)
 }
@@ -269,6 +273,7 @@ pub fn version(v: &View<'_>, slot: usize) -> (u32, u16) {
 }
 
 /// Pulls `chars` current (and `ce` before it).
+#[inline]
 pub fn pull<G, D, P, W>(g: &G, d: &mut D, p: &P, w: &mut W) -> Result<Pull, DeriveError>
 where
     G: Source + ?Sized,
@@ -294,6 +299,7 @@ struct Walk<'w, 'f> {
     f: &'w Facts<'f>,
     prog: &'w dyn Program,
     walk: &'w mut [ChEntry],
+    chars: &'w [u8],
     started: &'w mut [u32],
     sets: &'w mut [u32],
     /// Slot-set words below `derived`'s slot high-water mark
@@ -338,6 +344,22 @@ struct Walk<'w, 'f> {
 }
 
 impl Walk<'_, '_> {
+    /// Entry of slot `si`: walked if in R, else committed `chars`.
+    #[inline]
+    pub(super) fn entry(&self, si: usize) -> Option<ChEntry> {
+        if derive::has(self.sets.get(..self.words).unwrap_or(&[]), si) {
+            self.walk.get(si).copied()
+        } else {
+            (si < self.walk.len()).then(|| entry_at(self.chars, si))
+        }
+    }
+
+    #[inline]
+    pub(super) fn entries(&self) -> scope::entries::Entries<'_> {
+        let r = self.sets.get(..self.words).unwrap_or(&[]);
+        scope::entries::Entries::Walk(self.walk, self.chars, r)
+    }
+
     fn fixed_set(&self, effect: u16) -> Option<usize> {
         self.fixed
             .get(..self.nfixed)?
@@ -506,7 +528,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         let keep_links = pool && !r.full;
         let hi = r.parts.dr.high();
         let r_words = words.min(hi.div_ceil(32));
-        count += seed_walk(r, n_entries, r_words, hi, seeded.counted);
+        count += seed_walk(r, n_entries, r_words, hi);
         if n_entries != 0 {
             r.work.started.fill(0);
         }
@@ -578,6 +600,7 @@ fn walk_layers<'a>(
         f: r.facts,
         prog: r.prog,
         walk: &mut *r.work.walk,
+        chars: &*r.parts.chars,
         started: &mut *r.work.started,
         sets: &mut *r.work.sets,
         words: r_words,
@@ -649,7 +672,7 @@ pub(super) fn trace_walk(
     let words = r.parts.dr.s / 32;
     let hi = r.parts.dr.high();
     let r_words = words.min(hi.div_ceil(32));
-    seed_walk(r, n_entries, r_words, hi, seeded.counted);
+    seed_walk(r, n_entries, r_words, hi);
     if n_entries != 0 {
         r.work.started.fill(0);
     }

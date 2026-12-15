@@ -43,10 +43,9 @@
 //! whose dense prefix a count names: the zone order below the zone headers'
 //! total, and the two combat tables below the counts in the combat header.
 //! Each of them writes a row back to the record's `ZERO` (a free zone-order
-//! entry to `END`, a free slot's bit set) on every free path, so every row at
-//! or past the mark already holds those bytes in both buffers. A pool that
-//! does not (`counter_spill`, whose free cell links its free list, and
-//! `lki_spill`, whose free entries chain) is copied whole.
+//! entry to `END`, a free slot's bit set, a free counter spill cell to
+//! `FREE_CELL`) on every free path, so every row at or past the mark already
+//! holds those bytes in both buffers.
 
 macro_rules! copy {
     ($d:expr, $s:expr; $($f:ident),* $(,)?) => { $( $d.$f = $s.$f; )* };
@@ -60,20 +59,36 @@ macro_rules! eq {
 macro_rules! store_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            header, seats, seat_facts, cmd_damage, pad_slots, pad_order, zones,
-            lki_free, lki_spill_pool, pad_control, control, turn_plan,
+            header, cmd_damage, zones,
+            lki_free, lki_spill_pool, control, turn_plan,
             pending_free, delayed_free, trig_free, shields_free, ce_free,
-            locked_free, combat, targets_free, counter_spill, counter_free,
+            locked_free, combat, targets_free, counter_free,
             choices_free, links_free, patches_free, piles_free, stickers_free,
-            history, pad_end,
         )
+    };
+}
+/// Per-seat arrays of the store: copied up to 2 when both buffers are two-seat
+/// games inside a larger layout, else whole.
+macro_rules! store_seat_fields {
+    ($mac:ident!($($pre:tt)*)) => {
+        $mac!($($pre)* seats, seat_facts, history,)
+    };
+}
+/// Store padding rows: always zero in every valid store, skipped on fork.
+macro_rules! store_pad_fields {
+    ($mac:ident!($($pre:tt)*)) => {
+        $mac!($($pre)* pad_slots, pad_order, pad_control, pad_end,)
     };
 }
 macro_rules! derived_fields {
     ($mac:ident!($($pre:tt)*)) => {
-        $mac!($($pre)*
-            generations, pad_repl, pad_trig, pad_sba,
-        )
+        $mac!($($pre)* generations,)
+    };
+}
+/// `derived` padding rows: always zero in every valid `derived`, skipped on fork.
+macro_rules! derived_pad_fields {
+    ($mac:ident!($($pre:tt)*)) => {
+        $mac!($($pre)* pad_repl, pad_trig, pad_sba,)
     };
 }
 /// `derived`'s regions copied to a count the region itself holds ([`ce_bytes`],
@@ -91,9 +106,9 @@ macro_rules! store_pools {
         $mac!($($pre)*
             (lki, lki_free), (pending, pending_free), (delayed, delayed_free),
             (trig_records, trig_free), (shields, shields_free), (ce, ce_free),
-            (locked, locked_free), (targets, targets_free), (choices, choices_free),
-            (links, links_free), (patches, patches_free), (piles, piles_free),
-            (stickers, stickers_free),
+            (locked, locked_free), (targets, targets_free), (counter_spill, counter_free),
+            (choices, choices_free), (links, links_free), (patches, patches_free),
+            (piles, piles_free), (stickers, stickers_free),
         )
     };
 }
@@ -114,8 +129,10 @@ macro_rules! pool_size {
 macro_rules! pool_copy {
     ($d:expr, $s:expr; $(($rows:ident, $mask:ident)),* $(,)?) => {
         $(
-            let n = extent(&$s.$mask, $s.$rows.len()).max(extent(&$d.$mask, $d.$rows.len()));
-            copy_rows(&mut $d.$rows, &$s.$rows, n);
+            let n = extent_pair(&$s.$mask, &$d.$mask, $s.$rows.len());
+            if n != 0 {
+                copy_rows(&mut $d.$rows, &$s.$rows, n);
+            }
         )*
     };
 }
@@ -165,6 +182,7 @@ const COMBAT_PAIRS: usize = core::mem::offset_of!(crate::store::d10_combat::Comb
 /// word are not rows, so they read as free. That is the mark a bounded copy
 /// of the pool's rows stops at: every row at or past it holds the record's
 /// `ZERO` in both buffers.
+#[inline]
 pub fn extent(mask: &[u32], rows: usize) -> usize {
     for w in (0..rows.div_ceil(32).min(mask.len())).rev() {
         let left = rows - w * 32;
@@ -181,9 +199,32 @@ pub fn extent(mask: &[u32], rows: usize) -> usize {
     0
 }
 
+/// `extent(a, rows).max(extent(b, rows))` in one pass over both free masks.
+#[inline]
+fn extent_pair(a: &[u32], b: &[u32], rows: usize) -> usize {
+    let n = rows.div_ceil(32).min(a.len()).min(b.len());
+    for w in (0..n).rev() {
+        let left = rows - w * 32;
+        let keep = if left >= 32 {
+            u32::MAX
+        } else {
+            (1u32 << left) - 1
+        };
+        let used = !(a.get(w).copied().unwrap_or(0) & b.get(w).copied().unwrap_or(0)) & keep;
+        if used != 0 {
+            return w * 32 + (32 - used.leading_zeros() as usize);
+        }
+    }
+    0
+}
+
 /// Copies the first `n` rows of `from` into `to`: the bounded copy one pool,
 /// table or slot region pays, in place of the whole region.
+#[inline]
 fn copy_rows<T: Copy>(to: &mut [T], from: &[T], n: usize) {
+    if n == 0 {
+        return;
+    }
     if let (Some(t), Some(f)) = (to.get_mut(..n), from.get(..n)) {
         t.copy_from_slice(f);
     }
@@ -247,6 +288,39 @@ fn copy_slice(to: &mut [u8], from: &[u8], a: usize, b: usize) {
     }
 }
 
+/// Copies the non-empty event buckets of an index up to `live_bytes`.
+#[inline(always)]
+fn copy_index_buckets(
+    dd: &mut [u8],
+    d: &[u8],
+    mut kinds: u128,
+    zq: u16,
+    (buckets_at, set_bytes, live_bytes): (usize, usize, usize),
+) {
+    while kinds != 0 {
+        let k = kinds.trailing_zeros() as usize;
+        kinds &= kinds - 1;
+        let base = crate::zone::pick(&crate::event::bucket::BASE, k, crate::event::bucket::NONE);
+        if base == crate::event::bucket::NONE {
+            continue;
+        }
+        if k == crate::event::EventKind::ZoneMove as usize {
+            let mut m = zq;
+            while m != 0 {
+                let c = m.trailing_zeros() as usize;
+                m &= m - 1;
+                if c < crate::zone::ZoneClass::COUNT {
+                    let at = buckets_at + (usize::from(base) + c) * set_bytes;
+                    copy_slice(dd, d, at, at + live_bytes);
+                }
+            }
+        } else {
+            let at = buckets_at + usize::from(base) * set_bytes;
+            copy_slice(dd, d, at, at + live_bytes);
+        }
+    }
+}
+
 /// Sparse copy of `repl_index` or `trig_index`: copies entry rows up to
 /// `max(live_rows)`, only the non-empty buckets named by `kinds(d) | kinds(dd)`,
 /// and `by_object`/`next` bounded to `hi`/`live_rows` when both buffers share
@@ -272,33 +346,17 @@ fn copy_index(
     let next_at = by_obj_at + 2 * s;
     let tail_at = next_at + 2 * e;
 
-    let n_rows = live_rows(d, live_at, e).max(live_rows(dd, live_at, e));
-    copy_slice(dd, d, 0, INDEX_ENTRY_BYTES * n_rows);
-    copy_slice(dd, d, live_at, live_at + set_bytes);
+    let n_rows = live_rows_pair(d, dd, live_at, e);
+    let live_bytes = n_rows.div_ceil(8);
+    if n_rows != 0 {
+        copy_slice(dd, d, 0, INDEX_ENTRY_BYTES * n_rows);
+        copy_slice(dd, d, live_at, live_at + live_bytes);
+    }
 
-    let mut kinds = u128_at(d, kinds_at) | u128_at(dd, kinds_at);
-    let zq = (u16_at(d, kinds_at + 16) | u16_at(dd, kinds_at + 16)) as u16;
-    while kinds != 0 {
-        let k = kinds.trailing_zeros() as usize;
-        kinds &= kinds - 1;
-        let base = crate::zone::pick(&crate::event::bucket::BASE, k, crate::event::bucket::NONE);
-        if base == crate::event::bucket::NONE {
-            continue;
-        }
-        if k == crate::event::EventKind::ZoneMove as usize {
-            let mut m = zq;
-            while m != 0 {
-                let c = m.trailing_zeros() as usize;
-                m &= m - 1;
-                if c < crate::zone::ZoneClass::COUNT {
-                    let at = buckets_at + (usize::from(base) + c) * set_bytes;
-                    copy_slice(dd, d, at, at + set_bytes);
-                }
-            }
-        } else {
-            let at = buckets_at + usize::from(base) * set_bytes;
-            copy_slice(dd, d, at, at + set_bytes);
-        }
+    let kinds = u128_at(d, kinds_at) | u128_at(dd, kinds_at);
+    if kinds != 0 && live_bytes != 0 {
+        let zq = (u16_at(d, kinds_at + 16) | u16_at(dd, kinds_at + 16)) as u16;
+        copy_index_buckets(dd, d, kinds, zq, (buckets_at, set_bytes, live_bytes));
     }
     if !is_trig {
         // `repl_index` stores 5 kept sets (`sources` + `counts`) at the top of
@@ -308,17 +366,15 @@ fn copy_index(
     }
     copy_slice(dd, d, kinds_at, by_obj_at);
 
-    let same_by_obj = d.get(next_at - 1) == dd.get(next_at - 1);
-    let same_next = d.get(tail_at - 1) == dd.get(tail_at - 1);
-    if same_by_obj {
-        copy_slice(dd, d, by_obj_at, by_obj_at + 2 * hi);
-    } else {
+    if d.get(next_at - 1) != dd.get(next_at - 1) {
         copy_slice(dd, d, by_obj_at, next_at);
+    } else if n_rows != 0 {
+        copy_slice(dd, d, by_obj_at, by_obj_at + 2 * hi);
     }
-    if same_next {
-        copy_slice(dd, d, next_at, next_at + 2 * n_rows);
-    } else {
+    if d.get(tail_at - 1) != dd.get(tail_at - 1) {
         copy_slice(dd, d, next_at, tail_at);
+    } else if n_rows != 0 {
+        copy_slice(dd, d, next_at, next_at + 2 * n_rows);
     }
     if tail_at < d.len() {
         copy_slice(dd, d, tail_at, d.len());
@@ -327,7 +383,8 @@ fn copy_index(
 
 /// Sparse copy of `sba_cand`: copies the 4-byte `summary`, only the 24 object
 /// check sets whose bit is set in `(summary(d) | summary(dd)) & 0x00FF_FFFF`,
-/// and the fixed tail (seat checks, legend groups, follow_seen).
+/// the 6 seat bytes, the legend groups only when non-empty in either buffer,
+/// and the trailing 4-byte `follow_seen` stamp.
 fn copy_sba_cand(dd: &mut [u8], d: &[u8], dd_gen: &[u8], d_gen: &[u8], s: usize) {
     if view_owed(d_gen, SBA_VIEW) || view_owed(dd_gen, SBA_VIEW) {
         dd.copy_from_slice(d);
@@ -335,6 +392,8 @@ fn copy_sba_cand(dd: &mut [u8], d: &[u8], dd_gen: &[u8], d_gen: &[u8], s: usize)
     }
     let set_bytes = s / 8;
     let tail_at = 4 + 24 * set_bytes;
+    let groups_at = tail_at + 6;
+    let follow_at = groups_at + 4 * set_bytes;
     let mut sum = (u32_at(d, 0) | u32_at(dd, 0)) & 0x00FF_FFFF;
     copy_slice(dd, d, 0, 4);
     while sum != 0 {
@@ -343,7 +402,12 @@ fn copy_sba_cand(dd: &mut [u8], d: &[u8], dd_gen: &[u8], d_gen: &[u8], s: usize)
         let at = 4 + c * set_bytes;
         copy_slice(dd, d, at, at + set_bytes);
     }
-    copy_slice(dd, d, tail_at, d.len());
+    if u32_at(d, groups_at) != 0 || u32_at(dd, groups_at) != 0 {
+        copy_slice(dd, d, tail_at, d.len());
+    } else {
+        copy_slice(dd, d, tail_at, groups_at);
+        copy_slice(dd, d, follow_at, d.len());
+    }
 }
 
 /// Bounded copy of `mana_potential[..ACT_SETS]`: copies the `3 * n` word masks,
@@ -423,21 +487,31 @@ fn spill_bytes(d: &[u8], dd: &[u8], len: usize) -> usize {
 /// `ReplEntry::SIZE`, `TrigEntry::SIZE`; the layout asserts below hold both).
 pub const INDEX_ENTRY_BYTES: usize = 16;
 
-/// One past the highest set bit of the E-bit set at byte `at` of `index`: the
-/// entry rows a fork of the index copies.
+/// One past the highest set bit of the E-bit `live` sets of `a` and `b` at
+/// byte `at`: the entry rows a fork of the index copies.
 ///
 /// Both indexes write an entry row only with its live bit (`add` writes the
 /// row, then sets the bit; a failed `add` writes neither), and zero a row
 /// whenever they clear its bit (`repl_index` `clear`; a full rebuild zero-fills
 /// the region first), so every row at or past this mark is zero.
-fn live_rows(index: &[u8], at: usize, e: usize) -> usize {
-    let set = index.get(at..at + e / 8).unwrap_or(&[]);
-    for (w, chunk) in set.chunks(8).enumerate().rev() {
-        let mut b = [0u8; 8];
-        if let Some(d) = b.get_mut(..chunk.len()) {
-            d.copy_from_slice(chunk);
+#[inline]
+fn live_rows_pair(a: &[u8], b: &[u8], at: usize, e: usize) -> usize {
+    let bytes = e / 8;
+    let sa = a.get(at..at + bytes).unwrap_or(&[]);
+    let sb = b.get(at..at + bytes).unwrap_or(&[]);
+    let (ca, ra) = sa.as_chunks::<8>();
+    let (cb, rb) = sb.as_chunks::<8>();
+    if !ra.is_empty() && ra.len() == rb.len() {
+        let mut v = 0u64;
+        for (i, (&xa, &xb)) in ra.iter().zip(rb).enumerate() {
+            v |= u64::from(xa | xb) << (8 * i);
         }
-        let v = u64::from_le_bytes(b);
+        if v != 0 {
+            return (ca.len() * 64 + 64 - v.leading_zeros() as usize).min(e);
+        }
+    }
+    for (w, (xa, xb)) in ca.iter().zip(cb).enumerate().rev() {
+        let v = u64::from_le_bytes(*xa) | u64::from_le_bytes(*xb);
         if v != 0 {
             return (w * 64 + 64 - v.leading_zeros() as usize).min(e);
         }
@@ -452,7 +526,7 @@ macro_rules! layout {
             use super::{
                 CE_BITMAPS_AT, COMBAT_PAIRS, COMBAT_ROWS, INDEX_ENTRY_BYTES, REPL_VIEW,
                 TRIG_VIEW, ce_bytes, combat_count, copy_act_sets, copy_index, copy_rows,
-                copy_sba_cand, extent, size, spill_bytes, words,
+                copy_sba_cand, extent_pair, size, spill_bytes, words,
             };
             use crate::store::$m::{Derived, N, S, Store};
             use crate::zone;
@@ -479,6 +553,8 @@ macro_rules! layout {
             // none, fails the sum.
             const _: () = assert!(
                 store_fields!(sum!(Store;))
+                    + store_seat_fields!(sum!(Store;))
+                    + store_pad_fields!(sum!(Store;))
                     + store_pools!(pool_size!(Store;))
                     + extent_fields!(sum!(Store;))
                     + size(|x: &Store| &x.slots)
@@ -489,6 +565,7 @@ macro_rules! layout {
             );
             const _: () = assert!(
                 derived_fields!(sum!(Derived;))
+                    + derived_pad_fields!(sum!(Derived;))
                     + size(|x: &Derived| &x.repl_index)
                     + size(|x: &Derived| &x.trig_index)
                     + size(|x: &Derived| &x.sba_cand)
@@ -559,6 +636,13 @@ macro_rules! layout {
                 // The pools' rows to their own marks, read from the free masks
                 // before they are copied.
                 store_pools!(pool_copy!(dg, g;));
+                if N > 2 && g.header.seat_fields[0] == 2 && dg.header.seat_fields[0] == 2 {
+                    copy_rows(&mut dg.seats, &g.seats, 2);
+                    copy_rows(&mut dg.seat_facts, &g.seat_facts, 2);
+                    copy_rows(&mut dg.history, &g.history, 2);
+                } else {
+                    store_seat_fields!(copy!(dg, g;));
+                }
                 store_fields!(copy!(dg, g;));
             }
 
@@ -637,6 +721,8 @@ macro_rules! layout {
             /// equal, the mark buffer compared below its head.
             pub fn live_eq(a: &Store, b: &Store) -> bool {
                 store_fields!(eq!(a, b;))
+                    && store_seat_fields!(eq!(a, b;))
+                    && store_pad_fields!(eq!(a, b;))
                     && store_pools!(pool_eq!(a, b;))
                     && extent_fields!(eq!(a, b;))
                     && a.slots == b.slots
