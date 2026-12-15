@@ -41,7 +41,7 @@ Sources: the bench pages ([method](../bench/methods.md#how-a-number-is-taken), [
 [05](../hld/05-cast-resolve.md), [12](../hld/12-state-blob.md) and [14](../hld/14-speed-alloc.md).
 
 <!-- gen:sources -->
-Numbers from: gaussian commit `1ebd80f8d0` (release profile (fat link-time optimisation, 1 codegen unit); [`bench-baseline.json`](../hld/spec/bench-baseline.json) and [`bench-search-sim.json`](../hld/spec/bench-search-sim.json)); gorge and dirac at gorge commit `28d54c578e` (go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 (read from the binary with `go version -m`); [`bench-reference.json`](../hld/spec/bench-reference.json)). Every number below is generated from those files by `tools/bench/article_charts.py`; Callgrind `Ir` per unit at four seats unless a column says otherwise. Every gorge and dirac number is not reproducible from this repository: their drivers are untracked copies.
+Numbers from: gaussian commit `e9cc0d13e1` (release profile (fat link-time optimisation, 1 codegen unit); [`bench-baseline.json`](../hld/spec/bench-baseline.json) and [`bench-search-sim.json`](../hld/spec/bench-search-sim.json)); gorge and dirac at gorge commit `28d54c578e` (go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 (read from the binary with `go version -m`); [`bench-reference.json`](../hld/spec/bench-reference.json)). Every number below is generated from those files by `tools/bench/article_charts.py`; Callgrind `Ir` per unit at four seats unless a column says otherwise. Every gorge and dirac number is not reproducible from this repository: their drivers are untracked copies.
 <!-- /gen:sources -->
 
 | Kind | Meaning |
@@ -94,7 +94,7 @@ The engine owes the search four things, and each has a price:
 | The search needs | gaussian's mechanism | Price, measured (Callgrind) |
 |---|---|---|
 | list the legal actions | the legal list at every posed decision ([04](../hld/04-control-stack.md)) | `legal` 1,969 per listing (stub cards) |
-| apply one and reach the next decision | `apply` then `step` | `transition` 6,594 (stub cards); `real_game` 11,738 per posed decision (real cards) |
+| apply one and reach the next decision | `apply` then `step` | `transition` 6,595 (stub cards); `real_game` 11,738 per posed decision (real cards) |
 | come back to the root | an undo mark or a fork | `search_mark` 16,539; `fork` 52,377 |
 | hide what the seat cannot see | known masks and a redeal | to be measured |
 <!-- /gen:needs -->
@@ -511,7 +511,7 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 | automatic payment | decisions per cast | 65 of 1,053 posed decisions are mana windows | 65 fewer posed decisions per game; a D = 8 sim by mark +0.7% |
 | decision elision | search points, not rules work | dirac: 170 posed, 833 elided per game | the searched-move count; gaussian would need its own one-option count (its common decisions with two or more actions: 170) |
 | maintained legal lists | the legal list per decision | `legal` 1,969 with stub cards; legal option generation 27,394 of a D = 8 sim | the `cast_cand` and `mana_potential` views are reserved, unbuilt |
-| incremental derived state | apply and rollback | `derive_dirty1` 1,034 against `derive_full` 155,044 | `transition` 14,756 to 6,594, `search_mark` 39,493 to 16,539 over the release-profile baselines (#283 on) |
+| incremental derived state | apply and rollback | `derive_dirty1` 1,034 against `derive_full` 155,044 | `transition` 14,756 to 6,595, `search_mark` 39,493 to 16,539 over the release-profile baselines (#283 on) |
 | zero allocation | allocator and collector time | 0, 0.036 and 7.24 per real decision | gorge: 236 allocations per action tried |
 | determinism | checkable distributed work | Callgrind repeats agree exactly; blob plus actions replays | a worker's result is verified by re-running its actions |
 
@@ -602,5 +602,5 @@ says what the search is today and what is still to be tested.
 
 ---
 
-*Provenance.* Measured at `1ebd80f8d0` on 2026-12-15 12:03 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `5120da851383c12d`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
+*Provenance.* Measured at `e9cc0d13e1` on 2026-12-15 17:36 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `9130145ec090b249`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
 <!-- /gen:provenance -->
