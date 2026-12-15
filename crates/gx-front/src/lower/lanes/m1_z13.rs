@@ -166,6 +166,24 @@ fn convert_cond(c: &mut Cond) -> usize {
     }
 }
 
+/// [`convert`] over the bodies of the token's triggered abilities whose event
+/// names one object: the condition reads that trigger's own event (CR 603.2,
+/// 608.2h), "enchanted creature attacks, ... if it's attacking you". A
+/// trigger whose event names no one object keeps its source test, which the
+/// caller's count then refuses.
+fn convert_token(t: &mut gx_ir::tokens::CreateTokens) -> usize {
+    t.face
+        .abilities
+        .iter_mut()
+        .map(|a| match a {
+            Ability::Triggered { event, body } if evsubj::names_one_object(event) => {
+                convert(&mut body.effects)
+            }
+            _ => 0,
+        })
+        .sum()
+}
+
 /// [`convert_cond`] over every condition of `es`, through the nested effect
 /// lists a trigger body holds.
 fn convert(es: &mut [Effect]) -> usize {
@@ -180,6 +198,11 @@ fn convert(es: &mut [Effect]) -> usize {
             Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => convert(v),
             Effect::ChooseOne(b) => b.iter_mut().map(|v| convert(v)).sum(),
             Effect::ChooseAmong(b) => b.iter_mut().map(|v| convert(v)).sum(),
+            Effect::CreateTokens(t)
+            | Effect::CreateTokenAndAttach(t)
+            | Effect::CreateTokensTapped(t)
+            | Effect::CreateTokensAttached(t, _, _)
+            | Effect::CreateTokensSized(t, _) => convert_token(t),
             _ => 0,
         };
     }
