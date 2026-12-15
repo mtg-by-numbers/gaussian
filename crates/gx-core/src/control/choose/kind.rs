@@ -1,7 +1,8 @@
 //! `gx-core::control::choose::kind`: the choice kinds, the low nibble of a
 //! `Choose` frame's `ckind` byte.
 //!
-//! One constant per family ([`FLOW`], [`LIBRARY`], [`MODAL`], [`DAMAGE`],
+//! Kinds 0 to 15 are the low nibble; a wider one ([`PILE`]) also fills the `kindx`
+//! byte (owner decision 12-15). One constant per family ([`FLOW`], [`LIBRARY`], [`MODAL`], [`DAMAGE`],
 //! [`PAY`], [`OBJECT`], [`NAME`], [`TYPE`], [`COLOUR`], [`WORD`], [`SET`],
 //! [`PLAYER`]) and the ones the parent file handles itself ([`HAND`],
 //! [`PERMANENT`], [`YES_NO`]). A new kind adds its constant here, moves
@@ -100,6 +101,24 @@ pub const OPTION: u8 = 13;
 /// Handled in `choose/player.rs`; posed by [`super::run`], never by an op.
 /// The last of the sixteen the low nibble of `ckind` holds ([`WORD`] is 14).
 pub const PLAYER: u8 = 15;
+/// Any number of the objects of set register `reg` of the destination `Resolve`
+/// frame, in whatever zone they are, as one pile (CR 700.3): "separate those
+/// permanents into two piles". The first kind past the nibble (every bit of
+/// `ckind` is used), so the frame keeps it in its `kindx` byte and its `ckind`
+/// nibble holds [`host`], the kind it is routed as. Handled in `choose/set.rs`;
+/// the pick is the pile (a set, never an object, CR 700.3b) and replaces the
+/// register, the objects stay where they are (CR 700.3c).
+pub const PILE: u8 = 16;
 
 /// The last kind: [`push`](super::push) refuses any past it.
-pub const LAST: u8 = PLAYER;
+pub const LAST: u8 = PILE;
+
+/// The kind a frame of kind `k` is routed as: `k` itself (flag bits and all)
+/// below 16, the family a wide kind borrows its candidates and delivery from
+/// ([`PILE`] is a [`SET`]).
+pub const fn host(k: u8) -> u8 {
+    match k {
+        PILE => SET,
+        _ => k,
+    }
+}
