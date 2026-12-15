@@ -49,6 +49,7 @@ files! {
     autopay_kept_plan = "autopay_kept_plan.rs",
     autopay_mixed_class = "autopay_mixed_class.rs",
     autopay_plan = "autopay_plan.rs",
+    autopay_reserved_victim = "autopay_reserved_victim.rs",
     basic_land_replace = "basic_land_replace.rs",
     batch_rows = "batch_rows.rs",
     battle_protector = "battle_protector.rs",
