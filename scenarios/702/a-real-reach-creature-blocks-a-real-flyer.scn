@@ -1,0 +1,43 @@
+# Reach is a static ability (CR 702.17a) that lets its creature block a creature
+# with flying. p1 attacks p3 with a real flyer; p3 controls a real reach creature
+# and a real creature with no abilities, and only the reach creature is offered
+# as a blocker.
+# Real Oracle cards:
+# - Stand-in Kite (0f51ab3d-aae9-4d8d-a881-e8835dcd7866): a 2/3 with flying.
+# - Stand-in Spider (241ec1fc-cc50-468e-8ee3-f95a82a3e07b): a 1/4 with reach.
+# - Stand-in Wurm (02d50c11-51e3-4b3f-bf3d-3b1775d514f6): a 4/3 with no abilities.
+scenario a-real-reach-creature-blocks-a-real-flyer
+cites 702.17a
+source cr-rule 702.17a
+seats 4
+format commander
+tag combat keyword oracle
+def "Stand-in Kite" oracle 0f51ab3d-aae9-4d8d-a881-e8835dcd7866
+def "Stand-in Spider" oracle 241ec1fc-cc50-468e-8ee3-f95a82a3e07b
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Stand-in Kite" as @kite
+card p3 battlefield "Stand-in Spider" as @spider
+card p3 battlefield "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @kite p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 blockers blockers
+offered block @spider @kite
+not-offered block @wurm @kite

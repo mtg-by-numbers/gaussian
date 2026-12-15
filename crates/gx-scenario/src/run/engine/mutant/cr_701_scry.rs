@@ -22,6 +22,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ScryZeroLooks, &["701.22b"]),
 ];
 
+/// The wrong compile a real card's scry gets (`gx-compile::routine::library`).
+pub const fn compile_toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::ScryIgnored => Some("scry-ignored"),
+        M::ScryZeroLooks => None,
+    }
+}
+
 impl super::hooks::Hooks for M {
     fn op<G: Layout>(self, _g: &mut Game<G>, code: Opcode, _regs: &[u32; 8]) -> Option<u32> {
         match self {

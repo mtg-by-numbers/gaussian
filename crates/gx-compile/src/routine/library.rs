@@ -626,6 +626,11 @@ fn look(
         return Err("engine:two library sets".into());
     }
     c.library = true;
+    // Engine point `scry-ignored` (CR 701.22a): the scry is never run.
+    if op == "SCRY" && crate::toggle::on("scry-ignored") {
+        t.lines.push("SET_OP s0, s0, #0".into());
+        return Ok(());
+    }
     t.lines.push(if op == "SCRY" {
         format!("SCRY ctx.controller, #{k}, ctx.controller")
     } else {

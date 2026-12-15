@@ -93,6 +93,12 @@ impl OracleBook {
         {
             t.this &= !(gx_prog::spell::this::FOR_MANA | gx_prog::spell::this::FOR_MANA_TAPPER);
         }
+        // CR 701.27f: a real "transforms into" row hears a tap, not a transform.
+        if self.mutation == Mutation::TransformsReadAsTapped
+            && t.on == gx_prog::spell::On::Transforms
+        {
+            t.on = gx_prog::spell::On::Tapped;
+        }
         if self.mutation == Mutation::BatchTriggerPerObject && t.on == gx_prog::spell::On::Damage {
             t.this &= !gx_prog::spell::this::PER_SOURCE;
         }
@@ -302,6 +308,19 @@ impl Program for OracleBook {
         Some(p)
     }
 
+    /// `PutTransformedIgnoresLayout` (CR 712.11a): a card that is not
+    /// double-faced reads as one, so a put-transformed instruction turns it.
+    fn layout(&self, card: u16) -> u8 {
+        use gx_view::ce::part::layout;
+        let l = self.book.layout(card);
+        let wrong = Mutation::Cr2Layouts(mutant::cr2_layouts::M::PutTransformedIgnoresLayout);
+        if self.mutation == wrong && l != layout::TRANSFORMING && l != layout::MODAL {
+            layout::TRANSFORMING
+        } else {
+            l
+        }
+    }
+
     fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
         let checks = self.book.combat_checks(card, face);
         if self.mutation == Mutation::Cr2Combat(mutant::cr2_combat::M::BlockReqDropped)
@@ -333,7 +352,6 @@ impl Program for OracleBook {
         fn subtype_name(&self, id: u16) -> Option<&str>;
         fn has_statics(&self) -> bool;
         fn statics_off_field(&self) -> Option<&[u64]>;
-        fn layout(&self, card: u16) -> u8;
         fn meld_pair(&self, card: u16) -> Option<(u16, u16)>;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
