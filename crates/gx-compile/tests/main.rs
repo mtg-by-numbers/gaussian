@@ -370,6 +370,7 @@ files! {
     static_keyword = "static_keyword.rs",
     static_not = "static_not.rs",
     static_parts = "static_parts.rs",
+    static_reads_census = "static_reads_census.rs",
     static_replacements = "static_replacements.rs",
     static_scope_live = "static_scope_live.rs",
     static_source_matches = "static_source_matches.rs",

@@ -66,6 +66,10 @@ pub struct Cr2StatusWords {
     /// their own source having `n` or more counters of any kind (CR 611.3a,
     /// 122.1).
     pub source_counter_statics: Vec<(usize, u8)>,
+    /// `while-source-dealt-damage`: indices into `d.statics.list` of statics
+    /// gated on their own source having been dealt damage this turn (CR
+    /// 611.3a, 120.3).
+    pub source_hurt_statics: Vec<usize>,
     /// `while-source-level LO [HI]`: `(static index, lo, hi)` of statics gated
     /// on their own source having `lo..=hi` level counters (`hi` 0: no upper
     /// end), a leveler's band (CR 711.2a, 711.2b).
@@ -331,6 +335,17 @@ fn while_source_counters(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn while_source_dealt_damage(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(
+            c.line,
+            "while-source-dealt-damage must follow a static word",
+        );
+    };
+    d.cr2_status.source_hurt_statics.push(idx);
+    Ok(())
+}
+
 fn while_source_level(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let Some(idx) = d.statics.list.len().checked_sub(1) else {
         return crate::dsl::err(c.line, "while-source-level must follow a static word");
@@ -533,6 +548,11 @@ pub const WORDS: &[Word] = &[
         name: "while-source-counters",
         parse: while_source_counters,
         help: "while-source-counters N: gates the preceding static ability on its own source having N or more counters of any kind (CR 611.3a, 122.1)",
+    },
+    Word {
+        name: "while-source-dealt-damage",
+        parse: while_source_dealt_damage,
+        help: "while-source-dealt-damage: gates the preceding static ability on its own source having been dealt damage this turn (CR 611.3a, 120.3)",
     },
     Word {
         name: "while-source-level",
