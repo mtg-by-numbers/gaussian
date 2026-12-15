@@ -253,7 +253,8 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::TimesMutated
             | Expr::LowestLife
             | Expr::SubjectCountersLki(_)
-            | Expr::Watched { .. } => {}
+            | Expr::Watched { .. }
+            | Expr::WatchedBy { .. } => {}
             Expr::StartingLife(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),

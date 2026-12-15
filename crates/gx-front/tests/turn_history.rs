@@ -241,7 +241,6 @@ fn a_zone_change_history_lowers_only_its_two_shapes() {
         expr(PlayerSet::One(PlayerRef::You), History::NonlandEntered)
     );
     for (base, from, to) in [
-        (died, r#""Creature""#, r#""Artifact""#),
         (died, r#""Graveyard""#, r#""Exile""#),
         (died, r#""Occurrences""#, r#""TotalAmount""#),
         (died, r#""ThisTurn""#, r#""ThisCombat""#),
@@ -386,6 +385,41 @@ fn a_filter_entering_or_dying_under_your_control_is_a_watch() {
     );
 }
 
+/// #4400, CR 603.4, 700.4: with no controller clause the count is every
+/// player's, with "an opponent controls" the opponents'; "owned by any player"
+/// adds nothing.
+#[test]
+fn a_filter_of_every_player_or_the_opponents_is_a_watch_by_players() {
+    let opp = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"ControlledBy"}"#;
+    let any_owner = r#"{"args":{"kind":"All"},"kind":"OwnedBy"}"#;
+    let by = |who, edge, f| {
+        Ok(Num::Expr(Box::new(Expr::WatchedBy {
+            who,
+            edge,
+            filter: Box::new(f),
+        })))
+    };
+    let goblin = Filter::Subtype("Goblin".into());
+    let g = sub("Goblin");
+    assert_eq!(
+        zone_count("\"Battlefield\"", "Graveyard", &g),
+        by(PlayerSet::All, WatchEdge::Died, goblin.clone())
+    );
+    assert_eq!(
+        zone_count("\"Battlefield\"", "Graveyard", &all_of(&[&g, any_owner])),
+        by(PlayerSet::All, WatchEdge::Died, goblin.clone())
+    );
+    assert_eq!(
+        zone_count("null", "Battlefield", &all_of(&[&g, opp])),
+        by(PlayerSet::Opponents(PlayerRef::You), WatchEdge::Entered, goblin.clone())
+    );
+    // Controlled by you with any owner is the controller's own tally.
+    assert_eq!(
+        zone_count("\"Battlefield\"", "Graveyard", &all_of(&[&g, YOURS, any_owner])),
+        watched(WatchEdge::Died, goblin)
+    );
+}
+
 /// Every clause outside that list keeps the refusal by name.
 #[test]
 fn a_watch_with_any_other_clause_refuses() {
@@ -398,12 +432,13 @@ fn a_watch_with_any_other_clause_refuses() {
     let cases = [
         all_of(&[&goblin, power, YOURS]),
         all_of(&[&goblin, owned]),
-        all_of(&[&goblin, opp]),
+        all_of(&[&goblin, opp, YOURS]),
+        all_of(&[&goblin, owned, opp]),
         all_of(&[&goblin, YOURS, another]),
         all_of(&[&goblin, YOURS, YOURS]),
         all_of(&[&two_any, &two_any, YOURS]),
         all_of(&[YOURS]),
-        goblin.clone(),
+        all_of(&[opp]),
     ];
     for o in &cases {
         let e = zone_count("null", "Battlefield", o).expect_err(o);

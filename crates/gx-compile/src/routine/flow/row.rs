@@ -122,7 +122,7 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Of(p, ObjRef::Source) => Fold::Source(Filter::Compare(*p, op, Value::Fixed(n))),
         Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
         // CR 603.4, 500.4: a this-turn tally, the history lane's row.
-        Expr::TurnHistory(..) | Expr::Watched { .. } => {
+        Expr::TurnHistory(..) | Expr::Watched { .. } | Expr::WatchedBy { .. } => {
             Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n)))
         }
         // CR 601.2h, 207.2c, 603.4: mana spent to cast the source or the event's subject.
