@@ -202,11 +202,7 @@ fn top_or_bottom(a: &Value) -> bool {
 }
 
 fn counter(k: &Value) -> Result<Counter, Refusal> {
-    match k.get("PowerToughness").and_then(Value::arr) {
-        Some([p, t]) if p.int() == Some(1) && t.int() == Some(1) => Ok(Counter::PlusOne),
-        Some([p, t]) if p.int() == Some(-1) && t.int() == Some(-1) => Ok(Counter::MinusOne),
-        _ => Err("CounterKind::Named".into()),
-    }
+    super::counter::pt_kind(k).unwrap_or_else(|| Err("CounterKind::Named".into()))
 }
 
 /// One `Operation`, possibly expanded into multiple sequential effects

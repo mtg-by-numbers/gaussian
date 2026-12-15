@@ -22,7 +22,7 @@ use gx_ir::effect::{Counter, Effect};
 pub const KINDS: &[&str] = &["Operation::Counter", "ObjectKind::Spell"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/3";
+pub const VERSION: &str = "counter/4";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -53,21 +53,57 @@ fn counter(a: &Value) -> Result<Effect, Refusal> {
     set(field(a, "objects")).map(Effect::Counter)
 }
 
+/// The `gx-view` counter-pool id of a non-±1/±1 power/toughness counter
+/// (CR 122.1a, 613.4c; `gx-view::sba_cand::counter::PT_COUNTERS`).
+pub const fn pt_code(p: i64, t: i64) -> Option<u8> {
+    match (p, t) {
+        (0, 1) => Some(0x70),
+        (0, 2) => Some(0x71),
+        (1, 0) => Some(0x72),
+        (1, 2) => Some(0x73),
+        (2, 0) => Some(0x74),
+        (2, 2) => Some(0x75),
+        (0, -1) => Some(0x76),
+        (0, -2) => Some(0x77),
+        (-1, 0) => Some(0x78),
+        (-2, -1) => Some(0x79),
+        (-2, -2) => Some(0x7A),
+        (2, 1) => Some(0x7B),
+        (-2, 0) => Some(0x7C),
+        (1, -1) => Some(0x7D),
+        (-1, 1) => Some(0x7E),
+        _ => None,
+    }
+}
+
+/// Lowers a `{"PowerToughness": [dp, dt]}` counter kind (CR 122.1a, 613.4c),
+/// returning `None` when `k` is not a `PowerToughness` counter.
+pub fn pt_kind(k: &Value) -> Option<Result<Counter, Refusal>> {
+    let [p, t] = k.get("PowerToughness").and_then(Value::arr)? else {
+        return None;
+    };
+    Some(match (p.int(), t.int()) {
+        (Some(1), Some(1)) => Ok(Counter::PlusOne),
+        (Some(-1), Some(-1)) => Ok(Counter::MinusOne),
+        (Some(dp), Some(dt)) => pt_code(dp, dt)
+            .map(Counter::Pt)
+            .ok_or_else(|| "CounterKind::PowerToughness".into()),
+        _ => Err("CounterKind::PowerToughness".into()),
+    })
+}
+
 /// The counter kind a `CounterKind` value names (CR 122.1): `PowerToughness`
-/// `±1/±1`, and the named kinds this engine has ids for, `StunCounter`
-/// (CR 122.1d) and `PageCounter` (a counter with no rules meaning of its
-/// own). Every other name refuses `CounterName::<name>`, so a card using it
-/// says which name it needs rather than a bare `CounterKind::Named`.
+/// `±1/±1` and the non-±1/±1 P/T counters in [`pt_code`], plus the named kinds
+/// this engine has ids for, `StunCounter` (CR 122.1d) and `PageCounter` (a
+/// counter with no rules meaning of its own). Every other name refuses
+/// `CounterName::<name>`, so a card using it says which name it needs rather
+/// than a bare `CounterKind::Named`.
 ///
 /// The enter family and the `m1_counters` lane's `PutCounters` lowering both
 /// call it, so an entry counter, an entry grant and an effect agree.
 pub fn kind(k: &Value) -> Result<Counter, Refusal> {
-    if let Some([p, t]) = k.get("PowerToughness").and_then(Value::arr) {
-        return match (p.int(), t.int()) {
-            (Some(1), Some(1)) => Ok(Counter::PlusOne),
-            (Some(-1), Some(-1)) => Ok(Counter::MinusOne),
-            _ => Err("CounterKind::PowerToughness".into()),
-        };
+    if let Some(res) = pt_kind(k) {
+        return res;
     }
     let Some(name) = k.get("Named").and_then(Value::str) else {
         return Err("CounterKind::Named".into());

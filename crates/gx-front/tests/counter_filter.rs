@@ -94,7 +94,11 @@ fn what_has_no_atom_refuses() {
         Err("CounterName::ShieldCounter".into())
     );
     assert_eq!(
-        lower(r#"{"PowerToughness":[1,0]}"#, "Greater", ZERO),
+        lower(r#"{"PowerToughness":[0,-1]}"#, "Greater", ZERO),
+        Ok(counters(0x76, Cmp::Gt, 0))
+    );
+    assert_eq!(
+        lower(r#"{"PowerToughness":[3,3]}"#, "Greater", ZERO),
         Err("CounterKind::PowerToughness".into())
     );
 }

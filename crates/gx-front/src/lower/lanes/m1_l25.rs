@@ -61,6 +61,8 @@ pub const fn counter_id(c: Counter) -> u8 {
             Some(id) => id,
             None => ANY,
         },
+        // CR 122.1a, 613.4c: non-±1/±1 power/toughness counters carry their pool id.
+        Counter::Pt(code) => code,
         // `counters` refuses a keyword or player counter before it asks for an id.
         Counter::Keyword(_) | Counter::Poison | Counter::Energy => ANY,
     }

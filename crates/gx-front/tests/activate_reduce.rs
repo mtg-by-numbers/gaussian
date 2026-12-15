@@ -335,7 +335,7 @@ fn a_graveyard_return_with_a_counter_lowers() {
     }
     for (bad, want) in [
         (
-            r#"[[{"PowerToughness":[2,2]},{"kind":"Constant","args":1}]]"#,
+            r#"[[{"PowerToughness":[3,3]},{"kind":"Constant","args":1}]]"#,
             "CounterKind::PowerToughness",
         ),
         (

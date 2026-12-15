@@ -90,7 +90,13 @@ pub(super) fn is_free_leg(kind: u8) -> bool {
     is_pool_leg(kind)
         || (kind == leg::REMOVE_COUNTERS_SELF
             && !gx_state::mutant::on("counter-mana-potential-ignored"))
-        || [leg::SACRIFICE_SELF, leg::LIFE, spell_legs::PAY_ENERGY].contains(&kind)
+        || [
+            leg::SACRIFICE_SELF,
+            leg::ADD_COUNTERS_SELF,
+            leg::LIFE,
+            spell_legs::PAY_ENERGY,
+        ]
+        .contains(&kind)
         || (kind != leg::REQUIRES_SAME_NAME && is_per_ab_leg(kind))
 }
 /// Whether `ab` takes something from what the seat's sources share: an object
@@ -131,9 +137,11 @@ pub(super) fn is_per_ab_leg(kind: u8) -> bool {
 }
 #[inline]
 pub(super) fn uncacheable_leg(ab: &Ability<'_>) -> bool {
-    ab.costs
-        .iter()
-        .any(|l| is_per_ab_leg(l.kind) || l.kind == leg::REMOVE_COUNTERS_SELF)
+    ab.costs.iter().any(|l| {
+        is_per_ab_leg(l.kind)
+            || l.kind == leg::REMOVE_COUNTERS_SELF
+            || l.kind == leg::ADD_COUNTERS_SELF
+    })
 }
 
 /// Per-walk budget combining life and lazily initialized consumption pools
