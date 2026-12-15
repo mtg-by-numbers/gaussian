@@ -154,6 +154,13 @@ pub enum ActCond {
     },
     /// Activate only during this combat timing window (CR 506.8, 506.8g; #4924 D-LABEL).
     CombatWindow(crate::casting::CombatWindow),
+    // #2729 (D-LABEL append)
+    /// "Activate no more than `n` times each turn": the ability, as one
+    /// object has it, was activated fewer than `n` times this turn, by anyone
+    /// (CR 602.5, 602.5b). Counted on the object, so a change of controller
+    /// keeps the count and a new object starts at none (CR 400.7). `n` is 1 to
+    /// 8.
+    MaxPerTurn(u8),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

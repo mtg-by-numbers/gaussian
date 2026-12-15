@@ -100,12 +100,7 @@ pub(crate) fn ability_row(
     let loyalty = parts::loyalty(cost);
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
     let c = paid::object_read(c, !mana && paid, (&mut legs, body, st))?;
-    // CR 602.2, 605.3b: the listing offers other seats only a stack ability
-    // (class `ACTIVATE`), so a mana ability that any player may activate is
-    // refused by name, never offered to the controller alone.
-    if mana && limits.any_player {
-        return Err("engine:any-player mana ability".into());
-    }
+    parts::check_mana_limits(&legs, mana, limits)?;
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
     if let (true, Some(why)) = (mana, mana_blocker(&body.effects)) {

@@ -121,6 +121,12 @@ pub mod link {
     /// sweep frees it when the next turn begins. Tag-valued, so the canonical
     /// order rewrites the slot (`gx-blob::canon`).
     pub const ONCE_TAKEN: u16 = 0x7E10;
+    /// First of eight ids, one for each use of an activated ability this turn,
+    /// "activate no more than N times each turn" (CR 602.5b): `ACT_COUNT + k`
+    /// valued with the routine id says use `k` happened. The owner is the
+    /// source's `ObjRef`, so a new object has none (CR 400.7), one row for each
+    /// (owner, id, value) (`LINK_BY_VALUE`). Per-turn.
+    pub const ACT_COUNT: u16 = 0x7E20;
     /// How many ability indexes [`ONCE_TAKEN`] has an id for.
     pub const ONCE_TAKEN_N: u8 = gx_prog::spell::cond::ONCE_TAKEN_N;
     /// Id on a declared attacker holding the seats it was declared against as a
@@ -308,6 +314,14 @@ pub mod link {
         (ONCE_TAKEN + 5, "ONCE_TAKEN_5"),
         (ONCE_TAKEN + 6, "ONCE_TAKEN_6"),
         (ONCE_TAKEN + 7, "ONCE_TAKEN_7"),
+        (ACT_COUNT, "ACT_COUNT_0"),
+        (ACT_COUNT + 1, "ACT_COUNT_1"),
+        (ACT_COUNT + 2, "ACT_COUNT_2"),
+        (ACT_COUNT + 3, "ACT_COUNT_3"),
+        (ACT_COUNT + 4, "ACT_COUNT_4"),
+        (ACT_COUNT + 5, "ACT_COUNT_5"),
+        (ACT_COUNT + 6, "ACT_COUNT_6"),
+        (ACT_COUNT + 7, "ACT_COUNT_7"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
         (MODES_GAME, "MODES_GAME"),
@@ -350,6 +364,14 @@ pub mod link {
     /// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
     pub const NON_TAG_VALUED: &[u16] = &[
         EXERT,
+        ACT_COUNT,
+        ACT_COUNT + 1,
+        ACT_COUNT + 2,
+        ACT_COUNT + 3,
+        ACT_COUNT + 4,
+        ACT_COUNT + 5,
+        ACT_COUNT + 6,
+        ACT_COUNT + 7,
         MANA_WHEN_SPENT,
         ENTRY_COPY,
         DEVOUR,

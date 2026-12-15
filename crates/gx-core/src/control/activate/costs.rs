@@ -233,22 +233,12 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 has_loyalty = true;
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
-            leg::ONCE_PER_TURN
-                if loyalty::used(
-                    cx.g,
-                    slot,
-                    loyalty::once_link(once_per_turn_key(l.n, ab.effect.routine)),
-                ) =>
+            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
+                if loyalty::limit_spent(cx, slot, (ab, l, at)) =>
             {
                 return false;
             }
-            leg::ONCE_PER_TURN => {}
-            spell_legs::ONCE_EVER => {
-                let grant = grant_key(cx, slot, ab, at);
-                if loyalty::spent(cx.g, slot, once_ever_key(l.n, ab.effect.routine), grant) {
-                    return false;
-                }
-            }
+            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN => {}
             // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
             spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
             spell_legs::UNTAP_SELF => {}
@@ -445,6 +435,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
         leg::ONCE_PER_TURN => {
             return loyalty::pay_once(cx, f, src, once_per_turn_key(l.n, ab.effect.routine), nx);
+        }
+        spell_legs::MAX_PER_TURN => {
+            return loyalty::pay_max_per_turn(cx, f, src, (ab.effect.routine, l.n), nx);
         }
         spell_legs::ONCE_EVER => {
             let grant = cx.read(at + GRANT_KEY, 2) as u16;

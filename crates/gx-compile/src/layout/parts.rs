@@ -207,6 +207,17 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: u16::from(*n),
             filter: filter::compile(f, Site::Other, st)?,
         }),
+        // CR 602.5, 602.5b: "activate no more than `n` times each turn".
+        ActCond::MaxPerTurn(n)
+            if (1..=gx_prog::spell_legs::MAX_PER_TURN_N).contains(&u16::from(*n)) =>
+        {
+            Ok(spell::Leg {
+                kind: gx_prog::spell_legs::MAX_PER_TURN,
+                n: u16::from(*n),
+                filter: gx_prog::filter::Filter::ANY,
+            })
+        }
+        ActCond::MaxPerTurn(_) => Err("engine:max-per-turn count".into()),
         // CR 106.7: the leg needs the body's type; `could_produce` makes it.
         ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
         c @ (ActCond::YourTurn
@@ -216,6 +227,28 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         | ActCond::TurnHistory { .. }
         | ActCond::MaxSpeed) => act_mode::leg(c),
     }
+}
+
+/// What a mana ability refuses by name: any player activating it (CR 602.2,
+/// 605.3b: the listing offers other seats only a stack ability, class
+/// `ACTIVATE`) and a per-turn use count (CR 602.5b: the mana potential knows
+/// none).
+pub(super) fn check_mana_limits(
+    legs: &[spell::Leg],
+    mana: bool,
+    limits: &gx_ir::ability::Limits,
+) -> Result<(), Refusal> {
+    if mana && limits.any_player {
+        return Err("engine:any-player mana ability".into());
+    }
+    if mana
+        && legs
+            .iter()
+            .any(|l| l.kind == gx_prog::spell_legs::MAX_PER_TURN)
+    {
+        return Err("engine:max-per-turn mana ability".into());
+    }
+    Ok(())
 }
 
 /// The activation leg of `ActCond::CouldProduce(f)` on an ability whose body

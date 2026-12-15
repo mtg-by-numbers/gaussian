@@ -127,6 +127,7 @@ pub(super) fn is_per_ab_leg(kind: u8) -> bool {
         .contains(&kind)
         || kind == leg::ONCE_PER_TURN
         || kind == spell_legs::ONCE_EVER
+        || kind == spell_legs::MAX_PER_TURN
 }
 #[inline]
 pub(super) fn uncacheable_leg(ab: &Ability<'_>) -> bool {
