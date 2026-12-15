@@ -21,6 +21,10 @@ group! {
     /// after each batch: a state that lasts between two batches of one
     /// resolution is never heard (wrong, CR 603.8).
     StateAtPriorityOnly,
+    /// A ward trigger asks nothing once its targeting spell left the stack:
+    /// the first of two wards countered it, and the second never asks its
+    /// controller to pay (wrong, CR 702.21a, 118.12a).
+    WardGoneNoAsk,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +32,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StateRepends, "state-trigger-repends"),
     (M::MovesGoneSource, "pay-moves-gone-source"),
     (M::StateAtPriorityOnly, "state-trigger-only-at-priority"),
+    (M::WardGoneNoAsk, "ward-gone-no-ask"),
 ];
 
 /// The `gx_compile::toggle` name of the wrong compile (`cr_compile`'s
@@ -35,7 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::StateCountKeepsSource => Some("state-count-keeps-source"),
-        M::StateRepends | M::MovesGoneSource | M::StateAtPriorityOnly => None,
+        M::StateRepends | M::MovesGoneSource | M::StateAtPriorityOnly | M::WardGoneNoAsk => None,
     }
 }
 
@@ -65,6 +70,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-state-trigger-hears-a-state-that-lasts-only-during-a-resolution"],
     ),
     (
+        M::WardGoneNoAsk,
+        &["702.21a", "118.12a"],
+        &["a-second-ward-trigger-still-asks-after-the-first-countered-the-spell"],
+    ),
+    (
         M::MovesGoneSource,
         &["400.7"],
         &["a-state-trigger-whose-source-left-in-response-gains-nothing"],
@@ -77,6 +87,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StateAtPriorityOnly, "gx-core::act::commit"),
     (M::MovesGoneSource, "gx-core::exec::pay::pay_resolve"),
     (M::StateCountKeepsSource, "gx-compile::layout::statetrig"),
+    (M::WardGoneNoAsk, "gx-core::exec::pay::pay_step"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
