@@ -1,0 +1,64 @@
+# Devour 1 (CR 702.82a): as the creature enters, its controller may sacrifice
+# any number of creatures they control, picked in one list made before it
+# enters (CR 614.12a); it enters with a +1/+1 counter for each. Only the
+# controller's own creatures are offered, a pick leaves the list, and DONE ends
+# it. The devourer is the real creature with devour (Oracle id
+# 5797684a-a022-45d2-aa2e-4d375b33017e); the others are real vanilla creatures.
+scenario devour-sacrifices-picked-creatures-for-counters
+cites 702.82a 614.12a
+source cr-rule 702.82a
+seats 4
+format commander
+tag keyword counter oracle
+def "Devouring Ooze" oracle 5797684a-a022-45d2-aa2e-4d375b33017e
+def "Plain Attacker" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Plain Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+card p1 hand "Devouring Ooze" as @ooze
+card p1 battlefield "Plain Attacker" as @a
+card p1 battlefield "Plain Hound" as @b
+card p2 battlefield "Plain Attacker" as @theirs
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ooze
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @ooze stack
+offered choose @a
+offered choose @b
+not-offered choose @theirs
+offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @ooze stack
+not-offered choose @a
+offered choose @b
+offered choose done
+
+[actions]
+p1 choose @b
+
+# Both candidates picked: the list is done with no DONE, two creatures are
+# sacrificed and the 2/2 enters with a counter for each.
+[expect]
+zone @ooze battlefield
+zone @a graveyard
+zone @b graveyard
+zone @theirs battlefield
+stats @ooze 4 4

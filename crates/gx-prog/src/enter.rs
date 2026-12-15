@@ -149,6 +149,17 @@ pub struct Entry {
     /// as `gx_core::chosen`'s unleash mark; the mark stays on the permanent and
     /// its block check reads it (`gx_core::control::combat::block`).
     pub unleash: bool,
+    /// Devour N (CR 702.82a): as it enters, its controller picks any number of
+    /// the creatures they control to sacrifice, and it enters with N +1/+1
+    /// counters for each; 0 for no devour. The pick is one list, asked before
+    /// phase 1 like riot's (CR 614.12a); the count is kept as
+    /// `gx_core::chosen`'s devour mark (CR 702.82b). Every flag bit is taken,
+    /// so it is a field of its own.
+    pub devour: u8,
+    /// Amplify N (CR 702.38a): as it enters, its controller picks any number of
+    /// the cards in their hand that share a creature type with it and reveals
+    /// them, and it enters with N +1/+1 counters for each; 0 for no amplify.
+    pub amplify: u8,
     /// Counter pair 1 is added only when this test holds, read as the
     /// permanent would enter, before it is on the battlefield ("if it was
     /// kicked, it enters with two +1/+1 counters", CR 702.33d; "if you
@@ -199,6 +210,8 @@ impl Entry {
         sizes: [None; 2],
         riot: false,
         unleash: false,
+        devour: 0,
+        amplify: 0,
         pair1_if: Cond::NONE,
         reveal: Cond::NONE,
         except: 0,
@@ -218,6 +231,8 @@ impl Entry {
             || self.riot
             || self.reveal.kind != cond::NONE
             || self.unleash
+            || self.devour != 0
+            || self.amplify != 0
             || self.prepared
             || self.bound != bound::NONE
             || self.copy.kind != cond::NONE

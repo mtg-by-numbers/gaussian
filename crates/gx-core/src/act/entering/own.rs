@@ -303,6 +303,8 @@ where
         chose = true;
         grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
     }
+    let (more, picks) = pick_marks(rows, acc, (at, ev.batch, me), e)?;
+    (at, chose) = (more, chose || picks);
     // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
     let x = if create {
         0
@@ -393,4 +395,29 @@ pub(super) fn granted_marks(
         }
     }
     Ok(at)
+}
+
+/// Stages the mark rows of devour's and amplify's pick lists (CR 702.82a, 702.38a) at `at`:
+/// asked before phase 1 runs, with a +1/+1 counter row (merged with the others) of one
+/// counter that the answer sets to the amount the picks earn. Returns the next row and
+/// whether a list was posed.
+fn pick_marks(
+    rows: &mut Rows<'_>,
+    acc: &mut grant::Counters,
+    (mut at, batch, me): (usize, u16, u32),
+    e: &Entry,
+) -> Result<(usize, bool), ReplError> {
+    let mut posed = false;
+    for (n, link) in [
+        (e.devour, crate::chosen::DEVOUR_LINK),
+        (e.amplify, crate::chosen::AMPLIFY_LINK),
+    ] {
+        if n != 0 {
+            insert(rows, at, chosen::mark_row(batch, me, link))?;
+            at += 1;
+            posed = true;
+            grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
+        }
+    }
+    Ok((at, posed))
 }
