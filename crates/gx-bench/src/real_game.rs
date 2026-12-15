@@ -88,6 +88,10 @@ pub struct CmdrStats {
     /// environment (lower bound on sources approximated in one listing;
     /// report-only, never a stall).
     pub mana_approx_max: u32,
+    /// Most live `repl_index` entries after a `step` or `apply` (#625).
+    pub repl_max: u32,
+    /// Deepest `control.used` there; a frame pushed and popped inside one call is unseen (#617).
+    pub control_max: u32,
     /// What the policy saw the engine roll back this turn.
     pub memo: Memory,
 }
@@ -318,6 +322,7 @@ impl RealWorld {
             Some(log) => step::<Full, Reach, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env),
         };
         self.cmdr.absorb(env.stalls, env.mana_approx);
+        self.peaks();
         r
     }
 
@@ -334,6 +339,7 @@ impl RealWorld {
             }
         };
         self.cmdr.absorb(env.stalls, env.mana_approx);
+        self.peaks();
         r
     }
 
