@@ -150,6 +150,12 @@ group! {
     /// A payment that moves one permanent from the battlefield offers every
     /// permanent, whatever the text names (wrong, CR 118.12a).
     PayMoveIgnoresFilter,
+    /// An optional "blight N" is asked as a yes or no and then a pick, not one pick list
+    /// with DONE (wrong, CR 701.68a, 608.2d).
+    BlightAsksYesNo,
+    /// An optional "blight N" picked from its list puts one counter whatever N (wrong,
+    /// CR 701.68a).
+    BlightPickOneCounter,
     /// A real card's "attach any number of Equipment to it" attaches at most one
     /// (wrong, CR 701.3a, 608.2d).
     AttachAnyPicksOne,
@@ -429,6 +435,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.12a"],
         &["an-unless-cost-naming-your-permanent-offers-no-rivals"],
     ),
+    (
+        M::BlightAsksYesNo,
+        &["701.68a"],
+        &[
+            "a-real-optional-blight-or-lose-life-is-one-pick-with-done",
+            "a-real-optional-blight-declined-takes-the-consequence",
+        ],
+    ),
+    (
+        M::BlightPickOneCounter,
+        &["701.68a"],
+        &["a-real-optional-blight-or-lose-life-is-one-pick-with-done"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -478,6 +497,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
     (M::PayMoveYoursOnly, "gx-compile::routine::pay_chosen"),
     (M::PayMoveIgnoresFilter, "gx-compile::routine::pay_chosen"),
+    (M::BlightAsksYesNo, "gx-compile::routine::pay_chosen"),
+    (M::BlightPickOneCounter, "gx-compile::routine::pay_chosen"),
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
     (M::PilesYouSeparate, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
@@ -533,6 +554,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::DelayedHoldsCardLeftInExile => "delayed-holds-card-left-in-exile",
         M::PayMoveYoursOnly => "pay-move-yours-only",
         M::PayMoveIgnoresFilter => "pay-move-ignores-filter",
+        M::BlightAsksYesNo => "blight-asks-yes-no",
+        M::BlightPickOneCounter => "blight-pick-one-counter",
         M::AttachAnyPicksOne => "attach-any-picks-one",
         M::PilesYouSeparate => "piles-you-separate",
         M::HeldCreatedEmpty => "held-created-empty",
