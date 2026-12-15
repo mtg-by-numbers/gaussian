@@ -8,8 +8,9 @@ use std::{io, process::ExitCode};
 
 use gx_server::sbagent::policy::{First, Heuristic, Random};
 use gx_server::sbagent::{Agent, AgentConfig};
+use gx_server::shadow::{ShadowCatalog, ShadowConfig, ShadowPolicy};
 
-const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [-h|--help] [-V|--version]";
+const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [-h|--help] [-V|--version]";
 const VER: &str = env!("CARGO_PKG_VERSION");
 
 fn print_ok(s: &str) -> Result<(), String> {
@@ -43,6 +44,14 @@ fn run() -> Result<(), String> {
         "first" => Agent::new(cfg, First).serve_lines(i, o),
         "random" => Agent::new(cfg, Random::new(seed)).serve_lines(i, o),
         "heuristic" => Agent::new(cfg, Heuristic::default()).serve_lines(i, o),
+        "hbot" => {
+            let cat = ShadowCatalog::load_real()?;
+            let scfg = ShadowConfig {
+                seed,
+                verbose_stats: cfg.stats,
+            };
+            Agent::new(cfg, ShadowPolicy::new_hbot(scfg, cat)).serve_lines(i, o)
+        }
         other => return Err(format!("unknown policy: {other}")),
     };
     if let Err(e) = res
