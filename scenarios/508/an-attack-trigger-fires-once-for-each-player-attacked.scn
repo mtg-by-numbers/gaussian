@@ -1,0 +1,42 @@
+# "Whenever you attack a player" (CR 508.3e) fires once for each player
+# attacked: two creatures attack the second seat and one the third, so the
+# watcher fires twice, not once for the combat and not once per attacker. No
+# printed card in the card data carries this trigger, so every definition here
+# is a scenario definition (no Oracle id).
+scenario an-attack-trigger-fires-once-for-each-player-attacked
+cites 508.3e
+source cr-rule 508.3e
+seats 3
+format duel
+tag combat trigger multiplayer
+def "Stand-in Bear" creature 2/2
+def "War Drums" enchantment triggered you-attack-a-player "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "War Drums"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p3
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p1 22

@@ -158,7 +158,7 @@ pub(super) fn deals(c: &Combatant, u: &Unit, step: u8) -> bool {
     if step == FIRST {
         snap
     } else {
-        !snap || u.any(kw::DOUBLE_STRIKE)
+        !snap || u.any(kw::DOUBLE_STRIKE) || gx_state::mutant::on("first-strike-deals-again")
     }
 }
 

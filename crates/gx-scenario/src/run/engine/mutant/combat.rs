@@ -34,7 +34,7 @@ group! {
     UnblockedDealsNothing,
     /// A blocked attacker with no blocker left deals its damage to the seat
     /// it attacks (CR 510.1c).
-    NoBlockerHitsPlayer,
+    GoneBlockerLetsAttackerHitPlayer,
     /// Blockers deal no combat damage to the attacker they block (CR 510.1d, 120.2a).
     BlockersDealNothing,
     /// Combat damage is dealt one creature at a time: a blocker dealt lethal
@@ -66,7 +66,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlockedFlagCleared, &["509.1h"]),
     (M::LeaverStaysInCombat, &["506.4"]),
     (M::UnblockedDealsNothing, &["510.1a", "120.2a"]),
-    (M::NoBlockerHitsPlayer, &["510.1c"]),
+    (M::GoneBlockerLetsAttackerHitPlayer, &["510.1c"]),
     (M::BlockersDealNothing, &["510.1d", "120.2a"]),
     (M::DamageOneAtATime, &["510.2"]),
     (M::CombatNeverEnds, &["511.3"]),
@@ -204,7 +204,7 @@ impl<G: Layout> Game<G> {
             }
             Mutation::BlockersDealNothing if dealt => self.undo_damage(b, combat_role::ATTACKER),
             Mutation::DamageOneAtATime if dealt => self.blockers_die_first(b),
-            Mutation::NoBlockerHitsPlayer if dealt => self.lone_blocked_hits(),
+            Mutation::GoneBlockerLetsAttackerHitPlayer if dealt => self.lone_blocked_hits(),
             Mutation::DamageDestroysAtOnce => {
                 let _ = self.damage_destroys();
             }

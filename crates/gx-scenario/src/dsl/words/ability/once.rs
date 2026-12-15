@@ -32,6 +32,28 @@ pub(super) fn once_ever(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
 }
 
+/// `max-per-turn N`: the last activated ability no more than N times each turn
+/// per permanent (CR 602.5b).
+pub(super) fn max_per_turn(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = u16::try_from(c.uint("a count")?)
+        .ok()
+        .filter(|n| (1..=gx_prog::spell_legs::MAX_PER_TURN_N).contains(n))
+        .ok_or_else(|| Problem {
+            line,
+            msg: "max-per-turn: a count of 1 to 8".into(),
+        })?;
+    match d.last {
+        Owner::Activated(i) => {
+            if let Some(a) = d.activated.get_mut(i) {
+                a.costs.push(LegWord::MaxPerTurn(n));
+            }
+            Ok(())
+        }
+        _ => err(line, "max-per-turn follows an activated ability"),
+    }
+}
+
 /// `any-player`: any player may activate the last activated ability (CR
 /// 602.2); the activator pays its cost and controls it (CR 602.2a, 113.8).
 pub(super) fn any_player(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {

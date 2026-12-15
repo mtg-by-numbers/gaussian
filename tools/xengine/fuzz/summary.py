@@ -37,8 +37,14 @@ def read_counts(doc):
     return doc
 
 
-def import_counts(counts, private, pool_hash, digests, label="import"):
-    """Merge counts into a private summary (`summarize`'s shape) after the pool hash and deck digests match the export."""
+EDITION_CHECK = ("partner-b",)  # export formats whose rules edition differs from ours: a class is edition drift until read
+
+
+def import_counts(counts, private, pool_hash, digests, label="import", fmt="sister"):
+    """Merge counts into a private summary (`summarize`'s shape) after the pool hash and deck digests match the export.
+
+    A count from a format in EDITION_CHECK also adds each class to `edition_check` (class to count): the first
+    differences may be edition drift, not bugs, until someone has read the class."""
     read_counts(counts)
     if counts["pool_hash"] != pool_hash:
         raise ValueError("pool hash differs from the export")
@@ -54,6 +60,11 @@ def import_counts(counts, private, pool_hash, digests, label="import"):
         for k, v in counts[src].items():
             out[key][k] = out[key].get(k, 0) + v
         out[key] = dict(sorted(out[key].items()))
+    if fmt in EDITION_CHECK:
+        tagged = dict(out.get("edition_check", {}))
+        for k, v in counts["classes"].items():
+            tagged[k] = tagged.get(k, 0) + v
+        out["edition_check"] = dict(sorted(tagged.items()))
     out["by_policy"] = dict(sorted({**out["by_policy"], label: {"games": counts["games"], "identical": counts["identical"]}}.items()))
     return out
 
@@ -80,6 +91,8 @@ def headline(s, corpus=None):
     parts = [f"{s['games']} games, {s['identical']} identical ({pct})", f"compared {s['compared']}"]
     parts.append("excluded " + (", ".join(f"{k} {v}" for k, v in s["excluded_by_reason"].items()) or "none"))
     parts.append("classes " + (", ".join(f"{k} {v}" for k, v in s["class_histogram"].items()) or "none"))
+    if s.get("edition_check"):
+        parts.append("edition-check " + ", ".join(f"{k} {v}" for k, v in s["edition_check"].items()))
     pre = ""
     if corpus:
         pre = f"{corpus['name']} ({corpus['pairs']} pairs, deck size {corpus['deck_size']}): "
@@ -91,15 +104,16 @@ def import_main(argv):
     ap.add_argument("--counts", required=True)
     ap.add_argument("--export", required=True, help="the export directory (RUN.tsv, DIGESTS.tsv)")
     ap.add_argument("--into", required=True, help="private summary json, created when absent")
-    ap.add_argument("--label", default="import")
+    ap.add_argument("--label", help="by_policy row; default: the export format")
     a = ap.parse_args(argv)
     try:
         ex = Path(a.export)
-        pool_hash = dict(l.split("\t") for l in (ex / "RUN.tsv").read_text(encoding="utf-8").splitlines())["pool_hash"]
+        run = dict(l.split("\t") for l in (ex / "RUN.tsv").read_text(encoding="utf-8").splitlines())
+        pool_hash, fmt = run["pool_hash"], run.get("format", "sister")
         digests = {p: h for h, p in (l.split("\t") for l in (ex / "DIGESTS.tsv").read_text(encoding="utf-8").splitlines()) if p.endswith(".txt")}
         into = Path(a.into)
         merged = import_counts(json.load(open(a.counts, encoding="utf-8")), json.load(open(into, encoding="utf-8")) if into.exists() else None,
-                               pool_hash, digests, a.label)
+                               pool_hash, digests, a.label or ("import" if fmt == "sister" else fmt), fmt)
     except (OSError, ValueError, KeyError, TypeError) as err:
         print(f"fuzz summary import: {err}", file=sys.stderr)
         return 1

@@ -85,6 +85,18 @@ impl Bar {
     pub(super) fn bars_plain(&self, slot: u16) -> bool {
         self.reserved == Some(slot) || self.lost.as_ref().is_some_and(|l| lost_bit(l, 1, slot))
     }
+
+    /// Whether `slot` must not be given up as the chosen cost object of a mana
+    /// ability paying for this frame: it is the frame's own `{T}` source, or a
+    /// permanent its own cost needs on the battlefield (either half of `lost`,
+    /// CR 118.3, 601.2g, 602.2b).
+    pub(super) fn bars_victim(&self, slot: u16) -> bool {
+        self.reserved == Some(slot)
+            || self
+                .lost
+                .as_ref()
+                .is_some_and(|l| lost_bit(l, 0, slot) || lost_bit(l, 1, slot))
+    }
 }
 
 /// The [`Bar`] of the `Activate` frame `f`.

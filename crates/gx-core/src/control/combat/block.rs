@@ -11,8 +11,10 @@
 //! [`send::declared`] once every defending seat has declared and paid
 //! (509.1i, 509.2a). `DONE` passes to the next defending seat; after the last
 //! the frame runs [`send::declared`] and pops.
-//! A creature blocks at most one attacker (no "can block an additional
-//! creature" check records yet). The pinned rules have no damage
+//! A creature blocks at most one attacker unless a `Kind::BlockExtra` check
+//! lets it block an additional creature (CR 509.1a): it is offered again while
+//! its pairs number at most the extra count, each pair its own `DeclareBlocker`
+//! (and its own `blocks` trigger, CR 509.3b). The pinned rules have no damage
 //! assignment order (509 and 510 at the 2026-11-06 release), so blockers
 //! declare nothing more.
 
@@ -260,8 +262,8 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let owed = owed_menace(cx, seat);
     // The seat's possible blockers once, from the battlefield, not a slot
     // scan per blocker and row (F39).
-    let mine = blockers(cx, seat);
     let active = checks::Active::collect_blocks(cx);
+    let mine = blockers(cx, seat).with_extra(cx, &active);
     let base_cost = checks::declared_block_cost(cx, &active, seat);
     let solved = active
         .has_block_reqs()
@@ -270,7 +272,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let owes_req = solved.as_ref().is_some_and(|(_, m)| *m > 0);
     // Built at the first blocker: a seat with none pays nothing.
     let mut att: Option<Attackers> = None;
-    for slot in super::members(&mine.slots, 0) {
+    for slot in super::members(&mine.offered(), 0) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
@@ -358,18 +360,14 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::pull(cx)?;
     let u = super::unit(cx, slot as usize).ok_or(StepError::OutOfRange)?;
     let owed = owed_menace(cx, seat);
-    let mine = blockers(cx, seat);
     let active = checks::Active::collect_blocks(cx);
+    let mine = blockers(cx, seat).with_extra(cx, &active);
     let base_cost = checks::declared_block_cost(cx, &active, seat);
     let solved = active
         .has_block_reqs()
         .then(|| build_solver(cx, seat, &mine, &active));
     let req = solved.as_ref().map(|(p, m)| (p, *m));
-    let ok_slot = mine
-        .slots
-        .get(usize::from(u.obj.slot) / 32)
-        .is_some_and(|w| w & (1 << (u.obj.slot % 32)) != 0);
-    if !ok_slot
+    if !mine.offers(usize::from(u.obj.slot))
         || owed.is_some_and(|o| o != row as usize)
         || !can_block(cx, &u, row as usize, seat, &mine, &active)
         || !pair_allowed(cx, &u, row as usize, &mine, &active, &base_cost, req)?

@@ -11,6 +11,8 @@ AppliedSetsDropped ChildrenStartUnapplied AppliedSetsDropped: applied sets of wa
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AttackWatchCountsAny ConditionIgnored AttackWatchCountsAny: attack tally counts every attacker, filter ignored; ConditionIgnored: held permission never asks its condition
 BattleCryInstancesRedundant OnlyFirstInstanceTriggers BattleCryInstancesRedundant: program build keeps only the first trigger row; OnlyFirstInstanceTriggers: trigger index skips every trigger after the first
+BeforeAtkOpenInDeclareStep BeforeAtkZero BeforeAtkOpenInDeclareStep: the before-attackers window stays open for an activation throughout the declare attackers step; BeforeAtkZero: it stays open there only while zero attackers are declared
+BeforeBlkZero CombatWindowOpensInMain1 BeforeBlkZero: the before-blockers window stays open when zero blockers are declared; CombatWindowOpensInMain1: the during-combat window also opens in the first main phase
 BoastAttackGateDropped BoastOnceEachTurnDropped BoastAttackGateDropped: attacked-this-turn condition dropped; BoastOnceEachTurnDropped: once-each-turn limit dropped
 BoundCountClobbered InvestigateCountedOnce BoundCountClobbered: compile branch test reuses the bound count register; InvestigateCountedOnce: lowering makes one clue for each-opponent count
 BrawlNoCommanderRule BrawlNoPlaneswalker BrawlNoCommanderRule: Brawl has no commander rule; BrawlNoPlaneswalker: Brawl commander cannot be a planeswalker

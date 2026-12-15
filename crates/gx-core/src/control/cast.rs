@@ -714,10 +714,11 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let colours = target::source_colours(cx, o.to_u32())?;
     let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
     // CR 707.10c: the target left as it is, even illegal, is written by no one.
-    if !ok && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
+    let repeats = candidates::feasible::joint::answer_repeats(cx, o, v, i);
+    if !ok && !repeats && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
         return cx.set(at + CURSOR, 1, u64::from(i) + 1);
     }
-    if !ok || candidates::feasible::joint::answer_repeats(cx, o, v, i) {
+    if !ok || repeats {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

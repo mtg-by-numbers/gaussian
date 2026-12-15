@@ -352,6 +352,31 @@ pub(crate) fn answer_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         .is_some_and(|t| t.iter().take(usize::from(i)).any(|&x| x == v))
 }
 
+/// [`answer_repeats`] for a listed code `c` (a seat, or a slot + [`OBJECT_BASE`])
+/// at target `i` of `o`: a copy's kept target (CR 707.10c) must not repeat
+/// one the copy has chosen since (CR 115.3, 115.7).
+pub(crate) fn code_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    c: u32,
+    i: usize,
+) -> bool {
+    let v = match c.checked_sub(OBJECT_BASE) {
+        None => c,
+        Some(slot) => {
+            let Some(s) = cx.g.regions().slots.get(slot as usize) else {
+                return false;
+            };
+            ObjRef {
+                slot: slot as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        }
+    };
+    answer_repeats(cx, o, v, i as u8)
+}
+
 /// The first `n` targets the divided spell in slot `me` has chosen (`None`
 /// for anything else: an ability, a spell that does not divide).
 #[inline(never)]
