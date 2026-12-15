@@ -383,21 +383,27 @@ impl Reader<'_> {
             }
             (Some("card"), b) => self.card(a, b, None),
             (Some("zone"), Some(b)) => {
-                // `zone P.library bottom_to_top { card oracle "ID" as $x; ... }`
+                // `zone P.library bottom_to_top|top_to_bottom { card oracle "ID" as $x; ... }`
                 let p = self.player(a.get(1))?;
-                if a.get(2..)
-                    != Some(
-                        &[
-                            Tok::Sym("."),
-                            Tok::Word("library".into()),
-                            Tok::Word("bottom_to_top".into()),
-                        ][..],
-                    )
-                {
-                    return Err(uns("state:zone", s));
-                }
-                for c in statements(b)?.iter().rev() {
-                    self.card(&c.atoms, None, Some(p))?;
+                let top_first = match a.get(2..) {
+                    Some([Tok::Sym("."), Tok::Word(z), Tok::Word(o)]) if z == "library" => {
+                        match o.as_str() {
+                            "bottom_to_top" => false,
+                            "top_to_bottom" => true,
+                            _ => return Err(uns("state:zone", s)),
+                        }
+                    }
+                    _ => return Err(uns("state:zone", s)),
+                };
+                let cards = statements(b)?;
+                if top_first {
+                    for c in &cards {
+                        self.card(&c.atoms, None, Some(p))?;
+                    }
+                } else {
+                    for c in cards.iter().rev() {
+                        self.card(&c.atoms, None, Some(p))?;
+                    }
                 }
                 Ok(())
             }

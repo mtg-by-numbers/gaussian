@@ -85,13 +85,23 @@ fn keyword_line(line: &str, names: &[String]) -> Option<usize> {
     {
         return None;
     }
-    let parts: Vec<&str> = plain.split(',').map(str::trim).collect();
+    let parts: Vec<&str> = plain.split([',', ';']).map(str::trim).collect();
     let known = |p: &str| {
         names
             .iter()
             .any(|n| p.to_lowercase().starts_with(n.as_str()))
     };
-    parts.iter().all(|p| known(p)).then_some(parts.len())
+    // "Protection from X and from Y" is one printed keyword with two
+    // protection abilities (CR 702.16a).
+    let extra: usize = parts
+        .iter()
+        .filter(|p| p.to_lowercase().starts_with("protection"))
+        .map(|p| p.matches(" and from ").count())
+        .sum();
+    parts
+        .iter()
+        .all(|p| known(p))
+        .then_some(parts.len() + extra)
 }
 
 /// The keyword special action `a` names, if it is one (CR 116.2b, 116.2f,
@@ -149,6 +159,11 @@ pub(super) fn printed_lines(
                 special: None,
             });
         }
+        // One printed ability that compiled to two (bushido, graft, gift): the
+        // second prints on the first's line.
+        if idx > 0 && companion(&c.abilities[idx - 1], a) {
+            continue;
+        }
         // A band's keyword grants that follow one another print on one line
         // ("Flying, trample"), as a keyword line does (`keyword_groups`).
         if idx > 0 && !level_bars.contains(&idx) && band_keywords(a, &c.abilities[idx - 1]) {
@@ -183,6 +198,42 @@ pub(super) fn printed_lines(
         ));
     }
     out
+}
+
+/// Whether `a` is the second ability one printed line compiled to, after `prev`
+/// (CR 113.1): bushido's two triggers (CR 702.45a), graft's entry counters and
+/// its enters trigger (CR 702.58a), and a permanent's gift with its enters
+/// trigger (CR 702.174b).
+fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::Ability) -> bool {
+    use gx_front::ir::ability::{Ability, TriggerEvent};
+    use gx_front::ir::effect::Effect;
+    use gx_front::ir::filter::{Filter, ObjRef};
+    use gx_front::ir::flow::Cond;
+    use gx_front::ir::keyword::Keyword;
+    let me = |f: &Filter| matches!(f, Filter::SameObject(ObjRef::Source));
+    match (prev, a) {
+        (
+            Ability::Triggered {
+                event: TriggerEvent::Blocks(x),
+                body: b0,
+            },
+            Ability::Triggered {
+                event: TriggerEvent::BecomesBlocked(y),
+                body: b1,
+            },
+        ) => me(x) && me(y) && b0 == b1,
+        (Ability::Enter(e), Ability::Triggered { body, .. }) => {
+            !e.counters.is_empty()
+                && body
+                    .effects
+                    .iter()
+                    .any(|f| matches!(f, Effect::MoveCounters { from: ObjRef::Source, .. }) || matches!(f, Effect::May(v) if v.iter().any(|g| matches!(g, Effect::MoveCounters { from: ObjRef::Source, .. }))))
+        }
+        (Ability::Keyword(Keyword::Gift), Ability::Triggered { body, .. }) => {
+            matches!(body.effects.first(), Some(Effect::Intervening(Cond::GiftPromised)))
+        }
+        _ => false,
+    }
 }
 
 /// The ability indices a leveler's level bars print before (CR 702.87a, 711.1,
@@ -282,6 +333,13 @@ mod tests {
         assert_eq!(
             keyword_groups("Trample, haste\nCycling {2}", &n(&["trample", "haste"])),
             [2]
+        );
+        // A semicolon joins keywords as a comma does; two protections of one
+        // line count twice.
+        let kw = n(&["flying", "flanking", "protection", "protection"]);
+        assert_eq!(
+            keyword_groups("Flying; flanking\nProtection from red and from blue", &kw),
+            [2, 2]
         );
         assert_eq!(keyword_name("FirstStrike"), "first strike");
         assert_eq!(keyword_name("Protection(3)"), "protection");

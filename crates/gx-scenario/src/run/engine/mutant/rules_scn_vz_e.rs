@@ -14,12 +14,22 @@ group! {
     /// controls no legendary creature or planeswalker, who could not cast it
     /// (wrong, CR 702.62c, 205.4e).
     SuspendIgnoresLegendRule,
+    /// A second dies trigger of one permanent on the same event is not put
+    /// on the stack, so two instances of soulshift act as one (wrong, CR
+    /// 702.46b).
+    SecondDiesInstanceMerged,
+    /// A second upkeep trigger of one permanent on the same event is not put
+    /// on the stack, so two instances of cumulative upkeep act as one (wrong,
+    /// CR 702.24b).
+    SecondUpkeepInstanceMerged,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::SuspendIgnoresSplitSecond, "suspend-ignores-split-second"),
     (M::SuspendIgnoresLegendRule, "suspend-ignores-legend-rule"),
+    (M::SecondDiesInstanceMerged, "second-dies-instance-merged"),
+    (M::SecondUpkeepInstanceMerged, "second-upkeep-instance-merged"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -38,6 +48,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.62c"],
         &["a-legendary-sorcery-is-suspended-only-with-a-legend"],
     ),
+    (
+        M::SecondDiesInstanceMerged,
+        &["702.46b"],
+        &["a-creature-with-two-soulshifts-returns-two-spirit-cards"],
+    ),
+    (
+        M::SecondUpkeepInstanceMerged,
+        &["702.24b"],
+        &["two-ageing-triggers-each-count-every-counter-as-they-resolve"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -49,5 +69,12 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::SuspendIgnoresLegendRule,
         "gx-core::control::cast::suspend::could_begin",
+    ),    (
+        M::SecondDiesInstanceMerged,
+        "gx-core::trigger::pend",
+    ),
+    (
+        M::SecondUpkeepInstanceMerged,
+        "gx-core::trigger::pend",
     ),
 ];

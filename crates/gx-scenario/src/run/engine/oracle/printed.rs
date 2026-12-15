@@ -214,6 +214,37 @@ fn select_token(
     }
 }
 
+/// A printed line of a permanent that lost its printed abilities (CR 305.7,
+/// 613.1f; `LOST_ALL`) names the `n`-th ability it has now: the ones its
+/// layer 4 and layer 6 effects gave it, in order, split mana merged as in
+/// [`granted_groups`]. `None` when the permanent keeps its printed abilities
+/// or has no `n`-th one left (the printed index then stands, and the engine
+/// refuses it).
+fn select_current(
+    prog: &super::super::Prog,
+    view: &gx_view::derive::View<'_>,
+    slot: usize,
+    face: (u16, u8),
+    n: usize,
+    chosen: Option<u8>,
+    producing: Option<u8>,
+) -> Option<super::super::Printed> {
+    use super::super::Printed;
+    if gx_view::chars::flags_at(view.chars, slot) & gx_view::chars::ch_flag::LOST_ALL == 0 {
+        return None;
+    }
+    let (idx, now): (Vec<u8>, Vec<Ability<'_>>) = (0..gx_view::act_sets::MAX_ABILITIES)
+        .filter_map(|i| {
+            gx_view::act_sets::ability_at(prog, view, Some(face), slot, i).map(|a| (i, a))
+        })
+        .unzip();
+    let group = granted_groups(&now).get(n)?.clone();
+    Some(match pick_in_group(&now, group, chosen, producing) {
+        Some(j) => Printed::Past(*idx.get(j)?),
+        None => Printed::NoColour,
+    })
+}
+
 /// Resolves a printed-ability line and optional `producing` colour to an ability index.
 pub(in crate::run::engine) fn select_printed(
     prog: &super::super::Prog,
@@ -237,6 +268,11 @@ pub(in crate::run::engine) fn select_printed(
             Printed::Missing
         };
     };
+    if matches!(&line, PrintedLine::Line(_))
+        && let Some(hit) = select_current(prog, view, slot, (card, face), n, chosen, producing)
+    {
+        return hit;
+    }
     match (line, producing) {
         (PrintedLine::Line(r), _) if r.is_empty() => {
             if gx_view::act_sets::own_count(prog, card, face) == 0 {
@@ -274,7 +310,15 @@ pub(in crate::run::engine) fn select_printed(
             }
         }
         (PrintedLine::Past { end, offset }, None) => {
-            u8::try_from(end + offset).map_or(Printed::Missing, Printed::Past)
+            let Ok(idx) = u8::try_from(end + offset) else {
+                return Printed::Missing;
+            };
+            // Past the printed lines only an ability the object has now
+            // (granted, a basic land's) is named; else none is (CR 113.1, 602.1).
+            match gx_view::act_sets::ability_at(prog, view, Some((card, face)), slot, idx) {
+                Some(_) => Printed::Past(idx),
+                None => Printed::Absent,
+            }
         }
         (PrintedLine::Past { offset, .. }, Some(want)) => {
             select_granted(prog, view, slot, (card, face), offset, chosen, Some(want))

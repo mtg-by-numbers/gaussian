@@ -308,7 +308,13 @@ abilities and `N` names a granted activated ability; past the printed lines, N c
 abilities the face has without printing them (a basic land's, CR 305.6) or is granted. On a token
 row past the fixture's cards (CR 111.3), `N` counts the token's own activated abilities (with split
 mana abilities of one printed line merged into one) and then any granted or intrinsic abilities,
-honouring `producing`.
+honouring `producing`. A printed ability that compiled to two rows is one line: bushido's two
+triggers (CR 702.45a), graft's entry counters and its enters trigger (CR 702.58a), a permanent's
+gift and its enters trigger (CR 702.174b), and keywords joined by a comma or a semicolon, or
+protection from two qualities in one line (CR 702.16a). When `N` is past the printed lines and
+the object has no ability there now (nothing granted, nothing attached that might grant one), the
+activation is illegal (CR 113.1, 602.1): with something attached the answer stays unsupported,
+since a grant we do not compile cannot be told from none.
 
 The two directives need no answer from a player. `checkpoint` saves and restores the game: the
 store is encoded to its canonical blob ([State blob](hld/12-state-blob.md)), decoded into a fresh
@@ -361,13 +367,13 @@ or state. The kinds below are found before a game is built.
 | `state:card` | face, phasing, commander, a numbered `controlled_since` |
 | `action:choosing-exile` | an exile cost chosen in a cast |
 | `action:cancel` | backing out of a decision |
-| `state:player` | counters, tallies, outside-game cards, companions |
+| `state:player` | counters of a kind other than poison, rad and energy (the store holds only those on a player, CR 122.1), tallies, outside-game cards, companions |
 | `action:face` | casting or playing a back face |
 | `action:attack-band` | a band |
 | `action:begin_cast` | a cast begun and finished in steps |
 | `action:variables` | a variable answered outside a cast |
 | `action:take` | a special action |
-| `state:zone` | a card starting in the ante zone or on the stack |
+| `state:zone` | a card starting in the ante zone or on the stack, a library order other than `bottom_to_top` or `top_to_bottom` |
 | `action:keep`, `action:mulligan` | opening hands |
 | `action:choosing-divisions` | divided damage |
 

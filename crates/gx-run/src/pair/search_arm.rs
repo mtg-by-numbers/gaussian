@@ -185,6 +185,7 @@ static DEPTHS: AtomicU64 = AtomicU64::new(0);
 /// The knob counters of every tree search: passes skipped (`skip_pass`), and
 /// the payment-plan edges merged, short and floating (`payment_plans`).
 static SKIPPED: AtomicU64 = AtomicU64::new(0);
+static QUIET: AtomicU64 = AtomicU64::new(0);
 static PLAN_MERGED: AtomicU64 = AtomicU64::new(0);
 static PLAN_SHORT: AtomicU64 = AtomicU64::new(0);
 static PLAN_FLOAT: AtomicU64 = AtomicU64::new(0);
@@ -323,7 +324,7 @@ pub fn report() -> Option<String> {
         format!(
             "pair: tree cost: {n} searches; per search {:.1} nodes, {:.1} decisions walked, \
          {:.1} replayed, {:.2} diverged, {:.1} deep; {} declaration steps played by macro; \
-         transposition: {} probes, {} hits ({:.1}%); knobs per search: {:.2} skipped, \
+         transposition: {} probes, {} hits ({:.1}%); knobs per search: {:.2} skipped, {:.2} quiet, \
          {:.2} plans merged, {:.2} plans short, {:.2} plans floating, {:.2} plans exact; \
          plans played by the seat: {} searches listed a plan, {} chose one, {} played to the \
          cast, {} dropped; live pool at the cast: {} exact, {} short, {} floating; resume per \
@@ -339,6 +340,7 @@ pub fn report() -> Option<String> {
             TT_HITS.load(Ordering::Relaxed),
             hit_rate(),
             per(&SKIPPED),
+            per(&QUIET),
             per(&PLAN_MERGED),
             per(&PLAN_SHORT),
             per(&PLAN_FLOAT),
@@ -455,6 +457,7 @@ fn count(o: &tree::Outcome, worlds: u32) {
     TT_HITS.fetch_add(u64::from(o.tt_hits), Ordering::Relaxed);
     DEPTHS.fetch_add(u64::from(o.max_depth), Ordering::Relaxed);
     SKIPPED.fetch_add(u64::from(o.skipped), Ordering::Relaxed);
+    QUIET.fetch_add(u64::from(o.quiet), Ordering::Relaxed);
     PLAN_MERGED.fetch_add(u64::from(o.plan_merged), Ordering::Relaxed);
     PLAN_SHORT.fetch_add(u64::from(o.plan_short), Ordering::Relaxed);
     PLAN_FLOAT.fetch_add(u64::from(o.plan_float), Ordering::Relaxed);
