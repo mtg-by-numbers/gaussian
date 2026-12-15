@@ -29,6 +29,8 @@
 #           as `parity.patch`. A runner without the decks or the sister driver measures nothing. A
 #           `PARITY DROP` or `PARITY STALE` line still ships the number, then fails the job, so the
 #           scheduled run is red the way the backstop reports red.
+#   m1-floors  self-hosted, no secrets: the M1 and M1+ deck counts (`m1_progress`) raise the floors file
+#           `crates/gx-bench/tests/m1/m1.floors` (tools/ci/m1_floors.py repin), uploaded as `m1-floors.patch`.
 #   open    GitHub-hosted, in the `pins` environment (main only), with the App key
 #           (tools/ci/pins_open.sh): applies the patches to main's CURRENT tip, not to the commit
 #           the run measured, and unless the bot's pull request is already in the merge queue (a
@@ -485,12 +487,48 @@ jobs:
           path: parity.patch
           retention-days: 1
 
+  m1-floors:
+    # The M1 and M1+ deck counts as floors (roadmap F4, #2427): m1_progress's lines go to
+    # tools/ci/m1_floors.py repin, which raises crates/gx-bench/tests/m1/m1.floors. A job of its own:
+    # the census job is near its 10-minute cap. The pull request side reads the file in the test itself.
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    outputs:
+      changed: ${{ steps.d.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: deck counts
+        id: d
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          timeout --signal=TERM --kill-after=20 420 cargo test -q -p gx-bench --test tests m1_precons::m1_progress -- --nocapture --exact | tee m1.out
+          python3 -I tools/ci/m1_floors.py repin < m1.out
+          git add -N -- crates/gx-bench/tests/m1/m1.floors
+          git diff --name-only | python3 -I tools/ci/pins.py --only-ours
+          git diff --binary -- crates/gx-bench/tests/m1/m1.floors > m1-floors.patch
+          if [ -s m1-floors.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "m1-floors: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
+      - name: upload patch
+        if: steps.d.outputs.changed == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pins-patch-m1
+          path: m1-floors.patch
+          retention-days: 1
+
   open:
-    needs: [census, bench-merge, coverage, evidence, parity]
+    needs: [census, bench-merge, coverage, evidence, m1-floors, parity]
     # Runs when any patch exists, also when another side failed (a bench regression refused, a
     # shard timed out, a coverage ratchet failure): the patches that succeeded still go out, and
     # the failed run stays red.
-    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1' || needs.evidence.outputs.changed == '1' || needs.parity.outputs.changed == '1') }}
+    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1' || needs.evidence.outputs.changed == '1' || needs.parity.outputs.changed == '1' || needs['m1-floors'].outputs.changed == '1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pins
