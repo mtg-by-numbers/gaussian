@@ -190,7 +190,8 @@ F 04-frame-choose reg off=128 bits=8 kind=control
 F 04-frame-choose picked off=136 bits=8 kind=stack
 F 04-frame-choose out off=144 bits=16 kind=stack
 F 04-frame-choose start off=160 bits=8 kind=seats
-F 04-frame-choose reserve off=168 bits=24 kind=reserve
+F 04-frame-choose kindx off=168 bits=8 kind=stack
+F 04-frame-choose reserve off=176 bits=16 kind=reserve
 R 04-frame-game size=80
 F 04-frame-game header off=0 bits=64 kind=control
 F 04-frame-game start off=64 bits=8 kind=seats

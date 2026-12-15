@@ -77,6 +77,7 @@ files! {
     choose_name_universe = "choose_name_universe.rs",
     choose_operand = "choose_operand.rs",
     choose_option = "choose_option.rs",
+    choose_pile = "choose_pile.rs",
     choose_random = "choose_random.rs",
     choose_seat = "choose_seat.rs",
     chosen_readers = "chosen_readers.rs",

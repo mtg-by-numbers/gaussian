@@ -157,6 +157,8 @@ const DEST: usize = offset_of!(FrameChoose, dest);
 const REG: usize = offset_of!(FrameChoose, reg);
 const PICKED: usize = offset_of!(FrameChoose, picked);
 const START: usize = offset_of!(FrameChoose, start);
+/// The kind past the `ckind` nibble ([`kind::PILE`]), 0 for kinds 0 to 15.
+const KINDX: usize = offset_of!(FrameChoose, kindx);
 /// The option count of an `OPTION` choice (`filter` is otherwise unused).
 const FILTER: usize = offset_of!(FrameChoose, filter);
 /// The pick set: one bit per slot, after the record.
@@ -290,9 +292,17 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::BadSetup);
     }
     let mut body = [0u8; FrameChoose::SIZE - H];
-    let ck = spec.kind | if spec.apnap { APNAP } else { 0 };
+    // A kind past the nibble is routed as its host and named in `kindx`.
+    let host = kind::host(spec.kind);
+    let ck = host | if spec.apnap { APNAP } else { 0 };
+    let kx = if spec.kind == kind::PILE {
+        kind::PILE
+    } else {
+        0
+    };
     let fields = [
         (CKIND, ck),
+        (KINDX, kx),
         (SEAT, spec.seat),
         (MIN, spec.min),
         (MAX, spec.max),
@@ -312,11 +322,7 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // candidates, marked by the family when it poses the choice. A flag above
     // the low nibble ([`kind::HAND_ZONE`]) keeps the kind's own size.
     let sz = size(s)
-        + if framed(spec.kind & 0x0f) {
-            set_bytes(s)
-        } else {
-            0
-        }
+        + if framed(host & 0x0f) { set_bytes(s) } else { 0 }
         + if spec.kind & MIXED != 0 {
             mixed::TAIL
         } else {
@@ -346,6 +352,18 @@ pub(crate) fn ckind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     f: FrameRef,
 ) -> u8 {
     byte(cx.g, f.at as usize + CKIND)
+}
+
+/// The frame's kind in full: [`kind::PILE`] from the `kindx` byte, else the
+/// `ckind` nibble.
+pub fn kind_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u8 {
+    match byte(cx.g, f.at as usize + KINDX) {
+        0 => ckind(cx, f) & 0x0f,
+        x => x,
+    }
 }
 
 /// Whether `Choose` frame `f` is an entry choice (`TYPE`, `COLOUR` or `WORD`).
