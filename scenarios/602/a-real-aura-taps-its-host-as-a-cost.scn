@@ -1,0 +1,39 @@
+# "Tap enchanted land" as an activation cost (CR 602.2b, 701.26a): a real
+# aura's ability is activated, the land it enchants is tapped as the cost is
+# paid; with its host now tapped the
+# ability is offered no more (CR 303.4b, 701.26a).
+scenario a-real-aura-taps-its-host-as-a-cost
+cites 602.2b 701.26a
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Rally Tether" oracle 03e27ebd-6141-4002-b41f-0bf9d6ec2908
+def "Stand-in Meadow" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Meadow" as @host
+card p1 battlefield "Rally Tether" attached @host as @tether
+card p2 battlefield "Stand-in Meadow" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+untapped @host
+offered activate @tether 1
+
+[actions]
+p1 activate @tether ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @host
+decision p1 priority main1
+not-offered activate @tether 1
