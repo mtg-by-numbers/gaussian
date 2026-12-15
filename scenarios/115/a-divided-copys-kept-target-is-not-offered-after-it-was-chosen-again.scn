@@ -1,0 +1,55 @@
+# A copy of a divided spell chooses new targets (CR 707.10c) and its targets are one
+# instance of the word "target", so one object is not chosen twice (CR 115.3, 115.7). The
+# copy has the original's three creatures; p1 gives its first target the third creature.
+# The one the copy has for its third target is that creature, so it is not offered again
+# there: the answer would repeat the first target, and the list offered it and then refused it.
+scenario a-divided-copys-kept-target-is-not-offered-after-it-was-chosen-again
+cites 115.7 707.10c 601.2c
+source cr-rule 115.7
+seats 4
+format commander
+tag copy divide target choose
+def "Split Spark" instant cost {0} target creature target creature target creature divide 3 does "RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 hand "Split Spark" as @spark
+card p1 hand "Echo Rite" as @echo
+mana p1 {U}
+card p2 battlefield "Marsh Vole" as @a
+card p3 battlefield "Marsh Vole" as @b
+card p4 battlefield "Marsh Vole" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spark target @a target @b target @c divide 1 1 1
+p1 cast @echo target @spark
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @c
+
+[actions]
+p1 choose target @c
+
+[expect]
+decision p1 choose
+offered target @b
+
+[actions]
+p1 choose target @b
+
+[expect]
+decision p1 choose
+not-offered target @c
+offered target @a
