@@ -1,0 +1,33 @@
+# A real creature with deathtouch sits in its owner's graveyard and deals one
+# point of damage to a real five-toughness creature: the deathtouch rules
+# function in any zone the source deals damage from (CR 702.2d), so the damaged
+# creature is destroyed (CR 702.2b).
+scenario a-real-deathtouch-source-in-a-graveyard-destroys-the-creature-it-damages
+cites 702.2d
+source cr-rule 702.2d
+seats 2
+format duel
+tag keyword damage sba oracle
+engine-only "no real card with deathtouch deals damage from a graveyard, so the damage is an op from a real deathtouch card"
+def "Viper Stand-in" oracle 7d6f6ee4-77c2-4986-91c7-7dee962fc1a7
+def "Giant Stand-in" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 graveyard "Viper Stand-in" as @viper
+card p2 battlefield "Giant Stand-in" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @viper @giant 1
+
+[expect]
+damage @giant 1
+
+[actions]
+p1 pass
+
+[expect]
+zone @giant graveyard
