@@ -242,7 +242,7 @@ const PREPARED_FACE: u8 = 5;
 /// (CR 723.3c) the handle names the permanent and the cast the copy in exile.
 fn cast_slot<G: Layout>(g: &mut Game<G>, h: &str, face: u8) -> Result<u32, Refusal> {
     if face != PREPARED_FACE {
-        return g.slot_of(h);
+        return g.slot_of_card(h);
     }
     let perm = g.slot_of(h)?;
     let inc = g.g.regions().slots.get(perm as usize).map_or(0, |s| s.incarnation);

@@ -170,6 +170,7 @@ const GOLDEN: &str = "\
 0xB3 ONCE_MARK
 0xB4 AIRBEND
 0xB5 ORDER_COPIES
+0xB6 MAY_PLAY
 ";
 
 #[test]
@@ -208,7 +209,7 @@ fn every_byte_is_an_op_free_or_reserved() {
     }
     // The deferred blocks are released: 0xC0 to 0xFF is free, none reserved.
     assert!(DEFERRED.is_empty());
-    assert_eq!(FREE, (0xB6, 0xFF));
+    assert_eq!(FREE, (0xB7, 0xFF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

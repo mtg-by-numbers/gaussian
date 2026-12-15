@@ -545,6 +545,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        Effect::MayPlayThisTurn(set, _) => obj_set(set, seen),
         Effect::TurnRule(_) => {}
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {

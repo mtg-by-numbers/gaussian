@@ -36,6 +36,8 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
 
+mod drawn_lines;
+use drawn_lines::{drawn_line, reveal_line};
 mod arith;
 mod attach;
 mod carries;
@@ -447,6 +449,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::Meld { objects, .. } => meld::line(objects, c, t)?,
+        Effect::MayPlayThisTurn(set, only) => cast_permit::play(set, *only, c, t)?,
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
@@ -512,47 +515,6 @@ pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
         return None;
     };
     sacrifice::drawn_reg(*k, t)
-}
-
-/// `DRAW seat, #1; DRAWN rN` for a single-card draw whose drawn card a later
-/// instruction reads (CR 121.6c, 614.11b).
-fn drawn_line(
-    p: &gx_ir::filter::PlayerSet,
-    n: &Value,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let gx_ir::filter::PlayerSet::One(who) = p else {
-        return Err(sacrifice::THIS_WAY.into());
-    };
-    if *n != Value::Fixed(1) || t.batched {
-        return Err(sacrifice::THIS_WAY.into());
-    }
-    c.library = true;
-    let seat = player(who, t)?;
-    t.lines.push(format!("DRAW {seat}, #1"));
-    let reg = t.reg()?;
-    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
-    // omits `DRAWN`, so the follow-up action never sees the drawn card.
-    if crate::toggle::on("drawn-op-omitted") {
-        t.lines.push(format!("LOAD r{reg}, #0"));
-    } else {
-        t.lines.push(format!("DRAWN r{reg}"));
-    }
-    sacrifice::record_drawn(t, reg);
-    Ok(())
-}
-
-/// `REVEAL rN, #255` for a drawn card (CR 701.20a, 121.6c).
-fn reveal_line(s: &ObjSet, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let ObjSet::Moved(k) = s else {
-        return Err("compile:reveal set".into());
-    };
-    let Some(reg) = sacrifice::drawn_reg(*k, t) else {
-        return Err("compile:reveal set".into());
-    };
-    t.lines.push(format!("REVEAL r{reg}, #255"));
-    Ok(())
 }
 
 /// The intervening "if" a triggered ability's body tests when its event

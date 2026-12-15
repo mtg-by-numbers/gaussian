@@ -17,16 +17,12 @@ mod mana;
 pub use mana::Mana;
 mod choose;
 pub use choose::*;
-mod copy_spell;
-pub use copy_spell::{CopySpell, CopySpellTo, CopyTo};
+mod acts;
+pub use acts::*;
 mod recipient;
 pub use recipient::Recipient;
 mod target;
 pub use target::{Target, TargetBase, TargetForm, TargetKind};
-mod who;
-pub use who::Players;
-mod keyword_act;
-pub use keyword_act::{KeywordAct, ManifestKind};
 mod body;
 pub use body::TargetRead;
 pub use body::{Body, TargetCount};
@@ -747,4 +743,7 @@ pub enum Effect {
     // #4578 (appended)
     /// An optional cast (CR 608.2g): the cast and the steps if cast, then the steps if not.
     MayCast(Box<[Vec<Effect>; 2]>),
+    /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard
+    /// this turn (CR 305.1, 601.3, 611.2a): "play that milled card".
+    MayPlayThisTurn(ObjSet, bool),
 }
