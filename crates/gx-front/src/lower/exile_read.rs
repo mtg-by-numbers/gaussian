@@ -6,6 +6,7 @@
 //! |---|---|---|
 //! | `InZone { zone: Exile, objects: Transition { phase: After, result: r } }` over an exile | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Exile))` | 400.7, 406.1, 608.2c |
 //! | the `Transition { phase: After, result: r }` a `ReturnAfter` names, exile and return in one `Optional` body ("you may exile target creature until this leaves") | `ObjSet::Moved(i)`, `i` the exile's effect index | 610.3a, 608.2d |
+//! | the same `Transition`, exile and `ReturnAfter` both in a `ReflexiveTrigger`'s own body ("sacrifice a token. When you do, exile target creature until this leaves") | `ObjSet::Moved(i)`, `i` counted in that body | 603.12, 610.3a |
 //!
 //! The nodes are marked here with the mover's effect index; the lane's `set`
 //! hook ([`super::lanes::m1_thisway`]) reads the mark.
@@ -86,6 +87,24 @@ pub(in crate::lower) fn exiled_in_optional(
         read(n, idx)
     })?;
     Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
+}
+
+/// A `ReflexiveTrigger` operation with its own body's references marked by
+/// `f`: the trigger's body is a body of its own, its effects numbered from 0
+/// (CR 603.12, 608.2c, 610.3a). `None` when `f` marks nothing.
+pub(in crate::lower) fn reflexive_body(
+    op: &Value,
+    f: fn(&[Value]) -> Swap<Vec<Value>>,
+) -> Swap<Value> {
+    let a = args(op);
+    let body = a.get("body").unwrap_or(&Value::Null);
+    let Some(ins) = body.get("instructions").and_then(Value::arr) else {
+        return Ok(None);
+    };
+    Ok(f(ins)?.map(|new| {
+        let body = with(body, "instructions", Value::Arr(new));
+        with(op, "args", with(a, "body", body))
+    }))
 }
 
 /// `n` when `inst` is a `ReturnAfter` and `n` is the `Transition { phase:

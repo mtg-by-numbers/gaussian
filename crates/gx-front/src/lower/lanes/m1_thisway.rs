@@ -7,7 +7,7 @@
 //! | `Transition { phase: Before, result: r }` over a sacrifice, a destroy or a `Move` to any zone but the battlefield | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j, 608.2h |
 //! | `CountObjects` of `Transition { phase: After, result: r }` over a `Move` to any zone but the battlefield | `ObjSet::Moved(i)` | 608.2c, 400.7j |
 //! | `CountObjects` of `Matching { card types, Transition { phase: Before, result: r } }` over a `Move` of graveyard cards | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j |
-//! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` (also inside the one `Optional` body the exile is first in, `exile_read`) | `ObjSet::Moved(i)` | 610.3a, 608.2d |
+//! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` (also inside the one `Optional` body the exile is first in, and inside a `ReflexiveTrigger`'s own body, whose effects count from 0; `exile_read`) | `ObjSet::Moved(i)` | 610.3a, 608.2d |
 //! | `InZone { zone: Exile, objects: Transition { phase: After, result: r } }` over an exile | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Exile))` | 400.7, 406.1, 608.2c |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
@@ -24,7 +24,7 @@
 //! hands the shared lowering a copy of the ability whose nodes carry that
 //! index in an `effect` member. The `set` hook then reads the member; a node
 //! without one (no such instruction, a mover that is not a sacrifice, a
-//! destroy or a move that stays off the battlefield, a reference inside a nested body other than an `Optional`'s, or the "after" phase of any
+//! destroy or a move that stays off the battlefield, a reference inside a nested body other than an `Optional`'s or a `ReflexiveTrigger`'s own, or the "after" phase of any
 //! move but an exile a `ReturnAfter` reads) refuses
 //! `shape:this way source`. A `Matching` the mover's filter does not imply
 //! refuses `shape:matching this way`. A devotion count over any other objects
@@ -372,6 +372,10 @@ fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
     }
     let a = args(inst);
     let op = a.get("operation").unwrap_or(&Value::Null);
+    if kind(op) == Some("ReflexiveTrigger") {
+        return exile_read::reflexive_body(op, rewrite)
+            .map(|new| new.map(|new| with(inst, "args", with(a, "operation", new))));
+    }
     let new = map_node(op, &mut |n| resolve(ins, j, n))?;
     Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
 }

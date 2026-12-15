@@ -11,7 +11,7 @@ use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
-use gx_ir::effect::{Body, Destination, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
 use gx_prog::op::{Opcode, choose_objs};
@@ -232,4 +232,41 @@ fn real_faces_compile() {
         }
     }
     assert!(errs.is_empty(), "compile failures:\n{}", errs.join("\n"));
+}
+
+/// "Put a +1/+1 counter on this. When you do, exile target creature until this
+/// leaves" (CR 122.1, 603.12, 610.3a): the trigger follows the counter only if
+/// one arrived, and its body is a part of its own whose exile is effect 0.
+#[test]
+fn a_reflexive_exile_until_the_source_leaves_follows_a_counter() {
+    let target = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Players::All,
+    };
+    let inner = Body {
+        targets: vec![target],
+        effects: vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+            Effect::ReturnAfter { objects: ObjSet::Moved(0), until: ObjRef::Source },
+        ],
+        ..Default::default()
+    };
+    let part = routine::compile(&inner, &Subtypes::default()).expect("the part compiles");
+    assert!(format!("{:?}", part.ops).contains("32572"), "the return routine is linked");
+    let b = Body {
+        effects: vec![
+            Effect::AddCounters {
+                on: ObjSet::One(ObjRef::Source),
+                counter: Counter::PlusOne,
+                count: Value::Fixed(1),
+            },
+            Effect::Reflexive { after: 0, body: Box::new(inner) },
+        ],
+        ..Default::default()
+    };
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    // COUNT_COUNTERS (34) before and after the counter, then REFLEX (130).
+    let n = |code: u16| got.ops.iter().filter(|o| u16::from(o.opcode) == code).count();
+    assert_eq!((n(34), n(130)), (2, 1), "{:?}", got.ops);
 }
