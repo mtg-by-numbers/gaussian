@@ -283,6 +283,11 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::May(v) => Effect::May(all(v)),
         Effect::MayOnceEachTurn(v) => Effect::MayOnceEachTurn(all(v)),
         Effect::MayBy(p, v) => Effect::MayBy(player(p, k, r), all(v)),
+        Effect::PayBy(x) => Effect::PayBy(Box::new(gx_ir::pay::PayBy {
+            payer: player(&x.payer, k, r),
+            pay: x.pay.clone(),
+            must: x.must,
+        })),
         Effect::Library(l) => Effect::Library(Box::new(bind_library(l, k, r))),
         Effect::ChooseOne(a) => Effect::ChooseOne(two(a)),
         Effect::MayElse(a) => Effect::MayElse(two(a)),
