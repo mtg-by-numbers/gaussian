@@ -1,0 +1,45 @@
+# To counter a spell is to remove it from the stack so it does not resolve; a
+# countered spell goes to its owner's graveyard (CR 701.6a). p2 casts a real
+# creature spell; p1 answers with a real counterspell. The creature never
+# reaches the battlefield and sits in p2's graveyard, not in exile.
+# Real Oracle cards:
+# - Stand-in Veil (cc187110-1148-4090-bbb8-e205694a39f5): an instant, counter target spell.
+# - Stand-in Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0): a 2/2 with no abilities.
+scenario a-real-counterspell-puts-the-countered-spell-in-its-owners-graveyard
+cites 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag stack counter oracle
+def "Stand-in Veil" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Veil" as @hush
+card p2 hand "Stand-in Bear" as @bear
+mana p1 {U}{U}
+mana p2 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bear
+p2 pass
+p3 pass
+p4 pass
+p1 cast @hush target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @hush graveyard
+count p2 graveyard 1
+count p2 exile 0
+count p2 battlefield 0

@@ -1,0 +1,46 @@
+# Four seats. A real creature card with flash that lets its controller cast
+# spells as though they had flash (Oracle id 28c1a4a0-f58c-4d07-a918-51ff8a74f050)
+# is on seat one's battlefield, and a real disguise card (Oracle id
+# 87ccb151-a948-4e5a-878b-0d46c921a2b7) is in their hand with {3}{U} in the
+# pool. In another seat's upkeep both the face-up cast and the face-down cast
+# are offered: the permission covers the spell however it is cast (CR 601.3e,
+# 702.168a). In their own main phase the face-down cast is offered as before.
+scenario a-real-flash-permission-reaches-a-face-down-disguise-cast
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast oracle multiplayer timing
+def "Mist Trickster" oracle 28c1a4a0-f58c-4d07-a918-51ff8a74f050
+def "Dusk Spy" oracle 87ccb151-a948-4e5a-878b-0d46c921a2b7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mist Trickster" as @trickster
+card p1 hand "Dusk Spy" as @spy
+card p1 hand "Plain Bear" as @plain
+mana p1 {3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+offered cast @spy
+offered cast @spy as face-down
+not-offered cast @plain as face-down
+
+[actions]
+p1 cast @spy as face-down
+
+[expect]
+zone @spy stack
+count p1 stack 1

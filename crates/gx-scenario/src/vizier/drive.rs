@@ -447,7 +447,12 @@ impl Driver<'_> {
             .map_err(|e| self.classify_activate_skew(*by, &src, index, e));
         self.settle_held(*by, held, res)?;
         if self.cost_stage_pending()? {
-            return Err(Refusal::illegal("incomplete cost payment"));
+            // CR 602.2b: the cost is still open; a `payment cancel` next backs out of it.
+            return if self.next_cancels(at, *by) {
+                Ok(())
+            } else {
+                Err(Refusal::illegal("incomplete cost payment"))
+            };
         }
         if mana && prep.is_none() {
             self.mana_floor = (!*hold).then_some(before);

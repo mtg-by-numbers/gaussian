@@ -1,0 +1,70 @@
+# "Activate no more than twice each turn" counts uses of the permanent, so a
+# use made under its first controller still counts after control changes
+# (CR 602.5b).
+scenario a-no-more-than-restriction-persists-across-control-change
+cites 602.5b
+source cr-rule 602.5b
+seats 4
+format commander
+tag activate restriction
+def "Brass Automaton" artifact creature 2/2 activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn 2
+def "Quick Tether" enchantment aura cost {U} target creature control-enchanted keywords flash
+
+[setup]
+card p1 battlefield "Brass Automaton" as @bot
+card p2 hand "Quick Tether" as @tether
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bot ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+offered activate @bot 0
+
+[actions]
+p1 pass
+p2 cast @tether target @bot
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+# p2 now controls @bot: the one use under p1 still counts, so one is left.
+offered activate @bot 0
+
+[actions]
+p2 activate @bot ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 41
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+# p2 has priority and used its one use: the pair of uses is spent.
+not-offered activate @bot 0
+decision p2 priority main1

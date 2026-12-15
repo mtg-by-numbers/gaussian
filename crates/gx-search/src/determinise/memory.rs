@@ -4,9 +4,9 @@
 //! Design: [12-state-blob.md](../../../../docs/hld/12-state-blob.md) ("Redact").
 
 use super::deal::OWNERS;
+use gx_state::play::store as lay;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::n4 as lay;
 use gx_state::zone;
 
 /// Max distinct revealed card IDs tracked per opponent hand.

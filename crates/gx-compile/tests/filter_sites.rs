@@ -5,7 +5,7 @@
 gx_alloc::install!();
 
 use gx_compile::filter::sites::{Fact, SITES, UNGUARDED, bits};
-use gx_compile::filter::{Site, Subtypes, compile_regs, compile_with};
+use gx_compile::filter::{Site, Subtypes, compile_regs, compile_with, fills};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjRef, Prop, Relation};
 use gx_ir::value::{Cmp, Value};
@@ -45,6 +45,10 @@ fn reading(fact: Fact) -> Filter {
         Fact::Attached => one(Filter::AttachedTo(ObjRef::Source)),
         Fact::SourceCard => one(Filter::SameObject(ObjRef::SourceCard)),
         Fact::Mark => one(Filter::DealtDamageToControllerBySource),
+        Fact::Defender => one(Filter::AttackingPlayer(Relation::You)),
+        Fact::Chosen => one(Filter::ChosenColour),
+        Fact::Subtypes => one(Filter::Subtype("Elf".into())),
+        Fact::Commander => one(Filter::Commander),
     }
 }
 
@@ -68,7 +72,9 @@ fn every_needs_bit_is_classed_and_each_fact_reads_its_own() {
 #[test]
 fn a_rows_fills_word_is_its_facts() {
     for row in SITES {
-        assert_eq!(row.fills & bits(&Fact::ALL), bits(row.facts), "{}", row.name);
+        let filled = (row.fills | fills::EVERYWHERE) & bits(&Fact::ALL);
+        let declared = Fact::ALL.iter().filter(|&&f| row.fills_fact(f)).copied();
+        assert_eq!(filled, bits(&declared.collect::<Vec<_>>()), "{}", row.name);
     }
 }
 
@@ -78,7 +84,7 @@ fn every_site_fills_or_refuses_every_fact() {
     for row in SITES {
         for fact in Fact::ALL {
             let r = at(row, &reading(fact));
-            if row.facts.contains(&fact) {
+            if row.fills_fact(fact) {
                 assert!(r.is_ok(), "{} fills {fact:?}, but it refuses: {r:?}", row.name);
             } else {
                 assert!(r.is_err(), "{} fills no {fact:?}, but it compiles", row.name);
@@ -119,7 +125,8 @@ fn target_reduction(f: Filter) -> Result<gx_compile::layout::Row, String> {
 
 /// The target reduction fills the status, history, subtype and commander
 /// facts of the object, and refuses the rest: unblocked, a chosen value, the
-/// attacked player and attachment state read a default there (issue 4382).
+/// attacked player and attachment state read a default there, each by its
+/// site's name (issue 4382).
 #[test]
 fn a_target_reduction_refuses_the_facts_it_does_not_fill() {
     let creature = || Filter::Type(CardType::Creature);
@@ -134,25 +141,77 @@ fn a_target_reduction_refuses_the_facts_it_does_not_fill() {
         let r = target_reduction(f.clone());
         assert!(r.is_ok(), "{f:?} is filled, but refuses: {:?}", r.err());
     }
+    let attacked = "engine:attacked player site";
     let refused = [
-        (all(Filter::Unblocked), "unblocked attackers"),
-        (all(Filter::ChosenType), "a chosen value"),
-        (
-            all(Filter::AttackingPlayer(Relation::You)),
-            "the attacked player",
-        ),
-        (all(Filter::AttackedControllerThisCombat), "the attacked player"),
-        (
-            all(Filter::AttackingPlayerOrWalker(Relation::You)),
-            "the attacked player",
-        ),
+        (all(Filter::Unblocked), attacked),
+        (all(Filter::ChosenType), "engine:chosen value site"),
+        (all(Filter::AttackingPlayer(Relation::You)), attacked),
+        (all(Filter::AttackedControllerThisCombat), attacked),
+        (all(Filter::AttackingPlayerOrWalker(Relation::You)), attacked),
         (
             all(Filter::AttachedTo(ObjRef::Source)),
-            "an attachment",
+            "engine:target reduction of an attachment",
         ),
     ];
     for (f, name) in refused {
         let e = target_reduction(f.clone()).expect_err(&format!("{f:?} compiles"));
-        assert_eq!(e, format!("engine:target reduction of {name}"), "{f:?}");
+        assert_eq!(e, name, "{f:?}");
+    }
+}
+
+/// One sample of every IR filter shape.
+fn samples() -> Vec<Filter> {
+    use Filter as F;
+    use gx_ir::filter::{Colour, Supertype, Zone};
+    let (o, n, r) = (ObjRef::Source, Value::Fixed(1), Relation::You);
+    let t = || Box::new(F::Token);
+    vec![
+        F::Any, F::AllOf(vec![F::Token]), F::AnyOf(vec![F::Token]), F::Not(t()),
+        F::Type(CardType::Creature), F::Subtype("Elf".into()), F::Supertype(Supertype::Legendary),
+        F::Colour(Colour::R), F::Colourless, F::Multicoloured, F::Controller(r), F::Owner(r),
+        F::Zone(Zone::Graveyard), F::SameObject(o), F::Compare(Prop::Power, Cmp::Ge, n.clone()),
+        F::Tapped, F::Attacking, F::Blocking, F::Token, F::Card, F::Permanent, F::Spell,
+        F::Keyword(gx_ir::keyword::Keyword::Flying), F::Commander, F::ChosenType, F::ChosenColour,
+        F::AttackingPlayer(r), F::Counters { kind: 1, cmp: Cmp::Ge, value: n },
+        F::DealtDamageToControllerBySource, F::ExiledWith { link: 0 },
+        F::AttackedControllerThisCombat, F::Transformed, F::Unblocked, F::EnteredThisTurn,
+        F::WasDealtDamageThisTurn, F::AttackedThisTurn, F::DealtDamageThisTurn, F::AttachedTo(o),
+        F::Modified, F::Equipped, F::Enchanted, F::HasFamily(KeywordFamily::Convoke),
+        F::AttackingPlayerOrWalker(r), F::Named("Stand-in".into()),
+        F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
+    ]
+}
+
+/// Every IR filter variant, with no wildcard: a new variant is a compile error
+/// here, and must be given a sample in [`samples`] before it is listed.
+fn listed(f: &Filter) {
+    use Filter as F;
+    match f {
+        F::Any | F::AllOf(_) | F::AnyOf(_) | F::Not(_) | F::Type(_) | F::Subtype(_)
+        | F::Supertype(_) | F::Colour(_) | F::Colourless | F::Multicoloured
+        | F::Controller(_) | F::Owner(_) | F::Zone(_) | F::SameObject(_) | F::Compare(..)
+        | F::Tapped | F::Attacking | F::Blocking | F::Token | F::Card | F::Permanent
+        | F::Keyword(_) | F::Spell | F::Commander | F::ChosenType | F::ChosenColour
+        | F::AttackingPlayer(_) | F::Counters { .. } | F::DealtDamageToControllerBySource
+        | F::ExiledWith { .. } | F::AttackedControllerThisCombat | F::Transformed
+        | F::Unblocked | F::EnteredThisTurn | F::WasDealtDamageThisTurn
+        | F::AttackedThisTurn | F::DealtDamageThisTurn | F::AttachedTo(_) | F::Modified
+        | F::Equipped | F::Enchanted | F::HasFamily(_) | F::AttackingPlayerOrWalker(_)
+        | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached => {}
+    }
+}
+
+/// No filter of the IR carries the event group or the protector bit: the first
+/// is a routine's own loop set (`Filter::EVENT_GROUP`) and the second has no IR
+/// spelling. A shape that starts to produce one fails here and must join
+/// [`Fact`] with the sites that fill it.
+#[test]
+fn no_ir_filter_reads_the_event_group_or_the_protector() {
+    let st = Subtypes::default();
+    for f in samples() {
+        listed(&f);
+        if let Ok(c) = compile_with(&f, Site::Other, &st, u16::MAX) {
+            assert_eq!(c.needs & UNGUARDED, 0, "{f:?} reads an unguarded fact");
+        }
     }
 }

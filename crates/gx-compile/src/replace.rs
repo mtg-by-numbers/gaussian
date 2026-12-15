@@ -168,7 +168,7 @@ impl<'a> ProgFilters<'a> {
     /// battlefield and is then read from its last-known characteristics alone
     /// (CR 113.7a, 608.2h, 609.7): the site fills no counters.
     pub fn source(&mut self, f: &Filter) -> Result<u16, Refusal> {
-        self.build(f, 0)
+        self.build(f, crate::filter::fills::CHOICE)
     }
 
     fn build(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {

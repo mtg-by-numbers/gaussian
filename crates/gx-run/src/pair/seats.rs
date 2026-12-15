@@ -268,9 +268,7 @@ pub(super) fn execute(
     if let Some(cost) = search_arm::report().filter(|_| !super::share::batch()) {
         println!("{cost}");
     }
-    if a.qgap && !super::share::batch() {
-        println!("{}", search_arm::qgap::report());
-    }
+    super::print_reports(a);
     for line in w.finish()? {
         println!("{line}");
     }

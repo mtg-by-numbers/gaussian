@@ -22,6 +22,7 @@
 #   install-check cargo test -p gx-alloc --test tests install:: , when the diff adds a crates/*/tests or benches file
 #   docs-site   tools/site/build.py --check, when the diff touches docs/, tools/site/ or a page builder
 #               (~6 s, as the gate's docs-site); SKIP otherwise or when the markdown package is missing
+#   lanes-flat  tools/static/lanes_flat.py (no file in a subfolder of gx-front's lower/lanes; Bazel copies *.rs only)
 #   fmt         cargo fmt --all --check
 #   ratchet     tools/static/ratchet.py (nice -n 19, job budget)
 #   docs        tools/spike/check.py
@@ -39,7 +40,7 @@
 #               docs/hld/layouts/ or gx-blob/src/schema.rs; SKIP otherwise
 #   id-clash    WARN id clash: <space> <id> also in #N, for an id the branch adds to a hand-numbered space that
 #               another open pull request adds (tools/orch/id_clash.py, gh; silent offline; never a failure)
-#   downstream  WARN listing the crates that depend on touched gx-ir/front/compile/core/view/prog/state
+#   downstream  WARN listing the crates that depend on touched gx-ir/front/compile/core/view/prog/state/search
 #               src (tools/ci/scope.py, as `tools/gate.sh --group test --pr` picks them); prints only
 #
 # Optional checks:
@@ -428,6 +429,14 @@ else
 	fi
 fi
 
+# A lane file in a subfolder builds under Cargo but not Bazel's lanes_list (#5384); no build.
+t0=$SECONDS
+if sc_out=$(python3 tools/static/lanes_flat.py 2>&1); then
+	report lanes-flat PASS $((SECONDS - t0)) "ok"
+else
+	report lanes-flat FAIL $((SECONDS - t0)) "$(printf '%s\n' "$sc_out" | head -3 | paste -sd ';' -)"
+fi
+
 # 8. fmt
 t0=$SECONDS
 if [ ! -f Cargo.toml ]; then
@@ -634,13 +643,13 @@ fi
 # 11d. downstream: a change to engine, IR or compile behaviour can break a crate that depends on it
 # (R62: a PR green on its touched crates broke a downstream end-to-end game). Prints only.
 t0=$SECONDS
-if grep -qE '^crates/gx-(ir|front|compile|core|view|prog|state)/src/' "$changed_file"; then
+if grep -qE '^crates/gx-(ir|front|compile|core|view|prog|state|search)/src/' "$changed_file"; then
 	down=$(python3 - "$changed_file" <<'PY' 2>&1
 import os, re, sys
 sys.path.insert(0, os.path.abspath("tools/ci"))
 with open(sys.argv[1]) as fh:
     files = [p.strip() for p in fh if p.strip()]
-touched = sorted({f.split("/")[1] for f in files if re.match(r"crates/gx-(ir|front|compile|core|view|prog|state)/src/", f)})
+touched = sorted({f.split("/")[1] for f in files if re.match(r"crates/gx-(ir|front|compile|core|view|prog|state|search)/src/", f)})
 try:
     import scope, paths  # the crate picker `tools/gate.sh --group test --pr` uses
     res = scope.classify(files, scope.build(paths.load_meta()))
@@ -651,7 +660,7 @@ except Exception as err:  # no workspace metadata: still say what to run
 print(f"{', '.join(touched)} touched; crates that depend on them: {listed}")
 PY
 	)
-	report downstream WARN $((SECONDS - t0)) "$down; run tools/gate.sh --group test --pr before calling the work clean"
+	report downstream WARN $((SECONDS - t0)) "$down; cargo test --lib does not run the integration tests; run tools/gate.sh --group test --pr before calling the work clean"
 fi
 
 # 11e. id-clash: an id this branch adds to a hand-numbered space (tally, atom kind, needs bit,

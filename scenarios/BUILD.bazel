@@ -3,6 +3,7 @@ filegroup(
     name = "corpus",
     srcs = glob(["**/*.scn"]) + [
         "alike.txt",
+        "engine-only.txt",
         "multiplayer.txt",
         "unobservable.txt",
         "variant-only.txt",

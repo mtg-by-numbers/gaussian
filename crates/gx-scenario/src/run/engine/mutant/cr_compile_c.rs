@@ -150,12 +150,21 @@ group! {
     /// A payment that moves one permanent from the battlefield offers every
     /// permanent, whatever the text names (wrong, CR 118.12a).
     PayMoveIgnoresFilter,
+    /// An optional "blight N" is asked as a yes or no and then a pick, not one pick list
+    /// with DONE (wrong, CR 701.68a, 608.2d).
+    BlightAsksYesNo,
+    /// An optional "blight N" picked from its list puts one counter whatever N (wrong,
+    /// CR 701.68a).
+    BlightPickOneCounter,
     /// A real card's "attach any number of Equipment to it" attaches at most one
     /// (wrong, CR 701.3a, 608.2d).
     AttachAnyPicksOne,
     /// A real card's "an opponent separates those cards into two piles" has the card's
     /// controller separate them (wrong, CR 700.3).
     PilesYouSeparate,
+    /// A real card's two piles are not cut apart: the rest keeps the cards the separator
+    /// picked, so an object is in both piles (wrong, CR 700.3a).
+    PilesOverlap,
     /// A delayed trigger over the token its creating ability made holds
     /// nothing, so the token is never sacrificed (wrong, CR 603.7c).
     HeldCreatedEmpty,
@@ -395,6 +404,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reveals-five-cards-and-an-opponent-separates-them-into-two-piles"],
     ),
     (
+        M::PilesOverlap,
+        &["700.3a"],
+        &["every-revealed-card-is-in-exactly-one-pile-the-controller-did-not-take"],
+    ),
+    (
         M::HeldCreatedEmpty,
         &["603.7c"],
         &["a-real-populate-token-is-sacrificed-at-the-next-end-step"],
@@ -428,6 +442,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PayMoveIgnoresFilter,
         &["118.12a"],
         &["an-unless-cost-naming-your-permanent-offers-no-rivals"],
+    ),
+    (
+        M::BlightAsksYesNo,
+        &["701.68a"],
+        &[
+            "a-real-optional-blight-or-lose-life-is-one-pick-with-done",
+            "a-real-optional-blight-declined-takes-the-consequence",
+        ],
+    ),
+    (
+        M::BlightPickOneCounter,
+        &["701.68a"],
+        &["a-real-optional-blight-or-lose-life-is-one-pick-with-done"],
     ),
 ];
 
@@ -478,8 +505,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
     (M::PayMoveYoursOnly, "gx-compile::routine::pay_chosen"),
     (M::PayMoveIgnoresFilter, "gx-compile::routine::pay_chosen"),
+    (M::BlightAsksYesNo, "gx-compile::routine::pay_chosen"),
+    (M::BlightPickOneCounter, "gx-compile::routine::pay_chosen"),
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
     (M::PilesYouSeparate, "gx-compile::routine::piles"),
+    (M::PilesOverlap, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
 ];
@@ -533,8 +563,11 @@ pub const fn toggle(m: M) -> &'static str {
         M::DelayedHoldsCardLeftInExile => "delayed-holds-card-left-in-exile",
         M::PayMoveYoursOnly => "pay-move-yours-only",
         M::PayMoveIgnoresFilter => "pay-move-ignores-filter",
+        M::BlightAsksYesNo => "blight-asks-yes-no",
+        M::BlightPickOneCounter => "blight-pick-one-counter",
         M::AttachAnyPicksOne => "attach-any-picks-one",
         M::PilesYouSeparate => "piles-you-separate",
+        M::PilesOverlap => "piles-overlap",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",
     }

@@ -54,6 +54,7 @@ pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> b
                 return false;
             }
             (id::BEGIN_COMBAT..=id::ATTACKERS).contains(&cur)
+                || (cur == id::MAIN1 && gx_state::mutant::on("combat-window-opens-in-main1"))
                 || skipped_end
                 || (cur == id::BLOCKERS
                     && fl & combat_header_flag::BLOCKERS == 0
@@ -62,6 +63,8 @@ pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> b
         combat_window::YOUR_TURN_BEFORE_ATTACKERS => {
             step::active(g) == seat
                 && (before_first(id::ATTACKERS)
+                    || (cur == id::ATTACKERS
+                        && gx_state::mutant::on("act-before-attackers-open-in-declare-step"))
                     || (cur == id::ATTACKERS
                         && fl & combat_header_flag::ATTACKERS == 0
                         && gx_state::mutant::on("before-attackers-allows-zero-declared")))

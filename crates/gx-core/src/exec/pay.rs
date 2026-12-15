@@ -190,7 +190,8 @@ impl Exec<'_> {
         // 118.12: "unless its controller pays"). A value that names no seat
         // (no player to ask) is not paid. `PAY_WARD`: payer is the
         // controller of `ctx.event_a`, the targeting spell or ability (Ward,
-        // CR 702.21a); if it is no longer live on the stack, skip. Otherwise the payer is the
+        // CR 702.21a), its last known one once it left the stack; with no
+        // record of it, skip. Otherwise the payer is the
         // resolving ability's controller.
         let ctl = if ix & PAY_PAYER != 0 {
             let v = self
@@ -211,20 +212,26 @@ impl Exec<'_> {
                 .get(Slot::EventA as usize)
                 .copied()
                 .unwrap_or(0);
-            let Some(si) = super::live(g, tgt) else {
+            // A spell the first of two wards countered is gone, but the
+            // payment is still the controller's choice (CR 118.12a, 702.21a):
+            // its last known controller is asked (CR 608.2h).
+            let on_stack = super::live(g, tgt).and_then(|si| {
+                let r = g.regions();
+                r.slots
+                    .get(si)
+                    .filter(|s| s.zone == gx_state::zone::stack(r.n))
+                    .map(|s| u32::from(s.controller()))
+            });
+            let Some(c) = on_stack.or_else(|| {
+                (tgt != 0 && !gx_state::mutant::on("ward-gone-no-ask"))
+                    .then(|| crate::act::held_lki(g, self.group, tgt))
+                    .flatten()
+                    .map(|e| u32::from(e.controller()))
+            }) else {
                 self.set(a, 0);
                 return Ok(());
             };
-            let r = g.regions();
-            let Some(s) = r
-                .slots
-                .get(si)
-                .filter(|s| s.zone == gx_state::zone::stack(r.n))
-            else {
-                self.set(a, 0);
-                return Ok(());
-            };
-            u32::from(s.controller())
+            c
         } else {
             self.ctx
                 .slots

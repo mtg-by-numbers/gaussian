@@ -192,7 +192,7 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
 
 Each verb has a fixed argument shape: `play @h [face N]`; `cast @h` then key and value
 pairs (`mode`, `x`, `target`, `divide`, `pay`, `face N`, `as half|inset`);
-`activate @h [ability N]` then `target`, `sacrifice @h` and `discard @h` pairs;
+`activate @h [ability N]` then `target`, `sacrifice @h`, `discard @h` and `pay @m` pairs;
 `choose target SEAT|@h`;
 `attack @h SEAT|@h` or `attack done`; `block @h @h` or `block done`; `pass-to
 SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from `gx-prog::op`. `op NAME @a
@@ -215,7 +215,9 @@ cast answers it and pays from the pool (601.2h).
 as a mana ability or onto the stack as the engine lists it (602.2, 605.3b),
 then answers each `target SEAT|@h` pair (602.2b, 601.2c) and each `sacrifice
 @h` or `discard @h` pair, the object chosen for a cost part, in the order the
-Activate frame asks (targets first, then the cost parts). `choose target
+Activate frame asks (targets first, then the cost parts); a `pay @m` pair activates
+the mana ability of `@m` in the activation's mana window, and the `sacrifice @h` or
+`discard @h` after it is that mana ability's own cost (601.2g, 605.3a). `choose target
 SEAT|@h` answers a triggered ability's target decision as it is put on the
 stack (603.3d); the code is the slot + 16, as a cast's target. `attack
 @h SEAT|@w` answers the declare attackers decision with that creature attacking
@@ -305,7 +307,8 @@ layout, which says which faces a cast offers. A cast names its face with
 drawn or returned to a hand, cast, went on an adventure, or was put onto the
 battlefield follows the card to the hand, stack, exile or the battlefield for
 `cast`, `play`, `activate`, `pay` and `target` (and onto the battlefield for
-`attack` and `block`); a card in any other zone is gone. A card no `def` names has a
+`attack` and `block`); the card a `cast` or a `play` names also follows into a
+graveyard (a milled card a permission offers); a card in any other zone is gone. A card no `def` names has a
 blank face, as under `NoProgram`. `keywords K...` sets the face's printed
 keyword bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
 damage results and `exec` read them.
@@ -554,10 +557,20 @@ when the game is over. A run whose last action leaves a decision other than
 priority open, with no `decision` expectation after that action, fails at line 0:
 an open choice proves nothing about what follows it.
 
+#### Engine-only scenarios
+
+A scenario whose actions are only `op` lines and passes proves the op, not that a
+player can reach it. It carries the header line `engine-only "reason"` (once, a
+non-empty quoted reason), or is listed in `scenarios/engine-only.txt`, the frozen
+list of the files that were that way when the check came in. The corpus test
+(`tests/corpus/engine_only.rs`) fails an unlisted file with no reason, a listed
+file that is no longer only ops (stale) and a listed file that has a reason. The
+list only shrinks: convert a file to a cast or an activation, then delete its line.
+
 #### AST (`dsl`)
 
 `Scenario { name, cites, source, vizier, seats, format, start, budget,
-tags, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
+tags, engine_only, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
 `Vec<Lined<Step>>` with `Step` one of `Act(Action)`, `Tape(TapeEntry)` and
 `Expect(Expect)`. Every node keeps its line; a `Problem { line, msg }` is the one
 error type, line 0 for a whole-file fault.

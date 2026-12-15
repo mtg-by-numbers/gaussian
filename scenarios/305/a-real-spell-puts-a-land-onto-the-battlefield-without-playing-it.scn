@@ -1,0 +1,45 @@
+# An effect that puts a land onto the battlefield is not playing a land and
+# does not count as a land played this turn (CR 305.4). p1 casts a real sorcery
+# that returns a land card from p3's graveyard under p1's control; p1 has
+# played no land, and the land in p1's hand is still playable.
+scenario a-real-spell-puts-a-land-onto-the-battlefield-without-playing-it
+cites 305.4
+source cr-rule 305.4
+seats 4
+format commander
+tag play limit oracle
+def "Stand-in Dig" oracle cf3165bf-1d59-4e63-8650-bbda119e6335
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Dig" as @dig
+card p1 hand "Stand-in Land" as @held
+card p3 graveyard "Stand-in Land" as @dead
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dig
+p1 choose target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dead battlefield
+controller @dead p1
+lands-played p1 0
+playable @held
+
+[actions]
+p1 play @held
+
+[expect]
+zone @held battlefield
+lands-played p1 1

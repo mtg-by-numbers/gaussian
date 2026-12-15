@@ -340,6 +340,31 @@ fn play_back_face_land_and_direct_cast_without_alias_drive() {
     );
 }
 
+#[test]
+fn cast_face_back_names_the_form_mode_two_names() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 712.8b, 719.3: a prototype card cast `face back` is the prototype, as `mode 2` is.
+    let proto = "0c460bdd-460b-4312-9ed2-32f3809a7d36";
+    let pr = c(proto, "hand", "white: 1, colorless: 2");
+    let out = ok(&pr, "A cast $s face back;", "$s.power = 1");
+    assert_eq!(
+        out,
+        ok(&pr, "A cast $s choosing { mode_group 1 = [mode 2]; };", "$s.power = 1")
+    );
+    let rich = c(proto, "hand", "white: 3, blue: 3, black: 3, red: 3, green: 3, colorless: 6");
+    ok(&rich, "A cast $s face front;", "$s.zone = battlefield");
+    // The prototype cost not payable: illegal, as for mode 2.
+    let poor = c(proto, "hand", "colorless: 2");
+    assert_eq!(once(&poor, "A cast $s face back;").0, Code::Illegal);
+    // CR 712.8c: a card with one face has no back to cast.
+    let one = c(VAN, "hand", "white: 3, blue: 3, black: 3, red: 3, green: 3, colorless: 6");
+    assert_eq!(once(&one, "A cast $s face back;").0, Code::Illegal);
+    let basic = c("b2c6aa39-2d2a-459c-a555-fb48ba993373", "hand", "");
+    assert_eq!(once(&basic, "A cast $s face back;").0, Code::Illegal);
+}
+
 const OFFSPRING: &str = "74868bc0-6081-4f46-a2c6-9521cd5465aa";
 
 #[test]

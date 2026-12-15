@@ -29,6 +29,7 @@ mod counts;
 mod deck;
 mod ext;
 mod flags;
+mod follow;
 mod may;
 mod mutant;
 mod observe;
@@ -473,11 +474,8 @@ impl<G: Layout> Game<G> {
         if held(at) {
             return Some(at);
         }
-        let mut all = (0..r.slots.len()).filter(|&i| held(i));
-        match (all.next(), all.next()) {
-            (Some(i), None) => Some(i),
-            _ => None,
-        }
+        let all: Vec<usize> = (0..r.slots.len()).filter(|&i| held(i)).collect();
+        self.unclaimed(h, &all)
     }
 
     /// An `op` action as a one-op routine through `exec`.

@@ -1,0 +1,52 @@
+# Four seats. A real planeswalker (Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba) with 3 loyalty
+# counters is controlled by the third seat, and a real 2-power creature
+# (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) of the first seat attacks it. The walker is a legal attack
+# target though its controller is not the next seat (CR 306.6); combat damage
+# removes that many loyalty counters and marks none (CR 306.8); a last point
+# of damage leaves 0 loyalty and the walker is put into its owner's graveyard while another seat's turn is active
+# (CR 306.9).
+scenario a-real-planeswalker-of-a-far-seat-is-attacked-and-dies-at-no-loyalty
+cites 306.6 306.8 306.9
+source cr-rule 306.8
+seats 4
+format commander
+tag combat loyalty oracle
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p3 battlefield "Mind Sage" as @sage counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @bear @sage
+
+[actions]
+p1 attack @bear @sage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+counter @sage loyalty 1
+damage @sage 0
+
+[actions]
+p1 op DEAL_DAMAGE @bear @sage 1
+p1 pass
+
+[expect]
+zone @sage graveyard

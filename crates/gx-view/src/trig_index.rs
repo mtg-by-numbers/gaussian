@@ -421,7 +421,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
 }
 
 /// Whether face `face` of card `card` has a triggered ability: a stub's, or
-/// a program row's when the program has any ([`Program::has_triggers`], a
+/// a program row's when the program has any (`Features::triggers`, a
 /// flag, so a program with none pays one call and no row lookup).
 fn has_defs(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
     !stub::defs(card).is_empty()
@@ -700,8 +700,8 @@ fn lists(
             && ((pool && crate::chars::grants_at(chars, si).1 != 0)
                 || (slot.status & status::FACE_DOWN == 0
                     && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-                    && crate::chars::ability_face(prog, copies, slot, chars, si)
-                        .is_some_and(|f| has_defs(prog, f))))
+                    && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
+                        .any(|f| has_defs(prog, f))))
     })
 }
 

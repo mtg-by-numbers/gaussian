@@ -9,7 +9,9 @@ pub mod game;
 pub mod ledger;
 pub mod live;
 pub mod metrics;
+pub mod peaks;
 mod policy_seat;
+pub mod pools;
 mod report;
 mod rows;
 pub mod runfile;
@@ -97,6 +99,8 @@ pub struct Done {
     /// The one-line JSON summary.
     pub summary: String,
     pub rows: Vec<Row>,
+    /// The pool peaks table (`[run] peaks`), empty when the key is off.
+    pub peaks: String,
 }
 
 /// The short commit of the checkout holding `dir`, or `unknown`.
@@ -209,6 +213,35 @@ fn print_metrics(sh: &Shared<'_>, items: &[Item]) {
         runner::one_game_x(sh, &mut cache, it, &mut x);
     }
     eprintln!("{}", m.table());
+}
+
+/// The tables a run file asks for, after the games; the pool peaks table is returned.
+fn print_tables(rf: &RunFile, sh: &Shared<'_>, items: &[Item]) -> String {
+    if rf.run.metrics {
+        print_metrics(sh, items);
+    }
+    if rf.run.peaks {
+        peaks_table(sh, items)
+    } else {
+        String::new()
+    }
+}
+
+/// The pool peaks, in one more pass on this thread in item order, so they never depend on the worker count.
+fn peaks_table(sh: &Shared<'_>, items: &[Item]) -> String {
+    let mut p = peaks::Peaks::default();
+    let mut cache = None;
+    for it in items {
+        p.game(it.order, it.seed);
+        let mut x = game::Extras {
+            peaks: Some(&mut p),
+            ..game::Extras::default()
+        };
+        runner::one_game_x(sh, &mut cache, it, &mut x);
+    }
+    let table = p.table();
+    eprintln!("{table}");
+    table
 }
 
 /// Plays the items not in `have`, appends their rows to `out` as they finish, and returns every
@@ -374,9 +407,7 @@ pub fn execute(
         .same_at_workers
         .as_ref()
         .map(|counts| same_at(&sh, &items, &rows, counts));
-    if rf.run.metrics {
-        print_metrics(&sh, &items);
-    }
+    let peaks = print_tables(rf, &sh, &items);
     let verdicts = report::verdicts(rf, &rows, same);
     let failures = failures(&verdicts, &rows);
     let summary = report::summary(
@@ -393,6 +424,7 @@ pub fn execute(
         failures,
         summary,
         rows,
+        peaks,
     })
 }
 

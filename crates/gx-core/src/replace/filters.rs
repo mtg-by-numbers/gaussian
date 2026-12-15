@@ -233,6 +233,23 @@ pub fn source(ev: &Event) -> Option<u32> {
     }
 }
 
+/// Whether the player who puts counters on an object passes entry `e`'s source
+/// filter (CR 122.6, 122.6a): "you put" and "an opponent puts" read the seat
+/// the row names.
+#[cold]
+#[inline(never)]
+fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
+    let you = you_of(g, ch, e);
+    // Engine point (CR 122.6a; wrong): the player is the permanent's controller.
+    let putter = if gx_state::mutant::on("counter-putter-is-recipient-controller") {
+        controller_of(g, ch, ev.a)
+    } else {
+        Some(ev.seat())
+    };
+    matches!(e.source_filter, filter::YOU | filter::OPPONENT)
+        && relation_ok(e.source_filter, false, putter, you)
+}
+
 /// Whether `ev`'s source passes entry `e`'s source filter (CR 614.2, 615.2;
 /// 07 "Algorithms"). A kind with no source passes only `ANY`.
 pub(super) fn source_ok<G: EmitStore + ?Sized>(
@@ -244,6 +261,9 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
 ) -> bool {
     if e.source_filter == filter::ANY {
         return true;
+    }
+    if ev.event_kind() == Some(K::AddCounters) && ev.a != 0 {
+        return putter_ok(g, ch, e, ev);
     }
     let Some(src) = source(ev) else {
         return false;

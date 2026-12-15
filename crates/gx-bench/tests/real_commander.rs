@@ -96,6 +96,10 @@ fn commander_game(seed: u64) -> Option<u64> {
         s.life
     );
     println!(
+        "real_commander: seed {seed} repl_max={} control_max={}",
+        r.cmdr.repl_max, r.cmdr.control_max
+    );
+    println!(
         "real_commander: seed {seed} by_kind[priority,mana,attackers,blockers,choose,mulligan,order]={:?} by_topic[plain,mana,target,announce,hand,permanent,yesno,replacement,state]={:?}",
         s.by_kind, r.cmdr.by_topic
     );
@@ -329,6 +333,10 @@ fn fixed_decks_are_pinned_legal_and_play() {
         "real_commander: fixed seed 3 stalls={} mana_approx={} mana_approx_max={}",
         r.cmdr.stalls, r.cmdr.mana_approx, r.cmdr.mana_approx_max
     );
+    println!("real_commander: fixed seed 3 repl_max={} control_max={}", r.cmdr.repl_max, r.cmdr.control_max);
+    assert!(r.cmdr.control_max > 0, "fixed seed 3: control stack read");
+    assert!(r.cmdr.control_max as usize <= 6 * gx_state::store::n4::S, "fixed seed 3: control_max past 6 x S");
+    assert!(r.cmdr.repl_max >= 1, "fixed seed 3: the 903.9b entry was seen");
     assert_eq!(r.stats.allocs, 0, "fixed seed 3: allocated while armed");
     assert_eq!(r.cmdr.stalls, 0, "fixed seed 3: capacity stalls");
     assert!(

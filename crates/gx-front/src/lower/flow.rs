@@ -3,10 +3,8 @@
 //! An `If` instruction lowers to `Effect::If` (its condition, then its
 //! `then` and `otherwise` bodies, CR 608.2c), an `Optional` one whose
 //! decider is the ability's controller to `Effect::May` (608.2d), a `ChooseOne` of two lists to `Effect::ChooseOne` (608.2d), and a
-//! triggered ability's intervening "if" to a leading `Effect::Intervening`
-//! (603.4). A trigger event with a condition (`EventSpec::Filtered`) lowers
-//! its event as any other and its condition to the same leading effect,
-//! wrapped in [`Cond::OnEvent`]: tested when the event occurs, never again
+//! triggered ability's intervening "if" to a leading `Effect::Intervening` (603.4). A trigger event with a condition (`EventSpec::Filtered`) lowers
+//! its event as any other and its condition to the same leading effect, wrapped in [`Cond::OnEvent`]: tested when the event occurs, never again
 //! on resolution (603.2). A condition is one of [`condition`]'s kinds;
 //! every other refuses by its `Condition::` kind.
 //!
@@ -43,6 +41,7 @@ pub const KINDS: &[&str] = &[
     "ObjectState::Kicked",
     "ObjectState::Bargained",
     "ObjectState::CostPaid",
+    "ObjectState::TributeNotPaid",
     "ObjectState::CastDuringOwnMainPhase",
     "CastCost::Spectacle",
     "CastCost::Surge",
@@ -54,16 +53,18 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/17";
+pub const VERSION: &str = "flow/18";
 
-/// The condition of a source state "kicked", "bargained" (CR 702.166a: the
-/// same bits) or "its alternative cost was paid" (CR 702.137a, 702.117a).
+/// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
+/// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
 fn paid_state(f: &Value) -> Option<Cond> {
     if args(f).str() == Some("Bargained") && toggle::on("bargain-always-bargained") {
         return Some(Cond::All(Vec::new()));
     }
-    if matches!(args(f).str(), Some("Kicked" | "Bargained")) {
-        return Some(Cond::Kicked);
+    match args(f).str() {
+        Some("Kicked" | "Bargained") => return Some(Cond::Kicked),
+        Some("TributeNotPaid") => return Some(Cond::TributeNotPaid),
+        _ => {}
     }
     let paid = args(f).get("CostPaid").and_then(Value::str);
     matches!(paid, Some("Spectacle" | "Surge")).then_some(Cond::AltCostPaid)
@@ -393,10 +394,9 @@ fn tests_source(e: &Effect) -> bool {
             | Cond::OpponentHistory(..)
             | Cond::OpponentCounters(..)
             | Cond::OpponentCount(..) => false,
-            // CR 702.30a: the source's echo-due mark.
-            Cond::EchoDue => true,
-            // CR 702.112b: the source's renowned designation.
-            Cond::Renowned => true,
+            // CR 702.30a, 702.112b, 702.104b: the source's echo-due mark,
+            // renowned designation or tribute mark.
+            Cond::EchoDue | Cond::Renowned | Cond::TributeNotPaid => true,
             Cond::DefenderHasMostLife => false,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),

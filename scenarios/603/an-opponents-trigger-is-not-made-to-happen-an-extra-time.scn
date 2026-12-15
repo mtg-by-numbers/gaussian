@@ -9,7 +9,7 @@ format duel
 tag trigger
 def "Torch Tally" creature 1/1 triggered enters another from "creature you-control" "GAIN_LIFE ctx.controller, #1; RET"
 def "Echo Banner" artifact triggers-again "creature you-control"
-def "Lone Recruit" creature 1/1
+def "Lone Recruit" creature cost {0} 1/1
 
 [setup]
 card p1 battlefield "Echo Banner" as @banner
@@ -17,11 +17,14 @@ card p2 battlefield "Torch Tally" as @watcher
 card p2 hand "Lone Recruit" as @recruit
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
+
 turn p2 main1
 priority p2
 
 [actions]
-p2 op MOVE @recruit battlefield
+p2 cast @recruit
+p2 pass
+p1 pass
 
 [expect]
 events TriggerPend 1

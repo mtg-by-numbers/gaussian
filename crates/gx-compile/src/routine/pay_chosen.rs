@@ -165,6 +165,13 @@ fn pick_spec(part: &CostPart) -> Option<(PickKind, &Filter)> {
 /// (CR 118.12, 608.2d): discard, tap untapped, sacrifice, zone move of 1, or
 /// a `OneOf` whose options are all the same single-object pick in one zone.
 fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    // CR 701.68a, 608.2d: blight N is one creature you control or none, never a yes or no first.
+    if let CostPart::Blight(n) = part
+        && *n > 0
+        && !crate::toggle::on("blight-asks-yes-no")
+    {
+        return Some(blight_one(*n, c, t));
+    }
     let (kind, filter) = match part {
         CostPart::OneOf(opts) if opts.len() >= 2 => {
             let mut kind = None;
@@ -316,6 +323,44 @@ fn tap_one(filter: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     }
     t.next = mark;
     t.chosen_pays.push((n, paid));
+    Ok(())
+}
+
+/// Optional blight N (CR 701.68a, 608.2d): one pick list over the creatures you control with
+/// `DONE` (`CHOOSE_OBJ` up to one), then N -1/-1 counters on the pick; paid when one was picked.
+fn blight_one(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+    let (ord, set, paid, mark) = pick_one(
+        &creature,
+        "CHOOSE_OBJ",
+        sacrifice::CHOOSE_OBJ_UPTO,
+        "blight",
+        c,
+        t,
+    )?;
+    t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
+    let o = t.reg()?;
+    // Wrong compile (scenario mutant): one counter whatever the count (CR 701.68a).
+    let n = if crate::toggle::on("blight-pick-one-counter") {
+        1
+    } else {
+        n
+    };
+    t.lines.push("BATCH_OPEN".into());
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!(
+        "ADD_COUNTERS r{o}, #{}, #{n}",
+        super::counter::MINUS_ONE
+    ));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines.push("BATCH_CLOSE".into());
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
+    t.next = mark;
+    t.chosen_pays.push((ord, paid));
     Ok(())
 }
 

@@ -71,7 +71,7 @@ use gx_prog::filter::atom;
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 use gx_prog::spell::{self, Pips, Target};
 
-use crate::filter::{Refusal, Site, Subtypes, compile, zone_code};
+use crate::filter::{Refusal, Site, Subtypes, compile, compile_with, fills, zone_code};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
@@ -451,7 +451,7 @@ pub(crate) fn contextual(compiled: &gx_prog::filter::Filter) -> bool {
 /// ([`PROTECTED_BY_CHOSEN`]), so a check reads the choice before it tests. A
 /// face past [`MAX_PROTECTION_FILTERS`] refuses.
 fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
-    let compiled = compile(f, Site::Other, st)?;
+    let compiled = compile_with(f, Site::Other, st, fills::CHOICE)?;
     if compiled == gx_prog::filter::Filter::ANY {
         row.mech.protection |= PROTECTED_FROM_EVERYTHING;
         return Ok(());

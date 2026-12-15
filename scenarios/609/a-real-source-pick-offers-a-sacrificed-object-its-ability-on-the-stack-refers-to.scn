@@ -1,0 +1,48 @@
+# "Choose a source of damage" (CR 609.7a): a source may be "any object referred
+# to by an object on the stack, even if that object is no longer in the zone
+# it was in". A real artifact (Oracle id 265204a9-0ce2-4a0a-a9ea-8537cd94b079)
+# has its controller choose a source of damage. p1 sacrifices a real artifact
+# creature (Oracle id 54b5e429-7a44-480d-bea4-4f8eeb7449b5) for its life
+# ability and p2 activates the artifact in response. The creature is in a
+# graveyard now and the ability on the stack still refers to it, so the pick
+# lists it with the permanents, and not a creature card in a graveyard that
+# no object on the stack names.
+scenario a-real-source-pick-offers-a-sacrificed-object-its-ability-on-the-stack-refers-to
+cites 609.7a 120.7
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage oracle
+def "Stand-in Pentagram" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Stand-in Gnome" oracle 54b5e429-7a44-480d-bea4-4f8eeb7449b5
+def "Plain Bear" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Gnome" as @gnome
+card p2 battlefield "Stand-in Pentagram" as @pent
+card p3 battlefield "Plain Bear" as @bear
+card p4 graveyard "Plain Bear" as @dead
+mana p2 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @gnome
+p1 pass
+p2 activate @pent
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+zone @gnome graveyard
+offered choose @gnome
+offered choose @bear
+offered choose @pent
+not-offered choose @dead

@@ -106,6 +106,13 @@ pub(super) fn pay_two(cost: Pips) -> Pips {
     p
 }
 
+/// Whether zone `z` is a graveyard at `n` seats: a card `MAY_PLAY` marked there
+/// is played from it as a card in exile is (CR 305.1, 601.3). A mark names one
+/// object, so a card that moved on is never read as this one (CR 400.7).
+const fn in_graveyard(z: u8, n: usize) -> bool {
+    (z as usize) < 3 * n && z % 3 == 2
+}
+
 /// The land card type bit (02-signature order).
 const LAND: u16 = 1 << 8;
 
@@ -276,7 +283,7 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         if s.incarnation == o.incarnation
-            && s.zone == exile
+            && (s.zone == exile || in_graveyard(s.zone, r.n))
             && (prog.face(s.card, 0).types & LAND != 0) == lands
         {
             walk.insert(o.slot);
@@ -515,10 +522,9 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for i in used_rows(r.links_free, r.links.len()) {
         let rec = r.links.get(i)?;
         let o = ObjRef::from_u32(rec.owner);
-        let there = r
-            .slots
-            .get(usize::from(o.slot))
-            .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile);
+        let there = r.slots.get(usize::from(o.slot)).is_some_and(|s| {
+            s.incarnation == o.incarnation && (s.zone == exile || in_graveyard(s.zone, r.n))
+        });
         if over(rec.link, there) {
             return Some((i, None));
         }

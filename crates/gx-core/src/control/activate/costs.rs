@@ -46,6 +46,7 @@ mod discard_hand;
 mod energy;
 mod evidence;
 mod exert;
+mod taphost;
 pub(super) use energy::most as energy_most;
 mod grant;
 pub(super) use counters::remove_reps;
@@ -233,25 +234,18 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 has_loyalty = true;
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
-            leg::ONCE_PER_TURN
-                if loyalty::used(
-                    cx.g,
-                    slot,
-                    loyalty::once_link(once_per_turn_key(l.n, ab.effect.routine)),
-                ) =>
+            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
+                if loyalty::limit_spent(cx, slot, (ab, l, at)) =>
             {
                 return false;
             }
-            leg::ONCE_PER_TURN => {}
-            spell_legs::ONCE_EVER => {
-                let grant = grant_key(cx, slot, ab, at);
-                if loyalty::spent(cx.g, slot, once_ever_key(l.n, ab.effect.routine), grant) {
-                    return false;
-                }
-            }
+            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN => {}
             // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
             spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
             spell_legs::UNTAP_SELF => {}
+            // CR 602.2b, 701.26a: the host must be untapped and tappable.
+            spell_legs::TAP_HOST if !taphost::payable(cx, slot) => return false,
+            spell_legs::TAP_HOST => {}
             // CR 601.2h: discards are tested together below; CR 701.43a: exert always pays.
             leg::DISCARD_RANDOM | spell_legs::EXERT_SELF => {}
             // CR 118.3, 701.9a: an empty hand pays it, so it is always payable.
@@ -436,6 +430,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // CR 107.6: the source untaps.
         spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
         spell_legs::EXERT_SELF => return exert::pay(cx, f, src, (seat, nx)),
+        // CR 701.26a: the permanent the source is attached to taps.
+        spell_legs::TAP_HOST => return taphost::pay(cx, f, src, nx),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
         // CR 606.4, 107.3a: `n` times the announced X.
@@ -445,6 +441,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
         leg::ONCE_PER_TURN => {
             return loyalty::pay_once(cx, f, src, once_per_turn_key(l.n, ab.effect.routine), nx);
+        }
+        spell_legs::MAX_PER_TURN => {
+            return loyalty::pay_max_per_turn(cx, f, src, (ab.effect.routine, l.n), nx);
         }
         spell_legs::ONCE_EVER => {
             let grant = cx.read(at + GRANT_KEY, 2) as u16;

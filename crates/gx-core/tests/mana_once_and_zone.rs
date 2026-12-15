@@ -22,6 +22,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter as PartFilter, Op as PartOp, Part, Program, Static, layer};
 
 type St = n4::Store;
@@ -170,7 +171,9 @@ impl Program for Book {
             _ => None,
         }
     }
-    fn has_triggers(&self) -> bool { true }
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
+    }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         (routine == R_DELAY_DRAW).then_some(Trigger {
             on: On::Step(step::id::UPKEEP),

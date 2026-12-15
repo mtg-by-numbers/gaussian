@@ -156,6 +156,17 @@ impl Driver<'_> {
         false
     }
 
+    /// Whether `by`'s next action (checkpoints aside) is a `payment cancel`.
+    pub(super) fn next_cancels(&self, at: usize, by: usize) -> bool {
+        self.case
+            .actions
+            .get(at + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
+            .is_some_and(|a| matches!(a, Act::Payment { by: p, kind: Payment::Cancel } if *p == by))
+    }
+
     /// Slots of permanents referenced by `by`'s later `attack`, `block`,
     /// `activate`, `cast` cost, or `payment activate` actions (CR 508.1,
     /// 602.2, 605.3a, 702.51a).
@@ -410,6 +421,8 @@ impl Driver<'_> {
             Payment::Activate { source, sacrifice } => {
                 self.pay_activate(by, source, sacrifice.as_deref())
             }
+            // CR 602.2b: an activation's cost stage still open is backed out of.
+            Payment::Cancel if self.pay_none()? && self.cost_stage_pending()? => self.cancel(by),
             Payment::Commit | Payment::Auto | Payment::Cancel => self.pay_finish(at, by, kind),
         }
     }

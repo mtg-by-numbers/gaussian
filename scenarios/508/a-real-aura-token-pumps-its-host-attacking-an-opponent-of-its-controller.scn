@@ -1,0 +1,55 @@
+# A real creature (Oracle id 64c986f0-e786-419c-9b51-8c316c8fae0e) attacks and puts an Aura token on p2's creature. When that creature attacks p3, an opponent of the Aura's controller p1, it gets +2/+0 and nobody loses life; the condition reads the enchanted creature, the event's object, not the Aura (CR 508.1b, 608.2h).
+scenario a-real-aura-token-pumps-its-host-attacking-an-opponent-of-its-controller
+cites 508.1b 608.2h
+source cr-rule 508.1b
+seats 4
+format commander
+tag combat attack trigger token attach oracle multiplayer
+def "Stand-in Obligator" oracle 64c986f0-e786-419c-9b51-8c316c8fae0e
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stand-in Obligator" as @scriv
+card p2 battlefield "Ash Bear" as @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scriv p4
+
+[expect]
+decision p1 choose
+offered target @host
+
+[actions]
+p1 choose target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @host 3
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @host p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @host 5
+life p2 40

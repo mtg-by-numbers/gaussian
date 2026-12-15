@@ -410,7 +410,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
 }
 
 /// Inserts `ev` at row `at` with an empty applied set.
-fn insert(rows: &mut Rows<'_>, at: usize, ev: Event) -> Result<(), ReplError> {
+pub(crate) fn insert(rows: &mut Rows<'_>, at: usize, ev: Event) -> Result<(), ReplError> {
     rows.push(ev)?;
     let end = rows.n;
     if let Some(t) = rows.ev.get_mut(at..end) {
@@ -647,7 +647,7 @@ where
             }
         }
         if let Some(gs) = granters.as_mut() {
-            let k = (si, mf, me, at, down, own_entry.is_some_and(|e| e.unleash));
+            let k = (si, mf, me, at, down, own_entry);
             let (a, c) = own::granted((g, d, pcx), (rows, gs, &mut acc), k, &ev)?;
             (at, choosing) = (a, choosing | c);
         }

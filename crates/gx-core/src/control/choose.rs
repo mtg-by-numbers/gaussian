@@ -51,7 +51,7 @@ use gx_state::store::d04_control_stack::{FrameChoose, FrameHeader};
 
 use super::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
-    step,
+    replace, step,
 };
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -440,6 +440,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Flow::Continue);
     }
     let dest = cx.read(at + DEST, 2) as u16;
+    // CR 614.12a, 702.82a, 702.38a: a pick list an entering permanent asks
+    // goes into the batch the `Replace` frame below holds.
+    if ck & 0x0f == kind::OBJECT
+        && let Some(g) = cx.frame(dest).filter(|g| g.kind == FrameKind::Replace)
+    {
+        replace::entry_picked(cx, Some(f), g)?;
+        return Ok(Flow::Continue);
+    }
     let n = deliver_all(cx, f)?;
     cx.pop()?;
     // The object picks are one batch through `act`, after the pop, so a
@@ -450,6 +458,30 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         super::cast::cost_link::delve(cx, dest, n, done)?;
     }
     Ok(Flow::Continue)
+}
+
+/// The objects picked in the `Choose` frame `f`, as refs written to `out`
+/// (ascending slot order, at most `out.len()`); returns how many.
+pub(crate) fn picked_objs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    out: &mut [u32],
+) -> usize {
+    let mut n = 0;
+    for i in 0..slots(cx.g) {
+        let Some(o) = out.get_mut(n) else { break };
+        if picked_slot(cx.g, f.at as usize, i)
+            && let Some(s) = cx.g.regions().slots.get(i)
+        {
+            *o = ObjRef {
+                slot: i as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32();
+            n += 1;
+        }
+    }
+    n
 }
 
 /// Base added to a slot operand for kind `k`: [`OBJECT_BASE`] for object

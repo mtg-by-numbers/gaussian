@@ -95,10 +95,6 @@ impl Program for Book {
         f
     }
 
-    fn has_triggers(&self) -> bool {
-        true
-    }
-
     fn features(&self) -> Features {
         Features {
             triggers: true,

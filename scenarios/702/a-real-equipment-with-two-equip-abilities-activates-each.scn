@@ -1,0 +1,84 @@
+# Each equip ability of an Equipment is its own activated ability (CR 702.6d):
+# a real Equipment with a cheap equip ability for Knights and a dearer one for
+# any creature offers the cheap one only for the Knight and the dear one for
+# both creatures, and each attaches the Equipment to the creature chosen for it.
+# p1 has the cards; p2, p3 and p4 pass.
+scenario a-real-equipment-with-two-equip-abilities-activates-each
+cites 702.6d
+source cr-rule 702.6d
+seats 4
+format commander
+tag attach keyword oracle
+def "Stand-in Lance" oracle bfe06fb5-83b5-4212-86f8-947dfba15b26
+def "Stand-in Knight" oracle 920cc1a7-ac6b-44c0-ade7-347f05bba0f2
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Lance" as @lance
+card p1 battlefield "Stand-in Knight" as @knight
+card p1 battlefield "Stand-in Wurm" as @wurm
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Wood" as @m2
+card p1 battlefield "Stand-in Wood" as @m3
+card p1 battlefield "Stand-in Wood" as @m4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+offered activate @lance 0
+unattached @lance
+
+[actions]
+p1 activate @lance ability 0
+
+[expect]
+decision p1 choose
+offered target @knight
+not-offered target @wurm
+
+[actions]
+p1 choose target @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @lance @knight
+pool p1 0
+
+[actions]
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+
+[expect]
+pool p1 3
+offered activate @lance 1
+
+[actions]
+p1 activate @lance ability 1
+
+[expect]
+decision p1 choose
+offered target @knight
+offered target @wurm
+
+[actions]
+p1 choose target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @lance @wurm
+pool p1 0

@@ -230,17 +230,9 @@ impl<G: Layout> Game<G> {
             .ok_or_else(|| refused("replacement source is not offered"))
     }
 
-    /// Counts a card picked out of a library (`want` a `CHOOSE` code at a
-    /// `Library` decision) toward the answering seat's library epoch, and
-    /// tracks the library decisions of a scry or a surveil (CR 701.22a), so
+    /// Tracks the library decisions of a scry or a surveil (CR 701.22a), so
     /// the answers of its ordering loop count from the top.
-    pub(in crate::run::engine) fn note_library_pick(&mut self, dec: &ctl::Decision, want: u32) {
-        if dec.kind == ctl::DecisionKind::Choose
-            && dec.topic == ctl::Topic::Library
-            && class_of(want) == class::CHOOSE
-        {
-            self.log.note_pick(dec.answerer);
-        }
+    pub(in crate::run::engine) fn note_library_pick(&mut self, dec: &ctl::Decision) {
         if dec.kind == ctl::DecisionKind::Choose && dec.topic != ctl::Topic::Library {
             self.log.scry_offered = None;
         } else if dec.kind == ctl::DecisionKind::Choose {

@@ -1,0 +1,55 @@
+# A triggered ability that triggers when its permanent "transforms into" an
+# object with a specified characteristic triggers when the permanent transforms
+# and has it afterwards (CR 701.27f). A real double-faced creature has one such
+# ability on its back face and another on its front face, each milling three
+# cards. p1 transforms it to its back face (the back ability mills three), then
+# back to its front (the front ability mills three more). Neither face's ability
+# hears anything else: nothing is milled before the first transform.
+# Real Oracle card:
+# - Stand-in Elf (961d1128-a022-480c-918e-16ba0abf844b): a double-faced creature
+#   whose faces each say "whenever this creature transforms into" its own name.
+scenario a-real-transforms-into-trigger-hears-each-transform
+cites 701.27f
+source cr-rule 701.27f
+seats 4
+format commander
+tag faces triggers oracle
+engine-only "no real card's transform lowers yet, so the transform is an op on a real double-faced card"
+def "Stand-in Elf" oracle 961d1128-a022-480c-918e-16ba0abf844b
+
+[setup]
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+count p1 graveyard 0
+
+[actions]
+p1 op SET_FACE @elf 0 0
+
+[expect]
+back-face-up @elf
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 3
+
+[actions]
+p1 op SET_FACE @elf 0 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 6

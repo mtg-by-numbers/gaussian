@@ -146,7 +146,7 @@ fn emit_changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     b: u16,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
-    let may = prog.has_triggers() || {
+    let may = prog.features().triggers || {
         let r = cx.g.regions();
         !super::step::none_used(r.delayed_free, r.delayed.len())
     };

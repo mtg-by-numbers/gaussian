@@ -1,0 +1,53 @@
+# A creature with trample assigns lethal damage to its blocker first and the
+# excess to the player it attacks (CR 702.19b). p1 attacks p2 with a real
+# 3/3 trampler; p2 blocks with a real 1/1. The trampler's controller assigns 2
+# to the blocker (more than lethal, which is allowed) and 1 to p2; the blocker
+# dies and p2 is at 39 of 40.
+# Real Oracle cards:
+# - Stand-in Elephant (3b2ce431-7101-4256-827d-a14de9f867fd): a 3/3 with trample.
+# - Stand-in Sprite (11f77158-0240-4882-94a4-6bd6b3d94bcc): a 1/1 with flying.
+scenario a-real-trampler-assigns-the-excess-to-the-attacked-seat
+cites 702.19b
+source cr-rule 702.19b
+seats 4
+format commander
+tag combat keyword oracle
+def "Stand-in Elephant" oracle 3b2ce431-7101-4256-827d-a14de9f867fd
+def "Stand-in Sprite" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+
+[setup]
+card p1 battlefield "Stand-in Elephant" as @elephant
+card p2 battlefield "Stand-in Sprite" as @sprite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @elephant p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @sprite @elephant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+life p2 39
+zone @sprite graveyard
+life p3 40

@@ -93,6 +93,12 @@ impl OracleBook {
         {
             t.this &= !(gx_prog::spell::this::FOR_MANA | gx_prog::spell::this::FOR_MANA_TAPPER);
         }
+        // CR 701.27f: a real "transforms into" row hears a tap, not a transform.
+        if self.mutation == Mutation::TransformsReadAsTapped
+            && t.on == gx_prog::spell::On::Transforms
+        {
+            t.on = gx_prog::spell::On::Tapped;
+        }
         if self.mutation == Mutation::BatchTriggerPerObject && t.on == gx_prog::spell::On::Damage {
             t.this &= !gx_prog::spell::this::PER_SOURCE;
         }
@@ -109,6 +115,11 @@ impl Program for OracleBook {
             let mut timing = spell.as_ref().map_or(Timing::Sorcery, |s| s.timing);
             let ctx = self.face_ctx(card, face, &f, cost);
             program::face::mutate(self.mutation, &ctx, &mut f, &mut timing);
+            // The listing reads the face's own timing flag before the spell, so
+            // a mutation that gives a spell instant timing clears it too.
+            if timing == Timing::Instant {
+                f.sorcery_timed = false;
+            }
         }
         f
     }
@@ -157,6 +168,14 @@ impl Program for OracleBook {
     }
 
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
+        // `EquipFirstOnly` (CR 702.6d): an Equipment keeps only its first
+        // ability, so a real card's second equip ability is never listed.
+        if i > 0
+            && self.mutation == Mutation::Attach(mutant::attach::M::EquipFirstOnly)
+            && self.book.face(card, face).attach == gx_view::ce::part::attach::EQUIPMENT
+        {
+            return None;
+        }
         self.book
             .ability(card, face, i)
             .map(|a| self.mutate_ability(a))
@@ -289,6 +308,19 @@ impl Program for OracleBook {
         Some(p)
     }
 
+    /// `PutTransformedIgnoresLayout` (CR 712.11a): a card that is not
+    /// double-faced reads as one, so a put-transformed instruction turns it.
+    fn layout(&self, card: u16) -> u8 {
+        use gx_view::ce::part::layout;
+        let l = self.book.layout(card);
+        let wrong = Mutation::Cr2Layouts(mutant::cr2_layouts::M::PutTransformedIgnoresLayout);
+        if self.mutation == wrong && l != layout::TRANSFORMING && l != layout::MODAL {
+            layout::TRANSFORMING
+        } else {
+            l
+        }
+    }
+
     fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
         let checks = self.book.combat_checks(card, face);
         if self.mutation == Mutation::Cr2Combat(mutant::cr2_combat::M::BlockReqDropped)
@@ -320,7 +352,6 @@ impl Program for OracleBook {
         fn subtype_name(&self, id: u16) -> Option<&str>;
         fn has_statics(&self) -> bool;
         fn statics_off_field(&self) -> Option<&[u64]>;
-        fn layout(&self, card: u16) -> u8;
         fn meld_pair(&self, card: u16) -> Option<(u16, u16)>;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
@@ -329,11 +360,8 @@ impl Program for OracleBook {
         fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
-        fn has_faces(&self) -> bool;
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
-        fn has_triggers(&self) -> bool;
-        fn has_flex_mana(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
         fn has_landwalk(&self) -> bool;
@@ -438,6 +466,7 @@ impl Program for OracleBook {
         fn has_static_conds(&self) -> bool;
         fn static_cond(&self, card: u16, face: u8, i: u8) -> u8;
         fn has_dynamic_static_conds(&self) -> bool;
+        fn has_hand_stack_reads(&self) -> bool;
         fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8);
         fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
         fn has_ascend(&self) -> bool;

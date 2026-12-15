@@ -12,6 +12,9 @@ autotests = false
 [dependencies]
 gx-state = { path = "../gx-state" }
 gx-alloc = { path = "../gx-alloc" }
+# Native zstd framing for training records at rest (.gxtrain.zst): cuts
+# `gxtrain/1` corpora by ~30-50x in-process with no external binary.
+zstd = { version = "0.13", default-features = false }
 
 [lints]
 workspace = true

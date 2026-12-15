@@ -159,6 +159,7 @@ impl super::Mutation {
             Self::Encore(m) => super::encore::toggle(m),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
+            Self::CrCompilePreventEach(m) => Some(super::cr_compile_prevent_each::toggle(m)),
             Self::LookTaken(m) => Some(super::look_taken::toggle(m)),
             Self::TokenSized(m) => Some(super::token_sized::toggle(m)),
             Self::CdaSplit(m) => super::cda_split::toggle(m),
@@ -263,6 +264,8 @@ impl super::Mutation {
             // "A search for a quantity may find fewer" (CR 701.23c, 701.23d)
             // and the 701.23a search mutants break a real search the same way.
             Self::Cr701Search(m) => super::cr_701_search::compile_toggle(m),
+            // "A scry does nothing" (CR 701.22a) breaks a real scry the same way.
+            Self::Cr701Scry(m) => super::cr_701_scry::compile_toggle(m),
             // "A choice made as the effect applies is not asked" (`flow`'s
             // `MayForced`, CR 608.2d) breaks a real search's split of the
             // found cards the same way (`gx-compile::routine::library`), and a

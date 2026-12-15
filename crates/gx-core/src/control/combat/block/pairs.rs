@@ -24,6 +24,9 @@ use gx_prog::spell::Pips;
 pub(crate) struct Blockers {
     pub(crate) seat: u8,
     pub(crate) slots: SlotSet,
+    /// Creatures already blocking that may block one more (CR 509.1a, "can
+    /// block an additional creature"); empty until [`Blockers::with_extra`].
+    pub(super) more: SlotSet,
     pub(super) lands: u16,
     pub(super) bearers: super::super::require::RingBearers,
 }
@@ -249,6 +252,10 @@ pub(crate) fn can_block_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if !pair_may_block(cx, a, u, mine, active) {
         return false;
     }
+    // CR 509.1a: a creature already blocking is not offered the same attacker again.
+    if u.status & status::BLOCKING != 0 && blocks_pair(cx, u.obj.to_u32(), row) {
+        return false;
+    }
     if active.has_max_blockers() && !has_room(cx, a, row, active) {
         return false;
     }
@@ -364,6 +371,7 @@ pub(crate) fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Blockers {
         seat,
         slots,
+        more: [0; super::super::super::activate::SLOT_WORDS],
         lands,
         bearers,
     }
@@ -477,6 +485,87 @@ pub(in crate::control::combat) fn blocker_counts<
     (total, declared)
 }
 
+impl Blockers {
+    /// Adds the creatures of this seat that already block and may block another
+    /// attacker: fewer pairs than `1 +` their [`Active::extra_blocks`] (CR 509.1a).
+    #[inline(never)]
+    pub(super) fn with_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        active: &Active,
+    ) -> Self {
+        if !active.has_block_extra() {
+            return self;
+        }
+        let field = super::super::field(cx);
+        let mut unless = super::super::rule::UnlessCache::EMPTY;
+        for p in super::super::members(&field, 0) {
+            let Some(u) = super::super::unit(cx, p) else {
+                continue;
+            };
+            if !(u.status & status::BLOCKING != 0 && blocker_any(&u, self.seat))
+                || !super::super::rule::may_block(cx, &u, self.seat, &mut unless)
+            {
+                continue;
+            }
+            let room = usize::from(active.extra_blocks(cx, &u));
+            if room != 0
+                && blocks_made(cx, u.obj.to_u32()) <= room
+                && let Some(w) = self.more.get_mut(p / 32)
+            {
+                *w |= 1 << (p % 32);
+            }
+        }
+        self
+    }
+
+    /// The creatures that may be offered a block: a first block, or one more.
+    pub(super) fn offered(&self) -> SlotSet {
+        let mut all = self.slots;
+        for (a, m) in all.iter_mut().zip(&self.more) {
+            *a |= m;
+        }
+        all
+    }
+
+    /// Whether slot `slot` may be offered a block.
+    pub(super) fn offers(&self, slot: usize) -> bool {
+        self.offered()
+            .get(slot / 32)
+            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    }
+}
+
+/// Whether the blocker object `obj` already has a pair with attacker row `arow`.
+fn blocks_pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: u32,
+    arow: usize,
+) -> bool {
+    (0..super::super::n_pairs(cx.g)).any(|p| {
+        super::super::pair(cx.g, p).is_some_and(|pr| {
+            usize::from(pr.attacker) == arow
+                && super::super::row(cx.g, usize::from(pr.blocker)).is_some_and(|b| b.obj == obj)
+        })
+    })
+}
+
+/// Block pairs naming the blocker object `obj` (CR 509.1a).
+fn blocks_made<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: u32,
+) -> usize {
+    let Some(brow) = (0..super::super::n_rows(cx.g)).find(|&r| {
+        super::super::row(cx.g, r)
+            .is_some_and(|c| c.obj == obj && super::super::is(cx.g, &c, combat_role::BLOCKER))
+    }) else {
+        return 0;
+    };
+    (0..super::super::n_pairs(cx.g))
+        .filter(|&p| super::super::pair(cx.g, p).is_some_and(|pr| usize::from(pr.blocker) == brow))
+        .count()
+}
+
 /// Live blockers of attacker row `row`.
 pub(super) fn blockers_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -499,11 +588,16 @@ pub(crate) fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 
 /// CR 509.1a, 702.147a: an untapped, non-decayed creature `seat` controls.
 pub(super) fn blocker(u: &Unit, seat: u8) -> bool {
+    blocker_any(u, seat) && u.status & status::BLOCKING == 0
+}
+
+/// [`blocker`] whether or not it already blocks.
+fn blocker_any(u: &Unit, seat: u8) -> bool {
     u.controller == seat
         && u.types & ty::CREATURE != 0
         && (!u.any(kw::DECAYED) || gx_state::mutant::on("decayed-can-block"))
         && !(u.any(kw::MENACE) && gx_state::mutant::on("menace-cannot-block"))
-        && u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) == 0
+        && u.status & (status::TAPPED | status::ATTACKING) == 0
 }
 
 /// Whether row `row` is a live attacker attacking `seat` or a permanent it

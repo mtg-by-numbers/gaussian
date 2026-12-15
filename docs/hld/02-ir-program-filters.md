@@ -1353,6 +1353,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ONCE_MARK` | 0xB3 | `index` ability index | - | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `AIRBEND` | 0xB4 | `obj` | - | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
 | `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
+| `MAY_PLAY` | 0xB6 | `obj` a card in a graveyard | `index` 1 cast only | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [300](../rules/300-310-card-types.md) | new |
 
 </details>
 
@@ -1361,10 +1362,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 20]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 21]
 ```
 
-163 ops, against the 120 target of the vocabulary chart below. Every op that
+164 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

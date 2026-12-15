@@ -419,7 +419,7 @@ fn train_all_seats_flag_and_zero_record_digest_without_game_record() {
     // Without `--record`, the gxtrain/1 header records `record == 0`, and
     // `--train-all-seats` records samples from multiple seats.
     let out = "target/pair-tests/train-all-seats.json";
-    let train_file = std::path::Path::new("target/pair-tests/train-all-seats.gxtrain");
+    let train_file = std::path::Path::new("target/pair-tests/train-all-seats.gxtrain.zst");
     let _ = std::fs::remove_file(train_file);
     run_to(
         &[
@@ -506,7 +506,7 @@ fn train_pol_min_sims_gates_fast_moves_only() {
     // (2 sims) write value-only samples (cands empty, value non-zero) while
     // full-depth moves (12 sims) write full policy targets (cands non-empty).
     let out = "target/pair-tests/train-pol-gated.json";
-    let train_file = std::path::Path::new("target/pair-tests/train-pol-gated.gxtrain");
+    let train_file = std::path::Path::new("target/pair-tests/train-pol-gated.gxtrain.zst");
     let _ = std::fs::remove_file(train_file);
     run_to(
         &[

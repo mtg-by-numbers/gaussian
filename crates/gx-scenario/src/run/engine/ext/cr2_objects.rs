@@ -267,8 +267,9 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         }
         _ => return Err(refused("play @h [face 0|1]")),
     };
-    // A land on an adventure in exile is played from there (CR 716.3d).
-    let slot = g.slot_of(h)?;
+    // A land on an adventure in exile is played from there (CR 716.3d), a
+    // milled one from its graveyard (CR 305.1).
+    let slot = g.slot_of_card(h)?;
     let special = code(class::SPECIAL, land::operand(slot as u16, face));
     let as_land = g.mutation == Mutation::PlayAlwaysLand || g.listed(special)?;
     if !as_land {

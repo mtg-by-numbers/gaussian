@@ -68,6 +68,12 @@ impl World {
         assert!(self.try_em(ev), "emit");
     }
 
+    /// Emits `ev` with its payload (a record's words).
+    fn em_with(&mut self, ev: Event, payload: &[u16]) {
+        let (g, d) = (&mut *self.g, &mut *self.d);
+        emit::<NoJournal, (), St>(g, d, &mut (), &ev, payload).expect("emit");
+    }
+
     fn obj(&self, slot: u16) -> u32 {
         self.g.obj(slot).expect("live").to_u32()
     }

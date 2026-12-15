@@ -36,6 +36,8 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
 
+mod drawn_lines;
+use drawn_lines::{drawn_line, reveal_line};
 mod arith;
 mod attach;
 mod carries;
@@ -53,6 +55,7 @@ mod damage;
 mod dest;
 mod discard;
 mod discard_this_way;
+mod divided;
 mod draw_up_to;
 mod each_obj;
 mod emblem;
@@ -70,6 +73,7 @@ mod tokens;
 mod turn_rule;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
+mod clash;
 mod hidden;
 pub mod keyword_act;
 mod library;
@@ -281,8 +285,9 @@ pub(crate) struct Text<'s> {
     pub(super) held: bool,
     /// The face index of the ability's once-each-turn action ([`flow::once`]).
     pub(super) once: Option<u8>,
-    /// The target words gathered into set registers ([`word`]).
-    words: Vec<Vec<u8>>,
+    /// The target words gathered into set registers, when the body was
+    /// compiled with them ([`word`]).
+    word: Option<word::Plan>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -447,6 +452,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::Meld { objects, .. } => meld::line(objects, c, t)?,
+        Effect::MayPlayThisTurn(set, only) => cast_permit::play(set, *only, c, t)?,
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
@@ -512,47 +518,6 @@ pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
         return None;
     };
     sacrifice::drawn_reg(*k, t)
-}
-
-/// `DRAW seat, #1; DRAWN rN` for a single-card draw whose drawn card a later
-/// instruction reads (CR 121.6c, 614.11b).
-fn drawn_line(
-    p: &gx_ir::filter::PlayerSet,
-    n: &Value,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let gx_ir::filter::PlayerSet::One(who) = p else {
-        return Err(sacrifice::THIS_WAY.into());
-    };
-    if *n != Value::Fixed(1) || t.batched {
-        return Err(sacrifice::THIS_WAY.into());
-    }
-    c.library = true;
-    let seat = player(who, t)?;
-    t.lines.push(format!("DRAW {seat}, #1"));
-    let reg = t.reg()?;
-    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
-    // omits `DRAWN`, so the follow-up action never sees the drawn card.
-    if crate::toggle::on("drawn-op-omitted") {
-        t.lines.push(format!("LOAD r{reg}, #0"));
-    } else {
-        t.lines.push(format!("DRAWN r{reg}"));
-    }
-    sacrifice::record_drawn(t, reg);
-    Ok(())
-}
-
-/// `REVEAL rN, #255` for a drawn card (CR 701.20a, 121.6c).
-fn reveal_line(s: &ObjSet, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let ObjSet::Moved(k) = s else {
-        return Err("compile:reveal set".into());
-    };
-    let Some(reg) = sacrifice::drawn_reg(*k, t) else {
-        return Err("compile:reveal set".into());
-    };
-    t.lines.push(format!("REVEAL r{reg}, #255"));
-    Ok(())
 }
 
 /// The intervening "if" a triggered ability's body tests when its event
@@ -680,7 +645,7 @@ fn compile_at(
         chosen_pays: Vec::new(),
         held: held_once.0,
         once: held_once.1,
-        words: plan.map(|p| p.words.clone()).unwrap_or_default(),
+        word: plan.cloned(),
     };
     // CR 608.2h: a target read after it moves keeps its original reference (its LKI).
     follow::check_late(b)?;
@@ -701,7 +666,8 @@ fn compile_at(
     value::prologue(b, trigger, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
-    for (i, e) in b.effects.iter().enumerate() {
+    let fused = divided::run(b, &mut c, &mut t)?;
+    for (i, e) in b.effects.iter().enumerate().filter(|_| !fused) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.at = i;

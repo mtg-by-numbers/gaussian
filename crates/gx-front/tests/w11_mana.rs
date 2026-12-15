@@ -60,22 +60,18 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         ability_any_zone: false,
         prohibition: false,
         of_chosen: None,
+        spell_prop: None,
     }))
 }
 
 /// A lone spell subtype's restriction: any spell of it (`Use::Any`), the
 /// subtype carried for the compile (CR 205.3, 106.6).
 fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
-    Effect::AddManaMore(Box::new(ManaMore {
-        mana: mana.to_vec(),
-        spell: Use::Any,
-        ability: Use::None,
-        spell_subtype: Some(subtype.to_owned()),
-        ability_subtype: None,
-        ability_any_zone: false,
-        prohibition: false,
-        of_chosen: None,
-    }))
+    let Effect::AddManaMore(mut m) = more(mana, Use::Any, Use::None) else {
+        unreachable!()
+    };
+    m.spell_subtype = Some(subtype.to_owned());
+    Effect::AddManaMore(m)
 }
 
 const CREATURE: &str = r#"{"kind":"CardType","args":"Creature"}"#;
@@ -153,6 +149,7 @@ fn a_choice_for_each_unit_lowers_or_refuses() {
             ability_any_zone: false,
             prohibition: false,
             of_chosen: None,
+            spell_prop: None,
         })))
     );
     let two = r#"{"ChooseOne":[{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"White"}},{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"Blue"}}]}"#;
@@ -326,6 +323,7 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
         ability_any_zone: false,
         prohibition: false,
         of_chosen: None,
+        spell_prop: None,
     }));
     assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
     // The order of the two conditions is not read.

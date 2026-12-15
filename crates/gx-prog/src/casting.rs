@@ -350,13 +350,15 @@ impl Casting {
         self.flags & flag::SEAT_COUNTER != 0
     }
 
-    /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost)
-    /// counts the battlefield objects that pass `alt.filter`, with the caster
+    /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost),
+    /// or the [`flag::AT_LEAST`] condition of an alternative cost with no leg of
+    /// its own, counts the battlefield objects that pass `alt.filter`, with the caster
     /// as "you", instead of a type mask or a subtype (CR 601.2f, 118.7a):
     /// both are 0 and the filter is set. The filter decides the controller.
     pub fn filtered(&self) -> bool {
-        self.per_type()
-            && !self.alternative()
+        // An alternative cost of mana alone (kind 0) leaves the filter free.
+        (self.per_type() && !self.alternative()
+            || self.alternative() && self.at_least() && self.alt.kind == 0)
             && !self.from_yard()
             && self.per_types == 0
             && self.subtype == 0

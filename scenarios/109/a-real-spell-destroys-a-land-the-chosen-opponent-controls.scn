@@ -1,0 +1,56 @@
+# Four seats. A real sorcery (Oracle id bfd8d447-7253-40d0-a153-78e9700045d7)
+# first chooses an opponent, then a land "that player controls" (CR 115.1,
+# 109.4): only p2's land is offered once p2 is chosen, never p3's. The chosen
+# land is destroyed and the other player's land stays. A seat with no land (p4)
+# is no choice at all, since it would leave the second target nothing.
+scenario a-real-spell-destroys-a-land-the-chosen-opponent-controls
+cites 109.1
+source cr-rule 109.1
+seats 4
+format commander
+tag spell target player controls land oracle multiplayer
+def "Stand-in Ruin" oracle bfd8d447-7253-40d0-a153-78e9700045d7
+def "Stand-in Landscape" oracle 2549bc57-9ffb-4053-9f10-f2a5f792b845
+
+[setup]
+tape shuffle p2 6 5 4 3 2 1
+card p1 hand "Stand-in Ruin" as @ruin
+card p2 battlefield "Stand-in Landscape" as @l2
+card p3 battlefield "Stand-in Landscape" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+castable @ruin
+
+[actions]
+p1 cast @ruin
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+
+[actions]
+p1 choose p2
+
+[expect]
+decision p1 choose
+offered target @l2
+not-offered target @l3
+
+[actions]
+p1 choose target @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @l2
+zone @l3 battlefield

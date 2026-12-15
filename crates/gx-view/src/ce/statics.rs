@@ -222,6 +222,30 @@ fn push_kept(
     Ok(())
 }
 
+/// The hone effect of `slot` at `effect` (1 added, 0 none; CR 122.1j): a hone
+/// counter on an attached Equipment pumps the creature it equips, a built-in
+/// layer-7c effect that is the counter's, not a static ability of the slot
+/// (`hone::here` tests the attach link first: one load for every slot that has
+/// none). A phased-out or face-down permanent has none (702.26b, 708.2a).
+#[inline]
+fn add_hone(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    b: &mut Builder<'_>,
+    (si, slot): (usize, &Slot),
+    (effect, effects): (usize, usize),
+) -> Result<usize, DeriveError> {
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 || !hone::here(f, slot) {
+        return Ok(0);
+    }
+    if effect >= effects {
+        return Err(DeriveError::Capacity(ID));
+    }
+    hone::add(b, prog, f, slot, si, effect as u16)?;
+    Ok(1)
+}
+
 #[inline(never)]
 pub(super) fn add(
     f: &Facts<'_>,
@@ -251,75 +275,73 @@ pub(super) fn add(
         // store follows layer 2 back (CR 613.1b): one OR per slot. Only the
         // low nibble is the base; the high one is reserved (D8).
         bases |= slot.ctl_base;
-        // CR 122.1j: a hone counter on an attached Equipment pumps the
-        // creature it equips, a built-in layer-7c effect that is the
-        // counter's, not a static ability of the slot (`hone::here` tests the
-        // attach link first: one load for every slot that has none).
-        if slot.zone != gx_state::zone::NONE && slot.status & hidden == 0 && hone::here(f, slot) {
-            if effect >= effects {
-                return Err(DeriveError::Capacity(ID));
-            }
-            hone::add(b, prog, f, slot, si, effect as u16)?;
-            effect += 1;
-        }
+        effect += add_hone(f, prog, b, (si, slot), (effect, effects))?;
         if !statics_on || !may_function(off_field, slot, f.n, hidden) {
-            continue;
-        }
-        let (card, face) = face_for(f, prog, (si, slot), b.special & head::special::COPY != 0);
-        let statics = prog.statics(card, face);
-        if statics.is_empty() {
             continue;
         }
         let here = zone_bit_of(slot.zone, f.n);
         if here == 0 {
             continue;
         }
-        let src = ObjRef {
-            slot: si as u16,
-            incarnation: slot.incarnation,
-        };
-        let level = class_level(prog, slot.ctl_base);
-        let sets = exception_sets(f, prog, (si, slot), b.special & head::special::COPY != 0);
-        let cases = prog.has_cases();
-        let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
-        for (idx, st) in statics.iter().enumerate() {
-            if sets != 0 && defines_set(prog, st, sets) {
-                continue;
-            }
-            let gates = (level, cases && !solved);
-            let Some(zones) = zones_now(
-                f,
-                prog,
-                (slot, here),
-                (card, face, idx as u8, st.zones),
-                gates,
-            ) else {
-                continue;
+        let top = face_for(f, prog, (si, slot), b.special & head::special::COPY != 0);
+        // A merged permanent has the statics of every component (CR 702.140e).
+        let lower = crate::chars::lower_faces(prog, f.piles, slot);
+        for (nth, (card, face)) in core::iter::once(top).chain(lower).enumerate() {
+            let statics = prog.statics(card, face);
+            let src = ObjRef {
+                slot: si as u16,
+                incarnation: slot.incarnation,
             };
-            let codes = b.dyn_codes;
-            let Some(reserve) = (!conds).then_some(0).or_else(|| {
-                cond_reserve(
+            let level = class_level(prog, slot.ctl_base);
+            let sets = exception_sets(f, prog, (si, slot), b.special & head::special::COPY != 0);
+            let cases = prog.has_cases();
+            let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
+            for (idx, st) in statics.iter().enumerate() {
+                if sets != 0 && defines_set(prog, st, sets) {
+                    continue;
+                }
+                let gates = (level, cases && !solved);
+                let Some(zones) = zones_now(
                     f,
                     prog,
-                    (si, slot),
-                    (card, face, idx as u8),
-                    monarch,
-                    &mut b.dyn_codes,
-                )
-            }) else {
-                continue;
-            };
-            if effect >= effects {
-                return Err(DeriveError::Capacity(ID));
+                    (slot, here),
+                    (card, face, idx as u8, st.zones),
+                    gates,
+                ) else {
+                    continue;
+                };
+                let codes = b.dyn_codes;
+                let Some(reserve) = (!conds).then_some(0).or_else(|| {
+                    cond_reserve(
+                        f,
+                        prog,
+                        (si, slot),
+                        (card, face, idx as u8),
+                        monarch,
+                        &mut b.dyn_codes,
+                    )
+                }) else {
+                    continue;
+                };
+                // A lower component's conditioned static is not listed: its entry
+                // names no component, so the walk would read the top's static at
+                // `idx` (needs a component index in the entry's reserve word).
+                if nth > 0 && reserve != 0 {
+                    b.dyn_codes = codes;
+                    continue;
+                }
+                if effect >= effects {
+                    return Err(DeriveError::Capacity(ID));
+                }
+                push_kept(
+                    prog,
+                    b,
+                    st,
+                    (src.to_u32(), slot.timestamp, zones),
+                    (effect as u16, reserve, codes),
+                )?;
+                effect += 1;
             }
-            push_kept(
-                prog,
-                b,
-                st,
-                (src.to_u32(), slot.timestamp, zones),
-                (effect as u16, reserve, codes),
-            )?;
-            effect += 1;
         }
     }
     b.special |= (u32::from(bases & 0xF != 0) * head::special::CONTROLS)

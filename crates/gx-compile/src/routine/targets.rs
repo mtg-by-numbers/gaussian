@@ -437,6 +437,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
+            | Expr::SpellsLastTurnMax
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. } => {}
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
@@ -541,6 +542,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::AltCostPaid
         | Cond::SourceCast(_)
         | Cond::Renowned
+        | Cond::TributeNotPaid
         | Cond::DefenderHasMostLife => {}
     }
 }
@@ -666,8 +668,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)
         | Effect::CreateTokensTapped(k) => tokens(k, seen),
-        Effect::CreateTokensSized(k, n) => {
+        Effect::CreateTokensSized(k, (p, n)) => {
             tokens(k, seen);
+            value(p, seen);
             value(n, seen);
         }
         other => effect_rest(other, seen),
@@ -727,6 +730,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 player_ref(*who, seen);
                 value(count, seen);
             }
+            gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
         },
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`

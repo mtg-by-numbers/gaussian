@@ -65,7 +65,8 @@ count p1 battlefield 2
 lands-played p1 1
 not-playable @spare
 
-# Case 2: the land play is used, so the second hidden land stays in exile.
+# Case 2: the land play is used, so the second hidden land stays in exile and
+# nothing is asked (CR 305.2a, 608.2d).
 [actions]
 p1 cast @relic2
 p1 pass
@@ -87,14 +88,6 @@ hidden-from @second p2
 
 [actions]
 p1 activate @relic2
-p1 pass
-p2 pass
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose yes
 p1 pass
 p2 pass
 

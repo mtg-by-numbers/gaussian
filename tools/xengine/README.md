@@ -254,6 +254,26 @@ that gaussian and a partner both support.
   outside the repository. Only the sister engine's pool hash (inside a corpus file) and counts-only
   summaries may ever be committed.
 
+- **Export and import (`fuzz/export.py`, `fuzz/summary.py import`, #3695)**: `export.py export --corpus DIR --out OUT`
+  writes the decks and `.ids.tsv` files, `seeds.tsv` (`pair<TAB>seed`), `RUN.tsv` (run seed, deck size, pool hash,
+  profile), `DIGESTS.tsv` (sha256 per deck file, to prove the other host regenerated them identically) and `FILES.txt`,
+  the only paths the outside runner may copy; `export.py check --out OUT` exits 1 for a listed file outside that set.
+  The runner and its driver stay outside the repository. `summary.py import --counts C --export OUT --into PRIVATE.json`
+  reads the returned counts file (`schema fuzz/counts/1`: games, identical, `excluded_by_reason`, `classes`, `pool_hash`,
+  `deck_digests`; any other field, a name included, is refused, as are a pool hash or deck digests that differ from the
+  export) and adds it to the private summary.
+- **Format `partner-b` (#3697)**: `export.py export ... --format partner-b --start start.jsonl` takes the file that
+  `xengine --deal ordered --start-out` wrote for the corpus and adds `decks/pXX/*.order.tsv` (`index<TAB>Oracle id`,
+  every card in the order the ordered deal deals it) and `start.jsonl`, refusing a start file whose seeds, decks or
+  deal order do not fit the corpus. The order is carried by the start file and the order files, not by the partner's
+  match constructor, so the driver deals from them and need not keep decklist order. `canon_map.rs` names no engine and
+  reads the start line as a per-seat card order, so it needs no change for the partner's trace. The result import is
+  the one above; `summary.py import` reads `format` from `RUN.tsv` and, for `partner-b`, also tags every class
+  `edition-check` (private summary key `edition_check`, class to count, and the headline): the partner's rules
+  edition differs from ours, so a first difference is edition drift until someone has read the class. A row of
+  `known-classes.tsv` whose `corpus` is `fuzz-partnerb-*` is scoped to every corpus of that family (`standing.for_corpus`,
+  fnmatch) and to none outside it; such rows stay in the private summary, never committed with third-party content.
+
 ```sh
 python3 -I tools/xengine/fuzz/pool.py build --facts FACTS.tsv --partner-ids PARTNER.txt \
   --format legacy --profile sister --pin gaussian=SHA --out OUT_POOL

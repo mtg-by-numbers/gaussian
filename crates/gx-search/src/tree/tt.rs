@@ -30,7 +30,7 @@
 
 use gx_core::control::loops::fingerprint_redacted;
 use gx_prog::spell::tally::Clamp;
-use gx_state::fork::n4;
+use gx_state::play::fork as n4;
 
 use crate::determinise::St;
 use crate::sim::SEATS;

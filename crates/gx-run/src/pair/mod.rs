@@ -48,6 +48,7 @@
 
 pub mod arm;
 mod batch;
+mod cards_digest;
 pub use batch::run_text as run_batch;
 pub mod census;
 pub mod census_doc;
@@ -86,6 +87,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use gx_policy::Policies;
+use gx_prog::format::FormatId;
 use json::{Decks, PoolMeta, Report, SeatRow};
 use pool::{DeckPool, DeckSchedule, DeckSplit, FixedTables, PoolConfig, PoolTables, TableSource};
 use stats::Estimate;
@@ -98,11 +100,9 @@ struct Args {
     field: String,
     seeds: (u64, u64),
     cap: u64,
-    /// `--turns N`: the turn after which a game counts as capped.
+    /// `--turns N`, `--count-allocs`, `--summary`.
     turns: Option<u32>,
-    /// `--count-allocs`: count the engine's allocations in every apply.
     count_allocs: bool,
-    /// `--summary`: the one-line JSON summary of the games, last.
     summary: bool,
     out: Option<PathBuf>,
     commit: String,
@@ -130,32 +130,29 @@ struct Args {
     rule: Option<seq::rule::Source>,
     /// `--seats W,X,Y,Z`: the four arms of a four-arm run, in listed order.
     seats: Option<Vec<String>>,
-    /// `--seats-self-check`: with `--seats X,X,X,X`, skip deck rotation and
-    /// check the pairing as `--self-check` does.
+    /// `--seats-self-check`: with `--seats X,X,X,X`, skip deck rotation and check pairing.
     seats_self_check: bool,
     /// `--report qgap`: print each tree arm's root Q-gap histograms.
     qgap: bool,
+    /// `--report reuse`: print each tree arm's kept share of the budget.
+    reuse: bool,
     /// `--record DIR`: where the run's game record goes.
     record: Option<PathBuf>,
     /// `--train-record DIR`: where the run's training record goes.
     train: Option<PathBuf>,
     /// `--train-encoder NAME`: its encoder.
     encoder: String,
-    /// `--train-all-seats`: record searched decisions from every seat.
+    /// `--train-all-seats`, `--train-all-views`, `--train-capped-no-winner`.
     train_all_seats: bool,
-    /// `--train-all-views`: record every live seat's view of each sampled position.
     train_all_views: bool,
-    /// `--train-capped-no-winner`: record capped games with all-zero shares.
     train_capped_no_winner: bool,
-    /// `--train-pol-min-sims N`: gate root policy targets (`cands`) on searches
-    /// with at least `N` simulations (`0` = record policy on all searches).
+    /// `--train-pol-min-sims N`: gate root policy targets on searches with >= N sims.
     train_pol_min_sims: u32,
     /// `--train-record-leaves N`: mid-game leaf positions recorded per seat per game.
     train_record_leaves: u32,
     /// `--train-samples-per-seat K`: cap on root samples per seat per game (`None` = uncapped).
     train_samples_per_seat: Option<u32>,
-    /// `--cpu-limit SECS`: CPU seconds of one legal listing or apply past which
-    /// the run warns (`None`: no warning; no game is ended by it).
+    /// `--cpu-limit SECS`: CPU seconds warning threshold for one legal listing or apply.
     cpu_limit: Option<f64>,
     /// `--live SECS`: seconds between writes of `<out>.live.json` (0 = off).
     live: u64,
@@ -165,6 +162,8 @@ struct Args {
     pub(crate) rotations: usize,
     /// `--game-seats S`: seats in the game (`2..=4`, default `4`).
     pub(crate) game_seats: usize,
+    /// `--format`: `Commander` (default) or `Pauper`.
+    pub(crate) format: FormatId,
 }
 
 impl Args {
@@ -252,7 +251,7 @@ impl Args {
             0
         };
         if let Some(dir) = &self.train {
-            let path = place("--train-record", dir, "gxtrain")?;
+            let path = place("--train-record", dir, "gxtrain.zst")?;
             let (enc, com) = (&self.encoder, &self.commit);
             let tr = train::Trainer::create(&path, enc, com, &label, digest, t.seats)?;
             sinks.train = Some(
@@ -364,8 +363,10 @@ impl TableProvider {
     fn decks(&self) -> Decks<'_> {
         match self {
             TableProvider::Fixed(f) => match &f.0.source {
-                game::Source::Fixed => Decks::Fixed(&f.0.standins),
-                game::Source::Lists(stems) => Decks::Lists(stems, &f.0.standins),
+                game::Source::Fixed => Decks::Fixed(&f.0.standins, cards_digest::digest(&f.0)),
+                game::Source::Lists(stems) => {
+                    Decks::Lists(stems, &f.0.standins, cards_digest::digest(&f.0))
+                }
             },
             TableProvider::Pool(_, meta) => Decks::Pool(meta),
         }
@@ -384,12 +385,16 @@ fn tables(a: &Args) -> Result<TableProvider, String> {
             seeds_per_pod: a.seeds_per_pod,
             turns: a.turns,
             count_allocs: a.count_allocs,
+            seats: a.game_seats,
+            format: a.format,
         })?;
         let meta = dp.meta();
         return Ok(TableProvider::Pool(Box::new(PoolTables(dp)), meta));
     }
     let t = match &a.lists {
-        Some(dir) => game::lists_for(Path::new(dir), a.decks.as_deref(), a.game_seats, a.standins)?,
+        Some(d) => {
+            game::lists_for_format(d, a.decks.as_deref(), a.game_seats, a.standins, a.format)?
+        }
         None => game::fixed()?,
     };
     let t = if t.seats == a.game_seats {
@@ -541,9 +546,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String
     if let Some(cost) = search_arm::report().filter(|_| !share::batch()) {
         println!("{cost}");
     }
-    if a.qgap && !share::batch() {
-        println!("{}", search_arm::qgap::report());
-    }
+    print_reports(a);
     for line in w.finish()? {
         println!("{line}");
     }
@@ -557,6 +560,16 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String
 /// before the end of its seed range: the intervals beside it are over the
 /// seeds read, and they lean away from the null at a stop, so the verdict is
 /// the reading (design.md section 3.6). Empty otherwise.
+/// The `--report` blocks the run asked for, after the cost row (not in a batch).
+fn print_reports(a: &Args) {
+    if a.qgap && !share::batch() {
+        println!("{}", search_arm::qgap::report());
+    }
+    if a.reuse && !share::batch() {
+        println!("{}", search_arm::reuse::report());
+    }
+}
+
 fn stop_note(a: &Args, last: Option<u64>) -> String {
     match last {
         Some(s) if a.seq.is_some() && s < a.seeds.1 => {
@@ -699,6 +712,9 @@ fn self_check(rows: &[Row], a: &Args, win_share: Estimate, place: Estimate) -> R
 /// arms of `policies` at the seats.
 pub fn run(argv: &[String], policies: &Policies) -> Result<(), String> {
     let args = parse(argv)?;
+    if args.reuse {
+        search_arm::reuse::enable();
+    }
     execute_live(policies, &args, argv)
 }
 
@@ -721,6 +737,9 @@ pub fn main_with(policies: &Policies) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if args.reuse {
+        search_arm::reuse::enable();
+    }
     match execute_live(policies, &args, &argv) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

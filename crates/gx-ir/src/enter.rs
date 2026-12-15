@@ -63,6 +63,22 @@ pub enum Choose {
     /// (CR 614.1c, 614.12) and read the same way (CR 607.2); the named colour
     /// is not offered.
     ColourExcept(Colour),
+    /// Devour N (CR 702.82a): as it enters, its controller may sacrifice any
+    /// number of creatures (one pick list, made before it enters, CR 614.12a);
+    /// it enters with N +1/+1 counters for each. The number sacrificed is kept
+    /// on the permanent for the abilities that read it (CR 702.82b).
+    Devour(u8),
+    /// Amplify N (CR 702.38a): as it enters, its controller may reveal any
+    /// number of cards from their hand that share a creature type with it (one
+    /// pick list, made before it enters, CR 614.12a); it enters with N +1/+1
+    /// counters for each card revealed.
+    Amplify(u8),
+    /// Tribute N (CR 702.104a): as it enters, its controller chooses an
+    /// opponent, who may have it enter with N additional +1/+1 counters. Made
+    /// before it enters (CR 614.12a); whether the opponent did is kept on the
+    /// permanent for the abilities that ask whether tribute was paid
+    /// (CR 702.104b, [`crate::flow::Cond::TributeNotPaid`]).
+    Tribute(u8),
 }
 
 /// "As this enters, you may have it enter as a copy of a permanent on the battlefield that

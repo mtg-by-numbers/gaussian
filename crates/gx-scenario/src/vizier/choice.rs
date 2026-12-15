@@ -534,6 +534,12 @@ impl Driver<'_> {
                 return Ok(());
             };
             let seat = usize::from(seat);
+            // CR 903.9b: the owner may decline a commander's move to the command
+            // zone; a case that does not say moves it nowhere.
+            if let Some(no) = p.decline {
+                self.apply(seat, Verb::Choose, vec![Arg::Int(i64::from(no))])?;
+                continue;
+            }
             if forced {
                 for &c in &p.choices {
                     self.apply(seat, Verb::Choose, vec![Arg::Int(i64::from(c))])?;

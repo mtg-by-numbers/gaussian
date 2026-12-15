@@ -5,9 +5,11 @@
 //! counter (CR 122.1c, 122.1h) does, so the source's own entries are compared
 //! with what the build would write now, not re-listed.
 
-use super::build::{slot_defs, visible};
+use super::build::{piled_defs, visible};
 use super::codec::{entry_bytes, entry_from};
+use super::counters::{finality_def, shield_damage_def, shield_destroy_def};
 use super::{Layout, NIL, ReplEntry, commander_here, counters, entry_of, filter, qual, routine};
+use super::{ReplDef, ReplIndex, commander::commander_def, everywhere, unearth::unearth_def};
 use super::{class, flags};
 use crate::ce::part::Program;
 use crate::derive::Facts;
@@ -46,7 +48,7 @@ pub(super) fn entries_kept(
     let mut want = [[0u8; ReplEntry::SIZE]; MAX];
     let mut n = 0;
     if visible(prog, facts, ch, si, slot) {
-        for def in slot_defs(prog, copies, slot, ch, si) {
+        for def in piled_defs(prog, (copies, facts.piles), slot, ch, si) {
             let Some(w) = want.get_mut(n) else {
                 return false;
             };
@@ -88,4 +90,43 @@ fn cant_lose(e: &ReplEntry) -> bool {
         && e.source_filter == filter::ANY
         && matches!(e.qualifier, qual::ANY | qual::LOST)
         && e.routine == routine::code(routine::DROP, 0)
+}
+
+/// The entries the next source of `numbering_in_order` lists from `i`: its
+/// definitions, then the counter rules entries.
+pub(super) fn slot_step<'d>(
+    defs: impl Iterator<Item = &'d ReplDef> + Clone,
+    idx: &ReplIndex<'_>,
+    n: usize,
+    i: usize,
+    src: u32,
+) -> Option<usize> {
+    let eq = |k: usize, d: &ReplDef| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
+    let mut step = 0;
+    if defs.clone().next().is_some_and(|d0| eq(0, d0)) {
+        let all = defs.clone().enumerate().all(|(k, d)| eq(k, d));
+        step = all.then(|| defs.clone().count())?;
+    } else {
+        // CR 113.6: outside the battlefield, only the definitions that
+        // function in every zone.
+        let mut own = defs.filter(|d| everywhere::is(d));
+        if own.next().is_some_and(|d| eq(0, d)) {
+            let mut k = 1;
+            for d in own {
+                if !eq(k, d) {
+                    return None;
+                }
+                k += 1;
+            }
+            step = k;
+        }
+    }
+    // CR 122.1c, 122.1h: the counter rules entries, in this order, whichever
+    // the permanent carries.
+    for d in [shield_damage_def(), shield_destroy_def(), finality_def()] {
+        step += usize::from(eq(step, &d));
+    }
+    step += usize::from(eq(step, &commander_def()));
+    step += usize::from(eq(step, &unearth_def()));
+    (step > 0).then_some(step)
 }

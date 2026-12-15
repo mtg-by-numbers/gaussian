@@ -43,6 +43,8 @@ pub const LEGION: u16 = 39;
 /// A 1/1 with "creatures get +2/+2 while you control three or more creatures":
 /// a condition that reads the board (CR 611.3a).
 pub const BANNER: u16 = 41;
+/// The copy effect's routine (part 0: sublayer 1a).
+pub const COPY: u16 = 105;
 /// A creature card whose size is the number of creatures its controller
 /// controls, in every zone (CR 604.3).
 pub const SWARM: u16 = 42;
@@ -231,6 +233,15 @@ impl Program for Prog {
                 op: Op::SetPtCount,
                 cda: true,
                 ..counted
+            },
+            // Sublayer 1a: the slot becomes a copy of the card its record names.
+            COPY => Part {
+                layer: layer::L1A,
+                op: Op::Copy,
+                p: 0,
+                t: 0,
+                filter: Filter::SELF,
+                ..pump
             },
             _ => pump,
         })

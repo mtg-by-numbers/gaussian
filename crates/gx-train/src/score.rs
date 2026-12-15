@@ -28,7 +28,7 @@ use crate::export;
 
 /// The arguments of `gx-train score`.
 pub const USAGE: &str = "\
-usage: gx-train score --out TSV --net NET.gxn [--net NET.gxn]... [--corpus DIR]... [FILE.gxtrain...]";
+usage: gx-train score --out TSV --net NET.gxn [--net NET.gxn]... [--corpus DIR]... [FILE.gxtrain[.zst]...]";
 
 /// One net, its value head and its buffers.
 struct Scorer {

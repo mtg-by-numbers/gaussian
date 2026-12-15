@@ -1,6 +1,6 @@
 //! `canon_map`: the engine-neutral half of the third-party engine's canonical adapter.
 //!
-//! Design: `.agy-design-bot-policy-1202.md` section 4 (parity runs); the vocabulary and the policy are
+//! Design: the bot-policy design note (untracked, under `.spike/`) section 4 (parity runs); the vocabulary and the policy are
 //! `canon.rs` and `trace.rs` (gaussian's `gx-oracle`), compiled here as sibling modules so both Rust
 //! engines run one copy of the policy code. Nothing in this file names the engine: `xengine.rs` turns
 //! the engine's requests into the plain records below and the chosen record back into an answer.
@@ -1050,6 +1050,27 @@ pub fn pays_for_an_effect(ask: &str) -> bool {
 /// if you do" by its `detail`: `YES` / `NO`, as [`pays_for_an_effect`].
 pub fn does_something_then(ask: &str, detail: &str) -> bool {
     !ask.contains("pay ") && ["If you do, ", "When you do, "].iter().any(|w| detail.starts_with(w))
+}
+
+/// Whether a card's text offers its one optional forage or collect evidence as "you may [act]. When you do," (a
+/// reflexive trigger, CR 603.12, 608.2d; 701.61a, 701.59a) with no "unless" and no "if you don't" anywhere (CR 118.12a):
+/// gaussian asks that payment as `YES` / `NO`, not an `UNLESS`. Other "you may [act]. When you do" payments (mana, a
+/// sacrifice) and "you may [act]. If you do" stay the payment request's own kind: gaussian poses those both ways today
+/// (a contract gap).
+pub fn may_then(text: &str) -> bool {
+    let lo = text.to_ascii_lowercase();
+    if lo.contains(" unless ") || lo.contains("if you don't") || lo.matches("you may ").count() != 1 {
+        return false;
+    }
+    lo.split_once("you may ")
+        .filter(|(_, rest)| rest.starts_with("forage. ") || rest.starts_with("collect evidence "))
+        .and_then(|(_, rest)| rest.split_once(". "))
+        .is_some_and(|(_, next)| next.starts_with("when you do,"))
+}
+
+/// Whether partner B's yes or no question is an endure (CR 701.63a): counters on the permanent or a Spirit token.
+pub fn is_endure(verb: &str, ask: &str) -> bool {
+    verb == "PutCounters" && ask.contains("instead of creating a Spirit token")
 }
 
 /// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either

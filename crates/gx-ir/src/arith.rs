@@ -218,6 +218,13 @@ pub enum Expr {
     /// commander do not (CR 903.3); with two commanders (CR 702.124) both are
     /// added. The commander tax is two for each of them, never this count.
     CommanderCasts(PlayerRef),
+    // #4256 (D-LABEL append)
+    /// The most spells any one player cast in the turn before this one (CR
+    /// 603.4, 601.2i): countered spells count, copies do not (CR 707.12); 0 on
+    /// the first turn of the game. "If no spells were cast last turn" is
+    /// `Compare(SpellsLastTurnMax, Eq, 0)`; "if a player cast two or more
+    /// spells last turn" is `Compare(SpellsLastTurnMax, Ge, 2)`.
+    SpellsLastTurnMax,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

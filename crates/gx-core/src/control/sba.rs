@@ -184,9 +184,10 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut body = [0u8; MAX_BODY];
         for c in 0..OBJ_CHECKS {
             let at = SETS - H + c * sb;
-            // The world set is empty while its summary bit is clear (a game
-            // with no extra world permanent pays no copy, 704.5k).
-            let skip = c == obj::WORLD && summary & (1 << c) == 0;
+            // A set is empty while its summary bit is clear (the sparse fork
+            // relies on it too), so the zeroed body already holds it: no
+            // copy and no scan (704.5k's world set is one such).
+            let skip = summary & (1 << c) == 0;
             if let (Some(dst), true) = (
                 body.get_mut(at..at + sb),
                 OBJ_BUILT & (1 << c) != 0 && !skip,
@@ -383,6 +384,8 @@ fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let set = set.as_slice();
     cx.pull(ViewId::Chars)?;
     let live = cx.live_mask();
+    // No slot at or past `slot_high` has held an object, so no walk goes there.
+    let hi = usize::from(cx.g.regions().header.slot_high);
     let n = cx.seats();
     let facts = cx.g.facts();
     let v = cx.d.view();
@@ -390,7 +393,7 @@ fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A group is decided when a member is no longer pending (the kept one):
     // collect those keys once, so the walk is O(S), not S squared (W4B-7
     // item 7).
-    let s = facts.slots.len();
+    let s = hi.min(facts.slots.len());
     let (mut kept, mut nk, mut overflow) = ([(0u32, 0u8); KEPT], 0usize, false);
     for k in (0..s).filter(|&y| !has(set, y)).filter_map(key) {
         match kept.get_mut(nk) {
@@ -409,7 +412,7 @@ fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     for seat in super::priority::apnap(facts.active, live, n) {
-        for si in (0..s).filter(|&si| has(set, si)) {
+        for si in bits(set, s) {
             let Some(k) = key(si).filter(|k| k.1 == seat) else {
                 continue;
             };
@@ -515,9 +518,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some((_, k)) = open_legend(cx, f)? else {
         return Ok(());
     };
+    let hi = usize::from(cx.g.regions().header.slot_high);
     let facts = cx.g.facts();
     let v = cx.d.view();
-    for si in 0..facts.slots.len() {
+    for si in 0..hi.min(facts.slots.len()) {
         if sba_cand::legend_key(&facts, &v, si) == Some(k)
             && !sink.push(code(class::CHOOSE, OBJECT_BASE + si as u32))
         {

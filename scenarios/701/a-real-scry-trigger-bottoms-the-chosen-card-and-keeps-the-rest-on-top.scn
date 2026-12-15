@@ -1,0 +1,63 @@
+# To scry 2 is to look at the top two cards of your library, put any number of
+# them on the bottom and the rest on top (CR 701.22a). p1 casts a real creature
+# whose enters trigger scries 2, bottoms the top card and keeps the next on top;
+# only p1 sees the two cards.
+# Real Oracle cards:
+# - Stand-in Seer (6eaf5cdc-2843-4167-bd18-df4c2ac73ac0): a creature, when it enters, scry 2.
+# - Stand-in Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0), Stand-in Wurm
+#   (02d50c11-51e3-4b3f-bf3d-3b1775d514f6), Stand-in Kite
+#   (0f51ab3d-aae9-4d8d-a881-e8835dcd7866) and Stand-in Sprite
+#   (11f77158-0240-4882-94a4-6bd6b3d94bcc): the cards in the library.
+scenario a-real-scry-trigger-bottoms-the-chosen-card-and-keeps-the-rest-on-top
+cites 701.22a
+source cr-rule 701.22a
+seats 4
+format commander
+tag decision multiplayer oracle
+def "Stand-in Seer" oracle 6eaf5cdc-2843-4167-bd18-df4c2ac73ac0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Kite" oracle 0f51ab3d-aae9-4d8d-a881-e8835dcd7866
+def "Stand-in Sprite" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+
+[setup]
+card p1 hand "Stand-in Seer" as @seer
+mana p1 {1}{U}
+card p1 library "Stand-in Bear" as @a
+card p1 library "Stand-in Wurm" as @b
+card p1 library "Stand-in Kite" as @c
+card p1 library "Stand-in Sprite" as @d
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events LookAt 2
+known @a p1
+known @b p1
+not-known @a p2
+not-known @c p1
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+decision p1 priority main1
+library p1 @b @c @d @a
+count p1 library 4
+events Shuffle 0

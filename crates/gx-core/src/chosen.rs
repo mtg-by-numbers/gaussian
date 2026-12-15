@@ -63,6 +63,30 @@ pub const REVEAL_DECLINE: u16 = 1;
 /// engine mark registry.
 pub use crate::marks::link::UNLEASH as UNLEASH_LINK;
 
+/// `LinkSet` link id on an entering permanent with devour holding the number of
+/// creatures it devoured (CR 702.82a, 702.82b), from the engine mark registry.
+pub use crate::marks::link::DEVOUR as DEVOUR_LINK;
+
+/// `LinkSet` link id of a staged amplify pick of cards to reveal (CR 702.38a),
+/// from the engine mark registry.
+pub use crate::marks::link::AMPLIFY as AMPLIFY_LINK;
+
+/// `LinkSet` link id on an entering permanent with tribute (CR 702.104a,
+/// 702.104b), from the engine mark registry.
+pub use crate::marks::link::TRIBUTE as TRIBUTE_LINK;
+
+/// The tribute mark's value once its opponent answered: they did not have the
+/// permanent enter with the counters (CR 702.104b).
+pub const TRIBUTE_UNPAID: u16 = 0;
+
+/// The tribute mark's value once its opponent answered: they did.
+pub const TRIBUTE_PAID: u16 = 1;
+
+/// The tribute mark's value while its opponent has not answered yet: this plus
+/// the seat that is asked, in the low byte (a staged mark is
+/// [`MARK_PENDING`] before an opponent is chosen).
+pub const TRIBUTE_ASKING: u16 = 0x100;
+
 /// The unleash answer that declines the counter (CR 702.98a).
 pub const UNLEASH_DECLINED: u16 = 1;
 
@@ -204,6 +228,17 @@ pub fn unleash_bars_block<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool
             && (v & UNLEASH_GRANTED == 0 || gx_state::mutant::on("granted-unleash-mark-bars"))
     }) && (crate::exec::counters::counters_on(g, slot, gx_view::sba_cand::counter::PLUS_ONE) > 0
         || gx_state::mutant::on("unleash-blocks-without-counter"))
+}
+
+/// Whether the permanent `obj` (an `ObjRef::to_u32`) entered with tribute and
+/// the opponent chosen as it entered did not have it enter with the counters
+/// (CR 702.104a, 702.104b): "if tribute wasn't paid". A permanent with no
+/// tribute mark never did.
+pub fn tribute_unpaid<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+    let r = g.regions();
+    let unpaid = mark(r.links, r.links_free, obj, TRIBUTE_LINK) == Some(TRIBUTE_UNPAID);
+    // Engine point (CR 702.104b): the test reads backwards.
+    unpaid != gx_state::mutant::on("tribute-cond-inverted")
 }
 
 /// The chapter number the Saga `obj` (an `ObjRef::to_u32`) chose as it entered
@@ -355,4 +390,7 @@ pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
         || rec.link == RIOT_LINK
         || rec.link == REVEAL_LINK
         || rec.link == UNLEASH_LINK
+        || rec.link == DEVOUR_LINK
+        || rec.link == AMPLIFY_LINK
+        || rec.link == TRIBUTE_LINK
 }

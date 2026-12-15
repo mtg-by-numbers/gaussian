@@ -151,3 +151,15 @@ pub const EXERT_SELF: u8 = 52;
 /// and the counter kind in bits 8 to 15 (`gx_prog::filter::atom::ANY_COUNTER`
 /// for any kind), as the source-counter legs pack them; one pick is all it owes.
 pub const REMOVE_COUNTERS_FROM: u8 = 53;
+/// Activate no more than `n` times each turn (CR 602.5, 602.5b): tracked on
+/// the object and the ability, freed when the turn ends, and paid as the
+/// ability is activated by one more use. `n` is 1 to
+/// [`crate::spell_legs::MAX_PER_TURN_N`].
+pub const MAX_PER_TURN: u8 = 54;
+/// The most activations a [`MAX_PER_TURN`] leg counts (one engine mark id each).
+pub const MAX_PER_TURN_N: u16 = 8;
+/// Tap the permanent the source is attached to as a cost (CR 602.2b, 701.26a,
+/// 303.4): no decision, no summoning sickness test (CR 302.6); unpayable
+/// while the source is attached to nothing or the host is tapped, phased out
+/// or cannot be tapped (CR 614.17b). `n` unused.
+pub const TAP_HOST: u8 = 55;

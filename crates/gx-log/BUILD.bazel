@@ -8,6 +8,7 @@ rust_library(
     deps = [
         "//crates/gx-alloc:gx_alloc",
         "//crates/gx-state:gx_state",
+        "@crates//:zstd",
     ],
     visibility = ["//visibility:public"],
 )

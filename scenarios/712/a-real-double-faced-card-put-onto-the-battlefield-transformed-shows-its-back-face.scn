@@ -1,0 +1,41 @@
+# A double-faced card put onto the battlefield "transformed" enters with its back
+# face up; a card that is not double-faced stays in its current zone (CR 712.11a).
+# p1 puts a real double-faced card and a real card with one face onto the
+# battlefield transformed: the first shows its back face's subtypes, the second
+# stays in hand. (No real card's put-transformed instruction lowers yet, so the
+# instruction is the scenario's `op`; the cards are real.)
+# Real Oracle cards:
+# - Stand-in Elf (961d1128-a022-480c-918e-16ba0abf844b): a double-faced creature,
+#   an Elf Druid on its front and an Elf Warlock on its back.
+# - Stand-in Wurm (02d50c11-51e3-4b3f-bf3d-3b1775d514f6): a 4/3 with one face.
+scenario a-real-double-faced-card-put-onto-the-battlefield-transformed-shows-its-back-face
+cites 712.11a
+source cr-rule 712.11a
+seats 4
+format commander
+tag faces oracle
+engine-only "no real card's put-it-onto-the-battlefield-transformed instruction lowers yet, so the instruction is an op on real cards"
+def "Stand-in Elf" oracle 961d1128-a022-480c-918e-16ba0abf844b
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 hand "Stand-in Elf" as @elf
+card p1 hand "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @elf p1 2
+p1 op PUT_ONTO_BATTLEFIELD @wurm p1 2
+
+[expect]
+zone @elf battlefield
+back-face-up @elf
+subtype @elf Warlock
+not-subtype @elf Druid
+zone @wurm hand
+count p1 battlefield 1

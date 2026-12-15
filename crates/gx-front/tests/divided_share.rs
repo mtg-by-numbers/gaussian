@@ -86,14 +86,14 @@ fn other_divisions_refuse() {
 const GREATEST_POWER: &str = r#"{"args":{"aggregation":"Maximum","objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"property":"Power"},"kind":"Aggregate"}"#;
 
 /// CR 601.2c, 601.2d, 115.1d: "among any number of targets" with a total read
-/// as the spell is cast spreads to four optional targets (a register each for the target and its share), and
+/// as the spell is cast spreads to seven optional targets (one register each for the targets, one shared by the shares), and
 /// the divided form carries that total as a number, not a constant.
 #[test]
 fn any_number_of_targets_divide_a_total_read_at_cast() {
     let up_to = format!(r#"{{"UpTo":{GREATEST_POWER}}}"#);
     for count in [up_to.as_str(), r#""AnyNumber""#] {
         let b = lowered(&spell(count, GREATEST_POWER, DAMAGE));
-        assert_eq!(b.targets.len(), 4, "{count}");
+        assert_eq!(b.targets.len(), 7, "{count}");
         assert!(
             b.targets
                 .iter()
@@ -107,7 +107,7 @@ fn any_number_of_targets_divide_a_total_read_at_cast() {
         else {
             panic!("not divided by a number: {:?}", b.divided);
         };
-        assert_eq!(b.effects.len(), 4);
+        assert_eq!(b.effects.len(), 7);
     }
 }
 

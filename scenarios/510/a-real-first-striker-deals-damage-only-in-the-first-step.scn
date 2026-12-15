@@ -1,0 +1,36 @@
+# A first-striking attacker (2/2) is blocked by a 3/3 without the keyword. The
+# first-strike step has the attacker deal its 2 damage and the blocker deal
+# none; the regular step has the blocker deal its 3 and the attacker, which
+# has first strike and not double strike, deal no more (CR 510.4). So the
+# blocker lives with 2 damage and the attacker dies.
+scenario a-real-first-striker-deals-damage-only-in-the-first-step
+cites 510.4
+source cr-rule 510.4
+seats 2
+format duel
+tag combat keyword oracle
+def "Pike Warden" oracle 228f0afa-146b-4564-a380-71595cdf1ef4
+def "Stone Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 battlefield "Pike Warden" as @pike
+card p2 battlefield "Stone Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @pike p2
+p1 pass
+p2 pass
+p2 block @ox @pike
+p1 pass-to p1 main2
+
+[expect]
+zone @ox battlefield
+damage @ox 2
+zone @pike graveyard
+life p2 20
+events CombatSnap 1

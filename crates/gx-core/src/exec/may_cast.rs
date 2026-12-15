@@ -1,5 +1,6 @@
 //! `gx-core::exec` `MAY_CAST` (CR 601.3): marks one card its controller may
-//! cast from its graveyard until the turn ends.
+//! cast from its graveyard until the turn ends; `MAY_PLAY` (CR 305.1) marks a
+//! card in a graveyard its controller may play, a land too.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md)
 //! ("Op catalogue") and [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md).
@@ -31,7 +32,8 @@ use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, live};
 use super::At;
-use crate::marks::link::CAST_THIS_TURN;
+use crate::control::cast::origin::exile_permit;
+use crate::marks::link::{CAST_THIS_TURN, EXILE_PERMIT};
 
 impl Exec<'_> {
     /// `MAY_CAST obj` (CR 601.3).
@@ -60,6 +62,41 @@ impl Exec<'_> {
         let ev = Event::new(K::LinkSet, 0)
             .with_a(obj)
             .with_b(u32::from(CAST_THIS_TURN) | (u32::from(seat) << 16));
+        self.stage(ev, pc)
+    }
+
+    /// `MAY_PLAY obj, #cast_only` (CR 305.1, 601.3): the card `obj` names, in a
+    /// graveyard, may be played (cast, or played as a land unless `cast_only`)
+    /// by the resolving ability's controller until the turn ends. The mark is
+    /// the impulse permission's own row (`EXILE_PERMIT`, this turn), whose
+    /// listing reads a card of a graveyard as it reads one of exile.
+    pub(super) fn may_play_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError> {
+        let (ins, pc) = (at.ins, at.pc);
+        let op = ins.op;
+        let [a, b, _] = ins.args;
+        let Some(obj) = self.val(at.routine, a, pc, op)? else {
+            return Ok(());
+        };
+        // CR 400.7: a card that has left its zone is a new object.
+        if live(g, obj).is_none() {
+            return Ok(());
+        }
+        let seat = self
+            .ctx
+            .slots
+            .get(Ctx::Controller as usize)
+            .copied()
+            .unwrap_or(0) as u8;
+        let r = g.regions();
+        let now = (r.turn_plan.turn_no, r.turn_plan.active, r.turn_plan.cursor);
+        let value = exile_permit::window(0, seat, now, Self::imm(b) != 0);
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(obj)
+            .with_b(u32::from(EXILE_PERMIT) | (u32::from(value) << 16));
         self.stage(ev, pc)
     }
 }

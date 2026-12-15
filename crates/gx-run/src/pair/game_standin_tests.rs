@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use gx_bench::real_cmdr::link::Pool;
 use gx_bench::real_cmdr::standins::{Stock, stock_cache};
+use gx_prog::format::FormatId;
 
 use super::game::{Tables, link_in};
 
@@ -47,7 +48,7 @@ fn same(a: &Tables, b: &Tables) {
 #[test]
 fn lists_that_link_as_written_lower_only_their_own_cards() {
     let Some(pool) = pool() else { return };
-    let with = link_in(&pool, found(&CLEAN), true).expect("links");
+    let with = link_in(&pool, found(&CLEAN), true, FormatId::Commander).expect("links");
     // The whole release is tens of thousands of cards; four lists name
     // a few hundred at most.
     assert!(
@@ -57,20 +58,21 @@ fn lists_that_link_as_written_lower_only_their_own_cards() {
     );
     assert_eq!(with.standins.digest, 0);
     let fresh = Pool::load().expect("pool");
-    let without = link_in(&fresh, found(&CLEAN), false).expect("links");
+    let without = link_in(&fresh, found(&CLEAN), false, FormatId::Commander).expect("links");
     same(&with, &without);
 }
 
 #[test]
 fn lists_with_a_blocked_card_are_stood_in_for() {
     let Some(pool) = pool() else { return };
-    let with = link_in(&pool, found(&BLOCKED), true).expect("links with stand-ins");
+    let with =
+        link_in(&pool, found(&BLOCKED), true, FormatId::Commander).expect("links with stand-ins");
     assert_ne!(with.standins.digest, 0);
-    assert!(link_in(&pool, found(&BLOCKED), false).is_err());
+    assert!(link_in(&pool, found(&BLOCKED), false, FormatId::Commander).is_err());
     // The stock is on disk now: the same tables, and only the lists' cards
     // lowered.
     let fresh = Pool::load().expect("pool");
-    let again = link_in(&fresh, found(&BLOCKED), true).expect("links again");
+    let again = link_in(&fresh, found(&BLOCKED), true, FormatId::Commander).expect("links again");
     same(&with, &again);
     assert!(fresh.lowered_count() < 1000, "{}", fresh.lowered_count());
     // And the stock read is the stock built.

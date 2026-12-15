@@ -4,7 +4,7 @@
 # and section 4); the note names the finding and its section. `issue` and `rule` stay empty where that
 # document names no issue number or no CR rule, and no row names a card. The standing run reads only
 # its corpus's rows: one that matches nothing in 3 complete standing runs fails the run (`PARITY STALE`,
-# standing.py); remove it when its finding is fixed. An exclusion row (#3437) has the exclusion reason as
+# standing.py); a corpus of the form `fuzz-partnerb-*` scopes a row to that whole family; remove it when its finding is fixed. An exclusion row (#3437) has the exclusion reason as
 # its class and the X record's detail as its fields (fnmatch): it names the cause, and the game stays
 # excluded and counts against the headline (X7).
 class	fields	issue	rule	owner	note	corpus

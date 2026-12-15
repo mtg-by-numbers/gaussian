@@ -134,6 +134,17 @@ impl<G: Layout> Game<G> {
     /// follows it there; a card in any other zone is gone (16 "Handles",
     /// CR 400.7: the move made a new object).
     pub(super) fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
+        self.slot_following(h, false)
+    }
+
+    /// [`Self::slot_of`] for the card a `cast` or a `play` names: it also
+    /// follows the card into a graveyard (a milled card, offered by a play
+    /// permission over it, CR 701.17a, 305.1, 601.3). A target stays strict.
+    pub(super) fn slot_of_card(&mut self, h: &str) -> Result<u32, Refusal> {
+        self.slot_following(h, true)
+    }
+
+    fn slot_following(&mut self, h: &str, graveyard: bool) -> Result<u32, Refusal> {
         let n = self.g.regions().n;
         let moved = self.follow(h).filter(|&i| {
             self.g.regions().slots.get(i).is_some_and(|s| {
@@ -141,6 +152,7 @@ impl<G: Layout> Game<G> {
                     || s.zone == zone::stack(n)
                     || s.zone == zone::exile(n)
                     || s.zone == zone::battlefield(n)
+                    || graveyard && zone::kind(s.zone, n) == zone::ZoneKind::Graveyard
             })
         });
         self.live_slot(h)
@@ -235,7 +247,7 @@ impl<G: Layout> Game<G> {
         let Some(Arg::Handle(h)) = a.args.first() else {
             return Err(refused("cast @h"));
         };
-        let slot = self.slot_of(h)?;
+        let slot = self.slot_of_card(h)?;
         let p = self.pairs(a)?;
         let choose = |k: Kind, v: u32| Answer::of(k, code(class::CHOOSE, v));
         let (face, mode) = ((p.face & 0xf) as u8, (p.face >> 4) as u8);
@@ -274,6 +286,11 @@ impl<G: Layout> Game<G> {
         // `target SEAT|@h` pairs, then `sacrifice @h`, `discard @h` and `move @h` cost
         // choices, in the order the Activate frame asks (602.2b, 601.2c,
         // 601.2h): targets, then cost parts.
+        // From the first `pay @m` on, the pairs are the mana window's (601.2g, 605.3a).
+        let at = tail
+            .iter()
+            .position(|a| matches!(a, Arg::Word(w) if w == "pay"));
+        let (tail, paying) = tail.split_at(at.unwrap_or(tail.len()));
         let mut targets = Vec::new();
         let mut costs: Vec<(&str, u32)> = Vec::new();
         for pair in tail.chunks(2) {
@@ -341,6 +358,27 @@ impl<G: Layout> Game<G> {
                 .iter()
                 .map(|&(_, s)| Answer::of(Kind::Cost, code(class::CHOOSE, s + 16))),
         );
+        out.extend(self.window_answers(paying)?);
+        Ok(out)
+    }
+
+    /// The answers of `pay @m` pairs, each followed by the `sacrifice @h` or `discard @h`
+    /// pairs that are that mana ability's own cost (CR 601.2g, 605.3a, 602.2b).
+    fn window_answers(&mut self, paying: &[Arg]) -> Result<Vec<Answer>, Refusal> {
+        let mut out = Vec::new();
+        for pair in paying.chunks(2) {
+            match pair {
+                [Arg::Word(w), Arg::Handle(t)] if w == "pay" => {
+                    let o = gx_core::control::activate::operand(self.slot_of(t)? as u16, 0);
+                    out.push(Answer::of(Kind::Pay, code(class::MANA, o)));
+                }
+                [Arg::Word(w), Arg::Handle(t)] if matches!(w.as_str(), "sacrifice" | "discard") => {
+                    let c = code(class::CHOOSE, self.slot_of(t)? + 16);
+                    out.push(Answer::of(Kind::Cost, c));
+                }
+                other => return Err(refused(format!("activate {other:?}"))),
+            }
+        }
         Ok(out)
     }
 

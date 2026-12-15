@@ -551,3 +551,22 @@ fn a_concession_at_a_cleanup_offer_keeps_the_next_check() {
         "704.5m in the cleanup"
     );
 }
+
+/// CR 704.5j. A legend group whose members are the two highest used slots
+/// is still found and offered, and keeping the last slot keeps it (the
+/// walk's bound is the slot high-water mark, so an off-by-one drops it).
+#[test]
+fn a_legend_group_in_the_highest_slots_is_offered() {
+    let mut w = W::new(45);
+    let low = w.create(LEGEND, 1);
+    let high_a = w.create(LEGEND, 1);
+    let high_b = w.create(LEGEND, 1);
+    let d = w.pass_to_sba_choice();
+    assert_eq!((d.seat, d.kind, d.count), (1, DecisionKind::Choose, 3));
+    // CHOOSE | 2: the last slot is kept.
+    let next = decision(w.apply(&d, 2));
+    assert_eq!(next.kind, DecisionKind::Priority);
+    assert_eq!(w.zone(high_b), zone::battlefield(N), "kept");
+    assert_eq!(w.zone(low), zone::graveyard(1), "704.5j");
+    assert_eq!(w.zone(high_a), zone::graveyard(1), "704.5j");
+}

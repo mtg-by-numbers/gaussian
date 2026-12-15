@@ -4,7 +4,7 @@
 //!
 //! [`castable`] is the listing's test for the action `faces::list_card`
 //! appends after the printed cast of a card whose program says
-//! `has_face_down_cast`: a creature spell with no target at sorcery speed (a
+//! `has_face_down_cast`: a creature spell with no target at sorcery speed or under a flash permission (a
 //! face-down spell has no ability to give it flash), whose price [`COST`] the
 //! pool and what could be made can pay, under the battlefield's cost
 //! modifiers (CR 601.2f) as a flashback's is. The stack object's `cast_as`
@@ -59,9 +59,14 @@ pub(super) fn castable<
     if prog.face(card, 0).types & super::UNCASTABLE != 0 {
         return false;
     }
-    if header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
-        || !stack_empty(cx.g)
-        || !main_phase(cx.g)
+    // CR 601.3e, 702.168a: sorcery timing, or a permission to cast spells as
+    // though they had flash (it covers the spell however it is cast).
+    let open = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
+        && stack_empty(cx.g)
+        && main_phase(cx.g);
+    if !open
+        && (gx_state::mutant::on("face-down-cast-ignores-flash-permission")
+            || !memo.sorcery_ok(cx, seat, (card, 0)).unwrap_or(false))
     {
         return false;
     }

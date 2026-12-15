@@ -382,7 +382,7 @@ stubs! {
         ..MAY_EXILE_LEAVING_DEF
     }];
     /// "If a source would deal damage to an opponent, it deals that much plus 1
-    /// instead" (CR 614.1a, test card set only).
+    /// instead" (CR, test card set only).
     DAMAGE_PLUS_ONE = 0xF602, "Stub Damage Plus One" => [
         def(
             super::DAMAGE_KIND,
@@ -512,5 +512,12 @@ stubs! {
     DROPS_ALL_LEAVES = 0xF101, "Stub Drops All Leaves" => [ReplDef {
         class: class::CANT,
         ..def(K::SeatLeaves, routine::code(routine::DROP, 0), filter::ANY)
+    }];
+    /// "If you would put one or more counters on a permanent, put twice that
+    /// many": keyed on the player who puts them, not on the permanent's
+    /// controller (CR 122.6, 122.6a, 614.1a; test card set only).
+    DOUBLE_COUNTERS_YOU_PUT = 0xF102, "Stub Double Counters You Put" => [ReplDef {
+        source: filter::YOU,
+        ..def(K::AddCounters, routine::code(routine::MULTIPLY, 2), filter::ANY)
     }];
 }

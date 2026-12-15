@@ -1,0 +1,43 @@
+# Four seats. A real battle (Oracle id 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c), a Siege, is controlled by the
+# third seat and is attacked by a real 2-power creature (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0)
+# of the first seat: a battle can be attacked whoever controls it (CR 310.5),
+# and combat damage removes that many defense counters.
+scenario a-real-battle-of-a-far-seat-is-attacked-and-loses-defense
+cites 310.5
+source cr-rule 310.5
+seats 4
+format commander
+tag combat defense oracle
+def "Real Siege" oracle 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p3 battlefield "Real Siege" as @hold counter defense 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p3 choose p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @bear @hold
+
+[actions]
+p1 attack @bear @hold
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+counter @hold defense 2
+zone @hold battlefield

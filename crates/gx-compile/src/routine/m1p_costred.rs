@@ -45,8 +45,11 @@
 //! subtype (`gx_prog::casting::Casting::filtered`): the engine's counted walk
 //! tests each permanent against it, the caster being "you". A filter that reads
 //! a fact the walk does not fill refuses by the fact's name
-//! (`engine:count reduction of counters`, [`unfilled`](crate::filter::sites::unfilled)). A filtered count under
-//! an alternative cost refuses.
+//! (`engine:count reduction of counters`, [`unfilled`](crate::filter::sites::unfilled)).
+//! A filtered count under an alternative cost of mana alone ("you may pay {B}
+//! rather than pay this spell's mana cost if two or more creatures are
+//! attacking", CR 118.9, 601.2b) holds the same filter; one whose cost has a leg
+//! of its own refuses, the leg using the record's filter.
 
 use crate::casting::{pips_of, type_mask};
 use crate::filter::{Refusal, Subtypes};
@@ -129,9 +132,7 @@ pub(crate) fn conditional(
             (true, yard_mask(set).unwrap_or(0), 0, None)
         }
         // A battlefield count of more than one clause: the filter itself.
-        Err(e) if e == COUNT && matches!(rule, Casting::ReduceSelf(_)) => {
-            (false, 0, 0, Some(filtered(set, st)?))
-        }
+        Err(e) if e == COUNT => (false, 0, 0, Some(filtered(set, st)?)),
         Err(e) => return Err(e),
     };
     let base = match rule {
@@ -140,7 +141,13 @@ pub(crate) fn conditional(
             if earlier.iter().any(|r| r.alternative() || r.alt.kind != 0) {
                 return Err("engine:alternative cost".into());
             }
-            crate::casting::alternative(c, st)?
+            let alt = crate::casting::alternative(c, st)?;
+            // The record's filter holds the count's, so a cost with a leg of
+            // its own (a tap or a sacrifice) keeps refusing.
+            if filter.is_some() && alt.alt.kind != 0 {
+                return Err(COUNT.into());
+            }
+            alt
         }
         Casting::ReduceSelf(pips) => prog::Casting {
             flags: flag::REDUCE | flag::PER_TYPE,
