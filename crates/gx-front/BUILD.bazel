@@ -96,6 +96,7 @@ gx_tests(
         "hideaway_census",
         "host_monarch_static",
         "incubate",
+        "last_turn_casts",
         "look_arrange",
         "look_read",
         "misread",

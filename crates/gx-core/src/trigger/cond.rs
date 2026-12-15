@@ -620,6 +620,12 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }
         cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
+        // CR 603.4, 601.2i: the most spells one player cast in the turn before.
+        cond::SPELLS_LAST_TURN_MAX => compare(
+            i32::from(g.regions().header.spells_prev_max),
+            c.cmp,
+            c.value,
+        ),
         // CR 603.4: "that player" is the filter's "you".
         cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
             let cx = FilterCx {

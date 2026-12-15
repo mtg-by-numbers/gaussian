@@ -98,6 +98,23 @@ pub mod prop {
     /// The damage marked on the object now (CR 120.3e, 120.6): 0 when none; a
     /// departed object reads nothing.
     pub const DAMAGE: u8 = 31;
+    /// The most spells any one player cast in the turn before this one (CR
+    /// 603.4, 601.2i; countered spells count, copies do not): 0 on the first
+    /// turn. The operand is any seat and is ignored.
+    pub const SPELLS_PREV_MAX: u8 = 32;
+    /// The properties whose operand is a seat, read by `GET` from the seat's
+    /// own fields or the game's header (`gx-core::exec::each`).
+    pub const SEAT_PROPS: [u8; 9] = [
+        LIFE,
+        MONARCH,
+        ATTACKED_THIS_TURN,
+        SPEED,
+        MAX_SPEED,
+        STEP,
+        CMDR_CASTS,
+        DAY_NIGHT,
+        SPELLS_PREV_MAX,
+    ];
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in

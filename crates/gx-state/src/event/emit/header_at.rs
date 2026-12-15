@@ -9,7 +9,8 @@ pub const FLAGS: usize = 7;
 pub const RNG: usize = 8;
 pub const NEXT_TS: usize = 40;
 pub const BATCH_NEXT: usize = 44;
-/// Spells the previous turn's active seat cast (CR 732.2).
+/// Spells the previous turn's active seat cast (CR 732.2), and at the next
+/// byte the most any one seat cast (CR 603.4): saved as the pair.
 pub const SPELLS_PREV_ACTIVE: usize = 46;
 /// The day and night designation (CR 732.1).
 pub const DAY_NIGHT: usize = 48;
