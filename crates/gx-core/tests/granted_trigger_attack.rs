@@ -230,6 +230,29 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         .expect("act");
     }
 
+    /// An Aura created in one batch with its host row: it enters attached (CR 303.4f).
+    fn spawn_attached(&mut self, owner: u8, card: u16, host: ObjRef) -> ObjRef {
+        let slot = (0..self.g.slots.len())
+            .find(|&i| zone::bit(&self.g.free, i))
+            .expect("free slot");
+        let made = ObjRef {
+            slot: slot as u16,
+            incarnation: zone::next_incarnation(self.g.slots[slot].incarnation),
+        };
+        let ev = Event::zone_move(
+            0,
+            slot as u32,
+            pack_dest(zone::battlefield(n4::N), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(u32::from(card) | (u32::from(owner) << 24));
+        let at = Event::new(K::Attach, 0)
+            .with_a(made.to_u32())
+            .with_b(host.to_u32());
+        self.act_evs(&[ev, at]);
+        made
+    }
+
     fn spawn(&mut self, owner: u8, card: u16) -> ObjRef {
         let slot = (0..self.g.slots.len())
             .find(|&i| zone::bit(&self.g.free, i))
@@ -247,12 +270,6 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
             slot: slot as u16,
             incarnation: self.g.slots[slot].incarnation,
         }
-    }
-
-    fn attach(&mut self, att: ObjRef, host: ObjRef) {
-        self.act_evs(&[Event::new(K::Attach, 0)
-            .with_a(att.to_u32())
-            .with_b(host.to_u32())]);
     }
 
     fn attack(&mut self, attacker: ObjRef, defender: u8) {
@@ -326,8 +343,7 @@ fn the_enchanted_creature_attacks_and_the_creature_controls_the_trigger() {
     let mut w = World::<NoJournal, ()>::new(11, &book, ());
     let _ = w.main1();
     let vole = w.spawn(0, VOLE);
-    let aura = w.spawn(1, AURA);
-    w.attach(aura, vole);
+    let _aura = w.spawn_attached(1, AURA, vole);
     assert_eq!(w.pending_count(), 0, "attaching by itself pends nothing");
 
     let armed = gx_alloc::check::arm();
@@ -372,8 +388,7 @@ fn a_second_seats_creature_spends_its_own_controllers_life() {
     let mut w = World::<NoJournal, ()>::new(12, &book, ());
     let _ = w.main1();
     let vole = w.spawn(1, VOLE);
-    let aura = w.spawn(0, AURA);
-    w.attach(aura, vole);
+    let _aura = w.spawn_attached(0, AURA, vole);
 
     w.attack(vole, 0);
     assert_eq!(w.pending_count(), 1);

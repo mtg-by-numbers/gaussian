@@ -41,6 +41,10 @@ group! {
     /// enchants, though a legal object exists: it enters unattached
     /// (CR 303.4f, 707.5).
     AuraCopyHostNotChosen,
+    /// A token that is a copy of an Aura token poses no choice of what it
+    /// enchants, though a legal object exists: it enters unattached
+    /// (CR 303.4f, 707.2).
+    TokenCopyHostNotChosen,
     /// An object that enters as a copy of an Aura enters as one even when
     /// nothing is a legal object for it to enchant (CR 303.4g, 707.5).
     AuraCopyEntersWithNothingToEnchant,
@@ -77,6 +81,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
     (M::AuraHostNotChosen, "aura-host-not-chosen"),
     (M::AuraCopyHostNotChosen, "aura-copy-host-not-chosen"),
+    (M::TokenCopyHostNotChosen, "token-copy-host-not-chosen"),
     (
         M::AuraCopyEntersWithNothingToEnchant,
         "aura-copy-enters-with-nothing-to-enchant",
@@ -149,6 +154,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-card-that-enters-as-a-copy-of-an-aura-is-attached-as-it-enters"],
     ),
     (
+        M::TokenCopyHostNotChosen,
+        &["303.4f"],
+        &["a-token-copy-of-a-role-is-attached-to-what-its-controller-chooses"],
+    ),
+    (
         M::AuraCopyEntersWithNothingToEnchant,
         &["303.4g", "707.5"],
         &["a-card-that-enters-as-a-copy-of-an-aura-with-nothing-to-enchant-goes-to-the-graveyard"],
@@ -197,6 +207,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
     (M::AuraHostNotChosen, "gx-core::act::entering::aura"),
     (M::AuraCopyHostNotChosen, "gx-core::act::entering::aura"),
+    (M::TokenCopyHostNotChosen, "gx-core::act::entering::aura"),
+    (M::TokenCopyHostNotChosen, "gx-core::control::choose"),
     (
         M::AuraCopyEntersWithNothingToEnchant,
         "gx-core::act::entering::aura",
