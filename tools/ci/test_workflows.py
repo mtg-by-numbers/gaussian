@@ -140,6 +140,19 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertIn("parity]", opener)
         self.assertIn("needs.parity.outputs.changed == '1'", opener)
 
+    def test_pins_m1_floors_ships_its_patch(self):
+        # #2427: the deck counts are floors written only by this job.
+        text = PINS_YML.read_text(encoding="utf-8")
+        job = job_block(text, "m1-floors")
+        run = step_run_block(job, "deck counts")
+        for needle in ("m1_progress", "m1_floors.py repin", "git add -N", "pins.py --only-ours", "> m1-floors.patch"):
+            self.assertIn(needle, run)
+        self.assertIn("name: pins-patch-m1", job)
+        self.assertIn("tools/cards/fetch.sh", job)
+        opener = job_block(text, "open")
+        self.assertIn("m1-floors,", opener)
+        self.assertIn("needs['m1-floors'].outputs.changed == '1'", opener)
+
     def test_report_jobs_that_run_tests_fetch_the_card_data_first(self):
         """#463: a clean checkout has no .cards/oracle-grammar, so every data test skips unless fetched."""
         text = (WORKFLOWS / "report.yml").read_text(encoding="utf-8")
