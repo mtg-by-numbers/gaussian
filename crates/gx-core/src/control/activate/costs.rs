@@ -54,7 +54,7 @@ pub(super) use grant::KEY as GRANT_KEY;
 mod identity_life;
 mod kw;
 pub(super) use kw::takes;
-mod life;
+pub(super) mod life;
 
 /// The life a `LIFE_IDENTITY` leg pays (CR 903.4), for the Phyrexian search.
 pub(super) use identity_life::of as identity_amount;
@@ -255,7 +255,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             spell_legs::DISCARD_HAND
             | spell_legs::TAP_UNTAPPED_X
             | spell_legs::SACRIFICE_X
-            | spell_legs::PAY_ENERGY => {}
+            | spell_legs::PAY_ENERGY
+            | spell_legs::LIFE_VALUE => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
@@ -399,6 +400,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let next = |_: u8| u64::from(nx);
     match l.kind {
         leg::LIFE => return pay_life(cx, f, src, seat, l.n, nx),
+        spell_legs::LIFE_VALUE => return life::pay_value(cx, f, src, seat, l.n, nx),
         leg::LIFE_IDENTITY | spell_legs::LIFE_HALF => match identity_life::of(cx.g, seat, l.kind) {
             Some(n) => {
                 return pay_life(cx, f, src, seat, u16::try_from(n).unwrap_or(u16::MAX), nx);

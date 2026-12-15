@@ -60,6 +60,10 @@ group! {
     /// `stun::untap_or_unstun`, so a stun counter does not replace the untap
     /// (CR 122.1d, 107.6, 118.11 broken). Engine point `untap-cost-skips-stun`.
     UntapCostSkipsStun,
+    /// A resolving payment of "pay life equal to ..." pays one life whatever
+    /// the amount it read (CR 118.12, 608.2c, 119.4 broken). Engine point
+    /// `life-value-pays-one`.
+    LifeValuePaysOne,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -71,6 +75,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostSourceCardUnread, "cost-source-card-unread"),
     (M::RandomDiscardFilterIgnored, "random-discard-filter-ignored"),
     (M::UntapCostSkipsStun, "untap-cost-skips-stun"),
+    (M::LifeValuePaysOne, "life-value-pays-one"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -142,6 +147,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::UntapCostSkipsStun,
     &["122.1d", "107.6", "118.11"],
     &["a-stun-counter-replaces-an-untap-cost"],
+), (
+    M::LifeValuePaysOne,
+    &["118.12"],
+    &["a-real-creature-enters-and-its-power-in-life-is-paid-for-counters"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -162,6 +171,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::UntapCostSkipsStun,
         "gx-core::control::activate::costs::untap",
     ),
+    (M::LifeValuePaysOne, "gx-core::control::activate::costs::life"),
 ];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a
