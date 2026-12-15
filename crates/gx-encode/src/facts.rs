@@ -635,7 +635,7 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
         routine: ab.effect.routine,
         crew: (0u8..)
             .zip(ab.costs)
-            .find(|(_, l)| l.kind == leg::TAP_POWER)
+            .find(|(_, l)| gx_prog::spell_legs::taps_power(l.kind))
             .map(|(i, l)| (i, l.n)),
         ..AbilityFacts::NONE
     };
@@ -665,7 +665,9 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
         match leg.kind {
             leg::LOYALTY_ADD => out.loyalty = out.loyalty.saturating_add(n),
             leg::LOYALTY_REMOVE => out.loyalty = out.loyalty.saturating_sub(n),
-            leg::TAP_UNTAPPED | leg::TAP_POWER => out.effects |= ability_effect::TAP_COST,
+            leg::TAP_UNTAPPED | leg::TAP_POWER | gx_prog::spell_legs::TAP_POWER_SADDLE => {
+                out.effects |= ability_effect::TAP_COST;
+            }
             leg::SACRIFICE_SELF
             | leg::SACRIFICE
             | leg::SACRIFICE_OTHER

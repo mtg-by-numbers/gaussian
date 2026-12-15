@@ -163,3 +163,13 @@ pub const MAX_PER_TURN_N: u16 = 8;
 /// while the source is attached to nothing or the host is tapped, phased out
 /// or cannot be tapped (CR 614.17b). `n` unused.
 pub const TAP_HOST: u8 = 55;
+/// [`leg::TAP_POWER`] for saddle (CR 702.171a): any number of untapped creatures
+/// other than the source, total power `n` or more, each pick a `Choose`
+/// decision. Unlike crew's, its picks never take the "crews Vehicles as though
+/// its power were 2 greater" bonus (CR 702.122a), which is crew's alone.
+pub const TAP_POWER_SADDLE: u8 = 56;
+
+/// Whether `k` is a tap-for-total-power leg, crew's or saddle's (CR 702.122a, 702.171a).
+pub const fn taps_power(k: u8) -> bool {
+    k == crate::spell::leg::TAP_POWER || k == TAP_POWER_SADDLE
+}

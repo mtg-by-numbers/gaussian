@@ -310,6 +310,7 @@ files! {
     sac_mana_scaling = "sac_mana_scaling.rs",
     sacrifice_choose = "sacrifice_choose.rs",
     sacrifice_power_x = "sacrifice_power_x.rs",
+    saddle_bonus = "saddle_bonus.rs",
     saga_ahead = "saga_ahead.rs",
     saga_chapters = "saga_chapters.rs",
     saga_sba = "saga_sba.rs",

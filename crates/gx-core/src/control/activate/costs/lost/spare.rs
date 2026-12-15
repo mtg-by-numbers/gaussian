@@ -9,7 +9,8 @@
 //! spare any one of them, so no such question needs a recount: [`short`] walks
 //! each leg once and keeps the candidates of those legs that can spare none.
 
-use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::spell::{Ability, Leg};
+use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer;
@@ -72,7 +73,7 @@ fn needed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     l: &Leg,
     who: Who,
 ) -> SlotSet {
-    if l.kind != leg::TAP_POWER {
+    if !spell_legs::taps_power(l.kind) {
         let (mut set, mut have) = ([0u32; SLOT_WORDS], 0u32);
         each_unordered(cx, l, who, |si| {
             have += 1;

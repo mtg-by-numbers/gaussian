@@ -46,7 +46,7 @@ fn the_leg(ab: &Ability<'_>) -> Option<Leg> {
                     return None;
                 }
             }
-            k if costs::takes_objects(k) || k == leg::TAP_UNTAPPED || k == leg::TAP_POWER => {
+            k if costs::takes_objects(k) || k == leg::TAP_UNTAPPED || spell_legs::taps_power(k) => {
                 return None;
             }
             _ => {}
