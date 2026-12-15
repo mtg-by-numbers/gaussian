@@ -1,0 +1,47 @@
+# Four seats. A triggered ability may state, after its effects, that it can't
+# be countered (CR 603.1a); the text works while the ability is on the stack,
+# and "can't" wins over a counter effect (CR 101.2). p1's permanent has such an
+# upkeep ability (stand-in; no printed card in the release carries the text).
+# p2 tries to counter it with the top of the stack: the ability is still
+# there, resolves, and p1 gains the life. The spot where the same effect does
+# counter an ability is CR 113.9 (a-countered-triggered-ability-never-resolves).
+scenario a-triggered-ability-that-cant-be-countered-stays-on-the-stack
+cites 603.1a
+source cr-rule 603.1a
+seats 4
+format commander
+tag trigger counter multiplayer
+def "Steadfast Bell" artifact triggered upkeep "GAIN_LIFE ctx.controller, #2; RET" trigger-cant-be-countered
+
+[setup]
+card p1 battlefield "Steadfast Bell" as @bell
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p2 op COUNTER stack-top
+
+[expect]
+count p1 stack 1
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+life p1 42

@@ -36,6 +36,11 @@ pub struct Body {
     /// who picks which when there are several (CR 700.2e). `false` for the
     /// controller, as 700.2a says.
     pub modes_by_other: bool,
+    // #4923
+    /// A triggered ability's text after its effects says it can't be countered
+    /// (CR 603.1a, 101.2): it works while the ability is on the stack, so a
+    /// counter effect leaves it there. `false` for an ability that can be.
+    pub cant_be_countered: bool,
 }
 
 /// A target word spread over `places` optional targets from `start` of which

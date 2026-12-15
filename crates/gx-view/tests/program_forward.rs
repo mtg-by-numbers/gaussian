@@ -540,6 +540,9 @@ impl Program for NonDefault {
     fn cant_be_countered(&self, _: u16, _: u8) -> bool {
         true
     }
+    fn trigger_cant_be_countered(&self, _: u16) -> bool {
+        true
+    }
     fn has_class_levels(&self) -> bool {
         true
     }
@@ -710,6 +713,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_spell_copy());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
     assert!(p.cant_be_countered(1, 0));
+    assert!(p.trigger_cant_be_countered(1));
     assert!(p.has_class_levels());
     assert_eq!(p.static_min_level(1, 0, 0), 2);
     assert_eq!(p.trigger_min_level(1, 0, 0), 3);

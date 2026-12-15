@@ -4,7 +4,9 @@
 //! after the base row is built; the group has no `link` and no `triggered`
 //! event word.
 
-use super::{Ids, Row, ScenarioProgram, TriggerWord, words};
+use super::{
+    ABILITIES, Ids, Row, STATIC_ROUTINES, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, words,
+};
 use crate::dsl::Def;
 use crate::dsl::RuleWord;
 use crate::run::engine::Mutation;
@@ -122,4 +124,18 @@ pub(super) fn row(
 pub(super) fn cant_be_countered(p: &ScenarioProgram, card: u16, face: u8) -> bool {
     p.mutation != Mutation::Cr402Players(M::CounterIgnoresCantBe)
         && p.face_at(card, face).is_some_and(|r| r.cant_be_countered)
+}
+
+/// Whether the triggered ability of routine `routine` can't be countered (CR 603.1a,
+/// 101.2).
+pub(super) fn trigger_cant_be_countered(p: &ScenarioProgram, routine: u16) -> bool {
+    let Some(k) = routine.checked_sub(TRIGGER_ROUTINES).map(usize::from) else {
+        return false;
+    };
+    let row = k / ABILITIES;
+    routine < STATIC_ROUTINES
+        && p.rows
+            .get(row)
+            .and_then(|r| r.triggers.get(k % ABILITIES))
+            .is_some_and(|t| t.cant_be_countered)
 }

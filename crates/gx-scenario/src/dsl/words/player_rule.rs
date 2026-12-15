@@ -3,6 +3,7 @@
 //! (CR 402.2, 305.2, 601.3e, 702.11c) and a spell that can't be countered
 //! (CR 101.2). The engine reads them in `run::engine::program::player_rule`.
 
+use super::ability::Owner;
 use super::ability::filter_words;
 use super::{Def, Problem, Word};
 use crate::dsl::{Cur, err};
@@ -151,6 +152,21 @@ fn cant_be_countered(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `trigger-cant-be-countered`: the last triggered ability can't be countered
+/// (CR 603.1a, 101.2).
+fn trigger_cant_be_countered(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Owner::Triggered(i) = d.last else {
+        return err(
+            c.line,
+            "trigger-cant-be-countered follows a triggered ability",
+        );
+    };
+    if let Some(t) = d.triggered.get_mut(i) {
+        t.cant_be_countered = true;
+    }
+    Ok(())
+}
+
 /// At most four player rules (the engine's `gx_prog::player_rule::MAX_PER_FACE`).
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if d.player_rule.rules.len() > gx_prog::player_rule::MAX_PER_FACE {
@@ -170,6 +186,11 @@ pub const WORDS: &[Word] = &[
         name: "cant-be-countered",
         parse: cant_be_countered,
         help: "cant-be-countered: the spell can't be countered (CR 101.2)",
+    },
+    Word {
+        name: "trigger-cant-be-countered",
+        parse: trigger_cant_be_countered,
+        help: "trigger-cant-be-countered: the last triggered ability can't be countered (CR 603.1a, 101.2)",
     },
 ];
 

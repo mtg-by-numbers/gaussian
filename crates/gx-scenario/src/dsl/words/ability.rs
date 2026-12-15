@@ -195,6 +195,8 @@ pub struct Triggered {
     /// The constant pool of a mana trigger: one mana word per `adds`
     /// (CR 605.1b); a pool the mana potential reads (CR 601.2g).
     pub adds: Vec<String>,
+    /// `trigger-cant-be-countered`: the ability can't be countered (CR 603.1a, 101.2).
+    pub cant_be_countered: bool,
 }
 
 /// The event words of `triggered`.
@@ -358,6 +360,7 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         does,
         aim: Aim::default(),
         adds: Vec::new(),
+        cant_be_countered: false,
     });
     d.last = Owner::Triggered(d.triggered.len() - 1);
     Ok(())

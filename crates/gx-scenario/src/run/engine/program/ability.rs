@@ -31,6 +31,8 @@ pub(super) struct TriggerRow {
     pub(super) consts: Vec<u32>,
     /// The routine's `regs` byte, its set registers included.
     pub(super) regs: u8,
+    /// The ability can't be countered (CR 603.1a).
+    pub(super) cant_be_countered: bool,
 }
 
 impl Default for TriggerRow {
@@ -47,6 +49,7 @@ impl Default for TriggerRow {
             consts: Vec::new(),
             regs: 0,
             batch: false,
+            cant_be_countered: false,
         }
     }
 }
@@ -300,6 +303,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         seat,
         this,
         batch,
+        cant_be_countered: t.cant_be_countered,
         filter,
         ops: routine(Some(&words::text(&copy_lost(&t.does, mutation), mutation)))?,
         regs: regs_of(Some(&t.does)),

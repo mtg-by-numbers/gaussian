@@ -1,0 +1,54 @@
+# Four seats. "Can't be countered" belongs to the one triggered ability whose
+# text says it (CR 603.1a), not to its permanent: p1's stand-in permanent has
+# an upkeep ability that can't be countered and a draw ability that can. p2's
+# counter effect leaves the first on the stack (CR 101.2) and removes the
+# second (CR 701.6a), so only the first gains life.
+scenario only-the-trigger-that-says-so-cant-be-countered
+cites 603.1a
+source cr-rule 603.1a
+seats 4
+format commander
+tag trigger counter multiplayer
+def "Mixed Bell" artifact triggered upkeep "GAIN_LIFE ctx.controller, #2; RET" trigger-cant-be-countered triggered draw "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 battlefield "Mixed Bell" as @bell
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+p2 op COUNTER stack-top
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 draw
+p2 op COUNTER stack-top
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42

@@ -10,6 +10,9 @@ group! {
     /// `COUNTER` leaves an ability on the stack: only spells are countered
     /// (wrong, CR 113.9).
     CounterIgnoresAbilities,
+    /// `COUNTER` removes a triggered ability whose text says it can't be
+    /// countered (wrong, CR 603.1a, 101.2).
+    TriggerCantBeCounteredIgnored,
     /// A creature with several instances of flanking triggers once (wrong,
     /// CR 702.25b).
     FlankingOneInstance,
@@ -21,6 +24,10 @@ group! {
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CounterIgnoresAbilities, "counter-ignores-abilities"),
+    (
+        M::TriggerCantBeCounteredIgnored,
+        "trigger-cant-be-countered-ignored",
+    ),
     (M::FlankingOneInstance, "flanking-one-instance"),
     (M::RemoveAllStripsSetColours, "remove-all-strips-set-colours"),
 ];
@@ -37,6 +44,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-countered-triggered-ability-never-resolves"],
     ),
     (
+        M::TriggerCantBeCounteredIgnored,
+        &["603.1a"],
+        &[
+            "a-triggered-ability-that-cant-be-countered-stays-on-the-stack",
+            "only-the-trigger-that-says-so-cant-be-countered",
+        ],
+    ),
+    (
         M::FlankingOneInstance,
         &["702.25b", "113.2c"],
         &["printed-and-granted-flanking-each-trigger"],
@@ -51,6 +66,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CounterIgnoresAbilities, "gx-core::exec::zone_ops"),
+    (M::TriggerCantBeCounteredIgnored, "gx-core::exec::zone_ops"),
     (
         M::FlankingOneInstance,
         "gx-core::trigger::keyword::instances",
