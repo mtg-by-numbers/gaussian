@@ -196,6 +196,63 @@ impl Driver<'_> {
         Some((h, (face, mode)))
     }
 
+    /// `P begin_cast $card`: the cast opened and left at its first decision;
+    /// the fixture's choices and payment follow as actions of their own
+    /// (CR 601.2).
+    pub(super) fn begin_cast(&mut self, at: usize, by: usize, card: &str) -> Result<(), Refusal> {
+        self.mana_floor = None;
+        let prep = self.begin_pay(at, by)?;
+        let Arg::Handle(h) = self.handle(card)? else {
+            return Err(Refusal::fault("a handle"));
+        };
+        let mut info = ok(self.eng.cast_info(by as u8, &h))?;
+        let (mut face, mut mode, sp, _) = plan(info, &[]);
+        if prep.is_none() && info.4 != (2, 12) {
+            self.complete_mana(by, card, face, sp.len(), None)?;
+            if info.0 == L::NORMAL {
+                info = ok(self.eng.cast_info(by as u8, &h))?;
+            }
+        }
+        if info.0 == L::NORMAL {
+            (face, mode) = info.4;
+        }
+        let mut args = vec![Arg::Handle(h)];
+        for (k, v) in [("face", face), ("cast-as", mode)] {
+            if v != 0 {
+                args.extend([Arg::Word(k.into()), Arg::Int(i64::from(v))]);
+            }
+        }
+        // A later `payment` of the fixture's own keeps the mana window open.
+        let pays = self
+            .case
+            .actions
+            .get(at + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find(|a| {
+                !matches!(
+                    a,
+                    Act::Checkpoint
+                        | Act::AssertReplay
+                        | Act::Choose { .. }
+                        | Act::ChooseMany { .. }
+                        | Act::ChooseNumber { .. }
+                        | Act::ChooseWord { .. }
+                        | Act::ChooseWords { .. }
+                        | Act::ChooseOrdered { .. }
+                )
+            })
+            .is_some_and(|a| matches!(a, Act::Payment { by: p, .. } if *p == by));
+        if prep.is_some() || pays {
+            args.push(Arg::Word("hold-mana".into()));
+        }
+        // The engine's own payment waits for the fixture's `payment` action;
+        // `act` turns it back on once a payment, pass or cancel ends the cast.
+        self.eng.set_autopay(false);
+        self.begun = true;
+        self.apply(by, Verb::Cast, args)
+    }
+
     pub(super) fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let Act::Cast {
             by,

@@ -248,6 +248,7 @@ impl Driver<'_> {
                 | Act::ChooseOrdered { .. }
                 | Act::ChooseNumber { .. }
                 | Act::ChooseWord { .. }
+                | Act::ChooseWords { .. }
         );
         let Some(b) = resume.filter(|_| chose) else {
             return Ok(());
@@ -335,9 +336,13 @@ impl Driver<'_> {
             Act::ChooseOrdered { by, picks } => self.choose_ordered_library(*by, picks),
             Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
             Act::ChooseWord { by, word } => self.choose_word(at, *by, word),
+            Act::ChooseWords { by, words } => {
+                words.iter().try_for_each(|w| self.choose_word(at, *by, w))
+            }
             Act::Payment { by, kind } => self.payment(at, *by, kind),
             Act::Cancel(by) => self.cancel_or_decline(*by),
             Act::Cast { .. } => self.cast(at, a),
+            Act::BeginCast { by, card } => self.begin_cast(at, *by, card),
             Act::Activate { .. } => self.activate(at, a),
             Act::Attack {
                 by,
@@ -353,6 +358,15 @@ impl Driver<'_> {
                 hold,
             } => self.assign(*by, source, shares, *hold),
         };
+        if self.begun
+            && matches!(
+                a,
+                Act::Pass(_) | Act::Payment { .. } | Act::Cancel(_) | Act::Concede(_)
+            )
+        {
+            self.begun = false;
+            self.eng.set_autopay(true);
+        }
         res.and_then(|()| self.settle_choose_mana(at, a))
             .and_then(|()| self.resume_settling(at, a, resume))?;
         self.bind_unnamed_tokens();

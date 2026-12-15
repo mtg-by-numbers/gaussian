@@ -91,3 +91,21 @@ fn a_commander_returned_to_hand_stays_there_when_the_case_does_not_say() {
     assert_eq!(code, Code::Legal, "{out}");
     assert!(out.contains("A.hand.objects = [$leader];"), "{out}");
 }
+
+#[test]
+fn a_cast_begun_in_steps_is_driven_not_refused() {
+    if !have_data() {
+        return;
+    }
+    // CR 601.2: `begin_cast` opens the cast; the next actions are driven on it.
+    let state = format!(
+        "card oracle \"{SEARCH_SPELL}\" as $f {{ owner = A; controller = A; zone = hand; }}\n\
+         card oracle \"{LAND}\" as $first {{ owner = A; zone = library; }}\n\
+         card oracle \"{OTHER}\" as $rest {{ owner = A; zone = library; }}\n\
+         mana A = {{ colorless: 6, green: 2 }};"
+    );
+    let acts = "A begin_cast $f;\nA payment cancel;";
+    // The step is driven, not refused as unsupported; the cancel is judged by the engine.
+    let (code, out) = run_once(&state, acts);
+    assert_ne!(code, Code::Unsupported, "{out}");
+}

@@ -442,3 +442,39 @@ fn a_library_written_top_to_bottom_keeps_its_order() {
     );
     assert_eq!((code, kind), (Code::Unsupported, "state:zone"));
 }
+
+#[test]
+fn begin_cast_and_word_lists_read() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $s {{ owner = A; zone = hand; }}"),
+        "A begin_cast $s;\nA choose for $s choice 0 = color_words black red;\n\
+         A choose for $s choice 1 = basic_land_words island forest;",
+    ))
+    .expect("reads");
+    let words = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        c.actions,
+        [
+            Act::BeginCast {
+                by: 0,
+                card: "s".into()
+            },
+            Act::ChooseWords {
+                by: 0,
+                words: words(&["black", "red"])
+            },
+            Act::ChooseWords {
+                by: 0,
+                words: words(&["island", "forest"])
+            },
+        ]
+    );
+    assert_eq!(
+        refused("", "A begin_cast $s extra;"),
+        (Code::Unsupported, "action:begin_cast")
+    );
+    assert_eq!(
+        refused("", "A choose for $s choice 0 = dungeon \"x\";"),
+        (Code::Unsupported, "action:choose-form")
+    );
+}

@@ -373,7 +373,7 @@ or state. The kinds below are found before a game is built.
 | `action:face` | casting a back face by name on a card that is not an adventure, omen, modal double-faced or prototype card (a transforming card, a split card, a card cast from the graveyard as its back, CR 702.146), or an activation that names a face |
 | `action:cast-prepared` | casting the copy of a prepare spell (`cast prepared $x`, CR 723) |
 | `action:attack-band` | a band |
-| `action:begin_cast` | a cast begun and finished in steps |
+| `action:begin_cast` | a `begin_cast` with anything after the card |
 | `action:variables` | a variable answered outside a cast |
 | `action:take` | a special action |
 | `state:zone` | a card starting in the ante zone or on the stack, a library order other than `bottom_to_top` or `top_to_bottom` |
