@@ -301,6 +301,37 @@ fn release_total_damage_cards_lower() {
     }
 }
 
+/// CR 615.11: a `DamageToEach` limit over an untargeted set of permanents
+/// lowers to one `PreventNext` over a battlefield set; a single named object
+/// is not such a set.
+#[test]
+fn release_damage_to_each_card_lowers_over_a_set() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("prevent_next: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let id = "e980e565-2612-467e-aff1-e0a9ec1b80e9";
+    let lowered = ix
+        .lower_one(id)
+        .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+        .unwrap_or_else(|| panic!("{id} should lower"));
+    let has = lowered.card.abilities.iter().any(|a| match a {
+        Ability::Activated { body: b, .. } => b.effects.iter().any(|e| {
+            matches!(
+                e,
+                Effect::PreventNext {
+                    to: Recipient::Objects(ObjSet::Zone { .. }),
+                    amount: Num::Fixed(1),
+                }
+            )
+        }),
+        _ => false,
+    });
+    assert!(has, "{id}: expected a PreventNext over a set in {:?}", lowered.card.abilities);
+}
+
 /// CR 601.2b, 601.2c, 615.1, 615.7, 700.2a: a modal spell whose later mode
 /// holds an externally-tagged `DamageRecipients::Target` shifts its target
 /// slot past earlier modes' targets (both offset 1 and offset 2).

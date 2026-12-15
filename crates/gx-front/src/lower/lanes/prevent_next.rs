@@ -12,6 +12,11 @@
 //! - `DamageRecipients::Objects` of `SameObject` (`Recipient::Objects`);
 //! - `DamageRecipients::Players` of `One(You | Target(_))` (`Recipient::Players`).
 //!
+//! A `DamageToEach` limit of a positive constant over `DamageRecipients::Objects`
+//! of a set of permanents (an untargeted "each creature you control") lowers to
+//! the same effect with `Recipient::Objects` of a battlefield set: one shield row
+//! for each member when the effect resolves (CR 615.11).
+//!
 //! Lowered across spells, activated abilities and triggered abilities alike: a
 //! plain prevention shield row needs no created definition. Every other shape
 //! (combat-only, `RedirectDamage`, extra body instructions, non-constant or
@@ -23,7 +28,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::RedirectTo;
 use gx_ir::value::Value as Num;
 
@@ -31,6 +36,8 @@ use gx_ir::value::Value as Num;
 pub const KINDS: &[&str] = &[
     "Operation::CreateReplacement",
     "ReplacementLimit::TotalDamage",
+    "ReplacementLimit::DamageToEach",
+    "DamageRecipients::Objects",
     "Operation::ModifyEvent",
     "ReplacementEvent::Damage",
     "DamageRecipients::Target",
@@ -82,6 +89,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         Some("UntilExpired") if dest.is_some() => Num::Fixed(i32::from(u16::MAX)),
         _ => limit_amount(field(a, "limit"))?,
     };
+    let each = keys(field(a, "limit"), &["DamageToEach"]);
     let event = field(a, "event");
     if !keys(event, &["Damage"]) {
         return None;
@@ -90,7 +98,11 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if !plain_damage(damage) || (dest.is_none() && !prevents_all_only(field(a, "body"))) {
         return None;
     }
-    let to = recipient(field(damage, "recipients"))?;
+    let to = if each {
+        each_recipient(field(damage, "recipients"))?
+    } else {
+        recipient(field(damage, "recipients"))?
+    };
     Some(to.map(|to| redirected(Effect::PreventNext { to, amount }, dest)))
 }
 
@@ -130,14 +142,39 @@ pub(crate) fn redirect_dest(body: &Value) -> Option<RedirectTo> {
     }
 }
 
-/// The positive constant damage total of `ReplacementLimit::TotalDamage`
-/// (CR 615.7), or `None` for any other limit or non-constant / out-of-range
-/// expression.
-fn limit_amount(limit: &Value) -> Option<Num> {
-    if !keys(limit, &["TotalDamage"]) {
+/// The recipients of a `DamageToEach` shield: every permanent of an untargeted
+/// set, read when the effect resolves (CR 615.11). A single named object or a
+/// target is not such a set.
+fn each_recipient(r: &Value) -> Option<Result<Recipient, Refusal>> {
+    let o = r.get("Objects")?;
+    if kind(o) == Some("SameObject") {
         return None;
     }
-    let expr = limit.get("TotalDamage")?;
+    let set = filter::filter(o).map(|f| {
+        // Wrong lowering (scenario mutant `PreventEachDropsFilter`): shields every
+        // permanent, not the set the card names (CR 615.11).
+        let f = if crate::toggle::on("prevent-each-drops-filter") {
+            Filter::Any
+        } else {
+            f
+        };
+        Recipient::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: filter::and(Filter::Permanent, f),
+        })
+    });
+    Some(set)
+}
+
+/// The positive constant damage total of `ReplacementLimit::TotalDamage` or
+/// `DamageToEach` (CR 615.7, 615.11), or `None` for any other limit or non-constant / out-of-range
+/// expression.
+fn limit_amount(limit: &Value) -> Option<Num> {
+    let expr = limit.get("TotalDamage").or_else(|| limit.get("DamageToEach"))?;
+    if !keys(limit, &["TotalDamage"]) && !keys(limit, &["DamageToEach"]) {
+        return None;
+    }
     if kind(expr) != Some("Constant") {
         return None;
     }

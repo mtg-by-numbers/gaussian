@@ -159,6 +159,7 @@ impl super::Mutation {
             Self::Encore(m) => super::encore::toggle(m),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
+            Self::CrCompilePreventEach(m) => Some(super::cr_compile_prevent_each::toggle(m)),
             Self::LookTaken(m) => Some(super::look_taken::toggle(m)),
             Self::TokenSized(m) => Some(super::token_sized::toggle(m)),
             Self::CdaSplit(m) => super::cda_split::toggle(m),
