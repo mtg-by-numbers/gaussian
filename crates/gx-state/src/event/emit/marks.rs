@@ -24,18 +24,36 @@ pub fn mark_state(c: &Control) -> MarkState {
     }
 }
 
-fn restore_control(c: &mut Control, m: &MarkState) {
+/// Restores the control header and decision record from the mark; whether a
+/// byte of them changed.
+fn restore_control(c: &mut Control, m: &MarkState) -> bool {
+    let d = m.decision;
+    let before = (
+        (c.top, c.used, c.depth, c.flags),
+        (c.seat, c.answerer, c.dkind, c.dflags, c.frame, c.count),
+    );
     c.top = m.top;
     c.used = m.used;
     c.depth = m.depth;
     c.flags = m.cflags;
-    let d = m.decision;
     c.seat = d[0];
     c.answerer = d[1];
     c.dkind = d[2];
     c.dflags = d[3];
     c.frame = u16::from_le_bytes([d[4], d[5]]);
     c.count = u16::from_le_bytes([d[6], d[7]]);
+    before
+        != (
+            (c.top, c.used, c.depth, c.flags),
+            (c.seat, c.answerer, c.dkind, c.dflags, c.frame, c.count),
+        )
+}
+
+/// The `CONTROL` bit when [`restore_control`] changed the header: a rollback
+/// that leaves it as it found it (a trial that wrote no frame) keeps the
+/// facet's generation, which is a posed decision's tag (#5564).
+const fn control_bit(changed: bool) -> u64 {
+    if changed { facet::CONTROL } else { 0 }
 }
 
 /// Opens an undo mark (CR 601.2a, 602.2a; 03 "Undo marks"): saves the
@@ -661,8 +679,8 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         if let Some(x) = r.frames.get_mut(lo..hi) {
             x.fill(0);
         }
-        restore_control(r.control, &state);
-        dr.bump(facets | facet::CONTROL);
+        let moved = restore_control(r.control, &state);
+        dr.bump(facets | control_bit(moved));
         if let Some(fm) = full {
             log.restore(fm)
                 .map_err(|e| EmitError::Mark(MarkError::FullLog(e)))?;
