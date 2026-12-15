@@ -83,6 +83,7 @@ files! {
     locked_quiet = "locked_quiet.rs",
     max_speed = "max_speed.rs",
     meld_chars = "meld_chars.rs",
+    merge_abilities = "merge_abilities.rs",
     monarch_static = "monarch_static.rs",
     owed_sets = "owed_sets.rs",
     program_forward = "program_forward.rs",

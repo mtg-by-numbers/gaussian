@@ -700,8 +700,8 @@ fn lists(
             && ((pool && crate::chars::grants_at(chars, si).1 != 0)
                 || (slot.status & status::FACE_DOWN == 0
                     && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-                    && crate::chars::ability_face(prog, copies, slot, chars, si)
-                        .is_some_and(|f| has_defs(prog, f))))
+                    && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
+                        .any(|f| has_defs(prog, f))))
     })
 }
 
