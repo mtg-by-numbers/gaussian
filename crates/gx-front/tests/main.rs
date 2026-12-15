@@ -179,6 +179,7 @@ files! {
     land_subtype_replace = "land_subtype_replace.rs",
     landwalk_variants = "landwalk_variants.rs",
     lanes_order = "lanes_order.rs",
+    last_turn_casts = "last_turn_casts.rs",
     leaves_graveyard_trigger = "leaves_graveyard_trigger.rs",
     live_one_object = "live_one_object.rs",
     live_targets = "live_targets.rs",

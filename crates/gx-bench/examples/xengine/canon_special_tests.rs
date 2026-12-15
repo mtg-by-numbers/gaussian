@@ -10,6 +10,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Pips, Spell, Timing};
 use gx_state::event::mana;
 use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
 
 use super::super::{CanonGameOut, CanonKind, CanonRunCfg, play_canon, play_canon_with};
@@ -116,10 +117,12 @@ impl Program for SpecialBook {
             .flatten()
     }
 
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            ..Features::NONE
+        }
     }
-
     fn has_face_down_cast(&self, card: u16) -> bool {
         card == CARD_MORPH
     }

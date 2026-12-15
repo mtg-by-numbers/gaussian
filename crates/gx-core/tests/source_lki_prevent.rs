@@ -24,6 +24,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, d06_layers::CeRecord, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter as CeFilter, Op as CeOp, Part, Program, layer};
 use gx_view::derive::PullCx;
 use gx_view::repl_index::{self, ReplDef};
@@ -179,8 +180,8 @@ impl Program for Book {
             filter: CeFilter::SELF,
         })
     }
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
     }
     fn trigger(&self, c: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         (c == WATCHER && i == 0).then(|| self.watch())

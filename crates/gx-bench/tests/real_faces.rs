@@ -118,7 +118,7 @@ fn the_program_serves_the_faces() {
     let Some(p) = pool() else { return };
     let refs: Vec<&Lowered> = p.iter().collect();
     let book = RealBook::of(&refs).expect("the cards enter the real program");
-    assert!(book.has_faces(), "a card has a second face");
+    assert!(book.features().faces, "a card has a second face");
     assert_eq!(book.layout(1), layout::MODAL);
     assert_eq!(book.layout(2), layout::MODAL);
     assert_eq!(book.layout(3), layout::TRANSFORMING);
@@ -541,7 +541,7 @@ fn a_meld_pair_is_served_by_card_id() {
     for card in 1..=4 {
         assert_eq!(book.layout(card), layout::MELD, "card {card}");
     }
-    assert!(book.has_faces(), "a program with a meld pair has non-normal layouts");
+    assert!(book.features().faces, "a program with a meld pair has non-normal layouts");
 }
 
 /// A program with no meld card serves no pair and no meld layout.
@@ -582,5 +582,5 @@ fn a_partner_with_card_is_paired_with_the_card_it_names() {
     assert_eq!(book.meld_pair(1), Some((2, 0)));
     assert_eq!(book.meld_pair(2), Some((1, 0)));
     assert_eq!(book.meld_pair(3), None, "the named card is not in the program");
-    assert!(!book.has_faces(), "a partner pair is no face");
+    assert!(!book.features().faces, "a partner pair is no face");
 }

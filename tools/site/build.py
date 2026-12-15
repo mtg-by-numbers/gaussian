@@ -760,14 +760,14 @@ class Site:
     def public_markdown(rel, text):
         """Filter internal agent/review references out of pinned/generated pages at render time."""
         if rel == "blog/README.md":
-            text = text.replace("Fifteen articles for readers outside the project, in five sections.",
-                                "Fourteen articles for readers outside the project, in four sections.")
+            text = text.replace("Sixteen articles for readers outside the project, in five sections.",
+                                "Fifteen articles for readers outside the project, in four sections.")
             text = text.replace("the\nthird is how the code gets built; the fourth",
                                 "the\nthird")
             text = text.replace("the fifth is a series", "the fourth is a series")
-            text = re.sub(r"\n## How it is built\n\n11\. \[Building with agents\]\(08-building-with-agents\.md\):[^\n]*\n",
+            text = re.sub(r"\n## How it is built\n\n12\. \[Building with agents\]\(08-building-with-agents\.md\):[^\n]*\n",
                           "\n", text)
-            for old, new in (("12. ", "11. "), ("13. ", "12. "), ("14. ", "13. "), ("15. ", "14. ")):
+            for old, new in (("13. ", "12. "), ("14. ", "13. "), ("15. ", "14. "), ("16. ", "15. ")):
                 text = text.replace("\n" + old, "\n" + new)
         elif rel == "analytics.md":
             text = text.replace('class="stats cols3"', 'class="stats cols5"')

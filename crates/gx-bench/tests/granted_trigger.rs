@@ -214,7 +214,7 @@ fn the_granted_row_is_served_by_routine_only() {
         book.trigger_by_routine(TRIGGERS + 8 + u16::from(row.own_triggers))
             .is_some()
     );
-    assert!(book.has_triggers());
+    assert!(book.features().triggers);
 }
 
 /// CR 113.7, 603.3a: the Aura's controller is one seat, the enchanted

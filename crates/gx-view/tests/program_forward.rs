@@ -9,6 +9,7 @@
 
 gx_alloc::install!();
 
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{
     Face, Filter, Op, Part, Program, Static, case_gate, layer, layout, split, static_cond,
 };
@@ -382,17 +383,11 @@ impl Program for NonDefault {
     #[rustfmt::skip] fn has_aftermath(&self) -> bool { true }
     #[rustfmt::skip] fn has_chance_rows(&self) -> bool { true }
     #[rustfmt::skip] fn tally_reads(&self) -> u64 { 0x5A5A }
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { faces: true, triggers: true, flex_mana: true }
     }
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         Some(SAMPLE_PART)
-    }
-    fn has_triggers(&self) -> bool {
-        true
-    }
-    fn has_flex_mana(&self) -> bool {
-        true
     }
     fn has_landwalk(&self) -> bool {
         true
@@ -659,10 +654,9 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
     assert_eq!(p.layout(1), layout::SPLIT);
     assert_eq!(p.split_flags(1), split::AFTERMATH);
-    assert!(p.has_aftermath() && p.has_chance_rows() && p.has_faces() && p.tally_reads() == 0x5A5A);
+    assert!(p.has_aftermath() && p.has_chance_rows() && p.features().faces && p.tally_reads() == 0x5A5A);
     assert_eq!(p.part(7, 0), Some(SAMPLE_PART));
-    assert!(p.has_triggers());
-    assert!(p.has_flex_mana());
+    assert!(p.features().triggers && p.features().flex_mana);
     assert!(p.has_landwalk());
     assert_eq!(p.basic_land_subtypes(), [10, 11, 12, 13, 14]);
     assert_eq!(p.siege_subtype(), 42);
