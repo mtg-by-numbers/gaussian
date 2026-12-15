@@ -12,6 +12,13 @@ pub const PILE_MERGE: u8 = 2;
 pub const MAX_COMPONENTS: usize = 10;
 pub const MAX_EXTRA: usize = MAX_COMPONENTS - 1;
 pub const REVERSE_ORDER: u32 = 1;
+/// `SetFace{MERGE}.c` bit: the new component goes over the permanent (it
+/// becomes the top, CR 731.2a); clear, it goes under (the bottom).
+pub const MERGE_OVER: u32 = 1;
+/// Component flag bits (the `fl` nibble, low two): the component is a token,
+/// is face down. Bits 2 and 3 hold the commander marker.
+pub const COMP_TOKEN: u8 = 0b0001;
+pub const COMP_FACE_DOWN: u8 = 0b0010;
 /// `ZoneMove.b` bit: bits 8..32 hold the destination the move had before a
 /// replacement sent it to the command zone (`pack_dest`, 24 bits). A pile
 /// component that is not a commander goes there (CR 903.9c).
@@ -57,6 +64,26 @@ fn cap(what: Capacity, need: u32, free: u32) -> EmitError {
 fn set_comp(sl: &mut Slot, c: u32) {
     (sl.card, sl.face, sl.cmdr) = (comp_card(c), 0, ((c >> 30) & 3) as u8);
     sl.set_owner(comp_owner(c));
+    // A component that was a token leaves as one (CR 731.3, 111.7).
+    if (c >> 28) as u8 & COMP_TOKEN != 0 {
+        sl.status |= status::TOKEN;
+    } else {
+        sl.status &= !status::TOKEN;
+    }
+}
+fn set_comp_at(p: &mut Pile, idx: usize, c: u32) {
+    match idx {
+        0 => p.comp_0_top = c,
+        1 => p.comp_1 = c,
+        2 => p.comp_2 = c,
+        3 => p.comp_3 = c,
+        4 => p.comp_4 = c,
+        5 => p.comp_5 = c,
+        6 => p.comp_6 = c,
+        7 => p.comp_7 = c,
+        8 => p.comp_8 = c,
+        _ => p.comp_9 = c,
+    }
 }
 fn pile_to_bytes(p: &Pile) -> [u8; Pile::SIZE] {
     let ([o0, o1, o2, o3], [r0, r1], mut b) = (p.obj.to_le_bytes(), p.refs.to_le_bytes(), [0; 48]);
@@ -158,6 +185,89 @@ impl<B: MarkOps> Regions<'_, B> {
             (s.card, s.face, s.pile, s.timestamp) = (ev.c() as u16, (ev.c() >> 16) as u8, pid, ts);
             if inherit {
                 s.cmdr = (s.cmdr & !3) | c1_cmdr;
+            }
+        }
+        let t = Touched {
+            slot: Some(si as u16),
+            ..Default::default()
+        };
+        Ok((ObjRef::NONE, t))
+    }
+    /// `SetFace{MERGE}` (CR 731.2, 702.140b): the component `b` joins the
+    /// permanent `a`, over it or under it (`c`, [`MERGE_OVER`]). The first
+    /// merge allocates a pile of two; a later one grows it, up to ten (a full
+    /// pile is a counted capacity stall). The permanent keeps its object,
+    /// counters, attachments, controller and status; the slot shows the top
+    /// component, a token exactly when the top is one (731.2a, 731.2c).
+    fn merge_face(&mut self, pool: &mut PilePool<'_>, ev: &Event) -> FoldRes {
+        let si = self.live(ev.a)?;
+        let sl = *self.slots.get(si).ok_or(EmitError::Stale(ev.a))?;
+        let (new, b) = (ev.b, ev.batch);
+        let over = ev.c() & MERGE_OVER != 0;
+        let bad = sl.zone != zone::battlefield(self.n)
+            || sl.status & status::COPY != 0
+            || usize::from(comp_owner(new)) >= self.n
+            || ev.c() & !MERGE_OVER != 0;
+        let cp = || cap(Capacity::Pile, 1, 0);
+        let live = self.live_pile(pool, si);
+        if bad || (sl.pile != 0 && live.is_none_or(|(_, p)| p.flags != PILE_MERGE)) {
+            return Err(EmitError::BadOperand(K::SetFace));
+        }
+        let (row, mut p, fresh) = match live {
+            Some((r, p)) => (r, p, false),
+            None => {
+                let r = first_set_from(pool.1, 0, pool.0.len()).ok_or_else(cp)?;
+                let mut p = Pile::ZERO;
+                let own = sl.owner();
+                let mut fl = (sl.cmdr & 3) << 2;
+                if sl.status & status::TOKEN != 0 {
+                    fl |= COMP_TOKEN;
+                }
+                if sl.status & status::FACE_DOWN != 0 {
+                    fl |= COMP_FACE_DOWN;
+                }
+                (p.obj, p.len, p.flags, p.refs) = (ev.a, 1, PILE_MERGE, 1);
+                p.comp_0_top = pack_comp(sl.card, sl.face, own, fl);
+                (r, p, true)
+            }
+        };
+        let len = usize::from(p.len);
+        if len >= MAX_COMPONENTS {
+            return Err(cap(Capacity::Pile, 1, 0));
+        }
+        let pid = u16::try_from(row + 1).map_err(|_| cp())?;
+        self.save_pile(pool, (row, fresh, b))?;
+        self.save_slot(si, slot_at::CARD, 3, b)?;
+        self.save_slot(si, slot_at::OWNER, 1, b)?;
+        self.save_slot(si, slot_at::STATUS, 2, b)?;
+        self.save_slot(si, slot_at::PILE, 2, b)?;
+        self.save_slot(si, slot_at::CMDR, 1, b)?;
+        self.save_slot(si, slot_at::TIMESTAMP, 4, b)?;
+        self.save_header(header_at::NEXT_TS, 4, b)?;
+        let ts = self.header.next_ts;
+        self.header.next_ts = ts.wrapping_add(1);
+        let at = if over { 0 } else { len };
+        for i in (at..len).rev() {
+            let c = pile_comp(&p, i);
+            set_comp_at(&mut p, i + 1, c);
+        }
+        set_comp_at(&mut p, at, new);
+        p.len += 1;
+        if let Some(w) = pool.0.get_mut(row) {
+            *w = p;
+        }
+        zone::set_bit(pool.1, row, false);
+        let top = pile_comp(&p, 0);
+        let cmdr_any =
+            (0..usize::from(p.len)).fold(0u8, |m, i| m | ((pile_comp(&p, i) >> 30) & 3) as u8);
+        if let Some(s) = self.slots.get_mut(si) {
+            (s.card, s.face, s.pile, s.timestamp) = (comp_card(top), comp_face(top), pid, ts);
+            s.set_owner(comp_owner(top));
+            s.cmdr = (s.cmdr & !3) | cmdr_any;
+            if (top >> 28) as u8 & COMP_TOKEN != 0 {
+                s.status |= status::TOKEN;
+            } else {
+                s.status &= !status::TOKEN;
             }
         }
         let t = Touched {
@@ -366,6 +476,10 @@ pub(super) fn fold_set_face_cold<G: EmitStore + ?Sized>(
     if ev.cause == faces::face_change::MELD {
         let (mut r, mut pool) = g.regions_piles();
         return r.meld_face(&mut pool, ev);
+    }
+    if ev.cause == faces::face_change::MERGE {
+        let (mut r, mut pool) = g.regions_piles();
+        return r.merge_face(&mut pool, ev);
     }
     g.regions().fold(K::SetFace, ev, p)
 }

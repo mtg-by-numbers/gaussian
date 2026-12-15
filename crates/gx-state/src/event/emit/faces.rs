@@ -19,7 +19,8 @@ pub mod face_change {
     /// cards (`slots[a]` and `b`) and sets the permanent's combined back face
     /// from `c` (`meld_card | meld_face << 16`), with a new timestamp (613.7g).
     pub const MELD: u8 = 3;
-    /// Merge (CR 731). Not built: refused.
+    /// Merge (CR 731.2, 702.140b): `b` is the joining component (`pack_comp`),
+    /// `c` bit 0 puts it over the permanent (`MERGE_OVER`), clear under it.
     pub const MERGE: u8 = 4;
     /// Unlock a door of a Room permanent (CR 709.5c, 709.5f): `c` is the door,
     /// `0` the left half and `1` the right. Writes its designation and shows
@@ -158,7 +159,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// flip sets `FLIPPED` (710.4); meld allocates a pile and shows the
     /// combined back face (701.42a, 713.5c); day-night sets the game's
     /// designation (732.1); unlock gives a door its designation (709.5c).
-    /// Merge is not built and refused.
+    /// Merge puts a component over or under the permanent's pile (731.2).
     pub(super) fn fold_set_face(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SetFace;
         // CR 732.1: day and night belong to the game, not to an object.
