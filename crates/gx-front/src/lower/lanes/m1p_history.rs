@@ -245,7 +245,12 @@ fn history(v: &Value) -> Answer<Num> {
         if at(p, "event").str() == Some("CreatesToken") {
             return Some(super::m1p_tokens::tokens_created(h, p).map(|e| Num::Expr(Box::new(e))));
         }
-        return None;
+        let life = super::m1p_history_who::life_total(h, p)?;
+        return Some(life.map(|e| Num::Expr(Box::new(e))));
+    }
+    if let Some(d) = at(h, "event").get("Damage") {
+        let e = super::m1p_history_who::damage_dealt(h, d);
+        return Some(e.map(|e| Num::Expr(Box::new(e))));
     }
     if let Some(s) = at(h, "event").get("Spell") {
         if at(s, "event").str() == Some("Cast") {

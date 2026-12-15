@@ -1,0 +1,54 @@
+# An end step trigger with an intervening if about damage dealt to its
+# controller this turn: the condition is checked as the end step begins (CR
+# 603.4) against the damage dealt to the controller alone (CR 120.3a), summed
+# over events, and the tally starts over with each turn. A real artifact (Oracle
+# id 3e159175-78e5-40df-8fe9-e694938e7222) exiles itself when its controller
+# took four or more. Four seats: in p1's turn p1 is dealt 1 and 2 and p3 is
+# dealt 9, so no trigger; in p2's turn p1 is dealt 2 and 2 and it exiles itself.
+scenario a-real-end-step-if-reads-the-damage-its-controller-was-dealt-this-turn
+cites 120.3a 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag damage history trigger multiplayer oracle
+def "Ward Pillar" oracle 3e159175-78e5-40df-8fe9-e694938e7222
+
+[setup]
+card p1 battlefield "Ward Pillar" as @pillar
+card p1 battlefield "Filler Card" as @src
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src p1 1
+p1 op DEAL_DAMAGE @src p1 2
+p1 op DEAL_DAMAGE @src p3 9
+p1 pass-to p1 end
+
+[expect]
+events TriggerPend 0
+life p1 37
+life p3 31
+
+[actions]
+p1 pass-to p2 main1
+p1 op DEAL_DAMAGE @src p1 2
+p1 op DEAL_DAMAGE @src p1 2
+p1 pass-to p2 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @pillar exile
+life p1 33

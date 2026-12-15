@@ -161,6 +161,7 @@ files! {
     hexproof_from_changeling = "hexproof_from_changeling.rs",
     hideaway = "hideaway.rs",
     hideaway_census = "hideaway_census.rs",
+    history_amounts = "history_amounts.rs",
     history_filter = "history_filter.rs",
     host_matches_static = "host_matches_static.rs",
     host_monarch_static = "host_monarch_static.rs",
