@@ -333,9 +333,10 @@ fn tally<G: EmitStore + ?Sized>(
 ) -> i32 {
     // CR 701.42b: a name test reads the source's meld partner through the program.
     let fixed;
-    let cx = if f.reads_meld_partner() {
+    let cx = if f.reads_meld_partner() || f.reads_source_name() {
         fixed = FilterCx {
             meld_name: crate::filter_cx::meld_name(g, prog, f, cx.source),
+            source_name: crate::filter_cx::source_name(g, v, prog, f, cx.source, 0),
             ..*cx
         };
         &fixed
