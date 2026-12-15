@@ -68,8 +68,8 @@ fn main() -> ExitCode {
         return scale(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("--sizes") {
-        use gx_bench::transition::{n4, n8};
-        for (seats, store, derived, scratch) in [n4::SIZES, n8::SIZES] {
+        use gx_bench::transition::{n2, n4, n8};
+        for (seats, store, derived, scratch) in [n4::SIZES, n8::SIZES, n2::SIZES] {
             println!("{seats}\t{store}\t{derived}\t{scratch}");
         }
         return ExitCode::SUCCESS;
