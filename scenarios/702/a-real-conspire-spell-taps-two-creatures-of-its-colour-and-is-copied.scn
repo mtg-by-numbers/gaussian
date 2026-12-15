@@ -1,0 +1,83 @@
+# CR 702.78a: conspire lets the caster tap two untapped creatures they control
+# that share a colour with the spell as they cast it, and when it is cast with
+# that cost paid it is copied. The real red sorcery with conspire that deals 3
+# damage to any target (Oracle id 566b4dcc-b7d7-4443-b2d0-954f1fc33a11) is cast
+# with two red creatures, a blue one and a tapped red one on the battlefield:
+# the two untapped red ones are offered, the other two are not. The two are
+# tapped (CR 601.2b, 601.2h), the trigger copies the spell (CR 707.10), and the
+# copy takes a new target, so two players each lose 3. Four seats.
+scenario a-real-conspire-spell-taps-two-creatures-of-its-colour-and-is-copied
+cites 702.78a 707.10 601.2b
+source cr-rule 702.78a
+seats 4
+format commander
+tag keyword trigger cost copy oracle multiplayer
+def "Scorch Rite" oracle 566b4dcc-b7d7-4443-b2d0-954f1fc33a11
+def "Red Imp" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Blue Imp" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 hand "Scorch Rite" as @rite
+card p1 battlefield "Red Imp" as @red1
+card p1 battlefield "Red Imp" as @red2
+card p1 battlefield "Red Imp" as @tired tapped
+card p1 battlefield "Blue Imp" as @blue
+mana p1 {R}{C}{C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite kick 1 target p2
+
+[expect]
+decision p1 choose
+offered choose @red1
+offered choose @red2
+not-offered choose @tired
+not-offered choose @blue
+
+[actions]
+p1 choose @red1
+p1 choose @red2
+
+[expect]
+tapped @red1
+tapped @red2
+untapped @blue
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 stack 3
+
+[actions]
+p1 choose p3
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+life p2 37
+life p3 37
+life p4 40
