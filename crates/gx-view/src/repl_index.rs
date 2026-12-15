@@ -551,6 +551,13 @@ pub fn read<D: Buffer + ?Sized>(d: &D) -> Result<ReplIndex<'_>, DeriveError> {
     })
 }
 
+/// Entries live in the index as it stands, without a pull (report-only:
+/// the peak over a game answers whether E is enough; 0 if the region does
+/// not read).
+pub fn live_entries<D: Buffer + ?Sized>(d: &D) -> u32 {
+    read(d).map_or(0, |i| count(&i.live()))
+}
+
 /// Pulls the view current without reading it.
 pub fn refresh_only<G, D, P, W>(g: &G, d: &mut D, prog: &P, w: &mut W) -> Result<Pull, DeriveError>
 where

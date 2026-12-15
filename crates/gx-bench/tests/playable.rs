@@ -494,6 +494,8 @@ fn run_report_and_json_include_mana_approx() {
         stalls: 0,
         mana_approx: 11,
         mana_approx_max: 3,
+        repl_max: 7,
+        control_max: 96,
         allocs: 0,
         families: vec!["vanilla"],
     };
@@ -502,7 +504,7 @@ fn run_report_and_json_include_mana_approx() {
     assert!(!text.contains("FAIL"), "mana_approx is report-only: {text}");
     let doc = json(&[], &Summary::default(), &[run]);
     assert!(
-        doc.contains("\"stalls\":0,\"mana_approx\":11,\"mana_approx_max\":3,\"allocs\":0"),
+        doc.contains("\"stalls\":0,\"mana_approx\":11,\"mana_approx_max\":3,\"repl_max\":7,\"control_max\":96,\"allocs\":0"),
         "{doc}"
     );
 }

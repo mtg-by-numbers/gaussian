@@ -313,3 +313,13 @@ mod attack_target_tests {
         assert_eq!(attack_target(&l, 7, 3, 11), attack_target(&l, 7, 3, 11));
     }
 }
+
+impl RealWorld {
+    /// Keeps the peaks of `repl_index` entries and control bytes, outside the
+    /// measured calls (#625, #617).
+    fn peaks(&mut self) {
+        let c = &mut self.cmdr;
+        c.repl_max = c.repl_max.max(gx_view::repl_index::live_entries(&*self.d));
+        c.control_max = c.control_max.max(EmitStore::regions(&mut *self.g).control.used.into());
+    }
+}
