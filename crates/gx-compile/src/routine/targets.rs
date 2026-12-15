@@ -10,12 +10,14 @@
 pub(super) mod history;
 mod leaf;
 mod paid_by;
+mod reads;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
+use reads::{damage_from, may_by};
 
 mod seam;
 
@@ -731,21 +733,4 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         // keeps an exhaustive match over `Effect`).
         other => seam::other(other, seen),
     }
-}
-
-/// `MayBy`'s reads: the deciding player, then the steps.
-fn may_by(who: PlayerRef, steps: &[Effect], seen: &mut Seen) {
-    player_ref(who, seen);
-    effects(steps, seen);
-}
-
-/// `DamageFrom`'s reads: its source (whose information a target source
-/// keeps, CR 608.2h), recipient and amount.
-fn damage_from(source: ObjRef, to: &Recipient, amount: &Value, seen: &mut Seen) {
-    obj_ref(source, seen);
-    if let ObjRef::Target(i) = source {
-        note_info(i, seen);
-    }
-    recipient(to, seen);
-    value(amount, seen);
 }
