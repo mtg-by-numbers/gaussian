@@ -33,10 +33,14 @@ fn in_zone(zone: &str, result: u32, phase: &str) -> String {
     )
 }
 
-fn return_bf(objects: &str, controller: &str, tapped: bool) -> String {
+fn return_bf_states(objects: &str, controller: &str, tapped: bool, states: &str) -> String {
     format!(
-        r#"{{"args":{{"operation":{{"args":{{"destination":{{"Battlefield":{{"arrival":{{"controller":null,"counters":[],"states":[],"tapped":{tapped}}},"controller":{controller}}}}},"objects":{objects},"qualifiers":[]}},"kind":"Move"}},"result":4294967295}},"kind":"Effect"}}"#
+        r#"{{"args":{{"operation":{{"args":{{"destination":{{"Battlefield":{{"arrival":{{"controller":null,"counters":[],"states":[{states}],"tapped":{tapped}}},"controller":{controller}}}}},"objects":{objects},"qualifiers":[]}},"kind":"Move"}},"result":4294967295}},"kind":"Effect"}}"#
     )
+}
+
+fn return_bf(objects: &str, controller: &str, tapped: bool) -> String {
+    return_bf_states(objects, controller, tapped, "")
 }
 
 fn move_dest(objects: &str, dest: &str) -> String {
@@ -64,7 +68,12 @@ fn exile_then_return_to_battlefield_lowers_and_reads_all_fields() {
             Dest::Battlefield,
             PlayerRef::You,
         ),
-        (r#""Owner""#, true, Dest::BattlefieldUnderOwner, PlayerRef::You),
+        (
+            r#""Owner""#,
+            true,
+            Dest::BattlefieldUnderOwner,
+            PlayerRef::You,
+        ),
     ];
     for (ctrl_json, tapped, dest, controller) in cases {
         let ret = return_bf(&in_zone("Exile", 0, "After"), ctrl_json, tapped);
@@ -197,6 +206,72 @@ fn unsupported_in_zone_shapes_stay_refused() {
     }
 }
 
+/// CR 712.11a, 714.4, 110.2a: returning an exiled object to the battlefield
+/// transformed lowers to `Dest::BattlefieldTransformed` under either the
+/// ability's controller or each card's own owner (`OwnerOf(SourceCard)`),
+/// reading every field; combining transformed with counters or extra states
+/// refuses `shape:arrival`.
+#[test]
+fn return_to_battlefield_transformed_lowers_and_reads_all_fields() {
+    let cases = [
+        (
+            r#"{"Player":{"kind":"AbilityController"}}"#,
+            false,
+            PlayerRef::You,
+        ),
+        (r#""Owner""#, false, PlayerRef::OwnerOf(ObjRef::SourceCard)),
+        (r#""Owner""#, true, PlayerRef::OwnerOf(ObjRef::SourceCard)),
+    ];
+    for (ctrl_json, tapped, controller) in cases {
+        let ret = return_bf_states(
+            &in_zone("Exile", 0, "After"),
+            ctrl_json,
+            tapped,
+            r#""Transformed""#,
+        );
+        let v = spell(TARGET_CREATURE, &[EXILE_TARGET, &ret]);
+        let (res, ledger) = fields::armed(&v, || ability(&v));
+        let Ok(Ability::Spell(body)) = res else {
+            panic!("expected transformed return to lower, got {res:?}");
+        };
+        assert_eq!(
+            body.effects,
+            vec![
+                Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+                Effect::Library(Box::new(Library::Put {
+                    from: Chosen::Set(ObjSet::MovedWhere(0, Box::new(Filter::Zone(Zone::Exile)))),
+                    to: Dest::BattlefieldTransformed,
+                    tapped,
+                    controller,
+                })),
+            ]
+        );
+        assert!(
+            ledger.unread(&v).is_empty(),
+            "unread fields: {:?}",
+            ledger.unread(&v)
+        );
+    }
+
+    // Transformed plus counters stays refused.
+    let with_counter = format!(
+        r#"{{"args":{{"operation":{{"args":{{"destination":{{"Battlefield":{{"arrival":{{"controller":null,"counters":[[{{"PowerToughness":[1,1]}},{{"args":1,"kind":"Constant"}}]],"states":["Transformed"],"tapped":false}},"controller":"Owner"}}}},"objects":{},"qualifiers":[]}},"kind":"Move"}},"result":4294967295}},"kind":"Effect"}}"#,
+        in_zone("Exile", 0, "After")
+    );
+    let v = spell(TARGET_CREATURE, &[EXILE_TARGET, &with_counter]);
+    assert_eq!(ability(&v).expect_err("must refuse"), "shape:arrival");
+
+    // Multiple arrival states stay refused.
+    let multi_state = return_bf_states(
+        &in_zone("Exile", 0, "After"),
+        r#"{"Player":{"kind":"AbilityController"}}"#,
+        false,
+        r#""Transformed",{"Attacking":{"defender":null}}"#,
+    );
+    let v = spell(TARGET_CREATURE, &[EXILE_TARGET, &multi_state]);
+    assert_eq!(ability(&v).expect_err("must refuse"), "shape:arrival");
+}
+
 /// CR 400.7, 406.1, 608.2c: real pool cards spanning single-target, multi-target,
 /// optional, source-self, modal triggered, class, and granted-trigger exiles
 /// lower cleanly in the pinned release.
@@ -218,6 +293,7 @@ fn real_pool_cards_lower() {
         "4405db13-7b36-4dc2-9a5d-1d31d568abf5",
         "96e6d220-87db-4dab-abaa-e80c9577d89a",
         "a4ae71c8-ea1b-4fa4-9e47-cf00ab60c5ee",
+        "a8995df6-99a7-41a7-bd3e-f34643b27947",
         "ad0070db-6454-41cb-861f-8f5b8fc2a3b8",
         "b9432430-df01-497d-b025-7576dce830e4",
         "c7bdbf7a-8054-4e91-bb32-84f47e98553c",
@@ -232,5 +308,11 @@ fn real_pool_cards_lower() {
             dbg.contains("Zone(Exile)"),
             "{id}: expected Zone(Exile) in lowered abilities, got {dbg}"
         );
+        if id == "a8995df6-99a7-41a7-bd3e-f34643b27947" {
+            assert!(
+                dbg.contains("BattlefieldTransformed"),
+                "{id}: expected BattlefieldTransformed in lowered abilities, got {dbg}"
+            );
+        }
     }
 }

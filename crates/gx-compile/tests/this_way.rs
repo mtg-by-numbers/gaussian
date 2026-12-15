@@ -586,3 +586,39 @@ fn exile_batch_optional_and_under_owner_compile() {
     let put_op = opt.ops.iter().find(|o| o.code() == put_code).expect("PUT");
     assert_eq!(put_op.c, 32, "owner flag (32)");
 }
+
+/// CR 712.11a, 714.4, 110.2a, 614.1d: `Dest::BattlefieldTransformed` sets
+/// `put_flag::TRANSFORMED` (2), combines cleanly with `TAPPED` (1) and
+/// `OWNER` (32 via `OwnerOf(SourceCard)`), and compiles a transforming Saga's
+/// exile-and-return chapter.
+#[test]
+fn battlefield_transformed_compiles_flags_and_transforming_saga() {
+    let put_code = op_code("PUT_ONTO_BATTLEFIELD r1, ctx.controller, #2");
+    let cases = [
+        (false, PlayerRef::You, 2u16),
+        (true, PlayerRef::You, 3u16),
+        (false, PlayerRef::OwnerOf(ObjRef::SourceCard), 34u16),
+        (true, PlayerRef::OwnerOf(ObjRef::SourceCard), 35u16),
+    ];
+    for (tapped, controller, want_flags) in cases {
+        let body = Body {
+            effects: vec![
+                Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile),
+                Effect::Library(Box::new(Library::Put {
+                    from: Chosen::Set(in_exile(0)),
+                    to: Dest::BattlefieldTransformed,
+                    tapped,
+                    controller,
+                })),
+            ],
+            ..Default::default()
+        };
+        let got = routine::compile(&body, &Subtypes::default())
+            .expect("exile source + return BattlefieldTransformed compiles");
+        let put_op = got.ops.iter().find(|o| o.code() == put_code).expect("PUT");
+        assert_eq!(
+            put_op.c, want_flags,
+            "tapped={tapped}, controller={controller:?}"
+        );
+    }
+}

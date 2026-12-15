@@ -46,6 +46,8 @@ pub enum Dest {
     Zone(Destination),
     /// Onto the battlefield under each object's own owner's control (CR 110.2a, 400.6).
     BattlefieldUnderOwner,
+    /// Onto the battlefield transformed: back face up (CR 712.11a, 714.4).
+    BattlefieldTransformed,
 }
 
 /// How long a card exiled by [`Library::ExilePlayable`] may be played (CR 601.2,

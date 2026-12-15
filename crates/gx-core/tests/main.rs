@@ -378,6 +378,7 @@ files! {
     token_register_dead = "token_register_dead.rs",
     toxic = "toxic.rs",
     toxic_granted = "toxic_granted.rs",
+    transform_exile_return = "transform_exile_return.rs",
     trigger_fixes = "trigger_fixes.rs",
     trigger_group = "trigger_group.rs",
     trigger_group_fixes = "trigger_group_fixes.rs",

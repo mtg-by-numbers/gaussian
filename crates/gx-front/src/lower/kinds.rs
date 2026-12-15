@@ -71,9 +71,10 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::Fights",
     // "Whenever this Vehicle becomes crewed" (CR 702.122e), `TriggerEvent::Crewed`.
     "ObjectEvent::Crewed",
-    // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
+    // Transform and convert (CR 701.27a, 701.28a, 712.6, 712.11a), `lower::transform`, `lower::library`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
+    "BattlefieldState::Transformed",
     // Attachment state (CR 301.5, 303.4, 700.9), `lower::transform::state`.
     "ObjectState::Equipped",
     "ObjectState::Enchanted",
