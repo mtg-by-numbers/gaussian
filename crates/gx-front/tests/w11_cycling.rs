@@ -215,20 +215,44 @@ fn a_command_zone_or_battlefield_trigger_lowers_to_its_scope() {
     }
 }
 
-/// The command zone alone, a static in both zones and a hand with a
-/// graveyard stay refused by name.
+/// A trigger of the command zone alone lowers to its own scope (CR 113.6b,
+/// 903.6); the same "if" still leads its body.
+#[test]
+fn a_command_zone_alone_trigger_lowers_to_its_scope() {
+    let a = lower(&zones_trigger(r#"["Command"]"#, "Triggered")).expect("lowers");
+    let Ability::Scoped(x) = a else {
+        panic!("not scoped");
+    };
+    assert_eq!(x.zone, ScopeZone::Command);
+    assert!(matches!(x.ability, Ability::Triggered { .. }));
+}
+
+/// An activated ability of the command zone alone lowers to the same scope.
+#[test]
+fn a_command_zone_alone_activated_ability_lowers_to_its_scope() {
+    let v = scoped(r#"["Command"]"#, r#""Ordinary""#, &[MANA2], &[DRAW], "null");
+    let Ability::Scoped(x) = lower(&v).expect("lowers") else {
+        panic!("not scoped");
+    };
+    assert_eq!(x.zone, ScopeZone::Command);
+    assert!(!x.cycling);
+}
+
+/// Any other static of the command zone, a static of the command zone alone,
+/// a cost change of another pair of zones and a hand with a graveyard stay
+/// refused by name.
 #[test]
 fn the_other_command_zone_shapes_stay_refused() {
     assert_eq!(
-        refusal(&zones_trigger(r#"["Command"]"#, "Triggered")),
+        refusal(&zones_trigger(r#"["Command"]"#, "Static")),
         "shape:scoped command"
     );
     assert_eq!(
-        refusal(&zones_trigger(r#"["Command","Battlefield"]"#, "Static")),
+        refusal(&zones_trigger(r#"["Command","Graveyard"]"#, "Triggered")),
         "shape:scoped zones"
     );
     assert_eq!(
-        refusal(&zones_trigger(r#"["Command","Graveyard"]"#, "Triggered")),
+        refusal(&zones_trigger(r#"["Command","Hand"]"#, "Triggered")),
         "shape:scoped zones"
     );
 }

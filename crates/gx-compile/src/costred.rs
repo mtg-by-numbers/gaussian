@@ -14,6 +14,7 @@ use crate::filter::{Refusal, Site, Subtypes};
 use crate::routine::counter;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Counter, Mana};
+use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::costmod::{self, flag};
 use gx_prog::filter::atom;
 use gx_prog::spell::{GENERIC, Pips};
@@ -43,6 +44,36 @@ const fn lane(m: Mana) -> usize {
 
 /// Compiles the cost modifier `m` into `rows`.
 pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    row_with(m, st, rows, false)
+}
+
+/// [`row`] for a modifier its source works from the command zone as well as
+/// the battlefield (CR 113.6b, 903.6): the row is flagged [`flag::COMMAND`],
+/// and a leading "other than this" on the spell is the row's [`flag::OTHER`]
+/// (the source is never a spell it changes).
+pub fn row_in_command(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    row_with(m, st, rows, true)
+}
+
+/// `f` without its conjuncts that exclude the source ("other"), and whether it had one.
+fn without_self(f: &Filter) -> (Filter, bool) {
+    let Filter::AllOf(parts) = f else {
+        return (f.clone(), false);
+    };
+    let other =
+        |p: &Filter| matches!(p, Filter::Not(x) if **x == Filter::SameObject(ObjRef::Source));
+    if !parts.iter().any(other) {
+        return (f.clone(), false);
+    }
+    let rest: Vec<Filter> = parts.iter().filter(|p| !other(p)).cloned().collect();
+    let kept = match <[Filter; 1]>::try_from(rest) {
+        Ok([one]) => one,
+        Err(rest) => Filter::AllOf(rest),
+    };
+    (kept, true)
+}
+
+fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Result<(), Refusal> {
     if rows.mods.len() >= MAX_PER_FACE {
         return Err("engine:cost modifiers".into());
     }
@@ -59,8 +90,13 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Who::Opponents => flag::OPPONENTS,
         Who::All => flag::YOU | flag::OPPONENTS,
     };
+    let (spells, other) = if command {
+        without_self(&m.spells)
+    } else {
+        (m.spells.clone(), false)
+    };
     let filter =
-        crate::filter::compile_with(&m.spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
+        crate::filter::compile_with(&spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
     // A row is read from the battlefield, where "this spell" is no spell.
     if filter
         .atoms
@@ -93,7 +129,9 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 flag::COLOURED_ONLY
             } else {
                 0
-            },
+            }
+            | if command { flag::COMMAND } else { 0 }
+            | if other { flag::OTHER } else { 0 },
         per_counter,
         per_type,
         pips,

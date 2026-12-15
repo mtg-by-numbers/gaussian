@@ -22,6 +22,10 @@ const GRAVEYARD: u8 = 2;
 /// the battlefield (CR 113.6b, 903.6).
 const COMMAND: u8 = 4;
 
+/// `Program::trigger_zone` of a trigger that works from the command zone
+/// alone (CR 113.6b, 903.6): a permanent lists none of these.
+const COMMAND_ALONE: u8 = 5;
+
 /// Where a source sits for listing: the battlefield, an owner's graveyard or
 /// the command zone.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -33,11 +37,17 @@ enum Where {
 
 impl Where {
     /// Whether a trigger of `Program::trigger_zone` `code` lists from here.
-    const fn lists(self, code: u8) -> bool {
+    fn lists(self, code: u8) -> bool {
         match self {
-            Self::Battlefield => code == 0 || code == COMMAND,
+            // Engine point (CR 113.6b): a command-zone-alone trigger is listed from the battlefield.
+            Self::Battlefield => {
+                code == 0
+                    || code == COMMAND
+                    || (code == COMMAND_ALONE
+                        && gx_state::mutant::on("command-alone-trigger-on-battlefield"))
+            }
             Self::Graveyard => code == GRAVEYARD,
-            Self::Command => code == COMMAND,
+            Self::Command => code == COMMAND || code == COMMAND_ALONE,
         }
     }
 }
@@ -329,7 +339,7 @@ fn add_program_triggers(
             continue;
         }
         let code = prog.trigger_zone(card, face, k);
-        if zones && !at_zone.lists(code) && !(code == COMMAND && b.anywhere) {
+        if zones && !at_zone.lists(code) && !(code >= COMMAND && b.anywhere) {
             continue;
         }
         if level.is_some_and(|l| class_gate_shut(l, prog.trigger_min_level(card, face, k)))
