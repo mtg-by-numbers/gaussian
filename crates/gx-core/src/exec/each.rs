@@ -448,17 +448,7 @@ impl Exec<'_> {
 
     /// Seat-valued `GET` properties (`LIFE` to `MAX_SPEED`): `Some(val)`, else `None`.
     fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8) -> Option<Option<u32>> {
-        if !matches!(
-            p,
-            prop::LIFE
-                | prop::MONARCH
-                | prop::ATTACKED_THIS_TURN
-                | prop::SPEED
-                | prop::MAX_SPEED
-                | prop::STEP
-                | prop::CMDR_CASTS
-                | prop::DAY_NIGHT
-        ) {
+        if !prop::SEAT_PROPS.contains(&p) {
             return None;
         }
         let s = usize::try_from(v).ok().filter(|&s| s < seats(g));
@@ -472,6 +462,7 @@ impl Exec<'_> {
             prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)), // CR 500.1
             prop::CMDR_CASTS => s.map(|i| crate::control::commander::casts(g, i as u8)),
             prop::DAY_NIGHT => s.map(|_| u32::from(g.regions().header.day_night)), // CR 732.1
+            prop::SPELLS_PREV_MAX => s.map(|_| u32::from(g.regions().header.spells_prev_max)), // CR 603.4
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),
         })
     }
