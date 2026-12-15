@@ -45,6 +45,7 @@ pub const KINDS: &[&str] = &[
     "Instruction::ForEachPlayer",
     "PlayerRef::Bound",
     "PlayerRef::EventSubject",
+    "PlayerRef::PlayerOrControllerOf",
     "PlayerSet::OthersThan",
     "PlayerSet::Union",
     "PlayerSet::Intersection",
@@ -52,7 +53,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/6";
+pub const VERSION: &str = "players/7";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -67,6 +68,10 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         Some("Bound") => Some(binding(args(p)).map(PlayerRef::Bound)),
         Some("Affected") => Some(Err(shape("affected player"))),
         Some("EventSubject") => Some(Ok(PlayerRef::EventSubject)),
+        // CR 115.4, 608.2h: "that player or that permanent's controller" for a
+        // target slot; `gx-compile` emits `prop::PLAYER_OR_CONTROLLER` when the
+        // target can name a player.
+        Some("PlayerOrControllerOf") => Some(player_or_controller(args(p))),
         // CR 506.2, 508.5: the defending player of the source, read in the
         // body of the trigger of its own attack (whose stack object keeps
         // the seat once the source leaves combat); any other object or body
@@ -91,6 +96,20 @@ fn binding(v: &Value) -> Result<u8, Refusal> {
     v.int()
         .and_then(|n| u8::try_from(n).ok())
         .ok_or_else(|| shape("for each binding"))
+}
+
+fn player_or_controller(v: &Value) -> Result<PlayerRef, Refusal> {
+    match kind(v) {
+        Some("Targets") => args(v)
+            .int()
+            .and_then(|s| u8::try_from(s).ok())
+            .map(|s| PlayerRef::ControllerOf(ObjRef::Target(s)))
+            .ok_or_else(|| shape("player or controller of")),
+        Some("Target") => {
+            super::filter::target_index(args(v)).map(|s| PlayerRef::ControllerOf(ObjRef::Target(s)))
+        }
+        _ => Err(shape("player or controller of")),
+    }
 }
 
 /// A `ForEachPlayer`'s arguments `a` (CR 608.2c, 101.4).
