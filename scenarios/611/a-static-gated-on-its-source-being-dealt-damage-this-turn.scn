@@ -1,0 +1,53 @@
+# A static gated on its own source's this-turn history applies only while the
+# history holds (CR 611.3a, 120.3): a +1/+1 for the creatures its controller
+# owns while the source was dealt damage this turn. Damage to another permanent
+# changes nothing; damage to the source turns it on for every creature its
+# controller has, and the turn ending clears the flag, which turns it off again
+# (CR 611.3a: it applies to whatever matches now).
+scenario a-static-gated-on-its-source-being-dealt-damage-this-turn
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static layers history damage
+def "Scarred Totem" creature 0/5 static pump +1/+1 yours while-source-dealt-damage
+def "Plain Fox" creature 2/2
+
+[setup]
+card p1 battlefield "Scarred Totem" as @totem
+card p1 battlefield "Plain Fox" as @mine
+card p2 battlefield "Plain Fox" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+# No damage yet: no bonus.
+[expect]
+power @mine 2
+toughness @mine 2
+
+# Damage to another permanent changes nothing.
+[actions]
+p1 op DEAL_DAMAGE @totem @theirs 1
+
+[expect]
+power @mine 2
+
+# Damage to the source turns the bonus on for its controller's creatures only.
+[actions]
+p1 op DEAL_DAMAGE @theirs @totem 1
+
+[expect]
+power @mine 3
+toughness @mine 3
+power @theirs 2
+
+# The turn ends: the flag clears and the bonus goes with it.
+[actions]
+p1 pass-to p1 end
+p1 pass-to p2 upkeep
+
+[expect]
+power @mine 2
+toughness @mine 2

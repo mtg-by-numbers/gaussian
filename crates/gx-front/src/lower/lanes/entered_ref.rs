@@ -5,6 +5,7 @@
 //! | Instructions | Lowers to |
 //! |---|---|
 //! | `Transition { phase: After, result: r }` over a `Move` of a zone set onto the battlefield, the affected set of a `CreateContinuousEffect` | `ObjSet::Created(i)`, `i` the mover's effect index: the objects it put onto the battlefield | 608.2c, 611.2c, 400.7 |
+//! | the same `Transition`, the `Move` returning the cards an earlier exile left in exile (`InZone { zone: Exile, objects: Transition { phase: After, result: r } }`; "exile it, then return that card ... it gains first strike") | `ObjSet::Created(i)`, the exile read as `MovedWhere(j, Zone(Exile))` | 400.7, 406.1, 608.2c |
 //!
 //! `m1_thisway` asks [`run`] while it resolves a node and [`moved`] when it
 //! reads one back; any other read of such a move keeps its refusal.
@@ -84,15 +85,42 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
     }
     if kind(op) != Some("Move")
-        || kind(o.get("objects").unwrap_or(&Value::Null)) != Some("Zone")
+        || !zone_set(o.get("objects").unwrap_or(&Value::Null))
         || o.get("destination").and_then(|d| d.get("Battlefield")).is_none()
     {
         return Ok(None);
     }
     let before = instructions(&ins[..i])?.len();
-    if instructions(&ins[..=i])?.len() != before + 1 {
+    // A return of an earlier exile's cards reads that exile: the prefix is
+    // counted with the read marked, as the body lowers it (CR 400.7, 406.1).
+    let mut upto = ins[..=i].to_vec();
+    let objects = o.get("objects").unwrap_or(&Value::Null);
+    if kind(objects) == Some("InZone") {
+        let Some(read) = crate::lower::exile_read::exiled_in_zone(&ins[..i], i, objects, None)?
+        else {
+            return Ok(None);
+        };
+        let op = with(op, "args", with(o, "objects", read));
+        upto[i] = with(&ins[i], "args", with(args(&ins[i]), "operation", op));
+    }
+    if instructions(&upto)?.len() != before + 1 {
         return Ok(None);
     }
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
     Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))))
+}
+
+/// Whether a `Move`'s objects are a zone set, or the cards an earlier exile
+/// left in exile ("exile target creature you control, then return that card to
+/// the battlefield": the return reads the exile's result; CR 400.7, 406.1).
+/// The exile itself is checked when the move's own read resolves.
+fn zone_set(objects: &Value) -> bool {
+    let a = args(objects);
+    kind(objects) == Some("Zone")
+        || (kind(objects) == Some("InZone")
+            && a.get("zone").and_then(Value::str) == Some("Exile")
+            && a.get("objects").is_some_and(|t| {
+                kind(t) == Some("Transition")
+                    && args(t).get("phase").and_then(Value::str) == Some("After")
+            }))
 }

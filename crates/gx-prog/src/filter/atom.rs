@@ -189,6 +189,11 @@ pub const CONTROLLER_TARGET_PLAYER: u8 = 39;
 /// [`FilterCx::source_name`](super::FilterCx::source_name); a nameless source
 /// or candidate matches nothing (`EQ` false, `NE` true).
 pub const SOURCE_NAME: u8 = 40;
+/// An ability of the candidate was activated this turn (CR 700.10): `EQ` one
+/// was, `NE` none was. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
+/// bit [`turn_history::ACTIVATED`].
+pub const ACTIVATED_THIS_TURN: u8 = 41;
+
 /// The candidate is an attacking creature that had to attack this combat
 /// (CR 506.7): `EQ` is, `NE` is not. Read against
 /// [`Candidate::defender`](super::Candidate::defender)'s
@@ -241,6 +246,7 @@ pub const ALL: &[(u8, &str)] = &[
     (EVENT_OBJECT, "EVENT_OBJECT"),
     (CONTROLLER_TARGET_PLAYER, "CONTROLLER_TARGET_PLAYER"),
     (SOURCE_NAME, "SOURCE_NAME"),
+    (ACTIVATED_THIS_TURN, "ACTIVATED_THIS_TURN"),
     (HAD_TO_ATTACK, "HAD_TO_ATTACK"),
 ];
 
@@ -255,6 +261,8 @@ pub mod turn_history {
     pub const ATTACKED: u8 = 1 << 2;
     /// Dealt damage this turn (CR 120.2a, 120.3; facts bit 56).
     pub const DEALT_DAMAGE: u8 = 1 << 3;
+    /// An ability of it was activated this turn (CR 700.10; facts bit 57).
+    pub const ACTIVATED: u8 = 1 << 4;
 }
 
 /// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.

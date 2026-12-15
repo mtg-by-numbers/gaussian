@@ -21,6 +21,9 @@
 //! activated ability's own body before the shared lowering runs: it finds the
 //! moving instruction, lowers the prefix ending at it to learn its effect
 //! index (the lowering of an instruction may be zero or several effects), and
+//! A trigger with an intervening "if" (or a filtered event) has one effect before the body's: the
+//! indexes the lane marks count it (`shifted`; CR 603.4).
+//!
 //! hands the shared lowering a copy of the ability whose nodes carry that
 //! index in an `effect` member. The `set` hook then reads the member; a node
 //! without one (no such instruction, a mover that is not a sacrifice, a
@@ -75,7 +78,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a) {
         return None;
     }
-    match body_map(a, rewrite) {
+    match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => match modal_map(a, rewrite) {
             Ok(Some(copy)) => Some(lower_ability(&copy)),
@@ -303,6 +306,46 @@ pub(super) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
 
 /// A rewrite of a body's instructions, given the effects before them.
 pub(super) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<Value>>;
+
+/// [`rewrite`] of a body that `lead` effects (an intervening "if" or a
+/// filtered event, one effect) come before: each index the rewrite marks is
+/// counted from the ability's first effect, so it is raised by `lead`
+/// (CR 603.4, 608.2c). A body reading nothing is left alone.
+fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    let Some(new) = rewrite(ins)? else {
+        return Ok(None);
+    };
+    if lead == 0 {
+        return Ok(Some(new));
+    }
+    let to = i64::try_from(lead).map_err(|_| shape("this way source"))?;
+    Ok(Some(
+        ins.iter().zip(&new).map(|(old, new)| raise(old, new, to)).collect(),
+    ))
+}
+
+/// `new` with each `effect` mark `old` did not have raised by `by`.
+fn raise(old: &Value, new: &Value, by: i64) -> Value {
+    match (old, new) {
+        (Value::Obj(o), Value::Obj(n)) => Value::Obj(
+            n.iter()
+                .map(|(k, x)| {
+                    let before = o.iter().find(|(m, _)| m == k).map(|(_, v)| v);
+                    let x = match (k.as_str(), before, x) {
+                        (EFFECT, None, Value::Int(i)) => Value::Int(i + by),
+                        (_, Some(b), x) => raise(b, x, by),
+                        (_, None, x) => x.clone(),
+                    };
+                    (k.clone(), x)
+                })
+                .collect(),
+        ),
+        (Value::Arr(o), Value::Arr(n)) if o.len() == n.len() => {
+            Value::Arr(o.iter().zip(n).map(|(a, b)| raise(a, b, by)).collect())
+        }
+        _ => new.clone(),
+    }
+}
 
 /// [`body_map_with`] for a rewrite a leading condition would shift: `None`.
 pub(super) fn body_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {

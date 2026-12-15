@@ -168,3 +168,31 @@ fn created_tokens_with_haste_and_held_delayed_sacrifice_or_exile_compiles() {
     let exile = hold(Effect::Move(ObjSet::Held, Destination::Exile));
     assert_eq!(layout::compile(&sorcery(vec![tokens(2), exile]), &Subtypes::default()).expect("exile").triggers.len(), 1);
 }
+
+/// CR 400.7, 406.1, 608.2c: "exile it, then return that card to the battlefield;
+/// it gains first strike" reads the arrivals of the return of the exiled cards
+/// (`MovedWhere` of the exile): the put collects them (`COLLECT_NEXT`) and the
+/// keyword is one effect over that set.
+#[test]
+fn a_return_of_an_exiled_card_is_read_by_the_next_effect() {
+    use gx_ir::effect::Destination;
+    use gx_ir::filter::{Filter, ObjRef, Zone};
+    use gx_ir::library::{Chosen, Dest, Library};
+
+    let put = Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(ObjSet::MovedWhere(0, Box::new(Filter::Zone(Zone::Exile)))),
+        to: Dest::BattlefieldUnderOwner,
+        tapped: false,
+        controller: PlayerRef::You,
+    }));
+    let strike = Effect::Continuous(Continuous {
+        duration: gx_ir::continuous::Duration::EndOfTurn,
+        changes: vec![Change::GrantKeyword(Keyword::FirstStrike)],
+        on: Recipient::Objects(ObjSet::Created(1)),
+    });
+    let exile = Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile);
+    let c = codes(&sorcery(vec![exile, put, strike])).expect("compiles");
+    let at = |op| c.iter().position(|&x| x == op).unwrap_or(usize::MAX);
+    assert!(at(Opcode::CollectNext) < at(Opcode::AddEffect), "{c:?}");
+    assert_eq!(c.iter().filter(|&&x| x == Opcode::AddEffect).count(), 1, "{c:?}");
+}

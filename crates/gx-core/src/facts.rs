@@ -129,9 +129,9 @@ pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
     }
 }
 
-/// The four per-object this-turn history flags and their designation ids
-/// (`gx_state::facts`: bits 53 to 56, ids 46 to 49).
-const TURN_HISTORY_FLAGS: [(Field, u8); 4] = [
+/// The five per-object this-turn history flags and their designation ids
+/// (`gx_state::facts`: bits 53 to 57, ids 46 to 50).
+const TURN_HISTORY_FLAGS: [(Field, u8); 5] = [
     (
         gx_state::facts::ENTERED_THIS_TURN,
         gx_state::facts::id::ENTERED_THIS_TURN,
@@ -147,6 +147,10 @@ const TURN_HISTORY_FLAGS: [(Field, u8); 4] = [
     (
         gx_state::facts::DEALT_DAMAGE_THIS_TURN,
         gx_state::facts::id::DEALT_DAMAGE_THIS_TURN,
+    ),
+    (
+        gx_state::facts::ACTIVATED_THIS_TURN,
+        gx_state::facts::id::ACTIVATED_THIS_TURN,
     ),
 ];
 
