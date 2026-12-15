@@ -45,6 +45,7 @@ use core::mem::offset_of;
 
 use gx_prog::filter::Clause;
 use gx_prog::spell::{Leg, leg};
+use gx_prog::spell_legs;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -65,20 +66,23 @@ pub(super) const TOTAL_AT: usize = offset_of!(CastFrame, plan) + 14;
 
 /// Whether leg kind `k` taps permanents as its cost (CR 602.2b, 702.122a).
 pub(super) const fn taps(k: u8) -> bool {
-    matches!(k, leg::TAP_UNTAPPED | leg::TAP_POWER)
+    k == leg::TAP_UNTAPPED || spell_legs::taps_power(k)
 }
 
 /// The layer-7 power of the object in `si`, counters and pumps included
 /// (CR 613.4c), as the arithmetic the total sums; 0 for an object with no
-/// power (CR 208.5).
+/// power (CR 208.5). `crew` is whether the leg is crew's: only crew counts the
+/// bonus, saddle's total is the plain power (CR 702.171a).
 fn power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
+    crew: bool,
 ) -> i64 {
     let own = i64::from(gx_view::chars::power(&cx.d.view(), si).unwrap_or(0));
     // CR 702.122a: "crews Vehicles as though its power were 2 greater".
-    let bonus =
-        gx_view::chars::crew_bonus(&cx.d.view(), si) && !gx_state::mutant::on("crew-bonus-ignored");
+    let bonus = crew
+        && gx_view::chars::crew_bonus(&cx.d.view(), si)
+        && !gx_state::mutant::on("crew-bonus-ignored");
     own + if bonus {
         i64::from(gx_view::chars::ch_flag::spare::CREW_BONUS_POWER)
     } else {
@@ -100,7 +104,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return super::evidence::payable(cx, l, w);
     }
     let need = i64::from(l.n);
-    if l.kind != leg::TAP_POWER {
+    if !spell_legs::taps_power(l.kind) {
         let mut have = 0i64;
         each(cx, l, w, |_| {
             have += 1;
@@ -111,7 +115,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let set = fit_set(cx, l, w);
     let mut have = 0i64;
     for si in members(&set, 0) {
-        have += power(cx, si).max(0);
+        have += power(cx, si, l.kind == leg::TAP_POWER).max(0);
     }
     have >= need
 }
@@ -159,7 +163,7 @@ pub(in super::super) fn crew_payable<
         _ => {
             // No slot has this number, so no source is left out.
             let all = fit_set(cx, l, (seat, u16::MAX, false, None, None));
-            let total = members(&all, 0).map(|si| power(cx, si).max(0)).sum();
+            let total = members(&all, 0).map(|si| power(cx, si, true).max(0)).sum();
             crew.insert(Crew {
                 seat,
                 clause,
@@ -170,7 +174,11 @@ pub(in super::super) fn crew_payable<
     };
     let me = usize::from(me);
     let listed = c.all.get(me / 32).is_some_and(|w| w >> (me % 32) & 1 != 0);
-    let own = if listed { power(cx, me).max(0) } else { 0 };
+    let own = if listed {
+        power(cx, me, true).max(0)
+    } else {
+        0
+    };
     c.total - own >= i64::from(l.n)
 }
 
@@ -187,15 +195,16 @@ fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     l: &Leg,
     w: Who,
 ) -> SlotSet {
+    let crew = l.kind == leg::TAP_POWER;
     let all = fit_set(cx, l, w);
     let mut reach = i64::from(total(cx, f));
     for si in members(&all, 0) {
-        reach += power(cx, si).max(0);
+        reach += power(cx, si, crew).max(0);
     }
     let spare = reach - i64::from(l.n);
     let mut set = all;
     for si in members(&all, 0) {
-        if spare + power(cx, si).min(0) < 0
+        if spare + power(cx, si, crew).min(0) < 0
             && let Some(word) = set.get_mut(si / 32)
         {
             *word &= !(1 << (si % 32));
@@ -372,7 +381,7 @@ fn may_stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     l: &Leg,
 ) -> bool {
-    l.kind == leg::TAP_POWER && reached(total(cx, f), l.n)
+    spell_legs::taps_power(l.kind) && reached(total(cx, f), l.n)
 }
 
 /// Answers `DONE`: the leg is paid and the cost stage moves on (CR 702.122a).
@@ -406,7 +415,7 @@ pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     part: u8,
 ) -> Result<(), StepError> {
     let at = f.at as usize;
-    if l.kind == leg::TAP_POWER {
+    if spell_legs::taps_power(l.kind) {
         let set = open(cx, f, l, w);
         if set
             .get(si / 32)
@@ -422,7 +431,7 @@ pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         // CR 107.1b: a negative power lowers the total, so the word keeps its
         // sign; it saturates at the `i16` bounds, past which a total is over
         // or short of every `n` either way.
-        let t = i64::from(total(cx, f)) + power(cx, si);
+        let t = i64::from(total(cx, f)) + power(cx, si, l.kind == leg::TAP_POWER);
         let t = t.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
         cx.set(at + TOTAL_AT, 2, u64::from(t as u16))?;
     }

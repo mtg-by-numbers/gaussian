@@ -9,6 +9,7 @@ use std::mem::offset_of;
 use gx_core::control::{Decision, FrameKind, activate, frame_at};
 use gx_core::legal::operand::{Action, OBJECT_BASE, decode};
 use gx_prog::spell::leg;
+use gx_prog::spell_legs;
 use gx_state::event::EmitStore;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::{ce::part::Program, chars, derive::Buffer};
@@ -21,8 +22,10 @@ const TOTAL_AT: usize = offset_of!(CastFrame, plan) + 14;
 
 impl<P: Program> CanonSession<'_, P> {
     /// The power still missing when `d` picks a creature for such a cost (0 or
-    /// less once it is reached); `None` for any other decision.
-    pub(super) fn power_owed(&mut self, d: &Decision) -> Option<i32> {
+    /// less once it is reached), and whether the cost is crew's (only crew
+    /// counts the power bonus, CR 702.122a, not saddle, CR 702.171a); `None`
+    /// for any other decision.
+    pub(super) fn power_owed(&mut self, d: &Decision) -> Option<(i32, bool)> {
         let r = EmitStore::regions(self.g);
         let f = frame_at(r.frames, r.control.used, d.frame)?;
         if f.kind != FrameKind::Activate || f.pc != activate::stage::COSTS {
@@ -39,19 +42,21 @@ impl<P: Program> CanonSession<'_, P> {
             .book
             .ability_by_routine(word(offset_of!(CastFrame, ability))?)?;
         let l = ab.costs.get(usize::from(part & 15))?;
-        (l.kind == leg::TAP_POWER).then(|| i32::from(l.n) - i32::from(total))
+        spell_legs::taps_power(l.kind)
+            .then(|| (i32::from(l.n) - i32::from(total), l.kind == leg::TAP_POWER))
     }
 
     /// The power the creature option `code` adds to the total, as the engine
-    /// counts it: a creature that "crews Vehicles as though its power were 2
-    /// greater" adds that much more (CR 702.122a; `gx-core`'s `costs::tap`).
-    fn power_of(&mut self, code: u32) -> Option<i32> {
+    /// counts it: for crew (`crew`), a creature that "crews Vehicles as though
+    /// its power were 2 greater" adds that much more (CR 702.122a; `gx-core`'s
+    /// `costs::tap`); saddle adds the plain power (CR 702.171a).
+    fn power_of(&mut self, code: u32, crew: bool) -> Option<i32> {
         let Action::Choose { n } = decode(code) else {
             return None;
         };
         let slot = usize::try_from(n.checked_sub(OBJECT_BASE)?).ok()?;
         let v = self.d.view();
-        let bonus = if chars::crew_bonus(&v, slot) {
+        let bonus = if crew && chars::crew_bonus(&v, slot) {
             chars::ch_flag::spare::CREW_BONUS_POWER
         } else {
             0
@@ -62,13 +67,13 @@ impl<P: Program> CanonSession<'_, P> {
     /// The listing position to answer, unposed, when every creature of `codes`
     /// that helps is needed: without the weakest the rest do not reach the
     /// number.
-    pub(super) fn crew_pick(&mut self, owed: i32, codes: &[u32]) -> Option<u16> {
+    pub(super) fn crew_pick(&mut self, (owed, crew): (i32, bool), codes: &[u32]) -> Option<u16> {
         if owed <= 0 {
             return None;
         }
         let (mut first, mut sum, mut least) = (None, 0, i32::MAX);
         for (i, &c) in codes.iter().enumerate() {
-            let Some(p) = self.power_of(c).filter(|&p| p > 0) else {
+            let Some(p) = self.power_of(c, crew).filter(|&p| p > 0) else {
                 continue;
             };
             first = first.or(Some(i as u16));
@@ -81,11 +86,11 @@ impl<P: Program> CanonSession<'_, P> {
 
     /// Takes the creatures that do not help out of the options of `d`.
     pub(super) fn crew_options(&mut self, d: &Decision) {
-        if self.power_owed(d).is_none() {
+        let Some((_, crew)) = self.power_owed(d) else {
             return;
-        }
+        };
         let mut cands = std::mem::take(&mut self.cands);
-        cands.retain(|c| self.power_of(c.native_code).is_none_or(|p| p > 0));
+        cands.retain(|c| self.power_of(c.native_code, crew).is_none_or(|p| p > 0));
         self.cands = cands;
     }
 }
