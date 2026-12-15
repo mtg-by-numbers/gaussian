@@ -80,7 +80,7 @@ fn now() -> Instant {
 
 #[test]
 fn multidet_runs_four_redeals_and_votes_combat() {
-    let mut pol = policy((7, 4, 64, 250, 8), true);
+    let mut pol = policy((7, 4, 64, 0, 8), true);
     assert!([10, 11, 12].contains(&pol.choose(&priority_req(1, 3, 35))));
     assert_eq!((pol.stats().mapped_ok, pol.stats().fallbacks), (1, 0));
     assert!(stat(&pol, "search_calls") == 1 && stat(&pol, "determinizations_total") >= 4);
