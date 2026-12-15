@@ -252,7 +252,9 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             until,
         } => super::m1p::impulse::line(player, n, *choose_one, *until, c, t)?,
         Library::ExileHeld { .. } => super::m1p::impulse::held(x, c, t)?,
-        Library::LookArrange { .. } | Library::RevealArrange { .. } => {
+        Library::LookArrange { .. }
+        | Library::RevealArrange { .. }
+        | Library::RevealArrangeCounters { .. } => {
             super::m1p::look::arrange(x, c, t)?;
         }
         Library::PutFoundOnTop(n) => super::m1p::look::found_on_top(*n, c, t)?,

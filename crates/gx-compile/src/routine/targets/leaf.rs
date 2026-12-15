@@ -163,6 +163,18 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
             filter(pick, seen);
         }
+        Library::RevealArrangeCounters {
+            player,
+            n,
+            pick,
+            count,
+            ..
+        } => {
+            player_ref(*player, seen);
+            value(n, seen);
+            value(count, seen);
+            filter(pick, seen);
+        }
         Library::RevealUntilRest {
             player,
             filter: f,

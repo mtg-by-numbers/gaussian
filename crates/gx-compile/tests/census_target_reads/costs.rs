@@ -152,6 +152,18 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
                 value(v, seen);
             }
         }
+        Library::RevealArrangeCounters {
+            player,
+            n,
+            pick,
+            count,
+            ..
+        } => {
+            player_ref(*player, seen);
+            value(n, seen);
+            value(count, seen);
+            filter(pick, seen);
+        }
         Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
     }
 }

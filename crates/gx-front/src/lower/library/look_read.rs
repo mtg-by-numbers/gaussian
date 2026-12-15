@@ -99,6 +99,8 @@ fn rest_to(i: &Value, r0: i64, moved: i64) -> Option<&'static str> {
 /// The take's arguments: how many (`UpTo k` is an `Int`, else "Any" or
 /// "Exactly" and `take_n`), the filter, whether it is shown, the place, the
 /// `Move`'s result and the instructions the take used.
+type Take0 = (&'static str, bool);
+
 struct Take<'a> {
     count: Value,
     take_n: Option<i64>,
@@ -108,6 +110,8 @@ struct Take<'a> {
     moved: i64,
     used: usize,
     mandatory: bool,
+    /// The counter kind and count the card enters with (CR 122.6).
+    counters: Option<(&'a Value, &'a Value)>,
 }
 
 /// More cards than any look takes: a mandatory take of this many is of every
@@ -153,7 +157,38 @@ fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static st
         moved,
         used: 1,
         mandatory: every,
+        counters: None,
     })
+}
+
+/// A battlefield arrival under your control with one counter entry: whether it
+/// enters tapped, and the counter kind and count (CR 110.2a, 122.6).
+fn arrives_with(d: &Value) -> Option<(bool, (&Value, &Value))> {
+    let b = d.get("Battlefield")?;
+    let arr = field(b, "arrival");
+    let tapped = match arr.get("tapped") {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return None,
+    };
+    let [one] = arr.get("counters")?.arr()? else {
+        return None;
+    };
+    let [k, n] = one.arr()? else { return None };
+    let c = field(b, "controller");
+    let ok = !matches!(arr.get("controller"), Some(v) if !matches!(v, Value::Null))
+        && empty(arr.get("states"))
+        && c.get("Player").is_some_and(is_you);
+    ok.then_some((tapped, (k, n)))
+}
+
+/// The place a take goes and what it enters with: your hand, or the battlefield.
+fn take_dest(d: &Value) -> Option<(Take0, Option<(&Value, &Value)>)> {
+    match move_dest(d) {
+        Some((Dest::Zone(Destination::Hand), t)) => Some((("Hand", t), None)),
+        Some((Dest::Battlefield, t)) => Some((("Battlefield", t), None)),
+        _ => arrives_with(d).map(|(t, k)| (("Battlefield", t), Some(k))),
+    }
 }
 
 /// A take read from `body`; `None` when it does not read the looked-at cards.
@@ -213,10 +248,8 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
         return Some(Err("take"));
     }
     let dest = field(m, "destination");
-    let to = match move_dest(dest) {
-        Some((Dest::Zone(Destination::Hand), t)) => ("Hand", t),
-        Some((Dest::Battlefield, t)) => ("Battlefield", t),
-        _ => return Some(Err("to")),
+    let Some((to, counters)) = take_dest(dest) else {
+        return Some(Err("to"));
     };
     let allowed = match field(a, "constraints").arr().unwrap_or(&[]) {
         [] => true,
@@ -235,6 +268,7 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
         moved,
         used: i + 1,
         mandatory,
+        counters,
     }))
 }
 
@@ -350,7 +384,15 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     if !counted(n) {
         return Some((used, Err("count")));
     }
-    let Some(rest) = rest_at.and_then(|i| rest_to(i, r0, take.moved)) else {
+    // A take that enters with counters leaves the others where they are: a
+    // later instruction shuffles (CR 401.4).
+    let stays = take.counters.is_some() && !rest_at.is_some_and(|i| mentions(i, r0));
+    let rest = if stays {
+        Some("Stay")
+    } else {
+        rest_at.and_then(|i| rest_to(i, r0, take.moved))
+    };
+    let Some(rest) = rest else {
         return Some((used, Err("rest")));
     };
     let s = |v: &str| Value::Str(v.into());
@@ -367,6 +409,11 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     ];
     if let Some(k) = take.take_n {
         out.push(("take_n", Value::Int(k)));
+    }
+    if let Some((k, n)) = take.counters {
+        out.push(("counter", k.clone()));
+        out.push(("count", n.clone()));
+        out.push(("moved", Value::Int(take.moved)));
     }
     if head == "Reveal" {
         out.push(("reveal_all", Value::Bool(true)));

@@ -6,6 +6,7 @@
 //! |---|---|---|
 //! | `LookAt(Take(1, Top, your library))` + `Optional(MoveTopCard(you, filter, your hand, reveal))` | `Library::LookArrange { n: 1, pick, take: UpTo(1), reveal, to: Hand, rest: Top }` | 701.20e, 701.20a, 401.4 |
 //! | a `LookAt` or `Reveal` of `Take(n, Top, your library)`, a take of the looked-at cards, the rest to the graveyard or the bottom at random (read part by part by [`look_read`], which names the part it refuses: `shape:look <part>`) | `Library::LookArrange { player: You, n, pick, take, reveal, to, tapped, rest }` or `Library::RevealArrange` (a reveal) | 701.20a, 701.20e, 608.2d, 401.4 |
+//! | a `Reveal` of `Take(n, Top, your library)`, a mandatory take of one card that enters the battlefield under you with one counter entry, no rest instruction | `Library::RevealArrangeCounters { n, pick, take, tapped, counter, count, rest: Stay }`, its effect answering for the `Move`'s result so a later `Transition { After }` reads it as `Created(i)` (`entered_ref`) | 701.20a, 122.6, 608.2c |
 //! | `Reveal(Take(1, Top, P's library))` + `MoveTopCard(P, filter, battlefield under its owner \| P's hand)`, no `Optional` | `Library::RevealArrange { player: P, n: 1, pick, take: Exactly(1), to, rest: Top }` | 701.20a, 110.2a |
 //! | right before that chain, with P the owner of object O: `Move(One(O) -> Library, Shuffled)` | the same move to the top, then `Shuffle(One(P))` | 701.24a |
 //! | after a `Search` `i`: `Shuffle(you, excluding Selected(i))` + `ReorderLibrary(you, Top, Chosen, Selected(i))` | `Library::Shuffle(you)` + `Library::PutFoundOnTop(0)` | 701.23a, 401.4 |
@@ -269,7 +270,18 @@ fn match_look(ins: &[Value], at: usize) -> Option<(usize, Value)> {
         Ok(parts) => obj(parts),
         Err(part) => obj(vec![("refuse", Value::Str(part.into()))]),
     };
-    Some((used, synthetic(LOOK, a)))
+    // A take that enters with counters is read by a later instruction as the
+    // result of its `Move` (CR 608.2c).
+    let moved = a.get("moved").and_then(Value::int);
+    let mut one = synthetic(LOOK, a);
+    if let Some(r) = moved
+        && let Value::Obj(m) = &mut one
+        && let Some((_, Value::Obj(x))) = m.iter_mut().find(|(k, _)| k == "args")
+        && let Some((_, res)) = x.iter_mut().find(|(k, _)| k == "result")
+    {
+        *res = Value::Int(r);
+    }
+    Some((used, one))
 }
 
 /// `Reveal(Take 1 of P's library)` then `MoveTopCard` by P of a passing card
@@ -621,9 +633,27 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
         Some("Graveyard") => Rest::Graveyard,
         Some("Bottom") => Rest::Bottom,
         Some("BottomChosen") => Rest::BottomChosen,
+        Some("Stay") => Rest::Stay,
         _ => Rest::Top,
     };
     let n = number(field(a, "n"))?;
+    // CR 122.6: a card that enters with counters is a reveal's put onto the
+    // battlefield; a look has no such arrival.
+    if let Some(kind) = a.get("counter") {
+        if !bool_of("reveal_all") || to != Dest::Battlefield {
+            return Err(shape("look to"));
+        }
+        return Ok(Effect::Library(Box::new(Library::RevealArrangeCounters {
+            player: PlayerRef::You,
+            n,
+            pick,
+            take,
+            tapped: bool_of("tapped"),
+            counter: crate::lower::counter::object_kind(kind)?,
+            count: number(field(a, "count"))?,
+            rest,
+        })));
+    }
     // CR 701.20a: every card is revealed, from the named player's library.
     if bool_of("reveal_all") {
         let player = match field(a, "player") {
