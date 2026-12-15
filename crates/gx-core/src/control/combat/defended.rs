@@ -264,6 +264,7 @@ pub(crate) fn defender_code<B: ?Sized>(
 
 /// [`YOUR_WALKER`](gx_prog::filter::defender::YOUR_WALKER) when the attacker in
 /// slot `si` attacks a planeswalker that `you` controls now (CR 508.1b, 506.4c),
+/// [`OTHER_WALKER`](gx_prog::filter::defender::OTHER_WALKER) for another seat's,
 /// else [`NONE`](gx_prog::filter::defender::NONE): a battle is neither (CR
 /// 310.8), and a planeswalker that left, stopped being one or changed
 /// controller is not one of yours, though the creature stays attacking.
@@ -275,7 +276,7 @@ fn walker_code<B: ?Sized>(
     (si, you): (usize, u8),
     f: &Filter,
 ) -> u8 {
-    use gx_prog::filter::defender::{NONE, YOUR_WALKER};
+    use gx_prog::filter::defender::{NONE, OTHER_WALKER, YOUR_WALKER};
     if !f.reads_walker() || gx_state::mutant::on("attacking-walker-not-counted") {
         return NONE;
     }
@@ -288,11 +289,20 @@ fn walker_code<B: ?Sized>(
     let Some(e) = chars::get(v, usize::from(slot)) else {
         return NONE;
     };
-    let mine = e.controller() == you || gx_state::mutant::on("attacking-walker-any-controller");
-    if chars::types(&e) & ty::PLANESWALKER != 0 && mine {
-        YOUR_WALKER
-    } else {
+    if chars::types(&e) & ty::PLANESWALKER == 0 {
+        return NONE;
+    }
+    // CR 506.4c: its controller now; an opponent's is the other relation's.
+    if e.controller() == you || gx_state::mutant::on("attacking-walker-any-controller") {
+        if gx_state::mutant::on("attacking-your-walker-is-an-opponents") {
+            OTHER_WALKER
+        } else {
+            YOUR_WALKER
+        }
+    } else if gx_state::mutant::on("attacking-opponents-walker-not-counted") {
         NONE
+    } else {
+        OTHER_WALKER
     }
 }
 

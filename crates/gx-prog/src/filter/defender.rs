@@ -24,6 +24,11 @@ pub const OTHER: u8 = 2;
 /// [`OTHER`] only (what the compiler emits), so it reads the value 3 as neither:
 /// the creature attacks no player (CR 508.1b).
 pub const YOUR_WALKER: u8 = 3;
+/// Bit set (with a [`NONE`] seat code) when it attacks a planeswalker another
+/// seat than the ability's controller controls now (CR 508.1b, 506.4c). Filled
+/// only for a filter with an
+/// [`ATTACKING_SEAT_OR_WALKER`](super::atom::ATTACKING_SEAT_OR_WALKER) atom.
+pub const OTHER_WALKER: u8 = 1 << 3;
 /// Mask of the seat code bits (`NONE`, `YOU`, `OTHER`, `YOUR_WALKER`) in [`Candidate::defender`](super::Candidate::defender).
 pub const SEAT_MASK: u8 = 0x03;
 /// Bit in [`Candidate::defender`](super::Candidate::defender) set when the
@@ -35,6 +40,12 @@ pub const UNBLOCKED: u8 = 1 << 2;
 pub const fn seat_or_walker(word: u8) -> i16 {
     let s = word & SEAT_MASK;
     (s == YOU || s == YOUR_WALKER) as i16
+}
+
+/// 1 when `word` attacks an opponent or a planeswalker an opponent controls,
+/// else 0 (CR 508.1b, 506.4c, 102.3).
+pub const fn other_or_walker(word: u8) -> i16 {
+    (word & SEAT_MASK == OTHER || word & OTHER_WALKER != 0) as i16
 }
 
 /// Whether `word` marks an unblocked attacking creature (CR 509.1h).

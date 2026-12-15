@@ -146,7 +146,8 @@ pub const FAMILY: u8 = 32;
 /// It is attacking the ability's controller or a planeswalker that controller
 /// controls (CR 508.1b, 506.4c): `EQ` is, `NE` is not. Read against
 /// [`Candidate::defender`]'s seat code, true for [`defender::YOU`] and
-/// [`defender::YOUR_WALKER`].
+/// [`defender::YOUR_WALKER`]. With `value` [`defender::OTHER`]: another seat or
+/// a planeswalker another seat controls ([`defender::OTHER_WALKER`]).
 pub const ATTACKING_SEAT_OR_WALKER: u8 = 33;
 /// The candidate has the same name as earlier target `value` (`value <
 /// MAX_TARGET_REFS`; CR 201.2a, 115.3, 608.2c): `EQ` shares it, `NE` does not.
