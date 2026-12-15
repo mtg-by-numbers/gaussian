@@ -46,6 +46,7 @@ files! {
     seed_u64 = "seed_u64.rs",
     session = "session.rs",
     session_life = "session_life.rs",
+    shadow_no_leak = "shadow_no_leak.rs",
     shadow_prog = "shadow_prog.rs",
     shadow_stage = "shadow_stage.rs",
     soak = "soak.rs",
