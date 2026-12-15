@@ -1,0 +1,76 @@
+# CR 702.46b: each instance of soulshift triggers separately. The stand-in
+# creature has two dies triggers of that shape, each returning a target Spirit
+# card of its controller's graveyard to hand. When it dies, both trigger: one
+# Spirit card is named by each, so two cards leave the graveyard together and a
+# non-Spirit card stays. Four seats: the triggers are its controller's only.
+scenario a-creature-with-two-soulshifts-returns-two-spirit-cards
+cites 702.46 702.46b
+source cr-rule 702.46b
+seats 4
+format commander
+tag keyword trigger target multiplayer
+def "Twin Medium" creature 2/2 triggered dies this "MOVE r0, #1, #0; RET" target graveyard-card where you-own where subtype Spirit triggered dies this "MOVE r0, #1, #0; RET" target graveyard-card where you-own where subtype Spirit
+def "Pale Wisp" creature 1/1 subtype Spirit
+def "Dull Hound" creature 1/1 subtype Hound
+
+[setup]
+card p1 battlefield "Twin Medium" as @medium
+card p1 graveyard "Pale Wisp" as @wisp_a
+card p1 graveyard "Pale Wisp" as @wisp_b
+card p1 graveyard "Dull Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @medium
+
+[expect]
+zone @medium graveyard
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 choose
+offered target @wisp_a
+not-offered target @hound
+
+[actions]
+p1 choose target @wisp_a
+
+[expect]
+decision p1 choose
+offered target @wisp_b
+
+[actions]
+p1 choose target @wisp_b
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# One of the two triggers has resolved; the other still waits.
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wisp_a hand
+zone @wisp_b hand
+zone @hound graveyard
