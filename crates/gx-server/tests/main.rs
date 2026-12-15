@@ -40,6 +40,7 @@ files! {
     record = "record.rs",
     restricted_mana_owed = "restricted_mana_owed.rs",
     round_picks_ask = "round_picks_ask.rs",
+    sbagent_wire = "sbagent_wire.rs",
     search_seat = "search_seat.rs",
     seats_autopay = "seats_autopay.rs",
     seed_u64 = "seed_u64.rs",
