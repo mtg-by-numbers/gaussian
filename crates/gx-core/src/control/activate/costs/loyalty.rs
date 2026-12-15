@@ -431,7 +431,10 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                         break;
                     }
                     if r.links.get(i).is_some_and(|rec| {
-                        crate::marks::link::is_per_turn(rec.link)
+                        (crate::marks::link::is_per_turn(rec.link)
+                            // CR 611.2a, 500.1: a rule until its seat's next
+                            // turn outlasts this one; that turn's start ends it.
+                            && !crate::marks::turn_rule::lasts(rec))
                             || (rec.link >= ACT_LIMIT_BIT && rec.value != turn)
                             // Engine point `exhaust-mark-swept-each-turn` (CR
                             // 702.177a): wrong, a spent "only once" mark is

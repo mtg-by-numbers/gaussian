@@ -17,6 +17,10 @@
 //! the controller (CR 702.11c, "you gain hexproof until end of turn"). Every
 //! other rule keeps today's refusals, and so does any player but the controller.
 //!
+//! Hexproof also lowers with `UntilNextTurn` of the controller (CR 611.2a,
+//! 500.1) to [`Effect::TurnRuleUntilYourNextTurn`]; a land-play rule with that
+//! duration keeps the refusal, and so does another player's turn.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::{args, kind};
@@ -61,8 +65,10 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
 /// One `Operation` by kind: `CreateContinuousEffect` over the controller with
 /// one land-play rule for the turn is this lane's, else today's lowering.
 fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
+    let d = a.get("duration").unwrap_or(&Value::Null);
+    let until = super::super::effects::your_next_turn(d);
     if k != "CreateContinuousEffect"
-        || a.get("duration").and_then(Value::str) != Some("EndOfTurn")
+        || !(d.str() == Some("EndOfTurn") || until)
         || kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source")
         || !matches!(
             a.get("evaluation").and_then(Value::str),
@@ -83,7 +89,16 @@ fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
         return Some(Err(e));
     }
     if name == "GrantKeyword" {
-        return Some(Ok(Effect::TurnRule(Rule::Hexproof)));
+        let rule = Rule::Hexproof;
+        return Some(Ok(if until {
+            Effect::TurnRuleUntilYourNextTurn(rule)
+        } else {
+            Effect::TurnRule(rule)
+        }));
+    }
+    // CR 305.2: land plays are counted for one turn only.
+    if until {
+        return None;
     }
     Some(super::super::player_rule::land_plays(n).map(|n| Effect::TurnRule(Rule::ExtraLands(n))))
 }

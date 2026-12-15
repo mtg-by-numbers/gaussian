@@ -138,3 +138,34 @@ fn another_duration_still_refuses() {
     let game = land_plays(1, "LiveObjects").replace("EndOfTurn", "Indefinite");
     assert!(effect_of(&game).is_err());
 }
+
+/// The duration "until your next turn" of the controller (CR 611.2a, 500.1).
+const UNTIL_YOURS: &str = r#"{"UntilNextTurn": {"kind": "AbilityController"}}"#;
+
+fn hexproof_until(d: &str) -> String {
+    land_plays(1, "LiveObjects")
+        .replace(
+            r#"{"AdditionalLandPlays": {"Exactly": {"args": 1, "kind": "Constant"}}}"#,
+            r#"{"GrantKeyword": "Hexproof"}"#,
+        )
+        .replace(r#""EndOfTurn""#, d)
+}
+
+/// "You gain hexproof until your next turn" lowers to the rule that outlasts the
+/// turn (CR 611.2a, 500.1); this was `EffectEvaluation::LiveObjects`.
+#[test]
+fn hexproof_until_your_next_turn_lowers() {
+    assert_eq!(
+        effect_of(&hexproof_until(UNTIL_YOURS)),
+        Ok(vec![Effect::TurnRuleUntilYourNextTurn(Rule::Hexproof)])
+    );
+}
+
+/// Another player's turn, and a land-play rule with this duration, keep the refusal.
+#[test]
+fn the_duration_for_other_rules_and_players_still_refuses() {
+    let other = r#"{"UntilNextTurn": {"kind": "Each"}}"#;
+    assert!(effect_of(&hexproof_until(other)).is_err());
+    let lands = land_plays(1, "LiveObjects").replace(r#""EndOfTurn""#, UNTIL_YOURS);
+    assert!(effect_of(&lands).is_err());
+}
