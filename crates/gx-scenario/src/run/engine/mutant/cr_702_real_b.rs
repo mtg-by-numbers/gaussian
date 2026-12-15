@@ -18,7 +18,7 @@ group! {
     /// (wrong, CR 702.177a).
     ExhaustMarkSweptEachTurn,
     /// Mobilize makes one Warrior token, whatever its N (wrong, CR 702.181).
-    MobilizeAmountIgnored,
+    MobilizeOneWarrior,
     /// Station puts one charge counter, whatever the tapped creature's power
     /// (wrong, CR 702.184).
     StationOneCounter,
@@ -39,7 +39,7 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::OffspringCostFree => Some("offspring-cost-free"),
-        M::MobilizeAmountIgnored => Some("mobilize-amount-ignored"),
+        M::MobilizeOneWarrior => Some("mobilize-amount-ignored"),
         M::StationOneCounter => Some("station-puts-one-counter"),
         _ => None,
     }
@@ -67,7 +67,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-exhaust-creature-uses-each-ability-once"],
     ),
     (
-        M::MobilizeAmountIgnored,
+        M::MobilizeOneWarrior,
         &["702.181"],
         &["a-real-mobilize-creature-makes-attacking-warriors-that-leave-at-the-end-step"],
     ),
@@ -88,7 +88,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OffspringCostFree, "gx-front::lower::mech::kw2::offspring"),
     (M::ExhaustKeyShared, "gx-core::control::activate::costs"),
     (M::ExhaustMarkSweptEachTurn, "gx-core::control::activate::costs::loyalty"),
-    (M::MobilizeAmountIgnored, "gx-front::lower::mech::kw3::mobilize"),
+    (M::MobilizeOneWarrior, "gx-front::lower::mech::kw3::mobilize"),
     (M::StationOneCounter, "gx-front::lower::mech"),
     (M::WarpExileUnmarked, "gx-core::trigger::inherent"),
 ];

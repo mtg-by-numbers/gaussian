@@ -263,6 +263,8 @@ pub(super) fn verdicts(
                 sideboard: side,
             };
             let own = super::mutant::cr_8_903::deck_pool(mutation, &pool, cmdrs, main);
+            let mut format = format;
+            super::mutant::cr_8_903::deck_size(mutation, cmdrs.len(), &mut format);
             match check(&format, own.as_deref().unwrap_or(&pool), &deck) {
                 Ok(()) => "legal".to_string(),
                 Err(DeckError::Size(_)) => "size".to_string(),

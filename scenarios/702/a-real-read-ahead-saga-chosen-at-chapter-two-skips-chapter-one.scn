@@ -1,0 +1,56 @@
+# Read ahead (CR 702.155a, 702.155b): a real three-chapter Saga with read ahead
+# (Oracle id 9b87b4cd-4fb9-4bb3-b4c0-de1fcc6f44a2) poses the chapter choice as
+# it is cast. Answer 1 is chapter II: it enters with two lore counters, the
+# skipped chapter I never triggers (no cards drawn), and chapter II makes a
+# creature token.
+scenario a-real-read-ahead-saga-chosen-at-chapter-two-skips-chapter-one
+cites 702.155 702.155b
+source cr-rule 702.155b
+seats 4
+format commander
+tag keyword counter saga oracle
+def "Skipped Chapters" oracle 9b87b4cd-4fb9-4bb3-b4c0-de1fcc6f44a2
+
+[setup]
+card p1 hand "Skipped Chapters" as @saga
+mana p1 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+offered choose 2
+not-offered choose 3
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @saga battlefield
+now-counter @saga lore 2
+count p1 stack 1
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 battlefield 2
+count p1 hand 0

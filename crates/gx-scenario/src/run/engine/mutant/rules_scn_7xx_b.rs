@@ -80,6 +80,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SagaFinalIsFirstChapter, &["715.2e"], &["the-final-chapter-is-the-greatest-number-not-the-count-of-chapters"]),
     (M::SagaEntersWithTwoLore, &["715.3a"], &["a-saga-enters-with-a-lore-counter-and-chapter-i-triggers"]),
     (M::ReadAheadEntersWithOne, &["715.3b"], &["read-ahead-choosing-chapter-3-triggers-only-chapter-iii-that-turn"]),
+    (M::ReadAheadEntersWithOne, &["702.155"], &["a-real-read-ahead-saga-chosen-at-chapter-two-skips-chapter-one"]),
     (M::InsetSpellKeepsCardFace, &["716.2"], &["an-adventurer-inset-is-an-instant-or-sorcery-with-its-own-cost"]),
     (M::LevellessClassHasEveryAbility, &["717.2d"], &["a-class-enters-at-level-one-with-its-first-abilities"]),
     (M::PrepareCardShowsSpellFace, &["723.4"], &["the-prepare-spell-is-never-cast-from-its-card"]),

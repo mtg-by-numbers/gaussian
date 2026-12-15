@@ -1,0 +1,27 @@
+# Damage dealt to a player by a source with infect is not life loss: that
+# player gets that many poison counters instead (CR 702.90b). A real 2/2
+# creature with infect (Oracle id 02d4fe7d-ade4-40b1-b323-73a52c440525)
+# attacks p2 and is not blocked: p2 stays at 20 life with two poison counters.
+scenario a-real-infect-creature-gives-a-player-poison-and-no-life-loss
+cites 702.90b
+source cr-rule 702.90b
+seats 2
+format duel
+tag combat keyword damage oracle
+def "Rot Stand-in" oracle 02d4fe7d-ade4-40b1-b323-73a52c440525
+
+[setup]
+card p1 battlefield "Rot Stand-in" as @rot
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @rot p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 20
+poison p2 2

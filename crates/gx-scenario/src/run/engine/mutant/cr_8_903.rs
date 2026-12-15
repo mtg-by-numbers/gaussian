@@ -52,6 +52,9 @@ group! {
     /// Two partner commanders' deck takes the first commander's colour
     /// identity alone, not the union of both (CR 702.124c).
     PartnerIdentityFirstOnly,
+    /// A partner deck's size leaves the second commander out of the count, so
+    /// the hundred-card deck is one short (CR 702.124b).
+    PartnerSecondNotCounted,
     /// A card's own text that changes how many copies of it a deck may hold
     /// is not read before the game: the format row's limit applies (CR 113.6n).
     OwnCopyLimitIgnored,
@@ -99,6 +102,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PartnerIdentityFirstOnly,
         &["702.124c"],
+        &["two-real-partner-commanders-make-a-legal-hundred-card-deck"],
+    ),
+    (
+        M::PartnerSecondNotCounted,
+        &["702.124b"],
         &["two-real-partner-commanders-make-a-legal-hundred-card-deck"],
     ),
 ];
@@ -160,6 +168,16 @@ pub(in crate::run::engine) fn deck_rule(m: Mutation, f: &mut DeckFacts) {
 
 /// The Commander row of `gx_prog::format::FORMATS`.
 const COMMANDER_ROW: u8 = 0;
+
+/// The format row as the deck check reads it for a deck with `commanders`
+/// commanders: with two, the second is left out of the count (CR 702.124b
+/// broken), so one more card is wanted.
+pub(in crate::run::engine) fn deck_size(m: Mutation, commanders: usize, f: &mut Format) {
+    if m == Mutation::PartnerSecondNotCounted && commanders == 2 {
+        f.deck_min += 1;
+        f.deck_max = f.deck_max.map(|n| n + 1);
+    }
+}
 
 /// The format row as the deck check reads it.
 pub(in crate::run::engine) fn deck_format(m: Mutation, f: &mut Format) {

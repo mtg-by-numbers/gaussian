@@ -140,6 +140,11 @@ where
     if kw & chars::kw::TOXIC == 0 || !gx_state::mutant::on("toxic-damage-loses-no-life") {
         put(hit);
     }
+    // Engine point (CR 702.90b): infect damage to a player is poison and no
+    // life loss; wrong, the player loses that much life as well.
+    if kw & chars::kw::INFECT != 0 && gx_state::mutant::on("infect-player-also-loses-life") {
+        put(Event::lose_life(ev.batch, to as u8, n, src));
+    }
     if kw & chars::kw::TOXIC != 0
         && ev.flags() & 1 != 0
         && let Some(e) = event(g, d, pcx, src_ch, ev, to as u8)?

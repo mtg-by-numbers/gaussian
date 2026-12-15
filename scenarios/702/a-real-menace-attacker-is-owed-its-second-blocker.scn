@@ -1,0 +1,49 @@
+# A creature with menace can't be blocked except by two or more creatures (CR
+# 702.111b). A real menace creature (Oracle id
+# 124cf15a-587a-4f1f-a943-f462072f2098) attacks p2, who has two real creatures
+# able to block: with one declared on it, the declaration cannot end, and it
+# may end once the second is declared too.
+scenario a-real-menace-attacker-is-owed-its-second-blocker
+cites 702.111b
+source cr-rule 702.111b
+seats 2
+format duel
+tag combat keyword oracle
+def "Menace Giant" oracle 124cf15a-587a-4f1f-a943-f462072f2098
+def "Stand-in Elephant" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+
+[setup]
+card p1 battlefield "Menace Giant" as @giant
+card p2 battlefield "Stand-in Elephant" as @e1
+card p2 battlefield "Stand-in Elephant" as @e2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @giant p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+done-offered
+offered block @e1 @giant
+offered block @e2 @giant
+
+[actions]
+p2 block @e1 @giant
+
+[expect]
+done-not-offered
+offered block @e2 @giant
+
+[actions]
+p2 block @e2 @giant
+
+[expect]
+blocking @e1
+blocking @e2
+blocked @giant
