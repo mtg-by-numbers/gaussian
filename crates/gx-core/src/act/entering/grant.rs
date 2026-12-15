@@ -103,6 +103,9 @@ pub(crate) struct Entering {
     /// Whether it is a token the move creates (CR 111.1): a granted choice
     /// for "creatures that aren't tokens" skips it.
     token: bool,
+    /// Whether `face` is the card it enters as a copy of, not the card that moves
+    /// (CR 614.12, 707.5).
+    copied: bool,
 }
 
 impl Entering {
@@ -115,6 +118,11 @@ impl Entering {
     /// The copy-exception patch the face has.
     pub(crate) const fn patch(&self) -> u8 {
         self.patch
+    }
+
+    /// The face it enters as when that is a copied card's, not its own.
+    pub(crate) const fn copied_face(&self) -> Option<(u16, u8)> {
+        if self.copied { Some(self.face) } else { None }
     }
 
     pub(crate) const fn controller(&self) -> u8 {
@@ -194,6 +202,7 @@ impl Entering {
             colours: 0,
             sig: None,
             token: false,
+            copied: false,
         }
     }
 
@@ -222,6 +231,7 @@ impl Entering {
             face: (card, face),
             sig: None,
             token: false,
+            copied: false,
         }
     }
 }
@@ -245,6 +255,28 @@ fn matches_entering(e: &Entering, prog: &dyn Program, gr: &Grant, subtype: u16) 
 /// 701.58a), or when a token copies a face-down permanent's profile
 /// (`copy_val::PROFILE`, CR 707.2); else its printed face.
 pub(crate) fn entering_info<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &[Event],
+    si: usize,
+    ev: &Event,
+    down: Option<u8>,
+) -> Option<Entering> {
+    let mut ent = printed_info(g, prog, rows, si, ev, down)?;
+    // CR 616.1c, 614.12a, 707.5: the copy its controller chose is applied before any other
+    // replacement effect, so the object is read as the copied card it enters as.
+    if down.is_none()
+        && let Some(v) = super::copying::staged_copy(rows, ev)
+        && copy_val::face(v) & copy_val::PROFILE == 0
+    {
+        let f = (copy_val::card(v), copy_val::face(v));
+        ent = Entering::face((g, prog), f, (copy_val::patch(v), ent.ctl));
+        ent.copied = true;
+    }
+    Some(ent)
+}
+
+fn printed_info<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     rows: &[Event],
@@ -299,17 +331,7 @@ pub(crate) fn entering_read<G: EmitStore + ?Sized>(
     let si = gx_state::store::ObjRef::from_u32(ev.a).slot as usize;
     let down = super::face_down_profile(staged, ev);
     let mut ent = entering_info(g, prog, staged, si, ev, down)?;
-    let mut face = super::meld::face(staged, ev);
-    // CR 616.1c, 614.12a, 707.5: the copy its controller chose is applied before any other
-    // replacement effect, so the object is read as the copied card it enters as.
-    if down.is_none()
-        && let Some(v) = super::copying::staged_copy(staged, ev)
-        && copy_val::face(v) & copy_val::PROFILE == 0
-    {
-        let f = (copy_val::card(v), copy_val::face(v));
-        ent = Entering::face((g, prog), f, (copy_val::patch(v), ent.ctl));
-        face = Some(f);
-    }
+    let face = ent.copied_face().or_else(|| super::meld::face(staged, ev));
     if ent.printed
         && !gx_state::mutant::on("repl-entering-read-printed")
         && let Some((p, _)) = super::remove_all::project_in(g, prog, ch, (si, face, ent.patch), ev)

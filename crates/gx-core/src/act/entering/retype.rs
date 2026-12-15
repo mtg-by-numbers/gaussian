@@ -27,6 +27,12 @@ fn face_of<G: EmitStore + ?Sized>(
     si: usize,
     ev: &Event,
 ) -> Option<(u16, u8)> {
+    // CR 616.1c, 707.5: the copy chosen first is the card it enters as.
+    if let Some(v) = super::copying::staged_copy(rows, ev)
+        && copy_val::face(v) & copy_val::PROFILE == 0
+    {
+        return Some((copy_val::card(v), copy_val::face(v)));
+    }
     if ev.cause == Cause::Create as u8 {
         let face = (ev.b >> 16) as u8;
         return (face & copy_val::PROFILE == 0).then_some((ev.b as u16, face));
@@ -97,7 +103,13 @@ where
 {
     if ent.is_printed()
         && !gx_state::mutant::on("entry-grant-reads-printed-only")
-        && let Some((p, _)) = remove_all::project(g, d, pcx, (target.0, target.1, ent.patch()), ev)?
+        && let Some((p, _)) = remove_all::project(
+            g,
+            d,
+            pcx,
+            (target.0, ent.copied_face().or(target.1), ent.patch()),
+            ev,
+        )?
     {
         ent.project(p);
     }
@@ -168,9 +180,34 @@ where
             .find(|p| p.1 != 0 && p.0 == id)
             .map_or(0, |p| p.1);
         if n > was {
+            // The counters are put in after phase 1 has run, so a replacement
+            // of counters going on a permanent would not see them.
+            refuse_when_counters_replaced(g, d, pcx)?;
             put(rows, (i + 1, ev.batch, me, seat), (id, n - was))?;
             changed = true;
         }
     }
     Ok(changed)
+}
+
+/// Refuses by name when any replacement of counters put on something is in
+/// play (CR 614.12, 616.1f): [`after_type`] adds its counters after the stage
+/// that applies such an effect, so it would leave them unmodified. Nothing
+/// compiles to such an effect today; when one does, either the added row goes
+/// through that stage or this refusal and the effect's lowering are lifted
+/// together.
+fn refuse_when_counters_replaced<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+) -> Result<(), ReplError>
+where
+    G::Derived: Buffer,
+{
+    gx_view::repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
+    let idx = gx_view::repl_index::read(&*d)?;
+    if idx.kinds() & K::AddCounters.mask() != 0 {
+        return Err(ReplError::EntryCounterReplaced);
+    }
+    Ok(())
 }

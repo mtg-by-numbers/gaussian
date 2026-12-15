@@ -1,0 +1,62 @@
+# Four seats. Two permanents enter in one batch and each chooses a creature
+# type as it enters (CR 614.12a). The one that chooses the granter's type has
+# the grant's counter (CR 614.12, 616.1f) and the other, which chooses another
+# type, has none: each answer is read for its own object, whichever order the
+# two are asked in.
+scenario two-permanents-entering-together-each-take-the-type-they-chose
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag replace entry choice subtype batch multiplayer
+def "Dawn Warden" creature 2/2 subtype Angel cost {0} enters-choose-type grant-entry chosen 1
+def "Tide Ally" creature 1/1 subtype Merfolk cost {0}
+def "Own Pup" creature 1/1 cost {0} enters-choose-type static add-chosen-type self
+def "Stand-in Recall" sorcery cost {0} target graveyard-card target graveyard-card does "BATCH_OPEN; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; BATCH_CLOSE; RET"
+
+[setup]
+card p1 hand "Dawn Warden" as @warden
+card p1 hand "Stand-in Recall" as @recall
+card p1 graveyard "Own Pup" as @first
+card p1 graveyard "Own Pup" as @second
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warden
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Angel
+p1 cast @recall
+p1 choose target @first
+p1 choose target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Merfolk
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Angel
+
+[expect]
+zone @first battlefield
+counter @first +1/+1 0
+power @first 1
+zone @second battlefield
+counter @second +1/+1 1
+power @second 2

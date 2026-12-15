@@ -593,6 +593,7 @@ where
         let n = super::counted_amount(g, d, pcx, c, (si, &mv))?;
         grant::add_counter(&mut acc, e.counters[0].0, n)?;
     }
+    at = copy_grants(g, d, pcx, rows, (&mv, si, me, at), (&mut acc, &e))?;
     for (id, n) in acc {
         if n == 0 {
             break;
@@ -602,6 +603,34 @@ where
     }
     echo_and_prepared(g, pcx, rows, (at, si, me, &mv), &e)?;
     Ok(used)
+}
+
+/// Adds the counters and posed choices the grants of battlefield permanents give the object `me`
+/// as the card it copies (CR 616.1c, 614.12), into `acc` and the rows at `at`; returns the next row.
+fn copy_grants<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (mv, si, me, at): (&Event, usize, u32, usize),
+    (acc, own): (&mut grant::Counters, &Entry),
+) -> Result<usize, ReplError>
+where
+    G::Derived: Buffer,
+{
+    if !pcx.prog.has_entry_grants() || gx_state::mutant::on("entry-copy-meets-no-grants") {
+        return Ok(at);
+    }
+    let mut granters = grant::Granters::read(g, d, pcx)?;
+    let k = (
+        si,
+        super::meld::face(rows.rows(), mv),
+        me,
+        at,
+        None,
+        Some(*own),
+    );
+    Ok(own::granted((g, d, pcx), (rows, &mut granters, acc), k, mv)?.0)
 }
 
 /// Stages the echo seat row and the prepared rows of the entry `e` of the object `me` at `at`.

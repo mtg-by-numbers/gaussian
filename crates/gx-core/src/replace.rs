@@ -112,6 +112,11 @@ pub enum ReplError {
     /// `routine::REPEAT` met a `Cause::Create` row: staged creations carry
     /// a pre-picked slot, so copying the row would collide at fold time.
     RepeatCreate,
+    /// An entry choice switched on a counter grant while a replacement of
+    /// entering counters is in play. The second pass puts those counters in
+    /// after the stage that applies it, so it refuses the pair by name rather
+    /// than leave the counters unmodified (CR 614.12, 616.1f).
+    EntryCounterReplaced,
 }
 
 impl From<DeriveError> for ReplError {
