@@ -174,6 +174,12 @@ group! {
     /// A real card's two piles are not cut apart: the rest keeps the cards the separator
     /// picked, so an object is in both piles (wrong, CR 700.3a).
     PilesOverlap,
+    /// A real card's "an opponent chooses one of those piles" has the card's controller
+    /// choose the pile (wrong, CR 700.3).
+    PilesYouChoose,
+    /// A real card's chosen pile is treated as one object: one card of it goes to the hand
+    /// and the rest of the pile goes with the other pile (wrong, CR 700.3b).
+    PileIsOneObject,
     /// A delayed trigger over the token its creating ability made holds
     /// nothing, so the token is never sacrificed (wrong, CR 603.7c).
     HeldCreatedEmpty,
@@ -418,6 +424,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reveals-five-cards-and-an-opponent-separates-them-into-two-piles"],
     ),
     (
+        M::PilesYouChoose,
+        &["700.3"],
+        &["an-opponent-chooses-the-pile-the-controller-separated"],
+    ),
+    (
+        M::PileIsOneObject,
+        &["700.3b"],
+        &["a-chosen-pile-moves-as-its-cards-not-as-one-object"],
+    ),
+    (
         M::PilesOverlap,
         &["700.3a"],
         &["every-revealed-card-is-in-exactly-one-pile-the-controller-did-not-take"],
@@ -537,6 +553,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
     (M::PilesYouSeparate, "gx-compile::routine::piles"),
     (M::PilesOverlap, "gx-compile::routine::piles"),
+    (M::PilesYouChoose, "gx-compile::routine::piles"),
+    (M::PileIsOneObject, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
 ];
@@ -598,6 +616,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttachAnyPicksOne => "attach-any-picks-one",
         M::PilesYouSeparate => "piles-you-separate",
         M::PilesOverlap => "piles-overlap",
+        M::PilesYouChoose => "piles-you-choose",
+        M::PileIsOneObject => "pile-is-one-object",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",
     }

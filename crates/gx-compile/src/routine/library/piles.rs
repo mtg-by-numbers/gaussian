@@ -21,7 +21,7 @@ use super::look::{ALL, LOOK, each_in, guard};
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, filter_ref, sacrifice};
 use gx_ir::filter::{Filter, PlayerRef};
-use gx_ir::library::Rest;
+use gx_ir::library::{Library, Rest};
 
 /// `MOVE_SET`'s zone operand: the owner's hand.
 const HAND: u16 = 1;
@@ -32,11 +32,45 @@ const GRAVEYARD: u16 = 3;
 /// The seats the mask arithmetic reads.
 const SEATS: u16 = 8;
 
-/// Compiles `Library::RevealPiles { player, n }`.
-pub(super) fn line(
+/// Who separates and who chooses (the controller is the other one, CR 700.3).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Roles {
+    /// `RevealPiles`: an opponent separates, the controller chooses.
+    OpponentSeparates,
+    /// `RevealPilesChosen`: the controller separates, an opponent chooses.
+    OpponentChooses,
+}
+
+/// Compiles `Library::RevealPiles` and `RevealPilesChosen`.
+pub(super) fn of(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match x {
+        Library::RevealPiles { player, n, rest } => {
+            line(player, *n, *rest, Roles::OpponentSeparates, c, t)
+        }
+        Library::RevealPilesChosen { player, n, rest } => {
+            line(player, *n, *rest, Roles::OpponentChooses, c, t)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The separator and the chooser, as operands, for `roles` (`seat` is the opponent's register).
+fn actors(roles: Roles, seat: u8) -> (String, String) {
+    let (you, opponent) = ("ctx.controller".to_owned(), format!("r{seat}"));
+    match roles {
+        Roles::OpponentSeparates if crate::toggle::on("piles-you-separate") => (you.clone(), you),
+        Roles::OpponentSeparates => (opponent, you),
+        // CR 700.3: the chooser is an opponent; the wrong compile chooses the pile itself.
+        Roles::OpponentChooses if crate::toggle::on("piles-you-choose") => (you.clone(), you),
+        Roles::OpponentChooses => (you, opponent),
+    }
+}
+
+fn line(
     who: &PlayerRef,
     n: u8,
     rest: Rest,
+    roles: Roles,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -82,11 +116,7 @@ pub(super) fn line(
         t.lines.push(format!("SUB r{seat}, r{seat}, r{tmp}"));
     }
     // CR 700.3: the separator is an opponent; the wrong compile separates it yourself.
-    let separator = if crate::toggle::on("piles-you-separate") {
-        "ctx.controller".to_owned()
-    } else {
-        format!("r{seat}")
-    };
+    let (separator, chooser) = actors(roles, seat);
     let any = filter_ref(c, &Filter::Any, t.st)?;
     t.lines.push(format!("LOAD r{tmp}, #{}", 255 | LOOK));
     t.lines.push(format!("SEARCH r{tmp}, {any}, {separator}"));
@@ -94,15 +124,23 @@ pub(super) fn line(
     if !crate::toggle::on("piles-overlap") {
         t.lines.push("SET_OP s1, s0, #3".into());
     }
-    // CR 700.3: the controller chooses a pile; yes is the separator's picks (`s0`).
+    // CR 700.3: the chooser takes a pile; yes is the separator's picks (`s0`).
     let spare = sacrifice::free_set(t, "piles")?;
-    t.lines.push(format!("CHOOSE_MAY r{tmp}, ctx.controller"));
+    t.lines.push(format!("CHOOSE_MAY r{tmp}, {chooser}"));
     let keep = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("SET_OP s{spare}, s0, #1"));
     t.lines.push("SET_OP s0, s1, #1".into());
     t.lines.push(format!("SET_OP s1, s{spare}, #1"));
     let take = t.pc();
+    // CR 700.3b: the wrong compile treats the chosen pile as one object: one card of it goes
+    // to the hand and the rest of the pile is disposed of with the other pile.
+    if crate::toggle::on("pile-is-one-object") {
+        t.lines.push("SET_OP s1, s0, #1".into());
+        t.lines.push(format!("LOAD r{tmp}, #{}", 1 | LOOK));
+        t.lines
+            .push(format!("SEARCH r{tmp}, {any}, ctx.controller"));
+    }
     t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
     if let Some(l) = t.lines.get_mut(keep) {
         *l = format!("JUMP_IF r{tmp}, #{take}");

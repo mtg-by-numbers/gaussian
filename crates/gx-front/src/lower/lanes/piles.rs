@@ -6,6 +6,7 @@
 //! |---|---|
 //! | `Reveal(Take(N, Top, your library))`, `SeparatePiles(you, the revealed cards, one of your opponents)`, `Move(the pile chosen -> your hand)`, then `ReorderLibrary(you, Bottom, Chosen, the revealed cards but the pile moved)` | `Library::RevealPiles { player: You, n: N, rest: BottomChosen }` |
 //! | the same, then `Move(the revealed cards but the pile moved -> their owner's graveyard)` | `Library::RevealPiles { player: You, n: N, rest: Graveyard }` |
+//! | the same two with `SeparatePiles(one of your opponents choosing, the revealed cards, you separating)` | `Library::RevealPilesChosen { player: You, n: N, rest }` |
 //!
 //! A chain is found in an ability's instruction lists at any depth by rewriting a copy (as
 //! `attach_any` does): the four become one operation of this lane's own, `GxPiles`, which the
@@ -100,21 +101,25 @@ fn revealed(inst: &Value) -> Option<(i64, i64)> {
     .map(|n| (rev, n))
 }
 
-/// The result of a `SeparatePiles` of the cards revealed by `rev`, you choosing the pile, one
-/// of your opponents separating.
-fn separated(inst: &Value, rev: i64) -> Option<i64> {
+/// Whether `v` is one of your opponents.
+fn is_opponent(v: &Value) -> bool {
+    kind(v) == Some("OneOf")
+        && kind(args(v)) == Some("OpponentsOf")
+        && is_you(field(args(v), "args"))
+}
+
+/// The result of a `SeparatePiles` of the cards revealed by `rev`, and whether an opponent
+/// chooses the pile (you separating) or you choose it (one of your opponents separating).
+fn separated(inst: &Value, rev: i64) -> Option<(i64, bool)> {
     let (Some(sep), "SeparatePiles", sa) = effect_op(inst)? else {
         return None;
     };
-    let who = field(sa, "separator");
-    let opps = args(who);
-    (is_you(field(sa, "chooser"))
+    let (who, by) = (field(sa, "separator"), field(sa, "chooser"));
+    let opponent_chooses = is_you(who) && is_opponent(by);
+    ((opponent_chooses || (is_you(by) && is_opponent(who)))
         && observed_in_library(field(sa, "objects"), rev)
-        && kind(who) == Some("OneOf")
-        && kind(opps) == Some("OpponentsOf")
-        && is_you(field(opps, "args"))
         && matches!(field(sa, "visibility"), Value::Null))
-    .then_some(sep)
+    .then_some((sep, opponent_chooses))
 }
 
 /// The result of a `Move` of the chosen pile `sep` to its owner's hand.
@@ -167,11 +172,11 @@ fn rest_of(inst: &Value, rev: i64, mv: i64) -> Option<&'static str> {
 
 /// The count and rest of the chain at `ins[at]`: the `Reveal` of the top `N` of your library,
 /// the separation, the move of the chosen pile to your hand and the disposal of the other.
-fn matched(ins: &[Value], at: usize) -> Option<(i64, &'static str)> {
+fn matched(ins: &[Value], at: usize) -> Option<(i64, &'static str, bool)> {
     let (rev, n) = revealed(ins.get(at)?)?;
-    let sep = separated(ins.get(at + 1)?, rev)?;
+    let (sep, opponent_chooses) = separated(ins.get(at + 1)?, rev)?;
     let mv = to_hand(ins.get(at + 2)?, sep)?;
-    Some((n, rest_of(ins.get(at + 3)?, rev, mv)?))
+    Some((n, rest_of(ins.get(at + 3)?, rev, mv)?, opponent_chooses))
 }
 
 /// An instruction array with its matched chains replaced; `None` when none matched.
@@ -180,12 +185,16 @@ fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
     let mut found = false;
     let mut i = 0;
     while i < ins.len() {
-        if let Some((n, rest)) = matched(ins, i) {
+        if let Some((n, rest, opponent_chooses)) = matched(ins, i) {
             let op = obj(vec![
                 ("kind", Value::Str(OP.into())),
                 (
                     "args",
-                    obj(vec![("count", Value::Int(n)), ("rest", Value::Str(rest.into()))]),
+                    obj(vec![
+                        ("count", Value::Int(n)),
+                        ("rest", Value::Str(rest.into())),
+                        ("opponent_chooses", Value::Bool(opponent_chooses)),
+                    ]),
                 ),
             ]);
             let a = obj(vec![("result", Value::Int(0xffff_ffff)), ("operation", op)]);
@@ -257,14 +266,23 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         Some("Graveyard") => Rest::Graveyard,
         _ => Rest::BottomChosen,
     };
+    let opponent_chooses = matches!(field(a, "opponent_chooses"), Value::Bool(true));
     Some(
         u8::try_from(field(a, "count").int().unwrap_or(-1))
             .map_err(|_| shape("piles count"))
             .map(|n| {
-                Effect::Library(Box::new(Library::RevealPiles {
-                    player: PlayerRef::You,
-                    n,
-                    rest,
+                Effect::Library(Box::new(if opponent_chooses {
+                    Library::RevealPilesChosen {
+                        player: PlayerRef::You,
+                        n,
+                        rest,
+                    }
+                } else {
+                    Library::RevealPiles {
+                        player: PlayerRef::You,
+                        n,
+                        rest,
+                    }
                 }))
             }),
     )
