@@ -306,6 +306,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         // what the sacrificed permanent must be.
         // CR 700.13: "whenever you commit a crime"; the set is who commits it.
         ("Player", Some("CommitsCrime")) => TriggerEvent::CommitsCrime(crime_players(a)?),
+        // CR 700.17: "whenever you face a dilemma"; the set is who faces it.
+        ("Player", Some("FacesDilemma")) => TriggerEvent::FacesDilemma(crime_players(a)?),
         ("Player", Some("Sacrifices")) => TriggerEvent::Sacrifices {
             players: players()?,
             objects: objects()?,

@@ -1,0 +1,53 @@
+# Four seats. A real instant (Oracle id 428d131c-b0fa-4e96-9c02-e2e6714357b9)
+# that destroys a planeswalker activated this turn, or a tapped creature. With
+# nothing activated and no tapped creature it has no target and cannot be cast. Once p1 activates a loyalty
+# ability of its planeswalker the ability is on the stack and the permanent
+# has been activated this turn (CR 700.10): the instant is cast and destroys
+# that planeswalker, while p3's, never activated, stays.
+scenario a-real-instant-reaches-only-a-planeswalker-that-was-activated
+cites 700.10
+source cr-rule 700.10
+seats 4
+format commander
+tag activate target filter multiplayer oracle
+def "Stand-in Reprisal" oracle 428d131c-b0fa-4e96-9c02-e2e6714357b9
+def "Stand-in Walker" oracle 074cbe14-a0c8-4772-955a-b4052333d6ce
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w1 counter loyalty 3
+card p3 battlefield "Stand-in Walker" as @w3 counter loyalty 3
+card p1 hand "Stand-in Reprisal" as @r
+mana p1 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @r
+
+[actions]
+p1 activate @w1 ability 0
+
+[expect]
+castable @r
+
+[actions]
+p1 cast @r
+
+[expect]
+offered target @w1
+not-offered target @w3
+
+[actions]
+p1 choose target @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w1 graveyard
+zone @w3 battlefield

@@ -182,6 +182,7 @@ fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
+        | Filter::ActivatedThisTurn
         | Filter::AttachedTo(_)
         | Filter::Modified
         | Filter::Equipped

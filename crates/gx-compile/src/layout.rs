@@ -432,6 +432,24 @@ impl Row {
                 all.compares(c.subtype, i32::from(c.at_least));
             }
         }
+        // CR 700.10: a target that must have been activated this turn needs the
+        // permanent marked as an ability goes on the stack.
+        let marks = |ts: &[spell::Target]| {
+            ts.iter().any(|t| {
+                let f = &t.filter;
+                f.atoms
+                    .iter()
+                    .take(f.atoms_n.into())
+                    .any(|a| a.kind == gx_prog::filter::atom::ACTIVATED_THIS_TURN)
+            })
+        };
+        if !crate::toggle::on("activated-mark-forgotten")
+            && (marks(&self.targets)
+                || self.abilities.iter().any(|a| marks(&a.targets))
+                || self.triggers.iter().any(|t| marks(&t.targets)))
+        {
+            all.compares(gx_prog::spell::tally::ACTIVATIONS, 0);
+        }
         // CR 611.3a, 500.4: "as long as ... this turn" statics compare a tally.
         for s in &self.statics {
             if s.cond == crate::statics::cond::TURN_HISTORY {

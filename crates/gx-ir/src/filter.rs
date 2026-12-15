@@ -382,6 +382,10 @@ pub enum Filter {
     /// The creature had to attack this combat: an effect required it to attack
     /// when attackers were declared (CR 506.7).
     HadToAttack,
+    // #4971 (D-LABEL append)
+    /// An ability of the permanent was activated this turn (CR 700.10): a
+    /// mana ability is not counted yet, a loyalty ability is.
+    ActivatedThisTurn,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact
