@@ -185,10 +185,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpreeFirstModeFree, &["700.2h", "702.172a"]),
     (M::ConvokeIgnored, &["702.51a", "702.126", "702.126a"]),
     (M::ConvokeAsReduction, &["702.51b", "702.126b"]),
-    (M::DelveIgnored, &["702.66", "702.66a"]),
     (M::DelveAsReduction, &["702.66b"]),
     (M::GiftOnlyAlwaysChosen, &["702.174m"]),
-    (M::HideawayIgnored, &["702.75"]),
     (M::IdentityLifeIsFixed, &["903.4f"]),
     (M::CrewCountsOne, &["702.122a"]),
     (
@@ -205,6 +203,16 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
 /// scenario stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DelveIgnored,
+        &["702.66", "702.66a"],
+        &["delve-exiles-graveyard-cards-to-pay"],
+    ),
+    (
+        M::HideawayIgnored,
+        &["702.75"],
+        &["hideaway-plays-the-hidden-card"],
+    ),
     (
         M::ModesRunFirstOnly,
         &["700.2a"],

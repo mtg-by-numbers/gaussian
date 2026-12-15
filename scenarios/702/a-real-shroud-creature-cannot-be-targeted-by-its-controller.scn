@@ -1,0 +1,24 @@
+# A real creature with shroud is the only creature on the battlefield and its
+# own controller holds a spell that needs a creature target: shroud bars its
+# controller's spells too, so the spell cannot be cast (CR 702.18a).
+scenario a-real-shroud-creature-cannot-be-targeted-by-its-controller
+cites 702.18a
+source cr-rule 702.18a
+seats 2
+format duel
+tag target keyword oracle
+def "Mist Stand-in" oracle 9508efe6-0528-4a13-9961-c2a1b05085a6
+def "Slay Stand-in" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Mist Stand-in" as @mine
+card p1 hand "Slay Stand-in" as @slay
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @slay
+zone @mine battlefield

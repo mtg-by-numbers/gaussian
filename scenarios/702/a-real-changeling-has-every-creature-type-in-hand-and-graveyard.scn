@@ -1,0 +1,24 @@
+# A real creature with changeling is every creature type wherever it is: on
+# the battlefield, in its owner's hand and in a graveyard (CR 702.73, 702.73a).
+scenario a-real-changeling-has-every-creature-type-in-hand-and-graveyard
+cites 702.73 702.73a
+source cr-rule 702.73
+seats 2
+format duel
+tag keyword subtype oracle
+def "Shifter Stand-in" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+
+[setup]
+card p1 battlefield "Shifter Stand-in" as @field
+card p1 hand "Shifter Stand-in" as @hand
+card p1 graveyard "Shifter Stand-in" as @grave
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @field Goblin
+subtype @hand Goblin
+subtype @hand Elf
+subtype @grave Goblin
