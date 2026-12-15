@@ -34,8 +34,9 @@
 //! - Morph (702.37a), megamorph (702.37b) and disguise (702.168a): records the
 //!   turn-face-up cost and disguise flag in [`Mech::morph`] and the megamorph
 //!   flag in [`Mech::megamorph`] (the face-down cast cost is always `{3}`,
-//!   CR 708.4). A noncreature face, `{X}` cost, or duplicate morph refuses
-//!   `engine:morph variant`. Its hybrid and Phyrexian symbols ride in
+//!   CR 708.4). A face of any card type may carry it (CR 702.37a: the card
+//!   is cast face down whatever it is). An `{X}` cost or a duplicate morph
+//!   refuses `engine:morph variant`. Its hybrid and Phyrexian symbols ride in
 //!   `Row::morph_legs` (`Program::morph_flex`); more than eight refuse
 //!   `engine:flex pip in ability cost`.
 //! - Rebound (702.88a): [`Mech::rebound`] on an instant or sorcery face,
@@ -629,7 +630,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::EquipWhere { cost, target } => return equip_where(cost, target, (c, row), st),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
         Keyword::Morph(m) | Keyword::Megamorph(m) | Keyword::Disguise(m) => {
-            if !c.is(gx_ir::filter::CardType::Creature) || m.x > 0 || row.mech.morph.is_some() {
+            if m.x > 0 || row.mech.morph.is_some() {
                 return Err("engine:morph variant".into());
             }
             // CR 107.4e, 107.4f, 602.2b: each symbol is announced as an

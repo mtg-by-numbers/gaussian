@@ -1,0 +1,50 @@
+# Four seats. A real Equipment with disguise (Oracle id
+# 104565b1-2db8-4c01-ae3d-14087768be45, disguise {2}{R}) is no creature card, yet
+# it is cast face down for {3} (CR 702.168c) and, as a face-down permanent
+# its controller holds, turned face up any time by paying its disguise cost
+# (CR 702.168d): the special action asks {2}{R}, not the printed {R}{R}.
+# Face up again it is an artifact and no creature.
+scenario a-real-disguise-artifact-turns-face-up-for-its-disguise-cost
+cites 702.168d
+source cr-rule 702.168d
+seats 4
+format commander
+tag faces cast special oracle multiplayer
+def "Veiled Sidearm Stand-in" oracle 104565b1-2db8-4c01-ae3d-14087768be45
+
+[setup]
+card p1 hand "Veiled Sidearm Stand-in" as @c
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @c as face-down
+
+[actions]
+p1 cast @c as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+face-down @c
+stats @c 2 2
+pool p1 3
+
+[expect]
+playable @c up
+
+[actions]
+p1 play @c up
+
+[expect]
+face-up @c
+not-type @c creature
+pool p1 0
