@@ -25,7 +25,7 @@
 //! `Choose` per open amount ([`assign`], 510.1c, 702.19b). Printed trample
 //! over planeswalkers (702.19c, 702.19e) spills past a planeswalker's loyalty
 //! (or all excess when it left combat) to its controller (`Face::trample_over_planeswalkers`).
-//! Not built: banding, flanking.
+//! Not built: flanking, "bands with other", a band's block and damage rules.
 
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_header_flag, combat_role, protector_of};
@@ -50,6 +50,7 @@ pub mod attack;
 mod attack_count;
 mod attack_ext;
 mod attack_tap;
+mod band;
 pub mod block;
 mod checks;
 pub mod count;

@@ -280,6 +280,24 @@ pub enum CombatFact {
     Blocked,
     /// Neither attacking nor blocking (CR 506.4, 511.3).
     OutOfCombat,
+    /// An attacking creature in a band (CR 508.1e, 702.22c).
+    Banded,
+    /// An attacking creature in no band.
+    Unbanded,
+}
+
+impl CombatFact {
+    /// The fact an expectation word names (`blocked`, `banded`, ...).
+    pub fn of(word: &str) -> Self {
+        match word {
+            "blocking" => Self::Blocking,
+            "blocked" => Self::Blocked,
+            "out-of-combat" => Self::OutOfCombat,
+            "banded" => Self::Banded,
+            "unbanded" => Self::Unbanded,
+            _ => Self::Attacking,
+        }
+    }
 }
 
 /// One body statement, in file order.

@@ -60,6 +60,8 @@ pub mod pc {
     pub const OBSERVE: u16 = 6;
     /// Choose optional attack exert costs (CR 508.1g, 701.43d).
     pub const EXERT: u16 = 7;
+    /// Announce the bands (CR 508.1e).
+    pub const BAND: u16 = 8;
 }
 
 /// Bits of `FrameAttackers.flags`.
@@ -143,7 +145,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 crate::legal::keep_listed(cx.env.legal_tag, n);
                 return Ok(Flow::Decide(ask));
             }
-            cx.set_pc(f.at, pc::TAP)?;
+            let next = super::band::after_declare(cx, f)?;
+            cx.set_pc(f.at, next)?;
         }
         pc::TAP => {
             let declared = cx.read(f.at as usize + DECLARED, 2) != 0;
@@ -159,6 +162,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             super::attack_tap::tap(cx, f.at)?;
         }
         pc::EXERT => return super::exert::run(cx, f),
+        pc::BAND => return super::band::run(cx, f),
         pc::TOTAL => total_cost(cx, f)?,
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
         pc::PAY => {
@@ -208,6 +212,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if f.pc == pc::EXERT {
         super::exert::enumerate(sink);
         return Ok(());
+    }
+    if f.pc == pc::BAND {
+        return super::band::enumerate(cx, f, sink);
     }
     super::pull(cx)?;
     if options(cx, f, sink)? {
@@ -564,10 +571,16 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.pc == pc::EXERT {
         return super::exert::resume(cx, f, action);
     }
+    if f.pc == pc::BAND {
+        return super::band::resume(cx, f, action);
+    }
     super::pull(cx)?;
     match class_of(action) {
         class::DONE if owes(cx, f) => Err(StepError::OutOfRange),
-        class::DONE => cx.set_pc(f.at, pc::TAP),
+        class::DONE => {
+            let next = super::band::after_declare(cx, f)?;
+            cx.set_pc(f.at, next)
+        }
         class::ATTACK if offered(cx, f, arg_of(action))? => declare(cx, f, arg_of(action)),
         _ => Err(StepError::OutOfRange),
     }

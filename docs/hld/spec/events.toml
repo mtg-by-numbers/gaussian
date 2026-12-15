@@ -684,8 +684,8 @@ ordinal = 70
 name = "CombatSnap"
 group = "combat"
 writes = ["COMBAT"]
-payload = [{ operand = "a", width = 32, means = "obj or 0" }]
-names = "510.4: the first-strike snapshot (fs_snap) of one combatant row, and the header's first-step flag"
+payload = [{ operand = "a", width = 32, means = "obj or 0" }, { operand = "b", width = 32, means = "the band id, with flags bit 0" }, { operand = "flags", width = 4, means = "band" }]
+names = "510.4: the first-strike snapshot (fs_snap) of one combatant row, and the header's first-step flag; flags bit 0 is 508.1e and 702.22c instead: attacker `a` joins band `b` (1 to 15), set in the row's `band`, no snapshot (`SNAP_BAND`)"
 
 [[kind]]
 ordinal = 76

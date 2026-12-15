@@ -173,6 +173,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "mode" @h N | "share" @h I N | "library" SEAT @h+
            | "picked" (@h | "hidden")*
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
+           | "banded" @h | "unbanded" @h
            | "castable" @h | "not-castable" @h
            | ("offered" | "not-offered") OFFER | "poison" SEAT N | "rad" SEAT N | "energy" SEAT N
            | "cmd-damage" SEAT @h N
@@ -194,7 +195,7 @@ Each verb has a fixed argument shape: `play @h [face N]`; `cast @h` then key and
 pairs (`mode`, `x`, `target`, `divide`, `pay`, `face N`, `as half|inset`);
 `activate @h [ability N]` then `target`, `sacrifice @h`, `discard @h` and `pay @m` pairs;
 `choose target SEAT|@h`;
-`attack @h SEAT|@h` or `attack done`; `block @h @h` or `block done`; `pass-to
+`attack @h SEAT|@h` or `attack done`; `attack band @h` or `attack band done` (the band choice, 508.1e); `block @h @h` or `block done`; `pass-to
 SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from `gx-prog::op`. `op NAME @a
 @b ...` (two to six handles and nothing else) runs the op once per object inside
 one event batch (`BATCH_OPEN` to `BATCH_CLOSE`, [03](03-events-journal.md)).
@@ -230,7 +231,7 @@ a `done` there is refused, and a first `attack done` declares no attack (508.8).
 Defending seats declare in turn order from the active seat; one with nothing to
 declare is not asked. `attacking`, `blocking` and `out-of-combat` read the
 card's combat status wherever it is now (a card that left the battlefield is out
-of combat, 506.4); `blocked @h` holds for an attacker blocked this combat, even
+of combat, 506.4); `banded @h` and `unbanded @h` hold for an attacker in a band or in none (702.22c); `blocked @h` holds for an attacker blocked this combat, even
 with no blocker left (509.1h).
 
 `castable @h` and `not-castable @h` step to the pending decision and check

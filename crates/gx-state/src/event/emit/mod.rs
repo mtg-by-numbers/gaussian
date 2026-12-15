@@ -28,6 +28,7 @@ use crate::store::d04_control_stack::{Control, TurnPlan};
 use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 
 mod attach;
+mod band;
 mod cast;
 mod ce;
 mod choice;
@@ -73,8 +74,8 @@ pub use ce::{
     scope as ce_scope,
 };
 pub use combat::{
-    at as combat_at, header_flag as combat_header_flag, role as combat_role,
-    row_flag as combat_flag,
+    SNAP_BAND as combat_snap_band, at as combat_at, header_flag as combat_header_flag,
+    role as combat_role, row_flag as combat_flag,
 };
 pub use control::{
     CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,

@@ -313,6 +313,8 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
                 args.as_slice(),
                 [Arg::Handle(_), Arg::Seat(_) | Arg::Handle(_)]
             ) || is_done(&args)
+                // `attack band @h` joins a band, `attack band done` closes it (CR 508.1e).
+                || matches!(args.as_slice(), [Arg::Word(b), Arg::Handle(_) | Arg::Word(_)] if b == "band")
         }
         Verb::Block => {
             matches!(args.as_slice(), [Arg::Handle(_), Arg::Handle(_)]) || is_done(&args)
@@ -411,6 +413,15 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     if verb == "delve" {
         return Ok(Expect::Offered(want, Verb::Delve, Vec::new()));
     }
+    // `attack band @h`: the band choice lists that attacker (CR 508.1e).
+    if verb == "attack" && c.peek_word() == Some("band") {
+        let b = Arg::Word(c.word("band")?.to_string());
+        return Ok(Expect::Offered(
+            want,
+            Verb::Attack,
+            vec![b, Arg::Handle(c.handle()?)],
+        ));
+    }
     let h = c.handle()?;
     let (verb, rest) = match verb {
         "attack" => match c.peek_word() {
@@ -494,10 +505,9 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "alive" => Expect::Alive(c.seat()?),
         "tapped" => Expect::Tapped(c.handle()?),
         "untapped" => Expect::Untapped(c.handle()?),
-        "attacking" => Expect::Combat(c.handle()?, CombatFact::Attacking),
-        "blocking" => Expect::Combat(c.handle()?, CombatFact::Blocking),
-        "blocked" => Expect::Combat(c.handle()?, CombatFact::Blocked),
-        "out-of-combat" => Expect::Combat(c.handle()?, CombatFact::OutOfCombat),
+        "attacking" | "blocking" | "blocked" | "out-of-combat" | "banded" | "unbanded" => {
+            Expect::Combat(c.handle()?, CombatFact::of(kw))
+        }
         "offered" | "not-offered" => offered(c, kw == "offered")?,
         "poison" | "rad" | "energy" => seat_counters(c, kw)?,
         "cmd-damage" => Expect::CmdDamage(c.seat()?, c.handle()?, c.uint("damage")?),
