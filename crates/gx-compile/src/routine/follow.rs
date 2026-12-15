@@ -73,6 +73,41 @@ pub(super) fn source_became(zone: Zone) -> Result<ObjSet, Refusal> {
     }
 }
 
+/// CR 400.7, 608.2c: `Cond::Is(SourceBecame, f)`, "if this card is in your
+/// graveyard": 1 when the source's own card is in the zone it was left in and
+/// `f` holds of it, else 0. The card is found as [`source_became`] finds it,
+/// narrowed by `f`, and counted (no routine holds a reference to it).
+pub(super) fn became_is(
+    f: &Filter,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let ObjSet::Zone {
+        zone,
+        players,
+        filter,
+    } = source_became(t.became)?
+    else {
+        return Err("compile:source became set".into());
+    };
+    let set = ObjSet::Zone {
+        zone,
+        players,
+        filter: Filter::AllOf(vec![filter, f.clone()]),
+    };
+    let s = super::sacrifice::free_set(t, "source became test")?;
+    let mark = t.next;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    super::each_obj(&set, true, false, t, c, |o| {
+        format!("SET_ADD s{s}, {o}, #0")
+    })?;
+    t.release(mark, c);
+    let (n, d) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+    t.lines.push(format!("NE r{d}, r{n}, #0"));
+    Ok(format!("r{d}"))
+}
+
 /// CR 400.7: an object a move made is read only after that move.
 pub(super) fn check_late(b: &Body) -> Result<(), Refusal> {
     match targets::became_early(b) {
