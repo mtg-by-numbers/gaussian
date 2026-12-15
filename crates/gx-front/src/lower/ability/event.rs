@@ -111,10 +111,11 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         TriggerEvent::GainsLife(p) if you(*p) => {}
         TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
         TriggerEvent::Cast { spells, .. } if counted_spells(spells) => {}
-        // CR 111.2, 603.2: "the first time you create (one or more) tokens each
-        // turn", counted by the seat's tokens-created tally (any token only).
+        // CR 111.2, 603.2: "the Nth time you create a token each turn" is
+        // counted by the seat's tokens-created tally, one per token (any
+        // token only); "one or more tokens" has only a first time.
         TriggerEvent::CreatesToken { players, objects }
-            if n == 1 && others(*players) && any_token(objects) => {}
+            if others(*players) && any_token(objects) => {}
         TriggerEvent::Batch(inner)
             if n == 1
                 && matches!(
