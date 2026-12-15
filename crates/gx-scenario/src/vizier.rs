@@ -320,6 +320,8 @@ struct Driver<'a> {
     /// True right after a stack resolution or combat payment rollback where
     /// `gx-core` auto-declines an unpayable cost (CR 118.12, 734.1).
     auto_declined: bool,
+    /// A `begin_cast` left the engine's own payment off until the cast ends.
+    begun: bool,
     /// A `false` already read at a three-way option list: the fixture's second
     /// boolean picks between untap and decline (CR 608.2d).
     option_false: bool,
@@ -411,6 +413,7 @@ impl<'a> Driver<'a> {
             blockers_declared: false,
             pay: None,
             auto_declined: false,
+            begun: false,
             option_false: false,
             mana_floor: None,
             resume_to: None,

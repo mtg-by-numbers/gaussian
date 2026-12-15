@@ -184,6 +184,18 @@ pub enum Act {
     /// `P cancel decision`: declines or ends an optional pending decision
     /// (CR 608.2d, 700.2).
     Cancel(usize),
+    /// `P begin_cast $card`: the cast opened and left at its first decision, the
+    /// choices and payment following as their own actions (CR 601.2).
+    /// `choose for $x choice N = color_words a b` (or `basic_land_words`): each word
+    /// answers the next pending choice in turn (CR 105.1, 205.3i).
+    ChooseWords {
+        by: usize,
+        words: Vec<String>,
+    },
+    BeginCast {
+        by: usize,
+        card: String,
+    },
     Concede(usize),
     /// `checkpoint`: the state saved and restored before the next action.
     Checkpoint,

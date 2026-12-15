@@ -188,13 +188,24 @@ impl Reader<'_> {
                 [Tok::Word(w)] if w == "decision" => Act::Cancel(by),
                 _ => return Err(Refusal::unsupported("action:cancel", "cancel")),
             },
-            Some(v @ ("begin_cast" | "take" | "variables" | "keep" | "mulligan")) => {
+            Some("begin_cast") => Self::begin_cast(by, rest, s)?,
+            Some(v @ ("take" | "variables" | "keep" | "mulligan")) => {
                 return Err(Refusal::unsupported(verb_kind(v), v.to_string()));
             }
             _ => return Err(uns("action:verb", s)),
         };
         self.case.actions.push(act);
         Ok(())
+    }
+
+    fn begin_cast(by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        match rest {
+            [Tok::Alias(c)] => Ok(Act::BeginCast {
+                by,
+                card: c.clone(),
+            }),
+            _ => Err(uns("action:begin_cast", s)),
+        }
     }
 
     fn payment(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
@@ -269,6 +280,32 @@ impl Reader<'_> {
                     (Err(_), _) => return Err(uns("action:choose-value", s)),
                 },
             }),
+            // `choose for $anchor choice N = color_words a b`: one word per choice.
+            [
+                Tok::Word(f),
+                Tok::Alias(_),
+                Tok::Word(c),
+                Tok::Int(_),
+                Tok::Sym("="),
+                Tok::Word(k),
+                words @ ..,
+            ] if f == "for"
+                && c == "choice"
+                && matches!(k.as_str(), "color_words" | "basic_land_words")
+                && !words.is_empty()
+                && words.iter().all(|w| matches!(w, Tok::Word(_))) =>
+            {
+                Ok(Act::ChooseWords {
+                    by,
+                    words: words
+                        .iter()
+                        .filter_map(|w| match w {
+                            Tok::Word(w) => Some(w.clone()),
+                            _ => None,
+                        })
+                        .collect(),
+                })
+            }
             // `choose for $anchor choice N = ordered [...]`: trigger ordering or ordered picks.
             [
                 Tok::Word(f),
@@ -609,7 +646,6 @@ fn hold_only(tail: &[Tok], s: &Stmt) -> Result<bool, Refusal> {
 
 fn verb_kind(v: &str) -> &'static str {
     match v {
-        "begin_cast" => "action:begin_cast",
         "take" => "action:take",
         "variables" => "action:variables",
         "keep" => "action:keep",
