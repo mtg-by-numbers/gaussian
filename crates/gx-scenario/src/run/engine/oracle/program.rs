@@ -162,6 +162,14 @@ impl Program for OracleBook {
     }
 
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
+        // `EquipFirstOnly` (CR 702.6d): an Equipment keeps only its first
+        // ability, so a real card's second equip ability is never listed.
+        if i > 0
+            && self.mutation == Mutation::Attach(mutant::attach::M::EquipFirstOnly)
+            && self.book.face(card, face).attach == gx_view::ce::part::attach::EQUIPMENT
+        {
+            return None;
+        }
         self.book
             .ability(card, face, i)
             .map(|a| self.mutate_ability(a))
