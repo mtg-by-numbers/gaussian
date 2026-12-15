@@ -11,6 +11,7 @@ use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::{self, ViewId};
 use gx_view::trig_index;
@@ -45,8 +46,8 @@ impl Program for Prog {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
     }
     fn has_command_triggers(&self) -> bool {
         self.command

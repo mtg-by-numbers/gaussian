@@ -48,6 +48,7 @@
 
 pub mod arm;
 mod batch;
+mod cards_digest;
 pub use batch::run_text as run_batch;
 pub mod census;
 pub mod census_doc;
@@ -362,8 +363,10 @@ impl TableProvider {
     fn decks(&self) -> Decks<'_> {
         match self {
             TableProvider::Fixed(f) => match &f.0.source {
-                game::Source::Fixed => Decks::Fixed(&f.0.standins),
-                game::Source::Lists(stems) => Decks::Lists(stems, &f.0.standins),
+                game::Source::Fixed => Decks::Fixed(&f.0.standins, cards_digest::digest(&f.0)),
+                game::Source::Lists(stems) => {
+                    Decks::Lists(stems, &f.0.standins, cards_digest::digest(&f.0))
+                }
             },
             TableProvider::Pool(_, meta) => Decks::Pool(meta),
         }

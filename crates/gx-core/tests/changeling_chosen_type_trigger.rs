@@ -22,6 +22,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::ObjRef;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
 use gx_view::chars::kw;
 
@@ -99,10 +100,9 @@ impl Book {
 }
 
 impl Program for Book {
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
     }
-
     fn subtype_types(&self, id: u16) -> u16 {
         match id {
             CHOSEN_SUBTYPE | OTHER_SUBTYPE => ty::CREATURE,

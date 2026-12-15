@@ -43,4 +43,21 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         Ok((o, t))
     }
+
+    /// The most spells any one seat cast in the turn now ending (CR 603.4,
+    /// 601.2i), read before `TurnBegin` clears the tallies; `cast` is the
+    /// active seat's own. Engine points (wrong): only the active seat counts;
+    /// the seats' casts are added, not compared.
+    pub(super) fn most_cast(&self, cast: u8) -> u8 {
+        let casts = self.history.iter().take(self.n);
+        let of = |r: &[u16; 64]| u32::from(r.get(tally::CASTS).copied().unwrap_or(0));
+        let most = if crate::mutant::on("last-turn-max-active-seat-only") {
+            u32::from(cast)
+        } else if crate::mutant::on("last-turn-max-sums-seats") {
+            casts.map(of).sum()
+        } else {
+            casts.map(of).max().unwrap_or(0)
+        };
+        u8::try_from(most).unwrap_or(u8::MAX)
+    }
 }

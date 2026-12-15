@@ -622,19 +622,11 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             t.lines.push(format!("{name} {d}, {x}, {y}"));
             d
         }
-        C::Is(o, f) => {
-            if let Some(r) = super::counters_on::answered(*o, f, c, t)? {
-                return Ok(r);
-            }
-            super::counter_test::guard(*o, f, &t.lines, t.targets.len())?;
-            let f = filter_ref_regs(c, f, t)?;
-            let o = info_obj(*o, t)?;
-            let d = t.reg()?;
-            t.lines.push(format!("TEST r{d}, {f}, {o}"));
-            format!("r{d}")
-        }
+        C::Is(o, f) => is_cond(*o, f, c, t)?,
         C::Not(x) => match &**x {
-            C::Is(o, f) => test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?,
+            C::Is(o, f) if !matches!(o, ObjRef::Paid(_)) => {
+                test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?
+            }
             _ => {
                 if let Some(r) = drawn_not_test(x, c, t)? {
                     return Ok(r);
@@ -726,6 +718,23 @@ fn seat_prop(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusa
     let seat = super::player(p, t)?;
     let d = t.reg()?;
     t.lines.push(format!("GET r{d}, {seat}, #{code}"));
+    Ok(format!("r{d}"))
+}
+
+/// Compiles `Cond::Is(o, f)` (paid-object `ctx.x`, counter pre-read, or `TEST`, CR 400.7j, 608.2h).
+fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if matches!(o, ObjRef::Paid(_)) && t.paid_cond {
+        c.x = true;
+        let d = t.reg()?;
+        t.lines.push(format!("NE r{d}, ctx.x, #0"));
+        return Ok(format!("r{d}"));
+    }
+    if let Some(r) = super::counters_on::answered(o, f, c, t)? {
+        return Ok(r);
+    }
+    super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
+    let (f, o, d) = (filter_ref_regs(c, f, t)?, info_obj(o, t)?, t.reg()?);
+    t.lines.push(format!("TEST r{d}, {f}, {o}"));
     Ok(format!("r{d}"))
 }
 

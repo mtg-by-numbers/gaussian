@@ -129,6 +129,7 @@ pub fn one_game(sh: &Shared, cache: &mut Cache, it: &Item, trace: Option<&mut Tr
             .map(|_| Default::default()),
         trace,
         metrics: None,
+        peaks: None,
         bots: Default::default(),
     };
     one_game_x(sh, cache, it, &mut x)

@@ -62,17 +62,18 @@ pub(super) fn controlled_by_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
     Ok(Lit::Atom(atom::CONTROLLER_TARGET_PLAYER, op, i16::from(i)))
 }
 
-/// "The same name as target `i`": the `SHARES_NAME` atom (CR 201.2a, 115.3,
-/// 608.2c). Only a target is lowered, and only the positive form: the atom's NE
-/// is "not the same name", true for an object with no name, while "a different
-/// name than" is false for one (CR 201.2c), so a negated form refuses by name
-/// until a distinct atom says which is meant.
+/// "The same name as target `i`" (`SHARES_NAME`) or "the same name as this
+/// object" (`SOURCE_NAME`; CR 201.2a, 201.5, 115.3, 608.2c). Only the positive
+/// form compiles: the atom's NE is "not the same name", true for an object with
+/// no name, while "a different name than" is false for one (CR 201.2c), so a
+/// negated form refuses by name until a distinct atom says which is meant.
 pub(super) fn shares_name(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     match o {
         _ if neg => Err("engine:filter different name".into()),
         ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => {
             Ok(Lit::Atom(atom::SHARES_NAME, cmp::EQ, i16::from(i)))
         }
+        ObjRef::Source => Ok(Lit::Atom(atom::SOURCE_NAME, cmp::EQ, 1)),
         _ => Err("engine:filter shares name".into()),
     }
 }

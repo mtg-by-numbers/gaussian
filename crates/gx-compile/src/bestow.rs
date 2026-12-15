@@ -32,18 +32,20 @@ pub struct Bestow {
     pub cost: Pips,
     /// Its hybrid and Phyrexian pips (CR 107.4e, 107.4f).
     pub flex: Vec<FlexPip>,
+    /// The number of `{X}` symbols in the bestow cost (CR 107.3a).
+    pub x: u8,
 }
 
 /// CR 702.103a: records `m` as the bestow cost of creature card `c`. A
-/// noncreature card, an `{X}` cost or a second bestow refuses
-/// `engine:bestow variant`.
+/// noncreature card or a second bestow refuses `engine:bestow variant`.
 pub fn keyword(m: &ManaCost, c: &Card, row: &mut Row) -> Result<(), Refusal> {
-    if !c.is(CardType::Creature) || m.x > 0 || row.bestow.is_some() {
+    if !c.is(CardType::Creature) || row.bestow.is_some() {
         return Err("engine:bestow variant".into());
     }
     row.bestow = Some(Bestow {
         cost: pips(m),
         flex: crate::mech::flex_pips(m),
+        x: m.x,
     });
     Ok(())
 }
@@ -61,8 +63,8 @@ pub fn face(row: &Row, st: &Subtypes) -> Result<Option<Row>, Refusal> {
     if !crate::toggle::on("bestow-face-printed-cost") {
         face.cost = b.cost;
         face.flex = b.flex.clone();
+        face.x = b.x;
     }
-    face.x = 0;
     face.no_cost = false;
     // CR 702.103b, 205.1b: an Aura enchantment, not a creature. The wrong
     // compile (toggle `bestowed-face-stays-creature`) keeps the card's types.

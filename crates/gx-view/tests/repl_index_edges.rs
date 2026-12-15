@@ -18,6 +18,7 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, copy_val, layer, layout};
 use gx_view::chars;
 use gx_view::derive::{self, Buffer, ViewId};
@@ -92,8 +93,8 @@ impl Program for Prog {
             layout::NORMAL
         }
     }
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { faces: true, ..Features::NONE }
     }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
         match card {

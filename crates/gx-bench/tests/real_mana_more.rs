@@ -73,7 +73,7 @@ fn a_real_source_of_several_mana_of_one_type_is_one_ability_per_type() {
         assert_eq!(a.adds.first().map(|x| x.1), Some(amount), "the same count");
     }
     let book = RealBook::of(&[card]).expect("the program");
-    assert!(book.has_flex_mana());
+    assert!(book.features().flex_mana);
     assert!(!book.has_restricted_mana());
     println!("real_mana_more: abilities={colours} amount={amount}");
 }

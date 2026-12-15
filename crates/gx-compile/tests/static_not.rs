@@ -50,7 +50,10 @@ fn a_negated_filter_gate_keeps_its_filter() {
         n: 2,
     })
     .expect("compiles");
-    assert_eq!((r.cond, r.arg), (cond::CONTROLS_AT_LEAST, (0, 2 | cond::NOT)));
+    assert_eq!(
+        (r.cond, r.arg),
+        (cond::CONTROLS_AT_LEAST, (0, 2 | cond::NOT))
+    );
     assert!(r.cond_filter.is_some());
 }
 
@@ -62,11 +65,7 @@ fn the_rest_refuse() {
         compile(StaticCond::ControlsAtLeast(CardType::Creature, 200)).map(|_| ()),
         Err("engine:static not count".to_owned())
     );
-    for inner in [
-        StaticCond::Monarch,
-        StaticCond::DuringYourTurn,
-        StaticCond::NoOtherPower(4),
-    ] {
+    for inner in [StaticCond::Monarch, StaticCond::NoOtherPower(4)] {
         assert_eq!(
             compile(inner).map(|_| ()),
             Err("engine:static not condition".to_owned())
@@ -79,12 +78,23 @@ fn the_rest_refuse() {
     );
 }
 
+/// CR 102.1, 500.1, 611.3a: a negated "during your turn" carries `NOT` in the
+/// count byte so the layer walk can invert it on other players' turns.
+#[test]
+fn a_negated_during_your_turn_gate() {
+    let r = compile(StaticCond::DuringYourTurn).expect("compiles");
+    assert_eq!((r.cond, r.arg), (cond::DURING_YOUR_TURN, (0, cond::NOT)));
+}
+
 /// CR 205.2a, 709.4, 402.1, 611.3a: the types among a graveyard and a hand's
 /// size are gates of their own codes, flagged when negated.
 #[test]
 fn the_threshold_gates_have_their_own_codes() {
     let r = compile(StaticCond::YardTypesAtLeast(4)).expect("compiles");
-    assert_eq!((r.cond, r.arg), (cond::YARD_TYPES_AT_LEAST, (0, 4 | cond::NOT)));
+    assert_eq!(
+        (r.cond, r.arg),
+        (cond::YARD_TYPES_AT_LEAST, (0, 4 | cond::NOT))
+    );
     let r = compile(StaticCond::HandAtLeast(2)).expect("compiles");
     assert_eq!((r.cond, r.arg), (cond::HAND_AT_LEAST, (0, 2 | cond::NOT)));
 }

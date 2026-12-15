@@ -129,7 +129,12 @@ _REPORT_ONLY_4 = ["search_sim_cmdr_d8_mark", "search_sim_cmdr_d8_fork", "search_
                   "search_redeal_cmdr",
                   "search_tree_cmdr_s100_skip", "search_tree_cmdr_s100_opp0",
                   "statics_dirty1", "statics_dirty2", "repl_counter_source", "granted_marks", "leave", "cmdr_mix", "cmdr_tokens"]
-ROWS = ([(n, 4) for n in _SUITE] + [(n, 4) for n in _REPORT_ONLY_4] + [(n, 8) for n in _SUITE])
+# The two-seat layout's rows (suite.rs `N2`, report-only, in no gate row), listed last.
+_REPORT_ONLY_2 = ["transition", "cast_resolve", "trigger_wipe", "trigger_wipe4", "replace_choice", "fork",
+                  "search_mark", "search_fork", "undo_1", "undo_16", "undo_256", "derive_dirty1", "derive_full",
+                  "legal", "blob", "statics_dirty1", "statics_dirty2", "repl_counter_source", "granted_marks"]
+ROWS = ([(n, 4) for n in _SUITE] + [(n, 4) for n in _REPORT_ONLY_4] + [(n, 8) for n in _SUITE]
+        + [(n, 2) for n in _REPORT_ONLY_2])
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]
 # One run per count: `Ir` is exact, so a repeat only checks it. `--repeats 2` brings the check back.

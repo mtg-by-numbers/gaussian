@@ -1,0 +1,24 @@
+# A creature with haste can pay {T} in an activated ability's cost although it
+# came under its controller's control this turn, but not when it is already
+# tapped (CR 702.10c, 602.5b). Two real haste creatures with a tap ability came
+# under the player's control this turn: the untapped one is offered the
+# ability and the tapped one is not.
+scenario a-real-haste-creature-that-is-tapped-cannot-pay-tap
+cites 702.10c
+source cr-rule 702.10c
+seats 2
+format duel
+tag keyword activate oracle
+def "Scout Stand-in" oracle 645005dd-3438-4b88-bb19-561f9679a022
+
+[setup]
+card p1 battlefield "Scout Stand-in" sick as @fresh
+card p1 battlefield "Scout Stand-in" sick tapped as @spent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @fresh
+not-offered activate @spent

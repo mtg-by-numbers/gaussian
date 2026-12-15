@@ -137,11 +137,21 @@ fn a_reduction_of_the_spell_itself_lowers() {
     assert_eq!(lowered(red), Casting::ReduceSelf(vec![(Some(Mana::R), 2)]));
 }
 
-/// An amount that counts something is refused by shape.
+/// CR 601.2f, 118.7a: an amount that counts something other than the party and
+/// the shapes the front reads is refused by shape.
 #[test]
 fn a_reduction_that_counts_is_refused() {
-    let x = r#"{"ReduceCost":[{"amount":{"args":{"kind":"AbilityController"},"kind":"PartySize"},"color":null}]}"#;
+    let x = r#"{"ReduceCost":[{"amount":{"args":{"kind":"AbilityController"},"kind":"DevotionTo"},"color":null}]}"#;
     assert_eq!(refusal(x), "shape:cost amount");
+}
+
+/// CR 601.2f, 700.8: "costs {1} less for each creature in your party" lowers to a
+/// value reduction of the controller's party size; the compiler serves only that
+/// value and refuses any other by name (`engine:value reduction`).
+#[test]
+fn a_party_reduction_lowers_to_a_value() {
+    let x = r#"{"ReduceCost":[{"amount":{"args":{"kind":"AbilityController"},"kind":"PartySize"},"color":null}]}"#;
+    assert!(matches!(lowered(x), Casting::ReduceByValue(_)));
 }
 
 /// CR 601.2b, 601.2f: an additional cost of mana only joins the total.

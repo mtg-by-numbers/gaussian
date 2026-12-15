@@ -188,7 +188,7 @@ the observe step tests a program entry with the row: a player event's
 seat against the player relation, else the object relation, the object's
 controller and the compiled filter on its `chars`. The stack object names
 the routine, so the `Resolve` frame runs it like an activated ability's.
-`Program::has_triggers` is a flag the program keeps: a game whose program
+`Features::triggers` is a flag the program keeps: a game whose program
 has no triggered ability never asks for a row in the rebuild or the quiet
 test. Not yet compiled: intervening "if" conditions the trigger row
 cannot fold (below), limits on a trigger ("only once each turn"),

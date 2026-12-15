@@ -102,7 +102,7 @@ const CLASSES: &[Class] = &[
             } else {
                 gx_view::ce::part::face_down::PLAIN
             };
-            book.has_faces()
+            book.features().faces
                 && book.has_face_down_cast(id)
                 && book.morph_cost(id) == row.mech.morph.map(|m| m.0)
                 && book.is_megamorph(id) == row.mech.megamorph
@@ -113,7 +113,7 @@ const CLASSES: &[Class] = &[
         name: "disguise",
         has: |row| row.mech.morph.is_some_and(|m| m.1),
         served: |book, id, row| {
-            book.has_faces()
+            book.features().faces
                 && book.has_face_down_cast(id)
                 && book.morph_cost(id) == row.mech.morph.map(|m| m.0)
                 && book.face_down_profile(id) == gx_view::ce::part::face_down::DISGUISE
@@ -123,7 +123,7 @@ const CLASSES: &[Class] = &[
         name: "megamorph",
         has: |row| row.mech.megamorph,
         served: |book, id, row| {
-            book.has_faces()
+            book.features().faces
                 && book.has_face_down_cast(id)
                 && book.morph_cost(id) == row.mech.morph.map(|m| m.0)
                 && book.is_megamorph(id)

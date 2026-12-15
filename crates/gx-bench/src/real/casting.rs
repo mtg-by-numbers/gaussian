@@ -136,7 +136,7 @@ impl Castings {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// Whether some card has a morph or disguise cost (`Program::has_faces`).
+    /// Whether some card has a morph or disguise cost (`Features::faces`).
     pub fn any_morph(&self) -> bool {
         self.morph.1
     }

@@ -230,7 +230,7 @@ class SiteBuildCheck(unittest.TestCase):
             self.assertNotRegex(hit["u"], r"review|audit|08-building-with-agents|bench-reviews")
         self.assertNotIn("History", landing)
         self.assertNotIn("reviews and audits of every change", landing)
-        self.assertIn("14 articles for readers outside the project", landing)
+        self.assertIn("15 articles for readers outside the project", landing)
 
         by_dst = dict(rendered)
         self.assertNotIn("08-building-with-agents", by_dst["blog/index.html"])

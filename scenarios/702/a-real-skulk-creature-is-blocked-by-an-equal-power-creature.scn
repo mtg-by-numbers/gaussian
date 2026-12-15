@@ -1,0 +1,33 @@
+# A creature with skulk can't be blocked by creatures with greater power, so a
+# blocker of equal power is still allowed (CR 702.118b). A real skulk creature
+# of power 2 attacks; the defender's real power-2 creature is offered as a
+# blocker and its real power-3 creature is not.
+scenario a-real-skulk-creature-is-blocked-by-an-equal-power-creature
+cites 702.118b
+source cr-rule 702.118b
+seats 2
+format duel
+tag combat keyword oracle
+def "Sneak Stand-in" oracle 6b59ffa2-5c8b-4549-aa09-2f2a5cabc5af
+def "Equal Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Greater Stand-in" oracle 0eabe5e9-cb03-4481-9360-5e79eccd0631
+
+[setup]
+card p1 battlefield "Sneak Stand-in" as @a
+card p2 battlefield "Equal Stand-in" as @equal
+card p2 battlefield "Greater Stand-in" as @greater
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @equal @a
+not-offered block @greater @a
