@@ -135,6 +135,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-double-reads-what-earlier-effects-made"],
     ),
     (
+        M::DoubleAddsTwo,
+        &["613.8b"],
+        &["a-double-reads-what-earlier-effects-made"],
+    ),
+    (
         M::DoubleReadsLive,
         &["701.10b"],
         &[
@@ -166,6 +171,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PtDependencyIgnored,
         &["613.8a", "613.8"],
+        &["an-older-power-threshold-effect-waits-for-the-newer-pump"],
+    ),
+    (
+        M::PtDependencyIgnored,
+        &["613.8"],
         &["an-older-power-threshold-effect-waits-for-the-newer-pump"],
     ),
     (

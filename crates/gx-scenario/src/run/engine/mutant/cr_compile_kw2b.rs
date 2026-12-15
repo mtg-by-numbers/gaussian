@@ -215,6 +215,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::StartEnginesNotCompiled,
+        &["702.179f"],
+        &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
+    ),
+    (
+        M::StartEnginesNotCompiled,
         &["702.179c"],
         &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
     ),
@@ -231,6 +236,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LivingWeaponAttachDropped,
         &["702.92", "702.92a"],
+        &["a-living-weapon-equipment-attaches-to-its-germ"],
+    ),
+    (
+        M::LivingWeaponAttachDropped,
+        &["702.92a"],
         &["a-living-weapon-equipment-attaches-to-its-germ"],
     ),
     (
@@ -486,6 +496,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
     ),
     (
+        M::MaxSpeedStaticGateDropped,
+        &["702.178"],
+        &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
+    ),
+    (
+        M::MaxSpeedStaticGateDropped,
+        &["702.178a"],
+        &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
+    ),
+    (
         M::MaxSpeedTriggerGateDropped,
         &["702.178", "702.178a", "702.179e"],
         &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
@@ -498,6 +518,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BoastAttackGateDropped,
         &["702.142", "702.142a"],
+        &["a-real-boast-creature-activates-only-after-attacking-once-per-turn"],
+    ),
+    (
+        M::BoastAttackGateDropped,
+        &["702.142"],
         &["a-real-boast-creature-activates-only-after-attacking-once-per-turn"],
     ),
 ];

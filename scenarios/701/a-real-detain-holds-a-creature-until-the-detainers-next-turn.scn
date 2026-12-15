@@ -4,7 +4,7 @@
 # enters. At once the held creature has no activation (a mana ability too), and on p2's own turn it
 # is no attacker, while a second creature attacks. Four seats.
 scenario a-real-detain-holds-a-creature-until-the-detainers-next-turn
-cites 701.35a
+cites 701.35 701.35a
 source cr-rule 701.35a
 seats 4
 format commander

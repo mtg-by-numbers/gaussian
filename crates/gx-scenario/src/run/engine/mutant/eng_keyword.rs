@@ -155,6 +155,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-unkicked-spell-announces-no-kicked-only-target"],
     ),
     (
+        M::UnkickedAnnouncesKickedTarget,
+        &["601.4"],
+        &["an-unkicked-spell-announces-no-kicked-only-target"],
+    ),
+    (
         M::KickDeadEndUnchecked,
         &["702.33", "702.33g"],
         &["a-kick-with-no-legal-kicked-only-target-is-not-offered"],
@@ -237,6 +242,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::WarpedCastSameTurn,
         &["702.185a", "702.185b"],
+        &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
+    ),
+    (
+        M::WarpedCastSameTurn,
+        &["702.185b"],
         &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
     ),
     (

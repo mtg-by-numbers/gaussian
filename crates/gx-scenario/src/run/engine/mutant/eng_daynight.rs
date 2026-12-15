@@ -77,8 +77,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["night-becomes-day-when-the-previous-active-seat-cast-two-spells"],
     ),
     (
+        M::NightIgnoresPreviousTurn,
+        &["732.2"],
+        &["night-becomes-day-when-the-previous-active-seat-cast-two-spells"],
+    ),
+    (
+        M::NightIgnoresPreviousTurn,
+        &["732.2b"],
+        &["night-becomes-day-when-the-previous-active-seat-cast-two-spells"],
+    ),
+    (
         M::NeitherTurnsNight,
         &["732.1"],
+        &["neither-day-nor-night-is-left-alone-by-the-untap-step"],
+    ),
+    (
+        M::NeitherTurnsNight,
+        &["732.2c"],
         &["neither-day-nor-night-is-left-alone-by-the-untap-step"],
     ),
     (

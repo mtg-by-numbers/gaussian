@@ -74,6 +74,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-forage-cost-exiles-exactly-three-cards-when-there-is-no-food"],
     ),
     (
+        M::ForageSacrificeOnly,
+        &["701.61"],
+        &["a-real-forage-cost-exiles-exactly-three-cards-when-there-is-no-food"],
+    ),
+    (
         M::ForageMixesWays,
         &["701.61a"],
         &["a-real-forage-cost-exiles-three-graveyard-cards-and-offers-no-food-after-the-first"],
