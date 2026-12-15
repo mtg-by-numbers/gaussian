@@ -274,6 +274,7 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   binds `$spell` as a secondary alias for the cast card without replacing its canonical alias, and
   `activate ... creating $alias` binds `$alias` to the stacked activation with `hold` or to the
   created token on resolution;
+- an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the

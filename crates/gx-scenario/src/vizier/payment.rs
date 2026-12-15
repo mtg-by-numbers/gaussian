@@ -166,7 +166,7 @@ impl Driver<'_> {
                 Act::Attack {
                     by: p, attackers, ..
                 } if *p == by => {
-                    aliases.extend(attackers.iter().map(String::as_str));
+                    aliases.extend(attackers.iter().map(|(x, _)| x.as_str()));
                 }
                 Act::Block { by: p, pairs, .. } if *p == by => {
                     aliases.extend(pairs.iter().map(|(b, _)| b.as_str()));

@@ -125,7 +125,8 @@ pub enum Act {
     },
     Attack {
         by: usize,
-        attackers: Vec<String>,
+        /// Each attacker with its own defender; `None` is the `at` target.
+        attackers: Vec<(String, Option<Target>)>,
         at: Target,
         hold: bool,
     },

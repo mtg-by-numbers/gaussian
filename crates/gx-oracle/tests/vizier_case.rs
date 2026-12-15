@@ -120,6 +120,27 @@ fn choices_combat_and_activations_read() {
 }
 
 #[test]
+fn an_attacker_may_name_its_own_defender() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = battlefield; }}"),
+        "A attack [$a -> $w, $b, $c -> B] at A;",
+    ))
+    .expect("reads");
+    let Act::Attack { attackers, at, .. } = &c.actions[0] else {
+        panic!("an attack");
+    };
+    assert_eq!(*at, Target::Player(0));
+    assert_eq!(
+        *attackers,
+        [
+            ("a".to_string(), Some(Target::Object("w".into()))),
+            ("b".to_string(), None),
+            ("c".to_string(), Some(Target::Player(1))),
+        ]
+    );
+}
+
+#[test]
 fn list_answers_read_empty_targets_and_ordinals() {
     let c = read(&case(
         "",
