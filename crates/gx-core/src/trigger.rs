@@ -52,6 +52,7 @@ pub(crate) mod link;
 pub use link::{delay, reflexive, reflexive_for, reflexive_with};
 pub mod door;
 pub mod keyword;
+mod last_removed;
 pub(crate) mod layer6;
 pub mod madness;
 mod observe;

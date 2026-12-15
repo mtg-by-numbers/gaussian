@@ -8,8 +8,8 @@
 use super::group::{EntryMatch, batch_in_matches, batch_in_pending, same_ability};
 use super::subject::subject_of;
 use super::{
-    Match, Matches, TrigError, bits, carry, dmgtrig, group, last_turn, link, program, slot_of,
-    subject, turn_no,
+    Match, Matches, TrigError, bits, carry, dmgtrig, group, last_removed, last_turn, link, program,
+    slot_of, subject, turn_no,
 };
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, bucket};
@@ -470,12 +470,8 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if kind_of(ev.kind) == Some(K::Draw) && m.before().get(at.ri).is_some_and(|b| b.no_card()) {
         return EntryMatch::None;
     }
-    // CR 122.1a: a counters row's qualifier is the counter kind it hears
-    // (`gx-view::trig_index::program_entry`), never a step id.
-    if kind_of(ev.kind) == Some(K::AddCounters)
-        && e.qualifier != 0
-        && ev.c() & 0xff != u32::from(e.qualifier)
-    {
+    // CR 122.1a, 702.63a: a counters row's qualifier is the counter kind it hears.
+    if !last_removed::heard(g, ev, e.qualifier) {
         return EntryMatch::None;
     }
     // CR 603.2c, 608.2f: the counters one instruction puts on one object are

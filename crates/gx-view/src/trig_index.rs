@@ -37,6 +37,7 @@ use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, ZoneClass, status};
 
 mod hear;
+mod last;
 pub mod rows;
 pub use hear::may_hear;
 use rows::set_from_bytes;
@@ -310,12 +311,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let (kind, qualifier) = if counters {
         // CR 122.1a: the counter kind is the row's qualifier; the subject
         // filter is the program row's own filter and `PROGRAM` below.
-        let id = if t.this & counters::MINUS != 0 {
-            crate::sba_cand::counter::MINUS_ONE
-        } else {
-            crate::sba_cand::counter::PLUS_ONE
-        };
-        (EventKind::AddCounters, id)
+        last::hears(t.this)
     } else if for_mana {
         (EventKind::Tap, this::qualifier(t.this, MANA_C))
     } else {

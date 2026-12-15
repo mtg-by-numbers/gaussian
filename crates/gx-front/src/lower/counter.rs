@@ -85,6 +85,8 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "WishCounter" => Ok(Counter::Wish),
         "BaitCounter" => Ok(Counter::Bait),
         "StashCounter" => Ok(Counter::Stash),
+        // CR 122.1, 702.63a: vanishing (and suspend) count down with them.
+        "TimeCounter" => Ok(Counter::Time),
         // CR 122.1: a charge counter has no rules meaning of its own; a
         // Spacecraft's station counters are the same kind (CR 722.2).
         "ChargeCounter" => Ok(Counter::Charge),

@@ -17,11 +17,17 @@ pub const THIS: u8 = 0x10;
 pub const MINUS: u8 = 0x20;
 /// "This ability triggers only once each turn" (CR 603.2h).
 pub const ONCE: u8 = 0x40;
+/// The event is the last counter of the kind being removed, not a placement
+/// (CR 603.2, 122.1, 702.63a); the kind is always time.
+pub const LAST: u8 = 0x80;
 
 /// Whether `ev` is a counters row, refusing the shapes the engine cannot run:
 /// a batch (the front strips the subject batch) and a count above one.
 pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<bool, Refusal> {
-    let counters = matches!(ev, TriggerEvent::CountersPut { .. });
+    let counters = matches!(
+        ev,
+        TriggerEvent::CountersPut { .. } | TriggerEvent::LastCounterRemoved { .. }
+    );
     if counters && batch {
         return Err("engine:batch counters trigger".into());
     }
@@ -42,4 +48,9 @@ pub(super) fn this_bits(counter: Counter, nth: Option<u8>) -> u8 {
         this |= ONCE;
     }
     this
+}
+
+/// The `this` marker bits of a last-removal row: the event and the once mark.
+pub(super) fn last_bits(nth: Option<u8>) -> u8 {
+    THIS | LAST | if nth.is_some() { ONCE } else { 0 }
 }
