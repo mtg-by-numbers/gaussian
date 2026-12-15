@@ -86,16 +86,24 @@ const BOUND_AT: usize = gx_state::event::emit::frame::HEADER;
 /// Set in the stored bound when a put has started the round (batch 0 is a
 /// batch like any other).
 const BOUND_SET: u64 = 1 << 16;
+/// Set in the stored bound once a census has found a row that waits: the
+/// listing of a decision then filters by the bound, and otherwise (the common
+/// round, no trigger set off while the triggers were put) it reads no batch.
+const BOUND_HELD: u64 = 1 << 17;
 
 /// The batch of this round's first put, if one has been made (CR 603.3b): a
 /// row of that batch or a later one triggered while the round's triggers
 /// were being put, so it waits for the next round. Kept in the frame, which
 /// a fork or a rollback copies with the store (D1).
-fn bound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn bound_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Option<u16> {
-    let v = cx.read(f.at as usize + BOUND_AT, 4);
+) -> u64 {
+    cx.read(f.at as usize + BOUND_AT, 4)
+}
+
+/// The bound in a stored word.
+fn bound_of(v: u64) -> Option<u16> {
     (v & BOUND_SET != 0).then_some(v as u16)
 }
 
@@ -328,7 +336,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let b = cx.batch()?;
     // CR 603.3b: what triggers from here until the round's last trigger is
     // on the stack waits for the next round.
-    if bound(cx, f).is_none() {
+    if bound_word(cx, f) & BOUND_SET == 0 {
         cx.set(f.at as usize + BOUND_AT, 4, BOUND_SET | u64::from(b))?;
     }
     // A compiled trigger's object says so: its `stack_ability` is a routine
@@ -400,8 +408,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             targets::Stage::Done => cx.set_pc(f.at, 0).map(|()| Flow::Continue),
         };
     }
-    let bnd = bound(cx, f);
-    let c = census(cx, bnd);
+    let word = bound_word(cx, f);
+    let c = census(cx, bound_of(word));
+    if c.held && word & BOUND_HELD == 0 {
+        cx.set(f.at as usize + BOUND_AT, 4, word | BOUND_HELD)?;
+    }
     if let Some(row) = c.departed {
         drop_row(cx, row)?;
         return Ok(Flow::Continue);
@@ -478,7 +489,14 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind != DecisionKind::TriggerOrder {
         return Ok(());
     }
-    let bound = bound(cx, f);
+    // The listing follows a census (a decision is posed by `run`, and no event
+    // is emitted before it is answered): a row waits only if it found one.
+    let word = bound_word(cx, f);
+    let bound = if word & BOUND_HELD != 0 {
+        bound_of(word)
+    } else {
+        None
+    };
     if let Some(seat) = placing_seat(cx, bound) {
         rows_of(cx, seat, bound, sink);
     }
