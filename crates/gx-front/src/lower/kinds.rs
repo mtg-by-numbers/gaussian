@@ -269,6 +269,7 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::BecomeNight",
     "PlayerEvent::DayNightChanges",
     "KeywordAction::Venture",
+    "KeywordAction::TakeInitiative",
     "KeywordAction::Explore",
     "KeywordAction::Connive",
     "KeywordAction::TakeExtraTurn",

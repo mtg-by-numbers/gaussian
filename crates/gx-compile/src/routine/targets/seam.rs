@@ -191,6 +191,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // CR 610.3a (M1S-11, seam M1-IR2).
         Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
         Effect::BecomeMonarch(p)
+        | Effect::TakeInitiative(p)
         | Effect::Venture(p)
         | Effect::Populate(p)
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),

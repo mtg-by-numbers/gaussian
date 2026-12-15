@@ -239,6 +239,10 @@ pub enum Keyword {
     // partner; the deck check resolves the name against the deck's table.
     /// 702.124j: "partner with [name]", the other card's name as printed.
     PartnerWith(String),
+    // #3495 (D-LABEL append)
+    /// 701.49d: a dungeon only a venture that names it may begin; a free venture
+    /// never offers it. The release's flag of the dungeon, never a card's name.
+    VentureOnlyByName,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

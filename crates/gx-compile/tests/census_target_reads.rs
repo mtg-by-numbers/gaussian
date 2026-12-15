@@ -529,7 +529,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_set(host, seen);
             }
         },
-        Effect::BecomeMonarch(p) | Effect::Venture(p) => player_ref(*p, seen),
+        Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::Venture(p) => player_ref(*p, seen),
         Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }

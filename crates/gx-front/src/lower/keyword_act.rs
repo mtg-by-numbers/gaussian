@@ -136,8 +136,8 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     )))])
 }
 
-/// "Become the monarch" (CR 726.2) and "venture into the dungeon" (CR 701.49a; naming a
-/// dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
+/// "Become the monarch" (CR 726.2), "take the initiative" (CR 727.2) and "venture into the
+/// dungeon" (CR 701.49a; naming a dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     // CR 701.63a, 701.70a: endure and recruit.
     if let Some(x) = act.get("Endure") {
@@ -176,7 +176,7 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
             Err(shape("day or night actor"))
         });
     }
-    let k @ ("BecomeMonarch" | "Venture" | "Learn") = act.str()? else {
+    let k @ ("BecomeMonarch" | "Venture" | "Learn" | "TakeInitiative") = act.str()? else {
         return None;
     };
     Some(match (player_set(field(a, "actor")), k) {
@@ -184,6 +184,8 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
         (Ok(_), "Learn") => Err(super::shape("learn actor")),
         (Err(e), _) => Err(e),
         (Ok(PlayerSet::One(p)), "Venture") => Ok(vec![Effect::Venture(p)]),
+        (Ok(PlayerSet::One(p)), "TakeInitiative") => Ok(vec![Effect::TakeInitiative(p)]),
+        (Ok(_), "TakeInitiative") => Err(super::shape("initiative actor")),
         (Ok(PlayerSet::One(p)), _) => Ok(vec![Effect::BecomeMonarch(p)]),
         (Ok(_), "Venture") => Err(super::shape("venture actor")),
         (Ok(_), _) => Err(super::shape("monarch actor")),

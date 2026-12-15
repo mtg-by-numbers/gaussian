@@ -1836,12 +1836,18 @@ engine pends a room's ability itself, above) and `Row::dungeon`, the mask of eac
 by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each) and
 every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
 name. `RealBook::dungeons` lists the rows that hold a graph, the card id the row's. "Venture into
-the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`; the release's flag for
-a dungeon begun only by name is not read yet, so no real dungeon is `named`. The initiative's two
+the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`. The release's flag for
+a dungeon begun only by name (`Unique` of `VentureOnlyByName`) lowers to `Keyword::VentureOnlyByName`
+(a face of the `double_faced_token` layout is judged when it is a dungeon) and compiles to
+`Row::dungeon_named`; `RealBook::dungeons` does not read it yet (`gx-bench::real::rows_of::dungeons`
+needs `.only_by_name()` for a row with `dungeon_named`, a protected file), so no real dungeon is
+`named` in a program. The release's initiative dungeon is still left out whole: its last room reveals
+cards from the top of the library and puts one onto the battlefield, a shape not lowered. The initiative's two
 ventures (CR 727.2: at its holder's upkeep, and whenever a player takes it, including again, CR 727.5)
 are one sourceless inherent ability, `INITIATIVE_VENTURE` (`gx-core::trigger::initiative`, routine
-`VENTURE ctx.controller, #1`); a program with no named dungeon pends nothing. Taking the initiative
-from a card and the completed-dungeon conditions are later parts of #3495.
+`VENTURE ctx.controller, #1`); a program with no named dungeon pends nothing. "Take the initiative"
+is `Effect::TakeInitiative(player)`, compiled to `DESIGNATE player, #1, #0`. The completed-dungeon
+conditions are a later part of #3495.
 
 ### Read-sets and write-sets
 

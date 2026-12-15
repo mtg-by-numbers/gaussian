@@ -39,6 +39,14 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));
             Ok(())
         }
+        // CR 727.2: designation 1 is the initiative; the engine hands it over (`exec::status`).
+        Effect::TakeInitiative(p) => {
+            let s = super::player(p, t)?;
+            // Test-only wrong compile: the monarch designation (`mutant::cr_compile_d`).
+            let id = u8::from(!crate::toggle::on("take-initiative-makes-monarch"));
+            t.lines.push(format!("DESIGNATE {s}, #{id}, #0"));
+            Ok(())
+        }
         // CR 701.49a: the engine moves the marker or starts a dungeon (`exec::venture`);
         // the quality is 0 until a venture names its dungeon (CR 701.49d).
         Effect::Venture(p) => {
