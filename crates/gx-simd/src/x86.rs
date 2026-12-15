@@ -20,6 +20,8 @@
 //! (32 multiply-adds); a pair of products is at most 32,512 in size, so the
 //! 16-bit step never saturates.
 
+mod f32;
+
 use core::arch::x86_64::*;
 
 use crate::{Block, Dims, Level, TILE, Tier, scalar};
@@ -457,8 +459,83 @@ fn dot2(a: &[u8], w: &[i8]) -> i32 {
 macro_rules! f32_tiers {
     ($($f:ident($($a:ident: $t:ty),*) $(-> $r:ty)?;)*) => {
         pub(crate) mod f32k {
-            use crate::f32::spec;
+            use super::f32 as x86_f32;
+            use crate::f32::{AdamCfg, spec};
             use crate::{Dims, Level, Tier};
+
+            pub(crate) fn gemm(
+                level: Level,
+                x: &[f32],
+                w: &[f32],
+                bias: Option<&[f32]>,
+                d: Dims,
+                out: &mut [f32],
+            ) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(x: &[f32], w: &[f32], bias: Option<&[f32]>, d: Dims, out: &mut [f32]) {
+                    spec::gemm(x, w, bias, d, out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::gemm(x, w, bias, d, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(x, w, bias, d, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
+                    Tier::Avx512Vnni => unsafe { x86_f32::gemm512(x, w, bias, d, out) },
+                }
+            }
+
+            pub(crate) fn gemm_nn(level: Level, a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+                    spec::gemm_nn(a, b, d, out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::gemm_nn(a, b, d, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(a, b, d, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
+                    Tier::Avx512Vnni => unsafe { x86_f32::gemm_nn512(a, b, d, out) },
+                }
+            }
+
+            pub(crate) fn gemm_tn(level: Level, a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+                    spec::gemm_tn(a, b, d, out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::gemm_tn(a, b, d, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(a, b, d, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
+                    Tier::Avx512Vnni => unsafe { x86_f32::gemm_tn512(a, b, d, out) },
+                }
+            }
+
+            pub(crate) fn to_u7(level: Level, x: &[f32], out: &mut [u8]) {
+                match level.tier() {
+                    Tier::Scalar => spec::to_u7(x, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { x86_f32::to_u7_2(x, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F/BW/VL).
+                    Tier::Avx512Vnni => unsafe { x86_f32::to_u7_512(x, out) },
+                }
+            }
+
+            pub(crate) fn to_u7_f32(level: Level, x: &[f32], out: &mut [f32]) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(x: &[f32], out: &mut [f32]) {
+                    spec::to_u7_f32(x, out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::to_u7_f32(x, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(x, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
+                    Tier::Avx512Vnni => unsafe { x86_f32::to_u7_f32_512(x, out) },
+                }
+            }
+
             $(
                 pub(crate) fn $f(level: Level, $($a: $t),*) $(-> $r)? {
                     #[target_feature(enable = "avx2")]
@@ -487,9 +564,6 @@ macro_rules! f32_tiers {
 f32_tiers! {
     dot(a: &[f32], b: &[f32]) -> f32;
     sum(x: &[f32]) -> f32;
-    gemm(x: &[f32], w: &[f32], bias: Option<&[f32]>, d: Dims, out: &mut [f32]);
-    gemm_nn(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]);
-    gemm_tn(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]);
     axpy(a: f32, x: &[f32], y: &mut [f32]);
     scale(a: f32, x: &mut [f32]);
     sum_rows(x: &[f32], width: usize, out: &mut [f32]);
@@ -497,6 +571,7 @@ f32_tiers! {
     gate(dy: &[f32], mask: &[bool], out: &mut [f32]);
     exp_all(x: &[f32], out: &mut [f32]);
     ln_all(x: &[f32], out: &mut [f32]);
+    adam_step(p: &mut [f32], g: &[f32], m: &mut [f32], v: &mut [f32], cfg: AdamCfg);
 }
 
 /// The element-wise kernels at each tier: the scalar specification compiled
