@@ -70,3 +70,25 @@ fn the_same_rule_twice_in_one_body_refuses() {
     let e = compile(&two, &Subtypes::default()).expect_err("refuses");
     assert_eq!(e, "engine:turn rule given twice");
 }
+
+/// Hexproof until the controller's next turn is the same op with the kind's
+/// until bit set (CR 611.2a, 500.1); another rule with it refuses by name.
+#[test]
+fn hexproof_until_your_next_turn_sets_the_until_bit() {
+    let until = |r| Body {
+        targets: Vec::new(),
+        effects: vec![Effect::TurnRuleUntilYourNextTurn(r)],
+        ..Default::default()
+    };
+    let c = compile(&until(Rule::Hexproof), &Subtypes::default()).expect("compiles");
+    let op = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok())
+        .find(|i| i.op == Opcode::GrantRule)
+        .expect("a GRANT_RULE op");
+    let want = u16::from(kind::HEXPROOF) | gx_prog::player_rule::UNTIL_NEXT_TURN;
+    assert_eq!(op.args[0], Arg::Imm(want));
+    let e = compile(&until(Rule::ExtraLands(1)), &Subtypes::default()).expect_err("refuses");
+    assert_eq!(e, "engine:turn rule");
+}

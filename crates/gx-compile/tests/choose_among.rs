@@ -9,8 +9,9 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, PlayerRef, PlayerSet};
+use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::value::Value;
 use gx_prog::op::{Arg, Instr, OPTION_BASE, Opcode};
 
@@ -65,5 +66,55 @@ fn too_few_or_too_many_lists_refuse() {
     for n in [1, 9] {
         let r = layout::compile(&sorcery_with(lists(n)), &Subtypes::default());
         assert!(r.is_err(), "{n} lists refuse");
+    }
+}
+
+/// Mutually exclusive `ChooseAmong` arms may each use a library set (`s1`);
+/// two looks in one arm or one after `ChooseAmong` still refuse.
+#[test]
+fn each_arm_may_use_its_own_library_set() {
+    let rev = |ct: CardType| {
+        Effect::Library(Box::new(Library::RevealArrange {
+            player: PlayerRef::You,
+            n: Value::Fixed(4),
+            pick: Filter::Type(ct),
+            take: Take::Exactly(100),
+            to: Dest::Zone(Destination::Hand),
+            tapped: false,
+            rest: Rest::Graveyard,
+        }))
+    };
+    let both = Effect::ChooseAmong(vec![
+        vec![rev(CardType::Creature)],
+        vec![rev(CardType::Land)],
+    ]);
+    let row = layout::compile(&sorcery_with(both.clone()), &Subtypes::default()).unwrap();
+    let cnt = |op| {
+        row.ops
+            .iter()
+            .filter(|&&o| Instr::decode(o).is_ok_and(|i| i.op == op))
+            .count()
+    };
+    assert_eq!(
+        (
+            cnt(Opcode::ChooseValue),
+            cnt(Opcode::TakeTop),
+            cnt(Opcode::Search)
+        ),
+        (1, 2, 2)
+    );
+    let same = Effect::ChooseAmong(vec![
+        vec![rev(CardType::Creature), rev(CardType::Land)],
+        vec![rev(CardType::Land)],
+    ]);
+    let mut after = sorcery_with(both);
+    if let Ability::Spell(b) = &mut after.abilities[0] {
+        b.effects.push(rev(CardType::Land));
+    }
+    for bad in [sorcery_with(same), after] {
+        assert_eq!(
+            layout::compile(&bad, &Subtypes::default()).unwrap_err(),
+            "engine:two library sets"
+        );
     }
 }

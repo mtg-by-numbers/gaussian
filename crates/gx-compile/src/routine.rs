@@ -281,6 +281,10 @@ pub(crate) struct Text<'s> {
     /// True while a `Library::Search`'s found set in `s0` has not yet been
     /// consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
+    /// True once a library-set op (`s1`, `SEARCH`, `SCRY`, `SURVEIL`) has been
+    /// emitted on the current path (`library::look::guard`); saved/restored
+    /// across mutually exclusive `ChooseAmong` arms.
+    pub(super) look_used: bool,
     /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// True when compiling the body of a delayed trigger with a held set
@@ -387,8 +391,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::PutPlayerCounters { .. } => counters_on::line(e, alone, c, t)?,
         e if seats::is_seat_line(e) => seat_line(e, alone, c, t)?,
         Effect::DrawUpTo { player, n } => draw_up_to::line(player, n, c, t)?,
-        // A mana ability splits into one ability per type first
-        // ([`mana_choices`]); anywhere else the type is chosen on resolution.
+        // A mana ability splits per type first ([`mana_choices`]); else chosen on resolution.
         e if mana::is_line(e) => mana::line_of(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
@@ -470,6 +473,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
+        Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
@@ -605,18 +609,14 @@ fn compile_tried(
     word::retry(first, b, st, (trigger, became, held_once))
 }
 
-fn compile_at(
-    b: &Body,
-    st: &Subtypes,
+fn new_text<'s>(
+    b: &'s Body,
+    st: &'s Subtypes,
+    base: u8,
     (trigger, became, held_once): (bool, Zone, (bool, Option<u8>, bool)),
     plan: Option<&word::Plan>,
-) -> Result<Compiled, Refusal> {
-    let mut c = Compiled {
-        targets: targets::used(b),
-        ..Compiled::default()
-    };
-    let base = plan.map_or(c.targets.max(b.targets.len().min(8) as u8), |p| p.base);
-    let mut t = Text {
+) -> Text<'s> {
+    Text {
         lines: Vec::new(),
         next: base,
         peak: base,
@@ -646,11 +646,26 @@ fn compile_at(
         pay_any: None,
         carry: None,
         found_live: false,
+        look_used: false,
         chosen_pays: Vec::new(),
         held: held_once.0,
         once: held_once.1,
         word: plan.cloned(),
+    }
+}
+
+fn compile_at(
+    b: &Body,
+    st: &Subtypes,
+    (trigger, became, held_once): (bool, Zone, (bool, Option<u8>, bool)),
+    plan: Option<&word::Plan>,
+) -> Result<Compiled, Refusal> {
+    let mut c = Compiled {
+        targets: targets::used(b),
+        ..Compiled::default()
     };
+    let base = plan.map_or(c.targets.max(b.targets.len().min(8) as u8), |p| p.base);
+    let mut t = new_text(b, st, base, (trigger, became, held_once), plan);
     // CR 608.2h: a target read after it moves keeps its original reference (its LKI).
     follow::check_late(b)?;
     reflexive::check(&b.effects)?;

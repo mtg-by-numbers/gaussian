@@ -36,14 +36,18 @@ pub(super) fn line(
         "CHOOSE_VALUE r{d}, #{}, ctx.controller",
         gx_prog::op::OPTION_BASE + n
     ));
+    let saved_look = t.look_used;
+    let mut any_look = false;
     let mut ends = Vec::new();
     for (i, list) in lists.iter().enumerate() {
+        t.look_used = saved_look;
         let last = i + 1 == lists.len();
         let skip = (!last).then(|| {
             t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
             hole(t)
         });
         super::created::lines(list, c, t)?;
+        any_look |= t.look_used;
         t.release(mark, c);
         if let Some(at) = skip {
             ends.push(hole(t));
@@ -51,6 +55,7 @@ pub(super) fn line(
             fill(t, at, format!("JUMP_IF_NOT r{e}, #{next}"));
         }
     }
+    t.look_used = saved_look || any_look;
     let end = t.pc();
     for at in ends {
         fill(t, at, format!("JUMP #{end}"));

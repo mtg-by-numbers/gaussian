@@ -13,7 +13,9 @@
 //! Each resolution has its own owner, so one permanent that gives the rule
 //! twice in a turn writes two rows that add up (CR 305.2); the row is keyed by
 //! owner, id and value (`LINK_BY_VALUE`). Nothing frees a row whose owner has
-//! left but the turn sweep (`marks::link::TURN_RULE`). One resolution that
+//! left but the turn sweep (`marks::link::TURN_RULE`); a row that lasts until
+//! the seat's next turn (`turn_rule::UNTIL_TURN`, value bit 15) is spared by
+//! it and ends as that seat's turn begins (`step::end_turn_start`). One resolution that
 //! gives the same rule twice is refused by the compiler (`engine:turn rule`).
 //!
 //! Declared by `route.rs` with `#[path]`. Cost: one staged event per op.
@@ -25,7 +27,8 @@ use gx_view::derive::Source;
 use super::super::{Exec, ExecError, live};
 use super::At;
 use crate::marks::link::TURN_RULE;
-use crate::marks::turn_rule::pack;
+use crate::marks::turn_rule::{self, pack};
+use gx_prog::player_rule::UNTIL_NEXT_TURN;
 
 impl Exec<'_> {
     /// `GRANT_RULE kind, n` (CR 611.2a, 305.2).
@@ -37,6 +40,10 @@ impl Exec<'_> {
         let (ins, pc) = (at.ins, at.pc);
         let [k, n, _] = ins.args;
         let (kind, n) = (Self::imm(k), Self::imm(n));
+        // The kind operand's bit 4: the rule lasts until the seat's next turn
+        // begins, not to the turn's end (CR 611.2a, 500.1).
+        let until = kind & UNTIL_NEXT_TURN != 0;
+        let kind = kind & !UNTIL_NEXT_TURN;
         if kind > 15 || n > 255 {
             return Err(ExecError::Operand { pc, op: ins.op });
         }
@@ -59,7 +66,7 @@ impl Exec<'_> {
         if live(g, owner).is_none() {
             return Ok(());
         }
-        let value = pack(seat, kind as u8, n as u8);
+        let value = pack(seat, kind as u8, n as u8) | if until { turn_rule::UNTIL_TURN } else { 0 };
         let ev = Event::new(K::LinkSet, 1)
             .with_a(owner)
             .with_b(u32::from(TURN_RULE) | (u32::from(value) << 16))
