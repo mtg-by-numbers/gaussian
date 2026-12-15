@@ -1,7 +1,7 @@
 //! A sacrifice of "the object this is attached to" as a cost leg (CR 701.21a,
 //! 602.2b, 118.3, 301.5, 303.4), in an activated ability and in a resolving
-//! payment; a sacrifice of a target or of the event group stays refused by
-//! name (a payment's frame does not carry either). Hand-built IR only.
+//! payment; an activation's sacrifice of a target or of the event group stays
+//! refused by name (a payment makes it as a pick, `pay_object`). Hand-built IR only.
 
 gx_alloc::install!();
 
@@ -115,8 +115,9 @@ fn two_of_the_attached_object_stay_refused() {
     assert_eq!(paid(sacrifice(host(), 2)), Err(e));
 }
 
-/// A payment's frame carries neither the ability's targets nor its event
-/// group, so a sacrifice of either is refused by name (Left on #2752).
+/// An activation's cost frame carries neither the ability's targets nor its
+/// event group, so a sacrifice of either is refused by name there; a resolving
+/// payment makes it as the payer's pick (`pay_object`, CR 118.12).
 #[test]
 fn a_target_or_the_event_group_stays_refused_by_name() {
     for (set, why) in [
@@ -126,7 +127,7 @@ fn a_target_or_the_event_group_stays_refused_by_name() {
         ),
         (ObjSet::EventGroup, "engine:cost sacrifice event group"),
     ] {
-        assert_eq!(paid(sacrifice(set.clone(), 1)), Err(why.to_owned()));
+        assert!(paid(sacrifice(set.clone(), 1)).is_ok());
         assert_eq!(activated(sacrifice(set, 1)), Err(why.to_owned()));
     }
 }

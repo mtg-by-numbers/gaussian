@@ -58,6 +58,46 @@ fn names_controller(f: &Filter) -> bool {
     }
 }
 
+/// The read a refused gate filter makes, as a suffix of the refusal: `" mark"`
+/// (a damage mark, CR 120.3), `" choice"` (a value chosen as the source entered,
+/// CR 614.12, 607.2), `" defender"` (the defending player or the combat's
+/// defender, CR 506.3, 508.1b), `" history"` (a this-turn flag of the object,
+/// CR 400.7, 508.6), `" characteristic"` (power, toughness or abilities, not
+/// final in layer 6, CR 613.4), `" counters"`, `" status"`, `" context"` or `""`.
+pub(super) fn read_kind(pf: &gx_prog::filter::Filter) -> &'static str {
+    if pf.reads_mark() {
+        " mark"
+    } else if pf.reads_chosen() {
+        " choice"
+    } else if pf.reads_defending() || pf.reads_combat_defender() {
+        " defender"
+    } else if pf.reads_turn_history() {
+        " history"
+    } else if pf.chars_reads & !CHARS != 0 {
+        " characteristic"
+    } else if pf.reads_counters() {
+        " counters"
+    } else if pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::CONTROLLER) != 0 {
+        " status"
+    } else if pf.ctx_reads & !(f::ZONE | f::CONTROLLER) != 0 {
+        " context"
+    } else {
+        ""
+    }
+}
+
+/// The facets a filter's this-turn history atoms read ([`f::DESIGNATION`], the
+/// facts word the per-object flags live in), or `0` when it reads none (CR
+/// 400.7, 120.3, 508.6). The view decides them in the layer walk and walks
+/// again when a seat's tally facets move (`gx-view::ce::history`).
+fn history_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
+    if pf.reads_turn_history() {
+        f::DESIGNATION
+    } else {
+        0
+    }
+}
+
 /// The compiled gate filter of a `ControlsWhere` static (`what` is
 /// "controls where") or a `HostMatches` one ("host matches", the filter the
 /// host passes, CR 611.3a, 303.4) whose parts are `parts`, or its refusal
@@ -82,14 +122,27 @@ pub(super) fn filter(
         filter
     };
     let pf = crate::filter::compile_with(filter, Site::Static, st, 0)?;
+    let host_history = if what == "host matches" {
+        history_reads(&pf)
+    } else {
+        0
+    };
     let reads_ok = pf.chars_reads & !CHARS == 0
-        && pf.self_reads & !(f::ZONE | f::CHARS_BASE) == 0
+        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | host_history) == 0
+        && !(what == "controls where" && pf.reads_turn_history())
+        && !pf.reads_combat_defender()
+        && !pf.reads_defending()
         && pf.ctx_reads & !(f::ZONE | f::CONTROLLER) == 0
         && !pf.reads_mark()
         && !pf.reads_chosen()
         && !pf.reads_counters();
     if !reads_ok {
-        return Err(format!("engine:static {what} reads"));
+        let kind = if what == "controls where" {
+            ""
+        } else {
+            read_kind(&pf)
+        };
+        return Err(format!("engine:static {what} reads{kind}"));
     }
     Ok(pf)
 }
@@ -109,16 +162,17 @@ pub(super) fn source_filter(
 ) -> Result<gx_prog::filter::Filter, Refusal> {
     let what = "source matches";
     let pf = crate::filter::compile_with(filter, Site::Other, st, crate::filter::fills::SCOPE)?;
-    let status = f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH;
+    let status = f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
     if pf.chars_reads & !CHARS != 0
         || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::CONTROLLER | status) != 0
         || pf.ctx_reads & !(f::ZONE | f::CONTROLLER) != 0
         || pf.reads_mark()
         || pf.reads_chosen()
-        || pf.reads_defender()
         || pf.reads_defending()
+        || (pf.reads_defender() && !pf.reads_turn_history())
+        || pf.reads_combat_defender()
     {
-        return Err(format!("engine:static {what} reads"));
+        return Err(format!("engine:static {what} reads{}", read_kind(&pf)));
     }
     if (pf.chars_reads != 0 || pf.reads_worn()) && !parts.iter().all(|p| late(p.op)) {
         return Err(format!("engine:static {what} layer"));

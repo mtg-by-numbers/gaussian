@@ -73,6 +73,36 @@ fn a_power_test_refuses() {
     let f = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
     assert_eq!(
         compile(pump(), f).err().as_deref(),
-        Some("engine:static source matches reads")
+        Some("engine:static source matches reads characteristic")
+    );
+}
+
+/// CR 611.3a, 120.3: a test of the source's this-turn history rides beside the
+/// row under the same code; the view reads the flag and walks again when it moves.
+#[test]
+fn a_source_history_test_compiles_with_its_filter() {
+    for f in [
+        Filter::WasDealtDamageThisTurn,
+        Filter::DealtDamageThisTurn,
+        Filter::EnteredThisTurn,
+        Filter::AttackedThisTurn,
+    ] {
+        let r = compile(pump(), f).expect("compiles");
+        assert_eq!(r.cond, cond::SOURCE_MATCHES);
+        assert!(r.cond_filter.expect("the filter rides on the row").reads_turn_history());
+    }
+}
+
+/// CR 611.3a: history does not open the other reads. A chosen value or the
+/// combat's unblocked test still refuses, named by what it reads.
+#[test]
+fn a_choice_or_combat_read_still_refuses() {
+    assert_eq!(
+        compile(pump(), Filter::ChosenType).err().as_deref(),
+        Some("engine:static source matches reads choice")
+    );
+    assert_eq!(
+        compile(pump(), Filter::Unblocked).err().as_deref(),
+        Some("engine:static source matches reads defender")
     );
 }

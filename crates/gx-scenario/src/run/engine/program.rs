@@ -288,6 +288,7 @@ impl ScenarioProgram {
         // After `facts`, which rebuilds the set. CR 106.12a.
         p.has.mana_trigger = manatrig::flag(defs, mutation);
         p.tally = ability::tally_of(&p.conds, &p.rows);
+        ability::activations(&mut p.tally, defs);
         // CR 700.13: a def that only reads the crime tally needs it counted too.
         p.has.crime_reads = p.tally.of(usize::from(gx_prog::spell::tally::CRIMES)) > 0;
         Ok(p)

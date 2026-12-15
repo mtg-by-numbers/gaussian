@@ -1,0 +1,41 @@
+# Four seats. The real Aura (Oracle id f08ae501-8b96-40ee-aa7b-c25293ddfa88) on
+# p2's artifact: at the beginning of the upkeep of the enchanted artifact's
+# controller it deals 2 damage to that player unless they sacrifice that
+# artifact. p1 controls the Aura but p2 is asked, p2 sacrifices at their first
+# upkeep; the Aura, now attached to nothing, goes to the graveyard
+# (CR 118.12, 701.21a, 704.5m).
+scenario a-real-aura-makes-the-enchanted-objects-controller-sacrifice-it-or-take-damage
+cites 701.21a 118.12
+source cr-rule 701.21a
+seats 4
+format commander
+tag cost trigger attach oracle multiplayer
+def "Stand-in Curse" oracle f08ae501-8b96-40ee-aa7b-c25293ddfa88
+def "Plain Stone" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+card p2 battlefield "Plain Stone" as @stone
+card p1 battlefield "Stand-in Curse" attached @stone as @curse
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @stone
+
+[expect]
+zone @stone graveyard
+life p2 40

@@ -1,0 +1,53 @@
+# A static ability that modifies power and toughness by an amount applies in
+# layer 7c (CR 613.4c), and the amount is read as it stands: here the cards
+# its controller has drawn this turn, one at a time (CR 121.2). A real
+# enchantment (Oracle id 8806ee05-10d5-4492-b672-2f6bcab94be0) gives creatures
+# its controller controls +X/+X. Four seats: p1 draws two, p2 draws three
+# (not counted); p1's creature is 4/4 and p2's creature stays 2/2; the next
+# turn starts the count over.
+scenario a-real-enchantment-pumps-by-the-cards-its-controller-drew-this-turn
+cites 121.2
+source cr-rule 121.2
+seats 4
+format commander
+tag static history layers multiplayer oracle
+def "Tally Banner" oracle 8806ee05-10d5-4492-b672-2f6bcab94be0
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Tally Banner" as @banner
+card p1 battlefield "Filler Bear" as @mine
+card p2 battlefield "Filler Bear" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @mine 2
+toughness @mine 2
+
+[actions]
+p1 op DRAW p1 2
+p2 op DRAW p2 3
+
+[expect]
+power @mine 4
+toughness @mine 4
+power @theirs 2
+toughness @theirs 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+power @mine 2
+toughness @mine 2

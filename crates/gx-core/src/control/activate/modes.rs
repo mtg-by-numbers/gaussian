@@ -94,6 +94,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     write_mode(cx, o, MODE_TAG | 1u32 << m)?;
+    // CR 700.17: the activator faces a dilemma.
+    crate::trigger::dilemma::record(cx, by.0)?;
     let n = ab.effect.targets.len().min(8);
     let first = next(cx, ab, o, 0).unwrap_or(n);
     cx.set(f.at as usize + CURSOR, 1, first as u64)?;

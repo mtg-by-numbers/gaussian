@@ -27,6 +27,10 @@ group! {
     /// static's opponents, so its own controller's black permanent is not
     /// counted (CR 611.3a, 109.4).
     GateCountsOnlyOpponents,
+    /// A source or host test that reads a this-turn history flag is not decided
+    /// again when the flag moves, so it keeps the answer of the last walk
+    /// (CR 611.3a, 120.3).
+    HistoryNotRewalked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SourceNotTested, "static-source-filter-ignored"),
     (M::GateCountsOnlyYours, "static-gate-counts-only-yours"),
     (M::GateCountsOnlyOpponents, "static-gate-counts-only-opponents"),
+    (M::HistoryNotRewalked, "static-gate-history-not-rewalked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -62,6 +67,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a", "722.2a"],
         &[
             "a-static-gated-on-its-own-counters",
+            "a-static-gated-on-its-source-being-dealt-damage-this-turn",
             "a-station-band-applies-at-its-charge-count",
         ],
     ),
@@ -78,6 +84,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a"],
         &["a-static-on-any-players-permanent-counts-your-own"],
     ),
+    (
+        M::HistoryNotRewalked,
+        &["611.3a"],
+        &["a-static-gated-on-its-source-being-dealt-damage-this-turn"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -87,4 +98,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SourceNotTested, "gx-view::chars::scope"),
     (M::GateCountsOnlyYours, "gx-view::chars::scope"),
     (M::GateCountsOnlyOpponents, "gx-view::chars::scope"),
+    (M::HistoryNotRewalked, "gx-view::ce::quiet"),
 ];

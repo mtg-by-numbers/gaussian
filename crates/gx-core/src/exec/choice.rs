@@ -163,6 +163,18 @@ impl Exec<'_> {
                 return Ok(());
             }
             let min = min.min(max);
+            // CR 700.3: the pile is any number of the register's objects, in
+            // any zone; the pick replaces the register (`choose/set.rs`).
+            if mode == choose_hand::PILE {
+                return Err(ExecError::Choose {
+                    pc: pc.wrapping_add(1),
+                    kind: kind::PILE,
+                    seat,
+                    min,
+                    max,
+                    reg,
+                });
+            }
             let zone = match mode {
                 choose_hand::HAND => kind::HAND_ZONE,
                 choose_hand::GRAVE => kind::GRAVE_ZONE,
@@ -391,7 +403,8 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             objs::object_resolve(cx, f, e, regs, kept, last)
         }
         ExecError::Choose {
-            kind: kind::SET, ..
+            kind: kind::SET | kind::PILE,
+            ..
         } => library::set_resolve(cx, f, e, regs, kept, last),
         ExecError::Choose {
             kind: kind::PAY, ..

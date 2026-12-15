@@ -40,6 +40,7 @@ mod carry;
 mod subject;
 use subject::event_object;
 pub(crate) mod cond;
+pub(crate) mod dilemma;
 mod dmgtrig;
 pub(crate) mod expend;
 mod group;

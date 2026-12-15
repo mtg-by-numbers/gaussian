@@ -416,6 +416,11 @@ pub enum On {
     /// an `Act` of action `EXPEND` whose total passes from below `n` to at
     /// least `n`; `seat` the spender. Appended.
     Expend(u8),
+    /// A player faces a dilemma (CR 700.17, 603.2): they choose one or more
+    /// modes for a spell or ability, as an `Act` row of action `DILEMMA`;
+    /// `seat` the chooser, who is not always the controller (CR 700.2e).
+    /// Appended.
+    Dilemma,
 }
 
 impl On {

@@ -78,10 +78,11 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 603.2, 603.3d: "that player controls" reads the event's player, which
     // the stack object holds once put: such a target is judged there, and
     // `stage` removes the ability when it has no legal candidate.
+    // CR 603.2c: the total over the event group is read the same way.
     if t.effect
         .targets
         .iter()
-        .any(|s| s.filter.reads_event_player())
+        .any(|s| s.filter.reads_event_player() || s.filter.reads_group_sum())
     {
         return Ok(true);
     }
@@ -437,6 +438,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
         mark_mode(cx, &t.effect, by.1, m)?;
         write_mode(cx, o, MODE_TAG | 1u32 << m)?;
+        // CR 700.17: the controller faces a dilemma.
+        crate::trigger::dilemma::record(cx, by.0)?;
         let first = {
             let prog = cx.env.derive.prog;
             modes::range_with(cx.g, prog, &t.effect, o, false).next_from(0)

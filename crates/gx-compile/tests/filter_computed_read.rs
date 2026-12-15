@@ -239,10 +239,9 @@ fn every_other_shape_refuses() {
             "the event subject's life",
             expr(Expr::Life(PlayerRef::EventSubject)),
         ),
-        // A total over the event group: a pending trigger has no stack object
-        // holding its group when it is checked for a legal target (CR 603.3d).
+        // A total over the event group at a site with no event (a spell's target).
         (
-            "the event group's total",
+            "the event group's total at a spell",
             expr(Expr::Sum(Prop::Power, ObjSet::EventGroup)),
         ),
         // A total over any other set.
@@ -282,5 +281,32 @@ fn a_folded_constant_out_of_range_refuses() {
     assert_eq!(
         refused(expr(Expr::Add(Value::Fixed(70_000), count))),
         "compile:filter constant"
+    );
+}
+
+/// CR 603.2c, 608.2h: at a trigger's target the total over the event group is a
+/// `SUM_GROUP` operand of the property, the group read from the stack object;
+/// no other site stores one, and a total of a colour count has no atom.
+#[test]
+fn a_trigger_target_reads_the_event_groups_total() {
+    let at = |p: Prop, site: Site| {
+        compile_with(
+            &creature_with(Prop::ManaValue, Cmp::Le, expr(Expr::Sum(p, ObjSet::EventGroup))),
+            site,
+            &Subtypes::default(),
+            fills::TARGET,
+        )
+    };
+    let f = at(Prop::Power, Site::TriggerTarget).expect("compiles");
+    assert_eq!(atom_of(&f), (atom::MANA_VALUE, cmp::LE | cmp::OPND0, 0));
+    assert_eq!((f.ops_n, f.ops[0].kind, f.ops[0].prop), (1, kind::SUM_GROUP, atom::POWER));
+    assert!(f.reads_group_sum() && f.needs & needs::OPERANDS != 0);
+    let t = at(Prop::ManaValue, Site::TriggerTarget).expect("compiles");
+    assert_eq!(t.ops[0].prop, atom::MANA_VALUE);
+    assert_eq!(at(Prop::Power, Site::Other).expect_err("refused"), NUMBER);
+    assert_eq!(at(Prop::Power, Site::SpellTarget).expect_err("refused"), NUMBER);
+    assert_eq!(
+        at(Prop::ColorCount, Site::TriggerTarget).expect_err("refused"),
+        "engine:colour count filter"
     );
 }

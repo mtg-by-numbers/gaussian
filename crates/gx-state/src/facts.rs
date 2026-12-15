@@ -186,10 +186,17 @@ pub const ATTACKED_THIS_TURN: Field = field(55, 1, false);
 /// LKI spill.
 pub const DEALT_DAMAGE_THIS_TURN: Field = field(56, 1, false);
 
-/// Bits 53-56: the four per-object this-turn history flags together, in the
-/// same bit order as `gx_prog::filter::turn_history` (bits 0..=3). The folds
+/// Bit 57: an ability of this permanent was activated this turn (CR 700.10),
+/// whether or not it still has that ability or its activator is still in the
+/// game. Set by `Designate` as the ability goes on the stack, for a program
+/// that reads it. Not carried; cleared on zone move and when the next turn
+/// begins; preserved in LKI spill. Owner decision 12-15 (#4971).
+pub const ACTIVATED_THIS_TURN: Field = field(57, 1, false);
+
+/// Bits 53-57: the five per-object this-turn history flags together, in the
+/// same bit order as `gx_prog::filter::turn_history` (bits 0..=4). The folds
 /// of the events that make them write them, in no write-set (`emit::history`).
-pub const TURN_HISTORY: Field = field(53, 4, false);
+pub const TURN_HISTORY: Field = field(53, 5, false);
 
 /// The bits a stack-to-battlefield move keeps: bits 0 to 27.
 pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
@@ -328,6 +335,9 @@ pub mod id {
     /// This permanent dealt damage this turn (battlefield, flag; CR 120.2a,
     /// 120.3).
     pub const DEALT_DAMAGE_THIS_TURN: u8 = 49;
+    /// An ability of this permanent was activated this turn (battlefield,
+    /// flag; CR 700.10).
+    pub const ACTIVATED_THIS_TURN: u8 = 50;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -413,6 +423,11 @@ pub const OBJECT: &[Entry] = &[
     flag(
         id::DEALT_DAMAGE_THIS_TURN,
         DEALT_DAMAGE_THIS_TURN,
+        At::Battlefield,
+    ),
+    flag(
+        id::ACTIVATED_THIS_TURN,
+        ACTIVATED_THIS_TURN,
         At::Battlefield,
     ),
 ];

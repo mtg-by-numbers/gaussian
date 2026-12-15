@@ -153,6 +153,12 @@ group! {
     /// A payment that moves one permanent from the battlefield offers every
     /// permanent, whatever the text names (wrong, CR 118.12a).
     PayMoveIgnoresFilter,
+    /// A payment that sacrifices the object the ability names asks the
+    /// ability's controller, not the player who pays (wrong, CR 118.12).
+    PayObjectAsksController,
+    /// A payment that sacrifices the object the ability names offers every
+    /// permanent, not that object (wrong, CR 701.21a, 118.12).
+    PayObjectOffersAny,
     /// An optional "blight N" is asked as a yes or no and then a pick, not one pick list
     /// with DONE (wrong, CR 701.68a, 608.2d).
     BlightAsksYesNo,
@@ -452,6 +458,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-unless-cost-naming-your-permanent-offers-no-rivals"],
     ),
     (
+        M::PayObjectAsksController,
+        &["118.12"],
+        &["a-real-end-step-trigger-makes-the-controller-sacrifice-the-target-or-take-damage"],
+    ),
+    (
+        M::PayObjectOffersAny,
+        &["701.21a"],
+        &["a-real-end-step-trigger-makes-the-controller-sacrifice-the-target-or-take-damage"],
+    ),
+    (
         M::BlightAsksYesNo,
         &["701.68a"],
         &[
@@ -514,6 +530,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
     (M::PayMoveYoursOnly, "gx-compile::routine::pay_chosen"),
     (M::PayMoveIgnoresFilter, "gx-compile::routine::pay_chosen"),
+    (M::PayObjectAsksController, "gx-compile::routine::pay_object"),
+    (M::PayObjectOffersAny, "gx-compile::routine::pay_object"),
     (M::BlightAsksYesNo, "gx-compile::routine::pay_chosen"),
     (M::BlightPickOneCounter, "gx-compile::routine::pay_chosen"),
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
@@ -573,6 +591,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::DelayedHoldsCardLeftInExile => "delayed-holds-card-left-in-exile",
         M::PayMoveYoursOnly => "pay-move-yours-only",
         M::PayMoveIgnoresFilter => "pay-move-ignores-filter",
+        M::PayObjectAsksController => "pay-object-asks-controller",
+        M::PayObjectOffersAny => "pay-object-offers-any",
         M::BlightAsksYesNo => "blight-asks-yes-no",
         M::BlightPickOneCounter => "blight-pick-one-counter",
         M::AttachAnyPicksOne => "attach-any-picks-one",

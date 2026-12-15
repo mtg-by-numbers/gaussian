@@ -1,0 +1,109 @@
+//! `gx-compile::routine::pay_object`: "unless that player sacrifices it" as a payment (CR 118.12, 608.2d, 701.21a).
+//!
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | `Pay` or `PayBy` (not `must`) of one `Sacrifice` of `One(Target(i))` or of the event's one object (`One(EventSubject)`, lowered as `EventGroup`) | `CHOOSE_OBJS rM, #f, rK` with `rK` the payer's seat and the word "up to one" and `f` the permanents that are that one object; `MOVE_SET s0, #3, #2`; `COUNT_SET rP, s0, #0` | 118.12, 608.2d, 701.21a |
+//! | `Cond::Paid(n)`, `n` this payment's effect index | a copy of `rP` (`pay::cond`) | 608.2c |
+//!
+//! The object is named by the ability, so a cost-only frame (which holds
+//! neither the ability's targets nor its event) cannot read it (CR 601.2c): the
+//! payment has no `PAY_COST` op, and what is paid is the pick, which the payer
+//! may decline. The payer may be another player (`PayBy`, CR 118.12: "unless
+//! its controller ...") or the ability's controller. A count other than one, a
+//! mandatory payment, and a cost with other parts keep their refusals.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{Compiled, Text, emit_choose_objs_word, filter_ref_regs, player, sacrifice};
+use crate::filter::Refusal;
+use gx_ir::cost::CostPart;
+use gx_ir::effect::{Effect, Recipient};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::pay::Pay;
+use gx_prog::op::choose_objs;
+
+/// The one object `x`'s sacrifice names, as a filter, when `x` is exactly one
+/// such optional sacrifice; `None` for any other payment.
+fn named(x: &Pay) -> Option<Filter> {
+    let [CostPart::Sacrifice { set, count: 1 }] = x.cost.parts.as_slice() else {
+        return None;
+    };
+    Some(match set {
+        ObjSet::One(o @ ObjRef::Target(_)) => Filter::SameObject(*o),
+        ObjSet::One(ObjRef::EventSubject) | ObjSet::EventGroup => {
+            Filter::SameObject(ObjRef::EventSubject)
+        }
+        _ => return None,
+    })
+}
+
+/// Whether `effects` (or a branch of one) deal damage to the source's
+/// controller: after another player's payment that is "that player" read as the
+/// wrong one (the Oracle reading names the payer's seat, CR 118.12), so the
+/// payment is not compiled until the reading is fixed.
+fn hits_source_controller(effects: &[Effect]) -> bool {
+    effects.iter().any(|e| match e {
+        Effect::Damage {
+            to: Recipient::Players(PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source))),
+            ..
+        } => true,
+        Effect::If {
+            then, otherwise, ..
+        } => hits_source_controller(then) || hits_source_controller(otherwise),
+        _ => false,
+    })
+}
+
+/// Compiles `x` paid by `payer` (the ability's controller when `None`) when it
+/// is a sacrifice of the object the ability names; `None` for any other payment.
+pub(super) fn line(
+    x: &Pay,
+    payer: Option<&PlayerRef>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    if t.batched || !c.adds.is_empty() {
+        return None;
+    }
+    let f = named(x)?;
+    if payer.is_some() && hits_source_controller(t.effects) {
+        return Some(Err(
+            "engine:pay consequence hits the source's controller".into()
+        ));
+    }
+    Some(emit(&f, payer.unwrap_or(&PlayerRef::You), c, t))
+}
+
+/// The pick of the named permanent, its move and the register that says it moved.
+fn emit(f: &Filter, payer: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if sacrifice::free_set(t, "move")? != 0 {
+        return Err("engine:move beside a set register".into());
+    }
+    let n = super::pay::ordinal(t);
+    let paid = t.reg()?;
+    let mark = t.next;
+    // Test-only wrong compiles (CR 118.12, 701.21a): the controller is asked,
+    // or any permanent is offered.
+    let any = Filter::AllOf(Vec::new());
+    let f = if crate::toggle::on("pay-object-offers-any") {
+        &any
+    } else {
+        f
+    };
+    let f = filter_ref_regs(c, f, t)?;
+    let payer = if crate::toggle::on("pay-object-asks-controller") {
+        &PlayerRef::You
+    } else {
+        payer
+    };
+    let seat = player(payer, t)?;
+    let k = t.reg()?;
+    let mask = t.reg()?;
+    emit_choose_objs_word(k, &seat, 0, 1, choose_objs::PLAIN, c, t);
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
+    t.next = mark;
+    t.lines.push("MOVE_SET s0, #3, #2".into());
+    t.lines.push(format!("COUNT_SET r{paid}, s0, #0"));
+    t.chosen_pays.push((n, paid));
+    Ok(())
+}
