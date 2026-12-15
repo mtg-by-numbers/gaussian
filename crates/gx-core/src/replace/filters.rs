@@ -251,6 +251,12 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     // CR 615.6, 400.7: a chosen-source plain shield matches only the exact
     // source incarnation recorded in its shield row's `source` field.
     if e.source_filter == filter::SHIELD_SOURCE {
+        // Engine point (CR 615.6, 614.9; wrong): a redirect shield takes any source.
+        if gx_view::repl_index::permanent::is_damage_to(e.routine)
+            && gx_state::mutant::on("redirect-source-any")
+        {
+            return true;
+        }
         return e.shield != gx_view::repl_index::NIL
             && g.regions()
                 .shields

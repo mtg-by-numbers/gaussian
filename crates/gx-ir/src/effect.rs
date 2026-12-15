@@ -735,4 +735,15 @@ pub enum Effect {
     /// The player takes the initiative (CR 727.2, 727.3): the designation moves
     /// to them from its holder, and taking it again counts (CR 727.5).
     TakeInitiative(crate::filter::PlayerRef),
+    // #3479, appended
+    /// A shield (`PreventNext` or `PreventNextFromChosenSource`) that gives the
+    /// damage it covers a new recipient instead of preventing it (CR 614.9,
+    /// 615.7): the permanent that made it, or the controller of the effect. An
+    /// amount of `u16::MAX` is all the damage this turn.
+    RedirectNext {
+        /// The shield: which damage, to whom, how much.
+        shield: Box<Effect>,
+        /// Where the covered damage goes.
+        dest: crate::shield::RedirectTo,
+    },
 }

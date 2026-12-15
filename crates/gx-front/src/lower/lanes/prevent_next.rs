@@ -24,6 +24,7 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet};
+use gx_ir::shield::RedirectTo;
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -34,6 +35,9 @@ pub const KINDS: &[&str] = &[
     "ReplacementEvent::Damage",
     "DamageRecipients::Target",
     "EventChange::PreventDamage",
+    "EventChange::RedirectDamage",
+    "DamageRedirectAmount::All",
+    "ReplacementLimit::UntilExpired",
 ];
 
 /// This lane's hooks: asked before the shared lowering, `None` leaves today's
@@ -72,17 +76,58 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     {
         return None;
     }
-    let amount = limit_amount(field(a, "limit"))?;
+    let dest = redirect_dest(field(a, "body"));
+    // A redirect of all the damage this turn has no amount (CR 614.9).
+    let amount = match field(a, "limit").str() {
+        Some("UntilExpired") if dest.is_some() => Num::Fixed(i32::from(u16::MAX)),
+        _ => limit_amount(field(a, "limit"))?,
+    };
     let event = field(a, "event");
     if !keys(event, &["Damage"]) {
         return None;
     }
     let damage = event.get("Damage")?;
-    if !plain_damage(damage) || !prevents_all_only(field(a, "body")) {
+    if !plain_damage(damage) || (dest.is_none() && !prevents_all_only(field(a, "body"))) {
         return None;
     }
     let to = recipient(field(damage, "recipients"))?;
-    Some(to.map(|to| Effect::PreventNext { to, amount }))
+    Some(to.map(|to| redirected(Effect::PreventNext { to, amount }, dest)))
+}
+
+/// `shield`, or the shield that deals its damage to `dest` instead (CR 614.9).
+pub(crate) fn redirected(shield: Effect, dest: Option<RedirectTo>) -> Effect {
+    match dest {
+        Some(dest) => Effect::RedirectNext {
+            shield: Box::new(shield),
+            dest,
+        },
+        None => shield,
+    }
+}
+
+/// Where a replacement body that is exactly one redirect of the whole amount
+/// sends the damage: this permanent or the effect's controller (CR 614.9).
+pub(crate) fn redirect_dest(body: &Value) -> Option<RedirectTo> {
+    let [one] = field(body, "instructions").arr()? else {
+        return None;
+    };
+    let op = field(args(one), "operation");
+    let r = field(args(op), "change").get("RedirectDamage")?;
+    let to = field(r, "recipients");
+    let who = args(args(to));
+    if !keys(r, &["amount", "recipients"])
+        || field(r, "amount").str() != Some("All")
+        || kind(one) != Some("Effect")
+        || kind(op) != Some("ModifyEvent")
+        || kind(args(to)) != Some("One")
+    {
+        return None;
+    }
+    match (kind(to), kind(who)) {
+        (Some("Objects"), Some("Source")) => Some(RedirectTo::Source),
+        (Some("Players"), Some("AbilityController")) => Some(RedirectTo::Controller),
+        _ => None,
+    }
 }
 
 /// The positive constant damage total of `ReplacementLimit::TotalDamage`

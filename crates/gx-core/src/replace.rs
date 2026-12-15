@@ -453,7 +453,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
         _ if unprev => 0,
         routine::REGENERATE => regen::apply(g, rows, at, &e)?,
         routine::UMBRA_ARMOR if repl_index::permanent::is_damage_to(e.routine) => {
-            let bit = damage_to::apply(g, ch, rows, at, &e);
+            let bit = damage_to::apply(g, ch, rows, at, &e, amount);
             // CR 614.5: one application per event. The wrong engine forgets
             // the to-source entry, so it applies once more (and stops: the
             // to-controller entry is still remembered).

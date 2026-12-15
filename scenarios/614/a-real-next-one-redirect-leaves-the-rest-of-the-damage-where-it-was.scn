@@ -1,0 +1,48 @@
+# Four seats. A real creature (Oracle id 45f3b9f2-3fce-4f91-bcbd-de069e5f9e4c):
+# for {W}, the next 1 damage that would be dealt to target white creature this
+# turn is dealt to it instead (CR 614.9). 3 damage aimed at another seat's white
+# creature splits: 1 to the redirecting creature, 2 to the target; the next hit
+# is dealt in full.
+scenario a-real-next-one-redirect-leaves-the-rest-of-the-damage-where-it-was
+cites 614.9
+source cr-rule 614.9
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Sun Guardian" oracle 45f3b9f2-3fce-4f91-bcbd-de069e5f9e4c
+def "Bright Hound" oracle 5c05c350-1b11-4dda-9de6-01c7e0f07ffc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Sun Guardian" as @guard
+card p2 battlefield "Bright Hound" as @white
+card p3 battlefield "Moss Bear" as @hitter
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @guard ability 0
+p1 choose target @white
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 op DEAL_DAMAGE @hitter @white 3
+
+[expect]
+damage @guard 1
+damage @white 2
+events ShieldUse 1
+
+[actions]
+p3 op DEAL_DAMAGE @hitter @white 1
+
+[expect]
+damage @guard 1
+damage @white 3
+events ShieldUse 1

@@ -605,6 +605,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             recipient(to, seen);
             value(amount, seen);
         }
+        Effect::RedirectNext { shield, .. } => effect(shield, seen),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {

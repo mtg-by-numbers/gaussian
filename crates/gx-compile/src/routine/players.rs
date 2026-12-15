@@ -205,6 +205,14 @@ fn bind_recipient(to: &Recipient, k: u8, r: u8) -> Recipient {
     }
 }
 
+/// A damage redirect with its shield bound as `e` is (CR 614.9).
+fn redirect_bound(shield: &Effect, dest: gx_ir::shield::RedirectTo, k: u8, r: u8) -> Effect {
+    Effect::RedirectNext {
+        shield: Box::new(bind(shield, k, r)),
+        dest,
+    }
+}
+
 /// `e` with the bound player `k` read from register `r`, through nested
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
@@ -225,6 +233,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
                 to: to.as_ref().map(|to| bind_recipient(to, k, r)),
             }
         }
+        Effect::RedirectNext { shield, dest } => redirect_bound(shield, *dest, k, r),
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::DrawUpTo { player: p, n } => Effect::DrawUpTo {
             player: player(p, k, r),
