@@ -7,10 +7,12 @@
 //! belong to the token's own abilities rather than the enclosing routine
 //! (CR 111.1, 115.1).
 
+mod branch;
 pub(super) mod history;
 mod leaf;
 mod paid_by;
 mod reads;
+use branch::{branches, exclusive_lists, exclusive_modes, for_each_player};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
@@ -453,7 +455,8 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::LowestLife
             | Expr::SpellsLastTurnMax
             | Expr::SubjectCountersLki(_)
-            | Expr::Watched { .. } => {}
+            | Expr::Watched { .. }
+            | Expr::WatchedBy { .. } => {}
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),
@@ -562,54 +565,6 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::Renowned
         | Cond::TributeNotPaid
         | Cond::DefenderHasMostLife => {}
-    }
-}
-
-/// A conditional's two bodies (CR 608.2c): a return in one branch does not
-/// reach a read in the other, so both are read from the same entry state.
-fn branches(c: &Cond, then: &[Effect], otherwise: &[Effect], seen: &mut Seen) {
-    cond(c, seen);
-    let before = seen.returned;
-    effects(then, seen);
-    let after_then = seen.returned;
-    seen.returned = before;
-    effects(otherwise, seen);
-    seen.returned |= after_then;
-}
-
-/// The modes of a choose-one spell (CR 700.2a): only one happens, so a return
-/// in one mode does not reach a read in another; what follows sees them all.
-fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
-    let before = seen.returned;
-    let mut joined = before;
-    for (_, v) in modes {
-        seen.returned = before;
-        effects(v, seen);
-        joined |= seen.returned;
-    }
-    seen.returned = joined;
-}
-
-/// The two lists of a choose-one instruction (CR 608.2d): only one happens,
-/// as with a modal spell's modes.
-fn exclusive_lists(lists: &[Vec<Effect>], seen: &mut Seen) {
-    let before = seen.returned;
-    let mut joined = before;
-    for v in lists {
-        seen.returned = before;
-        effects(v, seen);
-        joined |= seen.returned;
-    }
-    seen.returned = joined;
-}
-
-/// A body run once per player: walked twice when it returns an object, so a
-/// later player's pass sees what an earlier one returned.
-fn for_each_player(body: &[Effect], seen: &mut Seen) {
-    let before = seen.returned;
-    effects(body, seen);
-    if seen.returned != before {
-        effects(body, seen);
     }
 }
 

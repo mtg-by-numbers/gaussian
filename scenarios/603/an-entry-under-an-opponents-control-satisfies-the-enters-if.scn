@@ -1,0 +1,58 @@
+# An enters condition on a creature of some opponent's having entered this
+# turn (CR 603.4, 603.6a): tested as the creature enters and again as the
+# trigger resolves, true when some opponent's creature entered this turn. The
+# creature's own entry is its controller's, so it does not satisfy it. Real
+# Oracle cards:
+# - a flash creature (3fdf064d-a5be-4925-87b1-3547997f0840): makes a 3/3
+#   token on entering when such a creature entered this turn.
+# - a 2/2 creature (14c8f55d-d177-4c25-a931-ebeb9e6062a0).
+scenario an-entry-under-an-opponents-control-satisfies-the-enters-if
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger history multiplayer oracle
+def "Quick Beast" oracle 3fdf064d-a5be-4925-87b1-3547997f0840
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Quick Beast" as @first
+card p1 hand "Quick Beast" as @second
+card p2 hand "Moss Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{G}{3}{G}
+turn p1 main1
+priority p1
+
+# No opponent's creature entered this turn: its own entry does not count.
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first battlefield
+events TriggerPend 0
+count p1 battlefield 1
+
+# Another seat's creature enters, then the second one is cast.
+[actions]
+p2 op PUT_ONTO_BATTLEFIELD @bear p2 0
+
+[expect]
+zone @bear battlefield
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
