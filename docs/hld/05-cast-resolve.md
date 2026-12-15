@@ -985,7 +985,24 @@ answering the window with those abilities in slot order, less the
   object pays once, CR 118.10); else the source, own or other, that leaves the
   potential the most units. An object whose loss leaves the total unpayable
   gives no step, and the window is posed. A leg that taps another permanent is
-  not handled here (#3783).
+  not handled here: it has its own step, below.
+- **A source that taps other permanents, last of all.** When no step above
+  gives one (`activate::tapping`), the rule activates the lowest-slot,
+  lowest-index ready mana ability with constant `ADD_MANA` ops, no mana or life
+  cost and only `leg::TAP_UNTAPPED` legs (CR 605.1a, 601.2g, 602.2b), once the
+  potential pays the locked total and the pool, what the ability adds and every
+  source but its own `{T}` one pay it. This is the order of mechanical
+  payment, nothing more: the activation carries no `flag::AUTO`, so the
+  permanents the cost taps are the player's decision and the rule never picks
+  one (owner question #4440). The mechanical sources the rest of the total
+  needs are tapped first, by the rule's own plan for the total less what the
+  ability adds (`autopay::mechanical_step`, `mana::owed`), so each is already
+  tapped and no candidate of the tap when the decision is posed (CR 118.10);
+  a total the lands pay is paid by them and leaves the ability unactivated. The
+  window still lists every candidate that fits the leg: a pick that spends a
+  source the total needs ends the payment in a rollback (the pick list is not
+  narrowed to payable ones; left to #4440). A graveyard exile is the rule above,
+  not this one.
 - **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
   same source targets in the same order and records every paying subset that
   no recorded subset contains: the distinct plans by what they leave untapped,
