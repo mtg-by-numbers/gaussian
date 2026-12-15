@@ -554,10 +554,20 @@ when the game is over. A run whose last action leaves a decision other than
 priority open, with no `decision` expectation after that action, fails at line 0:
 an open choice proves nothing about what follows it.
 
+#### Engine-only scenarios
+
+A scenario whose actions are only `op` lines and passes proves the op, not that a
+player can reach it. It carries the header line `engine-only "reason"` (once, a
+non-empty quoted reason), or is listed in `scenarios/engine-only.txt`, the frozen
+list of the files that were that way when the check came in. The corpus test
+(`tests/corpus/engine_only.rs`) fails an unlisted file with no reason, a listed
+file that is no longer only ops (stale) and a listed file that has a reason. The
+list only shrinks: convert a file to a cast or an activation, then delete its line.
+
 #### AST (`dsl`)
 
 `Scenario { name, cites, source, vizier, seats, format, start, budget,
-tags, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
+tags, engine_only, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
 `Vec<Lined<Step>>` with `Step` one of `Act(Action)`, `Tape(TapeEntry)` and
 `Expect(Expect)`. Every node keeps its line; a `Problem { line, msg }` is the one
 error type, line 0 for a whole-file fault.

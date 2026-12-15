@@ -11,6 +11,8 @@ use std::sync::OnceLock;
 
 use gx_scenario::{ledger, run};
 
+#[path = "corpus/engine_only.rs"]
+mod engine_only;
 #[path = "corpus/entry_choice.rs"]
 mod entry_choice;
 #[path = "corpus/scoped.rs"]
