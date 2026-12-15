@@ -74,12 +74,12 @@ const ACTIONS: &[&str] = &[
 /// card the action picks.
 const OBJECTS: &[&str] = &["Selected", "Observed", "Recorded", "EventSubject"];
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
 /// Whether `v` holds a node of kind `k` anywhere.
-fn holds(v: &Value, k: &str) -> bool {
+pub(super) fn holds(v: &Value, k: &str) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
         Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
@@ -98,11 +98,11 @@ fn node(k: &str, a: Value) -> Value {
     o(if a.is_null() { vec![kv] } else { vec![kv, ("args", a)] })
 }
 
-fn instrs(b: &Value) -> &[Value] {
+pub(super) fn instrs(b: &Value) -> &[Value] {
     field(b, "instructions").arr().unwrap_or(&[])
 }
 
-fn is_you(v: &Value) -> bool {
+pub(super) fn is_you(v: &Value) -> bool {
     kind(v) == Some("AbilityController")
 }
 

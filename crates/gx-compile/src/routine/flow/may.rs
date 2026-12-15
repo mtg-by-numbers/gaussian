@@ -5,6 +5,8 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md) "Routine compile".
 
 use super::{fill, hole, try_may_pick};
+
+mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::effect::{Effect, TargetBase, TargetKind};
@@ -23,6 +25,9 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
 /// read and keeps the refusal. `MayByElse(who, ..)` is the same with `who`
 /// asked in the controller's place; a player who cannot decide takes no.
 pub(super) fn line_else(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if matches!(e, Effect::MayCast(_)) {
+        return signal::line(e, c, t);
+    }
     let (who, [steps, otherwise]) = match e {
         Effect::MayElse(arms) => (None, &**arms),
         Effect::MayByElse(who, arms) => (Some(who), &**arms),
