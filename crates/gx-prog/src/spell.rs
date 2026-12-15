@@ -53,6 +53,12 @@ pub const MANA_SUB_PAIR: u16 = 0x1000;
 /// plain "only" restriction does not.
 pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
 
+/// The flag, with [`MANA_SUB_PAIR`], on an entry of `Program::mana_subtypes` whose
+/// class pays only a spell with a property (CR 106.6, 105.2: "cast a colorless
+/// spell"): its low two bits are `gx_ir::mana::SpellProp::code` (1 colourless,
+/// 2 multicoloured, 3 devoid). It pays no ability and no cost-only frame.
+pub const MANA_SUB_PROP: u16 = 0x0400;
+
 mod flex;
 
 pub use flex::{FlexKind, FlexPip};

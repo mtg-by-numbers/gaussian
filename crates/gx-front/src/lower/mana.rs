@@ -46,6 +46,7 @@ mod chosen;
 mod commander;
 mod could;
 mod prohibit;
+mod prop;
 
 pub use could::{CouldGuard, could_scope};
 
@@ -298,6 +299,7 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
             ability_any_zone: false,
             prohibition: false,
             of_chosen: None,
+            spell_prop: None,
         })),
         Prod::Counted(mana, per, count) => Effect::AddManaCounted { mana, per, count },
         Prod::CountedEach(colours, count) => Effect::AddManaCountedEach { colours, count },
@@ -569,7 +571,7 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
     if r.get("Not").is_some() {
         return Some(prohibit::lower(a, r));
     }
-    if let Some(e) = chosen::lower(a, r) {
+    if let Some(e) = chosen::lower(a, r).or_else(|| prop::lower(a, r)) {
         return Some(e);
     }
     if let Some(w) = r.get("WhenSpent") {
@@ -597,8 +599,7 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     }
     let (mut spell, mut ability) = (Use::None, Use::None);
-    let (mut subtype, mut ability_sub) = (None, None);
-    let mut any_zone = None;
+    let (mut subtype, mut ability_sub, mut any_zone) = (None, None, None);
     let clauses = match r.get("Either").and_then(Value::arr) {
         Some(cs) => cs,
         None => std::slice::from_ref(r),
@@ -642,6 +643,7 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
                 ability_any_zone: any_zone == Some(true),
                 prohibition: false,
                 of_chosen: None,
+                spell_prop: None,
             })))
         });
     Some(lowered)

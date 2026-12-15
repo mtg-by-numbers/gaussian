@@ -45,6 +45,8 @@ use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::{Buffer, Program};
 
+pub mod prop;
+
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -207,6 +209,9 @@ pub fn entry_any_zone(e: u16) -> bool {
 /// ability by the ability use, whose source is on the battlefield iff `on_bf`
 /// unless the entry is flagged any-zone (CR 106.6, 109.2, 602.2b).
 fn pair_admits(e: u16, spell: Option<u16>, ability: Option<u16>, on_bf: bool) -> bool {
+    if prop::is_prop(e) {
+        return false; // read by `prop::bits`, which sees the spell's colours
+    }
     if e & gx_prog::spell::MANA_SUB_PROHIBIT != 0 {
         // A prohibition pays the spells its use names and every ability, in
         // any zone (CR 106.6, 118.12).
@@ -404,24 +409,23 @@ fn cast_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if s.status & gx_state::zone::status::FACE_DOWN != 0
         || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN
     {
-        return Ok(mask_for(
-            Some(prog.face_down(s.down).types),
-            None,
-            &[],
-            false,
-            prog,
-        ));
+        return Ok(
+            mask_for(Some(prog.face_down(s.down).types), None, &[], false, prog)
+                | prop::bits(prog.mana_subtypes(), prop::Props::DOWN),
+        );
     }
     let printed = prog.face(s.card, s.face);
     let subs = prog.subtypes(s.card, s.face);
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    let all_creature = if let Some(e) = gx_view::chars::get(&cx.d.view(), usize::from(slot)) {
+    let entry = gx_view::chars::get(&cx.d.view(), usize::from(slot));
+    let all_creature = if let Some(e) = &entry {
         e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0
     } else {
         printed.keywords & gx_view::chars::kw::CHANGELING != 0
     };
     Ok(typed_bits(prog, printed.types, &subs, all_creature, false)?
-        | mask_for(Some(printed.types), None, &subs, all_creature, prog))
+        | mask_for(Some(printed.types), None, &subs, all_creature, prog)
+        | prop::spell_bits(prog.mana_subtypes(), entry.as_ref(), &printed))
 }
 
 /// The `admit` argument for a cast listing candidate `(card, face)` (or
@@ -442,14 +446,17 @@ pub(super) fn listing_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 #[inline(never)]
 fn listing_spell_slow(prog: &dyn Program, (card, face): (u16, u8), face_down: Option<u8>) -> u128 {
     if let Some(profile) = face_down {
-        return mask_for(Some(prog.face_down(profile).types), None, &[], false, prog);
+        let down = mask_for(Some(prog.face_down(profile).types), None, &[], false, prog);
+        return down | prop::bits(prog.mana_subtypes(), prop::Props::DOWN);
     }
     let f = prog.face(card, face);
     let subs = prog.subtypes(card, face);
     let all_creature = f.keywords & gx_view::chars::kw::CHANGELING != 0;
     // A printed face has at most four types: never a stall.
     let typed = typed_bits(prog, f.types, &subs, all_creature, false).unwrap_or(0);
-    typed | mask_for(Some(f.types), None, &subs, all_creature, prog)
+    typed
+        | mask_for(Some(f.types), None, &subs, all_creature, prog)
+        | prop::spell_bits(prog.mana_subtypes(), None, &f)
 }
 
 /// The `admit` argument for the payment the `Cast` or `Activate` frame `f`
