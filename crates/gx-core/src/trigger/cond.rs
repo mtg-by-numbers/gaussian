@@ -368,6 +368,13 @@ fn tally<G: EmitStore + ?Sized>(
         .to_u32();
         let mut c = chars::candidate(prog, &e, o, f, Some(s));
         crate::facts::fill_turn_history(&mut c, f, &r, si);
+        // CR 700.9, 122.1: "modified" reads the object's counters and attachments.
+        if f.reads_counters() {
+            chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
+        }
+        if f.reads_worn() {
+            chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), si);
+        }
         // CR 508.1b, 506.4c: whom the creature attacks, for a filter that asks.
         if f.reads_defender() && f.reads_combat_defender() {
             c.defender = crate::control::combat::defender_code(&r, v, si, cx.controller, f);

@@ -119,6 +119,13 @@ pub(super) fn early(
     {
         return Ok(Some(super::row::cast::event_row(*z)));
     }
+    // CR 603.2, 726.2: "while you're the monarch" is a condition of the event
+    // itself: the monarch row test, with no re-test on resolution.
+    if let C::OnEvent(x) = k
+        && matches!(&**x, C::Monarch(_))
+    {
+        return monarch(x);
+    }
     let C::SubjectCounters(kind, op, n) = k else {
         return monarch(k);
     };

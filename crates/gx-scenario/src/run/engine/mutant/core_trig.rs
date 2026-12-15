@@ -50,6 +50,11 @@ group! {
     /// 603.6a). Engine point `enter-from-any-zone` in
     /// `gx-core::trigger::program`.
     EnterFromAnyZone,
+    /// A batched attack row names no player: "that player" of an attack on
+    /// you reads seat 0, not the attacker's controller (CR 603.2, 508.3a).
+    /// Engine point `batch-attack-names-no-player` in
+    /// `gx-core::trigger::player::subject_byte`.
+    BatchAttackNamesNoPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -63,6 +68,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EventPlayerIsController, "event-player-is-controller"),
     (M::StampsInSlotOrder, "stamps-in-slot-order"),
     (M::EnterFromAnyZone, "enter-from-any-zone"),
+    (M::BatchAttackNamesNoPlayer, "batch-attack-names-no-player"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -111,6 +117,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-card-with-a-from-anywhere-trigger-in-the-graveyard-hears-its-own-move",
             "a-card-with-a-from-anywhere-trigger-hears-its-own-move-under-another-controller",
             "a-card-with-a-from-anywhere-trigger-that-lost-its-abilities-still-hears-its-own-move",
+        ],
+    ),
+    (
+        M::BatchAttackNamesNoPlayer,
+        &["508.3a"],
+        &[
+            "an-attack-on-the-monarch-damages-the-attacker-by-their-own-hand-size",
+            "a-batch-attack-on-you-exiles-the-top-card-of-the-attackers-library",
         ],
     ),
     (
