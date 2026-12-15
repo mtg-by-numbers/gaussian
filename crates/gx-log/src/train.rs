@@ -44,9 +44,8 @@
 //! take two. Measured on `rows/2` over every decision of two real four-seat
 //! Commander games (800 samples, 692 counted cells and 1.5 candidates a
 //! sample): 769 bytes a sample, 0.28 of the cells as `i32`s, and `zstd -3`
-//! takes the file to 21 bytes a sample. Redundancy across rows and samples
-//! is left to that external tool at rest, as for `gxgame/1`; a dense layout
-//! is the trainer's cache, never this file.
+//! takes the file to 21 bytes a sample. At rest, training records use zstd
+//! (`.gxtrain.zst`, [`ZstdWriter`]); readers accept zstd and legacy raw files.
 //!
 //! Each game is one checked frame, so a run killed mid-write loses its last
 //! game only: [`read`] stops at a torn tail and says how many bytes it
@@ -72,6 +71,8 @@
 use crate::game::{Cur, End, fnv64, framed, text, var};
 
 pub mod search;
+mod zst;
+pub use zst::{ZSTD_LEVEL, ZSTD_MAGIC, ZstdWriter, compress, decompress, is_zstd};
 
 /// The file's first bytes.
 pub const MAGIC: [u8; 7] = *b"gxtrain";
@@ -478,7 +479,8 @@ fn parse_header(b: &[u8], minor: u16) -> Option<Header> {
 /// What a file's search saw (`masked`, `hands` or `peek`), when its header
 /// (minor 2) says it saw the cards; `None` for any other file or a refused one.
 pub fn sight(bytes: &[u8]) -> Option<String> {
-    let mut c = Cur { b: bytes, at: 0 };
+    let raw = decompress(bytes).ok()?;
+    let mut c = Cur { b: &raw, at: 0 };
     (c.take(MAGIC.len())? == &MAGIC[..]).then_some(())?;
     let major = u16::from_le_bytes(c.take(2)?.try_into().ok()?);
     let minor = u16::from_le_bytes(c.take(2)?.try_into().ok()?);
@@ -618,7 +620,8 @@ pub fn stream_games<E>(
     mut on_header: impl FnMut(&Header) -> Result<(), E>,
     mut on_game: impl FnMut(&Header, Game) -> Result<(), E>,
 ) -> Result<(Header, usize, u64), Result<Refused, E>> {
-    let mut c = Cur { b: bytes, at: 0 };
+    let raw = decompress(bytes).map_err(Ok)?;
+    let mut c = Cur { b: &raw, at: 0 };
     if c.take(MAGIC.len()) != Some(&MAGIC[..]) {
         return Err(Ok(Refused::Format));
     }
@@ -637,7 +640,7 @@ pub fn stream_games<E>(
         .ok_or(Ok(Refused::Header))?;
     on_header(&header).map_err(Err)?;
     let mut n = 0usize;
-    let mut end = bytes.len();
+    let mut end = raw.len();
     while !c.done() {
         let start = c.at;
         let body = c.small().and_then(|len: usize| c.take(len));
@@ -652,7 +655,7 @@ pub fn stream_games<E>(
         on_game(&header, g).map_err(Err)?;
         n += 1;
     }
-    Ok((header, bytes.len() - end, fnv64(&bytes[..end])))
+    Ok((header, raw.len() - end, fnv64(&raw[..end])))
 }
 
 /// Reads a whole file. A frame the file ends inside is a torn tail, not a
@@ -693,9 +696,10 @@ impl Sample {
 /// candidates a sample, bytes a sample, the torn tail and the digest; or the
 /// refusal, by name.
 pub fn inspect(bytes: &[u8]) -> Result<String, Refused> {
-    let r = read(bytes)?;
+    let raw = decompress(bytes)?;
+    let r = read(&raw)?;
     let h = &r.header;
-    let minor = bytes
+    let minor = raw
         .get(9..11)
         .map_or(0, |m| u16::from_le_bytes([m[0], m[1]]));
     let mut out = format!(
@@ -703,7 +707,7 @@ pub fn inspect(bytes: &[u8]) -> Result<String, Refused> {
          encoder {} {:#018x}, seats {}, pot {}\n",
         h.commit, h.cards, h.label, h.record, h.encoder, h.hash, h.seats, h.one
     );
-    if let Some(s) = sight(bytes) {
+    if let Some(s) = sight(&raw) {
         out += &format!("the search saw the cards: {s}\n");
     }
     let samples: Vec<&Sample> = r.games.iter().flat_map(|g| &g.samples).collect();
@@ -731,11 +735,11 @@ pub fn inspect(bytes: &[u8]) -> Result<String, Refused> {
     );
     let mut head = Vec::new();
     header(h, &mut head);
-    let body = bytes.len() - head.len() - r.torn;
+    let body = raw.len() - head.len() - r.torn;
     let each = body.checked_div(samples.len()).unwrap_or(0);
     out += &format!(
         "{} bytes: header {}, games {body} ({each} a sample), torn tail {}, digest {:#018x}",
-        bytes.len(),
+        raw.len(),
         head.len(),
         r.torn,
         r.digest

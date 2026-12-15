@@ -314,3 +314,91 @@ fn optim_validates_hyperparameters_overflow_and_clips_grad() {
         Err(Error::Input(_))
     ));
 }
+
+#[test]
+fn corpus_files_in_and_loaders_read_zstd_gxtrain_identically() {
+    use gx_log::game::End;
+    use gx_log::train::{Cand, Decision, Ending, Header, Shape, Writer};
+    use gx_train::corpus;
+
+    let shape = |b: &gx_encode::schema::Block| Shape {
+        name: b.name.to_owned(),
+        width: b.width() as u16,
+        max: b.rows.max() as u16,
+    };
+    let h = Header {
+        commit: "test".to_owned(),
+        cards: "test".to_owned(),
+        label: "search".to_owned(),
+        record: 0,
+        encoder: ROWS_2.name.to_owned(),
+        hash: ROWS_2.hash(),
+        seats: 4,
+        one: 65_536,
+        blocks: ROWS_2.blocks.iter().map(shape).collect(),
+        options: shape(&ROWS_2.options),
+    };
+    let x = fixed(&ROWS_2, 0);
+    let mut raw = Vec::new();
+    gx_log::train::header(&h, &mut raw);
+    let mut w = Writer::default();
+    let d = Decision {
+        at: 0,
+        turn: 1,
+        seat: 0,
+        choice: 0,
+        rows: &x.rows,
+        cells: &x.cells,
+        options: &x.options,
+        cands: &[Cand {
+            option: 0,
+            visits: 10,
+            prior: 65_536,
+            q: 16_384,
+        }],
+        value: &[16_384; 4],
+    };
+    w.sample(&h, &d).expect("sample");
+    w.finish(
+        &h,
+        &Ending {
+            seed: 1,
+            rotation: 0,
+            end: End::Over,
+            turn: 2,
+            place2: vec![2, 4, 4, 4],
+            shares: vec![65_536, 0, 0, 0],
+            left: vec![0, 2, 2, 2],
+        },
+        &mut raw,
+    )
+    .expect("finish");
+
+    let dir = std::env::temp_dir().join(format!("gx_train_zst_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let raw_path = dir.join("01_raw.gxtrain");
+    let zst_path = dir.join("02_comp.gxtrain.zst");
+    std::fs::write(&raw_path, &raw).expect("write raw");
+    let zst = gx_log::train::compress(&raw).expect("compress");
+    assert!(zst.len() < raw.len());
+    std::fs::write(&zst_path, &zst).expect("write zst");
+    std::fs::write(dir.join("ignore.txt"), b"skip").expect("write txt");
+
+    assert_eq!(
+        corpus::files_in(&dir).expect("files_in"),
+        vec![raw_path.clone(), zst_path.clone()]
+    );
+    let c_raw = corpus::load(&[raw_path], None).expect("load raw");
+    let c_zst = corpus::load(std::slice::from_ref(&zst_path), None).expect("load zst");
+    assert_eq!(c_raw.records, c_zst.records);
+
+    let mut streamed = Vec::new();
+    corpus::stream_games(&[zst_path], |_, _, g| -> Result<(), ()> {
+        streamed.extend_from_slice(g);
+        Ok(())
+    })
+    .expect("stream zst");
+    assert_eq!(streamed, c_raw.records);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -254,7 +254,7 @@ impl Args {
             0
         };
         if let Some(dir) = &self.train {
-            let path = place("--train-record", dir, "gxtrain")?;
+            let path = place("--train-record", dir, "gxtrain.zst")?;
             let (enc, com) = (&self.encoder, &self.commit);
             let tr = train::Trainer::create(&path, enc, com, &label, digest, t.seats)?;
             sinks.train = Some(

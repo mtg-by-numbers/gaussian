@@ -37,9 +37,9 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
        gx-train gxnet eval-corpus NET CORPUS LIMIT OUT [--check-scalar]
   --arch A           mlp | attn (mlp)
   --out NET          the gxnet/2 file written, and (for mlp) its float checkpoint .gxtw
-  --corpus DIR       every *.gxtrain in DIR, by name; repeat for a window of runs
-  --eval-corpus DIR  explicit OOS eval *.gxtrain dir (attn: bypasses --holdout; mlp: with it)
-  --eval FILE        explicit OOS eval .gxtrain file (as --eval-corpus)
+  --corpus DIR       every *.gxtrain[.zst] in DIR, by name; repeat for a window of runs
+  --eval-corpus DIR  explicit OOS eval *.gxtrain[.zst] dir (attn: bypasses --holdout; mlp: with it)
+  --eval FILE        explicit OOS eval .gxtrain[.zst] file (as --eval-corpus)
   --cards fixed      populate rows/3 CardFacts from fixed Commander decks (uses GX_ORACLE_DIR)
   --init FILE        start from a gxtw/1 checkpoint or a gxnet/2 file (mlp only)
   --width EMB,HID    object and hidden widths (32,64, mlp only)

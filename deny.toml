@@ -84,6 +84,15 @@ allow = [
     { crate = "quote", reason = "serde_derive" },
     { crate = "syn", reason = "serde_derive" },
     { crate = "unicode-ident", reason = "proc-macro2" },
+    # gx-log: native zstd compression for training corpora at rest (.gxtrain.zst).
+    { crate = "zstd", reason = "gx-log: zstd-compressed training corpora (.gxtrain.zst)" },
+    { crate = "zstd-safe", reason = "zstd" },
+    { crate = "zstd-sys", reason = "zstd-safe" },
+    { crate = "pkg-config", reason = "zstd-sys build script" },
+    { crate = "jobserver", reason = "cc parallel feature (zstd-sys)" },
+    { crate = "getrandom", reason = "jobserver" },
+    { crate = "cfg-if", reason = "getrandom" },
+    { crate = "r-efi", reason = "getrandom" },
 ]
 
 [sources]

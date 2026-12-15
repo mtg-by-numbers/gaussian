@@ -48,7 +48,6 @@
 //! `Outcome` and position to the sampler instead of the play loop asking.
 
 use std::fs::File;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use gx_core::control::Decision;
@@ -65,9 +64,11 @@ use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 mod pool;
+mod sink;
 mod targets;
 
 use pool::{GamePool, Saved, Slot};
+use sink::Sink;
 
 use super::arm::Arm;
 use super::game::{Dv, N, Played, St, Tables};
@@ -135,25 +136,6 @@ fn seat_encoder<'r>(reg: &'r Registry, name: &str) -> Result<&'r dyn SeatEncoder
             "--train-encoder {name}: reads hidden information, never a seat's input"
         )),
         None => Err(format!("--train-encoder {name}: no such encoder")),
-    }
-}
-
-/// Where a [`Trainer`] writes completed game frames: directly to a file or
-/// into an in-memory buffer for parallel seed workers (`pair --jobs`).
-enum Sink {
-    File(File),
-    Buf(Vec<u8>),
-}
-
-impl Sink {
-    fn write_all(&mut self, data: &[u8]) -> std::io::Result<()> {
-        match self {
-            Sink::File(f) => f.write_all(data),
-            Sink::Buf(b) => {
-                b.extend_from_slice(data);
-                Ok(())
-            }
-        }
     }
 }
 
@@ -227,7 +209,12 @@ impl Trainer {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(at)?;
         }
-        let mut file = File::create(path).map_err(at)?;
+        let file = File::create(path).map_err(at)?;
+        let mut sink = if path.extension().is_some_and(|e| e == "zst") {
+            Sink::Zstd(rec::ZstdWriter::new(file).map_err(at)?)
+        } else {
+            Sink::File(file)
+        };
         let mut b = Vec::new();
         let sight = sight_of(label);
         let marks = sight.is_some() || marks_random(label);
@@ -238,16 +225,8 @@ impl Trainer {
         } else {
             rec::header(&h, &mut b);
         }
-        file.write_all(&b).map_err(at)?;
-        let mut t = Self::empty(
-            reg,
-            name.to_owned(),
-            h,
-            Sink::File(file),
-            path.to_owned(),
-            &s,
-            marks,
-        );
+        sink.write_all(&b).map_err(at)?;
+        let mut t = Self::empty(reg, name.to_owned(), h, sink, path.to_owned(), &s, marks);
         t.bytes = b.len() as u64;
         Ok(t)
     }
@@ -706,6 +685,10 @@ impl Trainer {
         if let Some(e) = self.err {
             return Err(e);
         }
+        self.sink
+            .finish()
+            .map_err(|e| format!("--train-record {}: {e}", self.path.display()))?;
+        let on_disk = std::fs::metadata(&self.path).map_or(self.bytes, |m| m.len());
         let warn = if self.lands_first_skipped > 0 {
             format!(
                 " [WARNING: {} root land-play decisions skipped by land_first — corpus lacks PlayLand supervision]",
@@ -730,7 +713,7 @@ impl Trainer {
             ),
         };
         Ok(format!(
-            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}{}{}), 
+            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}{}{}), \
              {} bytes ({} a sample) with {} -> {}{}",
             self.games,
             self.samples,
@@ -739,8 +722,8 @@ impl Trainer {
             tag(self.leaf_samples, "leaves"),
             tag(self.alt_views, "alt-views"),
             no_win,
-            self.bytes,
-            self.bytes.checked_div(self.samples).unwrap_or(0),
+            on_disk,
+            on_disk.checked_div(self.samples).unwrap_or(0),
             self.name,
             self.path.display(),
             warn
