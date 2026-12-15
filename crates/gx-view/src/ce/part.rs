@@ -66,9 +66,9 @@ pub trait Program {
     fn layout(&self, _card: u16) -> u8 {
         layout::NORMAL
     }
-    /// The meld partner card id and combined melded card id of meld card `card`
-    /// (CR 701.42b, 713.1, 713.2): `Some((partner, melded))`, or `None` when
-    /// `card` is not part of a meld pair.
+    /// The partner and melded card ids of meld card `card` (CR 701.42b, 713.1):
+    /// `Some((partner, melded))`, `None` for no pair. A partner-with card's is
+    /// the card it names, melded 0 (CR 702.124j).
     fn meld_pair(&self, _card: u16) -> Option<(u16, u16)> {
         None
     }

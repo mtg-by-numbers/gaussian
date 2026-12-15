@@ -160,6 +160,8 @@ fn filter_cx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         mark: crate::target::mark_of(cx.g, filter, source),
         // CR 107.3a: the X the resolving spell or ability announced.
         x,
+        // CR 702.124j, 701.42b: the name of the source's pair.
+        meld_name: crate::filter_cx::meld_name(cx.g, cx.env.derive.prog, filter, source),
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom

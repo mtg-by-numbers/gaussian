@@ -112,7 +112,7 @@ fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         .or_else(|| super::replace::abilities(a))
         .or_else(|| super::statics::conditional_list(a))
         .or_else(|| super::stages::abilities(a))
-        .or_else(|| super::cmdr::deck_rule(a).map(|r| r.map(|ab| vec![ab])))
+        .or_else(|| super::cmdr::deck_abilities(a))
 }
 
 /// Lowers one printed ability `a` and appends it to `card.abilities`,

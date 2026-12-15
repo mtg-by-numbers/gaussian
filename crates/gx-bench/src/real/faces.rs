@@ -125,7 +125,8 @@ pub fn siege(rows: &[Row], st: &Subtypes) -> Result<u16, Refusal> {
 /// The meld pair of each card, by card id - 1 (`(0, 0)` for none), and the layout code of the
 /// meld cards in `layouts` (CR 701.42, 712.1). A pair needs its partner and the card it makes in
 /// the program, found by name; a card whose record names one that is absent has no pair, so it
-/// is never offered to a meld.
+/// is never offered to a meld. A "partner with" card's pair is the card it names and no melded
+/// card (CR 702.124j): the engine reads the name from it, for the search of its entry trigger.
 fn meld_pairs(cards: &[&Lowered], layouts: &mut [u8]) -> Vec<(u16, u16)> {
     let id = |name: &str| {
         let at = cards.iter().position(|l| l.name == name)?;
@@ -133,6 +134,17 @@ fn meld_pairs(cards: &[&Lowered], layouts: &mut [u8]) -> Vec<(u16, u16)> {
     };
     let mut out = vec![(0, 0); cards.len()];
     for (i, l) in cards.iter().enumerate() {
+        let named = l.card.abilities.iter().find_map(|a| match a {
+            gx_front::ir::ability::Ability::Keyword(
+                gx_front::ir::keyword::Keyword::PartnerWith(n),
+            ) => Some(n),
+            _ => None,
+        });
+        if let Some(p) = named.and_then(|n| id(n.as_str()))
+            && l.layout != Layout::Meld
+        {
+            out[i] = (p, 0);
+        }
         if l.layout != Layout::Meld {
             continue;
         }
@@ -214,7 +226,7 @@ impl Faces {
         }
         let rooms = layouts.contains(&(Layout::Room as u8));
         let melds = meld_pairs(cards, &mut layouts);
-        let melded = melds.iter().any(|&p| p != (0, 0));
+        let melded = melds.iter().any(|&p| p.1 != 0);
         Self {
             rows,
             layouts,
