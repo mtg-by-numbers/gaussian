@@ -399,6 +399,29 @@ fn live_unattach(e: &TrigEntry, ev: &Event) -> bool {
     e.flags & flags::LOOK_BACK != 0 && matches!(kind_of(ev.kind), Some(K::Unattach | K::Attach))
 }
 
+/// A grouped damage trigger's summed amount (CR 120.3, 120.10), when the
+/// match carries one.
+fn damage_amount(ev: &Event, x: &Match, p: &mut Pending) {
+    if ev.kind == K::DamageDealt as u8 && x.amount != 0 {
+        p.amount = x.amount;
+    }
+}
+
+/// Engine points (CR 702.24b, 702.46b): a second ability of one source on the
+/// same event does not trigger, as if the instances were one.
+fn merged_instance(last: &mut u32, source: u32, flag_bits: u8) -> bool {
+    let look_back = flag_bits & flags::LOOK_BACK != 0;
+    let again = source == *last && source != 0;
+    *last = source;
+    if !again {
+        false
+    } else if look_back {
+        gx_state::mutant::on("second-dies-instance-merged")
+    } else {
+        gx_state::mutant::on("second-upkeep-instance-merged")
+    }
+}
+
 /// Phase 3's tail (and phase 4's emit): one `TriggerPend` per match, in
 /// match order, then `DelayedEnd` for a once-only delayed trigger (CR 603.7b).
 pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
@@ -412,6 +435,7 @@ pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
+    let mut last_source = 0u32;
     for (mi, x) in m.as_slice().iter().enumerate() {
         if x.ctl & group::BATCH_CONT != 0 {
             continue;
@@ -432,13 +456,14 @@ where
             }
             // CR 120.3, 120.10: a grouped damage trigger's summed amount, or an
             // excess-damage trigger's excess, carried on the match.
-            if ev.kind == K::DamageDealt as u8 && x.amount != 0 {
-                p.amount = x.amount;
-            }
+            damage_amount(&ev, x, &mut p);
             cast_amount(g, &ev, (rows, x.row as usize), &mut p);
             blocked_defender(g, &*d, &ev, &mut p);
             (e, live_unattach, p)
         };
+        if merged_instance(&mut last_source, p.source, e.flags) {
+            continue;
+        }
         let named = link::named_of(g, &e, &mut p);
         let is_held = named == 0 && held::is_held(g, &e);
         if named != 0 {
