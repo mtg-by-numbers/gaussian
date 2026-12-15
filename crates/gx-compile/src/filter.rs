@@ -121,9 +121,12 @@ pub mod fills {
         | needs::EVENT_PLAYER
         | needs::ATTACHED
         | needs::SOURCE_CARD
-        | needs::MARK;
+        | needs::MARK
+        | needs::DEFENDER
+        | needs::CHOSEN;
     /// A cost leg's object filter, at payment (CR 601.2h).
-    pub const COST: u16 = operand_x::AT_COST | needs::ATTACHED | needs::SOURCE_CARD;
+    pub const COST: u16 =
+        operand_x::AT_COST | needs::ATTACHED | needs::SOURCE_CARD | needs::DEFENDER | needs::CHOSEN;
     /// A blocking restriction, as blockers are declared (CR 509.1b): the
     /// source's attachment is read (CR 301.5).
     pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED;
@@ -142,15 +145,31 @@ pub mod fills {
         | needs::ATTACHED
         | needs::SOURCE_CARD
         | needs::EVENT_PLAYER
-        | needs::MARK;
+        | needs::MARK
+        | needs::DEFENDER
+        | needs::CHOSEN;
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
-    pub const TRIGGER: u16 =
-        operand_read::AT_TRIGGER | counters::AT_TRIGGER | family::AT_TRIGGER | needs::ATTACHED;
+    pub const TRIGGER: u16 = operand_read::AT_TRIGGER
+        | counters::AT_TRIGGER
+        | family::AT_TRIGGER
+        | needs::ATTACHED
+        | needs::CHOSEN;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
-    pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED;
+    pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
     /// A replacement's affected filter, as the event is probed (CR 614.1): the
-    /// probe reads no attachment.
-    pub const REPLACEMENT: u16 = counters::AT_SCOPE;
+    /// probe reads no attachment and no combat state.
+    pub const REPLACEMENT: u16 = counters::AT_SCOPE | needs::CHOSEN;
+    /// The source's entry choice (CR 607.2) and no more: a replacement's
+    /// damage source, a cost modifier's spell, a play-from-the-top permission
+    /// and a protection quality.
+    pub const CHOICE: u16 = needs::CHOSEN;
+    /// A trigger's intervening count (CR 603.4): `trigger::cond` fills whom
+    /// each creature attacks and the source's choice.
+    pub const COND: u16 = needs::DEFENDER | needs::CHOSEN;
+    /// The facts every site fills, so no `fills` word names them: the
+    /// candidate builder (`gx-view::chars::candidate`) reads the subtype cells
+    /// and the commander mark for any filter that asks (CR 205.3, 903.3).
+    pub const EVERYWHERE: u16 = needs::SUBTYPES | needs::COMMANDER;
     /// An activation condition on the ability's own source (CR 602.5b).
     pub const ACTIVATION: u16 = counters::AT_ACTIVATION | needs::ATTACHED;
     /// A state trigger's condition on its own source (CR 603.8).
@@ -172,6 +191,12 @@ pub const SOURCE_CARD_SITE: &str = "engine:source card site";
 /// The refusal of a filter that reads the seats the source dealt damage to
 /// (CR 510.2) at a site that does not fill them.
 pub const MARK_SITE: &str = "engine:damage history site";
+
+/// The refusal of a read of the source's entry choice (CR 607.2) at a site that does not fill it.
+pub const CHOSEN_SITE: &str = "engine:chosen value site";
+
+/// The refusal of a read of whom the object attacks (CR 508.1b) at a site that does not fill it.
+pub const DEFENDER_SITE: &str = "engine:attacked player site";
 
 /// The refusal of a counters atom at a site that does not count them.
 pub(crate) const COUNTER_SITE: &str = counters::SITE;
@@ -560,6 +585,14 @@ pub(crate) fn compile_in(
     // engine fills them.
     if missing & needs::MARK != 0 {
         return Err(MARK_SITE.into());
+    }
+    // CR 607.2: the source's entry choice is read only where the engine fills it.
+    if pf.needs & needs::CHOSEN & !fills != 0 {
+        return Err(CHOSEN_SITE.into());
+    }
+    // CR 508.1b: only a combat read counts; the bit is shared with the history atoms.
+    if fills & needs::DEFENDER == 0 && pf.reads_combat_defender() {
+        return Err(DEFENDER_SITE.into());
     }
     if missing != 0 {
         return Err(operand::NUMBER.into());

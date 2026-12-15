@@ -7,15 +7,16 @@
 
 gx_alloc::install!();
 
-use gx_compile::filter::{Site, Subtypes, compile};
+use gx_compile::filter::{Site, Subtypes, compile_with, fills};
 use gx_ir::filter::{CardType, Filter};
 use gx_prog::filter::{self, Candidate, FilterCx, atom, defender};
 
 fn attacked() -> filter::Filter {
-    compile(
+    compile_with(
         &Filter::AttackedControllerThisCombat,
         Site::Other,
         &Subtypes::default(),
+        fills::COND,
     )
     .expect("compiles")
 }
@@ -69,10 +70,11 @@ fn it_passes_the_declared_seat_alone() {
 /// positive filter fails, an object never declared included.
 #[test]
 fn its_negation_is_the_complement() {
-    let n = compile(
+    let n = compile_with(
         &Filter::Not(Box::new(Filter::AttackedControllerThisCombat)),
         Site::Other,
         &Subtypes::default(),
+        fills::COND,
     )
     .expect("compiles");
     let p = attacked();
@@ -85,13 +87,14 @@ fn its_negation_is_the_complement() {
 /// "Creature that attacked you": the atom composes with a type clause.
 #[test]
 fn it_composes_with_a_type() {
-    let f = compile(
+    let f = compile_with(
         &Filter::AllOf(vec![
             Filter::Type(CardType::Creature),
             Filter::AttackedControllerThisCombat,
         ]),
         Site::Other,
         &Subtypes::default(),
+        fills::COND,
     )
     .expect("compiles");
     assert!(f.reads_defender());

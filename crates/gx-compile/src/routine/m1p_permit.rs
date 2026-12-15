@@ -75,7 +75,12 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 | if *any_mana_type { permit::ANY_MANA } else { 0 }
                 | if *any_colour { permit::ANY_COLOUR } else { 0 }
                 | if lands(filter) { permit::LANDS } else { 0 },
-            filter: crate::filter::compile(filter, Site::Other, st)?,
+            filter: crate::filter::compile_with(
+                filter,
+                Site::Other,
+                st,
+                crate::filter::fills::CHOICE,
+            )?,
         },
         // CR 611.2c: the haste a spell cast this way gains until end of turn.
         // The engine builds one grant: haste (`permit::GRANT_HASTE`).
@@ -96,7 +101,12 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                     | if *any_mana_type { permit::ANY_MANA } else { 0 }
                     | if *any_colour { permit::ANY_COLOUR } else { 0 }
                     | if lands(filter) { permit::LANDS } else { 0 },
-                filter: crate::filter::compile(filter, Site::Other, st)?,
+                filter: crate::filter::compile_with(
+                    filter,
+                    Site::Other,
+                    st,
+                    crate::filter::fills::CHOICE,
+                )?,
             }
         }
         Change::CastFromHandFree(filter) => PlayerRule {

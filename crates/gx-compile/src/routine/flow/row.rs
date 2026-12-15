@@ -342,6 +342,12 @@ pub(in crate::routine) fn members(
     }
 }
 
+/// What a count's evaluator fills: a trigger's (`on` is some) fills
+/// [`filter::fills::COND`]; an entry condition's nothing (CR 603.4).
+fn cond_fills(on: Option<On>) -> u16 {
+    if on.is_some() { filter::fills::COND } else { 0 }
+}
+
 /// The row `Cond` of the folded condition `f`.
 fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
     Ok(match f {
@@ -360,7 +366,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             };
             Cond {
                 kind,
-                filter: filter::compile(&f, Site::Other, st)?,
+                filter: filter::compile_with(&f, Site::Other, st, cond_fills(on))?,
                 cmp: code(op),
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }

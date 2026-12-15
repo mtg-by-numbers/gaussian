@@ -17,7 +17,7 @@
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md) "Granted abilities";
 //! module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{Refusal, Site, Subtypes, compile};
+use crate::filter::{Refusal, Site, Subtypes, compile_with, fills};
 use crate::layout::keyword_bit;
 use crate::mech::{PROTECTED_BY_FILTER, PROTECTED_FROM_EVERYTHING, contextual};
 use gx_ir::filter::Filter;
@@ -33,7 +33,7 @@ pub const ID_ARG: u32 = 56;
 /// (a granted quality is read in the protected permanent's own context), refuses
 /// `engine:granted protection quality`.
 pub fn bits(q: &Filter, st: &Subtypes) -> Result<u64, Refusal> {
-    let compiled = compile(q, Site::Other, st)?;
+    let compiled = compile_with(q, Site::Other, st, fills::CHOICE)?;
     let base = keyword_bit(Keyword::ProtectionFrom(Box::new(q.clone())));
     let at = crate::layout::PROTECTION_ARG;
     if compiled == gx_prog::filter::Filter::ANY {
