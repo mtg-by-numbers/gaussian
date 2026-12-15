@@ -1,0 +1,32 @@
+# A creature with fear can be blocked by a black creature that is no artifact
+# (CR 702.36b). A real black creature with fear attacks; the defender's real
+# black creature is offered as a blocker and its real green creature is not.
+scenario a-real-fear-creature-is-blocked-by-a-black-creature
+cites 702.36b
+source cr-rule 702.36b
+seats 2
+format duel
+tag combat keyword oracle
+def "Dread Stand-in" oracle 2c526c61-6cdb-440c-b4c8-b6d1503cef73
+def "Dark Stand-in" oracle 1551cd95-1e68-404f-be1d-cc9c7f447210
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dread Stand-in" as @a
+card p2 battlefield "Dark Stand-in" as @imp
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @imp @a
+not-offered block @bear @a
