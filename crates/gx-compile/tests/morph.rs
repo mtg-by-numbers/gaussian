@@ -105,33 +105,31 @@ fn morph_and_disguise_costs_contribute_to_colour_identity() {
     );
 }
 
-/// CR 702.37a, 702.168a: a noncreature card with `Morph` or `Disguise` refuses
-/// `engine:morph variant`.
+/// CR 702.37a, 702.168a: a land, artifact or enchantment card with `Morph` or
+/// `Disguise` compiles and keeps its turn-up cost; an `{X}` cost still
+/// refuses `engine:morph variant`.
 #[test]
-fn noncreature_with_morph_or_disguise_refuses_morph_variant() {
+fn noncreature_with_morph_or_disguise_compiles() {
     let st = Subtypes::default();
-    let morph_enchantment = Card {
-        types: vec![CardType::Enchantment],
+    let one = |t, kw| Card {
+        types: vec![t],
         cost: Some(mana([1, 0, 0, 0, 0, 0], 1)),
-        abilities: vec![Ability::Keyword(Keyword::Morph(mana(
-            [1, 0, 0, 0, 0, 0],
-            1,
-        )))],
+        abilities: vec![Ability::Keyword(kw)],
         ..Card::default()
     };
-    assert_eq!(
-        compile(&morph_enchantment, &st).unwrap_err(),
-        "engine:morph variant"
-    );
+    let cost = mana([1, 0, 0, 0, 0, 0], 1);
+    for t in [CardType::Enchantment, CardType::Land] {
+        let row = compile(&one(t, Keyword::Morph(cost)), &st).expect("morph compiles");
+        assert_eq!(row.mech.morph, Some(([1, 0, 0, 0, 0, 0, 0, 1], false)));
+    }
+    let row = compile(&one(CardType::Artifact, Keyword::Disguise(cost)), &st)
+        .expect("disguise compiles");
+    assert_eq!(row.mech.morph, Some(([1, 0, 0, 0, 0, 0, 0, 1], true)));
 
-    let disguise_artifact = Card {
-        types: vec![CardType::Artifact],
-        cost: Some(mana([0; 6], 2)),
-        abilities: vec![Ability::Keyword(Keyword::Disguise(mana([0; 6], 2)))],
-        ..Card::default()
-    };
+    let mut x = cost;
+    x.x = 1;
     assert_eq!(
-        compile(&disguise_artifact, &st).unwrap_err(),
+        compile(&one(CardType::Artifact, Keyword::Morph(x)), &st).unwrap_err(),
         "engine:morph variant"
     );
 }
@@ -229,17 +227,6 @@ fn megamorph_creature_sets_flag_identity_and_refuses_variants() {
     )
     .expect("plain morph compiles");
     assert!(!plain_morph.mech.megamorph);
-
-    let noncreature = Card {
-        types: vec![CardType::Artifact],
-        cost: Some(mana([0; 6], 2)),
-        abilities: vec![Ability::Keyword(Keyword::Megamorph(mana([0; 6], 2)))],
-        ..Card::default()
-    };
-    assert_eq!(
-        compile(&noncreature, &st).unwrap_err(),
-        "engine:morph variant"
-    );
 
     let dup = creature(
         cast_cost,

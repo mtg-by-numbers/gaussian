@@ -12,6 +12,8 @@ group! {
     MorphCastCostsPrinted,
     /// A card with no morph ability is offered a face-down cast (CR 702.37d).
     AnyCardCastsDown,
+    /// A face-down card that is no creature never turns face up (CR 702.168d).
+    NoncreatureStaysDown,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -19,6 +21,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HiddenKeepsManaValue, "face-down-keeps-mana-value"),
     (M::MorphCastCostsPrinted, "face-down-cast-costs-printed"),
     (M::AnyCardCastsDown, "face-down-cast-without-morph"),
+    (M::NoncreatureStaysDown, "noncreature-morph-stays-down"),
 ];
 
 /// No row is rule-wide: each is claim-scoped to its scenario.
@@ -42,6 +45,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.37d"],
         &["only-a-morph-ability-casts-a-real-card-face-down"],
     ),
+    (
+        M::NoncreatureStaysDown,
+        &["702.168d"],
+        &["a-real-disguise-artifact-turns-face-up-for-its-disguise-cost"],
+    ),
 ];
 
 /// The module each wrong engine breaks (the rule-map Home column).
@@ -49,4 +57,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HiddenKeepsManaValue, "gx-core::control::cast"),
     (M::MorphCastCostsPrinted, "gx-core::control::cast"),
     (M::AnyCardCastsDown, "gx-core::control::cast"),
+    (M::NoncreatureStaysDown, "gx-core::control::special"),
 ];
