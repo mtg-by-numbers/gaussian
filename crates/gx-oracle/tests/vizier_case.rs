@@ -72,6 +72,7 @@ fn a_case_reads_with_the_profile_defaults() {
             choices: vec![],
             costs: vec![],
             x: None,
+            divisions: vec![],
             hold: true,
             back: false
         }
@@ -118,6 +119,28 @@ fn choices_combat_and_activations_read() {
             picks: PickList::Targets(vec![Target::Object("a".into())]),
         }
     );
+}
+
+#[test]
+fn variables_divisions_and_the_opening_hand_are_actions() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = hand; }}"),
+        "A keep opening_hand;\nB mulligan;\nA variables x = 1, y = 3;\n\
+         A cast $a choosing { target_group 1 = [B, A]; divisions 1 = [3, 2]; };\n\
+         A activate $a ability printed 1 choosing { variable x = 2; };",
+    ))
+    .expect("reads");
+    assert_eq!(c.actions[0], Act::Keep(0));
+    assert_eq!(c.actions[1], Act::Mulligan(1));
+    assert_eq!(
+        c.actions[2],
+        Act::Variables {
+            by: 0,
+            values: vec![("x".into(), 1), ("y".into(), 3)]
+        }
+    );
+    assert!(matches!(&c.actions[3], Act::Cast { divisions, .. } if divisions == &[3, 2]));
+    assert!(matches!(&c.actions[4], Act::Activate { x: Some(2), .. }));
 }
 
 #[test]
