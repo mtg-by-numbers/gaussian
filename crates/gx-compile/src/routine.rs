@@ -73,6 +73,7 @@ mod tokens;
 mod turn_rule;
 pub(crate) use follow::event_destination;
 pub use follow::{became_in, counters_lki, source_counters};
+mod clash;
 mod hidden;
 pub mod keyword_act;
 mod library;

@@ -1,0 +1,65 @@
+# "Clash with an opponent" is the caster and one opponent the caster chooses,
+# not the next seat and not every player (CR 701.30b). The caster is offered
+# each other seat but themself, and picks the last one. Only the caster and
+# that opponent reveal a card: the cards on top of the two seats between them
+# stay hidden, and neither of those players is asked anything.
+scenario a-clash-is-with-one-opponent-the-caster-chooses
+cites 701.30b
+source cr-rule 701.30b
+seats 4
+format commander
+tag multiplayer decision
+def "Test Of Wits" sorcery cost {U} clash
+def "Hill Wolf" creature cost {2} 2/2
+def "Cave Bear" creature cost {4} 4/4
+
+[setup]
+card p1 hand "Test Of Wits" as @clash
+card p1 library "Hill Wolf" as @a
+card p1 library "Filler Card" x 4
+card p2 library "Cave Bear" as @b
+card p2 library "Filler Card" x 4
+card p3 library "Cave Bear" as @c
+card p3 library "Filler Card" x 4
+card p4 library "Cave Bear" as @d
+card p4 library "Filler Card" x 4
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clash
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p1 choose
+known @a p2
+known @d p1
+known @d p3
+not-known @b p1
+not-known @b p4
+not-known @c p1
+not-known @c p4
+life p1 40
+
+[actions]
+p1 choose no
+p4 choose no
+
+[expect]
+library p1 @a
+library p4 @d
+life p1 40

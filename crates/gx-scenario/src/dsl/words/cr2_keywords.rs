@@ -8,11 +8,11 @@
 //! spell's routine. KIND `mana` doubles or triples the amount of each type of
 //! mana in the caster's pool (CR 701.10f, 701.11).
 //!
-//! `clash`: every player clashes (CR 701.30): each reveals the top card of
-//! their library, each in turn order from the active player chooses whether to
-//! put theirs on the bottom, and the cards move together; the caster gains 3
-//! life if their card has a higher mana value than every other revealed card
-//! (701.30d). A hand-written routine, not compiled from IR.
+//! `clash`: the caster clashes with one opponent they choose (CR 701.30b):
+//! both reveal the top card of their library, each in turn order from the
+//! active player chooses whether to put theirs on the bottom, and the cards
+//! move together; the caster gains 3 life if their card has a higher mana
+//! value than the opponent's (701.30d). A hand-written routine, not compiled from IR.
 //!
 //! `proliferate`: the caster chooses any number of permanents and players that
 //! have a counter (one yes/no choice per counter-holding permanent, then per
@@ -214,7 +214,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "clash",
         parse: clash,
-        help: "clash: every player clashes, and the caster gains 3 life on a win (CR 701.30)",
+        help: "clash: the caster and one opponent they choose clash, and the caster gains 3 life on a win (CR 701.30)",
     },
     Word {
         name: "proliferate",
