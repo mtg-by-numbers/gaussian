@@ -265,6 +265,7 @@ ext_groups! {
     follows_edges_e::FollowsEdgesE,
     follows_edges_f::FollowsEdgesF,
     follows_edges_g::FollowsEdgesG,
+    follows_edges_h::FollowsEdgesH,
     look_take::LookTake,
     until_next_turn::UntilNextTurn,
     goad_real::GoadReal,

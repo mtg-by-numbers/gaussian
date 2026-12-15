@@ -1,0 +1,29 @@
+# Attacking doesn't cause creatures with vigilance to tap, however many attack
+# together (CR 702.20b). Two real vigilance creatures attack the same player
+# and both stay untapped.
+scenario a-real-vigilance-creatures-attacking-together-stay-untapped
+cites 702.20b
+source cr-rule 702.20b
+seats 2
+format duel
+tag combat keyword oracle
+def "Watch Stand-in" oracle 0f019387-4684-493f-80c4-de6023096306
+
+[setup]
+card p1 battlefield "Watch Stand-in" as @first
+card p1 battlefield "Watch Stand-in" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @first p2
+p1 attack @second p2
+
+[expect]
+attacking @first
+attacking @second
+untapped @first
+untapped @second
