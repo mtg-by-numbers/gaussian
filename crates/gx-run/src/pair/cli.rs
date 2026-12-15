@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use gx_prog::format::FormatId;
+
 use super::game::N;
 use super::pool::{DeckSchedule, DeckSplit};
 use super::{Args, arm, seq, train};
@@ -47,6 +49,7 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --rotations N     rotations per seed, 1..=S (default S, the game's seats)
   --game-seats S    seats in the game, 2..=4 (default 4): the first S fixed decks,
                     or S stems of --decks; S rotations; nulls 1/S and (S+1)/2
+  --format FORMAT   commander (default) or pauper (2-seat BO1; requires --game-seats 2)
   --live SECS       write <out>.live.json every SECS seconds while running (5; 0 = off)
   --cpu-limit SECS  warn, with the command that replays it, for a legal listing or an
                     apply that took more than SECS of the playing thread's CPU time
@@ -58,8 +61,9 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
   --decks A,B,C,D   with --lists: the four stems to play, in seat order (a DIR
                     of more than four lists needs it)
-  --deck-pool DIR   pool of `*.ids.tsv` deck lists sampled into 4-deck pods per
-                    seed (mutually exclusive with --lists, --decks, --record)
+  --deck-pool DIR   pool of deck lists (*.ids.tsv, *.tsv, or *.txt) sampled into
+                    2- or 4-deck pods per seed (mutually exclusive with --lists,
+                    --decks, --record)
   --deck-schedule S with --deck-pool: `random` or `round-robin` (default `round-robin`)
   --deck-split S    with --deck-pool: `all`, `train`, or `eval` (default `all`)
   --deck-holdout F  with --deck-pool: eval split fraction in 0..1 (default 0.15)
@@ -229,6 +233,7 @@ struct RawFlags {
     cpu_limit: Option<f64>,
     rotations: Option<usize>,
     game_seats: usize,
+    format: FormatId,
     settings: seq::rule::Given,
 }
 
@@ -272,6 +277,7 @@ impl Default for RawFlags {
             cpu_limit: None,
             rotations: None,
             game_seats: N,
+            format: FormatId::Commander,
             settings: seq::rule::Given::default(),
         }
     }
@@ -326,12 +332,30 @@ fn parse_pool_flag(flag: &str, value: &str, raw: &mut RawFlags) -> Result<bool, 
                 .ok_or_else(|| format!("--seeds-per-pod {value}: positive integer expected"))?;
             raw.seeds_per_pod = Some(n);
         }
+        "--format" => {
+            raw.format = match value {
+                "commander" => FormatId::Commander,
+                "pauper" => FormatId::Pauper,
+                _ => return Err(format!("--format {value}: commander or pauper expected")),
+            };
+        }
         _ => return Ok(false),
     }
     Ok(true)
 }
 
 fn validate_pool_flags(raw: &RawFlags) -> Result<(), String> {
+    if raw.format == FormatId::Pauper {
+        if raw.game_seats != 2 {
+            return Err(format!(
+                "--format pauper requires --game-seats 2 (got {})",
+                raw.game_seats
+            ));
+        }
+        if raw.lists.is_none() && raw.deck_pool.is_none() {
+            return Err("--format pauper requires --lists DIR or --deck-pool DIR".to_owned());
+        }
+    }
     if raw.deck_pool.is_some() {
         if raw.lists.is_some() {
             return Err("--deck-pool cannot be combined with --lists".to_owned());
@@ -342,8 +366,10 @@ fn validate_pool_flags(raw: &RawFlags) -> Result<(), String> {
         if raw.record.is_some() {
             return Err("--deck-pool cannot be combined with --record".to_owned());
         }
-        if raw.game_seats != N {
-            return Err(format!("--deck-pool requires {N} seats (--game-seats {N})"));
+        if raw.game_seats != 2 && raw.game_seats != N {
+            return Err(format!(
+                "--deck-pool requires 2 or {N} seats (--game-seats 2 or --game-seats {N})"
+            ));
         }
     } else if raw.deck_schedule.is_some()
         || raw.deck_split.is_some()
@@ -609,5 +635,6 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         live: raw.live.unwrap_or(5),
         rotations: raw.rotations.unwrap_or(raw.game_seats),
         game_seats: raw.game_seats,
+        format: raw.format,
     })
 }
