@@ -41,8 +41,10 @@ const NARROW: u16 = 3;
 const ECHO: u16 = 4;
 const BEAR: u16 = 5;
 const RELIC: u16 = 6;
+const WARD_CHARM: u16 = 7;
+const SEAL: u16 = 8;
 
-use gx_compile::layout::types::{ARTIFACT, CREATURE};
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, INSTANT};
 
 /// The charm's targets, one per mode that has one: a creature, a player,
 /// an artifact.
@@ -66,6 +68,7 @@ struct Book {
     charm: [Op; 24],
     narrow: [Op; 12],
     echo: [Op; 4],
+    ward: gx_compile::layout::Row,
 }
 
 impl Book {
@@ -92,6 +95,7 @@ impl Book {
             charm,
             narrow,
             echo,
+            ward: compile_ward_charm().1,
         }
     }
     fn spell_of(&self, card: u16) -> Option<Spell<'_>> {
@@ -124,6 +128,17 @@ impl Book {
                 routine: routine(ECHO),
                 ..Spell::EMPTY
             },
+            WARD_CHARM => Spell {
+                cost: self.ward.cost,
+                targets: &self.ward.targets,
+                timing: Timing::Instant,
+                ops: &self.ward.ops,
+                consts: &self.ward.words,
+                regs: self.ward.regs,
+                routine: routine(WARD_CHARM),
+                modes: self.ward.modes,
+                ..Spell::EMPTY
+            },
             _ => return None,
         })
     }
@@ -134,6 +149,8 @@ impl Program for Book {
         let (types, toughness) = match card {
             BEAR => (CREATURE, 5),
             RELIC => (ARTIFACT, 1),
+            SEAL => (ENCHANTMENT, 1),
+            WARD_CHARM => (INSTANT, 1),
             _ => (0, 1),
         };
         Face {
@@ -160,7 +177,15 @@ impl Program for Book {
         match r {
             x if x == routine(CHARM) => &CHARM_OFFSETS,
             x if x == routine(NARROW) => &NARROW_OFFSETS,
+            x if x == routine(WARD_CHARM) => &self.ward.mode_targets,
             _ => &[],
+        }
+    }
+    fn up_to_targets(&self, r: u16) -> u16 {
+        if r == routine(WARD_CHARM) {
+            self.ward.up_to
+        } else {
+            0
         }
     }
 }
@@ -554,4 +579,136 @@ fn rollback_of_an_abandoned_cast_restores_the_frame() {
     rollback::<J, (), St>(&mut w.g, &mut w.d, &mut (), h, &mut keeps, &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert!(*w.g == *snap, "store differs after rollback");
+}
+
+/// Invented 3-mode instant ("Ward Charm"): mode 0 deals 2x creatures you control
+/// to target creature; mode 1 destroys target enchantment; mode 2 exiles any
+/// number of target players' graveyards (CR 115.1, 601.2c, 608.2b, 608.2f, 700.2c).
+const WARD_CHARM_JSON: &str = concat!(
+    r#"{"kind":"Spell","args":{"announcement":{"modes":{"budget":null,"#,
+    r#""count":{"maximum":{"args":1,"kind":"Constant"},"minimum":{"args":1,"kind":"Constant"}},"#,
+    r#""mechanism":{"Announced":{"chooser":"Controller","method":"PlayerChoice"}},"options":["#,
+    r#"{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"#,
+    r#""count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"#,
+    r#""filter":{"args":"Creature","kind":"CardType"},"#,
+    r#""kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}]},"#,
+    r#""body":{"instructions":[{"args":{"operation":{"args":{"additional":[],"preventable":true,"#,
+    r#""rider":null,"source":{"kind":"Source"},"amount":{"args":[{"args":2,"kind":"Constant"},"#,
+    r#"{"args":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},"#,
+    r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"#,
+    r#""kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"#,
+    r#""kind":"CountObjects"}],"kind":"Multiply"},"recipients":{"args":{"args":{"args":"#,
+    r#"{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"kind":"Objects"}},"#,
+    r#""kind":"DealDamage"},"result":4294967295},"kind":"Effect"}]},"requires":null,"weight":1},"#,
+    r#"{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"#,
+    r#""count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"#,
+    r#""filter":{"args":"Enchantment","kind":"CardType"},"#,
+    r#""kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}]},"#,
+    r#""body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"args":"#,
+    r#"{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"regeneration":true},"kind":"Destroy"},"#,
+    r#""result":4294967294},"kind":"Effect"}]},"requires":null,"weight":1},"#,
+    r#"{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"#,
+    r#""count":"AnyNumber","distribute":null,"filter":{"kind":"Any"},"kind":"Player","#,
+    r#""players":{"kind":"All"},"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":"#,
+    r#"{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"#,
+    r#""objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":"#,
+    r#"{"players":{"args":0,"kind":"Targets"},"zone":"Graveyard"}}},"kind":"Zone"},"#,
+    r#""qualifiers":[]},"kind":"Move"},"result":4294967293},"kind":"Effect"}]},"#,
+    r#""requires":null,"weight":1}],"rules":{"acceptance":"Required","availability":"Any","#,
+    r#""repetition":"OnceEach","surcharge":null,"targets":"MayShare"}},"targets":[]},"#,
+    r#""body":{"instructions":[]}}}"#,
+);
+
+fn compile_ward_charm() -> (gx_ir::card::Card, gx_compile::layout::Row) {
+    let val = gx_front::json::parse(WARD_CHARM_JSON.as_bytes()).expect("valid json");
+    let ab = gx_front::lower::ability::ability(&val).expect("Ward Charm lowers");
+    let card = gx_ir::card::Card {
+        types: vec![gx_ir::filter::CardType::Instant],
+        abilities: vec![ab],
+        ..gx_ir::card::Card::default()
+    };
+    let row = gx_compile::layout::compile(&card, &gx_compile::filter::Subtypes::default())
+        .expect("Ward Charm compiles");
+    (card, row)
+}
+
+/// CR 601.2c, 608.2b, 608.2f, 700.2c: a modal spell with an `AnyNumber` player
+/// target lowers, compiles, and resolves mode 2 cleanly when exiling 0, 1, or 2
+/// players' graveyards (plus modes 0 and 1).
+#[test]
+fn ward_charm_modal_any_number_player_graveyards() {
+    let (card, row) = compile_ward_charm();
+    let gx_ir::ability::Ability::Spell(body) = &card.abilities[0] else {
+        panic!("not a spell");
+    };
+    assert_eq!(body.targets.len(), 5);
+    assert!(matches!(
+        body.targets[2].kind,
+        gx_ir::effect::TargetKind::UpTo(_, 0)
+    ));
+    assert!(matches!(
+        body.targets[3].kind,
+        gx_ir::effect::TargetKind::UpTo(_, 1)
+    ));
+    assert!(matches!(
+        body.targets[4].kind,
+        gx_ir::effect::TargetKind::UpTo(_, 2)
+    ));
+    assert_eq!(
+        (row.modes, row.mode_targets.as_slice(), row.up_to, row.regs),
+        (3, &[0, 1, 2, 5][..], 0x181c, 8)
+    );
+
+    let done = code(class::DONE, 0);
+    for (chosen, expect_gy, expect_exile) in [
+        (&[][..], [2u16, 1, 1], 0u16),
+        (&[1u32][..], [2, 0, 1], 1),
+        (&[0u32, 1u32][..], [0, 0, 1], 3),
+    ] {
+        let mut w = World::new();
+        for (seat, n) in [(0u8, 2u32), (1, 1), (2, 1)] {
+            for k in 0..n {
+                w.put(
+                    350 + u32::from(seat) * 4 + k,
+                    FILL,
+                    seat,
+                    zone::graveyard(usize::from(seat)),
+                );
+            }
+        }
+        let modes = w.cast(WARD_CHARM, 0);
+        let mut d = w.answer(&modes, pick(2));
+        for &seat in chosen {
+            d = w.answer(&d, pick(seat));
+        }
+        let p = w.answer(&d, done);
+        w.resolve_all(p);
+        assert_eq!(w.grave_len(0), expect_gy[0] + 1, "chosen={chosen:?}");
+        assert_eq!(w.grave_len(1), expect_gy[1], "chosen={chosen:?}");
+        assert_eq!(w.grave_len(2), expect_gy[2], "chosen={chosen:?}");
+        assert_eq!(
+            w.g.zones[zone::exile(4) as usize].len,
+            expect_exile,
+            "chosen={chosen:?}"
+        );
+    }
+
+    // Mode 0 (2 * creatures you control) and mode 1 (destroy target enchantment).
+    let mut w = World::new();
+    w.board(0, BEAR);
+    w.board(0, BEAR);
+    let foe = w.board(1, BEAR);
+    let modes = w.cast(WARD_CHARM, 0);
+    let t = w.answer(&modes, pick(0));
+    let p = w.answer(&t, object(foe));
+    w.resolve_all(p);
+    assert_eq!(w.g.slots[usize::from(foe.slot)].damage, 4);
+
+    let mut w = World::new();
+    let ward = w.board(1, SEAL);
+    let modes = w.cast(WARD_CHARM, 0);
+    let t = w.answer(&modes, pick(1));
+    let p = w.answer(&t, object(ward));
+    w.resolve_all(p);
+    assert_eq!(w.g.slots[usize::from(ward.slot)].zone, zone::graveyard(1));
 }
