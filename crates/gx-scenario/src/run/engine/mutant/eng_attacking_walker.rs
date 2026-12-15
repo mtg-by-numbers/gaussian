@@ -6,6 +6,8 @@
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
 //! debug build only.
 
+#![allow(clippy::enum_variant_names)]
+
 group! {
     EngAttackingWalker;
     /// The seat code never says an attacker attacks a planeswalker of the
