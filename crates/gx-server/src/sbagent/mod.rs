@@ -1,6 +1,7 @@
 //! `gx-server::sbagent`: SpellBench v2 Agent Role (`gx-sbagent`) NDJSON driver.
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
+pub mod choice;
 pub mod msg;
 pub mod policy;
 
