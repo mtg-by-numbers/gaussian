@@ -158,3 +158,8 @@ pub const REMOVE_COUNTERS_FROM: u8 = 53;
 pub const MAX_PER_TURN: u8 = 54;
 /// The most activations a [`MAX_PER_TURN`] leg counts (one engine mark id each).
 pub const MAX_PER_TURN_N: u16 = 8;
+/// Tap the permanent the source is attached to as a cost (CR 602.2b, 701.26a,
+/// 303.4): no decision, no summoning sickness test (CR 302.6); unpayable
+/// while the source is attached to nothing or the host is tapped, phased out
+/// or cannot be tapped (CR 614.17b). `n` unused.
+pub const TAP_HOST: u8 = 55;
