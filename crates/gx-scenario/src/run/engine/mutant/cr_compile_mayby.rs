@@ -19,7 +19,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::MayByControllerDecides,
     &["608.2d"],
-    &["another-player-who-may-search-is-the-one-asked-not-the-caster"],
+    &[
+        "another-player-who-may-search-is-the-one-asked-not-the-caster",
+        "each-player-is-asked-in-turn-order-whether-to-search",
+    ],
 )];
 
 /// The module each wrong compile breaks.
