@@ -173,6 +173,7 @@ files! {
     increment = "increment.rs",
     incubate = "incubate.rs",
     indefinite_effect = "indefinite_effect.rs",
+    index_ascii_fold = "index_ascii_fold.rs",
     index_fallback = "index_fallback.rs",
     ir_version = "ir_version.rs",
     keyword_family_filter = "keyword_family_filter.rs",

@@ -17,11 +17,14 @@ use super::{
     census::{self, MEMO_INIT, MEMO_LOWERED, memo_get, memo_put},
     faces::judge_card,
 };
+mod fold;
 mod scan;
 use crate::census::Schema;
 use crate::json::Value;
 use crate::ogram::{Error, FaceRec, Release};
+use fold::fold_ascii;
 use scan::scan_line;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Read;
@@ -58,6 +61,11 @@ pub struct Index {
     entries: Vec<Entry>,
     by_id: BTreeMap<String, usize>,
     by_name: BTreeMap<String, usize>,
+    /// Sparse ASCII diacritic-folded fallback index for non-ASCII face names.
+    /// `Some(pos)` is an unambiguous match; `None` marks a folded collision
+    /// (two distinct entries folding to the same key, or colliding with an
+    /// exact `by_name` entry) and is refused on fallback lookup.
+    by_folded: BTreeMap<String, Option<usize>>,
     fallback: Option<Arc<Vec<Lowered>>>,
 }
 
@@ -81,19 +89,20 @@ impl Index {
     /// Builds an in-memory index directly from already-lowered cards (in
     /// Oracle-id order) without a backing cache file.
     pub fn from_cards(cards: Arc<Vec<Lowered>>) -> Self {
-        let mut entries = Vec::with_capacity(cards.len());
-        let mut by_id = BTreeMap::new();
-        let mut by_name = BTreeMap::new();
-        for (i, c) in cards.iter().enumerate() {
-            entries.push(Entry {
+        let entries: Vec<Entry> = cards
+            .iter()
+            .map(|c| Entry {
                 oracle_id: c.oracle_id.clone(),
                 name: c.name.clone(),
                 offset: 0,
                 len: 0,
-            });
-            by_id.entry(c.oracle_id.clone()).or_insert(i);
-            by_name.entry(c.name.clone()).or_insert(i);
-        }
+            })
+            .collect();
+        let Lookups {
+            by_id,
+            by_name,
+            by_folded,
+        } = build_lookups(&entries);
         Self {
             path: PathBuf::new(),
             file: None,
@@ -101,6 +110,7 @@ impl Index {
             entries,
             by_id,
             by_name,
+            by_folded,
             fallback: Some(cards),
         }
     }
@@ -137,11 +147,22 @@ impl Index {
     pub fn position_by_name(&self, name: &str) -> Option<usize> {
         self.by_name.get(name).copied()
     }
-    /// Oracle id of the first card with face name `name` in Oracle-id order.
+    /// Oracle id of the first card with face name `name` in Oracle-id order,
+    /// falling back to an unambiguous ASCII diacritic-folded match on an exact
+    /// miss.
     pub fn id_by_name(&self, name: &str) -> Option<&str> {
-        self.by_name
-            .get(name)
-            .map(|&p| self.entries[p].oracle_id.as_str())
+        if let Some(&p) = self.by_name.get(name) {
+            return Some(self.entries[p].oracle_id.as_str());
+        }
+        let folded = fold_ascii(name);
+        match self.by_folded.get(folded.as_ref()) {
+            Some(Some(p)) => Some(self.entries[*p].oracle_id.as_str()),
+            Some(None) => None,
+            None => (folded.as_ref() != name)
+                .then(|| self.by_name.get(folded.as_ref()))
+                .flatten()
+                .map(|&p| self.entries[p].oracle_id.as_str()),
+        }
     }
     /// Byte range (`start..end`) of `id`'s JSON line inside the cache file, or
     /// `None` if `id` is absent or the index is in-memory (fallback mode).
@@ -449,12 +470,11 @@ fn build_index(path: &Path, mut entries: Vec<Entry>, schema: &Value) -> Option<I
     if !entries.windows(2).all(|w| w[0].oracle_id <= w[1].oracle_id) {
         entries.sort_by(|a, b| a.oracle_id.cmp(&b.oracle_id));
     }
-    let mut by_id = BTreeMap::new();
-    let mut by_name = BTreeMap::new();
-    for (i, e) in entries.iter().enumerate() {
-        by_id.entry(e.oracle_id.clone()).or_insert(i);
-        by_name.entry(e.name.clone()).or_insert(i);
-    }
+    let Lookups {
+        by_id,
+        by_name,
+        by_folded,
+    } = build_lookups(&entries);
     // Open now, once: a later eviction of the path must not fail a lookup.
     // A path that cannot be opened (a test's in-memory bytes) still builds the
     // index; its lookups fail with `Io` as they did before the handle was held.
@@ -466,8 +486,41 @@ fn build_index(path: &Path, mut entries: Vec<Entry>, schema: &Value) -> Option<I
         entries,
         by_id,
         by_name,
+        by_folded,
         fallback: None,
     })
+}
+
+struct Lookups {
+    by_id: BTreeMap<String, usize>,
+    by_name: BTreeMap<String, usize>,
+    by_folded: BTreeMap<String, Option<usize>>,
+}
+
+fn build_lookups(entries: &[Entry]) -> Lookups {
+    let mut by_id = BTreeMap::new();
+    let mut by_name = BTreeMap::new();
+    let mut by_folded: BTreeMap<String, Option<usize>> = BTreeMap::new();
+    for (i, e) in entries.iter().enumerate() {
+        by_id.entry(e.oracle_id.clone()).or_insert(i);
+        by_name.entry(e.name.clone()).or_insert(i);
+        if let Cow::Owned(folded) = fold_ascii(&e.name) {
+            by_folded
+                .entry(folded)
+                .and_modify(|slot| *slot = None)
+                .or_insert(Some(i));
+        }
+    }
+    for (folded, slot) in &mut by_folded {
+        if by_name.contains_key(folded) {
+            *slot = None;
+        }
+    }
+    Lookups {
+        by_id,
+        by_name,
+        by_folded,
+    }
 }
 
 fn escape_tsv(s: &str, out: &mut Vec<u8>) {
@@ -551,6 +604,7 @@ mod tests {
             br#"{"identity":{"provider_id":"id-b"},"name":"Shared\tName"}"#,
             br#"{"identity":{"provider_id":"id-a"},"name":"Shared\tName"}"#,
             br#"{"identity":{"provider_id":"id-c"},"name":"Unique\\One"}"#,
+            br#"{"identity":{"provider_id":"id-d"},"name":"C\u00e9lestia"}"#,
         ]);
         let (header, _, _) = split_header(&sealed_jsonl).expect("hdr");
         let jlen = sealed_jsonl.len() as u64;
@@ -563,13 +617,15 @@ mod tests {
         let sealed_idx = cache::seal(&format_sidecar(jlen, header, &scanned.entries));
         let from_idx = load(jlen, header, &sealed_idx).expect("sidecar");
 
-        assert_eq!(from_idx.len(), 3);
+        assert_eq!(from_idx.len(), 4);
         assert_eq!(
             from_idx.ids().collect::<Vec<_>>(),
-            vec!["id-a", "id-b", "id-c"]
+            vec!["id-a", "id-b", "id-c", "id-d"]
         );
         assert_eq!(from_idx.position_by_name("Shared\tName"), Some(0));
         assert_eq!(from_idx.id_by_name("Shared\tName"), Some("id-a"));
+        assert_eq!(from_idx.id_by_name("Celestia"), Some("id-d"));
+        assert_eq!(scanned.id_by_name("Celestia"), Some("id-d"));
         assert_eq!(from_idx.name_of("id-c"), Some("Unique\\One"));
 
         assert!(load(jlen + 1, header, &sealed_idx).is_none());
