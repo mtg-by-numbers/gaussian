@@ -6,11 +6,10 @@
 //! per surviving entry choice (`act::entering::chosen`). [`entry_run`] asks
 //! each mark in turn — a `Choose` frame above the `Replace` frame, of kind
 //! `TYPE`, `COLOUR` or `WORD`, whose answer [`answer`] writes into the row — and,
-//! with no mark left, commits phases 2 to 4 on the batch it held: the answer
-//! and the move are one batch, so whatever watches the entry already finds
-//! the choice (CR 614.12). A chooser who left the game (CR 800.4a), or a
-//! program with no creature type to offer, drops the row instead and the
-//! permanent enters with no choice. Run only for a batch with a surviving mark.
+//! with no mark left, commits phases 2 to 4 on the batch it held: the answer and
+//! the move are one batch, so whatever watches the entry finds the choice (CR 614.12).
+//! A chooser who left (CR 800.4a), or a program with nothing to offer, drops the
+//! row and the permanent enters with no choice. Run only for a batch with a mark.
 
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
@@ -26,6 +25,7 @@ use crate::replace::{self as repl, Rows};
 
 mod copy;
 pub(super) mod devour;
+pub(super) mod tribute;
 use copy::{copied_value, copy_none, copy_staged};
 pub(in crate::control) use copy::{copy_choice, copy_options};
 
@@ -42,9 +42,9 @@ fn frame_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Event::from_bytes(&row)
 }
 
-/// The staged mark row of `f` still waiting for its controller's answer: its
-/// row index and the link it names (CR 614.1c, 614.12). A frame at the
-/// `AHEAD` stage (phase 1 not yet run) asks only the read-ahead mark.
+/// The staged mark row of `f` still waiting for its controller's answer: its row
+/// index and link (CR 614.1c, 614.12). A frame at the `AHEAD` stage asks only the
+/// read-ahead mark.
 pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -94,11 +94,10 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     crate::act::entering::chosen::chooser_in(cx.g, &[], 0, me)
 }
 
-/// The number of chapters the read-ahead choice staged in `f` offers: the
-/// final chapter number of the entering Saga's face (CR 702.155b), `None`
-/// when the first mark still waiting is no read-ahead choice. The staged mark
-/// row names the object the move makes, and the move before it names the card
-/// and face.
+/// The number of chapters the read-ahead choice staged in `f` offers: the final
+/// chapter number of the entering Saga's face (CR 702.155b), `None` when the first
+/// mark still waiting is no read-ahead choice. The mark row names the object the
+/// move makes, and the move before it names the card and face.
 pub(in crate::control) fn ahead_chapters<
     J: Journal,
     L: FullLog + ?Sized,
@@ -123,10 +122,10 @@ pub(in crate::control) fn ahead_chapters<
     Some(prog.final_chapter(card, face))
 }
 
-/// The colour index the colour choice staged in `f` may not offer ("choose a
-/// colour other than black", CR 105.1, 614.1c): the entering face's
-/// [`gx_prog::enter::Entry::except`] less 1, read for the first mark still
-/// waiting. `None` when that mark is no colour choice or excludes nothing.
+/// The colour index the colour choice staged in `f` may not offer ("choose a colour
+/// other than black", CR 105.1, 614.1c): the entering face's
+/// [`gx_prog::enter::Entry::except`] less 1, `None` when the first mark still
+/// waiting is no colour choice or excludes nothing.
 pub(in crate::control) fn excluded_colour<
     J: Journal,
     L: FullLog + ?Sized,
@@ -176,10 +175,9 @@ const fn mark_kind(link: u16) -> u8 {
 }
 
 /// The `Replace` frame's entry stage (CR 614.1c, 614.12, 607.2): asks the
-/// controller-to-be of the first staged move whose entry chooses a creature
-/// type, a colour or a word; a chooser who left the game (CR 800.4a), or a
-/// program with nothing to offer, drops that mark row and the permanent enters
-/// with no choice; with no mark left, phases 2 to 4 commit the batch.
+/// controller-to-be of the first staged move whose entry chooses; a chooser who
+/// left (CR 800.4a), or a program with nothing to offer, drops that mark row and the
+/// permanent enters with no choice; with no mark left, phases 2 to 4 commit the batch.
 pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -192,6 +190,9 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let seat = mark_seat(cx, f, row).filter(|&s| choose::has(live, s) && usize::from(s) < seats);
     if devour::is_pick(link) {
         return devour::run(cx, f, (row, link, seat));
+    }
+    if link == crate::chosen::TRIBUTE_LINK {
+        return tribute::run(cx, f, (row, seat));
     }
     let askable = seat.is_some()
         && if link == crate::act::entering::aura::HOST_TAG {
@@ -223,8 +224,7 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(Flow::Continue)
 }
 
-/// Commits phases 2 to 4 on an entry-stage frame whose marks are all answered
-/// (phase 1 already finished before `ENTRY` was entered; 07 "Flow").
+/// Commits phases 2 to 4 on an entry-stage frame whose marks are all answered.
 fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -273,7 +273,7 @@ fn ahead_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
 }
 
-/// Pops the entry-stage frame and commits its final batch directly (phases 2 to 4).
+/// Pops the entry-stage frame and commits its final batch (phases 2 to 4).
 fn entry_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -309,10 +309,9 @@ fn entry_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     .map_err(|e| step_error(e, f))
 }
 
-/// Drops staged mark `row` of the entry-stage frame `f` and puts the batch
-/// back in its entry stage (CR 800.4a: no choice is made, and the permanent
-/// still enters). The frame is popped and pushed again, since a row cannot
-/// be removed from a frame in place.
+/// Drops staged mark `row` of the entry-stage frame `f` and puts the batch back in
+/// its entry stage (CR 800.4a: no choice is made, the permanent still enters). The
+/// frame is popped and pushed again: a row cannot be removed in place.
 #[cold]
 #[inline(never)]
 fn entry_drop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -370,10 +369,9 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     .map_err(|e| step_error(e, f))
 }
 
-/// Answers the entry choice the `Choose` frame above `f` posed: writes
-/// `value` into the first staged mark row still waiting (CR 614.1c, 614.12),
-/// or, when the controller made no choice (it left the game, CR 800.4a),
-/// drops that row.
+/// Answers the entry choice the `Choose` frame above `f` posed: writes `value` into
+/// the first staged mark row still waiting (CR 614.1c, 614.12), or drops that row
+/// when no choice was made (the chooser left, CR 800.4a).
 pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -382,6 +380,9 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let Some((row, link)) = pending_mark(cx, f) else {
         return Ok(());
     };
+    if link == crate::chosen::TRIBUTE_LINK {
+        return tribute::answer(cx, f, row, value);
+    }
     let Some(value) = value else {
         if link == crate::chosen::ENTRY_COPY_LINK {
             return copy_none(cx, f, row);
@@ -521,8 +522,7 @@ fn raise_lore<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Records the answer to a riot or unleash mark and drops the entering
-/// permanent's +1/+1 counter when it was declined.
+/// Records a riot or unleash answer; a declined one drops the +1/+1 counter.
 fn answer_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -536,7 +536,7 @@ fn answer_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if link == crate::chosen::RIOT_LINK {
         // CR 702.136a: "If you don't, it gains haste": no additional counter.
         if value == crate::chosen::RIOT_HASTE && !gx_state::mutant::on("riot-haste-keeps-counter") {
-            return lower_riot(cx, f, row);
+            return set_plus_one(cx, f, (row, 0));
         }
     } else if (value == crate::chosen::UNLEASH_DECLINED
         && !gx_state::mutant::on("unleash-decline-keeps-counter"))
@@ -547,7 +547,7 @@ fn answer_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     {
         // CR 702.98a: "You may have this permanent enter with an additional
         // +1/+1 counter": declining adds none.
-        return lower_riot(cx, f, row);
+        return set_plus_one(cx, f, (row, 0));
     }
     Ok(())
 }
@@ -622,15 +622,14 @@ fn tap_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(base + 8, 4, u64::from(mv.b | enter_face::TAPPED))
 }
 
-/// Lowers the +1/+1 `AddCounters` row after riot or unleash mark `row` of `f`
-/// (the amount-1 row `act::entering::own` staged for the same object, merged
-/// with its other +1/+1 counters) by one, its controller having chosen haste
-/// (CR 702.136a) or declined the counter (CR 702.98a); a row left with none is dropped. Phase 1 has not run yet,
-/// so no counter replacement has modified it (CR 614.12, 616.1).
-fn lower_riot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Sets the +1/+1 `AddCounters` row after mark `row` of `f` (the amount-1 row
+/// `act::entering::own` staged, merged with its other +1/+1 counters) to `earned`
+/// in place of that one counter: 0 when riot chose haste or unleash declined
+/// (CR 702.136a, 702.98a), N for tribute's payer (CR 702.104a); none left drops it.
+fn set_plus_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    row: usize,
+    (row, earned): (usize, u32),
 ) -> Result<(), StepError> {
     let o = Off::at(G::SLOTS);
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
@@ -642,7 +641,7 @@ fn lower_riot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && ev.a == me
             && ev.c() & 0xff == plus
         {
-            let amount = (ev.c() >> 8).saturating_sub(1);
+            let amount = ((ev.c() >> 8).saturating_sub(1) + earned).min(0xFFFF);
             if amount == 0 {
                 return entry_drop(cx, f, i).map(|_| ());
             }

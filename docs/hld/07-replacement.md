@@ -389,6 +389,16 @@ the held batch: a sacrifice (or `Reveal`) row for each pick before the entering 
 set to N for each pick (dropped for none), and the number devoured on the mark the permanent keeps
 (CR 702.82b); the amplify mark is taken out.
 
+**Tribute** (CR 702.104a, 702.104b, 614.12a): "as it enters, choose an opponent; that player may put N
+additional +1/+1 counters on it" is an entry (`Entry::tribute`) asked at the read-ahead stage like unleash:
+one `TRIBUTE_LINK` mark after the move and one placeholder +1/+1 counter row. The mark holds `MARK_PENDING`
+until an opponent is chosen (a word-kind `Choose` over the opponents still in the game, skipped when one is
+left), then `TRIBUTE_ASKING` plus that opponent's seat while they answer (a second word-kind `Choose`, seated
+at the opponent: 0 pays, 1 declines), then `TRIBUTE_PAID` or `TRIBUTE_UNPAID`, which the permanent keeps.
+`replace::entry::tribute` settles the counter row to N or none. "If tribute wasn't paid" is
+`Cond::TributeNotPaid`, the row `cond::TRIBUTE_UNPAID`: it reads the mark when the event occurs and is not
+asked again on resolution, since the answer is fixed once the permanent is on the battlefield.
+
 **Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
 a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it
 enters tapped) asked first, at the read-ahead stage. Staging inserts one `ENTRY_COPY_LINK` mark

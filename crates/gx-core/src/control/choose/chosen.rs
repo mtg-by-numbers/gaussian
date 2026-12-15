@@ -209,6 +209,7 @@ fn ahead_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let dest = cx.read(at + DEST, 2) as u16;
     let g = cx.frame(dest)?;
     super::super::replace::ahead_chapters(cx, g)
+        .or_else(|| super::super::replace::tribute_options(cx, g))
 }
 
 /// The colour index the entry colour choice in the frame at `at` does not

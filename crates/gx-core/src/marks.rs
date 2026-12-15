@@ -269,6 +269,12 @@ pub mod link {
     /// Id of a staged amplify pick of cards to reveal (CR 702.38a): `value` is
     /// pending until the entry stage takes it out; it is never written.
     pub const AMPLIFY: u16 = 0x7F75;
+    /// Id on a permanent with tribute (CR 702.104a, 702.104b): staged as a
+    /// pending choice of an opponent as it enters, then holding the seat that
+    /// was asked while it waits, then whether that player had it enter with the
+    /// counters (`TRIBUTE_PAID` or `TRIBUTE_UNPAID` of `crate::chosen`).
+    /// An object-lifetime mark (CR 400.7).
+    pub const TRIBUTE: u16 = 0x7F76;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -278,6 +284,7 @@ pub mod link {
         (ACT_ONCE_GRANT, "ACT_ONCE_GRANT"),
         (DEVOUR, "DEVOUR"),
         (AMPLIFY, "AMPLIFY"),
+        (TRIBUTE, "TRIBUTE"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -347,6 +354,7 @@ pub mod link {
         ENTRY_COPY,
         DEVOUR,
         AMPLIFY,
+        TRIBUTE,
         UNEARTHED,
         ECHO,
         CHOSEN_TYPE,

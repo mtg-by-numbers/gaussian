@@ -18,6 +18,7 @@ pub(in crate::routine) mod cast;
 mod compound;
 pub(in crate::routine) mod echo;
 pub(in crate::routine) mod renowned;
+mod tribute;
 
 /// A condition the trigger row tests when the event occurs, folded to one
 /// count or one source test.
@@ -96,6 +97,7 @@ fn source_row(k: &C) -> Cond {
     match k {
         C::EchoDue => echo::row(),
         C::SourceCast(z) => cast::row(*z),
+        C::TributeNotPaid => tribute::row(),
         _ => alt::row(),
     }
 }
@@ -229,7 +231,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         }
         // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
         // alternative cost paid (`alt::row`).
-        C::EchoDue | C::AltCostPaid | C::SourceCast(_) => Fold::Versus(k.clone()),
+        C::EchoDue | C::AltCostPaid | C::SourceCast(_) | C::TributeNotPaid => {
+            Fold::Versus(k.clone())
+        }
         // CR 702.112a, 702.112b: the source's renowned designation.
         C::Renowned => Fold::Renowned(true),
         // CR 702.178a, 702.179e: seat has max speed (`speed >= 4`).
@@ -423,7 +427,9 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
-        Fold::Versus(k @ (C::EchoDue | C::AltCostPaid | C::SourceCast(_))) => source_row(&k),
+        Fold::Versus(k @ (C::EchoDue | C::AltCostPaid | C::SourceCast(_) | C::TributeNotPaid)) => {
+            source_row(&k)
+        }
         Fold::Renowned(on) => renowned::row(on),
         Fold::Versus(k) => super::super::players::row(&k, st)?,
         // CR 603.10a: the subject as it left, tested when the event occurs.

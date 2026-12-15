@@ -160,6 +160,11 @@ pub struct Entry {
     /// the cards in their hand that share a creature type with it and reveals
     /// them, and it enters with N +1/+1 counters for each; 0 for no amplify.
     pub amplify: u8,
+    /// Tribute N (CR 702.104a): as it enters, its controller chooses an
+    /// opponent, who may put N additional +1/+1 counters on it; 0 for no
+    /// tribute. Asked before phase 1 like unleash's (CR 614.12a); the answer
+    /// is kept as `gx_core::chosen`'s tribute mark (CR 702.104b).
+    pub tribute: u8,
     /// Counter pair 1 is added only when this test holds, read as the
     /// permanent would enter, before it is on the battlefield ("if it was
     /// kicked, it enters with two +1/+1 counters", CR 702.33d; "if you
@@ -212,6 +217,7 @@ impl Entry {
         unleash: false,
         devour: 0,
         amplify: 0,
+        tribute: 0,
         pair1_if: Cond::NONE,
         reveal: Cond::NONE,
         except: 0,
@@ -233,6 +239,7 @@ impl Entry {
             || self.unleash
             || self.devour != 0
             || self.amplify != 0
+            || self.tribute != 0
             || self.prepared
             || self.bound != bound::NONE
             || self.copy.kind != cond::NONE
