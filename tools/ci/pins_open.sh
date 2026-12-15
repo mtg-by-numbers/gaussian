@@ -20,7 +20,7 @@
 # Env: GH_TOKEN (the App's token), REPO (owner/name), GITHUB_SHA (the commit the run measured),
 # HOLD (the queue hold's reason, or empty), PINS_REMOTE (default https://github.com/$REPO.git; the
 # test points it at a local repository). The patches are in the working directory:
-# pins.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch; held.md, when present, lists the
+# pins.patch, stream.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch; held.md, when present, lists the
 # bench rows kept at their old pin (over tolerance, owner 12-08 A5) and goes into the commit and pull request body.
 set -euo pipefail
 
@@ -76,6 +76,7 @@ main() {
 	git checkout -q --detach "$tip"
 
 	what=""
+	cause=""
 	# The open bot/pins carries changes of kinds this run did not re-measure (a run whose bench was not due
 	# once force-pushed over the bench rewrite a run a minute older had pushed, 12-04). Carry those forward
 	# onto the tip first; this run's own patches then win for their kind. A carry that does not apply is
@@ -86,6 +87,7 @@ main() {
 		base=$(git merge-base "$tip" "$pending" || true)
 		carry pins.patch "the census floors" crates/gx-compile/tests/census.counts crates/gx-compile/tests/census.ids \
 			crates/gx-bench/tests/m1/m1.floors docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
+		carry stream.patch "the event-stream pins" crates/gx-bench/tests/stream_hash.pins
 		carry bench.patch "the bench baseline and pages" docs/hld/spec/bench-baseline.json docs/hld/spec/bench-manifest.json \
 			docs/bench docs/blog docs/hld/17-wire-protocol.md docs/hld/img/17-answer.svg
 		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
@@ -95,13 +97,15 @@ main() {
 		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md
 		carry parity.patch "the parity summary" docs/hld/spec/parity-latest.json
 	fi
-	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch; do
+	for f in pins.patch stream.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch; do
 		[ -f "$f" ] || continue
 		# A patch that does not apply is undone and skipped: it must not drop the patches after it (12-06: a
 		# conflicting coverage.patch dropped a fresh bench re-pin). The tree is snapshotted before each apply
 		# because a failed three-way apply leaves conflict markers and index stages behind.
 		git add -A -- crates docs
 		snap=$(git write-tree)
+		c=""
+		[ "$f" != stream.patch ] || c=$(python3 -I tools/ci/stream_cause.py stream.patch --tip "$tip" 2>/dev/null || true)
 		if ! git apply --3way "$f"; then
 			git read-tree --reset -u "$snap"
 			echo "::notice title=pins part skipped::$f does not apply to main's tip ${tip::10}; its part is left out and the run of a newer commit measures it again"
@@ -109,8 +113,10 @@ main() {
 			continue
 		fi
 		rm "$f"
+		[ -z "$c" ] || cause=$c
 		case "$f" in
 		pins.patch) part="the census floors" ;;
+		stream.patch) part="the event-stream pins" ;;
 		bench.patch) part="the bench baseline and pages" ;;
 		coverage.patch) part="the coverage row" ;;
 		evidence.patch) part="the evidence row" ;;
@@ -134,6 +140,7 @@ main() {
 	[ ! -s held.md ] || held=$(cat held.md)
 	set -- -m "pins: re-pin $what to main at ${tip::10} (measured at ${measured::10})"
 	[ -z "$held" ] || set -- "$@" -m "$held"
+	[ -z "$cause" ] || set -- "$@" -m "$cause"
 	git -c user.name="gaussian-pins[bot]" -c user.email="gaussian-pins[bot]@users.noreply.github.com" \
 		commit -q "$@"
 
@@ -148,6 +155,9 @@ main() {
 	[ -z "$held" ] || body="$body
 
 $held"
+	[ -z "$cause" ] || body="$body
+
+$cause"
 	if [ -n "$pr" ]; then
 		gh pr edit "$pr" -R "$REPO" --title "$title" --body "$body"
 	else

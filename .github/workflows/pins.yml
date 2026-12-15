@@ -9,6 +9,8 @@
 #           older than HEAD (git commit times) and the census changed, a path the bench builds
 #           changed since the baseline's commit, or that diff cannot be read; never while the bot's
 #           pull request that rewrites the baseline is open (that re-measure is pending).
+#   stream  self-hosted, no secrets: re-measures the event-stream pins (GX_STREAM_PIN=1, stream_hash.pins)
+#           and uploads `stream.patch`; the open job writes the cause line from the patch (tools/ci/stream_cause.py).
 #   bench   self-hosted, no secrets, a matrix of shards: each runs `tools/bench/run.py --only <rows>`
 #           for its share of the baseline's rows (tools/ci/shard.py bench-all) and uploads its run.
 #           A full run is far over the 10 minute cap, so no job runs it whole.
@@ -485,12 +487,46 @@ jobs:
           path: parity.patch
           retention-days: 1
 
+  stream:
+    # The event-stream pins (crates/gx-bench/tests/stream_hash.pins) are derived: a feature that
+    # changes the stream never edits them (owner 12-07, #2741). This job re-measures them on main
+    # (GX_STREAM_PIN=1 rewrites the file from the run) and uploads the change as `stream.patch`.
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.d.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: re-pin the event stream
+        id: d
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          GX_STREAM_PIN=1 timeout --signal=TERM --kill-after=20 480 cargo test -q -p gx-bench --test tests -- stream_hash::
+          git diff --name-only | python3 -I tools/ci/pins.py --only-ours
+          git diff --stat
+          git diff --binary -- crates/gx-bench/tests/stream_hash.pins > stream.patch
+          if [ -s stream.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "stream: nothing moved"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
+      - name: upload patch
+        if: steps.d.outputs.changed == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pins-patch-stream
+          path: stream.patch
+          retention-days: 1
+
   open:
-    needs: [census, bench-merge, coverage, evidence, parity]
+    needs: [census, stream, bench-merge, coverage, evidence, parity]
     # Runs when any patch exists, also when another side failed (a bench regression refused, a
     # shard timed out, a coverage ratchet failure): the patches that succeeded still go out, and
     # the failed run stays red.
-    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1' || needs.evidence.outputs.changed == '1' || needs.parity.outputs.changed == '1') }}
+    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.stream.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1' || needs.evidence.outputs.changed == '1' || needs.parity.outputs.changed == '1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pins
