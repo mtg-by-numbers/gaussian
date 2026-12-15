@@ -668,7 +668,9 @@ impl<'w> Exec<'w> {
             // CR 701.3: attach and unattach (`attach`).
             Opcode::AttachTo | Opcode::Unattach => self.attach_step(g, d, routine, ins, pc)?,
             Opcode::OrderCopies => self.copy_order(routine, ins, pc)?,
-            Opcode::CopyStackObjectSame | Opcode::CopyStackObjectTo => {
+            Opcode::CopyStackObjectSame
+            | Opcode::CopyStackObjectTo
+            | Opcode::CopyStackObjectFor => {
                 self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc)?
             }
             // CR 608.2c, 608.2d: a test or a choice inside a resolution

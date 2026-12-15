@@ -291,7 +291,10 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
                 seen.became_early |= 1 << i;
             }
         }
-        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => seen.outer = true,
+        ObjRef::SourceBecame
+        | ObjRef::EventDestination
+        | ObjRef::EventSubject
+        | ObjRef::EventSpellSoleTarget => seen.outer = true,
     }
 }
 

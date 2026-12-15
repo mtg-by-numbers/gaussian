@@ -199,6 +199,7 @@ impl Exec<'_> {
             | Opcode::TargetCount
             | Opcode::TargetsAny
             | Opcode::TargetsOnly
+            | Opcode::SoleTarget
             | Opcode::Link
             | Opcode::Note
             | Opcode::Reveal
