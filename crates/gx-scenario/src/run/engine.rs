@@ -45,7 +45,7 @@ mod setup;
 mod snapshot;
 mod tape;
 mod verbs;
-mod views;
+pub mod views;
 
 pub use ask::ShieldGroup;
 pub use combat::{CombatDivision, ExcessTarget};

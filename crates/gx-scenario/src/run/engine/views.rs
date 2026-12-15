@@ -122,3 +122,59 @@ pub(super) fn off_rebuild<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
         ))
     }
 }
+
+/// What a relation test compares between two boards: every slot's `chars`
+/// entry (its history counters and copy value cleared), the trigger and
+/// replacement index bytes, and the pending decision's legal codes with
+/// its seat (CR 707.2: a copy has what the copied card has).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelationView {
+    /// The slot count.
+    pub s: usize,
+    pub chars: Vec<ChEntry>,
+    pub trig_index: Vec<u8>,
+    pub repl_index: Vec<u8>,
+    /// The deciding seat and the legal codes, when a decision is pending.
+    pub legal: Option<(u8, Vec<u32>)>,
+}
+
+impl<G: Layout> Game<G> {
+    fn relation_view(&mut self) -> Result<RelationView, String> {
+        pull_all(self)?;
+        let v = self.d.view();
+        let chars = (0..v.s)
+            .map(|s| ChEntry {
+                copy: Default::default(),
+                ..steady(chars::get(&v, s).unwrap_or(ChEntry::ZERO))
+            })
+            .collect();
+        let (trig_index, repl_index, n) = (v.trig_index.to_vec(), v.repl_index.to_vec(), v.s);
+        let legal = match self.pending().map_err(|e| format!("{e:?}"))? {
+            Some(dec) => {
+                let codes = self.legal_codes(&dec).map_err(|e| format!("{e:?}"))?;
+                Some((dec.seat, codes))
+            }
+            None => None,
+        };
+        Ok(RelationView {
+            s: n,
+            chars,
+            trig_index,
+            repl_index,
+            legal,
+        })
+    }
+}
+
+impl super::CoreEngine {
+    /// Test support: the current game's [`RelationView`]; `None` before a setup.
+    pub fn relation_view(&mut self) -> Option<Result<RelationView, String>> {
+        use super::Either;
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.relation_view()),
+            Some(Either::N4(g)) => Some(g.relation_view()),
+            Some(Either::N8(g)) => Some(g.relation_view()),
+            None => None,
+        }
+    }
+}
