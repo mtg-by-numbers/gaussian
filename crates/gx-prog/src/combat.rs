@@ -64,6 +64,11 @@ pub enum Kind {
     /// it attacks (CR 701.43d, 508.1g). When `pips[0] != 0`, trigger index
     /// `pips[0] - 1` of the same face is its linked trigger (CR 607.2h).
     MayExert = 12,
+    /// Creatures in scope that pass [`Check::who`] can block an additional
+    /// `n` creatures each combat (CR 509.1a, "can block an
+    /// additional creature"): `n` is the check's first pip byte
+    /// ([`Check::pips`]`[0]`, at least 1); several add.
+    BlockExtra = 13,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source
