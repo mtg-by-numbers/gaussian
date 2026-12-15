@@ -63,7 +63,7 @@ pub(super) fn event_object(ev: &Event) -> u32 {
 fn names_object(ev: &Event) -> bool {
     // CR 122.1a: counters on an object name it in `a`; counters on a seat
     // name the seat, not an object.
-    if kind_of(ev.kind) == Some(K::AddCounters) {
+    if matches!(kind_of(ev.kind), Some(K::AddCounters | K::RemoveCounters)) {
         return ev.a != 0;
     }
     // CR 508.3f, 509.3g: the declaration of blockers names the attacker it

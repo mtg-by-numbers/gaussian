@@ -44,6 +44,7 @@ pub const KINDS: &[&str] = &[
     "CounterName::WishCounter",
     "CounterName::BaitCounter",
     "CounterName::StashCounter",
+    "CounterName::TimeCounter",
     "CounterName::ChargeCounter",
     "CounterName::PoisonCounter",
     "CostPart::PutCounters",
@@ -117,6 +118,7 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             | Counter::Wish
             | Counter::Bait
             | Counter::Stash
+            | Counter::Time
             | Counter::Charge
             | Counter::Loyalty
             | Counter::Defense
