@@ -101,6 +101,11 @@ impl Exec<'_> {
                 if self.skip_impossible_fight(g, d, routine, a, pc) {
                     return Ok(());
                 }
+                // CR 305.2a, 305.2b, 608.2d: likewise for a hidden land when
+                // no land can be played.
+                if self.skip_unplayable_hidden(g, d, routine, a, seat, pc) {
+                    return Ok(());
+                }
                 return Err(ExecError::Choose {
                     pc: pc.wrapping_add(1),
                     kind: kind::FLOW,
