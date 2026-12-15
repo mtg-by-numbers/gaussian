@@ -13,6 +13,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
+use gx_prog::filter::needs;
 use gx_prog::spell::Spell;
 use gx_state::event::emit::open_mark;
 use gx_state::event::{Event, EventKind as K};
@@ -47,6 +48,54 @@ fn board_reads_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(gx_view::chars::board_reads_hand_or_stack(&cx.d.view()))
 }
 
+/// Whether the move of the spell's card from the hand to the stack can change
+/// a candidate of one of its targets (CR 601.2a, 601.2c), for a board that reads
+/// a hand or the stack. A candidate is judged by its characteristics, its zone
+/// and its status, and the move changes only the fields a hand or stack reading
+/// part writes ([`gx_view::chars::hand_stack_writes`]: for a counted power or
+/// toughness, those two, of the objects named there), so a spell whose target
+/// filters read none of them, or only of objects in no zone a target is taken
+/// from, has the candidates with the card in the hand that it has on the stack
+/// (the card is never its own candidate). A filter that reads X, an earlier
+/// target or a computed operand is not told by its fields: it is tried. Out of
+/// line, after [`board_reads`].
+pub(super) fn differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+) -> bool {
+    use gx_state::event::chars_field::CHARS_PT;
+    const SOURCES: usize = 4;
+    let (mut own, mut n, mut wide) = ([0u16; SOURCES], 0, false);
+    let w = gx_view::chars::hand_stack_writes(cx.env.derive.prog, &cx.d.view(), &mut |s| {
+        match own.get_mut(n) {
+            Some(at) if s != gx_view::chars::WIDE => *at = s,
+            _ => wide = true,
+        }
+        n += 1;
+    });
+    if w == 0 {
+        return false;
+    }
+    let layout = cx.layout_seats();
+    // The zone codes of the objects the move can change.
+    let mut zones = 0u8;
+    if w == CHARS_PT && !wide {
+        let r = cx.g.regions();
+        for s in own.iter().take(n) {
+            let z = r.slots.get(usize::from(*s)).map(|s| s.zone);
+            zones |= z
+                .and_then(|z| crate::target::code_of(z, layout))
+                .map_or(u8::MAX, |c| 1u8 << c);
+        }
+    } else {
+        zones = u8::MAX;
+    }
+    spell.targets.iter().any(|t| {
+        t.filter.needs & (needs::X | needs::TARGETS | needs::OPERANDS) != 0
+            || (t.filter.chars_reads & w != 0 && (zones & crate::target::widened(t.zones) != 0))
+    })
+}
+
 /// Whether `spell`, the card in `slot` of a hand and cast as `face` by `seat`,
 /// still has a legal candidate for each target with the card on the stack
 /// (CR 601.2c). `skip` is the alt-branch targets left out. True when nothing
@@ -66,6 +115,17 @@ pub(super) fn judged<
 ) -> Result<bool, StepError> {
     // Engine point (CR 601.2c, wrong): the card is judged where it is, in the hand.
     if candidates::seats_only(spell) || gx_state::mutant::on("listing-judges-targets-in-hand") {
+        return Ok(true);
+    }
+    // The listing also asks the test with the card in the hand, and refuses a
+    // cast that fails it (`castable::printed`): the stack's answer decides only
+    // a cast that passes it, so one that fails it is not tried (CR 601.2c).
+    let in_hand = if CASTING && skip != 0 {
+        candidates::targets_skip(cx, spell, slot, seat, skip)?
+    } else {
+        candidates::targets_feasible(cx, spell, slot, seat)?
+    };
+    if !in_hand {
         return Ok(true);
     }
     let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {

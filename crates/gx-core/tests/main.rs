@@ -264,6 +264,7 @@ files! {
     nested_guards = "nested_guards.rs",
     new_targets_frame = "new_targets_frame.rs",
     no_mana_cost = "no_mana_cost.rs",
+    on_stack_trial = "on_stack_trial.rs",
     opp_each = "opp_each.rs",
     origin_required_cost = "origin_required_cost.rs",
     pay_by_yard = "pay_by_yard.rs",
