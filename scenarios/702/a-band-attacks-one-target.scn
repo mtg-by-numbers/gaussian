@@ -1,0 +1,32 @@
+# All creatures in a band attack the same player (CR 508.1e, 702.22d): two
+# creatures with banding attack two different players, so no band may be
+# announced and the declaration goes on to the tap with no choice asked.
+scenario a-band-attacks-one-target
+cites 702.22d 508.1e
+source cr-rule 702.22d
+seats 4
+format commander
+tag combat keyword multiplayer
+def "Stand-in Banner" creature 2/2 keywords banding
+
+[setup]
+card p1 battlefield "Stand-in Banner" as @b1
+card p1 battlefield "Stand-in Banner" as @b2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p3
+
+[expect]
+decision p1 priority attackers
+unbanded @b1
+unbanded @b2

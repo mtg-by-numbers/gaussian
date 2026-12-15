@@ -181,6 +181,22 @@ fn a_reselect_replays() {
     });
 }
 
+/// `BandJoin` (CR 508.1e) after a `DeclareAttacker`: the tampered row names
+/// another band.
+#[test]
+fn a_band_join_replays() {
+    big(|| {
+        let mut b = Bench::new();
+        let att = b.obj(BF);
+        b.emit(
+            |id| Event::new(K::DeclareAttacker, id).with_a(att).with_b(1),
+            &[],
+        );
+        let ev = b.emit(|id| Event::new(K::BandJoin, id).with_a(att).with_b(1), &[]);
+        b.check(2, ev.with_b(2), &[], "band id");
+    });
+}
+
 /// A plain `CeAdd` (CR 611.2, no locked set; the locked-set form is in
 /// `replay_branches.rs`) and `CeEnd` (CR 611.2b).
 #[test]

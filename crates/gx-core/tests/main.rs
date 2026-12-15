@@ -83,6 +83,7 @@ files! {
     chosen_source_shield = "chosen_source_shield.rs",
     class_layout = "class_layout.rs",
     class_sources = "class_sources.rs",
+    combat_band = "combat_band.rs",
     combat_checks = "combat_checks.rs",
     combat_exclude = "combat_exclude.rs",
     combat_frames = "combat_frames.rs",

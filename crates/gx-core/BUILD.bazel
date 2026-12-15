@@ -26,6 +26,7 @@ gx_tests(
         "attack_player": ["tests/combat_support/mod.rs"],
         "attacked_by_damage": ["tests/combat_support/mod.rs"],
         "blocked_by_filter": ["tests/combat_support/mod.rs"],
+        "combat_band": ["tests/combat_support/mod.rs"],
         "combat_checks": ["tests/combat_support/mod.rs"],
         "combat_mark": ["tests/combat_support/mod.rs"],
         "combat_menace_req": ["tests/combat_support/mod.rs"],

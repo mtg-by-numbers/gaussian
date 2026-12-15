@@ -97,6 +97,16 @@ impl<G: Layout> Game<G> {
         let attack = a.verb == crate::dsl::Verb::Attack;
         match a.args.as_slice() {
             [Arg::Word(w)] if w == "done" => Ok(code(class::DONE, 0)),
+            // CR 508.1e: the band choice; `done` closes the open band.
+            [Arg::Word(b), Arg::Word(w)] if attack && b == "band" && w == "done" => {
+                Ok(code(class::CHOOSE, 0))
+            }
+            [Arg::Word(b), Arg::Handle(h)] if attack && b == "band" => {
+                let row = self
+                    .row_of(h, combat_role::ATTACKER)
+                    .ok_or_else(|| refused(format!("@{h} is not attacking")))?;
+                Ok(code(class::CHOOSE, row as u32 + 1))
+            }
             [Arg::Handle(h), to] if attack => {
                 let slot = self.combat_slot(h)?;
                 let t = match to {
@@ -118,10 +128,20 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    /// The band choice of attacker `h`, as the `[code, code]` of an offer.
+    fn band_pair(&mut self, h: &str) -> Option<[u32; 2]> {
+        let c = code(
+            class::CHOOSE,
+            self.row_of(h, combat_role::ATTACKER)? as u32 + 1,
+        );
+        Some([c, c])
+    }
+
     /// The codes an `offered VERB ARG...` expectation looks for in the
     /// pending legal list, read as the real engine names them (no mutation).
     pub(super) fn offered_codes(&mut self, verb: Verb, args: &[Arg]) -> Option<[u32; 2]> {
         match (verb, args) {
+            (Verb::Attack, [Arg::Word(b), Arg::Handle(h)]) if b == "band" => self.band_pair(h),
             (Verb::Attack, [Arg::Handle(h), to]) => {
                 let slot = self.combat_slot(h).ok()?;
                 let t = match to {
@@ -259,6 +279,13 @@ impl<G: Layout> Game<G> {
             CombatFact::Attacking => att,
             CombatFact::Blocking => blk,
             CombatFact::OutOfCombat => !att && !blk,
+            CombatFact::Banded | CombatFact::Unbanded => {
+                let band = self
+                    .row_of(h, combat_role::ATTACKER)
+                    .and_then(|i| cb::row(&mut *self.g, i))
+                    .map(|c| c.bits_band & 0xF);
+                band.is_some_and(|b| (b != 0) == (f == CombatFact::Banded))
+            }
             CombatFact::Blocked => self
                 .row_of(h, combat_role::ATTACKER)
                 .and_then(|i| cb::row(&mut *self.g, i))

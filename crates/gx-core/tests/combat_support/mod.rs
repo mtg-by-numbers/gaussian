@@ -94,6 +94,8 @@ pub const GOAD_AURA: u16 = 126;
 pub const FLY_GRANTER: u16 = 127;
 pub const SOLO_MENACE: u16 = 128;
 pub const CAP1_LURE: u16 = 129;
+/// A 2/2 creature with banding (CR 702.22a).
+pub const BANDER: u16 = 130;
 
 const FLY_GRANT_ROUTINE: u16 = 0x2014;
 const MUST_ATK_ROUTINE: u16 = 0x2010;
@@ -395,14 +397,14 @@ impl Program for Book {
             BEAR | DUTY_GUARD | LURE_BEAST | MENACE_MUST | MENACE_PLAIN | MUST_PLAIN
             | TOLL_BOAR | TOLL_BOAR_W | TOLL_MUST_ATK | TOLL_GUARD | TOLL_GUARD_W
             | TOLL_MUST_BLK | MUST_BOAR | MUST_FREE | GATE_GUARD
-            | SOLO_MENACE | CAP1_LURE => Face {
+            | SOLO_MENACE | CAP1_LURE | BANDER => Face {
                 types: ty::CREATURE,
                 power: 2,
                 toughness: 2,
-                keywords: if matches!(card, MENACE_MUST | MENACE_PLAIN | SOLO_MENACE) {
-                    kw::MENACE
-                } else {
-                    0
+                keywords: match card {
+                    MENACE_MUST | MENACE_PLAIN | SOLO_MENACE => kw::MENACE,
+                    BANDER => kw::BANDING,
+                    _ => 0,
                 },
                 name: u32::from(card),
                 ..Face::default()

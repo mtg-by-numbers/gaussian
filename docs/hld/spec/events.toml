@@ -832,3 +832,12 @@ internal = true
 writes = ["CHARS_BASE"]
 payload = [{ operand = "c", width = 24, means = "patch record id (1-based)" }, { operand = "cause", width = 8, means = "0 hold (+1), 1 release (-1)" }]
 names = "608.2h, 603.10a, 800.4a: a batch that ceases a token or copy takes a reference on the patch its base names before the ceasing row folds, so a trigger's last-known image of it can hold the patch, and gives it back when the batch's triggers are pended"
+
+[[kind]]
+ordinal = 130
+name = "BandJoin"
+group = "combat"
+internal = true
+writes = ["COMBAT"]
+payload = [{ operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "the band id (1 to 15)" }]
+names = "508.1e, 702.22c, 702.22d: one declared attacker joins a band, set in its combatant row's `band`; the row keeps it until it goes (702.22e, 702.22f)"

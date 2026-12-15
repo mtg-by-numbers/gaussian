@@ -169,7 +169,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The live row naming slot `si` (any incarnation it had while live).
-    fn row_of(&self, si: usize) -> Option<usize> {
+    pub(super) fn row_of(&self, si: usize) -> Option<usize> {
         let n = self.n_rows();
         self.combatants
             .get(..n)?
@@ -198,7 +198,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save::<{ region::COMBAT }>(HEADER, 0, b.get(..n).unwrap_or(&[]), ev)
     }
 
-    fn save_combatant(&mut self, i: usize, ev: u16) -> Result<(), EmitError> {
+    pub(super) fn save_combatant(&mut self, i: usize, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
         }

@@ -265,6 +265,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 120 to 127 | none | reserved, free | | | slack for a deferred group; claimed only by amending [15](15-everything-in.md) (D23, D24) |
 | 128 | effect | `PatchAdd` | c patch record id (1-based; 0 none), a payload offset of the staged {parent u8, template u16} | `CHARS_BASE` | 707.9b; internal (D5) |
 | 129 | effect | `PatchRef` | c patch record id (1-based), cause 0 hold (+1) or 1 release (-1) | `CHARS_BASE` | 608.2h, 603.10a, 800.4a; internal (D5): a batch that ceases a token or copy holds its patch across the batch's `TriggerPend` rows |
+| 130 | combat | `BandJoin` | a attacker obj, b band id (1 to 15) | `COMBAT` | 508.1e, 702.22c, 702.22d: one declared attacker joins a band, set in its combatant row's `band`, which the row keeps until it goes (702.22e, 702.22f); internal (D5); owner decision 12-15: a kind of its own, not a flag on `CombatSnap` |
 
 </details>
 

@@ -1,0 +1,66 @@
+# A band holds creatures with banding and at most one without (CR 508.1e,
+# 702.22c): four attackers at one seat, two with banding and two without. The
+# attacking seat leads a band with one bander and takes one creature without
+# banding; the second is not offered; the other bander, left with the second
+# plain creature, is announced in no band.
+scenario a-band-takes-creatures-with-banding-and-one-without
+cites 702.22c 508.1e
+source cr-rule 702.22c
+seats 4
+format duel
+tag combat keyword
+def "Stand-in Banner" creature 2/2 keywords banding
+def "Stand-in Squire" creature 2/2
+
+[setup]
+card p1 battlefield "Stand-in Banner" as @b1
+card p1 battlefield "Stand-in Banner" as @b2
+card p1 battlefield "Stand-in Squire" as @s1
+card p1 battlefield "Stand-in Squire" as @s2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p2
+p1 attack @s1 p2
+p1 attack @s2 p2
+
+[expect]
+decision p1 choose
+offered attack band @b1
+offered attack band @b2
+not-offered attack band @s1
+
+[actions]
+p1 attack band @b1
+
+[expect]
+offered attack band @s1
+offered attack band @s2
+offered attack band @b2
+
+[actions]
+p1 attack band @s1
+
+[expect]
+not-offered attack band @s2
+offered attack band @b2
+
+[actions]
+p1 attack band done
+p1 attack band done
+
+[expect]
+banded @b1
+banded @s1
+unbanded @b2
+unbanded @s2
+decision p1 priority attackers

@@ -28,6 +28,7 @@ use crate::store::d04_control_stack::{Control, TurnPlan};
 use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 
 mod attach;
+mod band;
 mod cast;
 mod ce;
 mod choice;
@@ -459,6 +460,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::RemoveFromCombat => self.fold_remove_from_combat(ev),
             K::CombatSnap => self.fold_combat_snap(ev),
             K::ReselectAttack => self.fold_reselect_attack(ev),
+            K::BandJoin => self.fold_band(ev),
             K::Attach => self.fold_attach(ev),
             K::Unattach => self.fold_unattach(ev),
             K::ControlChange => self.fold_control_change(ev),

@@ -344,6 +344,20 @@ assignments to that creature (702.19b) is always 0 today: a creature blocks
 at most one attacker unless a `BlockExtra` check lets it block an additional creature (509.1a; `BlockCapacity` is not yet in the solver: the extra pairs are offered after the requirement solve, which reads only creatures not yet blocking; damage still assigns a blocker's damage once, 510.1d). In damage, banding (702.22j, k) changes
 only which seat answers the `Choose`.
 
+**Banding in declare attackers (CR 508.1e, 702.22c, 702.22d).** After `DONE` and
+before the tap (508.1f) the `DeclareAttackers` frame has a `BAND` stage
+(`combat::band`), asked of the attacking seat as `Choose` one
+answer at a time. With no band open the list holds each declared attacker with
+banding that has another unbanded attacker on the same target to take (it opens
+a band, id 1 to 15) and `CHOOSE 0`, no more bands; with one open, each unbanded
+attacker on the band's target that has banding, or that has none while the band
+holds none without, and `CHOOSE 0` to close it once it holds two. An answer
+`CHOOSE n` names the attacker of combatant row `n - 1`; the band is one
+`BandJoin` event (`a` the attacker, `b` the id; owner decision 12-15, a kind of
+its own) that writes the row's `band`. The open band is a byte of the frame's reserve. "Bands with other" has no
+bit and is not built, and no attacker has banding while the compile refuses it, so
+no card is asked. A removed attacker's row goes, band and all (702.22f).
+
 **Banding in declare blockers (CR 702.22h, 702.22i).**
 
 ![Banding: a blocker declared on a member node spreads to bandmates](img/10-combat-banding.svg)
