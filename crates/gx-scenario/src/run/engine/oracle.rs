@@ -88,6 +88,9 @@ pub enum Printed {
     /// A `producing <colour>` modifier named a mana type the ability does not
     /// produce (CR 106.1, 605.1a).
     NoColour,
+    /// The face prints no such line and the object has no other ability at
+    /// that place now (CR 113.1, 602.1): the activation is illegal.
+    Absent,
     /// No map for the face: no game, a scenario `def` card, no object.
     Missing,
 }

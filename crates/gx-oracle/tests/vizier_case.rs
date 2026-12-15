@@ -399,3 +399,21 @@ fn standalone_library_cards_order_descending_by_alias() {
     let aliases: Vec<&str> = c.cards.iter().map(|x| x.alias.as_str()).collect();
     assert_eq!(aliases, ["second", "first", "bottom"]);
 }
+
+#[test]
+fn a_library_written_top_to_bottom_keeps_its_order() {
+    let c = read(&case(
+        &format!(
+            "zone A.library top_to_bottom {{ card oracle \"{ID1}\" as $top; card oracle \"{ID2}\" as $low; }}"
+        ),
+        "A pass priority;",
+    ))
+    .expect("reads");
+    let names: Vec<&str> = c.cards.iter().map(|c| c.alias.as_str()).collect();
+    assert_eq!(names, ["top", "low"], "the first written card is the top");
+    let (code, kind) = refused(
+        &format!("zone A.library sideways {{ card oracle \"{ID1}\" as $x; }}"),
+        "A pass priority;",
+    );
+    assert_eq!((code, kind), (Code::Unsupported, "state:zone"));
+}

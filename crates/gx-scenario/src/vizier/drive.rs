@@ -150,6 +150,7 @@ impl Driver<'_> {
                 "{at} does not produce {}",
                 producing.unwrap_or("")
             ))),
+            Printed::Absent => Err(Refusal::illegal(format!("{at}: no such ability"))),
             Printed::Missing => Err(Refusal::unsupported("action:ability-printed", at)),
         }
     }
