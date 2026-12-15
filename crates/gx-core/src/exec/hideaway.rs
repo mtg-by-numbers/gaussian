@@ -148,6 +148,92 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// Whether `seat` can play a land now: its own turn with a land play left
+    /// (CR 305.2, 305.3). One land, plus a player rule's extra land plays; the
+    /// limit is read through the same walk control's listing uses.
+    fn land_play_left<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        seat: u8,
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let active = {
+            let r = g.regions();
+            r.header
+                .seat_fields
+                .get(offset_of!(SeatHeader, active))
+                .copied()
+        };
+        let played = crate::control::land::played(g, seat);
+        let limit = if self.work.derive.prog.has_player_rules() {
+            self.work
+                .derive
+                .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                .map_err(super::super::derive_err(pc))?;
+            crate::control::land::limit_of(self.work.derive.prog, g, &d.view(), seat)
+        } else {
+            1
+        };
+        Ok(active == Some(seat) && played < limit)
+    }
+
+    /// Whether `CHOOSE_MAY reg, seat` at `pc` guards solely `HIDDEN` (the
+    /// three ops `gx-compile::routine::flow::may::signal` emits) for a land
+    /// card when `seat` can play no land: the land play is impossible, so the
+    /// instruction to play it is ignored and nothing is asked; the card stays
+    /// exiled (CR 305.2a, 305.2b, 608.2d).
+    pub(in crate::exec) fn skip_unplayable_hidden<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &super::super::Routine<'_>,
+        reg: gx_prog::op::Arg,
+        seat: u8,
+        pc: u16,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        if gx_state::mutant::on("may-hidden-land-always-asks") {
+            return false;
+        }
+        let at = |n: u16| {
+            routine
+                .ops
+                .get(usize::from(pc.wrapping_add(n)))
+                .and_then(|&w| gx_prog::op::Instr::decode(w).ok())
+        };
+        let (Some(jump), Some(hidden)) = (at(1), at(2)) else {
+            return false;
+        };
+        if jump.op != Opcode::JumpIfNot
+            || jump.args[0] != reg
+            || jump.args[1] != gx_prog::op::Arg::Imm(pc.wrapping_add(3))
+            || hidden.op != Opcode::Hidden
+        {
+            return false;
+        }
+        let source = self
+            .ctx
+            .slots
+            .get(Ctx::Source as usize)
+            .copied()
+            .unwrap_or(0);
+        let Some(o) = linked(g, Self::imm(hidden.args[0]), source) else {
+            return false;
+        };
+        let land = g
+            .regions()
+            .slots
+            .get(usize::from(ObjRef::from_u32(o).slot))
+            .is_some_and(|s| self.work.derive.prog.face(s.card, 0).types & LAND != 0);
+        land && matches!(self.land_play_left(g, d, seat, pc), Ok(false))
+    }
+
     /// `HIDDEN #link` (CR 305.2, 305.3, 406.3a, 118.9).
     fn hidden<G: EmitStore + Source>(
         &mut self,
@@ -197,26 +283,7 @@ impl Exec<'_> {
         if land {
             // CR 305.2, 305.3: a land is played on its controller's turn,
             // while a land play is left.
-            let active = {
-                let r = g.regions();
-                r.header
-                    .seat_fields
-                    .get(offset_of!(SeatHeader, active))
-                    .copied()
-            };
-            let played = crate::control::land::played(g, seat);
-            // CR 305.2: one land, plus a player rule's extra land plays; the
-            // limit is read through the same walk control's listing uses.
-            let limit = if self.work.derive.prog.has_player_rules() {
-                self.work
-                    .derive
-                    .pull(&*g, d, gx_view::derive::ViewId::Chars)
-                    .map_err(super::super::derive_err(pc))?;
-                crate::control::land::limit_of(self.work.derive.prog, g, &d.view(), seat)
-            } else {
-                1
-            };
-            if active != Some(seat) || played >= limit {
+            if !self.land_play_left(g, d, seat, pc)? {
                 return Ok(());
             }
             let ev = Event::zone_move(
