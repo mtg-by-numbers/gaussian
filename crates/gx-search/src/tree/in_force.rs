@@ -165,8 +165,6 @@ fn shape(g: &St, prog: &dyn Program, code: u32) -> Option<Shape> {
     })
 }
 
-/// Whether a record in a layer of `mask` stamped after `ts` is live, other
-/// than the `mine` records (item 4), or a static that works now writes one.
 /// The slots a game has used: the ones below the store's high-water mark
 /// (01 "Slot high-water mark"). Every slot past it is still the free slot
 /// (zone `NONE`), which every walk here skips, so a walk of these misses no
@@ -176,6 +174,8 @@ fn used(g: &St) -> &[gx_state::store::d01_store_identity_zones::Slot] {
     g.slots.get(..hi).unwrap_or(&[])
 }
 
+/// Whether a record in a layer of `mask` stamped after `ts` is live, other
+/// than the `mine` records (item 4), or a static that works now writes one.
 fn blocked(g: &St, prog: &dyn Program, hit: &[(usize, u32, u16)]) -> bool {
     let later = g.ce.iter().enumerate().any(|(j, o)| {
         live(&g.ce_free, j)
