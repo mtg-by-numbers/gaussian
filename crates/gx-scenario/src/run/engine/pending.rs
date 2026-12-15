@@ -30,6 +30,9 @@ pub struct PendingChoice {
     pub seat: Option<u8>,
     /// Whether the decision is an attacker's optional exert (CR 508.1g, 701.43d).
     pub exert: bool,
+    /// The code that declines the open replacement, when it is a commander's
+    /// move to its owner's hand or library that the owner may decline (CR 903.9b).
+    pub decline: Option<u32>,
 }
 
 /// A priority-decision action probed before settling the stack.
@@ -345,7 +348,9 @@ impl<G: Layout> Game<G> {
                 f.kind == FrameKind::DeclareAttackers && f.pc == ctl::combat::attack::pc::EXERT
             })
         };
+        let decline = self.commander_decline(&dec, &choices);
         Ok(Some(PendingChoice {
+            decline,
             exert,
             topic,
             required,
@@ -355,6 +360,28 @@ impl<G: Layout> Game<G> {
             mode,
             seat,
         }))
+    }
+
+    /// The decline code of an open replacement whose only entry is a commander's
+    /// 903.9b rules entry (the owner applies or declines it), read from the
+    /// legal list; `None` for any other decision.
+    fn commander_decline(&mut self, dec: &ctl::Decision, choices: &[u32]) -> Option<u32> {
+        use gx_core::control::Topic;
+        if dec.topic != Topic::Replacement {
+            return None;
+        }
+        let f = {
+            let r = self.g.regions();
+            ctl::frame_at(r.frames, r.control.used, dec.frame)?
+        };
+        let cand = ctl::replace::choices(&mut *self.g, f);
+        let mut cx = gx_view::derive::PullCx::new(&self.prog, &mut *self.walk);
+        let idx =
+            gx_view::repl_index::pull(&*self.g, &mut *self.d, &self.prog, &mut cx.work).ok()?;
+        let i = gx_view::repl_index::first(&cand)?;
+        let owner_decides = gx_view::repl_index::commander::owner_decides(&idx.entry(i));
+        let no = 0x8000 | i as u32;
+        (owner_decides && choices.contains(&no)).then_some(no)
     }
 
     fn madness_turn_priority(&mut self, seat: u8) -> Result<bool, Refusal> {
