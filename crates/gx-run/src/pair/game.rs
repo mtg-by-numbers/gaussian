@@ -452,17 +452,6 @@ fn start(
     }
 }
 
-/// Records the `left` bit of every seat that newly showed it, at this many
-/// decisions applied.
-fn note_left(g: &St, decisions: u64, at: &mut [Option<u64>; N]) {
-    let mask = g.header.seat_fields[LEFT];
-    for (s, slot) in at.iter_mut().enumerate() {
-        if mask & (1 << s) != 0 && slot.is_none() {
-            *slot = Some(decisions);
-        }
-    }
-}
-
 /// A game in progress: the store, its buffers, the posed decision and the
 /// harness's bookkeeping. [`play`] steps one to its end; [`Live::fork`] copies
 /// one, so a caller can try an answer on the copy and leave the game as it
@@ -596,7 +585,7 @@ impl Live {
         tally::allocated(armed.map_or(0, gx_alloc::check::Armed::disarm));
         tally::stalled(env.stalls);
         let o = o.map_err(|e| super::stall::refusal(decisions, &e))?;
-        note_left(&self.g, decisions, &mut self.left_at);
+        tally::note_left(&self.g, decisions, &mut self.left_at);
         match o {
             Outcome::Decision(next) => {
                 self.dec = next;
@@ -723,6 +712,9 @@ fn steps(
         let seat = usize::from(live.dec.answerer);
         lv::posed(&probe, &live.dec, &live.g);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        arms.iter_mut()
+            .take(t.seats)
+            .for_each(|a| a.saw(&live.g, &live.dec, &codes, i));
         let answered = lv::answered(&probe, &live.dec);
         if let Some(tr) = train.as_deref_mut() {
             let asked = Asked {

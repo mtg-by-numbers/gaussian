@@ -82,6 +82,21 @@ pub fn summary() -> String {
     )
 }
 
+/// Records the `left` bit of every seat that newly showed it, at this many
+/// decisions applied.
+pub(super) fn note_left(
+    g: &super::game::St,
+    decisions: u64,
+    at: &mut [Option<u64>; super::game::N],
+) {
+    let mask = g.header.seat_fields[super::game::LEFT];
+    for (s, slot) in at.iter_mut().enumerate() {
+        if mask & (1 << s) != 0 && slot.is_none() {
+            *slot = Some(decisions);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
