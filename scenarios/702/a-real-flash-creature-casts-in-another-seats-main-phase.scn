@@ -1,0 +1,31 @@
+# A creature card with flash can be cast whenever its owner could cast an
+# instant (CR 702.8a): p3 casts one in p2's main phase, while a real creature
+# card without flash in the same hand cannot be cast then.
+# Real Oracle cards:
+# - Stand-in Cheetah (f9ca35e1-24c5-46f4-a666-0dfe2c920e8b): a 3/2 with flash
+#   that costs {3}{G}.
+# - Stand-in Wurm (02d50c11-51e3-4b3f-bf3d-3b1775d514f6): a 4/3 with no
+#   abilities.
+scenario a-real-flash-creature-casts-in-another-seats-main-phase
+cites 702.8a
+source cr-rule 702.8a
+seats 4
+format commander
+tag cast keyword oracle
+def "Stand-in Cheetah" oracle f9ca35e1-24c5-46f4-a666-0dfe2c920e8b
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p3 hand "Stand-in Cheetah" as @flash
+card p3 hand "Stand-in Wurm" as @slow
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p3
+mana p3 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+
+[expect]
+castable @flash
+not-castable @slow
