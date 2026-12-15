@@ -40,16 +40,19 @@ pub(super) fn seed_rows(
     seed: u64,
     w: &mut record::Sinks,
 ) -> Result<Vec<Row>, String> {
+    let (cand, fld) = match &a.self_check {
+        Some(name) => (name.as_str(), name.as_str()),
+        None => (a.candidate.as_str(), a.field.as_str()),
+    };
+    let names: Vec<&str> = (0..t.seats)
+        .map(|s| if s == 0 { cand } else { fld })
+        .collect();
+    let mut arms = arm::seated_for(policies, &names, &t.book, &t.facts)?;
     let mut rows = Vec::with_capacity(a.rotations);
     for rotation in 0..a.rotations {
-        let (cand, fld) = match &a.self_check {
-            Some(name) => (name.as_str(), name.as_str()),
-            None => (a.candidate.as_str(), a.field.as_str()),
-        };
-        let names: Vec<&str> = (0..t.seats)
-            .map(|s| if s == rotation { cand } else { fld })
-            .collect();
-        let mut arms = arm::seated_for(policies, &names, &t.book, &t.facts)?;
+        if rotation > 0 {
+            arms.swap(rotation - 1, rotation);
+        }
         match record::play(t, seed, rotation, &mut arms, a.cap, w) {
             Ok(played) => {
                 let share = stats::shares(&played)[rotation];

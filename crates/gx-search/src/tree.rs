@@ -97,6 +97,7 @@ pub mod select;
 pub mod tt;
 
 pub use select::Searcher;
+pub use select::pool::ReusePool;
 pub use select::resume::MAX_SNAPS;
 
 use crate::sim::{MAX_CANDIDATES, SEATS};
