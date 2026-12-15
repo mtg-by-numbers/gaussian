@@ -447,12 +447,20 @@ impl Exec<'_> {
     }
 
     /// Seat-valued `GET` properties (`LIFE` to `MAX_SPEED`): `Some(val)`, else `None`.
-    fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8) -> Option<Option<u32>> {
-        if !prop::SEAT_PROPS.contains(&p) {
+    fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: &mut u8) -> Option<Option<u32>> {
+        // CR 115.4, 608.2h: seat (< SEAT_LIMIT) returns itself; object falls through to CONTROLLER.
+        if *p == prop::PLAYER_OR_CONTROLLER {
+            if v < SEAT_LIMIT {
+                return Some(((v as usize) < seats(g) && !left(g, v as u8)).then_some(v));
+            }
+            *p = prop::CONTROLLER;
+            return None;
+        }
+        if !prop::SEAT_PROPS.contains(p) {
             return None;
         }
         let s = usize::try_from(v).ok().filter(|&s| s < seats(g));
-        Some(match p {
+        Some(match *p {
             prop::LIFE => s.and_then(|i| g.regions().seats.get(i).map(|x| x.life as u32)),
             prop::MONARCH => Self::monarch_of(g, v),
             prop::ATTACKED_THIS_TURN => {
@@ -570,14 +578,14 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         v: u32,
-        p: u8,
+        mut p: u8,
         arg: u8,
         pc: u16,
     ) -> Result<Option<u32>, ExecError>
     where
         G::Derived: Buffer,
     {
-        if let Some(ans) = Self::seat_prop(g, v, p) {
+        if let Some(ans) = Self::seat_prop(g, v, &mut p) {
             return Ok(ans);
         }
         if p == PIPS {
