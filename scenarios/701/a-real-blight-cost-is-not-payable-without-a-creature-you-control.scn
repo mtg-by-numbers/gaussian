@@ -1,0 +1,26 @@
+# CR 701.68b: a player who controls no creature can't pay a cost of blight. A real Aura (Oracle id
+# b5bc4adf-9105-4901-989c-63612314af5c) in its controller's graveyard has an ability to return itself
+# to hand for {1}{W} and a blight 2, at sorcery speed. Its controller has no creature (an opponent has
+# one) and the mana: the ability is not offered. Four seats.
+scenario a-real-blight-cost-is-not-payable-without-a-creature-you-control
+cites 701.68b
+source cr-rule 701.68b
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Blight Aura" oracle b5bc4adf-9105-4901-989c-63612314af5c
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Blight Aura" as @aura
+card p2 battlefield "Ash Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{W}
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @aura 0
