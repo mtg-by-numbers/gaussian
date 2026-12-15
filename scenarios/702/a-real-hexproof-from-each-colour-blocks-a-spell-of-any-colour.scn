@@ -1,0 +1,29 @@
+# A real creature with "hexproof from each color" is hexproof from every colour
+# (CR 702.11g): an opponent's black spell and an opponent's red spell cannot
+# target it.
+scenario a-real-hexproof-from-each-colour-blocks-a-spell-of-any-colour
+cites 702.11g
+source cr-rule 702.11g
+seats 2
+format duel
+tag keyword target oracle
+def "Colossus Stand-in" oracle 785026c5-3f26-489c-8e26-96dd3ca6bc98
+def "Slay Stand-in" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Blast Stand-in" oracle c0899c12-5462-4ff1-a9e5-d99cffa7c6cc
+
+[setup]
+card p2 battlefield "Colossus Stand-in" as @colossus
+card p1 hand "Slay Stand-in" as @black
+card p1 hand "Blast Stand-in" as @red
+mana p1 {1}{B}{B}
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @black
+not-castable @red
+damage @colossus 0
+zone @colossus battlefield

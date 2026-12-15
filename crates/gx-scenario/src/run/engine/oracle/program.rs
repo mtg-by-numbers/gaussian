@@ -107,6 +107,10 @@ impl OracleBook {
 }
 
 impl Program for OracleBook {
+    fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
+        mutant::follows_edges_j::hexproof_from(self.mutation, self.book.hexproof_from(card, face))
+    }
+
     fn face(&self, card: u16, face: u8) -> Face {
         let mut f = self.book.face(card, face);
         if self.mutation != Mutation::None {
@@ -459,7 +463,6 @@ impl Program for OracleBook {
         fn enchant_controller(&self, card: u16, face: u8) -> u8;
         fn has_enchant_filters(&self) -> bool;
         fn enchant_filter(&self, card: u16, face: u8) -> Option<&Filter>;
-        fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16);
         fn protection_filters(&self, card: u16, face: u8) -> &[Filter];
         fn granted_protection_filter(&self, id: u8) -> Option<&Filter>;
         fn trigger_batch(&self, routine: u16) -> bool;
