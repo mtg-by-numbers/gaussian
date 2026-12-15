@@ -1,0 +1,30 @@
+# A replacement of "you put counters" is keyed on the player who puts them
+# (CR 122.6, 122.6a), not on who controls the permanent that gets them. The
+# doubler's controller p1 puts a counter on p2's creature: doubled. p2 puts one
+# on p1's own creature: not doubled, though p1 controls the creature.
+scenario a-replacement-keyed-on-you-put-counters-reads-the-putting-player
+cites 122.6a 122.6
+source cr-rule 122.6a
+seats 4
+format commander
+tag replace counters
+engine-only "the putting player of an op is stated by who runs it; no cast puts counters on an opponent's permanent under a stub card"
+
+[setup]
+card p1 battlefield "Stub Double Counters You Put"
+card p1 battlefield "Test Creature" as @mine
+card p2 battlefield "Test Creature" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @theirs +1/+1 1
+p2 op ADD_COUNTERS @mine +1/+1 1
+
+[expect]
+counter @theirs +1/+1 2
+counter @mine +1/+1 1
