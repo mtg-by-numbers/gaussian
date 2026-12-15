@@ -76,7 +76,7 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                     Effect::AddManaCountedEach { colours, .. } => colours.clone(),
                     Effect::CreateTokens(t)
                     | Effect::CreateTokensTapped(t)
-                    | Effect::CreateTokensSized(t, _) => {
+                    | Effect::CreateTokensSized(t, ..) => {
                         out |= abilities_produced(
                             &t.face.abilities,
                             subtype_lands(&t.face.subtypes),

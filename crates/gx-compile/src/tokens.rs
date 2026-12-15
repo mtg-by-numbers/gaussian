@@ -255,7 +255,7 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
             | Effect::CreateTokenAndAttach(k)
             | Effect::CreateTokensBlocking(k, _) => (k, false),
             Effect::CreateTokensTapped(k) => (k, true),
-            Effect::CreateTokensSized(k, _) => (k, false),
+            Effect::CreateTokensSized(k, ..) => (k, false),
             Effect::CreateTokensAttached(k, _, tapped)
             | Effect::CreateTokensAttacking(k, tapped, _)
             | Effect::CreateTokensAttackingOrWalker(k, tapped, _) => (k, *tapped),

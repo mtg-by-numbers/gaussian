@@ -319,6 +319,7 @@ files! {
     token_entry = "token_entry.rs",
     token_names = "token_names.rs",
     token_predefined = "token_predefined.rs",
+    token_size_pair = "token_size_pair.rs",
     top_or_bottom = "top_or_bottom.rs",
     toxic = "toxic.rs",
     transform = "transform.rs",

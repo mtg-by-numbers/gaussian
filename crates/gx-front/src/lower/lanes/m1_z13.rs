@@ -202,7 +202,7 @@ fn convert(es: &mut [Effect]) -> usize {
             | Effect::CreateTokenAndAttach(t)
             | Effect::CreateTokensTapped(t)
             | Effect::CreateTokensAttached(t, _, _)
-            | Effect::CreateTokensSized(t, _) => convert_token(t),
+            | Effect::CreateTokensSized(t, ..) => convert_token(t),
             _ => 0,
         };
     }

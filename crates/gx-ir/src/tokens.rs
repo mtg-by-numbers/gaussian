@@ -56,6 +56,9 @@ impl TokenFace {
     }
 }
 
+/// A token's size worked out as it is made: power, then toughness (CR 208.2).
+pub type Size = (Value, Value);
+
 /// "Create N tokens" (CR 701.7a): how many, who creates them and what
 /// they are.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

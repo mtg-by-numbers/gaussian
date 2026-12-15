@@ -663,6 +663,11 @@ fn sized_tokens_hold_their_size_in_a_shared_patch() {
     let neg = format!("CREATE_TOKEN_SIZED #{}, #8, ctx.controller\nRET", sz(0, 1));
     let (_, r) = t.run(&neg, &[0, (-2i32) as u32]).unwrap();
     assert_eq!(t.chars(ObjRef::from_u32(r[0])).0, 0);
+    // 208.2: two numbers, one register each; the power first, the toughness 0.
+    let two = format!("CREATE_TOKEN_SIZED #{}, #8, ctx.controller\nRET", copy_ex::pack_sized_pt(0, 1, 2));
+    let (_, r) = t.run(&two, &[0, 5, (-2i32) as u32]).unwrap();
+    let o = ObjRef::from_u32(r[0]);
+    assert_eq!((t.chars(o).0, t.chars(o).1), (5, 0));
     assert_eq!(t.g.check_patches(), Ok(()));
 }
 
