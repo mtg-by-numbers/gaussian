@@ -75,8 +75,10 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .map_or(0, |s| s.life)
         }
         kind::PROP_OF => source_prop(cx, fx.source, q, o.prop),
-        // `SUM_GROUP` and the kinds filled elsewhere: compile never stores them
-        // here, and 0 is a value, never "not yet announced".
+        // CR 603.2c, 608.2h: the total over the trigger's event group.
+        kind::SUM_GROUP => group_sum(cx, o.prop, q),
+        // The kinds filled elsewhere: compile never stores them here, and 0 is
+        // a value, never "not yet announced".
         _ => 0,
     })
 }
@@ -129,4 +131,57 @@ fn source_prop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }),
     };
     entry.map_or(0, |e| count::prop_of(&e, prop))
+}
+
+/// The total of characteristic `prop` over the event group the stack ability
+/// `q` holds (CR 603.2c, 603.10a): a member still in the game is read as it is
+/// now, one that has left as it last existed (CR 608.2h), and a phased-out one
+/// is not counted (CR 702.26b). An object that is not an ability holding a
+/// group has no total: 0.
+fn group_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prop: u8,
+    q: u32,
+) -> i32 {
+    let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(q)).map(usize::from)
+    else {
+        return 0;
+    };
+    let group = {
+        let r = cx.g.regions();
+        gx_state::event::emit::ability_group(r.slots, r.choices, si)
+    };
+    let Some((at, _)) = group else {
+        return 0;
+    };
+    let Some((first, count)) = gx_state::event::stack_word::run(at) else {
+        return 0;
+    };
+    let mut total = 0i32;
+    for pos in first..first + count {
+        let Some(m) = crate::exec::Exec::group_member_at(cx.g, pos) else {
+            continue;
+        };
+        let raw = m.to_u32();
+        let live = store::resolve(cx.g.regions().slots, m).map(usize::from);
+        let v = match live {
+            Some(l) => {
+                let r = cx.g.regions();
+                if r.slots
+                    .get(l)
+                    .is_none_or(|s| s.status & gx_state::zone::status::PHASED_OUT != 0)
+                {
+                    continue;
+                }
+                gx_view::chars::get(&cx.d.view(), l).map_or(0, |e| count::prop_of(&e, prop))
+            }
+            // Mutant: a member that has left counts nothing.
+            None if gx_state::mutant::on("group-sum-drops-departed") => 0,
+            None => crate::act::group_lki_row(cx.g, at, raw).map_or(0, |l| {
+                count::prop_of(&gx_view::chars::from_bytes(&l.chars_copy), prop)
+            }),
+        };
+        total = total.saturating_add(v);
+    }
+    total
 }

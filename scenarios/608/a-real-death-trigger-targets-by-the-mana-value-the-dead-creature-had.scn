@@ -1,0 +1,47 @@
+# A real creature (Oracle id fe348f31-4530-4c59-9ee2-6839eab973da) with lifelink whose
+# death trigger returns a target creature card of its type with lesser mana
+# value from its controller's graveyard. It dies, so the trigger looks back at
+# what it was (CR 603.10a): its mana value 4 is read as the target is chosen
+# (CR 603.3d), and of the two real Clerics in the graveyard (mana values 2 and 6) only the
+# first is a legal target. Four seats sit at the table.
+scenario a-real-death-trigger-targets-by-the-mana-value-the-dead-creature-had
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger target lki oracle multiplayer
+def "Stand-in Hierophant" oracle fe348f31-4530-4c59-9ee2-6839eab973da
+def "Stand-in Novice" oracle a4fed66f-ef3c-4547-8612-46e65d63ef1f
+def "Stand-in Elder" oracle b260b5b4-048b-4a70-ab3a-b0dd1ceb7aa8
+
+[setup]
+card p1 battlefield "Stand-in Hierophant" as @orah
+card p1 graveyard "Stand-in Novice" as @low
+card p1 graveyard "Stand-in Elder" as @high
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @orah
+
+[expect]
+zone @orah graveyard
+decision p1 choose
+offered target @low
+not-offered target @high
+
+[actions]
+p1 choose target @low
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @low battlefield
+zone @high graveyard
+zone @orah graveyard

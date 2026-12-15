@@ -78,10 +78,11 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 603.2, 603.3d: "that player controls" reads the event's player, which
     // the stack object holds once put: such a target is judged there, and
     // `stage` removes the ability when it has no legal candidate.
+    // CR 603.2c: the total over the event group is read the same way.
     if t.effect
         .targets
         .iter()
-        .any(|s| s.filter.reads_event_player())
+        .any(|s| s.filter.reads_event_player() || s.filter.reads_group_sum())
     {
         return Ok(true);
     }
