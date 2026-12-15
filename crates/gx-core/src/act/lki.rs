@@ -261,6 +261,9 @@ pub(super) struct Snap {
     lki_words: LkiWords,
     /// Whether the words carry the source's facts word (D-ARCH1).
     facts: bool,
+    /// Whether the image is of the object the ability's cost named, not its
+    /// source (CR 602.2b, 608.2h): held in `pile`.
+    paid: bool,
 }
 
 impl Snap {
@@ -268,6 +271,7 @@ impl Snap {
         stack_obj: 0,
         lki_words: [0; gx_state::event::emit::TRIG_LKI_WORDS + gx_state::facts::WORDS],
         facts: false,
+        paid: false,
     };
 }
 
@@ -321,6 +325,33 @@ fn awaits_lki(s: &gx_state::store::d01_store_identity_zones::Slot, src: u32) -> 
     s.stack_source == src && s.cast_flags & push_ability::LKI_MASK == 0
 }
 
+/// Whether `s` is an activated ability whose cost named an object (its choice
+/// word 0, `power_x`) and that holds no row for it yet (CR 602.2b, 608.2h).
+fn may_await_paid(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+    s.stack_source != 0
+        && s.cast_flags & push_ability::ACTIVATED != 0
+        && s.choice_at != 0
+        && s.pile & push_ability::LKI_MASK == 0
+}
+
+/// Whether `s` awaits LKI for the object `src`, which it named in its first
+/// choice word, and `src` leaves the battlefield (CR 602.2b, 608.2h).
+fn awaits_paid(
+    (slots, choices): (&[gx_state::store::d01_store_identity_zones::Slot], &[u32]),
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    src: ObjRef,
+    n: usize,
+) -> bool {
+    may_await_paid(s)
+        && !gx_state::mutant::on("paid-object-lki-dropped")
+        && gx_state::event::stack_word::run(s.choice_at)
+            .and_then(|(first, _)| choices.get(first).copied())
+            == Some(src.to_u32())
+        && gx_state::store::resolve(slots, src)
+            .and_then(|i| slots.get(usize::from(i)))
+            .is_some_and(|x| x.zone == zone::battlefield(n))
+}
+
 /// Whether any stack ability or live pending trigger names a source that a
 /// `ZoneMove` in `rows` is about to move and does not yet hold source LKI, or
 /// the batch moves or pops a target of the resolving object (CR 113.7a, 608.2h).
@@ -364,7 +395,7 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
         if s.stack_source == 0 {
             continue;
         }
-        if s.cast_flags & push_ability::LKI_MASK == 0 {
+        if s.cast_flags & push_ability::LKI_MASK == 0 || may_await_paid(s) {
             stack_has_ability = true;
         }
         if s.choice_at != 0 {
@@ -376,9 +407,10 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
             is_object_move(ev)
                 && ((stack_has_ability
                     && stack.iter().any(|&slot| {
-                        r.slots
-                            .get(usize::from(slot))
-                            .is_some_and(|s| awaits_lki(s, ev.a))
+                        r.slots.get(usize::from(slot)).is_some_and(|s| {
+                            awaits_lki(s, ev.a)
+                                || awaits_paid((r.slots, r.choices), s, ObjRef::from_u32(ev.a), r.n)
+                        })
                     }))
                     || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a)))
         })
@@ -392,19 +424,18 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
 /// object `src`. Past `MAX_SNAPS` it is a capacity stall
 /// ([`ReplError::Staging`]), never a silent drop of the rest.
 fn record_for(
-    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    (slots, choices, bf): (
+        &[gx_state::store::d01_store_identity_zones::Slot],
+        &[u32],
+        usize,
+    ),
     stack: &[u16],
     src: u32,
-    lki_words: LkiWords,
-    facts: bool,
-    snaps: &mut [Snap; MAX_SNAPS],
-    n: &mut usize,
+    (lki_words, facts): (LkiWords, bool),
+    (snaps, n): (&mut [Snap; MAX_SNAPS], &mut usize),
 ) -> Result<(), ReplError> {
     for &ab_slot in stack {
-        let Some(ab) = slots
-            .get(usize::from(ab_slot))
-            .filter(|s| awaits_lki(s, src))
-        else {
+        let Some(ab) = slots.get(usize::from(ab_slot)) else {
             continue;
         };
         let stack_obj = ObjRef {
@@ -412,19 +443,29 @@ fn record_for(
             incarnation: ab.incarnation,
         }
         .to_u32();
-        if snaps
-            .get(..*n)
-            .is_some_and(|s| s.iter().any(|x| x.stack_obj == stack_obj))
-        {
-            continue;
+        // The source's own row, then the named object's (CR 113.7a, 602.2b).
+        for paid in [false, true] {
+            let owed = if paid {
+                awaits_paid((slots, choices), ab, ObjRef::from_u32(src), bf)
+            } else {
+                awaits_lki(ab, src)
+            };
+            if !owed
+                || snaps
+                    .get(..*n)
+                    .is_some_and(|s| s.iter().any(|x| x.stack_obj == stack_obj && x.paid == paid))
+            {
+                continue;
+            }
+            let dst = snaps.get_mut(*n).ok_or(ReplError::Staging)?;
+            *dst = Snap {
+                stack_obj,
+                lki_words,
+                facts,
+                paid,
+            };
+            *n += 1;
         }
-        let dst = snaps.get_mut(*n).ok_or(ReplError::Staging)?;
-        *dst = Snap {
-            stack_obj,
-            lki_words,
-            facts,
-        };
-        *n += 1;
     }
     Ok(())
 }
@@ -510,15 +551,22 @@ where
             let image = (is_move
                 && ((!stack.is_empty()
                     && stack.iter().any(|&slot| {
-                        r.slots
-                            .get(usize::from(slot))
-                            .is_some_and(|s| awaits_lki(s, ev.a))
+                        r.slots.get(usize::from(slot)).is_some_and(|s| {
+                            awaits_lki(s, ev.a)
+                                || awaits_paid((r.slots, r.choices), s, ObjRef::from_u32(ev.a), r.n)
+                        })
                     }))
                     || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a))))
             .then(|| pack_pending_lki(ev, src_si, src_slot, raw, host, ctl, packed.facts));
             if let Some((lki_words, facts)) = image {
                 if !stack.is_empty() {
-                    record_for(r.slots, stack, ev.a, lki_words, facts, &mut snaps, &mut n)?;
+                    record_for(
+                        (r.slots, r.choices, r.n),
+                        stack,
+                        ev.a,
+                        (lki_words, facts),
+                        (&mut snaps, &mut n),
+                    )?;
                 }
                 if pending_any {
                     record_pending(
@@ -571,11 +619,13 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     for snap in snaps.stack {
         let ev = Event::new(K::SourceLki, batch)
             .with_b(snap.stack_obj)
-            .with_cause(if snap.facts {
-                source_lki_cause::FACTS
-            } else {
-                0
-            });
+            .with_cause(
+                if snap.facts {
+                    source_lki_cause::FACTS
+                } else {
+                    0
+                } | if snap.paid { source_lki_cause::PAID } else { 0 },
+            );
         let n = gx_state::event::emit::TRIG_LKI_WORDS
             + if snap.facts {
                 gx_state::facts::WORDS

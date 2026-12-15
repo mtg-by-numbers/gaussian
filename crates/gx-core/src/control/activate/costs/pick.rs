@@ -97,7 +97,8 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         fx,
         n,
         exclude_me: no_me
-            || matches!(l.kind, leg::SACRIFICE_OTHER | leg::TAP_POWER)
+            || matches!(l.kind, leg::SACRIFICE_OTHER)
+            || spell_legs::taps_power(l.kind)
             || power_x::records(l.kind).is_some_and(|(_, other)| other),
         taps,
         exiles,

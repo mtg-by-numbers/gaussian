@@ -1,0 +1,54 @@
+# A static that says "during turns other than yours" applies while another
+# player is the active player and not while its controller is (CR 611.3a, 102.1,
+# 500.1): a real creature (Oracle id 211add65-b63d-43ad-8d69-b0598e003fef, a
+# 2/1) has +0/+2 through the turns of the three other seats and loses it as its
+# controller's turn begins.
+scenario a-static-on-turns-other-than-yours-skips-your-own-turn
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle turn
+def "Guarded Lynx" oracle 211add65-b63d-43ad-8d69-b0598e003fef
+
+[setup]
+card p1 battlefield "Guarded Lynx" as @lynx
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+toughness @lynx 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+toughness @lynx 3
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+toughness @lynx 3
+
+[actions]
+p3 pass-to p4 upkeep
+
+[expect]
+toughness @lynx 3
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+toughness @lynx 1

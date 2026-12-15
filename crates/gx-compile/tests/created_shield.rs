@@ -544,3 +544,34 @@ fn redirect_next_compiles_to_the_redirect_forms() {
     assert!(redirect(chosen, RedirectTo::Source).is_err());
     assert!(redirect(next(1), RedirectTo::AttachedHost).is_err());
 }
+
+/// CR 105.2, 608.2d, 615.1: `CreatedShield` with `Filter::Colour` compiles its
+/// source filter to `COLOUR_W + WUBRG` across all five arms of `ChooseAmong`.
+#[test]
+fn colour_created_shields_compile_all_five_arms() {
+    use gx_ir::filter::Colour;
+    let colours = [Colour::W, Colour::U, Colour::B, Colour::R, Colour::G];
+    let arms = colours
+        .iter()
+        .map(|&c| {
+            vec![Effect::CreateShield(Box::new(CreatedShield {
+                sources: Filter::Colour(c),
+                combat_only: false,
+                gain_prevented: false,
+            }))]
+        })
+        .collect();
+    let row = layout::compile(
+        &spell(vec![Effect::ChooseAmong(arms)]),
+        &Subtypes::default(),
+    )
+    .expect("five-colour shield choice compiles");
+    assert_eq!(row.created.len(), 5);
+    for (i, def) in row.created.iter().enumerate() {
+        assert_eq!(def.kind, replace::kind::DAMAGE_DEALT);
+        assert_eq!(def.qualifier, qual::ANY);
+        assert_eq!(def.flags, flags::PREVENTION);
+        assert_eq!(def.affected, filter::ANY);
+        assert_eq!(def.source, filter::COLOUR_W + i as u16);
+    }
+}

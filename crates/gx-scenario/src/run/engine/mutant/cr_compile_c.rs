@@ -22,6 +22,9 @@ group! {
     /// "Attacks with two or more creatures" fires on the first attacker: the
     /// count is dropped (wrong, CR 508.3d).
     AttacksWithIgnoresCount,
+    /// "Whenever one or more [attackers] attack ... only once each turn" drops
+    /// the once-each-turn mark and fires every declaration (wrong, CR 603.2h).
+    AttacksWithDropsOnceEachTurn,
     /// "Whenever you attack" and "whenever another player attacks" hear any
     /// player's declaration (wrong, CR 508.1a, 508.3d).
     AttacksWithIgnoresPlayer,
@@ -199,6 +202,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AttacksWithIgnoresCount,
         &["508.3d"],
         &["attacking-with-one-creature-is-not-two-or-more"],
+    ),
+    (
+        M::AttacksWithDropsOnceEachTurn,
+        &["603.2h"],
+        &["a-modified-attackers-trigger-fires-once-each-turn"],
     ),
     (
         M::AttacksWithIgnoresPlayer,
@@ -464,6 +472,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReminderManaAbilityCounts, "gx-compile::layout"),
     (M::AttacksWithCountsEveryAttacker, "gx-compile::layout"),
     (M::AttacksWithIgnoresCount, "gx-compile::layout"),
+    (M::AttacksWithDropsOnceEachTurn, "gx-compile::layout"),
     (M::AttacksWithIgnoresPlayer, "gx-compile::layout"),
     (M::InvestigateCountedOnce, "gx-front::lower::tokens"),
     (M::InvestigateCountedAtLeastOnce, "gx-front::lower::tokens"),
@@ -522,6 +531,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ReminderManaAbilityCounts => "reminder-mana-ability-counts",
         M::AttacksWithCountsEveryAttacker => "attacks-with-counts-every-attacker",
         M::AttacksWithIgnoresCount => "attacks-with-ignores-count",
+        M::AttacksWithDropsOnceEachTurn => "attacks-with-drops-once-each-turn",
         M::AttacksWithIgnoresPlayer => "attacks-with-ignores-player",
         M::InvestigateCountedOnce => "investigate-counted-once",
         M::InvestigateCountedAtLeastOnce => "investigate-counted-at-least-once",

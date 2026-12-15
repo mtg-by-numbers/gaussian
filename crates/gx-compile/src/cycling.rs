@@ -47,6 +47,10 @@ pub const GRAVEYARD: u8 = 2;
 /// the battlefield, a permanent's copy too (CR 113.6b, 903.6, 707.2).
 pub const COMMAND_OR_BATTLEFIELD: u8 = 4;
 
+/// `TriggerRow.zone` of a trigger its card works from the command zone alone
+/// (CR 113.6b, 903.6): a permanent lists none of these.
+pub const COMMAND_ALONE: u8 = 5;
+
 /// The bit of `AbilityRow.zone` that adds the command zone to a hand ability
 /// (CR 702.49d, commander ninjutsu): the ability works from a hand or from
 /// the command zone, for a commander its owner has there.
@@ -101,6 +105,8 @@ pub fn row(
         // (`Program::has_graveyard_abilities`), as unearth's row.
         ScopeZone::Graveyard if !crate::toggle::on("yard-ability-from-hand") => GRAVEYARD,
         ScopeZone::Graveyard => HAND,
+        // CR 113.6b, 903.6: the command zone alone, for a commander its owner has there.
+        ScopeZone::Command => COMMAND,
         // Only a triggered ability is scoped to both zones ([`yard_triggers`]).
         ScopeZone::CommandOrBattlefield => return Err("engine:scoped ability".into()),
     };
@@ -151,6 +157,7 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
         Ability::Scoped(x) if matches!(x.ability, Ability::Triggered { .. }) => match x.zone {
             ScopeZone::Graveyard => GRAVEYARD,
             ScopeZone::CommandOrBattlefield => COMMAND_OR_BATTLEFIELD,
+            ScopeZone::Command => COMMAND_ALONE,
             ScopeZone::Hand | ScopeZone::HandOrCommand => 0,
         },
         _ => 0,

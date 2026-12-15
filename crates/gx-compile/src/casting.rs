@@ -264,18 +264,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             pips: pips_of(m)?,
             ..Default::default()
         },
-        // CR 702.34a, 118.3, 601.2h: the mana part in `pips`, the life payment
-        // as the record's one leg, paid only for the flashback cast.
-        Casting::Flashback(FlashCost::Cost(c)) => {
-            let r = alternative(c, st)?;
-            if r.alt.kind != gx_prog::spell::leg::LIFE || r.alt.n == 0 {
-                return Err("engine:flashback cost".into());
-            }
-            prog::Casting {
-                flags: flag::FLASHBACK,
-                ..r
-            }
-        }
+        Casting::Flashback(FlashCost::Cost(c)) => yard::flashback_cost(c, st, rows)?,
         Casting::ReduceSelf(m) => prog::Casting {
             flags: flag::REDUCE,
             pips: pips_of(m)?,
@@ -329,7 +318,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
         Casting::If(cond, rule) => {
-            crate::routine::m1p::costred::conditional(cond, rule, st, &rows.records)?
+            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows);
         }
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,

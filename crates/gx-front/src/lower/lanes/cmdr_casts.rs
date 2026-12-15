@@ -66,6 +66,13 @@ fn history(v: &Value, entering: bool) -> Answer<Num> {
     on.then(|| commander_casts(args(v), entering).map(|e| Num::Expr(Box::new(e))))
 }
 
+/// Whether `v` is the count of commander casts of the ability's controller,
+/// as a cost reduction's amount (CR 903.8, 601.2f); `None` for any other
+/// amount, an error for a history over a cast that is not that count.
+pub fn is_count(v: &Value) -> Option<Result<(), Refusal>> {
+    history(v, false).map(|r| r.map(|_| ()))
+}
+
 fn number(v: &Value) -> Answer<Num> {
     history(v, false)
 }

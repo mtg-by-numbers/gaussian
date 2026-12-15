@@ -52,6 +52,8 @@ files! {
     follows_edges_f = "follows_edges_f.rs",
     follows_edges_g = "follows_edges_g.rs",
     follows_edges_h = "follows_edges_h.rs",
+    follows_edges_i = "follows_edges_i.rs",
+    follows_edges_j = "follows_edges_j.rs",
     fuse_mutants = "fuse_mutants.rs",
     fx8_language = "fx8_language.rs",
     grant_canon = "grant_canon.rs",

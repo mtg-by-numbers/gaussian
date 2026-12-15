@@ -280,7 +280,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             k if power_x::records(k).is_some() && l.n != 1 => return false,
             // CR 602.2b, 702.122a: enough candidates, or enough total power.
             // A tap leg takes no pick of the sacrifice pool (`picks`).
-            leg::TAP_UNTAPPED | leg::TAP_POWER | spell_legs::COLLECT_EVIDENCE => {
+            k if tap::taps(k) || k == spell_legs::COLLECT_EVIDENCE => {
                 // CR 107.5, 601.2h: `{T}` taps the source before the cost
                 // stage, so it is no candidate for the leg it would pay, whichever
                 // permanent is gone.
@@ -465,7 +465,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         k if requires::never_paid(k) => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
-        leg::TAP_POWER | spell_legs::COLLECT_EVIDENCE => {
+        leg::TAP_POWER | spell_legs::TAP_POWER_SADDLE | spell_legs::COLLECT_EVIDENCE => {
             let w = who(cx, f, ab);
             if l.kind == spell_legs::COLLECT_EVIDENCE {
                 return evidence::run(cx, f, w, l, (part, nx));
@@ -578,7 +578,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     };
     let seat = who(cx, f, ab);
-    if matches!(l.kind, leg::TAP_POWER | spell_legs::COLLECT_EVIDENCE) {
+    if spell_legs::taps_power(l.kind) || l.kind == spell_legs::COLLECT_EVIDENCE {
         tap::list(cx, f, &l, seat, sink);
         return Ok(());
     }
@@ -673,7 +673,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// (CR 107.3a). A [`leg::TAP_POWER`] leg keeps its power total elsewhere.
 fn counts_in_word(l: &Leg) -> bool {
     usize::from(l.n) > NIBBLE
-        && l.kind != leg::TAP_POWER
+        && !spell_legs::taps_power(l.kind)
         && l.kind != spell_legs::REMOVE_COUNTERS_FROM
         && (chosen(l.kind) || tap::taps(l.kind))
 }

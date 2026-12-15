@@ -80,7 +80,7 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let Some(d) = cx.decision()? else {
         return Ok(());
     };
-    let left = !seat_in(cx.live_mask(), d.answerer);
+    let left = !seat_in(cx.live_mask(), d.seat);
     cx.answer(d.frame, WITHDRAWN)?;
     crate::legal::clear_tag(cx.env.legal_tag);
     let top = cx.top().is_some_and(|t| t.at == d.frame);
@@ -120,8 +120,9 @@ pub enum Abandon {
 /// own open frames are rolled back before a departure. A marked frame (a
 /// `Cast`, a marked `Activate`, an open attack or block payment) is a
 /// leaver's when its seat (the caster, or the declaring seat) is in `mask`,
-/// or when the decision posed right now is answered by a leaver: the
-/// departure cannot wait on a decision only the leaver can answer. When
+/// or when the decision posed right now is a leaver's own (its seat, not
+/// the seat answering it: CR 724.1 lets another seat answer): the
+/// departure cannot wait on a decision only the leaver can make. When
 /// every marked frame is a leaver's, the outermost one's mark is rolled
 /// back (the card back where it was, every payment undone) and the
 /// departure follows, never inside a mark a later rollback would undo.
@@ -168,8 +169,8 @@ fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !cx.g.regions().mb.is_open() {
         return Ok(Some(None));
     }
-    // A decision only a leaver answers makes every open frame the leaver's.
-    let decides = cx.decision()?.is_some_and(|d| seat_in(mask, d.answerer));
+    // A decision that is a leaver's own makes every open frame the leaver's.
+    let decides = cx.decision()?.is_some_and(|d| seat_in(mask, d.seat));
     let (flags_at, mark_at, seat_at) = (
         offset_of!(CastFrame, flags),
         offset_of!(CastFrame, mark),

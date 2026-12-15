@@ -1,0 +1,32 @@
+# CR 602.5, 605.1a: an effect that says an object's activated abilities can't be activated bars
+# every one of them, a mana ability too (CR 605.1a). A real Aura (Oracle id
+# 81728b98-8cf9-4734-a318-69184bb4d15c) enchants p2's mana creature
+# (Oracle id 68954295-54e3-4303-a6bc-fc4547a4e3a3): p2 is offered no activation of it,
+# while a second, unenchanted copy is offered one, and the enchanted creature is no attacker.
+scenario a-real-aura-bars-activating-the-enchanted-creatures-abilities
+cites 606.1
+source cr-rule 606.1
+seats 4
+format commander
+tag activate rule oracle multiplayer
+def "Hold Stand-in" oracle 81728b98-8cf9-4734-a318-69184bb4d15c
+def "Mana Stand-in" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p2 battlefield "Mana Stand-in" as @held
+card p2 battlefield "Mana Stand-in" as @free
+card p1 battlefield "Hold Stand-in" attached @held as @hold
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @held
+offered activate @free

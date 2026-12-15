@@ -136,13 +136,11 @@ impl Replaces {
                 .get(idx)
                 .copied();
         }
-        let k = (routine < gx_core::trigger::keyword::ENGINE_BASE)
-            .then(|| routine.checked_sub(super::TRIGGERS))
-            .flatten()?;
-        let c = usize::from(k / 8).checked_sub(1)?;
+        let (c, i) = super::trigger_split(routine)?;
+        let c = usize::from(c).checked_sub(1)?;
         self.trigger_created
             .get(c)?
-            .get(usize::from(k % 8))?
+            .get(usize::from(i))?
             .get(idx)
             .copied()
     }

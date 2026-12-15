@@ -1,0 +1,45 @@
+# A real creature with deathtouch is given trample by a real aura: one damage is
+# lethal to each blocker (CR 702.2c), so its 3 power puts 1 on each of two real
+# 3/3 blockers and the last 1 on the player (CR 702.19b); both blockers die.
+scenario a-real-trample-deathtouch-attacker-assigns-one-to-each-blocker
+cites 702.2c
+source cr-rule 702.2c
+seats 2
+format duel
+tag combat keyword oracle
+def "Viper Stand-in" oracle 7d6f6ee4-77c2-4986-91c7-7dee962fc1a7
+def "Vigor Stand-in" oracle 5dbe4648-f4c9-4d26-98f5-58a7e53b149d
+def "Mass Stand-in" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 battlefield "Viper Stand-in" as @viper
+card p1 battlefield "Vigor Stand-in" attached @viper as @vigor
+card p2 battlefield "Mass Stand-in" as @mass1
+card p2 battlefield "Mass Stand-in" as @mass2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @viper p2
+p1 pass
+p2 pass
+p2 block @mass1 @viper
+p2 block @mass2 @viper
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 1
+p1 choose 1
+p1 pass-to p1 main2
+
+[expect]
+life p2 19
+zone @mass1 graveyard
+zone @mass2 graveyard

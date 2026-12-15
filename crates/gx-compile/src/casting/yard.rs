@@ -4,8 +4,43 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md#algorithms).
 
-use super::{Refusal, Rows, alternative, flag, prog, push_unique};
+use super::{Refusal, Rows, alternative, flag, leg, prog, push_unique};
 use crate::filter::Subtypes;
+
+/// CR 702.34a, 118.3, 601.2h: a flashback cost with one supported non-mana leg
+/// and optional mana (`FlashCost::Cost`), never beside another non-alternative
+/// casting leg.
+pub(super) fn flashback_cost(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    rows: &Rows,
+) -> Result<prog::Casting, Refusal> {
+    use gx_prog::spell_legs as sl;
+    let conflict = rows
+        .records
+        .iter()
+        .any(|r| !r.alternative() && (r.alt.kind != 0 || r.retrace() || r.jump_start()));
+    let r = alternative(c, st)?;
+    let ok = matches!(
+        r.alt.kind,
+        leg::LIFE
+            | leg::SACRIFICE
+            | leg::DISCARD
+            | leg::TAP_UNTAPPED
+            | leg::MOVE
+            | leg::MOVE_EXILE
+            | sl::EXILE_FROM_HAND
+            | sl::EXILE_FROM_GRAVEYARD
+            | sl::RETURN_FROM_GRAVEYARD
+    );
+    if conflict || !ok || r.alt.n == 0 {
+        return Err("engine:flashback cost".into());
+    }
+    Ok(prog::Casting {
+        flags: flag::FLASHBACK,
+        ..r
+    })
+}
 
 /// CR 702.138a: escape's one graveyard permission. The cost is mana and one
 /// move of other graveyard cards to exile; its mana is the record's `pips`, the

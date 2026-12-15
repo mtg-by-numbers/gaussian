@@ -20,6 +20,7 @@
 use gx_prog::costmod::flag;
 use gx_prog::filter::{self as pf, Candidate, FilterCx, sig};
 use gx_prog::spell::{Pips, Spell};
+use gx_state::event::emit::commander as cmdr;
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -30,6 +31,7 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
 use super::Listing;
+use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
 
 /// The most modifiers kept for one caster.
@@ -68,43 +70,28 @@ pub(super) struct Active {
     cast_from: bool,
 }
 
-/// `sig` with the zone code `from` set as the zone a spell is cast from
-/// ([`sig::CAST_FROM`], CR 601.2a), and, given a card's `owner`, that seat as its
-/// owner: a card in a hand or a graveyard is its owner's (CR 404.1, 108.3), which
-/// is not the caster's when a graveyard of another player is cast from.
-fn with_origin(sig: u128, from: u8, owner: Option<u8>) -> u128 {
-    let from_bits = if gx_state::mutant::on("cast-from-of-cost-ignored") {
-        0x7f
-    } else {
-        1u128 << from
+/// How many times the pips of `m` apply (CR 601.2f), or `None` when they
+/// apply never: 1 for a constant; the counters of its kind on its source
+/// (`counters`, CR 122.1); the casts of a commander from the command zone
+/// committed so far, the one being paid for not among them until 601.2i
+/// (CR 903.8); 0 for a count of permanents, made later in one walk (`typed`,
+/// CR 702.41a).
+fn scale_of(
+    m: &gx_prog::costmod::CostMod,
+    casts: u32,
+    typed: &mut bool,
+    counters: impl FnOnce(u8) -> u32,
+) -> Option<u8> {
+    if m.per_type != 0 {
+        *typed = true;
+        return Some(0);
+    }
+    let n = match (m.flags & flag::PER_CMDR_CAST != 0, m.per_counter) {
+        (true, _) => casts,
+        (false, 0) => return Some(1),
+        (false, k) => counters(k),
     };
-    let sig = sig | from_bits << sig::CAST_FROM;
-    match owner {
-        Some(o) => {
-            (sig & !(0xff << sig::OWNER)) | u128::from(seat_bit(usize::from(o))) << sig::OWNER
-        }
-        None => sig,
-    }
-}
-
-/// `sig` of the card in `slot`, with the zone it would be cast from and its owner (CR 601.2a, 404.1).
-fn listing_origin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    reads: bool,
-    slot: u16,
-    sig: u128,
-) -> u128 {
-    if !reads {
-        return sig;
-    }
-    let r = cx.g.regions();
-    match r.slots.get(usize::from(slot)) {
-        Some(s) => match crate::target::code_of(s.zone, r.n) {
-            Some(from) => with_origin(sig, from, Some(s.owner())),
-            None => sig,
-        },
-        None => sig,
-    }
+    (n != 0).then(|| u8::try_from(n).unwrap_or(u8::MAX))
 }
 
 impl Active {
@@ -139,6 +126,13 @@ impl Active {
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
         let (first, mut typed) = (a.n, false);
+        let mut casts = r
+            .seats
+            .get(usize::from(caster))
+            .map_or(0, cmdr::total_casts);
+        if gx_state::mutant::on("commander-cost-reads-the-tax") {
+            casts *= 2; // wrong (CR 903.8): the tax of the casts, not their number
+        }
         for &si in zone::segment(r.order, r.zones, r.index, bf) {
             let Some(s) = r.slots.get(usize::from(si)) else {
                 continue;
@@ -180,21 +174,10 @@ impl Active {
                 {
                     continue;
                 }
-                // CR 601.2f, 122.1: a per-counter modifier scales its pips by
-                // the count of that counter kind on its source permanent; zero
-                // counters contribute nothing.
-                let scale = if m.per_type != 0 {
-                    // CR 702.41a: counted below, from the battlefield, once.
-                    typed = true;
-                    0
-                } else if m.per_counter == 0 {
-                    1
-                } else {
-                    let n = gx_view::sba_cand::counters_in(r.counter_spill, s, m.per_counter);
-                    if n == 0 {
-                        continue;
-                    }
-                    u8::try_from(n).unwrap_or(u8::MAX)
+                let Some(scale) = scale_of(m, casts, &mut typed, |k| {
+                    gx_view::sba_cand::counters_in(r.counter_spill, s, k)
+                }) else {
+                    continue;
                 };
                 let Some(slot) = a.rows.get_mut(a.n) else {
                     return Err(stall(CapacityExceeded {

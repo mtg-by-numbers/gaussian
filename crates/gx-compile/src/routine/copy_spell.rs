@@ -65,7 +65,8 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         // Scoped wrong compile (CR 707.10): a counted copy makes one copy only.
         Value::Expr(_) if crate::toggle::on("copy-spell-count-fixed-one") => Some(1),
         // A count read as the ability resolves (storm, commander casts): a loop below.
-        Value::Expr(_) => None,
+        // The payments of the spell's own cost (replicate, CR 702.56a) are a count too.
+        Value::Expr(_) | Value::Kicks => None,
         _ => return Err("engine:copy spell times".into()),
     };
     // Scoped wrong compile (CR 707.10): the copy is never made.

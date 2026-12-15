@@ -24,6 +24,12 @@ group! {
     /// "Whenever you attack" counts another seat's attack as its
     /// controller's (CR 508.3d, 113.8).
     AnotherSeatsAttackCounts,
+    /// A trigger that works in the command zone alone is listed from the
+    /// battlefield too (CR 113.6b, 903.6).
+    CommandAloneTriggerOnBattlefield,
+    /// An activated ability of the command zone alone is offered from the
+    /// battlefield too (CR 113.6b, 903.6).
+    CommandAbilityOnBattlefield,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +42,11 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::TriggerListedTwice, "command-zone-trigger-listed-twice"),
     (M::AnotherSeatsAttackCounts, "trigger-you-is-any-seat"),
+    (
+        M::CommandAloneTriggerOnBattlefield,
+        "command-alone-trigger-on-battlefield",
+    ),
+    (M::CommandAbilityOnBattlefield, "command-ability-on-battlefield"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -72,6 +83,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.8"],
         &["a-cast-commander-does-not-trigger-for-another-seat"],
     ),
+    (
+        M::CommandAloneTriggerOnBattlefield,
+        &["113.6b"],
+        &["a-real-command-zone-only-trigger-works-in-the-command-zone-and-not-on-the-battlefield"],
+    ),
+    (
+        M::CommandAbilityOnBattlefield,
+        &["113.6b"],
+        &["a-real-command-zone-ability-puts-its-commander-onto-the-battlefield"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -81,4 +102,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StolenTriggerForOwner, "gx-core::trigger::observe"),
     (M::TriggerListedTwice, "gx-view::trig_index::rebuild"),
     (M::AnotherSeatsAttackCounts, "gx-core::trigger::program"),
+    (M::CommandAloneTriggerOnBattlefield, "gx-view::trig_index::rebuild"),
+    (M::CommandAbilityOnBattlefield, "gx-core::control::activate::hand"),
 ];

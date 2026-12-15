@@ -4,13 +4,15 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::CREATURE;
+use gx_compile::filter as cf;
+use gx_compile::layout::types::{CREATURE, LAND};
 use gx_core::control::cast;
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
-use gx_core::legal::{class, code, operand};
+use gx_core::legal::{Sink, class, code, operand};
+use gx_ir::filter::{CardType, Colour, Filter as IrFilter, Relation};
 use gx_prog::casting::{Casting, flag};
-use gx_prog::filter::{Atom, Filter, atom, cmp};
+use gx_prog::filter::{Atom, Filter, Subtypes, atom, cmp};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing, leg, mana_bit};
 use gx_prog::spell_legs;
@@ -37,6 +39,15 @@ const BF_EXILE: u16 = 8;
 const HAND_EXILE: u16 = 9;
 const GY_EXILE: u16 = 10;
 const GY_RETURN: u16 = 11;
+const FB_MTN: u16 = 12;
+const FB_THREE: u16 = 13;
+const FB_TAP_W: u16 = 14;
+const PEAK: u16 = 15;
+const GLADE: u16 = 16;
+const WHITE_CR: u16 = 17;
+const FLASHBACK: u8 = 8;
+const MTN_ID: u16 = 1;
+const FOREST_ID: u16 = 2;
 
 const FOUR_GREEN: Pips = [0, 0, 0, 0, 1, 0, 0, 4];
 const GREEN: Pips = [0, 0, 0, 0, 1, 0, 0, 0];
@@ -51,7 +62,7 @@ const CREATURE_FILTER: Filter = Filter {
 struct Book {
     ret: [Op; 2],
     add_g: [Op; 3],
-    alts: [[Casting; 1]; 9],
+    alts: [[Casting; 1]; 12],
 }
 
 impl Book {
@@ -59,8 +70,24 @@ impl Book {
         let (mut ret, mut add_g) = ([Op::ZERO; 2], [Op::ZERO; 3]);
         assemble("RET", &mut ret).unwrap();
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add_g).unwrap();
+        let st = cf::Subtypes::default();
+        assert_eq!(st.id("Mountain").unwrap(), MTN_ID);
+        let mtn_f = cf::compile(&IrFilter::Subtype("Mountain".into()), cf::Site::Cost, &st).unwrap();
+        let white_cr_f = cf::compile(
+            &IrFilter::AllOf(vec![
+                IrFilter::Type(CardType::Creature),
+                IrFilter::Colour(Colour::W),
+                IrFilter::Controller(Relation::You),
+            ]),
+            cf::Site::Other,
+            &st,
+        )
+        .unwrap();
         let mk = |pips, kind, n, filter| {
             [Casting { flags: flag::ALTERNATIVE, pips, alt: Leg { kind, n, filter }, ..Default::default() }]
+        };
+        let fb = |kind, n, filter| {
+            [Casting { flags: flag::FLASHBACK, pips: [0; 8], alt: Leg { kind, n, filter }, ..Default::default() }]
         };
         Self {
             ret,
@@ -75,6 +102,9 @@ impl Book {
                 mk([0; 8], spell_legs::EXILE_FROM_HAND, 1, CREATURE_FILTER),
                 mk([0; 8], spell_legs::EXILE_FROM_GRAVEYARD, 2, Filter::ANY),
                 mk([0; 8], spell_legs::RETURN_FROM_GRAVEYARD, 1, Filter::ANY),
+                fb(leg::SACRIFICE, 1, mtn_f),
+                fb(leg::SACRIFICE, 3, CREATURE_FILTER),
+                fb(leg::TAP_UNTAPPED, 1, white_cr_f),
             ],
         }
     }
@@ -91,16 +121,26 @@ impl Book {
 
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
-        let types = if matches!(card, ELF | DISC | HAND_EXILE) { CREATURE } else { 0 };
-        Face { types, power: 1, toughness: 1, name: u32::from(card) + 1, ..Face::default() }
+        let (types, colours) = match card {
+            ELF | DISC | HAND_EXILE => (CREATURE, 1 << 4),
+            WHITE_CR => (CREATURE, 1 << 0),
+            PEAK | GLADE => (LAND, 0),
+            _ => (0, 0),
+        };
+        Face { types, colours, power: 1, toughness: 1, name: u32::from(card) + 1, ..Face::default() }
+    }
+    fn subtypes(&self, card: u16, _: u8) -> Subtypes {
+        let mut s = [0u16; gx_prog::filter::SUBTYPE_CELLS];
+        s[0] = match card { PEAK => MTN_ID, GLADE => FOREST_ID, _ => 0 };
+        s
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] { &[] }
     fn part(&self, _: u16, _: u8) -> Option<Part> { None }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        (FREE..=GY_RETURN).contains(&card).then(|| self.sorcery(100 + card))
+        (FREE..=FB_TAP_W).contains(&card).then(|| self.sorcery(100 + card))
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        ((100 + FREE)..=(100 + GY_RETURN)).contains(&r).then(|| self.sorcery(r))
+        ((100 + FREE)..=(100 + FB_TAP_W)).contains(&r).then(|| self.sorcery(r))
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         (card == ELF && i == 0).then(|| self.elf())
@@ -108,7 +148,7 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> { (r == 200).then(|| self.elf()) }
     fn has_casting(&self) -> bool { true }
     fn casting(&self, card: u16, _: u8) -> &[Casting] {
-        if (FREE..=GY_RETURN).contains(&card) { &self.alts[usize::from(card - FREE)] } else { &[] }
+        if (FREE..=FB_TAP_W).contains(&card) { &self.alts[usize::from(card - FREE)] } else { &[] }
     }
 }
 
@@ -121,6 +161,7 @@ struct World {
 }
 
 fn cast_code(slot: u16) -> u32 { code(class::CAST, cast::operand(slot, 0, 0)) }
+fn fb_code(slot: u16) -> u32 { code(class::CAST, cast::operand(slot, 0, FLASHBACK)) }
 fn pick_code(o: ObjRef) -> u32 { code(class::CHOOSE, u32::from(o.slot) + operand::OBJECT_BASE) }
 fn decision(o: Outcome) -> Decision {
     match o { Outcome::Decision(d) => d, other => panic!("{other:?}") }
@@ -298,4 +339,95 @@ fn hand_and_graveyard_move_alternative_costs_pay() {
     let (g0, spell) = (w.put(FILL, zone::graveyard(0)), w.put(GY_RETURN, zone::hand(0)));
     w.cast_picks(spell, &[g0]);
     assert_eq!(w.zone(g0), zone::hand(0));
+}
+
+impl World {
+    fn casts(&mut self, seat: u8) -> Vec<u32> {
+        let mut out = [0u32; 16];
+        let armed = gx_alloc::check::arm();
+        let n = self.with(|cx| {
+            let mut s = Sink::all(&mut out);
+            cast::list(cx, seat, &mut s);
+            s.count() as usize
+        });
+        assert_eq!(armed.disarm(), 0);
+        out[..n].to_vec()
+    }
+
+    fn cast_flashback(&mut self, spell: ObjRef, picks: &[ObjRef]) {
+        let mut d = self.main1();
+        let idx = self.index_of(&d, fb_code(spell.slot)).expect("flashback castable");
+        d = self.apply_armed(&d, idx);
+        for &p in picks {
+            assert_eq!(d.kind, DecisionKind::Choose);
+            let pi = self.index_of(&d, pick_code(p)).expect("pick offered");
+            d = self.apply_armed(&d, pi);
+        }
+        assert_eq!((d.kind, self.zone(spell)), (DecisionKind::Priority, zone::stack(4)));
+        for _ in 0..8 {
+            if self.g.zones[zone::stack(4) as usize].len == 0 { break; }
+            d = self.apply_armed(&d, 0);
+        }
+        assert_eq!(self.zone(spell), zone::exile(4), "exiled on leaving stack (CR 702.34a)");
+    }
+}
+
+/// CR 702.34a, 601.2h: flashback sacrificing a Mountain, sacrificing three
+/// creatures, or tapping an untapped white creature checks legality, pays the
+/// leg, resolves, and exiles the spell on leaving the stack.
+#[test]
+fn non_mana_flashback_legs_check_pay_and_exile() {
+    // 1. Sacrifice a Mountain: Forest alone is illegal; Mountain pays and is sacrificed.
+    let mut neg = World::new(20);
+    neg.main1();
+    let sp = neg.put(FB_MTN, zone::graveyard(0));
+    neg.put(GLADE, zone::battlefield(4));
+    assert!(!neg.casts(0).contains(&fb_code(sp.slot)));
+
+    let mut w = World::new(20);
+    let (sp, glade, peak) = (
+        w.put(FB_MTN, zone::graveyard(0)),
+        w.put(GLADE, zone::battlefield(4)),
+        w.put(PEAK, zone::battlefield(4)),
+    );
+    w.cast_flashback(sp, &[peak]);
+    assert_eq!((w.zone(peak), w.zone(glade)), (zone::graveyard(0), zone::battlefield(4)));
+
+    // 2. Sacrifice three creatures: two is illegal; three pays and sacrifices all three.
+    let mut neg = World::new(20);
+    neg.main1();
+    let sp = neg.put(FB_THREE, zone::graveyard(0));
+    neg.put(ELF, zone::battlefield(4));
+    neg.put(WHITE_CR, zone::battlefield(4));
+    assert!(!neg.casts(0).contains(&fb_code(sp.slot)));
+
+    let mut w = World::new(20);
+    let sp = w.put(FB_THREE, zone::graveyard(0));
+    let (c1, c2, c3) = (
+        w.put(ELF, zone::battlefield(4)),
+        w.put(WHITE_CR, zone::battlefield(4)),
+        w.put(ELF, zone::battlefield(4)),
+    );
+    w.cast_flashback(sp, &[c1, c2, c3]);
+    assert_eq!((w.zone(c1), w.zone(c2), w.zone(c3)), (zone::graveyard(0), zone::graveyard(0), zone::graveyard(0)));
+
+    // 3. Tap an untapped white creature: tapped white + untapped green is illegal;
+    //    untapped white pays and becomes tapped.
+    let mut neg = World::new(20);
+    neg.main1();
+    let sp = neg.put(FB_TAP_W, zone::graveyard(0));
+    neg.put(ELF, zone::battlefield(4));
+    let tw = neg.put(WHITE_CR, zone::battlefield(4));
+    neg.g.slots[usize::from(tw.slot)].status |= zone::status::TAPPED;
+    assert!(!neg.casts(0).contains(&fb_code(sp.slot)));
+
+    let mut w = World::new(20);
+    let (sp, green, white) = (
+        w.put(FB_TAP_W, zone::graveyard(0)),
+        w.put(ELF, zone::battlefield(4)),
+        w.put(WHITE_CR, zone::battlefield(4)),
+    );
+    w.cast_flashback(sp, &[white]);
+    assert_ne!(w.g.slots[usize::from(white.slot)].status & zone::status::TAPPED, 0);
+    assert_eq!(w.g.slots[usize::from(green.slot)].status & zone::status::TAPPED, 0);
 }

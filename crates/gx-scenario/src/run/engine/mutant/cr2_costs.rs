@@ -195,6 +195,10 @@ pub const ALL: &[(M, &[&str])] = &[
         M::GiftNeverPromised,
         &["702.174", "702.174a", "702.174j", "702.174k"],
     ),
+    (
+        M::GiftNeverPromised,
+        &["702.174j"],
+    ),
     (M::GiftForgottenOnLeaving, &["702.174b"]),
 ];
 

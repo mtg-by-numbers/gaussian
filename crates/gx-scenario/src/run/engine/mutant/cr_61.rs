@@ -53,6 +53,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EnterReadAsDie, &["603.6"]),
     (M::DiesReadAsLeave, &["700.4"]),
     (M::StaticWorksEverywhere, &["611.3", "611.3b", "604.7"]),
+    (M::StaticWorksEverywhere, &["604.7"]),
     (M::CountsEveryZone, &["609.2"]),
     (M::ResolvesOnFirstPass, &["608.1"]),
     (M::StatementsReversed, &["608.2"]),

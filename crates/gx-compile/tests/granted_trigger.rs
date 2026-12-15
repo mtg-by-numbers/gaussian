@@ -107,8 +107,8 @@ fn a_granted_leaves_trigger_compiles() {
 }
 
 #[test]
-fn own_plus_granted_past_eight_refuses() {
-    let mut abilities = vec![attacks(); 8];
+fn own_plus_granted_past_twelve_refuses() {
+    let mut abilities = vec![attacks(); 12];
     abilities.push(grant(attacks()));
     let e = compile(&card(abilities), &Subtypes::default()).expect_err("refused");
     assert_eq!(e, "engine:granted triggers");

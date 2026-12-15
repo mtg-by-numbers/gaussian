@@ -102,3 +102,28 @@ fn its_controller_reads_event_group_at_resolution() {
 fn you() -> PlayerSet {
     PlayerSet::One(PlayerRef::You)
 }
+
+/// CR 603.2, 508.3a, 603.2c: a batch of attackers at a defender is one
+/// declaration by one player, so a body reading "that player" compiles: the
+/// engine names the attacker's controller as the batch's subject. The monarch
+/// test of the event (`OnEvent`, CR 726.2) is the row's own.
+#[test]
+fn a_batch_attack_row_reads_the_attacking_player() {
+    use gx_ir::flow::Cond;
+    let ev = TriggerEvent::Batch(Box::new(TriggerEvent::AttacksDefender {
+        attackers: Filter::Any,
+        walkers: false,
+    }));
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::Intervening(Cond::OnEvent(Box::new(Cond::Monarch(PlayerRef::You)))),
+            Effect::Draw(PlayerSet::One(PlayerRef::EventSubject), Num::Fixed(1)),
+        ],
+        ..Default::default()
+    };
+    let row = layout::trigger_row(&ev, &b, &Subtypes::default()).expect("the row compiles");
+    assert_eq!(row.on, On::Attacks);
+    assert_eq!(row.cond.kind, gx_prog::spell::cond::MONARCH);
+    assert_ne!(row.this & this::BATCH, 0);
+}

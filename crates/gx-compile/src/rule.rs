@@ -109,6 +109,7 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         Rule::NoMaxHandSize
         | Rule::ExtraLands(_)
         | Rule::Hexproof
+        | Rule::FlashSpells(_)
         | Rule::UntapEachOtherStep => return None,
     })
 }

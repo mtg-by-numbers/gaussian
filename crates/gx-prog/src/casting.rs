@@ -124,6 +124,11 @@ pub mod flag {
     /// With [`REDUCE`] (CR 601.2f, 118.7a, 700.8): the reduction counts the
     /// size of the caster's party instead of permanents.
     pub const PARTY: u32 = 67_108_864;
+    /// With [`REDUCE`] and [`AT_LEAST`]: this record's condition is conjoined
+    /// with the next casting reduction record's condition (CR 601.2f, 118.7);
+    /// its own `pips` are zero and the final record of the chain applies its
+    /// reduction only when every chained condition holds.
+    pub const AND_NEXT: u32 = 134_217_728;
 }
 
 /// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
@@ -339,6 +344,12 @@ impl Casting {
     /// ([`flag::AT_LEAST`]).
     pub const fn at_least(&self) -> bool {
         self.flags & flag::AT_LEAST != 0
+    }
+
+    /// Whether this record's condition gates the next reduction record in a
+    /// conjunction chain ([`flag::AND_NEXT`], CR 601.2f, 118.7).
+    pub const fn and_next(&self) -> bool {
+        self.flags & flag::AND_NEXT != 0
     }
 
     /// Whether an [`flag::AT_LEAST`] condition reads a this-turn tally

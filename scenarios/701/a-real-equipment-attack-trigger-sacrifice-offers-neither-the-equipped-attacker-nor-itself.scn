@@ -1,0 +1,59 @@
+# A real Equipment (Oracle id d88bfa98-6869-4d64-a9d2-07a308a67fe2; the name
+# here is invented) on p1's creature: whenever the equipped creature attacks,
+# its controller may sacrifice a permanent other than that creature or the
+# Equipment, and if they do, draws. p1 controls the equipped attacker, the
+# Equipment and one other permanent. The pick offers the other permanent and a
+# done, never the attacker (CR 701.21a); picking it sacrifices it and
+# draws.
+scenario a-real-equipment-attack-trigger-sacrifice-offers-neither-the-equipped-attacker-nor-itself
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format duel
+tag combat attack trigger attach decision oracle multiplayer
+def "Stand-in Blade" oracle d88bfa98-6869-4d64-a9d2-07a308a67fe2
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Ash Bear" as @host
+card p1 battlefield "Ash Bear" as @other
+card p1 battlefield "Stand-in Blade" attached @host
+card p2 battlefield "Ash Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @host p2
+p1 attack done
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @other
+not-offered choose @host
+not-offered choose @theirs
+events Draw 0
+
+[actions]
+p1 choose @other
+
+[expect]
+zone @other graveyard
+zone @host battlefield
+count p1 hand 1
+events Draw 1

@@ -63,6 +63,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["level-up-puts-a-level-counter-at-sorcery-speed"],
     ),
     (
+        M::SorceryAbilityIgnoresTheStack,
+        &["702.87"],
+        &["level-up-puts-a-level-counter-at-sorcery-speed"],
+    ),
+    (
         M::ClassBarAddsLevelCounter,
         &["711.7"],
         &["a-class-level-bar-puts-no-level-counter-on-the-class"],

@@ -16,6 +16,7 @@ struct Tail {
     modes: Vec<u32>,
     choices: Vec<(u32, CastChoice)>,
     x: Option<u32>,
+    divisions: Vec<u32>,
     costs: Vec<(&'static str, String)>,
     producing: Option<String>,
     hold: bool,
@@ -114,6 +115,9 @@ impl Reader<'_> {
         let act = match s.word(1) {
             Some("pass") if rest == [Tok::Word("priority".into())] => Act::Pass(by),
             Some("concede") if rest.is_empty() => Act::Concede(by),
+            Some("keep") if rest == [Tok::Word("opening_hand".into())] => Act::Keep(by),
+            Some("mulligan") if rest.is_empty() => Act::Mulligan(by),
+            Some("variables") => Self::variables(by, rest, s)?,
             Some("cast") => self.cast(by, rest, s)?,
             Some("activate") => match rest {
                 [
@@ -188,13 +192,49 @@ impl Reader<'_> {
                 [Tok::Word(w)] if w == "decision" => Act::Cancel(by),
                 _ => return Err(Refusal::unsupported("action:cancel", "cancel")),
             },
-            Some(v @ ("begin_cast" | "take" | "variables" | "keep" | "mulligan")) => {
+            Some("begin_cast") => Self::begin_cast(by, rest, s)?,
+            Some(v @ "take") => {
                 return Err(Refusal::unsupported(verb_kind(v), v.to_string()));
             }
             _ => return Err(uns("action:verb", s)),
         };
         self.case.actions.push(act);
         Ok(())
+    }
+
+    /// `variables x = 1, y = 3`: each name, `=` and number, comma-separated.
+    fn variables(by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        let mut values = Vec::new();
+        for part in rest.split(|t| *t == Tok::Sym(",")) {
+            match part {
+                [Tok::Word(k), Tok::Sym("="), Tok::Int(n)] if *n >= 0 => {
+                    values.push((k.clone(), small(*n, "variable")?));
+                }
+                _ => return Err(uns("action:variables", s)),
+            }
+        }
+        Ok(Act::Variables { by, values })
+    }
+
+    /// `divisions N = [3, 2]`: each target's share of a divided amount.
+    fn divisions(l: &[Tok]) -> Result<Vec<u32>, Refusal> {
+        items(l)
+            .into_iter()
+            .map(|it| match it {
+                [Tok::Int(n)] if *n >= 0 => small(*n, "division"),
+                _ => Err(Refusal::invalid("divisions")),
+            })
+            .collect()
+    }
+
+    fn begin_cast(by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        match rest {
+            [Tok::Alias(c)] => Ok(Act::BeginCast {
+                by,
+                card: c.clone(),
+            }),
+            _ => Err(uns("action:begin_cast", s)),
+        }
     }
 
     fn payment(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
@@ -269,6 +309,32 @@ impl Reader<'_> {
                     (Err(_), _) => return Err(uns("action:choose-value", s)),
                 },
             }),
+            // `choose for $anchor choice N = color_words a b`: one word per choice.
+            [
+                Tok::Word(f),
+                Tok::Alias(_),
+                Tok::Word(c),
+                Tok::Int(_),
+                Tok::Sym("="),
+                Tok::Word(k),
+                words @ ..,
+            ] if f == "for"
+                && c == "choice"
+                && matches!(k.as_str(), "color_words" | "basic_land_words")
+                && !words.is_empty()
+                && words.iter().all(|w| matches!(w, Tok::Word(_))) =>
+            {
+                Ok(Act::ChooseWords {
+                    by,
+                    words: words
+                        .iter()
+                        .filter_map(|w| match w {
+                            Tok::Word(w) => Some(w.clone()),
+                            _ => None,
+                        })
+                        .collect(),
+                })
+            }
             // `choose for $anchor choice N = ordered [...]`: trigger ordering or ordered picks.
             [
                 Tok::Word(f),
@@ -353,6 +419,7 @@ impl Reader<'_> {
             choices: t.choices,
             costs: t.costs,
             x: t.x,
+            divisions: t.divisions,
             hold: t.hold,
             back: t.back == Some(true),
         })
@@ -521,6 +588,9 @@ impl Reader<'_> {
                     }
                 }
             }
+            (Some("divisions"), [Tok::Int(_), Tok::Sym("="), Tok::Group('[', l)]) => {
+                out.divisions = Self::divisions(l)?;
+            }
             (Some("variable"), [Tok::Word(x), Tok::Sym("="), Tok::Int(n)]) if x == "x" => {
                 out.x = Some(small(*n, "x")?)
             }
@@ -572,7 +642,6 @@ impl Reader<'_> {
                 let kind = match k {
                     "choice" => "action:choosing-choice",
                     "exile" => "action:choosing-exile",
-                    "divisions" => "action:choosing-divisions",
                     _ => "action:choosing",
                 };
                 return Err(Refusal::unsupported(kind, k.to_string()));
@@ -609,10 +678,8 @@ fn hold_only(tail: &[Tok], s: &Stmt) -> Result<bool, Refusal> {
 
 fn verb_kind(v: &str) -> &'static str {
     match v {
-        "begin_cast" => "action:begin_cast",
         "take" => "action:take",
         "variables" => "action:variables",
-        "keep" => "action:keep",
-        _ => "action:mulligan",
+        _ => "action:keep",
     }
 }

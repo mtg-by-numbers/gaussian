@@ -72,6 +72,7 @@ fn a_case_reads_with_the_profile_defaults() {
             choices: vec![],
             costs: vec![],
             x: None,
+            divisions: vec![],
             hold: true,
             back: false
         }
@@ -118,6 +119,28 @@ fn choices_combat_and_activations_read() {
             picks: PickList::Targets(vec![Target::Object("a".into())]),
         }
     );
+}
+
+#[test]
+fn variables_divisions_and_the_opening_hand_are_actions() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = hand; }}"),
+        "A keep opening_hand;\nB mulligan;\nA variables x = 1, y = 3;\n\
+         A cast $a choosing { target_group 1 = [B, A]; divisions 1 = [3, 2]; };\n\
+         A activate $a ability printed 1 choosing { variable x = 2; };",
+    ))
+    .expect("reads");
+    assert_eq!(c.actions[0], Act::Keep(0));
+    assert_eq!(c.actions[1], Act::Mulligan(1));
+    assert_eq!(
+        c.actions[2],
+        Act::Variables {
+            by: 0,
+            values: vec![("x".into(), 1), ("y".into(), 3)]
+        }
+    );
+    assert!(matches!(&c.actions[3], Act::Cast { divisions, .. } if divisions == &[3, 2]));
+    assert!(matches!(&c.actions[4], Act::Activate { x: Some(2), .. }));
 }
 
 #[test]
@@ -441,4 +464,40 @@ fn a_library_written_top_to_bottom_keeps_its_order() {
         "A pass priority;",
     );
     assert_eq!((code, kind), (Code::Unsupported, "state:zone"));
+}
+
+#[test]
+fn begin_cast_and_word_lists_read() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $s {{ owner = A; zone = hand; }}"),
+        "A begin_cast $s;\nA choose for $s choice 0 = color_words black red;\n\
+         A choose for $s choice 1 = basic_land_words island forest;",
+    ))
+    .expect("reads");
+    let words = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        c.actions,
+        [
+            Act::BeginCast {
+                by: 0,
+                card: "s".into()
+            },
+            Act::ChooseWords {
+                by: 0,
+                words: words(&["black", "red"])
+            },
+            Act::ChooseWords {
+                by: 0,
+                words: words(&["island", "forest"])
+            },
+        ]
+    );
+    assert_eq!(
+        refused("", "A begin_cast $s extra;"),
+        (Code::Unsupported, "action:begin_cast")
+    );
+    assert_eq!(
+        refused("", "A choose for $s choice 0 = dungeon \"x\";"),
+        (Code::Unsupported, "action:choose-form")
+    );
 }

@@ -218,6 +218,54 @@ fn tally(
     }))
 }
 
+/// Chained records for `Casting::If(Cond::All(conds), ReduceSelf(pips))`
+/// (CR 601.2f, 118.7): records `0..k-1` set [`flag::AND_NEXT`] with zero pips.
+pub(crate) fn conditional_all(
+    conds: &[Cond],
+    rule: &Casting,
+    st: &Subtypes,
+    earlier: &[prog::Casting],
+) -> Result<Vec<prog::Casting>, Refusal> {
+    if conds.len() < 2 || !matches!(rule, Casting::ReduceSelf(_)) {
+        return Err("engine:conditional cast cost condition".into());
+    }
+    let mut recs = Vec::with_capacity(conds.len());
+    for c in conds {
+        let rec = conditional(c, rule, st, earlier)?;
+        if !rec.at_least() || !(rec.counted() || rec.seat_counter() || rec.tally()) {
+            return Err("engine:conditional cast cost condition".into());
+        }
+        recs.push(rec);
+    }
+    let last = recs.len() - 1;
+    for rec in &mut recs[..last] {
+        rec.flags |= flag::AND_NEXT;
+        rec.pips = [0; 8];
+    }
+    Ok(recs)
+}
+
+/// Compiles `Casting::If(cond, rule)` into `rows`, chaining conjunctive
+/// reductions via [`flag::AND_NEXT`] (CR 601.2f, 118.7, 118.9).
+pub(crate) fn conditional_row(
+    cond: &Cond,
+    rule: &Casting,
+    st: &Subtypes,
+    rows: &mut crate::casting::Rows,
+) -> Result<(), Refusal> {
+    let recs = match (cond, rule) {
+        (Cond::All(cs), Casting::ReduceSelf(_)) if cs.len() >= 2 => {
+            conditional_all(cs, rule, st, &rows.records)?
+        }
+        _ => vec![conditional(cond, rule, st, &rows.records)?],
+    };
+    if rows.records.len() + recs.len() > prog::MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    rows.records.extend(recs);
+    Ok(())
+}
+
 /// CR 702.125a: a reduction counted by the caster's living opponents.
 pub(crate) fn per_opponent(m: &gx_ir::casting::Pips) -> Result<prog::Casting, Refusal> {
     Ok(prog::Casting {

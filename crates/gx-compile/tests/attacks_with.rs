@@ -104,13 +104,13 @@ fn every_other_shape_refuses_by_name() {
         draw(PlayerRef::You),
     ]);
     assert_eq!(
-        refused(with(you(), creature.clone(), 2), intervening).as_deref(),
+        refused(with(you(), creature.clone(), 2), intervening.clone()).as_deref(),
         Some("engine:attacks with an intervening if")
     );
     assert_eq!(
         refused(
             TriggerEvent::OnceEachTurn(Box::new(with(you(), creature.clone(), 2))),
-            body(vec![draw(PlayerRef::You)])
+            intervening.clone()
         )
         .as_deref(),
         Some("engine:attacks with an intervening if")
@@ -188,4 +188,25 @@ fn an_intervening_if_stands_in_for_the_count_of_creature_attackers() {
     assert_eq!((row.cond.kind, row.cond.cmp, row.cond.value), (cond::COUNT, cmp::GE, 2));
     assert_ne!(row.this & gx_prog::spell::this::BATCH, 0);
     assert_eq!(row.seat, seat::OPPONENT);
+}
+
+/// CR 603.2c, 603.2h: "whenever one or more [attackers] attack ... only once
+/// each turn" is the counted row with the once-each-turn mark beside the batch
+/// bit (it was refused as an intervening "if"), also for a filter that reads
+/// counters ("modified", CR 700.9).
+#[test]
+fn a_once_each_turn_limit_rides_beside_the_count() {
+    use gx_prog::spell::this;
+    let st = Subtypes::default();
+    let modified = Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Modified]);
+    let row = layout::trigger_row(
+        &TriggerEvent::OnceEachTurn(Box::new(with(you(), modified, 1))),
+        &body(vec![draw(PlayerRef::You)]),
+        &st,
+    )
+    .expect("the row compiles");
+    assert_eq!(row.on, On::Attacks);
+    assert_eq!(row.cond.kind, cond::COUNT);
+    assert_eq!(row.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
+    assert_eq!(row.this & this::BATCH, this::BATCH);
 }

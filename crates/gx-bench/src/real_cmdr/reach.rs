@@ -13,7 +13,7 @@ use gx_state::event::{Event, EventKind as K, push_ability};
 use gx_state::journal::{FullLog, FullLogError, FullMark, StagedLog};
 use gx_state::store::n4::Store;
 
-use crate::real::TRIGGERS;
+use crate::real::trigger_split;
 
 /// Activated-ability sources awaiting their card id (resolved by the
 /// caller against the store after each answer).
@@ -118,7 +118,10 @@ impl FullLog for Reach {
             bump(&mut self.counts.cast, ev.b as u16);
         } else if k == K::PushAbility as u8 {
             if ev.flags() & push_ability::PROGRAM_FLAG != 0 {
-                let card = ev.c().checked_sub(u32::from(TRIGGERS)).map_or(0, |r| r / 8);
+                let card = u16::try_from(ev.c())
+                    .ok()
+                    .and_then(trigger_split)
+                    .map_or(0, |(c, _)| u32::from(c));
                 bump(&mut self.counts.triggered, card as u16);
             } else if ev.flags() & push_ability::ACTIVATED_FLAG != 0 {
                 match self.pending.get_mut(self.npending) {

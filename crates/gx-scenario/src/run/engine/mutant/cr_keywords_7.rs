@@ -46,6 +46,9 @@ group! {
     DetainEndsThisTurn,
     /// Detain of several targets holds only the first (wrong, CR 701.35a).
     DetainFirstTargetOnly,
+    /// "Its activated abilities can't be activated" lowers to no rule (wrong,
+    /// CR 602.5).
+    ActivateBanIgnored,
     /// Collect evidence totals one less than printed (wrong, CR 701.59a).
     EvidenceShortByOne,
 }
@@ -66,6 +69,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::RecruitReadsTheDraw => Some("recruit-reads-the-draw"),
         M::ForageSacrificesAny => Some("forage-sacrifices-any"),
         M::ForageExilesTwo => Some("forage-exiles-two"),
+        M::ActivateBanIgnored => Some("activate-ban-ignored"),
         M::DetainKeepsAbilities => Some("detain-keeps-abilities"),
         M::DetainEndsThisTurn => Some("detain-ends-this-turn"),
         M::DetainFirstTargetOnly => Some("detain-first-target-only"),
@@ -86,6 +90,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LearnNoDraw,
         &["701.48a"],
+        &["a-real-learn-creature-may-discard-a-card-and-draws-one"],
+    ),
+    (
+        M::LearnNoDraw,
+        &["701.48"],
         &["a-real-learn-creature-may-discard-a-card-and-draws-one"],
     ),
     (
@@ -117,6 +126,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-recruit-after-a-counter-spell-discards-a-nonland-and-makes-a-soldier"],
     ),
     (
+        M::RecruitAnyDiscard,
+        &["701.70"],
+        &["a-real-recruit-after-a-counter-spell-discards-a-land-and-makes-no-soldier"],
+    ),
+    (
         M::EndureCountersOnly,
         &["701.63a"],
         &["a-real-endure-may-make-a-spirit-token-instead"],
@@ -145,6 +159,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DetainKeepsAbilities,
         &["701.35a"],
         &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
+    ),
+    (
+        M::DetainKeepsAbilities,
+        &["701.35"],
+        &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
+    ),
+    (
+        M::ActivateBanIgnored,
+        &["606.1"],
+        &["a-real-aura-bars-activating-the-enchanted-creatures-abilities"],
     ),
     (
         M::DetainEndsThisTurn,
@@ -183,6 +207,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ForageSacrificesAny, "gx-front::lower::keyword_act"),
     (M::ForageExilesTwo, "gx-front::lower::keyword_act"),
     (M::DetainKeepsAbilities, "gx-front::lower::keyword_act"),
+    (M::ActivateBanIgnored, "gx-front::lower::rule"),
     (M::DetainEndsThisTurn, "gx-front::lower::keyword_act"),
     (M::DetainFirstTargetOnly, "gx-front::lower::keyword_act"),
     (M::EvidenceShortByOne, "gx-front::lower::ability::costs"),

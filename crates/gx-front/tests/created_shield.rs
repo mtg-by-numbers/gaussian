@@ -309,6 +309,23 @@ fn all_combat_damage_with_any_source_kind_lowers() {
             gain_prevented: false,
         }))
     );
+    // CR 105.2, 615.1: "prevent all damage that sources of the chosen color
+    // would deal this turn" lowers each colour arm to `Filter::Colour`.
+    let red = r#"{"args":"Red","kind":"Color"}"#;
+    let red_dmg = created(
+        &damage(red, "Any", "Any", "Any"),
+        PREVENT,
+        "EndOfTurn",
+        "UntilExpired",
+    );
+    assert_eq!(
+        ability::effect(&red_dmg).expect("colour-filtered shield lowers"),
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::Colour(gx_front::ir::filter::Colour::R),
+            combat_only: false,
+            gain_prevented: false,
+        }))
+    );
 }
 
 /// `ObjectFilter::AttackingDefender { PlayersAndPlaneswalkers: <players> }`

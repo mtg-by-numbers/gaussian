@@ -6,6 +6,24 @@
 
 use super::*;
 
+/// Whether target slot `i` can name a player (CR 115.1, 115.4): a plain,
+/// conditional, or up-to `Any` or `Player` target.
+fn target_may_be_player(i: u8, targets: &[Target]) -> bool {
+    use gx_ir::effect::{TargetBase, TargetKind};
+    targets.get(usize::from(i)).is_some_and(|x| {
+        matches!(
+            x.kind,
+            TargetKind::Any
+                | TargetKind::Player
+                | TargetKind::GiftOnly(TargetBase::Any | TargetBase::Player)
+                | TargetKind::KickedOnly(TargetBase::Any | TargetBase::Player)
+                | TargetKind::UpTo(TargetBase::Any | TargetBase::Player, _)
+                | TargetKind::UnpaidAltOnly(TargetBase::Any | TargetBase::Player)
+                | TargetKind::PaidAltOnly(TargetBase::Any | TargetBase::Player)
+        )
+    })
+}
+
 pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match p {
         PlayerRef::You => "ctx.controller".into(),
@@ -41,6 +59,8 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER
+            } else if matches!(*o, ObjRef::Target(i) if target_may_be_player(i, t.targets)) {
+                prop::PLAYER_OR_CONTROLLER
             } else {
                 prop::CONTROLLER
             };

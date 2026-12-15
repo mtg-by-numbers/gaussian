@@ -274,7 +274,11 @@ fn check_event_reads(
     // Every event kind a trigger row listens for names a player (its seat, or
     // the controller of the object it is about, CR 603.2, 603.10a); a batch
     // row does not: one row fires once for the whole batch (CR 603.2c).
-    if c.reads_event_subject && batch {
+    // An attack row's batch is one declaration by one player (CR 508.1, 508.3a):
+    // the attacker's controller rides in the first member's subject
+    // (`gx-core::trigger::player::subject_byte`), so "that player" is that seat.
+    let one_declarer = matches!(ev, TriggerEvent::AttacksDefender { .. });
+    if c.reads_event_subject && batch && !one_declarer {
         return Err("engine:event subject on a batch trigger".into());
     }
     Ok(())

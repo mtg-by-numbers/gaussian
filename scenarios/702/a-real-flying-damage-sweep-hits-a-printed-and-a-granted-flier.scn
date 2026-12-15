@@ -1,0 +1,38 @@
+# A real sorcery that deals damage to each creature with flying hits a creature
+# with printed flying and one that only has flying from a real aura, and leaves
+# a creature without flying alone (CR 702.1d: "with flying" means the same as
+# "with a flying ability", however the keyword is held).
+scenario a-real-flying-damage-sweep-hits-a-printed-and-a-granted-flier
+cites 702.1d
+source cr-rule 702.1d
+seats 2
+format duel
+tag each filter keyword oracle
+def "Gust Stand-in" oracle 16fe0abe-04fa-4023-8ee0-043a076e78bb
+def "Sprite Stand-in" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+def "Scorpion Stand-in" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Jiao Stand-in" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Lift Stand-in" oracle 6a4068b0-fb4f-429c-a94e-47849f3eb7ef
+
+[setup]
+card p1 hand "Gust Stand-in" as @gust
+card p2 battlefield "Sprite Stand-in" as @sprite
+card p2 battlefield "Scorpion Stand-in" as @granted
+card p2 battlefield "Jiao Stand-in" as @ground
+card p2 battlefield "Lift Stand-in" attached @granted as @lift
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gust
+p1 pass
+p2 pass
+
+[expect]
+zone @sprite graveyard
+zone @granted graveyard
+zone @ground battlefield
+damage @ground 0

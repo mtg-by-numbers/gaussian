@@ -67,13 +67,11 @@ fn record_for_past_capacity_stalls() {
     let mut snaps = [Snap::ZERO; MAX_SNAPS];
     let mut n = 0;
     let res = record_for(
-        &slots,
+        (&slots, &[], 4),
         &stack,
         SRC.to_u32(),
-        [0u16; TRIG_LKI_WORDS + gx_state::facts::WORDS],
-        false,
-        &mut snaps,
-        &mut n,
+        ([0u16; TRIG_LKI_WORDS + gx_state::facts::WORDS], false),
+        (&mut snaps, &mut n),
     );
     assert_eq!(
         res,

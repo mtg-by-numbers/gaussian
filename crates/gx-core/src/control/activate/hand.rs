@@ -87,6 +87,10 @@ pub(super) fn zone_ok(ab_zone: u8, zone: u8, bf: u8) -> bool {
     // CR 702.49d: a hand ability that also names the command zone.
     let at = zone_of(zone, bf);
     if want & COMMAND != 0 && !gx_state::mutant::on("command-ability-hand-only") {
+        // CR 113.6b, 903.6: an ability of the command zone alone works nowhere else.
+        if want == COMMAND && !gx_state::mutant::on("command-ability-on-battlefield") {
+            return at == COMMAND;
+        }
         return at == COMMAND || at == want & !COMMAND;
     }
     want & !COMMAND == at

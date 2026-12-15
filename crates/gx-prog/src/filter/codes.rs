@@ -102,6 +102,10 @@ pub mod prop {
     /// 603.4, 601.2i; countered spells count, copies do not): 0 on the first
     /// turn. The operand is any seat and is ignored.
     pub const SPELLS_PREV_MAX: u8 = 32;
+    /// A seat when the operand is a seat still in the game, else the object's
+    /// controller as [`CONTROLLER`] (CR 115.4, 608.2h: "that player or that
+    /// permanent's controller" for an any-target slot).
+    pub const PLAYER_OR_CONTROLLER: u8 = 33;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
     pub const SEAT_PROPS: [u8; 9] = [
