@@ -236,9 +236,9 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         mark: crate::target::mark_of(cx.g, f, source),
         // CR 107.3a: the X the resolving spell or ability announced.
         x,
-        meld_name: crate::filter_cx::meld_name(cx.g, prog, f, source),
         ..FilterCx::default()
     };
+    crate::filter_cx::fill_names(cx.g, &cx.d.view(), prog, f, &mut fcx, 0);
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
     if f.reads_chosen() {
