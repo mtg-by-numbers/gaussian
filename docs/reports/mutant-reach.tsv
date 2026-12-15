@@ -317,7 +317,7 @@ lo8_trig	TapIgnoresTappedState,FaceDownSourceTriggers,TriggerModeListedWithoutTa
 look_count	LookCountIsOne,TriggerFilterReadsStackX		
 look_rest	CountsLookedAt,CountsTaken,IgnoresReplacement		
 look_take	LookTakeMaySkip,LookRestShown		
-look_taken	TakenReadsRest		
+look_taken	TakenReadsRest,TakenNeverNone		
 m1_counters	StunNeverReplaces	RemoveCounterFree	
 m1_l17	MonarchReadZero,MonarchReadAnySeat,MonarchReadTrueWithNone,MonarchTriggerCondIgnored	VersusNeverHolds,OppCountReadsController,HighestOnlyYours,LifeGateIgnored	
 m1_l19			BecameIsTheOldObject

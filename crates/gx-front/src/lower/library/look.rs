@@ -236,9 +236,36 @@ fn match_choose(inst: &Value, look_res: i64) -> Option<(i64, u8, Option<&Value>,
 }
 
 /// Whether a look-take chain of this module starts at `at`: the reader of
-/// `look_read` leaves it to this module's lowering, op for op.
+/// `look_read` leaves it to this module's lowering, op for op. A chain a
+/// later instruction reads the take of (a test that no card went to the hand,
+/// CR 608.2c) is `look_read`'s: its effect answers for the take.
 pub(super) fn is_look_take(ins: &[Value], at: usize) -> bool {
-    match_look_take(ins, at).is_some()
+    match match_look_take(ins, at) {
+        Some(Match::LookTake { consumed, .. }) => {
+            let r = at.checked_add(consumed).and_then(|end| {
+                let (Some(r), "Move", _) = effect_op(ins.get(end.checked_sub(2)?)?)? else {
+                    return None;
+                };
+                Some((r, end))
+            });
+            !r.is_some_and(|(r, end)| ins[end..].iter().any(|i| reads_take(i, r)))
+        }
+        other => other.is_some(),
+    }
+}
+
+/// Whether `v` holds `Transition { Before, result: r }` anywhere.
+fn reads_take(v: &Value, r: i64) -> bool {
+    match v {
+        Value::Obj(m) => {
+            (kind(v) == Some("Transition")
+                && field(args(v), "phase").str() == Some("Before")
+                && field(args(v), "result").int() == Some(r))
+                || m.iter().any(|(_, x)| reads_take(x, r))
+        }
+        Value::Arr(xs) => xs.iter().any(|x| reads_take(x, r)),
+        _ => false,
+    }
 }
 
 fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {

@@ -17,7 +17,7 @@ use super::m1_thisway::{EFFECT, Swap, index, with};
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::{args, kind, shape, Refusal};
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{Filter, ObjSet};
 
 /// The parser kinds this lane lowers: none, it only marks nodes for `m1_thisway`.
 pub const KINDS: &[&str] = &[];
@@ -29,10 +29,21 @@ pub const HOOKS: Hooks = Hooks::NONE;
 /// battlefield: the set is the objects that arrived, read as `ObjSet::Created`.
 const ENTERED: &str = "entered";
 
-/// The set a resolved `Transition` names: the arrivals when [`run`] marked it.
+/// The member `look_read::taken_mark` puts on a bare `Transition` it resolved:
+/// the cards a look took (CR 608.2c, 701.20a).
+pub(in crate::lower) const TAKEN: &str = "taken";
+
+/// The set a resolved `Transition` names: the arrivals when [`run`] marked it,
+/// the cards a look took when `look_read::taken_mark` did.
 pub(super) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
     let i = index(v)?;
-    Ok(if v.get(ENTERED).is_some() { ObjSet::Created(i) } else { ObjSet::Moved(i) })
+    Ok(if v.get(ENTERED).is_some() {
+        ObjSet::Created(i)
+    } else if v.get(TAKEN).is_some() {
+        ObjSet::MovedWhere(i, Box::new(Filter::Any))
+    } else {
+        ObjSet::Moved(i)
+    })
 }
 
 /// `n` when it is `Transition { phase: After, result: r }` read by a

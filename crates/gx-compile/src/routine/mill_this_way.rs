@@ -184,6 +184,10 @@ pub(super) fn count(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
     }
+    // Test-only wrong compile (CR 608.2c): a look that took nothing counts one.
+    if took && crate::toggle::on("look-taken-never-none") {
+        t.lines.push(format!("MAX r{acc}, r{acc}, #1"));
+    }
     Ok(format!("r{acc}"))
 }
 

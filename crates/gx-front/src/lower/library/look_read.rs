@@ -23,6 +23,7 @@ use super::{field, plain};
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::filter::number;
+use crate::lower::lanes::entered_ref::TAKEN;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::lower::lanes::m1p_look::top_take_of;
 use crate::lower::{args, empty, kind, shape};
@@ -460,10 +461,16 @@ pub(in crate::lower) fn rest_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Va
 
 /// Whether `n` is `Matching { filter, objects }` where `objects` is one
 /// unmarked `Transition { Before }` (alone, or the one member of a `Union`):
-/// the test of the kind of card a look put into the hand.
+/// the test of the kind of card a look put into the hand; or that
+/// `Transition` or `Union` bare: the count of the cards it took (a test
+/// that nothing went to the hand).
 pub(in crate::lower) fn is_taken(n: &Value) -> bool {
-    kind(n) == Some("Matching")
-        && taken_of(args(n).get("objects").unwrap_or(&Value::Null)).is_some()
+    let objects = if kind(n) == Some("Matching") {
+        args(n).get("objects").unwrap_or(&Value::Null)
+    } else {
+        n
+    };
+    taken_of(objects).is_some()
 }
 
 /// The unmarked `Transition { Before }` `objects` names, alone or as the one
@@ -483,7 +490,13 @@ fn taken_of(objects: &Value) -> Option<&Value> {
 /// that pass the filter, as they are in the hand (CR 608.2c, 400.7j, 701.20a).
 /// `Ok(None)` for any other read, which keeps its refusal.
 pub(in crate::lower) fn taken_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
-    let Some(t) = taken_of(args(n).get("objects").unwrap_or(&Value::Null)) else {
+    let bare = kind(n) != Some("Matching");
+    let objects = if bare {
+        n
+    } else {
+        args(n).get("objects").unwrap_or(&Value::Null)
+    };
+    let Some(t) = taken_of(objects) else {
         return Ok(None);
     };
     let Some(r) = args(t).get("result").and_then(Value::int) else {
@@ -508,6 +521,14 @@ pub(in crate::lower) fn taken_mark(ins: &[Value], j: usize, n: &Value) -> Swap<V
     };
     let before = instructions(&ins[..start])?.len();
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    if bare {
+        let t = with(&with(t, EFFECT, Value::Int(idx)), TAKEN, Value::Bool(true));
+        return Ok(Some(if kind(n) == Some("Union") {
+            with(n, "args", Value::Arr(vec![t]))
+        } else {
+            t
+        }));
+    }
     Ok(Some(with(
         n,
         "args",

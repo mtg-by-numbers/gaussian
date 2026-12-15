@@ -1,0 +1,66 @@
+# Four seats. A real green sorcery (Oracle id 70235727-e330-46fa-b057-ddbb55cd1ac3) looks at the
+# top five cards of its controller's library, lets them put a creature card from among them into
+# hand and the rest on the bottom, and draws a card if no card was put into the hand this way
+# (CR 608.2c, 400.7j): the later part of the effect reads what the look took, not what it left.
+# Case 1: five lands are on top; nothing can be taken, so the next card is drawn. Case 2: a
+# creature is among the top five; it is taken and no card is drawn.
+scenario a-real-look-that-takes-nothing-draws-a-card
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag look choose draw oracle multiplayer
+def "Stand-in Quest" oracle 70235727-e330-46fa-b057-ddbb55cd1ac3
+def "Stand-in Courier" oracle a07ceaca-9964-4c24-937e-090b6643b327
+def "Dim Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Quest" as @qa
+card p1 hand "Stand-in Quest" as @qb
+mana p1 {1}{G}{1}{G}
+card p1 library "Dim Marsh" x 5
+card p1 library "Filler Card" as @d
+card p1 library "Stand-in Courier" as @c
+card p1 library "Filler Card" x 3
+card p1 library "Filler Card" as @e
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 5 3
+tape pick 4 0
+tape pick 3 2
+tape pick 2 1
+tape pick 4 1
+tape pick 3 0
+tape pick 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @qa
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d hand
+
+[actions]
+p1 cast @qb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+
+[actions]
+p1 choose @c
+
+[expect]
+zone @c hand
+zone @e library
