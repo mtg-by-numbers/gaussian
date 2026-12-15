@@ -46,6 +46,7 @@ files! {
     entry_copy_chain = "entry_copy_chain.rs",
     follows_edges_a = "follows_edges_a.rs",
     follows_edges_b = "follows_edges_b.rs",
+    follows_edges_c = "follows_edges_c.rs",
     fuse_mutants = "fuse_mutants.rs",
     fx8_language = "fx8_language.rs",
     grant_canon = "grant_canon.rs",

@@ -1,0 +1,43 @@
+# Creatures can block (CR 302.5), even one that came under its controller's
+# control this turn and is summoning sick (CR 302.6 limits only attacking and
+# {T} costs). A real 2/2 creature (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) of the defending seat, sick,
+# is offered as a blocker of a real attacker.
+scenario a-real-summoning-sick-creature-still-blocks
+cites 302.5
+source cr-rule 302.5
+seats 2
+format duel
+tag combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" sick as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered attack @bear p2
+
+[actions]
+p1 attack @bear p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @cub @bear
+
+[actions]
+p2 block @cub @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @bear graveyard
+zone @cub graveyard

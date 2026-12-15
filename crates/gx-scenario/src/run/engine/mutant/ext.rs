@@ -260,6 +260,7 @@ ext_groups! {
     r6_mid::R6Mid,
     follows_edges_a::FollowsEdgesA,
     follows_edges_b::FollowsEdgesB,
+    follows_edges_c::FollowsEdgesC,
     look_take::LookTake,
     until_next_turn::UntilNextTurn,
     goad_real::GoadReal,
