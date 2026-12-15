@@ -735,4 +735,10 @@ pub enum Effect {
     /// The player takes the initiative (CR 727.2, 727.3): the designation moves
     /// to them from its holder, and taking it again counts (CR 727.5).
     TakeInitiative(crate::filter::PlayerRef),
+    // #4578 (appended)
+    /// [`Effect::MayElse`] with the named player as the one who chooses
+    /// (CR 608.2d, 608.2c): "destroy it unless its controller has it deal 2
+    /// damage to them" is this over the damage and the destroy. The steps
+    /// name their own players.
+    MayByElse(crate::filter::PlayerRef, Box<[Vec<Effect>; 2]>),
 }

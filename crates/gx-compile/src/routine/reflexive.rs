@@ -117,7 +117,7 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
             Effect::May(steps) | Effect::MayBy(_, steps) | Effect::MayOnceEachTurn(steps) => {
                 checked(steps)?
             }
-            Effect::ChooseOne(arms) | Effect::MayElse(arms) => {
+            Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayByElse(_, arms) => {
                 checked(&arms[0])? + checked(&arms[1])?
             }
             Effect::ChooseAmong(lists) => lists.iter().map(|l| checked(l)).sum::<Result<_, _>>()?,
