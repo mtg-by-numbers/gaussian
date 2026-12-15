@@ -204,6 +204,7 @@ fn has_dynamic(d: &Def) -> bool {
         && w.host_monarch_statics.is_empty()
         && w.host_colour_statics.is_empty()
         && w.source_counter_statics.is_empty()
+        && w.source_hurt_statics.is_empty()
         && w.level_band_statics.is_empty()
         && w.linked_statics.is_empty())
 }
@@ -294,6 +295,7 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
     });
     host_colours(d, off, row);
     source_counters(d, off, row);
+    source_hurt(d, off, row);
     level_bands(d, off, row);
     // CR 607.2a: the link number is the condition's argument.
     let linked = w
@@ -360,6 +362,33 @@ fn source_counters(d: &Def, off: usize, row: &mut Row) {
             };
             f.atoms_n = 1;
         }
+        if let (Some(cell), Some(slot)) = (
+            row.static_conds.get_mut(off + idx),
+            row.static_filters.get_mut(off + idx),
+        ) {
+            *cell = static_cond::SOURCE_MATCHES;
+            *slot = Some(f.with_reads());
+        }
+    }
+}
+
+/// `while-source-dealt-damage`: the `SOURCE_MATCHES` code, with the filter "was
+/// dealt damage this turn" beside it, a read of the object's this-turn history
+/// flag (CR 611.3a, 120.3).
+fn source_hurt(d: &Def, off: usize, row: &mut Row) {
+    if d.cr2_status.source_hurt_statics.is_empty() {
+        return;
+    }
+    row.static_filters.resize(row.static_conds.len(), None);
+    for &idx in &d.cr2_status.source_hurt_statics {
+        let mut f = gx_prog::filter::Filter::ANY;
+        f.atoms[0] = gx_prog::filter::Atom {
+            kind: gx_prog::filter::atom::WAS_DEALT_DAMAGE_THIS_TURN,
+            cmp: gx_prog::filter::cmp::EQ,
+            value: 1,
+            clauses: 0,
+        };
+        f.atoms_n = 1;
         if let (Some(cell), Some(slot)) = (
             row.static_conds.get_mut(off + idx),
             row.static_filters.get_mut(off + idx),
