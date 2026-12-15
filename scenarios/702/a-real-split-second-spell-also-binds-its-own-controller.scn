@@ -1,0 +1,44 @@
+# While a spell with split second is on the stack, players can't cast other
+# spells (CR 702.61a): the spell's own controller is a player too. A real
+# instant with split second (Oracle id 3e39224c-72ce-4ecc-aa17-12c071ea1f3e)
+# is cast by p1, who also holds a real instant they could pay for: it is not
+# castable by p1 on the split-second spell, and is castable again once it has
+# resolved.
+scenario a-real-split-second-spell-also-binds-its-own-controller
+cites 702.61 702.61a
+source cr-rule 702.61a
+seats 2
+format duel
+tag keyword priority stack oracle
+def "Hush Sundering" oracle 3e39224c-72ce-4ecc-aa17-12c071ea1f3e
+def "Quick Spark" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+def "Stand-in Idol" oracle e1afaef7-9fa3-4662-a95f-adfb0da9fd11
+
+[setup]
+card p1 hand "Hush Sundering" as @sunder
+card p1 hand "Quick Spark" as @spark
+card p1 battlefield "Stand-in Idol" as @target
+mana p1 {3}{G}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spark
+
+[actions]
+p1 cast @sunder target @target
+
+[expect]
+decision p1 priority main1
+count p1 stack 1
+not-castable @spark
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @target graveyard
+castable @spark

@@ -151,7 +151,6 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::EchoAskedNotRecorded, &["702.30a"]),
-    (M::CyclingHandIgnored, &["702.29"]),
     (M::AuraAttachesAnywhere, &["702.5a"]),
     (M::ExchangeLifeIgnored, &["701.12", "701.12c"]),
     (M::ExchangeControlIgnored, &["701.12b"]),
@@ -191,13 +190,18 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AdaptAlways, &["701.46a"]),
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
-    (M::CyclingHandIgnored, &["702.29a"]),
     (M::EchoAskedNotRecorded, &["702.30", "702.30a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook drops a DSL program's hand abilities only, not a real card's.
+    (
+        M::CyclingHandIgnored,
+        &["702.29", "702.29a"],
+        &["cycling-works-only-from-a-hand"],
+    ),
     // The hook intercepts only a scenario-level `op SHUFFLE`; a real card's
     // batched shuffle is compiled (`cr_compile_b` `BatchedShuffleDropped`).
     (

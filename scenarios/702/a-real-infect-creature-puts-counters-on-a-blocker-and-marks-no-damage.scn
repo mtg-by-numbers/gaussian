@@ -1,0 +1,39 @@
+# Damage dealt to a creature by a source with infect is not marked on it: its
+# controller puts that many -1/-1 counters on it (CR 702.90c). Two real 2/2
+# creatures with infect (Oracle id 02d4fe7d-ade4-40b1-b323-73a52c440525)
+# attack: p2 blocks one with a real 3/3 (Oracle id
+# 4c9f5359-249e-488b-9a7e-db1a43c2b1f4), which keeps two counters and no
+# damage, and takes the other, ending at 20 life with two poison counters.
+scenario a-real-infect-creature-puts-counters-on-a-blocker-and-marks-no-damage
+cites 702.90c
+source cr-rule 702.90c
+seats 2
+format duel
+tag combat keyword damage oracle
+def "Rot Stand-in" oracle 02d4fe7d-ade4-40b1-b323-73a52c440525
+def "Elephant Stand-in" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+
+[setup]
+card p1 battlefield "Rot Stand-in" as @blocked
+card p1 battlefield "Rot Stand-in" as @open
+card p2 battlefield "Elephant Stand-in" as @elephant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @blocked p2
+p1 attack @open p2
+p1 pass
+p2 pass
+p2 block @elephant @blocked
+p1 pass-to p1 main2
+
+[expect]
+life p2 20
+poison p2 2
+zone @elephant battlefield
+damage @elephant 0
+counter @elephant -1/-1 2

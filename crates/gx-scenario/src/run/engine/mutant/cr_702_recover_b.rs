@@ -92,6 +92,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["wither-twice-deals-minus-counters"],
     ),
     (
+        M::WitherAlsoMarksDamage,
+        &["702.80a"],
+        &["a-real-wither-creature-leaves-the-survivor-counters-and-no-damage"],
+    ),
+    (
         M::InfectHeldInfoUnread,
         &["702.90d"],
         &["a-sacrificed-infect-source-gives-poison"],
@@ -105,6 +110,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::InfectOneCounter,
         &["702.90"],
         &["infect-twice-deals-minus-counters"],
+    ),
+    (
+        M::InfectOneCounter,
+        &["702.90c"],
+        &["a-real-infect-creature-puts-counters-on-a-blocker-and-marks-no-damage"],
     ),
     (
         M::FearArtifactOnly,
