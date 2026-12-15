@@ -225,6 +225,7 @@ files! {
     pack_tactics = "pack_tactics.rs",
     page_cost_census = "page_cost_census.rs",
     pay_any = "pay_any.rs",
+    pay_by_cast = "pay_by_cast.rs",
     pay_by_doing = "pay_by_doing.rs",
     performed = "performed.rs",
     phasing = "phasing.rs",

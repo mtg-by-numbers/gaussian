@@ -95,14 +95,29 @@ fn mutant(reg: u8, seat: &str, n: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// cast of a zone's cards.
 pub(super) fn play(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x.set {
-        ObjSet::Moved(_) | ObjSet::MovedWhere(..) => cast(x, c, t),
+        ObjSet::Moved(_) | ObjSet::MovedWhere(..) => cast(x, false, c, t),
         _ => crate::effects::play_cards(x, false, c, t),
     }
 }
 
+/// A `PlayCards` that is the one cast of a "you may cast it" (CR 608.2g): the
+/// pick list of a zone's cards, or of the cards a move left, posed only when
+/// one can be cast (CR 608.2d), at its cost unless `free`.
+pub(super) fn may_cast(
+    x: &PlayCards,
+    ask: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match x.set {
+        ObjSet::Moved(_) => cast(x, ask, c, t),
+        _ => crate::effects::play_cards(x, ask, c, t),
+    }
+}
+
 /// Compiles a `PlayCards` of the cards a reveal left in set register `sN`.
-fn cast(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !x.free || x.count != 1 || t.batched || !c.adds.is_empty() {
+fn cast(x: &PlayCards, may: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if (!x.free && !may) || x.count != 1 || t.batched || !c.adds.is_empty() {
         return Err("engine:play cards set".into());
     }
     let (k, cap) = match &x.set {
@@ -117,7 +132,12 @@ fn cast(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     let pick = sacrifice::free_set(t, "play cards")?;
     let (cap, flags) = match cap {
         // CR 118.9, 608.2g: one cast of the card, the caster's choice.
-        None => ("#65535".to_owned(), CAST_FREE | CAST_ONE),
+        None => {
+            let free = if x.free { CAST_FREE } else { 0 };
+            let ask = if may { CAST_MAY } else { 0 };
+            ("#65535".to_owned(), free | CAST_ONE | ask)
+        }
+        Some(_) if !x.free => return Err("engine:play cards set".into()),
         Some(v) => {
             let (cap, _) = super::m1p::reveal::cast_cap(Some(v), c, t)?;
             let cap = cap.ok_or_else(|| Refusal::from("engine:play cards set"))?;

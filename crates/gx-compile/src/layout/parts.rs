@@ -461,7 +461,7 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                 a.iter()
                     .for_each(|v| walk_gift_targets(v, in_gift, outside));
             }
-            Effect::ChooseOne(a) | Effect::MayElse(a) => a
+            Effect::ChooseOne(a) | Effect::MayElse(a) | Effect::MayCast(a) => a
                 .iter()
                 .for_each(|v| walk_gift_targets(v, in_gift, outside)),
             Effect::ChooseAmong(a) => a

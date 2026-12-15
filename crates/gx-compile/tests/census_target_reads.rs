@@ -473,7 +473,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             effects(&arms[0], seen);
             effects(&arms[1], seen);
         }
-        Effect::ChooseOne(arms) | Effect::MayElse(arms) => {
+        Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
             effects(&arms[0], seen);
             effects(&arms[1], seen);
         }

@@ -744,4 +744,7 @@ pub enum Effect {
         /// Where the covered damage goes.
         dest: crate::shield::RedirectTo,
     },
+    // #4578 (appended)
+    /// An optional cast (CR 608.2g): the cast and the steps if cast, then the steps if not.
+    MayCast(Box<[Vec<Effect>; 2]>),
 }
