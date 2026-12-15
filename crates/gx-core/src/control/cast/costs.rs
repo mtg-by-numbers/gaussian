@@ -93,9 +93,9 @@ pub(super) fn pre_mana_alt<G: gx_state::event::EmitStore>(
     alt_leg(g, prog, slot).is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
 }
 
-/// The life leg of the flashback permission the spell in `slot` was cast with
-/// (CR 702.34a, 118.3, 601.2h); `None` for any other cast or a flashback of
-/// mana only.
+/// The non-mana leg of the flashback permission the spell in `slot` was cast
+/// with (CR 702.34a, 118.3, 601.2h); `None` for any other cast or a flashback
+/// of mana only.
 fn flashback_leg<G: gx_state::event::EmitStore>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
@@ -110,7 +110,7 @@ fn flashback_leg<G: gx_state::event::EmitStore>(
         return None;
     }
     let rec = prog.casting(card, face).iter().find(|c| c.flashback())?;
-    (rec.alt.kind == leg::LIFE).then_some(rec.alt)
+    alt_leg_kind(rec.alt.kind).then_some(rec.alt)
 }
 
 /// The leg this cast pays at stage `COSTS`: the alternative cost's non-mana
@@ -680,9 +680,10 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(have)
 }
 
-/// Whether the cast in frame `f` has a required additional [`leg::TAP_UNTAPPED`]
-/// leg to pay before the mana window (CR 601.2b, 601.2g, 601.2h): tapping
-/// before `MANA` keeps tapped permanents from also being tapped for mana.
+/// Whether the cast in frame `f` has a flashback or required additional
+/// [`leg::TAP_UNTAPPED`] leg to pay before the mana window (CR 601.2b, 601.2g,
+/// 601.2h): tapping before `MANA` keeps tapped permanents from also being
+/// tapped for mana.
 #[inline(never)]
 pub(super) fn pre_mana_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -690,8 +691,10 @@ pub(super) fn pre_mana_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     o: ObjRef,
 ) -> bool {
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-    super::required_cost::of_slot(cx.g, cx.env.derive.prog, o.slot, addl)
-        .is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
+    let prog = cx.env.derive.prog;
+    flashback_leg(cx.g, prog, o.slot).is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
+        || super::required_cost::of_slot(cx.g, prog, o.slot, addl)
+            .is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
 }
 
 /// After stage `PAY` (CR 601.2g, 601.2h): a cast with a kick's sacrifice or
@@ -720,7 +723,8 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                     || super::origin::retrace::leg(cx.g, o.slot).is_some()
                     || super::origin::jumpstart::leg(cx.g, o.slot).is_some()
                     || super::origin::escape::leg(cx.g, prog, o.slot).is_some()
-                    || flashback_leg(cx.g, prog, o.slot).is_some()))
+                    || flashback_leg(cx.g, prog, o.slot)
+                        .is_some_and(|l| l.kind != leg::TAP_UNTAPPED)))
     };
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
     // without paying the leg.

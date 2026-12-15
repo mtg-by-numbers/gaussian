@@ -104,13 +104,32 @@ pub(in crate::control::cast) fn alt_castable<
     if rec.alt.kind == 0 {
         return Ok(true);
     }
-    leg_payable::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, face), &spell, &rec.alt)
+    leg_payable::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, face), &spell, &rec.alt, true)
 }
 
-/// Whether the alternative cost's leg `l` can be paid beside `spell`'s
+/// Whether a flashback cost's non-mana leg `l` can be paid beside `spell`'s
+/// total (CR 702.34a, 601.2h, 118.3).
+pub(super) fn flashback_leg<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    spell: &Spell<'_>,
+    l: &Leg,
+) -> Result<bool, StepError> {
+    leg_payable::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, 0), spell, l, false)
+}
+
+/// Whether a casting cost's non-mana leg `l` can be paid beside `spell`'s
 /// total (CR 601.2b, 601.2h, 118.3): `n` candidates, and for a tap leg some
 /// `n` of them that leave the total payable once tapped together.
-fn leg_payable<
+pub(super) fn leg_payable<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -123,6 +142,7 @@ fn leg_payable<
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
     l: &Leg,
+    alt_paid: bool,
 ) -> Result<bool, StepError> {
     if l.kind == leg::LIFE {
         return Ok(crate::control::pay::can_pay_life(cx, seat, i32::from(l.n)));
@@ -165,7 +185,14 @@ fn leg_payable<
     if set {
         let all = cands.get(..m).unwrap_or(&[]);
         return costs::some_set(all, None, n, &mut |skip| {
-            keeps_mana::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, face), spell, skip)
+            keeps_mana::<_, _, _, _, MODS, FLEX>(
+                cx,
+                seat,
+                (slot, card, face),
+                spell,
+                skip,
+                alt_paid,
+            )
         });
     }
     let mut have = 0u16;
@@ -180,6 +207,7 @@ fn leg_payable<
                 (slot, card, face),
                 spell,
                 [Some(c), None, None, None],
+                alt_paid,
             )?;
         have += u16::from(keeps);
     }
@@ -202,6 +230,7 @@ fn keeps_mana<
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
     skip: [Option<u16>; 4],
+    alt_paid: bool,
 ) -> Result<bool, StepError> {
     let mut m = Listing::<MODS, FLEX>::new();
     let s = m
@@ -212,7 +241,14 @@ fn keeps_mana<
         let a = m.active.insert(costmods::Active::NONE);
         costmods::Active::collect(cx, seat, a)?;
     }
-    printed_testable_for(cx, seat, (slot, card, face), spell, &mut m, (false, true))
+    printed_testable_for(
+        cx,
+        seat,
+        (slot, card, face),
+        spell,
+        &mut m,
+        (false, alt_paid),
+    )
 }
 
 /// Whether the face of stack object `o` has an alternative-cost record whose
@@ -339,5 +375,5 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         timing: Timing::Instant,
         ..*spell
     };
-    leg_payable::<_, _, _, _, true, false>(cx, seat, (o.slot, card, face), &priced, &rec.alt)
+    leg_payable::<_, _, _, _, true, false>(cx, seat, (o.slot, card, face), &priced, &rec.alt, true)
 }

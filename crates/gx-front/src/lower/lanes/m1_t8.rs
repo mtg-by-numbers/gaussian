@@ -12,8 +12,9 @@
 //!   other defender set keeps today's refusal, by shape.
 //! - `Operation::CreateReplacement` whose event is a damage event to
 //!   `recipients` `Any` — either `source_kind` `Permanent` with any lowered
-//!   `sources` filter, or `source_kind` `Any` with `sources` `Any` ("prevent
-//!   all combat damage that would be dealt this turn") — whose body is one
+//!   `sources` filter, or `source_kind` `Any` with `sources` `Any` or `Color`
+//!   ("prevent all [combat] damage that [sources of the chosen color] would
+//!   deal this turn") — whose body is one
 //!   `ModifyEvent` `PreventDamage`, and whose `duration`/`limit` are
 //!   `EndOfTurn`/`UntilExpired` is a *created* shield (CR 615.1, 615.3): it
 //!   prevents the damage its `sources` filter passes, for the rest of the
@@ -77,9 +78,11 @@ pub(crate) fn created(a: &Value) -> Option<Result<CreatedShield, Refusal>> {
     let sources = field(damage, "sources");
     let source_ok = match field(damage, "source_kind").str() {
         Some("Permanent") => true,
-        // CR 615.1, 615.3, 510.2: "prevent all [combat] damage that would be
-        // dealt this turn" arrives with `source_kind: Any` and `sources: Any`.
-        Some("Any") => kind(sources) == Some("Any"),
+        // CR 615.1, 615.3, 510.2, 105.2: "prevent all [combat] damage that
+        // would be dealt this turn" arrives with `source_kind: Any` and
+        // `sources: Any`, or `sources: Color` after `sb_colour` splits a
+        // colour choice.
+        Some("Any") => matches!(kind(sources), Some("Any" | "Color")),
         _ => false,
     };
     if field(damage, "grouping").str() != Some("SourceRecipient")
