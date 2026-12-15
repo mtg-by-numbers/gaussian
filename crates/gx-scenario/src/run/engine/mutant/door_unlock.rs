@@ -140,7 +140,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DoorEffectFirstDoor,
         &["709.5g"],
-        &["an-effect-that-locks-or-unlocks-a-door-lets-its-controller-pick-the-door"],
+        &[
+            "an-effect-that-locks-or-unlocks-a-door-lets-its-controller-pick-the-door",
+            "an-effect-unlocks-a-door-of-a-room-another-effect-copied",
+        ],
     ),
     (
         M::DoorUnlockFitsOpenDoor,

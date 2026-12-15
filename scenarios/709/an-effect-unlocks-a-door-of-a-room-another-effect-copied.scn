@@ -1,0 +1,64 @@
+# A copy of a Room has both halves and no door unlocked (CR 709.5b), so an
+# effect that locks or unlocks a door of it (CR 709.5g) has its controller pick
+# among two locked doors, and the door opened is the copy's own: the Room it
+# copied keeps both doors locked. A real Room (Oracle id
+# f7574379-d10e-4bbf-b0b1-13feee753d8b) with both doors locked, a real
+# enchantment (Oracle id 87bc0b1f-49ef-4c06-9049-2c148b467882) that enters as a
+# copy of it, then a real artifact (Oracle id
+# 62320290-ac8e-4f92-bb06-3368f66ae0a9) aimed at the copy. Four seats.
+scenario an-effect-unlocks-a-door-of-a-room-another-effect-copied
+cites 709.5g 709.5b
+source cr-rule 709.5g
+seats 4
+format commander
+tag faces layouts copy choose oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Copy Stand-in" oracle 87bc0b1f-49ef-4c06-9049-2c148b467882
+def "Key Ring" oracle 62320290-ac8e-4f92-bb06-3368f66ae0a9
+
+[setup]
+card p1 graveyard "Hall Alpha" as @room
+card p1 hand "Copy Stand-in" as @clone
+card p1 battlefield "Key Ring" as @ring
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{3}{3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @room battlefield
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @room
+
+[expect]
+zone @clone battlefield
+mana-value @clone 0
+mana-value @room 0
+
+[actions]
+p1 activate @ring ability 1 target @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+mana-value @clone 3
+mana-value @room 0
