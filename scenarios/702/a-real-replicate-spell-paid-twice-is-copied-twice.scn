@@ -1,0 +1,57 @@
+# CR 702.56a: replicate is an additional cost payable any number of times, and
+# when the spell is cast the trigger copies it once for each payment. The real
+# sorcery (Oracle id 90ba0366-57ff-4dc4-a290-3925548129ce, mana cost {1}{U},
+# replicate {1}{U}, draws a card) is cast with the cost paid twice, six mana in
+# all: two copies are put on the stack, so three cards are drawn in total. A
+# copy was never cast, so it makes no copies of its own. Four seats.
+scenario a-real-replicate-spell-paid-twice-is-copied-twice
+cites 702.56a 707.10
+source cr-rule 702.56a
+seats 4
+format commander
+tag keyword cost multikicker copy oracle multiplayer
+def "Thought Train" oracle 90ba0366-57ff-4dc4-a290-3925548129ce
+
+[setup]
+card p1 hand "Thought Train" as @train
+mana p1 {U}{U}{U}{C}{C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @train kick 2
+
+[expect]
+pool p1 0
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+count p1 stack 0
