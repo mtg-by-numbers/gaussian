@@ -274,7 +274,15 @@ pub(in crate::run::engine) fn select_printed(
             }
         }
         (PrintedLine::Past { end, offset }, None) => {
-            u8::try_from(end + offset).map_or(Printed::Missing, Printed::Past)
+            let Ok(idx) = u8::try_from(end + offset) else {
+                return Printed::Missing;
+            };
+            // Past the printed lines only an ability the object has now
+            // (granted, a basic land's) is named; else none is (CR 113.1, 602.1).
+            match gx_view::act_sets::ability_at(prog, view, Some((card, face)), slot, idx) {
+                Some(_) => Printed::Past(idx),
+                None => Printed::Absent,
+            }
         }
         (PrintedLine::Past { offset, .. }, Some(want)) => {
             select_granted(prog, view, slot, (card, face), offset, chosen, Some(want))
