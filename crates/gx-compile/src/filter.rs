@@ -273,7 +273,7 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     match (owner, r) {
         // CR 108.3, 115.1: an object a chosen player owns.
         (true, Relation::TargetPlayer(k)) => relation::owned_by_target(k, neg),
-        (false, Relation::TargetPlayer(_)) => Err("engine:target player not built".into()),
+        (false, Relation::TargetPlayer(k)) => relation::controlled_by_target(k, neg),
         (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
         (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),

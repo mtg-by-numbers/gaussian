@@ -70,6 +70,19 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             ),
             1,
         )),
+        // CR 109.4, 115.1: the candidate's controller is the player chosen as
+        // earlier target `value`.
+        atom::CONTROLLER_TARGET_PLAYER => Some((
+            i16::from(
+                cx.target_seats
+                    .get(a.value as u16 as usize)
+                    .is_some_and(|&s| {
+                        let ctl = (c.sig >> sig::CTL) as u8;
+                        s != NO_TARGET_SEAT && ctl != 0 && ctl.trailing_zeros() == u32::from(s)
+                    }),
+            ),
+            1,
+        )),
         // CR 201.2a: the candidate's name is the name of earlier target `value`.
         atom::SHARES_NAME => Some((
             i16::from(

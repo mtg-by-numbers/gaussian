@@ -288,14 +288,16 @@ fn a_lasting_effect_on_a_target_players_objects_compiles() {
 }
 
 #[test]
-fn a_nested_relation_to_a_target_player_refuses() {
-    // Under a negation the relation is no loop guard: still refused by name.
-    assert_eq!(
-        refusal(Effect::Destroy(battlefield(Filter::Not(Box::new(
-            Filter::Controller(Relation::TargetPlayer(0))
-        ))))),
-        "engine:target player not built"
-    );
+fn a_nested_relation_to_a_target_player_compiles() {
+    // A negated relation is the atom's `NE` (CR 109.4, 115.1): no refusal.
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Destroy(battlefield(Filter::Not(Box::new(
+            Filter::Controller(Relation::TargetPlayer(0)),
+        ))))],
+        ..Default::default()
+    };
+    assert!(compile(&body, &Subtypes::default()).is_ok());
 }
 
 #[test]

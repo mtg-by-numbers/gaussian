@@ -174,6 +174,7 @@ fn reads(f: &Filter) -> u8 {
                     | atom::ATTACHED_TO_TARGET
                     | atom::SHARES_NAME
                     | atom::OWNER_TARGET_PLAYER
+                    | atom::CONTROLLER_TARGET_PLAYER
             )
         })
         .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
@@ -324,7 +325,7 @@ fn distinct_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             *e = if obj == 0 { c } else { obj };
         }
         if let Some(e) = chosen.get_mut(k) {
-            *e = obj;
+            *e = if obj == 0 { c } else { obj };
         }
         if distinct_from(cx, (specs, up_to), k + 1, (me, by_source), (taken, chosen))? {
             return Ok(true);
@@ -405,9 +406,8 @@ fn listed_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut skip = 0;
     while let Some(c) = nth(cx, spec, me, by_source, &chosen, skip)? {
         skip += 1;
-        let obj = object_of(cx, c);
         if let Some(e) = chosen.get_mut(i) {
-            *e = obj;
+            *e = choice_of(cx, c);
         }
         let mut ok = true;
         for j in i + 1..specs.len().min(8) {
@@ -429,8 +429,8 @@ fn listed_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The objects the stack object in slot `me` has chosen so far (0 for none,
-/// a player or no stack object), as the filter context reads them.
+/// The targets the stack object in slot `me` has chosen so far (a seat for a
+/// player, 0 for none or no stack object), as the filter context reads them.
 fn stack_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u16,
@@ -452,7 +452,8 @@ fn stack_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .iter_mut()
         .zip(cast::targets_of(cx.g, o, MAX_TARGET_REFS))
     {
-        if v >= SEAT_LIMIT && v != crate::exec::UNCHOSEN {
+        // CR 115.1: a chosen player keeps its seat, for a later spec that reads it.
+        if v != crate::exec::UNCHOSEN {
             *to = v;
         }
     }
@@ -489,7 +490,7 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(true);
         }
         if let Some(e) = chosen.get_mut(usize::from(j)) {
-            *e = object_of(cx, c);
+            *e = choice_of(cx, c);
         }
         if search(cx, specs, rest, (me, by_source), chosen)? {
             return Ok(true);
@@ -518,6 +519,18 @@ pub(crate) fn nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         true
     })?;
     Ok(found)
+}
+
+/// What a later spec reads of candidate `c` (CR 115.1, 115.3): the object's
+/// reference, or the seat of a player.
+fn choice_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    c: u32,
+) -> u32 {
+    match object_of(cx, c) {
+        0 => c,
+        obj => obj,
+    }
 }
 
 /// The `ObjRef` a candidate code names, 0 for a player (the relation compares objects).
