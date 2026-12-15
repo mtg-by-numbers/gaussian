@@ -1,0 +1,66 @@
+# Amplify 1 (CR 702.38a): as the creature enters, its controller may reveal any
+# number of cards from their hand that share a creature type with it, picked in
+# one list made before it enters (CR 614.12a); it enters with a +1/+1 counter
+# for each card revealed. Only the controller's own hand cards that share a
+# type with it are offered. The creature with amplify is the real Beast (Oracle
+# id e9ed7322-53d4-419a-809f-78824aeaf99e); the card they reveal is another real
+# Beast with amplify (7fc60ae2-75fc-49e1-9d56-aa5a43844210), and the Hound is not
+# a Beast.
+scenario amplify-reveals-cards-that-share-a-creature-type
+cites 702.38a 614.12a
+source cr-rule 702.38a
+seats 4
+format commander
+tag keyword counter oracle
+def "Amplified Beast" oracle e9ed7322-53d4-419a-809f-78824aeaf99e
+def "Hand Beast" oracle 7fc60ae2-75fc-49e1-9d56-aa5a43844210
+def "Plain Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+card p1 hand "Amplified Beast" as @rogon
+card p1 hand "Hand Beast" as @beast
+card p1 hand "Hand Beast" as @beast2
+card p1 hand "Plain Hound" as @hound
+card p2 hand "Hand Beast" as @theirs
+mana p1 {5}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rogon
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @rogon stack
+offered choose @beast
+offered choose @beast2
+not-offered choose @hound
+not-offered choose @theirs
+offered choose done
+
+[actions]
+p1 choose @beast
+
+[expect]
+zone @rogon stack
+not-offered choose @beast
+offered choose @beast2
+
+[actions]
+p1 choose @beast2
+
+# Both candidates picked: the list is done and the 4/4 enters with a counter for
+# each card revealed; the cards stay in the hand.
+[expect]
+zone @rogon battlefield
+zone @beast hand
+zone @beast2 hand
+stats @rogon 6 6

@@ -25,6 +25,7 @@ use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::replace::{self as repl, Rows};
 
 mod copy;
+pub(super) mod devour;
 use copy::{copied_value, copy_none, copy_staged};
 pub(in crate::control) use copy::{copy_choice, copy_options};
 
@@ -189,6 +190,9 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let seats = cx.seats();
     let live = cx.live_mask();
     let seat = mark_seat(cx, f, row).filter(|&s| choose::has(live, s) && usize::from(s) < seats);
+    if devour::is_pick(link) {
+        return devour::run(cx, f, (row, link, seat));
+    }
     let askable = seat.is_some()
         && if link == crate::act::entering::aura::HOST_TAG {
             // CR 303.4f: no legal object left to choose: the Aura enters

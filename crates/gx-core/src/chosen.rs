@@ -63,6 +63,14 @@ pub const REVEAL_DECLINE: u16 = 1;
 /// engine mark registry.
 pub use crate::marks::link::UNLEASH as UNLEASH_LINK;
 
+/// `LinkSet` link id on an entering permanent with devour holding the number of
+/// creatures it devoured (CR 702.82a, 702.82b), from the engine mark registry.
+pub use crate::marks::link::DEVOUR as DEVOUR_LINK;
+
+/// `LinkSet` link id of a staged amplify pick of cards to reveal (CR 702.38a),
+/// from the engine mark registry.
+pub use crate::marks::link::AMPLIFY as AMPLIFY_LINK;
+
 /// The unleash answer that declines the counter (CR 702.98a).
 pub const UNLEASH_DECLINED: u16 = 1;
 
@@ -355,4 +363,6 @@ pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
         || rec.link == RIOT_LINK
         || rec.link == REVEAL_LINK
         || rec.link == UNLEASH_LINK
+        || rec.link == DEVOUR_LINK
+        || rec.link == AMPLIFY_LINK
 }

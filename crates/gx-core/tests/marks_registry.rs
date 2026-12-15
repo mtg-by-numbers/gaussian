@@ -448,13 +448,15 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
 
 /// Engine ids the turn sweep frees with their object without being in
 /// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
-const CHOSEN_SWEPT: [u16; 6] = [
+const CHOSEN_SWEPT: [u16; 8] = [
     link::CHOSEN_TYPE,
     link::CHOSEN_COLOUR,
     link::CHOSEN_WORD,
     link::RIOT,
     link::REVEAL,
     link::UNLEASH,
+    link::DEVOUR,
+    link::AMPLIFY,
 ];
 
 /// Engine ids not freed by the turn sweep's object rule, each with the reason

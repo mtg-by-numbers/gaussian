@@ -26,8 +26,8 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use crate::chosen::{
-    CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, ENTRY_COPY_LINK,
-    MARK_PENDING, REVEAL_LINK, RIOT_LINK, UNLEASH_LINK,
+    AMPLIFY_LINK, CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK,
+    DEVOUR_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK, UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in flag order
@@ -69,6 +69,8 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | RIOT_LINK
             | REVEAL_LINK
             | UNLEASH_LINK
+            | DEVOUR_LINK
+            | AMPLIFY_LINK
             | ENTRY_COPY_LINK
     )
     .then_some(ev.b as u16)
@@ -93,6 +95,8 @@ pub(crate) fn is_ahead(link: u16) -> bool {
     link == super::chapter::READ_AHEAD_LINK
         || link == ENTRY_COPY_LINK
         || link == UNLEASH_LINK
+        || link == DEVOUR_LINK
+        || link == AMPLIFY_LINK
         || (link == RIOT_LINK && !gx_state::mutant::on("riot-asked-after-replacements"))
 }
 

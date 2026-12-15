@@ -378,6 +378,17 @@ with its own mark row.
 Cost: an entry without the flags pays one flag test in the entry rewrite,
 and a batch with no staged mark never sees the entry stage.
 
+**Devour and amplify** (CR 702.82a, 702.38a, 614.12a): "as it enters, sacrifice any number of
+creatures" and "reveal any number of cards from your hand that share a creature type with it" are
+entries (`Entry::devour`, `Entry::amplify`: the counters each pick earns) asked at the read-ahead
+stage: one `DEVOUR_LINK` or `AMPLIFY_LINK` mark after the move and one placeholder +1/+1 counter row.
+The question is one `Choose` frame of the object kind with a minimum of none and `DONE`, never a yes or
+no for each creature, over the creatures its controller controls or the cards of its hand that share a
+creature type and are not moving in the batch. `replace::entry::devour::picked` writes the answer into
+the held batch: a sacrifice (or `Reveal`) row for each pick before the entering move, the counter row
+set to N for each pick (dropped for none), and the number devoured on the mark the permanent keeps
+(CR 702.82b); the amplify mark is taken out.
+
 **Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
 a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it
 enters tapped) asked first, at the read-ahead stage. Staging inserts one `ENTRY_COPY_LINK` mark

@@ -261,6 +261,14 @@ pub mod link {
     /// rewrites the timestamp to its rank ([`is_ts_valued`]). An object-lifetime
     /// mark (CR 400.7); a mana ability keeps [`ACT_ONCE`] (`activate::costs::grant`).
     pub const ACT_ONCE_GRANT: u16 = 0x7F73;
+    /// Id on a permanent with devour (CR 702.82a, 702.82b): staged as a pending
+    /// pick of creatures to sacrifice as it enters, then holding how many
+    /// creatures it devoured, for the abilities that read it. An
+    /// object-lifetime mark (CR 400.7).
+    pub const DEVOUR: u16 = 0x7F74;
+    /// Id of a staged amplify pick of cards to reveal (CR 702.38a): `value` is
+    /// pending until the entry stage takes it out; it is never written.
+    pub const AMPLIFY: u16 = 0x7F75;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -268,6 +276,8 @@ pub mod link {
         (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),
         (ENTRY_COPY, "ENTRY_COPY"),
         (ACT_ONCE_GRANT, "ACT_ONCE_GRANT"),
+        (DEVOUR, "DEVOUR"),
+        (AMPLIFY, "AMPLIFY"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -335,6 +345,8 @@ pub mod link {
         EXERT,
         MANA_WHEN_SPENT,
         ENTRY_COPY,
+        DEVOUR,
+        AMPLIFY,
         UNEARTHED,
         ECHO,
         CHOSEN_TYPE,
