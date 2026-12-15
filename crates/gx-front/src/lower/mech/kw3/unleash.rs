@@ -11,7 +11,7 @@ use gx_ir::ability::Ability;
 use gx_ir::enter::{Choose, Entry};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Unleash"];
+pub const MECHANICS: &[&str] = &["Unleash"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it. An unleash with a cost, a filter or an

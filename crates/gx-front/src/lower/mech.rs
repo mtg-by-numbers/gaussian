@@ -58,7 +58,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 37] = [
+pub const MECHANICS: &[&str] = &[
     renown::NAME,
     "Annihilator",
     "StartYourEngines",

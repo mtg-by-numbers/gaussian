@@ -24,7 +24,7 @@ use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Transmute"];
+pub const MECHANICS: &[&str] = &["Transmute"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None` when
 /// this module does not lower it.

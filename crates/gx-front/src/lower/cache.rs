@@ -465,7 +465,7 @@ mod key_tests {
                 &tokens::KINDS,
                 &effects::KINDS,
                 mech::LOWERED,
-                &mech::MECHANICS
+                mech::MECHANICS
             )
         );
     }

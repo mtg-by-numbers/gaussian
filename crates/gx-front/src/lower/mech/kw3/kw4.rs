@@ -21,7 +21,7 @@ pub mod returns;
 pub mod suspend;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 7] = [
+pub const MECHANICS: &[&str] = &[
     "Evolve", "Undying", "Persist", "Modular", "Suspend", "Foretell", "Plot",
 ];
 

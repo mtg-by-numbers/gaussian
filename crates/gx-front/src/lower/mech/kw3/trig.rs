@@ -18,7 +18,7 @@ use gx_ir::pay::Pay;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 4] = ["Extort", "Afflict", "Storm", "Increment"];
+pub const MECHANICS: &[&str] = &["Extort", "Afflict", "Storm", "Increment"];
 
 /// The lowering of mechanic `name`, or `None` when this module has no such one.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {

@@ -29,7 +29,7 @@ use gx_ir::tokens::{CopyExcept, CopyTokens};
 use gx_ir::value::Value as Num;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 2] = ["Embalm", "Eternalize"];
+pub const MECHANICS: &[&str] = &["Embalm", "Eternalize"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None` when
 /// this module does not lower it.

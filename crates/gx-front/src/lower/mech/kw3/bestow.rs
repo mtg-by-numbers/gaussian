@@ -15,7 +15,7 @@ use gx_ir::filter::CardType;
 use gx_ir::keyword::Keyword;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 2] = ["Bestow", "BestowX"];
+pub const MECHANICS: &[&str] = &["Bestow", "BestowX"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it.

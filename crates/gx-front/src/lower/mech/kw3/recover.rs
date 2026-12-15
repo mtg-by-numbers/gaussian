@@ -22,7 +22,7 @@ use gx_ir::pay::Pay;
 use gx_ir::scoped::{ScopeZone, Scoped};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Recover"];
+pub const MECHANICS: &[&str] = &["Recover"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None` when
 /// this module does not lower it.

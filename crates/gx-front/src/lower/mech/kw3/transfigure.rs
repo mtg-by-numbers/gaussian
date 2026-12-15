@@ -22,7 +22,7 @@ use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Transfigure"];
+pub const MECHANICS: &[&str] = &["Transfigure"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None` when
 /// this module does not lower it.

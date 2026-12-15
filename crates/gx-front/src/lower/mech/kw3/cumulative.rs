@@ -20,7 +20,7 @@ use gx_ir::pay::Pay;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The mechanics this module lowers.
-pub const MECHANICS: [&str; 1] = ["CumulativeUpkeep"];
+pub const MECHANICS: &[&str] = &["CumulativeUpkeep"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), `None` when
 /// this module does not lower it.
