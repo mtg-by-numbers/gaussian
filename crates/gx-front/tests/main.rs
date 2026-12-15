@@ -168,6 +168,7 @@ files! {
     impulse = "impulse.rs",
     impulse_optional = "impulse_optional.rs",
     in_zone_exile = "in_zone_exile.rs",
+    increment = "increment.rs",
     incubate = "incubate.rs",
     indefinite_effect = "indefinite_effect.rs",
     index_fallback = "index_fallback.rs",

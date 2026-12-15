@@ -118,6 +118,12 @@ pub mod mana_spent {
     /// Flag in [`crate::spell::Cond::tally_id`] high byte: read the event's
     /// subject object rather than the ability's source (CR 603.2).
     pub const EVENT_SUBJECT: u16 = 0x0100;
+    /// Flag in the same id: compare with the source's power instead of the
+    /// row's number (CR 702.191a); a noncreature source has none, so the
+    /// test fails (CR 208.3).
+    pub const VS_POWER: u16 = 0x0200;
+    /// Flag in the same id: compare with the source's toughness (CR 702.191a).
+    pub const VS_TOUGHNESS: u16 = 0x0400;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

@@ -68,6 +68,9 @@ pub(super) enum Fold {
     /// Mana spent to cast the source (`false`) or the event's subject (`true`),
     /// query byte `arg`, compared with a number (CR 601.2h, 207.2c, 603.4).
     ManaSpent(bool, u8, Cmp, i32),
+    /// Mana spent to cast the event's subject compared with the source's
+    /// power (`false`) or toughness (`true`): increment (CR 702.191a, 603.4).
+    ManaVsSize(bool, Cmp),
     /// Seat `0` (controller), `1` (event seat) or `2` (active) has max speed
     /// (`speed >= 4`, CR 702.179e, 603.4); negated when the bool is set.
     MaxSpeed(u8, bool),
@@ -170,6 +173,7 @@ fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
         Fold::MaxSpeed(s, neg) => Fold::MaxSpeed(s, !neg),
         Fold::ManaSpent(ev, arg, op, n) => Fold::ManaSpent(ev, arg, negate(op), n),
         Fold::CastX(op, n) => Fold::CastX(negate(op), n),
+        Fold::ManaVsSize(t, op) => Fold::ManaVsSize(t, negate(op)),
         Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
         Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
         Fold::CountVsCounters(s, op, c) => Fold::CountVsCounters(s, negate(op), c),
@@ -198,6 +202,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Compare(Value::Count(a), op, Value::Count(b)) => {
             Fold::CountVs((**a).clone(), *op, (**b).clone())
         }
+        C::Compare(Value::Expr(a), op, Value::Expr(b)) => mana_vs_size(a, *op, b, k)?,
         C::Compare(Value::Count(s), op, Value::Expr(e)) => counters_vs(s, *op, e, k)?,
         C::Compare(Value::Expr(e), op, Value::Count(s)) => counters_vs(s, swap(*op), e, k)?,
         C::Compare(v, op, Value::Fixed(n)) if !matches!(v, Value::Fixed(_)) => {
@@ -247,6 +252,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::HadCounters
                         | Fold::Renowned(_)
                         | Fold::ManaSpent(..)
+                        | Fold::ManaVsSize(..)
                         | Fold::CastX(..)
                         | Fold::MaxSpeed(..),
                     )
@@ -438,6 +444,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             ..Cond::NONE
         },
         Fold::ManaSpent(ev, arg, op, n) => mana_spent_row(ev, arg, op, n)?,
+        Fold::ManaVsSize(tough, op) => mana_vs_size_row(tough, op),
         Fold::CastX(op, n) => Cond {
             kind: cond::CAST_X,
             cmp: code(op),
@@ -481,4 +488,24 @@ fn kicked_row(mask: i16, not: bool, on: Option<On>) -> Result<Cond, Refusal> {
         value: mask,
         ..Cond::NONE
     })
+}
+
+/// CR 702.191a, 603.4: mana spent to cast the event's subject against the
+/// source's power or toughness, else `k` refuses.
+fn mana_vs_size(a: &Expr, op: Cmp, b: &Expr, k: &C) -> Result<Fold, Refusal> {
+    match (a, b) {
+        (
+            Expr::ManaSpent(ObjRef::EventSubject, 0x3F),
+            Expr::Of(p @ (Prop::Power | Prop::Toughness), ObjRef::Source),
+        ) => Ok(Fold::ManaVsSize(*p == Prop::Toughness, op)),
+        _ => refuse(k),
+    }
+}
+
+/// The row of [`Fold::ManaVsSize`]: the number it compares with is read from
+/// the source when the event occurs.
+fn mana_vs_size_row(tough: bool, op: Cmp) -> Cond {
+    use gx_prog::filter::mana_spent as q;
+    let size = if tough { q::VS_TOUGHNESS } else { q::VS_POWER };
+    gx_prog::spell::mana_spent(u16::from(q::ANY) | q::EVENT_SUBJECT | size, code(op), 0)
 }

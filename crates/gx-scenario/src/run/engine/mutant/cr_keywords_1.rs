@@ -11,6 +11,12 @@ group! {
     /// Afflict costs the defending player one life, whatever N (wrong, CR
     /// 702.130a).
     AfflictLossIgnoresN,
+    /// Increment compares the mana spent with the toughness alone (wrong, CR
+    /// 702.191a).
+    IncrementToughnessOnly,
+    /// Increment puts its counter on every cast, with no test of the mana
+    /// spent (wrong, CR 702.191a, 603.4).
+    IncrementIfDropped,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -18,6 +24,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ExtortGainIsOne => Some("extort-gains-one"),
         M::AfflictLossIgnoresN => Some("afflict-loses-one"),
+        M::IncrementToughnessOnly => Some("increment-toughness-only"),
+        M::IncrementIfDropped => Some("increment-if-dropped"),
     }
 }
 
@@ -36,10 +44,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.130a"],
         &["a-real-afflict-creature-costs-the-defender-life-when-blocked"],
     ),
+    (
+        M::IncrementToughnessOnly,
+        &["702.191a"],
+        &["a-real-increment-creature-grows-when-mana-spent-beats-power-or-toughness"],
+    ),
+    (
+        M::IncrementIfDropped,
+        &["702.191a"],
+        &["a-real-increment-creature-grows-when-mana-spent-beats-power-or-toughness"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ExtortGainIsOne, "gx-front::lower::mech::kw3::trig"),
     (M::AfflictLossIgnoresN, "gx-front::lower::mech::kw3::trig"),
+    (M::IncrementToughnessOnly, "gx-front::lower::mech::kw3::trig"),
+    (M::IncrementIfDropped, "gx-front::lower::mech::kw3::trig"),
 ];
