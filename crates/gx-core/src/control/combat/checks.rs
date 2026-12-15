@@ -683,18 +683,19 @@ pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(true);
     }
     // CR 508.1f: a non-vigilance attacker taps, and a mana source's mana goes
-    // with it; a vigilance attacker does not tap, so it leaves the supply alone.
-    let taps_mana = !u.any(kw::VIGILANCE) && activate::mana_mask(cx, u.obj.slot)? != 0;
-    if no_extra && !taps_mana {
+    // with it, and it is no creature for another source's cost to tap (CR 602.2b);
+    // a vigilance attacker does not tap, so it leaves the supply alone.
+    let taps = !u.any(kw::VIGILANCE);
+    if no_extra && !taps {
         return Ok(true);
     }
     let mut need = *base;
     add_pips(&mut need, extra);
     let mut skip = [0u32; activate::SLOT_WORDS];
-    if taps_mana {
+    if taps {
         skip_slot(&mut skip, u.obj.slot);
     }
-    collect_tapped_mana_attackers(cx, &mut skip)?;
+    collect_tapped_attackers(cx, &mut skip)?;
     let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into_without(cx, seat, (skip, None), &mut supply)?;
     Ok(mana::pays(&supply, &need, admit::combat_tax(cx)))
@@ -708,9 +709,10 @@ fn skip_slot(skip: &mut [u32; activate::SLOT_WORDS], slot: u16) {
     }
 }
 
-/// Adds every already-declared non-vigilance attacker with a mana ability to
-/// `skip` (CR 508.1f, 508.1h): declaring it tapped it, so its mana is gone.
-fn collect_tapped_mana_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Adds every already-declared non-vigilance attacker to `skip` (CR 508.1f,
+/// 508.1h): declaring it taps it, so its mana is gone and it is no creature
+/// for another source's cost to tap (CR 602.2b).
+fn collect_tapped_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     skip: &mut [u32; activate::SLOT_WORDS],
 ) -> Result<(), StepError> {
@@ -722,9 +724,7 @@ fn collect_tapped_mana_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             continue;
         }
         let slot = ObjRef::from_u32(c.obj).slot;
-        if super::unit(cx, usize::from(slot)).is_some_and(|a| !a.any(kw::VIGILANCE))
-            && activate::mana_mask(cx, slot)? != 0
-        {
+        if super::unit(cx, usize::from(slot)).is_some_and(|a| !a.any(kw::VIGILANCE)) {
             skip_slot(skip, slot);
         }
     }
