@@ -507,7 +507,7 @@ fn a_leavers_own_open_cast_is_rolled_back() {
 /// CR 104.3a, 800.4a (#433): a decision only the leaver answers inside
 /// another seat's open cast makes that cast the leaver's to roll back: the
 /// departure cannot wait on it. No card of the test set poses one, so the
-/// posed decision's answerer is set by hand (read-only check).
+/// posed decision's seat is set by hand (read-only check).
 #[test]
 fn a_decision_the_leaver_answers_does_not_block_its_departure() {
     let (mut w, _) = W::new(47);
@@ -516,9 +516,24 @@ fn a_decision_the_leaver_answers_does_not_block_its_departure() {
     let d = priority_with_mana(&mut w, 0, 2);
     to_payment(&mut w, &d, card, None);
     assert!(blocked(&mut w, 1 << 2), "seat 0's cast, seat 0's choice");
-    w.g.regions().control.answerer = 2;
-    assert!(!blocked(&mut w, 1 << 2), "seat 2 must answer: no wait");
+    w.g.regions().control.seat = 2;
+    assert!(!blocked(&mut w, 1 << 2), "seat 2's own decision: no wait");
     assert!(blocked(&mut w, 1 << 1), "a third seat still waits");
+}
+
+/// CR 800.4a, 724.1 (#5601): a decision of seat 0's that seat 2 answers
+/// (seat 2 controls seat 0's turn) is not seat 2's own: seat 2 leaving
+/// still waits for seat 0's open cast, and seat 0 leaving does not.
+#[test]
+fn a_decision_another_seat_answers_is_kept_when_the_answerer_leaves() {
+    let (mut w, _) = W::new(47);
+    let card = w.put(CARD, 0, zone::hand(0));
+    w.bf(STONE, 0);
+    let d = priority_with_mana(&mut w, 0, 2);
+    to_payment(&mut w, &d, card, None);
+    w.g.regions().control.answerer = 2;
+    assert!(blocked(&mut w, 1 << 2), "the answerer leaves: seat 0's cast waits");
+    assert!(!blocked(&mut w, 1 << 0), "the decision's own seat leaves: no wait");
 }
 
 /// CR 104.3a, 800.4a, 601.2h, 734.1 (F1): seat 0 pays for a spell with
