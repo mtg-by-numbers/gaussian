@@ -109,6 +109,22 @@ pub fn gemm_nn(
     Ok(())
 }
 
+/// `out[r][c] = sum over t of a[r][t] * b[t][c]`, `t` in order (overwrites
+/// `out`, bit-exact with zeroing `out` then calling [`gemm_nn`]).
+pub fn gemm_nn_set(
+    level: Level,
+    a: &[f32],
+    b: &[f32],
+    d: Dims,
+    out: &mut [f32],
+) -> Result<(), ShapeError> {
+    len("a", d.m.checked_mul(d.k), a.len())?;
+    len("b", d.k.checked_mul(d.n), b.len())?;
+    len("out", d.m.checked_mul(d.n), out.len())?;
+    run!(level, gemm_nn_set(a, b, d, out));
+    Ok(())
+}
+
 /// `out[i][c] += sum over s of a[s][i] * b[s][c]`, `s` in order: `a` is `k`
 /// rows of `m`, `b` `k` rows of `n`, `out` `m` rows of `n`. The backward
 /// pass's weight gradient: `dw += dy^T . x` with `a = dy`, `b = x`.
@@ -123,6 +139,38 @@ pub fn gemm_tn(
     len("b", d.k.checked_mul(d.n), b.len())?;
     len("out", d.m.checked_mul(d.n), out.len())?;
     run!(level, gemm_tn(a, b, d, out));
+    Ok(())
+}
+
+/// `out[i][c] = sum over s of a[s][i] * b[s][c]`, `s` in order (overwrites
+/// `out`, bit-exact with zeroing `out` then calling [`gemm_tn`]).
+pub fn gemm_tn_set(
+    level: Level,
+    a: &[f32],
+    b: &[f32],
+    d: Dims,
+    out: &mut [f32],
+) -> Result<(), ShapeError> {
+    len("a", d.k.checked_mul(d.m), a.len())?;
+    len("b", d.k.checked_mul(d.n), b.len())?;
+    len("out", d.m.checked_mul(d.n), out.len())?;
+    run!(level, gemm_tn_set(a, b, d, out));
+    Ok(())
+}
+
+/// Exact-order reduction across slices: `dst[i] = (if accum { dst[i] } else { 0.0 }) + srcs[0][i] + srcs[1][i] + ...`
+/// in strict ascending `srcs` order.
+pub fn sum_slices(
+    level: Level,
+    dst: &mut [f32],
+    srcs: &[&[f32]],
+    accum: bool,
+) -> Result<(), ShapeError> {
+    let n = dst.len();
+    for s in srcs {
+        len("src", Some(n), s.len())?;
+    }
+    run!(level, sum_slices(dst, srcs, accum));
     Ok(())
 }
 
@@ -465,9 +513,33 @@ pub(crate) mod spec {
     }
 
     #[inline(always)]
+    pub(crate) fn gemm_nn_set(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+        out.fill(0.0);
+        gemm_nn(a, b, d, out);
+    }
+
+    #[inline(always)]
     pub(crate) fn gemm_tn(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
         for i in 0..d.m {
             rank_k(&mut out[i * d.n..][..d.n], |s| a[s * d.m + i], b, d.k, d.n);
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn gemm_tn_set(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+        out.fill(0.0);
+        gemm_tn(a, b, d, out);
+    }
+
+    #[inline(always)]
+    pub(crate) fn sum_slices(dst: &mut [f32], srcs: &[&[f32]], accum: bool) {
+        if !accum {
+            dst.fill(0.0);
+        }
+        for s in srcs {
+            for (d, &v) in dst.iter_mut().zip(*s) {
+                *d += v;
+            }
         }
     }
 
