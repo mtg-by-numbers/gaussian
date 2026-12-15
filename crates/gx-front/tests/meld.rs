@@ -138,3 +138,62 @@ fn the_melded_cards_are_the_names_the_halves_give() {
     assert!(results.is_subset(&named), "a card taken for a melded one: {results:?}");
     assert!(results.len() >= 4, "the melded cards: {}", results.len());
 }
+
+/// A meld card's ability as the release writes it, on invented names: the choice of the
+/// partner by name, the exile of the source and the pick, and the meld of what the exile made.
+fn chain(entry: &str, tail: &str) -> FaceRec {
+    let s = format!(
+        r#"{{"characteristics":{{"card_types":["Land"],"supertypes":[],"subtypes":[],"mana_cost":null,"power_toughness":null}},"abilities":[{{"kind":"Activated","args":{{"announcement":{{"modes":null,"targets":[]}},"cost":{{"parts":["TapSymbol"]}},"limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},"origin":"Ordinary","body":{{"instructions":[
+{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"ChooseObjects","args":{{"constraints":[],"count":{{"AsManyAsCan":{{"kind":"Constant","args":1}}}},"objects":{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{{"kind":"Name","args":"Left Half"}}]}}}}}},"player":{{"kind":"AbilityController"}}}}}}}}}},
+{{"kind":"Effect","args":{{"result":1,"operation":{{"kind":"Move","args":{{"destination":{{"Exile":{{"arrival":{{"counters":[],"states":[]}},"visibility":"FaceUp"}}}},"objects":{{"kind":"Union","args":[{{"kind":"One","args":{{"kind":"Source"}}}},{{"kind":"Selected","args":0}}]}},"qualifiers":[]}}}}}}}},
+{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Meld","args":{{"entry":{entry},"into":"Whole Stand In","objects":{{"kind":"Transition","args":{{"phase":"After","result":1}}}}}}}}}}}}{tail}]}}}}}}]}}"#
+    );
+    FaceRec {
+        oracle_id: STAND_IN.into(),
+        name: "Right Half".into(),
+        pool: true,
+        layout: "meld".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Absent".into(),
+        meld: Some(("Left Half".into(), "Whole Stand In".into())),
+        card: parse(s.as_bytes()).expect("sample JSON parses"),
+    }
+}
+
+#[test]
+fn the_choose_exile_meld_chain_lowers_to_one_meld() {
+    let l = lower::lower(&chain(PLAIN, "")).expect("the chain lowers");
+    let Ability::Activated { body, .. } = &l.abilities[0] else { panic!("activated") };
+    let [Effect::Meld { objects, into }] = body.effects.as_slice() else {
+        panic!("one meld: {:?}", body.effects);
+    };
+    assert_eq!(into, "Whole Stand In");
+    let ObjSet::Zone { filter, .. } = objects else { panic!("a zone set") };
+    assert!(format!("{filter:?}").contains("Named(\"Left Half\")"), "{filter:?}");
+}
+
+#[test]
+fn a_chain_with_another_arrival_or_a_later_read_keeps_its_refusal() {
+    let tapped = r#"{"controller":null,"tapped":true,"counters":[],"states":[]}"#;
+    assert!(lower::lower(&chain(tapped, "")).is_err());
+    let reads = r#",{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Reveal","args":{"objects":{"kind":"Selected","args":0}}}}}"#;
+    assert!(lower::lower(&chain(PLAIN, reads)).is_err());
+}
+
+#[test]
+fn a_name_that_is_not_the_partners_refuses() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("meld: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = gx_front::census::Schema::new(&rel.schema).expect("schema");
+    let mut f = chain(PLAIN, "");
+    assert!(lower::judge_card(&schema, &[&f]).is_ok(), "the partner's own name is the pair's");
+    f.meld = Some(("Another Half".into(), "Whole Stand In".into()));
+    assert!(lower::judge_card(&schema, &[&f]).is_err(), "the compiler holds no other name");
+    f.meld = None;
+    assert!(lower::judge_card(&schema, &[&f]).is_err());
+}

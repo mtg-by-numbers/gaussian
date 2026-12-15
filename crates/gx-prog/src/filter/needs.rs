@@ -137,7 +137,7 @@ pub(super) const fn extra_reads(
         // CR 702.51a: the face the copy value names.
         atom::FAMILY => (cf::CHARS_COPY, 0, 0),
         // CR 201.2a: the candidate's name.
-        atom::SHARES_NAME => (cf::CHARS_NAME, 0, 0),
+        atom::SHARES_NAME | atom::MELD_PARTNER => (cf::CHARS_NAME, 0, 0),
         _ => (cf::CHARS_PT, 0, 0),
     }
 }

@@ -83,6 +83,16 @@ pub(crate) fn filter_ref_regs_with(
     filter_ref_regs_in(c, f, t, shared, false)
 }
 
+/// [`filter_ref_regs`] for an `Effect::Meld`'s set, where a name is the partner's.
+pub(crate) fn filter_ref_partner(
+    c: &mut Compiled,
+    f: &Filter,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let pf = filter::compile_partner(f, t.st)?;
+    Ok(super::place_filter(c, &pf))
+}
+
 fn filter_ref_regs_in(
     c: &mut Compiled,
     f: &Filter,

@@ -198,6 +198,8 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         | Effect::PutFromHand { upto: 1, .. }
         | Effect::LookAtRandomInHand { .. }
         | Effect::PutAttacking { .. } => true,
+        // "Choose a card named X, exile it and this, meld them": the one pick (`lanes::meld_chain`).
+        Effect::Meld { .. } => true,
         // "Create a token, then attach this to it": the one token created.
         Effect::CreateTokenAndAttach(_) => true,
         // "Attach this to a permanent of your choice": the one pick (`lanes::sb_host`).

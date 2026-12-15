@@ -32,6 +32,17 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
     let [front, rest @ ..] = faces else {
         return Err(vec!["Layout::missing".into()]);
     };
+    // CR 701.42b, 201.2a: the one name a lowered card may test is its meld partner's, since
+    // the compiler reads that name from the program's pair and holds no other.
+    // Another card's name test lowers as before: the compiler refuses a name outside a meld set.
+    let partner = front.meld.as_ref().map(|m| m.0.as_str());
+    if front.layout == "meld"
+        && faces
+            .iter()
+            .any(|f| super::meld::foreign_name(&f.card, partner))
+    {
+        return Err(vec![shape("name filter")]);
+    }
     if rest.is_empty() {
         // CR 701.42, 712.1: a meld card, and the card two of them make, is one record each;
         // the partner and the melded card come from the record's context.

@@ -165,6 +165,13 @@ pub const OWNER_TARGET_PLAYER: u8 = 35;
 /// `EQ` it is, `NE` it is not. Read against
 /// [`Candidate::attached_to`](super::Candidate::attached_to).
 pub const ATTACHED_ANY: u8 = 36;
+/// The candidate is the meld partner of the ability's source card (CR 701.42b,
+/// 201.2a): `EQ` it is, `NE` it is not. Reads
+/// [`Candidate::name`](super::Candidate::name) against
+/// [`FilterCx::meld_name`](super::FilterCx::meld_name), the name of the card
+/// `Program::meld_pair` gives the source; a source with no pair matches nothing
+/// (`EQ` false, `NE` true).
+pub const MELD_PARTNER: u8 = 37;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -207,6 +214,7 @@ pub const ALL: &[(u8, &str)] = &[
     (SHARES_NAME, "SHARES_NAME"),
     (OWNER_TARGET_PLAYER, "OWNER_TARGET_PLAYER"),
     (ATTACHED_ANY, "ATTACHED_ANY"),
+    (MELD_PARTNER, "MELD_PARTNER"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

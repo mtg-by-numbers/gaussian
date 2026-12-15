@@ -99,6 +99,8 @@ pub(crate) struct Scratch<'a> {
     x: std::cell::Cell<bool>,
     /// `(value, register)` pairs a routine computed before the op.
     pub(crate) regs: &'a [(Value, u8)],
+    /// Whether the site is a meld set, where `Filter::Named` is the partner's name.
+    pub(crate) partner: bool,
 }
 
 /// The `needs` bits ([`needs::X`], [`needs::OPERANDS`], [`needs::TARGETS`])
@@ -389,8 +391,12 @@ pub(super) fn literal(
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
-        // #3940: the name test has no program atom yet.
-        Filter::Named(_) => return Err("engine:name filter".into()),
+        // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
+        // source's meld partner, so the compiler names no card id: the engine reads
+        // the partner through `Program::meld_pair` (`FilterCx::meld_name`). At any
+        // other site the name has no atom (#3940).
+        Filter::Named(_) if !sx.partner => return Err("engine:name filter".into()),
+        Filter::Named(_) => Lit::Atom(atom::MELD_PARTNER, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 903.3, 903.3d: the slot's commander marker, never a characteristic.
         Filter::Commander => Lit::Atom(atom::COMMANDER, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 607.2, 614.1c: the source's own entry choice, read through the
@@ -565,6 +571,16 @@ pub fn compile_regs(
 ) -> Result<pf::Filter, Refusal> {
     let sx = Scratch {
         regs,
+        ..Scratch::default()
+    };
+    compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
+}
+
+/// [`compile_regs`] for the set an `Effect::Meld` chooses from (CR 701.42a): the
+/// one site where `Filter::Named` compiles, to the meld-partner atom.
+pub fn compile_partner(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    let sx = Scratch {
+        partner: true,
         ..Scratch::default()
     };
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)

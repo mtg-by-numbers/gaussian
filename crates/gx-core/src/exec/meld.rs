@@ -130,7 +130,11 @@ impl Exec<'_> {
         };
         let ok = [(sa_i, sl_a), (sb_i, sl_b)]
             .iter()
-            .all(|&(i, s)| u32::from(ctl(i)) == you && u32::from(s.owner()) == you)
+            // Engine point (CR 701.42a): wrong, a card another player owns or controls melds.
+            .all(|&(i, s)| {
+                (u32::from(ctl(i)) == you && u32::from(s.owner()) == you)
+                    || gx_state::mutant::on("meld-takes-others-cards")
+            })
             && !each::left(g, sl_a.owner());
         if !ok {
             return self.kill_pair(args.0, args.1);
@@ -149,7 +153,7 @@ impl Exec<'_> {
     fn meld_enter<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         (g, d, log, chance): Run<'_, G, L, C>,
-        (a, b, meld_card): Args,
+        (a, b, named): Args,
         (sa_i, sb_i): (usize, usize),
         pc: u16,
     ) -> Result<(), ExecError>
@@ -164,6 +168,12 @@ impl Exec<'_> {
             status::TOKEN | status::COPY | status::CARRIED,
             self.work.derive.prog,
         );
+        // Card 0 asks for the card the first card's pair makes (CR 701.42b, 713.1),
+        // so a compiled routine names no card id.
+        let meld_card = match named {
+            0 => prog.meld_pair(sl_a.card).map_or(0, |(_, m)| m),
+            m => m,
+        };
         let back = prog.face(meld_card, 0);
         let pair_ok = [(sl_a, sl_b), (sl_b, sl_a)].iter().all(|(x, y)| {
             x.zone == ex
@@ -176,6 +186,7 @@ impl Exec<'_> {
                     || gx_state::mutant::on("meld-ignores-pair"))
         });
         if !(pair_ok
+            && meld_card != 0
             && sl_a.card != sl_b.card
             && usize::from(owner) < n
             && !each::left(g, owner)

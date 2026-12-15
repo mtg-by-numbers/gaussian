@@ -23,6 +23,25 @@ mod read;
 pub(crate) mod regs;
 pub(crate) mod targets;
 
+/// The name id of the meld partner of `source`'s card (CR 701.42b, 201.2a), read
+/// through `Program::meld_pair`, for a filter with a meld-partner atom; 0 (no
+/// name) for any other filter, a source that is gone and a card with no pair.
+pub(crate) fn meld_name<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    f: &Filter,
+    source: u32,
+) -> u32 {
+    if !f.reads_meld_partner() || gx_state::mutant::on("meld-partner-unread") {
+        return 0;
+    }
+    let slots = g.regions().slots;
+    gx_state::store::resolve(slots, gx_state::store::ObjRef::from_u32(source))
+        .and_then(|si| slots.get(usize::from(si)))
+        .and_then(|sl| prog.meld_pair(sl.card))
+        .map_or(0, |(partner, _)| prog.face(partner, 0).name)
+}
+
 /// The filter context for testing `f` for a spell or ability controlled by
 /// seat `by`, whose source is `source` (an `ObjRef`, 0 for none) and whose
 /// stack object is `q` (CR 608.2b): exactly what a per-candidate build would
@@ -79,6 +98,7 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         },
         ..FilterCx::default()
     };
+    fx.meld_name = meld_name(cx.g, cx.env.derive.prog, f, source);
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
     if f.reads_chosen() {
