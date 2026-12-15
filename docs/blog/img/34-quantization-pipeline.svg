@@ -1,86 +1,61 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="a34c" viewBox="0 0 720 348" width="720" height="348" role="img" aria-label="Exact-integer quantization-aware training datapath and cross-backend parity. Activations on u7 (0 to 127) multiply weights on i8 (-127 to 127) into an i32 accumulator, add card-table rows and bias, and pass through gx_simd::requant to either clamped u7 layers or Q16 head logits guarded by dynamic policy_shift_min(k). Verified across AVX-512, scalar, and CUDA at 0 share diff and 0 logit diff over 6 of 6 mlp/2 models on 500 real Commander observations (3,237 options), with -0.01 to -0.08 percentage points OOS top-1 drop vs f32 and 246,400 obs/s integer GPU throughput."><title>Exact-integer QAT datapath and zero-diff parity across AVX-512, scalar, and CUDA</title><style>.a34c text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a34c .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a34c .b{font-weight:600;font-size:13px}.a34c .s{font-weight:600}.a34c .sm{font-size:10px}.a34c .mono{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:10.5px}.a34c .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a34c .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a34c .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.5}.a34c .q{fill:color-mix(in srgb,#b07d00 12%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a34c .t1{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.a34c .t2{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.a34c .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a34c .ka{stroke:var(--svg-accent,#0b6e69);stroke-width:1.6;fill:none}.a34c .ah{fill:var(--svg-muted,#5d6570)}.a34c .aa{fill:var(--svg-accent,#0b6e69)}@media (prefers-color-scheme: dark){.a34c text{fill:#dde2e7}.a34c .mu{fill:#9aa3ad}.a34c .ch{fill:#14181c;stroke:#353c43}.a34c .st{fill:#1c2126;stroke:#353c43}.a34c .ok{fill:#15302e;stroke:#5ec4bc}.a34c .q{fill:#33280f}.a34c .t1{fill:#1a2a45}.a34c .t2{fill:#16301f}.a34c .ln{stroke:#9aa3ad}.a34c .ah{fill:#9aa3ad}.a34c .ka{stroke:#5ec4bc}.a34c .aa{fill:#5ec4bc}}</style>
-<defs>
-  <marker id="a34c-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
-  <marker id="a34c-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker>
-</defs>
+<defs><marker id="a34c-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a34c-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker></defs>
 <text class="b" x="0" y="16">Exact-integer QAT pipeline and cross-backend parity</text>
 <text class="mu" x="0" y="33">Forward pass runs on integer arithmetic; straight-through gradients update float shadow weights during training</text>
-
-<!-- Top pipeline -->
 <rect class="t1" x="0" y="54" width="114" height="84" rx="7"/>
 <text class="s" x="57" y="75" text-anchor="middle">Activations</text>
 <text class="mono" x="57" y="95" text-anchor="middle">u7: 0..=127</text>
 <text class="mu sm" x="57" y="112" text-anchor="middle">encoded grid</text>
 <text class="mu sm" x="57" y="126" text-anchor="middle">0 to 1.0 scale</text>
-
 <path class="ln" d="M114 96 L136 96" marker-end="url(#a34c-a)"/>
 <text class="s" x="125" y="88" text-anchor="middle">×</text>
-
 <rect class="t1" x="136" y="54" width="118" height="84" rx="7"/>
 <text class="s" x="195" y="75" text-anchor="middle">Weights</text>
 <text class="mono" x="195" y="95" text-anchor="middle">i8: -127..127</text>
 <text class="mu sm" x="195" y="112" text-anchor="middle">STE float shadow</text>
 <text class="mu sm" x="195" y="126" text-anchor="middle">scale per layer</text>
-
 <path class="ln" d="M254 96 L274 96" marker-end="url(#a34c-a)"/>
-
 <rect class="q" x="274" y="54" width="128" height="84" rx="7"/>
 <text class="s" x="338" y="75" text-anchor="middle">GEMM + Bias</text>
 <text class="mono" x="338" y="95" text-anchor="middle">i32 accum</text>
 <text class="mu sm" x="338" y="112" text-anchor="middle">+ card table rows</text>
 <text class="mu sm" x="338" y="126" text-anchor="middle">before requant</text>
-
 <path class="ln" d="M402 96 L422 96" marker-end="url(#a34c-a)"/>
-
 <rect class="ok" x="422" y="54" width="134" height="84" rx="7"/>
 <text class="s" x="489" y="75" text-anchor="middle">Integer Requant</text>
 <text class="mono" x="489" y="95" text-anchor="middle">(sum * m) &gt;&gt; s</text>
 <text class="mu sm" x="489" y="112" text-anchor="middle">ties to even</text>
 <text class="mu sm" x="489" y="126" text-anchor="middle">zero float drift</text>
-
-<!-- Fork to Hidden vs Heads -->
 <path class="ln" d="M556 80 L580 71" marker-end="url(#a34c-a)"/>
 <path class="ln" d="M556 112 L580 124" marker-end="url(#a34c-a)"/>
-
 <rect class="st" x="580" y="48" width="140" height="44" rx="6"/>
 <text class="s" x="590" y="67">Hidden: clamp u7</text>
 <text class="mu sm" x="590" y="83">0..=127 to next layer</text>
-
 <rect class="t2" x="580" y="100" width="140" height="54" rx="6"/>
 <text class="s" x="590" y="118">Heads: Q16 logits</text>
 <text class="mu sm" x="590" y="133">softmax_q16 (value)</text>
 <text class="mono sm" x="590" y="146">dynamic shift guard</text>
-
-<!-- Bottom parity panel -->
 <rect class="ch" x="0" y="176" width="720" height="142" rx="8"/>
 <text class="s" x="16" y="200">Bit-exact execution across three independent backends</text>
-
 <rect class="t2" x="16" y="214" width="146" height="46" rx="6"/>
 <text class="s" x="89" y="234" text-anchor="middle">CPU AVX-512</text>
 <text class="mu sm" x="89" y="250" text-anchor="middle">SIMD vector kernel</text>
-
 <rect class="t2" x="176" y="214" width="146" height="46" rx="6"/>
 <text class="s" x="249" y="234" text-anchor="middle">CPU Scalar</text>
 <text class="mu sm" x="249" y="250" text-anchor="middle">reference parity check</text>
-
 <rect class="t1" x="336" y="214" width="146" height="46" rx="6"/>
 <text class="s" x="409" y="234" text-anchor="middle">GPU CUDA</text>
 <text class="mu sm" x="409" y="250" text-anchor="middle">246,400 obs/s (B=1024)</text>
-
-<!-- Convergence lines -->
 <path class="ka" d="M162 237 L174 237"/>
 <path class="ka" d="M322 237 L334 237"/>
 <path class="ka" d="M482 237 L502 237" marker-end="url(#a34c-g)"/>
-
 <rect class="ok" x="504" y="190" width="202" height="114" rx="7"/>
 <text class="b" x="605" y="214" text-anchor="middle">0 share · 0 logit diff</text>
 <text class="mu" x="605" y="234" text-anchor="middle">6 / 6 mlp/2 models verified</text>
 <text class="mu" x="605" y="251" text-anchor="middle">500 Commander obs (3,237 opts)</text>
 <text class="s" x="605" y="273" text-anchor="middle">−0.01 to −0.08 pp vs f32</text>
 <text class="mu sm" x="605" y="290" text-anchor="middle">98.4–99.2% OOS top-1 match</text>
-
 <text class="mu" x="16" y="286">Batch-invariant · zero leaf allocation · pinned golden digests verified on load</text>
 <text class="mu" x="16" y="303">GPU throughput (RTX PRO 6000): 775,695 obs/s float · 246,400 obs/s integer</text>
-
 <text class="mu" x="0" y="338">Dynamic shift guard widens the exponent floor past width 64 so wider policy heads stay safely inside 32-bit integers.</text>
 </svg>

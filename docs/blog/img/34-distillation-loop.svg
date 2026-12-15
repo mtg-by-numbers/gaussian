@@ -1,51 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="a34e" viewBox="0 0 720 358" width="720" height="358" role="img" aria-label="Four-stage teacher-to-student distillation loop. Stage 1 trains the GPU Entity GNN teacher with bf16 2-pass PPO and ping-pong GPU-batched IS-MCTS (22 to 32.7 games/s, 1,017 leaves/s). Stage 2 records paired student observations with softened teacher move preferences and smooth continuous four-seat win-share values. Stage 3 fits a 41 to 151 KiB i8 student with KL policy distillation plus continuous value cross-entropy and an outcome anchor, exporting a pinned net file. Stage 4 verifies 0-diff parity and deploys inside CPU search."><title>Four-stage GPU teacher to exact-integer CPU student distillation loop</title><style>.a34e text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a34e .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a34e .b{font-weight:600;font-size:13px}.a34e .s{font-weight:600}.a34e .sm{font-size:10px}.a34e .wt{fill:#fff;font-size:11.5px;font-weight:700}.a34e .mono{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:10.5px}.a34e .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.4}.a34e .q{fill:color-mix(in srgb,#b07d00 12%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.3}.a34e .t1{fill:color-mix(in srgb,#2f6fd6 13%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.3}.a34e .t2{fill:color-mix(in srgb,#1f8a4c 13%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.3}.a34e .c1{fill:#2f6fd6}.a34e .c2{fill:#1f8a4c}.a34e .c3{fill:#b07d00}.a34e .a{fill:var(--svg-accent,#0b6e69)}.a34e .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.5;fill:none}.a34e .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.3;stroke-dasharray:4 3;fill:none}.a34e .ah{fill:var(--svg-muted,#5d6570)}.a34e .aa{fill:var(--svg-accent,#0b6e69)}@media (prefers-color-scheme: dark){.a34e text{fill:#dde2e7}.a34e .mu{fill:#9aa3ad}.a34e .ok{fill:#15302e;stroke:#5ec4bc}.a34e .q{fill:#33280f}.a34e .t1{fill:#1a2a45}.a34e .t2{fill:#16301f}.a34e .a{fill:#5ec4bc}.a34e .ln{stroke:#9aa3ad}.a34e .dl{stroke:#5ec4bc}.a34e .ah{fill:#9aa3ad}.a34e .aa{fill:#5ec4bc}.a34e .wt{fill:#fff}}</style>
-<defs>
-  <marker id="a34e-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
-  <marker id="a34e-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker>
-</defs>
+<svg xmlns="http://www.w3.org/2000/svg" class="a34e" viewBox="0 0 720 358" width="720" height="358" role="img" aria-label="Four-stage teacher-to-student distillation loop. Stage 1 trains the GPU Entity GNN teacher with bf16 2-pass PPO and ping-pong plus virtual-loss GPU-batched IS-MCTS (22 to 32.7 games/s, 10.7k leaves/s). Stage 2 stream-compresses paired student observations (.gxdistill.zst, 48 to 89x) with softened teacher move preferences and smooth continuous four-seat win-share values. Stage 3 fits a 41 to 151 KiB cards=0 or rows/4-table i8 student with KL policy distillation plus continuous value cross-entropy and an outcome anchor, exporting a pinned net file. Stage 4 verifies 0-diff parity and deploys inside CPU search, hitting 75.6% pure neural Pauper and 53.9% direct H2H vs heuristic on CPU, and 34.38% live 4-top Commander soft prior (+7.0 pp)."><title>Four-stage GPU teacher to exact-integer CPU student distillation loop</title><style>.a34e text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a34e .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a34e .b{font-weight:600;font-size:13px}.a34e .s{font-weight:600}.a34e .sm{font-size:10px}.a34e .wt{fill:#fff;font-size:11.5px;font-weight:700}.a34e .mono{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:10.5px}.a34e .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.4}.a34e .q{fill:color-mix(in srgb,#b07d00 12%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.3}.a34e .t1{fill:color-mix(in srgb,#2f6fd6 13%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.3}.a34e .t2{fill:color-mix(in srgb,#1f8a4c 13%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.3}.a34e .c1{fill:#2f6fd6}.a34e .c2{fill:#1f8a4c}.a34e .c3{fill:#b07d00}.a34e .a{fill:var(--svg-accent,#0b6e69)}.a34e .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.5;fill:none}.a34e .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.3;stroke-dasharray:4 3;fill:none}.a34e .ah{fill:var(--svg-muted,#5d6570)}.a34e .aa{fill:var(--svg-accent,#0b6e69)}@media (prefers-color-scheme: dark){.a34e text{fill:#dde2e7}.a34e .mu{fill:#9aa3ad}.a34e .ok{fill:#15302e;stroke:#5ec4bc}.a34e .q{fill:#33280f}.a34e .t1{fill:#1a2a45}.a34e .t2{fill:#16301f}.a34e .a{fill:#5ec4bc}.a34e .ln{stroke:#9aa3ad}.a34e .dl{stroke:#5ec4bc}.a34e .ah{fill:#9aa3ad}.a34e .aa{fill:#5ec4bc}.a34e .wt{fill:#fff}}</style>
+<defs><marker id="a34e-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a34e-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aa"/></marker></defs>
 <text class="b" x="0" y="16">Four-stage GPU teacher to exact-integer CPU student distillation loop</text>
 <text class="mu" x="0" y="33">Decouples GPU representation scale (~2.5M Entity GNN) from CPU search-leaf latency (41–151 KiB i8 student)</text>
-
-<!-- Stage 1 -->
 <rect class="t1" x="0" y="52" width="328" height="118" rx="8"/>
 <circle class="c1" cx="22" cy="74" r="10"/><text class="wt" x="22" y="78" text-anchor="middle">1</text>
 <text class="s" x="40" y="78">Train GPU Entity GNN Teacher</text>
 <text class="mu" x="14" y="101">2-pass clipped PPO + GPU-batched IS-MCTS</text>
-<text class="mu" x="14" y="120">Ping-pong batching: 22–32.7 games/s, 1,017 leaves/s</text>
+<text class="mu" x="14" y="120">Ping-pong + VL batching: 22–32.7 g/s, 10.7k leaves/s</text>
 <text class="mu" x="14" y="139">Within-game leaf batching keeps 100-sim pods full</text>
 <text class="mono sm" x="14" y="157">EntityGraphNet (~2.5M params, 128-wide)</text>
-
-<!-- 1 -> 2 -->
 <path class="ln" d="M328 111 L388 111" marker-end="url(#a34e-a)"/>
 <text class="mu sm" x="358" y="104" text-anchor="middle">rollout</text>
-
-<!-- Stage 2 -->
 <rect class="q" x="392" y="52" width="328" height="118" rx="8"/>
 <circle class="c3" cx="414" cy="74" r="10"/><text class="wt" x="414" y="78" text-anchor="middle">2</text>
 <text class="s" x="432" y="78">Record Paired Soft Targets</text>
 <text class="mu" x="406" y="101">Student board features paired with teacher state</text>
 <text class="mu" x="406" y="120">Soft move preferences across all legal options</text>
 <text class="mu" x="406" y="139">Smooth 4-seat win share (cures 1-pass noise)</text>
-<text class="mono sm" x="406" y="157">Paired training corpus</text>
-
-<!-- 2 -> 3 -->
+<text class="mono sm" x="406" y="157">.gxdistill.zst corpus (48–89× zstd)</text>
 <path class="ln" d="M556 170 L556 206" marker-end="url(#a34e-a)"/>
 <text class="mu sm" x="564" y="192">paired batch</text>
-
-<!-- Stage 3 -->
 <rect class="ok" x="392" y="210" width="328" height="118" rx="8"/>
 <circle class="a" cx="414" cy="232" r="10"/><text class="wt" x="414" y="236" text-anchor="middle">3</text>
 <text class="s" x="432" y="236">QAT-Distill Compact i8 Student</text>
 <text class="mu" x="406" y="259">Policy KL + value cross-entropy + outcome anchor</text>
 <text class="mu" x="406" y="278">Exact integer forward pass + LayerNorm + 3 heads</text>
 <text class="mu" x="406" y="297">Exports 41–151 KiB gxnet/2 file with golden digests</text>
-<text class="mono sm" x="406" y="315">mlp/2-S (42 KiB) .. mlp/2-M (151 KiB)</text>
-
-<!-- 3 -> 4 -->
+<text class="mono sm" x="406" y="315">41–151 KiB (cards=0) or +rows/4 tables</text>
 <path class="ln" d="M392 269 L332 269" marker-end="url(#a34e-a)"/>
 <text class="mu sm" x="362" y="262" text-anchor="middle">.gxn</text>
-
-<!-- Stage 4 -->
 <rect class="t2" x="0" y="210" width="328" height="118" rx="8"/>
 <circle class="c2" cx="22" cy="232" r="10"/><text class="wt" x="22" y="236" text-anchor="middle">4</text>
 <text class="s" x="40" y="236">Verify Bit-Exact &amp; Deploy CPU Search</text>
@@ -53,10 +36,7 @@
 <text class="mu" x="14" y="278">CPU search reads net prior + net value at leaves</text>
 <text class="mu" x="14" y="297">Zero heap alloc at leaves; reproducible seed chains</text>
 <text class="mono sm" x="14" y="315">CPU gx-search (50–100 sims)</text>
-
-<!-- 4 -> 1 feedback -->
 <path class="dl" d="M164 210 L164 174" marker-end="url(#a34e-g)"/>
 <text class="mu sm" x="156" y="195" text-anchor="end">new search games feed teacher</text>
-
-<text class="mu" x="0" y="348">Live Commander arena and Pauper GNN distillation runs evaluate whether smooth teacher targets close the 14.97% vs 36.35% value gap.</text>
+<text class="mu" x="0" y="348">CPU students hit 75.6% pure Pauper (+14.7 pp vs GPU teacher), 53.9% H2H vs heur, and 34.38% live Cmdr soft prior (+7.0 pp).</text>
 </svg>
