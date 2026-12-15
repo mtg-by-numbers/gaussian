@@ -53,7 +53,7 @@ use super::filter::{filter, number, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Counter, Destination, Effect};
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value as Amount;
 
@@ -77,7 +77,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/11";
+pub const VERSION: &str = "library/12";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -515,9 +515,16 @@ fn bf_controller(c: &Value, from: &ObjSet) -> Result<(Dest, PlayerRef), Refusal>
                 ..
             } => Ok((Dest::Battlefield, *p)),
             // CR 110.2a, 400.7, 608.2c: each moved card enters under its own
-            // owner's control (including multi-object exiles).
+            // owner's control (including multi-object and linked exiles, CR 607.2a).
             // Wrong lowering (scenario mutant): returns under controller instead of owner.
-            ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::Held => {
+            ObjSet::Moved(_)
+            | ObjSet::MovedWhere(..)
+            | ObjSet::Held
+            | ObjSet::Zone {
+                zone: Zone::Exile,
+                players: None,
+                filter: Filter::ExiledWith { .. },
+            } => {
                 if crate::toggle::on("exile-return-under-controller") {
                     Ok((Dest::Battlefield, PlayerRef::You))
                 } else {

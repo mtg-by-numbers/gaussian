@@ -1,0 +1,67 @@
+# An end step condition on a creature or artifact having gone from the
+# battlefield to a graveyard this turn (CR 603.4; 700.4 for dying): it counts
+# whichever seat controlled the permanent, so a creature of another seat
+# satisfies it, as the step begins. The first turn has no death and puts no
+# trigger on the stack. Real Oracle cards:
+# - a 2/3 creature (083ea8b0-ff2a-406e-90f1-668f33443747): at the beginning of
+#   its controller's end step it grows by a counter when such a permanent
+#   went to a graveyard this turn.
+# - a 2/2 creature (14c8f55d-d177-4c25-a931-ebeb9e6062a0).
+scenario a-death-under-any-control-counts-for-every-seat-this-turn
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger history multiplayer oracle
+def "Grave Shade" oracle 083ea8b0-ff2a-406e-90f1-668f33443747
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave Shade" as @shade sick
+card p3 battlefield "Moss Bear" as @bear sick
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+# Nothing went to a graveyard this turn: no trigger.
+[expect]
+events TriggerPend 0
+power @shade 2
+
+# The next turn of the first seat: a creature of the third seat dies.
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 op DESTROY @bear
+p1 pass-to p1 end
+
+[expect]
+zone @bear graveyard
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @shade 3

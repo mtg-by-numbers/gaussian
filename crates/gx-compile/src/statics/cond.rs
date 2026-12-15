@@ -86,13 +86,15 @@ pub const HAND_AT_LEAST: u8 = 23;
 pub const NOT: u8 = 0x80;
 
 /// Whether the gate of `code` may carry the flag [`NOT`]: the gates the layer
-/// walk decides from a count, a total, a tally or the source's own state.
+/// walk decides from a count, a total, a tally, the active turn or the
+/// source's own state.
 pub const fn negatable(code: u8) -> bool {
     matches!(
         code,
         CONTROLS_AT_LEAST
             | LIFE_AT_LEAST
             | LIFE_OVER_START
+            | DURING_YOUR_TURN
             | YARD_AT_LEAST
             | YARD_TYPES_AT_LEAST
             | HAND_AT_LEAST

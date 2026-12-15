@@ -53,6 +53,19 @@ pub(in crate::routine) const RANDOM_BOTTOM: u16 = 4 << 8;
 /// `REVEAL`'s mask: every player.
 pub(in crate::routine) const ALL: u8 = 0xff;
 
+/// Records on `t` if any line emitted from `start` onward used a library set
+/// (`s1`, `SEARCH`, `SCRY`, or `SURVEIL`).
+pub(in crate::routine) fn note_lines(start: usize, t: &mut Text<'_>) {
+    if t.lines[start..].iter().any(|l| {
+        l.contains(" s1,")
+            || l.starts_with("SEARCH ")
+            || l.starts_with("SCRY ")
+            || l.starts_with("SURVEIL ")
+    }) {
+        t.look_used = true;
+    }
+}
+
 /// Whether the routine so far holds a look or reveal-until (it names `s1`).
 pub(in crate::routine) fn looked(t: &Text<'_>) -> bool {
     t.lines.iter().any(|l| l.contains(" s1,"))
@@ -70,11 +83,7 @@ pub(in crate::routine) fn guard(
     if !c.adds.is_empty() {
         return Err("engine:look in a mana ability".into());
     }
-    let other = t
-        .lines
-        .iter()
-        .any(|l| l.starts_with("SEARCH ") || l.starts_with("SCRY ") || l.starts_with("SURVEIL "));
-    if other || looked(t) {
+    if t.look_used {
         return Err("engine:two library sets".into());
     }
     Ok(())

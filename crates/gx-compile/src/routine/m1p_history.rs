@@ -152,6 +152,37 @@ pub(in crate::routine) fn watched(
     Ok(format!("r{d}"))
 }
 
+/// The register holding the tally of the watch over the players `who` (CR
+/// 603.4, 608.2h, 700.4): every seat's sum for `All` (a seat that left
+/// included), and for the controller's opponents that sum less the
+/// controller's own (CR 102.3), the tally kept whole. Any other set refuses
+/// by name.
+pub(in crate::routine) fn watched_by(
+    who: &PlayerSet,
+    edge: WatchEdge,
+    f: &gx_ir::filter::Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if !matches!(who, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)) {
+        return Err("engine:watched filter over those players".into());
+    }
+    let id = watch(edge, f, c, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!(
+        "GET_TALLY r{d}, ctx.controller, #{}",
+        id | tally::EVERY_SEAT
+    ));
+    if matches!(who, PlayerSet::Opponents(_)) {
+        c.tally.unbounded(id);
+        let own = t.reg()?;
+        t.lines
+            .push(format!("GET_TALLY r{own}, ctx.controller, #{id}"));
+        t.lines.push(format!("SUB r{d}, r{d}, r{own}"));
+    }
+    Ok(format!("r{d}"))
+}
+
 /// The tally id an activation condition reads (CR 602.5b, 500.4): the
 /// controller's own tally, or every seat's sum (with `EVERY_SEAT`) for the
 /// players `p`. A tally no lane reads refuses by name, as in [`turn`].
@@ -241,6 +272,27 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     let Cond::Compare(Value::Expr(e), op, Value::Fixed(n)) = k else {
         return Err("engine:intervening if".into());
     };
+    // #4400: every seat's sum, or "some opponent has one" (the same as the sum
+    // for at least one), of the condition's first watch.
+    if let Expr::WatchedBy { who, .. } = &**e {
+        let (flag, once) = match who {
+            PlayerSet::All => (tally::EVERY_SEAT, true),
+            PlayerSet::Opponents(PlayerRef::You) => (
+                tally::ANY_OPPONENT,
+                matches!((op, n), (Cmp::Ge, 1) | (Cmp::Gt, 0)),
+            ),
+            _ => (0, false),
+        };
+        if !once {
+            return Err("engine:intervening if watched filter over opponents".into());
+        }
+        let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
+        return Ok(spell::turn_history(
+            watch_tally::watch_local(0) | flag,
+            code(*op),
+            n,
+        ));
+    }
     // #4400: the condition's watch is its routine's first (the intervening
     // "if" compiles first); a compound condition refuses
     // (`flow::row::compound`).

@@ -19,6 +19,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::library::{Chosen, Library};
 use gx_ir::statics::StaticCond;
 
 pub(crate) mod partner;
@@ -53,6 +54,11 @@ pub(crate) fn face(c: &Card) -> Face {
     }
 }
 
+/// The link of the face currently being compiled, when it holds a reader.
+pub(super) fn face_link() -> Option<u8> {
+    FACE.get()
+}
+
 fn card_link(c: &Card) -> Option<u8> {
     c.abilities.iter().find_map(|a| {
         // CR 607.2a, 611.3a: a static that reads the link ("as long as a card
@@ -71,13 +77,20 @@ fn card_link(c: &Card) -> Option<u8> {
             .into_iter()
             .find_map(|e| match e {
                 Effect::Move(s, _) => reader(s),
+                Effect::Library(b) => match &**b {
+                    Library::Put {
+                        from: Chosen::Set(s),
+                        ..
+                    } => reader(s),
+                    _ => None,
+                },
                 _ => None,
             })
     })
 }
 
 /// The link of a set that is exactly the cards in exile linked to the source.
-fn reader(s: &ObjSet) -> Option<u8> {
+pub(super) fn reader(s: &ObjSet) -> Option<u8> {
     match s {
         ObjSet::Zone {
             zone: Zone::Exile,

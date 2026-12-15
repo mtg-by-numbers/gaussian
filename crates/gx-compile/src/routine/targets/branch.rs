@@ -1,0 +1,55 @@
+//! `gx-compile::routine::targets::branch`: how the walk joins the bodies of a
+//! conditional, a mode, a choice and a per-player run, moved unchanged out of
+//! `targets.rs` for its line cap.
+
+use super::{Seen, cond, effects};
+use gx_ir::effect::Effect;
+use gx_ir::flow::Cond;
+
+/// A conditional's two bodies (CR 608.2c): a return in one branch does not
+/// reach a read in the other, so both are read from the same entry state.
+pub(super) fn branches(c: &Cond, then: &[Effect], otherwise: &[Effect], seen: &mut Seen) {
+    cond(c, seen);
+    let before = seen.returned;
+    effects(then, seen);
+    let after_then = seen.returned;
+    seen.returned = before;
+    effects(otherwise, seen);
+    seen.returned |= after_then;
+}
+
+/// The modes of a choose-one spell (CR 700.2a): only one happens, so a return
+/// in one mode does not reach a read in another; what follows sees them all.
+pub(super) fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
+    let before = seen.returned;
+    let mut joined = before;
+    for (_, v) in modes {
+        seen.returned = before;
+        effects(v, seen);
+        joined |= seen.returned;
+    }
+    seen.returned = joined;
+}
+
+/// The two lists of a choose-one instruction (CR 608.2d): only one happens,
+/// as with a modal spell's modes.
+pub(super) fn exclusive_lists(lists: &[Vec<Effect>], seen: &mut Seen) {
+    let before = seen.returned;
+    let mut joined = before;
+    for v in lists {
+        seen.returned = before;
+        effects(v, seen);
+        joined |= seen.returned;
+    }
+    seen.returned = joined;
+}
+
+/// A body run once per player: walked twice when it returns an object, so a
+/// later player's pass sees what an earlier one returned.
+pub(super) fn for_each_player(body: &[Effect], seen: &mut Seen) {
+    let before = seen.returned;
+    effects(body, seen);
+    if seen.returned != before {
+        effects(body, seen);
+    }
+}

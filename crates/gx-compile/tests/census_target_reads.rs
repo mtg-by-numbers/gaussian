@@ -254,7 +254,8 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::LowestLife
             | Expr::SpellsLastTurnMax
             | Expr::SubjectCountersLki(_)
-            | Expr::Watched { .. } => {}
+            | Expr::Watched { .. }
+            | Expr::WatchedBy { .. } => {}
             Expr::StartingLife(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
@@ -549,7 +550,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
         Effect::MayPlayThisTurn(set, _) => obj_set(set, seen),
-        Effect::TurnRule(_) => {}
+        Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) => {}
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);

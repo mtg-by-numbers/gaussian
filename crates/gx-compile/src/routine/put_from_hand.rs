@@ -43,8 +43,8 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseCards, Destination};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
-use gx_prog::op::choose_hand;
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_prog::op::{choose_hand, choose_objs};
 
 /// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
 const CHOOSE_N_MAX: u8 = 31;
@@ -140,6 +140,16 @@ pub(super) fn cards_into(
     if t.batched {
         return Err("engine:choose cards in a batch".into());
     }
+    if let ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(from)),
+        filter,
+    } = &x.set
+        && *from != x.player
+        && !matches!(from, PlayerRef::Bound(_))
+    {
+        return other_hand(x, *from, filter, gather, c, t);
+    }
     // CR 608.2c: "a creature card from among the cards milled this way".
     let (zone, filter, milled) = match &x.set {
         ObjSet::Zone { zone, filter, .. } => (*zone, filter, None),
@@ -180,36 +190,102 @@ pub(super) fn cards_into(
     // Test-only wrong compiles (docs/hld/16-scenarios.md, "Oracle faces"):
     // the chooser's graveyard read as their hand, or one card for any count.
     let grave = grave && !crate::toggle::on("chosen-cards-from-hand");
-    let n = if crate::toggle::on("chosen-cards-count-one") {
-        1
-    } else {
-        x.n
-    };
     let mode = if milled.is_some() && !crate::toggle::on("milled-choice-any-card") {
         choose_hand::SET
     } else {
         [choose_hand::HAND, choose_hand::GRAVE][usize::from(grave)]
     };
-    let (min, max) = bounds(n, x.upto);
+    let (min, max) = bounds(choose_n(x.n), x.upto);
     emit_choose_hand_word(k, &seat, min, max, mode, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     if let Some(all) = gather {
         t.lines.push(format!("SET_OP s{all}, s{set_reg}, #2"));
         return Ok(());
     }
-    match to {
-        Some((zone, cause, order)) => {
-            t.lines
-                .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
-            // Test-only wrong compile (CR 401.4): skip the owner's order
-            // choice and leave the cards in slot order.
-            if order && !crate::toggle::on("chosen-library-no-order") {
-                order_in_library(zone, cause, &seat, k, c, t)?;
-            }
-            Ok(())
-        }
-        None => put_loop(set_reg, &seat, x.tapped, t),
+    finish_cards((set_reg, k), to, x, (&seat, &seat), c, t)
+}
+
+fn choose_n(n: u8) -> u8 {
+    if crate::toggle::on("chosen-cards-count-one") {
+        1
+    } else {
+        n
     }
+}
+
+/// Compiles [`ChooseCards`] when `x.player` picks cards from another player
+/// `from`'s hand (`CHOOSE_OBJS` with `choose_objs::HAND`; CR 608.2d, 609.3).
+fn other_hand(
+    x: &ChooseCards,
+    from: PlayerRef,
+    filter: &Filter,
+    gather: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if gather.is_some() || matches!(x.player, PlayerRef::Bound(_)) {
+        return Err("engine:each player chooses cards".into());
+    }
+    if x.n > 127 {
+        return Err("engine:choose cards count".into());
+    }
+    let to = x.to.map(|d| set_move(d, x.n, c)).transpose()?;
+    if sacrifice::free_set(t, "choose cards")? != 0 {
+        return Err("engine:choose cards beside a set register".into());
+    }
+    let from_seat = player(&from, t)?;
+    let seat = player(&x.player, t)?;
+    let f = filter_ref_regs(c, filter, t)?;
+    let (min, max) = bounds(choose_n(x.n), x.upto);
+    let (shift, base) = (c.words.len(), c.words.len() + 1);
+    c.words.push(1u32 << 28);
+    c.words.push(choose_objs::pack(min, max, choose_objs::HAND));
+    let (w, mask) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("MUL r{w}, {from_seat}, k@F{shift}"));
+    t.lines.push(format!("ADD r{w}, r{w}, {seat}"));
+    t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{w}"));
+    finish_cards((0, w), to, x, (&seat, &from_seat), c, t)
+}
+
+/// Moves the chosen cards in `s{set_reg}` to `to` (or battlefield) and links
+/// exiled cards when the face holds a linked-exile reader (CR 607.2a).
+fn finish_cards(
+    (set_reg, k): (u8, u8),
+    to: Option<(u16, u8, bool)>,
+    x: &ChooseCards,
+    (put_seat, order_seat): (&str, &str),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some((zone, cause, order)) = to else {
+        return put_loop(set_reg, put_seat, x.tapped, t);
+    };
+    t.lines
+        .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
+    link_exiled(set_reg, x.to, t)?;
+    if order && !crate::toggle::on("chosen-library-no-order") {
+        order_in_library(zone, cause, order_seat, k, c, t)?;
+    }
+    Ok(())
+}
+
+/// Records every card in `s{set_reg}` under the face's linked-exile id when
+/// `to` is `Some(Destination::Exile)` and the face holds a reader (CR 607.2a).
+fn link_exiled(set_reg: u8, to: Option<Destination>, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Some(link) = super::linked::face_link().filter(|_| to == Some(Destination::Exile)) else {
+        return Ok(());
+    };
+    let o = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("LINK r{o}, #{link}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set_reg}, #{end}");
+    }
+    Ok(())
 }
 
 /// Compiles putting up to `upto` cards passing `filter` from hand into `t`.

@@ -1,0 +1,33 @@
+# A creature with hexproof can't be the target of spells or abilities an
+# opponent controls, but its own controller's spell may target it (CR 702.11b).
+# With a real hexproof creature the only creature on the battlefield, its
+# controller can cast a spell that needs a creature target and the opponent
+# can't.
+scenario a-real-hexproof-creature-is-targeted-by-its-controller
+cites 702.11b
+source cr-rule 702.11b
+seats 2
+format duel
+tag target keyword oracle
+def "Doom Stand-in" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Veil Stand-in" oracle 385c1208-bfea-44e2-b236-4f38bc90db9f
+
+[setup]
+card p1 hand "Doom Stand-in" as @doom
+card p2 hand "Doom Stand-in" as @theirs
+card p1 battlefield "Veil Stand-in" as @mine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {1}{B}{B}
+mana p2 {1}{B}{B}
+
+[expect]
+castable @doom
+
+[actions]
+p1 pass
+
+[expect]
+not-castable @theirs

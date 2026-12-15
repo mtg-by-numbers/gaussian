@@ -46,6 +46,7 @@ files! {
     battlefield_arrival_counters = "battlefield_arrival_counters.rs",
     becomes = "becomes.rs",
     becomes_target = "becomes_target.rs",
+    bestow_x = "bestow_x.rs",
     boast = "boast.rs",
     bound_count = "bound_count.rs",
     bound_value = "bound_value.rs",

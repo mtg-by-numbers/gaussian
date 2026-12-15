@@ -222,14 +222,18 @@ fn placements(a: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(acts(entries.iter().map(entry).collect::<Result<_, _>>()?))
 }
 
+/// Whether `v` is an object/player union to batch (excluding a 5+-target word
+/// gathered as one set by `gx-compile::routine::word`, CR 601.2c, 608.2b).
+fn is_union(v: &Value) -> bool {
+    (kind(v) == Some("Union") && !super::super::lanes::m1_t4::big_word(v))
+        || super::super::filter::is_zone_player_union(v)
+}
+
 /// One `Operation` whose object set or recipients may be a union, lowered as
 /// one simultaneous batch when it expands to multiple arms (CR 608.2f); any
 /// other operation goes to [`super::effect`].
 pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
     let a = args(op);
-    // A word of five or more targets stays one set (`lanes::m1_t4::is_big_word`):
-    // the compiler gathers it into a set register (CR 601.2c, 608.2b).
-    let is_union = |v: &Value| kind(v) == Some("Union") && !super::super::lanes::m1_t4::big_word(v);
     match kind(op) {
         Some("CreateContinuousEffect")
             if a.get("affected")

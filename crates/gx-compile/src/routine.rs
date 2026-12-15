@@ -229,6 +229,9 @@ pub(crate) struct Text<'s> {
     /// The paid object itself rode in choice word 0 (`ctx.event_a`): its
     /// property is read as the routine runs (CR 608.2h, 400.7j).
     paid_object: bool,
+    /// A `Cond::Is(ObjRef::Paid(_), _)` test recorded its pre-move `0`/`1`
+    /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h).
+    paid_cond: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -278,6 +281,10 @@ pub(crate) struct Text<'s> {
     /// True while a `Library::Search`'s found set in `s0` has not yet been
     /// consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
+    /// True once a library-set op (`s1`, `SEARCH`, `SCRY`, `SURVEIL`) has been
+    /// emitted on the current path (`library::look::guard`); saved/restored
+    /// across mutually exclusive `ChooseAmong` arms.
+    pub(super) look_used: bool,
     /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// True when compiling the body of a delayed trigger with a held set
@@ -384,8 +391,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::PutPlayerCounters { .. } => counters_on::line(e, alone, c, t)?,
         e if seats::is_seat_line(e) => seat_line(e, alone, c, t)?,
         Effect::DrawUpTo { player, n } => draw_up_to::line(player, n, c, t)?,
-        // A mana ability splits into one ability per type first
-        // ([`mana_choices`]); anywhere else the type is chosen on resolution.
+        // A mana ability splits per type first ([`mana_choices`]); else chosen on resolution.
         e if mana::is_line(e) => mana::line_of(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
@@ -409,7 +415,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ChooseAmong(lists) => choose_among::line(lists, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
-        Effect::Reveal(s) => reveal_line(s, t)?,
+        Effect::Reveal(s) => reveal_line(s, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
@@ -467,6 +473,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
+        Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
@@ -602,18 +609,14 @@ fn compile_tried(
     word::retry(first, b, st, (trigger, became, held_once))
 }
 
-fn compile_at(
-    b: &Body,
-    st: &Subtypes,
+fn new_text<'s>(
+    b: &'s Body,
+    st: &'s Subtypes,
+    base: u8,
     (trigger, became, held_once): (bool, Zone, (bool, Option<u8>, bool)),
     plan: Option<&word::Plan>,
-) -> Result<Compiled, Refusal> {
-    let mut c = Compiled {
-        targets: targets::used(b),
-        ..Compiled::default()
-    };
-    let base = plan.map_or(c.targets.max(b.targets.len().min(8) as u8), |p| p.base);
-    let mut t = Text {
+) -> Text<'s> {
+    Text {
         lines: Vec::new(),
         next: base,
         peak: base,
@@ -626,6 +629,7 @@ fn compile_at(
         reads_event_subject: false,
         paid_second: targets::paid_second(b),
         paid_object: held_once.2,
+        paid_cond: targets::paid_cond(b).is_some(),
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
@@ -642,11 +646,26 @@ fn compile_at(
         pay_any: None,
         carry: None,
         found_live: false,
+        look_used: false,
         chosen_pays: Vec::new(),
         held: held_once.0,
         once: held_once.1,
         word: plan.cloned(),
+    }
+}
+
+fn compile_at(
+    b: &Body,
+    st: &Subtypes,
+    (trigger, became, held_once): (bool, Zone, (bool, Option<u8>, bool)),
+    plan: Option<&word::Plan>,
+) -> Result<Compiled, Refusal> {
+    let mut c = Compiled {
+        targets: targets::used(b),
+        ..Compiled::default()
     };
+    let base = plan.map_or(c.targets.max(b.targets.len().min(8) as u8), |p| p.base);
+    let mut t = new_text(b, st, base, (trigger, became, held_once), plan);
     // CR 608.2h: a target read after it moves keeps its original reference (its LKI).
     follow::check_late(b)?;
     reflexive::check(&b.effects)?;
@@ -656,12 +675,11 @@ fn compile_at(
         return Err("compile:target read after return".into());
     }
     for i in 0..8u8 {
-        if info & (1 << i) == 0 {
-            continue;
+        if info & (1 << i) != 0 {
+            let k = t.reg()?;
+            t.lines.push(format!("LOAD r{k}, r{i}"));
+            t.copies[usize::from(i)] = k;
         }
-        let k = t.reg()?;
-        t.lines.push(format!("LOAD r{k}, r{i}"));
-        t.copies[usize::from(i)] = k;
     }
     value::prologue(b, trigger, &mut c, &mut t)?;
     t.prologue = t.lines.len();

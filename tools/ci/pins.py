@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Derived pins have one writer: the `pins` workflow, never a feature pull request.
 
-Some tracked files are derived from the code: the census floors and ids, the bench
+Some tracked files are derived from the code: the census floors and ids, the event-stream pins, the bench
 baseline with the pages generated from it, the analytics rows with their page and charts,
 the coverage rows with their page and charts,
 and the evidence rows with their page. Several pull requests in the merge queue would
@@ -40,9 +40,13 @@ CENSUS = (
 # The M1 and M1+ deck floors (tools/ci/m1_floors.py), raised by the same workflow step. Not a census
 # floor: a run that moves them alone does not make the bench due.
 M1_FLOORS = "crates/gx-bench/tests/m1/m1.floors"
+# The row-stream and decision-hash pins (#2741): a change to the event stream never edits them.
+STREAM_PINS = "crates/gx-bench/tests/stream_hash.pins"
 # Files a feature pull request must not change.
 PINNED = CENSUS + (
     M1_FLOORS,
+    # the event-stream pins of gx-bench's stream_hash test, re-measured by the workflow's `stream` job
+    STREAM_PINS,
     "docs/hld/spec/bench-baseline.json",
     "docs/hld/spec/analytics.json",
     "docs/hld/spec/strength.json",

@@ -236,6 +236,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::AffinitySubtype(_)
         | Casting::ReduceByPower(_)
         | Casting::ReduceByCount(_)
+        | Casting::ReduceByValue(_)
         | Casting::FromGraveyardWhileControl(_)
         | Casting::Convoke
         | Casting::Improvise

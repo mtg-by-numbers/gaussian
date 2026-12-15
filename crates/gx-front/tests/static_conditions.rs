@@ -58,7 +58,10 @@ const OTHER: &str = r#"{"kind":"Not","args":{"kind":"SameObject","args":{"kind":
 /// creatures" is the restriction under the negated count of one card type.
 #[test]
 fn not_a_count_of_one_type() {
-    let c = not(&you_control(&format!(r#"{{"kind":"AllOf","args":[{CREATURE}]}}"#), 3));
+    let c = not(&you_control(
+        &format!(r#"{{"kind":"AllOf","args":[{CREATURE}]}}"#),
+        3,
+    ));
     assert_eq!(
         cond(&c, CANT_ATTACK),
         Ok(StaticCond::Not(Box::new(StaticCond::ControlsAtLeast(
@@ -161,7 +164,10 @@ fn card_types_in_another_set_stay_refused() {
     let c = compare(&yard_distinct("Colors", ANY), "GreaterOrEqual", 2);
     assert_eq!(cond(&c, PUMP), Err("Condition::Compare".to_owned()));
     let narrowed = compare(&yard_distinct("CardTypes", CREATURE), "GreaterOrEqual", 4);
-    assert_eq!(cond(&narrowed, PUMP), Err("shape:static card types".to_owned()));
+    assert_eq!(
+        cond(&narrowed, PUMP),
+        Err("shape:static card types".to_owned())
+    );
 }
 
 /// CR 121.2, 500.4: "you have drawn two or more cards this turn" is the seat's draw tally.
@@ -198,7 +204,8 @@ fn at_most_so_many_cards_in_hand() {
 /// CR 119.1, 611.3a: "at most five life" is the negation of at least six life.
 #[test]
 fn at_most_so_much_life() {
-    let life = r#"{"kind":"PlayerNumber","args":{"number":"Life","player":{"kind":"AbilityController"}}}"#;
+    let life =
+        r#"{"kind":"PlayerNumber","args":{"number":"Life","player":{"kind":"AbilityController"}}}"#;
     assert_eq!(
         cond(&compare(life, "LessOrEqual", 5), PUMP),
         Ok(StaticCond::Not(Box::new(StaticCond::LifeAtLeast(6))))
@@ -206,4 +213,29 @@ fn at_most_so_much_life() {
     // Equal to zero, and a bound the flag cannot hold, refuse.
     assert!(cond(&compare(life, "Equal", 0), PUMP).is_err());
     assert!(cond(&compare(life, "LessOrEqual", 127), PUMP).is_err());
+}
+
+/// CR 611.3a: an `otherwise` branch whose condition already lowers to
+/// `StaticCond::Not(inner)` collapses `Not(Not(inner))` back to `inner`.
+#[test]
+fn otherwise_collapses_double_negation() {
+    let no_hand = compare(&cards_in("Hand", ANY), "Equal", 0);
+    let item = format!(
+        r#"{{"kind":"Static","args":{{"kind":"Ordinary","affected":{SCOPE_SELF},"changes":[{PUMP}]}}}}"#
+    );
+    let text = format!(
+        r#"{{"kind":"Conditional","args":{{"condition":{no_hand},"then":[{item}],"otherwise":[{item}]}}}}"#
+    );
+    let v = json::parse(text.as_bytes()).expect("valid json");
+    let list = statics::conditional_list(&v)
+        .expect("splits")
+        .expect("lowers");
+    let [Ability::Static(a), Ability::Static(b)] = list.as_slice() else {
+        panic!("expected two statics, got {list:?}");
+    };
+    assert_eq!(
+        a.cond,
+        Some(StaticCond::Not(Box::new(StaticCond::HandAtLeast(1))))
+    );
+    assert_eq!(b.cond, Some(StaticCond::HandAtLeast(1)));
 }

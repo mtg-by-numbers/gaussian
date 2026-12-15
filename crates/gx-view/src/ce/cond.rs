@@ -103,22 +103,23 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
 
 /// Packs `CeEntry.reserve` for a walk-time static condition
 /// (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`, `CONTROLS_COMMANDER`,
-/// `LIFE_AT_LEAST` or `LIFE_OVER_START`, CR 611.3a, 613.1b, 702.131c): the low
-/// byte is the condition code; for `CONTROLS_AT_LEAST`, `LIFE_AT_LEAST` and
-/// `LIFE_OVER_START`, the high byte is the static's printed index `idx` (0
-/// otherwise). Returns `0` for every other code.
+/// `DURING_YOUR_TURN`, `LIFE_AT_LEAST` or `LIFE_OVER_START`, CR 611.3a,
+/// 613.1b, 702.131c): the low byte is the condition code; for indexed and
+/// negatable gates (including `DURING_YOUR_TURN`), the high byte is the
+/// static's printed index `idx` (0 otherwise). Returns `0` for every other
+/// code.
 #[inline]
 pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
     match code {
         static_cond::CITYS_BLESSING
         | static_cond::CONTROLS_COMMANDER
-        | static_cond::DURING_YOUR_TURN
         | static_cond::HOST_CONTROLLER_MONARCH
         | static_cond::HOST_CONTROLLER_NOT_MONARCH
         | static_cond::MAX_SPEED => u16::from(code),
         static_cond::CONTROLS_AT_LEAST
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START
+        | static_cond::DURING_YOUR_TURN
         | static_cond::YARD_AT_LEAST
         | static_cond::YARD_TYPES_AT_LEAST
         | static_cond::HAND_AT_LEAST

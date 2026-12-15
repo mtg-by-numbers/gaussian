@@ -356,6 +356,43 @@ fn a_watched_filter_is_listed_once_and_read_by_its_local_id() {
     assert_eq!(c.tally.of(usize::from(tally::WATCH_FROM)), 2, "1 or more");
 }
 
+/// A subtype's watch over the players `who`.
+fn watched_by(who: PlayerSet, name: &str) -> Value {
+    Value::Expr(Box::new(Expr::WatchedBy {
+        who,
+        edge: WatchEdge::Died,
+        filter: Box::new(Filter::Subtype(name.to_owned())),
+    }))
+}
+
+/// #4400, CR 603.4, 700.4: every player's watched tally is the sum over every
+/// seat (the row and the read carry `EVERY_SEAT`); the opponents' is that sum
+/// less the controller's own in a routine, and "some opponent has one" in the
+/// trigger row, only for at least one; any other set refuses by name.
+#[test]
+fn a_watch_over_every_player_or_the_opponents_reads_the_seats_sums() {
+    let st = Subtypes::default();
+    let local = tally::watch_local(0);
+    let ge = |who, n| Cond::Compare(watched_by(who, "Zombie"), Cmp::Ge, Value::Fixed(n));
+    let opps = PlayerSet::Opponents(PlayerRef::You);
+    let row = |k| trigger_cond(&intervening(k), &st);
+    assert_eq!(
+        row(ge(PlayerSet::All, 2)),
+        Ok(spell::turn_history(local | tally::EVERY_SEAT, gxcmp::GE, 2))
+    );
+    assert_eq!(
+        row(ge(opps, 1)),
+        Ok(spell::turn_history(local | tally::ANY_OPPONENT, gxcmp::GE, 1))
+    );
+    assert!(row(ge(opps, 2)).is_err());
+    assert!(row(ge(PlayerSet::One(PlayerRef::You), 1)).is_err());
+    let c = compile(&intervening(ge(PlayerSet::All, 1)), &st).expect("compiles");
+    assert!(reads(&c, local | tally::EVERY_SEAT), "{:?}", c.ops);
+    let c = compile(&branch(ge(opps, 2)), &st).expect("compiles");
+    assert!(reads(&c, local | tally::EVERY_SEAT) && reads(&c, local), "{:?}", c.ops);
+    assert_eq!(c.watches.len(), 1);
+}
+
 /// Two filters are two watches; the other edge of one filter is a third.
 #[test]
 fn two_filters_and_two_edges_are_distinct_watches() {

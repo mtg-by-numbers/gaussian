@@ -68,3 +68,18 @@ fn a_coloured_or_multi_entry_count_stays_refused() {
     );
     assert_eq!(casting::ability(&coloured), want);
 }
+
+/// CR 601.2f, 118.7a, 700.8: "for each creature in your party" lowers to a
+/// reduction by the size of the controller's party.
+#[test]
+fn reduce_by_the_size_of_a_party_lowers() {
+    use gx_ir::arith::Expr;
+    use gx_ir::value::Value as V;
+    let v = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"PartySize","args":{"kind":"AbilityController"}}}]}"#,
+    );
+    let Casting::ReduceByValue(V::Expr(e)) = lowered(&v) else {
+        panic!("not ReduceByValue");
+    };
+    assert_eq!(*e, Expr::PartySize(PlayerRef::You));
+}

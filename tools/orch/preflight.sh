@@ -431,7 +431,9 @@ fi
 
 # A lane file in a subfolder builds under Cargo but not Bazel's lanes_list (#5384); no build.
 t0=$SECONDS
-if sc_out=$(python3 tools/static/lanes_flat.py 2>&1); then
+if [ ! -f tools/static/lanes_flat.py ]; then
+	report lanes-flat SKIP $((SECONDS - t0)) "tools/static/lanes_flat.py absent"
+elif sc_out=$(python3 tools/static/lanes_flat.py 2>&1); then
 	report lanes-flat PASS $((SECONDS - t0)) "ok"
 else
 	report lanes-flat FAIL $((SECONDS - t0)) "$(printf '%s\n' "$sc_out" | head -3 | paste -sd ';' -)"

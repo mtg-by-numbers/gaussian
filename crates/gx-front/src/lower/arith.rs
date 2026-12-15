@@ -65,6 +65,7 @@ pub const KINDS: &[&str] = &[
     "ObjectSet::CostObjects",
     "CostObjectView::Inputs",
     "PaymentRef::Activation",
+    "PaymentRef::Casting",
     "ObjectPhase::Before",
     "Expr::TimesKicked",
     "Expr::ManaSpent",
@@ -80,7 +81,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/18";
+pub const VERSION: &str = "arith/19";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;

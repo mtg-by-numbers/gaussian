@@ -183,6 +183,12 @@ pub const EVENT_OBJECT: u8 = 38;
 /// [`FilterCx::target_seats`](super::FilterCx::target_seats); a target that is
 /// not chosen or not a player matches nothing (`EQ` false, `NE` true).
 pub const CONTROLLER_TARGET_PLAYER: u8 = 39;
+/// The candidate has the same name as the ability's source (CR 201.2a, 201.5):
+/// `EQ` shares it, `NE` does not. Reads
+/// [`Candidate::name`](super::Candidate::name) against
+/// [`FilterCx::source_name`](super::FilterCx::source_name); a nameless source
+/// or candidate matches nothing (`EQ` false, `NE` true).
+pub const SOURCE_NAME: u8 = 40;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -228,6 +234,7 @@ pub const ALL: &[(u8, &str)] = &[
     (MELD_PARTNER, "MELD_PARTNER"),
     (EVENT_OBJECT, "EVENT_OBJECT"),
     (CONTROLLER_TARGET_PLAYER, "CONTROLLER_TARGET_PLAYER"),
+    (SOURCE_NAME, "SOURCE_NAME"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
