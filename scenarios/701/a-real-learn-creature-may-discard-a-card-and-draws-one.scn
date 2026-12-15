@@ -3,7 +3,7 @@
 # 1a8ae444-6237-4591-97ab-f43e181b2f4f) asks p1 to pick a card of their hand to
 # discard or to decline; the pick is discarded and a card is drawn. Four seats.
 scenario a-real-learn-creature-may-discard-a-card-and-draws-one
-cites 701.48a
+cites 701.48 701.48a
 source cr-rule 701.48a
 seats 4
 format commander

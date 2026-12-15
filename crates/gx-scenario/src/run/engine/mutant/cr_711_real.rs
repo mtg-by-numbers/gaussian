@@ -35,6 +35,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-leveler-swaps-its-keyword-band-for-the-next"],
     ),
     (
+        M::LevelBandUpperDropped,
+        &["711.2"],
+        &["a-real-leveler-swaps-its-keyword-band-for-the-next"],
+    ),
+    (
         M::LevelBandActivationUngated,
         &["711.2a"],
         &["a-real-leveler-ability-works-only-in-its-band"],

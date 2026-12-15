@@ -6,7 +6,7 @@
 # kept beside double strike. One level up is paid for real (CR 702.87a), the
 # rest of the counters are put on. Four seats.
 scenario a-real-leveler-swaps-its-keyword-band-for-the-next
-cites 711.2a 711.2b 711.4 702.87a
+cites 711.2 711.2a 711.2b 711.4 702.87a
 source cr-rule 711.2a
 seats 4
 format commander

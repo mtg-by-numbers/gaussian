@@ -89,6 +89,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-learn-creature-may-discard-a-card-and-draws-one"],
     ),
     (
+        M::LearnNoDraw,
+        &["701.48"],
+        &["a-real-learn-creature-may-discard-a-card-and-draws-one"],
+    ),
+    (
         M::EarthbendNoHaste,
         &["701.66a"],
         &["a-real-earthbend-makes-the-land-a-haste-creature-with-counters"],
@@ -115,6 +120,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::RecruitNoToken,
         &["701.70a"],
         &["a-real-recruit-after-a-counter-spell-discards-a-nonland-and-makes-a-soldier"],
+    ),
+    (
+        M::RecruitAnyDiscard,
+        &["701.70"],
+        &["a-real-recruit-after-a-counter-spell-discards-a-land-and-makes-no-soldier"],
     ),
     (
         M::EndureCountersOnly,
@@ -144,6 +154,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DetainKeepsAbilities,
         &["701.35a"],
+        &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
+    ),
+    (
+        M::DetainKeepsAbilities,
+        &["701.35"],
         &["a-real-detain-holds-a-creature-until-the-detainers-next-turn"],
     ),
     (

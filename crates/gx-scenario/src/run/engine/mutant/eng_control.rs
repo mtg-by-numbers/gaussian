@@ -125,6 +125,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-foretell-card-is-exiled-face-down-for-two"],
     ),
     (
+        M::ForetoldFaceUp,
+        &["116.2h"],
+        &["a-real-foretell-card-is-exiled-face-down-for-two"],
+    ),
+    (
         M::ControlRevertsToDeparted,
         &["800.4c"],
         &["a-control-effect-ending-after-its-default-controller-left-exiles-it"],
@@ -137,6 +142,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SuspendAnyTime,
         &["702.62a", "116.2f"],
+        &["a-real-suspend-card-waits-for-its-owners-main-phase"],
+    ),
+    (
+        M::SuspendAnyTime,
+        &["116.2f"],
         &["a-real-suspend-card-waits-for-its-owners-main-phase"],
     ),
     (
@@ -170,8 +180,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.170", "702.170a", "702.170b", "116.2k"],
         &[PLOT],
     ),
+    (
+        M::PlotNotExiled,
+        &["702.170b"],
+        &[PLOT],
+    ),
     (M::PlotCostUnpaid, &["702.170a"], &[PLOT]),
     (M::PlotAnyTime, &["702.170a", "116.2k"], &[PLOT_WAITS]),
+    (M::PlotAnyTime, &["116.2k"], &[PLOT_WAITS]),
     (M::PlottedCastSameTurn, &["702.170d"], &[PLOTTED]),
     (M::PlottedPaysManaCost, &["702.170d"], &[PLOTTED]),
     (

@@ -5,7 +5,7 @@
 # ability is offered, each of the three is a pick, and all three leave. Four
 # seats.
 scenario a-real-forage-cost-exiles-exactly-three-cards-when-there-is-no-food
-cites 701.61a
+cites 701.61 701.61a
 source cr-rule 701.61a
 seats 4
 format commander

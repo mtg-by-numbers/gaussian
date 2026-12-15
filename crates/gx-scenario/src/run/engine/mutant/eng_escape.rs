@@ -63,8 +63,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-escaped-creature-enters-with-counters-and-one-cast-from-hand-does-not"],
     ),
     (
+        M::NotMarked,
+        &["702.138c"],
+        &["a-real-escaped-creature-enters-with-counters-and-one-cast-from-hand-does-not"],
+    ),
+    (
         M::MarkedFromHand,
         &["702.138b"],
+        &["a-real-escaped-creature-enters-with-counters-and-one-cast-from-hand-does-not"],
+    ),
+    (
+        M::MarkedFromHand,
+        &["702.138c"],
         &["a-real-escaped-creature-enters-with-counters-and-one-cast-from-hand-does-not"],
     ),
 ];
