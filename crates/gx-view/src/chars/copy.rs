@@ -303,7 +303,13 @@ pub(super) fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Fa
             pile::comp_face(p.comp_0_top),
             0,
         );
-        return (face_of(prog, v), v);
+        // CR 702.140e: every component's keywords are the permanent's (layer
+        // 0 shows the top's other characteristics, CR 731.2a).
+        let mut face = face_of(prog, v);
+        for (card, fa) in super::lower_faces(prog, f.piles, slot) {
+            face.keywords |= prog.face(card, fa).keywords;
+        }
+        return (face, v);
     }
     let (v, mut face) = (
         copy_val::pack(slot.card, slot.face, 0),

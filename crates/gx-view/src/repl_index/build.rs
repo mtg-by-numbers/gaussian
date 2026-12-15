@@ -287,6 +287,20 @@ pub(super) fn slot_defs<'p>(
         .map_or(&[], |(card, face)| defs(prog, card, face))
 }
 
+/// The replacement definitions of the permanent in slot `si`: [`slot_defs`] of
+/// its face, then of each component under the top of a merged one (CR 702.140e).
+#[inline]
+pub(super) fn piled_defs<'p>(
+    prog: &'p dyn Program,
+    (copies, piles): (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    slot: &Slot,
+    ch: &[u8],
+    si: usize,
+) -> impl Iterator<Item = &'p ReplDef> + Clone + use<'p> {
+    crate::chars::ability_faces(prog, (copies, piles), slot, ch, si)
+        .flat_map(move |(card, face)| defs(prog, card, face).iter())
+}
+
 /// Whether slot `si` offers its own entries: functions in its zone (on the
 /// battlefield, or an emblem in the command zone; CR 114.4), not phased out
 /// or face down, not stripped of its abilities in layer 6 (CR 613.1f, 614.4).
@@ -315,7 +329,10 @@ fn has_entries(
         || counters::lists(facts, slot)
         || unearth::unearth_here(facts, slot, si)
         || rebound::here(prog, facts, slot, si)
-        || (visible(prog, facts, ch, si, slot) && !slot_defs(prog, copies, slot, ch, si).is_empty())
+        || (visible(prog, facts, ch, si, slot)
+            && piled_defs(prog, (copies, facts.piles), slot, ch, si)
+                .next()
+                .is_some())
         || everywhere::lists(prog, copies, slot, ch, si)
 }
 
@@ -337,7 +354,7 @@ fn add_slot(
             incarnation: slot.incarnation,
         }
         .to_u32();
-        for def in slot_defs(prog, copies, slot, ch, si) {
+        for def in piled_defs(prog, (copies, facts.piles), slot, ch, si) {
             b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
         }
     } else {
@@ -604,7 +621,9 @@ fn lists(prog: &dyn Program, facts: &Facts<'_>, (chars, copies): (&[u8], bool), 
             || unearth::unearth_here(facts, slot, si)
             || rebound::here(prog, facts, slot, si)
             || (visible(prog, facts, chars, si, slot)
-                && !slot_defs(prog, copies, slot, chars, si).is_empty())
+                && piled_defs(prog, (copies, facts.piles), slot, chars, si)
+                    .next()
+                    .is_some())
             || everywhere::lists(prog, copies, slot, chars, si)
     })
 }

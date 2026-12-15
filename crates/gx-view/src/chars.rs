@@ -115,6 +115,7 @@ pub(crate) use dep::{
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use dep::{refmode, trial_count};
+pub use pile_faces::{AbilityFaces, ability_faces, lower_faces};
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
@@ -129,6 +130,7 @@ use members::{counter_pt_pass, seed_walk};
 #[doc(hidden)]
 pub use {granted::pool_writes, granted::records_read, members::words_visited};
 mod patch;
+mod pile_faces;
 mod protect;
 pub use protect::{face_entry, protected_from, types_entry};
 mod rules;
