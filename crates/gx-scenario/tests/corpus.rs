@@ -72,10 +72,9 @@ fn clean_corpus() -> &'static (PathBuf, ledger::Inputs, Vec<run::RunResult>) {
     CLEAN.get_or_init(|| {
         let root = ledger::root().expect("repo root");
         let inputs = ledger::inputs(&root).expect("ledger inputs");
-        let results = run::files(&root)
-            .iter()
-            .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new()))
-            .collect();
+        let results = run::par_map(&run::files(&root), run::threads(), |p| {
+            run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new())
+        });
         (root, inputs, results)
     })
 }
@@ -99,7 +98,8 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
             r.outcome
         );
     }
-    let results = run::prove(root, &inputs.pin, raw.clone());
+    // `prove`'s runs, spread over the target's threads (the same runs and credits).
+    let results = run::prove_recording_par(root, &inputs.pin, raw.clone(), &mut |_, _, _| {});
     for r in &results {
         assert!(
             matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
@@ -122,13 +122,26 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
     // The follows set, computed here from the raw results and the mutants
     // directly, never from `prove`'s split (F36: the old check read back
     // what `prove` wrote, so an unproven citation could never fail it).
-    let mut proven: Vec<(String, u8)> = Vec::new();
-    for r in raw.iter().filter(|r| r.outcome == run::Outcome::Pass) {
+    let passing: Vec<&run::RunResult> = raw
+        .iter()
+        .filter(|r| r.outcome == run::Outcome::Pass)
+        .collect();
+    let proven: Vec<(String, u8)> = run::par_map(&passing, run::threads(), |r| {
+        let mut mine: Vec<(String, u8)> = Vec::new();
         let stem = std::path::Path::new(&r.path)
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or(&r.name);
-        for (m, ids) in run::engine::Mutation::all() {
+        let mutants = run::engine::Mutation::all()
+            .map(|(m, ids)| (m, ids, true))
+            .chain(
+                run::engine::Mutation::scoped()
+                    .map(|(m, ids, stems)| (m, ids, stems.contains(&stem))),
+            );
+        for (m, ids, in_scope) in mutants {
+            if !in_scope {
+                continue;
+            }
             let hit: Vec<&String> = r
                 .cites
                 .iter()
@@ -144,32 +157,14 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
                 &mut run::CoreEngine::mutant(m),
             );
             if why == Some(run::Failure::Expectation) {
-                proven.push((hit[0].clone(), r.seats));
+                mine.push((hit[0].clone(), r.seats));
             }
         }
-        for (m, ids, stems) in run::engine::Mutation::scoped() {
-            if !stems.contains(&stem) {
-                continue;
-            }
-            let hit: Vec<&String> = r
-                .cites
-                .iter()
-                .filter(|c| ids.contains(&c.as_str()))
-                .collect();
-            if hit.is_empty() {
-                continue;
-            }
-            let (_, why) = run::run_file_traced(
-                root,
-                &root.join(&r.path),
-                &inputs.pin,
-                &mut run::CoreEngine::mutant(m),
-            );
-            if why == Some(run::Failure::Expectation) {
-                proven.push((hit[0].clone(), r.seats));
-            }
-        }
-    }
+        mine
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     let failing: Vec<&String> = raw
         .iter()
         .filter(|r| {

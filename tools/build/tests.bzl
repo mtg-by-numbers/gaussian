@@ -100,7 +100,10 @@ def _shard_test_impl(ctx):
     binary = ctx.attr.binary
     return [
         DefaultInfo(executable = out, runfiles = ctx.runfiles(files = [out]).merge(binary[DefaultInfo].default_runfiles)),
-        binary[RunEnvironmentInfo],
+        RunEnvironmentInfo(
+            environment = dict(binary[RunEnvironmentInfo].environment, **ctx.attr.env),
+            inherited_environment = binary[RunEnvironmentInfo].inherited_environment,
+        ),
     ]
 
 # A shard of a sharded file (`gx_tests(shards)`): the file's own rust_test binary, run with its
@@ -108,7 +111,10 @@ def _shard_test_impl(ctx):
 _shard_test = rule(
     implementation = _shard_test_impl,
     test = True,
-    attrs = {"binary": attr.label(executable = True, cfg = "target", mandatory = True)},
+    attrs = {
+        "binary": attr.label(executable = True, cfg = "target", mandatory = True),
+        "env": attr.string_dict(),
+    },
 )
 
 def _rust_test(name, members, extra_srcs, deps, compile_data, env, tags, test_data, args = []):
@@ -142,7 +148,7 @@ def gx_unit_test(name, crate, **kwargs):
         fail("gx_unit_test: tests/*.rs files belong to gx_tests; a unit test names its crate only")
     rust_test(name = name, crate = crate, **kwargs)
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None, heavy = [], solo = [], bundle_size = BUNDLE_SIZE, variants = {}):
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None, heavy = [], solo = [], bundle_size = BUNDLE_SIZE, variants = {}, shard_cpus = {}):
     """Declares the crate's integration tests: tests/*.rs linked into a few bundled rust_tests.
 
     Args:
@@ -171,6 +177,8 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             cpus in bazel (`cpu:N` tag) instead of one. A heavy file is solo.
         solo: [<test name>, ...] files that get a binary of their own: a file that
             times a process-wide first load another file of a bundle may already have made.
+        shard_cpus: {"<shard target>": N, ...} a shard that runs N worker threads of its own
+            (RUST_TEST_THREADS=N) and reserves N cpus in bazel (`cpu:N`), for one shard only.
         bundle_size: at most this many files per bundle.
         variants: {"<suffix>": (<library label>, [<test name>, ...])}: those files again,
             linked against another build of the crate (gx-alloc's jemalloc build), in one
@@ -241,7 +249,14 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         skips = []
         for letter in shards.get(name, []):
             skips += ["--skip", "_shard_" + letter]
-            _shard_test(name = name + "_" + letter, binary = ":" + name, args = ["_shard_" + letter], tags = tags)
+            cpus = shard_cpus.get(name + "_" + letter, 0)
+            _shard_test(
+                name = name + "_" + letter,
+                binary = ":" + name,
+                args = ["_shard_" + letter],
+                tags = tags + (["cpu:" + str(cpus)] if cpus else []),
+                env = {"RUST_TEST_THREADS": str(cpus)} if cpus else {},
+            )
         _rust_test(name, [name], extra_srcs, all_deps, compile_data, env, tags, test_data, args = skips)
 
     for suffix, variant in sorted(variants.items()):
