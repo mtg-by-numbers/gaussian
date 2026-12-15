@@ -374,6 +374,7 @@ fn contexts<'a>(
             seeds: (1, 1),
             cap: rf.run.cap,
             metrics: false,
+            peaks: false,
             max_turns: rf.run.max_turns,
             swap: false,
             record: rf.run.record,

@@ -33,6 +33,9 @@ cap = 20000                            # decisions per game; past it the game is
 out = "out/m1-soak.jsonl"              # relative to the run file unless absolute
 metrics = false                        # true: per-seat metrics tables on stderr (actions, attack and target matrices,
                                        # life lost by turn, library out, turns, starts, wins, eliminations)
+peaks = false                          # true: one table of pool peaks on stderr (store pools, LKI spill, trigger and replacement
+                                       # index entries, chars spill, ce, cast candidates, control depth and bytes): size, peak,
+                                       # percent, and the order, seed and decision of the peak; read after each answered decision
 
 [game]                                 # optional: the engine's game options
 autopay = false                        # see "Search settings"
