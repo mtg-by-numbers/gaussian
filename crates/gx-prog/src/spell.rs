@@ -406,6 +406,10 @@ pub enum On {
     /// A Vehicle becomes crewed (CR 702.122e, 603.2): an `Act` row of action
     /// `CREWED`, `a` the Vehicle and `seat` its controller. Appended.
     Crewed,
+    /// A player's mana spent to cast spells this turn reaches `n` (CR 700.14):
+    /// an `Act` of action `EXPEND` whose total passes from below `n` to at
+    /// least `n`; `seat` the spender. Appended.
+    Expend(u8),
 }
 
 impl On {

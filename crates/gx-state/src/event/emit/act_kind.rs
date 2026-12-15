@@ -36,6 +36,10 @@ pub const FOUGHT: u8 = 8;
 /// A Vehicle became crewed (CR 702.122e): a crew ability of it resolved. `a` the
 /// Vehicle and `seat` its controller.
 pub const CREWED: u8 = 9;
+/// A player's mana spent to cast spells this turn rose (CR 700.14): one `Act`
+/// per paid cast, `seat` the spender, `b` the total before and `c` the total
+/// after. Observed only, never emitted.
+pub const EXPEND: u8 = 10;
 
 /// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
 /// twice, every id listed).
@@ -49,4 +53,5 @@ pub const ALL: &[(u8, &str)] = &[
     (EXERTED, "EXERTED"),
     (FOUGHT, "FOUGHT"),
     (CREWED, "CREWED"),
+    (EXPEND, "EXPEND"),
 ];

@@ -172,6 +172,7 @@ pub(super) fn trigger_row_with(
         this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
     let mut tally = Box::new(c.tally);
     tally.row(&cond);
+    expend_cap(on, &mut tally);
     Ok(TriggerRow {
         tally,
         on,
@@ -352,6 +353,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
         // CR 700.13: the criminal is the `Act` row's seat; no object.
         T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
+        // CR 700.14: the spender is the `Act` row's seat; no object.
+        T::Expends { players, n } => (On::Expend(*n), seat_of(players)?, &ANY),
         // CR 107.14: the seat that gets the energy is the row's seat relation.
         T::GetsEnergy(p) => (On::GetsEnergy, seat_of(p)?, &ANY),
         // CR 309.4: an inert row; the engine pends a room's ability itself.
@@ -402,6 +405,13 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         | T::AttacksEachDefender { .. }
         | T::AttacksWith { .. } => attack_parts(ev)?,
     })
+}
+
+/// CR 700.14: an expend trigger needs the mana tally counted, to its threshold.
+fn expend_cap(on: On, tally: &mut gx_prog::spell::tally::Clamp) {
+    if let On::Expend(n) = on {
+        tally.compares(gx_prog::spell::tally::CAST_MANA, i32::from(n));
+    }
 }
 
 /// The row of an attack trigger with a player condition (CR 508.3a, 508.1b).

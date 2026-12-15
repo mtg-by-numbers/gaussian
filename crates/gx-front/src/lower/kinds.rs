@@ -94,6 +94,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::CreatesToken",
     // "Whenever you commit a crime" (CR 700.13), `TriggerEvent::CommitsCrime`.
     "PlayerEvent::CommitsCrime",
+    // "Whenever you expend N" (CR 700.14), `TriggerEvent::Expends`.
+    "PlayerEvent::Expends",
     // "Whenever you get {E}" (CR 107.14), `TriggerEvent::GetsEnergy`.
     "PlayerEvent::GetsEnergy",
     "PlayerEvent::Draws",
