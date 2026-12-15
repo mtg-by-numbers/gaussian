@@ -32,6 +32,19 @@ fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
     }
 }
 
+/// The modes `plan` reads for a cast that says `face back`: the form `mode 2`
+/// names on an adventure, omen, modal double-faced or prototype card (CR 712.8b,
+/// 715.3, 719.3). A card with one face has no back to cast; a back that is not
+/// cast by name (a transforming card, split, room) stays unsupported.
+fn back_modes<'a>(i: CastInfo, ms: &[u32], buf: &'a [u32; 1]) -> Result<&'a [u32], Refusal> {
+    match i.0 {
+        _ if !ms.is_empty() => Err(Refusal::unsupported("action:face", "face with mode")),
+        L::ADVENTURE | L::OMEN | L::PROTOTYPE | L::MODAL => Ok(&buf[..]),
+        L::NORMAL => Err(Refusal::illegal("the card has no back face to cast")),
+        _ => Err(Refusal::unsupported("action:face", "back")),
+    }
+}
+
 fn ok<T>(r: Option<Result<T, RunRefusal>>) -> Result<T, Refusal> {
     r.ok_or_else(|| Refusal::fault("no game"))?
         .map_err(|e| match e {
@@ -167,10 +180,15 @@ impl Driver<'_> {
         &mut self,
         by: usize,
         card: &str,
-        modes: &[u32],
+        (modes, back): (&[u32], bool),
     ) -> Option<(String, (u8, u8))> {
         let h = self.handles.get(card)?.clone();
         let info = self.eng.cast_info(by as u8, &h)?.ok()?;
+        let modes = if back {
+            back_modes(info, modes, &[2]).ok()?
+        } else {
+            modes
+        };
         let (mut face, mut mode, _, _) = plan(info, modes);
         if info.0 == L::NORMAL {
             (face, mode) = info.4;
@@ -189,6 +207,7 @@ impl Driver<'_> {
             costs,
             x,
             hold,
+            back,
             ..
         } = a
         else {
@@ -201,6 +220,11 @@ impl Driver<'_> {
             return Err(Refusal::fault("a handle"));
         };
         let mut info = ok(self.eng.cast_info(*by as u8, &h))?;
+        let modes = if *back {
+            back_modes(info, modes, &[2])?
+        } else {
+            modes
+        };
         let (mut face, mut mode, sp, alt) = plan(info, modes);
         let km = lone_cost_mode(info, modes, alt);
         if prep.is_none() && info.4 != (2, 12) {

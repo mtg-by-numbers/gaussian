@@ -19,9 +19,23 @@ struct Tail {
     costs: Vec<(&'static str, String)>,
     producing: Option<String>,
     hold: bool,
+    /// `face front|back` (CR 712.8b): `Some(true)` casts the back face.
+    back: Option<bool>,
 }
 
 impl Tail {
+    /// `face front|back`: reads the word after `face`.
+    fn take_face(&mut self, t: &mut &[Tok]) -> Result<(), Refusal> {
+        let Some((v, r)) = t.split_first() else {
+            return Err(Refusal::invalid("`face` needs `front` or `back`"));
+        };
+        *t = r;
+        match self.back.replace(parse_face(v)?) {
+            None => Ok(()),
+            Some(_) => Err(Refusal::invalid("duplicate `face`")),
+        }
+    }
+
     /// The groups' targets become the spell's targets; without any, the group
     /// sizes mean nothing.
     fn close_groups(&mut self) {
@@ -110,6 +124,9 @@ impl Reader<'_> {
                     tail @ ..,
                 ] if w == "ability" && p == "printed" && *n >= 1 => {
                     let t = self.tail(tail, s.block.as_deref())?;
+                    if t.back.is_some() {
+                        return Err(Refusal::unsupported("action:face", src.clone()));
+                    }
                     if t.as_alias.is_some() {
                         return Err(Refusal::unsupported("action:activate-as", src.clone()));
                     }
@@ -295,6 +312,11 @@ impl Reader<'_> {
     }
 
     fn cast(&mut self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        if let [Tok::Word(p), Tok::Alias(x), ..] = rest
+            && p == "prepared"
+        {
+            return Err(Refusal::unsupported("action:cast-prepared", x.clone()));
+        }
         let (card, tail) = match rest {
             [
                 Tok::Word(o),
@@ -332,6 +354,7 @@ impl Reader<'_> {
             costs: t.costs,
             x: t.x,
             hold: t.hold,
+            back: t.back == Some(true),
         })
     }
 
@@ -410,6 +433,7 @@ impl Reader<'_> {
             t = rest;
             match first {
                 Tok::Word(w) if w == "hold" => out.hold = true,
+                Tok::Word(w) if w == "face" => out.take_face(&mut t)?,
                 Tok::Word(w) if w == "as" => match t.split_first() {
                     Some((Tok::Alias(a), r)) => {
                         if out.as_alias.replace(a.clone()).is_some() {
@@ -462,11 +486,7 @@ impl Reader<'_> {
                 },
                 Tok::Word(w) if w == "choosing" => {}
                 Tok::Word(w) => {
-                    let kind = match w.as_str() {
-                        "face" => "action:face",
-                        _ => "action:modifier",
-                    };
-                    return Err(Refusal::unsupported(kind, w.clone()));
+                    return Err(Refusal::unsupported("action:modifier", w.clone()));
                 }
                 other => {
                     return Err(Refusal::unsupported(

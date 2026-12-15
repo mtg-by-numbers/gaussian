@@ -102,6 +102,9 @@ pub enum Act {
         costs: Vec<(&'static str, String)>,
         x: Option<u32>,
         hold: bool,
+        /// `face back`: the card's other face, the form `mode 2` names on a
+        /// card with two (CR 712.8b).
+        back: bool,
     },
     Activate {
         by: usize,
