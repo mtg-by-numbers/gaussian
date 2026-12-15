@@ -1,0 +1,39 @@
+# A life loss adjusts that player's life total (CR 119.3), and the total
+# life lost by all players this turn sums every seat's losses, damage
+# included (CR 120.3a). A real artifact (Oracle id
+# f39fd4bd-3157-42da-9a39-94e094b5f681) is sacrificed to gain that much life.
+# Four seats: p2 lost 3, p3 lost 5 and p4 was dealt 4; its controller gains 12.
+scenario a-real-artifact-gains-the-life-lost-by-all-players-this-turn
+cites 119.3 120.3a
+source cr-rule 119.3
+seats 4
+format commander
+tag history life multiplayer oracle
+def "Ledger Idol" oracle f39fd4bd-3157-42da-9a39-94e094b5f681
+
+[setup]
+card p1 battlefield "Ledger Idol" as @idol
+card p1 battlefield "Filler Card" as @src
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 3
+p1 op LOSE_LIFE p3 5
+p1 op DEAL_DAMAGE @src p4 4
+p1 activate @idol
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @idol graveyard
+life p1 52
+life p2 37
+life p3 35
+life p4 36

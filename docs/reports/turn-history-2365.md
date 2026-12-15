@@ -17,6 +17,7 @@ lowering refuses the card for any reason, not only this shape. Card ids are kept
 | celebration as a static condition (`StaticCond::TurnHistory`) | #3138 | see the 611.3a row |
 | pack tactics: total power of this combat's attackers | #3653 | `pack-tactics-reads-only-the-declared-attackers-power` |
 | "whenever you attack while <condition>" (`Filtered` over the player's attack) and the delayed "whenever you attack this turn" no longer refused by `PlayerEvent::Attacks` (6 cards lower whole) | this PR | `whenever-you-attack-while-you-control-a-big-creature-draws`, `whenever-you-attack-while-total-power-is-eight-adds-a-counter-and-untaps` |
+| life lost or gained by a target or by every player, and damage dealt to you or to a target, this turn, as an amount (6 cards lower whole; measured at `b4894ffa6`) | this PR | `a-real-spell-drains-a-player-by-the-damage-dealt-to-that-player-this-turn`, `a-real-artifact-gains-the-life-lost-by-all-players-this-turn`, `a-real-end-step-if-reads-the-damage-its-controller-was-dealt-this-turn` |
 
 ## Remaining shapes
 

@@ -14,7 +14,7 @@
 use super::Hooks;
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::arith::{Expr, WatchEdge};
+use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 
 /// The parser kinds this lane lowers: none of its own (`m1p_history` calls it).
@@ -107,4 +107,79 @@ pub(super) fn watched_by(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
             filter,
         },
     })
+}
+
+/// `v` is the controller or one chosen target: the players whose this-turn
+/// tally an amount reads. Any other reference keeps its refusal.
+fn tally_player(v: &Value) -> Result<PlayerRef, Refusal> {
+    match crate::lower::filter::player_ref(v)? {
+        r @ (PlayerRef::You | PlayerRef::Target(_)) => Ok(r),
+        _ => Err(shape("history players")),
+    }
+}
+
+/// The total this turn of a `Player` history event `p` of life gained or lost,
+/// as the number the amount reads (CR 119.3, 500.4): "the amount of life they
+/// lost this turn" of a target is that player's `LifeLost` tally, and the total
+/// life lost by all players the every-seat sum. `None` for any other event.
+pub(super) fn life_total(h: &Value, p: &Value) -> Option<Result<Expr, Refusal>> {
+    let hist = match at(p, "event").str()? {
+        "GainsLife" => History::LifeGained,
+        "LosesLife" => History::LifeLost,
+        _ => return None,
+    };
+    Some(life_of(h, p, hist))
+}
+
+fn life_of(h: &Value, p: &Value, hist: History) -> Result<Expr, Refusal> {
+    totals(h, "history life")?;
+    let players = at(p, "players");
+    if !at(p, "objects").is_null() {
+        return Err(shape("history life filter"));
+    }
+    let who = match kind(players) {
+        Some("One") => PlayerSet::One(tally_player(args(players))?),
+        Some("All") => PlayerSet::All,
+        _ => return Err(shape("history players")),
+    };
+    Ok(Expr::TurnHistory(who, hist))
+}
+
+/// The history `h` counts a total, this turn.
+fn totals(h: &Value, why: &str) -> Result<(), Refusal> {
+    let is = |k: &str, want: &str| at(h, k).str() == Some(want);
+    if is("measure", "TotalAmount") && is("window", "ThisTurn") {
+        Ok(())
+    } else {
+        Err(shape(why))
+    }
+}
+
+/// The damage dealt to one player this turn, from any source (CR 120.3,
+/// 500.4): the grouping, kind, source and subject of the event are all the
+/// open ones, and the recipient is the controller or one chosen target.
+pub(super) fn damage_dealt(h: &Value, d: &Value) -> Result<Expr, Refusal> {
+    totals(h, "history damage")?;
+    let open = [
+        ("grouping", "SourceRecipient"),
+        ("kind", "Any"),
+        ("source_kind", "Any"),
+        ("subject", "Recipient"),
+    ];
+    if open.iter().any(|(k, v)| at(d, k).str() != Some(v)) || kind(at(d, "sources")) != Some("Any")
+    {
+        return Err(shape("history damage source"));
+    }
+    let one = at(d, "recipients")
+        .get("Players")
+        .filter(|o| kind(o) == Some("One"))
+        .ok_or_else(|| shape("history recipient"))?;
+    Ok(Expr::TurnHistory(
+        PlayerSet::One(tally_player(args(one))?),
+        History::DamageTaken,
+    ))
+}
+
+fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
 }
