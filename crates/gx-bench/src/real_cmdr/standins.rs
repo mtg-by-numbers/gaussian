@@ -29,9 +29,13 @@
 //!
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md) ("Real lists with stand-ins").
 
+mod index;
 pub mod read;
 pub mod stock_cache;
-use std::collections::{BTreeMap, BTreeSet};
+use index::{StockIndex, pick_indexed, set_used};
+use std::collections::BTreeMap;
+#[cfg(test)]
+use std::collections::BTreeSet;
 
 use gx_compile::layout::{Row, compile, types};
 use gx_front::ogram;
@@ -124,6 +128,7 @@ struct Cand {
 pub struct Stock {
     cands: Vec<Cand>,
     facts: BTreeMap<String, Facts>,
+    index: StockIndex,
 }
 
 fn primary_of_row(r: &Row) -> Option<usize> {
@@ -372,7 +377,17 @@ impl Stock {
                 avoid,
             });
         }
-        Ok(Stock { cands, facts })
+        Ok(Stock::from_parts(cands, facts))
+    }
+
+    /// Builds a [`Stock`] and its lookup buckets from sorted candidates and facts.
+    fn from_parts(cands: Vec<Cand>, facts: BTreeMap<String, Facts>) -> Self {
+        let index = StockIndex::build(&cands);
+        Self {
+            cands,
+            facts,
+            index,
+        }
     }
 
     /// The release's facts of the card `oracle_id`.
@@ -380,12 +395,9 @@ impl Stock {
         self.facts.get(oracle_id).copied()
     }
 
-    /// The facts of a compiling card.
-    fn cand(&self, id: &str) -> Option<&Cand> {
-        self.cands
-            .binary_search_by(|c| c.id.as_str().cmp(id))
-            .ok()
-            .and_then(|i| self.cands.get(i))
+    /// Candidate index in [`Self::cands`] for a compiling card.
+    fn cand_idx(&self, id: &str) -> Option<usize> {
+        self.cands.binary_search_by(|c| c.id.as_str().cmp(id)).ok()
     }
 }
 
@@ -479,12 +491,7 @@ fn structural_mismatch(primary: Option<usize>, cand_role: u16, want_role: u16) -
     }
 }
 
-/// The compiling card standing in for a card of `facts` inside `bound`
-/// (exactly `bound` for a commander), not in `used`: prefers clean generic
-/// cards over narrow tribal/hate (`avoid`), preserves structural kind
-/// (Aura/Equipment/ManaRock/FixingLand), matches coarse functional roles
-/// within ±2 MV, then minimizes mana-value distance, ties to lowest Oracle id.
-/// `stock.cands` is in Oracle-id order, so the first minimum wins the tie.
+#[cfg(test)]
 fn pick<'a>(
     stock: &'a Stock,
     facts: Facts,
@@ -492,44 +499,13 @@ fn pick<'a>(
     commander: bool,
     used: &BTreeSet<String>,
 ) -> Option<&'a Cand> {
-    let want_fn = facts.role & role::FUNCTIONAL;
-    stock
-        .cands
-        .iter()
-        .filter(|c| c.legal)
-        .filter(|c| {
-            if commander {
-                c.legend && c.identity == facts.identity
-            } else {
-                c.primary == facts.primary
-                    && c.identity & !bound == 0
-                    && ((facts.primary != Some(0) && !c.typed) || c.produces & !bound == 0)
-            }
-        })
-        .filter(|c| (c.basic && !commander) || !used.contains(&c.id))
-        .min_by_key(|c| {
-            let mv_diff = c.mana_value.abs_diff(facts.mana_value);
-            let struct_miss = if commander {
-                0
-            } else {
-                structural_mismatch(facts.primary, c.role, facts.role)
-            };
-            let overlap = (c.role & want_fn).count_ones() as u8;
-            let role_tier = if commander || want_fn == 0 || (overlap > 0 && mv_diff <= 2) {
-                0u8
-            } else if overlap > 0 {
-                1u8
-            } else {
-                2u8
-            };
-            (
-                c.avoid,
-                struct_miss,
-                role_tier,
-                mv_diff,
-                16u8.saturating_sub(overlap),
-            )
-        })
+    let mut bits = vec![0u64; stock.cands.len().div_ceil(64)];
+    for id in used {
+        if let Some(idx) = stock.cand_idx(id) {
+            set_used(&mut bits, idx);
+        }
+    }
+    pick_indexed(stock, facts, bound, commander, &bits).map(|i| &stock.cands[i])
 }
 
 /// A stand-in's line: the card by Oracle id, one copy, where `at` was.
@@ -548,21 +524,35 @@ fn line_of(c: &Cand, at: u32, section: Section) -> Resolved {
     }
 }
 
+fn resolve_cands_and_used(
+    lines: &[Resolved],
+    pool: &Pool,
+    stock: &Stock,
+) -> (Vec<Option<usize>>, Vec<u64>) {
+    let use_stock = !stock.cands.is_empty();
+    let mut used = vec![0u64; stock.cands.len().div_ceil(64)];
+    let cand_of = lines
+        .iter()
+        .map(|r| {
+            let id = r.oracle.as_deref()?;
+            if use_stock {
+                let idx = stock.cand_idx(id)?;
+                set_used(&mut used, idx);
+                Some(idx)
+            } else {
+                pool.reasons(id).is_empty().then_some(usize::MAX)
+            }
+        })
+        .collect();
+    (cand_of, used)
+}
+
 /// Replaces every blocked card of `lines` (any refusal reason, absent from
 /// the pool included) with a stand-in from `stock`, the commander first.
 pub fn stand_in(lines: &[Resolved], pool: &Pool, stock: &Stock) -> StoodIn {
-    let blocked = |r: &Resolved| -> bool {
-        r.oracle
-            .as_deref()
-            .is_none_or(|id| !pool.reasons(id).is_empty())
-    };
+    let (cand_of, mut used) = resolve_cands_and_used(lines, pool, stock);
     let key = |r: &Resolved| r.oracle.clone().unwrap_or_else(|| "unresolved".to_owned());
     let mut out = StoodIn::default();
-    let mut used: BTreeSet<String> = lines
-        .iter()
-        .filter(|r| !blocked(r))
-        .filter_map(|r| r.oracle.clone())
-        .collect();
     let mut slot: Vec<Vec<Resolved>> = vec![Vec::new(); lines.len()];
     let mut bound = 0u8;
     // Commanders first: they set the identity every other stand-in lives in.
@@ -571,18 +561,18 @@ pub fn stand_in(lines: &[Resolved], pool: &Pool, stock: &Stock) -> StoodIn {
             continue;
         }
         let copies = r.line.count.min(2);
-        if !blocked(r) {
-            let id = r.oracle.as_deref().unwrap_or("");
-            bound |= stock.cand(id).map_or(0, |c| c.identity);
+        if let Some(idx) = cand_of[i] {
+            bound |= stock.cands.get(idx).map_or(0, |c| c.identity);
             slot[i].push(r.clone());
             continue;
         }
         for _ in 0..copies {
             let facts = r.oracle.as_deref().and_then(|id| stock.facts(id));
-            let hit = facts.and_then(|f| pick(stock, f, 0, true, &used));
+            let hit = facts.and_then(|f| pick_indexed(stock, f, 0, true, &used));
             match (hit, facts) {
-                (Some(c), Some(f)) => {
-                    used.insert(c.id.clone());
+                (Some(idx), Some(f)) => {
+                    set_used(&mut used, idx);
+                    let c = &stock.cands[idx];
                     bound |= c.identity;
                     out.commander = true;
                     out.pairs.push(Pair {
@@ -611,15 +601,18 @@ pub fn stand_in(lines: &[Resolved], pool: &Pool, stock: &Stock) -> StoodIn {
         if r.line.section == Section::Commander {
             continue;
         }
-        if !blocked(r) {
+        if cand_of[i].is_some() {
             slot[i].push(r.clone());
             continue;
         }
         let facts = r.oracle.as_deref().and_then(|id| stock.facts(id));
         for _ in 0..r.line.count {
-            match facts.and_then(|f| pick(stock, f, bound, false, &used).map(|c| (c, f))) {
-                Some((c, f)) => {
-                    used.insert(c.id.clone());
+            match facts
+                .and_then(|f| pick_indexed(stock, f, bound, false, &used).map(|idx| (idx, f)))
+            {
+                Some((idx, f)) => {
+                    set_used(&mut used, idx);
+                    let c = &stock.cands[idx];
                     out.pairs.push(Pair {
                         blocked: key(r),
                         stand_in: c.id.clone(),

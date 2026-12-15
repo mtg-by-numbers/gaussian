@@ -30,7 +30,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use gx_front::ogram;
+mod cache;
 
 use super::link::{List, Pool};
 use super::playable::{DeckReport, Reporter, SeedRun, Summary, json, play, render, unfit};
@@ -184,17 +184,10 @@ pub struct Resolved {
 }
 
 impl Names {
-    /// Every face of the release (pool cards and the rest), walked once.
+    /// Every face of the release (pool cards and the rest), read from the
+    /// sealed `names-<key>.tsv` cache beside the release when available.
     pub fn load() -> Result<Names, Missing> {
-        let dir = ogram::default_dir().ok_or(Missing::Absent)?;
-        let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
-        let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
-        let mut faces = Vec::new();
-        rel.faces(|f, _| {
-            faces.push((f.oracle_id.clone(), f.face_index, f.name.clone(), f.pool));
-        })
-        .map_err(|e| broken(&e))?;
-        Ok(Names::of(faces))
+        cache::load()
     }
 
     /// The names of `faces`: (Oracle id, face index, face name, in pool).
