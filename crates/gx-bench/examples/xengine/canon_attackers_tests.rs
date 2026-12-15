@@ -11,7 +11,7 @@ use gx_oracle::canon::{act, kind, pack, seat_ref, unpack};
 use gx_prog::combat::{Check, Kind as CombatCheckKind, Scope as CombatScope};
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, ModePick, Spell, Timing};
+use gx_prog::spell::{Ability, Leg, ModePick, Spell, Timing, leg};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -44,6 +44,11 @@ const CARD_MANA_WALL: u16 = 28;
 /// Invented card id of a creature taxing attackers {2} each to attack you only
 /// while it is untapped (CR 611.3a).
 const CARD_WARDEN: u16 = 29;
+/// A land with `{T}: Add {G}` and `{T}`, sacrifice it: `{G}{G}`.
+const CARD_PYRE: u16 = 30;
+const PYRE_SAC: u16 = 0x5C00;
+#[rustfmt::skip]
+const MANA_CARDS: [u16; 6] = [CARD_PYRE, CARD_SPRING, CARD_TAPPER, CARD_WATCH_TAPPER, CARD_REQ_TAPPER, CARD_MANA_WALL];
 const WARDEN_CHECK: [Check; 1] = [Check {
     kind: CombatCheckKind::AttackCost,
     scope: CombatScope::AttackingYou,
@@ -132,7 +137,7 @@ impl Program for ModeTaxBook {
                 name: u32::from(card),
                 ..Face::default()
             },
-            CARD_SPRING => Face {
+            CARD_SPRING | CARD_PYRE => Face {
                 types: types::LAND,
                 name: u32::from(card),
                 ..Face::default()
@@ -222,18 +227,31 @@ impl Program for ModeTaxBook {
     }
 
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
-        if i == 0
-            && matches!(
-                card,
-                CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER | CARD_REQ_TAPPER | CARD_MANA_WALL
-            )
-        {
+        if card == CARD_PYRE && i == 1 {
+            return Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.green_2,
+                    routine: PYRE_SAC,
+                    ..Spell::EMPTY
+                },
+                costs: &[Leg {
+                    kind: leg::SACRIFICE_SELF,
+                    n: 1,
+                    filter: gx_prog::filter::Filter::ANY,
+                }],
+                ..Ability::default()
+            });
+        }
+        if i == 0 && MANA_CARDS.contains(&card) {
             Some(Ability {
                 tap: true,
                 mana: true,
                 effect: Spell {
                     ops: &self.add_ops,
-                    consts: if card == CARD_SPRING || card == CARD_MANA_WALL {
+                    consts: if matches!(card, CARD_SPRING | CARD_MANA_WALL | CARD_PYRE) {
                         &self.green_1
                     } else {
                         &self.green_2
@@ -249,11 +267,11 @@ impl Program for ModeTaxBook {
     }
 
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        if routine == PYRE_SAC {
+            return self.ability(CARD_PYRE, 0, 1);
+        }
         if let Some(card) = routine.checked_sub(0x5B00)
-            && matches!(
-                card,
-                CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER | CARD_REQ_TAPPER | CARD_MANA_WALL
-            )
+            && MANA_CARDS.contains(&card)
         {
             return self.ability(card, 0, 0);
         }
@@ -709,5 +727,22 @@ fn attack_tax_window_taps_lands_before_a_lower_ref_mana_creature() {
     assert!(
         !wall_tapped,
         "the lower-ref mana creature must stay untapped, trace:\n{trace}"
+    );
+}
+
+/// CR 508.1h, 605.1a: a land's `{T}`, sacrifice it: `{G}{G}` pays a {2} attack tax.
+#[test]
+fn a_sacrifice_mana_ability_counts_toward_the_attack_tax() {
+    let (taxed_def, posed, opts, stopped, trace) = run_taxed_attack(&[CARD_PYRE, CARD_PLAIN]);
+    assert!(
+        !stopped && posed.len() == 1,
+        "one attacker, trace:\n{trace}"
+    );
+    assert!(
+        opts[0]
+            .iter()
+            .any(|&c| unpack(c).act == act::ATTACK && unpack(c).b == seat_ref(taxed_def)),
+        "the sacrifice ability's two mana pay the {{2}} tax, opts={:016x?}",
+        opts[0]
     );
 }
