@@ -18,6 +18,14 @@ pub(crate) const fn tap_pay_key(attr: u8) -> u16 {
     mana::key(0, TAP_PAY_TYPE, attr)
 }
 
+/// The forfeited word of a source's tap-pay unit, one `Multi` alternative of
+/// key [`tap_pay_key`]`(attr)` and `mask`: a coupled ability that taps the
+/// source takes it out (CR 702.126a, 605.3a). Its bits `24..32` are the mask,
+/// which no cell word has.
+pub(crate) fn tap_forfeit(attr: u8, mask: u8) -> u32 {
+    u32::from(tap_pay_key(attr)) | 1 << 16 | u32::from(mask) << 24
+}
+
 /// Whether a tap-pay unit (`tap`) is refused as the payment of a mana ability's
 /// cost: always, convoke and improvise paying the spell's own cost only
 /// (engine point `convoke-pays-mana-ability-cost`: wrong, they pay it too).

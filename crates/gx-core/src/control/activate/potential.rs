@@ -17,6 +17,7 @@ mod slot;
 mod word;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
+pub(crate) use coupled::tap_exclusive;
 pub(crate) use energy::spend;
 use legs::Budget;
 pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares};
