@@ -1,0 +1,57 @@
+# A real sorcery (Oracle id 728d2e30-2f36-4054-81db-29b01e376a82): "discard X cards" as an additional
+# cost, and it deals X damage to each creature and each player. X is announced with the cast
+# (CR 601.2b); the caster picks the X cards as the cost is paid (CR 601.2h, 701.9a), and the same
+# X is read by the effect (CR 107.3a). X = 2 of three other cards: two are discarded, one stays, and
+# every player takes 2. The mana cost is paid beside the cards (CR 601.2h): the pool is empty.
+scenario a-real-spell-discards-x-cards-and-reads-the-same-x
+cites 601.2b 601.2h 701.9a 107.3a
+source cr-rule 601.2b
+seats 4
+format commander
+tag cast cost additional x discard oracle multiplayer
+def "Stand-in Reckoning" oracle 728d2e30-2f36-4054-81db-29b01e376a82
+
+[setup]
+card p1 hand "Stand-in Reckoning" as @spell
+card p1 hand "Filler Card" as @a
+card p1 hand "Filler Card" as @b
+card p1 hand "Filler Card" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{C}
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell x 2
+p1 choose @a
+p1 choose @c
+
+[expect]
+zone @a graveyard
+zone @c graveyard
+zone @b hand
+zone @spell stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+life p1 38
+life p2 38
+life p3 38
+life p4 38

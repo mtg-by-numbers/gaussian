@@ -13,7 +13,9 @@
 //!   colour (CR 601.2f, 118.7);
 //! - an `AdditionalCost` that is mana only, once and not optional, or that has
 //!   one non-random discard, sacrifice, fixed life payment, tap of untapped
-//!   permanents, or supported zone move (and at most one mana part), to
+//!   permanents, or supported zone move (and at most one mana part), or
+//!   "pay X life", "discard X cards" or "exile X cards from your graveyard",
+//!   the X announced with the spell (`xcost`), to
 //!   `Casting::AdditionalCost` (CR 601.2b, 601.2h, 118.3, 118.8);
 //! - an `AlternativeCost` whose parts are empty (`{0}`), mana, or mana plus
 //!   at most one non-mana leg: tap of `n` untapped permanents its caster
@@ -39,6 +41,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod xcost;
 use super::filter::{card_type, colour};
 use super::{Refusal, kind, shape};
 use crate::json::Value;
@@ -461,7 +464,7 @@ fn move_additional(set: &ObjSet, count: u8, to: Destination) -> bool {
 /// `shape:additional cost parts`.
 fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
     let bad = || shape("additional cost parts");
-    let c = super::ability::cost(cost).map_err(|_| bad())?;
+    let c = xcost::cost(cost).map_err(|_| bad())?;
     let (mut mana, mut other) = (0, 0);
     let (mut life_or_move, mut tap) = (false, false);
     for p in &c.parts {
@@ -475,7 +478,9 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
                 life_or_move = true;
             }
             // CR 107.3a: "pay X life", the X announced with the spell.
-            CostPart::PayLife(gx_ir::value::Value::X) => other += 1,
+            CostPart::PayLife(gx_ir::value::Value::X)
+            | CostPart::DiscardX { .. }
+            | CostPart::ExileX { .. } => other += 1,
             CostPart::TapUntapped {
                 count,
                 set:
