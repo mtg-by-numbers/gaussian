@@ -103,6 +103,7 @@ gx_tests(
         "once_each_turn",
         "page_cost_census",
         "pay_any",
+        "pay_by_cast",
         "pay_by_doing",
         "pool_digital_default",
         "prepare_cards",

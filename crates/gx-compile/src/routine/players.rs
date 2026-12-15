@@ -386,6 +386,10 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
 /// `bind` for the attached-arrival effects; `None` for any other effect.
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
+        Effect::MayCast(a) => {
+            let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect();
+            Effect::MayCast(Box::new([all(&a[0]), all(&a[1])]))
+        }
         Effect::PutOntoBattlefieldWithCounters {
             set,
             controller,
