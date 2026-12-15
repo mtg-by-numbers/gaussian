@@ -181,3 +181,17 @@ fn another_origin_still_refuses() {
         Some("shape:cast permission")
     );
 }
+
+/// "You may cast this card from your graveyard this turn": the card the
+/// permission names is the ability's own source (CR 601.3, 113.6b).
+#[test]
+fn a_permission_for_the_source_card_lowers() {
+    let own = PERMISSION.replace(
+        r#""cards": {"args": {"args": {"index": 0, "slot": 0}, "kind": "Target"}, "kind": "One"}"#,
+        r#""cards": {"args": {"kind": "Source"}, "kind": "One"}"#,
+    );
+    assert_eq!(
+        effect_of(&tapper(&continuous(&own))),
+        Ok(vec![Effect::MayCastThisTurn(ObjRef::Source)])
+    );
+}
