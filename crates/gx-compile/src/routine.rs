@@ -285,8 +285,9 @@ pub(crate) struct Text<'s> {
     pub(super) held: bool,
     /// The face index of the ability's once-each-turn action ([`flow::once`]).
     pub(super) once: Option<u8>,
-    /// The target words gathered into set registers ([`word`]).
-    words: Vec<Vec<u8>>,
+    /// The target words gathered into set registers, when the body was
+    /// compiled with them ([`word`]).
+    word: Option<word::Plan>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -644,7 +645,7 @@ fn compile_at(
         chosen_pays: Vec::new(),
         held: held_once.0,
         once: held_once.1,
-        words: plan.map(|p| p.words.clone()).unwrap_or_default(),
+        word: plan.cloned(),
     };
     // CR 608.2h: a target read after it moves keeps its original reference (its LKI).
     follow::check_late(b)?;
