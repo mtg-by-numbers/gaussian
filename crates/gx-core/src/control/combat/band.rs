@@ -17,7 +17,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::emit::{combat_flag, combat_role, combat_snap_band};
+use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -229,10 +229,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         cx.set(at, 1, u64::from(id))?;
     }
     let b = cx.batch()?;
-    let ev = Event::new(K::CombatSnap, b)
-        .with_a(obj)
-        .with_b(u32::from(id))
-        .with_flags(combat_snap_band);
+    let ev = Event::new(K::BandJoin, b).with_a(obj).with_b(u32::from(id));
     cx.emit_with(&ev, &[])?;
     Ok(())
 }

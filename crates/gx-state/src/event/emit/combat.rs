@@ -90,9 +90,6 @@ pub const PAIR: u16 = 0x8000;
 const NO_ROW: u16 = 0xFFFF;
 /// `DeclareAttacker` and `DeclareBlocker` `flags` bit 0: entered, not declared.
 const ENTERED: u8 = 1;
-/// `CombatSnap` `flags` bit 0: not a snapshot; `a`'s attacker row joins band
-/// `b` (CR 508.1e, 702.22c).
-pub const SNAP_BAND: u8 = 1;
 /// `DeclareBlocker` `flags` bit 2: no blocker, the attacker `a` becomes blocked
 /// (CR 509.1h, 509.3c).
 const BECOME_BLOCKED: u8 = 4;
@@ -558,9 +555,6 @@ impl<B: MarkOps> Regions<'_, B> {
     /// the `fs_snap` bit of `a`'s combatant row (none with `a` 0) and the
     /// header's first-step flag. A stale or row-less `a` changes nothing.
     pub(super) fn fold_combat_snap(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
-        if Self::is_band(ev) {
-            return self.fold_band(ev);
-        }
         let row = if ev.a == 0 {
             None
         } else {

@@ -380,7 +380,7 @@ fn source_lki_resolves_for_a_live_stack_ability() {
 /// `operands_resolve` move together.
 #[test]
 fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
-    const NAMING: [K; 38] = [
+    const NAMING: [K; 39] = [
         K::ZoneMove,
         K::Tap,
         K::Untap,
@@ -409,6 +409,7 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
         K::DeclareBlocker,
         K::CombatSnap,
         K::ReselectAttack,
+        K::BandJoin,
         K::CopyStack,
         K::CeEnd,
         K::ShieldUse,

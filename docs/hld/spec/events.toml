@@ -684,8 +684,8 @@ ordinal = 70
 name = "CombatSnap"
 group = "combat"
 writes = ["COMBAT"]
-payload = [{ operand = "a", width = 32, means = "obj or 0" }, { operand = "b", width = 32, means = "the band id, with flags bit 0" }, { operand = "flags", width = 4, means = "band" }]
-names = "510.4: the first-strike snapshot (fs_snap) of one combatant row, and the header's first-step flag; flags bit 0 is 508.1e and 702.22c instead: attacker `a` joins band `b` (1 to 15), set in the row's `band`, no snapshot (`SNAP_BAND`)"
+payload = [{ operand = "a", width = 32, means = "obj or 0" }]
+names = "510.4: the first-strike snapshot (fs_snap) of one combatant row, and the header's first-step flag"
 
 [[kind]]
 ordinal = 76
@@ -832,3 +832,12 @@ internal = true
 writes = ["CHARS_BASE"]
 payload = [{ operand = "c", width = 24, means = "patch record id (1-based)" }, { operand = "cause", width = 8, means = "0 hold (+1), 1 release (-1)" }]
 names = "608.2h, 603.10a, 800.4a: a batch that ceases a token or copy takes a reference on the patch its base names before the ceasing row folds, so a trigger's last-known image of it can hold the patch, and gives it back when the batch's triggers are pended"
+
+[[kind]]
+ordinal = 130
+name = "BandJoin"
+group = "combat"
+internal = true
+writes = ["COMBAT"]
+payload = [{ operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "the band id (1 to 15)" }]
+names = "508.1e, 702.22c, 702.22d: one declared attacker joins a band, set in its combatant row's `band`; the row keeps it until it goes (702.22e, 702.22f)"

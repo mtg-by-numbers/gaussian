@@ -74,8 +74,8 @@ pub use ce::{
     scope as ce_scope,
 };
 pub use combat::{
-    SNAP_BAND as combat_snap_band, at as combat_at, header_flag as combat_header_flag,
-    role as combat_role, row_flag as combat_flag,
+    at as combat_at, header_flag as combat_header_flag, role as combat_role,
+    row_flag as combat_flag,
 };
 pub use control::{
     CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,
@@ -460,6 +460,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::RemoveFromCombat => self.fold_remove_from_combat(ev),
             K::CombatSnap => self.fold_combat_snap(ev),
             K::ReselectAttack => self.fold_reselect_attack(ev),
+            K::BandJoin => self.fold_band(ev),
             K::Attach => self.fold_attach(ev),
             K::Unattach => self.fold_unattach(ev),
             K::ControlChange => self.fold_control_change(ev),

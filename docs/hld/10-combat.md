@@ -353,8 +353,8 @@ a band, id 1 to 15) and `CHOOSE 0`, no more bands; with one open, each unbanded
 attacker on the band's target that has banding, or that has none while the band
 holds none without, and `CHOOSE 0` to close it once it holds two. An answer
 `CHOOSE n` names the attacker of combatant row `n - 1`; the band is one
-`CombatSnap` event (`flags` bit 0, `SNAP_BAND`, `b` the id) that writes the row's
-`band`. The open band is a byte of the frame's reserve. "Bands with other" has no
+`BandJoin` event (`a` the attacker, `b` the id; owner decision 12-15, a kind of
+its own) that writes the row's `band`. The open band is a byte of the frame's reserve. "Bands with other" has no
 bit and is not built, and no attacker has banding while the compile refuses it, so
 no card is asked. A removed attacker's row goes, band and all (702.22f).
 

@@ -86,6 +86,7 @@ impl<B: MarkOps> Regions<'_, B> {
             K::DeclareAttacker | K::ReselectAttack => {
                 live(ev.a) && ((ev.b as usize) < self.n || live(ev.b))
             }
+            K::BandJoin => live(ev.a),
             K::DeclareBlocker => live(ev.a) && live(ev.b),
             K::CopyStack => self.copy_resolves(ev),
             K::CeEnd => used_row(self.ce.len(), self.ce_free, ev),

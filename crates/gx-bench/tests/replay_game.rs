@@ -100,6 +100,7 @@ const NEVER_LOGGED: &[&str] = &[
     "ReselectAttack",
     "PatchAdd",
     "PatchRef",
+    "BandJoin",
 ];
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
