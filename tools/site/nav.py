@@ -59,7 +59,7 @@ TITLES = {
     "reports/README.md": "Measurements",
     "reports/scenario-real-defs.md": "Real-card scenario cover",
     "reports/follows-unproven.md": "Unproven follows",
-    "reports/outside-review-596.md": "Second outside review",
+    "reports/rule-behaviours-596.md": "Second rule check",
     "hld/00-invariants.md": "Invariants",
     "hld/00-decisions.md": "Decisions",
     "hld/00-overview.md": "Overview and modules",
