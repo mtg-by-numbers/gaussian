@@ -1,0 +1,52 @@
+# A real enchantment-like watcher (Oracle id e7eb7ac8-08ab-419b-8508-987afd0bb93b:
+# whenever an opponent attacks you and/or planeswalkers you control, exile the
+# top card of that player's library) in a four-seat game. p3 attacks p1 with two
+# creatures: the batch is one declaration (CR 508.1, 603.2c) and "that player"
+# is the attacker (CR 603.2, 508.3a): p3's library loses one card, p1's and
+# p2's do not.
+scenario a-batch-attack-on-you-exiles-the-top-card-of-the-attackers-library
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat trigger oracle multiplayer batch
+def "Spy Watcher" oracle e7eb7ac8-08ab-419b-8508-987afd0bb93b
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Spy Watcher"
+card p3 battlefield "Ash Bear" as @a
+card p3 battlefield "Ash Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 begin-combat
+priority p3
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @a p1
+p3 attack @b p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 library 5
+count p2 library 5
+count p3 library 4
+count p4 library 5

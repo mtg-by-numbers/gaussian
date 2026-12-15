@@ -75,7 +75,16 @@ pub(super) fn cond(
             attackers,
             Filter::Any | Filter::Type(gx_ir::filter::CardType::Creature)
         );
-    if (own || got.1 != 0) && !(own && got.1 == 0 && lone) {
+    // CR 603.2h: "only once each turn" is the row's own mark, not a second test:
+    // it is spent when the row fires, after the count of attackers holds
+    // (a declaration with too few matching attackers never triggers it).
+    let once = if crate::toggle::on("attacks-with-drops-once-each-turn") {
+        0
+    } else {
+        got.1 & this::ONCE_EACH_TURN
+    };
+    let limit = got.1 & !this::ONCE_EACH_TURN;
+    if (own || limit != 0) && !(own && limit == 0 && once == 0 && lone) {
         return Err("engine:attacks with an intervening if".into());
     }
     if bits & this::BATCH != 0 {
@@ -106,11 +115,11 @@ pub(super) fn cond(
     Ok((
         Cond {
             kind: cond::COUNT,
-            filter: filter::compile(&counted, Site::Other, st)?,
+            filter: filter::compile_with(&counted, Site::Other, st, filter::fills::TRIGGER_COUNT)?,
             cmp: cmp::GE,
             value,
         },
-        if per_attacker { 0 } else { this::BATCH },
+        once | if per_attacker { 0 } else { this::BATCH },
     ))
 }
 

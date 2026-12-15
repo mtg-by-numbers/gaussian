@@ -154,6 +154,9 @@ pub mod fills {
         | family::AT_TRIGGER
         | needs::ATTACHED
         | needs::CHOSEN;
+    /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
+    /// each object's counters are read ("modified", CR 700.9).
+    pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
     pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
     /// A replacement's affected filter, as the event is probed (CR 614.1): the
