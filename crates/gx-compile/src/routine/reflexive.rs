@@ -31,6 +31,7 @@
 //! | `AddMana` / `AddManaMore` / `AddManaCounted` | `POOL_COUNT` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 106.3 |
 //! | `Damage { to: Players(One(p)), .. }` | `GET LIFE` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 120.3a |
 //! | `RemoveCounters(One(o), k, n)` | `COUNT_COUNTERS` before and after; `SUB`; `MAX min_need, n, #1`; `LE`; the guard; `REFLEX` | 122.1, 608.2d |
+//! | `AddCounters { on: One(Source), .. }` | `COUNT_COUNTERS` before and after; `SUB`; `LE #1`; the guard; `REFLEX` | 122.1, 603.12 |
 //! | `Tap(One(o))` | `TEST` untapped before, `TAP`, `TEST` tapped after, `MUL`; the guard; `REFLEX` | 701.26a |
 //! | `May` of `ChooseAct { You, Tap, n > 1 }` or `ChooseCards { You, your graveyard, Exile, n > 1, not "up to" }` | the optional payment it stands for ([`chosen_payment`]): `TapUntapped { n }` or `Move { n, Exile }`, then as a payment; offered only if it can be paid in full, so N or nothing | 118.12, 608.2d |
 //! | `May` of `ChooseMove { You }` or `ChooseCards { You, n: 1 }` | the pick list of at most one (`flow::try_may_pick`); `COUNT_SET` of the moved set; the guard; `REFLEX` | 608.2d |
@@ -310,6 +311,10 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
             ..
         } => Ok(()),
         Effect::RemoveCounters(ObjSet::One(ObjRef::Source | ObjRef::Target(_)), _, _) => Ok(()),
+        Effect::AddCounters {
+            on: ObjSet::One(ObjRef::Source),
+            ..
+        } => Ok(()),
         Effect::Tap(ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => Ok(()),
         Effect::Discard(x)
             if matches!(
@@ -512,6 +517,11 @@ pub(super) fn step(
         Effect::RemoveCounters(ObjSet::One(o), k, count) => {
             removed_counters(*o, *k, count, e, c, t)
         }
+        Effect::AddCounters {
+            on: ObjSet::One(o),
+            counter,
+            ..
+        } => super::reflexive_counter::added(*o, *counter, e, c, t),
         Effect::Tap(ObjSet::One(o)) => tapped(*o, e, c, t),
         Effect::Mill(p, n) => {
             let reg = mill_this_way::emit(p, n, c, t)?;

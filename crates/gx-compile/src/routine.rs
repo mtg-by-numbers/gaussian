@@ -101,6 +101,7 @@ mod proliferate;
 pub mod put_counter;
 mod put_from_hand;
 pub(crate) mod reflexive;
+mod reflexive_counter;
 mod regs;
 pub mod renowned;
 mod sacrifice;

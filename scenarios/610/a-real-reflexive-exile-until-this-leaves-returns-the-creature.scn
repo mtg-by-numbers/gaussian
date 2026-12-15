@@ -1,0 +1,83 @@
+# A real creature (Oracle id 14f36157-f55f-495d-9ffe-f38135a59750) whose enters
+# trigger may sacrifice a token; when its controller does, a reflexive trigger
+# exiles a target creature an opponent controls until this creature leaves the
+# battlefield. Four seats. p1 casts it, says yes, sacrifices the token, and the
+# reflexive trigger takes p2's creature (Oracle id 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95).
+# Once this creature is destroyed the exiled one returns to the battlefield
+# under its owner's control with nothing on the stack (CR 603.12, 610.3).
+scenario a-real-reflexive-exile-until-this-leaves-returns-the-creature
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag effect delayed multiplayer oracle
+def "Gate Reeve" oracle 14f36157-f55f-495d-9ffe-f38135a59750
+def "Stone Warden" oracle 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95
+
+[setup]
+card p1 hand "Gate Reeve" as @reeve
+mana p1 {1}{W}
+card p1 battlefield "Stone Warden" token as @pawn
+card p2 battlefield "Stone Warden" as @ward
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reeve
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @reeve battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @pawn
+
+[actions]
+p1 choose @pawn
+
+[expect]
+count p1 battlefield 1
+zone @ward battlefield
+decision p1 choose
+offered target @ward
+not-offered target @reeve
+
+[actions]
+p1 choose target @ward
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ward exile
+count p2 battlefield 0
+count p1 stack 0
+
+[actions]
+p3 op DESTROY @reeve
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @reeve graveyard
+zone @ward battlefield
+controller @ward p2
+count p1 stack 0
