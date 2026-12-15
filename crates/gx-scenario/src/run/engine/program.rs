@@ -576,6 +576,8 @@ impl Program for ScenarioProgram {
     fn cant_be_countered(&self, card: u16, face: u8) -> bool {
         player_rule::cant_be_countered(self, card, face)
     }
+    #[rustfmt::skip]
+    fn trigger_cant_be_countered(&self, r: u16) -> bool { player_rule::trigger_cant_be_countered(self, r) }
     fn has_cost_mods(&self) -> bool {
         self.has.cost_mods
     }

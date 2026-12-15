@@ -630,6 +630,11 @@ pub trait Program {
         let _ = (card, face);
         false
     }
+    /// Whether the triggered ability of routine `routine` can't be countered (CR 603.1a).
+    fn trigger_cant_be_countered(&self, routine: u16) -> bool {
+        let _ = routine;
+        false
+    }
     /// The place, from 1, of creature subtype `id` among the program's at most 127
     /// creature types, 0 for none: the class byte of `mana::OF_TYPE` mana (CR 106.6).
     fn creature_rank(&self, _id: u16) -> u8 {

@@ -445,6 +445,7 @@ impl Program for OracleBook {
         fn has_retain_mana(&self) -> bool;
         fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule];
         fn cant_be_countered(&self, card: u16, face: u8) -> bool;
+        fn trigger_cant_be_countered(&self, routine: u16) -> bool;
         fn has_class_levels(&self) -> bool;
         fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8;
         fn trigger_min_level(&self, card: u16, face: u8, i: u8) -> u8;

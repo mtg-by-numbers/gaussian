@@ -10,9 +10,12 @@
 //! at all — "can't" wins over "counter target spell" — so the counterspell
 //! resolves and leaves it on the stack (`Program::cant_be_countered`).
 //!
+//! CR 603.1a: a triggered ability whose text says it can't be countered is left
+//! on the stack the same way (`Program::trigger_cant_be_countered`).
+//!
 //! Cost: none when absent; present, one slot read.
 
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, push_ability};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -45,24 +48,38 @@ impl Exec<'_> {
             return Ok(());
         };
         let n = g.regions().n;
-        let Some((inc, zn, dest, ability, card, face)) = g.regions().slots.get(si).map(|s| {
-            let to = crate::control::cast::origin::leave_to_slot(s, n)
-                .unwrap_or_else(|| zone::graveyard(s.owner() as usize));
-            (
-                s.incarnation,
-                s.zone,
-                to,
-                s.stack_source != 0,
-                s.card,
-                s.face,
-            )
-        }) else {
+        let Some((inc, zn, dest, ability, card, face, routine)) =
+            g.regions().slots.get(si).map(|s| {
+                let to = crate::control::cast::origin::leave_to_slot(s, n)
+                    .unwrap_or_else(|| zone::graveyard(s.owner() as usize));
+                (
+                    s.incarnation,
+                    s.zone,
+                    to,
+                    s.stack_source != 0,
+                    s.card,
+                    s.face,
+                    // A compiled triggered ability's `stack_ability` is its routine id.
+                    (s.cast_flags & (push_ability::ACTIVATED | push_ability::PROGRAM)
+                        == push_ability::PROGRAM)
+                        .then_some(s.stack_ability),
+                )
+            })
+        else {
             return Ok(());
         };
         // CR 101.2: "can't" wins over "counter target spell".
         if !ability
             && self.work.derive.prog.cant_be_countered(card, face)
             && !gx_state::mutant::on("cant-be-countered-ignored")
+        {
+            return Ok(());
+        }
+        // CR 603.1a, 101.2: a triggered ability that says it can't be countered is
+        // not countered either.
+        if ability
+            && routine.is_some_and(|r| self.work.derive.prog.trigger_cant_be_countered(r))
+            && !gx_state::mutant::on("trigger-cant-be-countered-ignored")
         {
             return Ok(());
         }

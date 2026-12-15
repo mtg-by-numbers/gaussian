@@ -206,6 +206,8 @@ pub struct TriggerRow {
     pub once_with_prev: bool,
     /// Its target count read from the game (`Program::trigger_count`).
     pub count_read: Option<gx_prog::spell::CountRead>,
+    /// The ability can't be countered (CR 603.1a, 101.2; `Program::trigger_cant_be_countered`).
+    pub cant_be_countered: bool,
 }
 
 impl Default for TriggerRow {
@@ -237,6 +239,7 @@ impl Default for TriggerRow {
             watches: Vec::new(),
             once_with_prev: false,
             count_read: None,
+            cant_be_countered: false,
         }
     }
 }
