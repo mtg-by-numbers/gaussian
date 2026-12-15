@@ -283,7 +283,7 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Library::ExileTop { player, n } => exile_top(player, n, c, t)?,
         Library::RevealTop { player, n } => super::reveal_top::line(player, *n, c, t)?,
         Library::PutAttacking { .. } => put_attacking(x, c, t)?,
-        Library::RevealPiles { player, n, rest } => piles::line(player, *n, *rest, c, t)?,
+        Library::RevealPiles { .. } | Library::RevealPilesChosen { .. } => piles::of(x, c, t)?,
     }
     Ok(())
 }

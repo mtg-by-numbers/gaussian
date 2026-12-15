@@ -448,4 +448,17 @@ pub enum Library {
         /// Where the others go.
         rest: Rest,
     },
+    // SIGN: #3499, appended
+    /// [`Library::RevealPiles`] with the roles swapped: `player` separates the revealed cards
+    /// into two piles and an opponent chooses one (CR 700.3, 700.3d); `player` puts the
+    /// chosen pile into their hand and the other where `rest` says (CR 401.4). Each card in a
+    /// pile is still an individual card and the pile is not an object (CR 700.3b).
+    RevealPilesChosen {
+        /// Whose library, who reveals and separates, and who takes the chosen pile.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: u8,
+        /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
+        rest: Rest,
+    },
 }
