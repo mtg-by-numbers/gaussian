@@ -29,6 +29,7 @@ gx_tests(
     lib = ":gx_compile",
     card_data = [
         "finish_decks_095",
+        "predefined_tokens",
         "put_then_change_cards",
         "flush_pool",
         "annihilator",
