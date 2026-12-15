@@ -1,0 +1,33 @@
+# A permanent connives and its controller discards a nonland card whose own
+# replacement reveals it and shuffles it into its owner's library. It never
+# reaches a graveyard, but it was discarded and, revealed, its
+# characteristics are defined: it is no land, so the permanent gets its
+# counter (CR 701.9c, 701.50a). The shuffle takes the tape's order.
+scenario a-connive-discard-shuffled-into-the-library-still-counts
+cites 701.9c
+source cr-rule 701.9c
+seats 2
+format duel
+tag keyword discard replacement
+def "Card A" oracle 5df80355-b12a-4989-94e5-1e0fa27350e8
+def "Card N" oracle 6c1d22d4-f28e-4041-a9b6-1575e8929b61
+
+[setup]
+card p1 battlefield "Card A" as @src
+card p1 hand "Card N" as @card
+mana p1 {3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+p1 activate @src
+p1 pass
+p2 pass
+p1 choose @card
+
+[expect]
+zone @card library
+counter @src +1/+1 1

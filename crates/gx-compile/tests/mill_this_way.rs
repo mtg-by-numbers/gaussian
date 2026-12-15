@@ -215,3 +215,37 @@ fn a_milled_bare_choice_compiles() {
     let choose = assemble_text("CHOOSE_HAND r0, #0, r0").expect("assembles")[0].code();
     assert!(codes(&got).contains(&choose));
 }
+
+/// CR 400.7j, 701.9c: a move of the cards a discard set holds skips one a
+/// replacement put into a library (a hidden zone): the member test is in the
+/// compiled filter words, which a move of a milled set does not carry.
+#[test]
+fn a_discarded_move_skips_a_card_in_a_library() {
+    use gx_ir::discard::Discard;
+    let discard = Effect::Discard(Box::new(Discard::Cards {
+        players: PlayerSet::One(PlayerRef::You),
+        count: Value::Fixed(2),
+        random: false,
+    }));
+    let moved = Effect::Move(
+        ObjSet::MovedWhere(0, Box::new(Filter::Type(CardType::Land))),
+        Destination::Hand,
+    );
+    let got = compile(vec![discard, moved.clone()]).expect("compiles");
+    let not_library = gx_compile::filter::compile_x(
+        &Filter::AllOf(vec![
+            Filter::Not(Box::new(Filter::Zone(gx_ir::filter::Zone::Library))),
+            Filter::Type(CardType::Land),
+        ]),
+        gx_compile::filter::Site::Routine,
+        &Subtypes::default(),
+    )
+    .expect("filter compiles");
+    let mut want = vec![0; not_library.words()];
+    not_library.encode(&mut want);
+    assert!(
+        got.words.windows(want.len()).any(|w| w == want.as_slice()),
+        "the move tests not-in-library: {:?}",
+        got.words
+    );
+}
