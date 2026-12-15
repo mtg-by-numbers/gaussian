@@ -116,25 +116,6 @@ pub fn row(
     Ok((tok, eff))
 }
 
-/// The row of a scoped static: a graveyard static ([`yard_static`]), or the
-/// cost change of the command zone or the battlefield as the face's cost row,
-/// flagged [`gx_prog::costmod::flag::COMMAND`]: its source lowers the cost from
-/// either zone (CR 113.6b, 903.6).
-pub fn scoped_static(
-    x: &Scoped,
-    st: &Subtypes,
-    row: &mut Row,
-    granted: &mut Vec<crate::layout::granted::Granted>,
-) -> Result<(), Refusal> {
-    let Ability::CostMod(m) = &x.ability else {
-        return yard_static(x, st, row, granted);
-    };
-    if x.zone != ScopeZone::CommandOrBattlefield || x.cycling || x.reinforce {
-        return Err("engine:scoped cost".into());
-    }
-    crate::costred::row_in_command(m, st, &mut row.cost_mods)
-}
-
 /// The static of a graveyard scope as the face's static row, flagged
 /// [`crate::statics::StaticRow::yard`]: its source functions from its owner's graveyard alone
 /// (CR 113.6b, 604.2), its condition the static's own (CR 611.3a). Only a

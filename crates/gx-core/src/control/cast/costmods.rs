@@ -31,10 +31,8 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
 use super::Listing;
-mod typed;
 use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
-use typed::{chars_pt, is_commander, slot_obj, source_of};
 
 /// The most modifiers kept for one caster.
 pub(super) const MAX_ACTIVE: usize = 16;
@@ -51,8 +49,6 @@ const SPELL_CARD: u64 = 1 << 11 | 1 << pf::status::CARD;
 /// (compile refuses one that does), so the permanent itself is not kept.
 #[derive(Clone, Copy, Default)]
 struct Row {
-    /// The slot of the source, for a modifier that spares its own source ([`flag::OTHER`]).
-    slot: u16,
     card: u16,
     meta: u8,
     ctl: u8,
@@ -72,9 +68,6 @@ pub(super) struct Active {
     /// Some kept filter tests the zone the spell is cast from (CR 601.2a), so
     /// candidates are given it.
     cast_from: bool,
-    /// Some kept modifier spares its own source ([`flag::OTHER`]), so the
-    /// candidate names the object a spell is (CR 601.2f).
-    others: bool,
 }
 
 /// How many times the pips of `m` apply (CR 601.2f), or `None` when they
@@ -101,24 +94,11 @@ fn scale_of(
     (n != 0).then(|| u8::try_from(n).unwrap_or(u8::MAX))
 }
 
-impl Row {
-    /// CR 601.2f: "other" spells exclude the card that works the modifier,
-    /// which is the same object wherever it is (a card in the command zone
-    /// is the spell once cast, CR 903.8): whether `c` is that card's spell.
-    fn spares(&self, flags: u8, c: &Candidate) -> bool {
-        flags & flag::OTHER != 0
-            && c.obj != 0
-            && ObjRef::from_u32(c.obj).slot == self.slot
-            && !gx_state::mutant::on("other-spell-includes-its-own-source")
-    }
-}
-
 impl Active {
     /// No modifier.
     pub(super) const NONE: Active = Active {
         n: 0,
         rows: [Row {
-            slot: 0,
             card: 0,
             meta: 0,
             ctl: 0,
@@ -128,7 +108,6 @@ impl Active {
         subtypes: false,
         commanders: false,
         cast_from: false,
-        others: false,
     };
 
     /// The modifiers that change what `caster` pays (CR 601.2f): those of
@@ -154,24 +133,14 @@ impl Active {
         if gx_state::mutant::on("commander-cost-reads-the-tax") {
             casts *= 2; // wrong (CR 903.8): the tax of the casts, not their number
         }
-        // CR 113.6b, 903.6: a card in the command zone works the modifiers
-        // that say so too, and a source there has no controller, so its owner
-        // is who they count for (CR 113.8).
-        let cmd = zone::command(r.n);
-        let command = zone::segment(r.order, r.zones, r.index, cmd)
-            .iter()
-            .map(|si| (true, si));
-        let on_field = zone::segment(r.order, r.zones, r.index, bf)
-            .iter()
-            .map(|si| (false, si));
-        for (in_command, &si) in on_field.chain(command) {
+        for &si in zone::segment(r.order, r.zones, r.index, bf) {
             let Some(s) = r.slots.get(usize::from(si)) else {
                 continue;
             };
             if s.status & status::PHASED_OUT != 0 {
                 continue;
             }
-            let Some(((card, face), ctl)) = source_of(prog, (copies, &v), (s, si), in_command)
+            let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, usize::from(si))
             else {
                 continue;
             };
@@ -179,6 +148,13 @@ impl Active {
             if mods.is_empty() {
                 continue;
             }
+            let Some(e) = chars::get(&v, usize::from(si)) else {
+                continue;
+            };
+            if e.flags & ch_flag::LOST_ALL != 0 {
+                continue;
+            }
+            let ctl = e.controller();
             let mine = if ctl == caster {
                 flag::YOU
             } else {
@@ -186,10 +162,6 @@ impl Active {
             };
             let level = chars::level_of(prog, s.ctl_base);
             for (at, m) in mods.iter().enumerate() {
-                // Only a modifier that names the command zone works from it.
-                if in_command && m.flags & flag::COMMAND == 0 {
-                    continue;
-                }
                 // CR 717.2a: a Class level gates each modifier.
                 if m.flags & mine == 0
                     || !chars::record_active(
@@ -215,7 +187,6 @@ impl Active {
                     }));
                 };
                 *slot = Row {
-                    slot: si,
                     card,
                     meta: face | (at as u8) << 4,
                     ctl,
@@ -238,11 +209,49 @@ impl Active {
                 a.subtypes |= m.filter.reads_subtypes();
                 a.commanders |= m.filter.reads_commander();
                 a.cast_from |= m.filter.reads_cast_from();
-                a.others |= m.flags & flag::OTHER != 0;
             }
         }
         if typed {
             Self::count_typed(cx, first, a)?;
+        }
+        Ok(())
+    }
+
+    /// CR 601.2f, 702.41a: each kept row from `first` on whose modifier counts a card
+    /// type ("spells you cast have affinity for artifacts") takes, as its scale, the
+    /// phased-in permanents of those types its controller controls: one walk of the
+    /// battlefield for all of them.
+    fn count_typed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        first: usize,
+        a: &mut Active,
+    ) -> Result<(), StepError> {
+        let prog = cx.env.derive.prog;
+        cx.pull(ViewId::Chars)?;
+        let v = cx.d.view();
+        let r = cx.g.regions();
+        let any_controller = gx_state::mutant::on("granted-affinity-counts-every-controller");
+        let bf = zone::battlefield(r.n);
+        for &si in zone::segment(r.order, r.zones, r.index, bf) {
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            let Some(e) = chars::get(&v, usize::from(si)) else {
+                continue;
+            };
+            if s.status & status::PHASED_OUT != 0 {
+                continue;
+            }
+            let types = chars::types(&e);
+            for row in a.rows.iter_mut().take(a.n).skip(first) {
+                let per = prog
+                    .cost_mods(row.card, row.meta & 15)
+                    .get(usize::from(row.meta >> 4))
+                    .map_or(0, |m| m.per_type);
+                if per & types != 0 && (e.controller() == row.ctl || any_controller) {
+                    row.scale = row.scale.saturating_add(1);
+                }
+            }
         }
         Ok(())
     }
@@ -274,9 +283,6 @@ impl Active {
             else {
                 continue;
             };
-            if r.spares(m.flags, c) {
-                continue;
-            }
             let mut fx = FilterCx {
                 controller: r.ctl,
                 source: 0,
@@ -558,6 +564,30 @@ pub(super) struct PayOpt {
     pub printed_cost: bool,
 }
 
+/// Derived `(power, toughness)` from `chars` (already pulled by
+/// [`Active::collect`]) for a face-up card evaluated on its current face
+/// (`s.face == face`), so all-zone counted P/T CDAs agree with `stage::TOTAL`
+/// (CR 604.3, 613.4a, 601.2f).
+fn chars_pt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    face: u8,
+    face_down: Option<u8>,
+) -> Option<(i16, i16)> {
+    if face_down.is_some() {
+        return None;
+    }
+    let same_face =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .is_some_and(|s| s.face == face);
+    if !same_face {
+        return None;
+    }
+    chars::get(&cx.d.view(), usize::from(slot)).map(|e| (e.power, e.toughness))
+}
+
 /// Whether `seat` can pay for the card in `slot` (card `card`, face
 /// `face`) under the battlefield's cost modifiers (CR 601.2f, 601.2g,
 /// 118.7), as the tail of `castable_card` answers it for a program with
@@ -627,11 +657,16 @@ pub(super) fn pays_with<
     };
     let (inc, red, only) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {
-            let is_cmdr = is_commander(cx, active.commanders, slot);
+            let is_cmdr = active.commanders
+                && cx
+                    .g
+                    .regions()
+                    .slots
+                    .get(usize::from(slot))
+                    .is_some_and(chars::is_commander);
             let pt = chars_pt(cx, slot, face, opt.face_down);
             let mut c = active.face_candidate(prog, seat, (card, face), opt.face_down, pt, is_cmdr);
             c.sig = listing_origin(cx, active.cast_from, slot, c.sig);
-            c.obj = slot_obj(cx, active.others, slot);
             let (inc, mut red, only) = active.apply(prog, &c, None);
             for (r, p) in red.iter_mut().zip(own) {
                 *r = r.saturating_add(p);
