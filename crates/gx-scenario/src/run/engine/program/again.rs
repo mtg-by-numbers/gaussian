@@ -9,6 +9,10 @@ use gx_prog::again::{Again, Cause};
 use gx_prog::spell::{On, this};
 use gx_view::ce::part::zone_bit;
 
+/// `control::step::id` numbers.
+const UPKEEP: u8 = 1;
+const END: u8 = 10;
+
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
 
 pub(super) fn link(
@@ -42,6 +46,10 @@ pub(super) fn row(
                     CauseOn::GainsLife => On::GainLife,
                     CauseOn::LosesLife => On::LoseLife,
                     CauseOn::CombatDamage => On::Damage,
+                    CauseOn::Casts => On::Cast,
+                    CauseOn::TurnedFaceUp => On::TurnedFaceUp,
+                    CauseOn::Upkeep => On::Step(UPKEEP),
+                    CauseOn::EndStep => On::Step(END),
                 },
                 // Combat damage to a player is the damage row's `COMBAT` bit
                 // (`gx_compile::dmgtrig::bits`), a player recipient class 0.
