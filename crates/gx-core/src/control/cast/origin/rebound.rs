@@ -47,7 +47,9 @@ fn rebound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether the live stack object `o` is a face whose program reads the zone it
 /// was cast from (`Program::reads_cast_from`, CR 601.2a, 603.4), not a copy or
-/// a token.
+/// a token. A face that may enter as a copy (CR 614.1c, 707.2) does too: the copied card's
+/// "if you cast it" rows run for the entering object, which was cast, whatever its own program
+/// reads.
 fn reads_cast_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
@@ -58,7 +60,9 @@ fn reads_cast_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         .get(usize::from(o.slot))
         .filter(|s| s.incarnation == o.incarnation)
         .is_some_and(|s| {
-            s.status & (status::TOKEN | status::COPY) == 0 && prog.reads_cast_from(s.card, s.face)
+            s.status & (status::TOKEN | status::COPY) == 0
+                && (prog.reads_cast_from(s.card, s.face)
+                    || prog.entry(s.card, s.face).copies().is_some())
         })
 }
 
