@@ -30,6 +30,9 @@ group! {
     /// `source_prop` reads the source's characteristic without last known
     /// information once the source has left (CR 608.2b).
     PropOfDropsLki,
+    /// The total over an event group counts a member that has left as 0, not
+    /// as it last existed (CR 603.10a, 608.2h).
+    GroupSumDropsDeparted,
     /// A target filter reads its count operand as 0 (CR 608.2b).
     CountOperandReadsZero,
     /// A commander's return option is never recorded as offered when the card
@@ -95,6 +98,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnnounceXUnfiltered, "announce-x-unfiltered"),
     (M::FillFrameSkipsRegisters, "fill-frame-skips-registers"),
     (M::PropOfDropsLki, "prop-of-drops-lki"),
+    (M::GroupSumDropsDeparted, "group-sum-drops-departed"),
     (M::CountOperandReadsZero, "count-operand-reads-zero"),
     (M::CommanderReturnNotRecorded, "commander-return-not-recorded"),
     (M::HoneCountForcedToOne, "hone-count-forced-to-one"),
@@ -143,6 +147,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PropOfDropsLki,
         &["608.2b"],
         &["a-target-filter-reads-the-departed-source"],
+    ),
+    (
+        M::GroupSumDropsDeparted,
+        &["608.2h"],
+        &["a-real-death-trigger-targets-by-the-mana-value-the-dead-creature-had"],
     ),
     (
         M::CountOperandReadsZero,
@@ -242,6 +251,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnnounceXUnfiltered, "gx-core::control::cast::announce"),
     (M::FillFrameSkipsRegisters, "gx-core::filter_cx::regs"),
     (M::PropOfDropsLki, "gx-core::filter_cx::read"),
+    (M::GroupSumDropsDeparted, "gx-core::filter_cx::read"),
     (M::CountOperandReadsZero, "gx-core::filter_cx::read"),
     (M::CommanderReturnNotRecorded, "gx-state::event::emit::commander"),
     (M::HoneCountForcedToOne, "gx-view::chars"),

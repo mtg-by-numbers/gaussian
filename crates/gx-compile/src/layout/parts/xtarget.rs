@@ -113,7 +113,7 @@ pub(in crate::layout) fn trigger_targets(
     in_modal: bool,
     st: &Subtypes,
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
-    let (out, extra) = targets(ts, Site::Other, in_modal, st)?;
+    let (out, extra) = targets(ts, Site::TriggerTarget, in_modal, st)?;
     if reads(&out) {
         return Err(NUMBER.into());
     }

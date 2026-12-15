@@ -150,7 +150,7 @@ pub(super) fn trigger_row_with(
     manatrig::row_shape((&c, ev), targets.len(), for_mana)?;
     routine::counters_lki(ev, batch || nth.is_some(), &c)?;
     routine::source_counters(ev, &c)?;
-    let (row, reads) = reflex_marks(ev, body, &on, batch)?;
+    let (row, reads) = reflex_marks((ev, body, &targets), (&on, batch, held))?;
     check_event_reads(ev, &c, (&on, seat), (batch, held || row))?;
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
@@ -233,21 +233,27 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
     Ok((ev, batch, nth, once))
 }
 
-/// `(is a reflexive trigger's row, its reflexive trigger reads the event group)`
-/// of a row on `on` (CR 603.12, 603.2): `REFLEX` carries the first trigger's one
-/// event object, which that row marks as its group; the reflexive row itself
-/// marks none. Refuses a read of an event with no single object.
+/// `(is a reflexive trigger's row, the row marks a group)` of a row on `on`
+/// (CR 603.12, 603.2): `REFLEX` carries the first trigger's one event object,
+/// which that row marks as its group when its reflexive trigger reads it; the
+/// reflexive row itself marks none. Refuses a read of an event with no single
+/// object. A target filter that totals over the group (CR 603.2c) marks the
+/// row too, for the stack object carries the group that total is read from: it
+/// needs a batch of objects, and a held or reflexive row has none.
 fn reflex_marks(
-    ev: &TriggerEvent,
-    body: &Body,
-    on: &On,
-    batch: bool,
+    (ev, body, targets): (&TriggerEvent, &Body, &[gx_prog::spell::Target]),
+    (on, batch, held): (&On, bool, bool),
 ) -> Result<(bool, bool), Refusal> {
     let reads = routine::reflexive::reads_event_group(&body.effects);
     if reads && !(routine::carries_group(on) && !batch && dmgtrig_groups(ev, batch)) {
         return Err("engine:event group without a batch of objects".into());
     }
-    Ok((routine::reflexive::in_row(), reads))
+    let row = routine::reflexive::in_row();
+    let sum = targets.iter().any(|t| t.filter.reads_group_sum());
+    if sum && (held || row || !(routine::carries_group(on) && dmgtrig_groups(ev, batch))) {
+        return Err("engine:event group without a batch of objects".into());
+    }
+    Ok((row, reads || sum))
 }
 
 /// Whether a damage row reads a group of one object; a batch of damage or damage
