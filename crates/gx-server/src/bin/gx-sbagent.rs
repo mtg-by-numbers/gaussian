@@ -4,13 +4,13 @@
 
 gx_alloc::install!(root);
 
-use std::{io, process::ExitCode};
+use std::{io, path::PathBuf, process::ExitCode};
 
 use gx_server::sbagent::policy::{First, Heuristic, Random};
 use gx_server::sbagent::{Agent, AgentConfig};
-use gx_server::shadow::{ShadowCatalog, ShadowConfig, ShadowPolicy};
+use gx_server::shadow::{LeafMode, Prior, SearchConfig, ShadowCatalog, ShadowConfig, ShadowPolicy};
 
-const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [-h|--help] [-V|--version]";
+const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [-h|--help] [-V|--version]";
 const VER: &str = env!("CARGO_PKG_VERSION");
 
 fn print_ok(s: &str) -> Result<(), String> {
@@ -18,8 +18,20 @@ fn print_ok(s: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn next_arg(it: &mut impl Iterator<Item = String>, f: &str) -> Result<String, String> {
+    it.next().ok_or_else(|| format!("missing {f}"))
+}
+
+fn parse_arg<T: core::str::FromStr>(
+    it: &mut impl Iterator<Item = String>,
+    f: &str,
+) -> Result<T, String> {
+    next_arg(it, f)?.parse().map_err(|_| format!("bad {f}"))
+}
+
 fn run() -> Result<(), String> {
     let (mut cfg, mut mode, mut seed) = (AgentConfig::default(), "heuristic".to_owned(), 0u64);
+    let mut sc = SearchConfig::default();
     let mut it = std::env::args().skip(1).peekable();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -28,29 +40,44 @@ fn run() -> Result<(), String> {
                 cfg.version = it.next().unwrap_or_default();
             }
             "-V" | "--version" => return print_ok(&format!("gx-sbagent {VER} (spellbench/v2)")),
-            "--policy" => mode = it.next().ok_or("missing --policy")?,
-            "--seed" => {
-                let v = it.next().ok_or("missing --seed")?;
-                seed = v.parse().map_err(|_| "bad --seed")?;
-            }
-            "--name" => cfg.name = it.next().ok_or("missing --name")?,
+            "--policy" => mode = next_arg(&mut it, "--policy")?,
+            "--seed" => seed = parse_arg(&mut it, "--seed")?,
+            "--name" => cfg.name = next_arg(&mut it, "--name")?,
             "--no-echo" => cfg.echo = false,
             "--stats" => cfg.stats = true,
+            "--net" => sc.net_path = Some(PathBuf::from(next_arg(&mut it, "--net")?)),
+            "--sims" => sc.sims = parse_arg(&mut it, "--sims")?,
+            "--decision-ms" => sc.decision_ms = parse_arg(&mut it, "--decision-ms")?,
+            "--min-sims" => sc.min_sims = parse_arg(&mut it, "--min-sims")?,
+            "--leaf-mode" => {
+                sc.leaf_mode = Some(LeafMode::parse(&next_arg(&mut it, "--leaf-mode")?)?)
+            }
+            "--net-weight" => sc.net_weight = Some(parse_arg(&mut it, "--net-weight")?),
+            "--prior" => {
+                let s = next_arg(&mut it, "--prior")?;
+                sc.prior = Some(Prior::of(&s).ok_or_else(|| format!("bad --prior: {s}"))?);
+            }
+            "--no-stop-early" => sc.stop_early = false,
             other => return Err(format!("unknown argument: {other}")),
         }
     }
+    let scfg = ShadowConfig {
+        seed,
+        verbose_stats: cfg.stats,
+    };
     let (i, o) = (io::stdin().lock(), io::stdout().lock());
     let res = match mode.as_str() {
         "first" => Agent::new(cfg, First).serve_lines(i, o),
         "random" => Agent::new(cfg, Random::new(seed)).serve_lines(i, o),
         "heuristic" => Agent::new(cfg, Heuristic::default()).serve_lines(i, o),
-        "hbot" => {
-            let cat = ShadowCatalog::load_real()?;
-            let scfg = ShadowConfig {
-                seed,
-                verbose_stats: cfg.stats,
-            };
-            Agent::new(cfg, ShadowPolicy::new_hbot(scfg, cat)).serve_lines(i, o)
+        "hbot" => Agent::new(
+            cfg,
+            ShadowPolicy::new_hbot(scfg, ShadowCatalog::load_real()?),
+        )
+        .serve_lines(i, o),
+        "search" => {
+            let pol = ShadowPolicy::new_search(scfg, ShadowCatalog::load_real()?, sc)?;
+            Agent::new(cfg, pol).serve_lines(i, o)
         }
         other => return Err(format!("unknown policy: {other}")),
     };

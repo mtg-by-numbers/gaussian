@@ -35,12 +35,18 @@ pub struct ShadowStats {
 
 impl ShadowStats {
     pub fn to_json(&self) -> String {
+        self.to_json_with(None)
+    }
+    pub fn to_json_with(&self, extra: Option<(&str, &str)>) -> String {
         let mut o = Out::new();
         o.obj().uint("decisions", self.decisions);
         o.uint("fallbacks", self.fallbacks);
         write_map(&mut o, "fallback_reasons", &self.fallback_reasons);
         write_map(&mut o, "lossy_reasons", &self.lossy_reasons);
         o.uint("mapped_ok", self.mapped_ok);
+        if let Some((k, raw)) = extra {
+            o.raw(k, raw);
+        }
         o.uint("staged_lossy", self.staged_lossy);
         o.uint("staged_ok", self.staged_ok);
         o.uint("stubbed_cards", u64::from(self.stubbed_cards));

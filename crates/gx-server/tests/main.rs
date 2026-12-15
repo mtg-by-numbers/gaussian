@@ -48,6 +48,7 @@ files! {
     session_life = "session_life.rs",
     shadow_no_leak = "shadow_no_leak.rs",
     shadow_prog = "shadow_prog.rs",
+    shadow_search = "shadow_search.rs",
     shadow_stage = "shadow_stage.rs",
     soak = "soak.rs",
     spellbench_combat = "spellbench_combat.rs",

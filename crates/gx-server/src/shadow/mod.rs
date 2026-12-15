@@ -4,12 +4,14 @@
 
 pub mod map;
 pub mod prog;
+pub mod search;
 pub mod stage;
 
 pub use prog::{
     CombatPlan, DynProg, ShadowCatalog, ShadowConfig, ShadowProgram, ShadowSession, ShadowStats,
     build_facts, splitmix64,
 };
+pub use search::{BudgetStop, LeafMode, Prior, SearchConfig, SearchDecider, SearchStats};
 pub use stage::StagedState;
 
 use std::collections::BTreeMap;
@@ -26,8 +28,31 @@ use crate::sbagent::policy::{Heuristic, Policy};
 
 /// Pluggable decider over a staged `n4::Store` (`HbotDecider` or search).
 pub trait Decider {
+    fn game_start(&mut self, seed: u64, seat: u8) {
+        self.reset(seed, seat);
+    }
     fn reset(&mut self, _seed: u64, _seat: u8) {}
     fn decide(&mut self, staged: &mut StagedState, req: &Choose) -> Option<usize>;
+    fn decide_mapped(
+        &mut self,
+        s: &mut StagedState,
+        r: &Choose,
+        c: &map::CandidateMap,
+    ) -> Option<usize> {
+        self.decide(s, r).filter(|&i| c.to_wire(i).is_some())
+    }
+    fn plan_combat(
+        &mut self,
+        _: &mut StagedState,
+        _: &Choose,
+        _: bool,
+        _: u64,
+    ) -> Option<CombatPlan> {
+        None
+    }
+    fn extra_stats_json(&self) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +106,15 @@ impl ShadowPolicy<HbotDecider> {
         Self::new(cfg, catalog, HbotDecider::default())
     }
 }
+impl ShadowPolicy<SearchDecider> {
+    pub fn new_search(
+        cfg: ShadowConfig,
+        cat: ShadowCatalog,
+        sc: SearchConfig,
+    ) -> Result<Self, String> {
+        Ok(Self::new(cfg, cat, SearchDecider::new(sc)?))
+    }
+}
 impl<D: Decider> ShadowPolicy<D> {
     pub fn new(cfg: ShadowConfig, catalog: ShadowCatalog, decider: D) -> Self {
         Self {
@@ -112,6 +146,9 @@ impl<D: Decider> ShadowPolicy<D> {
         gid: u64,
     ) -> CombatPlan {
         self.decider.reset(s.seed, s.seat);
+        if let Some(plan) = self.decider.plan_combat(&mut s, req, is_block, gid) {
+            return plan;
+        }
         let want = if is_block {
             DecisionKind::DeclareBlockers
         } else {
@@ -178,7 +215,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             stubbed_cards: sess.stubbed_cards,
             ..Default::default()
         };
-        self.decider.reset(sess.base_seed, sess.own_seat);
+        self.decider.game_start(sess.base_seed, sess.own_seat);
         self.session = Some(sess);
     }
     fn choose(&mut self, req: &Choose) -> u64 {
@@ -197,6 +234,12 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
         if kind == "choose_starting_player" || kind == "order_pick" {
             self.stats.mapped_ok += 1;
             return self.fallback.choose(req);
+        }
+        if req.decision.context.kind == "choice"
+            && kind != "declare_attack"
+            && kind != "declare_block"
+        {
+            return self.fallback(req, &format!("choice:{kind}"));
         }
         let sess = self.session.get_or_insert_with(|| {
             let gs = GameStart {
@@ -221,7 +264,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             return self.fallback(req, &format!("unmapped:{kind}"));
         }
         self.decider.reset(staged.seed, staged.seat);
-        if let Some(idx) = self.decider.decide(&mut staged, req)
+        if let Some(idx) = self.decider.decide_mapped(&mut staged, req, &cmap)
             && let Some(cid) = cmap.to_wire(idx)
         {
             self.stats.mapped_ok += 1;
@@ -230,11 +273,15 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
         self.fallback(req, &format!("unmapped_pick:{kind}"))
     }
     fn stats_json(&self) -> Option<String> {
-        Some(self.stats.to_json())
+        let extra = self.decider.extra_stats_json();
+        Some(
+            self.stats
+                .to_json_with(extra.as_deref().map(|s| ("search", s))),
+        )
     }
 }
 
-fn record_combat_code(
+pub(crate) fn record_combat_code(
     s: &StagedState,
     code: u32,
     out: &mut BTreeMap<String, Option<String>>,
