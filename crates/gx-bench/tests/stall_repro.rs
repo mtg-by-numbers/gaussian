@@ -26,8 +26,8 @@
 //! size: a store layout — the locked-set pool (`06-locked-set.toml`), the slot
 //! table and the combatant rows (`crates/gx-state/src/store.rs`) — a
 //! `derived` pool (`store-map.toml`) or a `Scratch` staging buffer
-//! (`scratch.rs`), so resizing one needs the owner's sign-off; `.agy-pr.md`
-//! has the measured demand, what filled it and what a raise would cost.
+//! (`scratch.rs`), so resizing one needs the owner's sign-off; the scratch notes under `.spike/`
+//! (untracked) has the measured demand, what filled it and what a raise would cost.
 
 gx_alloc::install!();
 

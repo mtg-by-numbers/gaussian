@@ -1,6 +1,6 @@
 //! `canon_map`: the engine-neutral half of the third-party engine's canonical adapter.
 //!
-//! Design: `.agy-design-bot-policy-1202.md` section 4 (parity runs); the vocabulary and the policy are
+//! Design: the bot-policy design note (untracked, under `.spike/`) section 4 (parity runs); the vocabulary and the policy are
 //! `canon.rs` and `trace.rs` (gaussian's `gx-oracle`), compiled here as sibling modules so both Rust
 //! engines run one copy of the policy code. Nothing in this file names the engine: `xengine.rs` turns
 //! the engine's requests into the plain records below and the chosen record back into an answer.
