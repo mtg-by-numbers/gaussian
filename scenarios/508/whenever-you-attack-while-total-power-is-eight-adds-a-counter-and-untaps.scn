@@ -1,0 +1,47 @@
+# CR 508.1m, 603.2: a real creature (Oracle id
+# 1397e7d5-4aa4-4c8d-8957-845579b775f7, 2/1) triggers when its controller
+# attacks while the creatures that player controls have total power 8 or
+# greater. p1 controls it with two 4/4s (total power 10) and attacks p3 with the
+# creature and one 4/4: the trigger puts a +1/+1 counter on it and untaps it.
+scenario whenever-you-attack-while-total-power-is-eight-adds-a-counter-and-untaps
+cites 508.1m
+source cr-rule 508.1m
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Officer" oracle 1397e7d5-4aa4-4c8d-8957-845579b775f7
+def "Stand-in Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+
+[setup]
+card p1 battlefield "Stand-in Officer" as @officer
+card p1 battlefield "Stand-in Beast" as @beast1
+card p1 battlefield "Stand-in Beast" as @beast2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @officer p3
+p1 attack @beast1 p3
+p1 attack done
+
+[expect]
+events TriggerPend 1
+tapped @officer
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @officer +1/+1 1
+untapped @officer
+tapped @beast1
