@@ -18,6 +18,9 @@ const FORETELL_FACE: u8 = 1;
 /// `gx_core::control::cast::origin::plot::FACE`: face-nibble marker on
 /// `EXILE_PERMIT` for casting a plotted card from exile (CR 702.170d).
 const PLOT_FACE: u8 = 2;
+/// `gx_core::control::cast::origin::exile_permit::HELD_FACE_TWO`: the face nibble
+/// under `EXILE_PERMIT` of an airbent card's cast for {2} (CR 701.65a).
+const AIRBENT_FACE: u8 = 6;
 /// `gx_core::control::cast::origin::FREE_HAND` (that module is crate-private).
 const FREE_HAND: u8 = 14;
 /// `gx_state` `cast_as::FACE_DOWN`: a face-down cast (morph, disguise; CR
@@ -33,8 +36,8 @@ const TOP: u8 = 13;
 /// `cast::origin`: FLASHBACK 8, YARD 9, TURN 10 (a graveyard permission until
 /// the turn ends), AFTERMATH 11, EXILE_PERMIT 12 (impulse draw), TOP 13 (the
 /// library's top). A nibble that marks how the front face is cast is face
-/// `0`: foretold 1, plotted 2 and held 3 and 4 under `EXILE_PERMIT` (CR
-/// 702.143a, 702.170d); retrace 1, jump-start 2 and escape 3 under `YARD`
+/// `0`: foretold 1, plotted 2, held 3 and 4 and airbent 6 (its {2}, CR
+/// 701.65a) under `EXILE_PERMIT` (CR 702.143a, 702.170d); retrace 1, jump-start 2 and escape 3 under `YARD`
 /// (CR 702.81a, 702.133a, 702.138a, cast from a graveyard like flashback);
 /// the granting top cast 1 under `TOP`. FREE_HAND 14 and MADNESS 16 are
 /// alternative costs; GRAVE_TYPE 15 keeps its mode, its face nibble is a
@@ -43,7 +46,11 @@ const TOP: u8 = 13;
 const fn cast_x(face: u8, mode: u8) -> u16 {
     let marker = matches!(
         (mode, face),
-        (EXILE_PERMIT, FORETELL_FACE | PLOT_FACE | 3 | 4) | (YARD, 1..=3) | (TOP, 1)
+        (
+            EXILE_PERMIT,
+            FORETELL_FACE | PLOT_FACE | 3 | 4 | AIRBENT_FACE
+        ) | (YARD, 1..=3)
+            | (TOP, 1)
     );
     let eff_face = if marker { 0 } else { face };
     let eff_mode = match mode {
@@ -237,6 +244,7 @@ mod cast_x_tests {
         for exile in 1..=4 {
             assert_eq!(cast_x(exile, 12), 0, "exile marker {exile}");
         }
+        assert_eq!(cast_x(super::AIRBENT_FACE, 12), 0, "airbent cast for {{2}}");
         assert_eq!(cast_x(1, 13), 0, "granting top cast");
         assert_eq!(cast_x(0, 9), 0);
         assert_eq!(cast_x(1, 8), 1, "flashback back face");

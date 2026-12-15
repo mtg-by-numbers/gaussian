@@ -1427,6 +1427,28 @@ fn a_payment_of_no_mana_for_an_effect_is_a_may() {
     assert!(!does_something_then("pay {2}?", "If you do, draw a card"));
 }
 
+/// A card whose one "you may" forage or collect evidence is followed by "When you do", with no "unless" and no "if you don't", offers a
+/// `YES` / `NO` (CR 608.2d, 603.12); "you may pay {2}. If you don't" is an unless (CR 118.12a); "If you do" and a mana
+/// payment are left alone.
+#[test]
+fn a_may_then_card_is_a_may() {
+    assert!(may_then("When this creature enters, you may forage. When you do, return target permanent card from your graveyard to your hand."));
+    assert!(!may_then("Haste\nWhen Itzquinth enters, you may pay {2}. When you do, target Dinosaur you control deals damage."));
+    assert!(may_then("Whenever this creature attacks, you may collect evidence 3. When you do, put a +1/+1 counter on target creature."));
+    assert!(!may_then("When this creature enters, you may pay {2}. If you don't, blight 2."));
+    assert!(!may_then("Counter target spell unless its controller pays {3}."));
+    assert!(!may_then("Whenever this creature attacks, you may pay {1}{W}. If you do, it endures 1."));
+    assert!(!may_then("When this creature enters, you may sacrifice another creature or artifact. When you do, put a counter."));
+    assert!(!may_then("You may pay {1}. If you do, draw a card. You may sacrifice it. If you do, gain 2 life."));
+}
+
+/// Endure's yes or no is a two-mode choice (CR 701.63a); another "put counters?" is not.
+#[test]
+fn endure_is_two_modes() {
+    assert!(is_endure("PutCounters", "put the +1/+1 counters on it instead of creating a Spirit token?"));
+    assert!(!is_endure("PutCounters", "put a +1/+1 counter on each Plant creature you control?"));
+}
+
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
 /// the lowest of those (`canon.rs`, grain rule 2).
 #[test]
