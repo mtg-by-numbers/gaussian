@@ -40,7 +40,7 @@ use super::potential::coupled::own_cost_admit;
 use super::{
     Bar, Ctx, GameStore, SLOT_WORDS, StepError, ability_of, costs, coupled_ready,
     potential::{chosen_ty, coupled, free, life_cost, merge_all},
-    try_potential_into_without, try_potential_into_without_life, try_ready, walk,
+    try_potential_into_without_life, try_ready, walk,
 };
 use crate::control::cast::autopay::pure_ops_admit;
 use crate::control::{FrameKind, FrameRef};
@@ -92,21 +92,20 @@ impl Kept {
 
 /// The next activation of the rule's filter step (module doc), `None` when
 /// there is no filter in reach.
-pub(crate) fn try_first_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn try_first_filter_with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
     total: &WidePips,
     admit: u128,
+    full: Supply,
 ) -> Result<Option<At>, StepError> {
     let pool = mana::pool(cx.g, seat);
-    let mut full = Supply::of([0; unit::CELLS]);
-    try_potential_into_without(
-        cx,
-        seat,
-        ([bar.reserved(), None], bar.lost.as_ref()),
-        &mut full,
-    )?;
     if full.coupled.len == 0 || !mana::pays(&full, total, admit) {
         return Ok(None);
     }
