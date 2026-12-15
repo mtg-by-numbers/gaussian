@@ -1,0 +1,50 @@
+# A real sorcery (Oracle id afaef788-34d1-460b-b884-9d7ae6ddeb18): "pay X life" as an additional
+# cost, and every creature gets -X/-X for the turn. X is announced with the cast, before the mana
+# is paid (CR 601.2b); the same X is paid in life and read by the effect (CR 107.3a).
+# X = 2: life 40 to 38; the 2/2 dies, the 0/4 lives. The bound of X is in the next scenario.
+scenario a-real-spell-pays-x-life-and-reads-the-same-x
+cites 601.2b
+source cr-rule 601.2b
+seats 4
+format commander
+tag cast cost additional x life oracle multiplayer
+def "Stand-in Purge" oracle afaef788-34d1-460b-b884-9d7ae6ddeb18
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 09cc0faa-71d7-428b-9fc4-5ba09e244e89
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Purge" as @purge
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 battlefield "Stand-in Swamp" as @s2
+card p1 battlefield "Stand-in Swamp" as @s3
+card p2 battlefield "Stand-in Bear" as @bear
+card p3 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+turn p1 main1
+priority p1
+
+[expect]
+castable @purge
+
+[actions]
+p1 cast @purge x 2
+p1 activate @s1
+p1 activate @s2
+p1 activate @s3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+zone @bear graveyard
+zone @wall battlefield

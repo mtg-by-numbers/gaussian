@@ -173,6 +173,12 @@ pub const TAP_HOST: u8 = 55;
 /// its power were 2 greater" bonus (CR 702.122a), which is crew's alone.
 pub const TAP_POWER_SADDLE: u8 = 56;
 
+/// Pay life equal to the X the caster announces for a spell, though no `{X}`
+/// of its mana cost shows it (CR 107.3a, 601.2b, 119.4): an additional cost of
+/// a spell. Read at the cost stage as a [`crate::spell::leg::LIFE`] of that
+/// many; `n` unused.
+pub const LIFE_X: u8 = 57;
+
 /// Whether `k` is a tap-for-total-power leg, crew's or saddle's (CR 702.122a, 702.171a).
 pub const fn taps_power(k: u8) -> bool {
     k == crate::spell::leg::TAP_POWER || k == TAP_POWER_SADDLE

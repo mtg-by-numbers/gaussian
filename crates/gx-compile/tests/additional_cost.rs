@@ -163,7 +163,6 @@ fn other_shapes_are_refused_by_name() {
         vec![discard(1, false), sacrifice(1)],
         vec![CostPart::Tap],
         vec![CostPart::PayLife(Value::Fixed(0))],
-        vec![CostPart::PayLife(Value::X)],
         vec![tap_untapped(0)],
         vec![CostPart::Move {
             set: ObjSet::One(ObjRef::Source),
@@ -177,6 +176,27 @@ fn other_shapes_are_refused_by_name() {
             Some("engine:additional cost part")
         );
     }
+}
+
+/// CR 107.3a, 601.2b: "pay X life" is one `ADDITIONAL` record whose leg is the
+/// X-life leg; a face with an `{X}` of its own shares the one announced X.
+#[test]
+fn pay_x_life_is_one_additional_record_with_an_x_life_leg() {
+    let row = compiled(vec![CostPart::PayLife(Value::X)]).expect("compiles");
+    let [rec] = row.casting.records.as_slice() else {
+        panic!("one casting record, got {}", row.casting.records.len());
+    };
+    assert_eq!(rec.flags, flag::ADDITIONAL);
+    assert_eq!(rec.alt.kind, spell_legs::LIFE_X);
+    assert_eq!(row.x, 0);
+    // With an `{X}` of its own the face shares the one announced X.
+    let mut c = card(vec![CostPart::PayLife(Value::X)]);
+    c.cost = Some(ManaCost {
+        x: 1,
+        ..ManaCost::default()
+    });
+    let row = layout::compile(&c, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.x, 1);
 }
 
 fn mana(generic: u8, black: u8) -> CostPart {

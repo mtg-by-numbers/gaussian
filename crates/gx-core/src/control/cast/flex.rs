@@ -423,7 +423,7 @@ impl<'p> Judge<'p> {
         super::flash_for::add(cx.g, prog, o.slot, fl, &mut b);
         let tax = super::announce::command_tax(cx, f, o);
         // CR 107.3a: X once per `{X}` symbol.
-        let x = cx.read(at + super::X_AT, 2) * u64::from(spell.x.max(1));
+        let x = cx.read(at + super::X_AT, 2) * u64::from(spell.x);
         let g = u16::try_from(u64::from(b[gx_prog::spell::GENERIC]) + u64::from(tax) + x)
             .unwrap_or(u16::MAX);
         let b = WidePips::with_generic(b, g);
@@ -495,6 +495,7 @@ pub(super) fn needs_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     spell.modes > 0
         || spell.x != 0
         || spell.gift
+        || super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot)
         || super::kick::has_kicker(cx.g, cx.env.derive.prog, o.slot)
         || super::origin::wants_announce(cx, f, o)
         || wants_announce(cx, f, o)
