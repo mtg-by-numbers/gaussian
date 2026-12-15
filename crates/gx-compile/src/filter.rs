@@ -466,8 +466,8 @@ pub(super) fn literal(
         Filter::SameObject(ObjRef::AttachedToSource) => {
             Lit::Atom(atom::ATTACHED, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
-        // CR 400.7: the card the source became, the same card across the move.
-        Filter::SameObject(ObjRef::SourceCard) => {
+        // CR 400.7, 400.7e: the card the source became, the same card across the move.
+        Filter::SameObject(ObjRef::SourceCard | ObjRef::SourceBecame) => {
             Lit::Atom(atom::SOURCE_CARD, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
         Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,

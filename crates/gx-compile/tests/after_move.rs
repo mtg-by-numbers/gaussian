@@ -588,3 +588,45 @@ fn a_test_of_the_card_the_source_became_counts_it_in_its_zone() {
     let (count, mv) = (at(Opcode::CountSet), at(Opcode::Move));
     assert!(count.is_some() && mv.is_some() && count < mv, "{}", text(&c));
 }
+
+/// "Return each other creature card in a graveyard to its owner's hand", with
+/// `other` the object the clause leaves out, in a trigger on a move to a
+/// graveyard.
+fn return_all_but(other: ObjRef) -> Result<Compiled, String> {
+    let set = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Not(Box::new(Filter::SameObject(other))),
+        ]),
+    };
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Move(set, Destination::Hand)],
+        ..Default::default()
+    };
+    routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
+}
+
+/// CR 400.7e: "each other card than the one the source became" is the
+/// source-card atom negated in the zone's filter: no register holds the card,
+/// so no skip is emitted.
+#[test]
+fn a_set_leaves_out_the_card_the_source_became_by_atom() {
+    let c = return_all_but(ObjRef::SourceBecame).expect("compiles");
+    let k = codes(&c);
+    assert!(!k.contains(&(Opcode::Follow as u16)), "{}", text(&c));
+    assert!(k.contains(&(Opcode::Move as u16)), "{}", text(&c));
+}
+
+/// CR 400.7, 603.6c: "each other card than the one the event moved" follows
+/// the event's subject once per card and skips the loop object that equals it.
+#[test]
+fn a_set_leaves_out_the_object_the_event_made_by_follow() {
+    let c = return_all_but(ObjRef::EventDestination).expect("compiles");
+    let k = codes(&c);
+    let at = |op: Opcode| k.iter().position(|&x| x == op as u16);
+    let (follow, eq, mv) = (at(Opcode::Follow), at(Opcode::Eq), at(Opcode::Move));
+    assert!(follow < eq && eq < mv && mv.is_some(), "{}", text(&c));
+}
