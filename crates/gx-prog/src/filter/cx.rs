@@ -1,0 +1,37 @@
+//! `gx-prog::filter::cx`: the empty [`FilterCx`] and its `Default`.
+//! Its own file so `filter.rs` keeps room (under 750 lines).
+
+use super::{
+    FilterCx, MAX_TARGET_REFS, NO_CHOSEN_COLOUR, NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR,
+    NO_TARGET_SEAT,
+};
+
+impl FilterCx {
+    /// The context with no controller, no source and no choice: what a filter
+    /// with only signature tests needs.
+    pub const EMPTY: Self = Self {
+        controller: 0,
+        source: 0,
+        attached: 0,
+        source_card: 0,
+        chosen_type: 0,
+        chosen_colour: NO_CHOSEN_COLOUR,
+        protector: NO_PROTECTOR,
+        x: 0,
+        x1: 0,
+        targets: [0; MAX_TARGET_REFS],
+        names: [0; MAX_TARGET_REFS],
+        target_seats: [NO_TARGET_SEAT; MAX_TARGET_REFS],
+        mark: 0,
+        defending: NO_DEFENDING,
+        event_player: NO_EVENT_PLAYER,
+        seats: 0,
+        meld_name: 0,
+    };
+}
+
+impl Default for FilterCx {
+    fn default() -> Self {
+        Self::EMPTY
+    }
+}

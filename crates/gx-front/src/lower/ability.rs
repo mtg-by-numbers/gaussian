@@ -377,6 +377,7 @@ fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect, Refusal>)
         .or_else(|| super::lanes::prevent_source::pair(ins, i))
         .or_else(|| super::lanes::coin_flip::pair(ins, i))
         .or_else(|| super::lanes::hand_discard::triple(ins, i))
+        .or_else(|| super::lanes::meld_chain::triple(ins, i))
 }
 
 /// Lowers a slice of `Instruction` values (shared by [`body`] and

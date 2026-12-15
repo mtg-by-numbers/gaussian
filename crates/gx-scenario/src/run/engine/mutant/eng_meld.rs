@@ -22,6 +22,12 @@ group! {
     /// A melded permanent that leaves the battlefield takes only one of its two
     /// cards with it (wrong, CR 713.8).
     PileLeavesOneCard,
+    /// A filter that asks for the source's meld partner reads no partner, so it
+    /// names nothing (wrong, CR 701.42b).
+    MeldPartnerUnread,
+    /// A meld takes a partner another player controls or owns (wrong,
+    /// CR 701.42a).
+    MeldTakesOthersCards,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +37,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MeldCardTransforms, "meld-card-transforms"),
     (M::MeldManaValueOneHalf, "meld-mana-value-one-half"),
     (M::PileLeavesOneCard, "pile-leaves-one-card"),
+    (M::MeldPartnerUnread, "meld-partner-unread"),
+    (M::MeldTakesOthersCards, "meld-takes-others-cards"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -64,6 +72,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["713.8"],
         &["a-melded-permanent-that-dies-puts-both-of-its-cards-into-the-graveyard"],
     ),
+    (
+        M::MeldPartnerUnread,
+        &["701.42b"],
+        &["a-meld-card-finds-the-partner-its-program-names-among-same-kind-cards"],
+    ),
+    (
+        M::MeldTakesOthersCards,
+        &["701.42a"],
+        &["a-card-another-player-controls-is-not-melded"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -73,4 +91,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MeldCardTransforms, "gx-core::exec"),
     (M::MeldManaValueOneHalf, "gx-view::chars"),
     (M::PileLeavesOneCard, "gx-state::event::emit::pile"),
+    (M::MeldPartnerUnread, "gx-core::filter_cx"),
+    (M::MeldTakesOthersCards, "gx-core::exec"),
 ];

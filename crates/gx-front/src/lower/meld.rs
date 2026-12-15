@@ -27,9 +27,10 @@ pub fn named(a: &Value) -> Result<Filter, Refusal> {
     }
 }
 
-/// `Operation::Meld { objects, into, entry }` (CR 701.42a): the plain arrival
-/// only; a controller, a tapped entry, counters or states refuse.
-pub fn meld(a: &Value) -> Result<Effect, Refusal> {
+/// The name of the card an `Operation::Meld`'s pair makes, for the plain
+/// arrival only (CR 701.42a); a controller, a tapped entry, counters or states
+/// refuse, and so does no name.
+pub fn into_name(a: &Value) -> Result<String, Refusal> {
     let e = field(a, "entry");
     let plain = null(e.get("controller"))
         && e.get("tapped").is_none_or(|t| is_false(Some(t)))
@@ -38,12 +39,31 @@ pub fn meld(a: &Value) -> Result<Effect, Refusal> {
     if !plain {
         return Err(shape("meld entry"));
     }
-    let into = match field(a, "into").str() {
-        Some(n) if !n.is_empty() => n.to_owned(),
-        _ => return Err(shape("meld name")),
-    };
+    match field(a, "into").str() {
+        Some(n) if !n.is_empty() => Ok(n.to_owned()),
+        _ => Err(shape("meld name")),
+    }
+}
+
+/// `Operation::Meld { objects, into, entry }` (CR 701.42a) on a set of its own.
+pub fn meld(a: &Value) -> Result<Effect, Refusal> {
+    let into = into_name(a)?;
     Ok(Effect::Meld {
         objects: set(field(a, "objects"))?,
         into,
     })
+}
+
+/// Whether `v` holds an `ObjectFilter::Name` of a name other than `partner`'s
+/// (any, when there is no partner).
+pub fn foreign_name(v: &Value, partner: Option<&str>) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(|x| foreign_name(x, partner)),
+        Value::Obj(kv) => {
+            (v.get("kind").and_then(Value::str) == Some("Name")
+                && v.get("args").and_then(Value::str) != partner)
+                || kv.iter().any(|(_, x)| foreign_name(x, partner))
+        }
+        _ => false,
+    }
 }

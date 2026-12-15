@@ -302,6 +302,8 @@ fn apply_where(
         }
         Where::NotSourceCard => push_atom(f, atom::SOURCE_CARD, cmp::NE, 1)?,
         Where::SourceCard => push_atom(f, atom::SOURCE_CARD, cmp::EQ, 1)?,
+        // CR 701.42b: the name of the card `Program::meld_pair` gives the source.
+        Where::MeldPartner => push_atom(f, atom::MELD_PARTNER, cmp::EQ, 1)?,
         // CR 607.2: the source's chosen type or colour (`ChosenAtomIgnoresMark`: all match).
         Where::ChosenType if m == Mutation::ChosenAtomIgnoresMark => {}
         Where::ChosenType => push_atom(f, atom::CHOSEN_TYPE, cmp::EQ, 1)?,

@@ -320,6 +320,17 @@ fn tally<G: EmitStore + ?Sized>(
     cx: &FilterCx,
     power: bool,
 ) -> i32 {
+    // CR 701.42b: a name test reads the source's meld partner through the program.
+    let fixed;
+    let cx = if f.reads_meld_partner() {
+        fixed = FilterCx {
+            meld_name: crate::filter_cx::meld_name(g, prog, f, cx.source),
+            ..*cx
+        };
+        &fixed
+    } else {
+        cx
+    };
     let r = g.regions();
     // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): a count of
     // permanents also takes cards of other zones, as if they stood on the board.

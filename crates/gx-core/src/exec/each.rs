@@ -183,6 +183,7 @@ impl Exec<'_> {
             mark: crate::target::mark_of(g, f, source),
             ..FilterCx::default()
         };
+        cx.meld_name = crate::filter_cx::meld_name(g, self.work.derive.prog, f, source);
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
         // source's own, read only for an atom that asks for it.
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);

@@ -75,6 +75,7 @@ fn where_of(
         ("chosen-colour", _) => Where::ChosenColour,
         ("not-source-card", _) => Where::NotSourceCard,
         ("source-card", _) => Where::SourceCard,
+        ("meld-partner", _) => Where::MeldPartner,
         ("attacking-you", _) => Where::AttackingYou,
         ("attacked-you", _) => Where::AttackedYou,
         ("attacking", _) => Where::Attacking,

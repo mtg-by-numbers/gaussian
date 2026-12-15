@@ -37,6 +37,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         atom::ATTACHED_TO_SOURCE => {
             Some((i16::from(cx.source != 0 && c.attached_to == cx.source), 1))
         }
+        // CR 701.42b, 201.2a: the candidate bears the name of the source's meld partner.
+        atom::MELD_PARTNER => Some((i16::from(c.name != 0 && c.name == cx.meld_name), 1)),
         // CR 301.5, 303.4, 702.151a: candidate is attached to some object.
         atom::ATTACHED_ANY => Some((i16::from(c.attached_to != 0), 1)),
         // CR 301.5, 303.4, 115.3, 608.2c: candidate is attached to target `value`.

@@ -130,6 +130,9 @@ pub enum Where {
     /// 506.4): the `ATTACKED_CONTROLLER_THIS_COMBAT` atom, `EQ`, read from the
     /// attacker's declared-defender field, not from its current target.
     AttackedYou,
+    /// Is the meld partner of the source's card, as `Program::meld_pair` names it
+    /// (CR 701.42b, 201.2a): the `MELD_PARTNER` atom, `EQ`.
+    MeldPartner,
     /// Is an attacking creature (CR 506.4, 611.3a): the signature's
     /// attacking status bit.
     Attacking,
