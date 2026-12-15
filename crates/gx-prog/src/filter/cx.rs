@@ -27,6 +27,7 @@ impl FilterCx {
         event_player: NO_EVENT_PLAYER,
         seats: 0,
         meld_name: 0,
+        event_object: 0,
     };
 }
 

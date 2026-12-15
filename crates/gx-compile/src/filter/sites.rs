@@ -128,6 +128,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::UNBLOCKED => "unblocked attackers",
             atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
             atom::DEALT_TO_CONTROLLER => "damage by the source",
+            atom::EVENT_OBJECT => "the event's object",
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
                 "a named player"
             }
@@ -217,7 +218,15 @@ pub const SITES: &[Row] = &[
         site: Site::Routine,
         fills: fills::ROUTINE,
         facts: &[
-            X, Operands, Targets, Counters, Printed, Attached, SourceCard, Mark,
+            X,
+            Operands,
+            Targets,
+            EventPlayer,
+            Counters,
+            Printed,
+            Attached,
+            SourceCard,
+            Mark,
         ],
     },
     Row {

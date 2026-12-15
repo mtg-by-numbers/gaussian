@@ -44,8 +44,9 @@ pub const DEFENDING: u16 = 1 << 12;
 /// An [`atom::COUNTERS`](super::atom::COUNTERS) atom: the candidate carries the
 /// count of the counter kind the atom names (CR 122.1).
 pub const COUNTERS: u16 = 1 << 13;
-/// An [`atom::EVENT_PLAYER`](super::atom::EVENT_PLAYER) atom: the context
-/// carries the seat the triggering event names (CR 603.2).
+/// An [`atom::EVENT_PLAYER`](super::atom::EVENT_PLAYER) or
+/// [`atom::EVENT_OBJECT`](super::atom::EVENT_OBJECT) atom: the context carries
+/// the seat or the object the triggering event names (CR 603.2).
 pub const EVENT_PLAYER: u16 = 1 << 14;
 /// An [`atom::PRINTED`](super::atom::PRINTED) atom: the candidate carries its
 /// printed ability kinds (CR 702.29b).
@@ -97,7 +98,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::DEALT_TO_CONTROLLER => MARK,
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
-        atom::EVENT_PLAYER => EVENT_PLAYER,
+        atom::EVENT_PLAYER | atom::EVENT_OBJECT => EVENT_PLAYER,
         // The family atom shares the printed kinds' bit: the sites that fill one fill both.
         atom::PRINTED | atom::FAMILY => PRINTED,
         // Shares the counters bit: the sites that hold the store fill both.

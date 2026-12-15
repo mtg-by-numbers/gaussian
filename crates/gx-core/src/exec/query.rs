@@ -233,6 +233,7 @@ impl Exec<'_> {
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
         // source's own, read only for an atom that asks for it.
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
+        self.fill_event(g, f, &mut cx); // CR 603.2
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.

@@ -141,6 +141,7 @@ pub mod fills {
         | family::AT_ROUTINE
         | needs::ATTACHED
         | needs::SOURCE_CARD
+        | needs::EVENT_PLAYER
         | needs::MARK;
     /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
     pub const TRIGGER: u16 =
@@ -441,6 +442,11 @@ pub(super) fn literal(
             Lit::Atom(atom::SOURCE_CARD, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
         Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,
+        // CR 603.2, 608.2h: the object the triggering event names, read where the
+        // engine fills it (`needs::EVENT_PLAYER`; a routine in a trigger's body).
+        Filter::SameObject(ObjRef::EventSubject) => {
+            Lit::Atom(atom::EVENT_OBJECT, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
         Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,

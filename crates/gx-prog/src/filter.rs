@@ -506,6 +506,8 @@ impl Filter {
                 }
                 atom::CHOSEN_COLOUR => chars |= cf::CHARS_COLORS,
                 atom::SOURCE => ctx |= f::ZONE,
+                // CR 603.2: the candidate's reference against the event group's object.
+                atom::EVENT_OBJECT => ctx |= f::STACK,
                 // The new object the source became in its public destination zone.
                 atom::SOURCE_CARD => ctx |= f::ZONE,
                 atom::ATTACHED => ctx |= f::ATTACH,
@@ -674,6 +676,9 @@ pub struct FilterCx {
     /// [`NO_EVENT_PLAYER`]: filled only for a filter that
     /// [reads it](Filter::reads_event_player).
     pub event_player: u8,
+    /// The object the triggering event names (`ObjRef::to_u32`, CR 603.2), 0 for
+    /// none: filled only for a filter that [reads it](Filter::reads_event_player).
+    pub event_object: u32,
     /// Number of seats in the game (`0` when unset), read by
     /// [`atom::SEAT_OFFSET`] (CR 115.1c).
     pub seats: u8,
