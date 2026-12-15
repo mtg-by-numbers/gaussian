@@ -147,6 +147,9 @@ pub(super) fn leg_payable<
     if l.kind == leg::LIFE {
         return Ok(crate::control::pay::can_pay_life(cx, seat, i32::from(l.n)));
     }
+    if l.kind == gx_prog::spell_legs::REVEAL_HAND {
+        return Ok(true);
+    }
     let incarnation =
         cx.g.regions()
             .slots

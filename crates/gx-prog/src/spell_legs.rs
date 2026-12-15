@@ -196,6 +196,10 @@ pub const DISCARD_X: u8 = 58;
 /// stage as an [`EXILE_FROM_GRAVEYARD`] of that many; `n` unused.
 pub const EXILE_GY_X: u8 = 59;
 
+/// Reveals every card in the caster's hand at once as a casting cost, asking
+/// nothing; an empty hand pays it (CR 118.3, 118.9, 601.2b, 701.16a).
+pub const REVEAL_HAND: u8 = 60;
+
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a).
 pub const fn pays_x(k: u8) -> bool {

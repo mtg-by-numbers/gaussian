@@ -68,7 +68,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/10";
+pub const VERSION: &str = "casting/11";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -499,6 +499,7 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
                 other += 1;
                 life_or_move = true;
             }
+            CostPart::RevealHand => other += 1,
             _ => return Err(bad()),
         }
     }
@@ -576,13 +577,22 @@ fn supported_alt_part(part: &CostPart) -> bool {
             ..
         } => *count > 0,
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => u16::try_from(*n).is_ok(),
+        CostPart::RevealHand => true,
         _ => false,
     }
 }
 
+/// Whether `(k, a)` is a non-tap, non-mana alternative-cost part handled by
+/// `ability::cost_part` and [`supported_alt_part`].
+fn alt_part_kind(k: &str, a: &Value) -> bool {
+    matches!(k, "Sacrifice" | "Discard" | "Life" | "Move")
+        || (k == "PlayerAction" && super::ability::is_reveal_hand_action(a))
+}
+
 /// An alternative cost (CR 118.3, 118.9, 601.2b, 601.2h): empty (`{0}`),
 /// mana, or mana with at most one non-mana leg (tap of untapped permanents,
-/// zone sacrifice, non-random discard, fixed life payment, or zone move).
+/// zone sacrifice, non-random discard, fixed life payment, zone move, or
+/// revealing your hand).
 pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
     let parts = cost
         .get("parts")
@@ -600,7 +610,7 @@ pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
                 }
                 out.push(tap_part(a)?);
             }
-            Some(("Sacrifice" | "Discard" | "Life" | "Move", _)) => {
+            Some((k, a)) if alt_part_kind(k, a) => {
                 non_mana = non_mana.saturating_add(1);
                 if non_mana > 1 {
                     return Err(shape("alternative cost parts"));

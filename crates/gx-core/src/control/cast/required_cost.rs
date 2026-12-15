@@ -272,6 +272,9 @@ fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.kind == leg::LIFE {
         return Ok(super::super::pay::can_pay_life(cx, seat, i32::from(l.n)));
     }
+    if l.kind == gx_prog::spell_legs::REVEAL_HAND {
+        return Ok(true);
+    }
     Ok(costs::count(cx, o, seat, l)? >= blight_leg::owed(l))
 }
 

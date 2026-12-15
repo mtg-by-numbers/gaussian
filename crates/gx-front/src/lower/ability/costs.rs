@@ -107,6 +107,40 @@ fn source_only(sel: &Value) -> bool {
         && kind(args(field(s, "objects"))) == Some("Source"))
 }
 
+/// Whether `a` is the `PlayerAction` cost part "reveal your hand" (CR 118.3,
+/// 118.9, 601.2b, 701.16a): the ability controller performs a single `Reveal`
+/// effect on every card in their hand.
+pub(in crate::lower) fn is_reveal_hand_action(a: &Value) -> bool {
+    let you = |v: &Value| kind(v) == Some("AbilityController");
+    if !you(field(a, "player")) {
+        return false;
+    }
+    let Some([ins]) = field(field(a, "body"), "instructions").arr() else {
+        return false;
+    };
+    if kind(ins) != Some("Effect") {
+        return false;
+    }
+    let _ = args(ins).get("result");
+    let op = field(args(ins), "operation");
+    if kind(op) != Some("Reveal") {
+        return false;
+    }
+    let objs = field(args(op), "objects");
+    if kind(objs) != Some("Zone") {
+        return false;
+    }
+    let z = args(objs);
+    if kind(z) != Some("Card") || kind(field(z, "filter")) != Some("Any") {
+        return false;
+    }
+    let Some(pl) = field(z, "scope").get("Players") else {
+        return false;
+    };
+    let one = field(pl, "players");
+    field(pl, "zone").str() == Some("Hand") && kind(one) == Some("One") && you(args(one))
+}
+
 pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if p.str() == Some("TapSymbol") {
         return Ok(CostPart::Tap);
@@ -173,6 +207,8 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         }
         // CR 701.68a, 701.61a: blight and forage as parts of a cost.
         "Keyword" => crate::lower::keyword_act::cost_part(a)?,
+        // CR 118.3, 118.9, 601.2b, 701.16a: "reveal your hand" as a cost.
+        "PlayerAction" if is_reveal_hand_action(a) => CostPart::RevealHand,
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         other => return Err(format!("CostPart::{other}")),
     })

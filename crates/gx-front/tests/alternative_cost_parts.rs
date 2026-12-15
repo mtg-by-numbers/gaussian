@@ -221,6 +221,7 @@ fn release_alternative_cost_parts_faces_lower() {
         ("475099d9-4743-420a-ada8-3932f5ef9e82", "PayLife"),
         ("b6b4c459-9c8b-4b95-8706-05d972b8daea", "Move"),
         ("d6d7faa8-ecc9-408b-9c46-a0f62c74f567", "Discard"),
+        ("e36f4649-934d-4e8a-bd5f-39f164ea6937", "RevealHand"),
         ("e88de17c-086d-4e2a-b5b2-2f9f57ca7c0f", "Move"),
     ] {
         let lowered = ix
@@ -243,4 +244,43 @@ fn release_alternative_cost_parts_faces_lower() {
             "{id} should stay refused"
         );
     }
+}
+
+#[test]
+fn reveal_hand_cost_part_lowers_and_refuses_other_player_actions() {
+    const REVEAL_HAND: &str = r#"{"PlayerAction":{"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"}},"kind":"Reveal"},"result":4294967295},"kind":"Effect"}]},"player":{"kind":"AbilityController"}}}"#;
+    let Casting::AlternativeCost(c) = lowered_armed(&format!(
+        r#"{{"AlternativeCost":{{"parts":[{REVEAL_HAND}]}}}}"#
+    )) else {
+        panic!("expected AlternativeCost");
+    };
+    assert_eq!(c.parts, vec![CostPart::RevealHand]);
+
+    let Casting::AdditionalCost(c) = lowered_armed(&format!(
+        r#"{{"AdditionalCost":{{"cost":{{"parts":[{REVEAL_HAND}]}},"optional":false,"repetition":"Once"}}}}"#
+    )) else {
+        panic!("expected AdditionalCost");
+    };
+    assert_eq!(c.parts, vec![CostPart::RevealHand]);
+
+    let ab = json(&format!(
+        r#"{{"kind":"Casting","args":{{"If":{{"condition":{{"args":{{"left":{{"args":{{"args":{{"filter":{{"args":"Land","kind":"CardType"}},"kind":"Card","scope":{{"Players":{{"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"zone":"Hand"}}}}}},"kind":"Zone"}},"kind":"CountObjects"}},"test":{{"args":{{"comparison":"Equal","value":{{"args":0,"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"rule":{{"AlternativeCost":{{"parts":[{REVEAL_HAND}]}}}}}}}}}}"#
+    ));
+    assert!(gx_front::lower::lanes::exempt(
+        &ab,
+        "CostPart::PlayerAction"
+    ));
+    assert!(gx_front::lower::lanes::exempt(&ab, "Operation::Reveal"));
+    assert!(!gx_front::lower::lanes::exempt(&ab, "Operation::LookAt"));
+
+    // Filtered hand or opponent hand must stay refused and unexempted.
+    let filtered = r#"{"AlternativeCost":{"parts":[{"PlayerAction":{"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"filter":{"args":"Land","kind":"CardType"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"}},"kind":"Reveal"},"result":4294967295},"kind":"Effect"}]},"player":{"kind":"AbilityController"}}}]}}"#;
+    assert_eq!(refusal(filtered), "shape:alternative cost parts");
+    let opp = json(
+        r#"{"kind":"Casting","args":{"AlternativeCost":{"parts":[{"PlayerAction":{"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"zone":"Hand"}}},"kind":"Zone"}},"kind":"Reveal"},"result":4294967295},"kind":"Effect"}]},"player":{"kind":"AbilityController"}}}]}}}"#,
+    );
+    assert!(!gx_front::lower::lanes::exempt(
+        &opp,
+        "CostPart::PlayerAction"
+    ));
 }

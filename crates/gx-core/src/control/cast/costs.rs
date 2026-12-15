@@ -65,6 +65,7 @@ const fn alt_leg_kind(kind: u8) -> bool {
             | spell_legs::EXILE_FROM_HAND
             | spell_legs::EXILE_FROM_GRAVEYARD
             | spell_legs::RETURN_FROM_GRAVEYARD
+            | spell_legs::REVEAL_HAND
     )
 }
 
@@ -151,7 +152,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     si: usize,
     check_tap: bool,
 ) -> Option<ObjRef> {
-    if l.kind == leg::LIFE {
+    if super::behold_leg::auto_leg(l.kind) {
         return None;
     }
     let (z, st, inc, n) = {
@@ -236,7 +237,7 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     l: &Leg,
     mut f: impl FnMut(ObjRef) -> bool,
 ) -> Result<(), StepError> {
-    if l.kind == leg::LIFE {
+    if super::behold_leg::auto_leg(l.kind) {
         return Ok(());
     }
     cx.pull(ViewId::Chars)?;
@@ -303,6 +304,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     if l.kind == leg::LIFE {
         return pay_life(cx, f, o, seat, l.n, next);
+    }
+    if l.kind == spell_legs::REVEAL_HAND {
+        return super::behold_leg::reveal_hand(cx, f, seat, next);
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     let owes = super::blight_leg::owed(&l);
@@ -473,7 +477,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(l) = cost_leg(cx, f, o) else {
         return Ok(());
     };
-    if l.kind == leg::LIFE {
+    if super::behold_leg::auto_leg(l.kind) {
         return Ok(());
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
@@ -548,7 +552,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(l) = cost_leg(cx, f, o) else {
         return Err(StepError::OutOfRange);
     };
-    if l.kind == leg::LIFE {
+    if super::behold_leg::auto_leg(l.kind) {
         return Err(StepError::OutOfRange);
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;

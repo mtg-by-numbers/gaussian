@@ -129,6 +129,14 @@ pub mod flag {
     /// its own `pips` are zero and the final record of the chain applies its
     /// reduction only when every chained condition holds.
     pub const AND_NEXT: u32 = 134_217_728;
+    /// With [`PER_TYPE`] or [`ALTERNATIVE`] and [`AT_LEAST`]: count the
+    /// matching cards in the caster's own hand, never the card being cast
+    /// (CR 601.2a, 601.2b, 601.2f: "no land cards in hand").
+    pub const FROM_HAND: u32 = 268_435_456;
+    /// With [`AT_LEAST`]: invert the threshold test so the condition holds
+    /// while the count is at most [`super::Casting::at_least`] (`<= 0` for
+    /// "no <type> cards in hand", CR 118.9, 601.2b, 601.2f).
+    pub const AT_MOST: u32 = 536_870_912;
 }
 
 /// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
@@ -328,6 +336,18 @@ impl Casting {
         self.flags & flag::FROM_YARD != 0
     }
 
+    /// Whether a record's count reads cards in the caster's own hand
+    /// ([`flag::FROM_HAND`], CR 601.2a, 601.2b, 601.2f).
+    pub const fn from_hand(&self) -> bool {
+        self.flags & flag::FROM_HAND != 0
+    }
+
+    /// Whether an [`flag::AT_LEAST`] condition tests `count <= at_least`
+    /// instead of `count >= at_least` ([`flag::AT_MOST`]).
+    pub const fn at_most(&self) -> bool {
+        self.flags & flag::AT_MOST != 0
+    }
+
     /// Whether this record reduces cost per point of total power of matching
     /// permanents its caster controls (CR 601.2f, 118.7a).
     pub const fn per_power(&self) -> bool {
@@ -380,6 +400,7 @@ impl Casting {
         (self.per_type() && !self.alternative()
             || self.alternative() && self.at_least() && self.alt.kind == 0)
             && !self.from_yard()
+            && !self.from_hand()
             && self.per_types == 0
             && self.subtype == 0
             && !self.alt.filter.is_any()
