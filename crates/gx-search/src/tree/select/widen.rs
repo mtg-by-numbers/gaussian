@@ -6,6 +6,8 @@ use super::Outcome;
 use super::Sim;
 use super::{Policy, Searcher};
 
+use gx_core::control::DecisionKind;
+
 use crate::sim::{MAX_CANDIDATES, width};
 use crate::tree::key::{Cands, EdgeKey};
 
@@ -58,16 +60,59 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             sim.cfg.widen_visits,
             cap,
         );
-        let pass = if w >= cap { n_cand } else { w.min(n_cand) };
-        out.cut += (n_cand.min(cap) - pass) as u32;
         let mut keys = [EdgeKey(0); MAX_CANDIDATES];
         for (dst, k) in keys.iter_mut().zip(cands.keys()) {
             *dst = k;
         }
+        // A quiet priority point (`Config::prior_quiet`): the pass is offered
+        // first and alone, the rest as `prior_top_k = 1` admits them.
+        let quiet = self.quiet(node, &keys[..n_cand], sim.cfg.prior_quiet);
+        let w = if quiet {
+            let w1 = width(self.tree.node(node).visits, 1, sim.cfg.widen_visits, cap);
+            if w1 < w {
+                out.quiet += 1;
+            }
+            w.min(w1)
+        } else {
+            w
+        };
+        let pass = if w >= cap { n_cand } else { w.min(n_cand) };
+        out.cut += (n_cand.min(cap) - pass) as u32;
         if pass < n_cand && self.tree.has_priors() {
-            rank_keys(&mut keys, n_cand, |k| self.tree.prior_for(node, k));
+            rank_keys(&mut keys, n_cand, |k| {
+                if quiet && k.is_priority_pass() {
+                    u32::MAX
+                } else {
+                    self.tree.prior_for(node, k)
+                }
+            });
         }
         (keys, pass)
+    }
+
+    /// Whether `keys` is a quiet priority point: a net prior is on, the list
+    /// holds one pass and another move, each with a seeded prior (a read of
+    /// `0` is none), and the largest prior of the others is under `quiet`.
+    /// `quiet == 0` is off.
+    fn quiet(&self, node: u32, keys: &[EdgeKey], quiet: u32) -> bool {
+        if quiet == 0 || keys.len() < 2 || !self.tree.has_priors() {
+            return false;
+        }
+        let (mut pass, mut top) = (false, 0u32);
+        for &k in keys {
+            let p = self.tree.prior_for(node, k);
+            if p == 0 || (k.is_priority_pass() && pass) {
+                return false;
+            }
+            if k.is_priority_pass() {
+                pass = true;
+            } else if k.kind() != DecisionKind::Priority as u8 {
+                return false;
+            } else {
+                top = top.max(p);
+            }
+        }
+        pass && top < quiet
     }
 }
 
@@ -77,6 +122,16 @@ mod tests {
     use crate::sim::MAX_CANDIDATES;
     use crate::tree::key::EdgeKey;
     use crate::tree::node::{NONE, Priors, Tree};
+    use gx_core::control::DecisionKind;
+    use gx_core::legal::class;
+
+    #[test]
+    fn only_a_priority_pass_is_a_pass_key() {
+        let k = |kind: DecisionKind, c: u8| EdgeKey::pack(kind as u8, 0, c, 0, 0, 0);
+        assert!(k(DecisionKind::Priority, class::PASS).is_priority_pass());
+        assert!(!k(DecisionKind::Priority, class::MANA).is_priority_pass());
+        assert!(!k(DecisionKind::Choose, class::PASS).is_priority_pass());
+    }
 
     #[test]
     fn rank_keys_orders_by_descending_prior_and_preserves_ties() {

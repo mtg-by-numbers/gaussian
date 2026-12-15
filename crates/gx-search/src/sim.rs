@@ -225,6 +225,15 @@ pub struct Config {
     /// `widen_visits << (i - prior_top_k)`, never a hard cut. `0` is off
     /// (every candidate, today). The flat strategy ignores it.
     pub prior_top_k: u8,
+    /// A net-prior share of 65,536 under which a priority point is quiet:
+    /// when the largest non-pass prior of a node whose list holds a pass and
+    /// another move is below it, the node offers the pass alone, and admits
+    /// the others in prior order as its visits reach `widen_visits`, as
+    /// `prior_top_k = 1` does, never a hard cut. `0` is off (today). It
+    /// needs `prior = "net"` and a seeded prior on every candidate; any
+    /// other node is untouched. With `prior_top_k` set, the narrower of the
+    /// two widths applies.
+    pub prior_quiet: u32,
     /// Visits the `(prior_top_k + 1)`-th candidate waits for; each later one
     /// waits twice as long ([`width`]).
     pub widen_visits: u32,
@@ -377,6 +386,7 @@ impl Config {
         leaf_settle: Settle::Stack,
         settle_cap: 160,
         prior_top_k: 0,
+        prior_quiet: 0,
         widen_visits: 8,
         edge_state: true,
         payment_plans: 1,
