@@ -268,7 +268,11 @@ that gaussian and a partner both support.
   deal order do not fit the corpus. The order is carried by the start file and the order files, not by the partner's
   match constructor, so the driver deals from them and need not keep decklist order. `canon_map.rs` names no engine and
   reads the start line as a per-seat card order, so it needs no change for the partner's trace. The result import is
-  the one above (the family scope is PR 2).
+  the one above; `summary.py import` reads `format` from `RUN.tsv` and, for `partner-b`, also tags every class
+  `edition-check` (private summary key `edition_check`, class to count, and the headline): the partner's rules
+  edition differs from ours, so a first difference is edition drift until someone has read the class. A row of
+  `known-classes.tsv` whose `corpus` is `fuzz-partnerb-*` is scoped to every corpus of that family (`standing.for_corpus`,
+  fnmatch) and to none outside it; such rows stay in the private summary, never committed with third-party content.
 
 ```sh
 python3 -I tools/xengine/fuzz/pool.py build --facts FACTS.tsv --partner-ids PARTNER.txt \
