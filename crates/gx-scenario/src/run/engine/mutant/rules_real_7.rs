@@ -14,6 +14,9 @@ group! {
     /// A disguised permanent turns up for its mana cost, not its disguise
     /// cost (CR 702.168d).
     DisguiseTurnsUpForManaCost,
+    /// A face-down cast ignores a permission to cast spells as though they had
+    /// flash (CR 601.3e, 702.168a).
+    FaceDownIgnoresFlashPermission,
     /// An unsolved Case's solved activated ability works (CR 702.169d).
     CaseSolvedActivatedUngated,
     /// A chosen spree mode adds nothing to the total cost (CR 702.172a).
@@ -27,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DisguiseNotOffered, "disguise-face-down-unoffered"),
     (M::DisguiseCastCostsPrinted, "disguise-cast-costs-printed"),
     (M::DisguiseTurnsUpForManaCost, "disguise-turns-up-for-mana-cost"),
+    (M::FaceDownIgnoresFlashPermission, "face-down-cast-ignores-flash-permission"),
     (M::CaseSolvedActivatedUngated, "case-solved-activated-ungated"),
     (M::SpreeModeCostUnpaid, "spree-mode-cost-unpaid"),
     (M::GiftToNextSeat, "gifted-seat-is-next"),
@@ -54,6 +58,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-disguised-permanent-turns-up-for-its-disguise-cost"],
     ),
     (
+        M::FaceDownIgnoresFlashPermission,
+        &["601.3e"],
+        &["a-real-flash-permission-reaches-a-face-down-disguise-cast"],
+    ),
+    (
         M::CaseSolvedActivatedUngated,
         &["702.169d"],
         &["an-unsolved-real-case-has-no-solved-activated-ability-to-use"],
@@ -75,6 +84,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DisguiseNotOffered, "gx-core::control::cast"),
     (M::DisguiseCastCostsPrinted, "gx-core::control::cast"),
     (M::DisguiseTurnsUpForManaCost, "gx-core::control::special"),
+    (M::FaceDownIgnoresFlashPermission, "gx-core::control::cast"),
     (M::CaseSolvedActivatedUngated, "gx-core::control::activate"),
     (M::SpreeModeCostUnpaid, "gx-core::control::cast"),
     (M::GiftToNextSeat, "gx-core::exec"),
