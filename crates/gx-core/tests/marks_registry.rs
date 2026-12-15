@@ -468,17 +468,18 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::EXILE_PERMIT, "the exile permit sweep frees it"),
     (link::EXILE_HELD, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),
-    // Known gaps: each is one row for an object that used the feature, never
-    // swept. Move one into `OBJECT_MARKS` in its own change, with its test.
-    (link::CHOSEN_SIZE, "gap"),
-    (link::MADNESS, "gap"),
-    (link::SUSPEND_HASTE, "gap"),
-    (link::FORETOLD, "gap"),
-    (link::PLOTTED, "gap"),
-    (link::ALT_HASTE, "gap"),
-    (link::MANA_RIDER, "gap"),
-    (link::WARPED, "gap"),
-    (link::PREPARED_COPY, "gap"),
+    (
+        link::FORETOLD,
+        "the exile permit sweep frees it when its card leaves exile",
+    ),
+    (
+        link::PLOTTED,
+        "the exile permit sweep frees it when its card leaves exile",
+    ),
+    (
+        link::WARPED,
+        "the exile permit sweep frees it when its card leaves exile",
+    ),
 ];
 
 /// A mark that lasts as long as its object is freed by the turn sweep or

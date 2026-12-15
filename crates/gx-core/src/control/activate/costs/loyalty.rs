@@ -41,8 +41,11 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// (`mana::spent`, `mana::rider`) are written for every spell cast in a
 /// program that reads them, so they must not outlive the spell and the
 /// permanent it became; a delayed trigger that names the object may still read
-/// them (see `delayed_reads`).
-pub const OBJECT_MARKS: [u16; 8] = [
+/// them (see `delayed_reads`). The size choice, the madness mark, the haste
+/// of suspend and of an alternative cost, the mana rider and the prepared
+/// copy's tag are read only for the object they name while it is that object,
+/// so none outlives it either.
+pub const OBJECT_MARKS: [u16; 14] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -51,6 +54,12 @@ pub const OBJECT_MARKS: [u16; 8] = [
     crate::marks::link::SPENT_GC,
     crate::marks::link::SPENT_SNOW,
     crate::marks::link::MANA_WHEN_SPENT,
+    crate::marks::link::CHOSEN_SIZE,
+    crate::marks::link::MADNESS,
+    crate::marks::link::SUSPEND_HASTE,
+    crate::marks::link::ALT_HASTE,
+    crate::marks::link::MANA_RIDER,
+    crate::marks::link::PREPARED_COPY,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
