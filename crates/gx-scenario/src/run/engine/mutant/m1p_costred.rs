@@ -150,7 +150,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AltCostConditionIgnored,
         &["601.2f"],
-        &["a-conditional-alternative-cost-counts-the-battlefield"],
+        &[
+            "a-conditional-alternative-cost-counts-the-battlefield",
+            "a-real-alternative-cost-counts-the-attacking-creatures",
+            "a-real-free-alternative-cost-needs-your-own-commander",
+        ],
     ),
     (
         M::AltCostConditionIgnored,
@@ -207,6 +211,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-spell-costs-less-while-an-opponent-controls-creatures",
             "a-real-spell-costs-less-for-each-attacking-creature",
+            "a-real-alternative-cost-counts-the-attacking-creatures",
+            "a-real-free-alternative-cost-needs-your-own-commander",
         ],
     ),
     (
