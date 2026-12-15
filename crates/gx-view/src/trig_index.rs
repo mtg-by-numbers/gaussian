@@ -421,7 +421,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
 }
 
 /// Whether face `face` of card `card` has a triggered ability: a stub's, or
-/// a program row's when the program has any ([`Program::has_triggers`], a
+/// a program row's when the program has any (`Features::triggers`, a
 /// flag, so a program with none pays one call and no row lookup).
 fn has_defs(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
     !stub::defs(card).is_empty()

@@ -211,7 +211,7 @@ fn may_play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Which faces of `card` may be played as a land: bit 0 its main face, bit
 /// 1 the back face of a modal double-faced card (CR 712.9; a transforming
 /// card is played front face up, 712.8). The layout is read only when the
-/// program has multi-faced cards (`Program::has_faces`, read once per
+/// program has multi-faced cards (`Features::faces`, read once per
 /// listing), once per hand card while a land play is open ([`may_play`]).
 fn land_faces(prog: &dyn gx_view::derive::Program, faced: bool, card: u16) -> u8 {
     use gx_view::ce::part::layout;

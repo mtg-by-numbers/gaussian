@@ -34,6 +34,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter as PartFilter, Op as PartOp, Part, Program, Static};
 use gx_view::derive::PullCx;
 
@@ -129,8 +130,8 @@ impl Program for Guide {
             filter: PartFilter::default(),
         })
     }
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         matches!(routine, ROUTINE_TRIG_END | ROUTINE_TRIG_REPEAT).then(|| self.trigger_row(routine))

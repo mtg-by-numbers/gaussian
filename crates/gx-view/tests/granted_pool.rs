@@ -10,6 +10,7 @@ use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
 use gx_view::chars;
 use gx_view::derive::{self, Buffer, DeriveError, ViewId};
@@ -122,8 +123,8 @@ impl Program for Prog {
         })
     }
 
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
     }
 }
 

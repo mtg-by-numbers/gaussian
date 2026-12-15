@@ -56,5 +56,5 @@ fn a_transforming_token_has_the_layout_and_a_back_row() {
     // The card's own back face is served too, and is not the token's.
     assert_eq!((book.layout(1), book.face(1, 1).power), (Layout::Transforming as u8, 3));
     assert_ne!(book.face(1, 1).name, back.name);
-    assert!(book.has_faces());
+    assert!(book.features().faces);
 }

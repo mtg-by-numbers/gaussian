@@ -13,6 +13,7 @@ use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{self, Buffer, ViewId};
@@ -51,8 +52,8 @@ impl Program for Prog {
         }
         f
     }
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         let (on, routine) = match card {
