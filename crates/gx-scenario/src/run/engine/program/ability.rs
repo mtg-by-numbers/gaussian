@@ -114,6 +114,7 @@ fn carries_group(on: On) -> bool {
         | On::RingTempts
         | On::CommitsCrime
         | On::Expend(_)
+        | On::Dilemma
         | On::GetsEnergy
         | On::Room
         | On::Unlock
@@ -542,6 +543,17 @@ pub(super) fn granted(
     list.iter().map(|t| trigger_row(t, ids, m)).collect()
 }
 
+/// CR 700.10: a def that asks for a permanent that was activated this turn
+/// needs the activations counted, which also marks each source.
+pub(super) fn activations(tally: &mut gx_prog::spell::tally::Clamp, defs: &[&crate::dsl::Def]) {
+    let asks = |d: &&crate::dsl::Def| {
+        (d.wheres.iter()).any(|(_, w)| matches!(w, crate::dsl::Where::ActivatedThisTurn))
+    };
+    if defs.iter().any(asks) {
+        tally.unbounded(gx_prog::spell::tally::ACTIVATIONS);
+    }
+}
+
 /// The tallies its trigger conditions compare (`Program::tally_clamp`), and
 /// every tally a routine reads with `GET_TALLY`, kept whole: the comparison is
 /// not parsed (CR 104.4b, 733.4, 500.4).
@@ -562,6 +574,14 @@ pub(super) fn tally_of(
         reads(&r.ops);
         r.abilities.iter().for_each(|a| reads(&a.ops));
         r.triggers.iter().for_each(|t| reads(&t.ops));
+    }
+    // CR 700.17: a dilemma trigger needs the tally counted.
+    if rows
+        .iter()
+        .flat_map(|r| &r.triggers)
+        .any(|t| t.on == On::Dilemma)
+    {
+        all.unbounded(gx_prog::spell::tally::DILEMMAS);
     }
     // CR 700.14: an expend trigger needs the mana tally counted.
     for t in rows.iter().flat_map(|r| &r.triggers) {

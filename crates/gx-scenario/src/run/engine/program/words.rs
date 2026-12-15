@@ -271,7 +271,10 @@ fn apply_where(
         Where::Attacking => set_sig_status(c, gx_prog::filter::status::ATTACKING),
         Where::Blocking => set_sig_status(c, gx_prog::filter::status::BLOCKING),
         Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
-        Where::PowerRead(..) | Where::AnotherTarget(_) | Where::AttackedYou => read::word(w, f, m)?,
+        Where::PowerRead(..)
+        | Where::AnotherTarget(_)
+        | Where::AttackedYou
+        | Where::ActivatedThisTurn => read::word(w, f, m)?,
         // CR 903.3: the object's commander marker, read from the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         // CR 702.29b: the program's printed ability kinds, in any zone.
