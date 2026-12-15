@@ -148,7 +148,7 @@ fn by_event_subject(
 }
 
 /// The damage ops from source operand `src` to `to`.
-fn deal(
+pub(super) fn deal(
     src: &str,
     to: &Recipient,
     n: &str,

@@ -55,6 +55,7 @@ mod damage;
 mod dest;
 mod discard;
 mod discard_this_way;
+mod divided;
 mod draw_up_to;
 mod each_obj;
 mod emblem;
@@ -663,7 +664,8 @@ fn compile_at(
     value::prologue(b, trigger, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
-    for (i, e) in b.effects.iter().enumerate() {
+    let fused = divided::run(b, &mut c, &mut t)?;
+    for (i, e) in b.effects.iter().enumerate().filter(|_| !fused) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.at = i;
