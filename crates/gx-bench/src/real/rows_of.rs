@@ -133,11 +133,15 @@ pub(super) fn flex(rows: &[gx_compile::layout::Row]) -> bool {
 }
 
 /// The dungeons of `rows` (`Program::dungeons`): a row with a room graph is one,
-/// its card id the row's (CR 309.2).
+/// its card id the row's (CR 309.2); one the release marks by name is
+/// begun only by name (CR 701.49d).
 pub(super) fn dungeons(rows: &[gx_compile::layout::Row]) -> Vec<gx_prog::dungeon::Dungeon> {
     (1u16..)
         .zip(rows)
         .filter(|(_, r)| !r.dungeon.is_empty())
-        .filter_map(|(id, r)| gx_prog::dungeon::Dungeon::new(id, &r.dungeon))
+        .filter_map(|(id, r)| {
+            let d = gx_prog::dungeon::Dungeon::new(id, &r.dungeon)?;
+            Some(if r.dungeon_named { d.only_by_name() } else { d })
+        })
         .collect()
 }
