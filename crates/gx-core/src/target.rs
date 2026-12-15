@@ -389,14 +389,12 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if let Some(e) = &e {
         chars::fill_family(&mut c, &spec.filter, prog, e); // CR 702.51a
     }
-    if spec.filter.reads_defender() {
-        let fill_defender = if gx_state::mutant::on("target-defender-unblocked-only") {
-            spec.filter.reads_unblocked()
-        } else {
-            spec.filter.reads_combat_defender()
-        };
-        if fill_defender {
-            c.defender = defender_code(&regions, &cx.d.view(), si, by, &spec.filter);
+    let fl = &spec.filter;
+    if fl.reads_defender() {
+        let m = gx_state::mutant::on("target-defender-unblocked-only");
+        if (m && fl.reads_unblocked()) || (!m && fl.reads_combat_defender()) {
+            c.defender = defender_code(&regions, &cx.d.view(), si, by, fl);
+            c.blocked_by = crate::control::combat::blocked_by_bits(&regions, fl, v, fx, q);
         }
         c.turn_history = crate::facts::turn_history_of(&regions, si);
     }

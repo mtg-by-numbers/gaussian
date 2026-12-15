@@ -58,6 +58,7 @@ files! {
     blessing_layer2_controller = "blessing_layer2_controller.rs",
     block_attackers_once = "block_attackers_once.rs",
     blocked_by_filter = "blocked_by_filter.rs",
+    blocked_by_lki = "blocked_by_lki.rs",
     candidate_scan_pulls = "candidate_scan_pulls.rs",
     cant_untap = "cant_untap.rs",
     cant_win = "cant_win.rs",

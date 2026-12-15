@@ -44,7 +44,6 @@ fn paid_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         r.slots.get(si),
     );
     crate::facts::fill_turn_history(&mut cand, filter, &r, si);
-    cand.defender = crate::control::combat::defender_code(&r, &v, si, seat, filter);
     let mut fx = FilterCx {
         controller: seat,
         source: o.to_u32(),
@@ -52,6 +51,9 @@ fn paid_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..FilterCx::default()
     };
     crate::chosen::fill_resolving(cx.g, filter, &mut fx, 0);
+    let r = cx.g.regions();
+    cand.defender = crate::control::combat::defender_code(&r, &v, si, seat, filter);
+    cand.blocked_by = crate::control::combat::blocked_by_bits(&r, filter, paid.to_u32(), &fx, 0);
     u32::from(pf::test(filter, &cand, &fx))
 }
 

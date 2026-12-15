@@ -183,7 +183,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
             }
         }
         Filter::Not(x) => filter(x, seen),
-        Filter::SameObject(o) | Filter::AttachedTo(o) | Filter::SharesNameWith(o) => {
+        Filter::SameObject(o)
+        | Filter::AttachedTo(o)
+        | Filter::BlockedBy(o)
+        | Filter::SharesNameWith(o) => {
             obj_ref(*o, seen);
         }
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),

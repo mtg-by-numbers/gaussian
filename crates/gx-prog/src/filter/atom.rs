@@ -200,6 +200,12 @@ pub const ACTIVATED_THIS_TURN: u8 = 41;
 /// [`defender::HAD_TO`](super::defender::HAD_TO) bit, which the combatant row's
 /// `HAD_TO` flag sets from the declaration until the combat ends.
 pub const HAD_TO_ATTACK: u8 = 42;
+/// Candidate is an attacking creature blocked by the source (CR 509.1h, 509.2, 608.2h).
+/// Read against [`Candidate::blocked_by`](super::Candidate::blocked_by) [`blocked_by::SOURCE`].
+pub const BLOCKED_BY_SOURCE: u8 = 43;
+/// Candidate is an attacking creature blocked by earlier target `value` (CR 509.1h, 509.2, 115.3).
+/// Read against [`Candidate::blocked_by`](super::Candidate::blocked_by) [`blocked_by::target`].
+pub const BLOCKED_BY_TARGET: u8 = 44;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -248,6 +254,8 @@ pub const ALL: &[(u8, &str)] = &[
     (SOURCE_NAME, "SOURCE_NAME"),
     (ACTIVATED_THIS_TURN, "ACTIVATED_THIS_TURN"),
     (HAD_TO_ATTACK, "HAD_TO_ATTACK"),
+    (BLOCKED_BY_SOURCE, "BLOCKED_BY_SOURCE"),
+    (BLOCKED_BY_TARGET, "BLOCKED_BY_TARGET"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
@@ -288,4 +296,14 @@ pub mod worn {
 pub mod family {
     /// Convoke (CR 702.51a): a casting record that taps creatures to pay.
     pub const CONVOKE: u8 = 1;
+}
+
+/// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).
+pub mod blocked_by {
+    /// Blocked by the ability's source (live or departed-blocker LKI).
+    pub const SOURCE: u8 = 1 << 0;
+    /// Blocked by earlier target `i` (`0..4`).
+    pub const fn target(i: u8) -> u8 {
+        if i < 4 { 1u8 << (1 + i) } else { 0 }
+    }
 }

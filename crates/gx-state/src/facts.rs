@@ -84,6 +84,12 @@ pub mod lki_spill_kind {
     /// the object had them before the batch. Chained after the other
     /// entries, at most 2 of them.
     pub const ATTACHED: u8 = 6;
+    /// The attacking creatures that a departed blocker was blocking as it left
+    /// (CR 509.1h, 509.2, 608.2h): `count` object references (at most 3) in
+    /// `items`, two u16 each, low first, each an `ObjRef` word as the combat
+    /// table held them before the batch. Chained after the other entries, at
+    /// most 2 of them.
+    pub const BLOCKING: u8 = 7;
 }
 
 /// Kinds of the derived `chars` spill pool (`layouts/06-ch-spill.toml`, 06
@@ -556,6 +562,7 @@ mod tests {
             lki_spill_kind::COUNTERS,
             lki_spill_kind::SPELL,
             lki_spill_kind::ATTACHED,
+            lki_spill_kind::BLOCKING,
         ];
         assert!(
             chars.iter().all(|c| !lki.contains(c)),

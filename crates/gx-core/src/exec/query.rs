@@ -245,6 +245,7 @@ impl Exec<'_> {
         if f.reads_defender() {
             let v = d.view();
             c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
+            c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, t, &cx, self.stack_obj);
             c.turn_history = crate::facts::turn_history_of(&r, si);
         }
         // CR 122.1: the count of counters on the object.
