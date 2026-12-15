@@ -14,6 +14,12 @@ group! {
     /// A planeswalker counts whoever controls it: an attacker of another
     /// player's planeswalker passes (CR 506.4c, 508.1b).
     AttackingWalkerAnyController,
+    /// An opponent's planeswalker has no code: its attackers are not read as
+    /// attacking an opponent's planeswalker (CR 506.4c, 508.1b).
+    AttackingOpponentsWalkerNotCounted,
+    /// The controller's own planeswalker reads as an opponent's: its attackers
+    /// pass "attacking your opponents' planeswalkers" (CR 506.4c, 508.1b).
+    AttackingYourWalkerIsAnOpponents,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +28,14 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::AttackingWalkerAnyController,
         "attacking-walker-any-controller",
+    ),
+    (
+        M::AttackingOpponentsWalkerNotCounted,
+        "attacking-opponents-walker-not-counted",
+    ),
+    (
+        M::AttackingYourWalkerIsAnOpponents,
+        "attacking-your-walker-is-an-opponents",
     ),
 ];
 
@@ -47,10 +61,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-attack-watcher-ignores-an-attack-on-anothers-planeswalker",
         ],
     ),
+    (
+        M::AttackingOpponentsWalkerNotCounted,
+        &["508.1b"],
+        &["a-real-pump-for-attackers-of-your-opponents-and-their-planeswalkers-skips-yours"],
+    ),
+    (
+        M::AttackingYourWalkerIsAnOpponents,
+        &["508.1b"],
+        &["a-real-pump-for-attackers-of-your-opponents-and-their-planeswalkers-skips-yours"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AttackingWalkerNotCounted, "gx-core::control::combat"),
     (M::AttackingWalkerAnyController, "gx-core::control::combat"),
+    (M::AttackingOpponentsWalkerNotCounted, "gx-core::control::combat"),
+    (M::AttackingYourWalkerIsAnOpponents, "gx-core::control::combat"),
 ];

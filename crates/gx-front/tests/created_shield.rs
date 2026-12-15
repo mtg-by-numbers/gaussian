@@ -335,14 +335,17 @@ fn attacking_you_or_your_planeswalker_is_its_own_filter() {
 }
 
 #[test]
-fn the_wider_filter_for_opponents_stays_refused() {
+fn the_wider_filter_for_opponents_lowers_and_all_players_stays_refused() {
     // Opponents and their planeswalkers (a0753b28-e693-4f5b-a4e4-846e933058d3).
-    for players in [
+    let got = filter::filter(&json(&attacking_defender_or_walkers(
         r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#,
+    )))
+    .expect("the filter lowers");
+    assert_eq!(got, Filter::AttackingPlayerOrWalker(Relation::Opponent));
+    // Every player: no relation of the atom.
+    let got = filter::filter(&json(&attacking_defender_or_walkers(
         r#"{"args":{"kind":"All"},"kind":"All"}"#,
-    ] {
-        let got =
-            filter::filter(&json(&attacking_defender_or_walkers(players))).expect_err("refused");
-        assert_eq!(got, "shape:attacking defender");
-    }
+    )))
+    .expect_err("refused");
+    assert_eq!(got, "shape:attacking defender");
 }

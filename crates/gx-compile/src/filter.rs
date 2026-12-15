@@ -455,6 +455,7 @@ pub(super) fn literal(
 fn attacking(kind: u8, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     let code = match (r, kind) {
         (Relation::You, _) => defender::YOU,
+        (Relation::Opponent, atom::ATTACKING_SEAT_OR_WALKER) => defender::OTHER,
         (Relation::Opponent, atom::ATTACKING_SEAT) => defender::OTHER,
         // A target player's seat is not a code the atom has.
         (_, atom::ATTACKING_SEAT) => return Err("engine:attacking player relation".into()),

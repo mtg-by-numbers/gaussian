@@ -153,10 +153,10 @@ fn real_cards_lose_the_defender_refusal_or_keep_it() {
         println!("{id}: {:?}", v[id]);
     }
     // "Attacking one of your opponents" is a filter now; the one that adds their
-    // planeswalkers still refuses it.
+    // planeswalkers lowers too.
     let reasons = |id: &str| v[id].iter().any(|r| r.contains("shape:attacking defender"));
     assert!(!reasons("c8decfdf-1421-4649-acde-5215e7f08bb9"));
-    assert!(reasons("a0753b28-e693-4f5b-a4e4-846e933058d3"));
+    assert!(!reasons("a0753b28-e693-4f5b-a4e4-846e933058d3"));
     // The one that names an opponent or a planeswalker they control lowers too.
     let walkers = "9cb741ae-14d6-4a8d-bfad-703abfe3682c";
     assert!(!held(walkers), "{walkers} still refuses: {:?}", v[walkers]);

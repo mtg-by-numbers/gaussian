@@ -164,3 +164,24 @@ fn the_wider_seat_atom_reports_its_reads() {
     let plain = with(atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU));
     assert!(!plain.reads_walker());
 }
+
+/// CR 508.1b, 506.4c, 102.3: `ATTACKING_SEAT_OR_WALKER` with the value `OTHER`
+/// holds for an attacker of another seat and of a planeswalker another seat
+/// controls (`OTHER_WALKER`), not for the controller or its planeswalker; `NE`
+/// is the complement, and the value `YOU` still reads the controller's side.
+#[test]
+fn the_wider_seat_atom_reads_an_opponent_beside_their_walker() {
+    let opp = |c| with(atom::ATTACKING_SEAT_OR_WALKER, c, i16::from(defender::OTHER));
+    for (code, want) in [
+        (defender::NONE, false),
+        (defender::YOU, false),
+        (defender::OTHER, true),
+        (defender::YOUR_WALKER, false),
+        (defender::OTHER_WALKER, true),
+    ] {
+        assert_eq!(filter::test(&opp(cmp::EQ), &cand(0, code), &cx(0)), want, "{code}");
+        assert_eq!(filter::test(&opp(cmp::NE), &cand(0, code), &cx(0)), !want, "ne {code}");
+    }
+    let you = with(atom::ATTACKING_SEAT_OR_WALKER, cmp::EQ, i16::from(defender::YOU));
+    assert!(!filter::test(&you, &cand(0, defender::OTHER_WALKER), &cx(0)));
+}
