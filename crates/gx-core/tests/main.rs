@@ -53,6 +53,7 @@ files! {
     basic_land_replace = "basic_land_replace.rs",
     batch_rows = "batch_rows.rs",
     battle_protector = "battle_protector.rs",
+    bestow_x = "bestow_x.rs",
     blessing_layer2_controller = "blessing_layer2_controller.rs",
     block_attackers_once = "block_attackers_once.rs",
     blocked_by_filter = "blocked_by_filter.rs",

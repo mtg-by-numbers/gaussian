@@ -47,6 +47,7 @@ files! {
     become_monarch = "become_monarch.rs",
     becomes_blocked = "becomes_blocked.rs",
     becomes_target = "becomes_target.rs",
+    bestow_x = "bestow_x.rs",
     blocked_by = "blocked_by.rs",
     blocked_by_effect = "blocked_by_effect.rs",
     boast = "boast.rs",
