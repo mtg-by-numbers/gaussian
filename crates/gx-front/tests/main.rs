@@ -224,6 +224,7 @@ files! {
     once_ever = "once_ever.rs",
     opponents_except = "opponents_except.rs",
     optional_decider = "optional_decider.rs",
+    other_turn_static = "other_turn_static.rs",
     owned_by_all = "owned_by_all.rs",
     owners_control = "owners_control.rs",
     pack_tactics = "pack_tactics.rs",

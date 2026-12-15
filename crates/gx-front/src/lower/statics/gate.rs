@@ -65,6 +65,27 @@ pub(super) fn exists_controls(c: &Value) -> Option<StaticCond> {
     })
 }
 
+/// "During turns other than yours" (CR 102.1, 500.1, 611.3a): an `ExistsPlayer`
+/// over the other players, or the opponents, whose bound player is the active
+/// player. Some other player is active exactly when the static's controller is
+/// not, so it is the negation of the "during your turn" gate and no gate of its
+/// own. `None` when `c` is no such reading.
+pub(super) fn other_turn(c: &Value) -> Option<StaticCond> {
+    let a = args(c);
+    let players = a.get("players")?;
+    if !matches!(kind(players), Some("OthersThan" | "OpponentsOf"))
+        || kind(args(players)) != Some("AbilityController")
+    {
+        return None;
+    }
+    let b = a.get("binding")?.int()?;
+    let active = a.get("condition")?;
+    let bound = kind(active) == Some("PlayerIsActive")
+        && kind(args(active)) == Some("Bound")
+        && args(args(active)).int() == Some(b);
+    bound.then(|| StaticCond::Not(Box::new(StaticCond::DuringYourTurn)))
+}
+
 /// Whether `f` names a controller or an owner anywhere.
 fn names_controller(f: &Filter) -> bool {
     match f {
