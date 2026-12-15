@@ -246,6 +246,29 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         .expect("act");
     }
 
+    /// An Aura created in one batch with its host row: it enters attached (CR 303.4f).
+    fn spawn_attached(&mut self, owner: u8, card: u16, host: ObjRef) -> ObjRef {
+        let slot = (0..self.g.slots.len())
+            .find(|&i| zone::bit(&self.g.free, i))
+            .expect("free slot");
+        let made = ObjRef {
+            slot: slot as u16,
+            incarnation: zone::next_incarnation(self.g.slots[slot].incarnation),
+        };
+        let ev = Event::zone_move(
+            0,
+            slot as u32,
+            pack_dest(zone::battlefield(n4::N), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(u32::from(card) | (u32::from(owner) << 24));
+        let at = Event::new(K::Attach, 0)
+            .with_a(made.to_u32())
+            .with_b(host.to_u32());
+        self.act_evs(&[ev, at]);
+        made
+    }
+
     fn spawn(&mut self, owner: u8, card: u16) -> ObjRef {
         let slot = (0..self.g.slots.len())
             .find(|&i| zone::bit(&self.g.free, i))
@@ -263,12 +286,6 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
             slot: slot as u16,
             incarnation: self.g.slots[slot].incarnation,
         }
-    }
-
-    fn attach(&mut self, att: ObjRef, host: ObjRef) {
-        self.act_evs(&[Event::new(K::Attach, 0)
-            .with_a(att.to_u32())
-            .with_b(host.to_u32())]);
     }
 
     /// Move `o` to the zone `to` with `cause`.
@@ -340,8 +357,7 @@ fn a_granted_dies_trigger_pends_under_the_creatures_controller() {
     let mut w = World::<NoJournal, ()>::new(21, &book, ());
     let _ = w.main1();
     let vole = w.spawn(1, VOLE);
-    let aura = w.spawn(0, AURA_DIE);
-    w.attach(aura, vole);
+    let _aura = w.spawn_attached(0, AURA_DIE, vole);
     assert_eq!(w.pending_count(), 0);
     w.send(vole, zone::graveyard(1), Cause::Destroy);
     assert_eq!(w.pending_count(), 1, "exactly one granted dies trigger");
@@ -356,8 +372,7 @@ fn a_granted_leaves_trigger_pends_when_the_creature_is_exiled() {
     let mut w = World::<NoJournal, ()>::new(22, &book, ());
     let _ = w.main1();
     let vole = w.spawn(1, VOLE);
-    let aura = w.spawn(0, AURA_LEAVE);
-    w.attach(aura, vole);
+    let _aura = w.spawn_attached(0, AURA_LEAVE, vole);
     w.send(vole, zone::exile(n4::N), Cause::Exile);
     assert_eq!(w.pending_count(), 1, "exactly one granted leaves trigger");
     resolve_and_check(&mut w, 1);

@@ -389,10 +389,10 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
             }
         } else {
             flags |= scan_move(g, prog, events, ev, flags, granted);
-            if to_bf && flags & Scan::AURA == 0 && aura::is_entry(g, prog, events, ev) {
-                flags |= Scan::AURA;
-            }
             flags |= u8::from(to_bf && room::uncast(g, prog, ev)) * room::FLAG;
+        }
+        if to_bf && flags & Scan::AURA == 0 && aura::is_entry(g, prog, events, ev) {
+            flags |= Scan::AURA;
         }
         if to_bf && events.len() > 1 {
             seen.see(g, ev);
@@ -462,7 +462,7 @@ where
                 }
                 aura::Outcome::Choose => {
                     rows.push(Event { batch, ..*ev })?;
-                    rows.push(aura::host_row(batch, ev))?;
+                    rows.push(aura::host_row(g, batch, ev))?;
                     hosting = true;
                     continue;
                 }
