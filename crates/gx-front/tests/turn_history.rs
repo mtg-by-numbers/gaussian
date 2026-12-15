@@ -497,11 +497,24 @@ fn tokens_created_lowers_for_the_controller_only() {
         assert_eq!(n.map_err(|_| ()), expect, "{objects}");
     }
     let creature = r#"{"args":"Creature","kind":"CardType"}"#;
-    let blood = r#"{"args":"Blood","kind":"Subtype"}"#;
+    let goblin = r#"{"args":"Goblin","kind":"Subtype"}"#;
     let any = r#"{"kind":"Any"}"#;
+    // CR 111.10, 111.2 (#5512): one of the four predefined kinds is a watch of
+    // the creator's created tokens of that subtype.
+    for name in ["Treasure", "Food", "Clue", "Blood"] {
+        let objects = format!(r#"{{"args":"{name}","kind":"Subtype"}}"#);
+        let want = Ok(Num::Expr(Box::new(Expr::Watched {
+            edge: WatchEdge::Created,
+            filter: Box::new(Filter::Subtype(name.into())),
+        })));
+        let n = lower(&created(you, &objects, "Occurrences", "ThisTurn"));
+        assert_eq!(n.map_err(|_| ()), want, "{name}");
+        let raw = created(r#"{"kind":"All"}"#, &objects, "Occurrences", "ThisTurn");
+        assert!(lower(&raw).is_err(), "{raw}");
+    }
     for (players, objects, measure, window) in [
         (you, creature, "Occurrences", "ThisTurn"),
-        (you, blood, "Occurrences", "ThisTurn"),
+        (you, goblin, "Occurrences", "ThisTurn"),
         (you, any, "TotalAmount", "ThisTurn"),
         (you, any, "Occurrences", "LastTurn"),
         (r#"{"kind":"All"}"#, any, "Occurrences", "ThisTurn"),
@@ -528,6 +541,13 @@ fn the_real_faces_read_the_count_and_the_triggers_lower() {
         let l = r.unwrap_or_else(|why| panic!("ca5ecc26: {why:?}"));
         let dbg = format!("{:?}", l.card.abilities);
         assert!(dbg.contains("n: Expr(TurnHistory(One(You), TokensCreated))"), "{dbg}");
+    }
+    // #5512: the count of the Treasures the controller created this turn is
+    // read; the card stays refused by its other abilities (the activation's
+    // event, a mana-spent filter), never by the token count.
+    if let Some(r) = real("7446c013") {
+        let why = r.expect_err("7446c013 stays refused by its other abilities");
+        assert!(why.iter().all(|w| !w.contains("history token")), "{why:?}");
     }
     for id in ["c232d974", "17bd7ef7", "77cf4fb1"] {
         let Some(r) = real(id) else { return };

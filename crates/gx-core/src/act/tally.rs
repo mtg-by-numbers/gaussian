@@ -129,8 +129,7 @@ pub(crate) const CAST_FROM_YARD: usize = gx_prog::spell::tally::CAST_FROM_YARD a
 /// The `gx_prog::spell::tally::OPPONENTS_ATTACKED` id, as an index.
 pub(crate) const OPPONENTS_ATTACKED: usize = gx_prog::spell::tally::OPPONENTS_ATTACKED as usize;
 
-// Watch `k` counts in id `WATCH_FROM + k`: the ids stay in the row's this-turn
-// range, which the `Tally` fold takes and a turn's start clears.
+// Watch `k` counts in id `WATCH_FROM + k`: in the row's this-turn range (cleared each turn).
 const _: () = assert!(WATCH_FROM as usize + MAX_WATCHES <= tally::HISTORY_FROM);
 const _: () = assert!(WATCH_FROM as usize > OPPONENTS_ATTACKED);
 
@@ -600,6 +599,7 @@ where
                     }
                 },
             );
+            created::watch(pcx.prog, watches, (&e, ev, slot), entering, &mut came);
         }
     }
     let died = pre.watch_died.as_ref().unwrap_or(&NO_WATCH_DIED);

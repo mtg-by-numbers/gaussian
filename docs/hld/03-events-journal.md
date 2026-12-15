@@ -912,6 +912,15 @@ program reads any id with the `GET_TALLY` opcode, which bounds-checks it against
 The front end reaches the same row through `Expr::TurnHistory` (one seat's tally, or the sum over every seat) and
 `Cond::OpponentHistory` (some opponent still in the game passes a comparison); the measures are the `History` enum in
 `gx-ir/src/arith.rs`, and a shape with no home refuses by name, for example `engine:turn history over opponents`.
+A count of the tokens of one predefined kind a player created this turn ("the Treasure tokens you created this
+turn", CR 111.2, 111.10; owner decision 12-15, #5512) takes no fixed id: the this-turn range is full (ids 0 to 24 are
+named, 25 to 47 are the program's watched filters, and 48 to 63 are history a turn's start does not clear), and a kind
+is a subtype id of the program's own table, which a fixed id cannot name. The front end reads it as `Expr::Watched` of
+the appended `WatchEdge::Created` over the kind's subtype (Treasure, Food, Clue or Blood); `act` counts a
+`Cause::Create` token row that enters, once for the creator whoever it enters under, in the watch's id (`edge::CREATED`).
+The layout is unchanged: no store field, event kind or tally id is added. "You or another player" and other windows are
+not read yet.
+
 Per-object marks have their own readers: `damage_seats` scans the used link rows for the source, and the cast listing asks
 `any_mark` for the cast-this-turn id.
 
