@@ -89,6 +89,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::ATTACKING_SEAT_OR_WALKER
         | atom::ATTACKED_CONTROLLER_THIS_COMBAT
         | atom::UNBLOCKED
+        | atom::HAD_TO_ATTACK
         | atom::ENTERED_THIS_TURN
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN

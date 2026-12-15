@@ -139,6 +139,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::ATTACKING_SEAT_OR_WALKER
             | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
             atom::UNBLOCKED => "unblocked attackers",
+            atom::HAD_TO_ATTACK => "attackers that had to attack",
             atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
             atom::DEALT_TO_CONTROLLER => "damage by the source",
             atom::EVENT_OBJECT => "the event's object",
@@ -261,12 +262,13 @@ pub const SITES: &[Row] = &[
             Chosen,
         ],
     },
-    // A trigger subject's candidate (`fill_subject`) holds no attacked player.
+    // A trigger subject's candidate (`fill_subject`) holds the combat read
+    // (`defender_code`: whom it attacks, had to attack).
     Row {
         name: "trigger",
         site: Site::TriggerSubject,
         fills: fills::TRIGGER,
-        facts: &[Operands, Counters, Printed, Attached, Chosen],
+        facts: &[Operands, Counters, Printed, Attached, Defender, Chosen],
     },
     Row {
         name: "scope",

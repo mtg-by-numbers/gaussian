@@ -74,8 +74,8 @@ pub use ce::{
     scope as ce_scope,
 };
 pub use combat::{
-    at as combat_at, header_flag as combat_header_flag, role as combat_role,
-    row_flag as combat_flag,
+    HAD_TO_ATTACK as DECLARE_HAD_TO, at as combat_at, header_flag as combat_header_flag,
+    role as combat_role, row_flag as combat_flag,
 };
 pub use control::{
     CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,

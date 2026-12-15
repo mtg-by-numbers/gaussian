@@ -264,7 +264,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 let v = cx.d.view();
                 crate::control::combat::defender_code(&cx.g.regions(), &v, i, fcx.controller, f)
             } else {
-                gx_prog::filter::defender::NONE
+                0
             };
             let hit = {
                 let v = cx.d.view();

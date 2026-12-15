@@ -135,7 +135,7 @@ fn source_matches(prog: &dyn Program, ent: &Prospective, idx: u8) -> bool {
         },
         obj: ent.obj,
         commander: f.reads_commander() && ent.commander,
-        defender: pf::defender::NONE,
+        defender: 0,
         ..Candidate::default()
     };
     let cx = FilterCx {

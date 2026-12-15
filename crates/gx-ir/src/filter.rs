@@ -378,6 +378,10 @@ pub enum Filter {
     /// "activate only if this permanent is attached to a creature" reads it on
     /// the source.
     IsAttached,
+    // #4924 (D-LABEL append)
+    /// The creature had to attack this combat: an effect required it to attack
+    /// when attackers were declared (CR 506.7).
+    HadToAttack,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

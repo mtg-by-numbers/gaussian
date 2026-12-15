@@ -79,6 +79,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::Enchanted",
     // "Unblocked attacking creature" (CR 509.1h), `lower::transform::state`.
     "ObjectState::Unblocked",
+    // "Had to attack this combat" (CR 506.7), `lower::transform::state`.
+    "ObjectState::HadToAttack",
     "KeywordAction::Transform",
     "KeywordAction::Convert",
     "PlayerEvent::GainsLife",

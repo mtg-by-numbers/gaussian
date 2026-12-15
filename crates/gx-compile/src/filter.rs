@@ -153,6 +153,7 @@ pub mod fills {
         | counters::AT_TRIGGER
         | family::AT_TRIGGER
         | needs::ATTACHED
+        | needs::DEFENDER
         | needs::CHOSEN;
     /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
     /// each object's counters are read ("modified", CR 700.9).
@@ -396,6 +397,10 @@ pub(super) fn literal(
         Filter::Transformed => st(status::TRANSFORMED),
         // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
+        // CR 506.7: the combat row's had-to-attack bit.
+        Filter::HadToAttack => {
+            Lit::Atom(atom::HAD_TO_ATTACK, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),

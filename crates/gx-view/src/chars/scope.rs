@@ -149,7 +149,7 @@ impl Cx<'_, '_> {
         if f.reads_defender() {
             if !gx_state::mutant::on("static-attacked-seat-unseen") {
                 // CR 508.1b: the seat the combat table says it attacks.
-                c.defender = super::attacked::code(facts, o, you);
+                c.defender = u16::from(super::attacked::code(facts, o, you));
             }
             c.turn_history = facts.slot_facts.get(o).map_or(0, |&w| {
                 gx_state::facts::get(w, gx_state::facts::TURN_HISTORY) as u8

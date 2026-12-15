@@ -37,20 +37,20 @@ pub const UNBLOCKED: u8 = 1 << 2;
 
 /// 1 when `word` attacks the controller or a planeswalker the controller
 /// controls, else 0 (CR 508.1b, 506.4c).
-pub const fn seat_or_walker(word: u8) -> i16 {
-    let s = word & SEAT_MASK;
+pub const fn seat_or_walker(word: u16) -> i16 {
+    let s = word as u8 & SEAT_MASK;
     (s == YOU || s == YOUR_WALKER) as i16
 }
 
 /// 1 when `word` attacks an opponent or a planeswalker an opponent controls,
 /// else 0 (CR 508.1b, 506.4c, 102.3).
-pub const fn other_or_walker(word: u8) -> i16 {
-    (word & SEAT_MASK == OTHER || word & OTHER_WALKER != 0) as i16
+pub const fn other_or_walker(word: u16) -> i16 {
+    (word as u8 & SEAT_MASK == OTHER || word as u8 & OTHER_WALKER != 0) as i16
 }
 
 /// Whether `word` marks an unblocked attacking creature (CR 509.1h).
-pub const fn is_unblocked(word: u8) -> bool {
-    word & UNBLOCKED != 0
+pub const fn is_unblocked(word: u16) -> bool {
+    word as u8 & UNBLOCKED != 0
 }
 
 /// Where [`Candidate::defender`](super::Candidate::defender) keeps the declared
@@ -59,8 +59,19 @@ pub const fn is_unblocked(word: u8) -> bool {
 pub const DECLARED_SHIFT: u8 = 4;
 
 /// The declared defender's seat plus 1 in `word` (0: none declared).
-pub const fn declared(word: u8) -> u8 {
-    word >> DECLARED_SHIFT
+pub const fn declared(word: u16) -> u8 {
+    ((word >> DECLARED_SHIFT) & 0xF) as u8
+}
+
+/// Bit in [`Candidate::defender`](super::Candidate::defender) set when the
+/// candidate attacker had to attack this combat (CR 506.7): an effect required
+/// it to attack when attackers were declared. Read from the combatant row's
+/// `HAD_TO` bit, set at the declaration.
+pub const HAD_TO: u16 = 1 << 8;
+
+/// Whether `word` marks an attacker that had to attack (CR 506.7).
+pub const fn had_to(word: u16) -> bool {
+    word & HAD_TO != 0
 }
 
 /// The code of an attacker whose defender seat is `seat`, for the ability's
@@ -81,6 +92,11 @@ impl super::Filter {
     /// Whether an atom tests [`UNBLOCKED`] (CR 509.1h).
     pub fn reads_unblocked(&self) -> bool {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::UNBLOCKED)
+    }
+
+    /// Whether an atom tests [`HAD_TO`] (CR 506.7).
+    pub fn reads_had_to(&self) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::HAD_TO_ATTACK)
     }
 
     /// Whether an atom tests [`YOUR_WALKER`] (CR 506.4c): only such a filter
@@ -107,6 +123,7 @@ impl super::Filter {
             matches!(
                 a.kind,
                 super::atom::UNBLOCKED
+                    | super::atom::HAD_TO_ATTACK
                     | super::atom::ATTACKING_SEAT
                     | super::atom::ATTACKING_SEAT_OR_WALKER
                     | super::atom::ATTACKED_CONTROLLER_THIS_COMBAT

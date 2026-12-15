@@ -24,7 +24,7 @@ fn with(kind: u8, op: u8, value: i16) -> Filter {
 
 fn cand(declared: u8, live: u8) -> Candidate {
     Candidate {
-        defender: declared << defender::DECLARED_SHIFT | live,
+        defender: u16::from(declared) << defender::DECLARED_SHIFT | u16::from(live),
         ..Candidate::default()
     }
 }
@@ -201,4 +201,20 @@ fn the_event_object_atom_excludes_only_the_events_object() {
     assert!(filter::test(&ne, &at(0x0100_0008), &cx));
     let none = FilterCx::default();
     assert!(!filter::test(&eq, &at(0), &none) && filter::test(&ne, &at(0x0100_0007), &none));
+}
+
+/// CR 506.7: `atom::HAD_TO_ATTACK` reads `defender::HAD_TO` and nothing else, and
+/// a filter with it reads the combat defender word.
+#[test]
+fn had_to_attack_reads_its_own_bit() {
+    let f = with(atom::HAD_TO_ATTACK, cmp::EQ, 1);
+    assert!(f.reads_defender() && f.reads_combat_defender() && f.reads_had_to());
+    let had = Candidate {
+        defender: defender::HAD_TO,
+        ..Candidate::default()
+    };
+    assert!(filter::test(&f, &had, &cx(0)));
+    for live in [defender::NONE, defender::YOU, defender::OTHER, defender::UNBLOCKED] {
+        assert!(!filter::test(&f, &cand(3, live), &cx(0)));
+    }
 }

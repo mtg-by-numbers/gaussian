@@ -23,7 +23,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::event::emit::{DECLARE_HAD_TO, combat_flag, combat_role};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -631,11 +631,17 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let r = live_ref(cx, p).ok_or(StepError::OutOfRange)?;
         (r.to_u32(), def)
     };
+    // CR 506.7: an effect requiring it to attack, as attackers are declared.
+    let had_to = !gx_state::mutant::on("had-to-attack-never-set")
+        && (gx_state::mutant::on("had-to-attack-by-choice")
+            || super::unit(cx, usize::from(slot))
+                .is_some_and(|u| super::require::required(cx, &u)));
     let ev = Event::new(K::DeclareAttacker, 0)
         .with_a(obj.to_u32())
         .with_b(target)
         .with_seat(seat)
-        .with_c(u32::from(def) + 1);
+        .with_c(u32::from(def) + 1)
+        .with_flags(if had_to { DECLARE_HAD_TO } else { 0 });
     if per_attacker_mutant() {
         propose_one(cx, f.at, ev)?;
     } else {

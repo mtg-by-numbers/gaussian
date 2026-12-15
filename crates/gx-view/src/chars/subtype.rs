@@ -335,7 +335,7 @@ pub fn candidate(
                 Some(s) => super::is_commander(s),
                 None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
             },
-        defender: pf::defender::NONE,
+        defender: 0,
         // CR 122.1: the object's counter cells are store state, which a layer
         // walk does not have: a caller that has the store fills it
         // ([`reads_counters`](pf::Filter::reads_counters)).
