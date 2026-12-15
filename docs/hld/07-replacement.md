@@ -578,6 +578,13 @@ damage is redirected too. The entry is already in the row's applied set (614.5),
 loop probes the changed row again (616.1f), so a prevention or doubling of the new recipient applies.
 Life loss, marking, lifelink and commander damage are staged from the final row.
 
+A redirect a resolution creates (CR 614.9, 615.7) is a plain shield row whose `rider` holds the
+routine id of sub-code 1 or 2 (`permanent::shield_redirect`: no prevention flag). `damage_to` reads
+the destination off the row: `Shield::source` (the permanent that made it) or its controller. The
+covered part (all of the row, or the next N) becomes a row of its own for the new recipient, the rest
+is dealt as before, and a `ShieldUse` takes the covered amount. A chosen source lives in
+`Shield::source`, so a shield to "this" cannot also key on one: it refuses (as a chosen target does).
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |

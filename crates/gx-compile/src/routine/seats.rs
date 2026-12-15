@@ -40,6 +40,9 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             } if otherwise.is_empty() && matches!(&**inner, Cond::All(v) if v.is_empty()) => {
                 scan_union(then, targets, multi, player_arms);
             }
+            Effect::RedirectNext { shield, .. } => {
+                scan_union(std::slice::from_ref(&**shield), targets, multi, player_arms);
+            }
             Effect::Damage { to, .. }
             | Effect::DamageFrom { to, .. }
             | Effect::PreventNext { to, .. }

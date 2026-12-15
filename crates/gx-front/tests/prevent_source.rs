@@ -8,6 +8,7 @@ use gx_front::fields;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Effect, Recipient};
 use gx_front::ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_front::ir::shield::RedirectTo;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 use gx_front::lower::index::Index;
@@ -94,7 +95,7 @@ fn shapes_lower_and_read_all_fields() {
 /// unsupported source filter, and `Players(All)`.
 #[test]
 fn out_of_scope_shapes_stay_refused() {
-    let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"Players"}}}},"kind":"ModifyEvent"}"#;
+    let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"args":{"index":0,"slot":1},"kind":"Target"},"kind":"One"},"kind":"Objects"}}}},"kind":"ModifyEvent"}"#;
     let gain_life = r#"{"args":{"amount":{"args":1,"kind":"Performed"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"}"#;
     let ctl = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}"#;
     let refused = [
@@ -137,6 +138,14 @@ fn release_chosen_source_cards_lower() {
         ("c425fe26-0027-4319-80a9-a053925651cb", chosen(Filter::Any, Some(Recipient::Objects(ObjSet::One(ObjRef::Target(0)))))),
         ("2c964157-d414-4d4e-822b-12ce61e882ff", chosen(Filter::Any, you())),
         ("022dae2e-7fc3-486e-9168-59652d9ab21c", chosen(Filter::ChosenColour, you())),
+        // CR 614.9: the next damage a chosen source would deal to the target is dealt to you.
+        (
+            "1e105ab7-fb10-4cfd-ac2f-5e11488cf1b0",
+            Effect::RedirectNext {
+                shield: Box::new(chosen(Filter::Any, Some(Recipient::Objects(ObjSet::One(ObjRef::Target(0)))))),
+                dest: RedirectTo::Controller,
+            },
+        ),
     ];
     for (id, want) in cases {
         let lowered = ix
@@ -152,7 +161,6 @@ fn release_chosen_source_cards_lower() {
         assert!(has, "{id}: expected {want:?} in {:?}", lowered.card.abilities);
     }
     for id in [
-        "1e105ab7-fb10-4cfd-ac2f-5e11488cf1b0",
         "1e1d4d81-4a45-41b5-a781-ae2227b4f4c0",
         "397f53f7-f801-4442-a778-2f26ac246b62",
     ] {

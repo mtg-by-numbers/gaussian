@@ -205,12 +205,16 @@ fn bind_recipient(to: &Recipient, k: u8, r: u8) -> Recipient {
     }
 }
 
-/// `e` with the bound player `k` read from register `r`, through nested
-/// conditions, optional steps and inner loops (an inner loop that rebinds `k`
-/// keeps its own).
-fn bind(e: &Effect, k: u8, r: u8) -> Effect {
-    let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect::<Vec<_>>();
-    let two = |a: &[Vec<Effect>; 2]| Box::new([all(&a[0]), all(&a[1])]);
+/// A damage redirect with its shield bound as `e` is (CR 614.9).
+fn redirect_bound(shield: &Effect, dest: gx_ir::shield::RedirectTo, k: u8, r: u8) -> Effect {
+    Effect::RedirectNext {
+        shield: Box::new(bind(shield, k, r)),
+        dest,
+    }
+}
+
+/// `Damage` or `PreventNext` with its recipient and amount bound as `e` is.
+fn to_amount_bound(e: &Effect, k: u8, r: u8) -> Effect {
     match e {
         Effect::Damage { to, amount } => Effect::Damage {
             to: bind_recipient(to, k, r),
@@ -220,12 +224,25 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             to: bind_recipient(to, k, r),
             amount: number(amount, k, r),
         },
+        other => other.clone(),
+    }
+}
+
+/// `e` with the bound player `k` read from register `r`, through nested
+/// conditions, optional steps and inner loops (an inner loop that rebinds `k`
+/// keeps its own).
+fn bind(e: &Effect, k: u8, r: u8) -> Effect {
+    let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect::<Vec<_>>();
+    let two = |a: &[Vec<Effect>; 2]| Box::new([all(&a[0]), all(&a[1])]);
+    match e {
+        Effect::Damage { .. } | Effect::PreventNext { .. } => to_amount_bound(e, k, r),
         Effect::PreventNextFromChosenSource { sources, to } => {
             Effect::PreventNextFromChosenSource {
                 sources: sources.clone(),
                 to: to.as_ref().map(|to| bind_recipient(to, k, r)),
             }
         }
+        Effect::RedirectNext { shield, dest } => redirect_bound(shield, *dest, k, r),
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::DrawUpTo { player: p, n } => Effect::DrawUpTo {
             player: player(p, k, r),

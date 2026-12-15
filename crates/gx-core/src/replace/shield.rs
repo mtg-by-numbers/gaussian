@@ -104,12 +104,27 @@ pub(super) fn use_shield<G: Source + ?Sized>(
     e: &ReplEntry,
     chosen_amount: u8,
 ) -> Result<u8, ReplError> {
-    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    use_shield_as(g, rows, at, e, chosen_amount, false)
+}
+
+/// The amount shield entry `e` takes from row `at` (CR 615.7). A redirect
+/// shield takes unpreventable damage too: it prevents nothing (CR 614.9, 615.12).
+pub(super) fn shield_used<G: Source + ?Sized>(
+    g: &G,
+    rows: &Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+    chosen_amount: u8,
+    redirect: bool,
+) -> u32 {
+    let Some(ev) = rows.ev.get(at) else {
+        return 0;
+    };
     let left = shield_left(g, e, rows.rows()).unwrap_or(0);
-    let n = amount(&ev);
+    let n = amount(ev);
     // CR 615.12: unpreventable damage uses none of the shield, but the
     // shield's use is still staged once, so what rides on it still happens.
-    let used = if unpreventable(Some(&ev)) {
+    if unpreventable(Some(ev)) && !redirect {
         0
     } else if chosen_amount != 0 {
         u32::from(chosen_amount).min(n).min(u32::from(left))
@@ -117,7 +132,21 @@ pub(super) fn use_shield<G: Source + ?Sized>(
         n
     } else {
         n.min(u32::from(left))
-    };
+    }
+}
+
+/// [`use_shield`], for a redirect shield when `redirect` is set.
+pub(super) fn use_shield_as<G: Source + ?Sized>(
+    g: &G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+    chosen_amount: u8,
+    redirect: bool,
+) -> Result<u8, ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let n = amount(&ev);
+    let used = shield_used(g, rows, at, e, chosen_amount, redirect);
     let first = if shield_once(g, e) {
         rows.rows()
             .iter()

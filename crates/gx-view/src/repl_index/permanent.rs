@@ -1,7 +1,8 @@
 //! The sub-codes of routine form [`routine::UMBRA_ARMOR`]: its 12-bit argument
 //! picks what the entry does to its row (07 "Data"; CR 702.89a, 614.9).
 
-use super::routine;
+use super::{ReplDef, flags, routine};
+use gx_state::store::d07_replacement::Shield;
 
 /// Umbra armor (CR 702.89a), the argument the form has always carried.
 pub const UMBRA: u16 = 0;
@@ -25,4 +26,14 @@ pub const fn is_damage_to(id: u16) -> bool {
             routine::arg(id),
             DAMAGE_TO_SOURCE | DAMAGE_TO_CONTROLLER | DAMAGE_TO_HOST
         )
+}
+
+/// The entry of a plain shield row whose `rider` is a damage redirect (CR 614.9):
+/// the shield's keys and recipient, not a prevention (CR 615 does not apply to it).
+pub(super) fn shield_redirect(sh: &Shield) -> ReplDef {
+    ReplDef {
+        flags: flags::RULES,
+        routine: sh.rider,
+        ..super::shield_def(sh.source_filter)
+    }
 }

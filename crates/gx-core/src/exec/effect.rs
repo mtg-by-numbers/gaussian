@@ -271,13 +271,11 @@ impl Exec<'_> {
         let bad = ExecError::Operand { pc, op };
         let [a, b, c] = ins.args;
         let form = Self::imm(c);
-        if matches!(
-            form,
-            gx_prog::op::SHIELD_ONCE_SOURCE | gx_prog::op::SHIELD_ONCE_SOURCE_ANY
-        ) {
+        if super::shield::once_source(form) {
             return self.once_source_shield_step(g, routine, ins, pc);
         }
-        let plain = form == gx_prog::op::SHIELD_PLAIN;
+        let rider = super::shield::redirect_rider(form);
+        let plain = form == gx_prog::op::SHIELD_PLAIN || rider.is_some();
         if form > 0x7F && !plain {
             return Err(bad);
         }
@@ -310,7 +308,11 @@ impl Exec<'_> {
                 .unwrap_or(0),
             remaining,
             source_filter: if plain { 0 } else { form },
-            rider: if plain { 0 } else { self.routine_id(g) },
+            rider: if plain {
+                rider.unwrap_or(0)
+            } else {
+                self.routine_id(g)
+            },
             bits_controller: self
                 .ctx
                 .slots

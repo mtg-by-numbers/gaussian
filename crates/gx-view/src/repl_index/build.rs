@@ -394,6 +394,8 @@ fn finish(
                     continue;
                 };
                 def
+            } else if super::permanent::is_damage_to(sh.rider) {
+                super::permanent::shield_redirect(sh)
             } else {
                 shield_def(sh.source_filter)
             };

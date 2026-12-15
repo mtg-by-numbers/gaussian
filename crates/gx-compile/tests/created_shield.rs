@@ -16,7 +16,7 @@ use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Effect, Mana, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::shield::{CreatedShield, PreventToObject};
+use gx_ir::shield::{CreatedShield, PreventToObject, RedirectTo};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value;
 use gx_prog::op::disassemble;
@@ -499,4 +499,48 @@ fn prevent_next_from_chosen_source_compiles_for_all_recipient_shapes() {
         layout::compile(&mana, &st).unwrap_err(),
         "engine:prevent next from chosen source in a mana ability"
     );
+}
+
+/// CR 614.9, 615.7: `Effect::RedirectNext` stages the shield of its inner
+/// effect with a redirect form: `#144` to this permanent, `#145` to the
+/// controller (all the damage this turn as `#65535`), `#146` and `#147` for a
+/// chosen source; a chosen source with destination this, and a host, refuse.
+#[test]
+fn redirect_next_compiles_to_the_redirect_forms() {
+    let st = Subtypes::default();
+    let redirect = |shield: Effect, dest| {
+        let body = Body {
+            targets: vec![creature_target()],
+            effects: vec![Effect::RedirectNext {
+                shield: Box::new(shield),
+                dest,
+            }],
+            ..Default::default()
+        };
+        let card = Card {
+            abilities: vec![Ability::Spell(body)],
+            ..Card::default()
+        };
+        layout::compile(&card, &st).map(|row| {
+            let mut text = String::new();
+            disassemble(&row.ops, &mut text).unwrap();
+            text
+        })
+    };
+    let next = |n| Effect::PreventNext {
+        to: Recipient::Objects(ObjSet::One(ObjRef::Target(0))),
+        amount: Value::Fixed(n),
+    };
+    let chosen = Effect::PreventNextFromChosenSource {
+        sources: Filter::Any,
+        to: Some(Recipient::Objects(ObjSet::One(ObjRef::Target(0)))),
+    };
+    let text = redirect(next(1), RedirectTo::Source).expect("to this compiles");
+    assert!(text.contains("#1, #144"), "{text}");
+    let text = redirect(next(65535), RedirectTo::Controller).expect("all of it compiles");
+    assert!(text.contains("#65535, #145"), "{text}");
+    let text = redirect(chosen.clone(), RedirectTo::Controller).expect("chosen source compiles");
+    assert!(text.contains("#146"), "{text}");
+    assert!(redirect(chosen, RedirectTo::Source).is_err());
+    assert!(redirect(next(1), RedirectTo::AttachedHost).is_err());
 }
