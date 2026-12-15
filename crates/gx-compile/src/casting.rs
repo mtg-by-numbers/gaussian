@@ -218,11 +218,12 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
             | CostPart::Discard { random: false, .. }
             | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
             | CostPart::Move { .. }
+            | CostPart::RevealHand
                 if !has_leg =>
             {
-                let l = crate::layout::parts::leg(part, st)?;
+                let l = xlife::cast_leg(part, st)?;
                 let ok = match l.kind {
-                    leg::LIFE => true,
+                    leg::LIFE | spell_legs::REVEAL_HAND => true,
                     leg::SACRIFICE
                     | leg::DISCARD
                     | leg::MOVE
@@ -518,22 +519,13 @@ fn additional_cost(
             | CostPart::Move {
                 set: ObjSet::Zone { .. },
                 ..
-            } if alt.is_none() => {
-                let l = crate::layout::parts::leg(part, st)?;
+            }
+            | CostPart::RevealHand
+                if alt.is_none() =>
+            {
+                let l = xlife::cast_leg(part, st)?;
                 // "Another" would leave the source out; a spell has none.
-                if !matches!(
-                    l.kind,
-                    leg::DISCARD
-                        | leg::SACRIFICE
-                        | leg::LIFE
-                        | leg::TAP_UNTAPPED
-                        | leg::MOVE
-                        | leg::MOVE_EXILE
-                        | gx_prog::spell_legs::EXILE_FROM_HAND
-                        | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
-                        | gx_prog::spell_legs::RETURN_FROM_GRAVEYARD
-                ) || l.n == 0
-                {
+                if !xlife::is_addl_leg(l.kind) || l.n == 0 {
                     return Err(bad());
                 }
                 alt = Some(l);

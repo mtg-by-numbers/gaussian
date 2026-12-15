@@ -536,3 +536,80 @@ fn conjunctive_conditional_reduction_chains_with_and_next() {
         Some("engine:conditional cast cost condition")
     );
 }
+
+/// CR 118.3, 118.9, 601.2b, 601.2f, 701.16a: `CostPart::RevealHand` and
+/// zero-cards-in-hand casting conditions compile; activated `RevealHand` refuses.
+#[test]
+fn reveal_hand_and_zero_hand_type_compile() {
+    let hand_lands = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::AllOf(vec![Filter::Card, Filter::Type(CardType::Land)]),
+    };
+    let no_lands = Cond::Compare(Value::Count(Box::new(hand_lands)), Cmp::Eq, Value::Fixed(0));
+    let alt = Casting::AlternativeCost(Box::new(Cost {
+        parts: vec![CostPart::RevealHand],
+    }));
+    let rec = compiled(no_lands.clone(), alt)
+        .expect("alt")
+        .casting
+        .records[0];
+    assert_eq!(
+        rec.flags,
+        flag::ALTERNATIVE | flag::AT_LEAST | flag::AT_MOST | flag::FROM_HAND
+    );
+    assert!(!rec.filtered());
+    assert_eq!(
+        (rec.at_least, rec.per_types, rec.pips, rec.alt.kind),
+        (0, types::LAND, [0; 8], gx_prog::spell_legs::REVEAL_HAND)
+    );
+
+    let red = compiled(no_lands, one_less()).expect("red").casting.records[0];
+    assert_eq!(
+        red.flags,
+        flag::REDUCE | flag::PER_TYPE | flag::AT_LEAST | flag::AT_MOST | flag::FROM_HAND
+    );
+    assert_eq!(
+        (red.at_least, red.per_types, red.pips[GENERIC]),
+        (0, types::LAND, 1)
+    );
+
+    let act = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::RevealHand],
+            },
+            body: Body::default(),
+            limits: gx_ir::ability::Limits::default(),
+        }],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&act, &Subtypes::default()).err().as_deref(),
+        Some("engine:cost part reveal hand")
+    );
+
+    let Some(dir) = ogram::default_dir() else {
+        println!("reveal-hand-cost: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
+    let l = cards
+        .iter()
+        .find(|l| l.oracle_id == "e36f4649-934d-4e8a-bd5f-39f164ea6937")
+        .expect("e36f4649 lowers");
+    let row = layout::compile(&l.card, &Subtypes::default()).expect("e36f4649 compiles");
+    let r = row
+        .casting
+        .records
+        .iter()
+        .find(|r| r.alternative())
+        .unwrap();
+    assert!(r.at_least() && r.at_most() && r.from_hand());
+    assert_eq!(
+        (r.at_least, r.per_types, r.pips, r.alt.kind),
+        (0, types::LAND, [0; 8], gx_prog::spell_legs::REVEAL_HAND)
+    );
+}

@@ -31,6 +31,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::Exert
             | CostPart::TapHost
             | CostPart::DiscardHand
+            | CostPart::RevealHand
             | CostPart::PayEnergy(_)
             | CostPart::PayEnergyAnyAmount
             | CostPart::CollectEvidence(_)

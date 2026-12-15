@@ -102,6 +102,9 @@ pub(crate) fn conditional(
     if let Some(rec) = seat_counter(cond, rule, st, earlier)? {
         return Ok(rec);
     }
+    if let Some(rec) = no_hand_cards(cond, rule, st, earlier)? {
+        return Ok(rec);
+    }
     let Cond::Compare(Value::Count(set), Cmp::Ge, Value::Fixed(n)) = cond else {
         return Err("engine:conditional cast cost condition".into());
     };
@@ -336,6 +339,58 @@ fn tally_cond(cond: &Cond) -> Option<(gx_ir::arith::History, u16, i32)> {
         },
         _ => None,
     }
+}
+
+/// The card-type mask of a count of cards in the caster's own hand
+/// ("no land cards in hand", CR 118.9, 601.2b, 601.2f), or `None` for any
+/// other set (a subtype, another player's or every hand).
+fn hand_mask(set: &ObjSet) -> Option<u16> {
+    let ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter,
+    } = set
+    else {
+        return None;
+    };
+    type_mask(filter)
+}
+
+/// A reduction or alternative cost gated on having zero cards of a card-type
+/// mask in the caster's hand ("if you have no land cards in hand", CR 118.9,
+/// 601.2b, 601.2f), else `None`.
+fn no_hand_cards(
+    cond: &Cond,
+    rule: &Casting,
+    st: &Subtypes,
+    earlier: &[prog::Casting],
+) -> Result<Option<prog::Casting>, Refusal> {
+    let Cond::Compare(Value::Count(set), Cmp::Eq, Value::Fixed(0)) = cond else {
+        return Ok(None);
+    };
+    let Some(per_types) = hand_mask(set) else {
+        return Ok(None);
+    };
+    let base = match rule {
+        Casting::AlternativeCost(c) => {
+            if earlier.iter().any(|r| r.alternative() || r.alt.kind != 0) {
+                return Err("engine:alternative cost".into());
+            }
+            crate::casting::alternative(c, st)?
+        }
+        Casting::ReduceSelf(pips) => prog::Casting {
+            flags: flag::REDUCE | flag::PER_TYPE,
+            pips: pips_of(pips)?,
+            ..Default::default()
+        },
+        _ => return Err("engine:conditional cast cost rule".into()),
+    };
+    Ok(Some(prog::Casting {
+        flags: base.flags | flag::AT_LEAST | flag::AT_MOST | flag::FROM_HAND,
+        per_types,
+        at_least: 0,
+        ..base
+    }))
 }
 
 /// The card-type mask of a count of cards in the caster's own graveyard

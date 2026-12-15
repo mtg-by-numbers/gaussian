@@ -321,6 +321,10 @@ pub enum CostPart {
         /// The cards chosen from.
         set: ObjSet,
     },
+    // SIGN: gx-c4b2 #5626 (reveal your hand as a casting cost), appended
+    /// Reveal every card in the payer's hand at once (CR 118.3, 118.9,
+    /// 601.2b, 701.16a); an empty hand pays it.
+    RevealHand,
 }
 
 /// A cost: its parts in printed order.

@@ -492,6 +492,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Discard { .. } | CostPart::DiscardX { .. } => "engine:cost part discard",
         CostPart::ExileX { .. } => "engine:cost part move",
         CostPart::DiscardHand => "engine:cost part discard hand",
+        CostPart::RevealHand => "engine:cost part reveal hand",
         CostPart::PayLife(_) => "engine:cost part life",
         CostPart::PayEnergy(_) => "engine:cost part energy",
         CostPart::PayEnergyAnyAmount => "engine:cost part energy any amount",

@@ -15,8 +15,11 @@
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Destination;
 use gx_prog::casting::flag;
-use gx_prog::spell::Leg;
-use gx_prog::spell_legs::{DISCARD_X, EXILE_FROM_GRAVEYARD, EXILE_GY_X, LIFE_X, pays_x};
+use gx_prog::spell::{Leg, leg};
+use gx_prog::spell_legs::{
+    DISCARD_X, EXILE_FROM_GRAVEYARD, EXILE_FROM_HAND, EXILE_GY_X, LIFE_X, RETURN_FROM_GRAVEYARD,
+    REVEAL_HAND, pays_x,
+};
 
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::Row;
@@ -28,6 +31,36 @@ pub(super) fn is_x(part: &CostPart) -> bool {
         CostPart::PayLife(gx_ir::value::Value::X)
             | CostPart::DiscardX { .. }
             | CostPart::ExileX { .. }
+    )
+}
+
+/// Compiles one non-mana casting cost leg (`CostPart::RevealHand`, CR 118.9,
+/// 601.2b, 701.16a; or any leg [`crate::layout::parts::leg`] builds).
+pub(super) fn cast_leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
+    if matches!(part, CostPart::RevealHand) {
+        return Ok(Leg {
+            kind: REVEAL_HAND,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
+    crate::layout::parts::leg(part, st)
+}
+
+/// Whether `kind` is a non-X required additional casting cost leg the engine pays.
+pub(super) fn is_addl_leg(kind: u8) -> bool {
+    matches!(
+        kind,
+        leg::DISCARD
+            | leg::SACRIFICE
+            | leg::LIFE
+            | leg::TAP_UNTAPPED
+            | leg::MOVE
+            | leg::MOVE_EXILE
+            | EXILE_FROM_HAND
+            | EXILE_FROM_GRAVEYARD
+            | RETURN_FROM_GRAVEYARD
+            | REVEAL_HAND
     )
 }
 

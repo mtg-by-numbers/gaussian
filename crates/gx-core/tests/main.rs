@@ -306,6 +306,7 @@ files! {
     restricted_mana_potential = "restricted_mana_potential.rs",
     restricted_pays_filter = "restricted_pays_filter.rs",
     retrace = "retrace.rs",
+    reveal_hand_cost = "reveal_hand_cost.rs",
     reveal_until_rest = "reveal_until_rest.rs",
     ring_bearer_blocks = "ring_bearer_blocks.rs",
     ring_level_facts = "ring_level_facts.rs",

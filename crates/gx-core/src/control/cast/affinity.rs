@@ -130,7 +130,11 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let mut total = [0i32; 1];
     count(cx, seat, slot, core::slice::from_ref(rec), &mut total)?;
-    Ok(total[0] >= i32::from(rec.at_least))
+    Ok(if rec.at_most() {
+        total[0] <= i32::from(rec.at_least)
+    } else {
+        total[0] >= i32::from(rec.at_least)
+    })
 }
 
 /// The greatest this-turn tally `id` (see [`tally_holds`] for the flags) of
@@ -243,11 +247,12 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let types = chars::types(&e);
         for (rec, total) in records.iter().zip(totals.iter_mut()) {
-            // A graveyard or seat-counter record does not walk the battlefield.
+            // A graveyard, hand or seat-counter record does not walk the battlefield.
             if rec.seat_counter()
                 || rec.party()
                 || (rec.reduces() && rec.tally())
                 || rec.from_yard()
+                || rec.from_hand()
                 || (e.controller() != seat && !rec.any_controller())
             {
                 continue;
@@ -301,7 +306,29 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .filter_map(|&si| chars::get(&v, usize::from(si)).map(|e| chars::types(&e)));
         add_yard(yard, records, totals);
     }
+    // CR 601.2a, 601.2b, 601.2f: "no <type> cards in your hand"; the card
+    // being cast is on the stack by then (CR 601.2a), so it is never counted,
+    // even when the listing tests it where it sits in that hand.
+    if records.iter().any(|r| r.from_hand()) {
+        let hs = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
+        let hand = hs
+            .iter()
+            .filter(|&&si| si != slot)
+            .filter_map(|&si| chars::get(&v, usize::from(si)).map(|e| chars::types(&e)));
+        add_hand(hand, records, totals);
+    }
     Ok(())
+}
+
+/// Adds one to each hand-counting record's total per card of its types.
+fn add_hand(hand: impl Iterator<Item = u16>, records: &[Casting], totals: &mut [i32]) {
+    for types in hand {
+        for (rec, total) in records.iter().zip(totals.iter_mut()) {
+            if rec.from_hand() && types & rec.per_types != 0 {
+                *total = total.saturating_add(1);
+            }
+        }
+    }
 }
 
 /// Adds one to each graveyard-counting record's total per card of its types.
@@ -325,7 +352,12 @@ fn pips_of(records: &[Casting], totals: &[i32]) -> Pips {
     for (rec, &total) in records.iter().zip(totals.iter()) {
         let mut count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
         if rec.at_least() {
-            let holds = count >= rec.at_least || gx_state::mutant::on("cost-condition-ignored");
+            let cmp = if rec.at_most() {
+                count <= rec.at_least
+            } else {
+                count >= rec.at_least
+            };
+            let holds = cmp || gx_state::mutant::on("cost-condition-ignored");
             count = u8::from(holds);
         }
         if rec.and_next() {

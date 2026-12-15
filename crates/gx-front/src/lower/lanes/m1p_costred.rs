@@ -25,9 +25,11 @@ use gx_ir::casting::Casting;
 /// shapes keep `Condition::TargetsMatch` ([`targets_match`]).
 pub const KINDS: &[&str] = &["Condition::TargetsMatch"];
 
-/// This lane's hooks: a conditional way to cast.
+/// This lane's hooks: a conditional way to cast, and census exemption for
+/// "reveal your hand" inside a casting cost (`CostPart::RevealHand`).
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -77,4 +79,54 @@ fn targets_match(a: &Value) -> Result<gx_ir::flow::Cond, Refusal> {
     }
     let f = super::super::filter::filter(a.get("filter").ok_or_else(|| shape("targets match"))?)?;
     Ok(gx_ir::flow::Cond::Is(ObjRef::Target(0), f))
+}
+
+/// Exempts `CostPart::PlayerAction` and `Operation::Reveal` inside a `Casting`
+/// ability when every occurrence belongs to a lowered `CostPart::RevealHand`.
+fn exempt(mut cur: &Value, k: &str) -> bool {
+    if !matches!(k, "CostPart::PlayerAction" | "Operation::Reveal") {
+        return false;
+    }
+    while kind(cur) == Some("WithPresentation") {
+        let Some(inner) = args(cur).get("ability") else {
+            return false;
+        };
+        cur = inner;
+    }
+    let rule = args(cur)
+        .get("If")
+        .and_then(|x| x.get("rule"))
+        .unwrap_or_else(|| args(cur));
+    let parts = rule
+        .get("AlternativeCost")
+        .or_else(|| rule.get("AdditionalCost").and_then(|c| c.get("cost")))
+        .and_then(|c| c.get("parts"))
+        .and_then(Value::arr);
+    let Some(parts) = parts.filter(|_| kind(cur) == Some("Casting")) else {
+        return false;
+    };
+    let is_rh = super::super::ability::is_reveal_hand_action;
+    let m = parts
+        .iter()
+        .filter(|p| p.get("PlayerAction").is_some_and(is_rh))
+        .count();
+    let mut seen = [0usize; 2];
+    if m > 0 {
+        count_reveal_actions(cur, &mut seen);
+    }
+    m > 0 && seen == [m, m]
+}
+
+fn count_reveal_actions(v: &Value, seen: &mut [usize; 2]) {
+    match v {
+        Value::Arr(xs) => xs.iter().for_each(|x| count_reveal_actions(x, seen)),
+        Value::Obj(kv) => {
+            seen[1] += usize::from(kind(v) == Some("Reveal"));
+            for (k, val) in kv {
+                seen[0] += usize::from(k == "PlayerAction");
+                count_reveal_actions(val, seen);
+            }
+        }
+        _ => {}
+    }
 }
