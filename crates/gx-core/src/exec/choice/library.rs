@@ -225,10 +225,13 @@ pub(super) fn posed_instr<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
     let prog = cx.env.derive.prog;
     let fl = cx.read(at + core::mem::offset_of!(FrameResolve, flags), 1) as u8;
+    let routine = cx.read(at + core::mem::offset_of!(FrameResolve, routine), 2) as u16;
     let r = cx.g.regions();
-    let si = gx_state::store::resolve(r.slots, o)?;
-    let s = r.slots.get(usize::from(si))?;
-    let spell = crate::control::resolve::fused::effect_in(prog, s, fl)?;
+    let spell =
+        match gx_state::store::resolve(r.slots, o).and_then(|si| r.slots.get(usize::from(si))) {
+            Some(s) => crate::control::resolve::fused::effect_in(prog, s, fl)?,
+            None => crate::control::resolve::fused::departed(prog, routine, fl)?,
+        };
     let word = spell.ops.get(usize::from(last))?;
     gx_prog::op::Instr::decode(*word).ok()
 }
@@ -261,6 +264,7 @@ pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let ctl = cx.read(at + core::mem::offset_of!(FrameResolve, ctl), 1) as u8;
     let prog = cx.env.derive.prog;
     let fl = cx.read(at + core::mem::offset_of!(FrameResolve, flags), 1) as u8;
+    let routine = cx.read(at + core::mem::offset_of!(FrameResolve, routine), 2) as u16;
     let found = {
         let r = cx.g.regions();
         gx_state::store::resolve(r.slots, o)
@@ -270,6 +274,13 @@ pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
                     crate::control::resolve::fused::effect_in(prog, s, fl),
                     s.stack_source,
                 )
+            })
+            // A spell that left the stack while it resolves is its own source.
+            .or_else(|| {
+                Some((
+                    crate::control::resolve::fused::departed(prog, routine, fl),
+                    0,
+                ))
             })
     };
     let x = {
