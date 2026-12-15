@@ -609,11 +609,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         protector: crate::chosen::protector_cx(g, &c.filter, source),
         ..FilterCx::default()
     };
-    // CR 607.2: the ability's source's own choice, read only for an atom that
-    // asks for it.
+    // CR 607.2: the source's own choice, for an atom that asks for it.
     if c.filter.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
     }
+    super::operand::fill(g, d, &c.filter, &mut cx); // CR 603.4: the source's own power or toughness
     let v = d.view();
     match c.kind {
         cond::NONE => true,

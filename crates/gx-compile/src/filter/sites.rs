@@ -297,7 +297,7 @@ pub const SITES: &[Row] = &[
         name: "trigger condition",
         site: Site::Other,
         fills: fills::COND,
-        facts: &[Defender, Chosen],
+        facts: &[Defender, Chosen, Operands],
     },
     // The potential scan skips an activation filter that reads a choice.
     Row {
