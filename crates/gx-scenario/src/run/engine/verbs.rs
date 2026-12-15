@@ -31,6 +31,8 @@ pub enum CastPending {
     Mode,
     X,
     Target,
+    /// A divided amount's share (CR 601.2d).
+    Share,
     CostLeg,
     /// A hybrid or Phyrexian symbol's payment (CR 107.4e, 107.4f, 601.2b).
     Flex,
@@ -293,6 +295,7 @@ impl<G: Layout> Game<G> {
         let (tail, paying) = tail.split_at(at.unwrap_or(tail.len()));
         let mut targets = Vec::new();
         let mut costs: Vec<(&str, u32)> = Vec::new();
+        let (x, tail) = split_x(tail);
         for pair in tail.chunks(2) {
             match pair {
                 [Arg::Word(w), Arg::Seat(s)] if w == "target" => targets.push(u32::from(s.0)),
@@ -348,6 +351,7 @@ impl<G: Layout> Game<G> {
             alt,
             kind: Kind::Verb,
         }];
+        out.extend(x.map(|v| Answer::of(Kind::Announce, code(class::CHOOSE, v))));
         out.extend(
             targets
                 .iter()
@@ -523,6 +527,7 @@ impl<G: Layout> Game<G> {
                     cast::stage::MANA => p = CastPending::Mana,
                     cast::stage::TARGETS => p = CastPending::Target,
                     cast::stage::COSTS => p = CastPending::CostLeg,
+                    cast::stage::DIVIDE => p = CastPending::Share,
                     cast::stage::ANNOUNCE => {
                         let b = &r.frames[usize::from(d.frame)..];
                         let ob = u32::from_le_bytes(b[off!(CF, obj)..][..4].try_into().unwrap());
@@ -599,4 +604,17 @@ impl CoreEngine {
             Either::N8(g) => g.cast_probe(h),
         })
     }
+}
+
+/// The X an activation announces (CR 107.3a), a `x N` pair among the others,
+/// and the other pairs.
+fn split_x(tail: &[Arg]) -> (Option<u32>, Vec<Arg>) {
+    let (mut x, mut rest) = (None, Vec::new());
+    for pair in tail.chunks(2) {
+        match pair {
+            [Arg::Word(w), Arg::Int(n)] if w == "x" => x = Some(*n as u32),
+            _ => rest.extend_from_slice(pair),
+        }
+    }
+    (x, rest)
 }

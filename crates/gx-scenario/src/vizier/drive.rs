@@ -319,6 +319,11 @@ impl Driver<'_> {
                 self.conceded[*p] = true;
                 self.apply(*p, Verb::Concede, Vec::new())
             }
+            Act::Variables { by, values } => values
+                .iter()
+                .try_for_each(|(_, n)| self.choose_number(*by, i64::from(*n))),
+            Act::Keep(p) => self.apply(*p, Verb::Keep, Vec::new()),
+            Act::Mulligan(p) => self.apply(*p, Verb::Mulligan, Vec::new()),
             Act::Play { by, card, back } => {
                 let at = step_index(self.read()?.step);
                 if (step_index("blockers")..=step_index("end-combat")).contains(&at) {
@@ -416,12 +421,6 @@ impl Driver<'_> {
         else {
             return Ok(());
         };
-        if x.is_some() {
-            return Err(Refusal::unsupported(
-                "action:activate-x",
-                "an activation's X",
-            ));
-        }
         if self.pay_ask_for(*by)? {
             return self.activate_during_pay_ask(at, a);
         }
@@ -444,6 +443,10 @@ impl Driver<'_> {
             Arg::Word("ability".into()),
             Arg::Int(i64::from(index)),
         ];
+        // CR 107.3a, 602.2b: the X an activation announces comes before its targets.
+        if let Some(x) = x {
+            args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
+        }
         let late = self.activation_targets(targets, modes, &mut args)?;
         for (k, o) in costs {
             args.extend([Arg::Word((*k).into()), self.handle(o)?]);
