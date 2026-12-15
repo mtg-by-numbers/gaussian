@@ -227,6 +227,7 @@ files! {
     pay_any = "pay_any.rs",
     pay_by_doing = "pay_by_doing.rs",
     performed = "performed.rs",
+    permit_moved = "permit_moved.rs",
     phasing = "phasing.rs",
     play_cards = "play_cards.rs",
     play_permits = "play_permits.rs",

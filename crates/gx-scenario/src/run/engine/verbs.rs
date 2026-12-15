@@ -134,6 +134,17 @@ impl<G: Layout> Game<G> {
     /// follows it there; a card in any other zone is gone (16 "Handles",
     /// CR 400.7: the move made a new object).
     pub(super) fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
+        self.slot_following(h, false)
+    }
+
+    /// [`Self::slot_of`] for the card a `cast` or a `play` names: it also
+    /// follows the card into a graveyard (a milled card, offered by a play
+    /// permission over it, CR 701.17a, 305.1, 601.3). A target stays strict.
+    pub(super) fn slot_of_card(&mut self, h: &str) -> Result<u32, Refusal> {
+        self.slot_following(h, true)
+    }
+
+    fn slot_following(&mut self, h: &str, graveyard: bool) -> Result<u32, Refusal> {
         let n = self.g.regions().n;
         let moved = self.follow(h).filter(|&i| {
             self.g.regions().slots.get(i).is_some_and(|s| {
@@ -141,6 +152,7 @@ impl<G: Layout> Game<G> {
                     || s.zone == zone::stack(n)
                     || s.zone == zone::exile(n)
                     || s.zone == zone::battlefield(n)
+                    || graveyard && zone::kind(s.zone, n) == zone::ZoneKind::Graveyard
             })
         });
         self.live_slot(h)
@@ -235,7 +247,7 @@ impl<G: Layout> Game<G> {
         let Some(Arg::Handle(h)) = a.args.first() else {
             return Err(refused("cast @h"));
         };
-        let slot = self.slot_of(h)?;
+        let slot = self.slot_of_card(h)?;
         let p = self.pairs(a)?;
         let choose = |k: Kind, v: u32| Answer::of(k, code(class::CHOOSE, v));
         let (face, mode) = ((p.face & 0xf) as u8, (p.face >> 4) as u8);

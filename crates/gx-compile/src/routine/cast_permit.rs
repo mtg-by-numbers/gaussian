@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `MayCastThisTurn(o)` | `MAY_CAST o` | 601.3 |
+//! | `MayPlayThisTurn(Moved(k) \| MovedWhere(k, f), cast_only)` after a mill `k` | `MAY_PLAY o, #cast_only` for each card the mill put in a graveyard that passes `f` | 305.1, 601.3, 701.17a |
 //!
 //! The permission's one instruction records that its controller may cast the
 //! card `o` names from its graveyard until the turn ends: `MAY_CAST` marks
@@ -21,11 +22,33 @@
 use super::guards::resolve_obj;
 use super::{Compiled, Text};
 use crate::filter::Refusal;
-use gx_ir::filter::ObjRef;
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
 
 /// Compiles the permission `o` grants into `t`.
 pub(super) fn line(o: ObjRef, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let card = resolve_obj(o, t)?;
     t.lines.push(format!("MAY_CAST {card}"));
     Ok(())
+}
+
+/// Compiles the play permission over the cards a mill put in a graveyard
+/// (CR 305.1, 601.3): one `MAY_PLAY` per card still there (a card a replacement
+/// sent elsewhere was not milled, CR 701.17a). Any other set refuses.
+pub(super) fn play(
+    set: &ObjSet,
+    cast_only: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (k, f) = match set {
+        ObjSet::Moved(k) => (*k, Filter::Any),
+        ObjSet::MovedWhere(k, f) => (*k, (**f).clone()),
+        _ => return Err(super::sacrifice::THIS_WAY.into()),
+    };
+    if !t.this_way.is_milled(k) {
+        return Err(super::sacrifice::THIS_WAY.into());
+    }
+    super::mill_this_way::each_moved(k, &f, false, c, t, |o| {
+        format!("MAY_PLAY {o}, #{}", u8::from(cast_only))
+    })
 }

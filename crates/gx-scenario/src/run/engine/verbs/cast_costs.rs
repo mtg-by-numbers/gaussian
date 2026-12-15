@@ -158,7 +158,7 @@ impl<G: Layout> Game<G> {
 
     fn spell_target_slots(&mut self, handle: &str) -> Option<usize> {
         use gx_view::ce::part::Program as _;
-        let slot = self.slot_of(handle).ok()?;
+        let slot = self.slot_of_card(handle).ok()?;
         let s = self.g.regions().slots.get(slot as usize).copied()?;
         self.prog.spell(s.card, s.face).map(|sp| sp.targets.len())
     }
@@ -262,7 +262,7 @@ impl<G: Layout> Game<G> {
 
     fn pause_delve_autopay(&mut self, a: &Action, costs: &[CostPick<'_>]) -> bool {
         let Some(slot) = a.args.first().and_then(|x| match x {
-            Arg::Handle(h) => self.slot_of(h).ok(),
+            Arg::Handle(h) => self.slot_of_card(h).ok(),
             _ => None,
         }) else {
             return false;

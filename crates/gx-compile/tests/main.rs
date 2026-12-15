@@ -288,6 +288,7 @@ files! {
     performed = "performed.rs",
     phasing = "phasing.rs",
     play_cards = "play_cards.rs",
+    play_milled = "play_milled.rs",
     play_permits = "play_permits.rs",
     player_event_subject = "player_event_subject.rs",
     player_rule = "player_rule.rs",

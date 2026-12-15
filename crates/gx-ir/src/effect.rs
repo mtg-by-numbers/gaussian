@@ -744,4 +744,7 @@ pub enum Effect {
         /// Where the covered damage goes.
         dest: crate::shield::RedirectTo,
     },
+    /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard
+    /// this turn (CR 305.1, 601.3, 611.2a): "play that milled card".
+    MayPlayThisTurn(ObjSet, bool),
 }

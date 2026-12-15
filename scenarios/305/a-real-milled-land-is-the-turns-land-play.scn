@@ -1,0 +1,50 @@
+# A mill that lets its controller play the milled card this turn (CR 701.17a, 305.1, 305.2):
+# the card the mill put in the graveyard is the controller's to play until the
+# turn ends, and a land played that way is the turn's land play, so a land from
+# the hand is not offered after it (CR 305.2). Cards leaving the graveyard
+# trigger the artifact's own damage and life gain (CR 603.2).
+# A real artifact with a tap ability that mills a card and lets its controller
+# play that card this turn (Oracle id 2c654772-c786-4966-a46e-9556bbf31d7c) stands on p1's battlefield.
+# The top of p1's library is a land: milled, it is offered as a land play to p1
+# alone. Playing it puts it onto the battlefield and the artifact deals 1 damage
+# to each opponent as the card leaves the graveyard.
+scenario a-real-milled-land-is-the-turns-land-play
+cites 305.1 305.2
+source cr-rule 305.1
+seats 4
+format commander
+tag play graveyard mill oracle multiplayer
+def "Ark Stand-in" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Ark Stand-in" as @ark
+card p1 library "Stand-in Swamp" as @milled
+card p1 library "Filler Card" x 5
+card p1 hand "Stand-in Swamp" as @hand
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ark
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The mill resolved: the land lies in the graveyard and is p1's to play.
+[expect]
+zone @milled graveyard
+decision p1 priority main1
+playable @milled
+
+[actions]
+p1 play @milled
+
+[expect]
+zone @milled battlefield
+lands-played p1 1
+not-playable @hand
