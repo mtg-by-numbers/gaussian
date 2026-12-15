@@ -6,7 +6,7 @@
 //! undone) takes its rows back out of the counts: `events KIND N` counts
 //! only the events the game kept.
 
-use gx_state::event::{Event, EventKind, emit::leave_cause};
+use gx_state::event::{Event, EventKind, Purpose, emit::leave_cause};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
@@ -18,19 +18,36 @@ const RING: usize = 4096;
 /// object's slot in the low bits.
 const MOVE_GRAVE: u16 = 0x2000;
 
+/// A ring row's marker: an effect's move onto a library that counts toward
+/// its epoch, the seat in the low bits.
+const MOVE_LIB: u16 = 0x4000;
+
+/// An `extra` bit of a `Shuffle` row: it took back the count of the put of the
+/// same batch.
+const SHUFFLE_ABSORBS: u8 = 0x40;
+
+/// An `extra` bit of a `LibraryRandomBottom` row: it put one card, which
+/// changes nothing.
+const BOTTOM_ONE: u8 = 0x80;
+
 /// Event counts by kind since the first action, over a ring of row kinds.
 #[derive(Clone, Debug)]
 pub struct Counts {
     by_kind: [u32; 256],
     /// Kept `Shuffle` events per seat (CR 701.24a).
     shuffles: [u32; 8],
-    /// Kept `LibraryRandomBottom` events per seat (CR 401.4): not a shuffle,
-    /// it orders cards the player has seen.
+    /// Kept `LibraryRandomBottom` events per seat that put more than one card
+    /// back (CR 401.4): not a shuffle, but the order of the cards changes.
     bottoms: [u32; 8],
-    /// Cards taken out of a seat's library by a pick from it (a search's
-    /// finds, a look's choice; CR 701.23, 701.20e), each a change of the
-    /// library's hidden contents.
-    picks: [u32; 8],
+    /// Times an effect put cards on a library (one count per effect and seat,
+    /// CR 401.4): a found card set apart goes back on top.
+    puts: [u32; 8],
+    /// The batch of the latest random pick drawn for each seat's bottom
+    /// placement: a `LibraryRandomBottom` row of the same batch put more than
+    /// one card.
+    pick_batch: [Option<u16>; 8],
+    /// The batch of the latest put counted into `puts` for each seat.
+    put_batch: [Option<u16>; 8],
     /// The seats of the game, to tell a graveyard from another zone.
     seats: u8,
     /// The cards of the last any-number library choice over all its cards (a
@@ -58,7 +75,9 @@ impl Default for Counts {
             by_kind: [0; 256],
             shuffles: [0; 8],
             bottoms: [0; 8],
-            picks: [0; 8],
+            puts: [0; 8],
+            pick_batch: [None; 8],
+            put_batch: [None; 8],
             seats: 0,
             scry_offered: None,
             sba_drew: None,
@@ -83,17 +102,12 @@ impl Counts {
     }
 
     /// `seat`'s library identity epoch since the first action: each shuffle
-    /// (CR 701.24a) starts a new identity; so do cards put on the bottom in a
-    /// random order (CR 401.4), but only once a pick took a card from the seen
-    /// ones (CR 701.20e): ordering all of them back changes nothing.
+    /// (CR 701.24a) starts a new identity; so does each time an effect puts
+    /// cards it had set apart back on a library (CR 401.4), or puts more than
+    /// one on the bottom in a random order, as the order changes (CR 701.20e).
     pub fn epoch_of(&self, seat: usize) -> u32 {
         let at = |a: &[u32; 8]| a.get(seat).copied().unwrap_or(0);
-        at(&self.shuffles)
-            + if at(&self.picks) > 0 {
-                at(&self.bottoms)
-            } else {
-                0
-            }
+        at(&self.shuffles) + at(&self.bottoms) + at(&self.puts)
     }
 
     /// A count for a game of `seats` seats.
@@ -119,6 +133,55 @@ impl Counts {
         })
     }
 
+    /// Counts a `Shuffle`; the row's `extra`.
+    fn note_shuffle(&mut self, ev: &Event) -> u8 {
+        let s = ev.seat();
+        let su = usize::from(s);
+        if let Some(c) = self.shuffles.get_mut(su) {
+            *c = c.saturating_add(1);
+        }
+        // Cards put into the library by the effect that shuffles it (the
+        // shuffle is the batch of the put or the next) are part of the
+        // shuffle, not a new order of their own.
+        let put = self.put_batch.get(su).copied().flatten();
+        if put.is_some_and(|b| ev.batch.wrapping_sub(b) <= 1)
+            && let Some(c) = self.puts.get_mut(su)
+        {
+            *c = c.saturating_sub(1);
+            self.put_batch[su] = None;
+            return s | SHUFFLE_ABSORBS;
+        }
+        s
+    }
+
+    /// Counts a `LibraryRandomBottom` that put more than one card; the row's
+    /// `extra`.
+    fn note_bottom(&mut self, ev: &Event) -> u8 {
+        let s = ev.seat();
+        let many = self.pick_batch.get(usize::from(s)) == Some(&Some(ev.batch));
+        if many && let Some(c) = self.bottoms.get_mut(usize::from(s)) {
+            *c = c.saturating_add(1);
+        }
+        if many { s } else { s | BOTTOM_ONE }
+    }
+
+    /// The marker of an effect's move onto a library, counted once for the
+    /// effect's batch and seat.
+    fn library_marker(&mut self, ev: &Event) -> u16 {
+        let seat = usize::from(ev.c[0] / 3);
+        if ev.cause != Cause::Effect as u8
+            || ev.c[0] == zone::NONE
+            || !ev.c[0].is_multiple_of(3)
+            || seat >= usize::from(self.seats).min(8)
+            || self.put_batch[seat] == Some(ev.batch)
+        {
+            return 0;
+        }
+        self.put_batch[seat] = Some(ev.batch);
+        self.puts[seat] = self.puts[seat].saturating_add(1);
+        MOVE_LIB | seat as u16
+    }
+
     /// The marker of a move into a graveyard by an effect or a mill.
     fn graveyard_marker(&self, ev: &Event) -> u16 {
         let into = (ev.cause == Cause::Effect as u8 || ev.cause == Cause::Mill as u8)
@@ -129,13 +192,6 @@ impl Counts {
             MOVE_GRAVE | ObjRef::from_u32(ev.a).slot
         } else {
             0
-        }
-    }
-
-    /// Records one card picked out of `seat`'s library.
-    pub(super) fn note_pick(&mut self, seat: u8) {
-        if let Some(c) = self.picks.get_mut(usize::from(seat)) {
-            *c = c.saturating_add(1);
         }
     }
 
@@ -178,6 +234,10 @@ impl Counts {
     pub fn clear(&mut self) {
         self.by_kind = [0; 256];
         self.shuffles = [0; 8];
+        self.bottoms = [0; 8];
+        self.puts = [0; 8];
+        self.pick_batch = [None; 8];
+        self.put_batch = [None; 8];
         self.sba_drew = None;
         self.drew_empty_lost = 0;
         self.resolutions = 0;
@@ -208,17 +268,14 @@ impl FullLog for Counts {
         }
         let mut extra = 0u8;
         let mut slot = 0u16;
-        if k == EventKind::Shuffle as u8 || k == EventKind::LibraryRandomBottom as u8 {
-            let s = ev.seat();
-            let counter = if k == EventKind::Shuffle as u8 {
-                &mut self.shuffles
-            } else {
-                &mut self.bottoms
-            };
-            if let Some(c) = counter.get_mut(usize::from(s)) {
-                *c = c.saturating_add(1);
+        if k == EventKind::Shuffle as u8 {
+            extra = self.note_shuffle(ev);
+        } else if k == EventKind::LibraryRandomBottom as u8 {
+            extra = self.note_bottom(ev);
+        } else if k == EventKind::Chance as u8 && ev.cause == Purpose::Pick as u8 {
+            if let Some(b) = self.pick_batch.get_mut(usize::from(ev.seat())) {
+                *b = Some(ev.batch);
             }
-            extra = s;
         } else if k == EventKind::SbaChecked as u8 {
             self.sba_drew = Some((ev.batch, ev.a as u8));
         } else if k == EventKind::SeatLeaves as u8
@@ -237,6 +294,9 @@ impl FullLog for Counts {
                 slot = ObjRef::from_u32(ev.a).slot;
             } else if k == EventKind::ZoneMove as u8 {
                 slot = self.graveyard_marker(ev);
+                if slot == 0 {
+                    slot = self.library_marker(ev);
+                }
             }
         }
         if let Some(l) = self.last.get_mut(usize::from(k)) {
@@ -278,7 +338,7 @@ impl FullLog for Counts {
         self.check(mark)?;
         while self.tail > mark.ring_tail {
             self.tail -= 1;
-            let (k, extra, _, _) = self
+            let (k, extra, _, slot) = self
                 .at(self.tail)
                 .and_then(|i| self.rows.get(i))
                 .copied()
@@ -286,13 +346,20 @@ impl FullLog for Counts {
             if let Some(c) = self.by_kind.get_mut(usize::from(k)) {
                 *c = c.saturating_sub(1);
             }
-            if k == EventKind::Shuffle as u8 || k == EventKind::LibraryRandomBottom as u8 {
-                let counter = if k == EventKind::Shuffle as u8 {
-                    &mut self.shuffles
-                } else {
-                    &mut self.bottoms
-                };
-                if let Some(c) = counter.get_mut(usize::from(extra)) {
+            if k == EventKind::Shuffle as u8 {
+                let seat = usize::from(extra & 7);
+                if let Some(c) = self.shuffles.get_mut(seat) {
+                    *c = c.saturating_sub(1);
+                }
+                if extra & SHUFFLE_ABSORBS != 0
+                    && let Some(c) = self.puts.get_mut(seat)
+                {
+                    *c = c.saturating_add(1);
+                }
+            } else if k == EventKind::LibraryRandomBottom as u8 {
+                if extra & BOTTOM_ONE == 0
+                    && let Some(c) = self.bottoms.get_mut(usize::from(extra & 7))
+                {
                     *c = c.saturating_sub(1);
                 }
             } else if k == EventKind::SbaChecked as u8 {
@@ -303,6 +370,12 @@ impl FullLog for Counts {
                 && extra == Cause::Resolve as u8
             {
                 self.resolutions = self.resolutions.saturating_sub(1);
+            } else if k == EventKind::ZoneMove as u8
+                && slot & MOVE_LIB != 0
+                && let Some(c) = self.puts.get_mut(usize::from(slot & 7))
+            {
+                *c = c.saturating_sub(1);
+                self.put_batch[usize::from(slot & 7)] = None;
             }
         }
         Ok(())
@@ -388,5 +461,50 @@ mod tests {
         log.append(&Event::zone_move(1, obj(4), grave, Cause::Discard));
         assert!(log.put_into_graveyard(3));
         assert!(!log.put_into_graveyard(4));
+    }
+
+    #[test]
+    fn the_epoch_counts_shuffles_puts_back_and_reorders_of_several_cards() {
+        let mut log = Counts::with_seats(2);
+        let obj = ObjRef {
+            slot: 1,
+            incarnation: 1,
+        }
+        .to_u32();
+        let lib = u32::from(zone::library(0));
+        // A found card goes back on top after the shuffle: 2.
+        log.append(&Event::shuffle(1, 0, 0, SourceFlag::Rng));
+        log.append(&Event::zone_move(1, obj, lib, Cause::Effect));
+        assert_eq!(log.epoch_of(0), 2);
+        // The put of one effect counts once, however many cards it puts.
+        log.append(&Event::zone_move(2, obj, lib, Cause::Effect));
+        log.append(&Event::zone_move(2, obj, lib, Cause::Effect));
+        assert_eq!(log.epoch_of(0), 3);
+        // Cards put in and shuffled by one effect are one shuffle.
+        log.append(&Event::zone_move(3, obj, lib, Cause::Effect));
+        log.append(&Event::shuffle(4, 0, 0, SourceFlag::Rng));
+        assert_eq!(log.epoch_of(0), 4);
+        let m = log.mark();
+        log.append(&Event::zone_move(6, obj, lib, Cause::Effect));
+        log.append(&Event::shuffle(6, 0, 0, SourceFlag::Rng));
+        assert_eq!(log.epoch_of(0), 5);
+        log.restore(m).expect("restore");
+        assert_eq!(log.epoch_of(0), 4);
+        assert_eq!(log.epoch_of(1), 0);
+    }
+
+    #[test]
+    fn a_random_bottom_of_one_card_changes_no_order() {
+        let mut log = Counts::with_seats(1);
+        let pick = |batch| Event::chance(batch, Purpose::Pick, 2, 0, SourceFlag::Rng).with_seat(0);
+        let bottom = |batch| Event::new(EventKind::LibraryRandomBottom, batch).with_seat(0);
+        log.append(&bottom(1));
+        assert_eq!(log.epoch_of(0), 0);
+        let m = log.mark();
+        log.append(&pick(2));
+        log.append(&bottom(2));
+        assert_eq!(log.epoch_of(0), 1);
+        log.restore(m).expect("restore");
+        assert_eq!(log.epoch_of(0), 0);
     }
 }
