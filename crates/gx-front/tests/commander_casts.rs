@@ -125,3 +125,52 @@ fn the_release_faces_lower() {
     .expect("faces");
     assert_eq!(seen, FACES.len());
 }
+
+/// A static that takes `{1}` less from instants for each of `n`, for `who`.
+fn reduction(who: &str, n: &str) -> String {
+    format!(
+        r#"{{"kind":"Static","args":{{"kind":"Ordinary","affected":{{"Players":{who}}},
+        "changes":[{{"kind":"PlayerRule","args":{{"SpellCost":{{"modifier":{{"Reduce":
+        {{"reductions":[{{"amount":{n},"color":null}}],"spill_into_generic":true}}}},
+        "spells":{{"kind":"CardType","args":"Instant"}}}}}}}}]}}}}"#
+    )
+}
+
+const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+
+/// CR 903.8, 601.2f: the casts scale a reduction of "you"; the same count
+/// beside another cast zone or another seat keeps its refusal.
+#[test]
+fn a_cost_reduction_scaled_by_the_casts_lowers() {
+    let ok = lowered(&reduction(YOU, &count())).expect("lowers");
+    assert!(ok.contains("PerCommanderCast"), "{ok}");
+    for n in [
+        history("Hand", COMMANDER, "ThisGame"),
+        history("Command", COMMANDER, "ThisTurn"),
+    ] {
+        assert!(lowered(&reduction(YOU, &n)).is_err(), "{n}");
+    }
+    let opp = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    assert!(lowered(&reduction(opp, &count())).is_err());
+}
+
+/// The release's face of the reduction lowers whole.
+#[test]
+fn the_release_cost_reduction_face_lowers() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("commander_casts: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if f.oracle_id.starts_with("755230c3") {
+            seen += 1;
+            let l = lower::judge(&schema, f).expect("lowers");
+            assert!(format!("{:?}", l.card).contains("PerCommanderCast"));
+        }
+    })
+    .expect("faces");
+    assert_eq!(seen, 1);
+}

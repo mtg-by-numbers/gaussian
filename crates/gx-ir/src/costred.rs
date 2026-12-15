@@ -35,6 +35,11 @@ pub enum Scale {
     /// controls when the cost is set (CR 601.2f, 702.41a: "spells you cast have
     /// affinity for artifacts").
     PerControlled(crate::filter::CardType),
+    // #4802 cost reduction by the commander casts (D-LABEL append)
+    /// Multiplied by the times the caster cast a commander from the command
+    /// zone this game, both commanders added, the cast being paid for not yet
+    /// among them (CR 903.8, 601.2f, 601.2i).
+    PerCommanderCast,
 }
 
 /// A static ability's change to the cost of spells (CR 601.2f, 118.7).

@@ -1,0 +1,51 @@
+//! `gx-core::control::cast::origin_sig`: the zone a spell is cast from and its
+//! owner, set into the signature a cost modifier's filter reads (CR 601.2a,
+//! 404.1, 108.3). Split from `costmods` (its file's size).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
+
+use gx_prog::filter::sig;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::seat_bit;
+
+use super::super::{Ctx, GameStore};
+
+/// `sig` with the zone code `from` set as the zone a spell is cast from
+/// ([`sig::CAST_FROM`], CR 601.2a), and, given a card's `owner`, that seat as its
+/// owner: a card in a hand or a graveyard is its owner's (CR 404.1, 108.3), which
+/// is not the caster's when a graveyard of another player is cast from.
+pub(super) fn with_origin(sig: u128, from: u8, owner: Option<u8>) -> u128 {
+    let from_bits = if gx_state::mutant::on("cast-from-of-cost-ignored") {
+        0x7f
+    } else {
+        1u128 << from
+    };
+    let sig = sig | from_bits << sig::CAST_FROM;
+    match owner {
+        Some(o) => {
+            (sig & !(0xff << sig::OWNER)) | u128::from(seat_bit(usize::from(o))) << sig::OWNER
+        }
+        None => sig,
+    }
+}
+
+/// `sig` of the card in `slot`, with the zone it would be cast from and its owner (CR 601.2a, 404.1).
+pub(super) fn listing_origin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    reads: bool,
+    slot: u16,
+    sig: u128,
+) -> u128 {
+    if !reads {
+        return sig;
+    }
+    let r = cx.g.regions();
+    match r.slots.get(usize::from(slot)) {
+        Some(s) => match crate::target::code_of(s.zone, r.n) {
+            Some(from) => with_origin(sig, from, Some(s.owner())),
+            None => sig,
+        },
+        None => sig,
+    }
+}

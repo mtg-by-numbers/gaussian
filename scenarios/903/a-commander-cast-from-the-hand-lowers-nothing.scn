@@ -1,0 +1,45 @@
+# Only a cast from the command zone counts (CR 903.8). p1 casts one commander
+# from the command zone and the other from the hand: the count is 1, so a
+# spell costs 3 less 1 = 2 (a hand cast counted would make it 1).
+scenario a-commander-cast-from-the-hand-lowers-nothing
+cites 903.8 601.2f
+source cr-rule 903.8
+seats 4
+format commander
+tag commander cast cost real-card
+def "Cost Font" oracle 755230c3-0b89-4123-bed4-2f7729daa859
+def "Quill Regent" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Regent" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mild Charm" oracle 31279757-499a-4d52-aa81-76b6f1983b53
+
+[setup]
+commander p1 "Quill Regent" as @quill
+commander p1 "Dusk Regent" hand as @dusk
+card p1 hand "Mild Charm" as @charm
+card p1 battlefield "Cost Font" as @font
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{U}{U}{U}{U}
+
+[actions]
+p1 cast @quill
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @dusk
+
+[expect]
+zone @dusk stack
+pool p1 14
+
+[actions]
+p1 cast @charm
+
+[expect]
+zone @charm stack
+pool p1 12

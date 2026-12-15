@@ -138,6 +138,13 @@ fn reductions(m: &Value) -> Result<(Pips, Scale, bool), Refusal> {
     {
         return Ok((vec![(colour_of(r)?, 1)], Scale::PerSourceCounter(c), only));
     }
+    if let [r] = reds
+        && let Some(counted) =
+            super::lanes::cmdr_casts::is_count(r.get("amount").unwrap_or(&Value::Null))
+    {
+        counted?;
+        return Ok((vec![(colour_of(r)?, 1)], Scale::PerCommanderCast, only));
+    }
     let mut out = Vec::new();
     for r in reds {
         let amt = r.get("amount").unwrap_or(&Value::Null);
@@ -194,13 +201,18 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
     let m = rule.get("modifier").unwrap_or(&Value::Null);
     let (mk, body) = only(m).ok_or_else(|| shape("cost modifier"))?;
     let increase = mk == "Increase";
+    let who = who(affected)?;
     let (pips, scale, coloured_only) = if increase {
         (increases(body)?, Scale::Fixed, false)
     } else {
         reductions(body)?
     };
+    // The count is the controller's: "you" is the one caster it reads.
+    if scale == Scale::PerCommanderCast && who != Who::You {
+        return Err(shape("cost players"));
+    }
     Ok(Ability::CostMod(Box::new(CostMod {
-        who: who(affected)?,
+        who,
         spells: filter(rule.get("spells").unwrap_or(&Value::Null))?,
         pips,
         increase,
