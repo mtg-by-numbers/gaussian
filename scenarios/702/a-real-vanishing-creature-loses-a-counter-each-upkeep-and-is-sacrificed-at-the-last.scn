@@ -1,0 +1,58 @@
+# CR 702.63a: at the beginning of its controller's upkeep a time counter comes
+# off a permanent with vanishing, and when the last one is removed it is
+# sacrificed. Three real creatures with vanishing 2 (Oracle id
+# 4921a314-fce7-4f3c-8546-6cf520a2c104) sit at the table; at the first seat's
+# upkeep the one with a single time counter loses it and is sacrificed, the
+# one with two loses one and stays (the removal that leaves a counter does
+# not trigger), and the second seat's is not touched, as it is not that
+# seat's upkeep.
+scenario a-real-vanishing-creature-loses-a-counter-each-upkeep-and-is-sacrificed-at-the-last
+cites 702.63a
+source cr-rule 702.63a
+seats 4
+format commander
+tag keyword trigger counter oracle multiplayer
+def "Waning Beast" oracle 4921a314-fce7-4f3c-8546-6cf520a2c104
+
+[setup]
+card p1 battlefield "Waning Beast" as @last counter time 1
+card p1 battlefield "Waning Beast" as @two counter time 2
+card p2 battlefield "Waning Beast" as @other counter time 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @two time 1
+zone @two battlefield
+zone @last graveyard
+zone @other battlefield
+counter @other time 1

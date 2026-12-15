@@ -43,6 +43,8 @@ pub const WISH: u8 = 19;
 pub const BAIT: u8 = 20;
 /// Stash (CR 122.1).
 pub const STASH: u8 = 21;
+/// Time (CR 122.1, 702.62a, 702.63a); `gx_view::sba_cand::counter::TIME`.
+pub const TIME: u8 = 22;
 /// The object counter id of a counter kind (CR 122.1).
 pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
     use gx_ir::effect::Counter;
@@ -63,6 +65,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         Counter::Wish => WISH,
         Counter::Bait => BAIT,
         Counter::Stash => STASH,
+        Counter::Time => TIME,
         Counter::Loyalty => LOYALTY,
         Counter::Defense => DEFENSE,
         // CR 122.1: a kind with no rules meaning of its own.

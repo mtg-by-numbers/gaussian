@@ -1,0 +1,33 @@
+# CR 702.63, 702.63a: "Vanishing N" means the permanent enters with N time
+# counters on it. A real creature with vanishing 2 (Oracle id
+# 4921a314-fce7-4f3c-8546-6cf520a2c104) is cast by the first seat and enters
+# with two time counters, not one and not none. Four seats sit at the table.
+scenario a-real-vanishing-creature-enters-with-its-time-counters
+cites 702.63 702.63a
+source cr-rule 702.63a
+seats 4
+format commander
+tag keyword counter entry oracle multiplayer
+def "Waning Beast" oracle 4921a314-fce7-4f3c-8546-6cf520a2c104
+
+[setup]
+card p1 hand "Waning Beast" as @w
+mana p1 {3}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+new-object @w
+counter @w time 2

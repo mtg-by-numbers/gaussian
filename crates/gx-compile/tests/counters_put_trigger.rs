@@ -84,3 +84,31 @@ fn a_second_counters_put_each_turn_refuses() {
         Some("engine:counters trigger limit".to_owned())
     );
 }
+
+fn last_removed(counter: Counter) -> TriggerEvent {
+    TriggerEvent::LastCounterRemoved {
+        objects: Filter::SameObject(ObjRef::Source),
+        counter,
+    }
+}
+
+/// CR 603.2, 122.1, 702.63a: the last-removal event compiles to the counters
+/// carrier row with the last-removal mark, and no placement or minus mark.
+#[test]
+fn a_last_removal_trigger_carries_the_last_mark() {
+    let row = row_of(last_removed(Counter::Time)).expect("the trigger compiles");
+    assert_eq!(row.on, On::Enter);
+    assert_eq!(row.this & layout::counters::THIS, layout::counters::THIS);
+    assert_eq!(row.this & layout::counters::LAST, layout::counters::LAST);
+    assert_eq!(row.this & layout::counters::MINUS, 0);
+    assert_eq!(row.cond.kind, cond::NONE);
+}
+
+/// Only the time kind has a last-removal row; another kind refuses.
+#[test]
+fn a_last_removal_of_another_kind_refuses() {
+    assert_eq!(
+        row_of(last_removed(Counter::Lore)).err(),
+        Some("engine:last counter kind".to_owned())
+    );
+}
