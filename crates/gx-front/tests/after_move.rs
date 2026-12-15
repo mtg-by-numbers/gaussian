@@ -272,3 +272,28 @@ fn the_card_a_source_returned_to_hand_became_stays_refused() {
         "{why:?}"
     );
 }
+
+/// "When this enters, you may exile target creature with toughness 3 or more
+/// until this leaves": the exile and its return share one `Optional` body.
+const MAY_EXILE_UNTIL: &str = r#"{"abilities":[{"args":{"ability":{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"property":"Toughness","test":{"args":{"comparison":"GreaterOrEqual","value":{"args":3,"kind":"Constant"}},"kind":"Compare"}},"kind":"Property"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"},{"args":{"operation":{"args":{"duration":{"WhileOnBattlefield":{"kind":"Source"}},"objects":{"args":{"phase":"After","result":0},"kind":"Transition"}},"kind":"ReturnAfter"},"result":4294967295},"kind":"Effect"}]},"decider":{"kind":"AbilityController"}},"kind":"Optional"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":1},{"Color":"White"}],"power_toughness":null,"subtypes":[],"supertypes":[]},"name":"Suspension Field","schema_version":240}"#;
+
+/// CR 610.3a, 608.2d: the return names the exile made inside the same "may"; the
+/// exile's effect index is the "may"'s own.
+#[test]
+fn an_exile_and_its_return_inside_one_may_lower() {
+    let Some(r) = judge(MAY_EXILE_UNTIL) else {
+        return;
+    };
+    let l = r.expect("the optional exile until this leaves lowers");
+    let s = shown(&l);
+    assert!(s.contains("May([Move(One(Target(0)), Exile), ReturnAfter { objects: Moved(0), until: Source }])"), "{s}");
+}
+
+/// A return naming a result no exile of its body made keeps the refusal.
+#[test]
+fn a_return_of_no_exile_in_the_may_refuses() {
+    let card = edited(MAY_EXILE_UNTIL, r#""phase":"After","result":0"#, r#""phase":"After","result":7"#);
+    if let Some(e) = refused(&card) {
+        assert_eq!(e, vec!["shape:this way source".to_string()]);
+    }
+}

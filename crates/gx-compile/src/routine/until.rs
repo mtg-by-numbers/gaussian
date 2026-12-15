@@ -49,14 +49,20 @@ pub const KEY: u16 = 1 << 7;
 const REFUSED: &str = "compile:return after";
 
 /// Bit `k` set: effect `k` is an exile a later `ReturnAfter { Moved(k),
-/// until: Source }` returns.
+/// until: Source }` returns; the return may sit in the same `May` as the
+/// exile ("you may exile it until this leaves", `k` the `May`'s index).
 pub(super) fn mask(b: &Body) -> u8 {
-    b.effects.iter().fold(0, |m, e| match e {
+    let bit = |k: u8| 1u8.checked_shl(u32::from(k)).unwrap_or(0);
+    let returns = |e: &Effect, at: Option<usize>| match e {
         Effect::ReturnAfter {
             objects: ObjSet::Moved(k),
             until: ObjRef::Source,
-        } => m | 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
-        _ => m,
+        } if at.is_none_or(|i| usize::from(*k) == i) => bit(*k),
+        _ => 0,
+    };
+    b.effects.iter().enumerate().fold(0, |m, (i, e)| match e {
+        Effect::May(steps) => steps.iter().fold(m, |m, s| m | returns(s, Some(i))),
+        _ => m | returns(e, None),
     })
 }
 
