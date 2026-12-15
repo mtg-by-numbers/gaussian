@@ -1,0 +1,65 @@
+# A real creature (Oracle id 9ea14a03-c6a2-49ec-953d-4249a2c27e1d; CR 707.10d,
+# 115.1, 603.2) hears an instant a player casts that targets only one creature,
+# and that player copies it for each other creature they control that the spell
+# could target: the spell's sole target is left out (it has the original), the
+# creature itself and another one of theirs get a copy each, and an opponent's
+# creature gets none. No copy asks for a target (four seats).
+scenario a-real-cast-trigger-copies-a-spell-for-each-creature-but-its-sole-target
+cites 707.10d 115.1 707.10
+source cr-rule 707.10d
+seats 4
+format commander
+tag copy stack trigger targets oracle multiplayer
+def "Twin Drake" oracle 9ea14a03-c6a2-49ec-953d-4249a2c27e1d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Twin Drake" as @drake
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @obear
+card p1 hand "Swell" as @s
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @a
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @a 5
+power @b 5
+power @drake 7
+power @obear 2

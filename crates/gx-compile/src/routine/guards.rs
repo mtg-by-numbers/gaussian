@@ -81,6 +81,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::EventDestination => super::event_destination(t),
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => Err("engine:event subject".into()),
+        // #5518: read only as a set's excluded object (`emit_skips`).
+        ObjRef::EventSpellSoleTarget => Err("engine:event spell sole target".into()),
     }
 }
 
@@ -92,7 +94,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
 fn skippable(o: &ObjRef) -> bool {
     matches!(
         o,
-        ObjRef::Source | ObjRef::Target(_) | ObjRef::EventDestination
+        ObjRef::Source | ObjRef::Target(_) | ObjRef::EventDestination | ObjRef::EventSpellSoleTarget
     )
 }
 
@@ -140,6 +142,19 @@ pub(crate) fn emit_skips(
             // CR 400.7, 603.6c: the object the event's move made.
             ObjRef::EventDestination => super::event_destination(t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
+            // CR 115.1, 707.10d: the only target of the spell being copied, read
+            // by `SOLE_TARGET`; a spell with none leaves the register dead.
+            ObjRef::EventSpellSoleTarget => {
+                // Wrong compile (CR 115.1, 707.10d): the sole target is not left out.
+                if crate::toggle::on("copy-keeps-sole-target") {
+                    continue;
+                }
+                let spell = super::copy_spell::spell_operand()
+                    .ok_or_else(|| "engine:event spell sole target".to_owned())?;
+                let tmp = t.reg()?;
+                t.lines.push(format!("SOLE_TARGET r{tmp}, {spell}"));
+                format!("r{tmp}")
+            }
         };
         t.lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
         skips.push(skip_hole(&mut t.lines, k, true));

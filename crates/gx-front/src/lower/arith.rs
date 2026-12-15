@@ -279,7 +279,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
         ObjRef::SourceBecame | ObjRef::EventDestination => return None,
         // SK-E1 (seam 12-04): read above as the one-member event group.
-        ObjRef::EventSubject => return None,
+        ObjRef::EventSubject | ObjRef::EventSpellSoleTarget => return None,
     };
     Some(Expr::Of(p, o))
 }

@@ -512,6 +512,16 @@ impl Exec<'_> {
                 Some((_, n)) => self.set(a, n as u32),
                 None => self.query_set(a, None),
             },
+            // CR 115.1, 707.10d: the one object a stack object targets; dead when it
+            // has none, several or a player.
+            Opcode::SoleTarget => match x.and_then(|o| self.query_targets(g, o)) {
+                Some((ts, 1)) if live(g, ts[0]).is_some() => self.set(a, ts[0]),
+                _ => {
+                    if let Arg::Reg(r) = a {
+                        self.regs.dead |= 1 << r;
+                    }
+                }
+            },
             // CR 115.9b, 115.9c: some / only the chosen targets pass the filter.
             Opcode::TargetsAny | Opcode::TargetsOnly => {
                 let f = Self::query_filter(routine, c, pc, op)?;

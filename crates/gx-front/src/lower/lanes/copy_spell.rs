@@ -6,6 +6,9 @@
 //! | the same, `targets: {"Each": a set}` or `{"To": one object}`, one copy | `Effect::CopySpellTo` (a copy for each member of the set, or one targeting the object; CR 707.10d, 707.10e) |
 //! | `object` a target, the source or `EventSubject`, `targets: "May"` or `"Same"`, `times` a constant 1 to 3 or a lowered count expression, one `actor`, no `card`, no `exceptions` | `Effect::CopySpell` (`retarget: true` for `"May"`, `false` for `"Same"`) |
 //!
+//! A set of copies' targets may leave out "the sole target of that spell"
+//! (`ObjRef::EventSpellSoleTarget`, read by `SOLE_TARGET`; CR 115.1, 707.10d).
+//!
 //! The actor controls the copy and may be any one player (CR 112.2). Every
 //! other shape refuses by name: `shape:copy spell` plus `object`, `times`,
 //! `targets` (each of them, a specified target), `exceptions`, `card`, `actor`.
@@ -22,13 +25,23 @@ use gx_ir::filter::{ObjRef, PlayerSet};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::CopyOnStack", "NewTargets::May", "NewTargets::Same", "NewTargets::Each", "NewTargets::To"];
+pub const KINDS: &[&str] = &["Operation::CopyOnStack", "NewTargets::May", "NewTargets::Same", "NewTargets::Each", "NewTargets::To", "ObjectRef::SoleTargetOf"];
 
 /// This lane's hooks: the `CopyOnStack` operation.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
+    obj_ref: Some(sole_target),
     ..Hooks::NONE
 };
+
+/// `SoleTargetOf` the trigger's event subject: the only target of the spell the
+/// trigger names (CR 115.1, 707.10d); a spell of any other reading is not read.
+fn sole_target(v: &Value) -> Answer<ObjRef> {
+    (kind(v) == Some("SoleTargetOf")).then(|| match kind(at(v, "args")) {
+        Some("EventSubject") => Ok(ObjRef::EventSpellSoleTarget),
+        _ => Err(shape("sole target of")),
+    })
+}
 
 /// The member `k` of `v`, null when absent.
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {

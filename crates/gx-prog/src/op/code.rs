@@ -220,7 +220,7 @@ impl OpGroup {
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xB7, 0xFF);
+pub const FREE: (u8, u8) = (0xB8, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -576,6 +576,8 @@ ops! {
     OrderCopies = 0xB5 "ORDER_COPIES" Overflow [Val None None] reads [STACK] chars [] emits [StackWord];
     // CR 305.1, 601.3: mark a card in a graveyard its controller may play (or cast) this turn.
     MayPlay = 0xB6 "MAY_PLAY" Overflow [Obj Index None] reads [LINK ZONE TURN] chars [] emits [LinkSet];
+    // CR 115.1, 707.10d: the only target of a stack object, when it is one object.
+    SoleTarget = 0xB7 "SOLE_TARGET" Overflow [Dst Obj None] reads [STACK] chars [] emits [];
 }
 
 const NO_ROW: u8 = 0xFF;

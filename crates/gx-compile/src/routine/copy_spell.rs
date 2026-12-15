@@ -39,6 +39,17 @@ thread_local! {
     static OWN_CAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+thread_local! {
+    /// The operand of the spell a `CopySpellTo` over a set copies, while the
+    /// set's loop compiles: "the sole target of that spell" reads it.
+    static SPELL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The operand of the spell being copied, for the loop that excludes its sole target.
+pub(crate) fn spell_operand() -> Option<String> {
+    SPELL.with_borrow(Clone::clone)
+}
+
 /// Runs `f`, a compile of the cast trigger of the spell itself: its source is
 /// still on the stack under the trigger, so a copy of it is made.
 pub(crate) fn own_cast<T>(f: impl FnOnce() -> T) -> T {
@@ -155,12 +166,15 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
         }
         CopyTo::Each(set) => {
             t.lines.push(format!("LOAD r{n}, #0"));
-            each_obj_ops(set, (true, false, false), t, c, |o, lines| {
+            SPELL.set(Some(spell.to_owned()));
+            let made = each_obj_ops(set, (true, false, false), t, c, |o, lines| {
                 lines.push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}"));
                 lines.push(format!("LOAD r{tmp}, #0"));
                 lines.push(format!("EQ r{tmp}, r{d}, r{d}"));
                 lines.push(format!("ADD r{n}, r{n}, r{tmp}"));
-            })?;
+            });
+            SPELL.set(None);
+            made?;
             // Their controller orders the copies as they go on the stack.
             t.lines.push(format!("ORDER_COPIES r{n}"));
             Ok(())
