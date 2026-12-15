@@ -408,7 +408,8 @@ impl Pools {
         match kind {
             leg::SACRIFICE | leg::SACRIFICE_OTHER => {
                 bit(&self.sac, c)
-                    || lost.is_some_and(|l| bar::lost_bit(l, 0, c))
+                    || skipped
+                    || lost.is_some_and(|l| bar::lost_bit(l, 0, c) || bar::lost_bit(l, 1, c))
                     || (bit(&self.sac, slot) && bit(&self.sac_sources, c))
             }
             leg::TAP_UNTAPPED => {
