@@ -209,7 +209,8 @@ fn bind_recipient(to: &Recipient, k: u8, r: u8) -> Recipient {
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
 fn bind(e: &Effect, k: u8, r: u8) -> Effect {
-    let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect();
+    let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect::<Vec<_>>();
+    let two = |a: &[Vec<Effect>; 2]| Box::new([all(&a[0]), all(&a[1])]);
     match e {
         Effect::Damage { to, amount } => Effect::Damage {
             to: bind_recipient(to, k, r),
@@ -264,11 +265,9 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::MayOnceEachTurn(v) => Effect::MayOnceEachTurn(all(v)),
         Effect::MayBy(p, v) => Effect::MayBy(player(p, k, r), all(v)),
         Effect::Library(l) => Effect::Library(Box::new(bind_library(l, k, r))),
-        Effect::ChooseOne(a) => Effect::ChooseOne(Box::new([all(&a[0]), all(&a[1])])),
-        Effect::MayElse(a) => Effect::MayElse(Box::new([all(&a[0]), all(&a[1])])),
-        Effect::MayByElse(p, a) => {
-            Effect::MayByElse(player(p, k, r), Box::new([all(&a[0]), all(&a[1])]))
-        }
+        Effect::ChooseOne(a) => Effect::ChooseOne(two(a)),
+        Effect::MayElse(a) => Effect::MayElse(two(a)),
+        Effect::MayByElse(p, a) => Effect::MayByElse(player(p, k, r), two(a)),
         Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
             source: *source,
