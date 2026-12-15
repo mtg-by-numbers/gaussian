@@ -322,10 +322,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DiscardBatchDropsRedirected,
-        &["702.35a", "400.7j"],
+        &["702.35a", "400.7j", "701.9c"],
         &[
             "a-card-with-madness-discarded-to-connive-still-counts",
             "a-madness-card-discarded-by-an-effect-is-found-in-exile",
+            "a-connive-discard-exiled-by-another-permanent-still-counts",
+            "a-connive-discard-shuffled-into-the-library-still-counts",
+            "a-discard-count-reads-a-card-shuffled-into-the-library",
+            "a-discard-test-reads-a-land-another-permanent-exiled",
         ],
     ),
     (

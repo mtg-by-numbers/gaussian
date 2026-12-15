@@ -9,6 +9,8 @@
 //! | `Count(MovedWhere(i, f))` after a `Move` ("for each creature card exiled this way") | the same loop with `f` alone: the set `MOVE_SET` left holds only the cards that arrived | 608.2c, 400.7j, 614.1a |
 //! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in the chooser's graveyard that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
 //!
+//! A move over a discard's set skips a card a replacement put into a library: a later part finds a card only in a public zone (CR 400.7j), while a count or a test still reads it (CR 701.9c).
+//!
 //! `MovedWhere` anywhere but a count or a choice by the controller of cards they milled, a mill of several players, one in a
 //! batch, and a count of a mill that left no set register refuse
 //! `compile:this way set`: limitations of this compile, not rules.
@@ -114,6 +116,12 @@ impl super::sacrifice::ThisWay {
     pub(super) fn in_graveyard(&self, k: u8) -> bool {
         let discard = k < 8 && self.milled & (0x100 << k) != 0;
         self.is_milled(k) && (!discard || crate::toggle::on("discard-this-way-reads-graveyard"))
+    }
+
+    /// Whether effect `k`'s set holds discarded cards, which a replacement may
+    /// have put into a library.
+    pub(super) fn is_discarded(&self, k: u8) -> bool {
+        k < 8 && self.milled & (0x100 << k) != 0
     }
 }
 
@@ -270,9 +278,18 @@ pub(super) fn each_moved_ops(
     } else {
         f
     };
+    // CR 400.7j: a later part of a discard finds a card only in a public
+    // zone, so a discarded card a replacement put into a library is not moved
+    // on (it was still discarded, CR 701.9c, and is counted and tested).
+    let hidden = t.this_way.is_discarded(k);
     let effective = if grave {
         Some(Filter::AllOf(vec![
             Filter::Zone(Zone::Graveyard),
+            f.clone(),
+        ]))
+    } else if hidden {
+        Some(Filter::AllOf(vec![
+            Filter::Not(Box::new(Filter::Zone(Zone::Library))),
             f.clone(),
         ]))
     } else if *f != Filter::Any {
