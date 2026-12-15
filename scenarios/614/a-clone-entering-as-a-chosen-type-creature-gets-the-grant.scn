@@ -1,0 +1,70 @@
+# Four seats. A real artifact creature (Oracle id 1f91297a-ec2b-4ea8-9198-aa1daac20ff8)
+# is the type its controller chose and gives other creatures of that type an
+# additional counter as they enter. A real creature (42226b87-0746-4ebf-9fd0-108d508462af)
+# may enter as a copy of a creature; the copy is applied first (CR 616.1c, 707.5)
+# and the object is read as it would exist on the battlefield (CR 614.12), so a
+# copy of a Bear is a Bear there and meets the grant. Declining the copy keeps it a
+# plain Shapeshifter that meets none.
+scenario a-clone-entering-as-a-chosen-type-creature-gets-the-grant
+cites 614.12 616.1c 707.5
+source cr-rule 614.12
+seats 4
+format commander
+tag replace entry copy choice oracle multiplayer
+def "Stand-in Banner" oracle 1f91297a-ec2b-4ea8-9198-aa1daac20ff8
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Banner" as @banner
+card p1 hand "Stand-in Mimic" as @copier
+card p1 hand "Stand-in Mimic" as @plain
+card p3 battlefield "Stand-in Bear" as @bear
+mana p1 {2}{3}{U}{3}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @banner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Bear
+p1 cast @copier
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @copier battlefield
+counter @copier +1/+1 1
+power @copier 3
+toughness @copier 3
+
+[actions]
+p1 cast @plain
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @plain graveyard
