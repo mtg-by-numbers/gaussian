@@ -1,0 +1,45 @@
+# The artifact that exiles a card from its controller's graveyard for {R} has
+# nothing to exile while the graveyard is empty (CR 406.2, 602.2b), so the {1}{G}
+# spell its mana would pay is not offered (CR 601.2g); once a card is in the
+# graveyard it is offered and paid.
+scenario a-source-exiling-a-graveyard-card-needs-one-to-pay
+cites 605.3a 601.2g 406.2
+source cr-rule 605.3a
+seats 4
+format duel
+tag mana cast graveyard
+def "Stand-in Urn" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost exile-from-graveyard 1 "creature"
+def "Stand-in Grove" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Stand-in Jab" instant cost {1}{G} target player does "LOSE_LIFE r0, #3; RET"
+def "Stand-in Husk" creature cost {2} 1/1
+
+[setup]
+card p1 battlefield "Stand-in Urn" as @urn
+card p1 battlefield "Stand-in Grove" as @grove
+card p1 battlefield "Stand-in Husk" as @husk
+card p1 hand "Stand-in Jab" as @jab
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @jab
+
+[actions]
+p1 op MOVE @husk graveyard
+
+[expect]
+castable @jab
+
+[actions]
+p1 cast @jab target p2
+p1 activate @grove ability 0
+p1 activate @urn ability 0
+p1 choose @husk
+
+[expect]
+zone @husk exile
+zone @jab stack
