@@ -56,6 +56,14 @@ pub(in crate::run::engine) fn ability_produces(
     false
 }
 
+/// Whether `ab` is the twin of a "could produce" mana ability for no type to
+/// produce (`gx_prog::spell_legs::COULD_NONE`, CR 106.7).
+fn is_none_twin(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| {
+        l.kind == gx_prog::spell_legs::COULD_PRODUCE && l.n & gx_prog::spell_legs::COULD_NONE != 0
+    })
+}
+
 /// The single fixed mana type (0..6) an unbranched constant mana ability adds,
 /// or `None` when it adds several types, a dynamic word, or none.
 fn single_mana_ty(ab: &Ability<'_>) -> Option<u8> {
@@ -238,8 +246,20 @@ pub(in crate::run::engine) fn select_printed(
                 Printed::Other
             }
         }
+        // CR 106.7: no type named, on a line whose ability asks what could be
+        // produced: the ability that adds none of them.
         (PrintedLine::Line(r), None) => {
-            u8::try_from(r.start).map_or(Printed::Missing, Printed::Activated)
+            let at = r
+                .clone()
+                .rev()
+                .find(|&i| {
+                    u8::try_from(i)
+                        .ok()
+                        .and_then(|k| prog.ability(card, face, k))
+                        .is_some_and(|ab| is_none_twin(&ab))
+                })
+                .unwrap_or(r.start);
+            u8::try_from(at).map_or(Printed::Missing, Printed::Activated)
         }
         (PrintedLine::Line(r), Some(want)) => {
             let hit = r.into_iter().find(|&i| {

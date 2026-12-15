@@ -420,6 +420,7 @@ impl Driver<'_> {
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
         let mana = matches!(&src, Arg::Handle(h) if self.eng.is_mana_ability(h, index));
+        let made = mana.then(|| self.pool_of(*by)).transpose()?;
         // CR 605.3b: a mana ability never uses the stack, so it preserves held
         // stack items and leaves any trigger it caused for the case's passes.
         let res_to = (!*hold && !mana).then_some(before);
@@ -452,20 +453,14 @@ impl Driver<'_> {
         }
         let no_prep = prep.is_none();
         self.finish_or_resolve(at, prep, res_to)?;
+        if let Some(b) = made {
+            self.made_by(*by, source, &b)?;
+        }
         if res_to.is_some() && no_prep {
             self.settle_combat_after_cast(at)?;
         }
         if let (Some(alias), Some(before)) = (creating, before_stack) {
-            let new_stack = self.new_stack_slot(&before)?;
-            let new_token = self.eng.unbound_tokens().into_iter().next();
-            let slot = if *hold {
-                new_stack.or(new_token)
-            } else {
-                new_token.or(new_stack)
-            };
-            if let Some(s) = slot {
-                self.bind_created(alias, s);
-            }
+            self.bind_activated(alias, &before, *hold)?;
         }
         Ok(())
     }
@@ -513,7 +508,7 @@ impl Driver<'_> {
             .unwrap_or_default())
     }
 
-    fn new_stack_slot(&mut self, before: &[usize]) -> Result<Option<usize>, Refusal> {
+    pub(super) fn new_stack_slot(&mut self, before: &[usize]) -> Result<Option<usize>, Refusal> {
         let r = self.read()?;
         Ok(r.zones
             .iter()

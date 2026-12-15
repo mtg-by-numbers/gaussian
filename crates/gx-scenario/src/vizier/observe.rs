@@ -100,7 +100,7 @@ impl Driver<'_> {
     fn players(&self, r: &GameRead, obs: &mut Obs) -> Result<(), Refusal> {
         let n = self.case.labels.len();
         for (i, s) in r.seats.iter().enumerate().take(n) {
-            let mana = mana_units(&s.pool_cells, &self.sticky_mana[i])?;
+            let mana = mana_units(&s.pool_cells, &self.sticky_mana[i], &self.made[i])?;
             let p = slot(obs, i, n);
             p.life = i64::from(s.life);
             p.participation = match (s.left, self.conceded[i]) {

@@ -64,7 +64,7 @@ mod split;
 mod statetrig;
 mod targeting;
 mod trigger;
-pub use split::mana_split;
+pub use split::{is_none as is_could_none, mana_split};
 pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
 use parts::{leg, spell_routine};

@@ -168,18 +168,39 @@ fn fresh<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     }
     let b = board(cx);
-    // The source is entered first: its own ability adds nothing to itself.
-    let mut seen: SlotSet = [0u32; SLOT_WORDS];
-    mark(&mut seen, slot);
-    let r = reach(cx, &b, (seat, slot), l, &mut seen);
-    cx.could = Some(b);
-    #[cfg(debug_assertions)]
-    {
+    let r = types(l).fold(false, |found, one| {
+        // The source is entered first: its own ability adds nothing to itself.
         let mut seen: SlotSet = [0u32; SLOT_WORDS];
         mark(&mut seen, slot);
-        debug_assert_eq!(r, twin::any(cx, seat, slot, l, &mut seen), "the board");
+        found || reach(cx, &b, (seat, slot), &one, &mut seen)
+    });
+    cx.could = Some(b);
+    // The twin for nothing to produce holds when no type can be (CR 106.7).
+    let r = r != (l.n & spell_legs::COULD_NONE != 0);
+    #[cfg(debug_assertions)]
+    {
+        let none = l.n & spell_legs::COULD_NONE != 0;
+        let t = types(l).fold(false, |found, one| {
+            let mut seen: SlotSet = [0u32; SLOT_WORDS];
+            mark(&mut seen, slot);
+            found || twin::any(cx, seat, slot, &one, &mut seen)
+        });
+        debug_assert_eq!(r, t != none, "the board");
     }
     r
+}
+
+/// The legs `l` asks, one per type: itself with its one type, or for the twin
+/// for nothing to produce ([`spell_legs::COULD_NONE`]) one per type in its set.
+fn types(l: &Leg) -> impl Iterator<Item = Leg> + '_ {
+    let set = if l.n & spell_legs::COULD_NONE != 0 {
+        l.n & !spell_legs::COULD_NONE
+    } else {
+        1 << l.n
+    };
+    (0..unit::TYPES as u16)
+        .filter(move |t| set >> t & 1 != 0)
+        .map(|n| Leg { n, ..*l })
 }
 
 /// For each mana type, the permanents that could make it on their own
