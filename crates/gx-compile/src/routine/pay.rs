@@ -99,7 +99,12 @@ fn pips(m: &ManaCost) -> Pips {
 }
 
 /// One cost part past mana as an engine leg (CR 118.3).
-fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spell::Leg, Refusal> {
+fn leg(
+    part: &CostPart,
+    st: &Subtypes,
+    payer: Option<&PlayerRef>,
+    scaled: bool,
+) -> Result<spell::Leg, Refusal> {
     use spell::leg;
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     Ok(match part {
@@ -164,15 +169,7 @@ fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spel
             n: 1,
             filter: gx_prog::filter::Filter::ANY,
         },
-        CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
-            kind: leg::LIFE,
-            n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        CostPart::PayLife(v) if crate::layout::parts::is_half_life(v) => {
-            crate::layout::parts::leg(part, st)?
-        }
-        CostPart::PayLife(_) => return Err("engine:cost life payment".into()),
+        CostPart::PayLife(v) => life(part, v, st, scaled)?,
         // CR 118.3, 602.2b, 122.6: counters put on the payment's source, as an
         // activation cost does (`gx-core` `activate::costs::counters`).
         CostPart::PutCountersOnSource { .. } => crate::layout::parts::leg(part, st)?,
@@ -225,6 +222,32 @@ fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spel
     })
 }
 
+/// A life payment's leg (CR 119.4): a fixed number, half the payer's life, or
+/// (`scaled`, `line_value`) the amount the payment's register holds, read as it
+/// is made (CR 118.12, 608.2c, `LIFE_VALUE`); never beside another payer or an
+/// any-of option, which carry no such register.
+fn life(
+    part: &CostPart,
+    v: &gx_ir::value::Value,
+    st: &Subtypes,
+    scaled: bool,
+) -> Result<spell::Leg, Refusal> {
+    let any = |kind, n| spell::Leg {
+        kind,
+        n,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    Ok(match v {
+        gx_ir::value::Value::Fixed(n) => any(
+            spell::leg::LIFE,
+            u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
+        ),
+        v if crate::layout::parts::is_half_life(v) => crate::layout::parts::leg(part, st)?,
+        v if scaled && reads_value(v) => any(gx_prog::spell_legs::LIFE_VALUE, 1),
+        _ => return Err("engine:cost life payment".into()),
+    })
+}
+
 /// The payer's own graveyard (CR 406.2, 118.12): a graveyard set of the
 /// player who pays (`payer`, a payment by another player) is the payer's own
 /// graveyard, which the cost-only frame reads as "you"; `None` for any other
@@ -251,6 +274,7 @@ fn entry(
     st: &Subtypes,
     became: Zone,
     payer: Option<&PlayerRef>,
+    scaled: bool,
 ) -> Result<Vec<u32>, Refusal> {
     let mut p: Pips = [0; 8];
     let mut legs = Vec::new();
@@ -309,7 +333,7 @@ fn entry(
                     filter::fills::COST,
                 )?,
             }),
-            other => legs.push(leg(other, st, payer)?),
+            other => legs.push(leg(other, st, payer, scaled)?),
         }
     }
     crate::layout::parts::self_leaving_last(&mut legs);
@@ -400,7 +424,8 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     if let Some(r) = super::pay_chosen::line(x, c, t) {
         return r;
     }
-    pair(x, c, t, 0, None)
+    let scale = line_value(x, c, t)?;
+    pair(x, c, t, scale, None)
 }
 
 /// Compiles a payment `x` that is not optional into `t` (CR 118.12): the
@@ -409,7 +434,46 @@ pub(super) fn line_must(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     if super::pay_any::is(x) {
         return super::pay_any::line(x, c, t);
     }
-    pair(x, c, t, PAY_MUST, None)
+    let scale = line_value(x, c, t)?;
+    pair(x, c, t, PAY_MUST | scale, None)
+}
+
+/// Whether `v` is an amount a payment of life reads as it is made (CR 118.12,
+/// 608.2c): a number bound earlier, a count or a computed number. A fixed
+/// amount and half the payer's life are legs of their own; the announced X
+/// (a pick, not a read) and the rest stay refused.
+fn reads_value(v: &gx_ir::value::Value) -> bool {
+    use gx_ir::{arith::Expr, value::Value};
+    match v {
+        Value::Bound(_) | Value::Count(_) => true,
+        Value::Expr(e) => {
+            !crate::layout::parts::is_half_life(v) && **e != Expr::IdentityColours(PlayerRef::You)
+        }
+        _ => false,
+    }
+}
+
+/// "Pay life equal to ..." (CR 118.12, 608.2c, 119.4): the amount goes into a
+/// register as the payment is reached and both ops carry [`PAY_SCALE`] with
+/// that register's number above [`PAYER_SHIFT`]; the engine pays the amount
+/// as the one `LIFE_VALUE` leg's units. Returns the bits to add (0 when the
+/// cost reads no amount). One such part, in a cost of that part alone.
+fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal> {
+    let mut it = x.cost.parts.iter().filter_map(|p| match p {
+        CostPart::PayLife(v) if reads_value(v) => Some(v),
+        _ => None,
+    });
+    let Some(v) = it.next() else { return Ok(0) };
+    if it.next().is_some() || x.cost.parts.len() != 1 {
+        return Err("engine:cost life payment".into());
+    }
+    let amount = super::value::amount(v, c, t)?;
+    let r = t.reg()?;
+    if r > 7 {
+        return Err("engine:cost life payment".into());
+    }
+    t.lines.push(format!("MAX r{r}, {amount}, {amount}"));
+    Ok(PAY_SCALE | u16::from(r) << PAYER_SHIFT)
 }
 
 /// Compiles a payment by another player `x` into `t` (CR 118.12): the
@@ -504,7 +568,7 @@ pub(super) fn entry_pair(
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
     }
-    let words = entry(x, t.st, t.became, who)?;
+    let words = entry(x, t.st, t.became, who, bit & PAY_SCALE != 0)?;
     let off = c.words.len();
     c.words.extend(words);
     let k = t.reg()?;
@@ -537,8 +601,8 @@ fn pair_one_of(
     if j != 0 {
         return Err("compile:pay count".into());
     }
-    let wa = entry(&Pay { cost: a.clone() }, t.st, t.became, who)?;
-    let wb = entry(&Pay { cost: b.clone() }, t.st, t.became, who)?;
+    let wa = entry(&Pay { cost: a.clone() }, t.st, t.became, who, false)?;
+    let wb = entry(&Pay { cost: b.clone() }, t.st, t.became, who, false)?;
     let off_a = c.words.len();
     c.words.extend(wa);
     let off_b = c.words.len();

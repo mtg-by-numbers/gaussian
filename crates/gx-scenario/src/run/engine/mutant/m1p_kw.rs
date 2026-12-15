@@ -54,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["changeling-has-every-creature-type-in-all-zones"],
     ),
     (
+        M::ChangelingBattlefieldOnly,
+        &["702.73"],
+        &["a-real-changeling-has-every-creature-type-in-hand-and-graveyard"],
+    ),
+    (
         M::HexproofFromIgnoresController,
         &["702.11d"],
         &["hexproof-from-blocks-matching-opponent-spells"],

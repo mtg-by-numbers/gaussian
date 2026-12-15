@@ -489,7 +489,7 @@ where
     match out {
         Outcome::Keep => return Ok(true),
         Outcome::Choose => {
-            insert(rows, at, super::aura::host_row(mv.batch, &mv))?;
+            insert(rows, at, super::aura::host_row(g, mv.batch, &mv))?;
             return Ok(true);
         }
         Outcome::To(dest) => {

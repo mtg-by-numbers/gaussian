@@ -42,16 +42,18 @@ fn text(count: Option<u16>, card: u16, attached: bool, m: Mutation) -> String {
             "\nATTACH_TO r4, r0"
         };
         let op = format!("CREATE_TOKEN r4, #{card}, {who}{attach}");
+        // One batch, as the compiled form is: the token enters with its host row
+        // staged beside it (CR 303.4f), never as a separate step.
         return match count {
             Some(n) => {
                 let ops = vec![op; usize::from(n)].join("\n");
-                format!("{pre}{ops}\nRET")
+                format!("{pre}BATCH_OPEN\n{ops}\nBATCH_CLOSE\nRET")
             }
             None => {
-                let head = 1 + usize::from(!pre.is_empty());
+                let head = 2 + usize::from(!pre.is_empty());
                 let exit = head + 5 + usize::from(!attach.is_empty());
                 format!(
-                    "{pre}LOAD r1, ctx.x\nEQ r2, r1, #0\nJUMP_IF r2, #{exit}\n{op}\nSUB r1, r1, #1\nJUMP #{head}\nRET"
+                    "{pre}BATCH_OPEN\nLOAD r1, ctx.x\nEQ r2, r1, #0\nJUMP_IF r2, #{exit}\n{op}\nSUB r1, r1, #1\nJUMP #{head}\nBATCH_CLOSE\nRET"
                 )
             }
         };

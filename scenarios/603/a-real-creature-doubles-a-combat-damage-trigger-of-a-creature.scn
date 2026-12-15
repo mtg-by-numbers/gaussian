@@ -1,0 +1,56 @@
+# Four seats. A real creature (Oracle id 95175d35-c815-47bd-8e69-427972b567b6)
+# makes a triggered ability of a permanent its controller controls trigger an
+# additional time when a creature of theirs dealing combat damage to a player
+# caused it. A real creature (Oracle id 51f4eb1f-abf2-425a-b78e-cafac177da89)
+# draws a card when it deals combat damage to a player: it hits p2, two
+# triggers pend and p1 draws two cards (CR 603.2d).
+scenario a-real-creature-doubles-a-combat-damage-trigger-of-a-creature
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger combat multiplayer oracle
+def "Echo Brute" oracle 95175d35-c815-47bd-8e69-427972b567b6
+def "Quick Fox" oracle 51f4eb1f-abf2-425a-b78e-cafac177da89
+
+[setup]
+card p1 battlefield "Echo Brute" as @brute
+card p1 battlefield "Quick Fox" as @fox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @fox p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2

@@ -113,8 +113,8 @@ fn every_release_sacrifice_kicker_compiles() {
             row.casting
                 .records
                 .iter()
-                .any(|r| r.kicker() && r.alt.kind == leg::SACRIFICE),
-            "{}: no sacrifice kick record",
+                .any(|r| r.kicker() && matches!(r.alt.kind, leg::SACRIFICE | leg::TAP_UNTAPPED)),
+            "{}: no sacrifice or tap kick record",
             l.oracle_id
         );
         compiled += 1;

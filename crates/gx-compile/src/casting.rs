@@ -564,10 +564,18 @@ fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refu
             CostPart::Sacrifice {
                 set: ObjSet::Zone { .. },
                 count,
+            }
+            | CostPart::TapUntapped {
+                set: ObjSet::Zone { .. },
+                count,
             } if alt.is_none() && *count > 0 => {
                 let l = crate::layout::parts::leg(part, st)?;
-                // "Another" would leave the source out; a spell has none.
-                if l.kind != gx_prog::spell::leg::SACRIFICE {
+                // "Another" would leave the source out; a spell has none. A
+                // tap leg (conspire, CR 702.78a) is paid before the mana.
+                if !matches!(
+                    l.kind,
+                    gx_prog::spell::leg::SACRIFICE | gx_prog::spell::leg::TAP_UNTAPPED
+                ) {
                     return Err("engine:kicker non-mana cost".into());
                 }
                 alt = Some(l);

@@ -95,7 +95,7 @@ pub(crate) use mana_trigger::paying_mana_ability;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(crate) use potential::{
     Met, SlotMana, buckets, claimed_pools, counted_yield, fold_end, one_unit, potential_cells_only,
-    slot_mana, try_potential, try_potential_into, try_potential_into_bar,
+    slot_mana, tap_exclusive, try_potential, try_potential_into, try_potential_into_bar,
     try_potential_into_without, try_potential_into_without_life, try_potential_met, unmerge_unit,
     yield_of,
 };

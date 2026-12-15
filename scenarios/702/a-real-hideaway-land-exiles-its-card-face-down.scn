@@ -1,0 +1,38 @@
+# A real land with hideaway looks at the top four cards and exiles one face
+# down: the card is in exile, turned face down, and the other seat cannot see
+# it (CR 702.75a, 406.3a).
+scenario a-real-hideaway-land-exiles-its-card-face-down
+cites 702.75 702.75a
+source cr-rule 702.75a
+seats 2
+format duel
+tag keyword linked oracle
+def "Stand-in Bridge" oracle 7cb9e29f-835f-4155-a2a5-4b778866c773
+def "Stand-in Vein" oracle 861eb7d7-7616-4620-a4fd-4b8c3bf00dd1
+
+[setup]
+card p1 hand "Stand-in Bridge" as @bridge
+card p1 library "Stand-in Vein" as @vein
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @bridge
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @vein
+
+[actions]
+p1 choose @vein
+
+[expect]
+zone @vein exile
+face-down @vein
+hidden-from @vein p2

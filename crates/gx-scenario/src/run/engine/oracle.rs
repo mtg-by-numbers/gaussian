@@ -152,8 +152,18 @@ impl OracleBook {
     /// The card id of the one token face of printed size `"P/T"` the real
     /// cards make (a real table has no def for a token to name; `await`
     /// names it by its size), or of `"P/T Subtype"` when two faces share a
-    /// size. `None` for another form of name, or none or several such faces.
+    /// size. A bare subtype word (`"Role"`) names the one token face with that
+    /// subtype (a Role has no size). `None` for another form of name, or none
+    /// or several such faces.
     fn token_by_size(&self, name: &str) -> Option<u16> {
+        let first = u16::try_from(self.names.len()).ok()? + 1;
+        if !name.contains('/') {
+            let s = *self.subtypes.get(name)?;
+            let mut hits = (first..=self.rows)
+                .filter(|&id| self.book.row(id).is_some_and(|r| r.subtypes.contains(&s)));
+            let one = hits.next();
+            return one.filter(|_| hits.next().is_none());
+        }
         let (size, sub) = name
             .split_once(' ')
             .map_or((name, None), |(a, b)| (a, Some(b)));
@@ -163,7 +173,6 @@ impl OracleBook {
         };
         let (p, t) = size.split_once('/')?;
         let (p, t): (i16, i16) = (p.parse().ok()?, t.parse().ok()?);
-        let first = u16::try_from(self.names.len()).ok()? + 1;
         let mut hits = (first..=self.rows).filter(|&id| {
             self.book.row(id).is_some_and(|r| {
                 r.power == p && r.toughness == t && sub.is_none_or(|s| r.subtypes.contains(&s))

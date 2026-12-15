@@ -60,10 +60,13 @@ pub(crate) const HOST_PENDING: u32 = u32::MAX;
 pub(crate) const HOST_TAG: u16 = 0xFFFE;
 
 /// The pending host row of the Aura `ZoneMove` `ev` makes (CR 303.4f).
-pub(super) fn host_row(batch: u16, ev: &Event) -> Event {
-    Event::new(K::Attach, batch)
-        .with_a(super::made_ref(ev))
-        .with_b(HOST_PENDING)
+pub(super) fn host_row<G: EmitStore + ?Sized>(g: &mut G, batch: u16, ev: &Event) -> Event {
+    let me = if ev.cause == Cause::Create as u8 {
+        super::made_ref_of(g, ev, usize::from(ObjRef::from_u32(ev.a).slot))
+    } else {
+        super::made_ref(ev)
+    };
+    Event::new(K::Attach, batch).with_a(me).with_b(HOST_PENDING)
 }
 
 /// Whether `ev` is a staged `Attach` row still waiting for its host
@@ -115,15 +118,26 @@ pub(super) fn is_entry<G: EmitStore + ?Sized>(
     events: &[Event],
     ev: &Event,
 ) -> bool {
-    if kind_of(ev.kind) != Some(K::ZoneMove)
-        || ev.cause == Cause::Cease as u8
-        || ev.cause == Cause::Create as u8
-    {
+    if kind_of(ev.kind) != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
         return false;
     }
     let r = g.regions();
     if zone::unpack_dest(ev.c()).0 != zone::battlefield(r.n) {
         return false;
+    }
+    if ev.cause == Cause::Create as u8 {
+        // A created token (a copy of an Aura token): its face is the one the row
+        // names (CR 707.2, 303.4f); it enters attached only if a row says so.
+        let (card, face) = (ev.b as u16, (ev.b >> 16) as u8);
+        if face & gx_view::ce::part::copy_val::PROFILE != 0
+            || prog.face(card, face).attach != attach::AURA
+        {
+            return false;
+        }
+        let me = super::made_ref_of(g, ev, usize::from(ObjRef::from_u32(ev.a).slot));
+        return !events
+            .iter()
+            .any(|r| kind_of(r.kind) == Some(K::Attach) && r.a == me);
     }
     let Some(s) =
         store::resolve(r.slots, ObjRef::from_u32(ev.a)).and_then(|si| r.slots.get(usize::from(si)))
@@ -219,19 +233,35 @@ where
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let v = d.view();
     let r = g.regions();
-    let Some(si) = store::resolve(r.slots, ObjRef::from_u32(ev.a)).map(usize::from) else {
-        return Ok(Outcome::Keep);
-    };
-    let (Some(s), Some(mut e)) = (r.slots.get(si).copied(), chars::get(&v, si)) else {
-        return Ok(Outcome::Keep);
-    };
-    let from_stack = s.zone == zone::stack(r.n);
-    let seat = if ev.seat() != SEAT_NONE {
-        ev.seat()
-    } else if from_stack {
-        s.controller()
+    let created = ev.cause == Cause::Create as u8;
+    let (si, mut e, from_stack, seat, owner) = if created {
+        // A created token has no slot contents yet: its face and creator are in the row.
+        let (card, face) = (ev.b as u16, (ev.b >> 16) as u8);
+        let seat = super::own::create_owner(ev);
+        let e = chars::face_entry(pcx.prog, card, face);
+        (
+            usize::from(ObjRef::from_u32(ev.a).slot),
+            e,
+            false,
+            seat,
+            seat,
+        )
     } else {
-        s.owner()
+        let Some(si) = store::resolve(r.slots, ObjRef::from_u32(ev.a)).map(usize::from) else {
+            return Ok(Outcome::Keep);
+        };
+        let (Some(s), Some(e)) = (r.slots.get(si).copied(), chars::get(&v, si)) else {
+            return Ok(Outcome::Keep);
+        };
+        let from_stack = s.zone == zone::stack(r.n);
+        let seat = if ev.seat() != SEAT_NONE {
+            ev.seat()
+        } else if from_stack {
+            s.controller()
+        } else {
+            s.owner()
+        };
+        (si, e, from_stack, seat, s.owner())
     };
     e.set_controller(seat);
     if let Some(v) = copy {
@@ -245,7 +275,8 @@ where
     if any_host {
         // CR 303.4f: its controller-to-be chooses the host as it enters. The
         // wrong engine poses no choice, so the Aura enters unattached.
-        if (copy.is_none() && gx_state::mutant::on("aura-host-not-chosen"))
+        if (created && gx_state::mutant::on("token-copy-host-not-chosen"))
+            || (!created && copy.is_none() && gx_state::mutant::on("aura-host-not-chosen"))
             || (copy.is_some() && gx_state::mutant::on("aura-copy-host-not-chosen"))
         {
             return Ok(Outcome::Keep);
@@ -258,7 +289,7 @@ where
         return Ok(Outcome::Keep);
     }
     if from_stack {
-        let gy = zone::graveyard(usize::from(s.owner()));
+        let gy = zone::graveyard(usize::from(owner));
         return Ok(Outcome::To(zone::pack_dest(gy, Pos::Top)));
     }
     Ok(Outcome::Stay)

@@ -58,6 +58,7 @@ pub mod cmdr;
 pub mod costred;
 pub mod enter;
 pub mod evsubj;
+pub(crate) mod exile_read;
 pub mod flow;
 pub(crate) mod found_read;
 pub mod gift;
@@ -273,6 +274,7 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     mech::kw3::casualty::check_face(abs)?;
     mech::kw3::bargain::check_face(abs)?;
     mech::kw3::replicate::check_face(abs)?;
+    mech::kw3::conspire::check_face(abs)?;
     // CR 201.5: hold the face's own name so a self-name filter lowers to `SharesNameWith(Source)`.
     let _face_name = meld::hold_name(&f.name);
     // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the

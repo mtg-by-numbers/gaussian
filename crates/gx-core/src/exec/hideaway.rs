@@ -66,6 +66,13 @@ fn linked<G: EmitStore + ?Sized>(g: &mut G, link: u16, source: u32) -> Option<u3
     None
 }
 
+/// Engine point (CR 702.75a): hideaway exiles the card face up. Debug builds
+/// only.
+#[cold]
+fn face_up_point() -> bool {
+    gx_state::mutant::on("hideaway-exiles-face-up")
+}
+
 impl Exec<'_> {
     /// Runs `HIDEAWAY` or `HIDDEN`.
     pub(super) fn hideaway_step<G: EmitStore + Source>(
@@ -129,12 +136,15 @@ impl Exec<'_> {
                 Event::zone_move(0, o, pack_dest(exile, Pos::Top), Cause::Effect),
                 pc,
             )?;
-            self.stage(
-                Event::new(K::TurnFaceDown, 0)
-                    .with_a(after.to_u32())
-                    .with_cause(0),
-                pc,
-            )?;
+            // Engine point (CR 702.75a): the exiled card is left face up.
+            if !face_up_point() {
+                self.stage(
+                    Event::new(K::TurnFaceDown, 0)
+                        .with_a(after.to_u32())
+                        .with_cause(0),
+                    pc,
+                )?;
+            }
             if source_live {
                 let tag = crate::trigger::link::tag(after.to_u32());
                 self.stage(

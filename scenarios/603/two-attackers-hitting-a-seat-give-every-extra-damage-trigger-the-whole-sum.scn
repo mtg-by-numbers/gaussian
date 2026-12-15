@@ -1,0 +1,60 @@
+# Four seats. An extra trigger limited to combat damage: two creatures deal
+# combat damage to the same seat together, a per-player watcher triggers twice
+# (603.2d), and each copy reads the whole 5 damage dealt, not the first
+# creature's 2 (603.2c).
+scenario two-attackers-hitting-a-seat-give-every-extra-damage-trigger-the-whole-sum
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format duel
+tag combat damage trigger multiplayer
+def "Echo Drum" enchantment triggers-again "enchantment you-control" combat-damage "creature"
+def "Brass Watcher" enchantment triggered combat-damage-per-player from "creature you-control" "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Brass Hound" creature 2/2
+def "Moss Bear" creature 3/3
+
+[setup]
+card p1 battlefield "Echo Drum" as @drum
+card p1 battlefield "Brass Watcher" as @watcher
+card p1 battlefield "Brass Hound" as @hound
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 15
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 30

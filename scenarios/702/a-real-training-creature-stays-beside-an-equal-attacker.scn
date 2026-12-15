@@ -1,0 +1,35 @@
+# CR 702.149a: training needs another attacking creature with power greater than the
+# training creature's own, and equal power is not greater. The real creature (Oracle id
+# e1ca5c24-bbd8-4eed-bb2b-17163f90e72b, a 2/1 with training) attacks beside a vanilla
+# 2/2: no trigger, no counter. Four seats: the attack goes to p2.
+scenario a-real-training-creature-stays-beside-an-equal-attacker
+cites 702.149 702.149a
+source cr-rule 702.149a
+seats 4
+format commander
+tag keyword trigger combat counter oracle multiplayer
+
+def "Drill Cadet" oracle e1ca5c24-bbd8-4eed-bb2b-17163f90e72b
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Drill Cadet" as @cadet
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cadet p2
+p1 attack @hound p2
+
+[expect]
+events TriggerPend 0
+counter @cadet +1/+1 0
+stats @cadet 2 1

@@ -30,6 +30,10 @@ group! {
     RetraceDiscardsAnyCard,
     /// Exalted also hears the lone attacker of another player (CR 702.83a).
     ExaltedHearsEveryPlayer,
+    /// Phasing also happens when the untap step is skipped (CR 702.26m).
+    PhasingDespiteSkippedUntap,
+    /// Hideaway exiles its card face up (CR 702.75a).
+    HideawayExilesFaceUp,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -46,6 +50,8 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::RetraceDiscardsAnyCard, "retrace-discards-any-card"),
     (M::ExaltedHearsEveryPlayer, "exalted-any-controller"),
+    (M::PhasingDespiteSkippedUntap, "phasing-despite-skipped-untap"),
+    (M::HideawayExilesFaceUp, "hideaway-exiles-face-up"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -58,6 +64,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::FlankingHitsFlankingBlocker,
         &["702.25a"],
         &["flanking-weakens-non-flanking-blocker"],
+    ),
+    (
+        M::FlankingHitsFlankingBlocker,
+        &["702.25"],
+        &["a-real-flanking-attacker-weakens-only-a-blocker-without-flanking"],
     ),
     (
         M::HorsemanshipBlocksOnlyRiders,
@@ -85,6 +96,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["delve-exiles-graveyard-cards-to-pay"],
     ),
     (
+        M::DelveFromNextGraveyard,
+        &["702.66"],
+        &["a-real-delve-spell-exiles-the-casters-graveyard-cards"],
+    ),
+    (
         M::ReinforceLostOutsideHandAndYard,
         &["702.77b"],
         &["a-card-with-reinforce-is-counted-in-every-zone"],
@@ -99,6 +115,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.83a"],
         &["a-real-exalted-hears-only-its-controllers-lone-attacker"],
     ),
+    (
+        M::PhasingDespiteSkippedUntap,
+        &["702.26m"],
+        &["a-real-phasing-creature-stays-in-when-its-untap-step-is-skipped"],
+    ),
+    (
+        M::HideawayExilesFaceUp,
+        &["702.75"],
+        &["a-real-hideaway-land-exiles-its-card-face-down"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -112,4 +138,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReinforceLostOutsideHandAndYard, "gx-core::control::activate"),
     (M::RetraceDiscardsAnyCard, "gx-front::lower::mech"),
     (M::ExaltedHearsEveryPlayer, "gx-core::trigger"),
+    (M::PhasingDespiteSkippedUntap, "gx-core::control::step"),
+    (M::HideawayExilesFaceUp, "gx-core::exec"),
 ];

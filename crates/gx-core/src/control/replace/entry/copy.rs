@@ -173,3 +173,24 @@ pub(super) fn copy_none<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let at = f.at as usize + o.rows() + 16 * row + 8;
     cx.set(at, 4, u64::from(crate::chosen::ENTRY_COPY_LINK))
 }
+
+/// The entry of the token the move before mark `row` of `f` creates in slot `si`: a created
+/// token (a copy of an Aura token) is not in its slot yet (CR 707.2, 303.4f).
+pub(super) fn created_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    si: usize,
+) -> Option<gx_state::store::d06_layers::ChEntry> {
+    let o = Off::at(G::SLOTS);
+    let prog = cx.env.derive.prog;
+    (0..row)
+        .rev()
+        .map(|i| frame_row(cx, f, &o, i))
+        .find(|m| {
+            m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+                && gx_state::store::ObjRef::from_u32(m.a).slot as usize == si
+        })
+        .filter(|m| m.cause == gx_state::zone::Cause::Create as u8)
+        .map(|m| gx_view::chars::face_entry(prog, m.b as u16, (m.b >> 16) as u8))
+}

@@ -340,9 +340,9 @@ pub(super) fn abilities<'a>(
             }
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
-            // CR 113.6b, 604.2: a static that works from its owner's graveyard.
-            Ability::Scoped(x) if matches!(x.ability, Ability::Static(_)) => {
-                crate::cycling::yard_static(x, st, row, granted)?;
+            // CR 113.6b, 604.2, 903.6: a static of a graveyard, or a cost change of the command zone.
+            Ability::Scoped(x) if matches!(x.ability, Ability::Static(_) | Ability::CostMod(_)) => {
+                crate::cycling::scoped_static(x, st, row, granted)?;
             }
             Ability::Scoped(x) => {
                 let (t, e) = crate::cycling::row(x, st, row)?;

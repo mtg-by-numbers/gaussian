@@ -47,6 +47,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
 mod assign;
+mod beside;
 pub(crate) use assign::Ops;
 
 /// The window's one convoke/improvise action, `CHOOSE | OPEN` (before `delve::OPEN`).
@@ -657,6 +658,9 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let allow = allowed_pips(recs, chars::types(&e), chars::colours(&e));
+        if beside::merge(cx, seat, slot, (&sm, allow), supply)? {
+            continue;
+        }
         if merge_slot_tap_pay(sm, allow, supply, &mut gen_only) {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }

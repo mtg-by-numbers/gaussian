@@ -437,6 +437,13 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// Engine point (CR 702.26m): the phasing event still happens when the untap
+/// step is skipped. Debug builds only.
+#[cold]
+fn phasing_point() -> bool {
+    gx_state::mutant::on("phasing-despite-skipped-untap")
+}
+
 fn clear_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -640,7 +647,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 step::push(cx, s, prev)?;
                 return Ok(Flow::Continue);
             }
-            (Next::Skip(bit), _) => clear_skip(cx, seat, bit)?,
+            (Next::Skip(bit), _) => {
+                if bit == skip::UNTAP && phasing_point() {
+                    super::phasing::untap(cx)?;
+                }
+                clear_skip(cx, seat, bit)?;
+            }
             (Next::End, _) => {
                 cx.pop()?;
                 return Ok(Flow::Continue);
