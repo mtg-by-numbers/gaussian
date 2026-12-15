@@ -22,6 +22,8 @@ struct Gate {
     cond: u8,
     arg: (u16, u8),
     count: u64,
+    /// The counted part sets its source alone (a characteristic-defining part).
+    own: bool,
 }
 
 impl Program for Gate {
@@ -50,6 +52,7 @@ impl Program for Gate {
             cda: false,
             filter: Filter {
                 types_any: CREATURE,
+                self_only: self.own,
                 ..Filter::default()
             },
         };
@@ -142,6 +145,7 @@ fn every_condition_follows_a_card_through_every_zone() {
                 cond,
                 arg: (id, n),
                 count: 0,
+                own: false,
             };
             let what = format!("condition {cond}, argument {n}");
             if moved(&through_every_zone(&p, 0, &what)) {
@@ -176,6 +180,7 @@ fn every_count_follows_a_card_through_every_zone() {
                         cond: static_cond::NONE,
                         arg: (0, 0),
                         count,
+                        own: false,
                     };
                     let what = format!("count {count:#x}");
                     if (0..2).any(|o| moved(&through_every_zone(&p, o, &what))) {
@@ -201,6 +206,7 @@ fn a_hand_gate_follows_a_card_drawn_cast_and_discarded() {
             cond: static_cond::HAND_AT_LEAST,
             arg: (0, n),
             count: 0,
+            own: false,
         };
         let mut w = World::new();
         w.setup(2);
@@ -222,5 +228,51 @@ fn a_hand_gate_follows_a_card_drawn_cast_and_discarded() {
             w.em(Event::zone_move(0, o, to(leaves), Cause::Effect));
             assert_eq!(kept(&mut w, &p), without, "{n}: to zone {leaves}");
         }
+    }
+}
+
+/// CR 601.2a, 604.3, 611.3a: what a card's move from a hand to the stack can
+/// change on the board, as the listing asks it before it tries the move
+/// (`hand_stack_writes`): nothing for a board that reads neither zone, power and
+/// toughness for a counted hand (of the source alone when its part sets that
+/// alone), and every field for a condition on a hand.
+#[test]
+fn a_hand_reading_part_names_what_a_card_leaving_the_hand_can_change() {
+    use gx_state::event::chars_field::{CHARS_PT, FieldMask};
+    let gate = |cond, arg, count, own| Gate {
+        cond,
+        arg,
+        count,
+        own,
+    };
+    let none = static_cond::NONE;
+    let cases: [(Gate, FieldMask, Vec<u16>, &str); 5] = [
+        (gate(none, (0, 0), 0, false), 0, vec![], "no reads"),
+        (gate(none, (0, 0), COUNT_YARD, false), 0, vec![], "a graveyard"),
+        (gate(none, (0, 0), COUNT_HAND, true), CHARS_PT, vec![SOURCE], "its own hand"),
+        (gate(none, (0, 0), COUNT_HAND, false), CHARS_PT, vec![chars::WIDE], "a hand"),
+        (
+            gate(static_cond::HAND_AT_LEAST, (0, 1), 0, false),
+            FieldMask::MAX,
+            vec![],
+            "a condition",
+        ),
+    ];
+    for (p, want, slots, what) in cases {
+        let mut w = World::new();
+        w.setup(2);
+        w.create(0, u32::from(SOURCE), GATED);
+        w.create(0, 1, HOST);
+        w.em(Event::zone_move(
+            0,
+            u32::from(CARD),
+            pack_dest(zone::hand(0), Pos::Top),
+            Cause::Create,
+        )
+        .with_b(u32::from(HOST)));
+        kept(&mut w, &p);
+        let mut got = Vec::new();
+        let mask = chars::hand_stack_writes(&p, &w.d.view(), &mut |s| got.push(s));
+        assert_eq!((mask, got), (want, slots), "{what}");
     }
 }
