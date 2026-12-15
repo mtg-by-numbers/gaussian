@@ -1,0 +1,34 @@
+# A creature with double strike deals combat damage in the first step as well
+# (CR 702.4b), so it is among the creatures that assign damage there and its
+# blocker, if killed, never deals damage. A real 2/2 double striker kills its
+# real 2/2 blocker in the first step.
+scenario a-real-double-strike-attacker-kills-its-blocker-unharmed
+cites 702.4b
+source cr-rule 702.4b
+seats 2
+format duel
+tag combat keyword oracle
+def "Twinblade Stand-in" oracle bc940eda-efa8-4227-9b56-0c6fbf1398d2
+def "Bruin Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Twinblade Stand-in" as @twin
+card p2 battlefield "Bruin Stand-in" as @bruin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @twin p2
+p1 pass
+p2 pass
+p2 block @bruin @twin
+p1 pass-to p1 main2
+
+[expect]
+zone @bruin graveyard
+damage @twin 0
+zone @twin battlefield
+life p2 20

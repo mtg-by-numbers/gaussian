@@ -1,0 +1,33 @@
+# A permanent with indestructible can't be destroyed: lethal damage does not
+# destroy it, however far the damage goes past its toughness (CR 702.12b). A
+# real 6/5 attacks and the defender's real indestructible 0/1 blocks it.
+scenario a-real-indestructible-creature-survives-damage-far-above-its-toughness
+cites 702.12b
+source cr-rule 702.12b
+seats 2
+format duel
+tag combat keyword oracle sba
+def "Crusher Stand-in" oracle 1d614b37-d578-4f35-8fd8-3c7800d5f742
+def "Anvil Stand-in" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+
+[setup]
+card p1 battlefield "Crusher Stand-in" as @crusher
+card p2 battlefield "Anvil Stand-in" as @anvil
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @crusher p2
+p1 pass
+p2 pass
+p2 block @anvil @crusher
+p1 pass-to p1 main2
+
+[expect]
+zone @anvil battlefield
+damage @anvil 6
+zone @crusher battlefield
+life p2 20
