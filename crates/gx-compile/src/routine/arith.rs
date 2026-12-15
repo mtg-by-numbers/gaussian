@@ -378,7 +378,13 @@ fn distinct(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     let zs = set_filter_owner(s)?;
-    if zs.event_group || zs.owner.is_some() || !zs.excluded.is_empty() || !zs.guards.is_empty() {
+    // "Other" permanents: the source alone may be left out, by the op's own flag.
+    let other = match zs.excluded[..] {
+        [] => 0,
+        [ObjRef::Source] => 0x80,
+        _ => return Err("compile:distinct set".into()),
+    };
+    if zs.event_group || zs.owner.is_some() || !zs.guards.is_empty() {
         return Err("compile:distinct set".into());
     }
     let f = filter_ref(c, &zs.filter, t.st)?;
@@ -388,7 +394,7 @@ fn distinct(
         DistinctProp::CardTypes => 2,
         DistinctProp::Colours => 3,
         DistinctProp::Names => 4,
-    };
+    } | other;
     let d = t.reg()?;
     t.lines.push(format!("COUNT_DISTINCT r{d}, {f}, #{code}"));
     Ok(format!("r{d}"))
