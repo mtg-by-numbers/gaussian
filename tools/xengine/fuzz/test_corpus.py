@@ -2,7 +2,7 @@
 
     python3 -I tools/xengine/fuzz/test_corpus.py
 """
-import contextlib, io, json, sys, tempfile, tomllib, unittest
+import sys, tempfile, tomllib, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
