@@ -241,6 +241,19 @@ fn empty(prog: &dyn Program) -> Active<'_> {
     }
 }
 
+/// Whether `seat` has no maximum hand size now (CR 402.2): a permanent's rule,
+/// or one an effect gave it for the rest of the game (CR 611.2a).
+pub fn no_max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let kind = player_rule::kind::NO_MAX_HAND;
+    if cx.env.derive.prog.has_turn_rules() && crate::marks::turn_rule::game(cx.g, seat, kind) {
+        return Ok(true);
+    }
+    any(cx, seat, kind)
+}
+
 /// Whether `seat` has any rule of `kind` now.
 pub fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

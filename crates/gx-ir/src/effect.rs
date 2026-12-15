@@ -577,10 +577,8 @@ pub enum Effect {
         Option<crate::filter::PlayerRef>,
     ),
     // #2732 turn player rules (D-LABEL append)
-    /// The controller has a rule until the turn ends (CR 611.2a, 514.2): one
-    /// of `Rule::ExtraLands` (CR 305.2), `Rule::Hexproof` (CR 702.11c). A
-    /// rule of a player applies to whatever it concerns when it is checked, so
-    /// it is not a snapshot of anything (CR 611.2c).
+    /// The controller has a rule until the turn ends (CR 611.2a, 514.2): `Rule::ExtraLands`,
+    /// `Hexproof`, `FlashSpells`. It applies to whatever it concerns when checked (CR 611.2c).
     TurnRule(crate::rule::Rule),
     // #3495 (D-LABEL append)
     /// The player ventures into the dungeon (CR 701.49a): they move their venture
@@ -747,8 +745,9 @@ pub enum Effect {
     /// this turn (CR 305.1, 601.3, 611.2a): "play that milled card".
     MayPlayThisTurn(ObjSet, bool),
     // #4583 part 2 (appended)
-    /// The controller has a rule until their next turn begins (CR 611.2a, 500.1):
-    /// as [`Effect::TurnRule`], but the rule outlasts the turn it was given in.
-    /// Only `Rule::Hexproof` (CR 702.11c) is lowered.
+    /// The controller has a rule until their next turn begins (CR 611.2a, 500.1): as
+    /// [`Effect::TurnRule`], outlasting the turn. Only `Rule::Hexproof` is lowered.
     TurnRuleUntilYourNextTurn(crate::rule::Rule),
+    /// The controller has a rule for the rest of the game (#2732; CR 611.2a, 402.2).
+    GameRule(crate::rule::Rule),
 }

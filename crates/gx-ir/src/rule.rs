@@ -92,6 +92,11 @@ pub enum Rule {
     /// The static's controller's creatures untap during each other player's untap step
     /// (CR 502.3, 611.3a): a rule of the seat, served as a player rule.
     UntapEachOtherStep,
+    // #2732: appended
+    /// The seat may cast spells that pass the filter as though they had flash
+    /// (CR 601.3e, 702.8a): given for the turn by `Effect::TurnRule`, or as a
+    /// static's change through `Change::FlashFor`.
+    FlashSpells(Filter),
 }
 
 impl Rule {
@@ -134,6 +139,7 @@ impl Rule {
             Self::MayExert => return (20, 0),
             Self::CrewBonus(n) => return (21, i32::from(*n)),
             Self::UntapEachOtherStep => return (22, 0),
+            Self::FlashSpells(f) => return (23, filter_hash(f)),
             Self::AttackTax { cost, walkers } => (3u64, *cost, *walkers),
             Self::BlockTax(cost) => (4u64, *cost, false),
             Self::MustAttack => return (5, 0),
