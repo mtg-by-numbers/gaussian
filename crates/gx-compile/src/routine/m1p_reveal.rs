@@ -171,7 +171,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
         // CR 701.20a: the rest stay where they are (on top, or in exile).
-        Rest::Top | Rest::Exile | Rest::BottomChosen => {}
+        Rest::Top | Rest::Exile | Rest::BottomChosen | Rest::Stay => {}
     }
     Ok(())
 }

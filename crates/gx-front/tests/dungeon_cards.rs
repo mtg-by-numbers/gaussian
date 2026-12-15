@@ -10,7 +10,9 @@ gx_alloc::install!();
 use gx_front::census::Schema;
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::effect::Effect;
-use gx_front::ir::filter::PlayerRef;
+use gx_front::ir::filter::{ObjSet, PlayerRef};
+use gx_front::ir::library::{Library, Rest, Take};
+use gx_front::ir::value::Value;
 use gx_front::ir::keyword::Keyword;
 use gx_front::lower::{self, dungeon};
 use gx_front::ogram::{self, FaceRec, Release};
@@ -136,4 +138,33 @@ fn taking_the_initiative_is_an_effect() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+/// The initiative's dungeon (Oracle id 36b61021-72f0-4c22-a41d-9b2f093d7ca8) lowers
+/// whole: its last room reveals ten cards, one creature card among them enters with
+/// three +1/+1 counters, the creature gains hexproof until its controller's next turn
+/// and the library is shuffled (CR 701.20a, 122.6, 608.2c, 611.2c, 701.24a).
+#[test]
+fn the_initiatives_dungeon_lowers_with_its_last_room() {
+    let Some(rel) = release() else { return };
+    let ds = dungeon::cards(&rel).expect("the faces read");
+    let id = "36b61021-72f0-4c22-a41d-9b2f093d7ca8";
+    let l = ds.cards.iter().find(|l| l.oracle_id == id).expect("it lowers");
+    let Some(Ability::Triggered { body, .. }) = l.card.abilities.last() else {
+        panic!("a room is the last ability");
+    };
+    let [Effect::Library(reveal), Effect::Continuous(grant), Effect::Library(shuffle)] =
+        body.effects.as_slice()
+    else {
+        panic!("{:?}", body.effects);
+    };
+    let Library::RevealArrangeCounters { n, take, count, rest, .. } = &**reveal else {
+        panic!("{reveal:?}");
+    };
+    assert_eq!((n, take, count, rest), (&Value::Fixed(10), &Take::Exactly(1), &Value::Fixed(3), &Rest::Stay));
+    assert_eq!(
+        grant.on,
+        gx_front::ir::effect::Recipient::Objects(ObjSet::Created(0))
+    );
+    assert!(matches!(&**shuffle, Library::Shuffle(_)));
 }

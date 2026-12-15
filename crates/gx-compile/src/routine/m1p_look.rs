@@ -45,10 +45,41 @@ const PICK_ONE: u32 = 1 | (1 << 8) | LOOK as u32;
 /// `SEARCH`'s count for any number of cards.
 const ANY: u16 = 255;
 
-/// Compiles a `Library::LookArrange` or `Library::RevealArrange` (CR 701.20,
-/// 401.4).
-pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let (who, n, pick, take, reveal, to, tapped, rest, all) = match x {
+/// A variant's player, count, pick, take, whether a taken card is revealed,
+/// destination, tapped flag, rest and whether it is a reveal of every card.
+type Parts<'a> = (
+    &'a PlayerRef,
+    &'a Value,
+    &'a Filter,
+    &'a Take,
+    bool,
+    &'a Dest,
+    &'a bool,
+    &'a Rest,
+    bool,
+);
+
+fn parts(x: &Library) -> Result<Parts<'_>, Refusal> {
+    Ok(match x {
+        Library::RevealArrangeCounters {
+            player,
+            n,
+            pick,
+            take,
+            tapped,
+            rest,
+            ..
+        } => (
+            player,
+            n,
+            pick,
+            take,
+            false,
+            &Dest::Battlefield,
+            tapped,
+            rest,
+            true,
+        ),
         Library::LookArrange {
             player,
             n,
@@ -69,7 +100,13 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
             rest,
         } => (player, n, pick, take, false, to, tapped, rest, true),
         _ => return Err("compile:look arrange".into()),
-    };
+    })
+}
+
+/// Compiles a `Library::LookArrange` or `Library::RevealArrange` (CR 701.20,
+/// 401.4).
+pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (who, n, pick, take, reveal, to, tapped, rest, all) = parts(x)?;
     // A reveal is from any seat's library, a look from yours (`guard`); the
     // other checks are the same.
     guard(if all { &PlayerRef::You } else { who }, c, t)?;
@@ -118,12 +155,27 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         if reveal {
             each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
         }
-        put_found(*to, *tapped, &seat, Some(r), t)?;
+        if let Library::RevealArrangeCounters { counter, count, .. } = x {
+            put_with_counters(*tapped, (*counter, count), &seat, r, c, t)?;
+        } else {
+            put_found(*to, *tapped, &seat, Some(r), t)?;
+        }
         // CR 608.2c: a later "this way" test of the cards taken reads `s0`.
         if matches!(to, Dest::Zone(Destination::Hand)) {
             crate::routine::mill_this_way::record_taken(t, 0);
         }
     }
+    leave_rest(rest, *n == Value::Fixed(1), &seat, c, t)
+}
+
+/// Where the cards not taken go (CR 401.4); `one` when only one was looked at.
+fn leave_rest(
+    rest: &Rest,
+    one: bool,
+    seat: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     match rest {
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => {
@@ -134,12 +186,51 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
             crate::routine::sacrifice::record_this_way(t);
         }
         // The one card not taken has not moved.
-        Rest::Top if *n == Value::Fixed(1) => {}
+        Rest::Top if one => {}
         // CR 401.4: the looker orders the cards put back.
-        Rest::Top => order_rest(LIBRARY_TOP, &seat, c, t)?,
-        Rest::BottomChosen => order_rest(LIBRARY_BOTTOM, &seat, c, t)?,
+        Rest::Top => order_rest(LIBRARY_TOP, seat, c, t)?,
+        Rest::BottomChosen => order_rest(LIBRARY_BOTTOM, seat, c, t)?,
         Rest::Exile => {}
+        // CR 401.4: the cards not taken have not moved.
+        Rest::Stay => {}
     }
+    Ok(())
+}
+
+/// The picks in `s0` onto the battlefield under `seat`, each with `count`
+/// counters of `counter` as it enters (CR 110.2a, 122.6, 614.1c). The picks
+/// are copied to a free set register for the loop, and `s0` collects the
+/// objects that arrive, for a later instruction that reads them (CR 608.2c,
+/// 400.7, `created`).
+fn put_with_counters(
+    tapped: bool,
+    (counter, count): (gx_ir::effect::Counter, &Value),
+    seat: &str,
+    r: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let id = crate::routine::counter::of(counter)?;
+    let enter = u16::from(id) | crate::routine::put_counter::flag::ENTERING;
+    let n = crate::routine::value::amount(count, c, t)?;
+    let from = crate::routine::sacrifice::free_set(t, "look")?;
+    t.lines.push(format!("SET_OP s{from}, s0, #1"));
+    t.lines.push("COLLECT_NEXT s0".into());
+    t.lines.push("BATCH_OPEN".into());
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!(
+        "PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{}",
+        u8::from(tapped)
+    ));
+    t.lines.push(format!("ADD_COUNTERS r{r}, #{enter}, {n}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines.push("BATCH_CLOSE".into());
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s{from}, #{end}");
+    }
+    t.found_live = false;
     Ok(())
 }
 

@@ -40,6 +40,25 @@ pub(super) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
 /// effect's index and [`ENTERED`] (CR 608.2c, 611.2c, 400.7). Any other read of
 /// such a move keeps its refusal.
 pub(super) fn run(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    // The arrivals still on the battlefield: the same objects, read where they
+    // are (CR 400.7).
+    if kind(n) == Some("InZone") && args(n).get("zone").and_then(Value::str) == Some("Battlefield") {
+        let t = args(n).get("objects").unwrap_or(&Value::Null);
+        return Ok(transition(ins, j, t)?
+            .map(|m| with(n, "args", with(args(n), "objects", m))));
+    }
+    transition(ins, j, n)
+}
+
+/// Whether `v` is `InZone { zone: Battlefield, objects }` over a `Transition`
+/// [`run`] marked.
+pub(super) fn marked_in_zone(v: &Value) -> bool {
+    let a = args(v);
+    a.get("zone").and_then(Value::str) == Some("Battlefield")
+        && a.get("objects").is_some_and(|t| t.get(ENTERED).is_some() && t.get(EFFECT).is_some())
+}
+
+fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let op_j = args(&ins[j]).get("operation").unwrap_or(&Value::Null);
     if kind(n) != Some("Transition")
         || n.get(EFFECT).is_some()
@@ -58,6 +77,12 @@ pub(super) fn run(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     };
     let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
     let o = args(op);
+    // A look chain whose take enters with counters is one effect that
+    // answers for its `Move`'s result (CR 122.6, 701.20a).
+    if kind(op) == Some("GxLookArrange") && o.get("counter").is_some() {
+        let idx = i64::try_from(instructions(&ins[..i])?.len()).map_err(|_| shape("this way source"))?;
+        return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
+    }
     if kind(op) != Some("Move")
         || kind(o.get("objects").unwrap_or(&Value::Null)) != Some("Zone")
         || o.get("destination").and_then(|d| d.get("Battlefield")).is_none()

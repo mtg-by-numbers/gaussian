@@ -1833,8 +1833,11 @@ is left out whole, named in `Dungeons::left_out` with the kinds that refused it.
 `Triggered` ability of `TriggerEvent::Room { name, leads_to }` (a lane, `lanes/dungeon.rs`); the
 compile gives the face one trigger row per room, in order, of `On::Room` (an inert row: the
 engine pends a room's ability itself, above) and `Row::dungeon`, the mask of each room's arrows,
-by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each) and
-every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
+by room name. A face holds at most eight rooms (`spell::MAX_TRIGGERS`, one trigger each: the
+routine id of a trigger packs eight to a row, `RealBook::trigger_by_routine`), so the initiative's
+dungeon, which has nine, lowers (its last room is `Library::RevealArrangeCounters`, a reveal whose
+card enters with counters and `Rest::Stay`) and refuses to compile (`engine:triggers per face`) until
+the routine id packing grows; every arrow leads to a later room (`gx_prog::dungeon::Dungeon::new`); anything else refuses by
 name. `RealBook::dungeons` lists the rows that hold a graph, the card id the row's. "Venture into
 the dungeon" is `Effect::Venture(player)`, compiled to `VENTURE player, #0`. The release's flag for
 a dungeon begun only by name (`Unique` of `VentureOnlyByName`) lowers to `Keyword::VentureOnlyByName`
