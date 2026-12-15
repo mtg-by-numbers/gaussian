@@ -1214,6 +1214,9 @@ reversed; the seat can activate it again with priority (CR 734.2).
 points here). A mana ability activated during the failed cast is kept when it
 did one of the first four things below (or its mana was spent by a kept one), and is reversed otherwise (CR 734.1):
 
+<details>
+<summary>What a rolled-back cast keeps: 6 classes</summary>
+
 | Class | Kept | Example |
 |---|---|---|
 | A card moved to a library | yes | a sacrificed source a replacement sends to its owner's library |
@@ -1222,6 +1225,8 @@ did one of the first four things below (or its mana was spent by a kept one), an
 | Library cards revealed | yes | the reveal a replacement adds as a card joins a library |
 | Mana spent on another mana ability that was kept | yes | every earlier mana ability of the cast, when a kept one paid a mana cost |
 | Anything else: tapping, life paid, a sacrifice to the graveyard, a card revealed from a hand | no | undone with the mark; the card or permanent is as before |
+
+</details>
 
 734.1 makes reversal optional, so keeping a reversible ability is legal and
 never wrong; reversing a kept one is. A card cast from exile face down turns
