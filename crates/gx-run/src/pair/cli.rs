@@ -13,7 +13,7 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR [--decks A,B,C,D]] [--standins true] [SETTINGS]
        pair --self-check NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR [--decks A,B,C,D]]
-       each form also takes [--defaults K=V;...] [--report qgap]
+       each form also takes [--defaults K=V;...] [--report qgap|reuse]
 
   --candidate NAME  the arm the scores are about
   --field NAME      the arm in the other three seats
@@ -70,6 +70,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     (runs/README.md, \"Search seat roles and layers\")
   --report qgap     after the cost row, each tree arm's root Q-gap (best minus
                     chosen), chosen visit share and Q span (report only)
+  --report reuse    after the cost row, per tree arm, the share of a search's budget
+                    its last tree kept under the line played (report only)
   --record DIR      every game as a gxgame/1 frame in DIR/<result stem>.gxgame
                     (a path under target/; off by default)
   --train-record DIR the first-listed arm's searched decisions as a gxtrain/1
@@ -212,6 +214,7 @@ struct RawFlags {
     seats_self_check: bool,
     defaults: Option<String>,
     qgap: bool,
+    reuse: bool,
     record: Option<PathBuf>,
     train: Option<PathBuf>,
     encoder: Option<String>,
@@ -254,6 +257,7 @@ impl Default for RawFlags {
             seats_self_check: false,
             defaults: None,
             qgap: false,
+            reuse: false,
             record: None,
             train: None,
             encoder: None,
@@ -428,7 +432,8 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
         "--seats" => raw.seats = Some(parse_seats(value)?),
         "--report" => match value.as_str() {
             "qgap" => raw.qgap = true,
-            _ => return Err(format!("--report {value}: qgap is the one report")),
+            "reuse" => raw.reuse = true,
+            _ => return Err(format!("--report {value}: qgap or reuse expected")),
         },
         "--standins" => {
             raw.standins = match value.as_str() {
@@ -589,6 +594,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         seats,
         seats_self_check: raw.seats_self_check,
         qgap: raw.qgap,
+        reuse: raw.reuse,
         record: raw.record,
         train: raw.train,
         encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),

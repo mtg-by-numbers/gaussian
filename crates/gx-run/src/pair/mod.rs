@@ -135,6 +135,8 @@ struct Args {
     seats_self_check: bool,
     /// `--report qgap`: print each tree arm's root Q-gap histograms.
     qgap: bool,
+    /// `--report reuse`: print each tree arm's kept share of the budget.
+    reuse: bool,
     /// `--record DIR`: where the run's game record goes.
     record: Option<PathBuf>,
     /// `--train-record DIR`: where the run's training record goes.
@@ -541,9 +543,7 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String
     if let Some(cost) = search_arm::report().filter(|_| !share::batch()) {
         println!("{cost}");
     }
-    if a.qgap && !share::batch() {
-        println!("{}", search_arm::qgap::report());
-    }
+    print_reports(a);
     for line in w.finish()? {
         println!("{line}");
     }
@@ -557,6 +557,16 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<u64, String
 /// before the end of its seed range: the intervals beside it are over the
 /// seeds read, and they lean away from the null at a stop, so the verdict is
 /// the reading (design.md section 3.6). Empty otherwise.
+/// The `--report` blocks the run asked for, after the cost row (not in a batch).
+fn print_reports(a: &Args) {
+    if a.qgap && !share::batch() {
+        println!("{}", search_arm::qgap::report());
+    }
+    if a.reuse && !share::batch() {
+        println!("{}", search_arm::reuse::report());
+    }
+}
+
 fn stop_note(a: &Args, last: Option<u64>) -> String {
     match last {
         Some(s) if a.seq.is_some() && s < a.seeds.1 => {
@@ -699,6 +709,9 @@ fn self_check(rows: &[Row], a: &Args, win_share: Estimate, place: Estimate) -> R
 /// arms of `policies` at the seats.
 pub fn run(argv: &[String], policies: &Policies) -> Result<(), String> {
     let args = parse(argv)?;
+    if args.reuse {
+        search_arm::reuse::enable();
+    }
     execute_live(policies, &args, argv)
 }
 
@@ -721,6 +734,9 @@ pub fn main_with(policies: &Policies) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if args.reuse {
+        search_arm::reuse::enable();
+    }
     match execute_live(policies, &args, &argv) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

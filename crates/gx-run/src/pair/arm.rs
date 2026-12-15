@@ -79,6 +79,9 @@ pub trait Arm {
     fn take_root(&mut self) -> Option<gx_search::tree::Outcome> {
         None
     }
+    /// The game answered `dec` with `codes[i]`, before it is applied (read
+    /// only; `pair --report reuse`). Called for every seat's decision.
+    fn saw(&mut self, _g: &St, _dec: &Decision, _codes: &[u32], _i: u16) {}
 }
 
 /// Any registered policy, as an [`Arm`].
@@ -140,6 +143,10 @@ impl Arm for Twin<'_> {
 
     fn take_root(&mut self) -> Option<gx_search::tree::Outcome> {
         self.inner.take_root()
+    }
+
+    fn saw(&mut self, g: &St, dec: &Decision, codes: &[u32], i: u16) {
+        self.inner.saw(g, dec, codes, i);
     }
 }
 
