@@ -192,7 +192,7 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
 
 Each verb has a fixed argument shape: `play @h [face N]`; `cast @h` then key and value
 pairs (`mode`, `x`, `target`, `divide`, `pay`, `face N`, `as half|inset`);
-`activate @h [ability N]` then `target`, `sacrifice @h` and `discard @h` pairs;
+`activate @h [ability N]` then `target`, `sacrifice @h`, `discard @h` and `pay @m` pairs;
 `choose target SEAT|@h`;
 `attack @h SEAT|@h` or `attack done`; `block @h @h` or `block done`; `pass-to
 SEAT STEP`; `op NAME` with `NAME` in UPPER_SNAKE from `gx-prog::op`. `op NAME @a
@@ -215,7 +215,9 @@ cast answers it and pays from the pool (601.2h).
 as a mana ability or onto the stack as the engine lists it (602.2, 605.3b),
 then answers each `target SEAT|@h` pair (602.2b, 601.2c) and each `sacrifice
 @h` or `discard @h` pair, the object chosen for a cost part, in the order the
-Activate frame asks (targets first, then the cost parts). `choose target
+Activate frame asks (targets first, then the cost parts); a `pay @m` pair activates
+the mana ability of `@m` in the activation's mana window, and the `sacrifice @h` or
+`discard @h` after it is that mana ability's own cost (601.2g, 605.3a). `choose target
 SEAT|@h` answers a triggered ability's target decision as it is put on the
 stack (603.3d); the code is the slot + 16, as a cast's target. `attack
 @h SEAT|@w` answers the declare attackers decision with that creature attacking
