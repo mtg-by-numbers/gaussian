@@ -64,7 +64,7 @@ pub(super) fn has_double(x: &Continuous) -> bool {
 pub(super) fn load_size(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     use gx_prog::filter::prop;
     let (rp, rt) = X_REGS;
-    if c.targets > rp || t.next > rp {
+    if t.held(c) > rp || t.next > rp {
         return Err("engine:effect X registers".into());
     }
     t.lines.push(format!("GET r{rp}, {o}, #{}", prop::POWER));
