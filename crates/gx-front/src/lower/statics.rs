@@ -63,7 +63,9 @@ pub(super) mod yard;
 /// `Expr::StartingLife` is read only as the `Add` base of a `Compare` test
 /// ([`starting_bonus`]); it is never a number expression in the IR (CR
 /// 119.1, 103.4).
-pub const KINDS: [&str; 43] = [
+pub const KINDS: [&str; 44] = [
+    // "As long as it's attacking alone" (CR 506.6), `object::matches`.
+    "ObjectState::AttackingAlone",
     "Ability::Static",
     "Ability::Conditional",
     "StaticKind::Ordinary",
