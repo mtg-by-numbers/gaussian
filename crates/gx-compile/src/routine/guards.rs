@@ -13,7 +13,6 @@
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
-use gx_prog::op::REGS;
 
 use super::{Compiled, Text, amount};
 use crate::filter::Refusal;
@@ -87,9 +86,14 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
 
 /// Whether an object reference is one a loop can skip as an identity
 /// (`Not(SameObject(o))`, CR 109.2). The source's card is not one: no routine
-/// holds it, so it stays in the filter as an atom (CR 400.7).
+/// holds it, so it stays in the filter as an atom (CR 400.7); the same goes for
+/// the card the source became (`SourceBecame`, CR 400.7e). The event's new
+/// object is one: the skip reads it by `FOLLOW` (CR 603.6c).
 fn skippable(o: &ObjRef) -> bool {
-    matches!(o, ObjRef::Source | ObjRef::Target(_))
+    matches!(
+        o,
+        ObjRef::Source | ObjRef::Target(_) | ObjRef::EventDestination
+    )
 }
 
 pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
@@ -104,32 +108,24 @@ pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
 /// allocating one shared scratch register from `next` when non-empty.
 /// Returns the holes for [`patch_skips`].
 pub(crate) fn emit_skips(
-    lines: &mut Vec<String>,
-    next: &mut u8,
+    t: &mut Text<'_>,
     loop_reg: u8,
     excluded: &[ObjRef],
 ) -> Result<Vec<usize>, Refusal> {
     if excluded.is_empty() {
         return Ok(Vec::new());
     }
-    let k = *next;
-    if u16::from(k) >= REGS {
-        return Err("compile:registers".into());
-    }
-    *next += 1;
+    let k = t.reg()?;
     let mut skips = Vec::with_capacity(excluded.len());
     for &ex in excluded {
         let ex_op = match ex {
             ObjRef::Source => "ctx.self".to_owned(),
             ObjRef::Target(i) | ObjRef::TargetBecame(i) => format!("r{i}"),
             ObjRef::AttachedToSource => {
-                let tmp = *next;
-                if u16::from(tmp) >= REGS {
-                    return Err("compile:registers".into());
-                }
-                *next += 1;
-                lines.push(format!("GET r{tmp}, ctx.self, #{}", prop::ATTACHED));
-                lines.push(format!("LOAD r{k}, #0"));
+                let tmp = t.reg()?;
+                t.lines
+                    .push(format!("GET r{tmp}, ctx.self, #{}", prop::ATTACHED));
+                t.lines.push(format!("LOAD r{k}, #0"));
                 format!("r{tmp}")
             }
             ObjRef::SourceCard => return Err("compile:source card as an object".into()),
@@ -137,16 +133,16 @@ pub(crate) fn emit_skips(
             ObjRef::AttachedToSourceLki => {
                 return Err("engine:attached to source lki not built".into());
             }
+            // CR 400.7e: found by the source-card atom, never skipped by identity.
             ObjRef::SourceBecame => {
                 return Err("engine:object after a move not built: skip source".into());
             }
-            ObjRef::EventDestination => {
-                return Err("engine:object after a move not built: skip event".into());
-            }
+            // CR 400.7, 603.6c: the object the event's move made.
+            ObjRef::EventDestination => super::event_destination(t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
         };
-        lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
-        skips.push(skip_hole(lines, k, true));
+        t.lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
+        skips.push(skip_hole(&mut t.lines, k, true));
     }
     Ok(skips)
 }
