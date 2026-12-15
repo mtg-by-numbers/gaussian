@@ -16,11 +16,14 @@ use super::{
     sacrifice, seats,
 };
 use crate::filter::Refusal;
-use gx_ir::effect::Recipient;
+use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
-use gx_ir::shield::CreatedShield;
+use gx_ir::shield::{CreatedShield, RedirectTo};
 use gx_ir::value::Value;
-use gx_prog::op::{SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, SHIELD_PLAIN, choose_objs};
+use gx_prog::op::{
+    SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, SHIELD_ONCE_SOURCE_ANY_YOU, SHIELD_ONCE_SOURCE_YOU,
+    SHIELD_PLAIN, SHIELD_REDIRECT_THIS, SHIELD_REDIRECT_YOU, choose_objs,
+};
 
 /// `remaining` of a shield that prevents all of an amount (07-shield.toml).
 pub const SHIELD_ALL: u16 = 0xFFFF;
@@ -50,6 +53,7 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
 pub(super) fn prevent_next(
     to: &Recipient,
     amount: &Value,
+    dest: Option<RedirectTo>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -59,11 +63,21 @@ pub(super) fn prevent_next(
     if n <= 0 {
         return Err("engine:prevent next zero".into());
     }
-    let Some(n) = u16::try_from(n).ok().filter(|&v| v < SHIELD_ALL) else {
+    // A redirect of all the damage this turn names `u16::MAX` (CR 614.9).
+    let Some(n) = u16::try_from(n)
+        .ok()
+        .filter(|&v| v < SHIELD_ALL || dest.is_some())
+    else {
         return Err("engine:prevent next amount".into());
     };
+    let form = match dest {
+        None => SHIELD_PLAIN,
+        Some(RedirectTo::Source) => SHIELD_REDIRECT_THIS,
+        Some(RedirectTo::Controller) => SHIELD_REDIRECT_YOU,
+        Some(RedirectTo::AttachedHost) => return Err("engine:redirect to the host".into()),
+    };
     let alone = t.batched;
-    let op = |o: &str| format!("SHIELD {o}, #{n}, #{SHIELD_PLAIN}");
+    let op = |o: &str| format!("SHIELD {o}, #{n}, #{form}");
     match to {
         Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
         Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
@@ -85,6 +99,7 @@ pub(super) fn prevent_next(
 pub(super) fn prevent_next_from_chosen_source(
     sources: &Filter,
     to: Option<&Recipient>,
+    dest: Option<RedirectTo>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -105,11 +120,16 @@ pub(super) fn prevent_next_from_chosen_source(
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     let head = t.pc();
     t.lines.push(String::new());
-    let op = |rec: &str| format!("SHIELD {rec}, r{o}, #{SHIELD_ONCE_SOURCE}");
+    // The row keeps the chosen source, so a redirect goes to its controller only.
+    let (fixed, any) = match dest {
+        None => (SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY),
+        Some(RedirectTo::Controller) => (SHIELD_ONCE_SOURCE_YOU, SHIELD_ONCE_SOURCE_ANY_YOU),
+        Some(_) => return Err("engine:redirect from a chosen source to this".into()),
+    };
+    let op = |rec: &str| format!("SHIELD {rec}, r{o}, #{fixed}");
     match to {
         None => {
-            t.lines
-                .push(format!("SHIELD #0, r{o}, #{SHIELD_ONCE_SOURCE_ANY}"));
+            t.lines.push(format!("SHIELD #0, r{o}, #{any}"));
         }
         Some(Recipient::Target(i)) => one_obj(ObjRef::Target(*i), false, false, t, op)?,
         Some(Recipient::Objects(ObjSet::One(oref))) => one_obj(*oref, false, false, t, op)?,
@@ -124,4 +144,21 @@ pub(super) fn prevent_next_from_chosen_source(
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
     Ok(())
+}
+
+/// Compiles `Effect::RedirectNext` (CR 614.9, 615.7): its shield, whose rows
+/// deal the damage they cover to `dest` instead.
+pub(super) fn redirect_next(
+    shield: &Effect,
+    dest: RedirectTo,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match shield {
+        Effect::PreventNext { to, amount } => prevent_next(to, amount, Some(dest), c, t),
+        Effect::PreventNextFromChosenSource { sources, to } => {
+            prevent_next_from_chosen_source(sources, to.as_ref(), Some(dest), c, t)
+        }
+        _ => Err("engine:redirect shield".into()),
+    }
 }

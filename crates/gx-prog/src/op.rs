@@ -64,3 +64,13 @@ pub const SHIELD_PLAIN: u16 = 0x80;
 pub const SHIELD_ONCE_SOURCE: u16 = 0x81;
 /// `SHIELD` form: single-event (`ONCE`) chosen-source shield for any recipient (CR 615.6, 615.8).
 pub const SHIELD_ONCE_SOURCE_ANY: u16 = 0x82;
+/// `SHIELD` form: a plain shield row whose damage is dealt to the creating
+/// permanent instead of the recipient (CR 614.9; its `rider` holds the redirect routine).
+pub const SHIELD_REDIRECT_THIS: u16 = 0x90;
+/// `SHIELD` form: a plain shield row whose damage is dealt to the creating
+/// effect's controller instead (CR 614.9).
+pub const SHIELD_REDIRECT_YOU: u16 = 0x91;
+/// `SHIELD` form: `SHIELD_ONCE_SOURCE` that redirects to the controller (CR 614.9).
+pub const SHIELD_ONCE_SOURCE_YOU: u16 = 0x92;
+/// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` that redirects to the controller (CR 614.9).
+pub const SHIELD_ONCE_SOURCE_ANY_YOU: u16 = 0x93;

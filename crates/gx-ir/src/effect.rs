@@ -15,16 +15,8 @@ mod destination;
 pub use destination::Destination;
 mod mana;
 pub use mana::Mana;
-mod choose_act;
-pub use choose_act::{ChooseAct, ChooseActKind};
-mod choose_rest;
-pub use choose_rest::{ChooseRest, RestChooser};
-mod choose_kinds;
-pub use choose_kinds::{ChooseKinds, KindsChooser};
-mod choose_each;
-pub use choose_each::{ChooseEach, EachChooser, EachSeats};
-mod choose_cards;
-pub use choose_cards::ChooseCards;
+mod choose;
+pub use choose::*;
 mod copy_spell;
 pub use copy_spell::{CopySpell, CopySpellTo, CopyTo};
 mod recipient;
@@ -741,4 +733,15 @@ pub enum Effect {
     /// damage to them" is this over the damage and the destroy. The steps
     /// name their own players.
     MayByElse(crate::filter::PlayerRef, Box<[Vec<Effect>; 2]>),
+    // #3479, appended
+    /// A shield (`PreventNext` or `PreventNextFromChosenSource`) that gives the
+    /// damage it covers a new recipient instead of preventing it (CR 614.9,
+    /// 615.7): the permanent that made it, or the controller of the effect. An
+    /// amount of `u16::MAX` is all the damage this turn.
+    RedirectNext {
+        /// The shield: which damage, to whom, how much.
+        shield: Box<Effect>,
+        /// Where the covered damage goes.
+        dest: crate::shield::RedirectTo,
+    },
 }
