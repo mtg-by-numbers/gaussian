@@ -70,6 +70,7 @@
 
 use crate::game::{Cur, End, fnv64, framed, text, var};
 
+pub mod fast;
 pub mod search;
 mod zst;
 pub use zst::{ZSTD_LEVEL, ZSTD_MAGIC, ZstdWriter, compress, decompress, is_zstd};
@@ -232,6 +233,7 @@ fn zz(out: &mut Vec<u8>, v: i64) {
     var(out, ((v << 1) ^ (v >> 63)) as u64);
 }
 
+#[inline(always)]
 fn unzz(u: u64) -> i64 {
     (u >> 1) as i64 ^ -((u & 1) as i64)
 }
