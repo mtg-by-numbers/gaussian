@@ -46,6 +46,17 @@ pub(crate) fn energy_most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     super::costs::energy_most(cx, seat, ab.costs)
 }
 
+/// Whether `seat` can pay `ab`'s `LIFE_VALUE` legs for `units` units of the
+/// amount a payment read (CR 119.4, 118.12).
+pub(crate) fn life_value_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    ab: &Ability<'_>,
+    units: u32,
+) -> bool {
+    super::costs::life::value_payable(cx, seat, ab.costs, units)
+}
+
 /// [`ready`] for a cost with hybrid or Phyrexian symbols: some assignment of
 /// them pays (CR 107.4e, 602.2b, 118.3).
 pub(crate) fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

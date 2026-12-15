@@ -1,8 +1,10 @@
 //! "Pay half your life, rounded up" as a cost (`spell_legs::LIFE_HALF`, CR
 //! 119.4, 107.1a, 118.3), in an activated ability and in a resolving payment;
-//! other computed life amounts stay refused `engine:cost life`, and a counter
-//! put on the source in a resolving payment is the activation's leg (CR 118.3,
-//! 122.6). Hand-built IR only.
+//! other computed life amounts stay refused `engine:cost life activation` in an
+//! activation and, in a resolving payment, are the amount read as it is paid
+//! (`spell_legs::LIFE_VALUE`, CR 118.12, 608.2c); a counter put on the source
+//! in a resolving payment is the activation's leg (CR 118.3, 122.6).
+//! Hand-built IR only.
 
 gx_alloc::install!();
 
@@ -108,11 +110,42 @@ fn other_fractions_of_life_stay_refused() {
             activated(life_over(d, r)),
             Err("engine:cost life activation".to_owned())
         );
-        assert_eq!(
-            paid(life_over(d, r)),
-            Err("engine:cost life payment".to_owned())
-        );
     }
+}
+
+/// CR 118.12, 608.2c, 119.4: "pay life equal to its power" in a resolving
+/// payment reads the amount into a register and pays it as one `LIFE_VALUE`
+/// leg, both ops scaled by that register; the fixed and half legs are not it.
+#[test]
+fn a_value_of_life_is_read_as_the_payment_is_made() {
+    use gx_ir::filter::ObjRef;
+    let power = Value::Expr(Box::new(Expr::Of(
+        gx_ir::filter::Prop::Power,
+        ObjRef::Source,
+    )));
+    let w = paid(CostPart::PayLife(power)).expect("compiles");
+    assert_eq!(w.first(), Some(&1), "{w:?}");
+    assert_eq!(
+        w.get(3),
+        Some(&(u32::from(spell_legs::LIFE_VALUE) | 1 << 16)),
+        "{w:?}"
+    );
+    // Life divided by three is a computed amount too.
+    let w = paid(life_over(3, Round::Up)).expect("compiles");
+    assert_eq!(w.get(3), Some(&(u32::from(spell_legs::LIFE_VALUE) | 1 << 16)));
+}
+
+/// The announced X is a pick, not a read; an activation never reads a value.
+#[test]
+fn a_value_of_life_stays_refused_where_it_is_not_read() {
+    assert_eq!(
+        paid(CostPart::PayLife(Value::X)),
+        Err("engine:cost life payment".to_owned())
+    );
+    assert_eq!(
+        activated(life_over(3, Round::Up)),
+        Err("engine:cost life activation".to_owned())
+    );
 }
 
 /// CR 118.3, 122.6: "put a charge counter on this" is a payment's

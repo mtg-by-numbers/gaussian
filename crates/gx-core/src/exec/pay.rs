@@ -409,7 +409,10 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let gone = activate::cost_only::source_gone(cx, src, &ab);
-    if gone || !activate::cost_only::ready_any(cx, seat, src.slot, &ab)? {
+    // CR 118.12, 119.4: "pay life equal to ...", the amount read as the payment
+    // is made; more life than the payer has is not offered.
+    let short = !activate::cost_only::life_value_ready(cx, seat, &ab, n.unwrap_or(0));
+    if gone || short || !activate::cost_only::ready_any(cx, seat, src.slot, &ab)? {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         // Engine point (CR 400.7): a payment that moves a source that left
         // counts as made, though nothing moved.

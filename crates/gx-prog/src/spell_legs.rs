@@ -172,6 +172,12 @@ pub const TAP_HOST: u8 = 55;
 /// decision. Unlike crew's, its picks never take the "crews Vehicles as though
 /// its power were 2 greater" bonus (CR 702.122a), which is crew's alone.
 pub const TAP_POWER_SADDLE: u8 = 56;
+/// Pay `n` life for each unit of the amount a resolving payment reads as it is
+/// made (CR 118.12, 608.2c, 119.4): the count the payment's register holds
+/// (`exec::pay` `SCALE_AT`; `gx-compile` `routine::pay`), "you may pay life
+/// equal to its power". Only a resolving payment carries it. 0 pays nothing;
+/// an amount above the payer's life total cannot be paid (CR 119.4).
+pub const LIFE_VALUE: u8 = 57;
 
 /// Whether `k` is a tap-for-total-power leg, crew's or saddle's (CR 702.122a, 702.171a).
 pub const fn taps_power(k: u8) -> bool {
