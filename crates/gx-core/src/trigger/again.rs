@@ -10,7 +10,7 @@
 use super::observe::Seen;
 use super::{Match, Matches, TrigError, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, status};
 use gx_view::chars::{self, ch_flag};
@@ -21,7 +21,7 @@ use gx_view::trig_index::{ABILITY_RECORD, flags};
 const MAX_ROWS: u8 = 8;
 
 /// Pushes match `m` of entry `e` once more for each additional trigger
-/// ([`extra`]); a damage row is not read yet (its causes follow).
+/// ([`extra`]).
 #[cold]
 #[inline(never)]
 pub(super) fn repeat<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -75,7 +75,7 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             break;
         };
         let si = usize::from(si);
-        let Some((card, face, you)) = ({
+        let Some((card, face, you, obj)) = ({
             let r = g.regions();
             r.slots.get(si).and_then(|slot| {
                 let live = slot.status & (status::PHASED_OUT | status::FACE_DOWN) == 0;
@@ -83,7 +83,13 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 (live && ch.flags & ch_flag::LOST_ALL == 0)
                     .then(|| chars::ability_face(prog, copies, slot, v.chars, si))
                     .flatten()
-                    .map(|(c, f)| (c, f, ch.controller()))
+                    .map(|(c, f)| {
+                        let obj = gx_state::store::ObjRef {
+                            slot: si as u16,
+                            incarnation: slot.incarnation,
+                        };
+                        (c, f, ch.controller(), obj.to_u32())
+                    })
             })
         }) else {
             continue;
@@ -92,23 +98,8 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             let Some(a) = prog.trigger_again(card, face, k) else {
                 break;
             };
-            let slot_src = g.regions().slots.get(src_si);
-            let c = chars::candidate(prog, &src, e.source, &a.sources, slot_src);
-            let cx = FilterCx {
-                controller: you,
-                ..FilterCx::default()
-            };
-            if !pf::test(&a.sources, &c, &cx) {
-                continue;
-            }
-            // "Triggers an additional time" with no cause hears every event the
-            // trigger did; with a cause, only that one. Engine point (CR 603.2d):
-            // the cause is not read.
-            let cause_ok = a.cause.is_none_or(|c| {
-                gx_state::mutant::on("extra-trigger-ignores-cause")
-                    || super::program::cause_ok(g, d, prog, &c, e, at, you)
-            });
-            if cause_ok {
+            let who = (you, obj);
+            if row_ok(g, d, prog, (e, at), (&src, src_si), (&a, who)) {
                 count += 1;
             }
         }
@@ -118,4 +109,107 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return count * count;
     }
     count
+}
+
+/// Whether extra-trigger row `a` of the permanent `who` (its controller, its
+/// object) applies to entry `e`, whose source's characteristics are `src` in
+/// slot `src_si`, for the event at `at`.
+fn row_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (e, at): (&TrigEntry, &Seen<'_>),
+    (src, src_si): (&gx_state::store::d06_layers::ChEntry, usize),
+    (a, (you, obj)): (&gx_prog::again::Again, (u8, u32)),
+) -> bool {
+    let slot_src = g.regions().slots.get(src_si);
+    let c = chars::candidate(prog, src, e.source, &a.sources, slot_src);
+    // "Another creature", "a creature of the chosen type": the filter reads
+    // the extra-trigger permanent as its source (CR 113.7).
+    let attached = if a.sources.reads_attached() {
+        super::attached_of(g.regions().slots, obj)
+    } else {
+        0
+    };
+    let mut cx = FilterCx {
+        controller: you,
+        // Engine point (CR 603.2d): "another" cannot tell the permanent.
+        source: if gx_state::mutant::on("extra-trigger-source-unread") {
+            0
+        } else {
+            obj
+        },
+        attached,
+        ..FilterCx::default()
+    };
+    if a.sources.reads_chosen() {
+        crate::chosen::fill_cx(g, &mut cx);
+    }
+    // "Triggers an additional time" with no cause hears every event the
+    // trigger did; with a cause, only that one. Engine point (CR 603.2d): the
+    // cause is not read.
+    pf::test(&a.sources, &c, &cx)
+        && a.cause.is_none_or(|c| {
+            gx_state::mutant::on("extra-trigger-ignores-cause")
+                || cause_ok(g, d, prog, &c, e, at, you)
+        })
+}
+
+/// Whether the event at `at` is the cause an extra-trigger row names (CR 603.2d):
+/// an event of the kind `c.on` names (a zone change of its class), then the
+/// row's seat, relation and filter tests as for a trigger row, read for `you`,
+/// the extra-trigger permanent's controller, and for the ability entry `e`
+/// triggers.
+fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    c: &gx_prog::again::Cause,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    you: u8,
+) -> bool {
+    let ev = at.ev;
+    if let Some(k) = cause_kind(c.on) {
+        if ev.event_kind() != Some(k) {
+            return false;
+        }
+    } else {
+        if ev.event_kind() != Some(K::ZoneMove) {
+            return false;
+        }
+        let class = zone::zone_class(
+            ev.cause,
+            at.from,
+            zone::unpack_dest(ev.c()).0,
+            g.regions().n,
+        );
+        if gx_view::trig_index::zone_classes(c.on) & (1 << class as u16) == 0 {
+            return false;
+        }
+    }
+    let t = gx_prog::spell::Trigger {
+        on: c.on,
+        seat: c.seat,
+        this: c.this,
+        filter: c.filter,
+        effect: gx_prog::spell::Spell::default(),
+    };
+    super::program::event_ok(g, d, prog, &t, e, at, you)
+}
+
+/// The event kind of the non-zone events an extra-trigger cause may name
+/// (CR 603.2d): an attack declaration, a draw, a life gain or loss, damage;
+/// `None` for any other row, whose cause is a zone change
+/// (`gx_view::trig_index::zone_classes`) or refused at compile time.
+fn cause_kind(on: gx_prog::spell::On) -> Option<K> {
+    use gx_prog::spell::On;
+    match on {
+        On::Attacks => Some(K::DeclareAttacker),
+        On::Draw => Some(K::Draw),
+        On::GainLife => Some(K::GainLife),
+        On::LoseLife => Some(K::LoseLife),
+        On::Damage => Some(K::DamageDealt),
+        _ => None,
+    }
 }

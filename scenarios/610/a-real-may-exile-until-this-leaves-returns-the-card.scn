@@ -1,0 +1,69 @@
+# A real enchantment (Oracle id baf8310f-5baf-459e-95ae-6b43a1d47e24) whose
+# enters trigger may exile a target creature with toughness 3 or greater until
+# the enchantment leaves the battlefield. Four seats. It enters, p1 targets p2's
+# 2/4 creature (Oracle id 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95) and, asked,
+# says yes: the card is exiled and stays there. Once the enchantment is
+# destroyed the card returns to the battlefield under its owner's control with
+# no ability on the stack (CR 610.3).
+scenario a-real-may-exile-until-this-leaves-returns-the-card
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag effect delayed multiplayer oracle
+def "Tether Lamp" oracle baf8310f-5baf-459e-95ae-6b43a1d47e24
+def "Stone Warden" oracle 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95
+
+[setup]
+card p1 hand "Tether Lamp" as @lamp
+mana p1 {1}{W}
+card p2 battlefield "Stone Warden" as @ward
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lamp battlefield
+decision p1 choose
+offered target @ward
+
+[actions]
+p1 choose target @ward
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @ward exile
+count p2 battlefield 0
+count p1 stack 0
+
+[actions]
+p3 op DESTROY @lamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lamp graveyard
+zone @ward battlefield
+controller @ward p2
+count p1 stack 0

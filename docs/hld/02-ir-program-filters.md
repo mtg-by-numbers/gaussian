@@ -131,6 +131,9 @@ the bucket read. "Dies" compiles to `{Die}`; "leaves the battlefield" to
 
 ![FilterRec, 24 bytes](img/02-filter.svg)
 
+The 24-byte `FilterRec` above is the planned program-table form; it was never
+built. The record as built is in [The filter record as built](#the-filter-record-as-built).
+
 ![Clause, 32 bytes](img/02-clause.svg)
 
 ![Routine, 40 bytes](img/02-routine.svg)
@@ -2105,15 +2108,60 @@ types, relation, subtype and zone into one `u64` the layer walk counts (`gx-comp
 An `ObjSet` lowers in `lower/filter.rs` (`set`); a union of sets counts as a sum only when
 every arm names a different zone, otherwise it refuses as `shape:count union`.
 
+### The filter record as built
+
+A filter is one `gx_prog::filter::Filter`, held inline by the program
+object that owns it and written into a routine's constant pool as words
+(`Filter::encode`, `codec.rs`); `decode` derives the read-sets again, so they
+are never stored. Fields, in order:
+
+<details>
+<summary>Full numbers: the filter record's fields, 6 rows</summary>
+
+| Field | Capacity | What it holds |
+|---|---|---|
+| `clauses`, `n` | 4 | per clause a 128-bit signature `mask` and `want`, and a `patch` (below); a candidate passes a clause when `sig & mask == want` after the patch |
+| `atoms`, `atoms_n` | 4 | residual predicates `kind cmp value`, each with a bit set of the clauses it applies to (no clause: every atom runs) |
+| `needs` | 16 bits | the facts a tester fills before it runs the filter (event group, commander, defender, subtypes, chosen choice, attached, source card, protector, X, computed operands, earlier targets, damage seats, counters); computed once by `with_reads` and `decode`, so each `reads_*` question is one bit test |
+| `chars_reads`, `self_reads`, `ctx_reads` | masks | the `chars` fields and the store facets of the candidate and of the context the filter reads (D12) |
+| `subs`, `subs_n` | 24 ids | subtype ids; one `SUBTYPE_IN` atom names a run of them (`start`, `len`), so "Elf or Goblin or ..." is one atom, not one per subtype (CR 205.3) |
+| `ops`, `ops_n` | 2 | value operands (below) |
+
+</details>
+
+**Patches.** A clause's `patch` is one of nine kinds: none, controller is the
+context's controller or another seat, owner is or is not, and the four
+combined controller-and-owner forms 5 to 8 ("you own and control", CR 108.3,
+109.4). A clause holds one patch, so a clause cannot ask two different
+controller relations.
+
+**Operands.** An atom whose `cmp` carries `OPND0` or `OPND1` compares with the
+operand's value plus its constant. An operand is one of `X` (the announced X,
+CR 107.3a, 601.2b), `REG` (a routine register, CR 608.2h), `COUNT`, `PROP_OF`
+(power, toughness or mana value of the source, a target or the attached
+object), `LIFE`, `MOST` (the greatest value over a set) and `SUM_GROUP` (the
+total over a trigger's event group, CR 603.2c). The site that tests the filter
+evaluates the operand once into the `FilterCx`, then scans: the value never
+depends on the candidate. Another target is an atom (`TARGET_REF`, an earlier
+target's index below four; CR 115.3) read against `FilterCx::targets`.
+
+**Counters.** A `COUNTERS` atom packs a counter-pool id or "any kind" with a
+threshold and takes every comparison (CR 122.1); a static scope that reads it
+re-walks a slot whose counters changed (`AT_SCOPE`, `gx-compile`
+`filter/counters.rs`).
+
+**Where a filter is tested** is the preceding section; which sites read which
+operands is `AT_TARGET`, `AT_ROUTINE` and `AT_SCOPE` in `gx-compile`.
+
 ### Filter capacity: built and open
 
 The record's limits (four clauses, four atoms, one controller-or-owner patch per clause) made
 nine refusal strings grow around five missing capabilities: computed right-hand sides,
 record capacity, static-scope liveness, the Aura's restriction and an earlier target. The
-plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-13. Status at 0d7724f32:
+plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-14. Status at 826b0570e:
 
 <details>
-<summary>Full numbers: filter lanes, built and open, 8 rows</summary>
+<summary>Full numbers: filter lanes, built and open, 11 rows</summary>
 
 | Lane | What | State |
 |---|---|---|
@@ -2121,28 +2169,33 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-13. Status at 
 | FILT-2 | static scopes read tapped, the commander mark and final power or toughness (a rules-layer part applies after every other effect, CR 613.11) | built (#2092) |
 | FILT-3, FILT-4 | an atom's right side is a constant plus operand 0 or 1 (X, a register, a count, a source property, a life total, a greatest value, an event-group total); one prepared context per scan | built (#2168) |
 | FILT-5 to FILT-8 | X in a target filter with a castability mask over X, computed reads at targets and blocks, a routine's computed right side in a register, "another target" as an atom | built (#2194) |
+| FILT-9 | the Aura's restriction as a whole filter, tested at targeting, on entering without being cast and by the state-based action (CR 702.5a, 303.4a, 303.4f, 704.5m) | built (#3163) |
 | FILT-13 | counter filters for +1/+1, -1/-1, any kind and every comparison (CR 122.1) | built (#2455) |
-| FILT-9 | the Aura's restriction as a whole filter, tested at targeting, on entering without being cast and by the state-based action (CR 303.4a, 303.4f, 704.5m) | open: needs an appended IR variant (a protected path, owner decision); `engine:enchant filter` |
-| FILT-10 | a static scope that reaches graveyard cards and the stack | open: `engine:static filter zone` |
-| FILT-11 | the layout doc for the record as built (the 24-byte program-table form was never implemented) | open |
+| FILT-14 | a static scope over counters ("each creature you control with a +1/+1 counter") re-walks a slot whose counters changed | built (`AT_SCOPE`, the scope walk in `gx-view`) |
+| FILT-12 | "as long as you control a [filter]": a static gate over a whole filter, counted by the layer walk (CR 611.3a, 613.8) | partly built: `StaticCond::ControlsWhere` (#2166, opponents #4745); open: `engine:static controls where reads` |
+| FILT-10 | a static scope that reaches graveyard cards and the stack | open: `engine:static filter zone` and `engine:static yard filter` |
+| FILT-11 | this section: the record as built (the 24-byte program-table form was never implemented) | built (this section) |
+| FILT-5b, FILT-6b, FILT-8b | X in sacrifice and discard cost legs and in a cast during a resolution; a trigger's target filter against the total over its event group; "another target" in a routine filter and joint castability for modal and divided spells | open |
 
 </details>
 
 Cards whose first refusal is a filter reason, `cargo test --release -p gx-compile --test tests -- --exact census::census_ratchet`
-over <!--num census.cards-->31,593<!--/num--> pool cards, measured at 0d7724f32: `engine:enchant filter` 35,
-`engine:filter number` 22, `engine:filter same object` 7 (atom 2, site 5), `engine:static filter zone` 5.
-That is 69 against 120 at 2c8ba9840 (when 104 stopped at compile and 16 at lowering); each count is an
-upper bound, because a card reports only its first refusal. `compile:filter clauses`, `patches`,
-`atoms` and the static `tapped`, `commander` and `compare` reasons are at 0 cards. 21 of 256 atom
-kinds are used (`gx-prog/src/filter/atom.rs`).
+over <!--num census.cards-->31,593<!--/num--> pool cards, measured at 826b0570e with release
+`faces-oracle-20261126100203-s240-g0.22.0-r4` (32,722 cards, 22,155 lowered, 21,453 compiled):
+`engine:filter number` 39, `engine:counter filter site` 13, `engine:static controls where reads` 9,
+`engine:filter same object` 9 (atom 3, site 6), `engine:static filter zone` 7 and `engine:static yard filter` 7.
+`engine:enchant filter` is gone from the list (FILT-9). Each count is an upper bound, because a
+card reports only its first refusal. Earlier measurements (0d7724f32: 69 cards of 120 at 2c8ba9840) used an
+older release and are not comparable. `compile:filter clauses` is at 1 card; `patches`, `atoms` and the static
+`tapped`, `commander` and `compare` reasons are at 0.
 
 Open design points: a static scope that compares power or toughness inside layers 1 to 7 is a
 dependency question (CR 613.8) that no refused card needs, so it stays refused; whether the
 count and greatest operands cost enough in real decks to need a listing memo is for the
-lanes' own bench rows (`legal@8`, `derive_dirty1@8`, `real_cmdr_game@4`) to say; counters, "targets any" and name are filter
-atoms the front end still refuses and each needs an IR variant and an owner decision. Six cards stay out on purpose:
-five compare with a property of an object paid as a cost and wait for the paid-object carrier,
-one compares a static scope with a count.
+lanes' own bench rows (`legal@8`, `derive_dirty1@8`, `real_cmdr_game@4`) to say. A filter atom
+for "targets any" is not built and each such atom needs an IR variant and an owner decision.
+`engine:filter number` is refused where an operand has no query yet: the refusals live in
+`filter/operand*.rs`, `routine/operand.rs` and `layout/parts/xtarget.rs` of `gx-compile`.
 
 ## How the reference engines do it
 

@@ -1,0 +1,32 @@
+# Four seats. A real creature (Oracle id bf06d873-08be-4a45-b8fb-fe1dfadc3a39)
+# makes a triggered ability of another Wolf or battle its controller controls
+# trigger an additional time, and has an ability of its own that triggers when
+# another Wolf enters. A real Wolf (Oracle id a1112750-8d38-49e0-ab1c-77110b2bbc4d)
+# enters: its own enters ability pends twice and the first creature's own
+# ability once (CR 603.2d).
+scenario a-real-wolf-doubles-another-wolfs-trigger-but-not-its-own
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger multiplayer oracle
+engine-only "the Wolf is put onto the battlefield by an op: the count of pending triggers is the fact, and casting it adds nothing"
+def "Pack Chief" oracle bf06d873-08be-4a45-b8fb-fe1dfadc3a39
+def "Den Pup" oracle a1112750-8d38-49e0-ab1c-77110b2bbc4d
+
+[setup]
+card p1 battlefield "Pack Chief" as @chief
+card p1 hand "Den Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @pup battlefield
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order

@@ -19,6 +19,14 @@ group! {
     /// "one or more" group, so the last members of a large batch are dropped
     /// (CR 603.2c, 603.2d).
     ExtraCopiesCountAsMembers,
+    /// An extra-trigger permanent's source filter cannot tell the permanent
+    /// from others, so "another creature" includes the permanent itself
+    /// (CR 603.2d).
+    ExtraTriggerSourceUnread,
+    /// Only the first copy of a combat-damage trigger made to happen again
+    /// reads the sum of the batch; the later copies read the first hit
+    /// (CR 603.2c, 603.2d).
+    ExtraCopyDamageSumFirstOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +35,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExtraTriggersMultiply, "extra-triggers-multiply"),
     (M::ExtraTriggerIgnoresCause, "extra-trigger-ignores-cause"),
     (M::ExtraCopiesCountAsMembers, "extra-copies-count-as-members"),
+    (M::ExtraTriggerSourceUnread, "extra-trigger-source-unread"),
+    (M::ExtraCopyDamageSumFirstOnly, "extra-copy-damage-sum-first-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -48,12 +58,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ExtraTriggerIgnoresCause,
         &["603.2d"],
-        &["an-extra-trigger-named-for-creatures-ignores-other-permanents-entering"],
+        &[
+            "an-extra-trigger-named-for-creatures-ignores-other-permanents-entering",
+            "an-extra-trigger-on-an-attack-leaves-an-entering-creature-alone",
+        ],
     ),
     (
         M::ExtraCopiesCountAsMembers,
         &["603.2d"],
         &["extra-copies-leave-room-for-thirty-two-group-members"],
+    ),
+    (
+        M::ExtraTriggerSourceUnread,
+        &["603.2d"],
+        &["a-real-wolf-doubles-another-wolfs-trigger-but-not-its-own"],
+    ),
+    (
+        M::ExtraCopyDamageSumFirstOnly,
+        &["603.2d"],
+        &["two-attackers-hitting-a-seat-give-every-extra-damage-trigger-the-whole-sum"],
     ),
 ];
 
@@ -63,4 +86,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExtraTriggersMultiply, "gx-core::trigger::again"),
     (M::ExtraTriggerIgnoresCause, "gx-core::trigger::again"),
     (M::ExtraCopiesCountAsMembers, "gx-core::trigger::group"),
+    (M::ExtraTriggerSourceUnread, "gx-core::trigger::again"),
+    (M::ExtraCopyDamageSumFirstOnly, "gx-core::trigger::dmgtrig"),
 ];
