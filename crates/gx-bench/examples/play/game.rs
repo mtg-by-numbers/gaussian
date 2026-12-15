@@ -17,6 +17,7 @@ use gx_state::store::n4::Store;
 use super::ledger::{self, Cards};
 use super::live;
 use super::metrics::Metrics;
+use super::peaks::Peaks;
 use super::policy_seat::PolicySeat;
 use super::runfile;
 use super::search::Search;
@@ -218,10 +219,24 @@ pub struct Extras<'a> {
     pub trace: Option<&'a mut Trace>,
     /// Per-seat metrics to add this game to.
     pub metrics: Option<&'a mut Metrics>,
+    /// Pool peaks to add this game to.
+    pub peaks: Option<&'a mut Peaks>,
     /// The policy seats of this game, by seat position.
     pub bots: [Option<PolicySeat>; 4],
     /// The actions this game used, for the card ledger.
     pub ledger: Option<ledger::Game>,
+}
+
+impl Extras<'_> {
+    /// After `d` was answered in `w`: the metrics and the pool peaks read it.
+    fn answered(&mut self, w: &RealWorld, d: &gx_core::control::Decision) {
+        if let Some(m) = self.metrics.as_deref_mut() {
+            m.after(w, d, w.stats.chosen);
+        }
+        if let Some(p) = self.peaks.as_deref_mut() {
+            p.sample(w);
+        }
+    }
 }
 
 /// The play loop's running state, kept outside the loop so a panic leaves it.
@@ -298,9 +313,7 @@ fn drive(
             }
         };
         live::applied(&d);
-        if let Some(m) = x.metrics.as_deref_mut() {
-            m.after(w, &d, w.stats.chosen);
-        }
+        x.answered(w, &d);
         if let Some(t) = x.trace.as_deref_mut() {
             t.answered(w.stats.chosen);
         }
@@ -463,6 +476,9 @@ impl Table {
         };
         if let Some(m) = x.metrics.as_deref_mut() {
             m.end(&w);
+        }
+        if let Some(p) = x.peaks.as_deref_mut() {
+            p.end();
         }
         if let Some(t) = x.trace.as_deref_mut() {
             if let Some(r) = w.reach.as_deref() {

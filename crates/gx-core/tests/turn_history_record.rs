@@ -15,6 +15,7 @@ use gx_prog::op::{assemble, d02_ir_program_filters::Op};
 use gx_prog::spell::{On, Spell, Target, Trigger};
 use gx_state::event::{Event, EventKind as K, emit, open_mark, rollback};
 use gx_state::facts;
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{
     Face, Filter as PartFilter, Op as PartOp, Part, Program, Static, layer, zone_bit,
 };
@@ -83,7 +84,9 @@ impl Program for HistProg {
     fn trigger_by_routine(&self, r: u16) -> Option<Trigger<'_>> {
         (r == DIES_ROUTINE).then(|| self.trigger(DIES_WATCHER, 0, 0)).flatten()
     }
-    fn has_triggers(&self) -> bool { true }
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
+    }
 }
 
 struct Rig {

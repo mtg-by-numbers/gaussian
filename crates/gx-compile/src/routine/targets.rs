@@ -7,17 +7,20 @@
 //! belong to the token's own abilities rather than the enclosing routine
 //! (CR 111.1, 115.1).
 
+mod branch;
 pub(super) mod history;
 mod leaf;
 mod paid_by;
 mod reads;
+use branch::{branches, exclusive_lists, exclusive_modes, for_each_player};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
-use reads::{damage_from, may_by};
+pub(crate) use reads::paid_cond;
+use reads::{damage_from, may_by, note_paid_cond};
 
 mod seam;
 
@@ -52,6 +55,9 @@ struct Seen {
     paid_second: Option<Prop>,
     /// A `Paid` reference in any other position: no engine form (CR 400.7j).
     paid_other: bool,
+    /// The `(cost part, filter)` test `Cond::Is(ObjRef::Paid(k), f)` makes of a
+    /// paid object before it moves (CR 400.7j, 608.2h).
+    paid_cond: Option<(u8, Filter)>,
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
     /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
     paid_attacked: u8,
@@ -60,6 +66,8 @@ struct Seen {
     paid_held: u8,
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
+    /// A read of the event's group (`ObjSet::EventGroup`, [`reads_event_group`]).
+    event_group: bool,
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
     counted: Vec<(Option<Counter>, u8)>,
     /// The history tests a condition makes of a target ([`history`]).
@@ -184,6 +192,13 @@ pub(super) fn reads_outer(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.outer
+}
+
+/// Whether the body reads its trigger event's group (`ObjSet::EventGroup`, CR 603.12).
+pub(super) fn reads_event_group(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.event_group
 }
 
 /// Bit mask of cost part indexes `k` the body reads as an object's power
@@ -328,7 +343,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
-        ObjSet::EventGroup | ObjSet::Held => seen.outer = true,
+        ObjSet::EventGroup => seen.event_group = true,
+        ObjSet::Held => seen.outer = true,
         ObjSet::Created(_) | ObjSet::Found(_) => {}
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
@@ -437,6 +453,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
+            | Expr::SpellsLastTurnMax
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. }
             | Expr::WatchedBy { .. } => {}
@@ -496,6 +513,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
             value(a, seen);
             value(b, seen);
         }
+        Cond::Is(ObjRef::Paid(k), f) => {
+            note_paid_cond(*k, f, seen);
+            filter(f, seen);
+        }
         Cond::Is(o, f) => {
             obj_ref(*o, seen);
             if let ObjRef::Target(i) = *o {
@@ -544,54 +565,6 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::Renowned
         | Cond::TributeNotPaid
         | Cond::DefenderHasMostLife => {}
-    }
-}
-
-/// A conditional's two bodies (CR 608.2c): a return in one branch does not
-/// reach a read in the other, so both are read from the same entry state.
-fn branches(c: &Cond, then: &[Effect], otherwise: &[Effect], seen: &mut Seen) {
-    cond(c, seen);
-    let before = seen.returned;
-    effects(then, seen);
-    let after_then = seen.returned;
-    seen.returned = before;
-    effects(otherwise, seen);
-    seen.returned |= after_then;
-}
-
-/// The modes of a choose-one spell (CR 700.2a): only one happens, so a return
-/// in one mode does not reach a read in another; what follows sees them all.
-fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
-    let before = seen.returned;
-    let mut joined = before;
-    for (_, v) in modes {
-        seen.returned = before;
-        effects(v, seen);
-        joined |= seen.returned;
-    }
-    seen.returned = joined;
-}
-
-/// The two lists of a choose-one instruction (CR 608.2d): only one happens,
-/// as with a modal spell's modes.
-fn exclusive_lists(lists: &[Vec<Effect>], seen: &mut Seen) {
-    let before = seen.returned;
-    let mut joined = before;
-    for v in lists {
-        seen.returned = before;
-        effects(v, seen);
-        joined |= seen.returned;
-    }
-    seen.returned = joined;
-}
-
-/// A body run once per player: walked twice when it returns an object, so a
-/// later player's pass sees what an earlier one returned.
-fn for_each_player(body: &[Effect], seen: &mut Seen) {
-    let before = seen.returned;
-    effects(body, seen);
-    if seen.returned != before {
-        effects(body, seen);
     }
 }
 

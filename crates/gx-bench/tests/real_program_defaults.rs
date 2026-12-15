@@ -29,7 +29,6 @@ const MACROS: &[(&str, &str)] = &[
 
 /// The defaulted methods `RealBook` leaves at the default, each with why that is right.
 const KEPT: &[(&str, &str)] = &[
-    ("features", "derived from the flag methods, which RealBook answers itself"),
     ("is_creature_subtype", "reads `subtype_types`, which RealBook overrides from its subtype table"),
     ("attachment_subtypes", "finds Equipment and Aura by name through `subtype_id_end` and `subtype_name`, both overridden"),
     ("has_chance_rows", "no real card has a coin or die replacement or trigger yet, so false is the answer for every real program until one compiles (CR 705.3, 706.2)"),

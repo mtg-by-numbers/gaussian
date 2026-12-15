@@ -252,6 +252,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
+            | Expr::SpellsLastTurnMax
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. }
             | Expr::WatchedBy { .. } => {}

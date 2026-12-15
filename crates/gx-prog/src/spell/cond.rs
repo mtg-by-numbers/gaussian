@@ -212,6 +212,11 @@ pub const ATTACKERS_ON_DEFENDER: u8 = 47;
 /// enter with the counters (CR 702.104a, 702.104b, 603.4): the source's tribute
 /// mark is not "paid".
 pub const TRIBUTE_UNPAID: u8 = 48;
+/// The most spells any one player cast in the turn before this one (CR 603.4,
+/// 601.2i; the header's `spells_prev_max`) compared by `cmp` with `value`: "if
+/// no spells were cast last turn", "if a player cast two or more spells last
+/// turn".
+pub const SPELLS_LAST_TURN_MAX: u8 = 49;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -265,4 +270,5 @@ pub const ALL: &[(u8, &str)] = &[
     (BLOCK_PAIR_OTHER, "BLOCK_PAIR_OTHER"),
     (ATTACKERS_ON_DEFENDER, "ATTACKERS_ON_DEFENDER"),
     (TRIBUTE_UNPAID, "TRIBUTE_UNPAID"),
+    (SPELLS_LAST_TURN_MAX, "SPELLS_LAST_TURN_MAX"),
 ];

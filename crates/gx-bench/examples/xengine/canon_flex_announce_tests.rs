@@ -18,6 +18,7 @@ use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
 
 use super::super::super::{CanonKind, CanonRunCfg, FollowLog, PayScript, start_engine};
@@ -214,8 +215,11 @@ impl Program for FlexActBook {
         }
     }
 
-    fn has_flex_mana(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: true,
+            ..Features::NONE
+        }
     }
 }
 

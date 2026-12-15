@@ -70,9 +70,6 @@ macro_rules! forward_program {
         fn tally_reads(&$s) -> u64 {
             $inner.tally_reads()
         }
-        fn has_faces(&$s) -> bool {
-            $inner.has_faces()
-        }
         fn part(&$s, routine: u16, part: u8) -> Option<$crate::ce::part::Part> {
             $inner.part(routine, part)
         }
@@ -87,12 +84,6 @@ macro_rules! forward_program {
         }
         fn ability_by_routine(&$s, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
             $inner.ability_by_routine(routine)
-        }
-        fn has_triggers(&$s) -> bool {
-            $inner.has_triggers()
-        }
-        fn has_flex_mana(&$s) -> bool {
-            $inner.has_flex_mana()
         }
         fn features(&$s) -> $crate::ce::part::features::Features {
             $inner.features()

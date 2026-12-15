@@ -159,8 +159,17 @@ const LORDS: &[&str] = &["e3886fe8-9b76-4613-8891-4ec74657c087", "d236b3fc-0d3f-
 
 /// Cards that failed the comparison once, compared first whatever the sample reaches: a card with
 /// subtypes and a static that reduces its boast cost (#5540: the two boards numbered its subtypes
-/// differently, which the comparison read as a difference).
-const FIXED: &[&str] = &["06b77a80-4968-4385-960a-fb66bb4faa94"];
+/// differently, which the comparison read as a difference), and a card that enters with counters
+/// if it was cast from a hand (the copier was cast, but its own program did not read where, so
+/// the copy entered without them; CR 614.12, 601.2a).
+const FIXED: &[&str] = &["06b77a80-4968-4385-960a-fb66bb4faa94", "0b7e950a-89e1-4ec4-94af-5af2f1252b12"];
+
+/// Whether the sample takes the card: one in seven by a hash of its Oracle id (FNV-1a), so a card
+/// that newly compiles or a scenario that is added moves no other card in or out.
+fn sampled(id: &str) -> bool {
+    let h = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    (h >> 32) % 7 == 0
+}
 
 /// A plain creature.
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
@@ -177,7 +186,7 @@ fn compare(mutation: Option<Mutation>, first: &[&str]) -> (usize, Vec<String>) {
     let order: Vec<(usize, &String)> = first
         .iter()
         .filter_map(|f| all.iter().position(|a| a == f).map(|i| (i, &all[i])))
-        .chain(all.iter().enumerate().step_by(7))
+        .chain(all.iter().enumerate().filter(|(_, a)| sampled(a) && !first.contains(&a.as_str())))
         .collect();
     // Cards that do not set up on a battlefield, or that no copier is offered, are passed over.
     let (mut checked, mut diffs, mut seen) = (0, Vec::new(), 0);

@@ -25,8 +25,8 @@ use gx_search::{
 use crate::json::Out;
 use crate::sbagent::msg::{Choose, Clock};
 use crate::shadow::{
-    CombatPlan, Decider, HbotDecider, StagedState, map::CandidateMap, record_combat_code,
-    splitmix64,
+    CombatPlan, Decider, HbotDecider, ShadowSession, ShadowStats, StagedState, map::CandidateMap,
+    multidet, record_combat_code, splitmix64,
 };
 
 const MIX_SIGNALS: [&str; 6] = ["life", "hand", "permanents", "stats", "mana", "net:value"];
@@ -53,6 +53,7 @@ pub struct SearchConfig {
     pub sims: u32,
     pub decision_ms: u64,
     pub min_sims: u32,
+    pub determinizations: u32,
     pub stop_early: bool,
     pub cpuct: Option<u32>,
     pub leaf_mode: Option<LeafMode>,
@@ -66,6 +67,7 @@ impl Default for SearchConfig {
             sims: 100,
             decision_ms: 250,
             min_sims: 16,
+            determinizations: 1,
             stop_early: true,
             cpuct: None,
             leaf_mode: None,
@@ -83,6 +85,7 @@ pub struct SearchStats {
     pub early_stops: u64,
     pub deadline_hits: u64,
     pub deadline_fallbacks: u64,
+    pub determinizations_total: u64,
     pub ms_max: u64,
     pub over_1s: u64,
 }
@@ -91,6 +94,7 @@ impl SearchStats {
         let mut o = Out::new();
         o.obj().uint("deadline_fallbacks", self.deadline_fallbacks);
         o.uint("deadline_hits", self.deadline_hits)
+            .uint("determinizations_total", self.determinizations_total)
             .uint("early_stops", self.early_stops);
         o.uint("ms_max", self.ms_max).uint("over_1s", self.over_1s);
         o.uint("search_calls", self.search_calls)
@@ -100,7 +104,7 @@ impl SearchStats {
 }
 
 #[allow(clippy::disallowed_methods, reason = "anytime deadline is real time")]
-fn now() -> Instant {
+pub(crate) fn now() -> Instant {
     Instant::now()
 }
 
@@ -116,12 +120,12 @@ impl Stop for BudgetStop {
 }
 
 pub struct SearchDecider {
-    cfg: SearchConfig,
+    pub(crate) cfg: SearchConfig,
     spec: Spec,
     leaf_mode: LeafMode,
     reads_keys: bool,
-    stats: SearchStats,
-    hbot_fallback: HbotDecider,
+    pub(crate) stats: SearchStats,
+    pub(crate) hbot_fallback: HbotDecider,
 }
 impl SearchDecider {
     pub fn new(cfg: SearchConfig) -> Result<Self, String> {
@@ -139,7 +143,18 @@ impl SearchDecider {
     pub fn stats(&self) -> &SearchStats {
         &self.stats
     }
-    fn run_search(&mut self, s: &mut StagedState, req: &Choose) -> Outcome {
+    pub(crate) fn finish_decision(&mut self, t0: Instant) {
+        self.stats.search_calls += 1;
+        let ms = t0.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+        self.stats.ms_max = self.stats.ms_max.max(ms);
+        self.stats.over_1s += u64::from(ms >= 1000);
+    }
+    pub(crate) fn run_search_budget(
+        &mut self,
+        s: &mut StagedState,
+        req: &Choose,
+        (sims, dl): (u32, Option<Instant>),
+    ) -> Outcome {
         let _ = gx_view::chars::pull(&s.buf.0, &mut s.buf.1, &s.prog, &mut s.buf.2);
         let facts = facts_for_eval(s, self.reads_keys);
         let eval = self.spec.resolve().with_facts(Arc::clone(&facts));
@@ -148,27 +163,29 @@ impl SearchDecider {
         let root = Root::new(&s.buf.0, &s.buf.1, &s.prog, s.decision, &s.codes);
         let seed = splitmix64(s.seed ^ req.decision.seat_step.wrapping_mul(0x517c_c1b7_2722_0a95));
         let mut cfg = SimConfig::DEFAULT;
-        (cfg.sims, cfg.stop_early, cfg.node_cache) = (self.cfg.sims, self.cfg.stop_early, 0);
+        (cfg.sims, cfg.stop_early, cfg.node_cache) = (sims, self.cfg.stop_early, 0);
         (cfg.opponent_nodes, cfg.max_n, cfg.payment_plans) = (true, true, 1);
         cfg.cpuct = self.cfg.cpuct.unwrap_or(SimConfig::DEFAULT.cpuct);
         cfg.leaf = [Leaf::Mix, Leaf::Played][usize::from(self.leaf_mode == LeafMode::Played)];
+        let mut stop = BudgetStop {
+            deadline: dl,
+            min_sims: self.cfg.min_sims.min(sims),
+        };
+        let out = t.run(&root, &SearchCtx { seed }, &cfg, &mut stop);
+        self.stats.sims_total += u64::from(out.sims);
+        self.stats.early_stops += u64::from(out.stopped_early);
+        self.stats.determinizations_total += 1;
+        out
+    }
+    fn run_search(&mut self, s: &mut StagedState, req: &Choose) -> Outcome {
         let t0 = now();
         let dl =
             effective_ms(self.cfg.decision_ms, &req.clock).map(|m| t0 + Duration::from_millis(m));
-        let mut stop = BudgetStop {
-            deadline: dl,
-            min_sims: self.cfg.min_sims,
-        };
-        let out = t.run(&root, &SearchCtx { seed }, &cfg, &mut stop);
-        self.stats.search_calls += 1;
-        self.stats.sims_total += u64::from(out.sims);
-        self.stats.early_stops += u64::from(out.stopped_early);
-        let ms = t0.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
-        self.stats.ms_max = self.stats.ms_max.max(ms);
-        self.stats.over_1s += u64::from(ms >= 1000);
+        let out = self.run_search_budget(s, req, (self.cfg.sims, dl));
+        self.finish_decision(t0);
         out
     }
-    fn pick_anytime(&mut self, out: &Outcome) -> (u16, Option<Variant>) {
+    pub(crate) fn pick_anytime(&mut self, out: &Outcome) -> (u16, Option<Variant>) {
         if !out.stopped {
             return (out.choice, out.variant);
         }
@@ -264,9 +281,26 @@ impl Decider for SearchDecider {
     fn extra_stats_json(&self) -> Option<String> {
         Some(self.stats.to_json())
     }
+    fn determinizations(&self) -> u32 {
+        self.cfg.determinizations.max(1)
+    }
+    fn decide_multi(
+        &mut self,
+        a: (&ShadowSession, &Choose, u64),
+        st: &mut ShadowStats,
+    ) -> Result<Option<u64>, String> {
+        multidet::choose_priority(self, a, st)
+    }
+    fn plan_combat_multi(
+        &mut self,
+        a: (&ShadowSession, &Choose, (bool, u64), u64),
+        st: &mut ShadowStats,
+    ) -> Result<Option<CombatPlan>, String> {
+        multidet::plan_combat(self, a, st)
+    }
 }
 
-fn play_combat(
+pub(crate) fn play_combat(
     hbot: &mut HbotDecider,
     s: &mut StagedState,
     req: &Choose,

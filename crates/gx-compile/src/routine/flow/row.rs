@@ -115,6 +115,8 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Life(PlayerRef::You) => Fold::Life(cond::LIFE, op, n),
         Expr::Life(PlayerRef::EventSubject) => Fold::Life(cond::EVENT_LIFE, op, n),
         Expr::LowestLife => Fold::Life(cond::LOWEST_LIFE, op, n),
+        // CR 603.4, 601.2i: the most one player cast last turn, read when the event occurs.
+        Expr::SpellsLastTurnMax => Fold::Life(cond::SPELLS_LAST_TURN_MAX, op, n),
         Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
         // CR 603.4, 608.2h: the source's own power (or toughness or mana
         // value), as it is or as it last existed: the source passes a test of

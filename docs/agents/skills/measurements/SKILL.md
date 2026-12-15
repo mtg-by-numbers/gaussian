@@ -21,7 +21,7 @@ Every number here is read from a file or a tool at the moment it is needed: this
 | census: cards that lower and compile | `cargo test -p gx-compile --test tests -- --exact census::census_ratchet --nocapture` | `crates/gx-compile/tests/census.counts` |
 | rule ledger: ids that follow | `cargo run -q -p gx-scenario --bin gx-ledger` | `.spike/ledger.tsv` (generated, never committed) |
 | analytics row for this commit | `python3 -I tools/analytics/analytics.py snapshot` | `docs/hld/spec/analytics.json`, written by the `pins` workflow after every merge to main; `--check` in the gate |
-| stream and store hashes | `cargo test -p gx-bench --test tests stream_hash::` checks the pins; an intended change to the event stream is re-pinned with `GX_STREAM_PIN=1` (it rewrites the file from this run; give the reason in the commit) | the pins in `crates/gx-bench/tests/stream_hash.pins` |
+| stream and store hashes | `cargo test -p gx-bench --test tests stream_hash::` checks the pins; the pins workflow re-pins the file after an intended change to the event stream (`GX_STREAM_PIN=1` writes it); a feature pull request never edits it | the pins in `crates/gx-bench/tests/stream_hash.pins` |
 
 </details>
 

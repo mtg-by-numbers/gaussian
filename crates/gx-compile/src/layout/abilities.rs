@@ -275,7 +275,6 @@ pub(super) fn abilities<'a>(
                 trig.pad(row.triggers.len());
             }
             Ability::Spell(b) => {
-                paid::none(b)?;
                 spell_body = Some(b);
             }
             Ability::Activated { cost, limits, body } => {

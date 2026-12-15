@@ -18,6 +18,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program, Static, static_cond};
 use gx_view::derive::PullCx;
 
@@ -49,7 +50,9 @@ impl Program for Book {
         let effect = Spell { ops: &GAIN1, routine: 10 + u16::from(i), ..Spell::EMPTY };
         (c == 2 && i <= 1).then_some(Ability { costs: &M_LEG, zone: if i == 1 { 2 } else { 0 }, effect, ..Ability::default() })
     }
-    fn has_triggers(&self) -> bool { true }
+    fn features(&self) -> Features {
+        Features { triggers: true, ..Features::NONE }
+    }
     fn trigger(&self, c: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         let effect = Spell { ops: &GAIN1, routine: 20, ..Spell::EMPTY };
         (c == 2 && i == 0).then_some(Trigger { on: On::GainLife, seat: tseat::YOU, this: this::ANY, filter: Filter::ANY, effect })

@@ -69,8 +69,8 @@ impl Program for Boom {
     fn layout(&self, card: u16) -> u8 {
         self.book.layout(card)
     }
-    fn has_faces(&self) -> bool {
-        self.book.has_faces()
+    fn features(&self) -> gx_view::ce::part::features::Features {
+        self.book.features()
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.check();
@@ -91,9 +91,6 @@ impl Program for Boom {
     fn ability_by_routine(&self, routine: u16) -> Option<spell::Ability<'_>> {
         self.check();
         self.book.ability_by_routine(routine)
-    }
-    fn has_triggers(&self) -> bool {
-        self.book.has_triggers()
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<spell::Trigger<'_>> {
         self.check();

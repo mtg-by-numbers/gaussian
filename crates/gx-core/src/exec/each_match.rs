@@ -14,6 +14,19 @@ use super::mutants::{fails, unseen};
 use crate::exec::{Exec, ExecError, SEAT_LIMIT};
 
 impl Exec<'_> {
+    /// Fills `cx.meld_name` and `cx.source_name` for filter `f` (CR 701.42b, 201.2a, 201.5).
+    pub(crate) fn fill_names<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        d: &G::Derived,
+        f: &pf::Filter,
+        cx: &mut FilterCx,
+    ) where
+        G::Derived: Buffer,
+    {
+        crate::filter_cx::fill_names(g, &d.view(), self.work.derive.prog, f, cx, self.stack_obj);
+    }
+
     /// The objects attached to `source` as it left, when it is gone and `f`
     /// asks what is attached to it (CR 113.7a, 608.2h); `None` otherwise. A
     /// record cut short (more attached than it holds) is a pool capacity
@@ -123,7 +136,7 @@ impl Exec<'_> {
             mark: crate::target::mark_of(g, f, source),
             ..FilterCx::default()
         };
-        cx.meld_name = crate::filter_cx::meld_name(g, self.work.derive.prog, f, source);
+        self.fill_names(g, d, f, &mut cx);
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
         // source's own, read only for an atom that asks for it.
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);

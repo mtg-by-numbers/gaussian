@@ -526,7 +526,7 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   one). `plan_flex` also returns each bucket's assigned type (automatic
   payment keeps unmerged count-1 buckets via `Flex::push` so each index
   maps one-to-one to a source).
-- **Zero when absent.** `Program::has_flex_mana`, computed when the
+- **Zero when absent.** `Features::flex_mana`, computed when the
   program is built, is false when no card has two or more cost-free mana
   abilities: the scan then stops at each source's first ability as before
   and the matching runs over the 12 cells only.

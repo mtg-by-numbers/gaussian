@@ -287,6 +287,9 @@ fn turn_life(h: History) -> Num {
 /// one event is a this-turn tally of at least 1 point. `None` when `left` is
 /// no such count; any other window or comparison refuses by shape.
 pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
+    if let Some(r) = super::last_turn_casts::none_cast(left, t) {
+        return Some(r);
+    }
     if kind(left) != Some("EventHistory") {
         return None;
     }
