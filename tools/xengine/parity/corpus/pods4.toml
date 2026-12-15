@@ -1,0 +1,14 @@
+# pods4: the first four-seat lockstep corpus. One Commander pod of four 100-card precon lists with
+# every card swapped for one both engines support; the pod plays 120 games (seats rotate by game
+# number), so a policy is 120 games. The deck files hold card names and live outside the repository
+# (one directory per pod, named by `id`); the digests below pin them, and lockstep.py stops on any
+# other deck. The follower plays it as its pod pair, the leader with `--seats 4`. Regenerate the
+# table with `lockstep.py digest --decks DIR --seats 4`; a changed deck is a new corpus name.
+name = "pods4-120"
+seats = 4
+games_per_pair = 120
+policies = ["canon-fixed", "canon-random", "canon-heuristic"]
+
+[[pod]]
+id = "q00"
+decks = { "001-sub.txt" = "3ad940bdeb98ca8170f3131bcbd3ad0f7af60873d83be2165789603ac35ebe90", "002-sub.txt" = "177bc9fc3a4198616511569471f454727d4d01cd3e511eede61e6a3316bc75e2", "004-sub.txt" = "cdce9ad5d915993c224c24c4f2fb37d40035393ca0c9c76256220734b60258bf", "005-sub.txt" = "c83833c2e93438937f9f50744925ddeaeab45512510c8ddd138ad1dfc96c4617" }
