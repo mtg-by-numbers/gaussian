@@ -10,8 +10,11 @@ crates/gx-scenario/src/run/engine/mutant/. The check fails when:
   - the site names and the registered names differ, or either side repeats a name;
   - `mutant::with(` is called outside crates/gx-state/ and the scenario engine
     (crates/gx-scenario/src/run/engine.rs and crates/gx-scenario/src/run/engine/);
+  - a site name stands anywhere in the text, comments included, of a source a release crate
+    embeds (the files its build.rs hands to tools/gen/sources.py, read from that build.rs):
+    the text is in the release binary, and only the bench group scans the binary (#4706);
   - with --release-binary, a site name occurs in the binary (a missing file is a SKIP).
-Comments are ignored. A tools/gate.sh step (hard); exit 1 on any failure.
+Comments are ignored for the site scan itself. A tools/gate.sh step (hard); exit 1 on any failure.
 """
 import argparse
 import re
@@ -94,6 +97,52 @@ def with_callers(root):
     return errs
 
 
+GENERATE = re.compile(r"\bgenerate_sources\s*\(")
+STR = re.compile(r'"((?:\\.|[^"\\])*)"')
+FLAGS = ("--scan", "--also", "--exclude")
+
+
+def embedded(root):
+    """Return a list of (crate-relative path, repo-relative path) of the files each
+    `generate_sources` build.rs under crates/ embeds, from the build.rs's own arguments."""
+    out = []
+    for b in sorted(Path(root).glob("crates/*/build.rs")):
+        m = GENERATE.search(b.read_text())
+        if not m:
+            continue
+        call = strip_comments(b.read_text())[m.end():]
+        end = call.find("&[", call.find("&[") + 2)  # the second array lists watched paths
+        lits = [x.group(1) for x in STR.finditer(call[:end] if end > 0 else call)]
+        scans, also, excl = [], [], []
+        for flag, val in zip(lits, lits[1:]):
+            {"--scan": scans, "--also": also, "--exclude": excl}.get(flag, []).append(val)
+        crate = b.parent
+        found = set(also)
+        for d in scans:
+            found.update(p.relative_to(crate).as_posix() for p in (crate / d).rglob("*.rs"))
+        for rel in sorted(found):
+            if any(rel == e or rel.startswith(e.rstrip("/") + "/") for e in excl):
+                continue
+            if (crate / rel).is_file():
+                out.append(((crate / rel).relative_to(root).as_posix(), crate.name))
+    return out
+
+
+def embedded_names(root, names):
+    """Errors for a point name standing anywhere in an embedded source, comments included."""
+    errs = []
+    for rel, crate in embedded(root):
+        text = (Path(root) / rel).read_text()
+        for n in names:
+            i = text.find(n)
+            if i >= 0:
+                errs.append(
+                    f"{rel}:{line_of(text, i)}: engine point name {n!r} in a source {crate} embeds, "
+                    "so it reaches the release binary: take the name out of the comment"
+                )
+    return errs
+
+
 def dupes(pairs, side):
     seen, errs = {}, []
     for name, where in pairs:
@@ -112,6 +161,7 @@ def check(root):
     errs += [f"{w}: site {n!r} is not in any POINTS table" for n, w in found if n not in reg_names]
     errs += [f"{w}: registered point {n!r} has no mutant::on site" for n, w in reg if n not in site_names]
     errs += with_callers(root)
+    errs += embedded_names(root, sorted(site_names | reg_names))
     return errs, sorted(site_names)
 
 
