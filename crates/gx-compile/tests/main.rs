@@ -406,6 +406,7 @@ files! {
     turn_history_filter = "turn_history_filter.rs",
     turn_phase_routine = "turn_phase_routine.rs",
     turn_rule = "turn_rule.rs",
+    turn_tally_pump = "turn_tally_pump.rs",
     turns_begun = "turns_begun.rs",
     two_faced_rows = "two_faced_rows.rs",
     two_searches = "two_searches.rs",

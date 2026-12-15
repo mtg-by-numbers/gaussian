@@ -215,15 +215,19 @@ fn counted_pump(power: &Value, toughness: &Value) -> Option<Result<Change, Refus
     }))
 }
 
-/// Whether `n` is a count a static pump reads: a set of objects, or the
-/// counters of one kind on the source (CR 122.1; a count of every kind, or of
-/// another object, keeps its refusal).
+/// Whether `n` is a count a static pump reads: a set of objects, the counters
+/// of one kind on the source (CR 122.1; a count of every kind, or of another
+/// object, keeps its refusal), or the controller's own this-turn tally (CR
+/// 613.4c, 121.2: "for each card you've drawn this turn"; the compile admits
+/// the tallies the turn always keeps).
 fn countable(n: &Num) -> bool {
     match n {
         Num::Count(_) => true,
         Num::Expr(e) => matches!(
             **e,
-            Expr::CountersOn(Some(_), ObjRef::Source) | Expr::CommanderCasts(PlayerRef::You)
+            Expr::CountersOn(Some(_), ObjRef::Source)
+                | Expr::CommanderCasts(PlayerRef::You)
+                | Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
         ),
         _ => false,
     }
