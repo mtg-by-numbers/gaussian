@@ -181,10 +181,10 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::EventSubject => return Err("engine:event subject".into()),
         // #5518: read only as a set's excluded object (`routine::guards`).
         ObjRef::EventSpellSoleTarget => return Err("engine:event spell sole target".into()),
-        // CR 701.40a, 608.2c: the register the body's manifest wrote.
+        // CR 701.40a, 406.1, 400.7, 608.2c: the register a manifest, top exile or return wrote.
         ObjRef::Manifested(k) => t.made_operand(*k)?,
-        // CR 406.1, 608.2c: the register the body's single-card top exile wrote.
         ObjRef::Exiled(k) => t.exiled_operand(*k)?,
+        ObjRef::Returned(k) => t.returned_operand(*k)?,
     })
 }
 

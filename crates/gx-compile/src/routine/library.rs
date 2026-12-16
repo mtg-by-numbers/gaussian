@@ -40,7 +40,9 @@ mod pair;
 mod pile_set;
 mod piles;
 
-use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
+use super::{
+    Compiled, Text, each_obj, each_obj_ops, each_seat, filter_ref, filter_ref_regs, hidden, player,
+};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Destination;
@@ -359,6 +361,13 @@ fn put_set_battlefield(
     } else {
         player(controller, t)?
     };
+    // CR 400.7, 608.2c: a later instruction reads the object this made.
+    if let Some(r) = t.pin_returned(set)? {
+        return each_obj_ops(set, (false, true, false), t, c, |o, lines| {
+            lines.push(format!("LOAD r{r}, {o}"));
+            lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{flags}"));
+        });
+    }
     each_obj(set, t.batched, true, t, c, |o| {
         format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}")
     })

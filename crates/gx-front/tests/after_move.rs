@@ -105,6 +105,23 @@ fn a_returned_permanent_is_read_and_given_counters() {
     assert!(s.contains("AddCounters { on: One(TargetBecame(0))"), "{s}");
 }
 
+/// CR 400.7, 608.2c: the source returned to the battlefield, then read ("if it's
+/// an Angel, put two counters on it"), is the object that arrived, not the card
+/// that left.
+#[test]
+fn a_returned_source_is_read_as_the_object_that_arrived() {
+    let card = edited(
+        RETURN_THEN_COUNT,
+        r#""objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers""#,
+        r#""objects":{"args":{"kind":"Source"},"kind":"One"},"qualifiers""#,
+    );
+    let Some(r) = judge(&card) else { return };
+    let l = r.expect("the return of the source and its read lower");
+    let s = shown(&l);
+    assert!(s.contains("Is(Returned(0), Subtype(\"Angel\"))"), "{s}");
+    assert!(s.contains("AddCounters { on: One(Returned(0))"), "{s}");
+}
+
 /// CR 400.7, 603.10a, 704.5m: "return this to its owner's hand" after the
 /// enchanted creature died moves the card the Aura became.
 #[test]
