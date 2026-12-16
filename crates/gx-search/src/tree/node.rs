@@ -283,6 +283,11 @@ impl Tree {
         self.len = 0;
     }
 
+    /// Empties the tree without freeing its slabs.
+    pub fn clear(&mut self) {
+        self.len = 0;
+    }
+
     /// Nodes in use.
     pub fn len(&self) -> u32 {
         self.len

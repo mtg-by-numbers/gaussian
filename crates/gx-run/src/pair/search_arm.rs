@@ -71,13 +71,14 @@
 //! the end of a run (the cost row: searches, nodes, decisions walked and
 //! replayed; per arm, the leaves' depth and turn reach of `depth`). No clock is read.
 
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gx_core::control::{Decision, DecisionKind};
 use gx_core::legal::class_of;
 use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
-use gx_policy::{Hbot, Policies, Policy, WithFacts};
+use gx_policy::{Hbot, Heuristic, Policies, Policy, WithFacts};
 use gx_search::sim::flat;
 use gx_search::sim::walk::searched;
 use gx_search::sim::{Config, Root, SearchCtx};
@@ -127,6 +128,12 @@ pub enum Walk {
     Hbot,
 }
 
+// Per-worker reusable snapshot, held-world, world, and seat-root slabs shared
+// across seats within a game and across games on the same worker thread.
+thread_local! {
+    static POOL: RefCell<tree::ReusePool> = RefCell::new(tree::ReusePool::default());
+}
+
 /// The searcher an arm holds, boxed: each carries five or more walk policies.
 enum Engine<'p> {
     Flat(Box<flat::Searcher<'p>>),
@@ -134,6 +141,23 @@ enum Engine<'p> {
     TreeHbot(Box<tree::Searcher<'p, WithFacts<'p, Hbot>>>),
     /// A clairvoyant tree (`clair_arm`): research only, named `clair-`.
     Clair(Box<tree::Searcher<'p, ClairPol<'p>>>),
+    /// Consumed during `Drop` after returning buffers to [`POOL`].
+    Gone,
+}
+
+impl SearchArm<'_> {
+    pub(super) fn reclaim(&mut self) {
+        let eng = core::mem::replace(&mut self.s, Engine::Gone);
+        let _ = POOL.try_with(|p| {
+            let mut pool = p.borrow_mut();
+            match eng {
+                Engine::Tree(s) => s.reclaim_into(&mut pool),
+                Engine::TreeHbot(s) => s.reclaim_into(&mut pool),
+                Engine::Clair(s) => s.reclaim_into(&mut pool),
+                Engine::Flat(_) | Engine::Gone => {}
+            }
+        });
+    }
 }
 
 /// A searching seat.
@@ -254,7 +278,14 @@ pub fn of<'p>(
                     .into(),
             ),
             (Kind::Tree, Walk::Heuristic) => {
-                let mut s = tree::Searcher::new(program)
+                let mut s = POOL
+                    .with(|p| {
+                        tree::Searcher::with_policy_pooled(
+                            program,
+                            Heuristic::new(),
+                            &mut p.borrow_mut(),
+                        )
+                    })
                     .with_eval(resolved_eval)
                     .with_repeat_guard();
                 if cfg.tt {
@@ -265,7 +296,8 @@ pub fn of<'p>(
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), facts);
-                let mut s = tree::Searcher::with_policy(program, pol)
+                let mut s = POOL
+                    .with(|p| tree::Searcher::with_policy_pooled(program, pol, &mut p.borrow_mut()))
                     .with_eval(resolved_eval)
                     .with_repeat_guard();
                 if cfg.tt {
@@ -504,6 +536,25 @@ fn continues(dec: &Decision, prev: Option<&Decision>) -> bool {
             .is_some_and(|p| (p.kind, p.answerer, p.frame) == (dec.kind, dec.answerer, dec.frame))
 }
 
+/// Runs `s.run` with this worker thread's shared snapshot/held-world pool
+/// swapped in, returning the slabs to [`POOL`] even if `run` unwinds.
+fn run_pooled<P: Policy + Clone>(
+    s: &mut tree::Searcher<'_, P>,
+    root: &Root<'_>,
+    scx: &SearchCtx,
+    cfg: &Config,
+) -> tree::Outcome {
+    struct Guard<'a, 'p, P: Policy + Clone>(&'a mut tree::Searcher<'p, P>);
+    impl<P: Policy + Clone> Drop for Guard<'_, '_, P> {
+        fn drop(&mut self) {
+            let _ = POOL.try_with(|p| self.0.swap_pool(&mut p.borrow_mut()));
+        }
+    }
+    POOL.with(|p| s.swap_pool(&mut p.borrow_mut()));
+    let guard = Guard(s);
+    guard.0.run(root, scx, cfg, &mut lv::sims(cfg.sims))
+}
+
 impl Seat {
     /// The tree's answer at `dec`: a search at a searched point, the kept
     /// macro variant inside a declaration, the walk policy's answer elsewhere.
@@ -549,7 +600,7 @@ impl Seat {
         let o = sole.unwrap_or_else(|| {
             let root =
                 Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes).after(self.prev.as_ref());
-            s.run(&root, &scx, &self.cfg, &mut lv::sims(self.cfg.sims))
+            run_pooled(s, &root, &scx, &self.cfg)
         });
         count(&o, self.cfg.worlds);
         self.depth.add(&o);
@@ -583,14 +634,22 @@ impl Arm for SearchArm<'_> {
     }
 
     fn reset(&mut self, seed: u64, seat: u8) {
-        if let Engine::Clair(s) = &mut self.s {
-            s.base_policy_mut().sit(seat);
+        match &mut self.s {
+            Engine::Tree(s) => s.reset_game(),
+            Engine::TreeHbot(s) => s.reset_game(),
+            Engine::Clair(s) => {
+                s.reset_game();
+                s.base_policy_mut().sit(seat);
+            }
+            Engine::Flat(s) => s.reset_game(),
+            Engine::Gone => {}
         }
         self.st.base.reset(seed, seat);
         self.st.prev = None;
         self.st.decl = None;
         self.st.follow = Follow::NONE;
         self.st.reuse.reset(seat);
+        self.st.root = None;
     }
 
     fn saw(&mut self, g: &St, dec: &Decision, codes: &[u32], i: u16) {
@@ -625,6 +684,7 @@ impl Arm for SearchArm<'_> {
                     st.base.answer(pos, dec, codes, cx)
                 }
             }
+            Engine::Gone => unreachable!(),
         };
         st.prev = Some(*dec);
         choice

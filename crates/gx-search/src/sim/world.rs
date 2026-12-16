@@ -40,7 +40,7 @@ pub const MAX_HELD: u32 = 64;
 
 /// One held world: its seed and the two buffers a copy needs (the `Scratch`
 /// is the caller's, cleared after every build).
-struct Held {
+pub(crate) struct Held {
     ws: u64,
     g: Box<St>,
     d: Box<Dv>,
@@ -125,6 +125,14 @@ impl World {
     /// Whether [`World::build`] holds and copies worlds (the test switch).
     pub fn set_hold(&mut self, on: bool) {
         self.hold_on = on;
+    }
+
+    /// Swaps the held-world slab vector with `held`, clearing live ring indices.
+    pub(crate) fn swap_held(&mut self, held: &mut Vec<Held>) {
+        core::mem::swap(&mut self.held, held);
+        self.held_n = 0;
+        self.held_next = 0;
+        self.held_k = 0;
     }
 
     /// Worlds this run redealt.

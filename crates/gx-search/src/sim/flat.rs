@@ -234,6 +234,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self
     }
 
+    /// Resets per-game state (repeat guard) so this searcher can play another
+    /// game identically to a freshly constructed one.
+    pub fn reset_game(&mut self) {
+        self.repeat = [TurnHistory::NEW; SEATS];
+        self.root_seen = None;
+    }
+
     /// The world of the last run, and its held-world counters.
     pub fn world(&self) -> &World {
         &self.world

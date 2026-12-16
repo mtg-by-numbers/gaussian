@@ -146,7 +146,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                     trail.n += 1;
                     (node, dec, cur) = (c, d, s);
                     pt.n = snap.n;
-                    pt.codes[..pt.n].copy_from_slice(&snap.codes[..snap.n]);
+                    pt.codes[..pt.n].copy_from_slice(self.snaps.codes(s));
                     (pt.cands, pt.plans) = (snap.cands, snap.plans);
                     (sim.ord, sim.spent) = (snap.ord, snap.spent);
                     out.resumed += 1;
