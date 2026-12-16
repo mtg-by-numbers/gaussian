@@ -256,6 +256,7 @@ impl super::Mutation {
             Self::CrLeftC(m) => super::cr_left_c::toggle(m),
             Self::CrLeftB(m) => super::cr_left_b::toggle(m),
             Self::Cr702RealB(m) => super::cr_702_real_b::toggle(m),
+            Self::CrRealKwC(m) => super::cr_real_kw_c::toggle(m),
             Self::PutEffect(m) => Some(super::put_effect::toggle(m)),
             Self::M1T5(m) => super::m1_t5::toggle(m),
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),

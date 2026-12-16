@@ -176,7 +176,12 @@ fn colours(p: &Value) -> Option<u8> {
             if xs.is_empty() {
                 return None;
             }
-            xs.iter().try_fold(0u8, |m, q| Some(m | colours(q)?))
+            // Wrong compile (`cr_real_kw_c`): the shorthand "protection from each
+            // colour" (CR 702.16h) leaves its last quality out.
+            let keep = xs.len() - usize::from(crate::toggle::on("protection-each-drops-last"));
+            xs.iter()
+                .take(keep)
+                .try_fold(0u8, |m, q| Some(m | colours(q)?))
         }
         "Objects" if v.get("kind").and_then(Value::str) == Some("Any") => {
             filter_colours(v.get("filter")?)
