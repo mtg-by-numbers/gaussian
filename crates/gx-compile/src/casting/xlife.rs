@@ -36,17 +36,8 @@ pub(super) fn is_x(part: &CostPart) -> bool {
 }
 
 /// Compiles one non-mana casting cost leg (`CostPart::RevealHand`, CR 118.9,
-/// 601.2b, 701.16a; or any leg [`crate::layout::parts::leg`] builds).
-pub(super) fn cast_leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
-    let l = cast_leg_x(part, st)?;
-    if l.filter.reads_x() {
-        return Err(crate::filter::NUMBER.into());
-    }
-    Ok(l)
-}
-
-/// [`cast_leg`] for a required additional cost, whose leg may compare its filter
-/// with the announced X (CR 107.3a, 601.2b; [`crate::layout::parts::leg_x`]).
+/// 601.2b, 701.16a; or any leg [`crate::layout::parts::leg_x`] builds), whose
+/// filter may compare with the announced X (CR 107.3a, 601.2b).
 pub(super) fn cast_leg_x(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
     if matches!(part, CostPart::RevealHand) {
         return Ok(Leg {
@@ -134,4 +125,29 @@ pub(crate) fn of_row(row: &Row) -> Result<bool, Refusal> {
         return Err("engine:additional cost X with another X".into());
     }
     Ok(has)
+}
+
+/// Refuses an X-reading leg outside an alternative or required additional cost,
+/// and refuses an alternative cost whose leg reads X beside modes, flex pips,
+/// an X target count or an X-reading target (CR 107.3a, 118.9, 601.2b).
+pub(super) fn check_alt(row: &Row) -> Result<(), Refusal> {
+    let recs = &row.casting.records;
+    if recs
+        .iter()
+        .any(|c| c.alt.filter.reads_x() && !c.alternative() && c.flags & flag::ADDITIONAL == 0)
+    {
+        return Err(crate::filter::NUMBER.into());
+    }
+    let has = recs
+        .iter()
+        .any(|c| c.alternative() && c.alt.filter.reads_x());
+    if has
+        && (row.modes > 0
+            || !row.flex.is_empty()
+            || row.counts != 0
+            || row.targets.iter().any(|t| t.filter.reads_x()))
+    {
+        return Err(crate::filter::NUMBER.into());
+    }
+    Ok(())
 }

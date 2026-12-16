@@ -457,10 +457,10 @@ fn priced_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
-    if !feasible::x::needs(cx, spell, slot) {
+    if !feasible::x::needs(cx, spell, slot, false) {
         return Ok(true);
     }
-    let Some(x) = feasible::x::first(cx, spell, (slot, seat, 0))? else {
+    let Some(x) = feasible::x::first(cx, spell, (slot, seat, 0), false)? else {
         return Ok(false);
     };
     if spell.x != 0
