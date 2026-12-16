@@ -185,6 +185,7 @@ fn samples() -> Vec<Filter> {
         F::AttachedToMatching(Box::new(F::Type(CardType::Creature))),
         F::SharesColourAmong(ColourAmong::MostCommonPermanents),
         F::SharesColourAmong(ColourAmong::YourCreatures),
+        F::HasTargetMatching(Box::new(F::Type(CardType::Creature))),
     ]
 }
 
@@ -212,7 +213,8 @@ fn listed(f: &Filter) {
         | F::DealtDamageToPlayer { .. }
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
-        | F::AttachedToMatching(_) => {}
+        | F::AttachedToMatching(_)
+        | F::HasTargetMatching(_) => {}
     }
 }
 
