@@ -1,0 +1,33 @@
+# A real Aura (Oracle id d14d9f44-9cff-4a11-be86-0cea5fe9b551) enchants an
+# Equipment and has an upkeep trigger with an intervening "if" the Equipment
+# is attached to a creature (CR 603.4, 303.4). An Equipment attached to
+# nothing does not make it trigger, so nothing is put on the stack and
+# the creature beside it stays.
+scenario an-aura-on-an-unattached-equipment-does-not-trigger
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag attach trigger oracle multiplayer
+def "Stand-in Hex" oracle d14d9f44-9cff-4a11-be86-0cea5fe9b551
+def "Stand-in Relic" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @bystander
+card p3 battlefield "Stand-in Relic" as @relic
+card p1 battlefield "Stand-in Hex" attached @relic as @hex
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+stack 0
+zone @bystander battlefield
+zone @hex battlefield

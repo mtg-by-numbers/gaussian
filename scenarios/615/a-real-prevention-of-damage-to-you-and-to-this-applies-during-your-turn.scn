@@ -1,0 +1,28 @@
+# Four seats. Two real permanents under p1 prevent all damage dealt to p1 and to one of them, each only during p1's turn
+# (Oracle ids 20963cad-1c13-44a1-901a-bfc9930089e6 and 67dec976-bcf5-4995-8da1-cd570862d3cf). On p1's turn, 3 damage to p1 and
+# 1 to the creature are both prevented (CR 615.1, 500.1, 102.1).
+scenario a-real-prevention-of-damage-to-you-and-to-this-applies-during-your-turn
+cites 615.1
+source cr-rule 615.1
+seats 4
+format commander
+tag replace damage prevention oracle
+engine-only "the damage is an op from a real creature: a cast would only add the cast to a replacement the damage event meets"
+def "Stand-in Ward" oracle 20963cad-1c13-44a1-901a-bfc9930089e6
+def "Stand-in Sentinel" oracle 67dec976-bcf5-4995-8da1-cd570862d3cf
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Ward"
+card p1 battlefield "Stand-in Sentinel" as @guard
+card p3 battlefield "Ember Drake" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake p1 3
+p3 op DEAL_DAMAGE @drake @guard 1
+
+[expect]
+life p1 40
+damage @guard 0

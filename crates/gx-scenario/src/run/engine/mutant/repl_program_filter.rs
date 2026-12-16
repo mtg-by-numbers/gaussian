@@ -34,6 +34,9 @@ group! {
     /// "Lands you control enter untapped" leaves the tapped mark an entering land
     /// already has (wrong, CR 614.1c, 616.1).
     ReplUntappedIgnored,
+    /// A prevention that applies "during your turn" applies on every player's turn
+    /// (wrong, CR 615.1, 500.1).
+    ReplTurnGateIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -46,6 +49,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplEnteringReadDropsExceptions, "repl-entering-read-drops-exceptions"),
     (M::ReplDamagePairUnfilled, "repl-damage-pair-unfilled"),
     (M::ReplUntappedIgnored, "repl-untapped-ignored"),
+    (M::ReplTurnGateIgnored, "repl-turn-gate-ignored"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -62,6 +66,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ReplProgramFilterIgnored,
         &["615.5"],
         &["a-real-self-prevention-while-it-has-a-counter-stops-when-it-has-none"],
+    ),
+    (
+        M::ReplProgramFilterIgnored,
+        &["615.5"],
+        &[
+            "a-real-prevention-of-damage-you-deal-to-an-opponent-mills-each-opponent",
+            "a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage",
+        ],
     ),
     (
         M::ReplAnotherForgotten,
@@ -118,6 +130,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-makes-your-lands-enter-untapped"],
     ),
     (
+        M::ReplTurnGateIgnored,
+        &["615.1"],
+        &["a-real-prevention-of-damage-to-you-and-to-this-stops-on-another-players-turn"],
+    ),
+    (
         M::ReplProgramFilterIgnored,
         &["614.1c"],
         &["a-real-creature-makes-your-lands-enter-untapped"],
@@ -145,6 +162,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReplEnteringReadDropsExceptions, "gx-core::act::entering::grant"),
     (M::ReplDamagePairUnfilled, "gx-core::replace::program_filter"),
     (M::ReplUntappedIgnored, "gx-core::replace::zone_redirect"),
+    (M::ReplTurnGateIgnored, "gx-core::replace::program_filter"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is

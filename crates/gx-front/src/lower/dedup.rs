@@ -175,8 +175,8 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
         return Ok(());
     }
     // Cascade given to the spells a player casts: one cast trigger for each
-    // instance (CR 702.85a, 702.85c).
-    if let Some(abs) = mech::kw3::cascade_given::abilities(a) {
+    // instance (CR 702.85a, 702.85c); cascade or storm a static over the stack's spells gives.
+    if let Some(abs) = mech::kw3::cast_grant::given(a) {
         card.abilities.extend(abs?);
         return Ok(());
     }

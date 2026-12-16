@@ -145,7 +145,7 @@ pub(crate) fn row(
 }
 
 /// The code of a damage source filter, "another" kept (CR 609.7).
-fn source_code(sources: &Filter, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
+pub(crate) fn source_code(sources: &Filter, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
     left_source(sources)?;
     // Wrong compile (scenario mutant `ReplAnotherForgotten`): "another" is dropped,
     // so the source's own damage is changed too.

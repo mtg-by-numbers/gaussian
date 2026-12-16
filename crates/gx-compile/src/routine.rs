@@ -700,7 +700,7 @@ fn compile_at(
     t.prologue = t.lines.len();
     let mark = t.next;
     let fused = divided::run(b, &mut c, &mut t)?;
-    for (i, e) in b.effects.iter().enumerate().filter(|_| !fused) {
+    for (i, e) in b.effects.iter().enumerate().skip(fused) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.at = i;

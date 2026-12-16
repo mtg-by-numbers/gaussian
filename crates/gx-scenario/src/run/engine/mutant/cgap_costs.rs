@@ -93,6 +93,10 @@ group! {
     /// when the activator's hand is empty (CR 118.3, 602.2b broken). Engine
     /// point `put-from-hand-top-unpayable-offered`.
     PutFromHandTopUnpayableOffered,
+    /// An alternative cost whose leg reads X still charges `{X}` from the
+    /// printed mana cost (CR 107.3a, 118.9, 601.2b, 601.2h broken). Engine
+    /// point `alt-x-charges-mana`.
+    AltXChargesMana,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -116,6 +120,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::PutFromHandTopUnpayableOffered,
         "put-from-hand-top-unpayable-offered",
     ),
+    (M::AltXChargesMana, "alt-x-charges-mana"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -185,8 +190,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["an-additional-sacrifice-with-mana-value-x-pays-the-announced-x"],
 ), (
     M::CostXLegIgnored,
-    &["118.3"],
-    &["an-additional-sacrifice-with-mana-value-x-announces-only-an-x-it-can-pay"],
+    &["118.3", "107.3", "608.2h"],
+    &[
+        "an-additional-sacrifice-with-mana-value-x-announces-only-an-x-it-can-pay",
+        "a-real-alternative-cost-exiles-a-card-with-mana-value-x",
+    ],
 ), (
     M::CostXOffersUnpayable,
     &["602.2b"],
@@ -229,6 +237,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::PutFromHandTopUnpayableOffered,
     &["118.3", "602.2b"],
     &["a-real-hand-to-library-top-cost-is-unpayable-with-an-empty-hand"],
+), (
+    M::AltXChargesMana,
+    &["608.2h", "107.3"],
+    &[
+        "a-real-alternative-cost-exiles-a-card-with-mana-value-x",
+        "a-real-counterspell-alternative-cost-exiles-a-card-with-mana-value-x",
+    ],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -264,6 +279,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::PutFromHandTopUnpayableOffered,
         "gx-core::control::activate::costs",
     ),
+    (M::AltXChargesMana, "gx-core::control::cast::total"),
 ];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a

@@ -88,7 +88,9 @@ pub(in crate::lower) fn variable_with(t: &Value, totals: Option<bool>) -> Option
     };
     let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
     let object = t.get("kind")?.get("Object").is_some();
-    let kind_ok = object || (var == Var::Any && t.get("kind")?.str() == Some("Player"));
+    let kind_ok = object
+        || t.get("kind")?.str() == Some("DamageRecipient")
+        || (var == Var::Any && t.get("kind")?.str() == Some("Player"));
     let totaled = var == Var::Any && object && totals.is_some_and(|tr| total_of(t, tr).is_some());
     (kind_ok && plain("chooser") && (plain("constraints") || totaled) && plain("distribute"))
         .then_some(var)

@@ -74,6 +74,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-modal-two-target-mode-needs-two-distinct-creatures",
             "a-real-two-damage-recipient-spell-enforces-distinct-targets",
             "a-real-trigger-of-up-to-seven-targets-takes-each-chosen-and-no-more",
+            "a-real-x-target-damage-spell-hits-creatures-and-players",
         ],
     ),
     (

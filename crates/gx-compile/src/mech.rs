@@ -395,12 +395,35 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Bit 5 of `hexproof_colours`: colourless (CR 702.11d, 105.2c; `gx_view::chars::HEXPROOF_COLOURLESS`).
+pub const HEXPROOF_COLOURLESS: u8 = 1 << 5;
+/// Bit 6 of `hexproof_colours`: multicoloured (CR 702.11d, 105.2b; `gx_view::chars::HEXPROOF_MULTICOLOURED`).
+pub const HEXPROOF_MULTICOLOURED: u8 = 1 << 6;
+/// Bit 7 of `hexproof_colours`: monocoloured (CR 702.11d, 105.2a; `gx_view::chars::HEXPROOF_MONOCOLOURED`).
+pub const HEXPROOF_MONOCOLOURED: u8 = 1 << 7;
+
+/// Whether `v` is the lowering of "monocoloured" (CR 105.2a): neither
+/// multicoloured nor colourless.
+fn is_monocoloured(v: &[gx_ir::filter::Filter]) -> bool {
+    use gx_ir::filter::Filter as F;
+    matches!(
+        v,
+        [F::Not(a), F::Not(b)]
+            if (matches!(a.as_ref(), F::Multicoloured) && matches!(b.as_ref(), F::Colourless))
+                || (matches!(a.as_ref(), F::Colourless) && matches!(b.as_ref(), F::Multicoloured))
+    )
+}
+
 /// The colour and card-type masks of a "hexproof from" quality (CR 702.11d):
-/// a colour, a card type, or a union of them; `None` for any other quality.
+/// a colour, a colour-count quality (monocoloured, multicoloured, colourless;
+/// CR 105.2a-c), a card type, or a union of them; `None` for any other quality.
 fn hexproof_masks(f: &gx_ir::filter::Filter) -> Option<(u8, u16)> {
     use gx_ir::filter::Filter as F;
     match f {
         F::Colour(c) => Some((1 << *c as u8, 0)),
+        F::Colourless => Some((HEXPROOF_COLOURLESS, 0)),
+        F::Multicoloured => Some((HEXPROOF_MULTICOLOURED, 0)),
+        F::AllOf(v) if is_monocoloured(v) => Some((HEXPROOF_MONOCOLOURED, 0)),
         F::Type(t) => Some((0, 1u16 << crate::filter::type_bit(*t))),
         F::AnyOf(v) if !v.is_empty() => v.iter().try_fold((0, 0), |(c, t), x| {
             hexproof_masks(x).map(|(xc, xt)| (c | xc, t | xt))

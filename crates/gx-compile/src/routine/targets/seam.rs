@@ -80,7 +80,10 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             filter(objects, seen)
         }
         Effect::CreateTokenCopies(k) => {
-            obj_ref(k.of, seen);
+            match k.of {
+                ObjRef::Paid(p) if p < 8 => seen.paid_held.1 |= 1 << p,
+                o => obj_ref(o, seen),
+            }
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
@@ -129,6 +132,14 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
     }
 }
 
+/// The object or set a copy goes to (CR 707.10d, 707.10e).
+fn copy_to(to: &gx_ir::effect::CopyTo, seen: &mut Seen) {
+    match to {
+        gx_ir::effect::CopyTo::One(o) => obj_ref(*o, seen),
+        gx_ir::effect::CopyTo::Each(set) => obj_set(set, seen),
+    }
+}
+
 /// The planned effects (seams M1T-IR, SK-CHOOSE, M1-IR2), fights and
 /// sacrifices: the players, sets and objects they read, and a delayed
 /// trigger's followed target.
@@ -173,7 +184,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
                 obj_ref(ObjRef::Target(i), seen);
             }
             match &d.hold {
-                Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => seen.paid_held |= 1 << k,
+                Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => seen.paid_held.0 |= 1 << k,
                 Some(s) => obj_set(s, seen),
                 None => {}
             }
@@ -195,6 +206,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::TakeInitiative(p)
         | Effect::Venture(p)
         | Effect::Populate(p)
+        | Effect::LookAtHand(p)
+        | Effect::LookAtTop { whose: p, .. }
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::CopySpell(x) => {
             obj_ref(x.spell, seen);
@@ -204,10 +217,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         Effect::CopySpellTo(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
-            match &x.to {
-                gx_ir::effect::CopyTo::One(o) => obj_ref(*o, seen),
-                gx_ir::effect::CopyTo::Each(set) => obj_set(set, seen),
-            }
+            copy_to(&x.to, seen);
         }
         Effect::FightEach { fighters, others } => {
             obj_set(fighters, seen);

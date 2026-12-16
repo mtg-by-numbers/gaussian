@@ -397,6 +397,8 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
         // CR 400.7, 704.5m: the card an Aura became when its host left.
         ("AuraAfterEnchantedLeft", ObjRef::SourceBecame) => Some(ObjRef::SourceBecame),
         ("Result", ObjRef::TargetBecame(i)) => Some(ObjRef::TargetBecame(i)),
+        // CR 400.7, 603.7c: the object a return to the battlefield made.
+        ("Result", ObjRef::Returned(k)) => Some(ObjRef::Returned(k)),
         ("Query" | "EventDestination", ObjRef::SourceBecame | ObjRef::EventDestination) => {
             Some(ObjRef::EventDestination)
         }

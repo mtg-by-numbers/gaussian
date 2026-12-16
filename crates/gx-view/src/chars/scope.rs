@@ -131,7 +131,8 @@ impl Cx<'_, '_> {
             Rel::You => entry.controller() == you,
             Rel::Opponent => entry.controller() != you,
         };
-        ctl && pf.is_none_or(|filter| self.program_filter(filter, e, entry, you, o))
+        ctl && self.live_rule_ok(e, p, entry, o)
+            && pf.is_none_or(|filter| self.program_filter(filter, e, entry, you, o))
     }
 
     /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as

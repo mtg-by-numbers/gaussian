@@ -28,6 +28,9 @@ group! {
     /// "The creature the enchanted Equipment is attached to" is the Equipment itself
     /// (wrong, CR 303.4, 301.5).
     HostOfHostIsHost,
+    /// A trigger's "if enchanted Equipment is attached to a creature" is never tested:
+    /// it fires for an Equipment on nothing (wrong, CR 603.4, 303.4).
+    HostConditionDropped,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -92,6 +95,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["303.4b"],
         &["an-aura-with-an-equipment-host-destroys-the-creature-the-equipment-is-on"],
     ),
+    (
+        M::HostConditionDropped,
+        &["603.4"],
+        &["an-aura-on-an-unattached-equipment-does-not-trigger"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -108,6 +116,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HostOfTargetOffered, "gx-compile::filter"),
     (M::HostOfTargetIsTarget, "gx-compile::filter"),
     (M::HostOfHostIsHost, "gx-compile::filter"),
+    (M::HostConditionDropped, "gx-compile::routine::flow"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`; an
@@ -121,6 +130,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::HostOfTargetOffered => Some("host-of-target-offered"),
         M::HostOfTargetIsTarget => Some("host-of-target-is-target"),
         M::HostOfHostIsHost => Some("host-of-host-is-host"),
+        M::HostConditionDropped => Some("host-condition-dropped"),
         M::PrintedTypesForHost | M::HostControllerSwapped => None,
     }
 }

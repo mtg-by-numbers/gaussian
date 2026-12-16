@@ -181,3 +181,107 @@ fn other_numbers_parts_and_second_legs_refuse_by_name() {
         "compile:paid object non-sacrifice"
     );
 }
+
+/// CR 400.7j, 608.2h, 707.2, 707.9b: a token copy of a card exiled from your
+/// graveyard as an activation cost records `EXILE_FROM_GRAVEYARD << 8 | BECAME`
+/// and compiles `CREATE_TOKEN_COPY` / `CREATE_TOKEN_COPY_EXCEPT` over `ctx.event_a`.
+#[test]
+fn an_exiled_cards_token_copy_records_became_and_copies_event_a() {
+    use gx_ir::cost::ManaCost;
+    use gx_ir::tokens::{CopyExcept, CopyTokens};
+    use gx_prog::copy;
+    use gx_prog::spell_legs::BECAME;
+
+    let copy_card = |parts: Vec<CostPart>, k: u8, count: i32, add_artifact: bool| Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Activated {
+            cost: Cost { parts },
+            limits: Limits::default(),
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::CreateTokenCopies(Box::new(CopyTokens {
+                    count: Value::Fixed(count),
+                    who: PlayerRef::You,
+                    of: ObjRef::Paid(k),
+                    except: CopyExcept {
+                        add_types: if add_artifact {
+                            vec![CardType::Artifact]
+                        } else {
+                            Vec::new()
+                        },
+                        ..CopyExcept::default()
+                    },
+                    tapped: false,
+                }))],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+
+    // Single exile from graveyard + AddCardTypes Artifact.
+    let c = copy_card(vec![CostPart::Tap, exile_yard()], 1, 1, true);
+    let row = compile(&c, &Subtypes::default()).expect("exile-copy compiles");
+    let ab = &row.abilities[0];
+    let want_rec = record(EXILE_FROM_GRAVEYARD, BECAME);
+    assert!(
+        ab.legs.iter().any(|l| l.kind == EXILE_FROM_GRAVEYARD && l.n == 1),
+        "{:?}",
+        ab.legs
+    );
+    assert!(
+        ab.legs.iter().any(|l| l.kind == RECORD_PAID && l.n == want_rec),
+        "{:?}",
+        ab.legs
+    );
+    let packed = copy::pack_op(0, false, 1);
+    let want_ops = gx_compile::routine::assemble_text(&format!(
+        "CREATE_TOKEN_COPY_EXCEPT #{packed}, ctx.event_a, ctx.controller\nRET"
+    ))
+    .unwrap();
+    assert_eq!(ab.ops, want_ops);
+
+    // `{X}` mana cost + exile an artifact card with MV == X from graveyard -> 2 copies.
+    let x_exile = CostPart::Move {
+        set: ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::AllOf(vec![
+                Filter::Type(CardType::Artifact),
+                Filter::Compare(Prop::ManaValue, gx_ir::value::Cmp::Eq, Value::X),
+            ]),
+        },
+        count: 1,
+        to: Destination::Exile,
+    };
+    let cx = copy_card(
+        vec![CostPart::Mana(ManaCost { x: 1, ..Default::default() }), CostPart::Tap, x_exile],
+        2,
+        2,
+        false,
+    );
+    let rx = compile(&cx, &Subtypes::default()).expect("x-exile-copy compiles");
+    assert!(
+        rx.abilities[0]
+            .legs
+            .iter()
+            .any(|l| l.kind == RECORD_PAID && l.n == want_rec),
+        "{:?}",
+        rx.abilities[0].legs
+    );
+
+    // Exiling two cards, sacrificing a permanent (needs battlefield LKI, not
+    // post-move `BECAME`), or pointing at a non-move cost part is refused.
+    let two_exile = CostPart::Move {
+        set: zone(Zone::Graveyard, true, CardType::Creature),
+        count: 2,
+        to: Destination::Exile,
+    };
+    let sac = CostPart::Sacrifice {
+        count: 1,
+        set: zone(Zone::Battlefield, true, CardType::Creature),
+    };
+    assert!(compile(&copy_card(vec![two_exile], 0, 1, false), &Subtypes::default()).is_err());
+    assert!(compile(&copy_card(vec![sac], 0, 1, false), &Subtypes::default()).is_err());
+    assert!(compile(&copy_card(vec![CostPart::Tap], 0, 1, false), &Subtypes::default()).is_err());
+}

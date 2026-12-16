@@ -28,6 +28,12 @@ group! {
     /// ignored by the block check (CR 702.14a, 702.14b, 702.14c). Engine point
     /// `nonbasic-landwalk-ignored` in `gx-core::control::combat::block::landwalk`.
     NonbasicLandwalkIgnored,
+    /// Layer-6 granted protection from the chosen colour is ignored (`gx-view::chars::chosen`).
+    GrantedChosenColourIgnored,
+    /// Layer-6 granted protection reading its granter's entry choice is ignored (`gx-view::chars::protect`).
+    GrantedChosenTypeIgnored,
+    /// Colour-count "hexproof from" bits are ignored (`gx-core::target`).
+    HexproofFromColourCountIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +42,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GrantedProtectionIgnored, "granted-protection-ignored"),
     (M::GrantedLandwalkIgnored, "granted-landwalk-ignored"),
     (M::NonbasicLandwalkIgnored, "nonbasic-landwalk-ignored"),
+    (M::GrantedChosenColourIgnored, "granted-chosen-colour-ignored"),
+    (M::GrantedChosenTypeIgnored, "granted-chosen-type-ignored"),
+    (M::HexproofFromColourCountIgnored, "hexproof-from-colour-count-ignored"),
     (
     M::ChangelingBattlefieldOnly,
     "changeling-battlefield-only",
@@ -78,6 +87,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.14b"],
         &["nonbasic-landwalk-makes-attacker-unblockable"],
     ),
+    (
+        M::GrantedChosenColourIgnored,
+        &["702.16b", "607.2d"],
+        &["a-real-granted-protection-from-the-chosen-colour-protects-all-matching"],
+    ),
+    (
+        M::GrantedChosenTypeIgnored,
+        &["702.16e", "702.16f", "607.2d"],
+        &["a-real-granted-protection-from-creatures-of-the-chosen-type-protects-all-matching"],
+    ),
+    (
+        M::HexproofFromColourCountIgnored,
+        &["702.11d", "105.2a"],
+        &["a-real-hexproof-from-monocoloured-blocks-monocoloured-spells-only"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -93,6 +117,9 @@ pub const HOMES: &[(M, &str)] = &[
         M::NonbasicLandwalkIgnored,
         "gx-core::control::combat::block::landwalk",
     ),
+    (M::GrantedChosenColourIgnored, "gx-view::chars::chosen"),
+    (M::GrantedChosenTypeIgnored, "gx-view::chars::protect"),
+    (M::HexproofFromColourCountIgnored, "gx-core::target"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

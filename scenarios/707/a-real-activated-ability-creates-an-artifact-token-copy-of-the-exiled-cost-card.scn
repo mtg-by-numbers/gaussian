@@ -1,0 +1,61 @@
+# Four seats. A real legendary artificer (Oracle id 871fbbd6-76a0-4f79-b89f-afee6ebe5a59)
+# sacrifices two artifact tokens and exiles a creature card from its controller's graveyard
+# as an activation cost (CR 602.2b, 601.2h), then creates a token copy of the exiled card
+# that is an artifact in addition to its other types (CR 400.7j, 707.2, 707.9b). The token
+# takes the exiled creature's power and toughness with artifact added, not the source's values.
+scenario a-real-activated-ability-creates-an-artifact-token-copy-of-the-exiled-cost-card
+cites 707.9b 400.7j
+source cr-rule 707.9b
+seats 4
+format commander
+tag activated cost exile token copy oracle multiplayer
+def "Clockwork Maker" oracle 871fbbd6-76a0-4f79-b89f-afee6ebe5a59
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Servo Pair" oracle 76a6ddc2-f894-4331-89a9-87ca16efd0c0
+
+[setup]
+card p1 battlefield "Clockwork Maker" as @maker
+card p1 hand "Servo Pair" as @pair
+card p1 graveyard "Moss Bear" as @bear
+mana p1 {2}{W}{W}{U}{B}
+await @s1 "1/1"
+await @s2 "1/1"
+await-copy @tok @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pair
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @maker ability 1
+p1 choose @s1
+p1 choose @s2
+p1 choose @bear
+
+[expect]
+zone @bear exile
+count p1 stack 1
+tokens p1 0 artifact
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+count p1 stack 0
+tokens p1 1 artifact
+tokens p1 1 creature
+has-type @tok artifact
+has-type @tok creature
+stats @tok 2 2
+count p1 battlefield 2

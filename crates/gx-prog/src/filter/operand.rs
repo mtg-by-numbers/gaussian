@@ -31,6 +31,9 @@ pub mod kind {
     /// Mana spent to cast the scan's source, by the [`mana_spent`](crate::filter::mana_spent)
     /// query code in `arg` (CR 601.2h, 105.4).
     pub const MANA_SPENT: u8 = 9;
+    /// Counters on the scan's source of kind `arg` (`atom::ANY_COUNTER` for
+    /// every kind, CR 122.1, 608.2h).
+    pub const COUNTERS_OF: u8 = 10;
 }
 
 /// One value operand of a filter: a [`kind`], and what the kind reads.

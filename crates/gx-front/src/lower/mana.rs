@@ -45,6 +45,7 @@ use gx_ir::value::Value as Num;
 mod chosen;
 mod commander;
 mod could;
+mod persist;
 mod prohibit;
 mod prop;
 
@@ -66,10 +67,11 @@ pub const KINDS: &[&str] = &[
     "DistinctProperty::CreatureTypes",
     "Operand::Program",
     "ManaProduction::CouldProduce",
+    "ManaUse::Persists",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/20";
+pub const VERSION: &str = "mana/21";
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -651,6 +653,9 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
 
 /// Lower an `AddMana` operation's arguments (`super::ability::effect`).
 pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(r) = persist::lower(a) {
+        return r;
+    }
     if !matches!(
         player_set(field(a, "players"))?,
         PlayerSet::One(PlayerRef::You)

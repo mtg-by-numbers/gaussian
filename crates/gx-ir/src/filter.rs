@@ -463,6 +463,20 @@ pub enum Filter {
     /// read by its current characteristics (CR 613); only the host-fact bits
     /// (types, "you" or opponent control, attacking) compile.
     AttachedToMatching(Box<Filter>),
+    // #4988 shares a colour with colours among permanents (D-LABEL append)
+    /// The object shares a colour with the colours among a set of permanents
+    /// (CR 105.1, 105.2): read from the battlefield as the filter is tested.
+    /// Colourless is no colour, so a set with no colour is shared with by none.
+    SharesColourAmong(ColourAmong),
+}
+
+/// The permanents whose colours a [`Filter::SharesColourAmong`] reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ColourAmong {
+    /// The most common colour among all permanents, or one tied for it (CR 105.1).
+    MostCommonPermanents,
+    /// Any colour of a creature the ability's controller controls (CR 109.4).
+    YourCreatures,
 }
 
 /// A characteristic two objects can share ([`Filter::SharesWith`]).

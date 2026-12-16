@@ -1,11 +1,13 @@
 //! `gx-core::control::step::pool`: unspent mana empties as a step ends (CR
 //! 500.5, 106.4), except the types a seat's retained-mana rule keeps
-//! (`gx_prog::player_rule::kind::RETAIN_MANA`).
+//! (`gx_prog::player_rule::kind::RETAIN_MANA`) and the units that persist (CR 106.4, 611.2a;
+//! `gx_prog::mana_rider::PERSIST_CLASS`) until the cleanup step's 514.2 turns them plain ([`wear`]).
 //!
 //! Cost: a pool that holds nothing emits nothing. A pool that holds something
 //! pays one `Program::has_retain_mana` flag test; only a program with such a
 //! rule walks the battlefield for it, once per full pool.
 
+use gx_prog::mana_rider::PERSIST_CLASS;
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -31,16 +33,18 @@ fn kept<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether a pool cell is mana the seat keeps: unrestricted (class 0, CR
-/// 106.6) and of a kept type.
+/// 106.6) and of a kept type, or a persisting unit (CR 106.4, 611.2a).
 fn keeps(cell: u32, types: u8) -> bool {
     let key = mana::key_of(cell);
-    mana::class(key) == 0 && types & 1u8.checked_shl(u32::from(mana::ty(key))).unwrap_or(0) != 0
+    (mana::class(key) == PERSIST_CLASS && !gx_state::mutant::on("mana-persist-ignored"))
+        || (mana::class(key) == 0
+            && types & 1u8.checked_shl(u32::from(mana::ty(key))).unwrap_or(0) != 0)
 }
 
 /// CR 500.5: unspent mana empties from each seat's pool as the step ends;
 /// `EmptyPool` is emitted only for a pool that holds something that does not
-/// stay. Mana a retained-mana rule keeps (CR 106.4) is added back, cell by
-/// cell, after the pool empties.
+/// stay. Mana a retained-mana rule keeps (CR 106.4), and mana that persists
+/// (CR 106.4, 611.2a), is added back, cell by cell, after the pool empties.
 pub(super) fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: u16,
@@ -57,33 +61,74 @@ pub(super) fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         }
         let seat = s as u8;
         let types = kept(cx, seat)?;
-        if types == 0 {
+        let cells = crate::mana::pool(cx.g, seat);
+        let stays = |c: &u32| mana::count(*c) != 0 && keeps(*c, types);
+        if !cells.iter().any(stays) {
             cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
             continue;
         }
-        let cells = crate::mana::pool(cx.g, seat);
         // Everything in the pool stays: nothing empties.
-        if cells
-            .iter()
-            .all(|&c| mana::count(c) == 0 || keeps(c, types))
-        {
+        if cells.iter().all(|c| mana::count(*c) == 0 || stays(c)) {
             continue;
         }
         cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
-        for &c in cells
-            .iter()
-            .filter(|c| mana::count(**c) != 0 && keeps(**c, types))
-        {
-            let mut left = mana::count(c);
-            while left > 0 {
-                let step = left.min(255) as u8;
-                let ev = Event::new(K::AddMana, b)
-                    .with_seat(seat)
-                    .with_c(mana::word(mana::key_of(c), step));
-                cx.emit_with(&ev, &[])?;
-                left -= u16::from(step);
-            }
+        add_back(cx, b, seat, cells.iter().copied().filter(stays), false)?;
+    }
+    Ok(())
+}
+
+/// Adds each cell of `cells` back to `seat`'s emptied pool (the fold joins equal keys); with
+/// `plain` its persisting class byte is cleared (CR 514.2).
+fn add_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: u16,
+    seat: u8,
+    cells: impl Iterator<Item = u32>,
+    plain: bool,
+) -> Result<(), StepError> {
+    for c in cells {
+        let mut key = mana::key_of(c);
+        if plain && mana::class(key) == PERSIST_CLASS {
+            key &= !0xFF;
         }
+        let mut left = mana::count(c);
+        while left > 0 {
+            let step = left.min(255) as u8;
+            let ev = Event::new(K::AddMana, b)
+                .with_seat(seat)
+                .with_c(mana::word(key, step));
+            cx.emit_with(&ev, &[])?;
+            left -= u16::from(step);
+        }
+    }
+    Ok(())
+}
+
+/// CR 514.2: as the cleanup step's "until end of turn" effects end, each seat's persisting units
+/// become plain mana, which the cleanup step's end empties. Mana made later in the cleanup step
+/// (CR 514.3a) stays until the next cleanup's 514.2.
+pub(super) fn wear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    if gx_state::mutant::on("mana-persist-past-cleanup") {
+        return Ok(());
+    }
+    for s in 0..cx.seats() {
+        let cells = crate::mana::pool(cx.g, s as u8);
+        let persists =
+            |c: &u32| mana::count(*c) != 0 && mana::class(mana::key_of(*c)) == PERSIST_CLASS;
+        if !cells.iter().any(persists) {
+            continue;
+        }
+        let b = cx.batch()?;
+        cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(s as u8), &[])?;
+        add_back(
+            cx,
+            b,
+            s as u8,
+            cells.iter().copied().filter(|c| mana::count(*c) != 0),
+            true,
+        )?;
     }
     Ok(())
 }

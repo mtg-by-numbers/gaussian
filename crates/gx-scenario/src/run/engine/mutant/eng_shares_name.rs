@@ -36,6 +36,14 @@ group! {
     /// A source that has left the battlefield has no creature types, not the ones it
     /// had as it left (wrong, CR 205.3m, 608.2h).
     SourceHeldUnread,
+    /// The colours of the permanents are not read, so no colour is the most common
+    /// (wrong, CR 105.1, 105.2).
+    CommonColourUnread,
+    /// Of colours tied for most common only the first counts (wrong, CR 105.1: "or a
+    /// color tied for most common").
+    CommonColourTieFirst,
+    /// "A creature you control" counts the creatures of every seat (wrong, CR 109.4).
+    CommonColourAnyController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -49,6 +57,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EventHeldUnread, "event-ref-held-unread"),
     (M::SourceTypesUnread, "source-ref-types-unread"),
     (M::SourceHeldUnread, "source-ref-held-unread"),
+    (M::CommonColourUnread, "common-colour-unread"),
+    (M::CommonColourTieFirst, "common-colour-tie-first"),
+    (M::CommonColourAnyController, "common-colour-any-controller"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -102,6 +113,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["205.3m", "608.2h"],
         &["a-real-attack-trigger-counts-creatures-sharing-a-type-with-its-source-as-it-left"],
     ),
+    (
+        M::CommonColourUnread,
+        &["105.2"],
+        &["a-real-bounce-spell-takes-a-permanent-of-the-most-common-colour"],
+    ),
+    (
+        M::CommonColourTieFirst,
+        &["105.1"],
+        &["a-real-bounce-spell-takes-a-permanent-of-a-colour-tied-for-most-common"],
+    ),
+    (
+        M::CommonColourAnyController,
+        &["105.2"],
+        &["a-real-counterspell-ignores-a-creature-of-another-seat-or-another-colour"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -115,4 +141,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EventHeldUnread, "gx-core::filter_cx::event_ref::fill"),
     (M::SourceTypesUnread, "gx-core::filter_cx::source_ref::fill"),
     (M::SourceHeldUnread, "gx-core::filter_cx::source_ref::fill"),
+    (M::CommonColourUnread, "gx-core::filter_cx::common_colour::fill"),
+    (M::CommonColourTieFirst, "gx-core::filter_cx::common_colour::fill"),
+    (M::CommonColourAnyController, "gx-core::filter_cx::common_colour::fill"),
 ];

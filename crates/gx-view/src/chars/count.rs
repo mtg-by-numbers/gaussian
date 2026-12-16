@@ -15,12 +15,14 @@
 
 use super::{ChEntry, Facts, field, has_subtype, keyword, sig, sig_of, types};
 use crate::ce::part::{
-    COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE,
-    COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Program, zone_bit,
+    COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED,
+    COUNT_OTHER_SOURCE, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Program,
+    zone_bit,
 };
 use crate::derive::{self, View};
 use gx_prog::count::{
-    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
+    COUNT_HOST_CREATURE, EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_FLAGS,
+    EXT_SUPERTYPES, EXT_TOKEN,
 };
 
 use gx_prog::filter::{atom, status};
@@ -157,6 +159,8 @@ fn each(
     } else {
         None
     };
+    // CR 301.5, 303.4: "attached to a creature", the host's walked types.
+    let host_creature = arg & (COUNT_HOST_CREATURE | COUNT_CMDR_MV) == COUNT_HOST_CREATURE;
     // The tests past the type mask and relation, on a candidate's entry.
     let passes = |si: usize, w: &ChEntry| {
         let s = sig_of(w);
@@ -169,6 +173,12 @@ fn each(
             && (supers == 0 || field(s, sig::SUPER, 8) & supers == supers)
             && (keyword_at == 0 || keyword::has(w, 1u64 << (keyword_at - 1)))
             && more.as_ref().is_none_or(|m| m.passes(f, si, s))
+            && (!host_creature
+                || f.slots
+                    .get(si)
+                    .and_then(|x| f.resolve(x.attached))
+                    .and_then(|h| super::get(v, h))
+                    .is_some_and(|h| field(sig_of(&h), sig::TYPES, 16) as u16 & CREATURE != 0))
     };
     let typed =
         |w: &ChEntry| types_any == 0 || field(sig_of(w), sig::TYPES, 16) as u16 & types_any != 0;

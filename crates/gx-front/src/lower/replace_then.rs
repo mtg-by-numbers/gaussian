@@ -15,19 +15,19 @@ use crate::json::Value;
 use gx_ir::ability::{DamageClass, DamageThen, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
 /// Whether `v` is "that much": the event's amount, or the amount the first
 /// instruction (whose result is `result`) prevented.
-fn prevented(v: &Value, result: Option<i64>) -> bool {
+pub(super) fn prevented(v: &Value, result: Option<i64>) -> bool {
     kind(v) == Some("EventAmount")
         || (kind(v) == Some("Performed") && args(v).int() == Some(0) && result == Some(0))
 }
 
 /// The constant `n` of "`n` times that many", `1` for "that many".
-fn times(v: &Value, result: Option<i64>) -> Option<u8> {
+pub(super) fn times(v: &Value, result: Option<i64>) -> Option<u8> {
     if prevented(v, result) {
         return Some(1);
     }
@@ -49,7 +49,7 @@ fn times(v: &Value, result: Option<i64>) -> Option<u8> {
 }
 
 /// Whether `v` is the controller alone.
-fn you(v: &Value) -> bool {
+pub(super) fn you(v: &Value) -> bool {
     filter::player_set(v).ok() == Some(PlayerSet::One(PlayerRef::You))
 }
 

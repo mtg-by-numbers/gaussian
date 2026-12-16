@@ -149,14 +149,33 @@ fn a_granted_non_colour_quality_compiles_to_a_filter_id() {
 }
 
 #[test]
-fn a_granted_quality_that_reads_the_chosen_colour_refuses() {
-    // A granted quality is read in the protected permanent's own context, so
-    // one that asks for its granting object's choice stays refused.
-    let q = Filter::ChosenColour;
-    assert_eq!(
-        case(&granting(q)).err(),
-        Some("engine:granted protection quality".to_owned())
-    );
+fn a_static_granted_chosen_colour_or_type_compiles_and_effects_keep_refusing() {
+    let st = Subtypes::default();
+    let op_bits = |r: &Row| match r.statics[0].parts[0].op {
+        gx_compile::statics::Op::AddKeywords(m) => m,
+        o => panic!("{o:?}"),
+    };
+    let cm = op_bits(&compile(&granting(Filter::ChosenColour), &st).expect("chosen colour"));
+    assert_eq!((cm & kw::PROTECTION, cm >> 48 & 0xff, cm >> 56), (kw::PROTECTION, u64::from(PROTECTED_BY_CHOSEN), 0));
+    assert!(st.granted_protections().is_empty());
+
+    let tm = op_bits(&compile(&granting(Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::ChosenType])), &st).expect("chosen type"));
+    assert_eq!((tm >> 48 & 0xff, tm >> 56), (u64::from(PROTECTED_BY_FILTER | PROTECTED_BY_CHOSEN), 1));
+    assert_eq!(st.granted_protections().len(), 1);
+
+    let spell = Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(gx_ir::effect::Body {
+            effects: vec![gx_ir::effect::Effect::Continuous(gx_ir::continuous::Continuous {
+                duration: gx_ir::continuous::Duration::EndOfTurn,
+                changes: vec![Change::GrantKeyword(Keyword::ProtectionFrom(Box::new(Filter::ChosenColour)))],
+                on: gx_ir::effect::Recipient::Objects(gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::Source)),
+            })],
+            ..gx_ir::effect::Body::default()
+        })],
+        ..Card::default()
+    };
+    assert_eq!(case(&spell).err(), Some("engine:granted protection quality".to_owned()));
 }
 
 /// A creature protected from `quality`, compiled.

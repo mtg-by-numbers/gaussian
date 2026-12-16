@@ -85,6 +85,10 @@ fn the_real_faces_compile() {
         ("2cbccc46-bdef-4dfb-90a4-0278c5c8488a", 1),
         // From anywhere: no zone to test.
         ("eca32dcd-6845-433e-a631-ed1f0ee78f25", 0),
+        // Cascade and storm granted by a static over the stack's spells: a given cast row.
+        ("55e4d4b2-1bd8-4c29-a21a-c014a974b715", 0),
+        ("1b3d7411-7a25-4353-83c0-d09525a4fa08", 0),
+        ("258f5045-3aa7-4b95-a15f-3172577294a8", 0),
     ] {
         let l = ix.lower_one(oid).expect("lower_one").expect("lowers");
         let r = match compile(&l.card, &Subtypes::default()) {

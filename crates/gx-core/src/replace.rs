@@ -37,6 +37,7 @@ mod rider;
 mod shield;
 mod source;
 mod then;
+mod then_from;
 mod tokens;
 pub(crate) mod unearth;
 mod values;
@@ -362,6 +363,8 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         }
         routine::PREVENT if counters::is_rider(id) => counters::prevent_and_change(rows, at, arg)?,
         routine::PREVENT if then::is_then(id) => then::apply(g, ch, rows, at, arg)?,
+        // The rider is staged once the entry is applied (`rider::after`).
+        routine::PREVENT if then_from::is_from(id) => result::PREVENTED,
         routine::PREVENT => {
             // Engine point (CR 615.10): a fixed amount prevents the whole event.
             let left = if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {

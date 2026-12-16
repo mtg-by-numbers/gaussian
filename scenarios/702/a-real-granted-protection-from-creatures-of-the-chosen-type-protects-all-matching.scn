@@ -1,0 +1,62 @@
+# CR 702.16e, 702.16f, 607.2d, 613.1f: Oracle id 60dabe9e-4872-4aec-9e8e-35358b3b7dd5
+# chooses a creature type as it enters and grants your Humans protection from creatures of it.
+scenario a-real-granted-protection-from-creatures-of-the-chosen-type-protects-all-matching
+cites 702.16e 702.16f 607.2d 613.1f
+source cr-rule 702.16e
+seats 4
+format commander
+tag keyword protection layer combat multiplayer oracle
+def "Stand-in Rider" oracle 60dabe9e-4872-4aec-9e8e-35358b3b7dd5
+def "Stand-in Guard" oracle 17969b71-9612-45ff-b789-1c033f832154
+def "Stand-in Raider" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Rider" as @rider
+card p1 battlefield "Stand-in Guard" as @guard
+card p2 battlefield "Stand-in Raider" as @raider
+card p2 battlefield "Stand-in Bear" as @bear
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+[expect]
+zone @rider battlefield
+chosen-type @rider Goblin
+[actions]
+p1 op DEAL_DAMAGE @raider @guard 2
+[expect]
+damage @guard 0
+[actions]
+p1 op DEAL_DAMAGE @bear @guard 1
+[expect]
+damage @guard 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @guard p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p2 blockers blockers
+not-offered block @raider @guard
+offered block @bear @guard

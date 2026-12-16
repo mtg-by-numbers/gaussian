@@ -326,14 +326,18 @@ fn rows_2_writes_what_the_view_says_on_real_games() {
     }
 }
 
-/// Under this file's driver, seed 3 loses a seat on turn 59 (seed 54, the
-/// `rows/1` conformance seed, loses none by turn 80 here); `rows/2` passes
-/// the kit at eight positions after, its `chars` rebuilt for every
-/// permutation.
-#[test]
-fn rows_2_passes_the_kit_after_a_seat_has_left() {
-    let Some(c) = load() else { return };
-    let ((mut w, d), mut n, mut samples) = (Game::start(&c, 3), 0u64, 0);
+/// The first seed in `SEEDS` whose game, under this file's driver, loses a seat
+/// by turn 80, with `rows/2` passing the kit at eight positions after, its
+/// `chars` rebuilt for every permutation. Which seed that is depends on the
+/// four decks (a card that newly compiles joins them and plays a different
+/// game), so the test looks for one instead of naming it; a seed whose game
+/// loses nobody samples nothing and the search goes on.
+const SEEDS: core::ops::Range<u64> = 1..33;
+
+/// Plays `seed` and checks `rows/2` at up to eight positions after a seat has
+/// left; the number of positions checked.
+fn after_departure(c: &RealCmdr, seed: u64) -> u32 {
+    let ((mut w, d), mut n, mut samples) = (Game::start(c, seed), 0u64, 0);
     let (mut kd, mut kx) = (Box::new(Dv::ZERO), Box::new(Scratch::ZERO));
     let mut o = Outcome::Decision(d);
     while let (Outcome::Decision(d), true) = (o, samples < 8 && w.turn() <= 80) {
@@ -354,11 +358,21 @@ fn rows_2_passes_the_kit_after_a_seat_has_left() {
                 pull: &mut pull,
             };
             let r = kit::check_seat(&Rows2, &mut *w.g, Some(&mut ch), Some(&p), n);
-            assert!(r.is_ok(), "decision {n}: {r:?}");
+            assert!(r.is_ok(), "seed {seed}, decision {n}: {r:?}");
             samples += 1;
         }
         let i = w.choose(&d, &codes);
         (o, n) = (w.apply(&d, i), n + 1);
     }
-    assert_eq!(samples, 8, "positions after a departure by turn 80");
+    samples
+}
+
+#[test]
+fn rows_2_passes_the_kit_after_a_seat_has_left() {
+    let Some(c) = load() else { return };
+    let found = SEEDS.map(|seed| (seed, after_departure(&c, seed))).find(|&(_, k)| k == 8);
+    assert!(
+        found.is_some(),
+        "no seed of {SEEDS:?} has a seat leave by turn 80 with eight positions after it"
+    );
 }

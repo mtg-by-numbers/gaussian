@@ -1,0 +1,56 @@
+# Four seats. A real permanent (Oracle id be16e9d8-aa73-448b-919c-7d02e2e15911)
+# under p1 prevents the damage a spell p1 controls would deal to an opponent,
+# and p1 creates a token for each 1 damage prevented. p1's 2-damage spell at p2
+# costs p2 no life and makes two tokens; p2's own spell at p3 and p1's spell
+# at p1 are dealt as usual and make none (CR 615.1, 615.5, 111.2).
+scenario a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage token oracle
+def "Stand-in Spiteful" oracle be16e9d8-aa73-448b-919c-7d02e2e15911
+def "Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Spiteful"
+card p1 hand "Spark" as @s1
+card p1 hand "Spark" as @s3
+card p2 hand "Spark" as @s2
+mana p1 {R}{R}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target p2
+p1 pass
+p2 cast @s2 target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+life p3 38
+count p1 battlefield 3
+
+[actions]
+p1 cast @s3 target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+count p1 battlefield 3

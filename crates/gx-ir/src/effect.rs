@@ -80,8 +80,7 @@ pub enum Effect {
         /// may be chosen (CR 903.4f); false for every other choice.
         identity: bool,
     },
-    /// The `then` effects if the condition holds when it is tested, else
-    /// the `otherwise` effects (CR 608.2c).
+    /// The `then` effects if the condition holds when tested, else the `otherwise` ones (CR 608.2c).
     If {
         /// The condition.
         cond: crate::flow::Cond,
@@ -92,9 +91,8 @@ pub enum Effect {
     },
     /// Effects its controller may choose to perform (CR 608.2d).
     May(Vec<Effect>),
-    /// An intervening "if": only as the first effect of a triggered
-    /// ability's body; false on resolution, the ability does nothing (CR
-    /// 603.4).
+    /// An intervening "if": only as the first effect of a triggered ability's body; false on
+    /// resolution, the ability does nothing (CR 603.4).
     Intervening(crate::flow::Cond),
     /// A library instruction (CR 701.23, 701.22; `crate::library`).
     Library(Box<crate::library::Library>),
@@ -643,24 +641,22 @@ pub enum Effect {
     /// zone nor a controller; the battlefield is read.
     OwnersGainControl(Filter),
     // #2727 (D-LABEL append)
-    /// Permanents are chosen as the effect resolves and the rest of a set is
-    /// then acted on together: "choose up to one creature. Destroy the rest"
-    /// (CR 608.2d, 609.3, 101.4).
+    /// Permanents are chosen as the effect resolves and the rest of a set is then acted on
+    /// together: "choose up to one creature. Destroy the rest" (CR 608.2d, 609.3, 101.4).
     ChooseRest(Box<ChooseRest>),
     // #4988 (D-LABEL append)
     /// The players of the set win the game (CR 104.2b).
     WinGame(PlayerSet),
     // #2727 (D-LABEL append)
-    /// One permanent is picked for each of several kinds, then the rest of a
-    /// set is acted on together: "each player chooses an artifact, a creature,
-    /// ... then sacrifices the rest" (CR 608.2d, 101.4).
+    /// One permanent is picked for each of several kinds, then the rest of a set is acted on
+    /// together: "each player chooses an artifact, a creature, ... then sacrifices the rest"
+    /// (CR 608.2d, 101.4).
     ChooseKinds(Box<ChooseKinds>),
     // #2366 (D-LABEL append)
-    /// One mana for each of a counted amount, each unit of a type its
-    /// controller picks among `colours` as the effect resolves: "add X mana in
-    /// any combination of colours", "add {B} or {G} for each permanent"
-    /// (CR 106.1, 106.4, 605.3b). The count is read when the ability resolves;
-    /// 0 adds nothing (CR 106.5). 2 to 5 distinct colours.
+    /// One mana for each of a counted amount, each unit of a type its controller picks among
+    /// `colours` as the effect resolves: "add X mana in any combination of colours", "add {B} or
+    /// {G} for each permanent" (CR 106.1, 106.4, 605.3b). The count is read when the ability
+    /// resolves; 0 adds nothing (CR 106.5). 2 to 5 distinct colours.
     AddManaCountedEach {
         /// The types a unit may be.
         colours: Vec<Mana>,
@@ -668,23 +664,20 @@ pub enum Effect {
         count: Value,
     },
     // #4988 (D-LABEL append)
-    /// A modal spell that chooses one mode, or up to `max` of them when its
-    /// controller controls a commander as it is cast (CR 700.2, 700.2a,
-    /// 903.3); `min` is 1 and no surcharge is carried.
+    /// A modal spell that chooses one mode, or up to `max` of them when its controller controls a
+    /// commander as it is cast (CR 700.2, 700.2a, 903.3); `min` is 1 and no surcharge is carried.
     ModalCommander(Box<crate::modal::ModalPick>),
     // SIGN: #5159 list 096 PR a, appended
     /// The controller gets one emblem with all of these abilities (CR 114.1,
     /// 114.3): two or more, in printed order; one is [`Effect::CreateEmblem`].
     CreateEmblemOf(Vec<crate::ability::Ability>),
-    /// Create token copies that enter attacking (CR 508.4, 707.2, 506.3):
-    /// `Option<PlayerRef>` is the player each attacks, or `None` for the
-    /// controller's choice of a player or planeswalker. Appended variant.
+    /// Create token copies that enter attacking (CR 508.4, 707.2, 506.3): `Option<PlayerRef>` is the
+    /// player each attacks, or `None` for the controller's choice of a player or planeswalker.
     CreateTokenCopiesAttacking(
         Box<crate::tokens::CopyTokens>,
         Option<crate::filter::PlayerRef>,
     ),
-    /// An unblocked attacking creature becomes blocked, though no creature
-    /// blocks it (CR 509.1h, 509.3c). Appended variant.
+    /// An unblocked attacking creature becomes blocked, though no creature blocks it (CR 509.1h, 509.3c).
     BecomeBlocked(ObjRef),
     /// Tokens entering attacking a player or a planeswalker they control (CR 508.4, 508.7).
     CreateTokensAttackingOrWalker(Box<crate::tokens::CreateTokens>, bool, PlayerRef),
@@ -750,4 +743,11 @@ pub enum Effect {
     /// `.0` picks one permanent of the battlefield set `.1`; later steps read it as
     /// [`ObjRef::Picked`] (CR 608.2c, 608.2d). One pick list; no candidate, nothing chosen.
     ChoosePermanent(crate::filter::PlayerRef, ObjSet),
+    // SIGN: gx-d99c #5159 list 098, appended
+    /// The controller looks at the top `n` cards of a library: known to them only (CR 701.20e, 401.2).
+    LookAtTop { whose: PlayerRef, n: Value },
+    /// The controller looks at a whole hand: known to them only (CR 701.20e, 402.3).
+    LookAtHand(PlayerRef),
+    /// The mana the inner effect adds does not empty as steps end for the duration (CR 106.4, 500.5, 611.2a).
+    AddManaPersists(Box<Effect>, crate::continuous::Duration), // SIGN gx-d99c
 }

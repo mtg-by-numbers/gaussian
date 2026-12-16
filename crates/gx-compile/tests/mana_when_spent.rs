@@ -60,9 +60,9 @@ fn a_rider_gets_a_row_and_a_granted_trigger() {
     assert_eq!((row.triggers.len(), row.own_triggers), (1, 0));
     assert_eq!(class(&compile(&stone(2), &st).expect("again")), 0x80);
     assert_eq!(class(&compile(&stone(3), &st).expect("next")), 0x81);
-    (4..130).for_each(|n| drop(compile(&stone(n), &st).expect("a row")));
+    (4..129).for_each(|n| drop(compile(&stone(n), &st).expect("a row")));
     assert_eq!(
-        compile(&stone(130), &st).err(),
+        compile(&stone(129), &st).err(),
         Some("compile:mana riders".to_owned())
     );
 }

@@ -279,6 +279,10 @@ snow pip accepts any unit with `snow`.
   the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m), tested by
   `mana_rider::SHARES_COMMANDER_TYPE`. A rider over one mana of the commander's identity
   (`ManaWhenSpent::identity`) compiles to one ability per colour of it (CR 106.1, 903.4f).
+- Row 127 (`mana_rider::PERSIST_ROW`, class `0xFF`, test `PERSISTS`) is mana that does not empty
+  as steps end (CR 106.4, 500.5, 611.2a): it counts for no spell, the payer spends it after a plain
+  unit of the same type (CR 601.2h), and the cleanup step's 514.2 turns it plain
+  (`control::step::pool::wear`); `Effect::AddManaPersists` compiles to it.
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.

@@ -230,6 +230,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
+        | Filter::SharesColourAmong(_)
         | Filter::Transformed
         | Filter::Unblocked
         | Filter::HadToAttack
@@ -561,7 +562,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
         },
         Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::Venture(p) => player_ref(*p, seen),
-        Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
+        Effect::LookAtRandomInHand { player: p, .. }
+        | Effect::LookAtHand(p)
+        | Effect::LookAtTop { whose: p, .. } => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }
         | Effect::SacrificeAny { players, set } => {
@@ -677,6 +680,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);
         }
+        Effect::AddManaPersists(inner, _) => effect(inner, seen),
     }
 }
 

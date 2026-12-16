@@ -1,7 +1,8 @@
 //! A trigger subject filter's computed operands (CR 603.2, 603.4): a compare
 //! against a characteristic of the ability's source ("a creature with greater
 //! power than this creature enters"), read as the event is seen. The compiler
-//! stores only [`kind::PROP_OF`] at this site (`gx-compile::filter::fills::TRIGGER`).
+//! stores only [`kind::PROP_OF`] and [`kind::COUNTERS_OF`] at this site
+//! (`gx-compile::filter::fills::TRIGGER`).
 //! A source that is no longer an object, and the power or toughness of a
 //! noncreature source (CR 208.3), are no value: the atom fails ([`X_DEAD`]),
 //! so "greater than this creature's power" never holds against a noncreature
@@ -38,8 +39,15 @@ fn fill_slow<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     cx: &mut FilterCx,
 ) {
     let v = d.view();
-    let source = super::slot_of(g, cx.source).and_then(|si| chars::get(&v, si));
+    let slot = super::slot_of(g, cx.source);
+    let source = slot.and_then(|si| chars::get(&v, si));
     for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
+        if o.kind == kind::COUNTERS_OF {
+            // CR 122.1, 603.2: counters of kind `arg` on the trigger's source.
+            let n = crate::filter_cx::read::live_counters(g, slot, o.arg as u8);
+            *(if i == 0 { &mut cx.x } else { &mut cx.x1 }) = n;
+            continue;
+        }
         if o.kind != kind::PROP_OF {
             continue;
         }

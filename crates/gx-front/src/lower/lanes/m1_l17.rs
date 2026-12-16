@@ -367,7 +367,7 @@ fn is_monarch_you(a: &Value) -> bool {
 }
 
 /// `a` names the controller and the descended state (CR 700.11).
-fn is_descended_you(a: &Value) -> bool {
+pub(crate) fn is_descended_you(a: &Value) -> bool {
     field(a, "state").str() == Some("Descended")
         && kind(field(a, "player")) == Some("AbilityController")
 }
@@ -379,7 +379,7 @@ pub(crate) fn is_max_speed_you(a: &Value) -> bool {
 }
 
 /// `a` names the controller and "has committed a crime this turn" (CR 700.13).
-fn is_committed_crime_you(a: &Value) -> bool {
+pub(crate) fn is_committed_crime_you(a: &Value) -> bool {
     field(a, "state").str() == Some("CommittedCrime")
         && kind(field(a, "player")) == Some("AbilityController")
 }

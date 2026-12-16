@@ -59,6 +59,7 @@ pub mod atkdef;
 pub mod attach;
 pub mod cmdr;
 pub mod costred;
+pub(crate) mod dmgby;
 pub mod enter;
 pub mod evsubj;
 pub(crate) mod exile_read;
@@ -96,6 +97,7 @@ pub mod untap_next;
 // M1L.
 pub mod replace;
 mod replace_counter;
+mod replace_from;
 mod replace_then;
 // Wave 12.
 pub mod yard_cast;

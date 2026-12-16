@@ -270,6 +270,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::ACTIONS => actions(cx, f, step)?,
         pc::WEAR => {
             cx.set_pc(f.at, pc::CHECK)?;
+            pool::wear(cx)?;
             if ends::wear_off(cx, f.at)? {
                 cx.set_pc(f.at, pc::WEAR_ENDS)?;
             }

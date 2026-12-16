@@ -222,7 +222,7 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
             | CostPart::RevealHand
                 if !has_leg =>
             {
-                let l = xlife::cast_leg(part, st)?;
+                let l = xlife::cast_leg_x(part, st)?;
                 let ok = match l.kind {
                     leg::LIFE | spell_legs::REVEAL_HAND => true,
                     leg::SACRIFICE
@@ -711,7 +711,7 @@ pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
     {
         return Err("engine:entwine".into());
     }
-    Ok(())
+    xlife::check_alt(row)
 }
 
 /// A `Casting` record holding only `flags` and `at_least`.

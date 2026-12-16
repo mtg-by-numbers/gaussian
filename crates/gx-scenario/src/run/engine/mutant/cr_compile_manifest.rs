@@ -30,6 +30,10 @@ group! {
     /// moved, to the battlefield, is the ability's own source, the card as it
     /// was before it left, and not the new object (wrong, CR 400.7, 608.2c).
     ReturnedObjectIsTheOldOne,
+    /// A delayed trigger created after a return holds the ability's own source,
+    /// not the object the return made, so "sacrifice it at the next end step"
+    /// sacrifices the source (wrong, CR 400.7, 603.7c).
+    HeldReturnedIsTheSource,
     /// "The chosen creature", read after a pick of a permanent, is the
     /// ability's own source instead of the permanent chosen (wrong, CR
     /// 608.2c, 608.2d).
@@ -48,9 +52,18 @@ const RETURN_ATTACH: &str = "a-real-equipment-returns-a-dead-card-and-attaches-t
 const RETURN_SWORD: &str =
     "a-real-equipment-in-the-graveyard-returns-and-attaches-to-a-new-creature";
 
+const RETURN_REVEAL_UPKEEP: &str =
+    "a-real-revealed-creature-put-onto-the-battlefield-gains-haste-and-is-sacrificed";
+const RETURN_REVEAL_ACTIVATED: &str =
+    "a-real-revealed-creature-from-an-activation-gains-haste-and-is-sacrificed";
+
 const GIANT: &str = "a-real-chosen-giant-deals-damage-equal-to-its-power";
 const COPY: &str = "a-real-chosen-creature-is-the-copy-a-target-becomes";
 const LESSER: &str = "a-real-attack-trigger-picks-an-attacker-with-lesser-power";
+const AMASS_DAMAGE: &str = "a-real-amass-army-deals-damage-equal-to-its-power-to-each-non-army";
+const AMASS_MILL: &str = "a-real-amass-mills-a-player-as-many-cards-as-the-armys-power";
+const AMASS_GEAR: &str = "a-real-equipment-attaches-itself-to-the-army-it-amassed";
+const SPREE_PICK: &str = "a-real-spree-mode-chooses-a-creature-that-gains-indestructible";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -69,9 +82,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReturnedObjectIsTheOldOne,
         &["400.7"],
-        &[RETURN_ZOMBIE, RETURN_ATTACH, RETURN_SWORD],
+        &[
+            RETURN_ZOMBIE,
+            RETURN_ATTACH,
+            RETURN_SWORD,
+            RETURN_REVEAL_UPKEEP,
+            RETURN_REVEAL_ACTIVATED,
+        ],
     ),
-    (M::PickedObjectIsTheSource, &["608.2h"], &[GIANT, COPY, LESSER]),
+    (M::HeldReturnedIsTheSource, &["603.7c"], &[RETURN_REVEAL_UPKEEP, RETURN_REVEAL_ACTIVATED]),
+    (
+        M::PickedObjectIsTheSource,
+        &["608.2h"],
+        &[GIANT, COPY, LESSER, AMASS_DAMAGE, AMASS_MILL, AMASS_GEAR, SPREE_PICK],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -82,6 +106,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledPlayCardsNotFree, "gx-compile::routine::reveal_top"),
     (M::MayPlayUntilThisTurn, "gx-compile::routine::cast_permit"),
     (M::ReturnedObjectIsTheOldOne, "gx-compile::routine::regs"),
+    (M::HeldReturnedIsTheSource, "gx-compile::routine::delayed_trigger"),
     (M::PickedObjectIsTheSource, "gx-compile::routine::regs"),
 ];
 
@@ -95,6 +120,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExiledPlayCardsNotFree => "exiled-play-cards-not-free",
         M::MayPlayUntilThisTurn => "may-play-until-this-turn",
         M::ReturnedObjectIsTheOldOne => "returned-object-is-the-old-one",
+        M::HeldReturnedIsTheSource => "held-returned-is-the-source",
         M::PickedObjectIsTheSource => "picked-object-is-the-source",
     }
 }

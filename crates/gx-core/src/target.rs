@@ -686,8 +686,23 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         .derive
         .prog
         .hexproof_from(copy_val::card(entry.copy), face);
-    if hf_colours & colours & 0x1f != 0 {
+    let w = colours & 0x1f;
+    if hf_colours & w != 0 {
         return Ok(true);
+    }
+    // CR 702.11d, 105.2a-c: monocoloured, multicoloured and colourless qualities.
+    if hf_colours & chars::HEXPROOF_COLOUR_COUNTS != 0
+        && !gx_state::mutant::on("hexproof-from-colour-count-ignored")
+    {
+        let bit = match w.count_ones() {
+            0 if source != 0 => chars::HEXPROOF_COLOURLESS,
+            1 => chars::HEXPROOF_MONOCOLOURED,
+            2.. => chars::HEXPROOF_MULTICOLOURED,
+            _ => 0,
+        };
+        if hf_colours & bit != 0 {
+            return Ok(true);
+        }
     }
     if hf_types != 0 && hf_types & source_types(cx, source)? != 0 {
         return Ok(true);

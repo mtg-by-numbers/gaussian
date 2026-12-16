@@ -11,7 +11,7 @@
 //! | its event names target `i` ("when that creature dies") | `LINK rSrc, #LINK`, then `DELAY #part, #PROGRAM, #key` with `NAMED` |
 //! | its body holds `Created(_)` or `Moved(k)` | `DELAY #part, #PROGRAM, #(key \| held(reg))` over the existing set register |
 //! | its body holds `One(Target(i))` | `SET_OP sR, sR, #0`; `SET_ADD sR, rSrc, #0`; `DELAY #part, #PROGRAM, #(key \| held(R))` |
-//! | its body holds `One(TargetBecame(i))` or `One(EventDestination)` | the same, over the register the move left (`FOLLOW` for the event's new object) |
+//! | its body holds `One(TargetBecame(i))`, `One(Returned(k))` or `One(EventDestination)` | the same, over the register the move left (`FOLLOW` for the event's new object) |
 //! | its body holds `One(Paid(k))` | the same, over `ctx.event_a`, where the cost's `RECORD_PAID` leg wrote what the payment made (`layout::paid`; CR 400.7j) |
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
@@ -98,7 +98,9 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
         // CR 603.7c, 400.7: the object a move of target `i` made, or the new
         // object the trigger's event subject became, read as this ability
         // resolves (not a later object of the same card).
-        Some(ObjSet::One(o @ (ObjRef::TargetBecame(_) | ObjRef::EventDestination))) => {
+        Some(ObjSet::One(
+            o @ (ObjRef::TargetBecame(_) | ObjRef::EventDestination | ObjRef::Returned(_)),
+        )) => {
             if t.batched {
                 return Err("engine:held set".into());
             }
@@ -107,6 +109,15 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
             }
             let reg = super::sacrifice::free_set(t, "delay")?;
             let src = super::guards::resolve_obj(*o, t)?;
+            // Wrong compile (CR 400.7, 603.7c): the trigger holds the ability's source, not the
+            // object the return made.
+            let src = if matches!(o, ObjRef::Returned(_))
+                && crate::toggle::on("held-returned-is-the-source")
+            {
+                "ctx.self".to_owned()
+            } else {
+                src
+            };
             t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
             t.lines.push(format!("SET_ADD s{reg}, {src}, #0"));
             Some(reg)

@@ -11,7 +11,7 @@ use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
-use gx_ir::shield::{DamageEdit, DamageHow};
+use gx_ir::shield::{DamageEdit, DamageHow, FromThen};
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
     let card = Card {
@@ -430,4 +430,61 @@ fn prevention_while_it_has_a_counter_names_a_program_row() {
         })
         .is_err()
     );
+}
+
+/// CR 615.5, 701.17a: "prevent that damage and each opponent mills that many
+/// cards" is one prevention row affected any opponent, from a program row of
+/// the source filter; the mill's count is the routine's argument. A count the
+/// routine cannot hold and a source that reads a departed source's state refuse.
+#[test]
+fn prevention_from_your_source_then_each_opponent_mills_is_one_row() {
+    let from = |sources: Filter, n: u8| {
+        compile_repl(Repl::PreventDamageFrom {
+            sources,
+            kind: DamageClass::Any,
+            then: FromThen::EachOpponentMills(n),
+        })
+    };
+    let mine = Filter::Controller(Relation::You);
+    let rows = from(mine.clone(), 2).expect("compiles");
+    let [r] = rows.as_slice() else {
+        panic!("one row: {rows:?}")
+    };
+    assert_eq!(r.routine, routine::code(routine::PREVENT, 0xFD2));
+    assert_eq!(r.affected, filter::PLAYER_OPPONENT);
+    assert_eq!(r.flags, flags::PREVENTION);
+    assert_ne!(r.source, filter::ANY);
+    assert!(from(mine.clone(), 0).is_err());
+    assert!(from(mine, 10).is_err());
+    assert!(from(Filter::Tapped, 1).is_err());
+}
+
+/// CR 615.1, 102.1, 500.1: "during your turn, prevent all damage dealt to you
+/// (to this)" is the inner prevention's row with the turn-gated affected code;
+/// another recipient refuses by name.
+#[test]
+fn a_prevention_during_your_turn_gates_its_recipient_code() {
+    let inner = |objects, players| Repl::PreventDamage {
+        sources: Filter::Any,
+        objects,
+        players,
+        kind: DamageClass::Any,
+    };
+    let none = Filter::Not(Box::new(Filter::Any));
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    for (r, want) in [
+        (inner(none, you), gx_compile::replace::turn::PLAYER_YOU_ACTIVE),
+        (
+            inner(Filter::SameObject(ObjRef::Source), None),
+            gx_compile::replace::turn::SELF_ACTIVE,
+        ),
+    ] {
+        let rows = compile_repl(Repl::OnYourTurn(Box::new(r))).expect("compiles");
+        let [d] = rows.as_slice() else {
+            panic!("one row")
+        };
+        assert_eq!((d.affected, d.source, d.flags), (want, filter::ANY, flags::PREVENTION));
+    }
+    let host = inner(Filter::SameObject(ObjRef::AttachedToSource), None);
+    assert!(compile_repl(Repl::OnYourTurn(Box::new(host))).is_err());
 }

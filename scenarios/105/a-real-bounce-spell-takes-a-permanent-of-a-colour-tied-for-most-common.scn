@@ -1,0 +1,42 @@
+# CR 105.1, 105.2: as the sibling scenario, with a tie. A real instant (Oracle id
+# bd7ad427-11d9-40d1-b292-71f985711665) returns target permanent if it shares a colour with the
+# most common colour among all permanents "or a color tied for most common". Four seats:
+# black and red are each on two permanents, blue on one. A red creature shares a tied colour
+# and returns to its owner's hand (not only the first of the tied colours counts).
+scenario a-real-bounce-spell-takes-a-permanent-of-a-colour-tied-for-most-common
+cites 105.1 105.2
+source cr-rule 105.1
+seats 4
+format commander
+tag filter colour target oracle multiplayer
+def "Stand-in Bounce" oracle bd7ad427-11d9-40d1-b292-71f985711665
+def "Stand-in Red" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Stand-in Black" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Stand-in Blue" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stand-in Red" as @red
+card p3 battlefield "Stand-in Red"
+card p2 battlefield "Stand-in Black"
+card p4 battlefield "Stand-in Black"
+card p2 battlefield "Stand-in Blue"
+card p1 hand "Stand-in Bounce" as @b1
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1
+p1 choose target @red
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @red hand
+zone @b1 graveyard

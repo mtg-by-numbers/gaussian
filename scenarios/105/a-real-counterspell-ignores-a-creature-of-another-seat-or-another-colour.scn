@@ -1,0 +1,65 @@
+# CR 105.2: as the sibling scenario, "a creature you control". p1 casts a red creature spell;
+# p2 answers with a real instant (Oracle id 23917517-7561-45b3-b156-77cd2f340466). p2
+# controls only a blue creature; the red creature is p3's, and a creature of another seat
+# does not count: the spell is not countered and resolves onto the battlefield. Then p1 casts
+# a blue creature spell, which shares a colour with p2's blue creature and is countered.
+scenario a-real-counterspell-ignores-a-creature-of-another-seat-or-another-colour
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag filter colour counter oracle multiplayer
+def "Stand-in Denial" oracle 23917517-7561-45b3-b156-77cd2f340466
+def "Stand-in Red" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Stand-in Blue" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 hand "Stand-in Red" as @spell
+card p1 hand "Stand-in Blue" as @spell2
+card p2 hand "Stand-in Denial" as @denial
+card p2 hand "Stand-in Denial" as @denial2
+card p2 battlefield "Stand-in Blue"
+card p3 battlefield "Stand-in Red"
+mana p1 {1}{R}{2}{U}
+mana p2 {1}{U}{1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 cast @denial target @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @denial graveyard
+zone @spell stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield
+
+[actions]
+p1 cast @spell2
+p1 pass
+p2 cast @denial2 target @spell2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @denial2 graveyard
+zone @spell2 graveyard

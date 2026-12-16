@@ -1,0 +1,63 @@
+# Four seats. Real instant (ccba143d-ed9b-4044-bdad-f010a0e38e47): exile a red
+# card of MV X from hand (CR 107.3a, 118.9, 601.2b, 608.2h); offers X in {1, 3}.
+scenario a-real-alternative-cost-exiles-a-card-with-mana-value-x
+cites 608.2h 107.3
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast alternative x filter oracle multiplayer
+def "Stand-in Surge" oracle ccba143d-ed9b-4044-bdad-f010a0e38e47
+def "Stand-in Pilot" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+def "Stand-in Devil" oracle 228ee6b0-2012-4ef8-8aab-552feece801d
+def "Stand-in Soldier" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Surge" as @surge
+card p1 hand "Stand-in Pilot" as @red1
+card p1 hand "Stand-in Devil" as @red3
+card p1 hand "Stand-in Soldier" as @blue2
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @surge
+
+[actions]
+p1 cast @surge
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 3
+not-offered mode 0
+not-offered mode 2
+not-offered mode 4
+
+[actions]
+p1 choose 3
+p1 choose target @bear
+
+[expect]
+decision p1 choose
+offered choose @red3
+not-offered choose @red1
+not-offered choose @blue2
+
+[actions]
+p1 choose @red3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @red3 exile
+zone @red1 hand
+power @bear 5
+toughness @bear 2

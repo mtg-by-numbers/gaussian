@@ -39,7 +39,7 @@
 
 use crate::codec::{CodecError, ObjectOrder, Writer};
 use crate::schema::mix;
-use gx_state::event::emit::{ce_scope, dur, stack_word};
+use gx_state::event::emit::{ce_flag, ce_scope, dur, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeRecord;
@@ -89,6 +89,7 @@ mod kind {
     pub const DECLARED: u64 = 10;
     pub const LKI: u64 = 11;
     pub const LINK: u64 = 12;
+    pub const CE_EXCL: u64 = 13;
     /// Set on the incoming end of an edge.
     pub const IN: u64 = 0x80;
 }
@@ -411,7 +412,9 @@ fn pool_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
 }
 
 /// A `ce` record with what names objects or time zeroed: its `until` stays
-/// when it is a counter id (`dur::WHILE_COUNTER`), which names no object.
+/// when it is a counter id (`dur::WHILE_COUNTER`), which names no object, and
+/// a live rules record zeroes its excluded `ObjRef` in `regs[0..2]` while
+/// keeping any target seat in `regs[2]`.
 fn blank_ce(x: &mut CeRecord) {
     let until = if x.dur_kind == dur::WHILE_COUNTER {
         x.until
@@ -419,6 +422,17 @@ fn blank_ce(x: &mut CeRecord) {
         0
     };
     (x.src, x.scope, x.ts, x.until) = (0, 0, 0, until);
+    if x.flags() & ce_flag::RULES != 0 {
+        (x.regs[0], x.regs[1]) = (0, 0);
+    }
+}
+
+/// Excluded `ObjRef` carried in `regs[0..2]` of a live rules record (0 if none).
+pub(super) fn live_excl(r: &CeRecord) -> u32 {
+    if r.flags() & ce_flag::RULES == 0 {
+        return 0;
+    }
+    u32::from(r.regs[0] as u16) | (u32::from(r.regs[1] as u16) << 16)
 }
 
 /// Whether a `ce` record's `until` is an ObjRef (06 "Durations").
@@ -439,6 +453,11 @@ fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
         w.edge(sl, r.src, r.scope, kind::CE_SCOPE)?;
         if until_is_obj(r) {
             w.edge(sl, r.src, r.until, kind::CE_UNTIL)?;
+        }
+        let excl = live_excl(r);
+        if excl != 0 {
+            w.mark(sl, excl, mix(d, 10));
+            w.edge(sl, r.src, excl, kind::CE_EXCL)?;
         }
         if let Some(k) = ce_scope::set(r.scope) {
             let set = p.locked.get(k * words..(k + 1) * words).unwrap_or(&[]);

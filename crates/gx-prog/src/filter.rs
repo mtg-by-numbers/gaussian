@@ -195,8 +195,7 @@ pub mod cmp {
     /// ([`FilterCx::x`]; the announced X, CR 107.3a, unless the filter's
     /// operand names another value).
     pub const OPND0: u8 = 8;
-    /// Flag on a code: the right side is operand 1 plus the value
-    /// ([`FilterCx::x1`]).
+    /// Flag on a code: the right side is operand 1 plus the value ([`FilterCx::x1`]).
     pub const OPND1: u8 = 16;
     /// [`OPND0`] under its first name: the announced X.
     pub const X: u8 = OPND0;
@@ -655,7 +654,7 @@ pub struct FilterCx {
     pub names: [u32; MAX_TARGET_REFS],
     /// The earlier targets' low signature words, 0 for none ([`atom::SHARES_COLOUR`], [`atom::SHARES_TYPE`]).
     pub sigs: [u32; MAX_TARGET_REFS],
-    /// The earlier targets' player seats, [`NO_TARGET_SEAT`] for none ([`atom::OWNER_TARGET_PLAYER`], [`atom::CONTROLLER_TARGET_PLAYER`]).
+    /// The earlier targets' seats, [`NO_TARGET_SEAT`] for none ([`atom::OWNER_TARGET_PLAYER`], [`atom::CONTROLLER_TARGET_PLAYER`]).
     pub target_seats: [u8; MAX_TARGET_REFS],
     /// The objects the earlier targets are attached to (CR 301.5, 608.2h), 0 for none: [`atom::TARGET_HOST`].
     pub target_hosts: [u32; MAX_TARGET_REFS],
@@ -668,8 +667,7 @@ pub struct FilterCx {
     /// The object the triggering event names (`ObjRef::to_u32`, CR 603.2), 0 for
     /// none: filled only for a filter that [reads it](Filter::reads_event_player).
     pub event_object: u32,
-    /// Number of seats in the game (`0` when unset), read by
-    /// [`atom::SEAT_OFFSET`] (CR 115.1c).
+    /// Number of seats in the game (`0` when unset), read by [`atom::SEAT_OFFSET`] (CR 115.1c).
     pub seats: u8,
     /// The name id of the source card's meld partner (CR 701.42b, 201.2a), 0 for
     /// none: read through `Program::meld_pair`, and only for a filter that
@@ -684,6 +682,8 @@ pub struct FilterCx {
     pub event_ref: host_ref::HostRef,
     /// The ability's source and its creature types (HOST_REF value 4; CR 205.3m, 608.2h).
     pub source_ref: host_ref::HostRef,
+    /// Colour bits of the [`atom::COMMON_COLOUR`] set (CR 105.1), filled for a filter that reads it.
+    pub common_colours: u8,
 }
 
 #[inline(always)]
