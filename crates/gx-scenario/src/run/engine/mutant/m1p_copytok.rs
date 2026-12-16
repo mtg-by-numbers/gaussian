@@ -47,6 +47,12 @@ group! {
     /// A token copy of a card exiled as an activation cost copies the ability's
     /// source instead of the exiled card (wrong, CR 400.7j, 707.2).
     PaidCopyOfSource,
+    /// The second of two "any number of target" words of one ability keeps one
+    /// place, so only one object of it may be chosen (wrong, CR 601.2c, 115.1d).
+    AnySecondWordOnePlace,
+    /// A word of targets read inside an instruction's open batch acts on nothing,
+    /// so its objects get no counter (wrong, CR 608.2f).
+    BatchedWordDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -125,6 +131,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values",
         ],
     ),
+    (
+        M::AnySecondWordOnePlace,
+        &["115.1d"],
+        &["a-real-trigger-with-two-any-number-words-puts-each-counter-on-its-own-word"],
+    ),
+    (
+        M::BatchedWordDropped,
+        &["115.1d"],
+        &["a-real-trigger-with-two-any-number-words-puts-each-counter-on-its-own-word"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -141,6 +157,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DamageWordFirstOnly, "gx-compile::routine::word"),
     (M::ContinuousWordFirstOnly, "gx-compile::routine::word"),
     (M::PaidCopyOfSource, "gx-compile::routine::m1p_copytok"),
+    (M::AnySecondWordOnePlace, "gx-front::lower::lanes::m1_t4"),
+    (M::BatchedWordDropped, "gx-compile::routine::word"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -159,6 +177,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::DamageWordFirstOnly => "damage-word-first-only",
         M::ContinuousWordFirstOnly => "continuous-word-first-only",
         M::PaidCopyOfSource => "paid-copy-of-source",
+        M::AnySecondWordOnePlace => "any-second-word-one-place",
+        M::BatchedWordDropped => "batched-word-dropped",
     }
 }
 

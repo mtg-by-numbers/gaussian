@@ -453,17 +453,43 @@ fn each(
         }
         _ => false,
     };
-    t.lines.push("BATCH_OPEN".into());
+    looped(&arm, first, k, shuffle, c, t)
+}
+
+/// The loop over word `k`'s set that performs `arm` on each member (CR 608.2f).
+fn looped(
+    arm: &Effect,
+    first: u8,
+    k: usize,
+    shuffle: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // CR 608.2f: a word read inside a batch that is already open (the counters
+    // of one instruction placed on two words) joins that batch, never nests one.
+    let own = !t.batched;
+    if shuffle && !own {
+        return Err("compile:registers".into());
+    }
+    // Scoped wrong compile (CR 608.2f): a word read inside an open batch acts on nothing.
+    if !own && crate::toggle::on("batched-word-dropped") {
+        return Ok(());
+    }
+    if own {
+        t.lines.push("BATCH_OPEN".into());
+    }
     let head = t.pc();
     t.lines.push(String::new());
-    super::line(&arm, c, t)?;
+    super::line(arm, c, t)?;
     if !t.after_batch.is_empty() {
         t.after_batch.clear();
         return Err("compile:registers".into());
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
-    t.lines.push("BATCH_CLOSE".into());
+    if own {
+        t.lines.push("BATCH_CLOSE".into());
+    }
     if shuffle {
         t.lines.push("SHUFFLE ctx.controller".into());
     }

@@ -85,6 +85,7 @@ gx_tests(
         "arrival_changes_target",
         "anyof_words",
         "any_number_real",
+        "two_any_words",
         "attacked_by_damage",
         "attacks_player",
         "becomes",
