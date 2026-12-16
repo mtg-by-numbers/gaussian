@@ -4,7 +4,7 @@
 //!
 //! Design: [09-sba.md](../../../../docs/hld/09-sba.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Layout, OBJ_CHECKS, SEAT_CHECKS, battle, obj, put_bit};
+use super::{Layout, OBJ_CHECKS, SEAT_CHECKS, attach, battle, obj, put_bit};
 use crate::chars::{self, ch_flag};
 use crate::derive::{Facts, Program, Refresh, Source, View, seat_bit};
 use gx_state::event::facet::{self, FacetSet};
@@ -244,7 +244,8 @@ pub(super) fn start_engines_bit(
 }
 
 /// Re-tests seat-driven object SBAs on seat status/designation change
-/// (departed battle protectors 704.5x/y; Start your engines! 702.179a).
+/// (departed battle protectors 704.5x/y; player-hosted Auras 704.5m/800.4a;
+/// Start your engines! 702.179a).
 pub(super) fn retest_seat_driven(
     f: &Facts<'_>,
     sc: &mut [u8],
@@ -256,6 +257,7 @@ pub(super) fn retest_seat_driven(
 ) -> u32 {
     let mut tested = if status_dirty {
         battle::retest_departed(f, sc, v, lay, prog, live)
+            + attach::retest_player_hosts(f, sc, v, lay, prog, live)
     } else {
         0
     };
