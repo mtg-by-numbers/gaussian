@@ -620,7 +620,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return splice::Ops(cx).enumerate_target(o, &spell, i, sink);
     }
     let bound = count::bound(cx, spell.routine, f.at as usize, i);
-    if bound == count::Bound::Below || candidates::upto::offer_done(cx, o.slot, i, sink) {
+    if bound == count::Bound::Below || candidates::upto::offer_done(cx, o.slot, i, sink)? {
         // CR 601.2d: no more targets than the amount divided among them.
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         if bound == count::Bound::Capped
@@ -721,7 +721,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
-    let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
+    let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?
+        && candidates::total::within_spell(cx, o, spell.as_ref(), (usize::from(i), v))?;
     // CR 707.10c: the target left as it is, even illegal, is written by no one.
     let repeats = usize::from(i) < spell.map_or(0, |s| s.targets.len())
         && candidates::feasible::joint::answer_repeats(cx, o, v, i);

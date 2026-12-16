@@ -230,6 +230,27 @@ pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     (specs, i): (&[Target], usize),
     (me, lookahead): (u16, bool),
     by_source: (u8, u32),
+    each: impl FnMut(u32) -> bool,
+) -> Result<(), StepError> {
+    if super::super::total::has_cap(cx, me, i) {
+        return super::super::total::listed_capped(
+            cx,
+            (specs, i),
+            (me, lookahead),
+            by_source,
+            each,
+        );
+    }
+    listed_uncapped(cx, (specs, i), (me, lookahead), by_source, each)
+}
+
+/// [`listed`] without the `TargetTotal` filter (called directly when no total
+/// constraint applies, or wrapped by [`super::super::total::listed_capped`]).
+pub(crate) fn listed_uncapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (specs, i): (&[Target], usize),
+    (me, lookahead): (u16, bool),
+    by_source: (u8, u32),
     mut each: impl FnMut(u32) -> bool,
 ) -> Result<(), StepError> {
     // CR 115.3: a divided spell's targets are one instance of the word

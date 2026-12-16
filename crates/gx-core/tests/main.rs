@@ -377,6 +377,7 @@ files! {
     target_lki_edges = "target_lki_edges.rs",
     target_lki_put_and_test = "target_lki_put_and_test.rs",
     target_opp2 = "target_opp2.rs",
+    target_totals = "target_totals.rs",
     token_batch_slots = "token_batch_slots.rs",
     token_edge_cases = "token_edge_cases.rs",
     token_register_dead = "token_register_dead.rs",

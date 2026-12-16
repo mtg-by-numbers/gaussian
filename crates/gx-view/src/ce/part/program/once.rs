@@ -30,6 +30,19 @@ macro_rules! items {
             let _ = routine;
             None
         }
+        /// The target-total constraints of spell or ability `routine` (CR
+        /// 601.2c): each row caps the sum of one characteristic across the
+        /// chosen targets in its `mask`. Empty by default.
+        /// Whether any routine has a [`Program::target_totals`] row, read once with
+        /// the environment so a program with none pays no per-target read. False by
+        /// default; a program whose `target_totals` is ever non-empty says true.
+        fn has_target_totals(&self) -> bool {
+            false
+        }
+        fn target_totals(&self, routine: u16) -> &[gx_prog::spell::TargetTotal] {
+            let _ = routine;
+            &[]
+        }
     };
 }
 pub(in crate::ce::part) use items;
