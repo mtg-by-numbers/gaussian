@@ -582,7 +582,6 @@ fn cond_gate(
 fn granted_keyword_bits(k: Keyword, st: &Subtypes) -> Result<u64, Refusal> {
     match k {
         Keyword::Devoid => Err("engine:granted devoid".to_owned()),
-        Keyword::Toxic(_) => Err("engine:granted toxic".to_owned()),
         Keyword::ProtectionFrom(ref q) => crate::granted_protection::bits(q, st),
         k => match crate::layout::granted_bits(k) {
             0 => Err("engine:keyword bit".to_owned()),

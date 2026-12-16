@@ -176,6 +176,16 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
                     n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
                 }
             }
+            // CR 702.164a-b, 613.1f: toxic is a valued keyword whose instances
+            // add, not a trigger; lower to `Change::GrantKeyword(Keyword::Toxic(n))`.
+            Some(Ok(Ability::Keyword(Keyword::Toxic(n)))) => {
+                let n = if crate::toggle::on("granted-toxic-always-one") {
+                    1
+                } else {
+                    n
+                };
+                Ok(Change::GrantKeyword(Keyword::Toxic(n)))
+            }
             Some(Err(r)) => Err(r),
             _ => Err("Change::GrantAbility".to_owned()),
         },

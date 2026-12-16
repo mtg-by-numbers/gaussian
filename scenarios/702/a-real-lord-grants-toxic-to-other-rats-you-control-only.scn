@@ -1,0 +1,66 @@
+# CR 702.164a, 702.164c, 613.1f, 120.3g: a real Rat lord (Oracle id
+# c017f54c-e4c0-411e-b8c1-eb20b1b86c56) has printed toxic 1 and gives other
+# Rats you control toxic 1. In a four-seat Commander game, p1's other Rat
+# (Oracle id 1e775053-ab50-4cf7-8eef-e19a6eb79e1b) gets toxic 1, p1's non-Rat
+# (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) gets none, the lord itself
+# stays at printed toxic 1, and p2's Rat gets none.
+scenario a-real-lord-grants-toxic-to-other-rats-you-control-only
+cites 702.164a 702.164c 613.1f 120.3g
+source cr-rule 702.164a
+seats 4
+format commander
+tag combat keyword layer oracle multiplayer continuous
+def "Stand-in Rat Lord" oracle c017f54c-e4c0-411e-b8c1-eb20b1b86c56
+def "Stand-in Rat" oracle 1e775053-ab50-4cf7-8eef-e19a6eb79e1b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Rat Lord" as @lord
+card p1 battlefield "Stand-in Rat" as @my_rat
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Rat" as @opp_rat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lord p4
+p1 attack @my_rat p2
+p1 attack @bear p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+has-keyword @my_rat toxic
+not-keyword @bear toxic
+not-keyword @opp_rat toxic
+life p2 38
+poison p2 1
+life p3 38
+poison p3 0
+life p4 37
+poison p4 1
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @opp_rat p1
+p2 pass-to p2 main2
+
+[expect]
+life p1 38
+poison p1 0

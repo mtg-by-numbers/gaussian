@@ -43,7 +43,6 @@ pub(super) fn with_more(
 pub(super) fn granted_keyword(k: Keyword, st: &Subtypes) -> Result<EffectPart, Refusal> {
     match k {
         Keyword::Devoid => return Err("engine:granted devoid".to_owned()),
-        Keyword::Toxic(_) => return Err("engine:granted toxic".to_owned()),
         // CR 702.16a, 613.1f: a quality's filter id rides in the part.
         Keyword::ProtectionFrom(ref q) => {
             return Ok(EffectPart::new(

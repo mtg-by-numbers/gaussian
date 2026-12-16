@@ -71,6 +71,11 @@ pub const PROTECTION_ARG: u32 = 48;
 /// `gx_view::chars::WARD_ARG`.
 pub const WARD_ARG: u32 = 56;
 
+/// Where a granted toxic's value `N` (`1..=255`) sits in an `AddKeywords`
+/// part's argument: bits 56 to 63, equal to `gx_view::chars::TOXIC_ARG`
+/// (CR 702.164a-b, 613.1f).
+pub const TOXIC_ARG: u32 = 56;
+
 /// Where a granted landwalk's mask/variant byte rides in an `AddKeywords`
 /// part's argument: bits 48 to 55 (CR 702.14a, 702.14b, 613.1f). Equal to
 /// `gx_view::chars::LANDWALK_ARG`.
@@ -93,6 +98,11 @@ pub fn granted_bits(k: Keyword) -> u64 {
         Keyword::WardLife(_) => 0,
         Keyword::Landwalk(0) => 0,
         Keyword::Landwalk(m) => keyword_bit(k) | u64::from(m) << LANDWALK_ARG,
+        // CR 702.164a-b, 613.1f: a granted toxic carries its value `N` in
+        // `TOXIC_ARG` so `layer6::toxic_total` sums every grant; `0` refuses.
+        Keyword::Toxic(0) => 0,
+        Keyword::Toxic(_) if crate::toggle::on("granted-toxic-no-value") => keyword_bit(k),
+        Keyword::Toxic(n) => keyword_bit(k) | u64::from(n) << TOXIC_ARG,
         k => keyword_bit(k),
     }
 }
