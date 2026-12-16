@@ -7,8 +7,8 @@ use gx_simd::Level;
 
 use crate::attn::model::{Attn, Layers};
 use crate::attn::{
-    Cfg, ENCODER, FRONT, FRONT_NO_FACTS, KIND_CONFIG, KIND_DENSE, KIND_LATENTS, KIND_LAYERNORM,
-    LAYER_COUNT, LN_Q8, LayerNorm, MAJOR, NAME,
+    Cfg, ENCODER, FRONT, FRONT_CARDLIB, FRONT_NO_FACTS, KIND_CONFIG, KIND_DENSE, KIND_LATENTS,
+    KIND_LAYERNORM, LAYER_COUNT, LN_Q8, LayerNorm, MAJOR, NAME,
 };
 use crate::file::{Arch, Layer, LoadError, Loaded, NetFile, Spec, write};
 use crate::mlp::Dense;
@@ -58,7 +58,7 @@ fn read_latents(b: &[u8], k: usize, d: usize) -> Result<Vec<i8>, &'static str> {
 
 /// Refuses another encoder than `rows/2`, or a front end `attn/1` has not.
 fn check_front(i: &ModelInfo, s: &Schema) -> Result<(), LoadError> {
-    let known = [FRONT, FRONT_NO_FACTS].contains(&i.front);
+    let known = [FRONT, FRONT_NO_FACTS, FRONT_CARDLIB].contains(&i.front);
     if known && s.name == ENCODER && s.hash() == ROWS_2.hash() {
         return Ok(());
     }
@@ -89,7 +89,7 @@ impl Arch for AttnArch {
             return Err(LoadError::Shape("attn/1 layer 0 must be config (0, 0, 8)"));
         }
         let cfg = Cfg::from_bytes(net.data(l0)).map_err(LoadError::Shape)?;
-        let expected = cfg.shapes();
+        let expected = cfg.shapes_for_front(i.front);
         let shape = |l: &Layer| (l.kind, l.k, l.n);
         if net.layers.iter().map(shape).ne(expected) {
             return Err(LoadError::Shape(
@@ -164,7 +164,7 @@ impl Arch for AttnArch {
 /// payloads (layers `1..18` in `LAYR` order).
 pub fn write_net(info: &ModelInfo, cfg: &Cfg, payloads: &[Vec<u8>; LAYER_COUNT - 1]) -> Vec<u8> {
     let cfg_bytes = cfg.to_bytes();
-    let shapes = cfg.shapes();
+    let shapes = cfg.shapes_for_front(info.front);
     let mut layers: Vec<(u8, u32, u32, &[u8])> = Vec::with_capacity(LAYER_COUNT);
     layers.push((shapes[0].0, shapes[0].1, shapes[0].2, &cfg_bytes));
     for (idx, body) in payloads.iter().enumerate() {
@@ -183,8 +183,19 @@ pub fn test_net(seed: u64, seats: u8, gold: Option<[u64; 2]>) -> Vec<u8> {
     test_net_cfg(seed, seats, Cfg::DEFAULT, gold)
 }
 
-/// Builds a seeded `attn/1` test net with an explicit [`Cfg`].
+/// Builds a seeded `attn/1` test net with an explicit [`Cfg`] at [`FRONT`].
 pub fn test_net_cfg(seed: u64, seats: u8, cfg: Cfg, gold: Option<[u64; 2]>) -> Vec<u8> {
+    test_net_cfg_front(seed, seats, cfg, FRONT, gold)
+}
+
+/// Builds a seeded `attn/1` test net with an explicit [`Cfg`] and `front` version.
+pub fn test_net_cfg_front(
+    seed: u64,
+    seats: u8,
+    cfg: Cfg,
+    front: u32,
+    gold: Option<[u64; 2]>,
+) -> Vec<u8> {
     let mut x = seed;
     let mut draw = move || {
         x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -204,7 +215,7 @@ pub fn test_net_cfg(seed: u64, seats: u8, cfg: Cfg, gold: Option<[u64; 2]>) -> V
         name: format!("attn-test-{seed}"),
         arch: NAME.to_owned(),
         major: MAJOR,
-        front: FRONT,
+        front,
         digest: 0,
         encoder: ENCODER.to_owned(),
         encoder_hash: ROWS_2.hash(),
@@ -224,7 +235,7 @@ pub fn test_net_cfg(seed: u64, seats: u8, cfg: Cfg, gold: Option<[u64; 2]>) -> V
         scratch_bytes: 0,
         gold,
     };
-    let shapes = cfg.shapes();
+    let shapes = cfg.shapes_for_front(front);
     let mut payloads: Vec<Vec<u8>> = Vec::with_capacity(LAYER_COUNT - 1);
     for (idx, &(kind, k, n)) in shapes[1..].iter().enumerate() {
         let layer_idx = idx + 1;

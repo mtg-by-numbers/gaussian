@@ -2,7 +2,6 @@
 //! direct-mapped entity cache miss-batching for `attn/1`.
 
 use gx_encode::rows::ROWS_2;
-use gx_encode::rows::v3::OBJ3_DIM;
 use gx_simd::{Level, ShapeError};
 
 use crate::attn::model::Layers;
@@ -75,13 +74,14 @@ pub(super) struct Stage1Bufs<'s> {
 }
 
 impl<'s> Stage1Bufs<'s> {
-    /// Total scratch byte count reserved for Stage 1 buffers at model width `d`.
-    pub(super) const fn scratch_bytes(d: usize) -> usize {
-        MAX_OBJS * OBJ3_DIM // objs_u7
+    /// Total scratch byte count reserved for Stage 1 buffers at model width `d`
+    /// and object row width `obj_w` (`72` for `rows/3`, `136` for `FRONT_CARDLIB`).
+    pub(super) const fn scratch_bytes(d: usize, obj_w: usize) -> usize {
+        MAX_OBJS * obj_w // objs_u7
             + MAX_OBJS * d // obj_emb
             + MAX_OBJS * d // k_obj (i8 as u8)
             + MAX_OBJS * d // v_obj
-            + MAX_OBJS * OBJ3_DIM // miss_rows
+            + MAX_OBJS * obj_w // miss_rows
             + MAX_OBJS * d // miss_emb
             + MAX_OBJS * d // miss_k
             + MAX_OBJS * d // miss_v
@@ -92,13 +92,14 @@ impl<'s> Stage1Bufs<'s> {
         bytes: &mut &'s mut [u8],
         obj_cache: Option<&'s mut ObjCache>,
         d: usize,
+        obj_w: usize,
     ) -> Stage1Bufs<'s> {
         Stage1Bufs {
-            objs_u7: take(bytes, MAX_OBJS * OBJ3_DIM),
+            objs_u7: take(bytes, MAX_OBJS * obj_w),
             obj_emb: take(bytes, MAX_OBJS * d),
             k_obj: take(bytes, MAX_OBJS * d),
             v_obj: take(bytes, MAX_OBJS * d),
-            miss_rows: take(bytes, MAX_OBJS * OBJ3_DIM),
+            miss_rows: take(bytes, MAX_OBJS * obj_w),
             miss_emb: take(bytes, MAX_OBJS * d),
             miss_k: take(bytes, MAX_OBJS * d),
             miss_v: take(bytes, MAX_OBJS * d),
@@ -126,11 +127,12 @@ impl<'s> Stage1Bufs<'s> {
         let kh = c.k_latents * c.n_heads;
         let obj_len = n_obj * d;
         let cached = d == OBJ_CACHE_DIM && kh <= OBJ_CACHE_SCORES;
+        let row_w = l.obj_in.k;
         let Some(cache) = cached.then(|| self.obj_cache.take()).flatten() else {
             project_objects(
                 level,
                 l,
-                &self.objs_u7[..n_obj * OBJ3_DIM],
+                &self.objs_u7[..n_obj * row_w],
                 n_obj,
                 &mut acc[..obj_len],
                 (
@@ -161,6 +163,7 @@ impl<'s> Stage1Bufs<'s> {
         (n_obj, want_emb): (usize, bool),
         scores_hk: &mut [i32],
     ) -> usize {
+        let row_w = l.obj_in.k;
         let kh = l.cfg.k_latents * l.cfg.n_heads;
         let head_major = l.cfg.n_heads == 4;
         let mut tile = [[0i32; OBJ_CACHE_SCORES]; SCORE_TILE];
@@ -168,7 +171,7 @@ impl<'s> Stage1Bufs<'s> {
         let mut run_len = 0usize;
         let mut n_miss = 0usize;
         for i in 0..n_obj {
-            let row = &self.objs_u7[i * OBJ3_DIM..(i + 1) * OBJ3_DIM];
+            let row = &self.objs_u7[i * row_w..(i + 1) * row_w];
             let dst_emb =
                 want_emb.then(|| &mut self.obj_emb[i * OBJ_CACHE_DIM..(i + 1) * OBJ_CACHE_DIM]);
             match cache.probe(row, dst_emb) {
@@ -188,7 +191,7 @@ impl<'s> Stage1Bufs<'s> {
                         run_len = 0;
                     }
                     run_start = i + 1;
-                    self.miss_rows[n_miss * OBJ3_DIM..(n_miss + 1) * OBJ3_DIM].copy_from_slice(row);
+                    self.miss_rows[n_miss * row_w..(n_miss + 1) * row_w].copy_from_slice(row);
                     cache.miss_idx[n_miss] = i as u16;
                     cache.miss_slot[n_miss] = slot;
                     cache.miss_tag[n_miss] = tag;
@@ -212,13 +215,14 @@ impl<'s> Stage1Bufs<'s> {
         (n_obj, n_miss, want_emb): (usize, usize, bool),
         (acc, scores_hk): (&mut [i32], &mut [i32]),
     ) -> Result<(), EvalError> {
+        let row_w = l.obj_in.k;
         let kh = l.cfg.k_latents * l.cfg.n_heads;
         let head_major = l.cfg.n_heads == 4;
         let miss_len = n_miss * OBJ_CACHE_DIM;
         project_objects(
             level,
             l,
-            &self.miss_rows[..n_miss * OBJ3_DIM],
+            &self.miss_rows[..n_miss * row_w],
             n_miss,
             &mut acc[..miss_len],
             (
@@ -249,7 +253,7 @@ impl<'s> Stage1Bufs<'s> {
             cache.store(
                 slot,
                 tag,
-                &self.miss_rows[m * OBJ3_DIM..(m + 1) * OBJ3_DIM],
+                &self.miss_rows[m * row_w..(m + 1) * row_w],
                 emb,
                 &sc,
                 v,

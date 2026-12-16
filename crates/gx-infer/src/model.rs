@@ -22,7 +22,7 @@
 //! [`POT`] over its cells. An exact model ([`ModelInfo::exact`]) gives the
 //! same bits on every machine. `gx_infer::kit::check` proves all of it.
 
-use gx_encode::rows::v3::OBJ3_DIM;
+use gx_encode::rows::v3::{OBJ3_CARDLIB_DIM, OBJ3_DIM};
 use gx_encode::view::Pending;
 use gx_encode::{Rows, Schema, SeatView};
 
@@ -256,8 +256,8 @@ pub struct Out<'a> {
 
 /// Direct-mapped entity cache capacity (power of two).
 pub(crate) const OBJ_CACHE_CAP: usize = 1024;
-/// Object row width cached by [`ObjCache`] (`rows/3` object features).
-pub(crate) const OBJ_CACHE_KEY_LEN: usize = OBJ3_DIM;
+/// Maximum object row width cached by [`ObjCache`] (`rows/3` + 64D cardlib = 136).
+pub(crate) const OBJ_CACHE_KEY_LEN: usize = OBJ3_CARDLIB_DIM;
 /// Model width (`d_model`) accelerated by [`ObjCache`].
 pub(crate) const OBJ_CACHE_DIM: usize = 32;
 /// Maximum `k_latents * n_heads` attention scores cached per object in [`ObjCache`].
@@ -265,14 +265,15 @@ pub(crate) const OBJ_CACHE_SCORES: usize = 16;
 
 /// One direct-mapped Stage 1 entity cache entry (`obj_in + Q·K^T + v_proj`).
 ///
-/// Stores the full 72-byte input row (`key`) for 100% collision-free bit-exactness,
-/// plus precomputed `Q · K^T` attention scores (a pure function of the row and
-/// model weights, invalidated on `digest` change).
+/// Stores the full input row (`key[..key_len]`, 72 or 136 bytes) for 100%
+/// collision-free bit-exactness, plus precomputed `Q · K^T` attention scores
+/// (a pure function of the row and model weights, invalidated on `digest` change).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ObjCacheEntry {
     /// `0` means empty; otherwise `hash | 1`.
     pub tag: u64,
+    pub key_len: u16,
     pub key: [u8; OBJ_CACHE_KEY_LEN],
     pub emb: [u8; OBJ_CACHE_DIM],
     pub v: [u8; OBJ_CACHE_DIM],
@@ -282,6 +283,7 @@ pub(crate) struct ObjCacheEntry {
 impl ObjCacheEntry {
     const EMPTY: ObjCacheEntry = ObjCacheEntry {
         tag: 0,
+        key_len: 0,
         key: [0; OBJ_CACHE_KEY_LEN],
         emb: [0; OBJ_CACHE_DIM],
         v: [0; OBJ_CACHE_DIM],
@@ -339,7 +341,10 @@ impl ObjCache {
         let tag = h | 1;
         let slot = (h as usize) & (OBJ_CACHE_CAP - 1);
         let entry = &self.entries[slot];
-        if entry.tag == tag && entry.key == row {
+        if entry.tag == tag
+            && usize::from(entry.key_len) == row.len()
+            && &entry.key[..row.len()] == row
+        {
             if let Some(emb) = dst_emb {
                 emb.copy_from_slice(&entry.emb);
             }
@@ -364,7 +369,8 @@ impl ObjCache {
     ) {
         let entry = &mut self.entries[usize::from(slot)];
         entry.tag = tag;
-        entry.key.copy_from_slice(row);
+        entry.key_len = row.len() as u16;
+        entry.key[..row.len()].copy_from_slice(row);
         entry.emb.copy_from_slice(emb);
         entry.v.copy_from_slice(v);
         entry.scores = *scores;
@@ -378,23 +384,35 @@ impl ObjCache {
     }
 }
 
-/// Deterministic 64-bit hash of a 72-byte `rows/3` object row (3-way parallel
-/// accumulation over the 9 `u64` words to shorten the multiply dependency chain).
+/// Deterministic 64-bit hash of a `rows/3` (72-byte) or `rows/3 + cardlib`
+/// (136-byte) object row (3-way parallel accumulation over 8-byte words).
 #[inline]
 pub(crate) fn hash_obj_row(row: &[u8]) -> u64 {
-    debug_assert_eq!(row.len(), OBJ_CACHE_KEY_LEN);
+    debug_assert!(row.len() <= OBJ_CACHE_KEY_LEN && row.len().is_multiple_of(8));
     let (chunks, _) = row.as_chunks::<8>();
     let mut h0: u64 = 0x517c_c1b7_2722_0a95;
     let mut h1: u64 = 0x9e37_79b9_7f4a_7c15;
     let mut h2: u64 = 0xbf58_476d_1ce4_e5b9;
-    for c in &chunks[0..3] {
-        h0 = (h0 ^ u64::from_le_bytes(*c)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    }
-    for c in &chunks[3..6] {
-        h1 = (h1 ^ u64::from_le_bytes(*c)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    }
-    for c in &chunks[6..9] {
-        h2 = (h2 ^ u64::from_le_bytes(*c)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    if row.len() == OBJ3_DIM {
+        for c in &chunks[0..3] {
+            h0 = (h0 ^ u64::from_le_bytes(*c)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        }
+        for c in &chunks[3..6] {
+            h1 = (h1 ^ u64::from_le_bytes(*c)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        }
+        for c in &chunks[6..9] {
+            h2 = (h2 ^ u64::from_le_bytes(*c)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        }
+    } else {
+        h0 ^= row.len() as u64;
+        for (idx, c) in chunks.iter().enumerate() {
+            let w = u64::from_le_bytes(*c);
+            match idx % 3 {
+                0 => h0 = (h0 ^ w).wrapping_mul(0x9e37_79b9_7f4a_7c15),
+                1 => h1 = (h1 ^ w).wrapping_mul(0xbf58_476d_1ce4_e5b9),
+                _ => h2 = (h2 ^ w).wrapping_mul(0x94d0_49bb_1331_11eb),
+            }
+        }
     }
     let mut h = (h0 ^ h1.rotate_left(21) ^ h2.rotate_left(43)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     h ^= h >> 27;

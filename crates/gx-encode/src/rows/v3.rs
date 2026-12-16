@@ -25,8 +25,10 @@
 mod obs;
 mod view;
 
-pub use obs::{encode_obs_v3, encode_obs_v3_edges};
-pub use view::{encode_view_v3, encode_view_v3_edges, encode_view_v3_with};
+pub use obs::{encode_obs_v3, encode_obs_v3_edges, expand_objs_cardlib_obs};
+pub use view::{
+    encode_view_v3, encode_view_v3_edges, encode_view_v3_with, expand_objs_cardlib_view,
+};
 
 use gx_core::legal::class;
 use gx_prog::subtype_kinds::ty;
@@ -49,6 +51,8 @@ pub const GAME3_DIM: usize = 8;
 pub const SEAT3_DIM: usize = 28;
 /// `rows/3` object feature width (`u7`, multiple of 4).
 pub const OBJ3_DIM: usize = 72;
+/// `rows/3` + frozen 64D card-library object feature width (`u7`, multiple of 8).
+pub const OBJ3_CARDLIB_DIM: usize = OBJ3_DIM + crate::facts::CARDLIB_DIM;
 /// `rows/3` option feature width (`u7`, multiple of 4).
 pub const OPT3_DIM: usize = 32;
 /// Index of the attachments count feature inside an object's `rows/3` vector.

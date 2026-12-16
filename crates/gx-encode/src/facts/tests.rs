@@ -354,3 +354,79 @@ fn past_eight_abilities_the_face_says_so() {
     assert_eq!(row.n_abilities, ABILITIES as u8);
     assert!(row.more, "a ninth ability is kept out and flagged");
 }
+
+fn encode_gxcl(
+    ver: u32,
+    dim: u32,
+    basis_hash: u64,
+    entries: &[(i32, [u8; CARDLIB_DIM])],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(24 + entries.len() * (4 + CARDLIB_DIM));
+    out.extend_from_slice(b"GXCL");
+    out.extend_from_slice(&ver.to_le_bytes());
+    out.extend_from_slice(&dim.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    out.extend_from_slice(&basis_hash.to_le_bytes());
+    for &(ck, ref v) in entries {
+        out.extend_from_slice(&ck.to_le_bytes());
+        out.extend_from_slice(v);
+    }
+    out
+}
+
+#[test]
+fn cardlib_parse_and_with_cardlib_attach_vectors_by_key() {
+    let mut v1 = [0u8; CARDLIB_DIM];
+    v1[0] = 42;
+    v1[63] = 127;
+    let mut v2 = [0u8; CARDLIB_DIM];
+    v2[7] = 99;
+    let bytes = encode_gxcl(
+        1,
+        CARDLIB_DIM as u32,
+        0x1234_5678_9abc_def0,
+        &[(10, v1), (30, v2)],
+    );
+    let lib = CardLib::parse(&bytes).expect("valid GXCL v1");
+    assert_eq!(lib.basis_hash(), 0x1234_5678_9abc_def0);
+    assert_eq!(lib.len(), 2);
+    assert_eq!(lib.lookup(10), Some(&v1));
+    assert_eq!(lib.lookup(20), None);
+    assert_eq!(lib.lookup(30), Some(&v2));
+
+    let f = CardFacts::build(&Fake::new([None; 6], [&[]; 6]), 3)
+        .with_keys(&[10, 20, 30])
+        .expect("keys")
+        .with_cardlib(&lib);
+    assert_eq!(f.cardlib_hash(), 0x1234_5678_9abc_def0);
+    assert_eq!(f.card_vec(0), Some(&[0u8; CARDLIB_DIM]));
+    assert_eq!(f.card_vec(1), Some(&v1));
+    assert_eq!(f.card_vec(2), Some(&[0u8; CARDLIB_DIM]));
+    assert_eq!(f.card_vec(3), Some(&v2));
+    assert_eq!(f.card_vec(4), None);
+}
+
+#[test]
+fn cardlib_parse_rejects_malformed_inputs() {
+    let v = [1u8; CARDLIB_DIM];
+    let mut bad_magic = encode_gxcl(1, CARDLIB_DIM as u32, 1, &[(1, v)]);
+    bad_magic[0] = b'X';
+    assert!(CardLib::parse(&bad_magic).is_err());
+
+    assert!(CardLib::parse(&encode_gxcl(2, CARDLIB_DIM as u32, 1, &[(1, v)])).is_err());
+    assert!(CardLib::parse(&encode_gxcl(1, 32, 1, &[(1, v)])).is_err());
+
+    let mut trunc = encode_gxcl(1, CARDLIB_DIM as u32, 1, &[(1, v)]);
+    trunc.pop();
+    assert!(CardLib::parse(&trunc).is_err());
+
+    // Unsorted / duplicate / non-positive keys
+    assert!(CardLib::parse(&encode_gxcl(1, CARDLIB_DIM as u32, 1, &[(5, v), (5, v)])).is_err());
+    assert!(CardLib::parse(&encode_gxcl(1, CARDLIB_DIM as u32, 1, &[(5, v), (3, v)])).is_err());
+    assert!(CardLib::parse(&encode_gxcl(1, CARDLIB_DIM as u32, 1, &[(0, v)])).is_err());
+
+    // Vector lane outside u7 (0..=127)
+    let mut bad_lane = v;
+    bad_lane[10] = 128;
+    assert!(CardLib::parse(&encode_gxcl(1, CARDLIB_DIM as u32, 1, &[(1, bad_lane)])).is_err());
+}
