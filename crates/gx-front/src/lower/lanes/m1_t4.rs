@@ -101,7 +101,7 @@ pub(in crate::lower) enum Var {
 
 /// The variable count of target spec `t` (a plain object word: no chooser,
 /// constraint or division) that this lane lowers in a spell.
-fn variable(t: &Value) -> Option<Var> {
+pub(in crate::lower) fn variable(t: &Value) -> Option<Var> {
     let c = t.get("count")?;
     let x = |v: &Value| v.get("kind").and_then(Value::str) == Some("AnnouncedX");
     let var = if c.str() == Some("AnyNumber") {
@@ -157,40 +157,25 @@ fn trigger_x(a: &Value) -> bool {
     })
 }
 
-/// Number of `AnyNumber` target words across a modal spell's options.
-fn modal_any_words(mut x: &Value) -> Option<usize> {
-    while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
-        x = x.get("args")?.get("ability")?;
-    }
-    (x.get("kind").and_then(Value::str) == Some("Spell"))
-        .then(|| {
-            x.get("args")?
-                .get("announcement")?
-                .get("modes")?
-                .get("options")?
-                .arr()
-        })??
-        .iter()
-        .filter_map(|o| o.get("announcement")?.get("targets")?.arr())
-        .flatten()
-        .filter(|t| variable(t) == Some(Var::Any))
-        .count()
-        .into()
-}
-
-/// Whether `k` is `Count::AnyNumber` and every one in spell `a` counts a word
-/// [`variable`] takes (CR 601.2c, 700.2c).
+/// Whether `k` is `Count::AnyNumber` and every one in ability `a` counts a word
+/// [`variable`] takes (CR 601.2c, 700.2c, 702.33d, 603.12, 714.2b).
 fn exempt(a: &Value, k: &str) -> bool {
     if k != "Count::AnyNumber" {
         return false;
     }
     let any = |ts: &[Value]| ts.iter().filter(|t| variable(t) == Some(Var::Any)).count();
-    // CR 714.2b: each chapter of a saga is a triggered ability of its own.
     let chapters = crate::lower::saga::saga_chapters(a).unwrap_or(&[]);
-    let words = spell_specs(a)
-        .map(|(_, ts)| any(ts))
-        .or_else(|| modal_any_words(a))
-        .unwrap_or_else(|| chapters.iter().filter_map(spell_specs).map(|(_, t)| any(t)).sum());
+    let own = spell_specs(a).map_or_else(
+        || {
+            chapters
+                .iter()
+                .filter_map(spell_specs)
+                .map(|(_, t)| any(t))
+                .sum()
+        },
+        |(_, ts)| any(ts),
+    );
+    let words = own + crate::lower::modeword::extra_any_words(a);
     words > 0 && words == any_numbers(a)
 }
 

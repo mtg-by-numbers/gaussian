@@ -1,0 +1,71 @@
+# Four seats. A real kicker instant (Oracle id 4f6e2e47-34df-4bf3-a546-e06b42840167)
+# gives target creature you control indestructible until end of turn, or when
+# kicked, any number of target creatures you control (CR 702.33d, 702.33g, 601.2c).
+scenario a-real-kicked-spell-gives-any-number-of-creatures-indestructible
+cites 702.33d
+source cr-rule 702.33d
+seats 4
+format commander
+tag oracle kicker target multiplayer
+def "Stand-in Ward" oracle 4f6e2e47-34df-4bf3-a546-e06b42840167
+def "Stand-in Sweeper" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Ward" as @kicked
+card p1 hand "Stand-in Sweeper" as @sweep
+card p2 hand "Stand-in Ward" as @unkicked
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Bear" as @d
+card p2 battlefield "Stand-in Bear" as @e
+card p2 battlefield "Stand-in Bear" as @f
+mana p1 {4}{W}{W}{W}{W}
+mana p2 {2}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kicked kick 1
+p1 choose target @a
+
+[expect]
+decision p1 choose
+offered target @b
+offered target @c
+offered target @d
+offered choose done
+not-offered target @a
+
+[actions]
+p1 choose target @b
+p1 choose target @c
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @unkicked kick 0 target @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @sweep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @c battlefield
+zone @d graveyard
+zone @e battlefield
+zone @f graveyard

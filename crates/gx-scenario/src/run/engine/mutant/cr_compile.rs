@@ -158,6 +158,7 @@ impl super::Mutation {
             Self::Mobilize(m) => super::mobilize::toggle(m),
             Self::Encore(m) => super::encore::toggle(m),
             Self::ChosenColour(m) => Some(super::chosen_colour::toggle(m)),
+            Self::AnyNumberLower(m) => Some(super::any_number_lower::toggle(m)),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
             Self::CrCompilePreventEach(m) => Some(super::cr_compile_prevent_each::toggle(m)),

@@ -143,3 +143,72 @@ fn a_word_read_another_way_still_refuses_registers() {
     let b = body(8, vec![Effect::Destroy(ObjSet::Union(vec![word(8)])), tap_all()]);
     assert!(routine::compile(&b, &Subtypes::default()).is_err());
 }
+
+/// CR 702.33g, 601.2c: kicked branch extending a required target into an
+/// any-number word marks slots 1..8 both `kicked_only` and optional-continuing.
+#[test]
+fn kicked_branch_any_number_keeps_up_to_mask_and_kicked_only() {
+    use gx_ir::{ability::Ability, card::Card, casting::Casting, effect::TargetBase, filter::CardType, flow::Cond};
+
+    let f = Filter::Type(CardType::Creature);
+    let mk = |kind| Target { kind, filter: f.clone(), players: Players::All };
+    let mut targets = vec![mk(TargetKind::Object(Zone::Battlefield))];
+    targets.extend((1..8u8).map(|k| mk(TargetKind::UpTo(TargetBase::Object(Zone::Battlefield), k))));
+    let eff = Effect::If {
+        cond: Cond::Kicked,
+        then: vec![Effect::Tap(word(8))],
+        otherwise: vec![Effect::Tap(ObjSet::One(ObjRef::Target(0)))],
+    };
+    let card = Card {
+        types: vec![CardType::Instant],
+        abilities: vec![
+            Ability::Casting(Box::new(Casting::Kicker(vec![(None, 2)]))),
+            Ability::Spell(Body { targets, effects: vec![eff], ..Default::default() }),
+        ],
+        ..Default::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).unwrap();
+    assert!(!row.targets[0].kicked_only && row.targets[1..8].iter().all(|t| t.kicked_only));
+    assert_eq!(row.up_to, 0xFEFE);
+}
+
+/// CR 700.2c, 603.12, 603.3d, 601.2c: modal and reflexive triggers compile
+/// "any number of target" words and still refuse "X target".
+#[test]
+fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
+    let trig = |ann: &str, ins: &str| {
+        format!(
+            r#"{{"characteristics":{{"card_types":["Creature"],"supertypes":[],"subtypes":[],"mana_cost":[{{"Generic":2}}],"power_toughness":[2,2],"loyalty":null}},"abilities":[{{"kind":"Triggered","args":{{"event":{{"Object":{{"event":"Attacks","objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}},"announcement":{ann},"body":{{"instructions":[{ins}]}}}}}}]}}"#
+        )
+    };
+    let tgt = |c: &str| {
+        format!(
+            r#"{{"chooser":null,"constraints":[],"count":{c},"distribute":null,"filter":{{"args":"Creature","kind":"CardType"}},"kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},"players":null,"slot":0}}"#
+        )
+    };
+    let tap = r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"SetTapped","args":{"objects":{"kind":"Targets","args":0},"tapped":true}}}}"#;
+    let gain = r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"GainLife","args":{"amount":{"kind":"Constant","args":1},"players":{"kind":"One","args":{"kind":"AbilityController"}}}}}}"#;
+    let modal = |c: &str| {
+        let ann = format!(
+            r#"{{"targets":[],"modes":{{"budget":null,"count":{{"minimum":{{"kind":"Constant","args":1}},"maximum":{{"kind":"Constant","args":1}}}},"mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},"rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}},"options":[{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{tap}]}},"requires":null,"weight":1}},{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{gain}]}},"requires":null,"weight":1}}]}}}}"#,
+            tgt(c)
+        );
+        trig(&ann, "")
+    };
+    let row = compile(&modal(r#""AnyNumber""#)).expect("modal trigger");
+    assert_eq!((row.triggers[0].targets.len(), row.triggers[0].up_to), (5, 0x1E1F));
+    assert!(compile(&modal(r#"{"Exactly":{"kind":"AnnouncedX","args":null}}"#)).is_err());
+
+    let refl = |c: &str| {
+        let pay = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"PayCost","args":{"cost":{"parts":[{"Mana":[{"Generic":1}]}]},"optional":false,"player":{"kind":"AbilityController"}}}}}"#;
+        let t = format!(
+            r#"{{"kind":"Effect","args":{{"result":1,"operation":{{"kind":"ReflexiveTrigger","args":{{"performed":0,"condition":null,"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{tap}]}}}}}}}}}}"#,
+            tgt(c)
+        );
+        let opt = format!(r#"{{"kind":"Optional","args":{{"decider":{{"kind":"AbilityController"}},"body":{{"instructions":[{pay},{t}]}}}}}}"#);
+        trig(r#"{"modes":null,"targets":[]}"#, &opt)
+    };
+    let row = compile(&refl(r#""AnyNumber""#)).expect("reflexive trigger");
+    assert_eq!(row.triggers.iter().find(|t| t.targets.len() == 8).unwrap().up_to, 0xFEFF);
+    assert!(compile(&refl(r#"{"Exactly":{"kind":"AnnouncedX","args":null}}"#)).is_err());
+}

@@ -41,7 +41,7 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &[];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/4";
+pub const VERSION: &str = "kicker_branch/5";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -101,8 +101,8 @@ fn lower(
         return Err(shape("kicker branch with another kicker"));
     }
     let casting = kicker(x)?;
-    let (paid_targets, paid) = branch(field(x, "paid"))?;
-    let (unpaid_targets, unpaid) = branch(field(x, "unpaid"))?;
+    let (paid_targets, paid) = branch(field(x, "paid"), true)?;
+    let (unpaid_targets, unpaid) = branch(field(x, "unpaid"), false)?;
     let targets = targets(&paid_targets, &unpaid_targets)?;
     Ok(vec![
         Ability::Casting(Box::new(casting)),
@@ -174,10 +174,30 @@ fn branch_parts<'a>(v: &'a Value, why: &str) -> Result<(Vec<Target>, &'a Value),
     Ok((targets, body))
 }
 
-/// One `Spell` branch's targets and effects.
-fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
-    let (targets, body) = branch_parts(v, "kicker branch fields")?;
-    Ok((targets, program(body)?))
+/// One `Spell` branch's targets and effects, spreading any "up to N",
+/// fixed multi-target, or "any number of" target word (CR 702.33d, 601.2c).
+fn branch(v: &Value, paid: bool) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
+    let (a, bd) = (field(args(v), "announcement"), field(args(v), "body"));
+    let room = if paid && crate::toggle::on("kicked-any-number-keeps-one") {
+        1
+    } else {
+        super::lanes::m1_t4::MAX_TARGETS
+    };
+    let ok = kind(v) == Some("Spell")
+        && only_keys(args(v), &["announcement", "body"])
+        && only_keys(a, &["modes", "targets"])
+        && only_keys(bd, &["instructions"]);
+    if let Some((ann, bd, places, distinct, _)) = ok
+        .then(|| super::modeword::spread_mode(a, bd, paid.then_some(room), true))
+        .flatten()
+    {
+        let mut ts = announcement(Some(&ann))?;
+        super::lanes::m1_t4::mark(&mut ts, &places)?;
+        super::lanes::m1_t4::apply_distinct(&mut ts, &distinct, 0);
+        return Ok((ts, program(&bd)?));
+    }
+    let (ts, bd) = branch_parts(v, "kicker branch fields")?;
+    Ok((ts, program(bd)?))
 }
 
 /// Lowers an `Overload` (CR 702.96a) or `Cleave` (CR 702.148a) `CostBranch`
@@ -344,14 +364,39 @@ fn shift_slot(a: &Value, from: i64, by: i64) -> Value {
     }
 }
 
+/// Whether `paid` matches `unpaid`, including when `paid` begins an optional
+/// word (`UpTo(_, 0)`) of the same base, filter and players as a required
+/// `unpaid` target (CR 702.33d, 601.2c).
+fn same_prefix(paid: &Target, unpaid: &Target) -> bool {
+    paid == unpaid
+        || matches!(
+            paid.kind,
+            TargetKind::UpTo(b, 0)
+                if !matches!(unpaid.kind, TargetKind::UpTo(..))
+                    && base(unpaid.kind) == Some(b)
+        ) && paid.filter == unpaid.filter
+            && paid.players == unpaid.players
+}
+
 /// The announced targets: the unpaid ones, then the paid-only extras as
-/// [`TargetKind::KickedOnly`] slots (CR 702.33g).
+/// [`TargetKind::KickedOnly`] slots, or as [`TargetKind::UpTo`] slots when
+/// continuing an optional word (promoted to kicked-only by `gx-compile` while
+/// keeping their up-to mask, CR 702.33g, 601.2c).
 fn targets(paid: &[Target], unpaid: &[Target]) -> Result<Vec<Target>, Refusal> {
-    if unpaid.len() > paid.len() || paid[..unpaid.len()] != *unpaid {
+    if unpaid.len() > paid.len()
+        || !paid
+            .iter()
+            .zip(unpaid.iter())
+            .all(|(p, u)| same_prefix(p, u))
+    {
         return Err(shape("kicker branch targets"));
     }
     let mut out = unpaid.to_vec();
     for t in &paid[unpaid.len()..] {
+        if matches!(t.kind, TargetKind::UpTo(..)) {
+            out.push(t.clone());
+            continue;
+        }
         let b = base(t.kind).ok_or_else(|| shape("kicker branch targets"))?;
         out.push(Target {
             kind: TargetKind::KickedOnly(b),

@@ -154,7 +154,9 @@ fn walk_kicked_targets(
 /// The targets of `b` with every slot read only inside a kicked branch marked
 /// [`TargetKind::KickedOnly`] (CR 702.33g, 702.166d: chosen only when the spell
 /// was kicked or bargained), or `None` when no slot is, or when the marked
-/// slots would not be the trailing ones, or one is no plain kind.
+/// slots would not be the trailing ones, or one is no plain or `UpTo` kind.
+/// An `UpTo` slot promoted here keeps its optional and continuation bits in
+/// `Row::up_to`, which `parts::spell_routine` reads from `&b.targets`.
 pub(super) fn promote(b: &Body) -> Option<Vec<Target>> {
     if b.targets.is_empty() {
         return None;
@@ -169,6 +171,7 @@ pub(super) fn promote(b: &Body) -> Option<Vec<Target>> {
             TargetKind::Player => TargetBase::Player,
             TargetKind::Object(z) => TargetBase::Object(z),
             TargetKind::Any => TargetBase::Any,
+            TargetKind::UpTo(b, _) => b,
             _ => return None,
         };
         if i >= 8 || gated & (1 << i) == 0 {

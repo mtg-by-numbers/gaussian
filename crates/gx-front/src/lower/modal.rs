@@ -66,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/13";
+pub const VERSION: &str = "modal/14";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -212,6 +212,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         repeat,
         max,
         room: None,
+        any_only: !allow_pick,
     };
     let Filled {
         targets,
@@ -295,6 +296,7 @@ struct Copies {
     /// The targets the modes' fixed words take in all, when a mode may carry a
     /// variable word (see [`lower`]).
     room: Option<usize>,
+    any_only: bool,
 }
 
 /// What a modal body's options lower to, in mode order.
@@ -311,15 +313,15 @@ impl Copies {
     /// Lowers every option. A spell's mode may carry a word whose number X
     /// sets (CR 601.2c, 107.3a), taking what the other modes leave of the
     /// targets in all.
-    fn fill(mut self, options: &[Value], allow_pick: bool) -> Result<Filled, Refusal> {
+    fn fill(mut self, options: &[Value], _allow_pick: bool) -> Result<Filled, Refusal> {
         let fixed: Vec<usize> = options
             .iter()
             .map(|o| {
                 o.get("announcement")
-                    .map_or(0, super::modeword::mode_places)
+                    .map_or(0, |a| super::modeword::mode_places(a, self.any_only))
             })
             .collect();
-        self.room = (allow_pick && !self.repeat && self.budget == 0).then(|| fixed.iter().sum());
+        self.room = (!self.repeat && self.budget == 0).then(|| fixed.iter().sum());
         let mut f = Filled::default();
         for (o, own) in options.iter().zip(fixed) {
             self.add(
@@ -363,13 +365,13 @@ impl Copies {
                 .room
                 .filter(|_| {
                     o.get("announcement")
-                        .is_some_and(super::modeword::mode_has_word)
+                        .is_some_and(|a| super::modeword::mode_has_word(a, self.any_only))
                 })
                 .and_then(|all| (WORD_ROOM + own).checked_sub(all));
             list.push(one_mode_in(
                 (o.get("announcement"), o.get("body")),
                 targets,
-                room.map(|r| (r, &mut *counts)),
+                room.map(|r| (r, self.any_only, &mut *counts)),
             )?);
             weights.push(w);
             same.push(c > 0);
@@ -396,11 +398,16 @@ pub(super) fn one_mode(
 fn one_mode_in(
     (ann, mode_body): (Option<&Value>, Option<&Value>),
     targets: &mut Vec<gx_ir::effect::Target>,
-    word: Option<(usize, &mut Vec<TargetCount>)>,
+    word: Option<(usize, bool, &mut Vec<TargetCount>)>,
 ) -> Result<(u8, Vec<Effect>), Refusal> {
-    let spread = ann
-        .zip(mode_body)
-        .and_then(|(a, b)| super::modeword::spread_mode(a, b, word.as_ref().map(|w| w.0)));
+    let spread = ann.zip(mode_body).and_then(|(a, b)| {
+        super::modeword::spread_mode(
+            a,
+            b,
+            word.as_ref().map(|w| w.0),
+            word.as_ref().is_some_and(|w| w.1),
+        )
+    });
     let (ann, mode_body, places, distinct) = match &spread {
         Some((a, b, p, d, _)) => (Some(a), Some(b), Some(p), Some(d)),
         None => (ann, mode_body, None, None),
@@ -421,7 +428,7 @@ fn one_mode_in(
     let shifted = mode_body.map(|b| shift(b, i64::from(first)));
     let effects = body(shifted.as_ref(), Vec::new())?.effects;
     if let Some((_, _, _, _, Some(c))) = &spread
-        && let Some((_, counts)) = word
+        && let Some((_, _, counts)) = word
     {
         counts.push(TargetCount {
             start: first + c.start,
