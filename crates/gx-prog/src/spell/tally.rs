@@ -103,6 +103,12 @@ pub const DILEMMAS: u16 = 25;
 /// id 26. Its read bit is also what makes `gx-core::control::activate` set
 /// each source's per-object activated-this-turn bit.
 pub const ACTIVATIONS: u16 = 26;
+/// Cards that left the seat's graveyard this turn (CR 404.1, 603.10a, 500.4):
+/// the row's id 27, written beside graveyard-leaving `ZoneMove` and
+/// `CastCommitted` rows in `gx-core::act::tally` for a program that reads it.
+/// Tokens and copies ceasing to exist (CR 108.2b, 111.7) and undone casts
+/// (CR 601.2, 734.1) are not counted.
+pub const LEFT_GRAVEYARD: u16 = 27;
 /// Every this-turn tally id above, with its name: the registry the id
 /// test reads (no id twice, every constant listed, every id under
 /// [`WATCH_FROM`]). A new tally is a line here.
@@ -133,11 +139,13 @@ pub const ALL: &[(u16, &str)] = &[
     (CAST_MANA, "CAST_MANA"),
     (DILEMMAS, "DILEMMAS"),
     (ACTIVATIONS, "ACTIVATIONS"),
+    (LEFT_GRAVEYARD, "LEFT_GRAVEYARD"),
 ];
 
 /// The tallies `act` writes only for a program that reads them
 /// (`Program::tally_reads`), a mask by id: [`DESCENDED`], [`TOKENS_CREATED`],
-/// [`OPPONENTS_ATTACKED`], [`CAST_FROM_YARD`], [`ACTIVATED_FROM_YARD`], [`CAST_MANA`].
+/// [`OPPONENTS_ATTACKED`], [`CAST_FROM_YARD`], [`ACTIVATED_FROM_YARD`],
+/// [`CAST_MANA`], [`DILEMMAS`], [`ACTIVATIONS`], [`LEFT_GRAVEYARD`].
 pub const GATED: u64 = 1 << DESCENDED
     | 1 << TOKENS_CREATED
     | 1 << OPPONENTS_ATTACKED
@@ -145,7 +153,8 @@ pub const GATED: u64 = 1 << DESCENDED
     | 1 << ACTIVATED_FROM_YARD
     | 1 << CAST_MANA
     | 1 << DILEMMAS
-    | 1 << ACTIVATIONS;
+    | 1 << ACTIVATIONS
+    | 1 << LEFT_GRAVEYARD;
 
 /// The ids whose stored number is a mask of seats, not a count: a read must
 /// carry [`BIT_COUNT`] (a read without it is a compile error).
@@ -178,9 +187,9 @@ pub fn assert_read(reads: u64, id: u16) {
 /// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).
-pub const WATCH_FROM: u16 = 27;
+pub const WATCH_FROM: u16 = 28;
 /// Most watched filters one program holds; more is a build error, never a wrap.
-pub const MAX_WATCHES: usize = 21;
+pub const MAX_WATCHES: usize = 20;
 /// A flag on the id of a watch in a routine or row the compiler built: the
 /// low byte is `WATCH_FROM` plus the watch's index in that routine's own list
 /// (`Row::watches`); the program's link rewrites it to the program's id and

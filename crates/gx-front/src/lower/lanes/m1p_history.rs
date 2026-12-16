@@ -263,6 +263,9 @@ fn history(v: &Value) -> Answer<Num> {
         }
         return None;
     }
+    if let Some(res) = super::m1p_yard_history::left_graveyard(h) {
+        return Some(res.map(|e| Num::Expr(Box::new(e))));
+    }
     let z = at(h, "event").get("ZoneChange")?;
     Some(zone_change(h, z).map(|e| Num::Expr(Box::new(e))))
 }
@@ -359,23 +362,8 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
                 _ => Err(shape("history count")),
             })
         }
-    } else if let Some(s) = at(h, "event").get("Spell") {
-        if at(s, "event").str() != Some("Cast") {
-            return None;
-        }
-        spell_cast(h, s).and_then(|e| match e {
-            Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
-            _ => Err(shape("history spell cast")),
-        })
     } else {
-        let z = at(h, "event").get("ZoneChange")?;
-        zone_change(h, z).and_then(|e| match e {
-            Expr::TurnHistory(p, hist) => Ok((p, hist, cmp, v)),
-            // #4400: an activation leg carries a fixed tally id, not a
-            // program watch (left for a later slice).
-            Expr::Watched { .. } => Err(shape("history watch activation")),
-            _ => Err(shape("history zone change")),
-        })
+        activation_other(h, cmp, v)?
     };
     Some(tally.and_then(|(who, history, cmp, v)| {
         let n = u8::try_from(v).map_err(|_| shape("history count"))?;
@@ -386,6 +374,31 @@ pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
             n,
         })
     }))
+}
+
+fn activation_other(
+    h: &Value,
+    cmp: Cmp,
+    v: i32,
+) -> Option<Result<(PlayerSet, History, Cmp, i32), Refusal>> {
+    let as_turn = |res: Result<Expr, Refusal>, tag: &'static str| {
+        res.and_then(|e| match e {
+            Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
+            // #4400: an activation leg carries a fixed tally id, not a
+            // program watch (left for a later slice).
+            Expr::Watched { .. } => Err(shape("history watch activation")),
+            _ => Err(shape(tag)),
+        })
+    };
+    if let Some(s) = at(h, "event").get("Spell") {
+        return (at(s, "event").str() == Some("Cast"))
+            .then(|| as_turn(spell_cast(h, s), "history spell cast"));
+    }
+    if let Some(res) = super::m1p_yard_history::left_graveyard(h) {
+        return Some(as_turn(res, "history left graveyard"));
+    }
+    let z = at(h, "event").get("ZoneChange")?;
+    Some(as_turn(zone_change(h, z), "history zone change"))
 }
 
 /// The count of a sacrifice or a token created, for an activation condition.

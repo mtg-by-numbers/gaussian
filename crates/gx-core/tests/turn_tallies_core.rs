@@ -14,8 +14,8 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT, LAND, PLANESWALKER,
 use gx_core::act::{self, Acted};
 use gx_prog::filter::Subtypes;
 use gx_prog::spell::tally::{
-    DESCENDED, FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST,
-    OPPONENTS_ATTACKED, SACRIFICES, TOKENS_CREATED,
+    DESCENDED, FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, LEFT_GRAVEYARD,
+    NONCREATURE_SPELLS_CAST, OPPONENTS_ATTACKED, SACRIFICES, TOKENS_CREATED,
 };
 use gx_state::event::tally::{CASTS, CREATURES_DIED, NONLAND_ENTERED};
 use gx_state::event::{
@@ -49,6 +49,7 @@ const SACRIFICE_COUNT: usize = SACRIFICES as usize;
 const DESCENDED_COUNT: usize = DESCENDED as usize;
 const CREATED_COUNT: usize = TOKENS_CREATED as usize;
 const ATTACKED_MASK: usize = OPPONENTS_ATTACKED as usize;
+const LEFT_YARD_COUNT: usize = LEFT_GRAVEYARD as usize;
 
 struct Book;
 
@@ -63,7 +64,7 @@ impl Program for Quiet {
 
 impl Program for Book {
     fn tally_reads(&self) -> u64 {
-        1 << DESCENDED | 1 << TOKENS_CREATED | 1 << OPPONENTS_ATTACKED
+        1 << DESCENDED | 1 << TOKENS_CREATED | 1 << OPPONENTS_ATTACKED | 1 << LEFT_GRAVEYARD
     }
     fn face(&self, card: u16, _face: u8) -> Face {
         let types = match card {
@@ -603,4 +604,40 @@ fn an_unread_opponents_attacked_tally_is_not_written() {
     let bear = put(&mut g, &mut d, 0, zone::battlefield(4), BEAR);
     attack((&mut g, &mut d, &mut x), &Quiet, (0, bear), (1, 1));
     assert_eq!(g.history[0][ATTACKED_MASK], 0);
+}
+
+/// CR 404.1, 603.10a, 108.2b, 601.2a, 500.4: cards leaving a graveyard via
+/// `ZoneMove` or `CastCommitted` count for the graveyard's owner; tokens
+/// ceasing, hand casts, and unread programs count nothing; `TurnBegin` resets.
+#[test]
+fn cards_leaving_a_graveyard_count_for_the_owner_and_skip_tokens_and_hand_casts() {
+    let (mut g, mut d, mut x) = world();
+    let emit_one = |g: &mut St, d: &mut Dv, ev: &Event| {
+        gx_state::event::emit::<Full, _, St>(g, d, &mut NoLog, ev, &[]).expect("emit")
+    };
+    let c1 = put(&mut g, &mut d, 1, zone::graveyard(1), BEAR);
+    let c2 = put(&mut g, &mut d, 1, zone::graveyard(1), BOLT);
+    let hand_card = put(&mut g, &mut d, 1, zone::hand(1), BOLT);
+    let (make, tok) = token(&mut g, 1);
+    run(&mut g, &mut d, &mut x, &[make]);
+    let tok = emit_one(
+        &mut g,
+        &mut d,
+        &Event::zone_move(0, tok.to_u32(), to(zone::graveyard(1)), Cause::Destroy),
+    );
+    let cease = Event::zone_move(0, tok.to_u32(), to(zone::NONE), Cause::Cease);
+    let exiled = Event::zone_move(0, c1.to_u32(), to(zone::exile(4)), Cause::Effect).with_seat(2);
+    run(&mut g, &mut d, &mut x, &[cease, exiled]);
+    assert_eq!((g.history[1][LEFT_YARD_COUNT], g.history[2][LEFT_YARD_COUNT]), (1, 0));
+    let c2 = emit_one(&mut g, &mut d, &Event::new(K::PushSpell, 0).with_a(c2.to_u32()).with_seat(2));
+    let hc = emit_one(&mut g, &mut d, &Event::new(K::PushSpell, 0).with_a(hand_card.to_u32()).with_seat(1));
+    let gy = Event::new(K::CastCommitted, 0).with_a(c2.to_u32()).with_seat(2).with_cause(gx_core::exec::zone_code::GRAVEYARD);
+    let h = Event::new(K::CastCommitted, 0).with_a(hc.to_u32()).with_seat(1).with_cause(gx_core::exec::zone_code::HAND);
+    run(&mut g, &mut d, &mut x, &[gy, h]);
+    assert_eq!((g.history[1][LEFT_YARD_COUNT], g.history[2][LEFT_YARD_COUNT]), (2, 0));
+    emit_one(&mut g, &mut d, &Event::new(K::TurnBegin, 0).with_seat(0));
+    assert_eq!(g.history[1][LEFT_YARD_COUNT], 0);
+    let c3 = put(&mut g, &mut d, 1, zone::graveyard(1), BEAR);
+    run_with(&Quiet, &mut g, &mut d, &mut x, &[Event::zone_move(0, c3.to_u32(), to(zone::exile(4)), Cause::Effect)]);
+    assert_eq!(g.history[1][LEFT_YARD_COUNT], 0);
 }

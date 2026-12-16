@@ -188,10 +188,12 @@ fn tally(
     }
     let tally = crate::routine::m1p::history::id(h)?;
     // CR 601.2f, 118.7: a reduction while the tally reaches N, read as the
-    // total cost is determined. A tally `act` writes only for a program
-    // that reads it is not one the casting record registers: refused.
+    // total cost is determined. `layout::Row::tally_clamp` registers casting
+    // tally records for `LEFT_GRAVEYARD`; other gated tallies keep refusing.
     if let Casting::ReduceSelf(pips) = rule {
-        if gx_prog::spell::tally::GATED & (1 << tally) != 0 {
+        if gx_prog::spell::tally::GATED & (1 << tally) != 0
+            && tally != gx_prog::spell::tally::LEFT_GRAVEYARD
+        {
             return Err("engine:conditional cast cost condition".into());
         }
         return Ok(Some(prog::Casting {
