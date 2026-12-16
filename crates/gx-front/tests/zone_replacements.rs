@@ -62,6 +62,19 @@ fn replacement(schema: &Schema, f: &ogram::FaceRec, id: &str) -> Repl {
     (*one).clone()
 }
 
+/// CR 614.1c, 614.12: lands you control enter untapped, a filter row of the
+/// card's own, and the same body over the source itself is not this shape.
+#[test]
+fn your_lands_enter_untapped() {
+    visit("e8d20361", |schema, f| {
+        let got = replacement(schema, f, "e8d20361");
+        assert!(matches!(&got, Repl::EntersUntapped(Filter::AllOf(_))), "{got:?}");
+    });
+    let untapped = effect(r#"{"SetTapped":false}"#);
+    let own = replacement_ability("Battlefield", &enter(SELF), &[untapped]);
+    assert!(ability::ability(&own).is_err());
+}
+
 /// CR 614.1c, 614.12: opponents' creatures enter tapped.
 #[test]
 fn opponents_creatures_enter_tapped() {
@@ -178,13 +191,11 @@ fn the_control_shapes_lower() {
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let tapped = effect(r#"{"SetTapped":true}"#);
-    let untapped = effect(r#"{"SetTapped":false}"#);
     let shuffle = effect(r#"{"SetDestination":"OwnersLibraryShuffled"}"#);
     let exile = effect(r#"{"SetDestination":"Exile"}"#);
     let any_creature = r#"{"args":"Creature","kind":"CardType"}"#;
     let others = [
-        // Enter untapped, or every creature, or the source's own entry.
-        replacement_ability("Battlefield", &enter(CREATURE_OPP), &[untapped]),
+        // The source's own entry.
         replacement_ability(
             "SourceEntering",
             &enter(CREATURE_OPP),

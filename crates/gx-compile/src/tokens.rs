@@ -329,6 +329,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::PreventDamageThen { .. }
                 | Repl::DamageEdit(_)
                 | Repl::EntersTapped(_)
+                | Repl::EntersUntapped(_)
                 | Repl::ToGraveyardInstead { .. }
                 | Repl::DiesInstead { .. }
                 | Repl::SelfToLibraryShuffled { .. }
