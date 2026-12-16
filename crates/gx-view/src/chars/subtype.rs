@@ -197,10 +197,15 @@ pub fn filter_subtypes(
 /// Whether an atom of `f` compares creature types with the source's host or the triggering
 /// event's object (CR 205.3m).
 fn reads_host_types(f: &pf::Filter) -> bool {
-    use pf::host_ref::{SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE};
+    use pf::host_ref::{
+        SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE, SHARES_SOURCE_CREATURE_TYPE,
+    };
     f.atoms.iter().take(usize::from(f.atoms_n)).any(|a| {
         a.kind == pf::atom::HOST_REF
-            && matches!(a.value, SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE)
+            && matches!(
+                a.value,
+                SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE | SHARES_SOURCE_CREATURE_TYPE
+            )
     })
 }
 

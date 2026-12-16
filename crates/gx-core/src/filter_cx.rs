@@ -23,6 +23,7 @@ mod event_ref;
 mod host;
 mod read;
 pub(crate) mod regs;
+mod source_ref;
 pub(crate) mod targets;
 
 /// The name id of the meld partner of `source`'s card (CR 701.42b, 201.2a), read
@@ -96,6 +97,7 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
     cx.source_name = source_name(g, v, prog, f, cx.source, q);
     cx.host = host::fill(g, v, prog, f, cx.source);
     cx.event_ref = event_ref::fill(g, v, prog, f, q);
+    cx.source_ref = source_ref::fill(g, v, prog, f, cx.source, q);
 }
 
 /// The filter context for testing `f` for a spell or ability controlled by
