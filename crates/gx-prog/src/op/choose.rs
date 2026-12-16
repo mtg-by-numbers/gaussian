@@ -10,6 +10,9 @@ pub mod choose_objs {
     pub const COUNTERS: u8 = 1;
     pub const SOURCE: u8 = 2;
     pub const HAND: u8 = 3;
+    /// The cards of one seat's hand or graveyard, `owner` as for [`HAND`]
+    /// (CR 608.2d, 400.3).
+    pub const HAND_GRAVE: u8 = 4;
 
     pub const fn pack(min: u8, max: u8, mode: u8) -> u32 {
         ((min as u32) << 8) | ((max as u32) << 16) | (((mode & 0x0F) as u32) << 24)

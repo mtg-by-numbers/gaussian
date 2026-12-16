@@ -75,11 +75,17 @@ impl Exec<'_> {
             choose_objs::PLAIN => mixed::PLAIN,
             choose_objs::COUNTERS => 0,
             choose_objs::SOURCE => mixed::SOURCE,
-            choose_objs::HAND => {
+            choose_objs::HAND | choose_objs::HAND_GRAVE => {
                 let owner = Self::seat(g, u32::from(hand_owner), pc, op)?;
                 // `owner` rides in `a` into `resolve` and is cleared on delivery.
                 self.set(a, u32::from(owner));
-                mixed::HAND
+                // Hand and graveyard is the hand flag with the plain one (a
+                // plain choice never names a hand): `mixed::HAND_GRAVE`.
+                if mode == choose_objs::HAND_GRAVE {
+                    mixed::HAND_GRAVE
+                } else {
+                    mixed::HAND
+                }
             }
             _ => return Err(ExecError::Operand { pc, op }),
         };
@@ -185,6 +191,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         let plain = kind & mixed::PLAIN != 0;
         let source = kind & mixed::SOURCE != 0;
         let hand = kind & mixed::HAND != 0;
+        let yard = hand && plain;
         let spec = Spec {
             kind: kind & !(mixed::PLAIN | mixed::SOURCE | mixed::HAND),
             seat,
@@ -200,7 +207,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         // filter, whoever controls it, and no seat.
         if hand {
             let owner = regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8;
-            mixed::begin_hand(cx, frame, owner, &filter, (source_obj, x), ctl)?;
+            mixed::begin_hand(cx, frame, owner, &filter, (source_obj, x), ctl, yard)?;
         } else if source {
             mixed::begin_source(cx, frame, seat, &filter, (source_obj, x), ctl)?;
         } else if plain {
