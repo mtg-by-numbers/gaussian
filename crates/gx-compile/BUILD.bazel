@@ -34,6 +34,7 @@ gx_tests(
         "flush_pool",
         "annihilator",
         "attacks_player",
+        "chosen_type_set",
         "chosen_value",
         "granted_trigger",
         "nth_each_turn",

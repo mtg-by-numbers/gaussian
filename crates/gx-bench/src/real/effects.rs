@@ -78,6 +78,14 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
         COp::SetPower(v) => (layer::L7B, Op::SetPower, 0, v, 0),
         COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v),
         COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0),
+        // CR 205.3m, 608.2d: "the creature type of your choice" reads the X registers.
+        COp::SetCreatureTypes(a) if e.from_regs => (
+            layer::L4,
+            Op::SetCreatureSubtypes,
+            a,
+            i16::from(gx_compile::effects::X_REGS.0),
+            i16::from(gx_compile::effects::X_REGS.1),
+        ),
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
         COp::SetSubtypes(a) => (layer::L4, Op::SetSubtypes, a, 0, 0),
         // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).

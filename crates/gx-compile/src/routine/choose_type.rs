@@ -9,7 +9,8 @@
 //! and keeps the answer on the resolving spell or ability as its chosen type
 //! (`gx-core::control::choose::chosen`), so every later filter of the routine
 //! with the `CHOSEN_TYPE` atom (`Filter::ChosenType`) reads it. `rD` receives
-//! the subtype id; nothing reads it.
+//! the subtype id, found again by [`reg`] for the effect that makes the
+//! type the one a permanent becomes (`effects::emit_pump`).
 
 use super::Text;
 use crate::filter::Refusal;
@@ -22,4 +23,16 @@ pub(super) fn line(t: &mut Text<'_>) -> Result<(), Refusal> {
         gx_prog::op::CHOICE_TYPE
     ));
     Ok(())
+}
+
+/// The register the latest creature-type choice of the routine wrote its subtype id to, read from
+/// the lines emitted so far (module docs); `None` before a choice.
+pub(crate) fn reg(t: &Text<'_>) -> Option<u8> {
+    let tag = format!(", #{}, ctx.controller", gx_prog::op::CHOICE_TYPE);
+    t.lines.iter().rev().find_map(|l| {
+        l.strip_prefix("CHOOSE_VALUE r")?
+            .strip_suffix(tag.as_str())?
+            .parse()
+            .ok()
+    })
 }

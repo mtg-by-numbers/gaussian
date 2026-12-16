@@ -75,6 +75,7 @@ files! {
     choose_move = "choose_move.rs",
     choose_objects_shapes = "choose_objects_shapes.rs",
     choose_one_resolution = "choose_one_resolution.rs",
+    chosen_type_set = "chosen_type_set.rs",
     chosen_value = "chosen_value.rs",
     clash_routine = "clash_routine.rs",
     class_census = "class_census.rs",

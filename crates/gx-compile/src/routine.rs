@@ -44,7 +44,7 @@ mod carries;
 mod cast_permit;
 mod choose_act;
 mod choose_among;
-mod choose_type;
+pub(crate) mod choose_type;
 mod chosen;
 pub(crate) mod copy_spell;
 mod counter_test;

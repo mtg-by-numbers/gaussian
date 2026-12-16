@@ -166,7 +166,8 @@ fn chosen_filter_leaves_lower() {
     assert!(f("Number").is_err());
 }
 
-/// CR 607.2, 613.1d: the source's "is the chosen type in addition" static.
+/// CR 607.2, 613.1d: the source's "is the chosen type in addition" static, and the set of
+/// "becomes the creature type of your choice" (CR 205.3m).
 #[test]
 fn chosen_type_static_change_lowers() {
     let c = parse(r#"{"kind":"ChosenType","args":{"kind":"CreatureType","mode":"Add"}}"#);
@@ -178,7 +179,14 @@ fn chosen_type_static_change_lowers() {
     };
     assert_eq!(x.change, CdaChange::AddChosenType);
     let set = parse(r#"{"kind":"ChosenType","args":{"kind":"CreatureType","mode":"Set"}}"#);
-    assert!(lower::cda::change(&set).is_none_or(|r| r.is_err()));
+    // CR 205.3m, 608.2d: "becomes the creature type of your choice" sets them.
+    let Some(Ok(Change::Cda(x))) = lower::cda::change(&set) else {
+        panic!("a set lowers");
+    };
+    assert_eq!(x.change, CdaChange::SetChosenType);
+    // Another kind of chosen type stays refused.
+    let other = parse(r#"{"kind":"ChosenType","args":{"kind":"CardType","mode":"Set"}}"#);
+    assert!(lower::cda::change(&other).is_none_or(|r| r.is_err()));
 }
 
 /// The four pool cards of the M1 lists that carry a chosen type or colour
@@ -209,4 +217,40 @@ fn the_four_chosen_cards_lower() {
     })
     .expect("faces decode");
     assert_eq!(seen, 4, "every id is one face");
+}
+
+/// The ten pool cards of "becomes the creature type of your choice" (an activated ability on the
+/// source, an enchanted creature, a spell mode, a turned-face-up trigger) lower, by Oracle id.
+#[test]
+fn the_ten_becomes_a_chosen_type_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const IDS: [&str; 10] = [
+        "02c4abd0-9a68-4a85-954b-3f64666c1f8d",
+        "0f9c4b56-7ad7-4262-8079-3eee5f0cdd3b",
+        "268f423e-b368-4561-ae24-db0f7ca775f4",
+        "50fe31e9-473e-4d2f-b1b5-3eef3c7bb0e6",
+        "5c679c43-5990-4dcf-a36e-865c17bdea32",
+        "6a291cf5-13cc-4e04-a565-f36650fbe5a1",
+        "7108f2a2-1541-4bbf-aeb8-2a892a6dc337",
+        "bb97f7c6-6a75-4f4e-b74e-c57ce98a08fc",
+        "bbb2ac2e-de5c-441a-9707-5ced64df43a6",
+        "c3acf94e-3adc-4397-a736-3f6072a5967d",
+    ];
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !IDS.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        if let Err(r) = lower::judge(&schema, f) {
+            panic!("{} refuses: {r:?}", f.oracle_id);
+        }
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 10, "every id is one face");
 }

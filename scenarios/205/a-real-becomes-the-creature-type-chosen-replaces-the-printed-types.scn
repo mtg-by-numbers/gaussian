@@ -1,0 +1,46 @@
+# Four seats. A real creature (Oracle id 02c4abd0-9a68-4a85-954b-3f64666c1f8d, an Illusion Wall)
+# has an ability that makes it the creature type of its controller's choice until end of turn.
+# The type is chosen as the ability resolves (CR 608.2d), from every creature type (CR 205.3m),
+# and a type-changing effect works in layer 4 (CR 613.1d): the chosen type replaces the creature
+# types, so the creature is a Goblin and no longer an Illusion or a Wall.
+scenario a-real-becomes-the-creature-type-chosen-replaces-the-printed-types
+cites 205.3m
+source cr-rule 205.3m
+seats 4
+format commander
+tag layers choose subtype oracle multiplayer
+def "Stand-in Wall" oracle 02c4abd0-9a68-4a85-954b-3f64666c1f8d
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @wall
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @wall Illusion
+subtype @wall Wall
+
+[actions]
+p1 activate @wall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose Goblin
+offered choose Elf
+
+[actions]
+p1 choose Goblin
+
+[expect]
+subtype @wall Goblin
+not-subtype @wall Illusion
+not-subtype @wall Wall
