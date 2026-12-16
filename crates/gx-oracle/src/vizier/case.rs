@@ -153,8 +153,7 @@ pub enum Act {
         by: usize,
         value: Target,
     },
-    /// A list answer (`[]`, `[$a, $b]`, `[1, 3]`): one pick-list choice, never
-    /// a run of yes/no answers (CR 608.2d, 700.2).
+    /// A list answer (`[]`, `[$a, $b]`, `[1, 3]`): one pick-list choice (CR 608.2d, 700.2).
     ChooseMany {
         by: usize,
         picks: PickList,
@@ -172,29 +171,29 @@ pub enum Act {
         by: usize,
         n: i64,
     },
-    /// A word answer: a colour, a creature type, an offered option's
-    /// name, or `true` / `false` for a yes-or-no choice.
+    /// A word answer: a colour, a type, an option's name, or `true` / `false`.
     ChooseWord {
         by: usize,
         word: String,
     },
-    /// `P payment ...`: one step inside an open payment (CR 118.12, 601.2g,
-    /// 601.2h).
+    /// `P payment ...`: one step inside an open payment (CR 118.12, 601.2g-h).
     Payment {
         by: usize,
         kind: Payment,
     },
-    /// `P cancel decision`: declines or ends an optional pending decision
-    /// (CR 608.2d, 700.2).
+    /// `P cancel decision`: declines an optional pending decision (CR 608.2d, 700.2).
     Cancel(usize),
-    /// `P begin_cast $card`: the cast opened and left at its first decision, the
-    /// choices and payment following as their own actions (CR 601.2).
-    /// `choose for $x choice N = color_words a b` (or `basic_land_words`): each word
-    /// answers the next pending choice in turn (CR 105.1, 205.3i).
+    /// `choose ... = color_words a b` (or `basic_land_words`): one word per pending choice (CR 105.1, 205.3i).
     ChooseWords {
         by: usize,
         words: Vec<String>,
     },
+    /// `division [$a:1, B:2]`: shares of a divided amount (CR 601.2d, 603.3d).
+    ChooseDivision {
+        by: usize,
+        shares: Vec<(Target, u32)>,
+    },
+    /// `P begin_cast $card`: the cast opened and left at its first decision (CR 601.2).
     BeginCast {
         by: usize,
         card: String,
@@ -748,3 +747,4 @@ pub fn check_uuid(id: &str) -> Result<(), Refusal> {
 }
 
 mod act;
+mod named;

@@ -249,6 +249,7 @@ impl Driver<'_> {
                 | Act::ChooseNumber { .. }
                 | Act::ChooseWord { .. }
                 | Act::ChooseWords { .. }
+                | Act::ChooseDivision { .. }
         );
         let Some(b) = resume.filter(|_| chose) else {
             return Ok(());
@@ -344,6 +345,7 @@ impl Driver<'_> {
             Act::ChooseOrdered { by, picks } => self.choose_ordered_library(*by, picks),
             Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
             Act::ChooseWord { by, word } => self.choose_word(at, *by, word),
+            Act::ChooseDivision { by, shares } => self.choose_division(*by, shares),
             Act::ChooseWords { by, words } => {
                 words.iter().try_for_each(|w| self.choose_word(at, *by, w))
             }

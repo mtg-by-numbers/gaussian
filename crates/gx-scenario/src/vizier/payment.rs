@@ -241,7 +241,8 @@ impl Driver<'_> {
             | Act::ChooseOrdered { by, .. }
             | Act::ChooseNumber { by, .. }
             | Act::ChooseWord { by, .. }
-            | Act::ChooseWords { by, .. } => *by,
+            | Act::ChooseWords { by, .. }
+            | Act::ChooseDivision { by, .. } => *by,
             _ => return Ok(()),
         };
         if !self.next_pays_or_cancels(at, by) && self.mana_window_for(by)? {

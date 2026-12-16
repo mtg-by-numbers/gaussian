@@ -255,6 +255,7 @@ impl Driver<'_> {
                         | Act::ChooseNumber { .. }
                         | Act::ChooseWord { .. }
                         | Act::ChooseWords { .. }
+                        | Act::ChooseDivision { .. }
                         | Act::ChooseOrdered { .. }
                 )
             })
@@ -318,7 +319,7 @@ impl Driver<'_> {
             args.push(Arg::Word("hold-mana".into()));
         }
         if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
-            self.cast_with_exile((at, *by, *x, defer_mana), args, sp, targets, costs)?;
+            self.cast_with_exile((at, *by, *x, defer_mana), (&h, args), sp, targets, costs)?;
         } else {
             // The engine's own automatic payment would sacrifice a source before a
             // free one it disables (CR 605.3b); the adapter orders the window itself.
@@ -389,7 +390,7 @@ impl Driver<'_> {
     fn cast_with_exile(
         &mut self,
         (at, by, x, defer_mana): (usize, usize, Option<u32>, bool),
-        mut args: Vec<Arg>,
+        (h, mut args): (&str, Vec<Arg>),
         sp: &[u32],
         targets: &[Target],
         costs: &[(&'static str, String)],
@@ -400,7 +401,9 @@ impl Driver<'_> {
         if let Some(x) = x {
             args.extend([Arg::Word("x".into()), Arg::Int(i64::from(x))]);
         }
-        args.extend(self.target_args(targets)?);
+        if self.untargeted_player(h, targets, 0) == 0 {
+            args.extend(self.target_args(targets)?);
+        }
         for (k, o) in costs {
             args.extend([Arg::Word((*k).into()), self.handle(o)?]);
         }
