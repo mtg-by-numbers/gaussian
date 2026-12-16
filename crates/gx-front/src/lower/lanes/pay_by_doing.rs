@@ -27,7 +27,11 @@
 //! the payment, or has an `otherwise` arm of its own. The lane lowers that to
 //! one [`Effect::MayElse`] whose second list is what a no does, which also runs
 //! when nothing could be chosen (608.2d). A discard or a pick of cards among
-//! the actions has no else arm: the steps after it read what it moved.
+//! the actions has no else arm: the steps after it read what it moved. The
+//! one exception is the pick of one card from among those an earlier mill
+//! milled and its move to the hand (a land card among them, with a second
+//! list for a no): the pick is the one pick list, and the
+//! else arm runs when no card moved, a done or nothing to pick (608.2d).
 //!
 //! A payment by another player, the controller of a target ("destroy it unless
 //! its controller has it deal 2 damage to them"), is one [`Effect::MayByElse`]
@@ -45,7 +49,7 @@
 
 use super::Hooks;
 use crate::json::Value;
-use super::m1_thisway::{EFFECT, with};
+use super::m1_thisway::{EFFECT, mover, with};
 use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
@@ -163,6 +167,34 @@ fn hand_pick(body: &[Value]) -> bool {
         && !holds_other(m, OBJECTS, Some(result))
 }
 
+/// The two instructions of a pick of one card from among the cards an earlier
+/// instruction milled, and the move of it to the hand (CR 701.17a, 608.2d). No card among them to
+/// pick is a no (608.2d), so "if you don't" has its else arm.
+fn milled_pick(body: &[Value]) -> bool {
+    let [pick, put] = body else { return false };
+    if kind(pick) != Some("Effect") || kind(put) != Some("Effect") {
+        return false;
+    }
+    let (p, m) = (field(args(pick), "operation"), field(args(put), "operation"));
+    let a = args(p);
+    let result = field(args(pick), "result");
+    let objects = field(a, "objects");
+    let after = |t: &Value| kind(t) == Some("Transition") && field(args(t), "phase").str() == Some("After");
+    let milled = match kind(objects) {
+        Some("Matching") => after(field(args(objects), "objects")),
+        _ => after(objects),
+    };
+    let to_hand = field(field(args(m), "destination"), "OwnersHand");
+    kind(p) == Some("ChooseObjects")
+        && is_you(field(a, "player"))
+        && milled
+        && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
+        && kind(m) == Some("Move")
+        && kind(field(args(m), "objects")) == Some("Selected")
+        && args(field(args(m), "objects")) == result
+        && !to_hand.is_null()
+}
+
 /// One instruction of an action: an effect of the controller on nothing but
 /// the source and the ability's targets. When the doer is a target player
 /// (`aimed`: "you may have target player lose 3 life"), the instruction is one
@@ -253,7 +285,7 @@ fn action(a: &Value) -> Option<(Vec<Value>, Option<Value>)> {
         return None;
     }
     let body = instrs(field(pa, "body"));
-    let own = aimed.is_none() && (hand_pick(body) || search_action(body));
+    let own = aimed.is_none() && (hand_pick(body) || search_action(body) || milled_pick(body));
     let ok = own || (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed)));
     ok.then(|| (body.to_vec(), None))
 }
@@ -312,7 +344,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
     let (then, declined) = (instrs(then), instrs(declined));
     // A pick of cards or a count of them, a discard among them, is read by
     // the steps that follow it: only a plain "may" has no else arm.
-    if !declined.is_empty() && (action.iter().any(|i| holds(i, "Discard") || holds(i, "ChooseObjects"))) {
+    if !declined.is_empty() && (action.iter().any(|i| holds(i, "Discard")) || (!milled_pick(&action) && action.iter().any(|i| holds(i, "ChooseObjects")))) {
         return None;
     }
     // One payment in the list: a later `Paid` number counts the payments in
@@ -344,6 +376,27 @@ fn marked(v: &Value, result: &Value, idx: i64) -> Value {
     }
 }
 
+/// `v` with each unmarked `After` `Transition` of an earlier mill (instruction
+/// `at` of `ins` reads it) marked with the mill's effect index (CR 608.2c,
+/// 701.17a): the action's body is a nested body, which the shared pass leaves.
+fn mill_marked(v: &Value, ins: &[Value], at: usize) -> Result<Value, Refusal> {
+    Ok(match v {
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| mill_marked(x, ins, at)).collect::<Result<_, _>>()?),
+        Value::Obj(m) => {
+            let r = args(v).get("result").and_then(Value::int);
+            let after = kind(v) == Some("Transition")
+                && v.get(EFFECT).is_none()
+                && field(args(v), "phase").str() == Some("After");
+            if after && let Some((idx, _)) = r.map(|r| mover(ins, at, r, &["Mill"])).transpose()?.flatten() {
+                return Ok(with(v, EFFECT, Value::Int(idx)));
+            }
+            let inner = m.iter().map(|(k, x)| Ok((k.clone(), mill_marked(x, ins, at)?))).collect::<Result<_, Refusal>>()?;
+            Value::Obj(inner)
+        }
+        _ => v.clone(),
+    })
+}
+
 /// The results of the discards in an action.
 fn discards(action: &[Value]) -> Vec<&Value> {
     let results = action.iter().filter_map(|i| {
@@ -373,7 +426,13 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         };
         then = then.iter().map(|x| read.iter().fold(x.clone(), |x, r| marked(&x, r, idx))).collect();
     }
-    let mut inner = p.action;
+    let mut inner = Vec::new();
+    for i in &p.action {
+        match mill_marked(i, ins, at) {
+            Ok(i) => inner.push(i),
+            Err(e) => return Some((2, Err(e))),
+        }
+    }
     if !beside {
         inner.extend(then.iter().cloned());
     }

@@ -1,0 +1,54 @@
+# Four seats. A real creature (Oracle id 8134f3fd-197a-4b44-a370-311cc955dea3):
+# when it enters its controller mills three cards, then may put a land card
+# from among them into their hand; if they don't, it gets a +1/+1 counter.
+# The land picked goes to the hand, "if you do" holds, and the counter is not
+# put (CR 608.2c). The other milled land and the creature card stay (CR 701.17a).
+scenario a-real-may-pick-a-milled-land-puts-it-in-hand-and-no-counter
+cites 118.12 608.2d
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Milled Pick Stand-in" oracle 8134f3fd-197a-4b44-a370-311cc955dea3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Milled Pick Stand-in" as @elem
+card p1 graveyard "Blue Shore" as @old
+card p1 library "Blue Shore" as @l1
+card p1 library "Ash Bear" as @c1
+card p1 library "Blue Shore" as @l2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @elem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @l1
+not-offered choose @old
+
+[actions]
+p1 choose @l1
+
+[expect]
+zone @l1 hand
+zone @l2 graveyard
+zone @c1 graveyard
+zone @old graveyard
+power @elem 1
