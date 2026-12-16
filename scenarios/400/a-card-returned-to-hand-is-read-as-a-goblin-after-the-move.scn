@@ -1,0 +1,40 @@
+# A real creature (Oracle id 9f90dcd1-e372-40c5-9de2-81392b0add06): when it
+# enters, its controller returns target creature card from their graveyard to
+# their hand; if that card is a Goblin, the creature gains haste until end of
+# turn (CR 608.2c). The card in the hand keeps the characteristics it had in the
+# graveyard, so the test reads the returned card itself. Four seats.
+scenario a-card-returned-to-hand-is-read-as-a-goblin-after-the-move
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag trigger zone-change resolve oracle multiplayer
+def "Stand-in Raider" oracle 9f90dcd1-e372-40c5-9de2-81392b0add06
+def "Stand-in Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 hand "Stand-in Raider" as @raider
+card p1 graveyard "Stand-in Goblin" as @goblin
+mana p1 {4}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @goblin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @goblin hand
+has-keyword @raider haste
