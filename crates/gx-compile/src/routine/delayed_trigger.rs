@@ -69,6 +69,28 @@ fn event_subject_held(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal>
     Ok(reg)
 }
 
+/// The set register holding `ObjSet::Moved(k)` for a delayed trigger (CR 603.7c, 400.7):
+/// a search put's scalar register (`drawn_reg`) copied into a fresh set, else `moved_reg`.
+fn held_moved(k: u8, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    if let Some(r) = super::sacrifice::drawn_reg(k, t) {
+        if t.batched {
+            return Err("engine:held set".into());
+        }
+        let reg = super::sacrifice::free_set(t, "delay")?;
+        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        if !crate::toggle::on("held-search-put-empty") {
+            t.lines.push(format!("SET_ADD s{reg}, r{r}, #0"));
+        }
+        return Ok(reg);
+    }
+    if crate::toggle::on("held-moved-empty") {
+        let reg = super::sacrifice::free_set(t, "delay")?;
+        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        return Ok(reg);
+    }
+    super::sacrifice::moved_reg(k, t)
+}
+
 /// The register of the set a delayed trigger holds (CR 603.7c), if it holds one.
 fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
     Ok(match &d.hold {
@@ -83,7 +105,7 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
             super::created::ready(t)?;
             Some(0)
         }
-        Some(ObjSet::Moved(k)) => Some(super::sacrifice::moved_reg(*k, t)?),
+        Some(ObjSet::Moved(k)) => Some(held_moved(*k, t)?),
         Some(ObjSet::One(ObjRef::Target(i))) => {
             if t.batched {
                 return Err("engine:held set".into());

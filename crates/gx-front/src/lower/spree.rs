@@ -60,17 +60,21 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     let (mut targets, mut list, mut costs) = (Vec::new(), Vec::new(), Vec::new());
     for o in options {
         let spell = o.get("ability").filter(|a| kind(a) == Some("Spell"));
-        // CR 608.2c: a mode that reads what its own choice or move made has the
-        // reads marked, as a spell's are.
+        // CR 608.2c, 603.7c: a mode that reads what its own choice or move made
+        // (including in a delayed trigger) has the reads rewritten, as a spell's are.
         let marked = spell
             .map(super::lanes::m1_l19::branch)
             .transpose()?
             .flatten();
         let then = marked.as_ref().or(spell).map(branch).transpose()?.flatten();
-        let Some(spell) = then
+        let cur = then.as_ref().or(marked.as_ref()).or(spell);
+        let delayed = cur
+            .map(super::lanes::m1p_delayed::branch)
+            .transpose()?
+            .flatten();
+        let Some(spell) = delayed
             .as_ref()
-            .or(marked.as_ref())
-            .or(spell)
+            .or(cur)
             .map(args)
             .filter(|s| null(s.get("announcement").and_then(|a| a.get("modes"))))
         else {

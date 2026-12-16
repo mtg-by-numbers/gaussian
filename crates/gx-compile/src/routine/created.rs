@@ -125,6 +125,32 @@ pub(super) fn mode_lines(
     each(list, true, c, t)
 }
 
+/// [`lines`] for one `If` arm; for a top-level spell branch (`Gift` / `Kicker`,
+/// CR 702.174a, 702.33a) with no outer moves, gives the arm its own moved-set
+/// state so a delayed return or held move inside it names its own effect `i`.
+pub(super) fn branch_lines(
+    cond: &gx_ir::flow::Cond,
+    list: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let branch = matches!(
+        cond,
+        gx_ir::flow::Cond::GiftPromised | gx_ir::flow::Cond::Kicked
+    );
+    if !branch || t.this_way.has_moves() {
+        return lines(list, c, t);
+    }
+    let body = gx_ir::effect::Body {
+        effects: list.to_vec(),
+        ..gx_ir::effect::Body::default()
+    };
+    let outer = core::mem::replace(&mut t.this_way, super::sacrifice::ThisWay::new(&body));
+    let done = mode_lines(list, c, t);
+    t.this_way = outer;
+    done
+}
+
 fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
     reserve(list, t);

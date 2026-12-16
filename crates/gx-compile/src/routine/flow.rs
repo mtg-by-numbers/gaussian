@@ -85,13 +85,13 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.release(mark, c);
             let found_before = t.found_live;
             let p0 = super::pay::ordinal(t);
-            super::created::lines(otherwise, c, t)?;
+            super::created::branch_lines(k, otherwise, c, t)?;
             let found_otherwise = t.found_live;
             let p1 = super::pay::ordinal(t);
             let skip = hole(t);
             let other = t.pc();
             t.found_live = found_before;
-            super::created::lines(then, c, t)?;
+            super::created::branch_lines(k, then, c, t)?;
             super::pay::close(c, [p0, p1, super::pay::ordinal(t)]);
             t.found_live |= found_otherwise;
             let end = t.pc();

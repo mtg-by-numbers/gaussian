@@ -87,7 +87,14 @@ fn ability(a: &Value) -> Answer<Ability> {
     }
 }
 
-/// Maps `held_created` across each modal option's body instructions.
+/// Rewrites delayed triggers in a branch (`Gift`, `Spree`, `CostBranch`)
+/// lowered as its own spell body (`m1_l19::branch` twin).
+pub(in crate::lower) fn branch(a: &Value) -> super::m1_thisway::Swap<Value> {
+    body_map_with(a, &rewrite)
+}
+
+/// Maps `rewrite` across each modal option's body instructions (each mode is
+/// its own body starting at effect 0, CR 700.2a).
 fn modal_created(a: &Value) -> Result<Option<Value>, Refusal> {
     let x = args(a);
     match kind(a) {
@@ -108,9 +115,8 @@ fn modal_created(a: &Value) -> Result<Option<Value>, Refusal> {
                 let Some(ins) = body.get("instructions").and_then(Value::arr) else {
                     continue;
                 };
-                if let Some(new) = rewrite_arm(&[], body) {
-                    let _ = ins;
-                    *opt = with(opt, "body", new);
+                if let Some(new) = rewrite(ins, 0)? {
+                    *opt = with(opt, "body", with(body, "instructions", Value::Arr(new)));
                     changed = true;
                 }
             }
@@ -321,23 +327,12 @@ fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
 }
 
 fn lower(a: &Value) -> Result<Effect, Refusal> {
-    let i = a
-        .get("effect")
-        .and_then(Value::int)
-        .and_then(|i| u8::try_from(i).ok())
-        .ok_or_else(denied)?;
-    Ok(Effect::ReturnAtNextEndStep {
-        set: ObjSet::Moved(i),
-        under_owner: true,
-    })
+    let i = a.get("effect").and_then(Value::int).and_then(|i| u8::try_from(i).ok()).ok_or_else(denied)?;
+    Ok(Effect::ReturnAtNextEndStep { set: ObjSet::Moved(i), under_owner: true })
 }
 
 fn lower_held(a: &Value) -> Result<Effect, Refusal> {
-    let i = a
-        .get("effect")
-        .and_then(Value::int)
-        .and_then(|i| u8::try_from(i).ok())
-        .ok_or_else(denied)?;
+    let i = a.get("effect").and_then(Value::int).and_then(|i| u8::try_from(i).ok()).ok_or_else(denied)?;
     let hold = match a.get("hold").and_then(Value::str) {
         Some("moved") => ObjSet::Moved(i),
         _ => ObjSet::Created(i),
@@ -469,15 +464,21 @@ fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Optio
     Some(wrap_held(inst, d, body2, n + lead_of(lead), "created"))
 }
 
-/// Rewrites an immediate `CreateDelayedTrigger` referencing an earlier top-level
-/// `Move` to exile (`InZone(Exile, Transition(After, r))` or `Transition(After, r)`)
-/// into [`OP_HELD`] holding `ObjSet::Moved(n)` (CR 603.7c, 400.7).
+/// Rewrites an immediate `CreateDelayedTrigger` referencing an earlier
+/// top-level `Move` (`InZone(Exile, Transition(After, r))`, `Transition(After, r)`,
+/// or `One(Result(After, r))` of a search put via `found_read`) into [`OP_HELD`]
+/// (CR 603.7c, 400.7).
 fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option<Value> {
     if !can_hold(d) {
         return None;
     }
     let mut r = None;
     let body2 = swap_outer(d.get("body")?, &mut r, &|v| {
+        if let Ok(Some(t)) = crate::lower::found_read::resolve(before, before.len(), v)
+            && let Some(eff) = t.get(super::m1_thisway::EFFECT).and_then(Value::int)
+        {
+            return Some((eff, true));
+        }
         let t = match kind(v) {
             Some("InZone") if args(v).get("zone").and_then(Value::str) == Some("Exile") => {
                 args(v).get("objects")?
@@ -485,12 +486,34 @@ fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option
             Some("Transition") => v,
             _ => return None,
         };
-        (kind(t) == Some("Transition")
+        let id = (kind(t) == Some("Transition")
             && args(t).get("phase").and_then(Value::str) == Some("After"))
-        .then(|| args(t).get("result").and_then(Value::int))?
+        .then(|| args(t).get("result").and_then(Value::int))??;
+        Some((id, false))
     })?;
-    let n = exile_index(before, before.len(), r?).ok()?;
-    Some(wrap_held(inst, d, body2, n + lead_of(lead), "moved"))
+    let (r, found) = r?;
+    if found {
+        return Some(wrap_held(inst, d, body2, r + lead_of(lead), "moved"));
+    }
+    if let Ok(n) = exile_index(before, before.len(), r) {
+        return Some(wrap_held(inst, d, body2, n + lead_of(lead), "moved"));
+    }
+    let n = put_bf_index(before, r)?;
+    Some(wrap_held(inst, d, body2, n + lead_of(lead), "created"))
+}
+
+/// Effect index of an earlier `Move` of a `Zone` set onto the battlefield (`created::is_creation`, CR 400.7).
+fn put_bf_index(before: &[Value], r: i64) -> Option<i64> {
+    let i = before
+        .iter()
+        .position(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))?;
+    let op = args(&before[i]).get("operation").unwrap_or(&Value::Null);
+    (kind(op) == Some("Move")
+        && args(op).get("destination").and_then(|d| d.get("Battlefield")).is_some()
+        && kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Zone"))
+    .then_some(())?;
+    let n = instructions(before.get(..i)?).ok()?.len();
+    (instructions(before.get(..=i)?).ok()?.len() == n + 1).then(|| i64::try_from(n).ok())?
 }
 
 /// Rewrites the immediate `CreateDelayedTrigger` `inst` (its arguments `d`) that reads the cards of
@@ -538,9 +561,9 @@ pub(super) fn held_after(ins: &[Value], lead: usize) -> Result<Option<Vec<Value>
     Ok(out)
 }
 
-/// Rewrites `CreateDelayedTrigger` inside a nested arm (`If` branch, `Optional`,
-/// or modal option): local `CreateTokens` first, else outer `Move` to exile.
-fn rewrite_arm(outer: &[Value], body: &Value) -> Option<Value> {
+/// Rewrites `CreateDelayedTrigger` inside a nested arm (`If` branch or `Optional`):
+/// local `CreateTokens` first, else outer `Move` to exile.
+fn rewrite_arm(outer: &[Value], body: &Value, lead: usize) -> Option<Value> {
     let nested = body.get("instructions").and_then(Value::arr)?;
     let mut out: Option<Vec<Value>> = None;
     for (k, inst) in nested.iter().enumerate() {
@@ -549,7 +572,7 @@ fn rewrite_arm(outer: &[Value], body: &Value) -> Option<Value> {
             continue;
         }
         let d = args(op);
-        if let Some(v) = held_created(&nested[..k], inst, d, 0).or_else(|| held_exiled(outer, inst, d, 0)) {
+        if let Some(v) = held_created(&nested[..k], inst, d, 0).or_else(|| held_exiled(outer, inst, d, lead)) {
             out.get_or_insert_with(|| nested.to_vec())[k] = v;
         }
     }
@@ -559,20 +582,20 @@ fn rewrite_arm(outer: &[Value], body: &Value) -> Option<Value> {
 /// Rewrites one top-level instruction at `j` of `ins`, if needed.
 fn rewrite_inst(ins: &[Value], j: usize, inst: &Value, lead: usize) -> Option<Value> {
     match kind(inst)? {
-        "If" if lead == 0 => {
+        "If" => {
             let mut a = args(inst).clone();
             let mut hit = false;
             for arm in ["then", "otherwise"] {
-                if let Some(new) = rewrite_arm(&ins[..j], a.get(arm).unwrap_or(&Value::Null)) {
+                if let Some(new) = rewrite_arm(&ins[..j], a.get(arm).unwrap_or(&Value::Null), lead) {
                     a = with(&a, arm, new);
                     hit = true;
                 }
             }
             hit.then(|| with(inst, "args", a))
         }
-        "Optional" if lead == 0 => {
+        "Optional" => {
             let a = args(inst);
-            let new = rewrite_arm(&ins[..j], a.get("body").unwrap_or(&Value::Null))?;
+            let new = rewrite_arm(&ins[..j], a.get("body").unwrap_or(&Value::Null), lead)?;
             Some(with(inst, "args", with(a, "body", new)))
         }
         "Effect" => {
@@ -693,19 +716,17 @@ fn exile_index(ins: &[Value], j: usize, r: i64) -> Result<i64, Refusal> {
         .iter()
         .position(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))
         .ok_or_else(denied)?;
-    let op = args(before.get(i).unwrap_or(&Value::Null))
-        .get("operation")
-        .unwrap_or(&Value::Null);
-    let exiles = args(op)
-        .get("destination")
-        .is_some_and(|d| d.get("Exile").is_some());
+    let op = args(before.get(i).unwrap_or(&Value::Null)).get("operation").unwrap_or(&Value::Null);
     let selected = kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected");
-    if kind(op) != Some("Move") || !exiles || selected {
+    if kind(op) != Some("Move")
+        || args(op).get("destination").and_then(|d| d.get("Exile")).is_none()
+        || selected
+    {
         return Err(denied());
     }
     let n = instructions(before.get(..i).unwrap_or(&[]))?.len();
-    if instructions(before.get(..=i).unwrap_or(&[]))?.len() != n + 1 {
-        return Err(denied());
-    }
-    i64::try_from(n).map_err(|_| denied())
+    (instructions(before.get(..=i).unwrap_or(&[]))?.len() == n + 1)
+        .then(|| i64::try_from(n).ok())
+        .flatten()
+        .ok_or_else(denied)
 }
