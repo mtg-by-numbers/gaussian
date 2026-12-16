@@ -221,11 +221,16 @@ impl Exec<'_> {
     /// phased out on the battlefield (`PHASE_UNTIL`, CR 610.3, 610.4a).
     fn find_delay_link<G: EmitStore + ?Sized>(
         g: &mut G,
+        held: bool,
         program: bool,
         named_key: bool,
         link_key: u16,
         source: u32,
     ) -> (Option<usize>, u32, bool) {
+        // CR 603.7c: a held set is the record's own; no link names it.
+        if held {
+            return (None, 0, false);
+        }
         let r = g.regions();
         let found = if crate::control::step::none_used(r.links_free, r.links.len())
             || (program && !named_key)
@@ -389,7 +394,7 @@ impl Exec<'_> {
             routine
         };
         let (link_row, named, phase_until) =
-            Self::find_delay_link(g, program, named_key, link_key, source);
+            Self::find_delay_link(g, held_set.is_some(), program, named_key, link_key, source);
         // CR 608.2b: the object the trigger follows is an illegal target now,
         // so no link names it and no trigger is made for it.
         if named_key && named == 0 {

@@ -39,6 +39,38 @@ fn the_exile_makes_one_delayed_record() {
     assert_eq!(count(Opcode::Delay), 1);
 }
 
+/// CR 603.7c, 608.2f: exiling several targets and returning them at the next
+/// end step moves the whole set in one batch and makes one held delayed record.
+#[test]
+fn a_multi_target_exile_makes_one_held_delayed_record() {
+    use gx_prog::op::{Arg, Instr};
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::Move(
+                ObjSet::Union(vec![
+                    ObjSet::One(ObjRef::Target(0)),
+                    ObjSet::One(ObjRef::Target(1)),
+                ]),
+                Destination::Exile,
+            ),
+            back(ObjSet::Moved(0), true),
+        ],
+        ..Default::default()
+    };
+    let c = compile(&body, &Subtypes::default()).expect("multi-target return compiles");
+    let ops: Vec<Instr> = c.ops.iter().map(|&o| Instr::decode(o).unwrap()).collect();
+    let count = |x: Opcode| ops.iter().filter(|i| i.op == x).count();
+    assert_eq!(count(Opcode::MoveSet), 1);
+    assert_eq!(count(Opcode::Link), 0);
+    assert_eq!(count(Opcode::Delay), 1);
+    let delay = ops.iter().find(|i| i.op == Opcode::Delay).unwrap();
+    let Arg::Imm(key) = delay.args[2] else {
+        panic!("immediate delay key");
+    };
+    assert_ne!(key & (1 << 15), 0, "HELD_ENGINE bit set in {key:#x}");
+}
+
 /// CR 400.7: nothing the return names is guessed: a return with no exile of
 /// its own before it, one of the source, or one not under the owner refuses.
 #[test]
