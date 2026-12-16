@@ -1,0 +1,65 @@
+# A real instant (Oracle id fabbc474-682c-4565-861c-d41de05abb8f): "discard X cards" as an
+# additional cost, and it returns X target cards from your graveyard to your hand. The mana cost
+# shows no X, so the cost alone announces it (CR 601.2b, 107.3a). The hand holds three other
+# cards, but two cards are in the graveyard to target, so X is offered 0 to 2 and not 3 (CR 601.2c,
+# 734; the X is the `mode` number here). With X = 1 the second card is the target and one card is
+# discarded as the cost is paid (CR 601.2h).
+scenario a-real-spell-discards-x-cards-and-returns-x-cards-it-can-target
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast cost additional x discard target oracle multiplayer
+def "Stand-in Dreams" oracle fabbc474-682c-4565-861c-d41de05abb8f
+
+[setup]
+card p1 hand "Stand-in Dreams" as @spell
+card p1 hand "Filler Card" as @h1
+card p1 hand "Filler Card" as @h2
+card p1 hand "Filler Card" as @h3
+card p1 graveyard "Filler Card" as @g
+card p1 graveyard "Filler Card" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{G}
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 1
+p1 choose target @g2
+p1 choose done
+p1 choose @h2
+
+[expect]
+zone @h2 graveyard
+zone @h1 hand
+zone @h3 hand
+zone @spell stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g2 hand
+zone @g graveyard
+zone @spell exile
