@@ -1,0 +1,33 @@
+# Each copy of the static has a gate of its own (CR 611.3a, 604.2): the first
+# seat's copy sees the third seat's red permanent, the third seat's own copy sees
+# no red permanent among its opponents. The one active copy raises every creature
+# of its name once, the other's included (CR 201.2, 613.4c); the red 2/2 has
+# another name and stays as printed (Oracle ids 78171447-1bc8-4588-b427-5b82701324c5
+# and ee969637-a20e-4163-97c0-9fd5cb17b741).
+scenario a-real-same-named-static-with-one-gate-open-raises-both-once
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle
+def "Twin Guard" oracle 78171447-1bc8-4588-b427-5b82701324c5
+def "Red Pawn" oracle ee969637-a20e-4163-97c0-9fd5cb17b741
+
+[setup]
+card p1 battlefield "Twin Guard" as @guard
+card p3 battlefield "Twin Guard" as @other
+card p3 battlefield "Red Pawn" as @red
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @guard 4
+toughness @guard 4
+power @red 2
+toughness @red 2
+power @other 4
+toughness @other 4

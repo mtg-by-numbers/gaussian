@@ -30,6 +30,27 @@ impl Entries<'_> {
         }
     }
 
+    /// The name of the static's source `src` as the layers stand, else its
+    /// printed face name when the entry holds none, and `0` when the source is
+    /// gone (CR 201.2a, 201.5, 611.3a): what a self-name atom tests against.
+    pub(in crate::chars) fn source_name(
+        &self,
+        (facts, prog): (&Facts<'_>, &dyn Program),
+        src: u32,
+    ) -> u32 {
+        let Some(si) = facts.resolve(src) else {
+            return 0;
+        };
+        let name = self.get(si).map_or(0, |e| e.name);
+        if name != 0 {
+            return name;
+        }
+        facts
+            .slots
+            .get(si)
+            .map_or(0, |sl| prog.face(sl.card, sl.face).name)
+    }
+
     /// Fills `c` for the member in slot `o` (`slot`, entry `w`) from what `f`
     /// reads: its counters, which its `COUNTERS` slot input re-walks it on
     /// (CR 122.1, FILT-14), and its attachments as the layers stand, which

@@ -40,6 +40,10 @@ group! {
     /// when a power moves, so it keeps the answer of the last walk (CR 611.3a,
     /// 613.4, 613.11).
     PowerNotRewalked,
+    /// A static whose scope names its own source's name, "creatures named
+    /// this", never learns that name in the layer walk, so it reaches no
+    /// creature (CR 201.5, 604.2, 611.3a).
+    SourceNameUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -52,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HistoryNotRewalked, "static-gate-history-not-rewalked"),
     (M::StatusNotRewalked, "static-gate-status-not-rewalked"),
     (M::PowerNotRewalked, "static-gate-power-not-rewalked"),
+    (M::SourceNameUnread, "static-source-name-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -111,6 +116,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a"],
         &["a-real-defender-attacks-once-a-creature-has-power-four"],
     ),
+    (
+        M::SourceNameUnread,
+        &["611.3a"],
+        &[
+            "a-real-same-named-static-applies-while-an-opponent-controls-a-red-permanent",
+            "a-real-same-named-static-with-one-gate-open-raises-both-once",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -123,4 +136,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HistoryNotRewalked, "gx-view::ce::quiet"),
     (M::StatusNotRewalked, "gx-view::ce::statics"),
     (M::PowerNotRewalked, "gx-view::ce::statics"),
+    (M::SourceNameUnread, "gx-view::chars::scope"),
 ];
