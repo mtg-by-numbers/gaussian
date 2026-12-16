@@ -85,9 +85,12 @@ thread_local! {
     static IN_ROW: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
-/// Whether a reflexive trigger's row is being compiled ([`row`]).
-pub(crate) fn in_row() -> bool {
-    IN_ROW.with(core::cell::Cell::get)
+/// Whether the trigger row about to compile is a reflexive trigger's row
+/// ([`row`]). Clears the mark, so a row compiled inside that one (the trigger
+/// a token it creates grants, CR 111.1, 603.2) is an ordinary row again.
+/// Taken before the row's body compiles.
+pub(crate) fn take_in_row() -> bool {
+    IN_ROW.with(|c| c.replace(false))
 }
 
 /// Whether a reflexive trigger in `list` (nested lists included) reads the
