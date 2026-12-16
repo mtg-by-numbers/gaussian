@@ -1,0 +1,31 @@
+# Four seats: a real instant that draws a card (Oracle id 5b17d3c5-6085-416e-9afd-8ed0639ae7d2) is not
+# Arcane, so a real Arcane card with splice onto Arcane {1}{R} (Oracle id e65a8ab8-84a7-4fe2-b009-ceb87bec6b4e)
+# in hand is not offered as a splice onto it (CR 702.47a): the cast goes
+# straight to priority, the splice cost unpaid.
+scenario a-splice-onto-arcane-is-not-offered-onto-a-spell-that-is-not-arcane
+cites 702.47a
+source cr-rule 702.47a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Draw Stand-in" oracle 5b17d3c5-6085-416e-9afd-8ed0639ae7d2
+def "Spark Splicer Stand-in" oracle e65a8ab8-84a7-4fe2-b009-ceb87bec6b4e
+
+[setup]
+card p1 hand "Draw Stand-in" as @host
+card p1 hand "Spark Splicer Stand-in" as @splice
+mana p1 {1}{U}{1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @host
+[expect]
+decision p1 priority main1
+pool p1 2
+zone @host stack
+zone @splice hand

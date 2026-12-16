@@ -98,6 +98,7 @@ pub const MECHANICS: &[&str] = &[
     "Nightbound",
     "Banding",
     "Dredge",
+    "SpliceOnto",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -612,6 +613,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // CR 702.164a: printed or granted toxic N.
         "Toxic" => kw2::toxic(x, &refused),
         "Dredge" => kw2::dredge(x), // CR 702.52a
+        // CR 702.47a: splice onto a subtype or instant-or-sorcery for a mana cost.
+        "SpliceOnto" => kw2::splice::splice(x),
         // CR 702.86a: printed or granted annihilator N.
         "Annihilator" => kw2::annihilator(x, &refused),
         // CR 702.75a: an enters trigger that looks at the top N cards, exiles

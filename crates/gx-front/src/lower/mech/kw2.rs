@@ -24,6 +24,7 @@ pub mod freerunning;
 pub mod kickcopy;
 pub mod offspring;
 pub mod spectacle;
+pub mod splice;
 pub mod squad;
 pub mod surge;
 pub mod undaunted;
