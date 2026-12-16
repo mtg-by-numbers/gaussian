@@ -13,6 +13,7 @@ use crate::param::Params;
 use crate::{Error, finite};
 use gx_simd::Level;
 use gx_simd::f32 as k;
+use std::ops::Range;
 
 /// One update of the weights from a gradient.
 pub trait Optim {
@@ -110,7 +111,34 @@ pub struct Adam {
     pow2: f32,
     m: Vec<f32>,
     v: Vec<f32>,
-    sq: Vec<f32>,
+}
+
+/// Fast single-pass finiteness check on `slice` and `slice * slice` with
+/// index offset `base`.
+fn check_grad_slice(slice: &[f32], base: usize) -> Result<(), Error> {
+    let mut bad_g = false;
+    let mut bad_sq = false;
+    for &v in slice {
+        bad_g |= !v.is_finite();
+        bad_sq |= !(v * v).is_finite();
+    }
+    if bad_g && let Err(Error::NonFinite { what, index }) = finite("gradient", slice) {
+        return Err(Error::NonFinite {
+            what,
+            index: base + index,
+        });
+    }
+    if bad_sq {
+        let index = slice
+            .iter()
+            .position(|&v| !(v * v).is_finite())
+            .unwrap_or(0);
+        return Err(Error::NonFinite {
+            what: "gradient squared",
+            index: base + index,
+        });
+    }
+    Ok(())
 }
 
 impl Adam {
@@ -127,13 +155,12 @@ impl Adam {
             pow2: 1.0,
             m: Vec::new(),
             v: Vec::new(),
-            sq: Vec::new(),
         }
     }
-}
 
-impl Optim for Adam {
-    fn step(&mut self, lv: Level, p: &mut Params, g: &Params) -> Result<(), Error> {
+    /// Validates Adam hyperparameters (without mutating state) and computes the
+    /// next step's fused kernel config (`t + 1`).
+    pub fn next_cfg(&self) -> Result<k::AdamCfg, Error> {
         if !self.lr.is_finite()
             || self.lr <= 0.0
             || !self.b1.is_finite()
@@ -147,31 +174,113 @@ impl Optim for Adam {
         {
             return Err(Error::Input("invalid Adam hyperparameters"));
         }
-        finite("gradient", &g.data)?;
+        let next_pow1 = self.pow1 * self.b1;
+        let next_pow2 = self.pow2 * self.b2;
+        Ok(k::AdamCfg {
+            lr: self.lr,
+            b1: self.b1,
+            b2: self.b2,
+            c1: 1.0 - next_pow1,
+            c2: 1.0 - next_pow2,
+            eps: self.eps,
+            wd: self.weight_decay,
+        })
+    }
+
+    /// Commits one completed parallel Adam step (`t += 1`, `pow1 *= b1`, `pow2 *= b2`).
+    pub fn commit_step(&mut self) {
+        self.t += 1;
+        self.pow1 *= self.b1;
+        self.pow2 *= self.b2;
+    }
+
+    /// Runs `adam_step` over `active` card-table ranges only (when dense params
+    /// were already stepped in parallel across the worker pool), assuming
+    /// `next_cfg` succeeded and `commit_step` is called by the caller.
+    pub fn step_table_ranges(
+        &mut self,
+        lv: Level,
+        p: &mut Params,
+        g: &Params,
+        active: &[Range<usize>],
+        cfg: k::AdamCfg,
+    ) -> Result<(), Error> {
+        let n = g.data.len();
+        self.m.resize(n, 0.0);
+        self.v.resize(n, 0.0);
+        for r in active {
+            k::adam_step(
+                lv,
+                &mut p.data[r.clone()],
+                &g.data[r.clone()],
+                &mut self.m[r.clone()],
+                &mut self.v[r.clone()],
+                cfg,
+            )?;
+            if let Err(Error::NonFinite { what, index }) = finite("weights", &p.data[r.clone()]) {
+                return Err(Error::NonFinite {
+                    what,
+                    index: r.start + index,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Validates hyperparameters and `g`, advances the step counters, ensures
+    /// moment buffers, and returns the fused kernel configuration.
+    pub fn prepare(&mut self, p: &Params, g: &Params) -> Result<k::AdamCfg, Error> {
+        let cfg = self.next_cfg()?;
         let n = g.data.len();
         if p.data.len() != n {
             return Err(Error::Input("weights and a gradient of other lengths"));
         }
-        self.sq.clear();
-        self.sq.extend(g.data.iter().map(|g| g * g));
-        finite("gradient squared", &self.sq)?;
+        check_grad_slice(&g.data, 0)?;
         self.m.resize(n, 0.0);
         self.v.resize(n, 0.0);
-        k::scale(lv, self.b1, &mut self.m);
-        k::axpy(lv, 1.0 - self.b1, &g.data, &mut self.m)?;
-        k::scale(lv, self.b2, &mut self.v);
-        k::axpy(lv, 1.0 - self.b2, &self.sq, &mut self.v)?;
-        self.t += 1;
-        self.pow1 *= self.b1;
-        self.pow2 *= self.b2;
-        let (c1, c2) = (1.0 - self.pow1, 1.0 - self.pow2);
-        let wd = self.weight_decay;
-        for ((p, m), v) in p.data.iter_mut().zip(&self.m).zip(&self.v) {
-            if wd > 0.0 {
-                *p -= self.lr * wd * *p;
-            }
-            *p -= self.lr * (m / c1) / ((v / c2).sqrt() + self.eps);
+        self.commit_step();
+        Ok(cfg)
+    }
+
+    /// Moment buffers `(m, v)` updated only over `0..dense_len` and `active`
+    /// card-table ranges (exact because untouched rows have `p = g = m = v = 0`).
+    pub fn step_ranges(
+        &mut self,
+        lv: Level,
+        p: &mut Params,
+        g: &Params,
+        dense_len: usize,
+        active: &[Range<usize>],
+    ) -> Result<(), Error> {
+        let cfg = self.next_cfg()?;
+        let n = g.data.len();
+        if p.data.len() != n {
+            return Err(Error::Input("weights and a gradient of other lengths"));
         }
+        check_grad_slice(&g.data[..dense_len], 0)?;
+        for r in active {
+            check_grad_slice(&g.data[r.clone()], r.start)?;
+        }
+        self.m.resize(n, 0.0);
+        self.v.resize(n, 0.0);
+        self.commit_step();
+        k::adam_step(
+            lv,
+            &mut p.data[..dense_len],
+            &g.data[..dense_len],
+            &mut self.m[..dense_len],
+            &mut self.v[..dense_len],
+            cfg,
+        )?;
+        finite("weights", &p.data[..dense_len])?;
+        self.step_table_ranges(lv, p, g, active, cfg)
+    }
+}
+
+impl Optim for Adam {
+    fn step(&mut self, lv: Level, p: &mut Params, g: &Params) -> Result<(), Error> {
+        let cfg = self.prepare(p, g)?;
+        k::adam_step(lv, &mut p.data, &g.data, &mut self.m, &mut self.v, cfg)?;
         finite("weights", &p.data)?;
         Ok(())
     }

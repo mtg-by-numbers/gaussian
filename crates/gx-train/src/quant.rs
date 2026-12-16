@@ -30,11 +30,12 @@
 
 use crate::Error;
 use crate::cards::{self, CARDS, OPTS};
-use crate::input::Input;
+use crate::input::{Input, UNIT_LUT};
 use crate::param::{Layer, Params};
 use core::f64::consts::LN_2;
 use gx_infer::mlp::{Dense, Table};
-use gx_simd::{Level, MAX_PRODUCT, requant};
+use gx_simd::f32::{self as fk, RequantOut};
+use gx_simd::{Level, MAX_PRODUCT};
 
 /// The policy head's steps a doubling, `2^16`: its logits are Q16, the unit
 /// a search's net prior reads them in (`gx_infer::model::LOGIT_SHIFT`).
@@ -108,15 +109,51 @@ fn table(p: &Params, t: usize, s: f64, deq: &mut Params) -> Result<(Vec<i8>, Tab
     let mult = (f64::from(amax) / s).ceil().clamp(1.0, most) as i32;
     let step = table_step(mult, s);
     let mut w = vec![0i8; e.len()];
-    for ((q, d), &v) in w.iter_mut().zip(deq.table_mut(t)).zip(e) {
-        // Most rows are zero: cards no sample named.
-        if v != 0.0 {
-            *q = (f64::from(v) / step).round().clamp(-WMAX, WMAX) as i8;
-            *d = (f64::from(*q) * step) as f32;
-        }
-    }
-    let table = Table::read(&Table::bytes(&w, mult), rows, width).map_err(Error::Input)?;
+    fk::quantize_i8_deq(Level::detect(), e, step, &mut w, deq.table_mut(t))?;
+    let table = Table::from_parts(w.clone(), rows, width, mult).map_err(Error::Input)?;
     Ok((w, table))
+}
+
+/// Refreshes table `t` of `p` in place into `(w, tbl)` and `deq`.
+/// When `active_rows` is `Some`, only rows in `active_rows` have ever been
+/// non-zero (untouched rows remain `0` in `w` and `0.0` in `deq`).
+fn refresh_table(
+    lv: Level,
+    p: &Params,
+    t: usize,
+    s: f64,
+    (w, tbl): &mut (Vec<i8>, Table),
+    deq: &mut Params,
+    active_rows: Option<&[usize]>,
+) -> Result<(), Error> {
+    let (rows, width) = p.dims.tables()[t];
+    if rows == 0 {
+        w.clear();
+        return Ok(());
+    }
+    let e = p.table(t);
+    let amax = match active_rows {
+        Some(act) => act
+            .iter()
+            .flat_map(|&r| &e[r * width..(r + 1) * width])
+            .fold(0.0f32, |a, &v| a.max(v.abs())),
+        None => e.iter().fold(0.0f32, |a, &v| a.max(v.abs())),
+    };
+    let most = f64::from(Table::MAX_MULT);
+    let mult = (f64::from(amax) / s).ceil().clamp(1.0, most) as i32;
+    let step = table_step(mult, s);
+    w.resize(e.len(), 0);
+    let deq_t = deq.table_mut(t);
+    if let Some(act) = active_rows {
+        for &r in act {
+            let lo = r * width;
+            let hi = lo + width;
+            fk::quantize_i8_deq(lv, &e[lo..hi], step, &mut w[lo..hi], &mut deq_t[lo..hi])?;
+        }
+    } else {
+        fk::quantize_i8_deq(lv, e, step, w, deq_t)?;
+    }
+    tbl.update(w, rows, width, mult).map_err(Error::Input)
 }
 
 /// The smallest policy shift for a layer of `k` inputs: [`POLICY_SHIFT_MIN`],
@@ -173,50 +210,66 @@ fn scale(i: usize, k: usize, amax: f64) -> (i32, u8, f64) {
 /// avoiding per-layer heap allocations inside the sample loop.
 #[derive(Clone, Debug, Default)]
 pub struct QScratch {
-    xu: Vec<u8>,
+    /// Quantised `u7` input buffer (reused directly by [`Quant::act_stacked_from_xu`]).
+    pub xu: Vec<u8>,
     acc: Vec<i32>,
     out: Vec<u8>,
+}
+
+/// Output buffers for [`Quant::act_stacked`] and [`Quant::act_stacked_from_xu`].
+pub struct StackedOut<'a> {
+    /// Dequantised float activations `u7 / 127.0`.
+    pub y: &'a mut [f32],
+    /// Straight-through clamp mask.
+    pub mask: &'a mut [bool],
+    /// Optional integer-valued float activations `u7 as f32` (resized to match).
+    pub ints: Option<&'a mut Vec<f32>>,
+}
+
+/// Computes `(mult, shift, scale, bias_lim)` for dense layer `i` of `p`.
+fn layer_quant_params(p: &Params, i: usize) -> (i32, u8, f64, f64) {
+    let (k, _) = p.dims.dense()[i];
+    let l = LAYER_ORDER[i];
+    let (w_src, _) = p.layer(l);
+    let amax = f64::from(w_src.iter().fold(0.0f32, |a, &v| a.max(v.abs())));
+    let (mult, shift, s) = scale(i, k, amax);
+    let head_room = if l == Layer::Policy && shift < POLICY_SHIFT {
+        i64::from(i32::MAX) >> (POLICY_SHIFT - shift)
+    } else {
+        i64::from(i32::MAX)
+    };
+    let fed = |t: usize, by: Layer| l == by && p.dims.tables()[t].0 > 0;
+    let table_room = if fed(CARDS, Layer::Obj) || fed(OPTS, Layer::Option) {
+        Table::HEADROOM
+    } else {
+        0
+    };
+    let lim = (head_room - MAX_PRODUCT * k as i64 - table_room).max(0) as f64;
+    (mult, shift, s, lim)
 }
 
 impl Quant {
     /// The float weights `p` rounded, layer by layer.
     pub fn new(p: &Params) -> Result<Quant, Error> {
         crate::finite("weights", &p.data)?;
+        let lv = Level::detect();
         let (mut layers, mut deq) = (Vec::new(), Params::zeros_of(p.dims));
         for (i, &(k, n)) in p.dims.dense().iter().enumerate() {
             let l = LAYER_ORDER[i];
-            let (w, b) = p.layer(l);
-            let amax = w.iter().fold(0.0f64, |a, &v| a.max(f64::from(v.abs())));
-            let (mult, shift, s) = scale(i, k, amax);
-            let head_room = if l == Layer::Policy && shift < POLICY_SHIFT {
-                i64::from(i32::MAX) >> (POLICY_SHIFT - shift)
-            } else {
-                i64::from(i32::MAX)
-            };
-            let fed = |t: usize, by: Layer| l == by && p.dims.tables()[t].0 > 0;
-            let table_room = if fed(CARDS, Layer::Obj) || fed(OPTS, Layer::Option) {
-                Table::HEADROOM
-            } else {
-                0
-            };
-            let lim = (head_room - MAX_PRODUCT * k as i64 - table_room).max(0) as f64;
-            let w: Vec<i8> = w
-                .iter()
-                .map(|&v| (f64::from(v) / s).round().clamp(-WMAX, WMAX) as i8)
-                .collect();
+            let (w_src, b) = p.layer(l);
+            let (mult, shift, s, lim) = layer_quant_params(p, i);
+            let mut w = vec![0i8; w_src.len()];
+            let (dw, db) = deq.layer_mut(l);
+            fk::quantize_i8_deq(lv, w_src, s, &mut w, dw)?;
             let bias: Vec<i32> = b
                 .iter()
                 .map(|&v| (f64::from(v) * WMAX / s).round().clamp(-lim, lim) as i32)
                 .collect();
-            let (dw, db) = deq.layer_mut(l);
-            dw.iter_mut()
-                .zip(&w)
-                .for_each(|(d, &q)| *d = (f64::from(q) * s) as f32);
             db.iter_mut()
                 .zip(&bias)
                 .for_each(|(d, &q)| *d = (f64::from(q) * s / WMAX) as f32);
             let dense =
-                Dense::read(&Dense::bytes(&w, &bias, mult, shift), k, n).map_err(Error::Input)?;
+                Dense::from_parts(&w, bias.clone(), k, n, mult, shift).map_err(Error::Input)?;
             layers.push(QLayer {
                 w,
                 bias,
@@ -236,6 +289,82 @@ impl Quant {
             tables,
             deq,
         })
+    }
+
+    fn refresh_layer_slices(
+        lv: Level,
+        p: &Params,
+        i: usize,
+        ql: &mut QLayer,
+        dw: &mut [f32],
+        db: &mut [f32],
+    ) -> Result<(), Error> {
+        let (w_src, b_src) = p.layer(LAYER_ORDER[i]);
+        let (mult, shift, s, lim) = layer_quant_params(p, i);
+        fk::quantize_i8_deq(lv, w_src, s, &mut ql.w, dw)?;
+        for ((q, d), &v) in ql.bias.iter_mut().zip(db.iter_mut()).zip(b_src) {
+            let qi = (f64::from(v) * WMAX / s).round().clamp(-lim, lim) as i32;
+            *q = qi;
+            *d = (f64::from(qi) * s / WMAX) as f32;
+        }
+        ql.mult = mult;
+        ql.shift = shift;
+        ql.scale = s;
+        ql.dense
+            .update(&ql.w, &ql.bias, mult, shift)
+            .map_err(Error::Input)
+    }
+
+    /// Refreshes dense layer `i` of `p` into `(ql, dw, db)` without touching
+    /// other layers (used for parallel multi-layer `Quant` refresh).
+    pub fn refresh_layer_into(
+        lv: Level,
+        p: &Params,
+        i: usize,
+        ql: &mut QLayer,
+        dw: &mut Vec<f32>,
+        db: &mut Vec<f32>,
+    ) -> Result<(), Error> {
+        let (w_src, b_src) = p.layer(LAYER_ORDER[i]);
+        dw.resize(w_src.len(), 0.0);
+        db.resize(b_src.len(), 0.0);
+        Self::refresh_layer_slices(lv, p, i, ql, dw, db)
+    }
+
+    /// Re-quantises `p` in place, reusing every layer, packed weight, table
+    /// and dequantised buffer when `p.dims == self.deq.dims`.
+    pub fn refresh(&mut self, p: &Params) -> Result<(), Error> {
+        self.refresh_at(Level::detect(), p, true, None)
+    }
+
+    /// Re-quantises `p` in place at SIMD level `lv`, optionally skipping the
+    /// finiteness scan (when the caller just verified `p` is finite) and
+    /// restricting card-table refreshes to `active_tables` rows.
+    pub fn refresh_at(
+        &mut self,
+        lv: Level,
+        p: &Params,
+        check_finite: bool,
+        active_tables: Option<[&[usize]; 2]>,
+    ) -> Result<(), Error> {
+        if self.deq.dims != p.dims {
+            *self = Quant::new(p)?;
+            return Ok(());
+        }
+        if check_finite {
+            crate::finite("weights", &p.data)?;
+        }
+        for (i, &l) in LAYER_ORDER.iter().enumerate().take(p.dims.dense().len()) {
+            let (dw, db) = self.deq.layer_mut(l);
+            Self::refresh_layer_slices(lv, p, i, &mut self.layers[i], dw, db)?;
+        }
+        let s_obj = self.layers[Layer::Obj as usize].scale;
+        let s_opt = self.layers[Layer::Option as usize].scale;
+        let [t_cards, t_opts] = &mut self.tables;
+        let (act0, act1) = active_tables.map_or((None, None), |[a0, a1]| (Some(a0), Some(a1)));
+        refresh_table(lv, p, CARDS, s_obj, t_cards, &mut self.deq, act0)?;
+        refresh_table(lv, p, OPTS, s_opt, t_opts, &mut self.deq, act1)?;
+        Ok(())
     }
 
     /// Each layer's largest float weight in `p`, the weights rounded here, and
@@ -268,10 +397,8 @@ impl Quant {
         sc: &mut QScratch,
     ) -> Result<(), Error> {
         let q = self.layer(l);
-        sc.xu.clear();
-        sc.xu.reserve(x.len());
-        sc.xu.extend(x.iter().map(|&v| to_u7(v)));
-        sc.acc.clear();
+        sc.xu.resize(x.len(), 0);
+        fk::to_u7(lv, x, &mut sc.xu)?;
         sc.acc.resize(m * self.deq.dims.dense()[l as usize].1, 0);
         q.dense.acc(lv, &sc.xu, m, &mut sc.acc)?;
         Ok(())
@@ -316,15 +443,90 @@ impl Quant {
             }
         }
         let q = self.layer(l);
-        sc.out.clear();
         sc.out.resize(sc.acc.len(), 0);
-        requant(lv, &sc.acc, q.mult, q.shift, &mut sc.out)?;
-        let top = 127i64 << q.shift;
-        for (((y, mk), &a), &u) in y.iter_mut().zip(mask.iter_mut()).zip(&sc.acc).zip(&sc.out) {
-            let v = i64::from(a) * i64::from(q.mult);
-            *mk = v > 0 && v < top;
-            *y = f32::from(u) / 127.0;
+        let req = RequantOut {
+            out_u8: &mut sc.out,
+            y,
+            mask,
+            ints: None,
+        };
+        fk::requant_act(lv, &sc.acc, q.mult, q.shift, req)?;
+        Ok(())
+    }
+
+    /// Like [`Quant::act_with`], over `m` stacked rows across multiple samples
+    /// with optional card-table additions invoked via `add_tables(&mut acc)`
+    /// and optional integer `u7 -> f32` activations written directly into `out.ints`.
+    pub fn act_stacked(
+        &self,
+        lv: Level,
+        l: Layer,
+        (x, m): (&[f32], usize),
+        out: StackedOut<'_>,
+        sc: &mut QScratch,
+        add_tables: impl FnOnce(&mut [i32]) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        if logit(l as usize) {
+            return Err(Error::Input("a logit layer has no clamp"));
         }
+        sc.xu.resize(x.len(), 0);
+        fk::to_u7(lv, x, &mut sc.xu)?;
+        self.act_stacked_from_xu(lv, l, m, out, sc, add_tables)
+    }
+
+    /// Like [`Quant::act_stacked`], reading `u7` byte inputs directly from `sc.xu`
+    /// (zero `f32 -> u7` conversion).
+    pub fn act_stacked_from_xu(
+        &self,
+        lv: Level,
+        l: Layer,
+        m: usize,
+        out: StackedOut<'_>,
+        sc: &mut QScratch,
+        add_tables: impl FnOnce(&mut [i32]) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        if logit(l as usize) {
+            return Err(Error::Input("a logit layer has no clamp"));
+        }
+        let q = self.layer(l);
+        sc.acc.resize(m * self.deq.dims.dense()[l as usize].1, 0);
+        q.dense.acc(lv, &sc.xu, m, &mut sc.acc)?;
+        add_tables(&mut sc.acc)?;
+        sc.out.resize(sc.acc.len(), 0);
+        let ints = out.ints.map(|v| {
+            v.resize(sc.acc.len(), 0.0);
+            v.as_mut_slice()
+        });
+        let req = RequantOut {
+            out_u8: &mut sc.out,
+            y: out.y,
+            mask: out.mask,
+            ints,
+        };
+        fk::requant_act(lv, &sc.acc, q.mult, q.shift, req)?;
+        Ok(())
+    }
+
+    /// Like [`Quant::logits_with`], reading the `u7` outputs left in `sc.out`
+    /// by the immediately preceding clamped layer (zero `to_u7` conversion).
+    pub fn logits_from_last_u8(
+        &self,
+        lv: Level,
+        l: Layer,
+        m: usize,
+        z: &mut [f32],
+        sc: &mut QScratch,
+    ) -> Result<(), Error> {
+        if !logit(l as usize) {
+            return Err(Error::Input("a clamped layer has no logit"));
+        }
+        let q = self.layer(l);
+        sc.acc.resize(m * self.deq.dims.dense()[l as usize].1, 0);
+        q.dense.acc(lv, &sc.out, m, &mut sc.acc)?;
+        let f = (LN_2 / two(q.shift)) as f32;
+        z.iter_mut()
+            .zip(&sc.acc)
+            .for_each(|(z, &a)| *z = a as f32 * f);
         Ok(())
     }
 
@@ -374,19 +576,16 @@ const LAYER_ORDER: [Layer; 6] = [
     Layer::Policy,
 ];
 
-/// An activation on the `v / 127` grid back to its `u7`.
-/// Uses `round_ties_even` (hardware `vroundss`, no libc `roundf` call);
-/// identical to `round` for every value on the `0..=127 / 127` grid.
-#[inline(always)]
-fn to_u7(v: f32) -> u8 {
-    (v * 127.0).round_ties_even().clamp(0.0, 127.0) as u8
-}
-
 /// `x`'s activations as integers (`v`, not `v / 127`) into `out`: sums of
 /// them are exact in `f32` below `2^24`.
 pub fn ints(x: &[f32], out: &mut Vec<f32>) {
-    out.clear();
-    out.extend(x.iter().map(|&v| f32::from(to_u7(v))));
+    ints_at(Level::SCALAR, x, out);
+}
+
+/// Like [`ints`], vectorised at SIMD level `lv`.
+pub fn ints_at(lv: Level, x: &[f32], out: &mut Vec<f32>) {
+    out.resize(x.len(), 0.0);
+    let _ = fk::to_u7_f32(lv, x, out);
 }
 
 /// The integer `narrow` of exact integer sums `x`: `y = clamp(x >> shift,
@@ -397,6 +596,6 @@ pub fn narrow(x: &[f32], shift: u8, y: &mut [f32], mask: &mut [bool]) {
     for ((y, mk), &v) in y.iter_mut().zip(mask.iter_mut()).zip(x) {
         let n = v as i64;
         *mk = n > 0 && n < top;
-        *y = (n >> shift).clamp(0, 127) as f32 / 127.0;
+        *y = UNIT_LUT[(n >> shift).clamp(0, 127) as usize];
     }
 }

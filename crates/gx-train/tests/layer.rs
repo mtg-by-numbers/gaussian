@@ -108,6 +108,10 @@ fn dense_gradients_match_finite_differences() {
     close("dw", &dw, &fd(|w| weigh(&c, &dense64(w, &b, &x, s)), &w));
     close("db", &db, &fd(|b| weigh(&c, &dense64(&w, b, &x, s)), &b));
     close("dx", &dx, &fd(|x| weigh(&c, &dense64(&w, &b, x, s)), &x));
+    let (w32, x32, c32) = (f32s(&w), f32s(&x), f32s(&c));
+    let (mut dw0, mut db0, mut dx0) = (vec![0.0; w.len()], vec![0.0; b.len()], vec![0.0; x.len()]);
+    layer::dense_back(Level::SCALAR, &w32, &x32, &c32, s, (&mut dw0, &mut db0), Some(&mut dx0))
+        .expect("back0");
     for lv in Level::detect().available() {
         assert_eq!(
             run(lv).map(|v| bits(&v)),
@@ -115,6 +119,11 @@ fn dense_gradients_match_finite_differences() {
             "{}",
             lv.name()
         );
+        let (mut dws, mut dbs, mut dxs) =
+            (vec![9.0; w.len()], vec![9.0; b.len()], vec![9.0; x.len()]);
+        layer::dense_back_set(lv, &w32, &x32, &c32, s, (&mut dws, &mut dbs), Some((&mut dxs, true)))
+            .expect("set");
+        assert_eq!([&dws, &dbs, &dxs].map(|v| bits(v)), [&dw0, &db0, &dx0].map(|v| bits(v)));
     }
 }
 
