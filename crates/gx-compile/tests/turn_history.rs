@@ -543,3 +543,24 @@ fn creates_token_triggers_compile_and_first_each_turn_gates_tally() {
     assert_eq!((r.on, r.batch, r.cond), (spell::On::CreatesToken, false, spell::tally_nth(tally::TOKENS_CREATED, 2)));
     assert_ne!(r.tally.reads() & (1 << tally::TOKENS_CREATED), 0);
 }
+
+/// CR 404.1, 603.10a, 601.2f: `History::LeftGraveyard` compiles to
+/// `tally::LEFT_GRAVEYARD` (27) with its gated read bit set.
+#[test]
+fn left_graveyard_history_compiles_with_gated_read_bit() {
+    use gx_ir::{ability::Ability, card::Card, casting::Casting};
+    let st = Subtypes::default();
+    let e = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::LeftGraveyard);
+    let cond = Cond::Compare(Value::Expr(Box::new(e)), Cmp::Ge, Value::Fixed(1));
+    let c = compile(&branch(cond.clone()), &st).expect("branch compiles");
+    assert!(reads(&c, tally::LEFT_GRAVEYARD) && c.tally.reads() & (1 << tally::LEFT_GRAVEYARD) != 0);
+    assert_eq!(trigger_cond(&intervening(cond.clone()), &st).expect("row"), spell::turn_history(tally::LEFT_GRAVEYARD, gxcmp::GE, 1));
+    let card = Card {
+        types: vec![gx_ir::filter::CardType::Instant],
+        abilities: vec![Ability::Casting(Box::new(Casting::If(Box::new(cond), Box::new(Casting::ReduceSelf(vec![(None, 2)])))))],
+        ..Default::default()
+    };
+    let compiled = gx_compile::layout::compile(&card, &st).expect("cost reduction compiles");
+    assert_eq!(compiled.casting.records[0].subtype, tally::LEFT_GRAVEYARD);
+    assert_ne!(compiled.tally_clamp().reads() & (1 << tally::LEFT_GRAVEYARD), 0);
+}

@@ -649,3 +649,33 @@ fn the_real_faces_count_the_opponents_attacked() {
         }
     }
 }
+
+/// CR 404.1, 603.10a, 500.4: the real faces reading whether a card left your
+/// graveyard this turn lower, and unsupported shapes refuse.
+#[test]
+fn the_real_faces_read_left_graveyard_this_turn() {
+    let eh = |m: &str, w: &str, o: &str| {
+        format!(r#"{{"kind":"EventHistory","args":{{"event":{{"Object":{{"event":"LeavesGraveyard","objects":{o}}}}},"measure":"{m}","window":"{w}"}}}}"#)
+    };
+    let lower = |s: &str| lower::filter::number(&json::parse(s.as_bytes()).expect("parses"));
+    let owned = r#"{"kind":"OwnedBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    let in_gy = r#"{"kind":"InZone","args":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}}}"#;
+    let want = Ok(Num::Expr(Box::new(Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::LeftGraveyard))));
+    assert_eq!(lower(&eh("Occurrences", "ThisTurn", owned)), want);
+    assert_eq!(lower(&eh("Occurrences", "ThisTurn", in_gy)), want);
+    let opp = r#"{"kind":"OwnedBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}"#;
+    let creat = format!(r#"{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{owned}]}}"#);
+    for raw in [
+        eh("TotalAmount", "ThisTurn", owned),
+        eh("Occurrences", "LastTurn", owned),
+        eh("Occurrences", "ThisTurn", opp),
+        eh("Occurrences", "ThisTurn", &creat),
+    ] {
+        assert!(lower(&raw).is_err(), "{raw} must refuse");
+    }
+    for id in ["3bed0b60", "51af3da5", "689c41e9", "9e96d12b", "a76adc88"] {
+        let Some(r) = real(id) else { return };
+        let l = r.unwrap_or_else(|why| panic!("{id}: {why:?}"));
+        assert!(format!("{:?}", l.card.abilities).contains("LeftGraveyard"), "{id}");
+    }
+}

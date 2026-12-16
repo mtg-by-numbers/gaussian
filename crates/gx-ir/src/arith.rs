@@ -93,6 +93,11 @@ pub enum History {
     /// Lands the player played this turn, one each (CR 305.1, 500.4); a land
     /// put onto the battlefield by an effect is not played.
     LandsPlayed,
+    // #4321 (owner decision 12-16, D-LABEL append)
+    /// Cards that left the player's graveyard this turn, one each (CR 404.1,
+    /// 603.10a, 500.4); a token ceasing to exist there (CR 108.2b, 111.7) and
+    /// an undone cast from it (CR 601.2, 734.1) are not counted.
+    LeftGraveyard,
 }
 
 /// A number computed from other numbers (CR 107.1).

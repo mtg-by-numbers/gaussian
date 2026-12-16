@@ -14,7 +14,7 @@ use gx_compile::filter::{Site, Subtypes, compile};
 use gx_compile::layout::types::{CREATURE, LAND};
 use gx_core::act::{self, Acted};
 use gx_ir::filter::{CardType, Filter};
-use gx_prog::spell::tally::{WATCH_FROM, Watch, edge};
+use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
 use gx_state::event::Event;
 use gx_view::ce::part::{Face, Program};
 use gx_view::derive::PullCx;
@@ -132,7 +132,11 @@ fn a_program_with_no_watch_writes_none() {
     let forest = r.put(0, FOREST, 0, zone::hand(0));
     r.act(&[Event::zone_move(0, forest.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Play)]);
     let row = &r.g.history[0];
-    assert!(row[usize::from(WATCH_FROM)..usize::from(WATCH_FROM) + 24].iter().all(|&n| n == 0));
+    assert!(
+        row[usize::from(WATCH_FROM)..usize::from(WATCH_FROM) + MAX_WATCHES]
+            .iter()
+            .all(|&n| n == 0)
+    );
 }
 
 /// #4402, CR 508.1a, 508.4: a declared attacker (the `ATTACKS_TURN` mark of

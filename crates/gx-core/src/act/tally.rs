@@ -83,6 +83,7 @@ mod attacked;
 mod cast;
 mod created;
 mod descended;
+mod left_yard;
 
 pub(super) use arrived::Arrived;
 
@@ -132,10 +133,12 @@ pub(crate) const TOKENS_CREATED: usize = gx_prog::spell::tally::TOKENS_CREATED a
 pub(crate) const CAST_FROM_YARD: usize = gx_prog::spell::tally::CAST_FROM_YARD as usize;
 /// The `gx_prog::spell::tally::OPPONENTS_ATTACKED` id, as an index.
 pub(crate) const OPPONENTS_ATTACKED: usize = gx_prog::spell::tally::OPPONENTS_ATTACKED as usize;
+/// The `gx_prog::spell::tally::LEFT_GRAVEYARD` id, as an index.
+pub(crate) const LEFT_GRAVEYARD: usize = gx_prog::spell::tally::LEFT_GRAVEYARD as usize;
 
 // Watch `k` counts in id `WATCH_FROM + k`: in the row's this-turn range (cleared each turn).
 const _: () = assert!(WATCH_FROM as usize + MAX_WATCHES <= tally::HISTORY_FROM);
-const _: () = assert!(WATCH_FROM as usize > OPPONENTS_ATTACKED);
+const _: () = assert!(WATCH_FROM as usize > LEFT_GRAVEYARD);
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
@@ -166,6 +169,7 @@ pub(super) struct Pre<'w> {
     tokens_created: [u16; SEATS],
     attacked: [u16; SEATS],
     cast_yard: [u16; SEATS],
+    left_yard: [u16; SEATS],
     /// The watches' deaths: made by the first one, so a program that watches
     /// nothing never fills the table.
     watch_died: &'w mut Option<WatchDied>,
@@ -196,6 +200,7 @@ impl<'w> Pre<'w> {
             tokens_created: [0; SEATS],
             attacked: [0; SEATS],
             cast_yard: [0; SEATS],
+            left_yard: [0; SEATS],
             watch_died,
             arrived,
             enter: [0; WORDS],
@@ -230,9 +235,10 @@ where
     let watches = pcx.prog.history_watches();
     // A tally no routine reads is not counted (`Program::tally_reads`).
     let reads = pcx.prog.tally_reads();
-    let descended_read = reads & (1 << gx_prog::spell::tally::DESCENDED) != 0;
     let created_read = reads & (1 << gx_prog::spell::tally::TOKENS_CREATED) != 0;
-    let arrivals_read = pcx.prog.reads_arrivals();
+    let yard_mask =
+        1 << gx_prog::spell::tally::DESCENDED | 1 << gx_prog::spell::tally::LEFT_GRAVEYARD;
+    let any_yard = reads & yard_mask != 0 || pcx.prog.reads_arrivals();
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if kind_of(ev.kind) != Some(K::ZoneMove) {
             continue;
@@ -245,17 +251,13 @@ where
             .and_then(|si| g.regions().slots.get(usize::from(si)))
             .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
         let to = unpack_dest(ev.c()).0;
-        if from == bf
-            && to != bf
-            && let Some(si) = si
-        {
-            tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
-        }
-        if descended_read && let Some(si) = si {
-            descended::tally(g, pcx.prog, (usize::from(si), from, to), pre);
-        }
-        if arrivals_read && let Some(si) = si {
-            arrived::scan(g, (usize::from(si), from, to), i, pre);
+        if let Some(si) = si {
+            if from == bf && to != bf {
+                tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
+            }
+            if any_yard {
+                scan_yard(g, pcx.prog, ev, (usize::from(si), from, to, i), pre);
+            }
         }
         match zone::zone_class(ev.cause, from, to, n) {
             // A played land enters as a land (CR 305.1, 712.9: its played
@@ -301,6 +303,27 @@ where
         }
     }
     Ok(())
+}
+
+/// Gated graveyard-related tallies (`DESCENDED`, `ARRIVED`, `LEFT_GRAVEYARD`).
+#[inline]
+fn scan_yard<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    ev: &Event,
+    (si, from, to, row): (usize, u8, u8, usize),
+    pre: &mut Pre<'_>,
+) {
+    let reads = prog.tally_reads();
+    if reads & (1 << gx_prog::spell::tally::DESCENDED) != 0 {
+        descended::tally(g, prog, (si, from, to), pre);
+    }
+    if prog.reads_arrivals() {
+        arrived::scan(g, (si, from, to), row, pre);
+    }
+    if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
+        left_yard::on_move(g, ev, (si, from, to), pre);
+    }
 }
 
 /// CR 400.7, 701.21a: tallies a permanent leaving the battlefield (`LEFT_BATTLEFIELD`,
@@ -400,32 +423,23 @@ where
     }
     let mut k = rows.len();
     for (s, ((&died, &came), &left)) in pre.died.iter().zip(&entered).zip(&pre.left).enumerate() {
-        let creature_left = pre.creature_left.get(s).copied().unwrap_or(0);
-        let died_ctl = pre.died_ctl.get(s).copied().unwrap_or(0);
-        let creature_came = creatures.get(s).copied().unwrap_or(0);
-        let freerunning = pre.freerunning.get(s).copied().unwrap_or(0);
-        let noncreature_cast = pre.noncreature_cast.get(s).copied().unwrap_or(0);
-        let instant_sorcery_cast = pre.instant_sorcery_cast.get(s).copied().unwrap_or(0);
-        let sacrifices = pre.sacrifices.get(s).copied().unwrap_or(0);
-        let descended = pre.descended.get(s).copied().unwrap_or(0);
-        let created = pre.tokens_created.get(s).copied().unwrap_or(0);
-        let attacked = pre.attacked.get(s).copied().unwrap_or(0);
-        let cast_yard = pre.cast_yard.get(s).copied().unwrap_or(0);
+        let at = |a: &[u16; SEATS]| a.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
-            (CREATURE_DIED_CONTROLLED, died_ctl),
+            (CREATURE_DIED_CONTROLLED, at(&pre.died_ctl)),
             (tally::NONLAND_ENTERED, came),
-            (CREATURE_ENTERED, creature_came),
+            (CREATURE_ENTERED, at(&creatures)),
             (LEFT_BATTLEFIELD, left),
-            (CREATURE_LEFT_BATTLEFIELD, creature_left),
-            (FREERUNNING_DAMAGE, freerunning),
-            (NONCREATURE_SPELLS_CAST, noncreature_cast),
-            (INSTANT_SORCERY_SPELLS_CAST, instant_sorcery_cast),
-            (SACRIFICES, sacrifices),
-            (DESCENDED, descended),
-            (TOKENS_CREATED, created),
-            (OPPONENTS_ATTACKED, attacked),
-            (CAST_FROM_YARD, cast_yard),
+            (CREATURE_LEFT_BATTLEFIELD, at(&pre.creature_left)),
+            (FREERUNNING_DAMAGE, at(&pre.freerunning)),
+            (NONCREATURE_SPELLS_CAST, at(&pre.noncreature_cast)),
+            (INSTANT_SORCERY_SPELLS_CAST, at(&pre.instant_sorcery_cast)),
+            (SACRIFICES, at(&pre.sacrifices)),
+            (DESCENDED, at(&pre.descended)),
+            (TOKENS_CREATED, at(&pre.tokens_created)),
+            (OPPONENTS_ATTACKED, at(&pre.attacked)),
+            (CAST_FROM_YARD, at(&pre.cast_yard)),
+            (LEFT_GRAVEYARD, at(&pre.left_yard)),
         ] {
             if n == 0 {
                 continue;
@@ -674,8 +688,12 @@ where
                 pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
                 pulled = true;
             }
+            let reads = pcx.prog.tally_reads();
+            if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
+                left_yard::on_cast(g, ev, usize::from(si), pre);
+            }
             let yard = ev.cause == crate::exec::zone_code::GRAVEYARD
-                && pcx.prog.tally_reads() & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
+                && reads & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
             cast::spell(d, usize::from(si), yard, pre);
             continue;
         }

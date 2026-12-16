@@ -56,6 +56,7 @@ pub(crate) fn id(h: History) -> Result<u16, Refusal> {
         History::CastFromGraveyard => Ok(tally::CAST_FROM_YARD),
         History::ActivatedFromGraveyard => Ok(tally::ACTIVATED_FROM_YARD),
         History::LandsPlayed => Ok(tally::LANDS_PLAYED),
+        History::LeftGraveyard => Ok(tally::LEFT_GRAVEYARD),
         History::Attacked => super::raid::not_built(),
     }
 }
