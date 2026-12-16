@@ -207,7 +207,10 @@ fn put_reads(l: &Library, seen: &mut Seen) {
         } => (
             from,
             *controller,
-            matches!(*to, Dest::Battlefield | Dest::BattlefieldUnderOwner),
+            matches!(
+                *to,
+                Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed
+            ),
             None,
             None,
         ),

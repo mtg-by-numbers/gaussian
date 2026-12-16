@@ -41,7 +41,10 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
             None => return Err(atom("any of")),
         },
         Filter::Controller(r @ (Relation::You | Relation::Opponent)) => {
-            let want = [Rel::Opponent, Rel::You][usize::from(*r == Relation::You)];
+            let want = match *r {
+                Relation::You => Rel::You,
+                _ => Rel::Opponent,
+            };
             if s.ctl != Rel::Any && s.ctl != want {
                 return Err(atom(CONTRADICTORY));
             }
@@ -101,6 +104,9 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 301.5, 303.4: permanents attached to an object are tested by the
         // program scope (`program_scope`).
         Filter::AttachedTo(_) => return Err(atom("attached to")),
+        // CR 509.1h, 509.2: creatures blocked by an object are tested by the
+        // program scope (`program_scope`).
+        Filter::BlockedBy(_) => return Err(atom("blocked by")),
         // CR 700.9: a static's scope does not read the attachment chain yet.
         Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::IsAttached => {
             return Err(atom("attachment state"));

@@ -1,0 +1,57 @@
+# A real creature card printed */3 (Oracle id ff78f166-cca2-44bc-abe3-3a338bf543be)
+# whose characteristic-defining ability makes its power equal to the number of
+# cards its controller has drawn this turn (CR 208.2a, 604.3a, 121.2, 500.4). It
+# defines power alone: toughness stays the printed 3. Four seats: p1 draws two,
+# p2 draws three (not counted); the count starts over with the next turn.
+scenario a-real-creature-sets-its-power-to-the-cards-its-controller-drew-this-turn
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag multiplayer layer cda history oracle
+def "Draw Mirror" oracle ff78f166-cca2-44bc-abe3-3a338bf543be
+
+[setup]
+card p1 battlefield "Draw Mirror" as @mine
+card p2 battlefield "Draw Mirror" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @mine 0
+toughness @mine 3
+
+[actions]
+p1 op DRAW p1 2
+p2 op DRAW p2 3
+
+[expect]
+power @mine 2
+toughness @mine 3
+power @theirs 3
+toughness @theirs 3
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+power @mine 3
+power @theirs 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+power @mine 0
+power @theirs 1
+toughness @mine 3

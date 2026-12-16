@@ -231,7 +231,12 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
             c.library = true;
             let who = match to {
                 Dest::Battlefield => player(controller, t)?,
-                Dest::BattlefieldUnderOwner | Dest::Zone(_) => String::new(),
+                Dest::BattlefieldTransformed if *controller != super::put_counter::OWNER_EACH => {
+                    player(controller, t)?
+                }
+                Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed | Dest::Zone(_) => {
+                    String::new()
+                }
             };
             if t.this_way.read() {
                 return put_read(*to, *tapped, &who, c, t);
@@ -240,17 +245,11 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         }
         Library::Put {
             from: Chosen::Set(set),
-            to: to @ (Dest::Battlefield | Dest::BattlefieldUnderOwner),
+            to:
+                to @ (Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed),
             tapped,
             controller,
-        } => put_set_battlefield(
-            set,
-            *tapped,
-            controller,
-            *to == Dest::BattlefieldUnderOwner,
-            c,
-            t,
-        )?,
+        } => put_set_battlefield(set, *to, *tapped, controller, c, t)?,
         Library::Put { .. } => return Err("engine:put of a set".into()),
         Library::Scry(who, n) => look(who, n, "SCRY", c, t)?,
         Library::Surveil(who, n) => look(who, n, "SURVEIL", c, t)?,
@@ -288,26 +287,37 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     Ok(())
 }
 
+/// `PUT_ONTO_BATTLEFIELD`'s transformed flag bit (`gx-core::exec::library::put_flag::TRANSFORMED`, CR 712.11a).
+const PUT_TRANSFORMED: u8 = 2;
 /// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
 const PUT_OWNER: u8 = 32;
 
-/// Compiles `Library::Put { from: Chosen::Set(set), to: Dest::Battlefield | Dest::BattlefieldUnderOwner, .. }`
-/// (CR 400.6, 614.1d, 110.2a, 400.7), iterating `Moved`/`MovedWhere` sets
+/// `PUT_ONTO_BATTLEFIELD` flag bits and whether the card enters under its own
+/// owner (`PUT_OWNER`, CR 110.2a, 614.1d, 712.11a).
+fn put_flags(to: Dest, tapped: bool, controller: &PlayerRef) -> (u8, bool) {
+    let transformed = to == Dest::BattlefieldTransformed;
+    let under_owner = to == Dest::BattlefieldUnderOwner
+        || (transformed && *controller == super::put_counter::OWNER_EACH);
+    // Wrong compile (scenario mutant): drops tapped bit when setting PUT_OWNER.
+    let drop_tap = under_owner && crate::toggle::on("put-under-owner-drops-tapped");
+    let flags = u8::from(tapped && !drop_tap)
+        | if transformed { PUT_TRANSFORMED } else { 0 }
+        | if under_owner { PUT_OWNER } else { 0 };
+    (flags, under_owner)
+}
+
+/// Compiles `Library::Put { from: Chosen::Set(set), to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed, .. }`
+/// (CR 400.6, 614.1d, 110.2a, 400.7, 712.11a), iterating `Moved`/`MovedWhere` sets
 /// through `mill_this_way::each_moved`.
 fn put_set_battlefield(
     set: &ObjSet,
+    to: Dest,
     tapped: bool,
     controller: &PlayerRef,
-    under_owner: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    // Wrong compile (scenario mutant): drops tapped bit when setting PUT_OWNER.
-    let flags = if under_owner && crate::toggle::on("put-under-owner-drops-tapped") {
-        PUT_OWNER
-    } else {
-        u8::from(tapped) | if under_owner { PUT_OWNER } else { 0 }
-    };
+    let (flags, under_owner) = put_flags(to, tapped, controller);
     c.library = true;
     if let Some(link) = super::linked::reader(set) {
         return put_linked_battlefield(link, flags, controller, under_owner, c, t);
@@ -416,7 +426,9 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         .as_ref()
         .filter(|_| !crate::toggle::on("put-attacking-drops-counters"));
     match (from, counters) {
-        (Chosen::Set(set), None) => put_set_battlefield(set, tapped, controller, false, c, t)?,
+        (Chosen::Set(set), None) => {
+            put_set_battlefield(set, Dest::Battlefield, tapped, controller, c, t)?;
+        }
         (Chosen::Set(set), Some((k, n))) => {
             super::put_counter::line_with(set, (*controller, tapped), (*k, n), c, t)?;
         }
@@ -496,7 +508,10 @@ fn split_found(
     if !searched(t) {
         return Err("compile:selected without search".into());
     }
-    if matches!(rest, Dest::Battlefield | Dest::BattlefieldUnderOwner) {
+    if matches!(
+        rest,
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed
+    ) {
         return Err("engine:split found rest".into());
     }
     let who = player(controller, t)?;
@@ -566,7 +581,9 @@ fn put_read(
         return Err("engine:found read of several cards".into());
     }
     let zone = match to {
-        Dest::Battlefield | Dest::BattlefieldUnderOwner => Zone::Battlefield,
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed => {
+            Zone::Battlefield
+        }
         Dest::Zone(Destination::Hand) => Zone::Hand,
         Dest::Zone(Destination::Graveyard) => Zone::Graveyard,
         Dest::Zone(_) => return Err("engine:put zone".into()),
@@ -574,7 +591,7 @@ fn put_read(
     let reg = t.reg()?;
     t.lines.push(format!("LOAD r{reg}, #0"));
     match to {
-        Dest::Battlefield | Dest::BattlefieldUnderOwner => {
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed => {
             put_found(to, tapped, who, Some(reg), t)?;
         }
         Dest::Zone(_) => {
@@ -617,18 +634,13 @@ pub(in crate::routine) fn put_found(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     match to {
-        Dest::Battlefield | Dest::BattlefieldUnderOwner => {
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed => {
+            let transformed = to == Dest::BattlefieldTransformed;
+            let under_owner = to == Dest::BattlefieldUnderOwner || (transformed && who.is_empty());
             let flags = u8::from(tapped)
-                | if to == Dest::BattlefieldUnderOwner {
-                    PUT_OWNER
-                } else {
-                    0
-                };
-            let seat = if to == Dest::BattlefieldUnderOwner {
-                "ctx.controller"
-            } else {
-                who
-            };
+                | if transformed { PUT_TRANSFORMED } else { 0 }
+                | if under_owner { PUT_OWNER } else { 0 };
+            let seat = if under_owner { "ctx.controller" } else { who };
             let r = match r {
                 Some(r) => r,
                 None => t.reg()?,

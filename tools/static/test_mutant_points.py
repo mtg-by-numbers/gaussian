@@ -50,6 +50,18 @@ class MutantPoints(unittest.TestCase):
     def test_stray_with_caller(self):
         self.fails("stray-with", "b.rs:1", "mutant::with outside")
 
+    def test_name_in_a_comment_of_an_embedded_source_fails(self):
+        self.fails(
+            "embedded-comment",
+            "crates/gx-front/src/a.rs:1",
+            "'point-one'",
+            "take the name out of the comment",
+        )
+
+    def test_name_in_a_source_that_is_not_embedded_passes(self):
+        code, out = run("--root", str(FIX / "unembedded-comment"))
+        self.assertEqual(code, 0, out)
+
     def test_bad_name_shape(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "crates/gx-core/src"

@@ -331,6 +331,20 @@ fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
+/// Compiles `Filter::BlockedBy(o)` (CR 509.1h, 509.2, 608.2h): attacking
+/// creature blocked by the ability's source or an earlier/resolving target.
+fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+    match o {
+        ObjRef::Source => Ok(Lit::Atom(
+            atom::BLOCKED_BY_SOURCE,
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            1,
+        )),
+        ObjRef::Target(i) => relation::blocked_by(i, neg),
+        _ => Err("engine:filter blocked by atom".into()),
+    }
+}
+
 /// The [`atom::family`] bit of a keyword family.
 fn family_bit(f: KeywordFamily) -> u8 {
     match f {
@@ -490,6 +504,7 @@ pub(super) fn literal(
         }
         Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
+        Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
         Filter::CastFrom(z) if site == Site::SpellCost => {

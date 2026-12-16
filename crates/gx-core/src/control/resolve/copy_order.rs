@@ -54,7 +54,14 @@ pub(crate) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let at = f.at as usize;
     let (n, k) = state(cx, f);
     if k + 1 < n {
-        let seat = cx.read(at + CTL, 1) as u8;
+        // CR 707.10d, 112.2: the copies' controller, who need not be the player
+        // whose ability resolves; the top of the stack is one of the copies.
+        let ctl = cx.read(at + CTL, 1) as u8;
+        let r = cx.g.regions();
+        let seat = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+            .first()
+            .and_then(|&s| r.slots.get(usize::from(s)))
+            .map_or(ctl, |s| s.controller());
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,

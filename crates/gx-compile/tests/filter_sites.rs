@@ -179,6 +179,7 @@ fn samples() -> Vec<Filter> {
         F::Modified, F::Equipped, F::Enchanted, F::HasFamily(KeywordFamily::Convoke),
         F::AttackingPlayerOrWalker(r), F::Named("Stand-in".into()),
         F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
+        F::HadToAttack, F::BlockedBy(o),
     ]
 }
 
@@ -198,7 +199,8 @@ fn listed(f: &Filter) {
         | F::AttackedThisTurn | F::DealtDamageThisTurn | F::AttachedTo(_) | F::Modified
         | F::Equipped | F::Enchanted | F::HasFamily(_) | F::AttackingPlayerOrWalker(_)
         | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
-        | F::ActivatedThisTurn => {}
+        | F::ActivatedThisTurn
+        | F::BlockedBy(_) => {}
     }
 }
 
@@ -215,4 +217,27 @@ fn no_ir_filter_reads_the_event_group_or_the_protector() {
             assert_eq!(c.needs & UNGUARDED, 0, "{f:?} reads an unguarded fact");
         }
     }
+}
+
+#[test]
+fn blocked_by_compiles_evaluates_and_gates_sites() {
+    use gx_compile::filter::{compile, type_bit};
+    use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, blocked_by, cmp, needs, sig};
+    let (st, cx, cr) = (Subtypes::default(), FilterCx::default(), 1u128 << (sig::TYPES + type_bit(CardType::Creature)));
+    let hit = |f: &pf::Filter, b| pf::test(f, &Candidate { sig: cr, blocked_by: b, ..Candidate::default() }, &cx);
+    let (bs, bt) = (Filter::BlockedBy(ObjRef::Source), Filter::BlockedBy(ObjRef::Target(0)));
+    let pos = compile_with(&Filter::AllOf(vec![Filter::Type(CardType::Creature), bs.clone()]), Site::SpellTarget, &st, fills::TARGET).unwrap();
+    assert_eq!((pos.atoms[0].kind, pos.atoms[0].cmp, pos.needs), (atom::BLOCKED_BY_SOURCE, cmp::EQ, needs::DEFENDER));
+    assert!(pos.reads_blocked_by() && pos.reads_combat_defender() && hit(&pos, blocked_by::SOURCE) && !hit(&pos, 0));
+    let mut w = [0u32; pf::MAX_WORDS];
+    let n = pos.encode(&mut w);
+    assert_eq!(pf::Filter::decode(&w[..n]), Some(pos));
+    let neg = compile_with(&Filter::Not(Box::new(bs.clone())), Site::SpellTarget, &st, fills::TARGET).unwrap();
+    assert!(!hit(&neg, blocked_by::SOURCE) && hit(&neg, 0));
+    let at = compile_with(&bt, Site::SpellTarget, &st, fills::TARGET).unwrap();
+    assert_eq!((at.atoms[0].kind, at.needs), (atom::BLOCKED_BY_TARGET, needs::DEFENDER | needs::TARGETS));
+    assert!(hit(&at, blocked_by::target(0)) && !hit(&at, blocked_by::SOURCE));
+    assert!(compile_with(&bt, Site::Routine, &st, fills::ROUTINE).is_ok() && compile_with(&bt, Site::Static, &st, fills::SCOPE).is_err());
+    assert!(compile(&bs, Site::Other, &st).is_err() && compile(&bt, Site::Other, &st).is_err() && compile(&Filter::BlockedBy(ObjRef::SourceCard), Site::Other, &st).is_err());
+    assert!(compile_with(&Filter::BlockedBy(ObjRef::Target(4)), Site::Routine, &st, fills::ROUTINE).is_err());
 }

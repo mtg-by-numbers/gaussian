@@ -519,6 +519,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
         Some("AttachedTo") => attached_to(a)?,
+        // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
+        Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
         // CR 201.2a: "with the same name as" an earlier target; compile lowers only a target.
         Some("SharesNameWith") => Filter::SharesNameWith(obj_ref(a)?),
         Some("Property") => {

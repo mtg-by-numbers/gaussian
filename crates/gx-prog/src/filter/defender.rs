@@ -114,9 +114,21 @@ impl super::Filter {
             && self.chars_reads & crate::op::spec::chars_field::CHARS_CONTROLLER != 0
     }
 
+    /// Whether an atom tests [`atom::BLOCKED_BY_SOURCE`] or
+    /// [`atom::BLOCKED_BY_TARGET`] (CR 509.1h, 509.2).
+    pub fn reads_blocked_by(&self) -> bool {
+        self.needs & super::needs::DEFENDER != 0
+            && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+                matches!(
+                    a.kind,
+                    super::atom::BLOCKED_BY_SOURCE | super::atom::BLOCKED_BY_TARGET
+                )
+            })
+    }
+
     /// Whether an atom tests a combat-defender fact (`UNBLOCKED`,
-    /// `ATTACKING_SEAT` or `ATTACKED_CONTROLLER_THIS_COMBAT`; CR 508.1b,
-    /// 508.7a, 509.1h): shares [`needs::DEFENDER`](super::needs::DEFENDER)
+    /// `ATTACKING_SEAT`, `ATTACKED_CONTROLLER_THIS_COMBAT`, or `BLOCKED_BY_*`;
+    /// CR 508.1b, 508.7a, 509.1h, 509.2): shares [`needs::DEFENDER`](super::needs::DEFENDER)
     /// with the turn-history atoms.
     pub fn reads_combat_defender(&self) -> bool {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
@@ -127,6 +139,8 @@ impl super::Filter {
                     | super::atom::ATTACKING_SEAT
                     | super::atom::ATTACKING_SEAT_OR_WALKER
                     | super::atom::ATTACKED_CONTROLLER_THIS_COMBAT
+                    | super::atom::BLOCKED_BY_SOURCE
+                    | super::atom::BLOCKED_BY_TARGET
             )
         })
     }

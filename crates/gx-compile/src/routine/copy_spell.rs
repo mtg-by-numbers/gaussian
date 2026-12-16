@@ -39,6 +39,17 @@ thread_local! {
     static OWN_CAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+thread_local! {
+    /// The operand of the spell a `CopySpellTo` over a set copies, while the
+    /// set's loop compiles: "the sole target of that spell" reads it.
+    static SPELL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The operand of the spell being copied, for the loop that excludes its sole target.
+pub(crate) fn spell_operand() -> Option<String> {
+    SPELL.with_borrow(Clone::clone)
+}
+
 /// Runs `f`, a compile of the cast trigger of the spell itself: its source is
 /// still on the stack under the trigger, so a copy of it is made.
 pub(crate) fn own_cast<T>(f: impl FnOnce() -> T) -> T {
@@ -131,13 +142,15 @@ fn guards(spell: ObjRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
 
 /// Compiles `Effect::CopySpellTo` into `t`: one `COPY_STACK_OBJECT_TO` per
 /// object the copies target, which makes no copy for an object that is not a
-/// legal target of the spell (CR 707.10d, 707.10e). Refusals as [`line`], and
-/// `engine:copy spell to controller` (the copy is the ability controller's).
+/// legal target of the spell (CR 707.10d, 707.10e). Refusals as [`line`].
 pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     guards(x.spell, c, t)?;
-    if x.controller != PlayerRef::You {
-        return Err("engine:copy spell to controller".into());
-    }
+    // CR 112.2: a copy another player controls (`COPY_STACK_OBJECT_FOR`, the
+    // player loaded into its own register first); the ability's own, `_TO`.
+    // Scoped wrong compile (CR 707.10d, 112.2): the copy is the ability controller's.
+    let who = (x.controller != PlayerRef::You && !crate::toggle::on("copy-to-for-the-controller"))
+        .then(|| player(&x.controller, t))
+        .transpose()?;
     // Scoped wrong compile (CR 707.10): the copy is never made.
     if crate::toggle::on("spell-copy-lost") {
         return Ok(());
@@ -146,21 +159,30 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
     // The copies made, counted for their order (CR 707.10d): `tmp` is 1 only
     // when this step made one (an operand that is dead skips the op).
     let (n, tmp) = (t.reg()?, t.reg()?);
+    let copy = |lines: &mut Vec<String>, spell: &str, o: &str| match &who {
+        Some(w) => {
+            lines.push(format!("LOAD r{d}, {w}"));
+            lines.push(format!("COPY_STACK_OBJECT_FOR r{d}, {spell}, {o}"));
+        }
+        None => lines.push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}")),
+    };
     let make = |c: &mut Compiled, t: &mut Text<'_>, spell: &str| match &x.to {
         CopyTo::One(o) => {
             let o = resolve_obj(*o, t)?;
-            t.lines
-                .push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}"));
+            copy(&mut t.lines, spell, &o);
             Ok(())
         }
         CopyTo::Each(set) => {
             t.lines.push(format!("LOAD r{n}, #0"));
-            each_obj_ops(set, (true, false, false), t, c, |o, lines| {
-                lines.push(format!("COPY_STACK_OBJECT_TO r{d}, {spell}, {o}"));
+            SPELL.set(Some(spell.to_owned()));
+            let made = each_obj_ops(set, (true, false, false), t, c, |o, lines| {
+                copy(lines, spell, o);
                 lines.push(format!("LOAD r{tmp}, #0"));
                 lines.push(format!("EQ r{tmp}, r{d}, r{d}"));
                 lines.push(format!("ADD r{n}, r{n}, r{tmp}"));
-            })?;
+            });
+            SPELL.set(None);
+            made?;
             // Their controller orders the copies as they go on the stack.
             t.lines.push(format!("ORDER_COPIES r{n}"));
             Ok(())

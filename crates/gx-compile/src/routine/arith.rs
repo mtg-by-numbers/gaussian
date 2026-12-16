@@ -231,6 +231,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // CR 603.2, 608.2h: the one member of the trigger's event group, read
         // in `evmember`'s loop into a register that outlives it.
         ObjRef::EventSubject => return of_subject(p, c, t),
+        ObjRef::EventSpellSoleTarget => return Err("engine:event spell sole target".into()),
     };
     let code = prop_code(p);
     let d = t.reg()?;

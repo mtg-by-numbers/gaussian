@@ -229,7 +229,7 @@ impl Part {
     /// 903.8, [`COUNT_CMDR_CASTS`]), which a cast's commit writes to the seat.
     pub const fn reads_commander_casts(&self) -> bool {
         const BOTH: u64 = COUNT_CMDR_MV | COUNT_CMDR_CASTS;
-        matches!(self.op, Op::ModPtCount) && self.arg & BOTH == BOTH
+        matches!(self.op, Op::ModPtCount | Op::SetPtCount) && self.arg & BOTH == BOTH
     }
 }
 

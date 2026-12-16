@@ -262,9 +262,12 @@ fn a_copy_that_takes_its_target_is_one_op_for_one_object_or_each_of_a_set() {
     assert_eq!(compile(vec![each]), Ok(want(ops)));
 }
 
-/// The copy is the ability controller's: any other controller refuses by name.
+/// CR 112.2, 707.10d: a copy another player controls is made by
+/// `COPY_STACK_OBJECT_FOR`, which holds that player in its register on entry.
 #[test]
-fn a_copy_that_takes_its_target_is_the_controllers() {
+fn a_copy_another_player_controls_loads_the_player_into_the_op_register() {
     let other = copy_to(ObjRef::Target(0), PlayerRef::ControllerOf(ObjRef::Target(0)), CopyTo::One(ObjRef::Source));
-    assert_eq!(compile(vec![other]), Err("engine:copy spell to controller".into()));
+    let ops = compile(vec![other]).expect("compiles");
+    let text = format!("{ops:?}");
+    assert!(text.contains("opcode: 184"), "COPY_STACK_OBJECT_FOR (0xB8): {text}");
 }

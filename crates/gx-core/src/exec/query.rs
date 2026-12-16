@@ -84,6 +84,19 @@ impl Exec<'_> {
         Some((ex.name, ey.name))
     }
 
+    /// `SOLE_TARGET`: the one object stack object `x` targets into `a`; `a` is
+    /// dead when it has none, several or a player (CR 115.1, 707.10d).
+    fn sole_target<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg, x: Option<u32>) {
+        match x.and_then(|o| self.query_targets(g, o)) {
+            Some((ts, 1)) if live(g, ts[0]).is_some() => self.set(a, ts[0]),
+            _ => {
+                if let Arg::Reg(r) = a {
+                    self.regs.dead |= 1 << r;
+                }
+            }
+        }
+    }
+
     /// The targets of stack object `o`, chosen when it was put on the stack
     /// (CR 115.9a, 115.9c, 700.2c): the chosen modes' entries of the run, each
     /// an ObjRef or a seat.
@@ -245,6 +258,7 @@ impl Exec<'_> {
         if f.reads_defender() {
             let v = d.view();
             c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
+            c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, t, &cx, self.stack_obj);
             c.turn_history = crate::facts::turn_history_of(&r, si);
         }
         // CR 122.1: the count of counters on the object.
@@ -512,6 +526,8 @@ impl Exec<'_> {
                 Some((_, n)) => self.set(a, n as u32),
                 None => self.query_set(a, None),
             },
+            // CR 115.1, 707.10d: the one object a stack object targets.
+            Opcode::SoleTarget => self.sole_target(g, a, x),
             // CR 115.9b, 115.9c: some / only the chosen targets pass the filter.
             Opcode::TargetsAny | Opcode::TargetsOnly => {
                 let f = Self::query_filter(routine, c, pc, op)?;

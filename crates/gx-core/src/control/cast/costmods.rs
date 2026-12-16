@@ -402,6 +402,7 @@ impl Active {
 
             // These sites compile no name atom: a name is not read.
             name: 0,
+            blocked_by: 0,
         };
         Ok((cand, Some(e)))
     }
@@ -464,6 +465,7 @@ pub(super) fn face_candidate(
 
         // These sites compile no name atom: a name is not read.
         name: 0,
+        blocked_by: 0,
     }
 }
 

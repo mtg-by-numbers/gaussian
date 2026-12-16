@@ -13,8 +13,8 @@ use gx_front::ogram::{self, Release};
 const TRANSFORM_THIS: &str = "0272ca81-e727-4f4b-b06e-072d70bb5558";
 /// A transforming card that triggers when it transforms.
 const WHEN_TRANSFORMS: &str = "1374498c-58fd-40b9-b63b-f87fedc42e58";
-/// A card whose only gap is putting a permanent onto the battlefield
-/// transformed (`BattlefieldState::Transformed`, CR 701.27j): not built here.
+/// A card that exiles and returns to the battlefield transformed
+/// (`BattlefieldState::Transformed`, CR 712.11a).
 const ENTERS_TRANSFORMED: &str = "99d42ae8-8cee-449b-812b-98a81a593077";
 /// A card with a convert instruction on its source.
 const CONVERT_THIS: &str = "3e924a35-0e08-4050-b33a-a143d2ab5aea";
@@ -70,11 +70,11 @@ fn convert_this_no_longer_refuses_on_convert() {
 }
 
 #[test]
-fn entering_transformed_still_refuses_by_name() {
+fn entering_transformed_lowers_to_battlefield_transformed() {
     let Some(rel) = release() else { return };
-    let v = lower::verdicts_shared(&rel).expect("verdicts");
-    let ks = &v[ENTERS_TRANSFORMED];
-    assert_eq!(ks, &vec!["BattlefieldState::Transformed".to_string()]);
+    let (layout, front) = text(&rel, ENTERS_TRANSFORMED);
+    assert_eq!(layout, Layout::Transforming);
+    assert!(front.contains("BattlefieldTransformed"), "{front}");
 }
 
 #[test]

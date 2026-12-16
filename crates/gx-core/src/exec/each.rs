@@ -226,9 +226,10 @@ impl Exec<'_> {
             gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
             gx_view::chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
             gx_view::chars::fill_face(&mut c, f, prog, r.slots.get(si), &e); // CR 702.29b, 702.51a
-            // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
+                c.blocked_by =
+                    crate::control::combat::blocked_by_bits(&r, f, raw, &cx, self.stack_obj);
                 c.turn_history = crate::facts::turn_history_of(&r, si);
             }
             return pf::test(f, &c, &cx);

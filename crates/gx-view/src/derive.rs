@@ -36,7 +36,7 @@ use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, SeatFacts, Sl
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
-use gx_state::store::d10_combat::Combatant;
+use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::ZoneHeader;
 
@@ -266,9 +266,10 @@ pub struct Facts<'a> {
     pub lki: &'a [gx_state::store::d01_store_identity_zones::Lki],
     /// The combat header (10): its row count bounds [`Self::combatants`].
     pub combat: &'a [u8],
-    /// The combatant rows (10): a static filter that tests whom an attacker
-    /// attacks (CR 508.1b) reads the seat here.
+    /// The combatant rows (10): static filters reading attacked seat (CR 508.1b).
     pub combatants: &'a [Combatant],
+    /// The block pairs (10): static filters reading blocked-by (CR 509.1h).
+    pub block_pairs: &'a [BlockPair],
     /// The copy-exception patch pool (11): layer 0 and sublayer 1a walk a
     /// `CopyVal`'s patch chain here (CR 707.9b).
     pub patches: &'a [Patch],

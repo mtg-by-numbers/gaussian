@@ -196,6 +196,8 @@ impl Exec<'_> {
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
+                c.blocked_by =
+                    crate::control::combat::blocked_by_bits(&r, f, o, &cx, self.stack_obj);
                 c.turn_history = crate::facts::turn_history_of(&r, si);
             }
             if pf::test(f, &c, &cx) && !fails(f, &c, &e) {
