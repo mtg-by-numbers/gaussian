@@ -32,8 +32,8 @@ pub(super) use word::{chosen_ty, yield_chosen, yield_raw};
 
 pub(crate) use branch::{counted_yield, fold_end};
 use branch::{
-    has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, unmerge_branched,
-    unmerge_units,
+    has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, steady_count,
+    unmerge_branched, unmerge_units,
 };
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::Ability;
