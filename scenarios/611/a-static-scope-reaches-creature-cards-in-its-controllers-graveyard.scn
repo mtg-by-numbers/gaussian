@@ -1,0 +1,59 @@
+# Four seats. A real artifact (Oracle id 6437867b-a658-4a71-a8a5-0c5a782d1f84)
+# chooses a creature type as it enters and gives each creature card in its
+# controller's graveyard that type (CR 611.3a, 205.3m, 607.2). The scope names a
+# graveyard, not the battlefield: a creature card already there has the type once
+# the artifact is in play, a card another seat owns does not, a card that arrives
+# later has it too, and the type goes with the artifact (CR 613.6).
+scenario a-static-scope-reaches-creature-cards-in-its-controllers-graveyard
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle multiplayer
+def "Stand-in Relic" oracle 6437867b-a658-4a71-a8a5-0c5a782d1f84
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Relic" as @relic
+card p1 graveyard "Plain Bear" as @mine
+card p2 graveyard "Plain Bear" as @theirs
+card p1 battlefield "Plain Bear" as @late
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+
+[expect]
+zone @relic battlefield
+subtype @mine Goblin
+subtype @mine Bear
+not-subtype @theirs Goblin
+not-subtype @late Goblin
+
+# A card that arrives in the graveyard later is reached too.
+[actions]
+p1 op DESTROY @late
+
+[expect]
+zone @late graveyard
+subtype @late Goblin
+not-subtype @theirs Goblin
+
+# The type ends with its source (CR 613.6).
+[actions]
+p1 op DESTROY @relic
+
+[expect]
+not-subtype @mine Goblin
+not-subtype @late Goblin

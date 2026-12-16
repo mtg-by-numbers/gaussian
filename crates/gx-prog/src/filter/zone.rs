@@ -5,6 +5,16 @@
 use super::{Filter, sig};
 
 impl Filter {
+    /// Whether a clause tests the object's own zone ([`sig::ZONE`]): a static's scope that
+    /// does names the zones it reaches, and the layer walk leaves them to it (CR 611.3a).
+    pub fn reads_zone(&self) -> bool {
+        const MASK: u128 = 0xff << sig::ZONE;
+        self.clauses
+            .iter()
+            .take(usize::from(self.n))
+            .any(|c| c.mask & MASK != 0)
+    }
+
     /// Whether only an object in the zone with one-hot bit `bit` can pass:
     /// every clause wants that bit of the signature's zone field. A filter
     /// with no clause says nothing about zones. A caller that scans may then

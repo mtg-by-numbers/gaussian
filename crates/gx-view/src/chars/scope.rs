@@ -14,6 +14,7 @@
 
 pub(super) mod count;
 pub(super) mod entries;
+mod filtered;
 mod hand;
 mod host;
 mod locked;
@@ -113,7 +114,10 @@ impl Cx<'_, '_> {
             .slots
             .get(o)
             .is_some_and(|x| x.status & status::PHASED_OUT != 0);
-        if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD
+        // A scope whose program filter names a zone (the stack, a graveyard;
+        // CR 611.3a) leaves the zone to it; every other scope is the battlefield's.
+        let off_field = pf.is_some_and(|f| f.reads_zone());
+        if (!off_field && field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD)
             || phased
             || (fl.other && f.resolve(e.src) == Some(o))
         {
@@ -212,6 +216,14 @@ impl Cx<'_, '_> {
         }
         pf::test(f, &c, &cx)
     }
+}
+
+/// Whether a part's program filter names a zone, so its members may be off the
+/// battlefield (CR 611.3a); the engine point `static-zone-scope-battlefield-only`
+/// (wrong) makes the walk look at the battlefield alone.
+pub(super) fn reaches_zones(pf: Option<&pf::Filter>) -> bool {
+    pf.is_some_and(|f| f.reads_zone())
+        && !gx_state::mutant::on("static-zone-scope-battlefield-only")
 }
 
 impl Walk<'_, '_> {
@@ -355,64 +367,6 @@ impl Walk<'_, '_> {
             );
         }
         (fl.self_only || p.cda).then_some(src)
-    }
-
-    /// A filtered scope (CR 611.3a) passes only battlefield objects: the
-    /// walked zone is the slot's (layer 0) and no layer moves it, so only R's
-    /// battlefield members are tested, a word at a time. Debug builds check
-    /// that no slot of R off the battlefield segment would have passed.
-    fn filtered(
-        &self,
-        e: &CeEntry,
-        p: &Part,
-        (pf, you): (Option<&pf::Filter>, u8),
-        r: &[u32],
-        out: &mut [u32],
-    ) {
-        #[cfg(debug_assertions)]
-        for o in derive::members(r).filter(|&o| !derive::has(&self.bf, o)) {
-            debug_assert!(
-                !self.scoped(e, p, pf, you, o),
-                "slot {o} passes a filtered scope off the battlefield segment"
-            );
-        }
-        for (k, (&rw, &bw)) in r.iter().zip(self.bf.iter()).enumerate() {
-            let mut m = rw & bw;
-            while m != 0 {
-                let o = 32 * k + m.trailing_zeros() as usize;
-                m &= m - 1;
-                if self.scoped(e, p, pf, you, o) {
-                    derive::put(out, o, true);
-                }
-            }
-        }
-    }
-
-    /// Windowed form of [`Self::filtered`]: tests only R's battlefield members
-    /// inside slot window `win`.
-    fn filtered_in(
-        &self,
-        e: &CeEntry,
-        p: &Part,
-        (pf, you): (Option<&pf::Filter>, u8),
-        r: &[u32],
-        win: (usize, usize),
-        out: &mut [u32],
-    ) {
-        let (lo_w, hi_w) = word_range(win, self.words);
-        for k in lo_w..hi_w {
-            let (Some(&rw), Some(&bw)) = (r.get(k), self.bf.get(k)) else {
-                break;
-            };
-            let mut m = rw & bw & word_mask(k, win);
-            while m != 0 {
-                let o = 32 * k + m.trailing_zeros() as usize;
-                m &= m - 1;
-                if self.scoped(e, p, pf, you, o) {
-                    derive::put(out, o, true);
-                }
-            }
-        }
     }
 
     fn controls_commander(&self, ctl: u8) -> bool {
