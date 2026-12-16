@@ -249,3 +249,26 @@ fn a_static_granting_affinity_for_a_type_lowers_to_a_counted_reduction() {
     // A subtype is not a card type: refused by name, never counted as a type.
     assert!(lowered(&ix, AFFINITY_SUBTYPE).is_none());
 }
+
+#[test]
+fn a_static_granting_convoke_lowers() {
+    use gx_ir::costred::{Scale, Who};
+    let Some(dir) = ogram::default_dir() else { return };
+    let ix = Index::open(&Release::open(&dir).expect("release")).expect("index");
+    for (oid, scale) in [
+        ("02dbb6f8-ef84-4156-87dc-34033e64fdb7", Scale::GrantConvoke),
+        ("5675ac63-b69b-41b9-a7ed-4085a4e431b2", Scale::GrantConvoke),
+    ] {
+        let abs = lowered(&ix, oid).unwrap_or_else(|| panic!("{oid} refused"));
+        let Some(Ability::CostMod(m)) = abs.iter().find(|a| matches!(a, Ability::CostMod(_)))
+        else {
+            panic!("{oid}: {abs:?}");
+        };
+        assert_eq!(
+            (m.who, m.scale, m.pips.is_empty(), m.increase),
+            (Who::You, scale, true, false),
+            "{oid}"
+        );
+    }
+    assert!(lowered(&ix, "1b3d7411-7a25-4353-83c0-d09525a4fa08").is_none());
+}

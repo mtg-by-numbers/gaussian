@@ -40,6 +40,9 @@ pub enum Scale {
     /// zone this game, both commanders added, the cast being paid for not yet
     /// among them (CR 903.8, 601.2f, 601.2i).
     PerCommanderCast,
+    // #2733 granted convoke (D-LABEL append)
+    /// Grants convoke to matching spells (CR 702.51a, 613.1f); `pips` is empty.
+    GrantConvoke,
 }
 
 /// A static ability's change to the cost of spells (CR 601.2f, 118.7).

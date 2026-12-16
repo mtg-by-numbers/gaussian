@@ -35,7 +35,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::chars;
-use gx_view::derive::{Buffer, Program, ViewId};
+use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
 use super::super::choose::{self, kind};
@@ -47,7 +47,11 @@ use crate::mana;
 
 mod assign;
 mod beside;
+mod grant;
 pub(crate) use assign::{Ops, convoked_by, convoked_count};
+pub(crate) use grant::TapPay;
+pub use grant::spell_records;
+pub(super) use grant::{grant_any_controller, grant_any_spell, grant_ignored};
 
 /// The window's one convoke/improvise action, `CHOOSE | OPEN` (before `delve::OPEN`).
 pub const OPEN: u32 = 0x00ff_fffe;
@@ -74,19 +78,6 @@ pub const fn decode(x: u32) -> (u16, u8) {
     (((x & 0x00ff_ffff) >> 3) as u16, (x & 7) as u8)
 }
 
-/// Collects active `TAP_PAY` casting records on `(card, face)`.
-fn collect_records(prog: &dyn Program, card: u16, face: u8) -> ([Casting; MAX_PER_FACE], usize) {
-    let mut records = [Casting::NONE; MAX_PER_FACE];
-    let mut n = 0usize;
-    for &c in chars::casting_active(prog, card, face).filter(|c| c.tap_pay()) {
-        if let Some(dst) = records.get_mut(n) {
-            *dst = c;
-            n += 1;
-        }
-    }
-    (records, n)
-}
-
 /// `(card, face)` of a `Cast` frame's face-up spell when the program has
 /// casting records; `None` otherwise.
 #[inline]
@@ -105,17 +96,17 @@ pub(super) fn frame_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         .map(|s| (s.card, s.face))
 }
 
-/// `(card, face)` of `f` if `f` is a face-up `Cast` frame whose active
-/// casting records include a `TAP_PAY` or `DELVE` record; `None` otherwise.
+/// [`TapPay`] of `f` if `f` is a `Cast` frame whose active casting records or
+/// granted tap-pay statics include a `TAP_PAY` or `DELVE` record; `None` otherwise.
 #[inline]
 pub(crate) fn tap_pay_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Option<(u16, u8)> {
-    let (card, face) = frame_card(cx, f)?;
-    chars::casting_active(cx.env.derive.prog, card, face)
-        .any(|c| c.tap_pay() || c.delve())
-        .then_some((card, face))
+) -> Result<Option<TapPay>, StepError> {
+    let Some(tp) = grant::frame_info(cx, f, true)? else {
+        return Ok(None);
+    };
+    Ok(tp.has(cx.env.derive.prog, true).then_some(tp))
 }
 
 /// Pulls `repl_index` and reports whether any active replacement listens for
@@ -217,13 +208,13 @@ pub(crate) fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     f: FrameRef,
     seat: u8,
 ) -> Result<bool, StepError> {
-    let Some((card, face)) = frame_card(cx, f) else {
+    let Some(tp) = grant::frame_info(cx, f, true)? else {
         return Ok(false);
     };
-    if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay()) {
+    if !tp.has(cx.env.derive.prog, false) {
         return Ok(false);
     }
-    any_slow(cx, f, (card, face), seat)
+    any_slow(cx, f, tp, seat)
 }
 
 #[cold]
@@ -231,10 +222,10 @@ pub(crate) fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 fn any_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    (card, face): (u16, u8),
+    tp: TapPay,
     seat: u8,
 ) -> Result<bool, StepError> {
-    let (records, n) = collect_records(cx.env.derive.prog, card, face);
+    let (records, n) = grant::collect(cx.env.derive.prog, tp);
     let plan = cx.read_plan(f.at as usize).saturating_pips();
     let needed = needed_mask(&plan);
     if n == 0 || needed == 0 {
@@ -290,13 +281,13 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let Some((card, face)) = frame_card(cx, f) else {
+    let Some(tp) = grant::frame_info(cx, f, true)? else {
         return Ok(());
     };
-    if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay()) {
+    if !tp.has(cx.env.derive.prog, false) {
         return Ok(());
     }
-    list_slow(cx, f, (card, face), seat, sink)
+    list_slow(cx, f, tp, seat, sink)
 }
 
 #[cold]
@@ -304,17 +295,17 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 fn list_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    (card, face): (u16, u8),
+    tp: TapPay,
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     if !gx_state::mutant::on("convoke-per-object") {
-        if any_slow(cx, f, (card, face), seat)? {
+        if any_slow(cx, f, tp, seat)? {
             sink.push(code(class::CHOOSE, OPEN));
         }
         return Ok(());
     }
-    let (records, n) = collect_records(cx.env.derive.prog, card, face);
+    let (records, n) = grant::collect(cx.env.derive.prog, tp);
     let recs = records.get(..n).unwrap_or(&[]);
     let plan = cx.read_plan(f.at as usize).saturating_pips();
     let needed = needed_mask(&plan);
@@ -377,8 +368,8 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !is_code(action) || !any(cx, f, seat)? {
         return Err(StepError::OutOfRange);
     }
-    let (card, face) = frame_card(cx, f).ok_or(StepError::OutOfRange)?;
-    let (records, n) = collect_records(cx.env.derive.prog, card, face);
+    let tp = grant::frame_info(cx, f, true)?.ok_or(StepError::OutOfRange)?;
+    let (records, n) = grant::collect(cx.env.derive.prog, tp);
     let recs = records.get(..n).unwrap_or(&[]);
     let plan = cx.read_plan(f.at as usize).saturating_pips();
     let (needed, rm) = (needed_mask(&plan), allowed_pips(recs, u16::MAX, 0x1f));
@@ -457,36 +448,21 @@ pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// and narrower single-unit mana sources merge into one flexible unit without
 /// double-counting (CR 702.51a, 702.126a).
 #[inline]
-pub(crate) fn units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (card, face): (u16, u8),
-    seat: u8,
-    admit: u128,
-    supply: &mut mana::Supply,
-) -> Result<u8, StepError> {
-    units_without(cx, (card, face), (seat, admit), None, supply)
-}
-
-/// [`units`] excluding an optional permanent `skip` (a source about to be
-/// sacrificed for mana inside `SacCache::keeps_payable`).
-#[inline]
 pub(crate) fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (card, face): (u16, u8),
+    tp: TapPay,
     who: (u8, u128),
     skip: Option<u16>,
     supply: &mut mana::Supply,
 ) -> Result<u8, StepError> {
-    if !cx.env.has_casting
-        || !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay() || c.delve())
-    {
+    if !tp.has(cx.env.derive.prog, true) {
         return Ok(0);
     }
-    units_slow(cx, (card, face), who, skip, supply)
+    units_slow(cx, tp, who, skip, supply)
 }
 
 /// [`units`] for a `Cast` frame's spell (0 for any other frame or face without
-/// a `TAP_PAY` record).
+/// a `TAP_PAY` or `DELVE` record).
 #[inline]
 pub(crate) fn frame_units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -495,10 +471,10 @@ pub(crate) fn frame_units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     admit: u128,
     supply: &mut mana::Supply,
 ) -> Result<u8, StepError> {
-    let Some(cf) = frame_card(cx, f) else {
+    let Some(tp) = grant::frame_info(cx, f, true)? else {
         return Ok(0);
     };
-    units(cx, cf, seat, admit, supply)
+    units_without(cx, tp, (seat, admit), None, supply)
 }
 
 /// Merges one permanent's tap-pay capability (`allow`) with its existing
@@ -595,15 +571,15 @@ fn merge_slot_tap_pay(
 #[inline(never)]
 fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (card, face): (u16, u8),
+    tp: TapPay,
     (seat, admit): (u8, u128),
     skip: Option<u16>,
     supply: &mut mana::Supply,
 ) -> Result<u8, StepError> {
-    let (records, n) = collect_records(cx.env.derive.prog, card, face);
+    let (records, n) = grant::collect(cx.env.derive.prog, tp);
     let recs = records.get(..n).unwrap_or(&[]);
     let claimed = activate::claimed_pools(cx, seat, skip)?;
-    let mut gen_only = if super::delve::has_delve(cx.env.derive.prog, card, face) {
+    let mut gen_only = if tp.2 && super::delve::has_delve(cx.env.derive.prog, tp.0, tp.1) {
         super::delve::units_slow(cx, seat, skip, claimed.as_ref().map(|(_, y)| y))?
     } else {
         0
@@ -705,17 +681,31 @@ pub(super) fn pays_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 #[inline(never)]
 pub(super) fn pays_slow_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, skip): (u8, Option<u16>),
+    who: (u8, Option<u16>),
     (card, face): (u16, u8),
     cells: &mana::Supply,
     total: &Pips,
     admit: u128,
 ) -> Result<bool, StepError> {
-    if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay() || c.delve()) {
+    let tp = TapPay(card, face, cx.env.has_casting, 0);
+    pays_slow_granted(cx, who, tp, cells, total, admit)
+}
+
+#[cold]
+#[inline(never)]
+pub(super) fn pays_slow_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, skip): (u8, Option<u16>),
+    tp: TapPay,
+    cells: &mana::Supply,
+    total: &Pips,
+    admit: u128,
+) -> Result<bool, StepError> {
+    if !tp.has(cx.env.derive.prog, true) {
         return Ok(false);
     }
     let mut s = *cells;
-    let gen_only = units_slow(cx, (card, face), (seat, admit), skip, &mut s)?;
+    let gen_only = units_slow(cx, tp, (seat, admit), skip, &mut s)?;
     let mut t = *total;
     if let Some(g) = t.get_mut(GENERIC) {
         *g = g.saturating_sub(gen_only);

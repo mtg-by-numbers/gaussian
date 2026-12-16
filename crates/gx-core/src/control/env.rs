@@ -66,6 +66,9 @@ pub struct Env<'a, C> {
     /// `Program::has_casting` or `has_mode_costs`, read once with it: cast listings and
     /// the payment window test a bool instead of a dyn call per card or window.
     pub has_casting: bool,
+    /// `Program::has_cost_mods`, read once with it: tap-pay grant checks test a
+    /// bool instead of a dyn call when no face modifies spell costs.
+    pub has_cost_mods: bool,
     /// `Program::has_mode_costs`, read once with it (CR 700.2h).
     pub has_mode_costs: bool,
     /// `Program::has_unless_rules`, read once with it: combat's attack and
@@ -155,6 +158,7 @@ macro_rules! core_scratch {
                     flex_pips: prog.has_flex_pips()
                         && !gx_state::mutant::on("real-flex-pips-unread"),
                     has_casting: prog.has_casting() || prog.has_mode_costs(),
+                    has_cost_mods: prog.has_cost_mods(),
                     has_mode_costs: prog.has_mode_costs(),
                     has_unless_rules: prog.has_unless_rules(),
                     any_player: prog.has_any_player_abilities(),

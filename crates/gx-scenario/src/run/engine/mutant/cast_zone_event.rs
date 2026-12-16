@@ -14,6 +14,13 @@ group! {
     /// A cost modifier that counts the caster's permanents of a type (granted affinity, CR
     /// 702.41a) counts every player's (wrong, CR 601.2f).
     GrantedAffinityCountsEveryController,
+    /// A static granting convoke is ignored (wrong, CR 702.51a).
+    GrantedTapPayIgnored,
+    /// A static granting convoke ignores its spell filter (wrong, CR 702.51a).
+    GrantedTapPayAnySpell,
+    /// A static granting convoke reaches every player's spells, not only its
+    /// controller's (wrong, CR 702.51a, 613.1f).
+    GrantedTapPayAnyController,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -24,10 +31,19 @@ pub const POINTS: &[(M, &str)] = &[
         M::GrantedAffinityCountsEveryController,
         "granted-affinity-counts-every-controller",
     ),
+    (M::GrantedTapPayIgnored, "granted-tap-pay-ignored"),
+    (M::GrantedTapPayAnySpell, "granted-tap-pay-any-spell"),
+    (M::GrantedTapPayAnyController, "granted-tap-pay-any-controller"),
 ];
 
 /// No mutation here is rule-wide: it applies to its scoped scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
+
+const TAP_PAY_STEMS: &[&str] = &[
+    "artifact-spells-you-cast-have-convoke-taps-creatures-for-artifacts-only",
+];
+
+const OPPONENT_STEM: &[&str] = &["an-opponents-artifact-spell-gets-no-convoke-from-a-grant-you-control"];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -49,6 +65,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["spells-you-cast-have-affinity-for-artifacts-counts-only-your-artifacts"],
     ),
+    (M::GrantedTapPayIgnored, &["702.51"], TAP_PAY_STEMS),
+    (M::GrantedTapPayAnySpell, &["702.51"], TAP_PAY_STEMS),
+    (M::GrantedTapPayAnyController, &["702.51"], OPPONENT_STEM),
 ];
 
 /// The module each mutation breaks.
@@ -58,6 +77,18 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::GrantedAffinityCountsEveryController,
         "gx-core::control::cast::costmods",
+    ),
+    (
+        M::GrantedTapPayIgnored,
+        "gx-core::control::cast::convoke::grant",
+    ),
+    (
+        M::GrantedTapPayAnySpell,
+        "gx-core::control::cast::convoke::grant",
+    ),
+    (
+        M::GrantedTapPayAnyController,
+        "gx-core::control::cast::convoke::grant",
     ),
 ];
 

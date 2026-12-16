@@ -18,7 +18,7 @@ use gx_core::control::{self as ctl, DecisionKind, FrameKind, Topic, activate};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{arg_of, class, class_of, code};
 use gx_core::mana;
-use gx_prog::casting::{Casting, MAX_PER_FACE};
+use gx_prog::casting::Casting;
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::store::{ObjRef, d04_control_stack::FrameChoose};
@@ -508,22 +508,8 @@ impl<G: Layout> Game<G> {
         legal: &[u32],
         avoid: &[u16],
     ) -> Result<usize, Refusal> {
-        let Some((card, face)) = self
-            .g
-            .regions()
-            .slots
-            .get(usize::from(info.0.slot))
-            .map(|s| (s.card, s.face))
-        else {
-            return Ok(0);
-        };
-        let (mut recs, mut n_recs) = ([Casting::NONE; MAX_PER_FACE], 0usize);
-        for &c in chars::casting_active(&self.prog, card, face).filter(|c| c.tap_pay()) {
-            if let Some(dst) = recs.get_mut(n_recs) {
-                *dst = c;
-                n_recs += 1;
-            }
-        }
+        let (recs, n_recs) =
+            convoke::spell_records(&mut *self.g, &self.d.view(), &self.prog, info.0);
         if n_recs == 0 {
             return Ok(0);
         }

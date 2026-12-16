@@ -38,10 +38,11 @@ pub const KINDS: &[&str] = &[
     "ManaSymbol::Color",
     "Expr::CountCounters",
     "Mechanic::Affinity",
+    "Mechanic::Convoke",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/5";
+pub const VERSION: &str = "costred/6";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -242,10 +243,64 @@ fn granted_affinity(x: &Value) -> Option<Result<Ability, Refusal>> {
     let m = args(c)
         .get("args")
         .filter(|_| kind(c) == Some("GrantAbility"))?;
-    if m.get("mechanic").and_then(Value::str) != Some("Affinity") {
+    match m.get("mechanic").and_then(Value::str)? {
+        "Affinity" => Some(granted_affinity_of(x, objs, m)),
+        "Convoke" => granted_tap_pay(x, objs, m, Scale::GrantConvoke),
+        _ => None,
+    }
+}
+
+/// "Artifact spells you cast have convoke"
+/// (CR 702.51a, 613.1f): lowers to a `CostMod` carrying `scale` and empty `pips`.
+fn granted_tap_pay(
+    x: &Value,
+    objs: &Value,
+    m: &Value,
+    scale: Scale,
+) -> Option<Result<Ability, Refusal>> {
+    let z = args(objs);
+    let ok = kind(objs) == Some("Zone")
+        && z.get("kind").and_then(Value::str) == Some("Spell")
+        && z.get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
+            == Some("Stack");
+    if !ok {
         return None;
     }
-    Some(granted_affinity_of(x, objs, m))
+    Some((|| {
+        super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+        if ["amount", "cost", "filter"]
+            .iter()
+            .any(|k| !matches!(m.get(k), None | Some(Value::Null)))
+        {
+            return Err(shape("granted tap-pay args"));
+        }
+        let f = z.get("filter").unwrap_or(&Value::Null);
+        let spells = if is_cast_by_you(f) {
+            Filter::Any
+        } else {
+            let parts = (kind(f) == Some("AllOf"))
+                .then(|| args(f).arr().unwrap_or(&[]))
+                .filter(|p| p.iter().filter(|q| is_cast_by_you(q)).count() == 1)
+                .ok_or_else(|| shape("granted tap-pay cast"))?;
+            Filter::AllOf(
+                parts
+                    .iter()
+                    .filter(|p| !is_cast_by_you(p))
+                    .map(filter)
+                    .collect::<Result<_, _>>()?,
+            )
+        };
+        Ok(Ability::CostMod(Box::new(CostMod {
+            who: Who::You,
+            spells,
+            pips: Vec::new(),
+            increase: false,
+            scale,
+            coloured_only: false,
+        })))
+    })())
 }
 
 fn granted_affinity_of(x: &Value, objs: &Value, m: &Value) -> Result<Ability, Refusal> {
