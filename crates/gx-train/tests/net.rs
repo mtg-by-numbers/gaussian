@@ -12,10 +12,12 @@ use gx_infer::mlp::front::{GROUPS, OPTION, PLACES, SEAT};
 use gx_infer::mlp::{Dims, OWN};
 use gx_simd::Level;
 use gx_train::Error;
+use gx_train::batch::Sample;
 use gx_train::cards::{self, CARDS, OPTS};
 use gx_train::input::Input;
-use gx_train::net::{self, Config, Target, Work};
+use gx_train::net::{self, Config, Loss, Target, Work};
 use gx_train::param::{LAYERS, Params};
+use gx_train::quant::Quant;
 
 struct Rng(u64);
 
@@ -507,5 +509,99 @@ fn a_wide_net_with_card_tables_matches_finite_differences() {
         let mut g2 = Params::zeros_of(d);
         net::loss_grad(lv, &c, &p, &x, &t, &mut w, &mut g2).expect("a gradient");
         assert_eq!(g2.digest(), g.digest(), "{}", lv.name());
+    }
+}
+
+/// Bit-exact parity between `net::loss_grad_batch` / `net::forward_batch_eval`
+/// and sample-by-sample `loss_grad` / `loss_grad_quant` / `forward` / `forward_quant`
+/// across `cards=0` (`mlp/1`) and `rows/4` card tables (`mlp/2`), float and QAT.
+#[test]
+fn batched_forward_and_backward_match_single_sample_bits() {
+    let mut r = Rng(91);
+    let (ow, pw) = (usize::from(OBJECT2_W), usize::from(OPTION2_W));
+    let mask = [true, false, true, false, true, true, false, true];
+    let cases = [
+        (Dims::V1, false),
+        (Dims { emb: 12, hid: 20, cards: 64, opts: 32 }, true),
+    ];
+    for (d, keyed) in cases {
+        let inputs: Vec<Input> = (0..6)
+            .map(|idx| {
+                let mut o = obs(10 + idx as u64, (idx % 3) as u8);
+                if keyed {
+                    for i in 0..usize::from(o.rows[2]) {
+                        o.cells[ROWS_2.offset(2) + i * ow + 2] = [0, 900 + i as i32 / 3][i % 2];
+                    }
+                    (o.options[3 * pw + 1], o.options[3 * pw + 2]) = (LIBRARY_CARD, 77 + idx);
+                }
+                if idx == 5 { (o.n, o.options) = (0, Vec::new()); }
+                if keyed { Input::keyed(&o.obs(), 4) } else { Input::new(&o.obs(), 4) }.expect("in")
+            })
+            .collect();
+        let vs: Vec<Vec<f32>> = inputs.iter().enumerate().map(|(i, x)| {
+            let mut v = shares(&mut r, x.seats);
+            if i == 4 { v.iter_mut().for_each(|s| *s *= 0.5); }
+            if i == 3 { Vec::new() } else { v }
+        }).collect();
+        let ps: Vec<Vec<f32>> = inputs.iter().enumerate().map(|(i, x)| {
+            if matches!(i, 2 | 5) { Vec::new() } else { shares(&mut r, x.opts) }
+        }).collect();
+        let samples: Vec<Sample<'_>> = (0..inputs.len()).map(|i| Sample {
+            input: &inputs[i],
+            target: Target { value: &vs[i], policy: &ps[i], policy_mask: if i == 1 { &mask } else { &[] } },
+        }).collect();
+        let mut p = Params::init_of(d, 5);
+        if keyed {
+            for t in [CARDS, OPTS] {
+                p.table_mut(t).iter_mut().for_each(|v| *v = (r.f() * 0.4 - 0.2) as f32);
+            }
+        }
+        let q_owned = Quant::new(&p).expect("quant");
+        let dense_len = p.dense_len();
+        for quant in [false, true] {
+            let (c, q) = (Config { quant, ..Config::default() }, quant.then_some(&q_owned));
+            for lv in Level::detect().available() {
+                let (mut g_ref, mut w_ref, mut l_ref) = (Params::zeros_of(d), Work::default(), Loss::default());
+                for s in &samples {
+                    let l = match q {
+                        Some(q) => net::loss_grad_quant(lv, &c, q, s.input, &s.target, &mut w_ref, &mut g_ref),
+                        None => net::loss_grad(lv, &c, &p, s.input, &s.target, &mut w_ref, &mut g_ref),
+                    }.expect("ref grad");
+                    (l_ref.value, l_ref.policy) = (l_ref.value + l.value, l_ref.policy + l.policy);
+                }
+                let (mut g_bat, mut w_bat) = (Params::zeros_of(d), Work::default());
+                g_bat.data[..dense_len].fill(99.0);
+                let l_bat = net::loss_grad_batch(lv, &c, (&p, q), &samples, &mut w_bat, &mut g_bat).expect("bat");
+                assert_eq!((l_bat.value.to_bits(), l_bat.policy.to_bits()), (l_ref.value.to_bits(), l_ref.policy.to_bits()));
+                assert!(g_bat.data.iter().zip(&g_ref.data).all(|(a, b)| a.to_bits() == b.to_bits()));
+                // Stale dense grads are zeroed even when a shard has zero policy targets.
+                let (mut g_nop, mut g_nop_ref) = (Params::zeros_of(d), Params::zeros_of(d));
+                g_nop.data[..dense_len].fill(42.0);
+                net::loss_grad_batch(lv, &c, (&p, q), &samples[2..3], &mut w_bat, &mut g_nop).expect("no-pol");
+                match q {
+                    Some(q) => net::loss_grad_quant(lv, &c, q, samples[2].input, &samples[2].target, &mut w_ref, &mut g_nop_ref),
+                    None => net::loss_grad(lv, &c, &p, samples[2].input, &samples[2].target, &mut w_ref, &mut g_nop_ref),
+                }.expect("no-pol ref");
+                assert_eq!(g_nop.digest(), g_nop_ref.digest());
+                // Eval forward parity (loss, policy logits, and stacked clamped activations).
+                let mut eval_out = Vec::new();
+                net::forward_batch_eval(lv, &c, (&p, q), &samples, &mut w_bat, |i, l, pol| {
+                    eval_out.push((i, l, pol.to_vec()));
+                }).expect("bat eval");
+                let mut ref_clamped = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+                for (i, s) in samples.iter().enumerate() {
+                    let l = match q {
+                        Some(q) => net::forward_quant(lv, &c, q, s.input, &s.target, &mut w_ref),
+                        None => net::forward(lv, &c, &p, s.input, &s.target, &mut w_ref),
+                    }.expect("ref eval");
+                    assert_eq!((eval_out[i].0, eval_out[i].1.value.to_bits(), eval_out[i].1.policy.to_bits()), (i, l.value.to_bits(), l.policy.to_bits()));
+                    assert!(eval_out[i].2.len() == w_ref.policy.len() && eval_out[i].2.iter().zip(&w_ref.policy).all(|(a, b)| a.to_bits() == b.to_bits()));
+                    for (dst, src) in ref_clamped.iter_mut().zip(w_ref.clamped()) { dst.extend_from_slice(src); }
+                }
+                for (a, b) in w_bat.clamped().iter().zip(&ref_clamped) {
+                    assert!(a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
+                }
+            }
+        }
     }
 }

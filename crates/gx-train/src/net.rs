@@ -16,7 +16,10 @@
 //! shares against the value target and of the option logits against the
 //! policy target (visit shares), each times its weight in [`Config`].
 
+mod batched;
 mod loss;
+
+pub use batched::{forward_batch_eval, loss_grad_batch};
 
 use crate::cards::{self, CARDS, OPTS};
 use crate::input::{Input, NO_OBJ, NO_SEAT, expand_u7};
@@ -120,7 +123,13 @@ pub struct Work {
     d_policy: Vec<f32>,
     d: [Vec<f32>; 4],
     qsc: QScratch,
+    de: Vec<f32>,
+    dt: Vec<f32>,
     zeros: Vec<f32>,
+    ctx_sum: Vec<f32>,
+    obj_off: Vec<usize>,
+    seat_off: Vec<usize>,
+    opt_off: Vec<usize>,
 }
 
 impl Work {

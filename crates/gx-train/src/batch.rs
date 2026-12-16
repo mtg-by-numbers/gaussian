@@ -115,19 +115,9 @@ fn run_into(
     w: &mut Work,
     (g, touched): (&mut Params, &mut Touched),
 ) -> Result<Loss, Error> {
-    touched.clear(g);
+    touched.clear_tables(g);
     touched.note(p, samples.iter().map(|x| x.input));
-    let mut loss = Loss::default();
-    for x in samples {
-        let (input, t) = (x.input, &x.target);
-        let l = match q {
-            Some(q) => net::loss_grad_quant(lv, c, q, input, t, w, g)?,
-            None => net::loss_grad(lv, c, p, input, t, w, g)?,
-        };
-        loss.value += l.value;
-        loss.policy += l.policy;
-    }
-    Ok(loss)
+    net::loss_grad_batch(lv, c, (p, q), samples, w, g)
 }
 
 /// Runs all shards sequentially without spawning threads, reducing in shard
