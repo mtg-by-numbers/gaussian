@@ -28,7 +28,7 @@ their sample size. The key table itself lives in
 | Tree | `gx-search::tree` | PUCT over semantic edge keys, the availability rule, max-n opponent nodes, attack and block declarations as macro edges, payment-plan edges |
 | Worlds | `gx-search::determinise`, `seat::root` | the redeal of every card the searching seat cannot see; the seat root is the one read of the true store |
 | Leaf | `gx-search::eval`, `sim::leaf` | named signals, a mixer and a normaliser; a net's heads are signals too ([the leaf evaluator](#the-leaf-evaluator)) |
-| Nets | `gx-encode`, `gx-infer`, `gx-train`, `gx-simd` | encoders `rows/1` to `rows/3`, the `gxnet/2` file, architectures `uniform/1`, `mlp/1`, `attn/1`, exact integer inference, the trainer ([nets](#nets-the-model-contract)) |
+| Nets | `gx-encode`, `gx-infer`, `gx-train`, `gx-simd` | encoders `rows/1` to `rows/4`, the `gxnet/2` file, architectures `uniform/1`, `mlp/1`, `mlp/2`, `mlp/3`, `attn/1`, exact integer inference, the trainer ([nets](#nets-the-model-contract)) |
 | Harness | `gx-run` (`pair`, `leaf_screen`, `regret`, `census`, `mistakes`, `replay`) | paired four-seat games with seed-block intervals; leaf screens; training records; mistake reports |
 | Research only | `gx-search::clair`, `gx-search::playout` | clairvoyant ceilings (`clair-` arms) and the retired horizon planner; no seat can reach them |
 
@@ -118,7 +118,7 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 | Part | Built on main |
 |---|---|
 | Encoders | `rows/1` (reference), `rows/2` (adds keywords, colours, relations), `rows/3` (`gx-encode::rows::v3`, with `CardFacts` from the compiled program), `rows/4` (`rows/2` with stable card keys) |
-| Architectures | `uniform/1`, `mlp/1`, `mlp/2` (`mlp/1`'s graph at widths the file gives, with optional hashed card tables), `attn/1` (a latent-attention set model, `gx-infer::attn`) |
+| Architectures | `uniform/1`, `mlp/1`, `mlp/2` (`mlp/1`'s graph at widths the file gives, with optional hashed card tables), `mlp/3` (`gx-infer::mlp3`: adds 1-hop `EdgesV3` pooling, trunk integer LayerNorm, routed `Priority`/`Target`/`Binary` policy heads, and optional `rows/4` card tables), `attn/1` (a latent-attention set model, `gx-infer::attn`) |
 | Trainer | `gx-train fit --arch mlp\|attn`, streaming `.gxtrain.zst` by default, float shadow, bit-reproducible at any thread count; exports `gxnet/2`. `--value outcome\|root\|mix:W\|td[:L[:K]]` picks the value target (`td` defaults to `0.7:8`); `--root-leaf-weight W` undoes the net leaf's softmax at weight `W` in recorded root values. `gx-train score` writes a line a sample: the game's result, the search's root value and each `--net`'s value for the deciding seat, so nets fitted to different targets are read against the same result. `--checks N` exports the best of `N` held-out checks a pass, read against the game's result; `--eval-corpus DIR` holds a whole corpus out. `--width EMB,HID` and `--card-rows N[,M]` fit `mlp/2`; the tables need a corpus recorded with `--train-encoder rows/4` ([Using and training nets](net-howto.md)) |
 | Records | `pair --train-record DIR` writes zstd-compressed `gxtrain/1` (`.gxtrain.zst`) samples; `--train-encoder rows/2\|rows/3\|rows/4`, `--train-all-seats`, `--train-all-views`, `--train-capped-no-winner`, `--train-pol-min-sims N`, `--train-record-leaves N`, `--train-samples-per-seat K`; `--record DIR` writes `gxgame/1` |
 
