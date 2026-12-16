@@ -43,6 +43,9 @@ pub enum Scale {
     // #2733 granted convoke (D-LABEL append)
     /// Grants convoke to matching spells (CR 702.51a, 613.1f); `pips` is empty.
     GrantConvoke,
+    // #2733 granted improvise (D-LABEL append)
+    /// Grants improvise to matching spells (CR 702.126a, 613.1f); `pips` is empty.
+    GrantImprovise,
 }
 
 /// A static ability's change to the cost of spells (CR 601.2f, 118.7).
