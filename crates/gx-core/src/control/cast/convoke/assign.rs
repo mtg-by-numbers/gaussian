@@ -158,7 +158,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
             Acted::Done { .. } => sub_plan_pips(c, cf, &delta),
             Acted::Suspended { .. } => {
                 c.set(cf.at as usize + PENDING_PIPS, 8, u64::from_le_bytes(delta))?;
-                c.set(cf.at as usize + PENDING_TAP_PIP, 1, 1)
+                super::super::reserve::set_tap_pending(c, cf, true)
             }
         }
     }

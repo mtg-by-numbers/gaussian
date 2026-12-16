@@ -45,7 +45,8 @@ use crate::mana::{self, Supply};
 
 /// Pre-approved additive reserve byte in `CastFrame` (D-ARCH1 rule 6): `0` =
 /// none; `slot + 1` = a tap awaiting a suspended `EventKind::Tap` replacement.
-/// The mana window's convoke taps use the same byte in a later stage.
+/// The mana window's convoke taps (bit 0) and stuck answer (bit 7) share the
+/// byte in a later stage; this stage reads it whole, and it is clear here.
 const PENDING: usize = offset_of!(CastFrame, reserve);
 
 /// A candidate's code operand: slot `i` is `i + 16`, as targets are.

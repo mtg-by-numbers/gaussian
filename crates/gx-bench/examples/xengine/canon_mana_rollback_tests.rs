@@ -52,6 +52,20 @@ fn destroy_board(sess: &mut CanonSession<'_, EdgeBook>, board: &EdgeBoard) {
     }
 }
 
+/// The window's stuck answer is taken when it opens (bit 7 of the cast frame's
+/// reserve byte), and the board above was emptied behind the engine's back, with
+/// no step: this sets the bit as opening the emptied window would.
+fn reopen_stuck(sess: &mut CanonSession<'_, EdgeBook>) {
+    let mut env = Env::new(&mut sess.rng, sess.book, &mut *sess.x);
+    let mut log = ();
+    let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(sess.g, sess.d, &mut log, &mut env);
+    let f = cx.top().expect("the cast frame");
+    let at =
+        f.at as usize + std::mem::offset_of!(gx_state::store::d05_cast_resolve::CastFrame, reserve);
+    let b = cx.read(at, 1);
+    cx.set(at, 1, b | 0x80).expect("set");
+}
+
 /// Poses `dec` the way the driver's priority handler does, so the session
 /// records the answer a rolled-back cast is compared against, without applying
 /// it (the caller applies the action it wants).
@@ -92,6 +106,7 @@ fn unpayable_mana_window_stops_once_with_mana_plan_unpayable() {
         |_, _, _| {},
         |sess, o, board| {
             destroy_board(sess, board);
+            reopen_stuck(sess);
             let answered = drive_windows(sess, o, 200);
             let trace = std::mem::take(&mut sess.out.trace);
             let fallbacks = unencodable_records(&trace, "mana plan fallback");
