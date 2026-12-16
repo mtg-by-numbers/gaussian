@@ -58,7 +58,8 @@ pub fn totals_of(rows: &[Row], routine: u16) -> &[gx_prog::spell::TargetTotal] {
     got.map_or(&[], Vec::as_slice)
 }
 
-/// Whether any spell, ability or trigger of `rows` has a target-total cap.
+/// Whether any spell, ability or trigger of `rows` has a target-total cap; read once, when
+/// the book is built (the environment asks per decision).
 pub fn any_totals(rows: &[Row]) -> bool {
     rows.iter().any(|r| {
         !r.totals.is_empty()
@@ -97,7 +98,7 @@ macro_rules! count_methods {
             $crate::real::upto::totals_of(&$s.rows, r)
         }
         fn has_target_totals(&$s) -> bool {
-            $crate::real::upto::any_totals(&$s.rows)
+            $s.totals
         }
         fn trigger_count(&$s, r: u16) -> Option<gx_prog::spell::CountRead> {
             $crate::real::upto::read_of(&$s.rows, r)

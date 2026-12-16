@@ -124,6 +124,8 @@ pub struct RealBook {
     tally: gx_prog::spell::tally::Clamp,
     /// What only some programs count or read (`Program::has_crimes`, `has_turn_rules`).
     rare: rows::Rare,
+    /// Some row has a target-total cap (`Program::has_target_totals`), found once.
+    totals: bool,
     /// The dungeon faces' room graphs, by row (`Program::dungeons`; CR 309.2).
     dungeons: Vec<gx_prog::dungeon::Dungeon>,
 }
@@ -629,6 +631,7 @@ impl RealBook {
             dungeons,
             mana: mana.typed(&rows, &mech)?,
             rare: rows::Rare::of(&rows),
+            totals: upto::any_totals(&rows),
             mana_trigger: rows_of::mana_trigger(&rows),
             any_player: rows_of::any_player(&rows),
             triggers: rows.iter().any(|r| !r.triggers.is_empty()),
