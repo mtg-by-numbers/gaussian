@@ -182,6 +182,8 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::EventSpellSoleTarget => return Err("engine:event spell sole target".into()),
         // CR 701.40a, 608.2c: the register the body's manifest wrote.
         ObjRef::Manifested(k) => t.made_operand(*k)?,
+        // CR 406.1, 608.2c: the register the body's single-card top exile wrote.
+        ObjRef::Exiled(k) => t.exiled_operand(*k)?,
     })
 }
 

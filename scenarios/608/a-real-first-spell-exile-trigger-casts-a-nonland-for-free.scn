@@ -1,0 +1,75 @@
+# Real enchantment (Oracle id d4b5e09b-9ca2-4b51-a4f8-080741810df8): on an
+# opponent's first spell each turn, that player exiles their top library card
+# and the controller may cast a nonland card free (CR 608.2c, 608.2g, 118.9).
+# Four seats.
+scenario a-real-first-spell-exile-trigger-casts-a-nonland-for-free
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag trigger exile cast resolve oracle multiplayer
+def "Aether Snare" oracle d4b5e09b-9ca2-4b51-a4f8-080741810df8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Aether Snare" as @snare
+card p2 hand "Moss Bear" as @p2spell
+mana p2 {1}{G}
+card p3 hand "Moss Bear" as @p3spell
+card p3 battlefield "Plain Forest" as @p3f1
+card p3 battlefield "Plain Forest" as @p3f2
+card p1 library "Filler Card" x 8
+card p2 library "Moss Bear" as @freebie
+card p2 library "Filler Card" x 7
+card p3 library "Filler Card" as @p3draw
+card p3 library "Red Peak" as @p3land
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @p2spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @freebie exile
+face-up @freebie
+decision p1 choose
+[actions]
+p1 choose @freebie
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @freebie battlefield
+controller @freebie p1
+zone @p2spell battlefield
+controller @p2spell p2
+[actions]
+p2 pass-to p3 main1
+p3 activate @p3f1
+p3 activate @p3f2
+p3 cast @p3spell
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+[expect]
+zone @p3land exile
+zone @p3spell battlefield
+controller @p3spell p3
+count p1 battlefield 2

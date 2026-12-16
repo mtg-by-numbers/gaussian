@@ -275,7 +275,8 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 | ObjRef::SourceBecame
                 | ObjRef::EventDestination
                 | ObjRef::EventSpellSoleTarget
-                | ObjRef::Manifested(_) => {
+                | ObjRef::Manifested(_)
+                | ObjRef::Exiled(_) => {
                     return Err(shape("damage source"));
                 }
             }

@@ -286,6 +286,7 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Library::PutAttacking { .. } => put_attacking(x, c, t)?,
         Library::RevealPiles { .. } | Library::RevealPilesChosen { .. } => piles::of(x, c, t)?,
         Library::SeparateSet(s) => pile_set::of(s, c, t)?,
+        Library::MayPlayUntil { .. } => super::cast_permit::play_until(x, t)?,
     }
     Ok(())
 }
@@ -476,6 +477,15 @@ fn exile_top(
         return Err("engine:exile top amount".into());
     }
     let reg = super::sacrifice::free_set(t, "exile top")?;
+    // CR 406.1, 608.2c: a later instruction of the body reads the single card
+    // this exiled (`ObjRef::Exiled`), pinned in its own scalar register.
+    let dst = if matches!(n, Value::Fixed(1)) && format!("{:?}", t.effects).contains("Exiled(") {
+        let r = t.reg()?;
+        t.exiled.push(r);
+        Some(r)
+    } else {
+        None
+    };
     let mark = t.next;
     let seat = player(who, t)?;
     let count = super::amount(n, c, t)?;
@@ -485,6 +495,11 @@ fn exile_top(
     t.next = mark;
     t.lines
         .push(format!("MOVE_SET s{reg}, #{EXILE_IN_ORDER}, #{EXILE}"));
+    if let Some(r) = dst {
+        t.lines.push(format!("LOAD r{r}, #0"));
+        let next = t.pc() + 1;
+        t.lines.push(format!("FOR_EACH_IN r{r}, s{reg}, #{next}"));
+    }
     super::sacrifice::record_this_way(t);
     super::sacrifice::capture(reg, true, t)?;
     Ok(())

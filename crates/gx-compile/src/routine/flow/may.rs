@@ -48,14 +48,20 @@ pub(super) fn line_else(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Resul
 /// from your hand without paying its mana cost" is one `CAST` with `ONE | MAY`,
 /// one pick list with none on it and no yes or no before it; `None` otherwise.
 fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
-    use gx_ir::filter::ObjSet;
+    use gx_ir::filter::{ObjRef, ObjSet};
     let [Effect::PlayCards(x)] = steps else {
         return None;
     };
     let wrong =
         crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped");
-    (!t.batched && !wrong && x.count == 1 && matches!(x.set, ObjSet::Zone { .. }))
-        .then(|| crate::effects::play_cards(x, true, c, t))
+    if t.batched || wrong || x.count != 1 {
+        return None;
+    }
+    match x.set {
+        ObjSet::Zone { .. } => Some(crate::effects::play_cards(x, true, c, t)),
+        ObjSet::One(ObjRef::Exiled(_)) => Some(crate::routine::reveal_top::may_cast(x, true, c, t)),
+        _ => None,
+    }
 }
 
 /// [`line`] for "you may do it, but only once each turn" (`once`, the ability

@@ -1,0 +1,82 @@
+# Real creature (Oracle id c22589e1-1721-43a3-897e-990af6ebcffa): enters or
+# attacks to exile the top card of its controller's library; a land makes a 2/2
+# Ox token, otherwise it may be cast until end of next turn (CR 406.1, 608.2c,
+# 611.2a). Four seats.
+scenario a-real-exile-top-trigger-permits-casting-until-end-of-next-turn
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag trigger exile cast token oracle multiplayer
+def "Herd Warden" oracle c22589e1-1721-43a3-897e-990af6ebcffa
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Herd Warden" as @warden
+card p1 battlefield "Plain Forest" as @f1
+card p1 battlefield "Plain Forest" as @f2
+mana p1 {2}{R}{W}
+card p1 library "Moss Bear" as @bear
+card p1 library "Filler Card" as @draw
+card p1 library "Red Peak" as @land
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warden
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @warden battlefield
+zone @bear exile
+face-up @bear
+castable-impulse @bear
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+[expect]
+zone @bear exile
+castable-impulse @bear
+[actions]
+p1 activate @f1
+p1 activate @f2
+p1 cast @bear as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @bear battlefield
+controller @bear p1
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @warden p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @land exile
+face-up @land
+count p1 battlefield 5
+[actions]
+p1 pass-to p1 main2
+[expect]
+zone @land exile
+not-playable @land

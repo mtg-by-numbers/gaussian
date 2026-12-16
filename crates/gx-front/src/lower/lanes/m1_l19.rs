@@ -192,6 +192,11 @@ fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
             .map(ObjRef::Manifested)
             .map_err(|_| shape("result after"));
     }
+    if let Some(n) = v.get(EXILED).and_then(Value::int) {
+        return u8::try_from(n)
+            .map(ObjRef::Exiled)
+            .map_err(|_| shape("result after"));
+    }
     v.get(BECAME)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
@@ -217,7 +222,11 @@ fn refers(v: &Value, to: Leaves) -> bool {
         Value::Obj(m) => {
             (kind(v) == Some("Result")
                 && match args(v).get("phase").and_then(Value::str) {
-                    Some("After") => v.get(BECAME).is_none() && v.get(MANIFESTED).is_none(),
+                    Some("After") => {
+                        v.get(BECAME).is_none()
+                            && v.get(MANIFESTED).is_none()
+                            && v.get(EXILED).is_none()
+                    }
                     _ => v.get(BEFORE).is_none(),
                 })
                 || to.is_some_and(|z| of_source(v, z.zone).is_some_and(|x| !marked(x)))
@@ -307,9 +316,10 @@ fn moved_to(ev: &Value) -> Leaves {
 /// moved, and whether it moved it from a graveyard to a hand (no object a later
 /// instruction can find; only the `Before` of it can be read).
 ///
-/// The third member is [`MOVE`], [`HAND`], or [`MADE`] for a manifest, cloak or
-/// manifest dread (CR 701.40a, 701.58a, 701.62a): the second then counts it
-/// among the body's such instructions.
+/// The third member is [`MOVE`], [`HAND`], [`MADE`] for a manifest, cloak or
+/// manifest dread (CR 701.40a, 701.58a, 701.62a), or [`EXILED_TOP`] for a
+/// single-card top-of-library exile (CR 406.1, 406.2, 608.2c): the second then
+/// counts it among the body's such instructions.
 type Seen = Vec<(i64, u8, u8)>;
 
 /// A move whose object a later instruction reads where it went.
@@ -318,10 +328,16 @@ const MOVE: u8 = 0;
 const HAND: u8 = 1;
 /// A manifest, cloak or manifest dread of one card.
 const MADE: u8 = 2;
+/// A face-up exile of the top card of a library.
+const EXILED_TOP: u8 = 3;
 
 /// The member a `Result` after a manifest carries: its place among the body's
 /// manifests, read as `ObjRef::Manifested`.
 const MANIFESTED: &str = "manifested";
+
+/// The member a `Result` after a single-card top-of-library exile carries: its
+/// place among the body's such exiles, read as `ObjRef::Exiled`.
+const EXILED: &str = "exiled";
 
 /// The rewrite for an ability whose event moved an object to `to`.
 fn rewrite_for(to: Leaves) -> fn(&[Value]) -> Swap<Vec<Value>> {
@@ -359,6 +375,13 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
         } else if let Some(id) = manifest_result(inst) {
             let n = seen.iter().filter(|e| e.2 == MADE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, MADE));
+        } else if let Some(id) = exile_top_result(inst) {
+            let n = seen.iter().filter(|e| e.2 == EXILED_TOP).count();
+            seen.push((
+                id,
+                u8::try_from(n).map_err(|_| shape("result after"))?,
+                EXILED_TOP,
+            ));
         }
     }
     Ok(changed.then_some(out))
@@ -407,6 +430,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
         || v.get(BECAME).is_some()
         || v.get(BEFORE).is_some()
         || v.get(MANIFESTED).is_some()
+        || v.get(EXILED).is_some()
         || a.get("index").and_then(Value::int) != Some(0)
     {
         return None;
@@ -415,6 +439,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
     let &(_, target, hand) = seen.iter().rev().find(|(id, ..)| *id == r)?;
     match (a.get("phase").and_then(Value::str)?, hand) {
         ("After", MADE) => Some(with(v, MANIFESTED, Value::Int(i64::from(target)))),
+        ("After", EXILED_TOP) => Some(with(v, EXILED, Value::Int(i64::from(target)))),
         ("After", MOVE) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
         ("Before", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
         _ => None,
@@ -595,6 +620,28 @@ fn manifest_result(inst: &Value) -> Option<i64> {
             .get("action")
             .is_some_and(|x| x.get("ManifestDread").is_some());
     (kind(op) == Some("Manifest") || dread)
+        .then(|| a.get("result")?.int())
+        .flatten()
+}
+
+/// The `result` id of an instruction that exiles the top card (count 1) of a
+/// library face up (CR 406.1, 406.2, 608.2c): a later instruction reads the
+/// exiled card as `ObjRef::Exiled(n)`.
+fn exile_top_result(inst: &Value) -> Option<i64> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    if kind(op) != Some("Move") {
+        return None;
+    }
+    let m = args(op);
+    if !crate::lower::library::is_exile_top(m) {
+        return None;
+    }
+    let count = args(m.get("objects")?).get("count")?;
+    (kind(count) == Some("Constant") && args(count).int() == Some(1))
         .then(|| a.get("result")?.int())
         .flatten()
 }

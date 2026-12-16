@@ -25,7 +25,7 @@ use super::library::look::{ALL, each_in};
 use super::{Compiled, Text, player, sacrifice};
 use crate::effects::{CAST_FREE, CAST_MAY, CAST_ONE};
 use crate::filter::Refusal;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop};
 use gx_ir::play::PlayCards;
 use gx_ir::value::Cmp;
 
@@ -96,6 +96,7 @@ fn mutant(reg: u8, seat: &str, n: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
 pub(super) fn play(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x.set {
         ObjSet::Moved(_) | ObjSet::MovedWhere(..) => cast(x, false, c, t),
+        ObjSet::One(ObjRef::Exiled(k)) => cast_exiled(k, x, false, c, t),
         _ => crate::effects::play_cards(x, false, c, t),
     }
 }
@@ -111,8 +112,37 @@ pub(super) fn may_cast(
 ) -> Result<(), Refusal> {
     match x.set {
         ObjSet::Moved(_) => cast(x, ask, c, t),
+        ObjSet::One(ObjRef::Exiled(k)) => cast_exiled(k, x, ask, c, t),
         _ => crate::effects::play_cards(x, ask, c, t),
     }
+}
+
+/// Compiles a `PlayCards` over one card exiled from the top of a library
+/// (`ObjRef::Exiled`, CR 118.9, 608.2g, 608.2d).
+fn cast_exiled(
+    k: u8,
+    x: &PlayCards,
+    may: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if (!x.free && !may) || x.count != 1 || t.batched || !c.adds.is_empty() {
+        return Err("engine:play cards set".into());
+    }
+    let card = t.exiled_operand(k)?;
+    let pick = sacrifice::free_set(t, "play cards")?;
+    // Wrong compile (CR 118.9): drops free-cast flag so the card costs its mana cost.
+    let free = if x.free && !crate::toggle::on("exiled-play-cards-not-free") {
+        CAST_FREE
+    } else {
+        0
+    };
+    let ask = if may { CAST_MAY } else { 0 };
+    let flags = free | CAST_ONE | ask;
+    t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
+    t.lines.push(format!("SET_ADD s{pick}, {card}, #0"));
+    t.lines.push(format!("CAST s{pick}, #{flags}, #65535"));
+    Ok(())
 }
 
 /// Compiles a `PlayCards` of the cards a reveal left in set register `sN`.

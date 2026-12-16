@@ -31,6 +31,20 @@ impl Text<'_> {
             .ok_or_else(|| "compile:manifested object before its manifest".into())
     }
 
+    /// The operand holding the card the body's `k`th single-card top-of-library
+    /// exile moved to exile (`ObjRef::Exiled`, CR 406.1, 608.2c); a read before
+    /// that exile compiled has no register and refuses.
+    pub(crate) fn exiled_operand(&self, k: u8) -> Result<String, Refusal> {
+        // Wrong compile (CR 406.1, 608.2c): "that card" is the source.
+        if crate::toggle::on("exiled-object-is-the-source") {
+            return Ok("ctx.self".into());
+        }
+        self.exiled
+            .get(usize::from(k))
+            .map(|r| format!("r{r}"))
+            .ok_or_else(|| "compile:exiled object before its exile".into())
+    }
+
     /// Allocates the next free scalar register, updating the peak count.
     pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
@@ -110,6 +124,9 @@ impl Text<'_> {
             floor = floor.max(r + 1);
         }
         for &r in &self.made {
+            floor = floor.max(r + 1);
+        }
+        for &r in &self.exiled {
             floor = floor.max(r + 1);
         }
         floor = floor.max(super::pay::live_floor(self));

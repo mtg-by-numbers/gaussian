@@ -292,9 +292,10 @@ pub(crate) struct Text<'s> {
     pub(super) look_used: bool,
     /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
-    /// The register each manifest, cloak or manifest dread of the body left
-    /// its face-down object in, in body order (`ObjRef::Manifested`).
+    /// Result registers in body order: manifests (`ObjRef::Manifested`) and
+    /// single-card top-of-library exiles (`ObjRef::Exiled`).
     pub(super) made: Vec<u8>,
+    pub(super) exiled: Vec<u8>,
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
     pub(super) held: bool,
@@ -663,6 +664,7 @@ fn new_text<'s>(
         look_used: false,
         chosen_pays: Vec::new(),
         made: Vec::new(),
+        exiled: Vec::new(),
         held: held_once.0,
         once: held_once.1,
         resolved: None,

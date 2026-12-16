@@ -304,8 +304,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::EventDestination
         | ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget => seen.outer = true,
-        // CR 701.40a: the register the manifest itself left; no target is read.
-        ObjRef::Manifested(_) => {}
+        // CR 701.40a, 406.1: the register the manifest or top exile left; no target is read.
+        ObjRef::Manifested(_) | ObjRef::Exiled(_) => {}
     }
 }
 
