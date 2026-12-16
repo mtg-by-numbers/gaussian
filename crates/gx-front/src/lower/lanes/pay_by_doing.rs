@@ -38,6 +38,11 @@
 //! asking that player: the damage dealt to them alone is the action, and what
 //! "if they don't" says is the second list (CR 118.12, 608.2c, 608.2d).
 //!
+//! The controller of a target may pay by discarding cards that no later step
+//! reads ("counter it unless its controller discards their hand"), and a target
+//! opponent may have the controller create tokens whose recipe has abilities of
+//! its own (their picks are the token's, CR 111.4): the same `MayByElse`.
+//!
 //! A target player may make the payment as well, either by having the source
 //! deal damage to them or by having the controller draw or make a token: the
 //! same `MayByElse`, asking that player, whose action is their own or the
@@ -137,7 +142,9 @@ fn holds_other(v: &Value, ks: &[&str], pick: Option<&Value>) -> bool {
         Value::Obj(m) => {
             let own = kind(v).is_some_and(|k| ks.contains(&k))
                 && !(kind(v) == Some("Selected") && pick.is_some_and(|p| args(v) == p));
-            own || m.iter().any(|(_, x)| holds_other(x, ks, pick))
+            // A token's defined recipe holds abilities of its own, whose picks
+            // are theirs (CR 111.4): the objects they name are not the action's.
+            own || m.iter().any(|(k, x)| k != "Defined" && holds_other(x, ks, pick))
         }
         _ => false,
     }
@@ -211,9 +218,12 @@ fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
         None => one_you(p),
         Some(t) => kind(p) == Some("One") && args(p) == t,
     };
+    // A discard no later step reads (its result is unused) is its own too.
+    let unread = kind(op) == Some("Discard") && field(args(inst), "result") == &Value::Int(i64::from(u32::MAX));
     // A target doer acts on itself alone: a change of its life or its cards,
     // or damage dealt to it.
     let own = aimed.is_none()
+        || unread
         || matches!(kind(op), Some("LoseLife" | "GainLife" | "Draw"))
         || (kind(op) == Some("DealDamage")
             && kind(field(a, "recipients")) == Some("Players")
@@ -344,7 +354,8 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
     let (then, declined) = (instrs(then), instrs(declined));
     // A pick of cards or a count of them, a discard among them, is read by
     // the steps that follow it: only a plain "may" has no else arm.
-    if !declined.is_empty() && (action.iter().any(|i| holds(i, "Discard")) || (!milled_pick(&action) && action.iter().any(|i| holds(i, "ChooseObjects")))) {
+    // (A discard of another payer whose result nothing reads is no such step.)
+    if !declined.is_empty() && ((payer.is_none() && action.iter().any(|i| holds(i, "Discard"))) || (!milled_pick(&action) && action.iter().any(|i| holds(i, "ChooseObjects")))) {
         return None;
     }
     // One payment in the list: a later `Paid` number counts the payments in
@@ -436,7 +447,9 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
     if !beside {
         inner.extend(then.iter().cloned());
     }
+    // Wrong lowering (scenario mutant): the controller is asked, not the payer.
     let decider = match &p.payer {
+        Some(_) if crate::toggle::on("pay-by-doing-asks-controller") => None,
         Some(v) => match crate::lower::filter::player_ref(v) {
             Ok(who) => Some(who),
             Err(e) => return Some((2, Err(e))),
