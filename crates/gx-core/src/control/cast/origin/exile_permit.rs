@@ -53,6 +53,7 @@ use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
 
 use super::super::{Listing, SlotWalk, operand};
@@ -220,6 +221,85 @@ fn warped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::foretell::holds(w, slot)
 }
 
+/// Inserts `owner`'s slot into `walk` when it is still in exile or a graveyard
+/// with its current incarnation and matches `lands`.
+#[inline(always)]
+fn insert_permit_slot(
+    prog: &dyn gx_view::derive::Program,
+    slots: &[Slot],
+    (exile, n_seats, lands): (u8, usize, bool),
+    owner: u32,
+    walk: &mut SlotWalk,
+) {
+    let o = ObjRef::from_u32(owner);
+    if let Some(s) = slots.get(usize::from(o.slot))
+        && s.incarnation == o.incarnation
+        && (s.zone == exile || in_graveyard(s.zone, n_seats))
+        && (prog.face(s.card, 0).types & LAND != 0) == lands
+    {
+        walk.insert(o.slot);
+    }
+}
+
+/// Inserts `owner`'s slot into `walk` when it is still in `exile` with its
+/// current incarnation.
+#[inline(always)]
+fn insert_exile_slot(slots: &[Slot], exile: u8, owner: u32, walk: &mut SlotWalk) {
+    let o = ObjRef::from_u32(owner);
+    if slots
+        .get(usize::from(o.slot))
+        .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile)
+    {
+        walk.insert(o.slot);
+    }
+}
+
+/// Whether an `EXILE_PERMIT` row is live for `seat` and allowed as `lands` (CR 305.1).
+#[inline(always)]
+fn permit_valid(value: u16, seat: u8, (turn, cursor): (u32, u8), lands: bool) -> bool {
+    // Engine point (CR 305.1): wrong, a cast-only timed permission plays lands.
+    valid(value, seat, turn, cursor)
+        && !(lands
+            && value & CAST_ONLY != 0
+            && !gx_state::mutant::on("cast-only-timed-permit-plays-lands"))
+}
+
+/// Processes one link row inside [`slots`], returning `true` if `PREPARED_COPY` was seen.
+#[inline(always)]
+fn visit_slot_link<M>(
+    prog: &dyn gx_view::derive::Program,
+    r: &gx_state::event::Regions<'_, M>,
+    (seat, exile, lands, check_warped): (u8, u8, bool, bool),
+    (link, value, owner): (u16, u16, u32),
+    walk: &mut SlotWalk,
+) -> bool {
+    let (turn, cursor) = (r.turn_plan.turn_no, r.turn_plan.cursor);
+    match link {
+        EXILE_PERMIT if permit_valid(value, seat, (turn, cursor), lands) => {
+            insert_permit_slot(prog, r.slots, (exile, r.n, lands), owner, walk);
+        }
+        EXILE_HELD
+            if (value & 7) as u8 == seat
+                && !(lands && value & HELD_CAST_ONLY != 0)
+                && held_now(value, &*r.history) =>
+        {
+            insert_permit_slot(prog, r.slots, (exile, r.n, lands), owner, walk);
+        }
+        FORETOLD if !lands && super::foretell::later(value, seat, turn) => {
+            insert_exile_slot(r.slots, exile, owner, walk);
+        }
+        PLOTTED if !lands && super::plot::later(value, seat, turn) => {
+            insert_exile_slot(r.slots, exile, owner, walk);
+        }
+        WARPED if check_warped && warped_later(value, seat, turn) => {
+            insert_exile_slot(r.slots, exile, owner, walk);
+        }
+        PREPARED_COPY if !lands => return true,
+        _ => {}
+    }
+    false
+}
+
 /// The slots of `seat`'s permitted cards in exile that are lands (`lands`)
 /// or are not, ascending (CR 305.1, 601.2): each a live row naming the card
 /// in its current incarnation. The nonland walk also holds the seat's
@@ -230,15 +310,34 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     seat: u8,
     lands: bool,
 ) -> SlotWalk {
-    let mut walk = permitted(cx, seat, lands);
-    if !lands {
-        super::foretell::slots(cx, seat, &mut walk);
-        super::plot::slots(cx, seat, &mut walk);
-        super::prepared::slots(cx, seat, &mut walk);
-        // Only a program with a rider on an alternative cost can warp.
-        if cx.env.derive.prog.has_alt_riders() {
-            super::foretell::marked(cx, seat, (WARPED, warped_later), &mut walk);
+    let mut walk = SlotWalk::empty();
+    let has_any = {
+        let r = cx.g.regions();
+        !step::none_used(r.links_free, r.links.len())
+    };
+    if !has_any {
+        return walk;
+    }
+    let prog = cx.env.derive.prog;
+    let check_warped = !lands && prog.has_alt_riders();
+    let mut has_prepared = false;
+    {
+        let r = cx.g.regions();
+        let exile = zone::exile(r.n);
+        for i in used_rows(r.links_free, r.links.len()) {
+            if let Some(rec) = r.links.get(i) {
+                has_prepared |= visit_slot_link(
+                    prog,
+                    &r,
+                    (seat, exile, lands, check_warped),
+                    (rec.link, rec.value, rec.owner),
+                    &mut walk,
+                );
+            }
         }
+    }
+    if has_prepared {
+        super::prepared::slots(cx, seat, &mut walk);
     }
     walk
 }
@@ -259,14 +358,7 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let ok = match rec.link {
-            // A cast-only permission is no land play (CR 305.1).
-            EXILE_PERMIT => {
-                // Engine point (CR 305.1): wrong, a cast-only timed permission plays lands.
-                valid(rec.value, seat, turn, cursor)
-                    && !(lands
-                        && rec.value & CAST_ONLY != 0
-                        && !gx_state::mutant::on("cast-only-timed-permit-plays-lands"))
-            }
+            EXILE_PERMIT => permit_valid(rec.value, seat, (turn, cursor), lands),
             // CR 611.2a: no window; a land play only without `cast only`.
             EXILE_HELD => {
                 (rec.value & 7) as u8 == seat
@@ -275,18 +367,8 @@ fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             _ => false,
         };
-        if !ok {
-            continue;
-        }
-        let o = ObjRef::from_u32(rec.owner);
-        let Some(s) = r.slots.get(usize::from(o.slot)) else {
-            continue;
-        };
-        if s.incarnation == o.incarnation
-            && (s.zone == exile || in_graveyard(s.zone, r.n))
-            && (prog.face(s.card, 0).types & LAND != 0) == lands
-        {
-            walk.insert(o.slot);
+        if ok {
+            insert_permit_slot(prog, r.slots, (exile, r.n, lands), rec.owner, &mut walk);
         }
     }
     walk

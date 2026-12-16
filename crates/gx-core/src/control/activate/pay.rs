@@ -34,9 +34,10 @@ pub(super) fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return true;
     }
     let v = cx.d.view();
-    gx_view::chars::get(&v, slot as usize).is_none_or(|e| {
-        gx_view::chars::types(&e) & super::super::combat::ty::CREATURE == 0
-            || gx_view::chars::has(&e, gx_view::chars::kw::HASTE)
+    gx_view::chars::sig_at(&v, slot as usize).is_none_or(|sig| {
+        let types = ((sig >> gx_view::chars::sig::TYPES) & 0xffff) as u16;
+        types & super::super::combat::ty::CREATURE == 0
+            || ((sig >> gx_view::chars::sig::KEYWORDS) as u64) & gx_view::chars::kw::HASTE != 0
     })
 }
 
