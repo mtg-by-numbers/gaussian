@@ -10,16 +10,16 @@ use core::arch::x86_64::*;
 
 use crate::Dims;
 
-/// Extracts the upper 256 bits (`lanes 8..16`) of a `__m512` using AVX-512F only.
+/// Extracts the upper 256 bits (`lanes 8..16`) of a `__m512` using AVX-512F/VL.
 #[inline]
-#[target_feature(enable = "avx512f")]
+#[target_feature(enable = "avx512f,avx512vl")]
 fn hi256(v: __m512) -> __m256 {
     _mm256_castpd_ps(_mm512_extractf64x4_pd::<1>(_mm512_castps_pd(v)))
 }
 
 /// Folds one 16-lane accumulator in `spec::fold`'s exact 8 -> 4 -> 2 -> 1 order.
 #[inline]
-#[target_feature(enable = "avx512f")]
+#[target_feature(enable = "avx512f,avx512vl")]
 fn fold512(v: __m512) -> f32 {
     let a8 = _mm256_add_ps(_mm512_castps512_ps256(v), hi256(v));
     let lo128 = _mm256_castps256_ps128(a8);
@@ -33,7 +33,7 @@ fn fold512(v: __m512) -> f32 {
 /// Folds four 16-lane accumulators into one 4-lane vector in `spec::fold`'s
 /// exact order: lane `i` equals `fold512(v[i])`.
 #[inline]
-#[target_feature(enable = "avx512f")]
+#[target_feature(enable = "avx512f,avx512vl")]
 fn fold512x4(v: [__m512; 4]) -> __m128 {
     let a4 = |x: __m512| {
         let a8 = _mm256_add_ps(_mm512_castps512_ps256(x), hi256(x));
@@ -53,7 +53,7 @@ fn fold512x4(v: [__m512; 4]) -> __m128 {
 
 /// Folds, adds optional bias, and stores one `MR x NR` tile for [`mk_gemm512`].
 #[inline]
-#[target_feature(enable = "avx512f")]
+#[target_feature(enable = "avx512f,avx512vl")]
 fn gemm512_store<const MR: usize, const NR: usize>(
     acc: &[[__m512; NR]; MR],
     bias: Option<&[f32]>,
@@ -90,7 +90,7 @@ fn gemm512_store<const MR: usize, const NR: usize>(
 /// Forward `f32` GEMM micro-kernel: `MR` input rows by `NR` (1 or 4) weight
 /// rows, `MR * NR` ZMM accumulators, unfused `mul` + `add`.
 #[inline(never)]
-#[target_feature(enable = "avx512f")]
+#[target_feature(enable = "avx512f,avx512vl")]
 fn mk_gemm512<const MR: usize, const NR: usize>(
     x: &[f32],
     w: &[f32],
@@ -103,20 +103,23 @@ fn mk_gemm512<const MR: usize, const NR: usize>(
     let chunks = d.k / 16;
     let rem = d.k % 16;
     let mut acc = [[_mm512_setzero_ps(); NR]; MR];
-    let xp = x.as_ptr();
-    let wp = w.as_ptr();
+    // SAFETY: caller guarantees `r0 + MR <= d.m`, `j0 + NR <= d.n`,
+    // `x.len() == d.m * d.k`, and `w.len() == d.n * d.k`.
+    let x_ptrs: [*const f32; MR] =
+        core::array::from_fn(|r| unsafe { x.as_ptr().add((r0 + r) * d.k) });
+    // SAFETY: same as above.
+    let w_ptrs: [*const f32; NR] =
+        core::array::from_fn(|g| unsafe { w.as_ptr().add((j0 + g) * d.k) });
     for c in 0..chunks {
         let off = c * 16;
         let mut wv = [_mm512_setzero_ps(); NR];
-        for (g, v) in wv.iter_mut().enumerate() {
-            // SAFETY: caller guarantees `j0 + NR <= d.n`, `w.len() == d.n * d.k`,
-            // and `off + 16 <= d.k`. AVX-512F held via target_feature.
-            *v = unsafe { _mm512_loadu_ps(wp.add((j0 + g) * d.k + off)) };
+        for (v, &wp) in wv.iter_mut().zip(&w_ptrs) {
+            // SAFETY: `off + 16 <= d.k`, so `wp.add(off)` reads 16 floats inside `w`.
+            *v = unsafe { _mm512_loadu_ps(wp.add(off)) };
         }
-        for (r, ar) in acc.iter_mut().enumerate() {
-            // SAFETY: caller guarantees `r0 + MR <= d.m`, `x.len() == d.m * d.k`,
-            // and `off + 16 <= d.k`.
-            let xv = unsafe { _mm512_loadu_ps(xp.add((r0 + r) * d.k + off)) };
+        for (ar, &xp) in acc.iter_mut().zip(&x_ptrs) {
+            // SAFETY: `off + 16 <= d.k`, so `xp.add(off)` reads 16 floats inside `x`.
+            let xv = unsafe { _mm512_loadu_ps(xp.add(off)) };
             for (s, v) in ar.iter_mut().zip(&wv) {
                 *s = _mm512_add_ps(*s, _mm512_mul_ps(xv, *v));
             }
@@ -126,13 +129,13 @@ fn mk_gemm512<const MR: usize, const NR: usize>(
         let off = chunks * 16;
         let mask = ((1u32 << rem) - 1) as u16;
         let mut wv = [_mm512_setzero_ps(); NR];
-        for (g, v) in wv.iter_mut().enumerate() {
+        for (v, &wp) in wv.iter_mut().zip(&w_ptrs) {
             // SAFETY: `mask` enables `0..rem`, and `off + rem == d.k`.
-            *v = unsafe { _mm512_maskz_loadu_ps(mask, wp.add((j0 + g) * d.k + off)) };
+            *v = unsafe { _mm512_maskz_loadu_ps(mask, wp.add(off)) };
         }
-        for (r, ar) in acc.iter_mut().enumerate() {
+        for (ar, &xp) in acc.iter_mut().zip(&x_ptrs) {
             // SAFETY: `mask` enables `0..rem`, and `off + rem == d.k`.
-            let xv = unsafe { _mm512_maskz_loadu_ps(mask, xp.add((r0 + r) * d.k + off)) };
+            let xv = unsafe { _mm512_maskz_loadu_ps(mask, xp.add(off)) };
             for (s, v) in ar.iter_mut().zip(&wv) {
                 *s = _mm512_add_ps(*s, _mm512_mul_ps(xv, *v));
             }
@@ -143,7 +146,7 @@ fn mk_gemm512<const MR: usize, const NR: usize>(
 
 /// Walks all `d.m` rows in blocks of 6 for `NR` output columns at `j0`.
 #[inline]
-#[target_feature(enable = "avx512f")]
+#[target_feature(enable = "avx512f,avx512vl")]
 fn drive_gemm512<const NR: usize>(
     x: &[f32],
     w: &[f32],
@@ -170,7 +173,7 @@ fn drive_gemm512<const NR: usize>(
 
 /// Forward `f32` GEMM on AVX-512: column-outer (`NR = 4`, remainder `1`),
 /// row-inner (`MR = 6`) so 4 weight rows stay in L1D across every input row.
-#[target_feature(enable = "avx512f")]
+#[target_feature(enable = "avx512f,avx512vl")]
 pub(super) fn gemm512(x: &[f32], w: &[f32], bias: Option<&[f32]>, d: Dims, out: &mut [f32]) {
     if d.m == 0 || d.n == 0 {
         return;
@@ -254,13 +257,14 @@ fn store_rank_k_acc<const MR: usize, const NW: usize>(
     }
 }
 
-/// Accumulating rank-k micro-kernel for `gemm_nn` (`TRANS_A = false`) and
-/// `gemm_tn` (`TRANS_A = true`): `MR` rows by `NW` ZMM columns (16 or 32
+/// Rank-k micro-kernel for `gemm_nn` (`TRANS_A = false`) and `gemm_tn`
+/// (`TRANS_A = true`), either accumulating (`ACCUM = true`) or overwriting
+/// from `+0.0` (`ACCUM = false`): `MR` rows by `NW` ZMM columns (16..64
 /// floats), walking `t = 0..d.k` in strict ascending order with unfused
 /// `mul` + `add`.
 #[inline(never)]
 #[target_feature(enable = "avx512f")]
-fn mk_rank_k512<const MR: usize, const NW: usize, const TRANS_A: bool>(
+fn mk_rank_k512<const MR: usize, const NW: usize, const TRANS_A: bool, const ACCUM: bool>(
     a: &[f32],
     b: &[f32],
     d: Dims,
@@ -269,30 +273,46 @@ fn mk_rank_k512<const MR: usize, const NW: usize, const TRANS_A: bool>(
     mask: u16,
     out: &mut [f32],
 ) {
-    let mut acc = load_rank_k_acc::<MR, NW>(out, d, r0, c0, mask);
-    let bp = b.as_ptr();
-    let ap = a.as_ptr();
+    let mut acc = if ACCUM {
+        load_rank_k_acc::<MR, NW>(out, d, r0, c0, mask)
+    } else {
+        [[_mm512_setzero_ps(); NW]; MR]
+    };
+    // SAFETY: `c0 <= d.n`, `b.len() == d.k * d.n`, so `b_ptr` starts at row 0 col `c0`.
+    let mut b_ptr = unsafe { b.as_ptr().add(c0) };
+    let mut a_t_ptr = if TRANS_A {
+        // SAFETY: `r0 < d.m <= d.k * d.m == a.len()` (caller returns early on `d.k == 0`).
+        unsafe { a.as_ptr().add(r0) }
+    } else {
+        a.as_ptr()
+    };
+    let a_ptrs: [*const f32; MR] = core::array::from_fn(|r| {
+        if TRANS_A {
+            a.as_ptr()
+        } else {
+            // SAFETY: `r0 + MR <= d.m` and `a.len() == d.m * d.k`.
+            unsafe { a.as_ptr().add((r0 + r) * d.k) }
+        }
+    });
     for t in 0..d.k {
-        let b_base = t * d.n + c0;
         let mut bv = [_mm512_setzero_ps(); NW];
         for (w, v) in bv.iter_mut().enumerate() {
-            // SAFETY: `t < d.k`, `b.len() == d.k * d.n`, and column bounds match load above.
+            // SAFETY: `t < d.k` and column bounds match initial `out` load.
             *v = unsafe {
                 if NW == 1 {
-                    _mm512_maskz_loadu_ps(mask, bp.add(b_base))
+                    _mm512_maskz_loadu_ps(mask, b_ptr)
                 } else {
-                    _mm512_loadu_ps(bp.add(b_base + w * 16))
+                    _mm512_loadu_ps(b_ptr.add(w * 16))
                 }
             };
         }
         for (r, ar) in acc.iter_mut().enumerate() {
-            // SAFETY: `t < d.k` and `r0 + r < d.m`; for `TRANS_A`, `a.len() == d.k * d.m`,
-            // otherwise `a.len() == d.m * d.k`.
+            // SAFETY: `t < d.k`, `r < MR`, and `a` bounds checked by caller.
             let av_scalar = unsafe {
                 if TRANS_A {
-                    *ap.add(t * d.m + (r0 + r))
+                    *a_t_ptr.add(r)
                 } else {
-                    *ap.add((r0 + r) * d.k + t)
+                    *a_ptrs[r].add(t)
                 }
             };
             let av = _mm512_set1_ps(av_scalar);
@@ -300,14 +320,18 @@ fn mk_rank_k512<const MR: usize, const NW: usize, const TRANS_A: bool>(
                 *s = _mm512_add_ps(*s, _mm512_mul_ps(av, *v));
             }
         }
+        b_ptr = b_ptr.wrapping_add(d.n);
+        if TRANS_A {
+            a_t_ptr = a_t_ptr.wrapping_add(d.m);
+        }
     }
     store_rank_k_acc(&acc, d, r0, c0, mask, out);
 }
 
-/// Walks all `d.m` rows in blocks of 8 for column strip `c0`.
+/// Walks all `d.m` rows in blocks of 6 for `NW`-ZMM column strip `c0`.
 #[inline]
 #[target_feature(enable = "avx512f")]
-fn drive_rank_k512<const NW: usize, const TRANS_A: bool>(
+fn drive_rank_k512<const NW: usize, const TRANS_A: bool, const ACCUM: bool>(
     a: &[f32],
     b: &[f32],
     d: Dims,
@@ -316,37 +340,50 @@ fn drive_rank_k512<const NW: usize, const TRANS_A: bool>(
     out: &mut [f32],
 ) {
     let mut r0 = 0;
-    while r0 + 8 <= d.m {
-        mk_rank_k512::<8, NW, TRANS_A>(a, b, d, r0, c0, mask, out);
-        r0 += 8;
+    while r0 + 6 <= d.m {
+        mk_rank_k512::<6, NW, TRANS_A, ACCUM>(a, b, d, r0, c0, mask, out);
+        r0 += 6;
     }
     match d.m - r0 {
         0 => {}
-        1 => mk_rank_k512::<1, NW, TRANS_A>(a, b, d, r0, c0, mask, out),
-        2 => mk_rank_k512::<2, NW, TRANS_A>(a, b, d, r0, c0, mask, out),
-        3 => mk_rank_k512::<3, NW, TRANS_A>(a, b, d, r0, c0, mask, out),
-        4 => mk_rank_k512::<4, NW, TRANS_A>(a, b, d, r0, c0, mask, out),
-        5 => mk_rank_k512::<5, NW, TRANS_A>(a, b, d, r0, c0, mask, out),
-        6 => mk_rank_k512::<6, NW, TRANS_A>(a, b, d, r0, c0, mask, out),
-        7 => mk_rank_k512::<7, NW, TRANS_A>(a, b, d, r0, c0, mask, out),
+        1 => mk_rank_k512::<1, NW, TRANS_A, ACCUM>(a, b, d, r0, c0, mask, out),
+        2 => mk_rank_k512::<2, NW, TRANS_A, ACCUM>(a, b, d, r0, c0, mask, out),
+        3 => mk_rank_k512::<3, NW, TRANS_A, ACCUM>(a, b, d, r0, c0, mask, out),
+        4 => mk_rank_k512::<4, NW, TRANS_A, ACCUM>(a, b, d, r0, c0, mask, out),
+        5 => mk_rank_k512::<5, NW, TRANS_A, ACCUM>(a, b, d, r0, c0, mask, out),
         _ => unreachable!(),
     }
 }
 
 #[target_feature(enable = "avx512f")]
-fn rank_k_gemm512<const TRANS_A: bool>(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
-    if d.m == 0 || d.n == 0 || d.k == 0 {
+fn rank_k_gemm512<const TRANS_A: bool, const ACCUM: bool>(
+    a: &[f32],
+    b: &[f32],
+    d: Dims,
+    out: &mut [f32],
+) {
+    if d.m == 0 || d.n == 0 {
+        return;
+    }
+    if d.k == 0 {
+        if !ACCUM {
+            out.fill(0.0);
+        }
         return;
     }
     let mut c0 = 0;
+    while c0 + 64 <= d.n {
+        drive_rank_k512::<4, TRANS_A, ACCUM>(a, b, d, c0, 0xFFFF, out);
+        c0 += 64;
+    }
     while c0 + 32 <= d.n {
-        drive_rank_k512::<2, TRANS_A>(a, b, d, c0, 0xFFFF, out);
+        drive_rank_k512::<2, TRANS_A, ACCUM>(a, b, d, c0, 0xFFFF, out);
         c0 += 32;
     }
     while c0 < d.n {
         let rem = (d.n - c0).min(16);
         let mask = u32::MAX.checked_shr(32 - rem as u32).unwrap_or(0) as u16;
-        drive_rank_k512::<1, TRANS_A>(a, b, d, c0, mask, out);
+        drive_rank_k512::<1, TRANS_A, ACCUM>(a, b, d, c0, mask, out);
         c0 += rem;
     }
 }
@@ -354,13 +391,88 @@ fn rank_k_gemm512<const TRANS_A: bool>(a: &[f32], b: &[f32], d: Dims, out: &mut 
 /// `gemm_nn` on AVX-512: bit-exact with `spec::gemm_nn`.
 #[target_feature(enable = "avx512f")]
 pub(super) fn gemm_nn512(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
-    rank_k_gemm512::<false>(a, b, d, out);
+    rank_k_gemm512::<false, true>(a, b, d, out);
+}
+
+/// `gemm_nn_set` on AVX-512: bit-exact overwrite version of `gemm_nn`.
+#[target_feature(enable = "avx512f")]
+pub(super) fn gemm_nn_set512(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+    rank_k_gemm512::<false, false>(a, b, d, out);
 }
 
 /// `gemm_tn` on AVX-512: bit-exact with `spec::gemm_tn`.
 #[target_feature(enable = "avx512f")]
 pub(super) fn gemm_tn512(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
-    rank_k_gemm512::<true>(a, b, d, out);
+    rank_k_gemm512::<true, true>(a, b, d, out);
+}
+
+/// `gemm_tn_set` on AVX-512: bit-exact overwrite version of `gemm_tn`.
+#[target_feature(enable = "avx512f")]
+pub(super) fn gemm_tn_set512(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+    rank_k_gemm512::<true, false>(a, b, d, out);
+}
+
+/// Register-accumulating exact-order sum across `srcs` into `dst` (4 ZMMs = 64
+/// floats per strip: zero intermediate stores, zero `1.0 *` multiplies).
+#[target_feature(enable = "avx512f")]
+pub(super) fn sum_slices512(dst: &mut [f32], srcs: &[&[f32]], accum: bool) {
+    let n = dst.len();
+    let dp = dst.as_mut_ptr();
+    let mut i = 0;
+    while i + 64 <= n {
+        // SAFETY: `i + 64 <= n == dst.len()` and every `s.len() == n`.
+        unsafe {
+            let mut v0 = if accum {
+                _mm512_loadu_ps(dp.add(i))
+            } else {
+                _mm512_setzero_ps()
+            };
+            let mut v1 = if accum {
+                _mm512_loadu_ps(dp.add(i + 16))
+            } else {
+                _mm512_setzero_ps()
+            };
+            let mut v2 = if accum {
+                _mm512_loadu_ps(dp.add(i + 32))
+            } else {
+                _mm512_setzero_ps()
+            };
+            let mut v3 = if accum {
+                _mm512_loadu_ps(dp.add(i + 48))
+            } else {
+                _mm512_setzero_ps()
+            };
+            for s in srcs {
+                let sp = s.as_ptr().add(i);
+                v0 = _mm512_add_ps(v0, _mm512_loadu_ps(sp));
+                v1 = _mm512_add_ps(v1, _mm512_loadu_ps(sp.add(16)));
+                v2 = _mm512_add_ps(v2, _mm512_loadu_ps(sp.add(32)));
+                v3 = _mm512_add_ps(v3, _mm512_loadu_ps(sp.add(48)));
+            }
+            _mm512_storeu_ps(dp.add(i), v0);
+            _mm512_storeu_ps(dp.add(i + 16), v1);
+            _mm512_storeu_ps(dp.add(i + 32), v2);
+            _mm512_storeu_ps(dp.add(i + 48), v3);
+        }
+        i += 64;
+    }
+    while i < n {
+        let rem = (n - i).min(16);
+        let mask = u32::MAX.checked_shr(32 - rem as u32).unwrap_or(0) as u16;
+        // SAFETY: `mask` bounds `0..rem` within `dst[i..]` and `s[i..]`.
+        unsafe {
+            let mut v = if accum {
+                _mm512_maskz_loadu_ps(mask, dp.add(i))
+            } else {
+                _mm512_setzero_ps()
+            };
+            for s in srcs {
+                v = _mm512_add_ps(v, _mm512_maskz_loadu_ps(mask, s.as_ptr().add(i)));
+            }
+            _mm512_mask_storeu_ps(dp.add(i), mask, v);
+        }
+        i += rem;
+    }
 }
 
 /// `out[i] = (x[i] * 127.0).round_ties_even().clamp(0.0, 127.0) as u8` on AVX-512.
