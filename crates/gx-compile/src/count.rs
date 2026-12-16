@@ -22,7 +22,10 @@
 //! | 48..64 | card types the counted object must have none of (0 none, "noncreature") |
 //!
 //! `ext` bit 5 (`EXT_DISTINCT_TYPES`), with `COUNT_YARD`, makes the count the
-//! number of different card types among the graveyard cards (CR 205.2a).
+//! number of different card types among the graveyard cards (CR 205.2a); without
+//! it, a static pump's count is the basic land types (`DISTINCT_LAND_TYPES`,
+//! CR 305.6) or the colours (`DISTINCT_COLOURS`, CR 105.2) among the counted
+//! permanents, the property in `arg` bits 26..32 (no keyword test then).
 //!
 //! A second word `ext` (`Part.ext`, `Operand.ext`; [`packed`] returns it beside
 //! the `arg`) holds bits 0..8, the supertypes the counted object must have
@@ -57,8 +60,9 @@ pub use gx_prog::count::{
     REL_YOU,
 };
 use gx_prog::count::{
-    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN,
-    SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
+    COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES, EXT_ATTACHED_SOURCE,
+    EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN, SCALE_EXT,
+    SCALE_MAX, SCALE_MIN, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -132,6 +136,30 @@ fn distinct_types(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
     };
     (c.zone == Some(Zone::Graveyard) && pack(c) == pack(plain) && ext_of(c) == 0)
         .then(|| (pack(c), EXT_DISTINCT_TYPES))
+}
+
+/// The `(arg, ext)` of the basic land types or the colours among the
+/// permanents one battlefield set names (CR 305.6, 105.2, 604.3, 613.4c: "+1/+1
+/// for each basic land type among lands you control"): [`EXT_DISTINCT_TYPES`]
+/// with the property in `arg` bits 26..32, where a keyword test would be, so a
+/// set that tests a keyword is `None`. A static pump's alone: a
+/// characteristic-defining size does not read it.
+fn distinct_on_field(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    let (set, property) = match &**e {
+        Expr::Distinct(s, DistinctProp::BasicLandTypes) => (s, DISTINCT_LAND_TYPES),
+        Expr::Distinct(s, DistinctProp::Colours) => (s, DISTINCT_COLOURS),
+        _ => return None,
+    };
+    let c = zone_of(set, st)?;
+    (c.zone == Some(Zone::Battlefield) && c.keyword == 0).then(|| {
+        (
+            pack(c) | property << COUNT_DISTINCT_SHIFT,
+            ext_of(c) | EXT_DISTINCT_TYPES,
+        )
+    })
 }
 
 /// The refusal of a count [`arg`] cannot pack: the shape the count reads that
@@ -219,6 +247,7 @@ pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16
         _ => return None,
     };
     let (arg, ext) = packed(base, st)
+        .or_else(|| distinct_on_field(base, st))
         .or_else(|| counters_on_source(base))
         .or_else(|| commander_casts(base).map(|a| (a, 0)))
         .or_else(|| turn_tally(base).map(|a| (a, 0)))
