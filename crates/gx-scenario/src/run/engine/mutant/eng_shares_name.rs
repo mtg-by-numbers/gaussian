@@ -24,6 +24,12 @@ group! {
     HostTypesUnread,
     /// An object with every creature type carries none to share (wrong, CR 702.73a).
     ChangelingTypesUnread,
+    /// The creature types of the object a trigger's event is about are not read, so
+    /// a candidate shares none with it (wrong, CR 205.3m, 603.2).
+    EventTypesUnread,
+    /// An event subject that has left the battlefield has no creature types, not the ones
+    /// it had as it left (wrong, CR 603.10a, 608.2h).
+    EventHeldUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -33,6 +39,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HostRefNamesSource, "host-ref-names-source"),
     (M::HostTypesUnread, "host-types-unread"),
     (M::ChangelingTypesUnread, "changeling-types-unread"),
+    (M::EventTypesUnread, "event-ref-types-unread"),
+    (M::EventHeldUnread, "event-ref-held-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -66,6 +74,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["205.3m", "608.2h"],
         &["a-real-sacrificed-aura-pumps-each-creature-sharing-a-type-with-its-host"],
     ),
+    (
+        M::EventTypesUnread,
+        &["205.3m"],
+        &["a-real-attack-trigger-pumps-per-attacker-sharing-a-type"],
+    ),
+    (
+        M::EventHeldUnread,
+        &["205.3m"],
+        &["a-real-dying-creature-reveals-a-card-sharing-its-type"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -75,4 +93,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HostRefNamesSource, "gx-core::filter_cx::host::fill"),
     (M::HostTypesUnread, "gx-core::filter_cx::host::fill"),
     (M::ChangelingTypesUnread, "gx-view::chars::subtype::creature_types_of"),
+    (M::EventTypesUnread, "gx-core::filter_cx::event_ref::fill"),
+    (M::EventHeldUnread, "gx-core::filter_cx::event_ref::fill"),
 ];

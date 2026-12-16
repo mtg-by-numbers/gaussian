@@ -24,6 +24,10 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
         r @ ObjRef::AttachedToSourceLki if prop == SharedProp::CreatureTypes => {
             Ok(Filter::SharesWith(prop, r))
         }
+        // CR 205.3m, 603.2, 608.2h: a creature type shared with the object a trigger's event is about.
+        r @ ObjRef::EventSubject if prop == SharedProp::CreatureTypes => {
+            Ok(Filter::SharesWith(prop, r))
+        }
         _ => Err(shape("shares with a reference")),
     }
 }

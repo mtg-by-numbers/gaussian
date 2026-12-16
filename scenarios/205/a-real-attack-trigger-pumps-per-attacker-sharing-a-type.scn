@@ -1,0 +1,78 @@
+# CR 205.3m, 603.2, 608.2h: the real enchantment (Oracle id
+# a27445db-33f2-4571-98b5-83206b797484) gives each creature its controller
+# attacks with +1/+0 until end of turn for each other attacking creature that
+# shares a creature type with it; a changeling (every creature type, CR 702.73a)
+# shares with any. Four seats: the first attacks with two Elves, a Goblin and a
+# changeling; the others hold their own creatures back.
+scenario a-real-attack-trigger-pumps-per-attacker-sharing-a-type
+cites 205.3m
+source cr-rule 205.3m
+seats 4
+format commander
+tag trigger subtype attack multiplayer oracle
+def "Stand-in Spite" oracle a27445db-33f2-4571-98b5-83206b797484
+def "Grove Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Dusk Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Field Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+def "Shifting Kin" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+
+[setup]
+card p1 battlefield "Stand-in Spite"
+card p1 battlefield "Grove Elf" as @elf1
+card p1 battlefield "Dusk Elf" as @elf2
+card p1 battlefield "Field Goblin" as @goblin
+card p1 battlefield "Shifting Kin" as @kin
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @elf1 p2
+p1 attack @elf2 p2
+p1 attack @goblin p3
+p1 attack @kin p4
+p1 order 0
+p1 order 1
+p1 order 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @elf1 3
+power @elf2 3
+power @goblin 3
+power @kin 5

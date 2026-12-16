@@ -31,6 +31,7 @@ impl FilterCx {
         source_name: 0,
         event_object: 0,
         host: super::host_ref::HostRef::EMPTY,
+        event_ref: super::host_ref::HostRef::EMPTY,
     };
 }
 
