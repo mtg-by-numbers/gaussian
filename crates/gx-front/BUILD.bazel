@@ -121,6 +121,7 @@ gx_tests(
         "selfhit",
         "size_one_side",
         "start_engines",
+        "turn_tally_static",
         "sweep_m1l_22",
         "sweep_m1t15",
         "tap_any_number",

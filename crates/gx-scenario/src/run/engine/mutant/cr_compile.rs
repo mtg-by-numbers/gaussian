@@ -32,6 +32,12 @@ group! {
     /// "The exiled card's toughness" reads the spell's own toughness, not the
     /// card an earlier instruction moved (wrong, CR 608.2h, 400.7).
     MovedPropertyReadsSource,
+    /// A static's "committed a crime this turn" reads the tally of descents,
+    /// so a crime never turns it on (wrong, CR 700.13).
+    TallyStaticReadsDescended,
+    /// A static's "committed a crime this turn" has a minimum of zero, so it
+    /// holds with no crime (wrong, CR 611.3a, 700.13).
+    TallyStaticNoMinimum,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -91,6 +97,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-spell-reads-the-toughness-of-the-card-it-exiled"],
     ),
+    (
+        M::TallyStaticReadsDescended,
+        &["700.13"],
+        &["a-real-static-bonus-holds-while-a-crime-is-committed-this-turn"],
+    ),
+    (
+        M::TallyStaticNoMinimum,
+        &["700.13"],
+        &["a-real-static-bonus-holds-while-a-crime-is-committed-this-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -103,6 +119,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
     (M::AttackedCountReadsEntries, "gx-front::lower::lanes::attacked_count"),
     (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
+    (M::TallyStaticReadsDescended, "gx-front::lower::statics::cond"),
+    (M::TallyStaticNoMinimum, "gx-front::lower::statics::cond"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -117,6 +135,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::LifeThatMuchReadsOne => "life-trigger-amount-one",
         M::AttackedCountReadsEntries => "attacked-count-reads-entries",
         M::MovedPropertyReadsSource => "moved-property-reads-source",
+        M::TallyStaticReadsDescended => "tally-static-reads-descended",
+        M::TallyStaticNoMinimum => "tally-static-no-minimum",
     }
 }
 
