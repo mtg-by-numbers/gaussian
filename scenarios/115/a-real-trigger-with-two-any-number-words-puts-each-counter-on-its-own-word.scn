@@ -1,0 +1,79 @@
+# Four seats. A real artifact creature (Oracle id 44b90948-e85a-4f69-a9e2-aba63775ba40): when it
+# enters, a +1/+1 counter on any number of target creatures and a charge counter on any number
+# of target artifacts. Both words are chosen as the ability is put on the stack (CR 115.1d,
+# 603.3d, 601.2c) and each has its own places: p1 chooses two creatures (one an opponent's) and
+# two of three artifacts, so each counter lands on the chosen objects of its own word and the
+# unchosen ones are left alone (CR 608.2b, 608.2f: one simultaneous batch of both words).
+scenario a-real-trigger-with-two-any-number-words-puts-each-counter-on-its-own-word
+cites 115.1d
+source cr-rule 115.1d
+seats 4
+format commander
+tag trigger target counters oracle multiplayer
+def "Stand-in Vector" oracle 44b90948-e85a-4f69-a9e2-aba63775ba40
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 hand "Stand-in Vector" as @vector
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Moss Bear" as @idle
+card p2 battlefield "Moss Bear" as @foe
+card p3 battlefield "Stand-in Relic" as @relic
+card p3 battlefield "Stand-in Relic" as @relic2
+card p3 battlefield "Stand-in Relic" as @spare
+mana p1 {3}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vector
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @foe
+
+[actions]
+p1 choose target @bear
+p1 choose target @foe
+p1 choose done
+
+[expect]
+decision p1 choose
+offered target @relic
+offered target @relic2
+offered target @spare
+
+[actions]
+p1 choose target @relic
+
+[expect]
+decision p1 choose
+offered target @relic2
+
+[actions]
+p1 choose target @relic2
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear +1/+1 1
+counter @foe +1/+1 1
+counter @idle +1/+1 0
+counter @relic charge 1
+counter @relic2 charge 1
+counter @spare charge 0
+counter @vector +1/+1 0
+counter @vector charge 0

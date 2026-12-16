@@ -8,7 +8,7 @@
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
 //! | such a word with the one constraint `DifferentFromTarget(s - 1)` ("up to two other targets"), the spec before it one plain target | its places start at 1, so the word continues target `s - 1`'s and none of its targets may be that target again | 115.3, 601.2c |
 //! | a spell's `TargetSpec` with `count: Exactly(AnnouncedX)`, `UpTo(AnnouncedX)` or `AnyNumber`, an object word with no chooser, constraints or division, no modes | the places the other targets leave of eight, each `TargetKind::UpTo(base, k)`, and for an X a `Body::counts` entry the announce step reads (min X for "X", none for "up to X"; max X) | 115.1d, 601.2c, 107.3a |
-//! | the same word on an activated ability (X announced with its cost), or "any number of" on a triggered one; "X" and "up to X" on a triggered ability are refused (its X is not announced) | 602.2b, 603.3d |
+//! | the same word on an activated ability (X announced with its cost), or "any number of" on a triggered one (two such words share the places the other targets leave, half each); "X" and "up to X" on a triggered ability are refused (its X is not announced) | 602.2b, 603.3d |
 //! | that "any number of" word with the one constraint "total mana value or power N or less" (N a number, or the cast X of the source) in a spell, activated or triggered ability with no modes, also under `Scoped` | spread as above, the constraint dropped and kept as a `Body::totals` row the announce step reads | 601.2c, 608.2b |
 //! | the same word on a target of a mode of a modal spell | spread as above inside the mode ([`spread_mode`]); the modes' targets stay concatenated in mode order | 700.2c, 601.2c |
 //!
@@ -471,8 +471,10 @@ pub(in crate::lower) fn spread_specs(
     }
     // One variable word takes the places the other targets leave (the
     // engine holds eight targets in all, `MAX_TARGETS`).
-    let words = specs.iter().filter(|t| var_of(t, allow).is_some()).count();
-    if words > 1 {
+    // Several "any number of" words (no announced X) share those places.
+    let vars: Vec<Var> = specs.iter().filter_map(|t| var_of(t, allow)).collect();
+    let words = vars.len();
+    if words > 1 && vars.iter().any(|v| *v != Var::Any) {
         return None;
     }
     let mut others = 0;
@@ -481,8 +483,8 @@ pub(in crate::lower) fn spread_specs(
             others += places(&classify(specs, s, allow, 0)?);
         }
     }
-    let rest = room as i64 - others;
-    if words == 1 && rest < 1 {
+    let rest = (room as i64 - others) / words.max(1) as i64;
+    if words >= 1 && rest < 1 {
         return None;
     }
     let mut out = SpreadSpecs {
@@ -502,7 +504,14 @@ pub(in crate::lower) fn spread_specs(
         if t.get("slot").and_then(Value::int) != Some(s as i64) {
             return None;
         }
-        let kind = classify(specs, s, allow, rest)?;
+        let mut kind = classify(specs, s, allow, rest)?;
+        // Scoped wrong lowering (CR 601.2c): a later "any number of" word keeps one place.
+        if let SpecKind::Var { places, .. } = &mut kind
+            && s > 0
+            && crate::toggle::on("any-second-word-one-place")
+        {
+            *places = 1;
+        }
         if let SpecKind::Var { places, var } = kind {
             let start = out.places.len() as u8;
             out.var = Some((start, places as u8, var));

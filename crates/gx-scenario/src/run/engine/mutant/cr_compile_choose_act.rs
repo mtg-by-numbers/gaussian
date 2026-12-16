@@ -38,6 +38,13 @@ group! {
     /// Each player's chosen cards move before the next player chooses (wrong,
     /// CR 101.4).
     EachChooseMoveInTurn,
+    /// A card picked from a graveyard is chosen among the chooser's own
+    /// graveyard only, not every graveyard the text names (wrong, CR 608.2d,
+    /// 400.3).
+    YardsOwnOnly,
+    /// A card another player picked enters under the chooser, not under the
+    /// ability's controller (wrong, CR 110.2a, 608.2c).
+    YoursPutUnderChooser,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -117,6 +124,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-each-player-may-put-a-card-from-their-hand-onto-the-battlefield-all-at-once",
         ],
     ),
+    (
+        M::YardsOwnOnly,
+        &["110.2a"],
+        &["a-real-you-put-a-creature-card-from-any-graveyard-onto-the-battlefield"],
+    ),
+    (
+        M::YoursPutUnderChooser,
+        &["110.2a"],
+        &[
+            "a-real-target-opponent-picks-an-artifact-card-of-their-graveyard-and-you-get-it",
+            "a-real-each-opponent-picks-a-creature-card-and-you-get-all-of-them",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -133,6 +153,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseEachFirstOpponent, "gx-compile::routine::choose_act::each"),
     (M::EachSearchInTurn, "gx-compile::routine::players::together"),
     (M::EachChooseMoveInTurn, "gx-compile::routine::players::chosen"),
+    (M::YardsOwnOnly, "gx-compile::routine::put_from_hand"),
+    (M::YoursPutUnderChooser, "gx-compile::routine::put_from_hand"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -150,5 +172,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChooseEachFirstOpponent => "choose-each-first-opponent",
         M::EachSearchInTurn => "each-search-in-turn",
         M::EachChooseMoveInTurn => "each-choose-move-in-turn",
+        M::YardsOwnOnly => "yards-own-only",
+        M::YoursPutUnderChooser => "yours-put-under-chooser",
     }
 }

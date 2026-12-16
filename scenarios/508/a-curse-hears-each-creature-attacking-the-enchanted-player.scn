@@ -1,0 +1,66 @@
+# A real Aura that enchants a player (Oracle id e00f8d6b-5bb1-4625-9fa4-114cdc381bd4)
+# hears each creature that attacks the player it enchants, once for each creature and
+# for no other defender (CR 508.3a, 508.3b, 303.4, 603.2): whenever a creature attacks
+# enchanted player, its controller gains 1 life. p1 enchants p3; p2 attacks p3 with two
+# creatures and p4 with a third: two triggers, each gaining p2 one life, p1 none.
+scenario a-curse-hears-each-creature-attacking-the-enchanted-player
+cites 508.3a 508.3b
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger attach oracle multiplayer
+def "Stand-in Curse" oracle e00f8d6b-5bb1-4625-9fa4-114cdc381bd4
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 hand "Stand-in Curse" as @curse
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @curse target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @curse battlefield
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p3
+p2 attack @c p4
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+life p2 42
+life p3 40
+life p4 40

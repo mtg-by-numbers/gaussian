@@ -355,6 +355,7 @@ files! {
     turn_player_rules = "turn_player_rules.rs",
     turn_tally_static = "turn_tally_static.rs",
     turns_begun = "turns_begun.rs",
+    two_any_words = "two_any_words.rs",
     two_faced = "two_faced.rs",
     umbra_armor = "umbra_armor.rs",
     unearth = "unearth.rs",
@@ -381,6 +382,7 @@ files! {
     warp = "warp.rs",
     while_source = "while_source.rs",
     yard_cast = "yard_cast.rs",
+    yard_pick = "yard_pick.rs",
     yard_static = "yard_static.rs",
     zone_replacements = "zone_replacements.rs",
 }

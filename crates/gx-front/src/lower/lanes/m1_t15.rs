@@ -8,6 +8,7 @@
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped, states: [Attacking { player: null, or_planeswalker: false }]] (you control) }` | `Effect::PutAttacking { from: filter }` (CR 508.4, 506.3) |
 //! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
 //! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
+//! | the same over cards of any player's graveyard, the chooser any player; a plain arrival under the controller is `Destination::BattlefieldYours` when the chooser is not the controller | `Effect::ChooseCards { set: Zone { Graveyard, players }, to: None \| Some(BattlefieldYours) }` (CR 608.2d, 110.2a, 400.3) |
 //! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` (a creature card among the cards milled by the earlier instruction) | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: UpTo n }` then `SetTapped { Selected(r), tapped: false }` | `Effect::Untap(ObjSet::ChosenUpTo { player: You, set, n })` (CR 608.2d, 609.3, 701.26b) |
 //!
@@ -56,7 +57,7 @@ fn empty(v: Option<&Value>) -> bool {
 }
 
 /// An `Effect` instruction's `(result, operation kind, operation arguments)`.
-fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
+pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -91,6 +92,8 @@ enum To<'a> {
     Battlefield { tapped: bool },
     /// `Battlefield`, tapped and attacking (CR 508.4): [`attacking_arrival`].
     Attacking,
+    /// `Battlefield` under the controller, another player picking (CR 110.2a).
+    Yours { tapped: bool },
     /// `Battlefield`, attached to the source (CR 303.4h): `put_attached::arrival`.
     Attached,
     /// Any other destination, lowered by `ability::destination`.
@@ -268,15 +271,11 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     }
     let can_move_battlefield = can_move_dest.is_some();
     let objects = field(ca, "objects");
-    // The set each destination is a pair with: a permanent the ability's
-    // controller controls, or a card of their own hand. Any other set keeps
-    // today's refusal by the instruction's kind.
-    // CR 608.2d, 400.3: cards a player chooses from their own hand or
-    // graveyard go anywhere `ability::destination` lowers, or onto the
-    // battlefield under the controller's control.
-    // CR 608.2c, 701.17a: a creature card among the cards milled by the ability
-    // is the controller's pick of an earlier instruction's cards, moved
-    // to any zone `ability::destination` lowers or onto the battlefield.
+    // CR 608.2d, 400.3: cards a player picks from a hand or graveyard go to
+    // any zone `ability::destination` lowers, or onto the battlefield; any
+    // other set keeps the refusal by kind.
+    // CR 608.2c, 701.17a: the controller's pick among the cards milled by an
+    // earlier instruction goes the same way.
     if you && milled(objects) {
         let to = match plain_arrival(dest) {
             Some(tapped) => To::Battlefield { tapped },
@@ -297,6 +296,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     {
         let to = match plain_arrival(dest) {
             Some(tapped) if you => To::Battlefield { tapped },
+            Some(tapped) if super::each_pick::graveyards(objects) => To::Yours { tapped },
             Some(_) => return None,
             None => other_to(dest, player, you)?,
         };
@@ -544,8 +544,9 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
         set = crate::lower::library::look::permanent_cards(set);
     }
     let own = match &set {
+        ObjSet::Zone { zone: Zone::Graveyard, players: Some(_), .. } => true,
         ObjSet::Zone {
-            zone: Zone::Hand | Zone::Graveyard,
+            zone: Zone::Hand,
             players: Some(PlayerSet::One(q)),
             ..
         } => *q == player,
@@ -577,6 +578,7 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
         To::Battlefield { tapped } => (None, tapped),
         To::Zone(d) => (Some(destination(d)?), false),
         To::Attached => (Some(Destination::BattlefieldAttached(ObjRef::Source)), false),
+        To::Yours { tapped } => (Some(Destination::BattlefieldYours), tapped),
         To::Hand | To::Attacking => return Err(shape("choose cards set")),
     };
     let (n, upto) = p.count;
