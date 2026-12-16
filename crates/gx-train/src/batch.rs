@@ -14,6 +14,7 @@
 //! and every weight after it, is the same at any thread count.
 
 pub mod barrier;
+pub mod pool_exec;
 
 use crate::cards::Touched;
 use crate::input::Input;
