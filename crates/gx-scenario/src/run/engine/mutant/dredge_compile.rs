@@ -11,6 +11,12 @@ group! {
     /// Dredge N is compiled as dredge N + 1: one card more is needed in the
     /// library and one more is milled (wrong, CR 702.52a, 702.52b).
     DredgeCountOneOver,
+    /// A static granting dredge to graveyard lands compiles no replacement
+    /// definition (wrong, CR 702.52a, 113.10).
+    GrantedDredgeNotCompiled,
+    /// A non-departure trigger reading +1/+1 counters on its source reads zero
+    /// instead of counting them (wrong, CR 608.2h, 122.2).
+    TriggerSourceCountersZero,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -34,12 +40,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-dredge-creature-is-offered-on-the-draw-step-and-mills-three",
         ],
     ),
+    (
+        M::GrantedDredgeNotCompiled,
+        &["702.52a"],
+        &["granted-dredge-offers-two-lands-and-ends-when-source-leaves"],
+    ),
+    (
+        M::TriggerSourceCountersZero,
+        &["608.2h"],
+        &["real-dredge-creature-counts-plus-one-counters-at-end-step"],
+    ),
 ];
 
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DredgeNotCompiled, "gx-compile::mech::dredge"),
     (M::DredgeCountOneOver, "gx-compile::mech::dredge"),
+    (M::GrantedDredgeNotCompiled, "gx-compile::mech::dredge"),
+    (M::TriggerSourceCountersZero, "gx-compile::routine::counters_on"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -47,5 +65,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::DredgeNotCompiled => "dredge-not-compiled",
         M::DredgeCountOneOver => "dredge-count-one-over",
+        M::GrantedDredgeNotCompiled => "granted-dredge-not-compiled",
+        M::TriggerSourceCountersZero => "trigger-source-counters-zero",
     }
 }

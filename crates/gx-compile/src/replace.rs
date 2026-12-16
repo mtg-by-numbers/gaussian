@@ -120,6 +120,9 @@ pub mod filter {
     pub const HOST: u16 = 20;
     /// The owner of a source card in a graveyard, as the drawing seat (CR 702.52a).
     pub const GRAVEYARD_OWNER: u16 = 28;
+    /// A battlefield static granting dredge to land cards in its controller's
+    /// graveyard (CR 702.52a, 113.10).
+    pub const GRANT_GRAVEYARD_LAND: u16 = 29;
     /// Bit 15 names row `code & 0x3FFF` of the card's compiled replacement
     /// filters (`Program::repl_filter`); with [`PLAYER_BIT`] also set, a player
     /// relation instead. Same values as `gx_view::repl_index::program`.

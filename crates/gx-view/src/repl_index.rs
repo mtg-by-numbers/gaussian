@@ -37,8 +37,7 @@
 //! not exist (CR 702.26b) and a face-down one has no abilities (CR 708.2a),
 //! so neither is indexed; a used-up shield (remaining 0) is not either.
 //! Filters and qualifier rows run at probe time (gx-core `replace`). An
-//! index with no room left is [`DeriveError::Capacity`], never a dropped entry (07 "Failure
-//! modes").
+//! index with no room left is [`DeriveError::Capacity`] (07 "Failure modes").
 
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
 use gx_state::event::facet::{self, FacetSet};
@@ -68,6 +67,7 @@ pub mod program;
 pub mod rebound;
 mod same;
 pub mod unearth;
+pub mod yard_grant;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
 pub use counters::{finality_def, shield_damage_def, shield_destroy_def};
@@ -303,6 +303,7 @@ pub mod filter {
     pub const RED_PLANESWALKER_YOU: u16 = 27;
     /// Source's owner drawing while the source is in a graveyard (CR 702.52a).
     pub const GRAVEYARD_OWNER: u16 = 28;
+    pub use super::yard_grant::GRANT_GRAVEYARD_LAND;
 
     /// The WUBRG bit a colour source filter names, if `f` is one.
     pub const fn colour_bit(f: u16) -> Option<u8> {
@@ -592,18 +593,16 @@ where
     derive::pull(g, d, prog, w, ID)
 }
 
-/// Whether `repl_index` in `d` obeys 07's pinned order (D17): live `0..n`,
-/// slot entries ascending by slot in definition order (the counter rules
-/// entries, then 903.9b and unearth, last), then shields.
+/// Whether `repl_index` in `d` obeys 07's pinned order (D17).
 pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
     g: &G,
     d: &D,
     prog: &dyn Program,
 ) -> bool {
     let Ok(idx) = read(d) else { return false };
-    let v = d.view();
+    let (v, f, live) = (d.view(), g.facts(), idx.live());
     let copies = crate::chars::copies(v.ce_orders);
-    let (f, live) = (g.facts(), idx.live());
+    let grants = yard_grant::collect(prog, &f, (v.chars, copies));
     let (n, mut i, mut prev, mut prev_sh) = (count(&live) as usize, 0, None::<u16>, None::<u16>);
     if !(0..n).all(|j| has(&live, j)) {
         return false;
@@ -616,9 +615,10 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
             .get(usize::from(r.slot))
             .filter(|s| s.incarnation == r.incarnation && prev.is_none_or(|p| r.slot > p))
             .and_then(|s| {
-                let own =
-                    build::piled_defs(prog, (copies, f.piles), s, v.chars, usize::from(r.slot));
-                same::slot_step(own, s, &idx, n, i, src)
+                let si = usize::from(r.slot);
+                let own = build::piled_defs(prog, (copies, f.piles), s, v.chars, si);
+                let g = yard_grant::def_for(&grants, v.chars, si, s);
+                same::slot_step(own, g, s, &idx, n, i, src)
             });
         let Some(step) = step else { return false };
         (i, prev) = (i + step, Some(r.slot));
@@ -629,13 +629,13 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
     })
 }
 
-/// The builder of one rebuild: writes entries into the region.
 struct Build<'b> {
     buf: &'b mut [u8],
     lay: Layout,
     n: usize,
     kinds: u128,
     zq: u16,
+    grants: yard_grant::YardGrants,
 }
 
 impl Build<'_> {

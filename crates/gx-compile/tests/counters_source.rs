@@ -57,6 +57,7 @@ fn an_ability_counts_the_source() {
 fn a_trigger_row_needs_an_event_that_is_not_a_departure() {
     let st = Subtypes::default();
     trigger_row(&step(), &body(Counter::Charge), &st).expect("an upkeep trigger");
+    trigger_row(&step(), &body(Counter::PlusOne), &st).expect("an upkeep +1/+1 trigger");
     let dies = TriggerEvent::ZoneChange {
         from: Some(Zone::Battlefield),
         to: Zone::Graveyard,

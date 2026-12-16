@@ -65,11 +65,15 @@ fn routine_of(
     let became = routine::became_in(ev);
     match once_ix {
         _ if held => routine::compile_trigger_held(body, st, became),
-        Some(ix) => routine::compile_trigger_once(body, st, became, ix),
-        None if is_own_cast(ev) => {
+        Some(ix) => routine::follow::with_source_live(ev, || {
+            routine::compile_trigger_once(body, st, became, ix)
+        }),
+        None if is_own_cast(ev) => routine::follow::with_source_live(ev, || {
             routine::copy_spell::own_cast(|| routine::compile_trigger(body, st, became))
+        }),
+        None => {
+            routine::follow::with_source_live(ev, || routine::compile_trigger(body, st, became))
         }
-        None => routine::compile_trigger(body, st, became),
     }
 }
 

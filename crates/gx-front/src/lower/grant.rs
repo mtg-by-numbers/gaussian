@@ -258,6 +258,12 @@ fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal>
                 k
             },
         )),
+        // CR 702.52a, 113.10: a static granting dredge lowers to the granted
+        // keyword ability; `gx-compile::mech::dredge::grant` compiles the
+        // graveyard-land static and refuses any other scope or effect.
+        (Some("Dredge"), ab @ Ability::Keyword(Keyword::Dredge(_))) => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
         (n, _) => Err(format!("shape:granted {}", n.unwrap_or("?"))),
     }
 }

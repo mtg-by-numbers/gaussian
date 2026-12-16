@@ -262,8 +262,9 @@ pub(super) fn read(
             Ok(format!("r{d}"))
         }
         // CR 603.10a: the +1/+1 counters the source had as its own leave
-        // occurred, carried in the pending row's amount.
-        ObjRef::Source if k == Counter::PlusOne && t.trigger => {
+        // occurred, carried in the pending row's amount. Non-departure triggers
+        // (`follow::source_live`) fall through to `COUNT_COUNTERS` on `ctx.self`.
+        ObjRef::Source if k == Counter::PlusOne && t.trigger && !super::follow::source_live() => {
             c.reads_counters_lki = true;
             Ok("ctx.event_n".into())
         }
@@ -271,6 +272,12 @@ pub(super) fn read(
         // on the battlefield and, once it left, the count its ability's
         // last-known row holds (`COUNT_COUNTERS` reads either).
         ObjRef::Source => {
+            if t.trigger
+                && k == Counter::PlusOne
+                && crate::toggle::on("trigger-source-counters-zero")
+            {
+                return Ok("#0".into());
+            }
             let id = counter::of(k)?;
             let d = t.reg()?;
             t.lines
