@@ -7,10 +7,10 @@ cites 702.22h
 source cr-rule 702.22h
 seats 4
 format commander
-tag combat keyword multiplayer
-def "Stand-in Banner" creature 2/2 keywords banding
-def "Stand-in Squire" creature 2/2
-def "Stand-in Wall" creature 0/4
+tag combat keyword oracle multiplayer
+def "Stand-in Banner" oracle 1c6c1604-0724-40b1-9df6-71e57e5063c9
+def "Stand-in Squire" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
 
 [setup]
 card p1 battlefield "Stand-in Banner" as @b1

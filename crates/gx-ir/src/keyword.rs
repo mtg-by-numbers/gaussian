@@ -243,6 +243,9 @@ pub enum Keyword {
     /// 701.49d: a dungeon only a venture that names it may begin; a free venture
     /// never offers it. The release's flag of the dungeon, never a card's name.
     VentureOnlyByName,
+    // #5305 (D-LABEL append)
+    /// 702.22a: banding.
+    Banding,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

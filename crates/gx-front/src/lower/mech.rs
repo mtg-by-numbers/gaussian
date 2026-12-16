@@ -96,6 +96,7 @@ pub const MECHANICS: &[&str] = &[
     "Station",
     "Daybound",
     "Nightbound",
+    "Banding",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -661,6 +662,8 @@ fn plain_keyword(name: &str) -> Option<Keyword> {
         "Nightbound" => Keyword::Nightbound,
         // CR 702.179a: start your engines! (a second instance is redundant).
         "StartYourEngines" => Keyword::StartYourEngines,
+        // CR 702.22a: banding (CR 702.22m: a second instance is redundant).
+        "Banding" => Keyword::Banding,
         _ => return None,
     })
 }

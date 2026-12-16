@@ -1,9 +1,8 @@
 // group: Cr702Band + HOMES + SCOPED + POINTS
-//! `gx-scenario::run::engine::mutant::cr_702_band`: wrong engines for the band
-//! choice at the declaration of attackers and the block spread (CR 508.1e,
-//! 702.22c, 702.22d, 702.22h, 702.22i). Each
-//! variant turns on a cold `gx_state::mutant::on` point in
-//! `gx-core::control::combat::band`. Compiled in a debug build only.
+//! `gx-scenario::run::engine::mutant::cr_702_band`: wrong engines for banding
+//! (CR 508.1e, 702.22c, 702.22d, 702.22h, 702.22i, 702.22j, 702.22k). Each
+//! variant turns on a cold `gx_state::mutant::on` point in `gx-core`. Compiled
+//! in a debug build only.
 
 group! {
     Cr702Band;
@@ -16,6 +15,12 @@ group! {
     /// An effect that makes one band member blocked blocks that member only
     /// (CR 702.22i).
     EffectBlocksOneMember,
+    /// An attacker blocked by a creature with banding is still assigned by its
+    /// controller instead of the defending player (CR 702.22j).
+    BandingAttackerAssignIgnored,
+    /// A blocker blocking a creature with banding is still assigned by its
+    /// controller instead of the active player (CR 702.22k).
+    BandingBlockerAssignIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +29,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BandTakesAnyPlain, "band-takes-any-plain"),
     (M::BlockStaysOnOneMember, "band-block-not-spread"),
     (M::EffectBlocksOneMember, "band-blocked-not-spread"),
+    (M::BandingAttackerAssignIgnored, "banding-attacker-assign-ignored"),
+    (M::BandingBlockerAssignIgnored, "banding-blocker-assign-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -52,6 +59,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.22i"],
         &["an-effect-that-blocks-one-band-member-blocks-the-whole-band"],
     ),
+    (
+        M::BandingAttackerAssignIgnored,
+        &["702.22j"],
+        &["a-real-banding-blocker-lets-the-defender-assign-attacker-damage"],
+    ),
+    (
+        M::BandingBlockerAssignIgnored,
+        &["702.22k"],
+        &["a-real-attacking-band-lets-the-attacker-assign-blocker-damage"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -60,4 +77,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BandTakesAnyPlain, "gx-core::control::combat"),
     (M::BlockStaysOnOneMember, "gx-core::control::combat"),
     (M::EffectBlocksOneMember, "gx-core::exec::enter_blocking"),
+    (M::BandingAttackerAssignIgnored, "gx-core::control::combat"),
+    (M::BandingBlockerAssignIgnored, "gx-core::control::combat"),
 ];
