@@ -239,6 +239,7 @@ files! {
     performed = "performed.rs",
     permit_moved = "permit_moved.rs",
     phasing = "phasing.rs",
+    pick_read = "pick_read.rs",
     play_cards = "play_cards.rs",
     play_permits = "play_permits.rs",
     player_event_subject = "player_event_subject.rs",

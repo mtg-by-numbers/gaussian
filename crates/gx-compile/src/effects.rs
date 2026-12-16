@@ -86,8 +86,7 @@ pub const CAST_FREE: u16 = 1;
 /// face is legally and affordably castable.
 pub const CAST_MAY: u16 = 2;
 /// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
-/// choice when there are two or more (`gx_core::exec::cast_flag::ONE`;
-/// CR 608.2g, 608.2d).
+/// choice when there are two or more (`gx_core::exec::cast_flag::ONE`; CR 608.2g, 608.2d).
 pub const CAST_ONE: u16 = 64;
 
 /// The registers an X pump's two numbers are loaded into just before its
@@ -187,6 +186,7 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::Manifested(k) => t.made_operand(*k)?,
         ObjRef::Exiled(k) => t.exiled_operand(*k)?,
         ObjRef::Returned(k) => t.returned_operand(*k)?,
+        ObjRef::Picked(k) => t.picked_operand(*k)?,
     })
 }
 

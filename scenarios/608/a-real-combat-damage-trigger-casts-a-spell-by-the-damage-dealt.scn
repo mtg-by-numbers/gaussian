@@ -1,0 +1,70 @@
+# Four seats. A real creature (Oracle id eae3e762-dacd-4bd2-923c-3abb5ceb729a)
+# with power 4: when it deals combat damage, its controller may cast a sorcery
+# card from hand with mana value no greater than that damage without paying
+# its mana cost (the spell's own prowess trigger resolves first). The damage is the trigger's event amount, read once when the
+# effect is applied (CR 608.2h): with 4 damage dealt the mana value 2 sorcery
+# is offered and the mana value 6 one is not.
+scenario a-real-combat-damage-trigger-casts-a-spell-by-the-damage-dealt
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Stand-in Raider" oracle eae3e762-dacd-4bd2-923c-3abb5ceb729a
+def "Stand-in Boon" oracle 30870ee5-6ad7-48a9-983e-d3b018f2344f
+def "Stand-in Feast" oracle 779d3e58-de06-44be-98f8-f05f7711ecb2
+
+[setup]
+card p1 battlefield "Stand-in Raider" as @raider
+card p1 hand "Stand-in Boon" as @cheap
+card p1 hand "Stand-in Feast" as @dear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @cheap
+not-offered choose @dear
+
+[actions]
+p1 choose @cheap
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dear hand
+zone @cheap graveyard
+life p1 44

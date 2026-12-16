@@ -1,0 +1,59 @@
+//! `gx-prog::filter::host_ref`: the object the ability's source is attached to,
+//! or last was (CR 301.5, 303.4, 608.2h), as a filter reads it
+//! ([`atom::HOST_REF`](super::atom::HOST_REF)): the object itself (value 0) and
+//! a creature type it shares with the candidate (value 1; CR 205.3m).
+
+use super::{ALL_CREATURE_SUBTYPE, Candidate, FilterCx, ObjectSubtypes};
+
+/// [`atom::HOST_REF`](super::atom::HOST_REF) value: the candidate is the host.
+pub const IS_HOST: i16 = 0;
+/// [`atom::HOST_REF`](super::atom::HOST_REF) value: the candidate shares a creature type with the host.
+pub const SHARES_CREATURE_TYPE: i16 = 1;
+
+/// The host as the context holds it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct HostRef {
+    /// The host as an object reference (`ObjRef::to_u32`), 0 for none.
+    pub obj: u32,
+    /// Its creature type ids, empty cells 0, and [`ALL_CREATURE_SUBTYPE`] when it has
+    /// every creature type (CR 702.73a). Non-creature subtypes are left out.
+    pub creature_types: ObjectSubtypes,
+}
+
+impl HostRef {
+    /// No host.
+    pub const EMPTY: Self = Self {
+        obj: 0,
+        creature_types: [0; super::OBJECT_SUBTYPE_CELLS],
+    };
+
+    /// Whether atom `value` holds for candidate `c` (before the atom's own `EQ`/`NE`).
+    pub(super) fn holds(&self, value: i16, c: &Candidate) -> bool {
+        if self.obj == 0 {
+            return false;
+        }
+        match value {
+            IS_HOST => c.obj == self.obj,
+            SHARES_CREATURE_TYPE => {
+                let any = |s: &ObjectSubtypes| s.iter().any(|&id| id != 0);
+                // CR 702.73a: an object with every creature type shares one with any
+                // object that has a creature type.
+                let (all_c, all_h) = (
+                    c.subtypes.contains(&ALL_CREATURE_SUBTYPE),
+                    self.creature_types.contains(&ALL_CREATURE_SUBTYPE),
+                );
+                (all_c && any(&self.creature_types))
+                    || (all_h && any(&c.subtypes))
+                    || c.subtypes
+                        .iter()
+                        .any(|&id| id != 0 && self.creature_types.contains(&id))
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Whether atom `a` of a filter holds for `c` in `cx`.
+pub(super) fn eval(value: i16, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
+    (i16::from(cx.host.holds(value, c)), 1)
+}

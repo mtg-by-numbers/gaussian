@@ -141,7 +141,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FillFrameSkipsRegisters,
         &["608.2h"],
-        &["a-search-reads-a-count-once"],
+        &[
+            "a-search-reads-a-count-once",
+            "a-real-combat-damage-trigger-puts-a-card-by-the-damage-dealt",
+        ],
     ),
     (
         M::PropOfDropsLki,

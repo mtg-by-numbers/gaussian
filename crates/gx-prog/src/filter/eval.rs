@@ -109,6 +109,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             ),
             1,
         )),
+        // CR 301.5, 608.2h, 205.3m: the host, or a creature type shared with it.
+        atom::HOST_REF => Some(super::host_ref::eval(a.value, c, cx)),
         // CR 201.2a, 105.2, 205.2a: a name, a colour or a card type in common with earlier target `value`.
         atom::SHARES_NAME | atom::SHARES_COLOUR | atom::SHARES_TYPE => Some(shares_sig(a, c, cx)),
         // CR 702.51a: a keyword family of the candidate's face.

@@ -262,7 +262,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             match source {
                 ObjRef::Source => unprev(Effect::Damage { to, amount }),
                 // CR 120.2, 120.3: the object itself deals the damage.
-                source @ (ObjRef::Target(_) | ObjRef::EventSubject) => {
+                source @ (ObjRef::Target(_) | ObjRef::EventSubject | ObjRef::Picked(_)) => {
                     unprev(Effect::DamageFrom { source, to, amount })
                 }
                 // Neither is an object a damage instruction can name.
@@ -377,6 +377,7 @@ pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect
         .or_else(|| super::lanes::prevent_source::pair(ins, i))
         .or_else(|| super::lanes::coin_flip::pair(ins, i))
         .or_else(|| super::lanes::meld_chain::triple(ins, i))
+        .or_else(|| super::lanes::pick_read::pair(ins, i))
 }
 
 /// Lowers a slice of `Instruction` values (shared by [`body`] and

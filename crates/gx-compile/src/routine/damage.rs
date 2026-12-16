@@ -85,6 +85,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             to,
             amount: n,
         } => return by_event_subject(to, n, c, t),
+        // CR 608.2c, 120.2: the permanent the body's pick chose deals the damage.
+        Effect::DamageFrom {
+            source: ObjRef::Picked(k),
+            to,
+            amount: n,
+        } => (t.picked_operand(*k)?, to, n),
         Effect::DamageFrom { .. } => return Err("compile:damage source".into()),
         _ => return Err("compile:damage op".into()),
     };

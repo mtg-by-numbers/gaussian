@@ -447,7 +447,7 @@ fn x_cost_with_x_targets_compiles() {
 
 /// CR 601.2c, 601.2f, 118.9d, 903.4: `Casting::PerTarget` compiles to one
 /// `flag::PER_TARGET` record with its pips and `beyond`, contributes its
-/// colours to colour identity, refuses non-mana parts in PR 1, and compiles on
+/// colours to colour identity, holds a fixed life payment as its life leg (CR 119.4), refuses other parts, and compiles on
 /// real release cards.
 #[test]
 fn per_target_mana_compiles_and_contributes_colour_identity() {
@@ -467,9 +467,13 @@ fn per_target_mana_compiles_and_contributes_colour_identity() {
     let [rec] = row.casting.records.as_slice() else { panic!("one record") };
     assert_eq!((rec.flags, rec.beyond, rec.pips), (flag::PER_TARGET, 1, [0, 1, 0, 0, 0, 0, 0, 1]));
     assert_eq!(row.identity, 1 << 1);
+    let life = layout::compile(&mk(vec![CostPart::PayLife(Value::Fixed(3))]), &Subtypes::default())
+        .expect("ok");
+    let [rec] = life.casting.records.as_slice() else { panic!("one record") };
+    assert_eq!((rec.flags, rec.alt.kind, rec.alt.n), (flag::PER_TARGET, gx_prog::spell::leg::LIFE, 3));
     assert_eq!(
-        layout::compile(&mk(vec![CostPart::PayLife(Value::Fixed(3))]), &Subtypes::default())
-            .expect_err("refused in PR 1"),
+        layout::compile(&mk(vec![CostPart::PayLife(Value::X)]), &Subtypes::default())
+            .expect_err("refused"),
         "engine:per-target cost"
     );
     let Some(dir) = ogram::default_dir() else {
@@ -479,14 +483,15 @@ fn per_target_mana_compiles_and_contributes_colour_identity() {
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let cards = lower::cached_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
-    for (id, want) in [
-        ("925a0b9b-a1fa-4aad-89d9-e2698ac3582f", [1, 0, 0, 0, 0, 0, 0, 2]),
-        ("8ac493f2-9519-44d7-b6ac-8c020ad2cede", [0, 0, 0, 0, 1, 0, 0, 2]),
-        ("5b01acaf-bcf4-4ac1-ac62-2f25a45c2589", [0, 0, 0, 0, 1, 0, 0, 1]),
+    for (id, beyond, want) in [
+        ("925a0b9b-a1fa-4aad-89d9-e2698ac3582f", 1, [1, 0, 0, 0, 0, 0, 0, 2]),
+        ("8ac493f2-9519-44d7-b6ac-8c020ad2cede", 1, [0, 0, 0, 0, 1, 0, 0, 2]),
+        ("5b01acaf-bcf4-4ac1-ac62-2f25a45c2589", 1, [0, 0, 0, 0, 1, 0, 0, 1]),
+        ("df032801-fccf-4bff-aa88-d01650b6c81e", 0, [0; 8]),
     ] {
         let l = cards.iter().find(|l| l.oracle_id == id).unwrap_or_else(|| panic!("{id}"));
         let row = layout::compile(&l.card, &st).unwrap_or_else(|e| panic!("{id}: {e}"));
         let rec = row.casting.records.iter().find(|r| r.per_target()).expect("PER_TARGET");
-        assert_eq!((rec.beyond, rec.pips), (1, want), "{id}");
+        assert_eq!((rec.beyond, rec.pips), (beyond, want), "{id}");
     }
 }

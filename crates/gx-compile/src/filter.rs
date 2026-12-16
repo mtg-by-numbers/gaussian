@@ -339,6 +339,10 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
         ObjRef::Source if neg && site == Site::SpellTarget => Lit::True,
         ObjRef::Source => Lit::Atom(atom::SOURCE, op, 1),
         ObjRef::AttachedToSource => Lit::Atom(atom::ATTACHED, op, 1),
+        // CR 608.2h, 303.4: the host the source has or last had.
+        ObjRef::AttachedToSourceLki if site == Site::Routine => {
+            Lit::Atom(atom::HOST_REF, op, pf::host_ref::IS_HOST)
+        }
         ObjRef::SourceCard | ObjRef::SourceBecame => Lit::Atom(atom::SOURCE_CARD, op, 1),
         ObjRef::Target(i) => relation::compile(i, neg, site)?,
         ObjRef::EventSubject => Lit::Atom(atom::EVENT_OBJECT, op, 1),
@@ -458,7 +462,7 @@ pub(super) fn literal(
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
-        Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg)?,
+        Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
         Filter::CastFrom(z) if site == Site::SpellCost => {
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)

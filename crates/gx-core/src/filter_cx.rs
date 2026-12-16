@@ -19,6 +19,7 @@ use gx_view::derive::Buffer;
 
 use crate::control::{Ctx, GameStore, StepError};
 
+mod host;
 mod read;
 pub(crate) mod regs;
 pub(crate) mod targets;
@@ -92,6 +93,7 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
 ) {
     cx.meld_name = meld_name(g, prog, f, cx.source);
     cx.source_name = source_name(g, v, prog, f, cx.source, q);
+    cx.host = host::fill(g, v, prog, f, cx.source);
 }
 
 /// The filter context for testing `f` for a spell or ability controlled by

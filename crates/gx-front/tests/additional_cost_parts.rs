@@ -373,8 +373,8 @@ fn sacrifice_x_lowers_to_a_sacrifice_x_part() {
 }
 
 /// CR 601.2c, 601.2f, 118.9d: mana "for each target beyond the first" lowers
-/// to `PerTarget` (including release cards), while a non-mana per-target part
-/// refuses `shape:per-target cost parts` until PR 2.
+/// to `PerTarget` (including release cards), a fixed life payment too (CR 119.4),
+/// while any other per-target part refuses `shape:per-target cost parts`.
 #[test]
 fn release_mana_per_target_costs_lower() {
     assert!(gx_front::lower::casting::KINDS.contains(&"CostRepetition::TargetsBeyond"));
@@ -386,8 +386,12 @@ fn release_mana_per_target_costs_lower() {
         vec![CostPart::Mana(gx_ir::cost::ManaCost { generic: 2, pips: [1, 0, 0, 0, 0, 0], ..Default::default() })]
     );
     let life_js = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"args":3,"kind":"Constant"}}]},"optional":false,"repetition":{"TargetsBeyond":0}}}"#;
+    let Casting::PerTarget { cost, beyond } = lowered(life_js) else { panic!("PerTarget") };
+    assert_eq!(beyond, 0);
+    assert_eq!(cost.parts, vec![CostPart::PayLife(gx_ir::value::Value::Fixed(3))]);
+    let sac_js = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count":1}}]},"optional":false,"repetition":{"TargetsBeyond":0}}}"#;
     assert_eq!(
-        gx_front::lower::casting::ability(&json(life_js)).expect("ok").expect_err("refused"),
+        gx_front::lower::casting::ability(&json(sac_js)).expect("ok").expect_err("refused"),
         "shape:per-target cost parts"
     );
     let Some(dir) = ogram::default_dir() else {
@@ -396,9 +400,8 @@ fn release_mana_per_target_costs_lower() {
     };
     let rel = Release::open(&dir).expect("release opens");
     let ix = Index::open(&rel).expect("index opens");
-    for id in ["925a0b9b-a1fa-4aad-89d9-e2698ac3582f", "8ac493f2-9519-44d7-b6ac-8c020ad2cede"] {
+    for id in ["925a0b9b-a1fa-4aad-89d9-e2698ac3582f", "8ac493f2-9519-44d7-b6ac-8c020ad2cede", "df032801-fccf-4bff-aa88-d01650b6c81e"] {
         let l = ix.lower_one(id).expect("ok").unwrap_or_else(|| panic!("{id} should lower"));
         assert!(format!("{:?}", l.card.abilities).contains("PerTarget"), "{id}");
     }
-    assert!(ix.lower_one("df032801-fccf-4bff-aa88-d01650b6c81e").expect("ok").is_none());
 }

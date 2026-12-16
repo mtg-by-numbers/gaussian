@@ -249,8 +249,7 @@ pub(crate) struct Text<'s> {
     /// Single-seat arms already emitted in the current union batch.
     batch_seats: Vec<PlayerRef>,
     /// Deferred `SHUFFLE` seat operands collected during a simultaneous batch
-    /// (`batched == true`), emitted right after the enclosing `BATCH_CLOSE`
-    /// (CR 701.24a, 701.24c).
+    /// (`batched == true`), emitted right after the enclosing `BATCH_CLOSE` (CR 701.24a, 701.24c).
     pub(super) after_batch: Vec<String>,
     /// The register holding target `i`'s original reference, taken before the
     /// first effect so a read after it moves uses the stale reference the
@@ -280,8 +279,7 @@ pub(crate) struct Text<'s> {
     /// The registers of the any-amount payment just compiled: the one that
     /// says it was paid, and the amount (`pay_any`).
     pub(super) pay_any: Option<(u8, u8)>,
-    /// The amount register the reflexive trigger being compiled carries
-    /// (`reflexive::line`).
+    /// The amount register the reflexive trigger being compiled carries (`reflexive::line`).
     pub(super) carry: Option<u8>,
     /// True while a `Library::Search`'s found set in `s0` is not yet consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
@@ -291,10 +289,11 @@ pub(crate) struct Text<'s> {
     pub(super) look_used: bool,
     /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
-    /// Result registers in body order: manifests, single-card top exiles, returns (`ObjRef::Returned`).
+    /// Result registers in body order: manifests, single-card top exiles, returns, picks.
     pub(super) made: Vec<u8>,
     pub(super) exiled: Vec<u8>,
     pub(super) returned: Vec<u8>,
+    pub(super) picked: Vec<u8>,
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
     pub(super) held: bool,
@@ -496,7 +495,8 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::CreateTokensBlocking(..)
         | Effect::CreateTokenCopiesAttacking(..)
         | Effect::PutAttached { .. }
-        | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
+        | Effect::AttachToChosen { .. }
+        | Effect::ChoosePermanent(..) => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
         _ => m1p::created::line(e, c, t)?,
     }
@@ -541,8 +541,7 @@ pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
 
 /// The intervening "if" a triggered ability's body tests when its event
 /// occurs (CR 603.4), for its trigger row (`layout::trigger_row`): the flow
-/// family's (`routine/flow.rs` `cond`), [`gx_prog::spell::Cond::NONE`]
-/// until it builds one.
+/// family's (`routine/flow.rs` `cond`), [`gx_prog::spell::Cond::NONE`] until it builds one.
 pub fn trigger_cond(b: &Body, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refusal> {
     flow::cond(b, None, st)
 }
@@ -664,6 +663,7 @@ fn new_text<'s>(
         made: Vec::new(),
         exiled: Vec::new(),
         returned: Vec::new(),
+        picked: Vec::new(),
         held: held_once.0,
         once: held_once.1,
         resolved: None,
