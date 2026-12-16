@@ -119,6 +119,9 @@ pub(super) fn apply_and_pend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     seat: u8,
     k: &mut usize,
 ) -> Result<(), StepError> {
+    // Read before the loop: a row is cleared as its attacker is applied.
+    let every = gx_state::mutant::on("exert-linked-trigger-for-every-attacker");
+    let any_val = every.then(|| other_exert_value(cx)).flatten();
     for i in 0..super::n_rows(cx.g) {
         let Some((obj, _)) = attacker(cx, i) else {
             continue;
@@ -130,6 +133,23 @@ pub(super) fn apply_and_pend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
                 (rec.owner == obj && rec.link == link::EXERT_ATTACK).then_some((j, rec.value))
             })
         }) else {
+            // Engine point `exert-linked-trigger-for-every-attacker` (debug
+            // builds only, CR 607.2h): an attacker that did not exert still
+            // pends the linked trigger when another attacker exerted.
+            if every
+                && let Some(val) = any_val
+                && let Some(ability) = ((val & 0xFF) as u8)
+                    .checked_sub(1)
+                    .and_then(|idx| linked_routine(cx, obj, idx))
+            {
+                let b = cx.batch()?;
+                crate::trigger::door::pend_row::<J, L, G>(
+                    (cx.g, cx.d, cx.log),
+                    (obj, seat, ability),
+                    b,
+                )
+                .map_err(crate::trigger::step_error)?;
+            }
             continue;
         };
         let routine = ((val & 0xFF) as u8)
@@ -164,4 +184,16 @@ pub(super) fn apply_and_pend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         }
     }
     Ok(())
+}
+
+/// The recorded value of any attack exert row (the debug-build engine point
+/// of CR 607.2h reads it for an attacker that did not exert).
+fn other_exert_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Option<u16> {
+    let r = cx.g.regions();
+    used_rows(r.links_free, r.links.len()).find_map(|j| {
+        let rec = r.links.get(j)?;
+        (rec.link == link::EXERT_ATTACK).then_some(rec.value)
+    })
 }
