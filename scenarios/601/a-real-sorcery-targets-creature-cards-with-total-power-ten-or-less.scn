@@ -1,0 +1,66 @@
+# Four seats. A real sorcery (Oracle id ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44)
+# puts any number of target creature cards with total power 10 or less from
+# its controller's graveyard onto the battlefield (CR 601.2c). Six
+# creature cards of power two are there, two of them with mana value one:
+# five fit (10) and the sixth is not offered. The sum is of power: a sum of
+# mana value would be 8 after the fifth and still offer the sixth.
+scenario a-real-sorcery-targets-creature-cards-with-total-power-ten-or-less
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target multiplayer
+def "Stand-in Reunion" oracle ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ally One" oracle 8bc7c769-33e0-4482-95fc-b344b772e174
+
+[setup]
+card p1 hand "Stand-in Reunion" as @reunion
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Bear" as @b
+card p1 graveyard "Stand-in Bear" as @c
+card p1 graveyard "Stand-in Bear" as @d
+card p1 graveyard "Stand-in Ally One" as @e
+card p1 graveyard "Stand-in Ally One" as @g
+card p1 graveyard "Stand-in Bear" as @f
+mana p1 {5}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reunion
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+p1 choose target @e
+
+[expect]
+decision p1 choose
+offered target @f
+offered target @g
+offered choose done
+
+[actions]
+p1 choose target @g
+
+[expect]
+not-offered target @f
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @e battlefield
+zone @g battlefield
+zone @f graveyard
+zone @reunion exile

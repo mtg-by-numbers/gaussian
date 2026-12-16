@@ -28,6 +28,7 @@ pub fn mode_places(ann: &Value, any_only: bool) -> usize {
         fixed: true,
         var: true,
         any_only,
+        totals: false,
     };
     (0..specs.len())
         .filter(|&s| var_of(&specs[s], allow).is_none())
@@ -43,6 +44,7 @@ pub fn mode_has_word(ann: &Value, any_only: bool) -> bool {
         fixed: true,
         var: true,
         any_only,
+        totals: false,
     };
     ann.get("targets")
         .and_then(Value::arr)
@@ -68,6 +70,7 @@ pub fn spread_mode(
         fixed: true,
         var: room.is_some(),
         any_only,
+        totals: false,
     };
     let spread = spread_specs(specs, allow, room.unwrap_or(MAX_TARGETS))?;
     let (mut ann, mut body) = (ann.clone(), body.clone());

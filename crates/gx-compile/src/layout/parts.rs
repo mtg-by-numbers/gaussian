@@ -599,6 +599,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     // `UpTo` slots into `KickedOnly`, so kicked optional words keep their mask.
     row.up_to = super::upto::mask(&b.targets) | extra;
     row.counts = super::upto::counts(b)?;
+    row.totals = super::upto::totals(b)?;
     // An X no mana symbol shows (CR 107.3a) bounds a count as well.
     let lx = crate::casting::xlife::of_row(row)?;
     if row.counts != 0 && row.x == 0 && !lx {

@@ -22,7 +22,7 @@ pub use recipient::Recipient;
 mod target;
 pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod body;
-pub use body::{Body, TargetCount, TargetRead};
+pub use body::{Body, TargetCount, TargetRead, TargetTotal, TotalCap, TotalProp};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 /// One effect instruction (CR 608.2c).

@@ -1,0 +1,58 @@
+# Four seats. A real creature card in its owner's graveyard (Oracle id
+# e790f7e6-45f5-45df-b8e5-bcbda4f69f8a) exiles itself as it pays its cost, and
+# returns any number of target artifact cards with total mana value 10 or less
+# from its controller's graveyard to the battlefield (CR 601.2c, 602.2b, 113.6b,
+# 601.2c). Of three three-mana artifacts (9), a two-mana one (11) is not
+# offered and a one-mana one (10) is; DONE after any number is legal.
+scenario a-real-graveyard-creature-returns-artifacts-of-total-mana-value-ten-or-less
+cites 601.2c 602.2b
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target activated zone multiplayer
+def "Stand-in Mentor" oracle e790f7e6-45f5-45df-b8e5-bcbda4f69f8a
+def "Stand-in Trinket One" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Trinket Two" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+def "Stand-in Trinket Three" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+
+[setup]
+card p1 graveyard "Stand-in Mentor" as @mentor
+card p1 graveyard "Stand-in Trinket Three" as @a
+card p1 graveyard "Stand-in Trinket Three" as @b
+card p1 graveyard "Stand-in Trinket Three" as @c
+card p1 graveyard "Stand-in Trinket Two" as @d
+card p1 graveyard "Stand-in Trinket One" as @e
+mana p1 {2}{G}{G}{W}{W}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mentor
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+
+[expect]
+decision p1 choose
+offered target @e
+not-offered target @d
+offered choose done
+
+[actions]
+p1 choose target @e
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mentor exile
+zone @a battlefield
+zone @c battlefield
+zone @e battlefield
+zone @d graveyard

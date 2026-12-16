@@ -42,6 +42,32 @@ pub fn counts_of(rows: &[Row], routine: u16) -> u16 {
     mask.unwrap_or(0)
 }
 
+/// The target-total caps of the spell, activated ability or trigger whose
+/// routine is `routine` among `rows` (`Program::target_totals`; CR 601.2c).
+pub fn totals_of(rows: &[Row], routine: u16) -> &[gx_prog::spell::TargetTotal] {
+    let row = |card: u16| rows.get(usize::from(card).checked_sub(1)?);
+    let got = if let Some((c, i)) = trigger_split(routine) {
+        row(c).and_then(|r| r.triggers.get(usize::from(i)).map(|t| &t.totals))
+    } else if let Some(k) = routine.checked_sub(ABILITIES) {
+        row(k / 8).and_then(|r| r.abilities.get(usize::from(k % 8)).map(|a| &a.totals))
+    } else if routine < statics::BASE {
+        row(routine).map(|r| &r.totals)
+    } else {
+        None
+    };
+    got.map_or(&[], Vec::as_slice)
+}
+
+/// Whether any spell, ability or trigger of `rows` has a target-total cap; read once, when
+/// the book is built (the environment asks per decision).
+pub fn any_totals(rows: &[Row]) -> bool {
+    rows.iter().any(|r| {
+        !r.totals.is_empty()
+            || r.abilities.iter().any(|a| !a.totals.is_empty())
+            || r.triggers.iter().any(|t| !t.totals.is_empty())
+    })
+}
+
 /// The target count the spell, activated ability or trigger whose routine is
 /// `routine` among `rows` reads from the game (`Program::trigger_count`); `None`
 /// for any other routine.
@@ -57,3 +83,26 @@ pub fn read_of(rows: &[Row], routine: u16) -> Option<gx_prog::spell::CountRead> 
         None
     }
 }
+
+/// `Program`'s target-count facts (up-to masks, counts, totals, read counts)
+/// from the rows of [`super::RealBook`], for its impl.
+macro_rules! count_methods {
+    ($s:ident) => {
+        fn up_to_targets(&$s, r: u16) -> u16 {
+            $crate::real::upto::of(&$s.rows, r)
+        }
+        fn target_counts(&$s, r: u16) -> u16 {
+            $crate::real::upto::counts_of(&$s.rows, r)
+        }
+        fn target_totals(&$s, r: u16) -> &[gx_prog::spell::TargetTotal] {
+            $crate::real::upto::totals_of(&$s.rows, r)
+        }
+        fn has_target_totals(&$s) -> bool {
+            $s.totals
+        }
+        fn trigger_count(&$s, r: u16) -> Option<gx_prog::spell::CountRead> {
+            $crate::real::upto::read_of(&$s.rows, r)
+        }
+    };
+}
+pub(crate) use count_methods;

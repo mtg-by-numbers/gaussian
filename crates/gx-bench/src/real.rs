@@ -124,6 +124,8 @@ pub struct RealBook {
     tally: gx_prog::spell::tally::Clamp,
     /// What only some programs count or read (`Program::has_crimes`, `has_turn_rules`).
     rare: rows::Rare,
+    /// Some row has a target-total cap (`Program::has_target_totals`), found once.
+    totals: bool,
     /// The dungeon faces' room graphs, by row (`Program::dungeons`; CR 309.2).
     dungeons: Vec<gx_prog::dungeon::Dungeon>,
 }
@@ -390,12 +392,7 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick { self.modes.pick_of_routine(routine) }
     modal::mode_methods!(self);
-    #[rustfmt::skip]
-    fn up_to_targets(&self, routine: u16) -> u16 { upto::of(&self.rows, routine) }
-    #[rustfmt::skip]
-    fn target_counts(&self, routine: u16) -> u16 { upto::counts_of(&self.rows, routine) }
-    #[rustfmt::skip]
-    fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead> { upto::read_of(&self.rows, routine) }
+    upto::count_methods!(self);
     fn mode_history(&self, routine: u16) -> u8 {
         self.modes.history_of_routine(routine)
     }
@@ -632,6 +629,7 @@ impl RealBook {
             dungeons,
             mana: mana.typed(&rows, &mech)?,
             rare: rows::Rare::of(&rows),
+            totals: upto::any_totals(&rows),
             mana_trigger: rows_of::mana_trigger(&rows),
             any_player: rows_of::any_player(&rows),
             triggers: rows.iter().any(|r| !r.triggers.is_empty()),
