@@ -497,6 +497,8 @@ pub(super) fn literal(
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
         }
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
+        // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
+        Filter::HasTargetMatching(_) => return Err("engine:filter spell targets site".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }

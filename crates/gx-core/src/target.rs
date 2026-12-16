@@ -21,6 +21,8 @@
 //! [`Target::YOURS`] also needs the object's controller to be the source's
 //! (CR 702.6a "creature you control").
 
+mod source_face;
+
 use gx_prog::filter::{self, Candidate, FilterCx};
 use gx_prog::spell::Target;
 use gx_state::event::EmitDerived;
@@ -582,7 +584,7 @@ fn source_colours_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
 ) -> u8 {
-    if let Some(e) = chars::get(&cx.d.view(), si) {
+    if let Some(e) = source_face::entry(cx, si) {
         return chars::colours(&e);
     }
     let (card, face) =
@@ -660,7 +662,7 @@ fn source_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(crate::act::ability_source_lki(cx.g, si as usize, src).map(|e| (e, src)));
     }
     cx.pull(ViewId::Chars)?;
-    if let Some(e) = chars::get(&cx.d.view(), si as usize) {
+    if let Some(e) = source_face::entry(cx, si as usize) {
         return Ok(Some((e, o)));
     }
     let prog = cx.env.derive.prog;
@@ -733,7 +735,7 @@ fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .map_or(0, |ch| chars::types(&ch)));
     }
     cx.pull(ViewId::Chars)?;
-    if let Some(e) = chars::get(&cx.d.view(), si as usize) {
+    if let Some(e) = source_face::entry(cx, si as usize) {
         return Ok(chars::types(&e));
     }
     Ok(s.map_or(0, |x| cx.env.derive.prog.face(x.card, x.face).types))

@@ -6,6 +6,7 @@
 //! "start": "upkeep"                       // the game begins at that step of seat 0's turn
 //! "setup": {"p0": {"battlefield": ["Walker"], "loyalty": {"Walker": 3}}}
 //! {"op": "assign", "seat": 0, "amounts": [2, 4]}   // one amount per decision, in order
+//! {"op": "order", "seat": 0, "row": 0}             // the trigger order decision (CR 603.3b)
 //! ```
 //!
 //! `start` is a step of the turn (default `main1`); a step before the draw gives
@@ -66,5 +67,18 @@ pub(super) fn assign_lines(step: &Value, h: &Handles, t: &mut String) -> Res<()>
         let n = a.int().filter(|n| *n >= 0);
         writeln!(t, "{who} choose {}", n.ok_or("an amount is not a number")?).unwrap();
     }
+    Ok(())
+}
+
+/// An `order` step: the seat answers a trigger order decision (CR 603.3b) with the row its pending trigger takes.
+pub(super) fn order_line(step: &Value, h: &Handles, t: &mut String) -> Res<()> {
+    let row = step.get("row").and_then(Value::int).filter(|n| *n >= 0);
+    writeln!(
+        t,
+        "{} order {}",
+        h.seat(step, "seat")?,
+        row.ok_or("`row` is not a row of the pending triggers")?
+    )
+    .unwrap();
     Ok(())
 }

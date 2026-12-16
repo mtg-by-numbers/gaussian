@@ -1,0 +1,65 @@
+# A real creature (Oracle id a9c2bf1b-2d5e-42c5-bc76-8429aaae161c) whose
+# activated ability chooses a creature type and then reads it: it reveals the
+# top card and keeps it only if it is a creature card of the chosen type. One
+# ability both causes the choice and refers to it, so it is linked to itself
+# (CR 607.1c) and reads only the choice made by this activation. The first
+# activation chooses Goblin and finds a Goblin; the second, on the seat's next
+# turn, chooses Elf and finds an Elf, not the Goblin chosen before.
+scenario an-ability-that-chooses-reads-only-its-own-choice
+cites 607.1c
+source cr-rule 607.1c
+seats 4
+format commander
+tag choice subtype activate oracle multiplayer
+def "Bloodline Reader" oracle a9c2bf1b-2d5e-42c5-bc76-8429aaae161c
+def "Goblin Raiders" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in AH" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Bloodline Reader" as @reader
+card p1 library "Goblin Raiders" as @goblin
+card p1 library "Filler Card" as @drawn
+card p1 library "Stand-in AH" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @reader
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose Goblin
+offered choose Elf
+
+[actions]
+p1 choose Goblin
+
+[expect]
+zone @goblin hand
+
+[actions]
+p1 pass-to p1 main2
+p1 pass-to p1 main1
+
+[expect]
+untapped @reader
+
+[actions]
+p1 activate @reader
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Elf
+
+[expect]
+zone @drawn hand
+zone @elf hand

@@ -479,6 +479,11 @@ pub enum Filter {
     /// (CR 105.1, 105.2): read from the battlefield as the filter is tested.
     /// Colourless is no colour, so a set with no colour is shared with by none.
     SharesColourAmong(ColourAmong),
+    // #5152 spell with a target that matches (D-LABEL append)
+    /// The spell has an object target that matches the filter (CR 115.1, 601.2c,
+    /// 115.9b): read where a cost is set, after targets are chosen (CR 601.2f).
+    /// Only a cost modifier's spell filter lowers it, as the whole filter.
+    HasTargetMatching(Box<Filter>),
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.

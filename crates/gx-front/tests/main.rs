@@ -90,6 +90,7 @@ files! {
     copy_trigger = "copy_trigger.rs",
     cost_branch = "cost_branch.rs",
     cost_object_power = "cost_object_power.rs",
+    cost_targets = "cost_targets.rs",
     count_distinct = "count_distinct.rs",
     counted_statics = "counted_statics.rs",
     counter_filter = "counter_filter.rs",
@@ -380,6 +381,7 @@ files! {
     warp = "warp.rs",
     while_source = "while_source.rs",
     yard_cast = "yard_cast.rs",
+    yard_pick = "yard_pick.rs",
     yard_static = "yard_static.rs",
     zone_replacements = "zone_replacements.rs",
 }

@@ -117,8 +117,9 @@ const SEAT_KEYS: [&str; 12] = [
     "tokens",
     "library_exact",
 ];
-const STEP_KEYS: [(&str, &[&str]); 12] = [
+const STEP_KEYS: [(&str, &[&str]); 13] = [
     ("assign", &["seat", "amounts"]),
+    ("order", &["seat", "row"]),
     ("move", &["seat", "card", "to"]),
     (
         "cast",
@@ -128,7 +129,7 @@ const STEP_KEYS: [(&str, &[&str]); 12] = [
     ),
     (
         "activate",
-        &["seat", "card", "targets", "ability", "answers"],
+        &["seat", "card", "targets", "ability", "x", "answers"],
     ),
     ("pass", &["seat"]),
     ("resolve", &["all", "seat", "answers"]),
@@ -530,6 +531,7 @@ fn step_line(step: &Value, h: &Handles, active: &str, t: &mut String) -> Res<()>
         .unwrap(),
         "move" => move_line(step, h, t)?,
         "assign" => setup::assign_lines(step, h, t)?,
+        "order" => setup::order_line(step, h, t)?,
         "pass-to" => {
             let to = str_of(step, "step");
             if !dsl::STEPS.contains(&to) {

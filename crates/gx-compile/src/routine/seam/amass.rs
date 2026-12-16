@@ -84,6 +84,13 @@ pub(in crate::routine) fn line(
     let grow = t.lines.len();
     t.lines.push(String::new());
     if let Some(r) = pin {
+        // Scoped wrong compile (CR 701.47c): the Army the body reads is set only
+        // when no choice was made, so a chosen Army is not "the Army you amassed".
+        if crate::toggle::on("amassed-army-unset-when-chosen") {
+            let at = t.lines.len();
+            t.lines.push(format!("JUMP_IF r{k}, #{}", at + 2));
+            t.lines.push(format!("JUMP #{}", at + 3));
+        }
         t.lines.push(format!("LOAD r{r}, r{o}"));
     }
     // Scoped wrong compile (CR 701.47a): the chosen Army gets no counters.
