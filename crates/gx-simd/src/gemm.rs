@@ -15,6 +15,31 @@ pub fn packed_len(n: usize, k: usize) -> usize {
     n.div_ceil(TILE) * (k / 4)
 }
 
+fn pack_full_tile(w: &[i8], row_base: usize, k: usize, tile_blks: &mut [Block]) {
+    for (g, blk) in tile_blks.iter_mut().enumerate() {
+        let g4 = 4 * g;
+        for (c, four) in blk.0.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let off = (row_base + c) * k + g4;
+            four.copy_from_slice(&w[off..off + 4]);
+        }
+    }
+}
+
+fn pack_tail_tile(w: &[i8], row_base: usize, n: usize, k: usize, tile_blks: &mut [Block]) {
+    for (g, blk) in tile_blks.iter_mut().enumerate() {
+        let g4 = 4 * g;
+        for (c, four) in blk.0.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let col = row_base + c;
+            if col < n {
+                let off = col * k + g4;
+                four.copy_from_slice(&w[off..off + 4]);
+            } else {
+                four.fill(0);
+            }
+        }
+    }
+}
+
 /// Lays out `w` (`n` rows of `k` weights, row-major: output by input) for
 /// `gemm`: tile `t` holds outputs `16t..16t+16`, its block `g` holds inputs
 /// `4g..4g+4` of each of them (`[n/16][k/4][16][4]`), the last tile's missing
@@ -26,14 +51,16 @@ pub fn pack(w: &[i8], n: usize, k: usize, out: &mut [Block]) -> Result<(), Shape
     len("w", n.checked_mul(k), w.len())?;
     len("packed", Some(packed_len(n, k)), out.len())?;
     let groups = k / 4;
-    for (i, blk) in out.iter_mut().enumerate() {
-        let (tile, g) = (i / groups, i % groups);
-        for (c, four) in blk.0.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let col = tile * TILE + c;
-            match w.get(col * k + 4 * g..col * k + 4 * g + 4) {
-                Some(src) if col < n => four.copy_from_slice(src),
-                _ => four.fill(0),
-            }
+    if groups == 0 {
+        return Ok(());
+    }
+    let full_tiles = n / TILE;
+    for (tile, tile_blks) in out.chunks_exact_mut(groups).enumerate() {
+        let row_base = tile * TILE;
+        if tile < full_tiles {
+            pack_full_tile(w, row_base, k, tile_blks);
+        } else {
+            pack_tail_tile(w, row_base, n, k, tile_blks);
         }
     }
     Ok(())

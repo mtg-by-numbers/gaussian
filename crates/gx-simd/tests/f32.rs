@@ -486,7 +486,18 @@ fn to_u7_and_adam_step_equal_scalar_at_every_level() {
 #[test]
 fn large_gemm_shapes_equal_scalar_at_every_level() {
     let mut r = Rng(12345);
-    for (m, k_dim, n) in [(17, 48, 64), (13, 256, 128), (23, 466, 128), (11, 128, 1)] {
+    for (m, k_dim, n) in [
+        (17, 48, 64),
+        (13, 256, 128),
+        (23, 466, 128),
+        (11, 128, 1),
+        (140, 48, 64),
+        (180, 48, 64),
+        (56, 464, 128),
+        (16, 416, 128),
+        (15, 112, 135),
+        (14, 48, 6),
+    ] {
         let x = r.vals(m * k_dim);
         let w = r.vals(n * k_dim);
         let b = r.vals(n);
