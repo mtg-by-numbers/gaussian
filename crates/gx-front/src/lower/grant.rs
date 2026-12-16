@@ -29,11 +29,24 @@ const GRANTABLE: [&str; 8] = [
     "Frenzy",
 ];
 
-/// The mechanic's name of `a` (unwrapping `WithPresentation`), if it is one.
-fn mechanic_name(mut a: &Value) -> Option<&str> {
+/// The ability under any `WithPresentation` wrapper (CR 207.2c: ability words
+/// and reminder wrappers have no rules meaning), plus whether a wrapper was
+/// peeled off.
+fn unwrap_presentation(mut a: &Value) -> (&Value, bool) {
+    let mut wrapped = false;
     while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
+        let Some(next) = args(a).get("ability") else {
+            break;
+        };
+        a = next;
+        wrapped = true;
     }
+    (a, wrapped)
+}
+
+/// The mechanic's name of `a` (unwrapping `WithPresentation`), if it is one.
+fn mechanic_name(a: &Value) -> Option<&str> {
+    let (a, _) = unwrap_presentation(a);
     (kind(a) == Some("Mechanic")).then(|| args(a).get("mechanic").and_then(Value::str))?
 }
 
@@ -136,66 +149,78 @@ fn inner_rules(
 
 /// The change a `GrantAbility` node's payload `a` lowers to.
 pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
-    match kind(a) {
+    let (inner, wrapped) = unwrap_presentation(a);
+    match kind(inner) {
         Some("Activated" | "Triggered") => {
-            super::ability::ability(a).map(|x: Ability| Change::GrantAbility(Box::new(x)))
+            // CR 207.2c: an ability word or presentation wrapper has no rules
+            // meaning; the granted ability lowers like the bare one. Wrong
+            // lowering (scenario mutant): the wrapper is kept instead of
+            // unwrapped, so the grant gives no ability (a +0/+0).
+            if wrapped && crate::toggle::on("granted-presentation-kept") {
+                return Ok(Change::Pump {
+                    power: gx_ir::change::Amount::Fixed(0),
+                    toughness: gx_ir::change::Amount::Fixed(0),
+                });
+            }
+            super::ability::ability(inner).map(|x: Ability| Change::GrantAbility(Box::new(x)))
         }
-        // CR 113.10, 613.1f: a granted keyword mechanic that lowers to a
-        // triggered ability is the same ability with the grantee as its
-        // source (CR 113.10b). Only the mechanics in `GRANTABLE` are served;
-        // any other is refused by name (`shape:granted <mechanic>`).
-        Some("Mechanic" | "WithPresentation") => match super::mech::ability(a) {
-            // CR 702.22a, 613.1f: granted banding is a layer-6 keyword bit.
-            Some(Ok(Ability::Keyword(Keyword::Banding))) => {
-                Ok(Change::GrantKeyword(Keyword::Banding))
-            }
-            Some(Ok(
-                ab @ (Ability::Triggered { .. }
-                | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad)),
-            )) => match mechanic_name(a) {
-                Some(n) if GRANTABLE.contains(&n) => Ok(Change::GrantAbility(Box::new(
-                    if crate::toggle::on("granted-mechanic-body-dropped") {
-                        // The wrong compile: the trigger fires and does nothing.
-                        match ab {
-                            Ability::Triggered { event, .. } => Ability::Triggered {
-                                event,
-                                body: Default::default(),
-                            },
-                            other => other,
-                        }
-                    } else {
-                        ab
-                    },
-                ))),
-                n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
-            },
-            // CR 614.1c, 702.136a, 702.98a, 702.155a: a granted "as it enters"
-            // choice lowers to the entry the mechanic prints; the compile reads
-            // it as a grant on how the objects of the static enter.
-            Some(Ok(ab @ (Ability::Enter(_) | Ability::Keyword(Keyword::ReadAhead)))) => {
-                match mechanic_name(a) {
-                    Some("Riot" | "Unleash" | "ReadAhead") => {
-                        Ok(Change::GrantAbility(Box::new(ab)))
+        Some("Mechanic") => granted_mechanic(inner),
+        _ => Err("Change::GrantAbility".to_owned()),
+    }
+}
+
+/// CR 113.10, 613.1f: a granted keyword mechanic that lowers to a triggered
+/// ability is the same ability with the grantee as its source (CR 113.10b).
+/// Only the mechanics in `GRANTABLE` (plus the proved entry, toxic, banding,
+/// outlast and phasing cases) are served; any other is refused by name
+/// (`shape:granted <mechanic>`).
+fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
+    match super::mech::ability(inner) {
+        // CR 702.22a, 613.1f: granted banding is a layer-6 keyword bit.
+        Some(Ok(Ability::Keyword(Keyword::Banding))) => Ok(Change::GrantKeyword(Keyword::Banding)),
+        Some(Ok(
+            ab @ (Ability::Triggered { .. }
+            | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad)),
+        )) => match mechanic_name(inner) {
+            Some(n) if GRANTABLE.contains(&n) => Ok(Change::GrantAbility(Box::new(
+                if crate::toggle::on("granted-mechanic-body-dropped") {
+                    // The wrong compile: the trigger fires and does nothing.
+                    match ab {
+                        Ability::Triggered { event, .. } => Ability::Triggered {
+                            event,
+                            body: Default::default(),
+                        },
+                        other => other,
                     }
-                    n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
-                }
-            }
-            // CR 702.164a-b, 613.1f: toxic is a valued keyword whose instances
-            // add, not a trigger; lower to `Change::GrantKeyword(Keyword::Toxic(n))`.
-            Some(Ok(Ability::Keyword(Keyword::Toxic(n)))) => {
-                let n = if crate::toggle::on("granted-toxic-always-one") {
-                    1
                 } else {
-                    n
-                };
-                Ok(Change::GrantKeyword(Keyword::Toxic(n)))
-            }
-            Some(Ok(ab @ (Ability::Activated { .. } | Ability::Keyword(_)))) => {
-                unit_or_activated(mechanic_name(a), ab)
-            }
-            Some(Err(r)) => Err(r),
-            _ => Err("Change::GrantAbility".to_owned()),
+                    ab
+                },
+            ))),
+            n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
         },
+        // CR 614.1c, 702.136a, 702.98a, 702.155a: a granted "as it enters"
+        // choice lowers to the entry the mechanic prints; the compile reads
+        // it as a grant on how the objects of the static enter.
+        Some(Ok(ab @ (Ability::Enter(_) | Ability::Keyword(Keyword::ReadAhead)))) => {
+            match mechanic_name(inner) {
+                Some("Riot" | "Unleash" | "ReadAhead") => Ok(Change::GrantAbility(Box::new(ab))),
+                n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
+            }
+        }
+        // CR 702.164a-b, 613.1f: toxic is a valued keyword whose instances
+        // add, not a trigger; lower to `Change::GrantKeyword(Keyword::Toxic(n))`.
+        Some(Ok(Ability::Keyword(Keyword::Toxic(n)))) => {
+            let n = if crate::toggle::on("granted-toxic-always-one") {
+                1
+            } else {
+                n
+            };
+            Ok(Change::GrantKeyword(Keyword::Toxic(n)))
+        }
+        Some(Ok(ab @ (Ability::Activated { .. } | Ability::Keyword(_)))) => {
+            unit_or_activated(mechanic_name(inner), ab)
+        }
+        Some(Err(r)) => Err(r),
         _ => Err("Change::GrantAbility".to_owned()),
     }
 }

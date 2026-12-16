@@ -84,6 +84,11 @@ impl OracleBook {
         a
     }
     fn mutate_trigger<'a>(&self, mut t: Trigger<'a>) -> Trigger<'a> {
+        // CR 603.1: a real triggered ability never matches an event.
+        if self.mutation == Mutation::TriggersNeverMatch {
+            t.on = gx_prog::spell::On::Step(0xFF);
+            return t;
+        }
         // CR 511.2: a real "at end of combat" row is heard in the end step, or
         // (as the hand-built word is) in the second main phase.
         if t.on == gx_prog::spell::On::Step(8) {
