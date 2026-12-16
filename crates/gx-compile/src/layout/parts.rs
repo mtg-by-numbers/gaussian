@@ -513,6 +513,16 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                 a.iter()
                     .for_each(|v| walk_gift_targets(v, in_gift, outside));
             }
+            Effect::GainControlThen(p, o, v) => {
+                gift_decider(*p, in_gift, outside);
+                if !in_gift
+                    && let gx_ir::filter::ObjRef::Target(i) = *o
+                    && i < 8
+                {
+                    *outside |= 1u8 << i;
+                }
+                walk_gift_targets(v, in_gift, outside);
+            }
             Effect::ChooseOne(a) | Effect::MayElse(a) | Effect::MayCast(a) => a
                 .iter()
                 .for_each(|v| walk_gift_targets(v, in_gift, outside)),

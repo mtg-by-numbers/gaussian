@@ -184,6 +184,7 @@ files! {
     freerunning = "freerunning.rs",
     fx10_layout = "fx10_layout.rs",
     fx10_layout_pool = "fx10_layout_pool.rs",
+    gain_control_then = "gain_control_then.rs",
     game_end_prohibition = "game_end_prohibition.rs",
     gift = "gift.rs",
     graft = "graft.rs",

@@ -111,6 +111,7 @@ gx_tests(
         "pay_by_doing",
         "pay_choose_value",
         "pay_forage",
+        "pay_gain_control",
         "pay_hand_top",
         "pool_digital_default",
         "prepare_cards",

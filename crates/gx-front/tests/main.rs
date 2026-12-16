@@ -246,6 +246,7 @@ files! {
     pay_by_doing = "pay_by_doing.rs",
     pay_choose_value = "pay_choose_value.rs",
     pay_forage = "pay_forage.rs",
+    pay_gain_control = "pay_gain_control.rs",
     pay_hand_top = "pay_hand_top.rs",
     performed = "performed.rs",
     permit_moved = "permit_moved.rs",

@@ -79,6 +79,11 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         Effect::DieExileMatching { objects } | Effect::OwnersGainControl(objects) => {
             filter(objects, seen)
         }
+        Effect::GainControlThen(p, o, v) => {
+            player_ref(*p, seen);
+            obj_ref(*o, seen);
+            super::effects(v, seen);
+        }
         Effect::CreateTokenCopies(k) => {
             match k.of {
                 ObjRef::Paid(p) if p < 8 => seen.paid_held.1 |= 1 << p,
