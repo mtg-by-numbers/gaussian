@@ -39,6 +39,8 @@
 //! specified (they differ between CPUs). The trainer refuses one with
 //! [`finite`] rather than carry it.
 
+mod qat;
+
 use crate::gemm::len;
 use crate::{Dims, Level, ShapeError};
 
@@ -257,6 +259,64 @@ pub fn to_u7_f32(level: Level, x: &[f32], out: &mut [f32]) -> Result<(), ShapeEr
     Ok(())
 }
 
+/// `out[i] = f32::from(src[i] & 0x7f) / 127.0`.
+pub fn expand_u7(level: Level, src: &[u8], out: &mut [f32]) -> Result<(), ShapeError> {
+    len("out", Some(src.len()), out.len())?;
+    run!(level, expand_u7(src, out));
+    Ok(())
+}
+
+/// Output buffers for one fused [`requant_act`] pass.
+pub struct RequantOut<'a> {
+    /// Quantised `u8` activations in `0..=127`.
+    pub out_u8: &'a mut [u8],
+    /// Dequantised float activations `f32::from(out_u8[i]) / 127.0`.
+    pub y: &'a mut [f32],
+    /// Straight-through clamp mask: `0 < acc[i] * mult < (127 << shift)`.
+    pub mask: &'a mut [bool],
+    /// Optional integer-valued float activations `f32::from(out_u8[i])`.
+    pub ints: Option<&'a mut [f32]>,
+}
+
+/// Fused QAT `requant` + clamp mask + `u7 / 127.0` + optional `u7 as f32` output.
+pub fn requant_act(
+    level: Level,
+    acc: &[i32],
+    mult: i32,
+    shift: u8,
+    out: RequantOut<'_>,
+) -> Result<(), ShapeError> {
+    if !(1..=62).contains(&shift) {
+        return Err(ShapeError::Shift(shift));
+    }
+    let n = acc.len();
+    len("out_u8", Some(n), out.out_u8.len())?;
+    len("y", Some(n), out.y.len())?;
+    len("mask", Some(n), out.mask.len())?;
+    if let Some(ref iv) = out.ints {
+        len("ints", Some(n), iv.len())?;
+    }
+    run!(level, requant_act(acc, mult, shift, out));
+    Ok(())
+}
+
+/// QAT weight quantisation + dequantisation for finite `src` and positive `scale`:
+/// `q_out[i] = round_half_away(f64::from(src[i]) / scale).clamp(-127, 127) as i8`
+/// and `deq_out[i] = (f64::from(q_out[i]) * scale) as f32`.
+pub fn quantize_i8_deq(
+    level: Level,
+    src: &[f32],
+    scale: f64,
+    q_out: &mut [i8],
+    deq_out: &mut [f32],
+) -> Result<(), ShapeError> {
+    let n = src.len();
+    len("q_out", Some(n), q_out.len())?;
+    len("deq_out", Some(n), deq_out.len())?;
+    run!(level, quantize_i8_deq(src, scale, q_out, deq_out));
+    Ok(())
+}
+
 /// Hyperparameters for one fused [`adam_step`] pass.
 #[derive(Clone, Copy, Debug)]
 pub struct AdamCfg {
@@ -372,6 +432,7 @@ pub fn ln(x: f32) -> f32 {
 /// level's code, so the same source compiles once per instruction set.
 pub(crate) mod spec {
     use super::LANES;
+    pub(crate) use super::qat::{expand_u7, quantize_i8_deq, requant_act};
     use crate::Dims;
 
     /// The fold: `l[j] = l[j] + l[j + w]` for `w = 8, 4, 2, 1`.
