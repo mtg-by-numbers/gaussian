@@ -1,0 +1,43 @@
+# Four seats. A real creature (Oracle id 7d1dbe80-9ad0-41ad-8ba6-e1094f596eaf)
+# taps to search its controller's library for any card, puts it into the
+# graveyard and shuffles, then grows by one counter when that card is an
+# instant or a sorcery. The card went to the graveyard as a new object
+# (CR 400.7) and the last instruction reads that object (CR 608.2c):
+# a creature card found fails the test, so the creature stays 3/3.
+scenario a-real-search-that-finds-a-creature-puts-no-counter-on-its-creature
+cites 701.23
+source cr-rule 701.23
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Loremage" oracle 7d1dbe80-9ad0-41ad-8ba6-e1094f596eaf
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Stand-in Loremage" as @mage
+card p1 library "Moss Bear" as @found
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @found
+
+[actions]
+p1 choose @found
+
+[expect]
+zone @found graveyard
+power @mage 3

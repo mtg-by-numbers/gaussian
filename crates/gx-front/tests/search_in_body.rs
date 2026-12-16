@@ -170,3 +170,43 @@ fn a_read_of_a_result_that_moved_nothing_found_refuses() {
         "shape:result after"
     );
 }
+
+/// "If it's a sorcery card, gain 1 life": a condition on the found card read
+/// after its put (CR 400.7, 608.2c), the set of what that put moved that
+/// passes the filter, at least one.
+fn if_found_is(res: u32, of: u32) -> String {
+    format!(
+        r#"{{"kind":"If","args":{{"condition":{{"kind":"ObjectMatches","args":{{"filter":{{"kind":"CardType","args":"Sorcery"}},"object":{{"kind":"Result","args":{{"index":0,"phase":"After","result":{of}}}}}}}}},"otherwise":{{"instructions":[]}},"then":{{"instructions":[{}]}}}}}}"#,
+        gain(res)
+    )
+}
+
+#[test]
+fn an_if_on_the_found_card_tests_what_the_put_moved() {
+    use gx_front::ir::filter::Filter;
+    use gx_front::ir::flow::Cond;
+    use gx_front::ir::value::{Cmp, Value as Num};
+    let body = [search(0), put(1, 0), shuffle(2), if_found_is(3, 1)].join(",");
+    let Ability::Spell(b) = ability::ability(&spell(&body)).expect("lowers") else {
+        panic!("not a spell");
+    };
+    let cond = b.effects.iter().find_map(|e| match e {
+        Effect::If { cond, .. } => Some(cond.clone()),
+        _ => None,
+    });
+    let moved = ObjSet::MovedWhere(1, Box::new(Filter::Type(gx_front::ir::filter::CardType::Sorcery)));
+    assert_eq!(
+        cond,
+        Some(Cond::Compare(Num::Count(Box::new(moved)), Cmp::Ge, Num::Fixed(1)))
+    );
+}
+
+/// A condition on a result that is no search's put keeps the refusal.
+#[test]
+fn an_if_on_a_result_that_moved_nothing_found_refuses() {
+    let body = [search(0), put(1, 0), if_found_is(2, 0)].join(",");
+    assert_eq!(
+        ability::ability(&spell(&body)).unwrap_err(),
+        "shape:result after"
+    );
+}

@@ -13,6 +13,10 @@ group! {
     /// The card a search found is read after its put as no object, so the
     /// instruction that reads it acts on nothing (wrong, CR 400.7, 608.2c).
     FoundReadIsEmpty,
+    /// The card a search put into a graveyard or a hand is read after its put
+    /// as the card that left the library, an object that no longer exists, so
+    /// the test of "it" fails (wrong, CR 400.7, 608.2c).
+    FoundReadIsTheOldObject,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -32,12 +36,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-spell-that-searches-then-animates-the-found-land-reads-the-new-object",
         ],
     ),
+    (
+        M::FoundReadIsTheOldObject,
+        &["701.23"],
+        &["a-real-search-that-finds-a-sorcery-puts-a-counter-on-its-creature"],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::SearchResultTakesFirstSearch, "gx-front::lower::library"),
     (M::FoundReadIsEmpty, "gx-compile::routine::library"),
+    (M::FoundReadIsTheOldObject, "gx-compile::routine::library"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -45,5 +55,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::SearchResultTakesFirstSearch => "search-result-takes-first-search",
         M::FoundReadIsEmpty => "found-read-is-empty",
+        M::FoundReadIsTheOldObject => "found-read-is-the-old-object",
     }
 }
