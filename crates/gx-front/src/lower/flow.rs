@@ -485,6 +485,9 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     if let Some(v) = controls(c) {
         return controls_cond(&v);
     }
+    if let Some(cond) = super::found_read::cond(c) {
+        return cond;
+    }
     Ok(match kind(c) {
         Some("Compare") => compare_cond(a)?,
         Some("ObjectMatches") => colours_of_result(field(a, "object"), field(a, "filter"))

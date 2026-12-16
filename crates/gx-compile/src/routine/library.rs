@@ -622,12 +622,20 @@ fn put_read(
             put_found(to, tapped, who, Some(reg), t)?;
         }
         Dest::Zone(_) => {
-            put_found(to, tapped, who, None, t)?;
+            // Wrong compile (scenario mutant, CR 400.7, 608.2c): the card is
+            // read before the move, as the object that left the library.
+            let old = crate::toggle::on("found-read-is-the-old-object");
+            if !old {
+                put_found(to, tapped, who, None, t)?;
+            }
             let head = t.pc();
             t.lines.push(String::new());
             t.lines.push(format!("NEXT #{head}"));
             let end = t.pc();
             t.lines[head] = format!("FOR_EACH_IN r{reg}, s0, #{end}");
+            if old {
+                put_found(to, tapped, who, None, t)?;
+            }
         }
     }
     // The card is read only where the put sent it: a put a replacement
