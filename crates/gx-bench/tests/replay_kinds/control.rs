@@ -315,7 +315,7 @@ fn prep_resolve_lki(st: &mut St) {
             .with_c(frame_bytes(kind, size, 0))
     };
     run(push(16, 0));
-    run(push(FrameResolve::SIZE + 8 + 2 * Lki::SIZE, RESOLVE_KIND));
+    run(push(FrameResolve::SIZE + set_tail::SETS + 2 * Lki::SIZE, RESOLVE_KIND));
     let t = 16 + FrameResolve::SIZE;
     let mut set = |at: usize, width: usize, v: u64| {
         run(Event::new(K::FrameSet, 0)
@@ -347,6 +347,37 @@ fn target_lki_replays() {
         );
         b.check(1, ev, &[8u16; TRIG_LKI_WORDS], "LKI image");
         b.check(1, ev.with_c(1), &image, "target index");
+    });
+}
+
+/// An innermost `Resolve` frame with one set register, for `SetLki`.
+fn prep_resolve_set(st: &mut St) {
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut run =
+        |ev: Event| emit::<NoJournal, (), St>(st, &mut d, &mut (), &ev, &[]).expect("prep");
+    let push = |size: usize, kind: u8| {
+        Event::new(K::FramePush, 0)
+            .with_a(NO_BODY)
+            .with_c(frame_bytes(kind, size, 0))
+    };
+    run(push(16, 0));
+    run(push(FrameResolve::SIZE + set_tail::SETS + 80, RESOLVE_KIND));
+    let t = 16 + FrameResolve::SIZE;
+    run(Event::new(K::FrameSet, 0)
+        .with_b(1)
+        .with_c(frame_set((t + set_tail::K) as u16, 1)));
+}
+
+/// `SetLki` (CR 608.2h, 400.7j): a moved member's image in the pool run the
+/// innermost `Resolve` frame's set tail names, then the run freed.
+#[test]
+fn set_lki_replays() {
+    big(|| {
+        let mut b = Bench::with(prep_resolve_set);
+        let image = vec![7u16; TRIG_LKI_WORDS];
+        let ev = b.emit(|id| Event::new(K::SetLki, id).with_b(0).with_c(2), &image);
+        b.check(1, ev, &[8u16; TRIG_LKI_WORDS], "LKI image");
+        b.emit(|id| Event::new(K::SetLki, id).with_cause(1), &[]);
     });
 }
 

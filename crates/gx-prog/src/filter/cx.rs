@@ -21,6 +21,7 @@ impl FilterCx {
         x1: 0,
         targets: [0; MAX_TARGET_REFS],
         names: [0; MAX_TARGET_REFS],
+        sigs: [0; MAX_TARGET_REFS],
         target_seats: [NO_TARGET_SEAT; MAX_TARGET_REFS],
         mark: 0,
         defending: NO_DEFENDING,

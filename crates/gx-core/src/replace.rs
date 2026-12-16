@@ -43,7 +43,7 @@ mod zone_redirect;
 pub use apnap::apnap_order;
 pub(crate) use filters::zone_class_of;
 pub use filters::{Affected, affected, decider, decider_in, source};
-use filters::{affected_ok, controller_of, owner_of, slot_of, source_ok, you_of};
+use filters::{affected_ok, affected_ok_hot, controller_of, owner_of, slot_of, source_ok, you_of};
 pub use numbering::numbering_ok;
 pub use phase1::{phase1, phase1_via};
 use qual::qual_ok;
@@ -303,9 +303,11 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
             && !own_only
             && qual_ok(g, &e, ev)
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
-                .unwrap_or_else(|| affected_ok(g, prog, ch, &e, (ev, staged)))
+                .unwrap_or_else(|| affected_ok_hot(g, prog, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
-            && tokens::once_for_event(&e, ev, staged)
+            && tokens::once_for_event(&e, ev, staged, |r| {
+                affected_ok(g, prog, ch, &e, (r, staged))
+            })
         {
             repl_index::insert(&mut out, i);
         }

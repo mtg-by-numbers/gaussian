@@ -538,6 +538,7 @@ pub(super) fn build(
                                 | Repl::SelfToLibraryShuffled { .. }
                                 | Repl::TokensTimes(_)
                                 | Repl::TokensChange { .. }
+                                | Repl::TokensOf { .. }
                         )
                     )
                 });

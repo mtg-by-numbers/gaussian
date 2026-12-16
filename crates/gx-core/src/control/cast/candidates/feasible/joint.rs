@@ -174,6 +174,8 @@ fn reads(f: &Filter) -> u8 {
                     | atom::ATTACHED_TO_TARGET
                     | atom::BLOCKED_BY_TARGET
                     | atom::SHARES_NAME
+                    | atom::SHARES_COLOUR
+                    | atom::SHARES_TYPE
                     | atom::OWNER_TARGET_PLAYER
                     | atom::CONTROLLER_TARGET_PLAYER
             )

@@ -67,7 +67,9 @@ const STAGED_TABLE: [bool; 256] = {
     let mut out: &mut [bool] = &mut t;
     let mut i = 0u32;
     while let [o, tail @ ..] = out {
-        *o = (i < 128 && STAGED_KINDS & (1u128 << i) != 0) || i == K::PatchAdd as u32;
+        *o = (i < 128 && STAGED_KINDS & (1u128 << i) != 0)
+            || i == K::PatchAdd as u32
+            || i == K::SetLki as u32;
         i += 1;
         out = tail;
     }
@@ -168,6 +170,7 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
         K::GroupLki => Some(TRIG_LKI_WORDS + facts_words(ev.cause & group_lki_cause::FACTS != 0)),
         K::SourceLki => Some(TRIG_LKI_WORDS + facts_words(ev.cause & source_lki_cause::FACTS != 0)),
         K::TargetLki => Some(TRIG_LKI_WORDS),
+        K::SetLki => Some(if ev.cause == 1 { 0 } else { TRIG_LKI_WORDS }),
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
         K::PatchAdd => Some(super::patch::PATCH_WORDS),

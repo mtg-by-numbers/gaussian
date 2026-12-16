@@ -225,6 +225,21 @@ pub const DEALT_DAMAGE_TO_PLAYER: u8 = 47;
 /// [`Candidate::host`](super::Candidate::host).
 pub const HOST: u8 = 50;
 
+/// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
+/// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
+/// [`FilterCx::sigs`](super::FilterCx::sigs); a target that is gone, not an object or
+/// colourless shares none.
+pub const SHARES_COLOUR: u8 = 48;
+/// Candidate shares a card type with earlier target `value` (CR 205.2a, 115.3):
+/// `EQ` only; reads the candidate's type bits against [`FilterCx::sigs`](super::FilterCx::sigs).
+pub const SHARES_TYPE: u8 = 49;
+
+/// The colour bits (white to green; CR 105.1) of the signature's colour field that
+/// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
+pub const SHARED_COLOURS: u32 = 0x1f;
+/// The card type bits of the signature's type field that [`SHARES_TYPE`] counts.
+pub const SHARED_TYPES: u32 = 0xffff;
+
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
     (POWER, "POWER"),
@@ -277,6 +292,8 @@ pub const ALL: &[(u8, &str)] = &[
     (WAS_DEALT_DAMAGE_BY_SOURCE, "WAS_DEALT_DAMAGE_BY_SOURCE"),
     (CONVOKED_SOURCE, "CONVOKED_SOURCE"),
     (DEALT_DAMAGE_TO_PLAYER, "DEALT_DAMAGE_TO_PLAYER"),
+    (SHARES_COLOUR, "SHARES_COLOUR"),
+    (SHARES_TYPE, "SHARES_TYPE"),
     (HOST, "HOST"),
 ];
 

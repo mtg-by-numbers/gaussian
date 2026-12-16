@@ -41,6 +41,7 @@ pub mod predefined;
 pub mod proto;
 pub mod saga;
 pub mod selfhit;
+mod shares;
 pub mod split;
 mod spree;
 pub mod stages;

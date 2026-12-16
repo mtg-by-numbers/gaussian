@@ -160,6 +160,7 @@ pub(super) fn apply<St: ReplayStore>(
             | EventKind::PendingLki
             | EventKind::TargetLki
             | EventKind::GroupLki
+            | EventKind::SetLki
             | EventKind::SourceLki
             | EventKind::DelayedAdd
             | EventKind::ShieldAdd

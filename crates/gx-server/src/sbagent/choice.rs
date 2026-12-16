@@ -316,7 +316,7 @@ fn pick_bool(ctx: &Ctx<'_>, kind: &str, cs: &[Candidate]) -> u64 {
     cs.iter().find(ok).unwrap_or(&cs[0]).candidate_id
 }
 
-fn color_demand(pl: Option<&Player>) -> [i32; 5] {
+pub(crate) fn color_demand(pl: Option<&Player>) -> [i32; 5] {
     let (mut d, Some(pl)) = ([0; 5], pl) else {
         return [0; 5];
     };
@@ -339,7 +339,7 @@ fn color_demand(pl: Option<&Player>) -> [i32; 5] {
 fn cbyte(b: u8) -> Option<usize> {
     "WUBRG".bytes().position(|c| c == b.to_ascii_uppercase())
 }
-fn color_idx(s: &str) -> Option<usize> {
+pub(crate) fn color_idx(s: &str) -> Option<usize> {
     let (t, ns) = (s.trim(), "white blue black red green");
     if t.len() == 1 {
         return cbyte(t.as_bytes()[0]);

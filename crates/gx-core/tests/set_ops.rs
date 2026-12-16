@@ -358,7 +358,7 @@ fn verify_exempts_swept_tail_words() {
     use gx_state::event::emit::{RESOLVE_KIND, set_tail};
     use gx_state::store::d04_control_stack::FrameResolve;
     let armed = gx_alloc::check::arm();
-    let size = FrameResolve::SIZE + 8 + 80;
+    let size = FrameResolve::SIZE + gx_state::event::emit::set_tail::SETS + 80;
     let mut before = [0u8; 256];
     before[0] = RESOLVE_KIND;
     before[2..4].copy_from_slice(&(size as u16).to_le_bytes());

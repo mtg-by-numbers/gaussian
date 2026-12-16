@@ -14,6 +14,15 @@ group! {
     /// A doubler makes no copy of a creation: the count stays (wrong, CR
     /// 614.1a, 111.1).
     CopyNotMade,
+    /// A kind-limited replacement meets every token, whatever kind it is (wrong,
+    /// CR 111.1, 614.1a).
+    KindIgnored,
+    /// A replacement of the tokens a player creates meets the tokens another
+    /// player creates (wrong, CR 111.2, 614.1a).
+    AnyCreator,
+    /// "That many" extra tokens add one, not as many as the event makes (wrong,
+    /// CR 614.1a).
+    ThatManyIsOne,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -21,6 +30,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RiderDropped, "token-rider-dropped"),
     (M::PlusForEachRow, "token-plus-for-each-row"),
     (M::CopyNotMade, "token-copy-not-made"),
+    (M::KindIgnored, "token-kind-ignored"),
+    (M::AnyCreator, "token-created-any-creator"),
+    (M::ThatManyIsOne, "token-that-many-is-one"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -49,6 +61,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-extra-token-keeps-the-attacking-flag-of-the-original",
         ],
     ),
+    (
+        M::KindIgnored,
+        &["614.1a"],
+        &["a-kind-limited-token-replacement-skips-another-kind-of-token"],
+    ),
+    (
+        M::AnyCreator,
+        &["614.1a"],
+        &["a-token-replacement-skips-the-tokens-another-player-creates"],
+    ),
+    (
+        M::ThatManyIsOne,
+        &["614.1a"],
+        &["a-that-many-token-replacement-adds-as-many-as-the-event-makes"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -56,4 +83,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RiderDropped, "gx-core::replace"),
     (M::PlusForEachRow, "gx-core::replace"),
     (M::CopyNotMade, "gx-core::replace"),
+    (M::KindIgnored, "gx-core::replace"),
+    (M::AnyCreator, "gx-core::replace"),
+    (M::ThatManyIsOne, "gx-core::replace"),
 ];

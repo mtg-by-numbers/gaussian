@@ -13,24 +13,18 @@ use gx_ir::keyword::Keyword;
 /// (CR 702.9b and the like). Not for ward, flanking, exalted, annihilator,
 /// dethrone or myriad, whose every instance triggers (CR 702.21a, 702.25b,
 /// 702.83b, 702.86b, 702.105b, 702.116b, 113.2c), nor toxic, whose instances
-/// add up (CR 702.164b).
+/// add up (CR 702.164b). Exhaustive on purpose (no catch-all): a new keyword
+/// must be placed in one arm or the other.
 pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
-    // Wrong compile (`second_instance`): a second myriad is dropped.
-    if crate::toggle::on("second-myriad-dropped") && matches!(k, Keyword::Myriad) {
-        return true;
-    }
-    // No catch-all: a new keyword must be placed in one arm or the other.
     match k {
-        // Every instance triggers on its own or adds up.
+        Keyword::Myriad => crate::toggle::on("second-myriad-dropped"),
         Keyword::Annihilator(_)
         | Keyword::Dethrone
         | Keyword::Exalted
         | Keyword::Flanking
-        | Keyword::Myriad
         | Keyword::Toxic(_)
         | Keyword::Ward(_)
         | Keyword::WardLife(_) => false,
-        // A second equal instance does nothing.
         Keyword::Flying
         | Keyword::Reach
         | Keyword::FirstStrike
@@ -97,7 +91,8 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Cascade
         | Keyword::CumulativeUpkeep
         | Keyword::Reconfigure(_)
-        | Keyword::EquipWhere { .. } => true,
+        | Keyword::EquipWhere { .. }
+        | Keyword::Banding => true,
     }
 }
 

@@ -41,6 +41,7 @@ files! {
     printed_atom = "printed_atom.rs",
     sat_i16 = "sat_i16.rs",
     shares_name_atom = "shares_name_atom.rs",
+    shares_sig_atom = "shares_sig_atom.rs",
     smoke = "smoke.rs",
     table_names = "table_names.rs",
     turn_history_atom = "turn_history_atom.rs",

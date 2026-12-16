@@ -61,13 +61,13 @@ fn game(k: usize, n: usize) -> (Box<St>, Box<Dv>, usize, u32) {
             .with_c(frame_bytes(kind, size, 0))
     };
     em::<NoJournal>(&mut g, &mut d, push(16, 0)).unwrap();
-    let size = FrameResolve::SIZE + 8 + k * (s / 8) + Lki::SIZE * n;
+    let size = FrameResolve::SIZE + set_tail::SETS + k * (s / 8) + Lki::SIZE * n;
     em::<NoJournal>(&mut g, &mut d, push(size, RESOLVE_KIND)).unwrap();
     let t = 16 + FrameResolve::SIZE;
     set(&mut g, &mut d, 16 + RESOLVE_OBJ, 4, u64::from(spell));
     set(&mut g, &mut d, t + set_tail::K, 1, k as u64);
     set(&mut g, &mut d, t + set_tail::LKI_N, 1, n as u64);
-    let entry = t + 8 + k * (s / 8);
+    let entry = t + set_tail::SETS + k * (s / 8);
     (g, d, entry, spell)
 }
 
@@ -171,14 +171,14 @@ fn a_bad_operand_changes_nothing() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// (d) With k = 1 the entry sits after the set register (offset `8 + S/8`),
+/// (d) With k = 1 the entry sits after the set register (offset `SETS + S/8`),
 /// and a `ZoneMove` sweep of the set still works (CR 400.7).
 #[test]
 fn the_entry_sits_after_the_set_register_and_the_sweep_still_works() {
     let (mut g, mut d, at, _spell) = game(1, 1);
     let s = g.slots.len();
     let t = 16 + FrameResolve::SIZE;
-    assert_eq!(at, t + 8 + s / 8, "entry 0 sits after the set register");
+    assert_eq!(at, t + set_tail::SETS + s / 8, "entry 0 sits after the set register");
     let bf = em::<NoJournal>(
         &mut g,
         &mut d,

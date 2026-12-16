@@ -8,9 +8,9 @@ cites 702.22c 508.1e
 source cr-rule 702.22c
 seats 4
 format duel
-tag combat keyword
-def "Stand-in Banner" creature 2/2 keywords banding
-def "Stand-in Squire" creature 2/2
+tag combat keyword oracle
+def "Stand-in Banner" oracle 1c6c1604-0724-40b1-9df6-71e57e5063c9
+def "Stand-in Squire" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 card p1 battlefield "Stand-in Banner" as @b1

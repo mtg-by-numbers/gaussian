@@ -48,6 +48,10 @@ pub(crate) use card::lki_card_slot;
 mod read;
 pub(crate) use read::*;
 
+mod set;
+pub use set::moved_lki;
+use set::{SetSnap, SetStage, emit_set_snaps};
+
 mod target;
 #[cfg(test)]
 mod tests;
@@ -286,6 +290,7 @@ pub(super) struct Snaps<'a> {
     /// The innermost `Resolve` frame's object the targets belong to.
     pub(super) target_obj: u32,
     pub(super) targets: &'a [TargetSnap],
+    pub(super) set: &'a [SetSnap],
 }
 
 impl Snaps<'_> {
@@ -295,6 +300,7 @@ impl Snaps<'_> {
         groups: &[],
         target_obj: 0,
         targets: &[],
+        set: &[],
     };
 
     pub(super) fn is_empty(self) -> bool {
@@ -302,6 +308,7 @@ impl Snaps<'_> {
             && self.pending.rows.is_empty()
             && self.groups.is_empty()
             && self.targets.is_empty()
+            && self.set.is_empty()
     }
 }
 
@@ -356,7 +363,7 @@ fn awaits_paid(
 /// `ZoneMove` in `rows` is about to move and does not yet hold source LKI, or
 /// the batch moves or pops a target of the resolving object (CR 113.7a, 608.2h).
 #[inline]
-pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
+pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], batch: u16) -> bool {
     let mut has_move = false;
     let mut has_pop = false;
     for ev in rows {
@@ -369,6 +376,9 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool
         }
     }
     if has_move && source_watching(g, rows) {
+        return true;
+    }
+    if has_move && g.regions().set_captures(batch) {
         return true;
     }
     if has_move || has_pop {
@@ -495,6 +505,7 @@ pub(super) fn with_snapshots<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &[Event],
+    batch: u16,
     f: impl FnOnce(&mut G, &mut G::Derived, &mut PullCx<'_>, Snaps<'_>) -> Result<(), ActError>,
 ) -> Result<(), ActError>
 where
@@ -505,15 +516,15 @@ where
     let mut pending_stage = PendingStage::NEW;
     let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
     let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
+    let mut set = SetStage::new(g, batch);
     let tail = target::target_tail(g);
-    let copies_spells = pcx.prog.has_spell_copy();
     {
         let v = d.view();
         let r = g.regions();
         let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
         let pending_any = has_pending(r.pending.len(), r.pending_free);
         let group_any = group::has_any_group(&r, stack, pending_any);
-        let capture_ctl = pending_any || tail.is_some() || group_any || !stack.is_empty();
+        let capture_ctl = pending_any || tail.is_some() || group_any || !stack.is_empty() || set.on;
         for ev in rows {
             let is_move = is_object_move(ev);
             if !is_move && !(tail.is_some() && is_target_departure(ev)) {
@@ -549,13 +560,7 @@ where
             // ability and a pending trigger of the same source stage the same
             // words, so `lki_find` gives them one row (CR 113.7a, 608.2h).
             let image = (is_move
-                && ((!stack.is_empty()
-                    && stack.iter().any(|&slot| {
-                        r.slots.get(usize::from(slot)).is_some_and(|s| {
-                            awaits_lki(s, ev.a)
-                                || awaits_paid((r.slots, r.choices), s, ObjRef::from_u32(ev.a), r.n)
-                        })
-                    }))
+                && ((!stack.is_empty() && stack_awaits(&r, stack, ev.a))
                     || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a))))
             .then(|| pack_pending_lki(ev, src_si, src_slot, raw, host, ctl, packed.facts));
             if let Some((lki_words, facts)) = image {
@@ -582,13 +587,14 @@ where
                 group::record_group(
                     &r,
                     stack,
-                    (pending_any, copies_spells),
+                    (pending_any, pcx.prog.has_spell_copy()),
                     ev,
                     &packed,
                     &mut group_snaps,
                     &mut gn,
                 )?;
             }
+            set.record(ev, &packed)?;
             if let Some(t) = tail.as_ref() {
                 target::record(ev, packed, t, &mut target_snaps, &mut tn);
             }
@@ -600,8 +606,21 @@ where
         groups: group_snaps.get(..gn).unwrap_or(&[]),
         target_obj: tail.as_ref().map_or(0, |t| t.obj()),
         targets: target_snaps.get(..tn).unwrap_or(&[]),
+        set: set.view(),
     };
     f(g, d, pcx, collected)
+}
+
+fn stack_awaits<B: ?Sized>(
+    r: &gx_state::event::emit::Regions<'_, B>,
+    stack: &[u16],
+    a: u32,
+) -> bool {
+    stack.iter().any(|&slot| {
+        r.slots.get(usize::from(slot)).is_some_and(|s| {
+            awaits_lki(s, a) || awaits_paid((r.slots, r.choices), s, ObjRef::from_u32(a), r.n)
+        })
+    })
 }
 
 /// Emits the `SourceLki`, `PendingLki`, `GroupLki` and `TargetLki` events for
@@ -637,5 +656,6 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     }
     emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
     group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, batch)?;
-    target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)
+    target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)?;
+    emit_set_snaps::<J, L, G>(g, d, log, snaps.set, batch)
 }

@@ -15,7 +15,7 @@ use gx_server::shadow::{
     LeafMode, SearchConfig, SearchDecider, ShadowCatalog, ShadowConfig, ShadowPolicy,
 };
 
-fn synth_net() -> PathBuf {
+fn synth_net(tag: &str) -> PathBuf {
     let s = &gx_encode::rows::ROWS_2;
     let mut out = b"gxnet/2\0\0\0\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\x06\0".to_vec();
     let mut sec = |tag: &[u8; 4], pre: &[u8], t: &str, z: &[u8]| {
@@ -38,7 +38,7 @@ fn synth_net() -> PathBuf {
         (a ^ u64::from(x)).wrapping_mul(0x100_0000_01b3)
     });
     out[16..24].copy_from_slice(&dig.to_le_bytes());
-    let p = std::env::temp_dir().join(format!("gx_ce_{}.gxnet", std::process::id()));
+    let p = std::env::temp_dir().join(format!("gx_ce_{}_{tag}.gxnet", std::process::id()));
     std::fs::write(&p, &out).unwrap();
     p
 }
@@ -85,16 +85,26 @@ fn perm(id: &str, nm: &str, s: &str, pt: Option<(i32, i32)>, mv: u32) -> String 
 }
 
 fn req(text: &str, life: i32, my: (&str, &str), opp: (&str, &str), cs: &str) -> Choose {
+    req_f(
+        text,
+        (20, life, 30),
+        [my.0, my.1, "", opp.0, opp.1, ""],
+        "",
+        cs,
+    )
+}
+
+fn req_f(t: &str, (ml, ol, lib): (i32, i32, u32), p: [&str; 6], st: &str, cs: &str) -> Choose {
     let raw = format!(
-        r#"{{"game_id":"ce","decision":{{"acting_seat":"p0","seat_step":5,"context":{{"kind":"choice","text":"{text}"}},"observation":{{"viewer":"p0","turn":4,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{{"seat":"p0","life":20,"lands_played_this_turn":0,"mana_pool":{{}},"hand_count":2,"library_count":30,"hand":[{}],"battlefield":[{}],"graveyard":[],"exile":[]}},{{"seat":"p1","life":{life},"lands_played_this_turn":0,"mana_pool":{{}},"hand_count":2,"library_count":30,"hand":[{}],"battlefield":[{}],"graveyard":[],"exile":[]}}],"stack":[],"known":[]}},"candidates":[{cs}]}}}}"#,
-        my.0, my.1, opp.0, opp.1
+        r#"{{"game_id":"ce","decision":{{"acting_seat":"p0","seat_step":5,"context":{{"kind":"choice","text":"{t}"}},"observation":{{"viewer":"p0","turn":4,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{{"seat":"p0","life":{ml},"lands_played_this_turn":0,"mana_pool":{{}},"hand_count":2,"library_count":{lib},"hand":[{}],"battlefield":[{}],"graveyard":[{}],"exile":[]}},{{"seat":"p1","life":{ol},"lands_played_this_turn":0,"mana_pool":{{}},"hand_count":2,"library_count":30,"hand":[{}],"battlefield":[{}],"graveyard":[{}],"exile":[]}}],"stack":[{st}],"known":[]}},"candidates":[{cs}]}}}}"#,
+        p[0], p[1], p[2], p[3], p[4], p[5]
     );
     parse_choose(&parse(raw.as_bytes()).unwrap())
 }
 
 #[test]
 fn shadow_choice_eval_target_sacrifice_finish_and_discard_no_leak() {
-    let net = synth_net();
+    let net = synth_net("a");
     let mut pol = policy(&net, true);
     let my = perm("b1", "Sprite", "p0", Some((2, 2)), 1);
     let opp = perm("o1", "Sprite", "p1", Some((2, 2)), 1);
@@ -132,5 +142,86 @@ fn shadow_choice_eval_target_sacrifice_finish_and_discard_no_leak() {
     let a = pa.choose(&req("discard a card", 20, (mh, &lbf), (oa, ""), dcs));
     let b = pb.choose(&req("discard a card", 20, (mh, &lbf), (ob, ""), dcs));
     assert_eq!((a, b, pa.stats().choice_eval_ok), (40, 40, 1));
+    let _ = std::fs::remove_file(net);
+}
+
+const PCS: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_target","target":{"player":"p0"}}},{"candidate_id":2,"semantic":{"kind":"choose_target","target":{"player":"p1"}}}"#;
+const OCS: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_target","target":{"object":{"object_id":"b1"}}}},{"candidate_id":2,"semantic":{"kind":"choose_target","target":{"object":{"object_id":"o1"}}}}"#;
+const SCS: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_target","target":{"object":{"object_id":"s0"}}}},{"candidate_id":2,"semantic":{"kind":"choose_target","target":{"object":{"object_id":"s1"}}}}"#;
+const TAP: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_cost_target","cost_kind":"tap","object":{"object_id":"g1"}}},{"candidate_id":2,"semantic":{"kind":"choose_cost_target","cost_kind":"tap","object":{"object_id":"b1"}}}"#;
+const KP: &str = r#"{"candidate_id":1,"semantic":{"kind":"select_object","purpose":"legend_keep","object":{"object_id":"g1"}}},{"candidate_id":2,"semantic":{"kind":"select_object","purpose":"legend_keep","object":{"object_id":"b1"}}}"#;
+const LIB: &str = r#"{"candidate_id":1,"semantic":{"kind":"select_object","card":{"object_id":"x1","card_name":"Grove"}}},{"candidate_id":2,"semantic":{"kind":"select_object","card":{"object_id":"x2","card_name":"Giant"}}}"#;
+const ARR: &str = r#"{"candidate_id":1,"semantic":{"kind":"arrange_card","destination":"top","card":{"characteristics":{"types":["land"]}}}},{"candidate_id":2,"semantic":{"kind":"arrange_card","destination":"bottom","card":{"characteristics":{"types":["land"]}}}}"#;
+const SRV: &str = r#"{"candidate_id":1,"semantic":{"kind":"arrange_card","destination":"top","card":{"characteristics":{"keywords":["flashback"]}}}},{"candidate_id":2,"semantic":{"kind":"arrange_card","destination":"graveyard","card":{"characteristics":{"keywords":["flashback"]}}}}"#;
+const COL: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_color","color":"W"}},{"candidate_id":2,"semantic":{"kind":"choose_color","color":"R"}},{"candidate_id":3,"semantic":{"kind":"choose_color","color":"G"}}"#;
+const MD: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_spell_mode","text":"Destroy target artifact."}},{"candidate_id":2,"semantic":{"kind":"choose_spell_mode","text":"Draw a card."}}"#;
+const OPT: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_option","text":"Sacrifice a permanent."}},{"candidate_id":2,"semantic":{"kind":"finish_selection"}}"#;
+const PAY: &str = r#"{"candidate_id":1,"semantic":{"kind":"optional_cost","pay":false}},{"candidate_id":2,"semantic":{"kind":"optional_cost","pay":true}}"#;
+const BC: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_boolean","value":false}},{"candidate_id":2,"semantic":{"kind":"choose_boolean","value":true}}"#;
+const OC: &str = r#"{"candidate_id":1,"semantic":{"kind":"optional_cast","cast_it":false}},{"candidate_id":2,"semantic":{"kind":"optional_cast","cast_it":true}}"#;
+const CO: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_cost_option","text":"Sacrifice a creature"}},{"candidate_id":2,"semantic":{"kind":"choose_cost_option","text":"Pay mana"}}"#;
+const CM: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_cast_method","method":"evoke"}},{"candidate_id":2,"semantic":{"kind":"choose_cast_method","method":"normal"}}"#;
+const NM: &str = r#"{"candidate_id":1,"semantic":{"kind":"choose_number","value":0}},{"candidate_id":2,"semantic":{"kind":"choose_number","value":2}},{"candidate_id":3,"semantic":{"kind":"choose_number","value":4}}"#;
+const GY: &str = r#"{"object_id":"gy1","card_name":"Giant","owner_seat":"p1","controller_seat":"p1","zone":"graveyard","characteristics":{"types":["creature"],"mana_value":4,"power":4,"toughness":4}}"#;
+const STK: &str = r#"{"object_id":"s0","card_name":"Sprite","owner_seat":"p0","controller_seat":"p0","stack_kind":"spell","characteristics":{"mana_value":1}},{"object_id":"s1","card_name":"Giant","owner_seat":"p1","controller_seat":"p1","stack_kind":"spell","characteristics":{"mana_value":4}}"#;
+const HR: &str = r#"{"object_id":"h1","card_name":"Spark","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{"types":["instant"],"mana_cost":"{R}{R}","mana_value":2}}"#;
+const OG: &str = r#"{"object_id":"og","card_name":"Giant","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["creature"],"colors":["G"],"mana_value":4,"power":4,"toughness":4},"permanent":{"tapped":false}}"#;
+const OA: &str = r#"{"object_id":"oa","card_name":"Relic","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["artifact"],"mana_value":4},"permanent":{"tapped":false}}"#;
+#[test]
+fn shadow_choice_eval_all_kinds_and_no_leak() {
+    let net = synth_net("b");
+    let mut pol = policy(&net, true);
+    let my = perm("b1", "Sprite", "p0", Some((2, 2)), 1);
+    let opp = perm("o1", "Sprite", "p1", Some((2, 2)), 1);
+    let g1 = perm("g1", "Giant", "p0", Some((4, 4)), 4);
+    let l1 = perm("l1", "Grove", "p0", None, 0);
+    let l = |i| perm(&format!("l{i}"), "Grove", "p0", None, 0);
+    let l4 = [1, 2, 3, 4].map(l).join(",");
+    let bf2 = format!("{g1},{my}");
+    let (tb, to) = (my.replace("false", "true"), opp.replace("false", "true"));
+    let ind = opp.replace("creature\"]", r#"creature"],"keywords":["indestructible"]"#);
+    let ps = ["", &my, "", "", &opp, GY];
+    let mut f = |tx, l, p, st, cs, w| assert_eq!(pol.choose(&req_f(tx, l, p, st, cs)), w);
+    f("Target player discards.", (20, 20, 30), ps, "", PCS, 2);
+    f("Target player sacrifices.", (20, 20, 30), ps, "", PCS, 2);
+    f("Target player draws 2.", (20, 20, 30), ps, "", PCS, 1);
+    f("Exile target player's gy.", (20, 20, 30), ps, "", PCS, 2);
+    f("", (20, 20, 30), [""; 6], STK, SCS, 2);
+    f("deals 3 damage", (0, 20, 30), ps, "", OCS, 2);
+    f("Pay 2 life to draw.", (2, 20, 30), [""; 6], "", PAY, 1);
+    f("You may draw a card.", (20, 20, 1), [""; 6], "", BC, 1);
+    f("Pay X life, draw X.", (3, 20, 30), [""; 6], "", NM, 2);
+    let mut ok =
+        |tx, m: (&str, &str), o, cs, w| assert_eq!(pol.choose(&req(tx, 20, m, ("", o), cs)), w);
+    ok("Exile target. Gain 2 life.", ("", &my), &opp, OCS, 2);
+    ok("Target gets +2/+2 and lifelink.", ("", &my), &opp, OCS, 1);
+    ok("Select target creature", ("", &my), &opp, OCS, 2);
+    ok("Untap target creature.", ("", &tb), &to, OCS, 1);
+    ok("Target creature gets -2/-2.", ("", &my), &ind, OCS, 2);
+    ok("Tap an untapped creature.", ("", &bf2), "", TAP, 2);
+    ok("Keep one legendary permanent.", ("", &bf2), "", KP, 1);
+    ok("Put one into your hand.", ("", &l4), "", LIB, 2);
+    ok("Scry 1.", ("", &l4), "", ARR, 2);
+    ok("Surveil 1.", ("", &l1), "", SRV, 2);
+    ok("Choose a color.", (HR, ""), "", COL, 2);
+    ok("Protection from chosen color.", (HR, ""), OG, COL, 3);
+    ok("Choose one.", ("", ""), OA, MD, 1);
+    ok("Choose an option.", ("", &g1), "", OPT, 2);
+    ok("Pay 2 life to draw a card.", ("", ""), "", PAY, 2);
+    ok("You may cast Sprite.", ("", ""), "", OC, 2);
+    ok("Choose cost.", ("", &g1), "", CO, 2);
+    ok("Choose cast method.", ("", ""), "", CM, 2);
+    ok("Deal X damage.", ("", ""), "", NM, 3);
+    let mut off = policy(&net, false);
+    let r = req("Scry 1.", 20, ("", &l4), ("", ""), ARR);
+    assert_eq!((off.choose(&r), off.stats().choice_eval_ok), (2, 0));
+    let ha = r#"{"object_id":"oh1","card_name":"Grove","owner_seat":"p1","controller_seat":"p1","zone":"hand","characteristics":{"types":["land"],"mana_value":0}}"#;
+    let hb = r#"{"object_id":"oh1","card_name":"Giant","owner_seat":"p1","controller_seat":"p1","zone":"hand","characteristics":{"types":["creature"],"mana_value":4,"power":4,"toughness":4}}"#;
+    let (mut pa, mut pb) = (policy(&net, true), policy(&net, true));
+    let r1 = |h, cs| req("Choose a color.", 20, (HR, &l4), (h, ""), cs);
+    assert_eq!(pa.choose(&r1(ha, COL)), pb.choose(&r1(hb, COL)));
+    assert_eq!(pa.choose(&r1(ha, ARR)), pb.choose(&r1(hb, ARR)));
+    let fb = pol.stats().fallbacks + pa.stats().fallbacks + pb.stats().fallbacks;
+    assert_eq!(fb, 0);
     let _ = std::fs::remove_file(net);
 }

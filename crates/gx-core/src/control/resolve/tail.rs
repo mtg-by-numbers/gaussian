@@ -34,10 +34,10 @@ pub(super) fn init_tail<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let k = raw.min(MAX_SETS);
     cx.set(t + set_tail::K, 1, k as u64)?;
     cx.set(t + set_tail::COLLECT, 1, u64::from(COLLECT_NONE))?;
-    // Bytes after the 8-byte head and the `raw` set registers the push sized
+    // Bytes after the head and the `raw` set registers the push sized
     // are whole LKI entries (`lki_n`, the frame's m); 0 for a plain set tail.
     let slots = cx.g.regions().slots.len();
-    let fixed = FrameResolve::SIZE + 8 + raw * (slots / 8);
+    let fixed = FrameResolve::SIZE + set_tail::SETS + raw * (slots / 8);
     let size = f.size as usize;
     if size > fixed {
         cx.set(t + set_tail::LKI_N, 1, ((size - fixed) / Lki::SIZE) as u64)?;

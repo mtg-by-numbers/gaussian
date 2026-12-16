@@ -341,8 +341,9 @@ it, replayed in walk order at the event (CR 702.164a-c, 613.1f, 120.3g; see
 Lethal for an assignment reads `chars` toughness and the `DAMAGE` facet; a
 deathtouch source needs 1 (702.2c). The running total of this step's earlier
 assignments to that creature (702.19b) is always 0 today: a creature blocks
-at most one attacker unless a `BlockExtra` check lets it block an additional creature (509.1a; `BlockCapacity` is not yet in the solver: the extra pairs are offered after the requirement solve, which reads only creatures not yet blocking; damage still assigns a blocker's damage once, 510.1d). In damage, banding (702.22j, k) changes
-only which seat answers the `Choose`.
+at most one attacker unless a `BlockExtra` check lets it block an additional creature (509.1a; `BlockCapacity` is not yet in the solver: the extra pairs are offered after the requirement solve, which reads only creatures not yet blocking; damage still assigns a blocker's damage once, 510.1d). In damage, blockers blocking several attackers divide their damage across
+their live attackers (510.1d), and banding (702.22j, k) changes which seat
+answers the `Choose`.
 
 **Banding in declare attackers (CR 508.1e, 702.22c, 702.22d).** After `DONE` and
 before the tap (508.1f) the `DeclareAttackers` frame has a `BAND` stage
@@ -355,8 +356,7 @@ holds none without, and `CHOOSE 0` to close it once it holds two. An answer
 `CHOOSE n` names the attacker of combatant row `n - 1`; the band is one
 `BandJoin` event (`a` the attacker, `b` the id; owner decision 12-15, a kind of
 its own) that writes the row's `band`. The open band is a byte of the frame's reserve. "Bands with other" has no
-bit and is not built, and no attacker has banding while the compile refuses it, so
-no card is asked. A removed attacker's row goes, band and all (702.22f).
+bit and is not built; plain banding lowers to `Keyword::Banding` (`kw::BANDING`). A removed attacker's row goes, band and all (702.22f).
 
 **Banding in declare blockers (CR 702.22h, 702.22i).**
 

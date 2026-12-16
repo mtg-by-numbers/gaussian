@@ -7,7 +7,7 @@ gx_alloc::install!();
 use gx_compile::filter::sites::{Fact, SITES, UNGUARDED, bits};
 use gx_compile::filter::{Site, Subtypes, compile_regs, compile_with, fills};
 use gx_ir::arith::Expr;
-use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjRef, Prop, Relation};
+use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp};
 use gx_ir::value::{Cmp, Value};
 
 /// The source's own power: a value the game reads once per test, which every
@@ -180,6 +180,7 @@ fn samples() -> Vec<Filter> {
         F::AttackingPlayerOrWalker(r), F::Named("Stand-in".into()),
         F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
         F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o), F::ConvokedSource,
+        F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
     ]
 }
 
@@ -203,7 +204,8 @@ fn listed(f: &Filter) {
         | F::BlockedBy(_)
         | F::WasDealtDamageBy(_)
         | F::ConvokedSource
-        | F::DealtDamageToPlayer { .. } => {}
+        | F::DealtDamageToPlayer { .. }
+        | F::SharesWith(..) => {}
     }
 }
 

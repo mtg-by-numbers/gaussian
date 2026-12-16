@@ -1,0 +1,54 @@
+# An attacking creature blocked by a creature with banding has its combat
+# damage assigned by the defending player (CR 702.22j): a real 3/3 attacks
+# p2, who blocks with a real 2/4 with banding and a real 2/2. p2 chooses to
+# assign all 3 damage to the 2/4, so both blockers survive.
+scenario a-real-banding-blocker-lets-the-defender-assign-attacker-damage
+cites 702.22j
+source cr-rule 702.22j
+seats 4
+format commander
+tag combat keyword oracle multiplayer
+def "Stand-in Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Banner" oracle a1160b8d-c4e4-4869-b7a5-c6a826eb1ba4
+def "Stand-in Squire" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Ox" as @ox
+card p2 battlefield "Stand-in Banner" as @banner
+card p2 battlefield "Stand-in Squire" as @squire
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ox p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @banner @ox
+p2 block @squire @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose damage
+
+[actions]
+p2 choose 3
+p1 pass-to p1 main2
+
+[expect]
+zone @ox graveyard
+zone @banner battlefield
+damage @banner 3
+zone @squire battlefield
+damage @squire 0

@@ -110,3 +110,58 @@ fn a_band_of_one_cannot_close() {
     assert!(!w.codes(&d).contains(&close()), "one member cannot close");
     assert!(w.try_apply(&d, 0).is_ok(), "the partner joins");
 }
+
+fn block_code(w: &mut W, blk: ObjRef, att: ObjRef) -> u32 {
+    let row = (0..combat::n_rows(&mut *w.g))
+        .position(|i| combat::row(&mut *w.g, i).is_some_and(|c| c.obj == att.to_u32()))
+        .unwrap();
+    code(class::BLOCK, combat::operand(blk.slot, row as u32))
+}
+
+fn on_bf(w: &W, o: ObjRef) -> bool {
+    let s = w.g.slots[o.slot as usize];
+    s.incarnation == o.incarnation && s.zone == zone::battlefield(n4::N)
+}
+
+/// CR 702.22j: defending player assigns an attacker's damage when blocked by banding.
+#[test]
+fn banding_blocker_lets_defender_assign_attacker_damage() {
+    let mut w = W::new(35);
+    let (a, def) = (w.active(), next_seat(w.active()));
+    let ox = w.create(TOWERING_OX, a);
+    let (bander, bear) = (w.create(BANDER, def), w.create(BEAR, def));
+    let _ = w.declare_attackers(&[(ox, def)]);
+    let d = w.to(DecisionKind::DeclareBlockers);
+    let c = block_code(&mut w, bander, ox);
+    let Outcome::Decision(d) = w.pick(&d, c) else { panic!("blockers") };
+    let c = block_code(&mut w, bear, ox);
+    let o = w.pick(&d, c);
+    let d = asked(w.until(o, |_, d| d.kind == DecisionKind::Choose));
+    assert_eq!(d.seat, def, "defending player assigns attacker damage (702.22j)");
+    let o = w.pick(&d, code(class::CHOOSE, 3));
+    let _ = w.until(o, |_, d| d.kind == DecisionKind::Priority);
+    assert!(!on_bf(&w, bander) && on_bf(&w, bear) && w.g.slots[bear.slot as usize].damage == 0);
+}
+
+/// CR 702.22k, 510.1d: active player assigns a blocker's damage when blocking banding.
+#[test]
+fn banding_attacker_lets_active_player_assign_blocker_damage() {
+    let mut w = W::new(36);
+    let (a, def) = (w.active(), next_seat(w.active()));
+    let (bander, bear) = (w.create(BANDER, a), w.create(BEAR, a));
+    let ox = w.create(TOWERING_OX, def);
+    let d = asked(w.declare_attackers(&[(bander, def), (bear, def)]));
+    let c = pick(&mut w, bander);
+    let d = asked(w.pick(&d, c));
+    let c = pick(&mut w, bear);
+    let d = asked(w.pick(&d, c));
+    let _ = w.pick(&d, close());
+    let d = w.to(DecisionKind::DeclareBlockers);
+    let c = block_code(&mut w, ox, bear);
+    let o = w.pick(&d, c);
+    let d = asked(w.until(o, |_, d| d.kind == DecisionKind::Choose));
+    assert_eq!(d.seat, a, "active player assigns blocker damage (702.22k)");
+    let o = w.pick(&d, code(class::CHOOSE, 3));
+    let _ = w.until(o, |_, d| d.kind == DecisionKind::Priority);
+    assert!(!on_bf(&w, bear) && on_bf(&w, bander) && w.g.slots[bander.slot as usize].damage == 0);
+}

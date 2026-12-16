@@ -4,7 +4,7 @@
 //! No free slot left is a capacity stall ([`ReplError::Staging`]), never a
 //! wrong board.
 
-use super::{ReplEntry, ReplError, Rows, controller_of, result, slot_of};
+use super::{ReplEntry, ReplError, Rows, affected_ok, controller_of, result, slot_of};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
@@ -82,7 +82,7 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
         return Ok(());
     };
     let card = g.regions().slots.get(src).map_or(0, |s| s.card);
-    let token = prog.repl_token(card, arg & !routine::TOKEN_MASK);
+    let token = prog.repl_token(card, arg & routine::TOKEN_INDEX);
     if token == 0 || crate::exec::each::left(g, seat) {
         return Ok(());
     }
@@ -103,23 +103,52 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
         }
         return Ok(());
     }
-    let slot = fresh_slot(g, rows, ev)?.a & 0xFFFF;
-    let make = Event::zone_move(
-        ev.batch,
-        slot | u32::from(token) << 16,
-        ev.c(),
-        Cause::Create,
-    )
-    .with_b(u32::from(token) | u32::from(seat) << 24)
-    .with_flags(CREATE_TOKEN);
-    rows.insert_child(at, make)
+    // "That many": one more token for each creation row the entry meets (CR
+    // 614.1a); the rows are the event's, read before any extra joins them.
+    let many = if arg & routine::TOKEN_THAT_MANY != 0 {
+        let met = rows.rows();
+        let n = met
+            .iter()
+            .filter(|r| is_create(r) && affected_ok(g, prog, ch, e, (r, met)))
+            .count();
+        // Engine point (CR 614.1a, wrong): one token however many the event makes.
+        if gx_state::mutant::on("token-that-many-is-one") {
+            1
+        } else {
+            n.max(1)
+        }
+    } else {
+        1
+    };
+    for _ in 0..many {
+        let slot = fresh_slot(g, rows, ev)?.a & 0xFFFF;
+        let make = Event::zone_move(
+            ev.batch,
+            slot | u32::from(token) << 16,
+            ev.c(),
+            Cause::Create,
+        )
+        .with_b(u32::from(token) | u32::from(seat) << 24)
+        .with_flags(CREATE_TOKEN);
+        rows.insert_child(at, make)?;
+    }
+    Ok(())
+}
+
+fn is_create(r: &Event) -> bool {
+    r.event_kind() == Some(K::ZoneMove) && r.cause == Cause::Create as u8
 }
 
 /// Whether entry `e` meets creation row `ev` of the batch `staged`: an "plus an
 /// additional token" rider is one change to the creation event, so only the
-/// batch's first creation row meets it, not each token the effect makes (CR
-/// 614.1a, 614.5, 111.1).
-pub(super) fn once_for_event(e: &ReplEntry, ev: &Event, staged: &[Event]) -> bool {
+/// first creation row the entry meets (`meets`) takes it, not each token the
+/// effect makes (CR 614.1a, 614.5, 111.1).
+pub(super) fn once_for_event(
+    e: &ReplEntry,
+    ev: &Event,
+    staged: &[Event],
+    mut meets: impl FnMut(&Event) -> bool,
+) -> bool {
     if e.routine >> 12 != u16::from(routine::REPEAT)
         || routine::arg(e.routine) & routine::TOKEN_MASK != routine::TOKEN_PLUS
         || gx_state::mutant::on("token-plus-for-each-row")
@@ -128,6 +157,6 @@ pub(super) fn once_for_event(e: &ReplEntry, ev: &Event, staged: &[Event]) -> boo
     }
     staged
         .iter()
-        .find(|r| r.event_kind() == Some(K::ZoneMove) && r.cause == Cause::Create as u8)
+        .find(|r| is_create(r) && meets(r))
         .is_none_or(|first| first.a & 0xFFFF == ev.a & 0xFFFF)
 }

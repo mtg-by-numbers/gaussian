@@ -136,6 +136,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Bestow(_) => None, // 702.103a: the bestow mana cost
         // CR 702.61: split second arrives as a `Mechanic` node (`gx-front::lower::mech`).
         K::SplitSecond => None, // 702.61a
+        // CR 702.22: banding arrives as a `Mechanic` node (`gx-front::lower::mech`).
+        K::Banding => None, // 702.22a
         // CR 702.37b: megamorph arrives as a `Mechanic` node with its cost.
         K::Megamorph(_) => None, // 702.37b: the turn-face-up mana cost
         K::Annihilator(_) => None, // 702.86a: the sacrifice count

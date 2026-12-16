@@ -271,6 +271,21 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     Ok(out)
 }
 
+/// The token face of a replacement's rider (its count is one), pushed as the
+/// next rider index of the face.
+fn repl_face(
+    token: &gx_ir::tokens::CreateTokens,
+    r: &mut Rows,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    if let Value::Fixed(1) = token.count {
+        r.repl.push(face(&token.face, st)?);
+        Ok(())
+    } else {
+        Err("engine:replacement token count".into())
+    }
+}
+
 /// The token faces of a card's routines, in the order
 /// [`crate::layout::compile`] numbers them.
 pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
@@ -327,11 +342,12 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             }
             Ability::Replacement(
                 Repl::DiesExileInstead { token, .. } | Repl::TokensChange { token, .. },
-            ) => {
-                if let Value::Fixed(1) = token.count {
-                    r.repl.push(face(&token.face, st)?);
-                } else {
-                    return Err("engine:replacement token count".into());
+            ) => repl_face(token, &mut r, st)?,
+            // The change a kind-limited replacement wraps takes its token's
+            // place in the same order.
+            Ability::Replacement(Repl::TokensOf { change, .. }) => {
+                if let Repl::TokensChange { token, .. } = &**change {
+                    repl_face(token, &mut r, st)?;
                 }
             }
         }

@@ -34,6 +34,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         K::Flanking => kw::FLANKING,
         K::Phasing => kw::PHASING,
         K::SplitSecond => kw::SPLIT_SECOND,
+        K::Banding => kw::BANDING,
         // Wrong compile: the keywords carry no bit (disguise's own wrong
         // compile is in `mech::bit`).
         K::Morph(_)

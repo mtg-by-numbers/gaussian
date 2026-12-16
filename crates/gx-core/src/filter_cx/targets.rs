@@ -104,24 +104,35 @@ pub(crate) fn set_targets<
 }
 
 /// Fills `fx.names` with the name ids of the targets in `fx.targets`, for a
-/// filter that compares names (CR 201.2a): an object that is gone, or a
-/// player, leaves 0, which matches nothing.
+/// filter that compares names (CR 201.2a), and `fx.sigs` with their low signature
+/// words, for one that compares colours or card types (CR 105.2, 205.2a): an
+/// object that is gone, or a player, leaves 0, which matches nothing.
 fn fill_names<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     f: &Filter,
     fx: &mut FilterCx,
 ) {
-    if !f.reads_name() || gx_state::mutant::on("shares-name-unread") {
+    let (names, sigs) = (
+        f.reads_name() && !gx_state::mutant::on("shares-name-unread"),
+        f.reads_shared() && !gx_state::mutant::on("shares-sig-unread"),
+    );
+    if !names && !sigs {
         return;
     }
-    for (name, &t) in fx.names.iter_mut().zip(fx.targets.iter()) {
-        *name = 0;
+    for (i, &t) in fx.targets.iter().enumerate() {
+        let (mut name, mut sig) = (0, 0);
         if t >= SEAT_LIMIT
             && let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t))
             && let Some(e) = gx_view::chars::get(&d.view(), usize::from(si))
         {
-            *name = e.name;
+            (name, sig) = (e.name, u128::from_le_bytes(e.signature) as u32);
+        }
+        if names && let Some(n) = fx.names.get_mut(i) {
+            *n = name;
+        }
+        if sigs && let Some(s) = fx.sigs.get_mut(i) {
+            *s = sig;
         }
     }
 }
