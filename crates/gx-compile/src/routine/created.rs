@@ -61,7 +61,7 @@ fn is_creation(e: &Effect) -> bool {
             &**l,
             Library::Put {
                 from: Chosen::Set(ObjSet::Zone { .. } | ObjSet::MovedWhere(..)),
-                to: Dest::Battlefield | Dest::BattlefieldUnderOwner,
+                to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
                 ..
             }
         );

@@ -65,7 +65,9 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         Effect::Library(l) => match &mut **l {
             gx_ir::library::Library::Put {
                 from: gx_ir::library::Chosen::Set(s),
-                to: gx_ir::library::Dest::Battlefield | gx_ir::library::Dest::BattlefieldUnderOwner,
+                to: gx_ir::library::Dest::Battlefield
+                    | gx_ir::library::Dest::BattlefieldUnderOwner
+                    | gx_ir::library::Dest::BattlefieldTransformed,
                 ..
             } => Some(s),
             _ => None,
