@@ -144,6 +144,13 @@ pub enum StaticCond {
     /// their hand ("at most `k` cards in hand" is [`Self::Not`] of this with
     /// `k + 1`; CR 611.3a, 402.1).
     HandAtLeast(u8),
+    // #4924 (506.6; D-LABEL append)
+    /// Applies only while its source is attacking a player alone: it attacks
+    /// a player and no other creature attacks that player ("can't be blocked
+    /// as long as it's attacking alone"; CR 506.6, 611.3a). Read at a
+    /// combat declaration like [`Self::SourceAttacking`], so it serves only a
+    /// "can't be blocked" rule of its own source.
+    SourceAttackingAlone,
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

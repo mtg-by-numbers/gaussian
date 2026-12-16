@@ -28,6 +28,10 @@ pub(super) fn matches(a: &Value) -> Result<Option<StaticCond>, Refusal> {
     if source && kind(f) == Some("Attacking") {
         return Ok(Some(StaticCond::SourceAttacking));
     }
+    // CR 506.6: attacking a player alone.
+    if source && kind(f) == Some("State") && args(f).str() == Some("AttackingAlone") {
+        return Ok(Some(StaticCond::SourceAttackingAlone));
+    }
     // CR 303.4, 301.5: the host of the static's source.
     if kind(o) == Some("AttachedTo") && kind(args(o)) == Some("Source") {
         return Ok(Some(StaticCond::HostMatches(Box::new(filter(f)?))));
