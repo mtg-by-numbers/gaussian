@@ -625,14 +625,29 @@ pub fn compile_regs(
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
 }
 
-/// [`compile_regs`] for the set an `Effect::Meld` chooses from (CR 701.42a): the
-/// one site where `Filter::Named` compiles, to the meld-partner atom.
+/// [`compile_regs`] for the set an `Effect::Meld` chooses from (CR 701.42a):
+/// `Filter::Named` compiles to the meld-partner atom.
 pub fn compile_partner(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let sx = Scratch {
         partner: true,
         ..Scratch::default()
     };
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
+}
+
+/// [`compile_with`] for a meld card's condition filter naming its own meld
+/// partner (CR 701.42b): `Filter::Named` compiles to the meld-partner atom.
+pub fn compile_partner_with(
+    f: &Filter,
+    site: Site,
+    st: &Subtypes,
+    fills: u16,
+) -> Result<pf::Filter, Refusal> {
+    let sx = Scratch {
+        partner: true,
+        ..Scratch::default()
+    };
+    compile_in(f, site, st, fills, &sx)
 }
 
 fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::Filter, Refusal> {

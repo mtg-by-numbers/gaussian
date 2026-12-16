@@ -231,6 +231,7 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
+            Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::CrCompileCountersWhole(m) => Some(super::cr_compile_counters_whole::toggle(m)),
             Self::CrCompilePersist(m) => Some(super::cr_compile_persist::toggle(m)),

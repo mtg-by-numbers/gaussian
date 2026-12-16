@@ -366,6 +366,18 @@ fn cond_fills(on: Option<On>) -> u16 {
     if on.is_some() { filter::fills::COND } else { 0 }
 }
 
+/// Replaces every `Filter::Named` with `Filter::Any` (wrong compile for the
+/// scenario mutant: an intervening-if count drops the meld partner's name).
+fn drop_named(f: &Filter) -> Filter {
+    match f {
+        Filter::Named(_) => Filter::Any,
+        Filter::AllOf(v) => Filter::AllOf(v.iter().map(drop_named).collect()),
+        Filter::AnyOf(v) => Filter::AnyOf(v.iter().map(drop_named).collect()),
+        Filter::Not(x) => Filter::Not(Box::new(drop_named(x))),
+        other => other.clone(),
+    }
+}
+
 /// The compiled filter of a count row. CR 603.4: the trigger path reads the
 /// source's own characteristic and no other computed value (`trigger::operand`).
 fn count_filter(
@@ -373,7 +385,15 @@ fn count_filter(
     on: Option<On>,
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    let g = filter::compile_with(f, Site::Other, st, cond_fills(on))?;
+    let g = if super::super::linked::partner::is_meld_partner_filter(f) {
+        if crate::toggle::on("meld-cond-ignores-partner") {
+            filter::compile_with(&drop_named(f), Site::Other, st, cond_fills(on))?
+        } else {
+            filter::compile_partner_with(f, Site::Other, st, cond_fills(on))?
+        }
+    } else {
+        filter::compile_with(f, Site::Other, st, cond_fills(on))?
+    };
     let own = |o: &gx_prog::filter::Operand| o.kind == gx_prog::filter::operand::kind::PROP_OF;
     if g.ops.iter().take(usize::from(g.ops_n)).all(own) {
         Ok(g)
