@@ -201,7 +201,8 @@ fn listed(f: &Filter) {
         | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
-        | F::WasDealtDamageBy(_) => {}
+        | F::WasDealtDamageBy(_)
+        | F::DealtDamageToPlayer { .. } => {}
     }
 }
 

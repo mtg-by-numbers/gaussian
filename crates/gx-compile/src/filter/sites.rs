@@ -143,7 +143,9 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::HAD_TO_ATTACK => "attackers that had to attack",
             atom::BLOCKED_BY_SOURCE | atom::BLOCKED_BY_TARGET => "blocking creatures",
             atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
-            atom::DEALT_TO_CONTROLLER | atom::WAS_DEALT_DAMAGE_BY_SOURCE => "damage by the source",
+            atom::DEALT_TO_CONTROLLER
+            | atom::WAS_DEALT_DAMAGE_BY_SOURCE
+            | atom::DEALT_DAMAGE_TO_PLAYER => "damage by the source",
             atom::EVENT_OBJECT => "the event's object",
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
                 "a named player"
@@ -317,6 +319,6 @@ pub const SITES: &[Row] = &[
         name: "state",
         site: Site::Other,
         fills: fills::STATE,
-        facts: &[Counters],
+        facts: &[Counters, Mark],
     },
 ];

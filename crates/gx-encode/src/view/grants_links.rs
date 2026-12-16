@@ -267,7 +267,7 @@ impl SeatView<'_> {
 
     fn rel_mark_value(&self, kind: u16, val: u16) -> u16 {
         match kind {
-            link::EXERT | link::DAMAGE_SEAT | link::ATTACKED_SEATS => {
+            link::EXERT | link::DAMAGE_SEAT | link::DAMAGE_SEAT_ANY | link::ATTACKED_SEATS => {
                 let mut out = val & !0x00FF;
                 for seat in 0..self.seats().min(MAX_SEATS) as u8 {
                     if val & (1u16 << seat) != 0 {

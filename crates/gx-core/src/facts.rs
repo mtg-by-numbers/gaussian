@@ -121,6 +121,43 @@ pub(crate) fn fill_damage_pair<B: ?Sized>(
     if f.reads_damage_pair() {
         fill_damage_pair_slow(c, r, source, cand);
     }
+    if f.reads_damage_seats() {
+        fill_damage_seats_slow(c, r, cand);
+    }
+}
+
+/// Fills [`Candidate::dealt_seats`](gx_prog::filter::Candidate::dealt_seats) and
+/// `dealt_combat_seats` from `cand`'s per-turn seat rows (CR 120.3a, 510.2): one
+/// pass over the used link rows, none when the pool holds none. A departed
+/// candidate's rows stay until the turn sweep (CR 608.2h).
+#[cold]
+#[inline(never)]
+fn fill_damage_seats_slow<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    cand: u32,
+) {
+    use crate::marks::link::{DAMAGE_SEAT, DAMAGE_SEAT_ANY};
+    if cand == 0 || crate::control::step::none_used(r.links_free, r.links.len()) {
+        return;
+    }
+    // Engine point (CR 510.2): wrong, a combat-only read counts any damage.
+    let combat_id = if gx_state::mutant::on("damage-seat-combat-reads-any") {
+        DAMAGE_SEAT_ANY
+    } else {
+        DAMAGE_SEAT
+    };
+    for rec in crate::marks::used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i)) {
+        if rec.owner != cand {
+            continue;
+        }
+        if rec.link == DAMAGE_SEAT_ANY {
+            c.dealt_seats = rec.value;
+        }
+        if rec.link == combat_id {
+            c.dealt_combat_seats = rec.value;
+        }
+    }
 }
 
 #[cold]

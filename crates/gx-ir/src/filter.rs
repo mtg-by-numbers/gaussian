@@ -404,6 +404,16 @@ pub enum Filter {
     // #2365 damage-pair history filter (D-LABEL append)
     /// The object was dealt damage by the referenced object this turn (CR 120.3).
     WasDealtDamageBy(ObjRef),
+    // #2365 player-damage history filter (D-LABEL append)
+    /// The permanent dealt damage to a player of `players` this turn (CR 120.3a):
+    /// `combat` limits it to combat damage (CR 510.2). `You` and `Opponent` are
+    /// read against the ability's controller; "a player" is their `AnyOf`.
+    DealtDamageToPlayer {
+        /// Which players, relative to the ability's controller.
+        players: Relation,
+        /// Only combat damage counts.
+        combat: bool,
+    },
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

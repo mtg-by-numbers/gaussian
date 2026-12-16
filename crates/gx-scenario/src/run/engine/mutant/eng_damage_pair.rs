@@ -16,6 +16,12 @@ group! {
     /// Damage-pair reader matches the slot alone and ignores incarnation bits
     /// after a zone change (wrong, CR 400.7, 120.3).
     PairIgnoresIncarnation,
+    /// `toxic::seat_results` never stages a `DAMAGE_SEAT_ANY` row, so damage to
+    /// a player that is not combat damage is never recorded (wrong, CR 120.3a).
+    SeatAnyNeverWritten,
+    /// A combat-only read of the seats a source dealt damage to reads the
+    /// any-damage row (wrong, CR 510.2, 120.3a).
+    CombatSeatsReadAny,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +30,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DamagePairIgnoresSource, "damage-pair-ignores-source"),
     (M::PairSurvivesTurn, "damage-pair-survives-turn"),
     (M::PairIgnoresIncarnation, "damage-pair-ignores-incarnation"),
+    (M::SeatAnyNeverWritten, "damage-seat-any-never-written"),
+    (M::CombatSeatsReadAny, "damage-seat-combat-reads-any"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -31,6 +39,9 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 const DIES: &str = "creature-dealt-damage-by-source-this-turn-dies-triggers";
 const BLINK: &str = "creature-returned-after-damage-by-source-does-not-trigger";
+const SEAT_ANY: &str = "a-real-instant-exiles-only-a-creature-that-dealt-damage-to-you-this-turn";
+const SEAT_OPP: &str = "a-real-end-step-trigger-grows-only-a-creature-that-dealt-damage-to-an-opponent";
+const SEAT_COMBAT: &str = "a-real-trigger-sacrifices-only-a-creature-that-dealt-combat-damage-to-you";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -39,6 +50,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DamagePairIgnoresSource, &["120.3"], &[DIES]),
     (M::PairSurvivesTurn, &["120.3"], &[DIES]),
     (M::PairIgnoresIncarnation, &["400.7", "120.3"], &[BLINK]),
+    (M::SeatAnyNeverWritten, &["120.3a"], &[SEAT_ANY, SEAT_OPP]),
+    (M::CombatSeatsReadAny, &["510.2"], &[SEAT_COMBAT]),
 ];
 
 /// The module each engine point breaks.
@@ -47,4 +60,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DamagePairIgnoresSource, "gx-core::facts"),
     (M::PairSurvivesTurn, "gx-core::control::activate::costs"),
     (M::PairIgnoresIncarnation, "gx-core::facts"),
+    (M::SeatAnyNeverWritten, "gx-core::act"),
+    (M::CombatSeatsReadAny, "gx-core::facts"),
 ];

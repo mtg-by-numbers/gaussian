@@ -205,6 +205,12 @@ group! {
     /// A real card's "put an Aura or Equipment card from your hand or graveyard
     /// onto the battlefield attached to this" puts it unattached (wrong, CR 303.4h).
     ChooseCardsAttachDropped,
+    /// "Dealt damage to an opponent this turn" lowers as damage to "you"
+    /// (wrong, CR 102.2, 120.3a).
+    PlayerDamageOpponentAsYou,
+    /// "Dealt combat damage to a player this turn" drops its combat limit and
+    /// counts any damage (wrong, CR 510.2, 120.3a).
+    PlayerDamageCombatDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -549,6 +555,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.68a"],
         &["a-real-optional-blight-or-lose-life-is-one-pick-with-done"],
     ),
+    (M::PlayerDamageOpponentAsYou, &["120.3a"], &["a-real-end-step-trigger-grows-only-a-creature-that-dealt-damage-to-an-opponent"]),
+    (M::PlayerDamageCombatDropped, &["510.2"], &["a-real-trigger-sacrifices-only-a-creature-that-dealt-combat-damage-to-you"]),
 ];
 
 /// The module each wrong compile breaks.
@@ -616,6 +624,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldEventSubjectIsSource, "gx-compile::routine::delayed_trigger"),
     (M::ChooseHandOrGraveHandOnly, "gx-compile::routine::put_from_hand"),
     (M::ChooseCardsAttachDropped, "gx-compile::routine::put_from_hand"),
+    (M::PlayerDamageOpponentAsYou, "gx-front::lower::lanes::m1_z12"),
+    (M::PlayerDamageCombatDropped, "gx-front::lower::lanes::m1_z12"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -685,5 +695,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::HeldEventSubjectIsSource => "held-event-subject-is-source",
         M::ChooseHandOrGraveHandOnly => "choose-hand-or-grave-hand-only",
         M::ChooseCardsAttachDropped => "choose-cards-attach-dropped",
+        M::PlayerDamageOpponentAsYou => "player-damage-opponent-as-you",
+        M::PlayerDamageCombatDropped => "player-damage-combat-dropped",
     }
 }

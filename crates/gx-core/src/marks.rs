@@ -161,6 +161,9 @@ pub mod link {
     /// (`trigger::link::tag`), written with `LINK_BY_VALUE` in `damage_results`
     /// only when `Program::has_damage_pairs` is true. Freed at `TurnBegin`.
     pub const DAMAGE_PAIR: u16 = 0x7E0B;
+    /// The seat mask this source dealt any damage to this turn (CR 120.3a):
+    /// [`DAMAGE_SEAT`]'s twin, written only when `Program::has_damage_pairs`.
+    pub const DAMAGE_SEAT_ANY: u16 = 0x7E0C;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -356,6 +359,7 @@ pub mod link {
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
         (DAMAGE_PAIR, "DAMAGE_PAIR"),
+        (DAMAGE_SEAT_ANY, "DAMAGE_SEAT_ANY"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
@@ -420,6 +424,7 @@ pub mod link {
         CHOSEN_SIZE,
         RING_LEVEL,
         DAMAGE_SEAT,
+        DAMAGE_SEAT_ANY,
         CAST_THIS_TURN,
         READ_AHEAD,
         EXILE_PERMIT,

@@ -183,8 +183,9 @@ pub mod fills {
     pub const EVERYWHERE: u16 = needs::SUBTYPES | needs::COMMANDER;
     /// An activation condition on the ability's own source (CR 602.5b).
     pub const ACTIVATION: u16 = counters::AT_ACTIVATION | needs::ATTACHED;
-    /// A state trigger's condition on its own source (CR 603.8).
-    pub const STATE: u16 = counters::AT_STATE;
+    /// A trigger's condition on its own source (CR 603.4, 603.8): it fills the
+    /// source's damage seats and the candidate's own (`trigger::cond::holds`).
+    pub const STATE: u16 = counters::AT_STATE | needs::MARK;
 }
 
 /// The refusal of "that player controls" (the triggering event's player, CR
@@ -376,6 +377,21 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
         // CR 120.3, 603.10a: creature dealt damage by the ability's source this turn.
         Filter::WasDealtDamageBy(ObjRef::Source) => atom::WAS_DEALT_DAMAGE_BY_SOURCE,
         Filter::WasDealtDamageBy(_) => return Some(Err("engine:filter damage pair atom".into())),
+        // CR 120.3a, 510.2, 102.2: damage to "you" or to an opponent this turn.
+        Filter::DealtDamageToPlayer { players, combat } => {
+            use atom::player_damage as pd;
+            let rel = match players {
+                Relation::You => pd::YOU,
+                Relation::Opponent => pd::OPPONENT,
+                _ => return Some(Err("engine:filter player damage relation".into())),
+            };
+            let value = rel | if *combat { pd::COMBAT } else { 0 };
+            return Some(Ok(Lit::Atom(
+                atom::DEALT_DAMAGE_TO_PLAYER,
+                [cmp::EQ, cmp::NE][usize::from(neg)],
+                value,
+            )));
+        }
         _ => return None,
     };
     Some(Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1)))
@@ -464,7 +480,8 @@ pub(super) fn literal(
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
-        | Filter::WasDealtDamageBy(_) => return Err("compile:filter literal".into()),
+        | Filter::WasDealtDamageBy(_)
+        | Filter::DealtDamageToPlayer { .. } => return Err("compile:filter literal".into()),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

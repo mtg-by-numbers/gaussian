@@ -210,6 +210,12 @@ pub const BLOCKED_BY_TARGET: u8 = 44;
 /// Read against [`Candidate::turn_history`](super::Candidate::turn_history)
 /// bit [`turn_history::DAMAGED_BY_SOURCE`].
 pub const WAS_DEALT_DAMAGE_BY_SOURCE: u8 = 45;
+/// Candidate dealt damage to a player this turn (CR 120.3a, 510.2): `value` is
+/// [`player_damage::relation`] bits plus [`player_damage::COMBAT`] for combat damage only.
+/// Read against [`Candidate::dealt_seats`](super::Candidate::dealt_seats) (or
+/// [`Candidate::dealt_combat_seats`](super::Candidate::dealt_combat_seats)) and the
+/// ability controller's seat; `EQ` did, `NE` did not.
+pub const DEALT_DAMAGE_TO_PLAYER: u8 = 47;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -261,6 +267,7 @@ pub const ALL: &[(u8, &str)] = &[
     (BLOCKED_BY_SOURCE, "BLOCKED_BY_SOURCE"),
     (BLOCKED_BY_TARGET, "BLOCKED_BY_TARGET"),
     (WAS_DEALT_DAMAGE_BY_SOURCE, "WAS_DEALT_DAMAGE_BY_SOURCE"),
+    (DEALT_DAMAGE_TO_PLAYER, "DEALT_DAMAGE_TO_PLAYER"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
@@ -278,6 +285,18 @@ pub mod turn_history {
     pub const ACTIVATED: u8 = 1 << 4;
     /// Was dealt damage by the ability's source this turn (CR 120.3; core-answered from `DAMAGE_PAIR`).
     pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
+}
+
+/// The `value` of a [`DEALT_DAMAGE_TO_PLAYER`] atom (CR 120.3a, 102.2).
+pub mod player_damage {
+    /// Damage to the ability's controller.
+    pub const YOU: i16 = 0;
+    /// Damage to an opponent of the ability's controller.
+    pub const OPPONENT: i16 = 1;
+    /// Mask of the relation bits.
+    pub const RELATION: i16 = 3;
+    /// Only combat damage counts (CR 510.2).
+    pub const COMBAT: i16 = 4;
 }
 
 /// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.
