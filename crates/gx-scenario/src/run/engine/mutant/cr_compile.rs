@@ -151,6 +151,7 @@ impl super::Mutation {
             Self::CrCompilePopulate(m) => Some(super::cr_compile_populate::toggle(m)),
             Self::CrCompileRedirect(m) => Some(super::cr_compile_redirect::toggle(m)),
             Self::CrCompileCountersEach(m) => Some(super::cr_compile_counters_each::toggle(m)),
+            Self::CrCompileAfterRead(m) => Some(super::cr_compile_after_read::toggle(m)),
             Self::CrCompileFirstAttack(m) => Some(super::cr_compile_first_attack::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
             Self::GoadReal(m) => super::goad_real::toggle(m),
