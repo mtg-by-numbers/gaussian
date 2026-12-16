@@ -5,7 +5,8 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::casting::Casting;
-use gx_prog::spell::{Pips, Spell};
+use gx_prog::filter::Filter;
+use gx_prog::spell::{Leg, Pips, Spell, leg};
 use gx_state::event::{EmitStore, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -21,6 +22,55 @@ fn chosen_targets<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> usize {
         .iter()
         .filter(|&&t| t != stack_word::UNCHOSEN)
         .count()
+}
+
+/// The life `o`'s `PER_TARGET` records take for `chosen + extra` targets
+/// (CR 601.2c, 118.3, 119.4): the record's life times the targets past `beyond`;
+/// `None` when no record holds a life leg.
+pub(super) fn life_with<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    o: ObjRef,
+    extra: usize,
+) -> Option<u16> {
+    if !prog.has_casting() {
+        return None;
+    }
+    let (card, face) = g
+        .regions()
+        .slots
+        .get(usize::from(o.slot))
+        .map(|s| (s.card, s.face))?;
+    let count = chosen_targets(g, o).saturating_add(extra);
+    let first_free = gx_state::mutant::on("life-per-target-beyond-first");
+    let mut sum: Option<u16> = None;
+    for r in prog
+        .casting(card, face)
+        .iter()
+        .filter(|c| c.per_target() && c.alt.kind == leg::LIFE)
+    {
+        let beyond = usize::from(r.beyond) + usize::from(first_free);
+        let times = u16::try_from(count.saturating_sub(beyond)).unwrap_or(u16::MAX);
+        sum = Some(
+            sum.unwrap_or(0)
+                .saturating_add(r.alt.n.saturating_mul(times)),
+        );
+    }
+    sum
+}
+
+/// The life leg stage `COSTS` pays for `o` (CR 601.2h, 119.4): the per-target
+/// life for the targets chosen.
+pub(super) fn life_leg<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    o: ObjRef,
+) -> Option<Leg> {
+    life_with(g, prog, o, 0).map(|n| Leg {
+        kind: leg::LIFE,
+        n,
+        filter: Filter::ANY,
+    })
 }
 
 /// The surcharge `o`'s `PER_TARGET` records add for `chosen + extra` targets
@@ -88,11 +138,23 @@ pub(super) fn capped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     if fl & flag::NEW_TARGETS != 0
         || gx_state::mutant::on("targets-beyond-uncapped")
-        || surcharge_with(cx.g, cx.env.derive.prog, o, fl, 1).is_none()
+        || !cx.env.derive.prog.has_casting()
     {
         return Ok(false);
     }
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    // CR 119.4, 601.2c: one more target must keep the life payable.
+    // The first target is never withheld: the cast would have no pick left.
+    if !gx_state::mutant::on("life-per-target-uncapped")
+        && chosen_targets(cx.g, o) > 0
+        && let Some(n) = life_with(cx.g, cx.env.derive.prog, o, 1)
+        && !super::super::pay::can_pay_life(cx, seat, i32::from(n))
+    {
+        return Ok(true);
+    }
+    if surcharge_with(cx.g, cx.env.derive.prog, o, fl, 1).is_none() {
+        return Ok(false);
+    }
     cx.pull(ViewId::SbaCand)?;
     let mut cells = super::super::activate::try_potential(cx, seat)?;
     let admit = super::super::admit::admit(cx, f)?;
