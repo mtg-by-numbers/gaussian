@@ -205,6 +205,15 @@ group! {
     /// A real card's "put an Aura or Equipment card from your hand or graveyard
     /// onto the battlefield attached to this" puts it unattached (wrong, CR 303.4h).
     ChooseCardsAttachDropped,
+    /// A real "that player may put a card from their hand onto the battlefield"
+    /// makes the pick compulsory: no done is offered (wrong, CR 608.2d).
+    ThatPlayerPickForced,
+    /// A real "that player may put a card from their hand onto the battlefield"
+    /// is offered the ability controller's hand, not that player's own (wrong, CR 608.2d, 109.5).
+    ThatPlayerPickFromController,
+    /// A real revealed-hand discard beside a second pick in one ability offers
+    /// the opponent's lands too (wrong, CR 700.2).
+    HandDiscardBesideAnotherPickDropsFilter,
     /// "Dealt damage to an opponent this turn" lowers as damage to "you"
     /// (wrong, CR 102.2, 120.3a).
     PlayerDamageOpponentAsYou,
@@ -508,6 +517,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-trigger-puts-an-equipment-from-hand-or-graveyard-on-attached"],
     ),
     (
+        M::ThatPlayerPickForced,
+        &["608.2d"],
+        &["a-real-that-player-may-put-from-their-hand-is-one-pick-list"],
+    ),
+    (
+        M::ThatPlayerPickFromController,
+        &["608.2d"],
+        &["a-real-that-player-may-put-from-their-hand-is-one-pick-list"],
+    ),
+    (
+        M::HandDiscardBesideAnotherPickDropsFilter,
+        &["700.2"],
+        &["a-real-revealed-hand-discard-and-own-hand-exile-are-two-pick-lists"],
+    ),
+    (
         M::ChooseHostChooserOnly,
         &["701.3"],
         &["a-real-aura-moves-to-a-land-another-player-controls"],
@@ -624,6 +648,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldEventSubjectIsSource, "gx-compile::routine::delayed_trigger"),
     (M::ChooseHandOrGraveHandOnly, "gx-compile::routine::put_from_hand"),
     (M::ChooseCardsAttachDropped, "gx-compile::routine::put_from_hand"),
+    (M::ThatPlayerPickForced, "gx-front::lower::flow"),
+    (M::ThatPlayerPickFromController, "gx-front::lower::lanes::m1_t15"),
+    (
+        M::HandDiscardBesideAnotherPickDropsFilter,
+        "gx-front::lower::lanes::hand_discard",
+    ),
     (M::PlayerDamageOpponentAsYou, "gx-front::lower::lanes::m1_z12"),
     (M::PlayerDamageCombatDropped, "gx-front::lower::lanes::m1_z12"),
 ];
@@ -695,6 +725,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::HeldEventSubjectIsSource => "held-event-subject-is-source",
         M::ChooseHandOrGraveHandOnly => "choose-hand-or-grave-hand-only",
         M::ChooseCardsAttachDropped => "choose-cards-attach-dropped",
+        M::ThatPlayerPickForced => "that-player-pick-forced",
+        M::ThatPlayerPickFromController => "that-player-pick-from-controller",
+        M::HandDiscardBesideAnotherPickDropsFilter => "hand-discard-drops-filter",
         M::PlayerDamageOpponentAsYou => "player-damage-opponent-as-you",
         M::PlayerDamageCombatDropped => "player-damage-combat-dropped",
     }
