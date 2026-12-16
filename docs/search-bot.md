@@ -119,8 +119,8 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 |---|---|
 | Encoders | `rows/1` (reference), `rows/2` (adds keywords, colours, relations), `rows/3` (`gx-encode::rows::v3`, with `CardFacts` from the compiled program), `rows/4` (`rows/2` with stable card keys) |
 | Architectures | `uniform/1`, `mlp/1`, `mlp/2` (`mlp/1`'s graph at widths the file gives, with optional hashed card tables), `attn/1` (a latent-attention set model, `gx-infer::attn`) |
-| Trainer | `gx-train fit --arch mlp\|attn`, float shadow, bit-reproducible at any thread count; exports `gxnet/2`. `--value outcome\|root\|mix:W` picks the value target; `--root-leaf-weight W` undoes the net leaf's softmax at weight `W` in recorded root values. `gx-train score` writes a line a sample: the game's result, the search's root value and each `--net`'s value for the deciding seat, so nets fitted to different targets are read against the same result. `--checks N` exports the best of `N` held-out checks a pass, read against the game's result; `--eval-corpus DIR` holds a whole corpus out. `--width EMB,HID` and `--card-rows N[,M]` fit `mlp/2`; the tables need a corpus recorded with `--train-encoder rows/4` |
-| Records | `pair --train-record DIR` writes `gxtrain/1` samples; `--train-all-seats`, `--train-all-views`, `--train-capped-no-winner`, `--train-pol-min-sims N`, `--train-record-leaves N`, `--train-samples-per-seat K`; `--record DIR` writes `gxgame/1` |
+| Trainer | `gx-train fit --arch mlp\|attn`, streaming `.gxtrain.zst` by default, float shadow, bit-reproducible at any thread count; exports `gxnet/2`. `--value outcome\|root\|mix:W\|td[:L[:K]]` picks the value target (`td` defaults to `0.7:8`); `--root-leaf-weight W` undoes the net leaf's softmax at weight `W` in recorded root values. `gx-train score` writes a line a sample: the game's result, the search's root value and each `--net`'s value for the deciding seat, so nets fitted to different targets are read against the same result. `--checks N` exports the best of `N` held-out checks a pass, read against the game's result; `--eval-corpus DIR` holds a whole corpus out. `--width EMB,HID` and `--card-rows N[,M]` fit `mlp/2`; the tables need a corpus recorded with `--train-encoder rows/4` ([Using and training nets](net-howto.md)) |
+| Records | `pair --train-record DIR` writes zstd-compressed `gxtrain/1` (`.gxtrain.zst`) samples; `--train-encoder rows/2\|rows/3\|rows/4`, `--train-all-seats`, `--train-all-views`, `--train-capped-no-winner`, `--train-pol-min-sims N`, `--train-record-leaves N`, `--train-samples-per-seat K`; `--record DIR` writes `gxgame/1` |
 
 `cand_random` marks its draw in the training record: when the recorded arm's label sets it, the file is `gxtrain/1.1` and each sample ends with `random`, the index in its `cands` of the candidate drawn from the moves the limit cut (`gx_log::train::Sample::random`; `None` for no draw, a gated sample, and a file of minor 0; a file with the key off is byte for byte as before). A trainer reads it in `gx-train`'s `corpus` (where `s.cands` becomes the policy mask) to tell that candidate's visits, which are the budget's and not a judgement, from the search's own; nothing there reads it yet.
 
@@ -280,7 +280,7 @@ A position where the attack is lethal but a blocker stands, or where the defende
 
 Arm names and suffixes are documented in `crates/gx-run/src/pair/search_arm.rs`; `--lists DIR
 --standins true` plays other decks; `--seq` adds a sequential read (report only,
-[the rule table](eval/README.md#the-rule-table)). Writing a bot of your own is [bot-howto](bot-howto.md).
+[the rule table](eval/README.md#the-rule-table)). Writing a bot of your own is [bot-howto](bot-howto.md); training, testing and plugging in a net is [net-howto](net-howto.md).
 
 ### Which measurements to trust
 

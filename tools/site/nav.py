@@ -52,6 +52,7 @@ TITLES = {
     "coverage.md": "Line coverage",
     "policies.md": "Bots overview",
     "bot-howto.md": "Writing a bot",
+    "net-howto.md": "Using and training nets",
     "search-bot.md": "Search bot and nets",
     "seeding.md": "Seeding",
     "templates/core-topic.md": "Design doc template",
@@ -120,7 +121,7 @@ HLD_GROUPS = [
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
     ("Proof and speed", ["12", "14", "16", "19", "25"]),
     ("Serving", ["17", "18", "20", "21", "22", "27", "28"]),
-    ("Bots and policies", ["26", "policies", "bot-howto", "search-bot", "policy-cost", "seeding"]),
+    ("Bots and policies", ["26", "policies", "bot-howto", "net-howto", "search-bot", "policy-cost", "seeding"]),
     ("Landing", ["23", "24"]),
 ]
 # Groups that start closed unless they hold the page being read.
