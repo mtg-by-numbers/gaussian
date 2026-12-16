@@ -23,6 +23,7 @@ impl FilterCx {
         names: [0; MAX_TARGET_REFS],
         sigs: [0; MAX_TARGET_REFS],
         target_seats: [NO_TARGET_SEAT; MAX_TARGET_REFS],
+        target_hosts: [0; MAX_TARGET_REFS],
         mark: 0,
         defending: NO_DEFENDING,
         event_player: NO_EVENT_PLAYER,

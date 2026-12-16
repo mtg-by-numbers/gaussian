@@ -100,7 +100,37 @@ pub(crate) fn set_targets<
     {
         fx.target_seats = [gx_prog::filter::NO_TARGET_SEAT; gx_prog::filter::MAX_TARGET_REFS];
     }
+    fill_hosts(g, f, fx);
     fill_names(g, d, f, fx);
+}
+
+/// Fills `fx.target_hosts` for a filter with a [`TARGET_HOST`] atom: the host
+/// each live target is attached to, or the last-known one of a target that
+/// left (CR 301.5, 303.4, 608.2h). An unattached target, a player and a target
+/// not chosen yet leave 0.
+///
+/// [`TARGET_HOST`]: gx_prog::filter::atom::TARGET_HOST
+fn fill_hosts<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, f: &Filter, fx: &mut FilterCx) {
+    if !f
+        .atoms
+        .iter()
+        .take(usize::from(f.atoms_n))
+        .any(|a| a.kind == gx_prog::filter::atom::TARGET_HOST)
+    {
+        return;
+    }
+    for (to, t) in fx.target_hosts.iter_mut().zip(fx.targets) {
+        *to = 0;
+        if t == 0 {
+            continue;
+        }
+        let live = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t)).is_some();
+        *to = if live {
+            crate::trigger::attached_of(g.regions().slots, t)
+        } else {
+            crate::act::lki::held_lki_host(g, None, t).unwrap_or(0)
+        };
+    }
 }
 
 /// Fills `fx.names` with the name ids of the targets in `fx.targets`, for a
