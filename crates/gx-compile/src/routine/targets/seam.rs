@@ -184,7 +184,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         }
         // CR 601.3: the card the permission allows to be cast; the cast
         // itself reads its own characteristics.
-        Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        Effect::MayCastThisTurn(o) | Effect::ChangeTargets(o) => obj_ref(*o, seen),
         // CR 611.2a: a rule of the controller names no object.
         Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) | Effect::GameRule(_) => {}
         // CR 615.1: the sources whose damage the shield prevents.
@@ -196,7 +196,6 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::Venture(p)
         | Effect::Populate(p)
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
-        // CR 707.10: the spell copied may be a target; its controller or copy count may be too.
         Effect::CopySpell(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);

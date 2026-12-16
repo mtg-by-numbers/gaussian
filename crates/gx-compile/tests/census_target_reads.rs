@@ -583,6 +583,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
         }
+        Effect::ChangeTargets(o) => obj_ref(*o, seen),
         Effect::CopySpellTo(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
