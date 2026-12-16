@@ -412,69 +412,6 @@ pub(super) fn gemm_tn_set512(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
     rank_k_gemm512::<true, false>(a, b, d, out);
 }
 
-/// Register-accumulating exact-order sum across `srcs` into `dst` (4 ZMMs = 64
-/// floats per strip: zero intermediate stores, zero `1.0 *` multiplies).
-#[target_feature(enable = "avx512f")]
-pub(super) fn sum_slices512(dst: &mut [f32], srcs: &[&[f32]], accum: bool) {
-    let n = dst.len();
-    let dp = dst.as_mut_ptr();
-    let mut i = 0;
-    while i + 64 <= n {
-        // SAFETY: `i + 64 <= n == dst.len()` and every `s.len() == n`.
-        unsafe {
-            let mut v0 = if accum {
-                _mm512_loadu_ps(dp.add(i))
-            } else {
-                _mm512_setzero_ps()
-            };
-            let mut v1 = if accum {
-                _mm512_loadu_ps(dp.add(i + 16))
-            } else {
-                _mm512_setzero_ps()
-            };
-            let mut v2 = if accum {
-                _mm512_loadu_ps(dp.add(i + 32))
-            } else {
-                _mm512_setzero_ps()
-            };
-            let mut v3 = if accum {
-                _mm512_loadu_ps(dp.add(i + 48))
-            } else {
-                _mm512_setzero_ps()
-            };
-            for s in srcs {
-                let sp = s.as_ptr().add(i);
-                v0 = _mm512_add_ps(v0, _mm512_loadu_ps(sp));
-                v1 = _mm512_add_ps(v1, _mm512_loadu_ps(sp.add(16)));
-                v2 = _mm512_add_ps(v2, _mm512_loadu_ps(sp.add(32)));
-                v3 = _mm512_add_ps(v3, _mm512_loadu_ps(sp.add(48)));
-            }
-            _mm512_storeu_ps(dp.add(i), v0);
-            _mm512_storeu_ps(dp.add(i + 16), v1);
-            _mm512_storeu_ps(dp.add(i + 32), v2);
-            _mm512_storeu_ps(dp.add(i + 48), v3);
-        }
-        i += 64;
-    }
-    while i < n {
-        let rem = (n - i).min(16);
-        let mask = u32::MAX.checked_shr(32 - rem as u32).unwrap_or(0) as u16;
-        // SAFETY: `mask` bounds `0..rem` within `dst[i..]` and `s[i..]`.
-        unsafe {
-            let mut v = if accum {
-                _mm512_maskz_loadu_ps(mask, dp.add(i))
-            } else {
-                _mm512_setzero_ps()
-            };
-            for s in srcs {
-                v = _mm512_add_ps(v, _mm512_maskz_loadu_ps(mask, s.as_ptr().add(i)));
-            }
-            _mm512_mask_storeu_ps(dp.add(i), mask, v);
-        }
-        i += rem;
-    }
-}
-
 /// `out[i] = (x[i] * 127.0).round_ties_even().clamp(0.0, 127.0) as u8` on AVX-512.
 #[target_feature(enable = "avx512f,avx512bw,avx512vl")]
 pub(super) fn to_u7_512(x: &[f32], out: &mut [u8]) {
