@@ -627,3 +627,48 @@ fn real_faces_of_a_pick_among_milled_cards_lower() {
         assert!(seen > 0, "the release has {id}");
     }
 }
+
+fn discard_of(who: &str, result: u32) -> String {
+    eff("Discard", &format!(r#"{{"amount":{},"players":{},"random":false}}"#, constant(2), one(who)), result)
+}
+
+/// "Counter it unless its controller discards two cards": the controller of
+/// the target is asked, the discard is the yes and the counter is the no. The
+/// discard is theirs and no step reads it, so the else arm is fine; a discard
+/// a later step reads, or a discard of the ability's controller with an else
+/// arm, stays refused (CR 118.12, 608.2c, 608.2d).
+#[test]
+fn a_payment_by_discarding_of_the_controller_of_a_target_is_a_may_by_else() {
+    let who = gx_ir::filter::PlayerRef::ControllerOf(gx_ir::filter::ObjRef::Target(0));
+    let part = action_part(&[discard_of(CONTROLLER, NONE)], CONTROLLER);
+    let paid = pay(&part, true, CONTROLLER);
+    let got = lowered(&[paid.clone(), if_not_paid(&[destroy_target()], &[])]).expect("lowers");
+    let first = lowered(&[discard_of(CONTROLLER, NONE)]).expect("the discard lowers");
+    let second = lowered(&[destroy_target()]).expect("the destroy lowers");
+    assert_eq!(got, vec![Effect::MayByElse(who, Box::new([first, second]))]);
+    let read = pay(&action_part(&[discard_of(CONTROLLER, 3)], CONTROLLER), true, CONTROLLER);
+    assert!(refused(&[read, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+    let yours = pay(&action_part(&[discard_of(YOU, NONE)], YOU), true, YOU);
+    assert!(refused(&[yours, if_not_paid(&[destroy_target()], &[])]).contains("CostPart::PlayerAction"));
+}
+
+const BY_DISCARD_OR_TOKENS: [&str; 2] = [
+    "904f9e0c-cb7f-4611-8bf7-2e408e8ab237",
+    "c08e0958-8fa2-49c7-ab17-a70dfc1ef33a",
+];
+
+/// The real counter that its target's controller may avoid by discarding their
+/// hand, and the real creature whose target opponent may have its controller
+/// create tokens (a token with abilities of its own), lower.
+#[test]
+fn real_faces_of_a_discard_payment_and_a_token_payment_lower() {
+    let Some(fs) = faces(&BY_DISCARD_OR_TOKENS) else { return };
+    for id in BY_DISCARD_OR_TOKENS {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            judged(f).unwrap_or_else(|e| panic!("{id} refused: {e:?}"));
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
+}

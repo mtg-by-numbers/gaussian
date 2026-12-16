@@ -20,6 +20,9 @@ group! {
     PayByDoingPickElseNever,
     /// The same pick: the arm runs after a card was picked too (wrong, CR 608.2c).
     PayByDoingPickElseAlways,
+    /// A payment by another player asks the ability's controller instead of the
+    /// payer (wrong, CR 118.12, 608.2d).
+    PayByDoingAsksController,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -36,6 +39,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-target-opponent-may-take-damage-no-draws-three",
             "a-real-target-opponent-may-have-you-draw-no-loses-life",
             "a-real-may-put-it-on-the-library-declined-returns-it-to-the-hand",
+            "a-real-counter-unless-its-controller-discards-their-hand-declined-counters-it",
+            "a-real-target-opponent-may-have-you-create-tokens-no-puts-counters-on-it",
         ],
     ),
     (
@@ -55,6 +60,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-put-it-on-the-library-declined-returns-it-to-the-hand",
             "a-real-target-opponent-may-have-you-draw-no-loses-life",
             "a-real-may-pick-a-milled-land-declined-gets-a-counter",
+            "a-real-target-opponent-may-have-you-create-tokens-no-puts-counters-on-it",
         ],
     ),
     (
@@ -70,6 +76,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.12"],
         &["a-real-may-pick-a-milled-land-puts-it-in-hand-and-no-counter"],
     ),
+    (
+        M::PayByDoingAsksController,
+        &["118.12", "608.2d"],
+        &[
+            "a-real-counter-unless-its-controller-discards-their-hand-declined-counters-it",
+            "a-real-counter-unless-its-controller-discards-their-hand-yes-discards-and-keeps-it",
+            "a-real-target-opponent-may-have-you-create-tokens-no-puts-counters-on-it",
+            "a-real-target-opponent-may-have-you-create-tokens-yes-makes-two-and-no-counters",
+        ],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -79,6 +95,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayByDoingElseDropped, "gx-front::lower::lanes::pay_by_doing"),
     (M::PayByDoingPickElseNever, "gx-compile::routine::flow::may::pick"),
     (M::PayByDoingPickElseAlways, "gx-compile::routine::flow::may::pick"),
+    (M::PayByDoingAsksController, "gx-front::lower::lanes::pay_by_doing"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -88,5 +105,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayByDoingElseDropped => "pay-by-doing-else-dropped",
         M::PayByDoingPickElseNever => "pay-by-doing-pick-else-never",
         M::PayByDoingPickElseAlways => "pay-by-doing-pick-else-always",
+        M::PayByDoingAsksController => "pay-by-doing-asks-controller",
     }
 }
