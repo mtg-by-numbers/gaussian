@@ -73,6 +73,16 @@ impl Filter {
         })
     }
 
+    /// The [`atom::colour_among`] set an atom reads, so [`FilterCx::common_colours`](super::FilterCx::common_colours)
+    /// must be filled (CR 105.1).
+    pub fn common_colour_set(&self) -> Option<i16> {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .find(|a| a.kind == atom::COMMON_COLOUR)
+            .map(|a| a.value)
+    }
+
     /// Whether an atom tests the source's meld partner, so
     /// [`FilterCx::meld_name`](super::FilterCx::meld_name) must be filled
     /// (CR 701.42b).

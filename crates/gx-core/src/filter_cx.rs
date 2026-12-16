@@ -19,6 +19,7 @@ use gx_view::derive::Buffer;
 
 use crate::control::{Ctx, GameStore, StepError};
 
+mod common_colour;
 mod event_ref;
 mod host;
 pub(crate) mod read;
@@ -98,6 +99,7 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
     cx.host = host::fill(g, v, prog, f, cx.source);
     cx.event_ref = event_ref::fill(g, v, prog, f, q);
     cx.source_ref = source_ref::fill(g, v, prog, f, cx.source, q);
+    cx.common_colours = common_colour::fill(g, v, f, cx.controller);
 }
 
 /// The filter context for testing `f` for a spell or ability controlled by

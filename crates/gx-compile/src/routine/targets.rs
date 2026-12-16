@@ -49,8 +49,7 @@ struct Seen {
     /// Bit mask of targets read as `TargetBecame` before any move of them.
     became_early: u8,
     info_after_return: u8,
-    /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))`
-    /// (CR 400.7j).
+    /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))` (CR 400.7j).
     paid: u8,
     /// The first property `p` those reads name (the ability's X).
     paid_prop: Option<Prop>,
@@ -437,6 +436,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
+        | Filter::SharesColourAmong(_)
         | Filter::Transformed
         | Filter::Unblocked
         | Filter::HadToAttack

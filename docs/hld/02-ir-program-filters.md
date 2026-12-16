@@ -351,6 +351,13 @@ compare. Three readings of the design above:
   ability's source against `FilterCx::source_ref` (`gx-core::filter_cx::source_ref`:
   live, else as the resolving ability's held last-known row has it). Compiled only at
   a routine's filter site.
+- **Colour among a set** (`Filter::SharesColourAmong`, `atom::COMMON_COLOUR`; CR 105.1,
+  105.2, 109.4): "shares a colour with the most common colour among all permanents, or
+  one tied for it" (`value` 1) and "shares a colour with a creature you control"
+  (`value` 2). The candidate's five colour bits meet `FilterCx::common_colours`, which
+  `gx-core::filter_cx::common_colour` fills by one pass over the battlefield (a
+  phased-out permanent is skipped; colourless is no colour). `NE` is the negated form.
+  Any other set refuses at the front end.
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered

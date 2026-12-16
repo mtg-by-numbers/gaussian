@@ -16,7 +16,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::filter::{
-    CardType, Colour, Filter, KeywordFamily, ObjRef, Prop, Relation, Supertype, Zone,
+    CardType, Colour, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
@@ -483,6 +483,15 @@ pub(super) fn literal(
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
+        // CR 105.1, 105.2: the colours tied for most common among permanents, read as tested.
+        Filter::SharesColourAmong(a) => Lit::Atom(
+            atom::COMMON_COLOUR,
+            if neg { cmp::NE } else { cmp::EQ },
+            match a {
+                ColourAmong::MostCommonPermanents => atom::colour_among::MOST_COMMON,
+                ColourAmong::YourCreatures => atom::colour_among::YOUR_CREATURES,
+            },
+        ),
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
         Filter::CastFrom(z) if site == Site::SpellCost => {
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
