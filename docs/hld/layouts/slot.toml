@@ -14,7 +14,7 @@ fields = [
   { name = "status", bytes = 2, type = "u16 bits", kind = "status", note = "tapped, flipped, face-down, phased out, token, copy, summoning sick, transformed, attacking, blocking, revealed" },
   { name = "damage", bytes = 2, type = "u16", kind = "counters" },
   { name = "timestamp", bytes = 4, type = "u32", kind = "status", note = "CR 613.7 timestamp" },
-  { name = "attached", bytes = 4, type = "ObjRef", kind = "link" },
+  { name = "attached", bytes = 4, type = "ObjRef", kind = "link", note = "the host: an object, or a player host `0x8000 | seat` at incarnation 0 (never resolves; no chain, `attach_next` stays 0; CR 701.3a, 303.4, 702.5d; owner decision 12-16 00:10Z, design-1215 #3247)" },
   { name = "stack_source", short = "stack src", bytes = 4, type = "ObjRef", kind = "stack" },
   { name = "counters[0]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
   { name = "counters[1]", bytes = 4, type = "kind 8 | n 24", kind = "counters" },
