@@ -281,8 +281,7 @@ pub(crate) struct Text<'s> {
     pub(super) pay_any: Option<(u8, u8)>,
     /// The amount register the reflexive trigger being compiled carries (`reflexive::line`).
     pub(super) carry: Option<u8>,
-    /// True while a `Library::Search`'s found set in `s0` has not yet been
-    /// consumed by a put (CR 701.23a).
+    /// True while a `Library::Search`'s found set in `s0` is not yet consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
     /// True once a library-set op (`s1`, `SEARCH`, `SCRY`, `SURVEIL`) has been
     /// emitted on the current path (`library::look::guard`); saved/restored
@@ -291,9 +290,11 @@ pub(crate) struct Text<'s> {
     /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// Result registers in body order: manifests (`ObjRef::Manifested`), single-card
-    /// top-of-library exiles (`ObjRef::Exiled`) and picks (`ObjRef::Picked`).
+    /// top-of-library exiles (`ObjRef::Exiled`), returns (`ObjRef::Returned`) and
+    /// picks (`ObjRef::Picked`).
     pub(super) made: Vec<u8>,
     pub(super) exiled: Vec<u8>,
+    pub(super) returned: Vec<u8>,
     pub(super) picked: Vec<u8>,
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
@@ -664,6 +665,7 @@ fn new_text<'s>(
         chosen_pays: Vec::new(),
         made: Vec::new(),
         exiled: Vec::new(),
+        returned: Vec::new(),
         picked: Vec::new(),
         held: held_once.0,
         once: held_once.1,

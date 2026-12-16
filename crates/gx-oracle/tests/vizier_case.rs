@@ -165,6 +165,24 @@ fn an_attacker_may_name_its_own_defender() {
 }
 
 #[test]
+fn an_attack_reads_its_bands_in_written_order() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = battlefield; }}"),
+        "A attack [$a, $b, $c, $d] at B band [$a, $b] band [$c,$d] hold;",
+    ))
+    .expect("reads");
+    let Act::Attack { bands, hold, .. } = &c.actions[0] else {
+        panic!("an attack");
+    };
+    assert!(*hold);
+    let want: [&[&str]; 2] = [&["a", "b"], &["c", "d"]];
+    assert_eq!(bands.len(), 2);
+    for (got, want) in bands.iter().zip(want) {
+        assert_eq!(got.iter().map(String::as_str).collect::<Vec<_>>(), want);
+    }
+}
+
+#[test]
 fn list_answers_read_empty_targets_and_ordinals() {
     let c = read(&case(
         "",
@@ -309,9 +327,10 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         refused(&one, "A payment assist B;"),
         (uns, "action:payment-assist")
     );
+    // A band group is parsed, not refused; a band that is not a list is.
     assert_eq!(
-        refused(&one, "A attack [$a] at B band [$a];"),
-        (uns, "action:attack-band")
+        refused(&one, "A attack [$a] at B band $a;"),
+        (uns, "action:modifier")
     );
     assert_eq!(
         refused(&one, "A activate $a ability printed 1 producing snow;"),

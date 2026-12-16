@@ -133,6 +133,7 @@ pub enum Act {
         /// Each attacker with its own defender; `None` is the `at` target.
         attackers: Vec<(String, Option<Target>)>,
         at: Target,
+        bands: Vec<Vec<String>>,
         hold: bool,
     },
     Block {

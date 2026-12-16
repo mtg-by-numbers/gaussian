@@ -1,0 +1,37 @@
+# A real Equipment (Oracle id 66d41377-626d-4ae6-ba86-17bf0c8b3362): whenever a
+# nontoken creature is put into its controller's graveyard from the battlefield,
+# they may pay {4}; if they do, they return that card to the battlefield and
+# attach the Equipment to it (CR 608.2c). The card returns as a new object
+# (CR 400.7), so the host is the object that arrived, not the card that died.
+# Four seats.
+scenario a-real-equipment-returns-a-dead-card-and-attaches-to-it
+cites 400.7
+source cr-rule 400.7
+seats 4
+format commander
+tag trigger zone-change attach resolve oracle multiplayer
+def "Stand-in Revenant Blade" oracle 66d41377-626d-4ae6-ba86-17bf0c8b3362
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Revenant Blade" as @blade
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @bear battlefield
+attached @blade @bear

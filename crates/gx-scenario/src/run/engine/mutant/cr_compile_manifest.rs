@@ -26,6 +26,10 @@ group! {
     /// A "until the end of your next turn" cast permission on an exiled card
     /// expires at the end of the current turn instead (wrong, CR 611.2a).
     MayPlayUntilThisTurn,
+    /// "It", read after the body returned the source, or the object an event
+    /// moved, to the battlefield, is the ability's own source, the card as it
+    /// was before it left, and not the new object (wrong, CR 400.7, 608.2c).
+    ReturnedObjectIsTheOldOne,
     /// "The chosen creature", read after a pick of a permanent, is the
     /// ability's own source instead of the permanent chosen (wrong, CR
     /// 608.2c, 608.2d).
@@ -39,6 +43,10 @@ const ROOM: &str = "a-real-rooms-door-trigger-puts-a-counter-on-the-creature-it-
 const EXILE_LAND: &str = "a-real-exile-top-ability-checks-whether-the-exiled-card-is-a-land";
 const EXILE_FREE: &str = "a-real-first-spell-exile-trigger-casts-a-nonland-for-free";
 const EXILE_NEXT: &str = "a-real-exile-top-trigger-permits-casting-until-end-of-next-turn";
+const RETURN_ZOMBIE: &str = "a-real-creature-returned-from-an-opponents-death-becomes-a-zombie";
+const RETURN_ATTACH: &str = "a-real-equipment-returns-a-dead-card-and-attaches-to-it";
+const RETURN_SWORD: &str =
+    "a-real-equipment-in-the-graveyard-returns-and-attaches-to-a-new-creature";
 
 const GIANT: &str = "a-real-chosen-giant-deals-damage-equal-to-its-power";
 const COPY: &str = "a-real-chosen-creature-is-the-copy-a-target-becomes";
@@ -58,6 +66,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::ExiledPlayCardsNotFree, &["608.2g"], &[EXILE_FREE]),
     (M::MayPlayUntilThisTurn, &["406.1"], &[EXILE_NEXT]),
+    (
+        M::ReturnedObjectIsTheOldOne,
+        &["400.7"],
+        &[RETURN_ZOMBIE, RETURN_ATTACH, RETURN_SWORD],
+    ),
     (M::PickedObjectIsTheSource, &["608.2h"], &[GIANT, COPY, LESSER]),
 ];
 
@@ -68,6 +81,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledPlayCardsNotFree, "gx-compile::routine::reveal_top"),
     (M::MayPlayUntilThisTurn, "gx-compile::routine::cast_permit"),
+    (M::ReturnedObjectIsTheOldOne, "gx-compile::routine::regs"),
     (M::PickedObjectIsTheSource, "gx-compile::routine::regs"),
 ];
 
@@ -80,6 +94,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExiledObjectIsTheSource => "exiled-object-is-the-source",
         M::ExiledPlayCardsNotFree => "exiled-play-cards-not-free",
         M::MayPlayUntilThisTurn => "may-play-until-this-turn",
+        M::ReturnedObjectIsTheOldOne => "returned-object-is-the-old-one",
         M::PickedObjectIsTheSource => "picked-object-is-the-source",
     }
 }

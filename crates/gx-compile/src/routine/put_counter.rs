@@ -108,6 +108,13 @@ pub(super) fn line_with(
     }
     let who = player(&controller, t)?;
     let alone = t.batched;
+    if let Some(r) = t.pin_returned(set)? {
+        return each_obj_ops(set, (false, true, true), t, c, |o, lines| {
+            lines.push(format!("LOAD r{r}, {o}"));
+            lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{tap}"));
+            lines.push(format!("ADD_COUNTERS r{r}, #{enter_id}, {n}"));
+        });
+    }
     each_obj_ops(set, (alone, true, true), t, c, |o, lines| {
         lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}"));
         lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));

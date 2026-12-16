@@ -147,6 +147,13 @@ pub enum ObjRef {
     /// card of your library. If it's a land card, ...". It reads nothing when
     /// the library was empty or a replacement sent the card elsewhere.
     Exiled(u8),
+    // #5515 (CR 400.7, 608.2c)
+    /// The object the body's `n`th return of one object to the battlefield
+    /// made (counting those instructions in order, from 0): "return it to the
+    /// battlefield. It gains haste". It is a new object (CR 400.7), never the
+    /// one that left; it reads nothing when a replacement sent the card
+    /// elsewhere.
+    Returned(u8),
     // #3755 (CR 608.2c, 608.2d)
     /// The permanent the body's `n`th pick ([`Effect::ChoosePermanent`], counting
     /// those instructions in order, from 0) chose: "choose a creature you
