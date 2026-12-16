@@ -648,8 +648,6 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::COUNT_VS_EVENT => count_vs_event(g, &v, prog, c, &cx, ev),
         // CR 506.2, 603.4: the defending player against the controller.
         cond::COUNT_VS_DEFENDING => count_vs_defending(g, &v, prog, c, &cx),
-        // CR 702.105a, 506.2: the defending player's life against every seat.
-        cond::DEFENDER_MOST_LIFE => compare::defender_most_life(g, &v, cx.source),
         // CR 603.4, 122.1: a count against the source's counters of one kind.
         cond::COUNT_VS_COUNTERS => count_vs_counters(g, &v, prog, c, &cx),
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
@@ -695,10 +693,6 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::TRIBUTE_UNPAID => crate::chosen::tribute_unpaid(g, source), // CR 702.104b
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
-        // CR 603.4: the controller against the other seats.
-        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT | cond::HIGHEST_OF | cond::OPP_COUNT => {
-            compare::holds(g, &v, prog, c, &cx, ctl)
-        }
         // CR 603.2: "the Nth time this turn", counted after the event's own fold. A
         // draw is one card (121.2), so the tally is the count; life gained is the
         // event's points (119.9), so a first gain (n = 1) holds when nothing was
@@ -745,6 +739,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let only = c.value == cond::ONLY_TARGET;
             ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e, only))
         }
-        _ => false,
+        // CR 603.4, 702.105a, 508.3a: seat comparisons and attacked-player tests; unknown kinds are false.
+        _ => compare::holds(g, &v, prog, c, &cx, ctl),
     }
 }

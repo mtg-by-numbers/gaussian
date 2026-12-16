@@ -1,0 +1,41 @@
+# An attack trigger conditioned on the attacked player controlling at least eight lands does not trigger when the attacked player controls only seven, even if the attacking creature's controller and another opponent each control eight (CR 508.3a, 508.1b, 506.2, 603.2). A plain attack watcher proves attack triggers still fire (gaining 1 life), while the cub's 10-life trigger does not; the attacker then deals its 3 combat damage to p2.
+scenario attacking-a-player-with-seven-lands-does-not-trigger
+cites 508.3a 508.1b
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger multiplayer
+
+def "Glade Cub" creature 3/3 triggered attacks this "GAIN_LIFE ctx.controller, #10; RET" intervening defender "land you-control" ge 8
+def "Plain Watch" enchantment triggered attacks "GAIN_LIFE ctx.controller, #1; RET"
+def "Glade Plot" land
+
+[setup]
+card p1 battlefield "Glade Cub" as @a
+card p1 battlefield "Plain Watch"
+card p1 battlefield "Glade Plot" x 8
+card p2 battlefield "Glade Plot" x 7
+card p3 battlefield "Glade Plot" x 8
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 41
+life p2 37
+life p3 40

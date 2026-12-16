@@ -19,11 +19,12 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{filter, player_set};
-use super::{Refusal, shape};
+use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
 
 /// The parser kinds this family lowers (joined to `super::lowered`). The two
 /// `AttackDefenders` kinds of a `CombatCost` are the `rule` family's; here
@@ -31,7 +32,7 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 pub const KINDS: &[&str] = &["EventSpec::Attack"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "atkdef/3";
+pub const VERSION: &str = "atkdef/4";
 
 /// The keys an `Attack` event reads; any other non-inert key refuses
 /// (`shape:attack key`).
@@ -93,6 +94,47 @@ pub fn most_life(v: &Value) -> Option<TriggerEvent> {
     ok.then_some(TriggerEvent::Attacks(gx_ir::filter::Filter::SameObject(
         gx_ir::filter::ObjRef::Source,
     )))
+}
+
+/// The source's own attack at a player matching a count condition (CR 508.3a,
+/// 508.1b, 506.2, 603.2): `Attacks(this)` with [`Cond::DefenderCount`] tested
+/// when the attack is declared. `None` for any other attackers, a non-null
+/// `by`, a planeswalker defender set, or an unread key.
+pub fn defender_count(v: &Value) -> Option<(TriggerEvent, Cond)> {
+    let a = v.get("Attack")?;
+    if a.obj()
+        .unwrap_or(&[])
+        .iter()
+        .any(|(k, x)| !KEYS.contains(&k.as_str()) && !super::statics::is_inert(x))
+    {
+        return None;
+    }
+    if !super::null(a.get("by")) {
+        return None;
+    }
+    let Some([(k, s)]) = field(a, "defenders").obj() else {
+        return None;
+    };
+    if k != "Players" || kind(s) != Some("Matching") {
+        return None;
+    }
+    let src = gx_ir::filter::Filter::SameObject(gx_ir::filter::ObjRef::Source);
+    if filter(field(a, "attackers")).ok()? != src {
+        return None;
+    }
+    let sa = args(s);
+    let (f, op, n) =
+        super::lanes::m1_l17::bound_player_count(field(sa, "binding"), field(sa, "condition"))
+            .ok()??;
+    Some((TriggerEvent::Attacks(src), Cond::DefenderCount(f, op, n)))
+}
+
+/// An attack event of the source at a player satisfying a declaration-time
+/// condition: [`most_life`] or [`defender_count`].
+pub fn defender_cond(v: &Value) -> Option<(TriggerEvent, Cond)> {
+    most_life(v)
+        .map(|e| (e, Cond::DefenderHasMostLife))
+        .or_else(|| defender_count(v))
 }
 
 /// One `Attack` event (CR 508.3a): `attackers`, `by: null` and defenders

@@ -154,6 +154,14 @@ pub enum Cond {
     /// fixed once the permanent is on the battlefield, so resolution asks
     /// nothing again.
     TributeNotPaid,
+    // #5513 (D-LABEL append)
+    /// The source's attacked player (CR 506.2; never a planeswalker's
+    /// controller or a battle's protector, CR 508.1b) has a count of objects
+    /// passing the filter (read for that player as "you": permanents they
+    /// control, or cards in a hidden zone they own) comparing as stated with
+    /// the number (CR 508.3a, 603.2). Tested when the attack is declared;
+    /// false when the source attacks no player.
+    DefenderCount(Filter, Cmp, Value),
 }
 
 /// The game's day and night designation (CR 732.1).
