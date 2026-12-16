@@ -533,12 +533,20 @@ impl Row {
             })
         };
         let cond_ms = |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT;
+        // CR 601.2h: a target filter whose operand is the mana spent.
+        let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.reads_mana_spent());
         has_get(&self.ops)
-            || self.abilities.iter().any(|a| has_get(&a.ops))
+            || ts(&self.targets)
             || self
-                .triggers
+                .abilities
                 .iter()
-                .any(|t| has_get(&t.ops) || cond_ms(&t.cond) || t.members.iter().any(cond_ms))
+                .any(|a| has_get(&a.ops) || ts(&a.targets))
+            || self.triggers.iter().any(|t| {
+                has_get(&t.ops)
+                    || cond_ms(&t.cond)
+                    || t.members.iter().any(cond_ms)
+                    || ts(&t.targets)
+            })
             || self
                 .enter
                 .counted

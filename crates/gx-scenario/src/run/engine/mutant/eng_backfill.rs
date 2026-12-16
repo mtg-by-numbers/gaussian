@@ -35,6 +35,9 @@ group! {
     GroupSumDropsDeparted,
     /// A target filter reads its count operand as 0 (CR 608.2b).
     CountOperandReadsZero,
+    /// A target filter reads the controller's this-turn tally operand as 0
+    /// (CR 608.2h, 500.4).
+    TallyOperandReadsZero,
     /// A commander's return option is never recorded as offered when the card
     /// goes to the graveyard or exile, so a destroyed commander offers nothing
     /// (CR 903.9a).
@@ -100,6 +103,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PropOfDropsLki, "prop-of-drops-lki"),
     (M::GroupSumDropsDeparted, "group-sum-drops-departed"),
     (M::CountOperandReadsZero, "count-operand-reads-zero"),
+    (M::TallyOperandReadsZero, "tally-operand-reads-zero"),
     (M::CommanderReturnNotRecorded, "commander-return-not-recorded"),
     (M::HoneCountForcedToOne, "hone-count-forced-to-one"),
     (M::TrampleWalkerShareIgnoresChoice, "trample-walker-share-ignores-choice"),
@@ -160,6 +164,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CountOperandReadsZero,
         &["608.2b"],
         &["a-target-filter-reads-a-count-now"],
+    ),
+    (
+        M::TallyOperandReadsZero,
+        &["608.2h"],
+        &["a-real-end-step-trigger-targets-by-the-life-its-controller-gained"],
     ),
     (
         M::CommanderReturnNotRecorded,
@@ -256,6 +265,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PropOfDropsLki, "gx-core::filter_cx::read"),
     (M::GroupSumDropsDeparted, "gx-core::filter_cx::read"),
     (M::CountOperandReadsZero, "gx-core::filter_cx::read"),
+    (M::TallyOperandReadsZero, "gx-core::filter_cx::read"),
     (M::CommanderReturnNotRecorded, "gx-state::event::emit::commander"),
     (M::HoneCountForcedToOne, "gx-view::chars"),
     (M::TrampleWalkerShareIgnoresChoice, "gx-core::control::combat"),

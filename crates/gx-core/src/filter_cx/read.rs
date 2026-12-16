@@ -74,6 +74,19 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .get(usize::from(fx.controller))
                 .map_or(0, |s| s.life)
         }
+        // CR 500.4, 608.2h: the controller's this-turn tally, now.
+        kind::TALLY => {
+            if gx_state::mutant::on("tally-operand-reads-zero") {
+                return Ok(0);
+            }
+            crate::exec::tally::read(cx.g, usize::from(fx.controller), o.arg as u16)
+                .map_or(0, |n| n.min(i32::MAX as u32) as i32)
+        }
+        // CR 601.2h, 105.4: the mana spent to cast the source, as recorded
+        // when it was cast (it carries onto the permanent it becomes).
+        kind::MANA_SPENT => {
+            crate::mana::spent::read(cx.g, None, fx.source, o.arg as u8).min(i32::MAX as u32) as i32
+        }
         kind::PROP_OF => source_prop(cx, fx.source, q, o.prop),
         // CR 603.2c, 608.2h: the total over the trigger's event group.
         kind::SUM_GROUP => group_sum(cx, o.prop, q),

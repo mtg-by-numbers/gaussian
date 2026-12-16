@@ -25,6 +25,12 @@ pub mod kind {
     pub const MOST: u8 = 6;
     /// The total `prop` over the resolving or pending trigger's event group.
     pub const SUM_GROUP: u8 = 7;
+    /// The controller's this-turn tally whose id is `arg` (CR 500.4, 608.2h):
+    /// life gained or lost this turn.
+    pub const TALLY: u8 = 8;
+    /// Mana spent to cast the scan's source, by the [`mana_spent`](crate::filter::mana_spent)
+    /// query code in `arg` (CR 601.2h, 105.4).
+    pub const MANA_SPENT: u8 = 9;
 }
 
 /// One value operand of a filter: a [`kind`], and what the kind reads.
@@ -62,6 +68,15 @@ impl Operand {
 }
 
 impl super::Filter {
+    /// Whether an operand reads the mana spent to cast the source
+    /// (`Program::has_mana_spent`: the spend must be recorded, CR 601.2h).
+    pub fn reads_mana_spent(&self) -> bool {
+        self.ops
+            .iter()
+            .take(usize::from(self.ops_n))
+            .any(|o| o.kind == kind::MANA_SPENT)
+    }
+
     /// Whether an operand is the total over the triggering event's group
     /// (CR 603.2c): it is read from the stack object holding the group, so a
     /// pending trigger cannot test it.
