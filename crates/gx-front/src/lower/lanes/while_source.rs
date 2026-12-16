@@ -8,6 +8,7 @@
 //! | `CreateContinuousEffect { duration: WhileMatches { Source, Tapped }, .. }` | `Continuous { duration: WhileSourceTapped, .. }` | 611.2b |
 //! | `CreateContinuousEffect { duration: WhileMatches { Affected, Counters > 0 }, .. }` on one object | `Continuous { duration: WhileAffectedHasCounter(k), .. }` | 611.2b, 122.1 |
 //! | `SetTapped(Zone)` then `CreateContinuousEffect` on `Transition { Before, r }` | `ObjSet::Moved(i)` of the tapped zone set | 608.2c, 611.2c |
+//! | `SetTapped(Zone)` of untapped permanents only ("tap all untapped Islands") then any read of `Transition { Before, r }` ("damage equal to the number of Islands tapped this way") | `ObjSet::Moved(i)` | 608.2c, 701.26a |
 //!
 //! The shared `check_effect` reads the duration. The census names it by kind,
 //! `Duration::WhileOnBattlefield`, which also stands for other containers
@@ -63,10 +64,10 @@ fn dur(a: &Value, ours: fn(&Value) -> bool) -> bool {
 /// the node marked with that effect's index (CR 608.2c, 611.2c).
 pub(super) fn tapped_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let op_j = args(&ins[j]).get("operation").unwrap_or(&Value::Null);
+    let effect = kind(op_j) == Some("CreateContinuousEffect")
+        && !crate::lower::untap_next::lasts_to_next_untap(args(op_j));
     if kind(n) != Some("Transition")
         || n.get(EFFECT).is_some()
-        || kind(op_j) != Some("CreateContinuousEffect")
-        || crate::lower::untap_next::lasts_to_next_untap(args(op_j))
         || args(n).get("phase").and_then(Value::str) != Some("Before")
     {
         return Ok(None);
@@ -87,12 +88,26 @@ pub(super) fn tapped_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     {
         return Ok(None);
     }
+    // CR 701.26a: a permanent that is already tapped is not tapped by the
+    // effect, so any read of "tapped this way" needs a set of untapped ones.
+    if !effect && !untapped_only(o.get("objects").unwrap_or(&Value::Null)) {
+        return Ok(None);
+    }
     let before = instructions(&ins[..i])?.len();
     if instructions(&ins[..=i])?.len() != before + 1 {
         return Ok(None);
     }
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
     Ok(Some(with(n, EFFECT, Value::Int(idx))))
+}
+
+/// Whether the zone set `objects` holds only untapped permanents (`Not(Tapped)`
+/// is one of its filter's conjuncts).
+fn untapped_only(objects: &Value) -> bool {
+    let f = args(objects).get("filter").unwrap_or(&Value::Null);
+    super::m1_thisway::atoms(f)
+        .iter()
+        .any(|a| kind(a) == Some("Not") && kind(args(a)) == Some("Tapped"))
 }
 
 /// How many `key` values `v` holds, and how many of them are the duration of

@@ -39,6 +39,7 @@ pub const KINDS: &[&str] = &[
     "Expr::CountCounters",
     "Mechanic::Affinity",
     "Mechanic::Convoke",
+    "Mechanic::Improvise",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
@@ -246,6 +247,7 @@ fn granted_affinity(x: &Value) -> Option<Result<Ability, Refusal>> {
     match m.get("mechanic").and_then(Value::str)? {
         "Affinity" => Some(granted_affinity_of(x, objs, m)),
         "Convoke" => granted_tap_pay(x, objs, m, Scale::GrantConvoke),
+        "Improvise" => granted_tap_pay(x, objs, m, Scale::GrantImprovise),
         _ => None,
     }
 }

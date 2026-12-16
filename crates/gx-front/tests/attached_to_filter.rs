@@ -118,15 +118,11 @@ fn release_attached_to_filter_cards_lower() {
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
     // Out-of-scope InSet / nested-AttachedTo hosts stay refused.
-    for id in [
-        "0b772ef2-b760-400b-8e5b-f4b98e6c935d",
-        "097992a9-7b88-4c3f-8191-1ff10a4a735d",
-    ] {
-        assert!(
-            ix.lower_one(id).expect("lookup ok").is_none(),
-            "{id} should stay refused"
-        );
-    }
+    let id = "097992a9-7b88-4c3f-8191-1ff10a4a735d";
+    assert!(
+        ix.lower_one(id).expect("lookup ok").is_none(),
+        "{id} should stay refused"
+    );
 }
 
 /// CR 301.5, 303.4: "attached to a creature (you control)" lowers to
@@ -206,7 +202,7 @@ fn attached_to_the_sources_host_lowers() {
     let (res, ledger) = fields::armed(&v, || filter(&v));
     assert_eq!(res.expect("lowers"), Filter::AttachedTo(ObjRef::AttachedToSourceLki));
     assert!(ledger.unread(&v).is_empty());
-    // The host of another object stays refused (PR 4).
+    // The source's host is no target's: that form stays refused.
     let other = r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"AttachedToCurrentOrLastKnown","args":{"kind":"Target","args":{"slot":0,"index":0}}}}}"#;
     assert!(filter(&json(other)).is_err());
 }
@@ -224,6 +220,61 @@ fn release_named_object_cards_lower() {
     for (id, needle) in [
         ("68a6fd00-9cb0-4518-97aa-b7f475da58c1", "AttachedTo(EventSubject)"),
         ("d9193641-a7f4-40d3-ac62-15015acece4e", "AttachedTo(AttachedToSourceLki)"),
+    ] {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let dbg = format!("{:?}", lowered.card.abilities);
+        assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
+    }
+}
+
+/// CR 301.5, 303.4, 608.2h: "the object a target is attached to" and "the object
+/// the source's host is attached to" lower to `HostOfTarget(i)` and
+/// `HostOfSourceHost`, as an object and as an identity filter, reading every field.
+#[test]
+fn the_host_of_a_target_or_of_the_sources_host_lowers() {
+    use gx_front::lower::filter::obj_ref;
+    let target = r#"{"kind":"AttachedTo","args":{"kind":"Target","args":{"slot":1,"index":0}}}"#;
+    let source_host = r#"{"kind":"AttachedTo","args":{"kind":"AttachedToCurrentOrLastKnown","args":{"kind":"Source"}}}"#;
+    for (raw, want) in [
+        (target, ObjRef::HostOfTarget(1)),
+        (source_host, ObjRef::HostOfSourceHost),
+    ] {
+        let v = json(raw);
+        let (res, ledger) = fields::armed(&v, || obj_ref(&v));
+        assert_eq!(res.expect("host object lowers"), want);
+        assert!(ledger.unread(&v).is_empty(), "unread fields for {raw}");
+        let same = json(&format!(r#"{{"kind":"Not","args":{{"kind":"SameObject","args":{raw}}}}}"#));
+        assert_eq!(
+            filter(&same).expect("identity filter lowers"),
+            Filter::Not(Box::new(Filter::SameObject(want)))
+        );
+    }
+    // A second target index and the host of another form stay refused.
+    for raw in [
+        r#"{"kind":"AttachedTo","args":{"kind":"Target","args":{"slot":0,"index":1}}}"#,
+        r#"{"kind":"AttachedTo","args":{"kind":"AttachedToCurrentOrLastKnown","args":{"kind":"Target","args":{"slot":0,"index":0}}}}"#,
+    ] {
+        assert!(obj_ref(&json(raw)).is_err(), "expected refusal for {raw}");
+    }
+}
+
+/// The four pool cards that name a host as an object lower with it.
+#[test]
+fn release_host_object_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("attached_to_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    for (id, needle) in [
+        ("00317e4f-0228-469a-9789-fb6c39976860", "HostOfTarget(0)"),
+        ("0b772ef2-b760-400b-8e5b-f4b98e6c935d", "HostOfTarget(0)"),
+        ("fa360a9d-3cff-4833-9ce2-b2f53d26127f", "HostOfTarget(0)"),
+        ("d14d9f44-9cff-4a11-be86-0cea5fe9b551", "HostOfSourceHost"),
     ] {
         let lowered = ix
             .lower_one(id)

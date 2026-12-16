@@ -175,7 +175,6 @@ fn attached_to_matching_refuses_what_the_host_bits_cannot_say() {
     for host_filter in [
         Filter::Subtype("Elf".into()),
         Filter::AnyOf(vec![creature(), Filter::Type(CardType::Land)]),
-        Filter::Permanent,
         Filter::AllOf(vec![creature(), Filter::Tapped]),
     ] {
         let ir = Filter::AttachedToMatching(Box::new(host_filter.clone()));
@@ -214,4 +213,45 @@ fn attached_to_a_named_object_compiles_to_one_atom() {
     let n = compile_with(&Filter::Not(Box::new(host.clone())), Site::Routine, &st, fills::ROUTINE).unwrap();
     assert!(pf::test(&n, &aura_cand(0x0001_000a), &hx));
     assert_eq!(compile_with(&host, Site::SpellTarget, &st, fills::TARGET).unwrap_err(), "engine:filter attached to atom");
+}
+
+/// CR 301.5, 303.4: "attached to a permanent" holds for a permanent host of any
+/// controller (both control bits), not for an unattached candidate or a player host.
+#[test]
+fn attached_to_a_permanent_takes_a_host_of_either_side() {
+    let st = Subtypes::default();
+    let cx = FilterCx::default();
+    let on = |h: u8| Candidate { host: h, ..Candidate::default() };
+    let ir = Filter::AttachedToMatching(Box::new(Filter::Permanent));
+    let f = compile_with(&ir, Site::SpellTarget, &st, fills::TARGET).expect("any permanent");
+    assert_eq!(f.atoms[0].value, i16::from(host::CONTROL));
+    assert!(pf::test(&f, &on(host::YOU | host::LAND), &cx));
+    assert!(pf::test(&f, &on(host::OPPONENT | host::CREATURE), &cx));
+    assert!(!pf::test(&f, &on(0), &cx), "attached to a player or nothing");
+}
+
+/// CR 301.5, 303.4, 608.2h, 115.3: "a permanent other than the one target `i` is
+/// attached to" is one `TARGET_HOST` atom, at a routine and at a later target; a forward
+/// reference refuses like any other.
+#[test]
+fn the_host_of_a_target_compiles_to_one_atom() {
+    let st = Subtypes::default();
+    let ir = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::HostOfTarget(0)))),
+    ]);
+    let f = compile_with(&ir, Site::Routine, &st, fills::ROUTINE).expect("routine");
+    let a = f.atoms.iter().take(usize::from(f.atoms_n)).find(|a| a.kind == atom::TARGET_HOST);
+    let a = a.expect("a TARGET_HOST atom");
+    assert_eq!((a.cmp, a.value), (cmp::NE, 0));
+    assert_ne!(f.needs & needs::TARGETS, 0);
+    let mut cx = FilterCx::default();
+    cx.target_hosts[0] = 9;
+    let cand = |obj| Candidate {
+        obj,
+        sig: 1u128 << (sig::TYPES + type_bit(CardType::Creature)),
+        ..Candidate::default()
+    };
+    assert!(!pf::test(&f, &cand(9), &cx), "the current host is not offered");
+    assert!(pf::test(&f, &cand(10), &cx), "another creature is");
 }

@@ -57,6 +57,12 @@ fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
     )
 }
 
+/// Whether candidate `c` is the host of the earlier target `a.value` names.
+fn is_target_host(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+    let host = cx.target_hosts.get(a.value as u16 as usize);
+    c.obj != 0 && host.is_some_and(|&h| h == c.obj)
+}
+
 /// Evaluates a per-object this-turn history or inverse attachment atom; `None`
 /// for any other atom kind.
 #[inline]
@@ -76,6 +82,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             i16::from(cx.event_object != 0 && c.attached_to == cx.event_object),
             1,
         )),
+        // CR 301.5, 303.4, 608.2h: the candidate is the host of target `value`.
+        atom::TARGET_HOST => Some((i16::from(is_target_host(a, c, cx)), 1)),
         // CR 701.42b, 201.2a: the candidate bears the name of the source's meld partner.
         atom::MELD_PARTNER => Some((i16::from(c.name != 0 && c.name == cx.meld_name), 1)),
         // CR 201.2a, 201.5: the candidate bears the source's own name.
@@ -166,7 +174,11 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
 const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
     if a.kind == atom::HOST {
         let mask = a.value as u8;
-        return Some(((mask != 0 && c.host & mask == mask) as i16, 1));
+        // Both control bits name any controller ("attached to a permanent"): a
+        // permanent host has exactly one of them.
+        let (ctl, rest) = (mask & atom::host::CONTROL, mask & !atom::host::CONTROL);
+        let ok = mask != 0 && c.host & rest == rest && (ctl == 0 || c.host & ctl != 0);
+        return Some((ok as i16, 1));
     }
     turn_history_lhs(a.kind, c.turn_history)
 }

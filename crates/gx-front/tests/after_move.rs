@@ -195,12 +195,13 @@ fn a_later_object_of_the_result_refuses() {
     assert!(why.iter().any(|w| w == "shape:result after"), "{why:?}");
 }
 
-/// A card moved into a hidden zone is no object a later read can find.
+/// A card moved into a library is no object a later read can find (a hand
+/// keeps the card's characteristics, a library hides it).
 #[test]
 fn a_move_to_a_hidden_zone_refuses() {
-    let hand = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
+    let library = r#"{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":{"FromTop":{"args":3,"kind":"Constant"}}}}"#;
     let exile = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
-    let card = edited(EXILE_THEN_READ, exile, hand);
+    let card = edited(EXILE_THEN_READ, exile, library);
     let Some(why) = refused(&card) else { return };
     assert!(why.iter().any(|w| w == "shape:result after"), "{why:?}");
 }
@@ -415,5 +416,78 @@ fn a_move_made_by_a_payment_is_not_read_without_the_payment() {
     let card = edited(PAID_RETURN, r#""args":1,"kind":"PaymentChosen""#, r#""args":7,"kind":"PaymentChosen""#);
     if let Some(e) = refused(&card) {
         assert_eq!(e, vec!["CostPart::PlayerAction".to_string()]);
+    }
+}
+
+/// 17da3654: "Whenever this creature enters or attacks, you may exile target card from a
+/// graveyard. If a creature card is exiled this way, you gain 2 life. If a
+/// noncreature card is exiled this way, this creature gets +1/+1 until end of
+/// turn."
+const OPTIONAL_THEN_READ: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"kind":"Any"},"kind":{"Object":{"kind":"Card","zones":["Graveyard"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"}]},"decider":{"kind":"AbilityController"}},"kind":"Optional"},{"args":{"condition":{"args":{"filter":{"args":"Creature","kind":"CardType"},"object":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}},"kind":"ObjectMatches"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"amount":{"args":2,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":4294967295},"kind":"Effect"}]}},"kind":"If"},{"args":{"condition":{"args":{"filter":{"args":{"args":"Creature","kind":"CardType"},"kind":"Not"},"object":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}},"kind":"ObjectMatches"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"affected":{"Objects":{"args":{"kind":"Source"},"kind":"One"}},"changes":[{"args":{"power":{"args":1,"kind":"Constant"},"toughness":{"args":1,"kind":"Constant"}},"kind":"Pump"}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{"kind":"Source"}},"kind":"CreateContinuousEffect"},"result":4294967294},"kind":"Effect"}]}},"kind":"If"}]},"event":{"AnyOf":[{"Object":{"event":"Attacks","objects":{"args":{"kind":"Source"},"kind":"SameObject"}}},{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}}]},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":2},{"Color":"Green"}],"power_toughness":[3,2],"subtypes":["Dinosaur"],"supertypes":[]}}"#;
+
+/// 27a91ebd: a sorcery with gift a card: "Return target creature card from your
+/// graveyard to the battlefield. Then if the gift was promised and that creature
+/// isn't legendary, create a token that's a copy of that creature, except it's 1/1."
+const GIFT_THEN_READ: &str = r#"{"abilities":[{"args":{"ability":{"args":{"gift":[{"instructions":[{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"GiftedPlayer"},"kind":"One"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}]}],"promised":{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}},"kind":"InZone"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Card","zones":["Graveyard"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"},{"args":{"condition":{"args":{"filter":{"args":{"args":"Legendary","kind":"Supertype"},"kind":"Not"},"object":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}},"kind":"ObjectMatches"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"entry":{"controller":null,"counters":[],"states":[],"tapped":false},"players":{"args":{"kind":"AbilityController"},"kind":"One"},"tokens":[{"amount":{"args":1,"kind":"Constant"},"recipe":{"Copy":{"exceptions":[{"args":{"power":{"args":1,"kind":"Constant"},"toughness":{"args":1,"kind":"Constant"}},"kind":"SetPowerToughness"}],"object":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}}},"words":"CreatingEffect"}]},"kind":"CreateTokens"},"result":4294967295},"kind":"Effect"}]}},"kind":"If"}]}},"kind":"Spell"},"unpromised":{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}},"kind":"InZone"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Card","zones":["Graveyard"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}]}},"kind":"Spell"}},"kind":"Gift"},"label":null,"reminder":true},"kind":"WithPresentation"}],"characteristics":{"card_types":["Sorcery"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Black"},{"Color":"Black"}],"power_toughness":null,"subtypes":[],"supertypes":[]}}"#;
+
+/// 9f90dcd1: "When this creature enters, return target creature card from your graveyard
+/// to your hand. If that card is a Goblin card, this creature gains haste until
+/// end of turn."
+const HAND_THEN_READ: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}},"kind":"InZone"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Card","zones":["Graveyard"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"},{"args":{"condition":{"args":{"filter":{"args":"Goblin","kind":"Subtype"},"object":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}},"kind":"ObjectMatches"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"affected":{"Objects":{"args":{"kind":"Source"},"kind":"One"}},"changes":[{"args":{"kind":"Haste"},"kind":"GrantKeyword"}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{"kind":"Source"}},"kind":"CreateContinuousEffect"},"result":4294967295},"kind":"Effect"}]}},"kind":"If"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":4},{"Color":"Black"}],"power_toughness":[3,3],"subtypes":["Goblin","Rogue"],"supertypes":[]}}"#;
+
+/// CR 608.2c: a card returned from a graveyard to a hand, read after the move,
+/// is read as the target itself (its characteristics are the same in a hand).
+#[test]
+fn a_card_returned_to_a_hand_is_read_after_the_move_as_the_target() {
+    let Some(r) = judge(HAND_THEN_READ) else {
+        return;
+    };
+    let s = shown(&r.expect("the return and the read lower"));
+    assert!(s.contains("Target(0)"), "{s}");
+}
+
+/// CR 608.2c: the `If`s that read what an optional move made are lowered inside
+/// the optional body, where a declined move leaves nothing to read.
+#[test]
+fn an_if_after_an_optional_move_is_folded_into_the_optional_body() {
+    let Some(r) = judge(OPTIONAL_THEN_READ) else {
+        return;
+    };
+    let s = shown(&r.expect("the optional exile and both reads lower"));
+    assert!(s.contains("TargetBecame(0)"), "{s}");
+    assert!(s.contains("May([Move"), "{s}");
+}
+
+/// An `If` with an `otherwise` is not folded (a declined body would run it), so
+/// the read keeps its refusal.
+#[test]
+fn an_if_with_an_otherwise_after_an_optional_move_is_not_folded() {
+    let card = OPTIONAL_THEN_READ.replacen(
+        r#""otherwise":{"instructions":[]}"#,
+        r#""otherwise":{"instructions":[{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":4294967290},"kind":"Effect"}]}"#,
+        1,
+    );
+    if let Some(e) = refused(&card) {
+        assert_eq!(e, vec!["shape:result after".to_string()]);
+    }
+}
+
+/// CR 702.174a, 608.2c: the promised branch of a gift reads the object its own
+/// move made.
+#[test]
+fn a_gift_branch_reads_the_object_its_own_move_made() {
+    let Some(r) = judge(GIFT_THEN_READ) else {
+        return;
+    };
+    let s = shown(&r.expect("the gift and its branch lower"));
+    assert!(s.contains("TargetBecame(0)"), "{s}");
+}
+
+/// A read of a result no move of the branch made keeps its refusal.
+#[test]
+fn a_gift_branch_read_of_no_move_refuses() {
+    let card = GIFT_THEN_READ.replace(r#""phase":"After","result":0"#, r#""phase":"After","result":7"#);
+    if let Some(e) = refused(&card) {
+        assert_eq!(e, vec!["shape:result after".to_string()]);
     }
 }

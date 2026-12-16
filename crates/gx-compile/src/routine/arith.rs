@@ -224,6 +224,9 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // Only a paid object's power is an operand: the leg writes it to X.
         ObjRef::Paid(_) => return Err("compile:paid object as an object (arith)".into()),
         ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
+        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+            return Err("engine:host as a property operand".into());
+        }
         // CR 400.7, 400.7j: the register the move of target `i` left holds the
         // object it made (`exec::moved`), not the pre-move copy register.
         ObjRef::TargetBecame(i) => {

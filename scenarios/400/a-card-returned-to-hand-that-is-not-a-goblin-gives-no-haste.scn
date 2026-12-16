@@ -1,0 +1,39 @@
+# The same real creature (Oracle id 9f90dcd1-e372-40c5-9de2-81392b0add06) as
+# the Goblin case, with a card that is not a Goblin returned: the test reads
+# that card's own subtypes (CR 608.2c), finds no Goblin, and the creature gains
+# no haste. Four seats.
+scenario a-card-returned-to-hand-that-is-not-a-goblin-gives-no-haste
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag trigger zone-change resolve oracle multiplayer
+def "Stand-in Raider" oracle 9f90dcd1-e372-40c5-9de2-81392b0add06
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Raider" as @raider
+card p1 graveyard "Stand-in Bear" as @bear
+mana p1 {4}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+not-keyword @raider haste

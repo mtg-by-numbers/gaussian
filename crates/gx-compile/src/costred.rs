@@ -131,7 +131,10 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
             code
         }
         Scale::PerSourceCounter(_) => return Err("engine:cost modifier counter".into()),
-        Scale::PerControlled(_) | Scale::PerCommanderCast | Scale::GrantConvoke => 0,
+        Scale::PerControlled(_)
+        | Scale::PerCommanderCast
+        | Scale::GrantConvoke
+        | Scale::GrantImprovise => 0,
     };
     let per_type = match m.scale {
         Scale::PerControlled(t) if !m.increase => 1u16 << crate::filter::type_bit(t),
@@ -143,6 +146,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     };
     let grant = match m.scale {
         Scale::GrantConvoke => costmod::grant::CONVOKE,
+        Scale::GrantImprovise => costmod::grant::IMPROVISE,
         _ => 0,
     };
     if grant != 0 && (m.increase || m.coloured_only || pips != [0; 8]) {

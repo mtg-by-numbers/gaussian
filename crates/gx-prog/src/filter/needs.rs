@@ -107,7 +107,8 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::SHARES_COLOUR
         | atom::SHARES_TYPE
         | atom::OWNER_TARGET_PLAYER
-        | atom::CONTROLLER_TARGET_PLAYER => TARGETS,
+        | atom::CONTROLLER_TARGET_PLAYER
+        | atom::TARGET_HOST => TARGETS,
         atom::DEALT_TO_CONTROLLER
         | atom::WAS_DEALT_DAMAGE_BY_SOURCE
         | atom::DEALT_DAMAGE_TO_PLAYER => MARK,
@@ -138,9 +139,10 @@ pub(super) const fn extra_reads(
     use crate::op::spec::facet as f;
     match kind {
         atom::ATTACHED_TO_SOURCE => (0, f::ATTACH, f::ZONE),
-        atom::ATTACHED_TO_TARGET | atom::ATTACHED_ANY | atom::ATTACHED_TO_EVENT_OBJECT => {
-            (0, f::ATTACH, 0)
-        }
+        atom::ATTACHED_TO_TARGET
+        | atom::ATTACHED_ANY
+        | atom::ATTACHED_TO_EVENT_OBJECT
+        | atom::TARGET_HOST => (0, f::ATTACH, 0),
         // CR 506.4c: the combat row's target and its planeswalker's controller.
         atom::ATTACKING_SEAT_OR_WALKER => (cf::CHARS_CONTROLLER, f::COMBAT, 0),
         // CR 509.1h, 509.2: combat rows and block pairs.

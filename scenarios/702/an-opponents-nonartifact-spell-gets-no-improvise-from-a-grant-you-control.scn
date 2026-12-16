@@ -1,0 +1,27 @@
+# CR 702.126a, 613.1f: an artifact giving nonartifact spells its controller casts
+# improvise (78b2b68d-6e27-49f3-8373-6e19faf6f679) gives none to an opponent's
+# spell: on that opponent's turn two of their artifacts and {U} still cannot cast
+# a {2}{U} creature.
+scenario an-opponents-nonartifact-spell-gets-no-improvise-from-a-grant-you-control
+cites 702.126c
+source cr-rule 702.126a
+seats 4
+format commander
+tag cast improvise oracle multiplayer
+def "Statue Hall" oracle 78b2b68d-6e27-49f3-8373-6e19faf6f679
+def "River Guard" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Tin Construct" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+[setup]
+card p1 battlefield "Statue Hall" as @hall
+card p2 battlefield "Tin Construct" as @i1
+card p2 battlefield "Tin Construct" as @i2
+card p2 hand "River Guard" as @nonart
+mana p2 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+[expect]
+not-castable @nonart

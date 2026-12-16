@@ -242,6 +242,14 @@ fn apply_one(
     w.apply_entry(&ce, mem)
 }
 
+/// Decodes `ce`'s part and resolves any linked or chosen-mark operand from
+/// `ce.src`'s live links (CR 607.2a, 607.2d), matching `Walk::apply_entry`.
+fn entry_part(w: &Walk<'_, '_>, ce: &CeEntry) -> Option<Part> {
+    ce::part_of(w.prog, ce.routine, ce.part)
+        .and_then(|p| ce::linked::part_of(w.f, w.prog, ce.src, &p))
+        .and_then(|p| super::chosen::part_of(w.f, ce.src, &p))
+}
+
 /// Applies `ents[from..to]` in dependency order under `provider` (CR 613.8a,
 /// 613.8b, 613.8c), keeping all parts of one effect in the same layer and CDA
 /// class as a single atomic node. When `kw_from` is `Some`, advances layer-6
@@ -270,7 +278,7 @@ pub(super) fn layer(
     }; MAX];
     for (i, slot) in buf.iter_mut().enumerate().take(n) {
         let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * (from + i)..).unwrap_or(&[]));
-        let part = ce::part_of(w.prog, ce.routine, ce.part);
+        let part = entry_part(w, &ce);
         *slot = Entry { ce, part };
     }
     let (groups, ng) = build_groups(&buf, n);
@@ -608,7 +616,7 @@ fn layer_wide(
     }; MAX_ENTRIES];
     for (i, slot) in buf.iter_mut().enumerate().take(n) {
         let ce = ce::entry_from_bytes(ents.get(CeEntry::SIZE * (from + i)..).unwrap_or(&[]));
-        let part = ce::part_of(w.prog, ce.routine, ce.part);
+        let part = entry_part(w, &ce);
         *slot = Entry { ce, part };
     }
     let entries = buf.get(..n).unwrap_or(&[]);

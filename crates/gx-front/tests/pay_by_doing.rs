@@ -706,3 +706,38 @@ fn real_face_of_an_optional_attach_lowers() {
     }
     assert!(seen > 0, "the release has {ATTACH}");
 }
+
+const COUNTER_FACES: [&str; 5] = [
+    "176c0ca2-0ca1-45e2-8412-86de5dbead48",
+    "4b1c5278-76a9-4c96-b13a-0737aefb79d9",
+    "8771e241-e69b-4e21-9108-223a9488e9c7",
+    "e4190320-5854-479e-be11-a5d5ef3db6a6",
+    "83856c3a-652e-4afc-9dc0-0072324ac36f",
+];
+
+/// A real activation cost that puts a counter on a creature: no pair, so the part keeps its refusal.
+const COUNTER_COST: &str = "860affd6-8f48-4630-b613-d147299b0355";
+
+/// An optional placement of a counter, then a step after a yes (CR 122.1, 118.12): the
+/// release's optional `PutCounters` cost part and the `If` on it lower; a
+/// counter paid to activate (no pair) keeps its refusal.
+#[test]
+fn real_faces_of_an_optional_counter_placement_lower() {
+    let mut ids = COUNTER_FACES.to_vec();
+    ids.push(COUNTER_COST);
+    let Some(fs) = faces(&ids) else { return };
+    for id in ids {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            let r = judged(f);
+            if id == COUNTER_COST {
+                let e = r.expect_err("a paid counter is no pair");
+                assert!(e.iter().any(|m| m.contains("CostPart::PutCounters")), "{e:?}");
+            } else {
+                r.unwrap_or_else(|e| panic!("{id} refused: {e:?}"));
+            }
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
+}

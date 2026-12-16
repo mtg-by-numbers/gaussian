@@ -157,7 +157,15 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         Some("Source") => Ok(ObjRef::Source),
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
         Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
-        Some("AttachedTo") => Err(shape("attached to another object")),
+        // CR 301.5, 303.4, 608.2h: the host of a target (live, else last known),
+        // or of the source's host ("the creature enchanted Equipment is attached to").
+        Some("AttachedTo") => match kind(args(v)) {
+            Some("Target") => target_index(args(args(v))).map(ObjRef::HostOfTarget),
+            Some("AttachedToCurrentOrLastKnown") if kind(args(args(v))) == Some("Source") => {
+                Ok(ObjRef::HostOfSourceHost)
+            }
+            _ => Err(shape("attached to another object")),
+        },
         // CR 608.2h, 303.4: the source's host now, or the one it last had
         // once the source left (an Aura sacrificed as the cost).
         Some("AttachedToCurrentOrLastKnown") if kind(args(v)) == Some("Source") => {

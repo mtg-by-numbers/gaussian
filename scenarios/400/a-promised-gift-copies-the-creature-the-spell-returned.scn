@@ -1,0 +1,36 @@
+# A real sorcery with gift a card (Oracle id 27a91ebd-39f4-432d-b6cc-cd86b4a3979a):
+# return target creature card from your graveyard to the battlefield; then, if
+# the gift was promised and that creature is not legendary, create a token that
+# is a copy of it (CR 702.174, 608.2c). The promised branch reads the creature
+# the move returned, a new object (CR 400.7). p1 promises the gift to p4.
+# Four seats.
+scenario a-promised-gift-copies-the-creature-the-spell-returned
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag cast gift target resolve oracle multiplayer
+def "Stand-in Return" oracle 27a91ebd-39f4-432d-b6cc-cd86b4a3979a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Return" as @spell
+card p1 graveyard "Stand-in Bear" as @bear
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell gift p4 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+tokens p1 1 creature

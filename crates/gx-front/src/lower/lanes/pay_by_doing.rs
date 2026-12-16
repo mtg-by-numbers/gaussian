@@ -23,6 +23,12 @@
 //! payer, a second cost part and a second payment (or a read of one) in the
 //! list.
 //!
+//! The action may be the controller's choice of a colour that the steps after
+//! it read: the shared colour lane lowers the
+//! choice and the steps that read it to one pick list inside the `May`, so the
+//! question comes first and a no chooses nothing (CR 608.2c, 608.2d). The choice
+//! of another player keeps its refusal.
+//!
 //! "If you don't" is the same pair read the other way: the `If` is a `Not` of
 //! the payment, or has an `otherwise` arm of its own. The lane lowers that to
 //! one [`Effect::MayElse`] whose second list is what a no does, which also runs
@@ -89,6 +95,7 @@ const ACTIONS: &[&str] = &[
     "Move",
     "Discard",
     "Attach",
+    "ChooseValue",
 ];
 
 /// Nodes naming an object that is not the ability's own target or the one
@@ -239,6 +246,7 @@ fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
         && own
         && aimed_at
         && a.get("players").is_none_or(who)
+        && a.get("choosers").is_none_or(who)
         && !holds_other(op, OBJECTS, None)
 }
 
@@ -295,6 +303,9 @@ fn action(a: &Value) -> Option<(Vec<Value>, Option<Value>)> {
         let eff = node("Effect", args);
         return Some((vec![eff], None));
     }
+    if let Some(placed) = part.get("PutCounters") {
+        return counters_action(placed).map(|body| (body, None));
+    }
     let pa = part.get("PlayerAction")?;
     let doer = field(pa, "player");
     let aimed = (kind(doer) == Some("Target")).then_some(doer);
@@ -305,6 +316,21 @@ fn action(a: &Value) -> Option<(Vec<Value>, Option<Value>)> {
     let own = aimed.is_none() && (hand_pick(body) || search_action(body) || milled_pick(body));
     let ok = own || (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed)));
     ok.then(|| (body.to_vec(), None))
+}
+
+/// An optional placement of a counter, then a step that follows a yes: the part is the placement
+/// itself, which the controller does on the source or a target of the ability
+/// (CR 122.1, 118.12). One placement is one `PutCounters` effect; the same
+/// checks as any other action apply, so a chosen or recorded object keeps
+/// its refusal.
+fn counters_action(placed: &Value) -> Option<Vec<Value>> {
+    let [one] = placed.arr()? else {
+        return None;
+    };
+    let op = node("PutCounters", o(vec![("placements", Value::Arr(vec![one.clone()]))]));
+    let none = Value::Int(i64::from(u32::MAX));
+    let inst = node("Effect", o(vec![("operation", op), ("result", none)]));
+    action_ok(&inst, None).then(|| vec![inst])
 }
 
 /// The body of a payment by `payer`, the controller of a target or a target
@@ -331,7 +357,9 @@ fn other_payer(a: &Value, payer: &Value) -> Option<Vec<Value>> {
     } else {
         return None;
     };
-    (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed))).then(|| body.to_vec())
+    // A choice is the controller's own: another payer's yes does not make it.
+    let own = !body.iter().any(|i| holds(i, "ChooseValue"));
+    (own && !body.is_empty() && body.iter().all(|i| action_ok(i, aimed))).then(|| body.to_vec())
 }
 
 /// The pair at `at`, if it is exactly one in `ins`.
@@ -508,7 +536,7 @@ fn pairs(v: &Value) -> usize {
 /// The two cost parts are lowered only in an ability holding a pair this lane
 /// takes; a part left over keeps the shared lowering's refusal.
 fn exempt(a: &Value, k: &str) -> bool {
-    (matches!(k, "CostPart::Draw" | "CostPart::PlayerAction") && pairs(a) > 0)
+    (matches!(k, "CostPart::Draw" | "CostPart::PlayerAction" | "CostPart::PutCounters") && pairs(a) > 0)
         || (k == "CostPart::PlayerAction"
             && (crate::lower::pay::holds_any_energy(a)
                 || holds_forage(a)

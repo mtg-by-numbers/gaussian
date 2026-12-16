@@ -239,9 +239,10 @@ fn obj_ref_lowers_current_attached_to_source_and_its_lki() {
         filter::obj_ref(&cur),
         Ok(gx_front::ir::filter::ObjRef::AttachedToSource)
     );
+    // CR 301.5, 303.4, 608.2h: the host of a target.
     assert_eq!(
         filter::obj_ref(&nested),
-        Err("shape:attached to another object".into())
+        Ok(gx_front::ir::filter::ObjRef::HostOfTarget(0))
     );
     // CR 608.2h, 303.4: the host now, or the one the source last had.
     assert_eq!(

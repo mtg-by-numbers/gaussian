@@ -160,6 +160,15 @@ pub enum ObjRef {
     /// control. It deals damage equal to its power". It reads nothing when the
     /// set had no candidate.
     Picked(u8),
+    // #5766 (CR 301.5, 303.4, 608.2h)
+    /// The object target `i` is attached to when the effect resolves, or was
+    /// last attached to once the target left: "the creature it was attached
+    /// to". It reads nothing when the target was attached to nothing.
+    HostOfTarget(u8),
+    /// The object the source's host is attached to, the host read as
+    /// [`ObjRef::AttachedToSourceLki`] does: "the permanent enchanted Equipment
+    /// is attached to". It reads nothing when either link is absent.
+    HostOfSourceHost,
 }
 
 /// One player the ability names.

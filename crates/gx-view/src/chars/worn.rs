@@ -73,6 +73,16 @@ fn host_bits(
     let Some(attached) = slots.get(si).map(|s| s.attached) else {
         return 0;
     };
+    host_bits_of((entry, prog), slots, (attached, you))
+}
+
+/// The [`host`] bits of the object `attached` (an object reference), relative
+/// to filter controller `you`: 0 when it is gone, phased out or no permanent.
+fn host_bits_of(
+    (entry, prog): (&dyn Fn(usize) -> Option<ChEntry>, &dyn Program),
+    slots: &[Slot],
+    (attached, you): (u32, u8),
+) -> u8 {
     let Some(hi) = resolve(slots, ObjRef::from_u32(attached)).map(usize::from) else {
         return 0;
     };
@@ -144,6 +154,22 @@ pub fn fill_worn(
     }
     if f.reads_host() {
         c.host = host_bits((&|x| get(v, x), prog), store.0, (si, you));
+    }
+}
+
+/// Fills `c.host` of a candidate that left its zone from the host `attached` it
+/// last had (CR 301.5, 303.4, 608.2h), read as that permanent is now (CR 613):
+/// for `ObjectMatches` of a target that was destroyed.
+pub fn fill_host_of(
+    c: &mut Candidate,
+    f: &pf::Filter,
+    view: (&View<'_>, &dyn Program),
+    slots: &[Slot],
+    (attached, you): (u32, u8),
+) {
+    if f.reads_counters() && f.reads_host() {
+        let (v, prog) = view;
+        c.host = host_bits_of((&|x| get(v, x), prog), slots, (attached, you));
     }
 }
 

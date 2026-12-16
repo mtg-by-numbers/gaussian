@@ -171,8 +171,15 @@ impl Exec<'_> {
         match op {
             Opcode::CollectNext => {
                 // The batch `act` takes next is the header's `batch_next`.
+                // Bit 7 (`COLLECT_NO_EXTRA`) tells the set sweep to skip
+                // replacement-added extra tokens (`CREATE_EXTRA`, CR 614.1a).
                 self.need_flush(pc)?;
-                let (t, reg) = self.set_reg(g, a, pc, op)?;
+                let raw = Self::imm(a);
+                let flag = u16::from(gx_state::event::emit::COLLECT_NO_EXTRA);
+                if raw & !(flag | 0x7F) != 0 {
+                    return Err(ExecError::Operand { pc, op });
+                }
+                let (t, reg) = self.set_reg(g, Arg::Imm(raw & !flag), pc, op)?;
                 for w in (0..t.len).step_by(8) {
                     Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
                 }
@@ -180,7 +187,7 @@ impl Exec<'_> {
                 let sh = 8 * set_tail::COLLECT;
                 let bb = 8 * set_tail::BATCH;
                 let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb));
-                let head = (Self::word(g, t.at) & keep) | (Self::imm(a) as u64) << sh | batch << bb;
+                let head = (Self::word(g, t.at) & keep) | u64::from(raw as u8) << sh | batch << bb;
                 Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)
             }
             Opcode::FightEach => {

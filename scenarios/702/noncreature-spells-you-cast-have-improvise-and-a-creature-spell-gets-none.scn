@@ -1,0 +1,49 @@
+# CR 702.126a, 613.1f: an artifact creature giving noncreature spells you cast
+# improvise (df3d5b86-7b75-4df9-8985-7159cde12261) lets two artifacts pay {2} of a
+# {3} noncreature artifact; a {2}{U} creature spell gets no improvise from it, so with
+# {U} in the pool it stays uncastable.
+scenario noncreature-spells-you-cast-have-improvise-and-a-creature-spell-gets-none
+cites 702.126c
+source cr-rule 702.126a
+seats 4
+format commander
+tag cast improvise oracle multiplayer
+def "Armoured Champion" oracle df3d5b86-7b75-4df9-8985-7159cde12261
+def "River Guard" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Statue Hall" oracle 78b2b68d-6e27-49f3-8373-6e19faf6f679
+def "Tin Construct" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+[setup]
+card p1 battlefield "Armoured Champion" as @champ
+card p1 battlefield "Tin Construct" as @idol
+card p1 hand "Statue Hall" as @gear
+card p1 hand "River Guard" as @creature
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[expect]
+castable @gear
+not-castable @creature
+[actions]
+p1 cast @gear
+[expect]
+offered convoke
+[actions]
+p1 convoke
+[expect]
+offered choose @champ
+offered choose @idol
+[actions]
+p1 choose @champ
+p1 choose @idol
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tapped @champ
+tapped @idol
+zone @gear battlefield

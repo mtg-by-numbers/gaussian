@@ -137,6 +137,7 @@ pub(super) fn info_after_return_mask(b: &Body) -> u8 {
 /// Sets bit `i` of the information mask (and of `info_after_return` when
 /// target `i` was already returned to the battlefield earlier in the body).
 fn note_info(i: u8, seen: &mut Seen) {
+    note(i, seen);
     if i < 8 {
         let bit = 1 << i;
         seen.info |= bit;
@@ -288,12 +289,14 @@ fn note(i: u8, seen: &mut Seen) {
 fn obj_ref(o: ObjRef, seen: &mut Seen) {
     match o {
         ObjRef::Target(i) => note(i, seen),
+        // CR 608.2h: the host is read as the target last had it (a kept reference).
+        ObjRef::HostOfTarget(i) => note_info(i, seen),
         // CR 400.7j: an object a cost paid is a routine operand only as a
         // power read (`value`'s `Expr::Of` arm); anywhere else it has no
         // engine form.
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
-        ObjRef::AttachedToSourceLki => {}
+        ObjRef::AttachedToSourceLki | ObjRef::HostOfSourceHost => {}
         // CR 400.7 (M1L-19): what target `i` became reads target `i`'s register,
         // which a move of it must have left holding the new object.
         ObjRef::TargetBecame(i) => {
