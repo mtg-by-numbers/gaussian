@@ -18,6 +18,9 @@ group! {
     /// A bloodthirst X entry reads the most damage one opponent took, not the
     /// total over the opponents (wrong, CR 702.54b).
     BloodthirstXTakesOne,
+    /// An entry that reads "for each creature that convoked it" counts every
+    /// tapped permanent its controller has (wrong, CR 702.51c).
+    ConvokedReadsEveryTapped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EnterPair1IfIgnored, "enter-pair1-if-ignored"),
     (M::EnterCountedMaxIsCount, "enter-counted-max-is-count"),
     (M::BloodthirstXTakesOne, "bloodthirst-x-takes-one"),
+    (M::ConvokedReadsEveryTapped, "convoked-reads-every-tapped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -49,6 +53,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::BloodthirstXTakesOne,
     &["702.54b"],
     &["a-real-bloodthirst-x-creature-enters-with-the-total-damage-to-the-opponents"],
+), (
+    M::ConvokedReadsEveryTapped,
+    &["702.51c"],
+    &["a-real-creature-enters-with-counters-for-each-creature-that-convoked-it"],
 )];
 
 /// The module each engine point breaks.
@@ -56,4 +64,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnterPair1IfIgnored, "gx-core::act::entering::own::apply_own"),
     (M::EnterCountedMaxIsCount, "gx-core::act::entering::counted_amount"),
     (M::BloodthirstXTakesOne, "gx-core::act::entering::spell_fact::opp_damage"),
+    (M::ConvokedReadsEveryTapped, "gx-core::act::entering::spell_fact::tapped_of"),
 ];

@@ -16,6 +16,7 @@
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of a `Result` after an earlier move of one target (`ObjRef::TargetBecame`) | `Expr::Of` | 608.2c, 400.7, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
+//! | `ConvokeCount` of `Source` | `Expr::ConvokeCount` (an entry's counter amount) | 702.51c |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
 //! | `CountCounters` of `PoisonCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f |
@@ -68,6 +69,7 @@ pub const KINDS: &[&str] = &[
     "PaymentRef::Casting",
     "ObjectPhase::Before",
     "Expr::TimesKicked",
+    "Expr::ConvokeCount",
     "Expr::ManaSpent",
     "SpentManaAggregation::Count",
     "SpentManaAggregation::DistinctColors",
@@ -81,7 +83,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/19";
+pub const VERSION: &str = "arith/20";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -118,6 +120,13 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         return Some(match kind(args(v)) {
             Some("Source") => Ok(Num::Kicks),
             _ => Err("Expr::TimesKicked".to_owned()),
+        });
+    }
+    // CR 702.51c: the creatures that convoked this object's spell.
+    if kind(v) == Some("ConvokeCount") {
+        return Some(match kind(args(v)) {
+            Some("Source") => Ok(Num::Expr(Box::new(Expr::ConvokeCount(ObjRef::Source)))),
+            _ => Err("Expr::ConvokeCount".to_owned()),
         });
     }
     let e = match kind(v)? {

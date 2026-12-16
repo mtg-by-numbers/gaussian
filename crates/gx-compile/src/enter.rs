@@ -35,6 +35,9 @@ use gx_ir::value::Value;
 use gx_prog::enter::{Grant, copy, grant_flags};
 use gx_prog::spell::{Cond, cond};
 
+mod spell_fact;
+use spell_fact::spell_fact;
+
 /// Maximum entering-counter grants compiled on one face.
 const MAX_GRANTS: usize = 2;
 
@@ -359,30 +362,6 @@ fn counted_sets(
         ..Cond::NONE
     });
     Ok(())
-}
-
-/// The counted mode and mana query byte of an amount that reads a fact of the
-/// entering permanent's spell or of the turn: times kicked (CR 702.33d), the
-/// damage dealt to the opponents (CR 702.54b), or mana and colours spent
-/// (CR 601.2h, 702.44a).
-fn spell_fact(n: &Value) -> Option<(u8, u8)> {
-    use gx_ir::arith::{Expr, History};
-    use gx_prog::enter::counted;
-    use gx_prog::filter::mana_spent;
-    let Value::Expr(x) = n else {
-        return matches!(n, Value::Kicks).then_some((counted::KICKS, 0));
-    };
-    match &**x {
-        Expr::TurnHistory(PlayerSet::Opponents(PlayerRef::You), History::DamageTaken) => {
-            Some((counted::OPP_DAMAGE, 0))
-        }
-        Expr::ManaSpent(ObjRef::Source, mask) => Some((counted::MANA_SPENT, *mask)),
-        Expr::ManaSpentColours(ObjRef::Source) => Some((counted::MANA_SPENT, mana_spent::COLOURS)),
-        Expr::ManaSpentMaxColour(ObjRef::Source) => {
-            Some((counted::MANA_SPENT, mana_spent::MAX_COLOUR))
-        }
-        _ => None,
-    }
 }
 
 /// Counter pair 0 of `rows` reads a fact of the entering permanent's spell:

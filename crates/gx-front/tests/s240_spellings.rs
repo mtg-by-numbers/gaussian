@@ -151,7 +151,7 @@ fn choose_objects_can_move_to_battlefield_lowers_and_mismatch_refuses() {
 fn unlowered_s240_shapes_refuse_by_kind_name() {
     let cases = [
         (
-            r#"{"args":{"operation":{"args":{"amount":{"args":{"kind":"Source"},"kind":"ConvokeCount"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":0},"kind":"Effect"}"#,
+            r#"{"args":{"operation":{"args":{"amount":{"args":{"kind":"EventSubject"},"kind":"ConvokeCount"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":0},"kind":"Effect"}"#,
             "Expr::ConvokeCount",
         ),
         (

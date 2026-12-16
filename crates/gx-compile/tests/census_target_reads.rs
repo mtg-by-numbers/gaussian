@@ -261,6 +261,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::TimesMutated
             | Expr::LowestLife
             | Expr::SpellsLastTurnMax
+            | Expr::ConvokeCount(_)
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. }
             | Expr::WatchedBy { .. } => {}
