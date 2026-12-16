@@ -49,6 +49,13 @@ macro_rules! items {
             let _ = (card, face);
             0
         }
+        /// Whether any filter of the program reads the per-object graveyard
+        /// arrival fact (`gx_state::facts::ARRIVED`, CR 400.7, 514.2): `gx-core`
+        /// writes it beside the act tally scan and walks graveyards at turn
+        /// start only when true. False by default.
+        fn reads_arrivals(&self) -> bool {
+            false
+        }
     };
 }
 pub(in crate::ce::part) use items;

@@ -32,6 +32,7 @@ files! {
     anchor_words = "anchor_words.rs",
     and_costred = "and_costred.rs",
     another_target = "another_target.rs",
+    arrived_graveyard = "arrived_graveyard.rs",
     ascend_lapsed = "ascend_lapsed.rs",
     ascend_static = "ascend_static.rs",
     attached_event_subject = "attached_event_subject.rs",

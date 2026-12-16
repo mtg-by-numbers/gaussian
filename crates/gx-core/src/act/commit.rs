@@ -58,7 +58,8 @@ where
         && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
         && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
     let mut watch_died = None;
-    let mut pre = tally::Pre::none(&mut watch_died);
+    let mut arrived = None;
+    let mut pre = tally::Pre::none(&mut watch_died, &mut arrived);
     tally::scan(g, d, pcx, rows, &mut pre)?;
     let rare = pcx.prog.rare();
     commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre, rare))?;

@@ -259,6 +259,7 @@ fn every_object_entry_sets_exactly_its_field() {
         let a = match e.at {
             At::Battlefield => obj(&g, 1),
             At::Stack | At::StackOrBattlefield => cast(&mut g, &mut d),
+            At::Graveyard => obj(&g, 2),
         };
         let si = ObjRef::from_u32(a).slot as usize;
         em(&mut g, &mut d, designate(true, a, e.id, 1)).unwrap();
@@ -268,7 +269,7 @@ fn every_object_entry_sets_exactly_its_field() {
         // Wrong zone: the other of stack and battlefield refuses.
         let other = match e.at {
             At::Battlefield => cast(&mut g, &mut d),
-            At::Stack => obj(&g, 1),
+            At::Stack | At::Graveyard => obj(&g, 1),
             At::StackOrBattlefield => 0,
         };
         if other != 0 {
@@ -345,4 +346,51 @@ fn zone_move_create_is_atomic_when_facts_save_hits_capacity() {
         g.slots[si].face,
         g.slots[si].owner()
     );
+}
+
+/// (h) Graveyard arrival (`ARRIVED`, bits 61-62, id 53, `At::Graveyard`):
+/// designates codes 1..=3 in any seat's graveyard, refuses 0/4 and non-graveyard
+/// zones, clears on `Undesignate` and on any zone move (CR 400.7), and rolls back.
+#[test]
+fn arrived_designates_in_graveyard_only_and_clears_on_move_and_rollback() {
+    let (mut g, mut d) = game();
+    // Put a card in a library (slot 3) and another seat's graveyard (slot 4).
+    for (slot, z) in [(3u32, zone::library(0)), (4, zone::graveyard(2))] {
+        let ev =
+            Event::zone_move(0, slot, pack_dest(z, Pos::Bottom), Cause::Create).with_b(100 + slot);
+        em(&mut g, &mut d, ev).unwrap();
+    }
+    let gy0 = obj(&g, 2);
+    let gy2 = obj(&g, 4);
+    for v in [
+        facts::arrived::BATTLEFIELD,
+        facts::arrived::LIBRARY,
+        facts::arrived::OTHER,
+    ] {
+        em(&mut g, &mut d, designate(true, gy0, des::ARRIVED, u32::from(v))).unwrap();
+        assert_eq!(facts::get(g.facts[2], facts::ARRIVED), u64::from(v));
+    }
+    // Any seat's graveyard is accepted; 0 and 4 are refused.
+    em(&mut g, &mut d, designate(true, gy2, des::ARRIVED, 2)).unwrap();
+    assert_eq!(facts::get(g.facts[4], facts::ARRIVED), 2);
+    assert!(is_bad(em(&mut g, &mut d, designate(true, gy0, des::ARRIVED, 0))));
+    assert!(is_bad(em(&mut g, &mut d, designate(true, gy0, des::ARRIVED, 4))));
+    // Battlefield, hand, library, and stack refuse it.
+    let (hand, bf, lib) = (obj(&g, 0), obj(&g, 1), obj(&g, 3));
+    for wrong in [hand, bf, lib] {
+        assert!(is_bad(em(&mut g, &mut d, designate(true, wrong, des::ARRIVED, 1))));
+    }
+    let spell = cast(&mut g, &mut d);
+    assert!(is_bad(em(&mut g, &mut d, designate(true, spell, des::ARRIVED, 1))));
+    // Undesignate clears back to 0, and rollback restores byte-equally.
+    let snap = *g;
+    let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    em(&mut g, &mut d, designate(false, gy0, des::ARRIVED, 0)).unwrap();
+    assert_eq!(facts::get(g.facts[2], facts::ARRIVED), 0);
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*g == snap, "rollback restores ARRIVED byte-equally");
+    // Moving out of the graveyard clears ARRIVED (CR 400.7).
+    let to_hand = Event::zone_move(1, gy0, pack_dest(zone::hand(0), Pos::Top), Cause::Effect);
+    em(&mut g, &mut d, to_hand).unwrap();
+    assert_eq!(facts::get(g.facts[2], facts::ARRIVED), 0);
 }

@@ -124,7 +124,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&52));
+    assert_eq!(sorted.last(), Some(&53));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -489,4 +489,23 @@ fn spliced_is_a_three_bit_uncarried_stack_value() {
     let e = facts::object_entry(des::SPLICED).expect("registered");
     assert!(e.value && e.at == At::Stack && e.field == f);
     assert_eq!(e.max_value(4), 7);
+}
+
+/// `ARRIVED` (CR 400.7, 514.2; owner decision 12-16) is a 2-bit graveyard
+/// value in the reserve (bits 61-62; bit 63 stays reserve), neither carried
+/// nor copied.
+#[test]
+fn arrived_is_a_two_bit_uncarried_graveyard_value() {
+    let f = facts::ARRIVED;
+    assert_eq!((f.shift, f.width, f.carry), (61, 2, false));
+    let m = mask(f);
+    assert_eq!(m & mask(facts::RESERVE), m, "outside reserve");
+    assert_eq!(m & CARRY_MASK, 0, "must not carry across zones");
+    assert_eq!(m & facts::COPY_MASK, 0, "a copy has none");
+    assert_eq!(m & mask(facts::SPLICED), 0, "overlaps SPLICED");
+    assert_eq!(m & (1u64 << 63), 0, "bit 63 stays reserve");
+    assert_eq!(des::ARRIVED, 53);
+    let e = facts::object_entry(des::ARRIVED).expect("registered");
+    assert!(e.value && e.at == At::Graveyard && e.field == f);
+    assert_eq!(e.max_value(4), 3);
 }

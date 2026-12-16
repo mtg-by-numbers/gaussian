@@ -568,6 +568,9 @@ macro_rules! forward_program {
         fn history_watches(&$s) -> &[gx_prog::spell::tally::Watch] {
             $inner.history_watches()
         }
+        fn reads_arrivals(&$s) -> bool {
+            $inner.reads_arrivals()
+        }
     };
 }
 

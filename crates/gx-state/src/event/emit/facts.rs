@@ -75,6 +75,7 @@ impl<B: MarkOps> Regions<'_, B> {
             At::Stack => z == stack,
             At::Battlefield => z == bf,
             At::StackOrBattlefield => z == stack || z == bf,
+            At::Graveyard => zone::kind(z, self.n) == zone::ZoneKind::Graveyard,
         };
         let value = u64::from((ev.c() >> 8) & 0xffff);
         if !placed || (e.value && on && (value == 0 || value > e.max_value(self.n))) {

@@ -588,9 +588,8 @@ impl Program for NonDefault {
     fn static_cond_arg(&self, _: u16, _: u8, _: u8) -> (u16, u8) {
         (0b100, 3)
     }
-    fn has_ascend(&self) -> bool {
-        true
-    }
+    #[rustfmt::skip]
+    fn has_ascend(&self) -> bool { true }
     fn choosable_names(&self) -> &[u32] {
         &[3, 7]
     }
@@ -641,6 +640,8 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { &SAMPLE_WATCH }
+    #[rustfmt::skip]
+    fn reads_arrivals(&self) -> bool { true }
 }
 
 struct Wrap(NonDefault);
@@ -735,7 +736,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_door(1, 0, 0), 2);
     assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
     assert_eq!(p.ability_band(1), 0xFF_010B);
-    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate());
+    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals());
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
     assert_eq!(p.history_watches(), &SAMPLE_WATCH[..]);

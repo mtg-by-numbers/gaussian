@@ -307,10 +307,13 @@ pub fn clear_turn_history<
                 .position(|&si| r.facts.get(usize::from(si)).is_some_and(|&x| x & mask != 0))
         }
     };
-    let Some(start) = first else {
-        return Ok(());
-    };
-    clear_turn_history_slow(cx, start)
+    if let Some(start) = first {
+        clear_turn_history_slow(cx, start)?;
+    }
+    if cx.env.derive.prog.reads_arrivals() {
+        clear_arrivals(cx)?;
+    }
+    Ok(())
 }
 
 #[cold]
@@ -373,6 +376,66 @@ fn clear_turn_history_slow<
                     .with_c(u32::from(id));
                 cx.emit_with(&ev, &[])?;
             }
+        }
+    }
+    Ok(())
+}
+
+/// Clears [`gx_state::facts::ARRIVED`] (bits 61-62, id 53, `At::Graveyard`) on
+/// every card in every seat's graveyard as the next turn begins (CR 500.4,
+/// 514.2). Called only when [`Program::reads_arrivals`](gx_view::derive::Program::reads_arrivals)
+/// holds, and emits nothing when no graveyard card carries a non-zero code.
+#[cold]
+#[inline(never)]
+fn clear_arrivals<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: crate::control::GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), crate::control::StepError> {
+    let mask = gx_state::facts::ARRIVED.mask();
+    let n = cx.g.regions().n;
+    let mut batch: Option<u16> = None;
+    for seat in 0..n {
+        let gy = gx_state::zone::graveyard(seat);
+        let len = {
+            let r = cx.g.regions();
+            gx_state::zone::segment(r.order, r.zones, r.index, gy).len()
+        };
+        for k in 0..len {
+            let obj = {
+                let r = cx.g.regions();
+                gx_state::zone::segment(r.order, r.zones, r.index, gy)
+                    .get(k)
+                    .and_then(|&si| {
+                        let j = usize::from(si);
+                        (r.facts.get(j).copied().unwrap_or(0) & mask != 0)
+                            .then(|| {
+                                r.slots.get(j).map(|s| gx_state::store::ObjRef {
+                                    slot: si,
+                                    incarnation: s.incarnation,
+                                })
+                            })
+                            .flatten()
+                    })
+            };
+            let Some(obj) = obj else {
+                continue;
+            };
+            let b = match batch {
+                Some(id) => id,
+                None => {
+                    let id = cx.batch()?;
+                    batch = Some(id);
+                    id
+                }
+            };
+            let ev = gx_state::event::Event::new(gx_state::event::EventKind::Undesignate, b)
+                .with_a(obj.to_u32())
+                .with_c(u32::from(gx_state::facts::id::ARRIVED));
+            cx.emit_with(&ev, &[])?;
         }
     }
     Ok(())

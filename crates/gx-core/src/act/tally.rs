@@ -78,10 +78,13 @@
 //! holds such a move, committed spell cast, or combat damage to a player; a
 //! land play is not one.
 
+mod arrived;
 mod attacked;
 mod cast;
 mod created;
 mod descended;
+
+pub(super) use arrived::Arrived;
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
@@ -166,13 +169,20 @@ pub(super) struct Pre<'w> {
     /// The watches' deaths: made by the first one, so a program that watches
     /// nothing never fills the table.
     watch_died: &'w mut Option<WatchDied>,
+    /// Cards moving into a graveyard this batch (`ARRIVED`, id 53): made only
+    /// for a program with `Program::reads_arrivals()`.
+    arrived: &'w mut Option<Arrived>,
     enter: [u64; WORDS],
     any: bool,
 }
 
 impl<'w> Pre<'w> {
-    /// No tally to write; `watch_died` (`None`) is where a watched death goes.
-    pub(super) const fn none(watch_died: &'w mut Option<WatchDied>) -> Self {
+    /// No tally to write; `watch_died` and `arrived` (`None`) hold optional
+    /// per-batch tables.
+    pub(super) const fn none(
+        watch_died: &'w mut Option<WatchDied>,
+        arrived: &'w mut Option<Arrived>,
+    ) -> Self {
         Self {
             died: [0; SEATS],
             died_ctl: [0; SEATS],
@@ -187,6 +197,7 @@ impl<'w> Pre<'w> {
             attacked: [0; SEATS],
             cast_yard: [0; SEATS],
             watch_died,
+            arrived,
             enter: [0; WORDS],
             any: false,
         }
@@ -221,6 +232,7 @@ where
     let reads = pcx.prog.tally_reads();
     let descended_read = reads & (1 << gx_prog::spell::tally::DESCENDED) != 0;
     let created_read = reads & (1 << gx_prog::spell::tally::TOKENS_CREATED) != 0;
+    let arrivals_read = pcx.prog.reads_arrivals();
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if kind_of(ev.kind) != Some(K::ZoneMove) {
             continue;
@@ -241,6 +253,9 @@ where
         }
         if descended_read && let Some(si) = si {
             descended::tally(g, pcx.prog, (usize::from(si), from, to), pre);
+        }
+        if arrivals_read && let Some(si) = si {
+            arrived::scan(g, (usize::from(si), from, to), i, pre);
         }
         match zone::zone_class(ev.cause, from, to, n) {
             // A played land enters as a land (CR 305.1, 712.9: its played
@@ -422,6 +437,9 @@ where
                 .map_err(|err| ActError::Emit { row: k as u16, err })?;
             k += 1;
         }
+    }
+    if let Some(arr) = pre.arrived.as_ref() {
+        arrived::write::<J, L, G>((g, d, log), rows, batch, arr, &mut k)?;
     }
     if !pcx.prog.history_watches().is_empty() {
         write_watches::<J, L, G>((g, d, log, pcx), rows, batch, pre, k)?;
