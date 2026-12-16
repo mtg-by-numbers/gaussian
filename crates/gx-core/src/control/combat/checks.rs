@@ -544,6 +544,11 @@ impl Row {
         if f & flags::SOURCE_ATTACKING_ALONE != 0 && !alone::attacks_alone(g, self.slot) {
             return false;
         }
+        if f & flags::HOST_ATTACKING_ALONE != 0
+            && !alone::host_attacks_alone(g, self.slot, self.attached)
+        {
+            return false;
+        }
         true
     }
 }

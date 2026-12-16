@@ -42,6 +42,21 @@ pub(super) fn attacks_alone<G: GameStore>(g: &mut G, slot: u16) -> bool {
     n == 1
 }
 
+/// Whether the permanent in slot `source` is attached to a creature (slot
+/// `attached`, `u16::MAX` for none) that is attacking a player alone (CR 506.6,
+/// 303.4).
+pub(super) fn host_attacks_alone<G: GameStore>(g: &mut G, source: u16, attached: u16) -> bool {
+    if attached == u16::MAX {
+        return false;
+    }
+    let slot = if gx_state::mutant::on("host-alone-reads-source") {
+        source
+    } else {
+        attached
+    };
+    attacks_alone(g, slot)
+}
+
 /// Whether the creature in `slot` is attacking (CR 506.4): one of its combat
 /// rows is an attacker and its object still resolves.
 pub(super) fn attacker<G: GameStore>(g: &mut G, slot: u16) -> bool {
