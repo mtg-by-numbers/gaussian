@@ -404,6 +404,11 @@ pub enum Filter {
     // #2365 damage-pair history filter (D-LABEL append)
     /// The object was dealt damage by the referenced object this turn (CR 120.3).
     WasDealtDamageBy(ObjRef),
+    // #4850 (D-LABEL append)
+    /// The creature convoked the ability's source spell (CR 702.51c): read
+    /// from the spell's `CONVOKED` link rows (carried onto the permanent the
+    /// spell becomes on entry, CR 400.7).
+    ConvokedSource,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

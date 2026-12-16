@@ -376,6 +376,10 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
         // CR 120.3, 603.10a: creature dealt damage by the ability's source this turn.
         Filter::WasDealtDamageBy(ObjRef::Source) => atom::WAS_DEALT_DAMAGE_BY_SOURCE,
         Filter::WasDealtDamageBy(_) => return Some(Err("engine:filter damage pair atom".into())),
+        // CR 510.2: controller dealt combat damage by source this turn.
+        Filter::DealtDamageToControllerBySource => atom::DEALT_TO_CONTROLLER,
+        // CR 702.51c: creatures that convoked the source spell.
+        Filter::ConvokedSource => atom::CONVOKED_SOURCE,
         _ => return None,
     };
     Some(Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1)))
@@ -424,11 +428,6 @@ pub(super) fn literal(
         Filter::AttackingPlayerOrWalker(r) => attacking(atom::ATTACKING_SEAT_OR_WALKER, *r, neg)?,
         // CR 122.1: a count of counters, read where the engine fills it.
         Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
-        Filter::DealtDamageToControllerBySource => Lit::Atom(
-            atom::DEALT_TO_CONTROLLER,
-            [cmp::EQ, cmp::NE][usize::from(neg)],
-            1,
-        ),
         // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
         // CR 508.7a, 506.4: the creature was declared against the controller.
@@ -464,7 +463,9 @@ pub(super) fn literal(
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
-        | Filter::WasDealtDamageBy(_) => return Err("compile:filter literal".into()),
+        | Filter::WasDealtDamageBy(_)
+        | Filter::DealtDamageToControllerBySource
+        | Filter::ConvokedSource => return Err("compile:filter literal".into()),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

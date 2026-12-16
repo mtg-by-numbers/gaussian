@@ -5,5 +5,5 @@ size = 8
 fields = [
   { name = "owner", bytes = 4, type = "ObjRef", kind = "identity", note = "the object whose abilities are linked (CR 607.1)" },
   { name = "link", bytes = 2, type = "u16", kind = "link", note = "link instance id from the program" },
-  { name = "value", bytes = 2, type = "u16", kind = "link", note = "the choice, note, or exile-set id; for link CONVOKED (0x7F77, CR 702.51c, owner decision 12-16 00:10Z, #4850 convoke record) the count of creatures that convoked the owner spell" },
+  { name = "value", bytes = 2, type = "u16", kind = "link", note = "the choice, note, or exile-set id; for link CONVOKED (0x7F77, CR 702.51c, owner decision 12-16 00:10Z, #4850 convoke record) each LINK_BY_VALUE row holds the 16-bit tag of a creature that convoked the owner spell (carried onto the permanent on entry)" },
 ]

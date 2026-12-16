@@ -68,10 +68,26 @@ pub fn state(v: &Value) -> Option<Filter> {
     }
 }
 
-/// An `ObjectFilter::History` atom `v` that asks whether an ability of the
-/// object was activated this turn (CR 700.10).
-pub fn activated(v: &Value) -> bool {
+/// An `ObjectFilter::History` atom `v`: "was activated this turn" (CR 700.10)
+/// or "that convoked it / this spell" (CR 702.51c).
+pub fn history(v: &Value) -> Option<Filter> {
     let a = args(v);
-    a.get("event").and_then(Value::str) == Some("AbilityActivated")
-        && a.get("window").and_then(Value::str) == Some("ThisTurn")
+    let ev = a.get("event")?;
+    let win = a.get("window").and_then(Value::str)?;
+    if ev.str() == Some("AbilityActivated") && win == "ThisTurn" {
+        return Some(Filter::ActivatedThisTurn);
+    }
+    if win == "ThisGame"
+        && let Some(who) = ev.get("Convoked")
+    {
+        let is_src = match kind(who) {
+            Some("Source") => true,
+            Some("EventSubject") => super::evsubj::self_enter(),
+            _ => false,
+        };
+        if is_src {
+            return Some(Filter::ConvokedSource);
+        }
+    }
+    None
 }
