@@ -232,6 +232,7 @@ impl super::Mutation {
         match self {
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
+            Self::CrCompileCountersWhole(m) => Some(super::cr_compile_counters_whole::toggle(m)),
             Self::CrCompilePersist(m) => Some(super::cr_compile_persist::toggle(m)),
             // The rule-wide "durations never end" (CR 611.2b) breaks a real
             // effect that lasts while its source stays the same way.

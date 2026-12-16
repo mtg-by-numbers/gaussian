@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `RemoveCounters { removals: [{ kind, amount: Count(Exactly(n)), recipients: Objects(s), selection: null }] }` | `Effect::RemoveCounters(s, kind, n)` | 122.1, 122.8 |
 //! | the same with `amount: All` on one object `o` | `count: CountersOn(Some(kind), o)` | 122.1 |
+//! | the same with `amount: All` on a set | `Effect::CountersWhole(on, kind, true)` | 122.1 |
 //!
 //! Every other shape keeps a refusal by name: more than one removal
 //! (`shape:counter removals`), a removal the player selects ("remove up to
@@ -24,7 +25,7 @@ use gx_ir::filter::ObjSet;
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::RemoveCounters"];
+pub const KINDS: &[&str] = &["Operation::RemoveCounters", "CounterAmount::All"];
 
 /// This lane's hooks: the effect.
 pub const HOOKS: Hooks = Hooks {
@@ -62,6 +63,10 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
     let count = match (amount, &on) {
         (Value::Str(s), ObjSet::One(o)) if s == "All" => {
             Num::Expr(Box::new(Expr::CountersOn(Some(k), *o)))
+        }
+        // Each object of a set loses every counter of the kind it has (CR 122.1).
+        (Value::Str(s), _) if s == "All" => {
+            return Ok(Effect::CountersWhole(on, k, true));
         }
         _ => match amount.get("Count").and_then(|c| c.get("Exactly")) {
             Some(n) => filter::number(n)?,

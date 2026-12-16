@@ -635,7 +635,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             note_moved(s, seen);
             obj_set(s, seen);
         }
-        Effect::AddCountersEach { on, .. } => obj_set(on, seen),
+        Effect::AddCountersEach { on, .. } | Effect::CountersWhole(on, ..) => obj_set(on, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)

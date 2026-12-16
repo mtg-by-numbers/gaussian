@@ -22,11 +22,9 @@ pub use recipient::Recipient;
 mod target;
 pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod body;
-pub use body::TargetRead;
-pub use body::{Body, TargetCount};
+pub use body::{Body, TargetCount, TargetRead};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
-
 /// One effect instruction (CR 608.2c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Effect {
@@ -750,4 +748,6 @@ pub enum Effect {
     LookAtHand(PlayerRef),
     /// The mana the inner effect adds does not empty as steps end for the duration (CR 106.4, 500.5, 611.2a).
     AddManaPersists(Box<Effect>, crate::continuous::Duration), // SIGN gx-d99c
+    /// #4390: each object of `on` has its `counter` counters doubled (CR 701.10e) or, with `.2`, all taken off (CR 122.1).
+    CountersWhole(ObjSet, Counter, bool),
 }
