@@ -148,10 +148,9 @@ mod subtype;
 mod trace;
 
 use apply::apply;
-use base::base;
 pub use cmdr::{commander_of, is_commander};
 use codec::put_entry;
-pub use codec::{ViewFields, controller_at, entry_at, flags_at, grants_at, view_fields};
+pub use codec::{ViewFields, controller_at, entry_at, flags_at, grants_at, sig_at, view_fields};
 pub use colour::colour_byte;
 use commit::commit;
 use keyword::keyword_counters_pass;
@@ -208,12 +207,11 @@ pub fn as_on_battlefield(mut e: ChEntry) -> ChEntry {
     e
 }
 
-/// The zone byte (one-hot zone bits, 02-signature) the committed entry of
-/// slot `slot` in `chars` holds: what the last `chars` build saw, not the
-/// slot's zone now. `0` for a slot never built.
+/// The zone byte (one-hot zone bits, 02-signature) of slot `slot` in `chars`
+/// (`0` for a slot never built).
 #[inline]
 pub(crate) fn zone_of(chars: &[u8], slot: usize) -> u8 {
-    field(sig_of(&entry_at(chars, slot)), sig::ZONE, 8) as u8
+    codec::zone_at(chars, slot)
 }
 
 /// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).
@@ -224,22 +222,17 @@ pub fn from_bytes(b: &[u8]) -> ChEntry {
 /// Card type bit of a creature (02-signature bit order).
 const CREATURE: u16 = 1 << 3;
 
-/// Whether the object has power/toughness (CR 208.3, 208.3a).
-fn has_size(e: &ChEntry) -> bool {
-    types(e) & CREATURE != 0
-}
-
 /// Toughness after layer 7 (CR 613.4; 704.5f, 704.5g read it); 0 for no
 /// value (CR 208.5), as for a noncreature object (CR 208.3).
 #[inline]
 pub fn toughness(v: &View<'_>, slot: usize) -> Option<i16> {
-    get(v, slot).map(|e| if has_size(&e) { e.toughness } else { 0 })
+    codec::size_at(v, slot, true)
 }
 
 /// Power after layer 7; 0 for no value (CR 208.5, 208.3).
 #[inline]
 pub fn power(v: &View<'_>, slot: usize) -> Option<i16> {
-    get(v, slot).map(|e| if has_size(&e) { e.power } else { 0 })
+    codec::size_at(v, slot, false)
 }
 
 /// Card types after layer 4 (02-signature bit order).
@@ -267,9 +260,12 @@ pub fn keywords(e: &ChEntry) -> u64 {
 }
 
 /// The (epoch, `gen`) pair a reader keeps to tell whether a slot changed (06 "Data").
+#[inline]
 pub fn version(v: &View<'_>, slot: usize) -> (u32, u16) {
-    let g = get(v, slot).map_or(0, |e| e.r#gen);
-    (v.view_generation(derive::CHARS_EPOCH), g)
+    (
+        v.view_generation(derive::CHARS_EPOCH),
+        codec::gen_at(v, slot),
+    )
 }
 
 /// Pulls `chars` current (and `ce` before it).
@@ -541,18 +537,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         for k in 0..r_words {
             let word = r.work.sets.get(k).copied().unwrap_or(0);
             for si in derive::members(&[word]).map(|b| 32 * k + b) {
-                let mut w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
-                // The pool link is layer 6's cache, rewritten by
-                // `granted::commit` right after this loop: keep the committed
-                // one, so that rewrite can tell an unchanged list from a
-                // changed one and nothing here writes a stale link as new. A
-                // refresh from zero carries nothing over (F13, D11).
-                if keep_links {
-                    let (head, count) = grants_at(r.parts.chars, si);
-                    w.spill = head;
-                    w.granted = count;
-                }
-                moved |= commit(r, si, &w);
+                moved |= commit(r, si, keep_links);
                 if !all {
                     r.parts.dr.take_slot(si, r.take_slot);
                 }
@@ -576,9 +561,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     Ok(count)
 }
 
-/// Small per-walk member buffer cap (up to 256 live slots) to avoid zeroing
-/// all `MAX_WORDS` (160 bytes) when `r_words` is small.
-const SMALL_WORDS: usize = 8;
+/// Small per-walk member buffer cap (up to 512 live slots, covering 2P and 4P
+/// games) to avoid zeroing all `MAX_WORDS` (160 bytes) on every walk.
+const SMALL_WORDS: usize = 16;
 
 fn walk_layers<'a>(
     r: &'a mut Refresh<'_, '_, '_>,
