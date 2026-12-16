@@ -15,7 +15,7 @@
 use super::super::{Compiled, Text, put_from_hand, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_prog::filter::seats;
 
@@ -28,13 +28,20 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let [Effect::ChooseCards(pick)] = &x.body[..] else {
         return Ok(false);
     };
-    if pick.player != PlayerRef::Bound(x.binding) || t.batched {
+    let bound = PlayerRef::Bound(x.binding);
+    // CR 608.2d: the controller picks a card of each seat's graveyard.
+    let theirs = matches!(
+        &pick.set,
+        ObjSet::Zone { zone: Zone::Graveyard, players: Some(PlayerSet::One(p)), .. } if *p == bound
+    ) && pick.player == PlayerRef::You;
+    if !(pick.player == bound || theirs) || t.batched {
         return Ok(false);
     }
     // `to: None` is the battlefield (CR 110.2a): every card enters under its
     // owner, the seat that chose it from its own hand or graveyard.
     let moved = match pick.to {
         Some(Destination::BattlefieldAttached(_)) => return Ok(false),
+        Some(Destination::BattlefieldYours) => None,
         Some(d) => Some(put_from_hand::set_move(d, pick.n, c)?),
         None => None,
     };
@@ -55,7 +62,19 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let head = t.pc();
     t.lines.push(String::new());
     let mut one = (**pick).clone();
-    one.player = PlayerRef::Target(s);
+    let seat = PlayerRef::Target(s);
+    if let ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players,
+        ..
+    } = &mut one.set
+        && *players == Some(PlayerSet::One(bound))
+    {
+        *players = Some(PlayerSet::One(seat));
+    }
+    if !theirs {
+        one.player = seat;
+    }
     let gather = if in_turn { None } else { Some(all) };
     put_from_hand::cards_into(&one, gather, c, t)?;
     t.release(body_mark, c);
@@ -68,22 +87,31 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     }
     match moved {
         Some((zone, cause, _)) => t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}")),
-        None => put_all(all, pick.tapped, t)?,
+        None => {
+            // Wrong compile (scenario mutant): each card enters under its owner.
+            let owners = crate::toggle::on("yours-put-under-chooser");
+            put_all(
+                all,
+                (pick.tapped, owners || (pick.to.is_none() && !theirs)),
+                t,
+            )?;
+        }
     }
     Ok(true)
 }
 
 /// Puts every card of `s{all}` onto the battlefield as one batch (CR 101.4,
 /// 603.2: an "enters" trigger sees all of them), each under its owner
-/// (`PUT_OWNER`), tapped when `tapped`.
-fn put_all(all: u8, tapped: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// (`PUT_OWNER`) or, when `owners` is false, under the ability controller
+/// (CR 110.2a), tapped when `tapped`.
+fn put_all(all: u8, (tapped, owners): (bool, bool), t: &mut Text<'_>) -> Result<(), Refusal> {
     let o = t.reg()?;
     t.lines.push("BATCH_OPEN".into());
     let at = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!(
         "PUT_ONTO_BATTLEFIELD r{o}, ctx.controller, #{}",
-        u8::from(tapped) | PUT_OWNER
+        u8::from(tapped) | if owners { PUT_OWNER } else { 0 }
     ));
     t.lines.push(format!("NEXT #{at}"));
     let out = t.pc();

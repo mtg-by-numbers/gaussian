@@ -23,7 +23,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 
 /// The parser kinds this family lowers (joined to `super::lowered`). The two
@@ -32,7 +32,7 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &["EventSpec::Attack"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "atkdef/4";
+pub const VERSION: &str = "atkdef/5";
 
 /// The keys an `Attack` event reads; any other non-inert key refuses
 /// (`shape:attack key`).
@@ -144,6 +144,20 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
         if !KEYS.contains(&k.as_str()) && !super::statics::is_inert(x) {
             return Err(shape("attack key"));
         }
+    }
+    // CR 508.3a, 303.4, 701.3a: "a creature attacks enchanted player", any
+    // player's creature at the player the source Aura is attached to.
+    if let Some([(k, set)]) = field(a, "defenders").obj()
+        && k == "Players"
+        && player_set(set)
+            .is_ok_and(|p| p == PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)))
+    {
+        if !(super::null(a.get("by")) || kind(field(a, "by")) == Some("All")) {
+            return Err(shape("attack by"));
+        }
+        return Ok(TriggerEvent::AttacksEnchanted {
+            attackers: filter(field(a, "attackers"))?,
+        });
     }
     // A test on the attacking player is another event ("a [player] attacks").
     if !super::null(a.get("by")) {

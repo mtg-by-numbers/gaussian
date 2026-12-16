@@ -59,7 +59,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CurseAttackAnyPlayer,
         &["508.3b"],
-        &["a-curse-hears-an-attack-on-the-enchanted-player-alone"],
+        &[
+            "a-curse-hears-an-attack-on-the-enchanted-player-alone",
+            "a-curse-hears-each-creature-attacking-the-enchanted-player",
+            "an-attacker-of-the-enchanted-player-is-the-creature-its-trigger-names",
+        ],
     ),
     (
         M::OpponentsAttackingIgnored,
