@@ -21,7 +21,7 @@ use crate::control::{Ctx, GameStore, StepError};
 
 mod event_ref;
 mod host;
-mod read;
+pub(crate) mod read;
 pub(crate) mod regs;
 mod source_ref;
 pub(crate) mod targets;

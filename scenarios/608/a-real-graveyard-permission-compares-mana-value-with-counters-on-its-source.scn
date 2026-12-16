@@ -1,0 +1,51 @@
+# Four seats. Real creature (e001d7e6-71c9-42fa-9d5c-9455da66e4ec): {T} puts a
+# quest counter on it; once per turn cast an artifact or Human from graveyard
+# with MV <= quest counters on it (CR 122.1, 122.6, 601.3, 608.2h). At 0 neither
+# is castable; at 1 the MV 1 artifact is castable and the MV 2 one is not.
+scenario a-real-graveyard-permission-compares-mana-value-with-counters-on-its-source
+cites 608.2h 122.6
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast zones counter filter oracle multiplayer
+def "Stand-in Archivist" oracle e001d7e6-71c9-42fa-9d5c-9455da66e4ec
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Archivist" as @archivist
+card p1 graveyard "Stand-in Sliver" as @one
+card p1 graveyard "Stand-in Myr" as @two
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @one grave-limited
+not-castable-as @two grave-limited
+
+[actions]
+p1 activate @archivist
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @one grave-limited
+not-castable-as @two grave-limited
+
+[actions]
+p1 cast @one as grave-limited
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+zone @two graveyard

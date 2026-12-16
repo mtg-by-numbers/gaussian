@@ -2183,9 +2183,10 @@ CR 107.3a, 601.2b), `REG` (a routine register, CR 608.2h), `COUNT`, `PROP_OF`
 (power, toughness or mana value of the source, a target or the attached
 object), `LIFE`, `MOST` (the greatest value over a set), `SUM_GROUP` (the
 total over a trigger's event group, CR 603.2c), `TALLY` (the controller's life
-gained or lost this turn, CR 500.4) and `MANA_SPENT` (the mana, or the colours
+gained or lost this turn, CR 500.4), `MANA_SPENT` (the mana, or the colours
 of it, spent to cast the source, CR 601.2h; `Program::has_mana_spent` is then
-true). The site that tests the filter
+true) and `COUNTERS_OF` (counters of a kind or any kind on the source, CR 122.1,
+read at targets, trigger subjects and once-each-turn play permissions). The site that tests the filter
 evaluates the operand once into the `FilterCx`, then scans: the value never
 depends on the candidate. Another target is an atom (`TARGET_REF`, an earlier
 target's index below four; CR 115.3) read against `FilterCx::targets`.
@@ -2221,7 +2222,7 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-14. Status at 
 | FILT-10 | a static scope that reaches graveyard cards and the stack | built for the stack and a graveyard: a scope over `Zone::Stack` or `Zone::Graveyard` compiles to a program filter that names its zone (`statics::scope`), and the layer walk tests the zone that filter names (`Filter::reads_zone`; `chars::scope::filtered`) instead of the battlefield's, with the stack and every graveyard in the reach of an entry that comes or goes (`ce::delta`); 5 cards newly compile at release s240 (Part of #2375); open: `engine:static filter zone` 2 (a scope over every graveyard that removes abilities, and one over a library) and `engine:static yard filter` 1 (a union of supertypes and subtypes) |
 | FILT-11 | this section: the record as built (the 24-byte program-table form was never implemented) | built (this section) |
 | FILT-6b | a trigger's target filter against the total over its event group (CR 603.2c, 603.10a): the `SUM_GROUP` operand, compiled at `Site::TriggerTarget` only, filled from the stack object's group (a member that has left is read as it last existed); the pending check skips it, as it skips the event's player | built (Part of #2375); 5 cards newly compile at release s240 |
-| FILT-5b | X in a cost leg's filter ("sacrifice an artifact with mana value X", "discard a card with mana value X"): `Site::Cost` compiles X for a leg of one object, at an activated ability's cost and a spell's required additional cost; the announced X is read by the leg's test (`Ctx::cost_x`, set for the cost stage; `activate::costs::pick`, `cast::costs`), and the announcement offers only the X some object can pay with (`xcost::legs_window`, `feasible::x::leg_window`), as for a target; castability asks for some X (CR 107.3a, 601.2b, 602.2b) | built (Part of #2375); open: a cast during a resolution (`routine::pay` refuses an X-reading leg), an alternative or kicker leg, a leg of more than one object |
+| FILT-5b | X in a cost leg's filter ("sacrifice an artifact with mana value X", "discard a card with mana value X", "exile a card with mana value X"): `Site::Cost` compiles X for a leg of one object, at an activated ability's cost, a spell's required additional cost and an alternative cost; the announced X is read by the leg's test (`Ctx::cost_x`, set for the cost stage; `activate::costs::pick`, `cast::costs`), and the announcement offers only the X some object can pay with (`xcost::legs_window`, `feasible::x::leg_window`), as for a target; castability asks for some X, and an alternative cost replaces `{X}` in the mana cost (CR 107.3a, 118.9, 601.2b, 602.2b) | built (Part of #2375); open: a cast during a resolution (`routine::pay` refuses an X-reading leg), a kicker leg, a leg of more than one object |
 | FILT-6c | a target filter against an earlier result: the `TALLY` operand (life gained or lost this turn) and the `MANA_SPENT` operand (mana or colours spent to cast the source), read once as the targets are chosen and again as legality is rechecked (CR 608.2h) | built (Part of #2375); 6 cards newly compile at release s240; open: a count of modified creatures (the count walk has no attachment state) |
 | FILT-8b | "another target" in a routine filter and joint castability for modal and divided spells | open |
 

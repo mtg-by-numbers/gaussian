@@ -67,14 +67,32 @@ pub(in crate::control) fn leg<G: gx_state::event::EmitStore>(
     crate::control::cast::required_cost::of_slot(g, prog, slot, 0).filter(|l| l.filter.reads_x())
 }
 
+/// The alternative cost's leg of the spell in `slot` when its filter compares
+/// with the announced X (CR 107.3a, 118.9, 601.2b).
+pub(in crate::control) fn alt_leg<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+) -> Option<gx_prog::spell::Leg> {
+    let s = g.regions().slots.get(usize::from(slot))?;
+    let (card, face) = (s.card, s.face);
+    prog.casting(card, face)
+        .iter()
+        .find(|c| c.alternative() && c.alt.filter.reads_x())
+        .map(|c| c.alt)
+}
+
 /// Whether `spell`, in `slot`, has a spec or a cost leg that reads X ([`reads`], [`leg`]).
 pub(in crate::control) fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     slot: u16,
+    alt: bool,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    reads(prog, spell) || leg(cx.g, prog, slot).is_some()
+    reads(prog, spell)
+        || leg(cx.g, prog, slot).is_some()
+        || (alt && alt_leg(cx.g, prog, slot).is_some())
 }
 
 /// Whether the spell in `slot` announces an X: one in its mana cost, or one
@@ -189,9 +207,17 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell: &Spell<'_>,
     at: (u16, u8, u32),
     w: u16,
+    alt: bool,
 ) -> Result<u64, StepError> {
     let leg = leg(cx.g, cx.env.derive.prog, at.0);
-    let mut m = if announces(cx, spell, at.0) || leg.is_some() {
+    let alt_l = alt
+        .then(|| alt_leg(cx.g, cx.env.derive.prog, at.0))
+        .flatten();
+    let has_x = (!alt && announces(cx, spell, at.0))
+        || (alt && crate::control::cast::x_leg::announces(cx.g, cx.env.derive.prog, at.0))
+        || leg.is_some()
+        || alt_l.is_some();
+    let mut m = if has_x {
         !0
     } else if w == 0 {
         1
@@ -204,8 +230,10 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if m != 0 && !skip {
         m &= super::super::super::count::window(cx, spell, at, w)?;
     }
-    if let (Some(l), true) = (&leg, m != 0 && !gx_state::mutant::on("cost-x-leg-ignored")) {
-        m = leg_window(cx, l, (at.0, at.1), (w, m))?;
+    if m != 0 && !gx_state::mutant::on("cost-x-leg-ignored") {
+        for l in [leg, alt_l].into_iter().flatten() {
+            m = leg_window(cx, &l, (at.0, at.1), (w, m))?;
+        }
     }
     let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
     for (i, t) in spell.targets.iter().enumerate() {
@@ -234,26 +262,27 @@ pub(in crate::control) fn allowed<
     at: (u16, u8, u32),
     hi: u8,
 ) -> Result<XSet, StepError> {
-    if !needs(cx, spell, at.0) {
+    if !needs(cx, spell, at.0, false) {
         return Ok(XSet([!0; WINDOWS as usize]));
     }
     let mut out = XSet::default();
     for w in 0..=u16::from(hi) / 64 {
         if let Some(slot) = out.0.get_mut(usize::from(w)) {
-            *slot = window(cx, spell, at, w)?;
+            *slot = window(cx, spell, at, w, false)?;
         }
     }
     Ok(out)
 }
 
-/// Whether `x` is allowed by `spell`'s X-reading target specs (CR 601.2b, 601.2c).
+/// Whether `x` is allowed by `spell`'s X-reading targets and cost legs (CR 601.2b, 601.2c).
 pub(in crate::control) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     at: (u16, u8, u32),
     x: u16,
+    alt: bool,
 ) -> Result<bool, StepError> {
-    Ok(!needs(cx, spell, at.0) || (window(cx, spell, at, x / 64)? >> (x % 64)) & 1 != 0)
+    Ok(!needs(cx, spell, at.0, alt) || (window(cx, spell, at, x / 64, alt)? >> (x % 64)) & 1 != 0)
 }
 
 /// Pushes every allowed X in `0..=hi` into `sink`, 64 values per window.
@@ -261,13 +290,14 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     at: (u16, u8, u32),
-    hi: u16,
+    (hi, alt): (u16, bool),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     for w in 0..=hi / 64 {
         let base = u32::from(w) * 64;
         let span = (u32::from(hi) - base + 1).min(64);
-        let mut m = window(cx, spell, at, w)? & if span < 64 { (1u64 << span) - 1 } else { !0 };
+        let mut m =
+            window(cx, spell, at, w, alt)? & if span < 64 { (1u64 << span) - 1 } else { !0 };
         if m == !0 {
             if !sink.push_range(code(class::CHOOSE, base), 64) {
                 return Ok(());
@@ -291,12 +321,13 @@ pub(in crate::control) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     at: (u16, u8, u32),
+    alt: bool,
 ) -> Result<Option<u8>, StepError> {
-    if !needs(cx, spell, at.0) {
+    if !needs(cx, spell, at.0, alt) {
         return Ok(Some(0));
     }
     for w in 0..WINDOWS {
-        let m = window(cx, spell, at, w)?;
+        let m = window(cx, spell, at, w, alt)?;
         if m != 0 {
             return Ok(u8::try_from(u32::from(w) * 64 + m.trailing_zeros()).ok());
         }
@@ -324,7 +355,7 @@ pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// Whether some X completes the cast of `spell` (CR 601.2c, 734): any X the
-/// targets allow, or X = 0 when the spell is cast for free (CR 107.3b).
+/// targets and cost legs allow, or X = 0 when cast for free (CR 107.3b).
 pub(in crate::control) fn completable<
     J: Journal,
     L: FullLog + ?Sized,
@@ -334,10 +365,10 @@ pub(in crate::control) fn completable<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     at: (u16, u8, u32),
-    free: bool,
+    (free, alt): (bool, bool),
 ) -> Result<bool, StepError> {
     if free {
-        return Ok(window(cx, spell, at, 0)? & 1 != 0);
+        return Ok(window(cx, spell, at, 0, alt)? & 1 != 0);
     }
-    Ok(first(cx, spell, at)?.is_some())
+    Ok(first(cx, spell, at, alt)?.is_some())
 }

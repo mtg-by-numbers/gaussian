@@ -151,8 +151,13 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     // CR 601.2f, 601.3c: a flash-for surcharge is an additional cost, so it
     // stays when the mana cost is not paid (118.9).
     super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut base);
-    // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
-    let x = cx.read(at + X_AT, 2) * u64::from(spell.x);
+    // CR 107.3a, 118.9: each `{X}` in the mana cost counts once per symbol; an
+    // alternative cost replaces the mana cost, so X is not paid as mana.
+    let x = if fl & flag::ALT != 0 && !gx_state::mutant::on("alt-x-charges-mana") {
+        0
+    } else {
+        cx.read(at + X_AT, 2) * u64::from(spell.x)
+    };
     let tax = u64::from(announce::command_tax(cx, f, o));
     let sum = u64::from(base[gx_prog::spell::GENERIC]) + x + tax;
     let wide = WidePips::with_generic(base, u16::try_from(sum).map_err(|_| pool_stall(sum))?);

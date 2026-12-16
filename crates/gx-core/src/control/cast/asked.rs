@@ -86,9 +86,8 @@ pub fn asked<G: EmitStore>(
             } else if super::gift::asks(g, prog, o.slot, flags) {
                 Asked::Gift
             } else {
-                match spell_of(g, prog, o.slot)
-                    .and_then(|s| announcing(&s, part, super::x_leg::announces(g, prog, o.slot)))
-                {
+                let lx = super::x_leg::announces_for(g, prog, o.slot, flags & flag::ALT != 0);
+                match spell_of(g, prog, o.slot).and_then(|s| announcing(&s, part, lx)) {
                     Some(Announce::Mode) => Asked::Mode,
                     Some(Announce::X) => Asked::X,
                     None => Asked::Other,

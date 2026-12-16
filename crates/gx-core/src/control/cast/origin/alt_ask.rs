@@ -123,20 +123,23 @@ pub(in crate::control::cast) fn announce<
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    if alt_pending(cx, f, o)
+        && let Some(flow) = alt_cast::announce(cx, f, o, seat, spell)?
+    {
+        return Ok(Some(flow));
+    }
     // CR 601.2b, 601.2c, 734: a cast whose every X leaves a target spec
     // empty (a cast during a resolution, for free, which the listing did not
     // price) cannot be completed and is reversed.
-    if x::needs(cx, spell, o.slot) {
-        let free = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0;
-        if !x::completable(cx, spell, (o.slot, seat, 0), free)? {
-            return crate::control::cast::abandon(cx, f).map(Some);
-        }
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+    let alt = fl & flag::ALT != 0;
+    if x::needs(cx, spell, o.slot, alt)
+        && !x::completable(cx, spell, (o.slot, seat, 0), (fl & flag::FREE != 0, alt))?
+    {
+        return crate::control::cast::abandon(cx, f).map(Some);
     }
-    if !alt_pending(cx, f, o) {
-        // CR 601.2b, 118.8: then a required cost paid one way of two.
-        return crate::control::cast::required_cost::announce(cx, f, (o, seat), spell);
-    }
-    alt_cast::announce(cx, f, o, seat, spell)
+    // CR 601.2b, 118.8: then a required cost paid one way of two.
+    crate::control::cast::required_cost::announce(cx, f, (o, seat), spell)
 }
 
 /// Lists the two ways to pay when the announce stage asks the

@@ -287,6 +287,9 @@ fn passes<G: EmitStore + ?Sized>(
             }
         }
     }
+    if rule.filter.needs & gx_prog::filter::needs::OPERANDS != 0 {
+        crate::filter_cx::read::fill_counters(g, &rule.filter, &mut fx, src.obj);
+    }
     gx_prog::filter::test(&rule.filter, &cand, &fx)
 }
 

@@ -25,8 +25,8 @@ pub(super) const AT_TARGET: u16 = needs::OPERANDS;
 /// The [`needs`] bits a blocking restriction fills for these operands.
 pub(super) const AT_COMBAT: u16 = needs::OPERANDS;
 /// The [`needs`] bits a trigger's subject test fills for these operands:
-/// only a characteristic of the source ([`kind::PROP_OF`]), read as the event
-/// is seen (CR 603.2, 603.4).
+/// a characteristic or counter count of the source ([`kind::PROP_OF`],
+/// [`kind::COUNTERS_OF`]), read as the event is seen (CR 122.1, 603.2, 603.4).
 pub(super) const AT_TRIGGER: u16 = needs::OPERANDS;
 
 /// The operand for `v` and the constant folded into the atom.
@@ -37,8 +37,8 @@ pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, 
     }
     let (k, x) = split(v)?;
     let o = operand(x, st)?;
-    // CR 603.2: the trigger path reads only the source's own characteristic.
-    if site == Site::TriggerSubject && o.kind != kind::PROP_OF {
+    // CR 603.2: the trigger path reads only the source's own characteristic or counters.
+    if site == Site::TriggerSubject && !matches!(o.kind, kind::PROP_OF | kind::COUNTERS_OF) {
         return Err(NUMBER.into());
     }
     if o.kind == kind::SUM_GROUP && site != Site::TriggerTarget {
@@ -104,6 +104,14 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             }
             Expr::ManaSpentColours(ObjRef::Source) => {
                 Ok(read(kind::MANA_SPENT, 0, 0, u64::from(mana_spent::COLOURS)))
+            }
+            // CR 122.1, 608.2h: counters of a kind (or any kind) on the source.
+            Expr::CountersOn(c, ObjRef::Source) => {
+                let id = match c {
+                    Some(k) => crate::routine::counter::of(*k)?,
+                    None => gx_prog::filter::atom::ANY_COUNTER,
+                };
+                Ok(read(kind::COUNTERS_OF, 0, 0, u64::from(id)))
             }
             _ => Err(NUMBER.into()),
         },

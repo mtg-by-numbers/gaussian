@@ -393,7 +393,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Ok(flow);
             }
             let part = cx.read(at + PART, 1) as u8;
-            if announcing(&spell, part, x_leg::announces(cx.g, prog, o.slot)).is_some()
+            if announcing(&spell, part, x_leg::announces_frame(cx, f, o.slot)).is_some()
                 || flex::pending(cx, f, o).is_some()
             {
                 return Ok(ask(modes::chooser::asked(cx, f, (&spell, part), seat)));
