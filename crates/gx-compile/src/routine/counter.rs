@@ -87,6 +87,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         Counter::Pt(_) => return Err("engine:counter kind id".into()),
         Counter::Poison => return Err("engine:poison counter on object".into()),
         Counter::Energy => return Err("engine:energy counter on object".into()),
+        Counter::EachKind => return Err("engine:every kind of counter".into()),
     })
 }
 

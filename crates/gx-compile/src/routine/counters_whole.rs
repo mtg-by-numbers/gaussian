@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `CountersWhole { on: a set, counter: k, remove: false }` | `BATCH_OPEN`; per member `COUNT_COUNTERS d, o, #k`, `ADD_COUNTERS o, #k, d`; `BATCH_CLOSE` | 701.10e |
 //! | `CountersWhole { on: a set, counter: k, remove: true }` | the same with `REMOVE_COUNTERS` | 122.1 |
+//! | `CountersWhole { on, counter: EachKind, remove: false }` | per member `ADD_COUNTERS o, #0x200, #1`: one more of each kind it holds, as many as it has | 701.10e |
 //!
 //! The counts and the changes are staged in the one batch, so every number is read
 //! before the first counter is put or removed (CR 608.2f): a member does not see the
@@ -25,6 +26,13 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if k == Counter::EachKind {
+        return if remove {
+            Err("compile:remove every kind".into())
+        } else {
+            each_kind(on, alone, c, t)
+        };
+    }
     let id = counter::of(k)?;
     // Mutant: the counters are doubled, not taken off (or the reverse).
     let remove = remove != crate::toggle::on("counters-whole-flips");
@@ -43,6 +51,37 @@ pub(super) fn line(
     let ops = |o: &str, lines: &mut Vec<String>| {
         lines.push(format!("COUNT_COUNTERS r{d}, {o}, #{seen}"));
         lines.push(format!("{put} {o}, #{id}, r{d}"));
+    };
+    if let Some(refs) = members::named(on) {
+        if !alone {
+            t.lines.push("BATCH_OPEN".into());
+        }
+        for o in refs {
+            let o = resolve_obj(o, t)?;
+            ops(&o, &mut t.lines);
+        }
+        if !alone {
+            t.lines.push("BATCH_CLOSE".into());
+        }
+        return Ok(());
+    }
+    super::each_obj::each_obj_ops(on, (alone, false, false), t, c, ops)
+}
+
+/// `ADD_COUNTERS` counter-operand flag with id 0 (`gx-core::exec::EACH_KIND_COUNTER`):
+/// the count multiplies what each kind the object holds has.
+const EACH_KIND: u16 = 0x200;
+
+/// Every kind on each member doubled (CR 701.10e).
+fn each_kind(on: &ObjSet, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Mutant: one more of each kind, not as many again.
+    let id = if crate::toggle::on("counters-each-kind-adds-one") {
+        0
+    } else {
+        EACH_KIND
+    };
+    let ops = |o: &str, lines: &mut Vec<String>| {
+        lines.push(format!("ADD_COUNTERS {o}, #{id}, #1"));
     };
     if let Some(refs) = members::named(on) {
         if !alone {

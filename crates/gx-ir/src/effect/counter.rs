@@ -68,4 +68,8 @@ pub enum Counter {
     /// Non-±1/±1 power/toughness counter (CR 122.1a, 613.4c), named by its
     /// `gx-view` counter-pool id (`0x70..=0x7E`).
     Pt(u8),
+    // SIGN: gx-d99c #4390 (appended)
+    /// Every kind an object holds, each by its own number (CR 701.10e): only
+    /// `Effect::CountersWhole(_, EachKind, false)` (doubling) takes it.
+    EachKind,
 }
