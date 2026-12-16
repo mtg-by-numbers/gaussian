@@ -1,0 +1,122 @@
+//! `gx-front::lower::replace_then`: "prevent that damage" and then do
+//! something by the amount prevented (CR 615.1, 615.5, 615.12).
+//!
+//! The event is a `Damage` of any source to you or to this permanent, the
+//! body two instructions: a `ModifyEvent` `PreventDamage` of `All`, then
+//! gaining that much life, milling a constant times that many cards, or
+//! exiling that many cards from the top of your library. It lowers to
+//! [`Repl::PreventDamageThen`](gx_ir::ability::Repl::PreventDamageThen); any
+//! other amount, player or pile keeps the refusal.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{args, filter, kind, replace};
+use crate::json::Value;
+use gx_ir::ability::{DamageClass, DamageThen, Repl};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// Whether `v` is "that much": the event's amount, or the amount the first
+/// instruction (whose result is `result`) prevented.
+fn prevented(v: &Value, result: Option<i64>) -> bool {
+    kind(v) == Some("EventAmount")
+        || (kind(v) == Some("Performed") && args(v).int() == Some(0) && result == Some(0))
+}
+
+/// The constant `n` of "`n` times that many", `1` for "that many".
+fn times(v: &Value, result: Option<i64>) -> Option<u8> {
+    if prevented(v, result) {
+        return Some(1);
+    }
+    if kind(v) != Some("Multiply") {
+        return None;
+    }
+    let [a, b] = args(v).arr()? else {
+        return None;
+    };
+    let (n, rest) = if kind(a) == Some("Constant") {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    if kind(n) != Some("Constant") || !prevented(rest, result) {
+        return None;
+    }
+    u8::try_from(args(n).int()?).ok().filter(|&n| n > 0)
+}
+
+/// Whether `v` is the controller alone.
+fn you(v: &Value) -> bool {
+    filter::player_set(v).ok() == Some(PlayerSet::One(PlayerRef::You))
+}
+
+/// The "then" of the second instruction `op`, an operation on the top of the
+/// controller's library or on their life.
+fn then(op: &Value, result: Option<i64>) -> Option<DamageThen> {
+    let a = args(op);
+    match kind(op)? {
+        "GainLife" => (you(field(a, "players")) && prevented(field(a, "amount"), result))
+            .then_some(DamageThen::GainLife),
+        "Mill" => {
+            let n = times(field(a, "amount"), result)?;
+            you(field(a, "players")).then_some(DamageThen::Mill(n))
+        }
+        "Move" => {
+            let take = field(a, "objects");
+            let from = field(args(take), "objects");
+            let ok = kind(take) == Some("Take")
+                && field(args(take), "from").str() == Some("Top")
+                && kind(field(args(take), "count")) == Some("EventAmount")
+                && kind(from) == Some("Zone")
+                && field(args(from), "scope").get("Players").is_some_and(|p| {
+                    you(field(p, "players")) && field(p, "zone").str() == Some("Library")
+                })
+                && field(a, "destination").get("Exile").is_some()
+                && field(a, "qualifiers")
+                    .arr()
+                    .is_some_and(<[Value]>::is_empty);
+            ok.then_some(DamageThen::ExileTop)
+        }
+        _ => None,
+    }
+}
+
+/// The replacement a `Damage` event `damage` with body `x` lowers to, if it
+/// is one of the shapes above.
+pub(super) fn prevent_then(damage: &Value, x: &Value) -> Option<Repl> {
+    let [first, second] = x.get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    if !replace::prevents_all(replace::change(first)?)
+        || field(damage, "grouping").str() != Some("SourceRecipient")
+        || field(damage, "subject").str() != Some("Recipient")
+        || field(damage, "source_kind").str() != Some("Any")
+        || filter::filter(field(damage, "sources")).ok()? != Filter::Any
+        || kind(second) != Some("Effect")
+    {
+        return None;
+    }
+    let dk = match field(damage, "kind").str()? {
+        "Any" => DamageClass::Any,
+        "Combat" => DamageClass::Combat,
+        "Noncombat" => DamageClass::Noncombat,
+        _ => return None,
+    };
+    let recipients = field(damage, "recipients");
+    let you_recipient = if let Some(p) = recipients.get("Players") {
+        you(p).then_some(true)?
+    } else {
+        let o = filter::filter(recipients.get("Objects")?).ok()?;
+        (o == Filter::SameObject(ObjRef::Source)).then_some(false)?
+    };
+    let result = field(args(first), "result").int();
+    let then = then(field(args(second), "operation"), result)?;
+    Some(Repl::PreventDamageThen {
+        you: you_recipient,
+        kind: dk,
+        then,
+    })
+}

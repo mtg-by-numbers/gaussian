@@ -66,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/10";
+pub const VERSION: &str = "replace/11";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -95,7 +95,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
     let event = x.get("event")?;
     let r = if let Some(damage) = event.get("Damage") {
-        prevent_combat_damage(damage, x).or_else(|| prevent_counters(damage, x))?
+        prevent_combat_damage(damage, x)
+            .or_else(|| prevent_counters(damage, x))
+            .or_else(|| super::replace_then::prevent_then(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
         dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {

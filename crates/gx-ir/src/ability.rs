@@ -13,7 +13,7 @@ use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
 use crate::filter::{Filter, ObjSet, PlayerSet, Zone};
 use crate::keyword::Keyword;
-pub use crate::shield::{CounterRider, DamageClass, RedirectTo};
+pub use crate::shield::{CounterRider, DamageClass, DamageThen, RedirectTo};
 use crate::value::Cmp;
 
 /// A step or main phase whose beginning a trigger waits for (CR 500.1,
@@ -408,6 +408,21 @@ pub enum Repl {
         kind: Box<crate::filter::Filter>,
         /// The faces, two or more, in the order Oracle gives them.
         tokens: Vec<Box<crate::tokens::CreateTokens>>,
+    },
+    // #2726 (D-LABEL append)
+    /// "If damage would be dealt to you (to this creature), prevent that
+    /// damage" and then `then`, by the amount prevented: one replacement, so
+    /// `then` follows the prevention at once and is no trigger (CR 615.1,
+    /// 615.5). Damage that can't be prevented prevents nothing and does
+    /// nothing more (CR 615.12). The recipient is the controller (`you`) or
+    /// the permanent the replacement belongs to, from any source.
+    PreventDamageThen {
+        /// The recipient is the replacement's controller, else this permanent.
+        you: bool,
+        /// Combat damage, noncombat damage or both (CR 120.2).
+        kind: DamageClass,
+        /// What the prevention is followed by.
+        then: crate::shield::DamageThen,
     },
 }
 

@@ -94,6 +94,7 @@ pub mod sacrifice;
 pub mod untap_next;
 // M1L.
 pub mod replace;
+mod replace_then;
 // Wave 12.
 pub mod yard_cast;
 
