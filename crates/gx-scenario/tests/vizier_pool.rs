@@ -161,3 +161,24 @@ fn mana_made_inside_an_open_payment_names_its_source() {
                 A activate $tomb ability printed 1;\nA payment cancel;";
     check(&state, acts, &["A.mana[0].source = $tomb", "$art.zone = A.graveyard"]);
 }
+
+const MELD_LAND: &str = "0e735ba6-7fd1-4d12-b20c-21525dc1e2b5";
+
+#[test]
+fn activating_a_meld_land_without_its_partner_does_not_meld() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 701.42a, 701.42b: the ability's "if" count finds no partner, so the
+    // land stays on the battlefield tapped and nothing is exiled.
+    let state = format!(
+        "mana A = {{ red: 5 }};\n\
+         card oracle \"{MELD_LAND}\" as $land {{ owner = A; controller = A; zone = battlefield; \
+         controlled_since = before_current_turn; }}"
+    );
+    check(
+        &state,
+        "A activate $land ability printed 3;",
+        &["$land.zone = battlefield", "$land.tapped = true"],
+    );
+}
