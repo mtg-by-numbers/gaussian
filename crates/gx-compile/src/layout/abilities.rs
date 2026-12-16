@@ -55,7 +55,7 @@ pub(crate) fn ability_row(
             CostPart::Untap => legs.push(parts::untap_leg()),
             CostPart::Exert => legs.push(parts::exert_leg()),
             CostPart::TapHost => legs.push(parts::tap_host_leg()),
-            other => legs.push(leg(other, st)?),
+            other => legs.push(parts::leg_x(other, st)?),
         }
     }
     match &limits.cond {

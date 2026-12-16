@@ -67,7 +67,7 @@ mod trigger;
 pub use split::{is_none as is_could_none, mana_split};
 pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
-use parts::{leg, spell_routine};
+use parts::spell_routine;
 pub mod counters;
 /// Card type bits, 02-signature order.
 pub mod types;

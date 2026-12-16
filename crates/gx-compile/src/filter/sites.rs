@@ -224,12 +224,13 @@ pub const SITES: &[Row] = &[
     },
     // A cost leg reads the card its source became (`yard::source_card`) and
     // no damage history of it. Its pick (`activate::costs::pick`) and its
-    // check (`cast::costs`) both fill the choice and the attacked player.
+    // check (`cast::costs`) both fill the choice, the attacked player and the
+    // announced X (`Ctx::cost_x`).
     Row {
         name: "cost",
         site: Site::Cost,
         fills: fills::COST,
-        facts: &[Attached, SourceCard, Defender, Chosen],
+        facts: &[X, Attached, SourceCard, Defender, Chosen],
     },
     // A blocking check builds its candidate and context from the declaration
     // alone: no choice, no attacked player.

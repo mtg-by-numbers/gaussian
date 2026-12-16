@@ -36,9 +36,10 @@ pub(super) fn announces<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) 
     else {
         return false;
     };
-    prog.casting(card, face)
-        .iter()
-        .any(|c| c.flags & flag::ADDITIONAL != 0 && spell_legs::pays_x(c.alt.kind))
+    prog.casting(card, face).iter().any(|c| {
+        c.flags & flag::ADDITIONAL != 0
+            && (spell_legs::pays_x(c.alt.kind) || c.alt.filter.reads_x())
+    })
 }
 
 /// The X leg of the spell in `slot`.
@@ -67,6 +68,10 @@ pub(super) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let l = leg_of(cx.g, prog, o.slot);
     if let Some(l) = l.filter(|l| l.kind != spell_legs::LIFE_X) {
         return cards(cx, o, seat, l);
+    }
+    // CR 107.3a: a leg that compares with X names no amount: the objects bound it.
+    if super::candidates::feasible::x::leg(cx.g, prog, o.slot).is_some() {
+        return u16::from(u8::MAX);
     }
     let cap = i32::from(u16::MAX - 2);
     let have =

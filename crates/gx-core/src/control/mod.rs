@@ -343,6 +343,10 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     could: Option<activate::could_board::Board>,
     /// What `could::holds` answered this transition.
     asked: Option<activate::could_board::Asked>,
+    /// The X a cost leg's filter compares with while a cost stage pays or lists
+    /// (CR 107.3a, 601.2b, 602.2b): [`gx_prog::filter::X_UNANNOUNCED`] elsewhere,
+    /// where the legs ask only whether some X can pay (`activate::xcost::at_costs`).
+    pub(crate) cost_x: i16,
     j: PhantomData<J>,
 }
 
@@ -365,6 +369,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             kept: None,
             could: None,
             asked: None,
+            cost_x: gx_prog::filter::X_UNANNOUNCED,
             j: PhantomData,
         }
     }

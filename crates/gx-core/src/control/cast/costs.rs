@@ -118,7 +118,7 @@ fn flashback_leg<G: gx_state::event::EmitStore>(
 /// part when the frame took the alternative (CR 601.2b, 118.9), else the
 /// sacrifice of a kicker the caster paid (CR 702.33a, 118.3) or a required
 /// additional cost / retrace discard leg.
-fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
@@ -220,6 +220,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         controller: seat,
         source: o.to_u32(),
         protector: crate::chosen::protector_cx(cx.g, &l.filter, o.to_u32()),
+        x: super::cost_x::read(cx, &l.filter),
         ..FilterCx::default()
     };
     crate::chosen::fill_resolving(cx.g, &l.filter, &mut fx, 0);

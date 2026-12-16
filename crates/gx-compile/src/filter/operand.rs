@@ -13,7 +13,7 @@ use gx_prog::filter::{MAX_OPERANDS, cmp};
 use super::{Refusal, Scratch, Site, Subtypes};
 
 /// The refusal of a number the filter cannot read yet.
-pub(super) const NUMBER: &str = "engine:filter number";
+pub(crate) const NUMBER: &str = "engine:filter number";
 
 /// The [`cmp`] operand flag and constant for compare right side `v` at
 /// `site`, or the refusal. The announced X is operand 0 unstored; any other

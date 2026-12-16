@@ -523,7 +523,8 @@ fn additional_cost(
             | CostPart::RevealHand
                 if alt.is_none() =>
             {
-                let l = xlife::cast_leg(part, st)?;
+                // CR 107.3a, 601.2b: a leg that compares with X is read at the announcement.
+                let l = xlife::cast_leg_x(part, st)?;
                 // "Another" would leave the source out; a spell has none.
                 if !xlife::is_addl_leg(l.kind) || l.n == 0 {
                     return Err(bad());

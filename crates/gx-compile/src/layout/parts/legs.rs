@@ -240,8 +240,30 @@ fn evidence_leg(n: u8) -> spell::Leg {
     }
 }
 
-/// One cost part past mana and `{T}` as an engine leg (CR 118.3).
+/// [`leg_x`] for a site whose engine fills no announced X (an alternative cost,
+/// a payment during a resolution): a leg whose filter reads X is refused.
 pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let l = leg_x(part, st)?;
+    if l.filter.reads_x() {
+        return Err(filter::NUMBER.into());
+    }
+    Ok(l)
+}
+
+/// One cost part past mana and `{T}` as an engine leg (CR 118.3) at a site that
+/// fills the announced X (an activated ability's cost and a spell's required
+/// additional cost, CR 107.3a, 601.2b, 602.2b): its filter may compare with X
+/// when the leg takes one object, so that castability can name the X that
+/// leaves one (CR 601.2c).
+pub(crate) fn leg_x(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let l = leg_inner(part, st)?;
+    if l.filter.reads_x() && l.n != 1 {
+        return Err(filter::NUMBER.into());
+    }
+    Ok(l)
+}
+
+fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
     Ok(match part {
         CostPart::Sacrifice {

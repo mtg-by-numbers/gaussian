@@ -2187,7 +2187,8 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-14. Status at 
 | FILT-10 | a static scope that reaches graveyard cards and the stack | open: `engine:static filter zone` and `engine:static yard filter` |
 | FILT-11 | this section: the record as built (the 24-byte program-table form was never implemented) | built (this section) |
 | FILT-6b | a trigger's target filter against the total over its event group (CR 603.2c, 603.10a): the `SUM_GROUP` operand, compiled at `Site::TriggerTarget` only, filled from the stack object's group (a member that has left is read as it last existed); the pending check skips it, as it skips the event's player | built (Part of #2375); 5 cards newly compile at release s240 |
-| FILT-5b, FILT-8b | X in sacrifice and discard cost legs and in a cast during a resolution; "another target" in a routine filter and joint castability for modal and divided spells | open |
+| FILT-5b | X in a cost leg's filter ("sacrifice an artifact with mana value X", "discard a card with mana value X"): `Site::Cost` compiles X for a leg of one object, at an activated ability's cost and a spell's required additional cost; the announced X is read by the leg's test (`Ctx::cost_x`, set for the cost stage; `activate::costs::pick`, `cast::costs`), and the announcement offers only the X some object can pay with (`xcost::legs_window`, `feasible::x::leg_window`), as for a target; castability asks for some X (CR 107.3a, 601.2b, 602.2b) | built (Part of #2375); open: a cast during a resolution (`routine::pay` refuses an X-reading leg), an alternative or kicker leg, a leg of more than one object |
+| FILT-8b | "another target" in a routine filter and joint castability for modal and divided spells | open |
 
 </details>
 

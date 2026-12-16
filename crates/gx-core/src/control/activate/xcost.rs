@@ -74,7 +74,7 @@ pub(super) fn tap_x(ab: &Ability<'_>) -> bool {
 
 /// Whether the activator announces an X for `ab` (CR 107.3a, 107.3k, 602.2b).
 pub(super) fn announces(ab: &Ability<'_>) -> bool {
-    count(ab) > 0 || loyalty_x(ab) || tap_x(ab)
+    count(ab) > 0 || loyalty_x(ab) || tap_x(ab) || reads_x(ab)
 }
 
 /// `costs::NIBBLE`: most legs in a cost.
@@ -129,11 +129,27 @@ pub(super) fn at_costs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     ab: &Ability<'_>,
     body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, &Ability<'_>) -> R,
 ) -> R {
-    if !tap_x(ab) {
-        return body(cx, ab);
+    // CR 107.3a, 602.2b: a leg whose filter compares with X reads the announced
+    // one, and only while this stage runs.
+    let reads = reads_x(ab);
+    let was = cx.cost_x;
+    if reads {
+        cx.cost_x = gx_prog::filter::x_i16(u32::from(announced(cx, f)));
     }
-    let x = announced(cx, f);
-    resolved(ab, x, |r| body(cx, r))
+    let out = if tap_x(ab) {
+        let x = announced(cx, f);
+        resolved(ab, x, |r| body(cx, r))
+    } else {
+        body(cx, ab)
+    };
+    cx.cost_x = was;
+    out
+}
+
+/// Whether a leg of `ab` compares its filter with the announced X (CR 107.3a,
+/// 602.2b): "sacrifice an artifact with mana value X".
+pub(super) fn reads_x(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| l.filter.reads_x())
 }
 
 /// Whether `seat` pays `ab` from `slot` with X as `x` (CR 107.3a, 602.2b): its
@@ -251,7 +267,65 @@ fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         o => o.slot,
     };
     let spell = Spell { x: 1, ..ab.effect };
-    x::allowed(cx, &spell, (me, seat, src), hi)
+    let mut xs = x::allowed(cx, &spell, (me, seat, src), hi)?;
+    // CR 107.3a, 601.2b, 602.2b: nor an X no object can pay a leg with.
+    if reads_x(ab) && !gx_state::mutant::on("cost-x-offers-unpayable") {
+        let who = super::costs::who(cx, f, ab);
+        for w in 0..=u16::from(hi) / 64 {
+            xs.and(w, legs_window(cx, who, ab, w));
+        }
+    }
+    Ok(xs)
+}
+
+/// The X values of window `w` (64 values, CR 107.3a) at which every leg of
+/// `ab` that compares with X has an object to pay it (CR 602.2b).
+pub(super) fn legs_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: super::costs::Who,
+    ab: &Ability<'_>,
+    w: u16,
+) -> u64 {
+    let mut m = !0;
+    for l in ab.costs.iter().filter(|l| l.filter.reads_x()) {
+        m &= super::costs::x_window(cx, l, who, w * 64);
+    }
+    m
+}
+
+/// Whether some X pays `ab` whose legs compare with X (CR 107.3a, 601.2c, 602.2b):
+/// an X some object of each leg pays with, that leaves the targets a candidate
+/// and that the activator's mana covers; the least such X is priced as the
+/// announcement would ([`max`] pays by the same test).
+pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, src): (u8, u16, u32),
+    ab: &Ability<'_>,
+) -> bool {
+    let who = (
+        seat,
+        slot,
+        super::costs::removes_self(ab),
+        ab.tap.then_some(slot),
+        None,
+    );
+    let spell = Spell { x: 1, ..ab.effect };
+    let cap = loyalty_cap(cx.g, slot, ab).min(u32::from(u8::MAX));
+    let mut af = Afford::new();
+    for w in 0..=cap as u16 / 64 {
+        let m = legs_window(cx, who, ab, w);
+        for b in (0..64u16).filter(|b| m >> b & 1 != 0) {
+            let x = w * 64 + b;
+            if u32::from(x) > cap {
+                return false;
+            }
+            let ok = x::allows(cx, &spell, (u16::MAX, seat, src), x).unwrap_or(false);
+            if ok && (x == 0 || pays_at(cx, (seat, slot), ab, x as u8, &mut af).unwrap_or(false)) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// The announcement's list: X from 0 to [`max`], as `CHOOSE | X`.
