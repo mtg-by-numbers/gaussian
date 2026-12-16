@@ -78,6 +78,9 @@ fn counted_per_yard(
     ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), String> {
+    for (name, n) in &d.cr2_pwbattle.transforms_with {
+        push_enters_with(&mut row.turn_entry, name, Some(*n))?;
+    }
     let Some((name, subtype)) = &d.cr2_pwbattle.enters_with_per_yard else {
         return Ok(());
     };

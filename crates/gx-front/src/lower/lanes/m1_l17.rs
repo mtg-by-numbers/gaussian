@@ -226,16 +226,17 @@ fn opponent_form(bound: &Value, cond: &Value) -> Result<Cond, Refusal> {
     measure(bound, cond).map(Cond::OpponentHasMore)
 }
 
-/// "An opponent has N or more cards in their hand (or graveyard)" and "an
-/// opponent controls N or more permanents" (CR 402.3, 404.1, 109.1, 102.2): a
-/// count of the bound player's, compared with a constant that does not
-/// mention the bound player. `None` when the other side is not a constant (the
-/// controller's own measure: [`measure`]).
+/// A count of a bound player's objects compared with a constant that does not
+/// mention that player (CR 402.3, 404.1, 109.1, 102.2, 508.3a). `None` when
+/// the other side is not a constant.
 ///
 /// A hand is a hidden zone: its size is public, what it holds is not, so a
 /// filter on the cards of a hand refuses (CR 402.3). Any other zone (a library,
 /// exile) refuses by its shape.
-fn opponent_count(bound: &Value, cond: &Value) -> Result<Option<Cond>, Refusal> {
+pub(crate) fn bound_player_count(
+    bound: &Value,
+    cond: &Value,
+) -> Result<Option<(Filter, Cmp, Num)>, Refusal> {
     let b = bound.int().ok_or_else(|| shape("exists player binding"))?;
     let a = args(cond);
     let t = field(a, "test");
@@ -270,7 +271,13 @@ fn opponent_count(bound: &Value, cond: &Value) -> Result<Option<Cond>, Refusal> 
         (Zone::Battlefield, None) if controlled(filter) => {}
         _ => return Err(shape("exists player zone")),
     }
-    Ok(Some(Cond::OpponentCount(counted(&set)?, op, n)))
+    Ok(Some((counted(&set)?, op, n)))
+}
+
+/// "An opponent has N or more cards in their hand (or graveyard)" and "an
+/// opponent controls N or more permanents" (CR 402.3, 404.1, 109.1, 102.2).
+fn opponent_count(bound: &Value, cond: &Value) -> Result<Option<Cond>, Refusal> {
+    Ok(bound_player_count(bound, cond)?.map(|(f, op, n)| Cond::OpponentCount(f, op, n)))
 }
 
 /// `f` holds a "you control" test at its top (the bound player's, read as

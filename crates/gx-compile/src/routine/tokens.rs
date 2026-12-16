@@ -140,16 +140,27 @@ pub(super) fn line_tapped(
 /// whose power and toughness are the numbers (one when they are equal), read
 /// once, power first, as it is made: `LOAD rP, <power>`; `LOAD rT, <toughness>`;
 /// `CREATE_TOKEN_SIZED #(dst | rP << 3 [| rT << 6 | 512]), #J, who`. A number
-/// below 0 is 0 (CR 107.1b, the op's). Several tokens, or registers past the
-/// op's three bits, refuse.
+/// below 0 is 0 (CR 107.1b, the op's). Several tokens (a fixed count, or a
+/// number as for [`line`]) are that op again in one batch, each of the one size
+/// read before; registers past the op's three bits refuse.
 pub(super) fn line_sized(
     k: &CreateTokens,
     (p, n): (&Value, &Value),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if k.count != Value::Fixed(1) {
-        return Err("engine:token sized count".into());
+    // Scoped wrong compile (CR 111.1, 608.2c): only one token is made, whatever the count.
+    let count = if crate::toggle::on("token-sized-count-one") {
+        &Value::Fixed(1)
+    } else {
+        &k.count
+    };
+    let fixed = match count {
+        Value::Fixed(n) => Some(u16::try_from(*n).map_err(|_| "compile:negative amount")?),
+        _ => None,
+    };
+    if fixed == Some(0) {
+        return Ok(());
     }
     // Scoped wrong compile (CR 111.3, 208.2): the number is never read, the size is 1.
     let lost = crate::toggle::on("token-sized-number-lost");
@@ -178,8 +189,44 @@ pub(super) fn line_sized(
     } else {
         gx_prog::copy::pack_sized_pt(d, power, tough)
     };
-    t.lines
-        .push(format!("CREATE_TOKEN_SIZED #{pack}, #{j}, {who}"));
+    let op = format!("CREATE_TOKEN_SIZED #{pack}, #{j}, {who}");
+    // Every token of the effect has the one size read above and enters in one
+    // batch (CR 111.3, 608.2c); a count other than one is the plain
+    // creation's unrolled run or countdown loop.
+    let alone = t.batched;
+    let batch = |t: &mut Text<'_>, line: &str| {
+        if !alone {
+            t.lines.push(line.into());
+        }
+    };
+    match fixed {
+        Some(1) => t.lines.push(op),
+        Some(n) if n <= UNROLL => {
+            batch(t, "BATCH_OPEN");
+            for _ in 0..n {
+                t.lines.push(op.clone());
+            }
+            batch(t, "BATCH_CLOSE");
+        }
+        _ => {
+            let from = match fixed {
+                Some(n) => format!("#{n}"),
+                None => amount(count, c, t)?,
+            };
+            let (left, done) = (t.reg()?, t.reg()?);
+            batch(t, "BATCH_OPEN");
+            t.lines.push(format!("LOAD r{left}, {from}"));
+            let head = t.pc();
+            // Scoped wrong compile (CR 111.1): the countdown stops at 1, one token short.
+            let stop = u8::from(crate::toggle::on("token-sized-count-short"));
+            t.lines.push(format!("LE r{done}, r{left}, #{stop}"));
+            t.lines.push(format!("JUMP_IF r{done}, #{}", head + 5));
+            t.lines.push(op);
+            t.lines.push(format!("SUB r{left}, r{left}, #1"));
+            t.lines.push(format!("JUMP #{head}"));
+            batch(t, "BATCH_CLOSE");
+        }
+    }
     Ok(())
 }
 

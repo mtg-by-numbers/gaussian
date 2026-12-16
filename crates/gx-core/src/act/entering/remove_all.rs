@@ -1,18 +1,6 @@
-//! Static and dynamic ability removal (`CeOp::RemoveAll`) on entering
-//! permanents (07 "Algorithms", CR 614.12, 613.1, 114.4, 712.6d).
-//!
-//! When a permanent enters the battlefield with its own entry modifiers
-//! (`CHOOSE_TYPE`, `CHOOSE_COLOUR`, `TAPPED`, own entry counters), CR 614.12
-//! checks its characteristics as it would exist on the battlefield under
-//! existing continuous effects (Layers 2, 4, 5, and 6). If an active layer-6
-//! `RemoveAll` effect (from a battlefield permanent, a command-zone emblem, or
-//! a dynamic `CeRecord`) applies to that prospective permanent, it enters
-//! without its own entry modifiers (while entry grants from other permanents
-//! still apply).
-//!
-//! Cost: [`check`] pulls `ViewId::Ce` and tests `ce::has_remove_all`; the
-//! common path with no `RemoveAll` effect never enters the `#[cold]` scan in
-//! [`loses_abilities`].
+//! Layer-6 `CeOp::RemoveAll` projection on entering and transforming permanents
+//! (07 "Algorithms", CR 614.12, 613.1, 114.4, 701.27i, 712.6d).
+//! Cost: [`check`] pulls `ViewId::Ce` and tests `ce::has_remove_all` first.
 
 use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, FilterCx, ObjectSubtypes};
 use gx_prog::subtype_kinds::ty as sub_ty;
@@ -149,8 +137,11 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
         });
     }
     let slot = r.slots.get(si)?;
-    let owner = slot.owner();
-    let ctl = if slot.zone == zone::stack(r.n) {
+    let (owner, turn) = (
+        slot.owner(),
+        ev.kind == gx_state::event::EventKind::SetFace as u8,
+    );
+    let ctl = if slot.zone == zone::stack(r.n) || turn {
         slot.controller()
     } else {
         owner
@@ -163,8 +154,16 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
         owner,
         is_token: slot.status & status::TOKEN != 0,
         is_copy: slot.status & status::COPY != 0,
-        transformed: ev.b & enter_face::TRANSFORMED != 0,
-        tapped: ev.b & enter_face::TAPPED != 0,
+        transformed: if turn {
+            face != 0
+        } else {
+            ev.b & enter_face::TRANSFORMED != 0
+        },
+        tapped: if turn {
+            slot.status & status::TAPPED != 0
+        } else {
+            ev.b & enter_face::TAPPED != 0
+        },
         commander: chars::is_commander(slot),
         prev_inc: ObjRef::from_u32(ev.a).incarnation,
     })
@@ -228,11 +227,15 @@ fn prospective<G: EmitStore + ?Sized>(
         | u128::from(zone_bit::BATTLEFIELD) << pf::sig::ZONE
         | u128::from(st) << pf::sig::STATUS
         | u128::from(printed.keywords & ((1u64 << 48) - 1)) << pf::sig::KEYWORDS;
-    let obj = ObjRef {
-        slot: si as u16,
-        incarnation: zone::next_incarnation(info.prev_inc),
-    }
-    .to_u32();
+    let obj = if ev.kind == gx_state::event::EventKind::SetFace as u8 {
+        ev.a
+    } else {
+        ObjRef {
+            slot: si as u16,
+            incarnation: zone::next_incarnation(info.prev_inc),
+        }
+        .to_u32()
+    };
     Some(Prospective {
         types: printed.types,
         subtypes,

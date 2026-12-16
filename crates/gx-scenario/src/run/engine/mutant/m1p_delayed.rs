@@ -1,30 +1,46 @@
-//! `gx-scenario::run::engine::mutant::m1p_delayed`: the wrong engines of the
-//! M1P-17 lane. Seam stub (M1P-0a): the lane adds its variants, `ALL` and
-//! `SCOPED` rows, `HOMES` rows and [`Hooks`] methods here, and its
-//! snapshot needs in [`plan`]; no other file under `mutant/` changes.
+//! `gx-scenario::run::engine::mutant::m1p_delayed`: the wrong compiles of the
+//! M1P-17 delayed-return lane (CR 603.7, 603.7c). A variant is a wrong branch
+//! in `gx-compile::routine` behind `toggle::on("name")`, turned on while the
+//! scenario's `oracle` card table is built ([`toggle`], read by `cr_compile`'s
+//! `compile_toggle`).
 
 use super::hooks::Hooks;
 
 group! {
     M1pDelayed;
+    /// Exiling several objects and returning them at the beginning of the next
+    /// end step makes one delayed trigger per object instead of one for the
+    /// whole exiled set, posing a trigger-order choice among them (wrong,
+    /// CR 603.7c).
+    DelayedReturnPerObject,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
-/// fail on it.
+/// fail on it: none rule-wide.
 pub const ALL: &[(M, &[&str])] = &[];
 
-/// Claim-scoped wrong engines: CR ids and the scenario file stems each
-/// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+/// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::DelayedReturnPerObject,
+    &["603.7c"],
+    &["a-real-x-exile-makes-one-delayed-return-trigger-for-the-whole-set"],
+)];
 
-/// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+/// The module each wrong compile breaks.
+pub const HOMES: &[(M, &str)] = &[(M::DelayedReturnPerObject, "gx-compile::routine::word")];
 
-/// The snapshot and hook plan of one of this group's wrong engines
-/// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
-/// narrows it.
+/// The toggle name a wrong compile turns on in `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::DelayedReturnPerObject => "delayed-return-per-object",
+    }
+}
+
+/// The snapshot and hook plan of one of this group's wrong compiles: a
+/// program-only group runs no engine hook.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
-    super::HookPlan::LANE
+    super::HookPlan::NONE
 }
 
 impl Hooks for M {}

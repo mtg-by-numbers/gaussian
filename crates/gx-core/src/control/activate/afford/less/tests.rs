@@ -284,7 +284,7 @@ fn board(cards: &[u16], flex: bool) -> [u32; 3] {
             (Some(slot), Some(&gone)),
         ] {
             let mut walked = Supply::of([0; unit::CELLS]);
-            walk_less(&mut cx, 0, [reserved, None], lost, &mut walked).unwrap();
+            walk_less(&mut cx, 0, ([reserved, None], lost, None), &mut walked).unwrap();
             let read = Cell::new(false);
             let got = known(&mut cx, 0, (reserved, lost), (&pot, &met, exact), |s| {
                 read.set(true);

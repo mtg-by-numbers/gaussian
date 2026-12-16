@@ -93,17 +93,7 @@ pub(super) fn exile(
     if is_group(s, d, end, t) {
         return exile_group(c, t);
     }
-    let objs: Vec<ObjRef> = match (s, d) {
-        (ObjSet::One(o), Destination::Exile) => vec![*o],
-        (ObjSet::Union(xs), Destination::Exile) if !xs.is_empty() => xs
-            .iter()
-            .map(|x| match x {
-                ObjSet::One(o) => Ok(*o),
-                _ => Err(refused()),
-            })
-            .collect::<Result<Vec<_>, _>>()?,
-        _ => return Err(refused()),
-    };
+    let objs = exile_objs(s, d, &refused)?;
     if t.batched || objs.iter().any(|o| matches!(o, ObjRef::Source)) {
         return Err(refused());
     }
@@ -111,6 +101,12 @@ pub(super) fn exile(
         .iter()
         .map(|o| super::resolve_obj(*o, t))
         .collect::<Result<Vec<_>, _>>()?;
+    // CR 603.7c, 608.2f: exiling several objects and returning them at the
+    // next end step exiles them in one batch and makes one delayed trigger
+    // holding the whole exiled set, not one per object.
+    if end && resolved.len() > 1 && !crate::toggle::on("delayed-return-per-object") {
+        return exile_held(&resolved, t);
+    }
     let in_exile = super::filter_ref_regs(c, &Filter::Zone(Zone::Exile), t)?;
     let a = t.reg()?;
     let m = if resolved.len() == 1 {
@@ -296,5 +292,35 @@ pub(super) fn returned(objects: &ObjSet, until: ObjRef, t: &Text<'_>) -> Result<
             Ok(())
         }
         _ => Err(REFUSED.into()),
+    }
+}
+
+/// The exile of several objects in one batch and the one delayed return that
+/// holds them all (CR 603.7c, 608.2f): `resolved` are the object operands.
+fn exile_held(resolved: &[String], t: &mut Text<'_>) -> Result<(), Refusal> {
+    let reg = super::sacrifice::free_set(t, "delay")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    for o in resolved {
+        t.lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+    }
+    m1p::delayed::exile_held(reg, t)
+}
+
+/// The objects an exile of `s` names: one, or a union of single objects.
+fn exile_objs(
+    s: &ObjSet,
+    d: Destination,
+    refused: &dyn Fn() -> Refusal,
+) -> Result<Vec<ObjRef>, Refusal> {
+    match (s, d) {
+        (ObjSet::One(o), Destination::Exile) => Ok(vec![*o]),
+        (ObjSet::Union(xs), Destination::Exile) if !xs.is_empty() => xs
+            .iter()
+            .map(|x| match x {
+                ObjSet::One(o) => Ok(*o),
+                _ => Err(refused()),
+            })
+            .collect(),
+        _ => Err(refused()),
     }
 }

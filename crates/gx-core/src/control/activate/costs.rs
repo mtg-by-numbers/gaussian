@@ -36,7 +36,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::ViewId;
 
 use super::super::combat::members;
-use super::super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
+use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -63,6 +63,9 @@ mod loyalty;
 mod moved;
 mod outer;
 mod pick;
+pub(in crate::control) mod power;
+mod progress;
+pub use progress::{Progress, progress};
 mod power_x;
 mod random;
 pub(super) mod reduce;
@@ -202,7 +205,7 @@ fn once_per_turn_key(n: u16, routine: u16) -> u16 {
 
 /// [`payable`] with the permanent in slot `gone` counted as no candidate:
 /// what is left to pay with once a mana ability has sacrificed it.
-fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
@@ -330,43 +333,6 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
-/// How far an `Activate` frame at its cost stage has paid, for a reader of the
-/// frame bytes (a policy's view): no rule reads it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Progress {
-    /// The ability's source, as an object reference.
-    pub source: u32,
-    /// The ability's routine id.
-    pub routine: u16,
-    /// The leg being paid, an index into the ability's costs.
-    pub leg: u8,
-    /// The power tapped so far for a [`leg::TAP_POWER`] leg, 0 before its
-    /// first pick (CR 702.122a); no meaning for another leg.
-    pub power: i16,
-}
-
-/// The [`Progress`] of frame `f` of `frames`; `None` for any other frame or
-/// stage.
-pub fn progress(frames: &[u8], f: FrameRef) -> Option<Progress> {
-    if f.kind != FrameKind::Activate || f.pc != super::stage::COSTS {
-        return None;
-    }
-    let at = usize::from(f.at);
-    let word = |o: usize| Some([*frames.get(at + o)?, *frames.get(at + o + 1)?]);
-    let part = *frames.get(at + PART)?;
-    let source = frames.get(at + OBJ..at + OBJ + 4)?;
-    Some(Progress {
-        source: u32::from_le_bytes(source.try_into().ok()?),
-        routine: u16::from_le_bytes(word(super::ABILITY)?),
-        leg: part & 15,
-        power: if part >> 4 == 0 {
-            0
-        } else {
-            i16::from_le_bytes(word(tap::TOTAL_AT)?)
-        },
-    })
-}
-
 /// What the cost stage did.
 pub(super) enum Paid {
     /// Every leg is paid.
@@ -466,13 +432,14 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
         k if requires::never_paid(k) => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
-        // `n`, ending on `DONE` or when none is left to tap.
-        leg::TAP_POWER | spell_legs::TAP_POWER_SADDLE | spell_legs::COLLECT_EVIDENCE => {
+        // `n`, one pick list.
+        leg::TAP_POWER | spell_legs::TAP_POWER_SADDLE => {
             let w = who(cx, f, ab);
-            if l.kind == spell_legs::COLLECT_EVIDENCE {
-                return evidence::run(cx, f, w, l, (part, nx));
-            }
-            return tap::run_power(cx, f, w, l, part, nx);
+            return power::run(cx, f, w, l, (part, nx));
+        }
+        spell_legs::COLLECT_EVIDENCE => {
+            let w = who(cx, f, ab);
+            return evidence::run(cx, f, w, l, (part, nx));
         }
         // CR 118.3, 602.2b, 122.6: the source gains or loses the counters as
         // a cost, in the cost stage under the undo mark.
@@ -580,8 +547,8 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     };
     let seat = who(cx, f, ab);
-    if spell_legs::taps_power(l.kind) || l.kind == spell_legs::COLLECT_EVIDENCE {
-        tap::list(cx, f, &l, seat, sink);
+    if l.kind == spell_legs::COLLECT_EVIDENCE {
+        evidence::list(cx, f, &l, seat, sink);
         return Ok(());
     }
     if l.kind == spell_legs::FORAGE {
@@ -603,10 +570,14 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     let (l, part) = chosen_leg(cx, f, ab).ok_or(StepError::OutOfRange)?;
-    // CR 702.122a: `DONE` stops a tap-for-power leg once its total reaches
-    // `n`; no other leg of this stage takes it.
+    // CR 701.59a: `DONE` ends a collect-evidence leg once its total reaches
+    // `n`; no other leg of this stage takes it (a crew leg's is its list's).
     if class_of(action) == class::DONE {
-        return tap::stop(cx, f, &l, part);
+        return if evidence::is(l.kind) {
+            evidence::stop(cx, f, &l, part)
+        } else {
+            Err(StepError::OutOfRange)
+        };
     }
     let a = arg_of(action);
     if class_of(action) != class::CHOOSE || a < SLOT_BASE {
@@ -625,7 +596,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 400.7j: the number a paid card or tapped creature hands the effect.
     power_x::record_paid(cx, f, ab, &l, si)?;
     if tap::taps(l.kind) {
-        return tap::pick(cx, f, (si, seat), &l, part);
+        return tap::pick(cx, f, si, &l, part);
     }
     let inc = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
     let o = ObjRef {

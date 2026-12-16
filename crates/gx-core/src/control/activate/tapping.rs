@@ -18,9 +18,9 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Bar, Ctx, GameStore, StepError, ability_of,
+    Bar, Ctx, GameStore, StepError, ability_of, costs,
     potential::{chosen_ty, free, life_cost, merge_all},
-    try_potential_into_without, try_ready, walk,
+    try_potential_into_bar, try_potential_into_without_life, try_ready, walk,
 };
 use crate::control::cast::autopay::pure_ops_admit;
 use crate::mana::{self, Supply};
@@ -43,12 +43,7 @@ pub(crate) fn try_first_tapping<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 ) -> Result<Option<(u16, u8)>, StepError> {
     let total = total.wide();
     let mut full = Supply::of([0; gx_state::event::mana::CELLS]);
-    try_potential_into_without(
-        cx,
-        seat,
-        ([bar.reserved(), None], bar.lost.as_ref()),
-        &mut full,
-    )?;
+    try_potential_into_bar(cx, seat, &bar, &mut full)?;
     if !mana::pays(&full, &total, admit) {
         return Ok(None);
     }
@@ -70,18 +65,26 @@ pub(crate) fn try_first_tapping<J: Journal, L: FullLog + ?Sized, G: GameStore, C
                 && pure_ops_admit(&ab, admit) != 0
                 && life_cost(&ab) == 0
                 && !bar.bars(slot, &ab)
-                && try_ready(cx, seat, slot, &ab, true)?)
+                && try_ready(cx, seat, slot, &ab, true)?
+                && bar.outer_reserved().is_none_or(|g| {
+                    costs::payable_without(cx, seat, slot, &ab, (Some(g), None), 0)
+                }))
             {
                 continue;
             }
             // The source's own `{T}` is spent: what the others add, and this adds.
             let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
             let gone = if ab.tap { Some(slot) } else { None };
-            try_potential_into_without(
+            try_potential_into_without_life(
                 cx,
                 seat,
-                ([gone, bar.reserved()], bar.lost.as_ref()),
-                &mut s,
+                (
+                    [gone, bar.reserved()],
+                    bar.lost.as_ref(),
+                    bar.outer_reserved(),
+                ),
+                (0, 0),
+                (&mut s, None),
             )?;
             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
             merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);

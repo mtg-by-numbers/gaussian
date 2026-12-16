@@ -635,11 +635,11 @@ fn a_permanent_that_cannot_become_tapped_pays_no_tap_leg() {
     drop(guard);
 }
 
-/// CR 702.122a, 601.2h, 302.6: paying the leg taps each chosen creature at
-/// once, the total counts as it goes, and once N is reached `DONE` is offered
-/// beside every creature still left to tap.
+/// CR 702.122a, 601.2h, 302.6: a pick names a creature and taps nothing, the
+/// total counts as it goes, and once N is reached `DONE` is offered beside
+/// every creature still left to tap; `DONE` taps every pick in one batch.
 #[test]
-fn paying_the_leg_taps_each_pick_and_stops_on_done() {
+fn picks_tap_nothing_and_done_taps_every_pick_at_once() {
     let mut w = World::new();
     let bf = zone::battlefield(4);
     let hull = w.put(0, bf, HULL);
@@ -650,6 +650,7 @@ fn paying_the_leg_taps_each_pick_and_stops_on_done() {
     dec = w.pass_to(dec, 0, gx_core::control::step::id::MAIN1);
 
     let guard = gx_alloc::check::arm();
+    let tapped = |w: &World, o: ObjRef| w.g.slots[o.slot as usize].status & status::TAPPED != 0;
     assert!(w.has_code(&dec, World::act_code(hull, 0)));
     dec = w.apply_code(&dec, World::act_code(hull, 0));
     assert_eq!(
@@ -662,22 +663,18 @@ fn paying_the_leg_taps_each_pick_and_stops_on_done() {
         "nothing is met yet"
     );
     dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(one.slot) + 16));
-    assert!(
-        w.g.slots[one.slot as usize].status & status::TAPPED != 0,
-        "each pick is tapped at once (601.2h)"
-    );
+    assert!(!tapped(&w, one), "a pick taps nothing (601.2h)");
     assert!(!w.has_code(&dec, code(class::DONE, 0)), "2 is short of 3");
     dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(two.slot) + 16));
+    assert!(!tapped(&w, one) && !tapped(&w, two), "still nothing tapped");
     assert!(w.has_code(&dec, code(class::DONE, 0)), "4 reaches 3");
     assert!(
         w.has_code(&dec, code(class::CHOOSE, u32::from(shell.slot) + 16)),
         "tapping more is the activator's choice"
     );
     dec = w.apply_code(&dec, code(class::DONE, 0));
-    assert!(
-        w.g.slots[shell.slot as usize].status & status::TAPPED == 0,
-        "DONE taps nothing more"
-    );
+    assert!(tapped(&w, one) && tapped(&w, two), "DONE taps every pick");
+    assert!(!tapped(&w, shell), "DONE taps nothing more");
     let _dec = w.pass_both(dec);
     assert_eq!(w.g.seats[0].life, 21);
     drop(guard);

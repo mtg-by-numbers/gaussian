@@ -278,7 +278,7 @@ impl SlotPot {
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
         let note = coupled::begin(cx);
-        let mut budget = Budget::with_skip(0, &skip);
+        let mut budget = Budget::with_skip(0, &skip, bar.outer_reserved());
         each(cx, seat, true, |cx, slot| {
             if skip == Some(slot) {
                 return Ok(true);
@@ -329,8 +329,15 @@ impl SlotPot {
         if cx.env.derive.prog.has_mana_trigger() {
             // CR 106.12a: a trigger in play prevents O(1) removal; `without_slot` recomputes.
             let full = &mut self.full;
-            self.overflowed |=
-                manatrig::bonus(cx, seat, [skip, None], lost, (0, 0), full)?.is_some();
+            self.overflowed |= manatrig::bonus(
+                cx,
+                seat,
+                [skip, None],
+                (lost, bar.outer_reserved()),
+                (0, 0),
+                full,
+            )?
+            .is_some();
         }
         Ok(())
     }
@@ -557,7 +564,17 @@ pub(crate) fn try_potential_into_bar<
     bar: &super::Bar,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without(cx, seat, ([bar.reserved(), None], bar.lost.as_ref()), s)
+    try_potential_into_without_life(
+        cx,
+        seat,
+        (
+            [bar.reserved(), None],
+            bar.lost.as_ref(),
+            bar.outer_reserved(),
+        ),
+        (0, 0),
+        (s, None),
+    )
 }
 
 /// [`potential_into`], leaving out the two slots in `skip` (a source that is
@@ -583,10 +600,10 @@ pub(crate) fn try_potential_into_without<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    without: (S, Option<&super::bar::Lost>),
+    (skip, lost): (S, Option<&super::bar::Lost>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, without, (0, 0), (s, None))
+    try_potential_into_without_life(cx, seat, (skip, lost, None), (0, 0), (s, None))
 }
 
 /// [`try_potential_into`], and into `met` what the walk met.
@@ -596,13 +613,14 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     s: &mut Supply,
     met: &mut Met,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, ([None, None], None), (0, 0), (s, Some(met)))
+    try_potential_into_without_life(cx, seat, ([None, None], None, None), (0, 0), (s, Some(met)))
 }
 
 /// [`try_potential_into_without`] with `extra`, the life already committed (CR 119.4)
 /// and the energy counters of the seat's one count (CR 118.10, 107.14: the
 /// energy an ability's own cost takes is not there for a mana ability to pay),
-/// and what the walk met into `met`, if the caller asks.
+/// `outer` reserved from inner pool legs (`costs::outer::reserved`), and what
+/// the walk met into `met`, if the caller asks.
 #[inline]
 pub(crate) fn try_potential_into_without_life<
     J: Journal,
@@ -613,14 +631,14 @@ pub(crate) fn try_potential_into_without_life<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (skip, lost): (S, Option<&super::bar::Lost>),
+    (skip, lost, outer): (S, Option<&super::bar::Lost>, Option<u16>),
     extra: (u32, u32),
     (s, met): (&mut Supply, Option<&mut Met>),
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
     (s.flex.len, s.multi.len, s.coupled.len) = (0, 0, 0);
     let note = coupled::begin(cx);
-    let mut budget = Budget::with_skip(extra.0, &skip).spent_energy(extra.1);
+    let mut budget = Budget::with_skip(extra.0, &skip, outer).spent_energy(extra.1);
     if !cx.env.derive.prog.features().flex_mana {
         let mut memo = super::plain::Memo::new();
         walk(cx, seat, true, true, |cx, slot, mut want| {
@@ -699,7 +717,7 @@ pub(crate) fn try_potential_into_without_life<
     }
     // CR 106.12a: each untapped source of a type a "tapped for mana" trigger of
     // `seat` hears adds that row's mana again; one test without such a card.
-    let triggers = manatrig::bonus(cx, seat, skip, lost, extra, s)?;
+    let triggers = manatrig::bonus(cx, seat, skip, (lost, outer), extra, s)?;
     Met::note(met, &budget, triggers);
     Ok(())
 }

@@ -33,7 +33,6 @@ use gx_state::event::{Event, EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, ViewId};
@@ -61,9 +60,7 @@ pub const fn is_open_arg(arg: u32) -> bool {
     arg == OPEN || arg == super::delve::OPEN
 }
 
-/// Pre-approved additive reserve byte in `CastFrame` (D-ARCH1 rule 6):
-/// `0` = none; `1` = suspended convoke tap batch (8-byte delta at `PLAN + 24`).
-const PENDING_TAP_PIP: usize = offset_of!(CastFrame, reserve);
+use super::reserve::{set_tap_pending, tap_pending};
 const PENDING_PIPS: usize = PLAN + 24;
 
 /// Encodes `(slot, pip)` as the 24-bit operand of a `CHOOSE` convoke action
@@ -436,12 +433,11 @@ pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     f: FrameRef,
     acted: Acted,
 ) -> Result<(), StepError> {
-    let pending = cx.read(f.at as usize + PENDING_TAP_PIP, 1) as u8;
-    if pending == 0 {
+    if !tap_pending(cx, f) {
         return Ok(());
     }
     let delta = cx.read(f.at as usize + PENDING_PIPS, 8).to_le_bytes();
-    cx.set(f.at as usize + PENDING_TAP_PIP, 1, 0)?;
+    set_tap_pending(cx, f, false)?;
     cx.set(f.at as usize + PENDING_PIPS, 8, 0)?;
     if let Acted::Done {
         emitted, result, ..

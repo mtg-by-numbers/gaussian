@@ -176,11 +176,13 @@ where
     O: observe::Observe + ?Sized,
 {
     let batch = g.regions().header.batch_next;
-    let scan = if p
-        .events
-        .iter()
-        .any(|e| e.kind == K::ZoneMove as u8 || e.kind == K::TurnFaceDown as u8)
-    {
+    let scan = if p.events.iter().any(|e| {
+        e.kind == K::ZoneMove as u8
+            || e.kind == K::TurnFaceDown as u8
+            || (e.kind == K::SetFace as u8
+                && e.cause <= gx_state::event::emit::face_change::CONVERT
+                && pcx.prog.has_turn_entries())
+    }) {
         entering::any(g, pcx.prog, p.events)
     } else {
         entering::Scan::default()
@@ -387,6 +389,9 @@ where
                 return Ok(Acted::Suspended { frame, batch });
             }
             commit::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, run)?;
+            if pcx.prog.has_turn_entries() && entering::turn::after_flip() {
+                entering::turn::emit_after::<J, L, G>(g, d, log, pcx, rows.rows())?;
+            }
             Ok(Acted::Done {
                 batch,
                 emitted: rows.n as u16,

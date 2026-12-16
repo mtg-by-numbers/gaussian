@@ -217,6 +217,11 @@ pub const TRIBUTE_UNPAID: u8 = 48;
 /// no spells were cast last turn", "if a player cast two or more spells last
 /// turn".
 pub const SPELLS_LAST_TURN_MAX: u8 = 49;
+/// The player the source directly attacks (CR 508.1b, 506.2; never a
+/// planeswalker's controller or a battle's protector) has a count of objects
+/// passing the filter (read for that seat as "you") comparing by `cmp` with
+/// `value` (CR 508.3a, 603.2). False when the source attacks no player.
+pub const DEFENDER_COUNT: u8 = 50;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -271,4 +276,5 @@ pub const ALL: &[(u8, &str)] = &[
     (ATTACKERS_ON_DEFENDER, "ATTACKERS_ON_DEFENDER"),
     (TRIBUTE_UNPAID, "TRIBUTE_UNPAID"),
     (SPELLS_LAST_TURN_MAX, "SPELLS_LAST_TURN_MAX"),
+    (DEFENDER_COUNT, "DEFENDER_COUNT"),
 ];

@@ -337,6 +337,21 @@ impl Cands {
     pub fn find(&self, k: EdgeKey) -> Option<&Cand> {
         self.as_slice().iter().find(|c| c.key == k)
     }
+
+    /// Copies only the live prefix (`c[..n]`) and `held` when present.
+    #[inline]
+    pub fn copy_live_from(&mut self, src: &Cands) {
+        let n = usize::from(src.n);
+        self.n = src.n;
+        self.cut = src.cut;
+        self.raw = src.raw;
+        self.c[..n].copy_from_slice(&src.c[..n]);
+        if let Some(h) = src.held {
+            self.held = Some(h);
+        } else {
+            self.held = None;
+        }
+    }
 }
 
 /// Whether `code` is a priority mana ability: class [`class::MANA`], never a

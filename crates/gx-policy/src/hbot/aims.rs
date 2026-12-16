@@ -31,6 +31,17 @@ impl Aims {
         used: 0,
     };
 
+    /// Copies only the live prefix `..src.used` of the target table.
+    #[inline]
+    pub(super) fn fork_from(&mut self, src: &Self) {
+        self.turn = src.turn;
+        self.used = src.used;
+        let n = usize::from(src.used);
+        if n != 0 {
+            self.cells[..n].copy_from_slice(&src.cells[..n]);
+        }
+    }
+
     /// Starts over when turn `t` is a new one (CR 500.1).
     pub(super) fn turn(&mut self, t: u32) {
         if self.turn != t {

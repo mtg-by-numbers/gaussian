@@ -1,0 +1,38 @@
+# An attack trigger conditioned on the attacked player controlling at least eight lands triggers when its creature attacks a player with eight lands (CR 508.3a, 508.1b, 506.2, 603.2). In a four-player game p1 has no lands and p2 has eight; attacking p2 raises the trigger and gains p1 1 life.
+scenario attacking-a-player-with-eight-lands-triggers
+cites 508.3a 508.1b
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger multiplayer
+
+def "Glade Cub" creature 3/3 triggered attacks this "GAIN_LIFE ctx.controller, #1; RET" intervening defender "land you-control" ge 8
+def "Glade Plot" land
+
+[setup]
+card p1 battlefield "Glade Cub" as @a
+card p2 battlefield "Glade Plot" x 8
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41

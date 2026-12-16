@@ -49,6 +49,7 @@ mod error;
 pub(crate) mod faces;
 mod follow;
 mod library;
+pub(crate) use library::put_flag;
 mod mana;
 mod mid_sba;
 mod obj_ops;

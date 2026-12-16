@@ -203,6 +203,12 @@ pub mod static_cond {
     /// hand zone's length. Shares the `dyn_code` bit of [`YARD_AT_LEAST`]: a
     /// card moving to or from a hand moves its slot's `ZONE`.
     pub const HAND_AT_LEAST: u8 = 23;
+    /// Applies only while the source's controller has at least `n` cards of a
+    /// subtype in their own graveyard (`Program::static_cond_arg`
+    /// `(subtype id, n)`, CR 611.3a, 404.1, 205.3): kept with `FULL_WALK` and
+    /// decided by `chars::Walk::cond_holds` over the graveyard segment. Shares
+    /// the `dyn_code` bit of [`YARD_AT_LEAST`]: it reads the same things.
+    pub const YARD_SUBTYPE_AT_LEAST: u8 = 24;
     /// The flag of a negated gate: the top bit of the count byte of
     /// `Program::static_cond_arg` (CR 611.3a, 508.1c, 509.1b). The gate keeps
     /// its code, its reader and its `dyn_code` bit; its answer is turned
@@ -241,7 +247,7 @@ pub mod static_cond {
             | MAX_SPEED
             | OPPONENT_SEAT_COUNTERS
             | LINKED_CREATURE_CARD => 0,
-            YARD_AT_LEAST | YARD_TYPES_AT_LEAST => zone_bit::GRAVEYARD,
+            YARD_AT_LEAST | YARD_TYPES_AT_LEAST | YARD_SUBTYPE_AT_LEAST => zone_bit::GRAVEYARD,
             HAND_AT_LEAST => zone_bit::HAND,
             // Its bit also says that a scope reads an object's own history.
             TURN_HISTORY => zone_bit::ALL & !zone_bit::STACK,

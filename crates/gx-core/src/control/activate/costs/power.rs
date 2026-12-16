@@ -1,0 +1,270 @@
+//! `gx-core::control::activate::costs::power`: the pick list of a leg that taps
+//! creatures for their total power (CR 702.122a crew, 702.171a saddle).
+//!
+//! The cost stage answers a [`leg::TAP_POWER`] leg with one pick list, as delve
+//! does (`cast::delve`): an `OBJECT` `Choose` frame over the `Activate` frame,
+//! its candidates marked once when it opens ([`run`]). A pick taps nothing: it
+//! changes the frame's pick set and its running total, a signed word (CR 107.1b)
+//! in the frame's `filter` field. `DONE` is listed once the total reaches `n`,
+//! and the picks are delivered whole ([`rows`]): every creature taps in one
+//! batch, so a replacement or a "becomes tapped" trigger sees one payment
+//! (CR 601.2h, 603.2, D4) and an activation given up before `DONE` has tapped
+//! nothing (CR 734.1). The decisions are one per creature, then `DONE`.
+//!
+//! A creature is offered only while the total stays reachable after it
+//! ([`open`]), so one whose negative power (CR 107.1b) would leave every
+//! completion short is no pick; the list ends by itself when none is left.
+//!
+//! Cost: one walk of the leg's candidates when the list opens; each prompt
+//! after it reads the marked creatures' power only.
+
+use core::mem::offset_of;
+
+use gx_prog::spell::{Leg, leg};
+use gx_prog::spell_legs;
+use gx_state::event::Event;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameChoose;
+use gx_view::derive::Buffer;
+
+use super::super::super::choose::{self, kind};
+use super::super::super::combat::{SlotSet, members};
+use super::super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
+use super::super::{SLOT_WORDS, frame_ability, stage};
+use super::{PART, Paid, SLOT_BASE, Who, chosen_leg, fit_set, tap, who};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+
+/// The running total of the pick list at `at`: the `Choose` frame's `filter`
+/// word, which an `OBJECT` frame never reads otherwise.
+pub(crate) const TOTAL: usize = offset_of!(FrameChoose, filter);
+
+/// The pick list a `Choose` frame is: the leg it pays, the payer, and the
+/// `Activate` frame it belongs to.
+pub(crate) struct List {
+    leg: Leg,
+    who: Who,
+}
+
+/// Whether the `Choose` frame at `at` is the pick list of a power-sum leg
+/// (module docs): an `OBJECT` choice whose destination is an `Activate` frame
+/// in its cost stage, paying a [`spell_legs::taps_power`] leg.
+pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<List> {
+    if cx.read(at + offset_of!(FrameChoose, ckind), 1) as u8 & 0x0f != kind::OBJECT {
+        return None;
+    }
+    let dest = cx.read(at + offset_of!(FrameChoose, dest), 2) as u16;
+    let a = cx
+        .frame(dest)
+        .filter(|a| a.kind == FrameKind::Activate && a.pc == stage::COSTS)?;
+    let ab = frame_ability(cx, a)?;
+    let (leg, _) = chosen_leg(cx, a, &ab).filter(|(l, _)| spell_legs::taps_power(l.kind))?;
+    Some(List {
+        leg,
+        who: who(cx, a, &ab),
+    })
+}
+
+/// The pick list's total so far, signed (CR 107.1b).
+fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> i64 {
+    // Fits: the i16 `admit` stored as a u16, read back bit for bit.
+    i64::from(cx.read(at + TOTAL, 2) as u16 as i16)
+}
+
+/// Whether the total reaches the leg's `n` (CR 702.122a): signed, so a total
+/// below 0 is short of every `n`.
+pub(crate) fn reached<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    p: &List,
+) -> bool {
+    total(cx, at) >= i64::from(p.leg.n)
+}
+
+/// The creatures the list may offer next (CR 702.122a, 107.1b), as a set: each
+/// marked, unpicked candidate after whose pick some set of the others still
+/// brings the total to `n`. That is the running total, plus the candidate's
+/// power, plus every other candidate's positive power; so a candidate of power 0
+/// or more is always in while the leg is payable, and one of negative power only
+/// while the total has that much to spare. `chars` must be pulled.
+pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    p: &List,
+) -> SlotSet {
+    let crew = p.leg.kind == leg::TAP_POWER;
+    let mut all: SlotSet = [0; SLOT_WORDS];
+    {
+        let v = cx.d.view();
+        for i in 0..cx.g.regions().slots.len() {
+            if choose::object::member(cx.g, &v, at, p.who.0, i)
+                && !choose::picked_slot(cx.g, at, i)
+                && let Some(w) = all.get_mut(i / 32)
+            {
+                *w |= 1 << (i % 32);
+            }
+        }
+    }
+    let mut reach = total(cx, at);
+    for si in members(&all, 0) {
+        reach += tap::power(cx, si, crew).max(0);
+    }
+    let spare = reach - i64::from(p.leg.n);
+    let mut set = all;
+    for si in members(&all, 0) {
+        if spare + tap::power(cx, si, crew).min(0) < 0
+            && let Some(word) = set.get_mut(si / 32)
+        {
+            *word &= !(1 << (si % 32));
+        }
+    }
+    set
+}
+
+/// The list's decisions in canonical order: each creature [`open`] as
+/// `CHOOSE | slot + 16`, then `DONE` once the total reaches `n`.
+pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    p: &List,
+    sink: &mut Sink,
+) {
+    let set = open(cx, at, p);
+    for si in members(&set, 0) {
+        if !sink.push(code(class::CHOOSE, si as u32 + SLOT_BASE)) {
+            return;
+        }
+    }
+    if reached(cx, at, p) {
+        sink.push(code(class::DONE, 0));
+    }
+}
+
+/// Answers the list's decision (CR 702.122a): `DONE` once the total reaches
+/// `n`; a pick of a creature that is [`open`] counts its power in the total
+/// (CR 107.1b), saturating at the `i16` bounds, past which a total is over or
+/// short of every `n` either way. Nothing is tapped.
+pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    p: &List,
+    action: u32,
+) -> Result<(), StepError> {
+    let (picked, max) = (
+        cx.read(at + offset_of!(FrameChoose, picked), 1),
+        cx.read(at + offset_of!(FrameChoose, max), 1),
+    );
+    if class_of(action) == class::DONE {
+        let done = if reached(cx, at, p) { max } else { picked };
+        return if done == max {
+            cx.set(at + offset_of!(FrameChoose, picked), 1, max)
+        } else {
+            Err(StepError::OutOfRange)
+        };
+    }
+    let si = arg_of(action)
+        .checked_sub(SLOT_BASE)
+        .filter(|_| class_of(action) == class::CHOOSE)
+        .ok_or(StepError::OutOfRange)? as usize;
+    let set = open(cx, at, p);
+    if set
+        .get(si / 32)
+        .is_none_or(|word| word & (1 << (si % 32)) == 0)
+    {
+        return Err(StepError::OutOfRange);
+    }
+    let t = total(cx, at) + tap::power(cx, si, p.leg.kind == leg::TAP_POWER);
+    let t = t.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
+    cx.set(at + TOTAL, 2, u64::from(t as u16))?;
+    let bit = at + choose::SET + si / 8;
+    let b = cx.read(bit, 1);
+    cx.set(bit, 1, b | 1 << (si % 8))?;
+    cx.set(
+        at + offset_of!(FrameChoose, picked),
+        1,
+        picked.saturating_add(1),
+    )
+}
+
+/// Delivers the picks: stages each picked creature's tap row, ascending, and
+/// returns how many, for one batch after the frame pops (CR 601.2h; `choose`).
+pub(crate) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<usize, StepError> {
+    let mut n = 0;
+    for i in 0..cx.g.regions().slots.len() {
+        if !choose::picked_slot(cx.g, at, i) {
+            continue;
+        }
+        let Some(inc) = cx.g.regions().slots.get(i).map(|s| s.incarnation) else {
+            continue;
+        };
+        let o = ObjRef {
+            slot: i as u16,
+            incarnation: inc,
+        };
+        super::super::super::step::stage(cx, n, Event::tap(0, o.to_u32()))?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// The cost stage's arm for a [`leg::TAP_POWER`] leg (CR 702.122a): opens the
+/// pick list, then, once it has popped and tapped its creatures, moves on. The
+/// leg is failed, so the activation rolls back, when its candidates cannot
+/// reach `n` (CR 601.2h, 734.1).
+pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    w: Who,
+    l: &Leg,
+    (part, nx): (u8, u8),
+) -> Result<Paid, StepError> {
+    let at = f.at as usize;
+    if part >> 4 != 0 {
+        // The list popped and its batch is paid.
+        cx.set(at + PART, 1, u64::from(nx))?;
+        return Ok(Paid::On(Flow::Continue));
+    }
+    // The frame's body is zeroed at push, so the nibble names the leg's first
+    // entry; it goes to 1 while the list is open.
+    cx.set(at + PART, 1, u64::from((part & 15) | 0x10))?;
+    let crew = l.kind == leg::TAP_POWER;
+    let cands = fit_set(cx, l, w);
+    let reach: i64 = members(&cands, 0)
+        .map(|si| tap::power(cx, si, crew).max(0))
+        .sum();
+    if reach < i64::from(l.n) {
+        return Ok(Paid::Fail);
+    }
+    if members(&cands, 0).next().is_none() {
+        // `n` is 0 and nobody to tap: nothing to ask (CR 702.122a).
+        cx.set(at + PART, 1, u64::from(nx))?;
+        return Ok(Paid::On(Flow::Continue));
+    }
+    let list = choose::push(
+        cx,
+        &choose::Spec {
+            kind: kind::OBJECT,
+            seat: w.0,
+            // The floor is the leg's power, not a count: [`list`] decides `DONE`.
+            min: 0,
+            max: u8::MAX,
+            apnap: false,
+            dest: f.at,
+            reg: 0,
+        },
+    )?;
+    for si in members(&cands, 0) {
+        choose::object::mark(cx, list, si as u16)?;
+    }
+    Ok(Paid::On(Flow::Continue))
+}

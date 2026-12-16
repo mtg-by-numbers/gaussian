@@ -307,13 +307,25 @@ fn apply_where(
         Where::SourceCard => push_atom(f, atom::SOURCE_CARD, cmp::EQ, 1)?,
         // CR 701.42b: the name of the card `Program::meld_pair` gives the source.
         Where::MeldPartner => push_atom(f, atom::MELD_PARTNER, cmp::EQ, 1)?,
-        // CR 607.2: the source's chosen type or colour (`ChosenAtomIgnoresMark`: all match).
-        Where::ChosenType if m == Mutation::ChosenAtomIgnoresMark => {}
-        Where::ChosenType => push_atom(f, atom::CHOSEN_TYPE, cmp::EQ, 1)?,
-        Where::ChosenColour if m == Mutation::ChosenAtomIgnoresMark => {}
-        Where::ChosenColour => push_atom(f, atom::CHOSEN_COLOUR, cmp::EQ, 1)?,
+        Where::ChosenType | Where::ChosenColour | Where::WithPlusOne => chosen_or_counter(f, w, m)?,
     }
     Ok(())
+}
+
+fn chosen_or_counter(f: &mut Filter, w: &Where, m: Mutation) -> Result<(), String> {
+    match w {
+        Where::ChosenType if m == Mutation::ChosenAtomIgnoresMark => Ok(()),
+        Where::ChosenType => push_atom(f, atom::CHOSEN_TYPE, cmp::EQ, 1),
+        Where::ChosenColour if m == Mutation::ChosenAtomIgnoresMark => Ok(()),
+        Where::ChosenColour => push_atom(f, atom::CHOSEN_COLOUR, cmp::EQ, 1),
+        Where::WithPlusOne => push_atom(
+            f,
+            atom::COUNTERS,
+            cmp::GE,
+            (1 << 8) | i16::from(gx_view::sba_cand::counter::PLUS_ONE),
+        ),
+        _ => Ok(()),
+    }
 }
 
 /// CR 310.9e: the candidate's controller is the player who protects the

@@ -173,3 +173,36 @@ fn other_shapes_refuse_by_name() {
         assert_eq!(refusal(&op), format!("shape:copy spell {what}"), "{op}");
     }
 }
+
+/// A `Retarget` with every member given.
+fn retarget(actor: &str, object: &str, targets: &str, suppress: &str) -> String {
+    format!(
+        r#"{{"kind":"Retarget","args":{{"actor":{actor},"object":{object},
+        "suppress_triggers":{suppress},"targets":"{targets}"}}}}"#
+    )
+}
+
+/// CR 115.7: "change the target" and "choose new targets" of the target spell
+/// are one `ChangeTargets`; the source itself too.
+#[test]
+fn a_retarget_lowers_to_a_change_of_the_spells_targets() {
+    for t in ["Must", "May"] {
+        let op = retarget(YOU, TARGET, t, "null");
+        assert_eq!(effects(&spell(&op)), vec![Effect::ChangeTargets(ObjRef::Target(0))]);
+    }
+    let op = retarget(YOU, SOURCE, "May", "null");
+    assert_eq!(effects(&spell(&op)), vec![Effect::ChangeTargets(ObjRef::Source)]);
+}
+
+/// Another actor, another rule for the new target and a trigger suppression refuse by name.
+#[test]
+fn other_retargets_refuse_by_name() {
+    let other = r#"{"kind":"One","args":{"kind":"Opponent"}}"#;
+    let want = |op: String, shape: &str| {
+        let r = refusal(&op);
+        assert!(r.contains(shape), "{r}");
+    };
+    want(retarget(other, TARGET, "Must", "null"), "shape:retarget actor");
+    want(retarget(YOU, TARGET, "Same", "null"), "shape:retarget targets");
+    want(retarget(YOU, TARGET, "Must", r#"{"kind":"Any"}"#), "shape:retarget suppress");
+}

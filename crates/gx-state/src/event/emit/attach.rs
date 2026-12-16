@@ -12,6 +12,15 @@
 //! filter by one compare. Every write is journalled while a mark is open,
 //! so rollback restores both directions.
 //!
+//! A player can be the host too (CR 701.3a, 303.4, 702.5d): the slot's
+//! `attached` then holds a player host, `PLAYER_HOST | seat` at incarnation
+//! 0 (owner decision 12-16 00:10Z, design-1215 #3247). No slot has that
+//! number and incarnation 0 is never live, so it never resolves to an
+//! object; it is never `ObjRef::NONE`, and the blob rewrite and diff leave
+//! an incarnation-0 value as it is. A player has no chain: the attachment's
+//! `attach_next` stays 0, and what is attached to a seat is found by a scan
+//! of the battlefield, as a battle's protector is.
+//!
 //! Cost: `Attach` and `Unattach` walk one host's chain (its attachments,
 //! a handful); `ZoneMove` pays one compare (`attached == NONE`) unless the
 //! moved object is itself attached. A game with no attachments pays that
@@ -26,6 +35,29 @@ pub mod control_flag {
     /// not summoning sick (CR 302.6). `gx-core`'s turn start sets it
     /// (`follow::sync_as_turn_begins`).
     pub const AS_TURN_BEGINS: u8 = 1;
+}
+
+/// The slot field of a player host: `PLAYER_HOST | seat`, the seat in the
+/// low three bits (seats 0..=7). No layout has this many slots.
+pub const PLAYER_HOST: u16 = 0x8000;
+
+/// The `attached` value of a host that is seat `seat` (CR 701.3a).
+pub const fn player_host(seat: u8) -> ObjRef {
+    ObjRef {
+        slot: PLAYER_HOST | (seat & 7) as u16,
+        incarnation: 0,
+    }
+}
+
+/// The seat a stored `attached` (or `Attach` host operand) names, if it is a
+/// player host. A stale object link, a seat number alone and `NONE` are not.
+pub const fn host_seat(a: u32) -> Option<u8> {
+    let r = ObjRef::from_u32(a);
+    if r.incarnation == 0 && r.slot & !7 == PLAYER_HOST {
+        Some((r.slot & 7) as u8)
+    } else {
+        None
+    }
 }
 
 /// The chain encoding of slot `si`: slot + 1 (0 is the end).
@@ -70,7 +102,10 @@ pub fn attached_to(slots: &[Slot], host: usize) -> impl Iterator<Item = usize> +
 /// after it restores an `attached` field: one function, so an undone edit
 /// dirties exactly the hosts the forward edit did (W6-1). Two compares.
 pub(super) fn hosts_moved(was: u32, now: u32) -> [Option<u16>; 2] {
-    let host = |a: u32| (a != ObjRef::NONE.to_u32()).then_some(ObjRef::from_u32(a).slot);
+    // A player host is no slot: it dirties no host's `chars`.
+    let host = |a: u32| {
+        (a != ObjRef::NONE.to_u32() && host_seat(a).is_none()).then_some(ObjRef::from_u32(a).slot)
+    };
     [host(now), if was == now { None } else { host(was) }]
 }
 
@@ -119,6 +154,14 @@ impl<B: MarkOps> Regions<'_, B> {
         let s = self.slots.get(x).ok_or(EmitError::Stale(x as u32))?;
         if s.attached == ObjRef::NONE.to_u32() {
             return Ok(None);
+        }
+        // A player host has no chain: only the slot's own link is cleared.
+        if host_seat(s.attached).is_some() {
+            return Ok(Some(Unchain {
+                host: 0,
+                at: Link::Absent,
+                next: 0,
+            }));
         }
         let host = ObjRef::from_u32(s.attached).slot as usize;
         let next = s.attach_next;
@@ -194,6 +237,12 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// Whether `seat` exists and has not left the game (CR 800.4a).
+    pub(super) fn seat_in_game(&self, seat: u8) -> bool {
+        (seat as usize) < self.n
+            && u32::from(self.header.seat_fields[header_at::LEFT]) & (1 << seat) == 0
+    }
+
     /// Takes slot `x` out of its host's chain and clears its link (saved
     /// first).
     fn unlink(&mut self, x: usize, ev: u16) -> Result<(), EmitError> {
@@ -216,14 +265,21 @@ impl<B: MarkOps> Regions<'_, B> {
     /// the state-based actions' question (701.3b, 704.5m), not the fold's.
     pub(super) fn fold_attach(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let x = self.live(ev.a)?;
-        let h = self.live(ev.b)?;
-        if x == h {
+        // The host: a live object, or a seat still in the game (CR 701.3a).
+        let h = match host_seat(ev.b) {
+            Some(seat) if self.seat_in_game(seat) => None,
+            Some(_) => return Err(EmitError::BadOperand(K::Attach)),
+            None => Some(self.live(ev.b)?),
+        };
+        if h == Some(x) {
             return Err(EmitError::BadOperand(K::Attach));
         }
         // Every save before any write, so a capacity stall changes nothing.
         let was = self.slots.get(x).map_or(0, |s| s.attached);
         let un = self.unchain_save(x, ev.batch)?;
-        self.save_slot(h, slot_at::ATTACH_HEAD, 2, ev.batch)?;
+        if let Some(h) = h {
+            self.save_slot(h, slot_at::ATTACH_HEAD, 2, ev.batch)?;
+        }
         self.save_slot(x, slot_at::TIMESTAMP, 4, ev.batch)?;
         self.save_slot(x, slot_at::ATTACHED, 4, ev.batch)?;
         self.save_slot(x, slot_at::ATTACH_NEXT, 2, ev.batch)?;
@@ -231,7 +287,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(u) = un {
             self.unchain_put(u);
         }
-        let head = self.slots.get(h).map_or(0, |s| s.attach_head);
+        let head = h.map_or(0, |h| self.slots.get(h).map_or(0, |s| s.attach_head));
         let ts = self.header.next_ts;
         self.header.next_ts = ts.wrapping_add(1);
         if let Some(s) = self.slots.get_mut(x) {
@@ -239,7 +295,7 @@ impl<B: MarkOps> Regions<'_, B> {
             s.attach_next = head;
             s.timestamp = ts;
         }
-        if let Some(s) = self.slots.get_mut(h) {
+        if let Some(s) = h.and_then(|h| self.slots.get_mut(h)) {
             s.attach_head = link_of(x);
         }
         Ok((

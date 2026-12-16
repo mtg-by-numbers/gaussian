@@ -105,6 +105,9 @@ fn count_words(c: &mut Cur<'_>, measures: bool) -> Result<CountWords, Problem> {
         "event-n" if measures => (cond::EVENT_N, Some(FilterWords::default())),
         // CR 702.112a: the source's renowned designation, 0 or 1.
         "renowned" if measures => (cond::RENOWNED, Some(FilterWords::default())),
+        // CR 508.3a, 508.1b, 506.2: the player this creature directly attacks
+        // has a count of objects passing the filter comparing with N.
+        "defender" if measures => (cond::DEFENDER_COUNT, None),
         _ => return err(line, "expected `count \"FILTER\" CMP N`"),
     };
     let filter = match filter {
@@ -197,6 +200,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "intervening",
         parse: intervening_word,
-        help: "intervening count|power|that-player \"FILTER\" CMP N, intervening life you|that-player CMP N, intervening event-n CMP N, intervening renowned CMP N, or intervening step declare-attackers (tested only at the event): the trigger's intervening if, at the event and on resolution (CR 603.4)",
+        help: "intervening count|power|that-player|defender \"FILTER\" CMP N, intervening life you|that-player CMP N, intervening event-n CMP N, intervening renowned CMP N, or intervening step declare-attackers (tested only at the event): the trigger's intervening if, at the event and on resolution (CR 603.4, 508.3a)",
     },
 ];

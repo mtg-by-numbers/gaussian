@@ -479,7 +479,7 @@ macro_rules! f32_tiers {
                     Tier::Scalar => spec::gemm(x, w, bias, d, out),
                     // SAFETY: the Level's tier was detected on this CPU.
                     Tier::Avx2 => unsafe { avx2(x, w, bias, d, out) },
-                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F/VL).
                     Tier::Avx512Vnni => unsafe { x86_f32::gemm512(x, w, bias, d, out) },
                 }
             }
@@ -498,6 +498,26 @@ macro_rules! f32_tiers {
                 }
             }
 
+            pub(crate) fn gemm_nn_set(
+                level: Level,
+                a: &[f32],
+                b: &[f32],
+                d: Dims,
+                out: &mut [f32],
+            ) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+                    spec::gemm_nn_set(a, b, d, out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::gemm_nn_set(a, b, d, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(a, b, d, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
+                    Tier::Avx512Vnni => unsafe { x86_f32::gemm_nn_set512(a, b, d, out) },
+                }
+            }
+
             pub(crate) fn gemm_tn(level: Level, a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
                 #[target_feature(enable = "avx2")]
                 fn avx2(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
@@ -509,6 +529,45 @@ macro_rules! f32_tiers {
                     Tier::Avx2 => unsafe { avx2(a, b, d, out) },
                     // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
                     Tier::Avx512Vnni => unsafe { x86_f32::gemm_tn512(a, b, d, out) },
+                }
+            }
+
+            pub(crate) fn gemm_tn_set(
+                level: Level,
+                a: &[f32],
+                b: &[f32],
+                d: Dims,
+                out: &mut [f32],
+            ) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]) {
+                    spec::gemm_tn_set(a, b, d, out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::gemm_tn_set(a, b, d, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(a, b, d, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
+                    Tier::Avx512Vnni => unsafe { x86_f32::gemm_tn_set512(a, b, d, out) },
+                }
+            }
+
+            pub(crate) fn sum_slices(
+                level: Level,
+                dst: &mut [f32],
+                srcs: &[&[f32]],
+                accum: bool,
+            ) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(dst: &mut [f32], srcs: &[&[f32]], accum: bool) {
+                    spec::sum_slices(dst, srcs, accum);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::sum_slices(dst, srcs, accum),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(dst, srcs, accum) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
+                    Tier::Avx512Vnni => unsafe { x86_f32::sum_slices512(dst, srcs, accum) },
                 }
             }
 

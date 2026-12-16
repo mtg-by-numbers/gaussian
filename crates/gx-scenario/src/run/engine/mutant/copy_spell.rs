@@ -31,6 +31,10 @@ group! {
     CopyKeepsSoleTarget,
     /// A copy for a given player is the ability controller's (CR 707.10d, 112.2).
     CopyToForTheController,
+    /// The effect that changes a spell's targets makes no change (CR 115.7a).
+    ChangeTargetsLost,
+    /// The effect changes the targets of its own ability, not the spell it names (CR 115.7a).
+    ChangeTargetsOwnSpell,
 }
 
 const CAST: &str = "a-real-spell-copy-spell-is-not-cast-and-takes-a-new-target";
@@ -44,6 +48,7 @@ const TO: &str = "a-real-cast-trigger-copy-targets-the-named-creature-without-as
 const ORDER: &str = "a-real-cast-trigger-copies-go-on-the-stack-in-the-order-their-controller-chooses";
 const TRIGGERER: &str = "a-copy-controlled-by-the-triggering-player";
 const SOLE: &str = "a-real-cast-trigger-copies-a-spell-for-each-creature-but-its-sole-target";
+const CHANGED: &str = "a-real-effect-changes-the-target-of-a-spell";
 const REAL_CMDR: &str = "a-real-delayed-trigger-copies-once-per-commander-cast";
 
 /// The `gx_state::mutant::on` name of each engine point.
@@ -77,6 +82,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyOrderSetOrder, &["707.10d"], &[ORDER]),
     (M::CopyKeepsSoleTarget, &["707.10d"], &[SOLE]),
     (M::CopyToForTheController, &["707.10d", "112.2"], &[TRIGGERER]),
+    (M::ChangeTargetsLost, &["115.7d"], &[CHANGED]),
+    (M::ChangeTargetsOwnSpell, &["115.7d"], &[CHANGED]),
 ];
 
 /// The module each wrong engine breaks.
@@ -94,6 +101,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyOrderSetOrder, "gx-core::exec::copy_order"),
     (M::CopyKeepsSoleTarget, "gx-compile::routine::guards"),
     (M::CopyToForTheController, "gx-compile::routine::copy_spell"),
+    (M::ChangeTargetsLost, "gx-compile::routine::copy_spell"),
+    (M::ChangeTargetsOwnSpell, "gx-compile::routine::copy_spell"),
 ];
 
 /// The wrong-compile toggle a variant turns on (`None` for an engine point).
@@ -106,6 +115,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CastOnlyHearsAny => Some("spell-targets-only-dropped"),
         M::CopyKeepsSoleTarget => Some("copy-keeps-sole-target"),
         M::CopyToForTheController => Some("copy-to-for-the-controller"),
+        M::ChangeTargetsLost => Some("change-targets-lost"),
+        M::ChangeTargetsOwnSpell => Some("change-targets-own-spell"),
         M::RetargetSkipped
         | M::CopyCountedAsCast
         | M::SameCopyAsks

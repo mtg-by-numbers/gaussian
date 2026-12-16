@@ -1,0 +1,68 @@
+# A static gated on a card of a subtype in its controller's graveyard (CR
+# 611.3a, 404.1, 205.3): a real creature (Oracle id
+# cbbea4e2-4b36-4965-89b6-00d2a564f146, a 1/2) gets +1/+1 while a Lesson card
+# is in its controller's graveyard. A card of another subtype there does not
+# count, nor does a Lesson card in another seat's graveyard; a Lesson card
+# arriving turns it on at once and leaving turns it off again.
+scenario a-subtype-gate-counts-only-cards-of-its-subtype
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format duel
+tag static layers oracle multiplayer
+engine-only "the gate reads which cards sit in which graveyard, so the cards are put there by op; a cast would only add the cast"
+def "Lesson Flyer" oracle cbbea4e2-4b36-4965-89b6-00d2a564f146
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Errand Abroad" oracle 0012bc78-e69d-4a67-a302-e5fe0dfd4407
+def "Lesson Sorcery" oracle 043dd2e5-21e4-49b9-90b2-831e587b2238
+def "Lesson Instant" oracle 177113f8-1188-4e5e-8ad7-34a7bb8ca7f1
+
+[setup]
+card p1 battlefield "Lesson Flyer" as @flyer
+card p1 graveyard "Plain Bear"
+card p1 graveyard "Errand Abroad" x 2
+card p1 library "Lesson Sorcery" as @lesson
+card p1 library "Lesson Instant" as @instant
+card p2 library "Lesson Sorcery" as @theirs
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+# Cards of other subtypes in its controller's graveyard: off.
+[expect]
+power @flyer 1
+toughness @flyer 2
+
+# A Lesson card in another seat's graveyard: still off.
+[actions]
+p2 op MOVE @theirs graveyard
+
+[expect]
+toughness @flyer 2
+
+# A Lesson card in its controller's graveyard: on.
+[actions]
+p1 op MOVE @lesson graveyard
+
+[expect]
+power @flyer 2
+toughness @flyer 3
+
+# A second Lesson card, of another type: still one bonus.
+[actions]
+p1 op MOVE @instant graveyard
+
+[expect]
+power @flyer 2
+
+# Both leave: off again.
+[actions]
+p1 op EXILE @lesson
+p1 op EXILE @instant
+
+[expect]
+power @flyer 1
+toughness @flyer 2

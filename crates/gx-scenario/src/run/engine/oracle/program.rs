@@ -84,6 +84,15 @@ impl OracleBook {
         a
     }
     fn mutate_trigger<'a>(&self, mut t: Trigger<'a>) -> Trigger<'a> {
+        // CR 511.2: a real "at end of combat" row is heard in the end step, or
+        // (as the hand-built word is) in the second main phase.
+        if t.on == gx_prog::spell::On::Step(8) {
+            match self.mutation {
+                Mutation::EndCombatHeardInEndStep => t.on = gx_prog::spell::On::Step(10),
+                Mutation::EndCombatTriggerLate => t.on = gx_prog::spell::On::Step(9),
+                _ => {}
+            }
+        }
         if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
             t.on = gx_prog::spell::On::Blocks;
         }
@@ -374,8 +383,10 @@ impl Program for OracleBook {
         fn role_subtype(&self) -> u16;
         fn attachment_subtypes(&self) -> [u16; 2];
         fn has_entries(&self) -> bool;
+        fn has_turn_entries(&self) -> bool;
         fn has_entry_sizes(&self) -> bool;
         fn entry(&self, card: u16, face: u8) -> Entry;
+        fn turn_entry(&self, card: u16, face: u8) -> Entry;
         fn printed_defense(&self, card: u16, face: u8) -> i16;
         fn has_entry_grants(&self) -> bool;
         fn entry_grants(&self, card: u16, face: u8) -> &[Grant];
