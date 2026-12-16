@@ -8,7 +8,7 @@ This page walks through four tasks on `main`: seating an existing `.gxn` net in 
 |---|---|---|
 | Seat an existing `.gxn` net in search | `pair`, `play`, `gx-server` (`net=PATH;signals=...;prior=net`) | `gx-train gxnet inspect` and `gxnet kit` |
 | Train a built-in CPU net (`mlp/1`, `mlp/2`, `attn/1`) | `pair --train-record DIR` + `gx-train fit` | exact `i8` `GOLD` digests; paired `pair` run on fresh seeds |
-| Train in PyTorch/JAX and ship on CPU | write a `gxnet/2` file for `mlp/1`, `mlp/2` or `attn/1` | `gx-train gxnet kit NET` + `eval-corpus --check-scalar` |
+| Train in PyTorch/JAX and ship on CPU | write a `gxnet/2` file for `mlp/1`, `mlp/2`, `mlp/3` or `attn/1` | `gx-train gxnet kit NET` + `eval-corpus --check-scalar` |
 | Implement a custom CPU architecture in Rust | `gx_infer::Model` + `gx_infer::Arch` in `Archs` | `gx_infer::kit::check` (0 alloc, batch parity, exact bits) |
 | Run an external GPU/Python model (e.g. GNN, PPO) | `gx_infer::batch::UdsBatchClient` or `gx-spellbench` NDJSON | [RL interface spec](hld/28-rl-interface-spec.md) (`§1`–`§11`) |
 
@@ -130,7 +130,7 @@ There are three ways to plug your own model into gaussian, depending on whether 
 
 ### Track 1: Train in PyTorch or JAX, export to `gxnet/2`
 
-If your architecture matches an existing `gx-infer` graph (`mlp/1`, `mlp/2` or `attn/1`), you can train on GPU in PyTorch or JAX with fake-quantized `i8` weights and `u7` activations, then emit a standard `gxnet/2` binary file. No Rust changes are needed.
+If your architecture matches an existing `gx-infer` graph (`mlp/1`, `mlp/2`, `mlp/3` or `attn/1`), you can train on GPU in PyTorch or JAX with fake-quantized `i8` weights and `u7` activations, then emit a standard `gxnet/2` binary file. No Rust changes are needed. `mlp/3` (`crates/gx-infer/src/mlp3.rs`) adds 1-hop `EdgesV3` pooling, trunk integer LayerNorm, routed `Priority`/`Target`/`Binary` policy heads, and optional `rows/4` hashed card tables.
 
 1. **Read the corpus directly or via Rust:** `.gxtrain.zst` files use the `gxtrain/1` binary format (`crates/gx-log/src/train.rs`).
 2. **Match the integer wire spec:** Write the 24-byte `gxnet/2\0` header (numeric class `1` for exact `i8`, 64-byte-aligned payload start, FNV-1a 64 digest over bytes `24..`), the six required critical sections (`NAME`, `ENC `, `VOC `, `ARCH`, `HEAD`, `LAYR`), and the optional `GOLD` section (`crates/gx-infer/src/file.rs`).
@@ -236,7 +236,7 @@ Then exchange one JSON line per command (`hello`, `reset`, `step`). To deploy a 
 |---|---|
 | `Model`, `Obs`, `Out`, `Scratch` contract | `crates/gx-infer/src/model.rs` |
 | `gxnet/2` loader, `Arch`, `Archs` | `crates/gx-infer/src/file.rs` |
-| Built-in CPU architectures | `crates/gx-infer/src/mlp/`, `crates/gx-infer/src/attn/` |
+| Built-in CPU architectures | `crates/gx-infer/src/mlp/`, `crates/gx-infer/src/mlp3/`, `crates/gx-infer/src/attn/` |
 | Model conformance kit and `gxnet` CLI | `crates/gx-infer/src/kit.rs`, `crates/gx-infer/src/tool.rs` |
 | Binary UDS GPU batcher | `crates/gx-infer/src/batch/{frame.rs,uds.rs}` |
 | CPU trainer (`gx-train`) | `crates/gx-train/src/bin/gx-train.rs`, `crates/gx-train/src/fit.rs` |
