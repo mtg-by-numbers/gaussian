@@ -41,10 +41,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
             None => return Err(atom("any of")),
         },
         Filter::Controller(r @ (Relation::You | Relation::Opponent)) => {
-            let want = match *r {
-                Relation::You => Rel::You,
-                _ => Rel::Opponent,
-            };
+            let want = [Rel::Opponent, Rel::You][usize::from(*r == Relation::You)];
             if s.ctl != Rel::Any && s.ctl != want {
                 return Err(atom(CONTRADICTORY));
             }
