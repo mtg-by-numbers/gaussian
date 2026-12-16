@@ -18,8 +18,10 @@
 
 mod batched;
 mod loss;
+mod super_batch;
 
 pub use batched::{forward_batch_eval, loss_grad_batch};
+pub use super_batch::{ShardOut, loss_grad_super_batch};
 
 use crate::cards::{self, CARDS, OPTS};
 use crate::input::{Input, NO_OBJ, NO_SEAT, expand_u7};
