@@ -1,0 +1,50 @@
+# Four seats. A real Equipment (Oracle id 0d5bbde7-6f33-4708-b3ab-34d4528af649): when it
+# enters, its controller may attach it to target creature they control; if they
+# do, that creature gains first strike until end of turn. A yes attaches it and
+# gives the keyword (CR 701.3a, 608.2c, 608.2d).
+scenario a-real-may-attach-it-yes-attaches-and-gives-first-strike
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Stand-in Gauntlet" oracle 0d5bbde7-6f33-4708-b3ab-34d4528af649
+def "Bramble Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Gauntlet" as @gauntlet
+card p1 battlefield "Bramble Cub" as @cub
+mana p1 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gauntlet
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+attached @gauntlet @cub
+has-keyword @cub first-strike
