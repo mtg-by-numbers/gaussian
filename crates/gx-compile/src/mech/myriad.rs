@@ -35,6 +35,8 @@ const END_COMBAT: u16 = 8 + 1;
 /// The key bit that makes the delayed record hold the objects of set register
 /// `s0` (bits 12 to 14 name the register; `gx-core::exec::delay::HELD_ENGINE`).
 pub const HELD: u16 = 1 << 15;
+/// The key bits that name set register `s1` (bits 12 to 14).
+pub const S1: u16 = 1 << 12;
 /// The delayed record's key: a `StepBegin` of the end of combat step, once
 /// (bit 7, CR 603.7b).
 pub const KEY: u16 = STEP_BEGIN | 1 << 7 | END_COMBAT << 8;
@@ -45,6 +47,29 @@ fn pop(l: &mut Vec<String>) {
     l.push("MUL r7, r2, #16".into());
     l.push("SUB r7, r6, r7".into());
     l.push("LOAD r6, r2".into());
+}
+
+/// Notes the first token copy made (register `first`, set while `r4` is still 0 right after
+/// the create op), the one every other copy shares a name with: a token a
+/// replacement adds in the batch (CR 614.1a) is another face, not a copy.
+pub(crate) fn first_copy(l: &mut Vec<String>, first: u8) {
+    l.push(format!("JUMP_IF r4, #{}", l.len() + 2));
+    l.push(format!("LOAD r{first}, r5"));
+}
+
+/// After the batch: the copies among the tokens made, `s0` into `s1`, each
+/// sharing a name with the first copy (CR 707.2, 111.1). `name` is the scoped
+/// wrong compile that keeps every token (extras are read as copies).
+pub(crate) fn only_copies(l: &mut Vec<String>, first: u8, name: &'static str) {
+    let head = l.len();
+    l.push(String::new());
+    if !crate::toggle::on(name) {
+        l.push(format!("NAME_SHARES r2, r5, r{first}"));
+        l.push(format!("JUMP_IF_NOT r2, #{}", l.len() + 2));
+    }
+    l.push("SET_ADD s1, r5, #0".into());
+    l.push(format!("NEXT #{head}"));
+    l[head] = format!("FOR_EACH_IN r5, s0, #{}", l.len());
 }
 
 /// The ops of one instance.
@@ -84,15 +109,17 @@ fn text() -> String {
     l.push(String::new());
     pop(&mut l);
     l.push("CREATE_TOKEN_COPY_TAPPED r5, ctx.self, ctx.controller".into());
+    first_copy(&mut l, 3);
     l.push("ADD r4, r4, #1".into());
     l.push(format!("JUMP #{top}"));
     l[top] = format!("JUMP_IF_NOT r6, #{}", l.len());
     l.push("BATCH_CLOSE".into());
-    // 3: each token attacks the seat its original was made for and is exiled
+    only_copies(&mut l, 3, "myriad-extras-are-copies");
+    // 3: each copy attacks the seat its original was made for and is exiled
     // at end of combat. A replacement that makes more tokens (CR 614.1a) makes
     // the same number for every seat, the copies of one original following it,
     // so the seat changes after every `r3` tokens.
-    l.push("COUNT_SET r2, s0, #0".into());
+    l.push("COUNT_SET r2, s1, #0".into());
     l.push("MAX r4, r4, #1".into());
     l.push("DIV r3, r2, r4".into());
     // Scoped wrong compile (CR 702.116a): one seat for each token, in order.
@@ -119,14 +146,14 @@ fn text() -> String {
     // Scoped wrong compile (CR 702.116a): the tokens are never exiled.
     let stay = crate::toggle::on("myriad-tokens-stay");
     if each && !stay {
-        l.push(format!("DELAY #{ROUTINE}, #0, #{}", KEY | HELD));
+        l.push(format!("DELAY #{ROUTINE}, #0, #{}", KEY | HELD | S1));
     }
     l.push(format!("NEXT #{head}"));
-    l[head] = format!("FOR_EACH_IN r5, s0, #{}", l.len());
+    l[head] = format!("FOR_EACH_IN r5, s1, #{}", l.len());
     if !each && !stay {
         // No token, no delayed trigger: `r1` lists the seats that got one.
         l.push(format!("JUMP_IF_NOT r1, #{}", l.len() + 2));
-        l.push(format!("DELAY #{ROUTINE}, #0, #{}", KEY | HELD));
+        l.push(format!("DELAY #{ROUTINE}, #0, #{}", KEY | HELD | S1));
     }
     l.push("RET".into());
     l.join("\n")
@@ -145,8 +172,8 @@ pub(crate) fn trigger_row() -> Result<TriggerRow, Refusal> {
         filter: gx_prog::filter::Filter::ANY,
         ops: routine::assemble_text(&text())?,
         words,
-        // 1 set register (`s0`, high nibble), 8 scalar registers.
-        regs: (1 << 4) | 8,
+        // 2 set registers (`s0` the batch, `s1` its copies), 8 scalar registers.
+        regs: (2 << 4) | 8,
         ..TriggerRow::default()
     })
 }

@@ -165,6 +165,7 @@ impl super::Mutation {
             Self::CrCompilePreventEach(m) => Some(super::cr_compile_prevent_each::toggle(m)),
             Self::LookTaken(m) => Some(super::look_taken::toggle(m)),
             Self::TokenSized(m) => Some(super::token_sized::toggle(m)),
+            Self::ShuffleThisWay(m) => Some(super::shuffle_this_way::toggle(m)),
             Self::CdaSplit(m) => super::cda_split::toggle(m),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
@@ -285,6 +286,7 @@ impl super::Mutation {
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
+            Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.

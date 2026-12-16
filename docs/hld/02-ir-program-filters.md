@@ -347,6 +347,10 @@ compare. Three readings of the design above:
   `FilterCx::event_ref` (`gx-core::filter_cx::event_ref`: the first member of the
   ability's event group, live or as its held last-known row has it); the routine
   keeps the group for it (`Filter::reads_event_object`).
+  `value` 4 (`Filter::SharesWith(CreatureTypes, Source)`; CR 205.3m, 608.2h) reads the
+  ability's source against `FilterCx::source_ref` (`gx-core::filter_cx::source_ref`:
+  live, else as the resolving ability's held last-known row has it). Compiled only at
+  a routine's filter site.
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered
@@ -1305,7 +1309,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COPY_STACK_OBJECT` | 0x53 | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack` | [707](../rules/707-copying.md) | [707](../rules/707-copying.md) |
 | `MELD` | 0x54 | `obj` | `obj` | `card` melded | `ZONE`, `PILE` | `ZoneMove` | [712](../rules/712-714-double-faced.md) | [712](../rules/712-714-double-faced.md) |
 | `MANIFEST` | 0x55 | `dst` | `obj` seat | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
-| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added (4 built: a library's own cards to its bottom in a random order) | `cause` move, destroy, sacrifice, discard, exile, put | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `LibraryRandomBottom`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
+| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added (4 built: a library's own cards to its bottom in a random order) | `cause` move, destroy, sacrifice, discard, exile, put (bit 8: keep the members' last-known images, bit 9 with destroy: it can't be regenerated, CR 701.19c) | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `LibraryRandomBottom`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
 | `PUT_ATTACHED` | 0x57 | `obj` card | `obj` seat it enters under | `obj` host | `ZONE`, `ORDER`, `ATTACH` | `ZoneMove`, `Attach` | [303](../rules/300-310-card-types.md) | new |
 | `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`, `FrameSet`, `PushSpell` | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
 | `DRAWN` | 0x59 | `dst` the card the last `DRAW` drew, left dead when that draw was replaced, drew nothing or has not run | - | - | none | none | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |

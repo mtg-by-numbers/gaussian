@@ -1,0 +1,52 @@
+# Four seats: a real Arcane instant that makes a token (Oracle id 40759025-91e1-4755-a8cf-0b68c8e9220f) is cast
+# with two real Arcane splice cards revealed together: one draws a card (Oracle id 14e23074-95b8-4477-b981-6231c19bacdc)
+# and one makes a player mill four (Oracle id fa0ef984-b4e0-4c48-978c-0648e49d53f5). Their caster chooses the mill first
+# (CR 702.47b): the top card is milled and the draw takes the fifth, not the
+# top card, and both splice cards stay in hand.
+scenario two-real-spliced-cards-resolve-in-the-order-their-caster-chose
+cites 702.47a 702.47b 612.10 601.2f
+source cr-rule 702.47a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Spirit Rite Stand-in" oracle 40759025-91e1-4755-a8cf-0b68c8e9220f
+def "Draw Splicer Stand-in" oracle 14e23074-95b8-4477-b981-6231c19bacdc
+def "Mill Splicer Stand-in" oracle fa0ef984-b4e0-4c48-978c-0648e49d53f5
+
+[setup]
+card p1 hand "Spirit Rite Stand-in" as @host
+card p1 hand "Draw Splicer Stand-in" as @draw
+card p1 hand "Mill Splicer Stand-in" as @mill
+mana p1 {W}{1}{U}{1}{U}
+card p1 library "Filler Card" as @top
+card p1 library "Filler Card" x 3
+card p1 library "Filler Card" as @fifth
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @host
+[expect]
+decision p1 choose
+[actions]
+p1 choose @draw
+p1 choose @mill
+p1 choose @mill
+p1 choose p1
+[expect]
+decision p1 priority main1
+pool p1 0
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @top graveyard
+zone @fifth hand
+zone @draw hand
+zone @mill hand
+count p1 graveyard 5

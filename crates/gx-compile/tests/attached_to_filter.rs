@@ -188,3 +188,30 @@ fn attached_to_matching_refuses_what_the_host_bits_cannot_say() {
         "engine:counter filter site"
     );
 }
+
+/// CR 509.3a, 603.2, 303.4, 608.2h: "attached to" the event's object or the source's host is one
+/// atom each; a candidate attached to a third object matches neither, and the host form only
+/// compiles in a routine (the host is read from the resolving ability's context).
+#[test]
+fn attached_to_a_named_object_compiles_to_one_atom() {
+    let st = Subtypes::default();
+    let ev = Filter::AttachedTo(ObjRef::EventSubject);
+    let f = compile_with(&ev, Site::Routine, &st, fills::ROUTINE).expect("event object");
+    assert_eq!((f.atoms_n, f.atoms[0].kind, f.atoms[0].cmp), (1, atom::ATTACHED_TO_EVENT_OBJECT, cmp::EQ));
+    assert!(f.needs & needs::ATTACHED != 0);
+    let cx = FilterCx { event_object: 0x0001_0009, ..FilterCx::default() };
+    assert!(pf::test(&f, &aura_cand(0x0001_0009), &cx));
+    assert!(!pf::test(&f, &aura_cand(0x0001_000a), &cx), "attached to a third creature");
+    assert!(!pf::test(&f, &aura_cand(0), &cx));
+
+    let host = Filter::AttachedTo(ObjRef::AttachedToSourceLki);
+    let h = compile_with(&host, Site::Routine, &st, fills::ROUTINE).expect("host");
+    assert_eq!((h.atoms[0].kind, h.atoms[0].cmp, h.atoms[0].value), (atom::HOST_REF, cmp::EQ, pf::host_ref::ATTACHED_TO_HOST));
+    assert!(h.reads_host_ref() && h.needs & needs::ATTACHED != 0);
+    let hx = FilterCx { host: pf::host_ref::HostRef { obj: 0x0001_0009, ..pf::host_ref::HostRef::EMPTY }, ..FilterCx::default() };
+    assert!(pf::test(&h, &aura_cand(0x0001_0009), &hx));
+    assert!(!pf::test(&h, &aura_cand(0x0001_000a), &hx));
+    let n = compile_with(&Filter::Not(Box::new(host.clone())), Site::Routine, &st, fills::ROUTINE).unwrap();
+    assert!(pf::test(&n, &aura_cand(0x0001_000a), &hx));
+    assert_eq!(compile_with(&host, Site::SpellTarget, &st, fills::TARGET).unwrap_err(), "engine:filter attached to atom");
+}

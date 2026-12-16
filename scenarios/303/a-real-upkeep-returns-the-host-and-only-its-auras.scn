@@ -1,0 +1,40 @@
+# A real Aura (Oracle id d9193641-a7f4-40d3-ac62-15015acece4e) returns its
+# host and the Auras attached to that host to their owners' hands at its
+# controller's upkeep (CR 303.4b, 301.5, 608.2h). Another Aura on the same host
+# comes back with it; an Aura on a different creature stays.
+scenario a-real-upkeep-returns-the-host-and-only-its-auras
+cites 303.4b
+source cr-rule 303.4b
+seats 4
+format commander
+tag attach trigger oracle multiplayer
+def "Stand-in Recall" oracle d9193641-a7f4-40d3-ac62-15015acece4e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sky Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @host
+card p2 battlefield "Stand-in Bear" as @other
+card p1 battlefield "Stand-in Recall" attached @host as @recall
+card p3 battlefield "Sky Mantle" attached @host as @onhost controller p3
+card p3 battlefield "Sky Mantle" attached @other as @onother controller p3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @host hand
+zone @onhost hand
+zone @recall hand
+zone @onother battlefield
+attached @onother @other

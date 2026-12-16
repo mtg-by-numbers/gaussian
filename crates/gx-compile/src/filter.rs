@@ -248,7 +248,7 @@ fn keyword_at(k: Keyword) -> Result<u32, Refusal> {
 
 /// Compiles `Filter::AttachedTo(o)` (CR 301.5, 303.4, 608.2c): permanent
 /// attached to the ability's source or an earlier/resolving target.
-fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+fn attached_to_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     let neg = neg ^ crate::toggle::on("attached-to-filter-inverted");
     match o {
         ObjRef::Source => Ok(Lit::Atom(
@@ -257,6 +257,25 @@ fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
             1,
         )),
         ObjRef::Target(i) => relation::attached_to(i, neg),
+        // CR 509.3a, 603.2: attached to the object the event names.
+        ObjRef::EventSubject => Ok(Lit::Atom(
+            if crate::toggle::on("attached-to-event-object-any") {
+                atom::ATTACHED_ANY
+            } else {
+                atom::ATTACHED_TO_EVENT_OBJECT
+            },
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            1,
+        )),
+        // CR 303.4, 608.2h: attached to the host the source has or last had.
+        ObjRef::AttachedToSourceLki if site == Site::Routine => {
+            let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+            Ok(if crate::toggle::on("attached-to-host-any") {
+                Lit::Atom(atom::ATTACHED_ANY, op, 1)
+            } else {
+                Lit::Atom(atom::HOST_REF, op, pf::host_ref::ATTACHED_TO_HOST)
+            })
+        }
         _ => Err("engine:filter attached to atom".into()),
     }
 }
@@ -457,7 +476,7 @@ pub(super) fn literal(
             Lit::Atom(atom::SUBTYPE, if neg { cmp::NE } else { cmp::EQ }, id)
         }
         Filter::SameObject(o) => same_object_lit(*o, neg, site)?,
-        Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
+        Filter::AttachedTo(o) => attached_to_lit(*o, neg, site)?,
         // CR 301.5, 303.4, 613: the host's own types, controller and combat status.
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,

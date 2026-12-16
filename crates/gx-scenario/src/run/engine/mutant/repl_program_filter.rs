@@ -55,6 +55,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-another-source-you-control-deals-one-more-damage"],
     ),
     (
+        M::ReplProgramFilterIgnored,
+        &["615.5"],
+        &["a-real-self-prevention-while-it-has-a-counter-stops-when-it-has-none"],
+    ),
+    (
         M::ReplAnotherForgotten,
         &["609.7"],
         &["a-real-another-source-you-control-deals-one-more-damage"],

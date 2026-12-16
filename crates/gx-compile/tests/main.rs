@@ -357,6 +357,7 @@ files! {
     shared_name = "shared_name.rs",
     shares_name = "shares_name.rs",
     shuffle_after_batch = "shuffle_after_batch.rs",
+    shuffle_this_way = "shuffle_this_way.rs",
     snow_mana = "snow_mana.rs",
     soulshift = "soulshift.rs",
     source_became_cost = "source_became_cost.rs",

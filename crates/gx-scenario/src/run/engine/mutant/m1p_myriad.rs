@@ -21,6 +21,10 @@ group! {
     /// Each token is paired with the next seat in the order made, so the copies
     /// a token doubler adds attack another seat (wrong, CR 702.116a, 614.1a).
     MyriadPairsByPosition,
+    /// A token a replacement adds in the batch, which is not a copy, is read as
+    /// one: it attacks a seat and is exiled with the copies (wrong, CR 702.116a,
+    /// 614.1a, 111.1).
+    MyriadExtrasAreCopies,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -54,6 +58,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.116a", "614.1a"],
         &["a-myriad-copy-under-a-token-doubler-attacks-the-seat-of-its-original"],
     ),
+    (
+        M::MyriadExtrasAreCopies,
+        &["702.116a", "614.1a"],
+        &["a-myriad-extra-token-is-not-a-copy-and-does-not-attack-or-leave"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -63,6 +72,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MyriadExilePerToken, "gx-compile::mech::myriad"),
     (M::MyriadGrantDropped, "gx-compile::layout::granted"),
     (M::MyriadPairsByPosition, "gx-compile::mech::myriad"),
+    (M::MyriadExtrasAreCopies, "gx-compile::mech::myriad"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -73,5 +83,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::MyriadExilePerToken => "myriad-exile-per-token",
         M::MyriadGrantDropped => "myriad-grant-dropped",
         M::MyriadPairsByPosition => "myriad-pairs-by-position",
+        M::MyriadExtrasAreCopies => "myriad-extras-are-copies",
     }
 }

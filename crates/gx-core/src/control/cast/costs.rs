@@ -453,12 +453,12 @@ fn guards_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     l: &Leg,
-) -> bool {
-    l.kind == leg::TAP_UNTAPPED
-        && super::convoke::tap_pay_face(cx, f).is_none()
+) -> Result<bool, StepError> {
+    Ok(l.kind == leg::TAP_UNTAPPED
+        && super::convoke::tap_pay_face(cx, f)?.is_none()
         // The wrong engine (scoped point `AltTapIgnoresMana`) offers every
         // permanent, one that leaves the mana unpayable among them.
-        && !gx_state::mutant::on("alt-tap-ignores-mana")
+        && !gx_state::mutant::on("alt-tap-ignores-mana"))
 }
 
 /// Stage `COSTS`'s list: one `CHOOSE` per candidate for the next pick
@@ -489,7 +489,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     }
     let l = super::forage_leg::offer(cx, (o, seat), l, picked)?;
-    if guards_mana(cx, f, &l) {
+    if guards_mana(cx, f, &l)? {
         let mut slots = [0u16; GUARD_MAX];
         let mut n = 0usize;
         let mut over = false;

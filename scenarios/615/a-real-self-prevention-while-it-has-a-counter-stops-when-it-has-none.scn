@@ -1,0 +1,35 @@
+# Four seats. A real creature (Oracle id cb0eb84d-b41b-4147-aa7c-089b7fabd835)
+# prevents damage to itself and loses one +1/+1 counter, but only while it has
+# a +1/+1 counter on it. With one counter, 5 damage is prevented and takes the
+# counter; with none, the next damage is dealt (CR 615.1, 615.5, 122.1).
+scenario a-real-self-prevention-while-it-has-a-counter-stops-when-it-has-none
+cites 615.5 615.1
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage counters oracle
+engine-only "the damage is an op from a real creature: a cast would only add the cast to a replacement the damage event meets"
+def "Stand-in Champion" oracle cb0eb84d-b41b-4147-aa7c-089b7fabd835
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Champion" as @champ counter +1/+1 1
+card p3 battlefield "Ember Drake" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake @champ 5
+
+[expect]
+zone @champ battlefield
+damage @champ 0
+counter @champ +1/+1 0
+
+[actions]
+p3 op DEAL_DAMAGE @drake @champ 1
+
+[expect]
+zone @champ battlefield
+damage @champ 1
+counter @champ +1/+1 0

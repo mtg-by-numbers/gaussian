@@ -506,11 +506,28 @@ pub(super) fn needs_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    cells: &mana::Supply,
+    mods: (&Pips, &Pips, &Pips),
+    command: bool,
+) -> Option<bool> {
+    listing_pays_granted(cx, seat, id, spell, cells, mods, (command, 0))
+}
+
+pub(super) fn listing_pays_granted<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
     cells: &mana::Supply,
     (inc, red, only): (&Pips, &Pips, &Pips),
-    command: bool,
+    (command, grants): (bool, u8),
 ) -> Option<bool> {
     let prog = cx.env.derive.prog;
     if !cx.env.flex_pips {
@@ -530,18 +547,11 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let have = seat_life(cx.g, seat);
     let life = spare_life(cx, seat, have);
     let mut with_convoke;
-    let (supply, gen_only) = if prog.has_casting()
-        && gx_view::chars::casting_active(prog, card, face).any(|c| c.tap_pay() || c.delve())
-    {
+    let tp = super::convoke::TapPay(card, face, prog.has_casting(), grants);
+    let (supply, gen_only) = if tp.has(prog, true) {
         with_convoke = *cells;
-        let g = super::convoke::units_without(
-            cx,
-            (card, face),
-            (seat, admit),
-            Some(slot),
-            &mut with_convoke,
-        )
-        .unwrap_or(0);
+        let g = super::convoke::units_without(cx, tp, (seat, admit), Some(slot), &mut with_convoke)
+            .unwrap_or(0);
         (&with_convoke, g)
     } else {
         (cells, 0)

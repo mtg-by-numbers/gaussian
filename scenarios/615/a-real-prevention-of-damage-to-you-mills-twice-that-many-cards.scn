@@ -1,0 +1,36 @@
+# Four seats. A real permanent (Oracle id 92380c57-0a92-48eb-b562-2be149b5792a)
+# under p2 prevents damage to its controller, who mills twice that many cards.
+# p3's 3 damage to p2 mills 6 of p2's 10 cards, from the top, and costs no
+# life; the same damage to p1 is dealt as usual and p1 mills nothing
+# (CR 615.1, 615.5, 701.17a).
+scenario a-real-prevention-of-damage-to-you-mills-twice-that-many-cards
+cites 615.5 701.17a
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage mill oracle
+engine-only "the damage is an op from a real creature: a cast would only add the cast to a replacement the damage event meets"
+def "Stand-in Flyer" oracle 92380c57-0a92-48eb-b562-2be149b5792a
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p2 battlefield "Stand-in Flyer"
+card p3 battlefield "Ember Drake" as @drake
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake p2 3
+p3 op DEAL_DAMAGE @drake p1 3
+
+[expect]
+life p2 40
+life p1 37
+count p1 graveyard 0
+count p1 library 10
+count p2 graveyard 6
+count p2 library 4

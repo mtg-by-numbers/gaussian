@@ -4,6 +4,7 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Result { phase: After, result: r, index: 0 }` of an earlier `Move` of one target `i` to exile, a graveyard or the battlefield | `ObjRef::TargetBecame(i)` | 400.7, 608.2c |
+//! | `Result { phase: After, result: r, index: 0 }` of a `Move` of one target made by the action of a `PayCost`, read in the `then` of an `If` on `PaymentChosen` of that payment | `ObjRef::TargetBecame(i)` | 118.1, 400.7, 608.2c |
 //! | `Result { phase: Before, result: r, index: 0 }` of an earlier `Move` of one target `i`, a card in a graveyard, to a hand | `ObjRef::Target(i)` | 608.2c |
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
 //! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
@@ -391,13 +392,22 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
 fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
+    // The moves of each payment made so far: `(its result id, moves)`.
+    let mut paid: Vec<(i64, Seen)> = Vec::new();
     for (j, inst) in ins.iter().enumerate() {
-        if let Some(new) = mark(inst, seen, to)? {
+        let gate = paid_gate(inst).and_then(|k| paid.iter().find(|(id, _)| *id == k));
+        let marked = match gate {
+            Some((_, moves)) => mark(inst, &[seen.as_slice(), moves].concat(), to)?,
+            None => mark(inst, seen, to)?,
+        };
+        if let Some(new) = marked {
             out[j] = new;
             changed = true;
         }
         if let Some((id, slot, hand)) = moved_target(inst) {
             seen.push((id, slot, u8::from(hand)));
+        } else if let Some(moves) = paid_moves(inst) {
+            paid.push(moves);
         } else if let Some(id) = manifest_result(inst) {
             let n = seen.iter().filter(|e| e.2 == MADE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, MADE));
@@ -631,6 +641,35 @@ fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
         _ => return None,
     };
     Some((a.get("result")?.int()?, slot, hand))
+}
+
+/// The result id of the payment an `If` tests with `PaymentChosen`.
+fn paid_gate(inst: &Value) -> Option<i64> {
+    let c = args(inst).get("condition")?;
+    (kind(inst) == Some("If") && kind(c) == Some("PaymentChosen")).then(|| args(c).int())?
+}
+
+/// The result id of a payment whose own action moves one target
+/// (CR 118.1, 608.2c), and those moves. Only the `then` of an `If` on that
+/// payment reads what they made: a declined payment moves nothing.
+fn paid_moves(inst: &Value) -> Option<(i64, Seen)> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    if kind(op) != Some("PayCost") {
+        return None;
+    }
+    let parts = args(op).get("cost")?.get("parts")?.arr()?;
+    let moves: Vec<_> = parts
+        .iter()
+        .filter_map(|p| p.get("PlayerAction")?.get("body")?.get("instructions")?.arr())
+        .flatten()
+        .filter_map(moved_target)
+        .map(|(id, slot, hand)| (id, slot, u8::from(hand)))
+        .collect();
+    (!moves.is_empty()).then_some((a.get("result")?.int()?, moves))
 }
 
 /// The target slot of a `Target { index: 0, slot }` reference.

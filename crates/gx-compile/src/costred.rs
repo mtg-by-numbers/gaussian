@@ -131,7 +131,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
             code
         }
         Scale::PerSourceCounter(_) => return Err("engine:cost modifier counter".into()),
-        Scale::PerControlled(_) | Scale::PerCommanderCast => 0,
+        Scale::PerControlled(_) | Scale::PerCommanderCast | Scale::GrantConvoke => 0,
     };
     let per_type = match m.scale {
         Scale::PerControlled(t) if !m.increase => 1u16 << crate::filter::type_bit(t),
@@ -141,6 +141,13 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         }
         _ => 0,
     };
+    let grant = match m.scale {
+        Scale::GrantConvoke => costmod::grant::CONVOKE,
+        _ => 0,
+    };
+    if grant != 0 && (m.increase || m.coloured_only || pips != [0; 8]) {
+        return Err("engine:cost modifier grant pips".into());
+    }
     // A coloured-only mark on an increase has no meaning: refused.
     if m.coloured_only && (m.increase || pips[GENERIC] != 0) {
         return Err("engine:cost modifier coloured only".into());
@@ -149,6 +156,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         flags: who | flags_of(m, command, other),
         per_counter,
         per_type,
+        grant,
         pips,
         filter,
     });

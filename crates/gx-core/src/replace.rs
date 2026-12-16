@@ -36,6 +36,7 @@ mod regen;
 mod rider;
 mod shield;
 mod source;
+mod then;
 mod tokens;
 pub(crate) mod unearth;
 mod values;
@@ -360,6 +361,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             result::SKIPPED
         }
         routine::PREVENT if counters::is_rider(id) => counters::prevent_and_change(rows, at, arg)?,
+        routine::PREVENT if then::is_then(id) => then::apply(g, ch, rows, at, arg)?,
         routine::PREVENT => {
             // Engine point (CR 615.10): a fixed amount prevents the whole event.
             let left = if arg == routine::ALL || gx_state::mutant::on("prevent-amount-whole") {

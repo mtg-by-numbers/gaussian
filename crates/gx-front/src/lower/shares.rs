@@ -28,6 +28,8 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
         r @ ObjRef::EventSubject if prop == SharedProp::CreatureTypes => {
             Ok(Filter::SharesWith(prop, r))
         }
+        // CR 205.3m, 608.2h: a creature type shared with the source itself, now or last known.
+        r @ ObjRef::Source if prop == SharedProp::CreatureTypes => Ok(Filter::SharesWith(prop, r)),
         _ => Err(shape("shares with a reference")),
     }
 }

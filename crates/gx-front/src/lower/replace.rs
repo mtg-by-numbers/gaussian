@@ -66,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/10";
+pub const VERSION: &str = "replace/11";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -95,7 +95,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
     let event = x.get("event")?;
     let r = if let Some(damage) = event.get("Damage") {
-        prevent_combat_damage(damage, x).or_else(|| prevent_counters(damage, x))?
+        prevent_combat_damage(damage, x)
+            .or_else(|| prevent_counters(damage, x))
+            .or_else(|| super::replace_then::prevent_then(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
         dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
@@ -235,20 +237,7 @@ fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
     let objects = filter::filter(field(damage, "recipients").get("Objects")?).ok()?;
     let op = field(args(second), "operation");
     let rider = match kind(op)? {
-        "RemoveCounters" => {
-            let [r] = field(args(op), "removals").arr()? else {
-                return None;
-            };
-            let one = field(field(field(r, "amount"), "Count"), "Exactly");
-            let ok = kind(one) == Some("Constant")
-                && args(one).int() == Some(1)
-                && kind(field(r, "player")) == Some("AbilityController")
-                && is_plus_one(field(r, "kind"))
-                && matches!(field(r, "selection"), Value::Null)
-                && objects_are(field(r, "recipients"), "Source")
-                && objects == Filter::SameObject(ObjRef::Source);
-            ok.then_some(CounterRider::RemoveOne)?
-        }
+        "RemoveCounters" => remove_rider(op, &objects)?,
         "PutCounters" => {
             let [p] = field(args(op), "placements").arr()? else {
                 return None;
@@ -272,6 +261,27 @@ fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
         objects,
         kind: dk,
         rider,
+    })
+}
+
+/// The rider of a `RemoveCounters` `op`: one +1/+1 counter from this
+/// permanent, or "that many" (the damage prevented, CR 615.5).
+fn remove_rider(op: &Value, objects: &Filter) -> Option<CounterRider> {
+    let [r] = field(args(op), "removals").arr()? else {
+        return None;
+    };
+    let one = field(field(field(r, "amount"), "Count"), "Exactly");
+    let many = kind(one) == Some("EventAmount");
+    let ok = (many || (kind(one) == Some("Constant") && args(one).int() == Some(1)))
+        && kind(field(r, "player")) == Some("AbilityController")
+        && is_plus_one(field(r, "kind"))
+        && matches!(field(r, "selection"), Value::Null)
+        && objects_are(field(r, "recipients"), "Source")
+        && *objects == Filter::SameObject(ObjRef::Source);
+    ok.then_some(if many {
+        CounterRider::RemoveThatMany
+    } else {
+        CounterRider::RemoveOne
     })
 }
 

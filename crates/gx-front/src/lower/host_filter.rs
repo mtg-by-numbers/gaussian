@@ -4,9 +4,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use gx_ir::filter::{Filter, Zone};
+use gx_ir::filter::{Filter, ObjRef, Zone};
 
-use super::filter::{and, filter, object_kind, scope};
+use super::filter::{and, filter, obj_ref, object_kind, scope, target_index};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 
@@ -24,4 +24,26 @@ pub(super) fn lower(set: &Value) -> Result<Filter, Refusal> {
     let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
     let f = filter(a.get("filter").unwrap_or(&Value::Null))?;
     Ok(Filter::AttachedToMatching(Box::new(and(k, f))))
+}
+
+/// Permanents attached to the source, a target, a named object or a matching host (CR 301.5, 303.4, 608.2c).
+pub(super) fn attached_to(v: &Value) -> Result<Filter, Refusal> {
+    let target = if kind(v) == Some("SameObject") {
+        args(v)
+    } else {
+        v
+    };
+    let obj = match kind(target) {
+        Some("Source") => ObjRef::Source,
+        Some("Target") => ObjRef::Target(target_index(args(target))?),
+        Some("InSet") => return lower(args(target)),
+        // CR 509.3a, 603.2: the block pair's other creature; CR 608.2h, 303.4: the
+        // source's host now or last known. Any other object stays refused.
+        Some("BlockPair" | "AttachedToCurrentOrLastKnown") => match obj_ref(target)? {
+            o @ (ObjRef::EventSubject | ObjRef::AttachedToSourceLki) => o,
+            _ => return Err(shape("attached to")),
+        },
+        _ => return Err(shape("attached to")),
+    };
+    Ok(Filter::AttachedTo(obj))
 }

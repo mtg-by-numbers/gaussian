@@ -120,6 +120,7 @@ pub struct Work {
     d_policy: Vec<f32>,
     d: [Vec<f32>; 4],
     qsc: QScratch,
+    zeros: Vec<f32>,
 }
 
 impl Work {
@@ -204,11 +205,11 @@ fn narrow(
 
 /// What a pool or the context sums: `x`, or under `q` its integers (in
 /// `buf`), whose sums are exact.
-fn summed<'a>(q: Option<&Quant>, x: &'a [f32], buf: &'a mut Vec<f32>) -> &'a [f32] {
+fn summed<'a>(lv: Level, q: Option<&Quant>, x: &'a [f32], buf: &'a mut Vec<f32>) -> &'a [f32] {
     if q.is_none() {
         return x;
     }
-    quant::ints(x, buf);
+    quant::ints_at(lv, x, buf);
     buf
 }
 
@@ -229,7 +230,7 @@ fn board(
     };
     let n = x.objs * emb_w;
     w.feats_f32.resize(x.feats.len(), 0.0);
-    expand_u7(&x.feats, &mut w.feats_f32);
+    k::expand_u7(lv, &x.feats, &mut w.feats_f32)?;
     let (emb, emb_m) = (zero(&mut w.emb, n), zero(&mut w.emb_m, n));
     act(
         lv,
@@ -240,7 +241,7 @@ fn board(
         (&mut w.pre, &mut w.qsc),
         (emb, emb_m),
     )?;
-    let src = summed(q, &w.emb, &mut w.pre);
+    let src = summed(lv, q, &w.emb, &mut w.pre);
     layer::pool(
         lv,
         src,
@@ -296,7 +297,7 @@ fn trunk(
         (&mut w.pre, &mut w.qsc),
         (h, h_m),
     )?;
-    let src = summed(q, &w.h, &mut w.pre);
+    let src = summed(lv, q, &w.h, &mut w.pre);
     layer::context(lv, src, hid, zero(&mut w.ctx_raw, hid))?;
     let ctx = zero(&mut w.pre, hid);
     narrow(lv, q, &w.ctx_raw, c.ctx, ctx, zero(&mut w.ctx_m, hid))?;
@@ -450,6 +451,7 @@ fn pass(
         c.value,
         &mut w.shares,
         &mut w.d_logits,
+        &mut w.zeros,
     )?;
     if !policy {
         return Ok(Loss { value, policy: 0.0 });
@@ -462,6 +464,7 @@ fn pass(
         c.policy,
         &mut w.probs,
         &mut w.d_policy,
+        &mut w.zeros,
     )?;
     Ok(Loss { value, policy })
 }

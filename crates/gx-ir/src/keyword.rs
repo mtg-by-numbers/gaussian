@@ -250,6 +250,17 @@ pub enum Keyword {
     /// 702.52a: dredge N, a replacement of the owner's draw that works from
     /// a graveyard (CR 702.52b: only with at least N cards in the library).
     Dredge(u8),
+    // #3498 splice (D-LABEL append)
+    /// 702.47a: splice onto a quality: as its owner casts a spell passing
+    /// `onto` (a subtype, or instant or sorcery), they may reveal this card
+    /// from hand and pay `cost` as an additional cost to add its text to that
+    /// spell (612.10). Only a mana `cost` compiles.
+    Splice {
+        /// The quality of the spell this card may be spliced onto.
+        onto: Box<crate::filter::Filter>,
+        /// The splice cost.
+        cost: Box<crate::cost::Cost>,
+    },
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

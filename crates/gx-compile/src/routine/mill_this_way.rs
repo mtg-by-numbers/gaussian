@@ -431,15 +431,19 @@ pub(super) fn fold(
 pub(super) fn uses_set(e: &gx_ir::effect::Effect, t: &Text<'_>) -> bool {
     matches!(
         e,
-        gx_ir::effect::Effect::Move(..) | gx_ir::effect::Effect::Destroy(_)
+        gx_ir::effect::Effect::Move(..)
+            | gx_ir::effect::Effect::Destroy(_)
+            | gx_ir::effect::Effect::DestroyNoRegen(_)
     ) && t.this_way.read()
         && !t.this_way.returns()
 }
 
 /// Compiles `Destroy(s)` that a later instruction reads: collects into a set
-/// register and destroys at once via `MOVE_SET` (CR 701.8a, 608.2h).
+/// register and destroys at once via `MOVE_SET` (CR 701.8a, 608.2h); `no_regen`
+/// sets cause bit 9, a destroy no regeneration shield replaces (CR 701.19c).
 pub(super) fn destroy_this_way(
     s: &ObjSet,
+    no_regen: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -452,11 +456,25 @@ pub(super) fn destroy_this_way(
     collect_into(s, reg, c, t)?;
     c.regs = c.regs.max(t.next);
     t.next = mark;
-    let cause = 1u16 | t.this_way.lki_flag();
+    let cause = 1u16 | t.this_way.lki_flag() | if no_regen { 0x200 } else { 0 };
     t.lines.push(format!("MOVE_SET s{reg}, #3, #{cause}"));
     sacrifice::record_this_way(t);
     t.this_way.note_yours();
     Ok(())
+}
+
+/// Compiles `DestroyNoRegen(s)`: the set form when a later instruction reads it
+/// (cause bit 9), else one `DESTROY_NO_REGEN` per object (CR 701.8a, 701.19c).
+pub(super) fn no_regen(
+    s: &ObjSet,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.this_way.read() {
+        return destroy_this_way(s, true, c, t);
+    }
+    super::each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)
 }
 
 /// `Count(MovedBefore(k, f))` (`fold = None`), `Sum` (`Some(("ADD", p))`) or

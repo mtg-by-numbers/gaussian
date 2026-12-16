@@ -42,6 +42,22 @@ pub enum CounterRider {
     RemoveOne,
     /// Put one counter for each 1 damage prevented.
     PutPerPrevented,
+    // #2726 (D-LABEL append)
+    /// Remove one counter for each 1 damage prevented (at most the counters it
+    /// has); with the damage of simultaneous sources summed (CR 615.5, 122.1).
+    RemoveThatMany,
+}
+
+/// What a [`Repl::PreventDamageThen`](crate::ability::Repl::PreventDamageThen)
+/// does with the damage it prevented (CR 615.5). #2726.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DamageThen {
+    /// The controller gains that much life.
+    GainLife,
+    /// The controller mills `n` times that many cards (CR 701.17a).
+    Mill(u8),
+    /// The controller exiles that many cards from the top of their library.
+    ExileTop,
 }
 
 /// The destination of a [`Repl::RedirectDamage`] (CR 614.9). #3479.

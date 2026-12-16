@@ -50,6 +50,7 @@ pub(super) fn row(
             flags,
             per_counter: x.per_counter,
             per_type: 0,
+            grant: 0,
             pips: pips(&x.pips, false)?,
             filter,
         });

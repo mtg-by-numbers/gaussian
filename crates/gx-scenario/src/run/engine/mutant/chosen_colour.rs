@@ -11,10 +11,19 @@ group! {
     UntilEndOfTurnNeverEnds,
     /// A colour set with no end stops in the cleanup step (wrong, CR 611.2a).
     NoEndStopsInCleanup,
+    /// A choice of colours loses the white, blue and black it chose (wrong, CR 105.3, 613.1e).
+    ColoursWubDropped,
+    /// A choice of colours loses the red and green it chose (wrong, CR 105.3, 613.1e).
+    ColoursRgDropped,
+    /// After none of white, blue and black, the choice also offers none of red and green
+    /// (wrong, CR 105.3: at least one colour).
+    ColoursNoneOffered,
 }
 
 const CHOSEN: &str = "a-real-becomes-the-colour-chosen-sets-that-colour-only";
 const CLEANUP: &str = "a-real-becomes-the-colour-chosen-until-end-of-turn-ends-in-cleanup";
+const BOTH: &str = "a-real-colours-of-your-choice-set-the-colours-of-both-decisions";
+const NONE: &str = "a-real-colours-of-your-choice-never-offer-the-empty-set";
 const KEEPS: &str = "a-real-becomes-the-colour-chosen-with-no-end-holds-next-turn";
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -24,12 +33,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::EveryListWhite, &["613.1e"], &[CHOSEN]),
     (M::UntilEndOfTurnNeverEnds, &["613.1e"], &[CLEANUP]),
     (M::NoEndStopsInCleanup, &["613.1e"], &[KEEPS]),
+    (M::ColoursWubDropped, &["613.1e"], &[BOTH]),
+    (M::ColoursRgDropped, &["613.1e"], &[BOTH]),
+    (M::ColoursNoneOffered, &["613.1e"], &[NONE]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
     (M::EveryListWhite, "gx-front::lower::lanes::sb_colour"),
     (M::UntilEndOfTurnNeverEnds, "gx-front::lower::lanes::sb_colour"),
     (M::NoEndStopsInCleanup, "gx-front::lower::lanes::sb_colour"),
+    (M::ColoursWubDropped, "gx-front::lower::lanes::sb_colour"),
+    (M::ColoursRgDropped, "gx-front::lower::lanes::sb_colour"),
+    (M::ColoursNoneOffered, "gx-front::lower::lanes::sb_colour"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -38,5 +53,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::EveryListWhite => "chosen-colour-arm-white",
         M::UntilEndOfTurnNeverEnds => "chosen-colour-duration-dropped",
         M::NoEndStopsInCleanup => "chosen-colour-indefinite-eot",
+        M::ColoursWubDropped => "chosen-colours-wub-dropped",
+        M::ColoursRgDropped => "chosen-colours-rg-dropped",
+        M::ColoursNoneOffered => "chosen-colours-none-offered",
     }
 }

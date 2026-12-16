@@ -368,3 +368,37 @@ fn large_policy_weights_use_dynamic_shift_and_match_integer_net() {
         assert!((a - b).abs() < 1e-5, "from_net policy mismatch: {a} vs {b}");
     }
 }
+
+#[test]
+fn refresh_and_stacked_qat_match_reference_bits_at_every_level() {
+    use gx_train::quant::{self, QScratch, StackedOut};
+    let (p1, p2) = (Params::init(9), Params::init(11));
+    let qn = Quant::new(&p2).expect("new");
+    let grid = |n, s| (0..n).map(|i| ((i * s) % 128) as f32 / 127.0).collect::<Vec<_>>();
+    let x_f = grid(2 * gx_infer::mlp::OBJ, 37);
+    let x_t = grid(4 * p2.dims.dense()[Layer::Trunk as usize].0, 19);
+    let (mut yr, mut mr, mut ir) = (vec![0.0; 2 * p2.dims.emb], vec![false; 2 * p2.dims.emb], vec![]);
+    qn.act(Level::SCALAR, Layer::Obj, &x_f, 2, &mut yr, &mut mr).expect("act");
+    quant::ints(&yr, &mut ir);
+    let (mut ytr, mut mtr, mut zr) = (vec![0.0; 4 * p2.dims.hid], vec![false; 4 * p2.dims.hid], vec![0.0; 4]);
+    qn.act(Level::SCALAR, Layer::Trunk, &x_t, 4, &mut ytr, &mut mtr).expect("trunk");
+    qn.logits(Level::SCALAR, Layer::Value, &ytr, 4, &mut zr).expect("logits");
+    for lv in Level::detect().available() {
+        let mut q = Quant::new(&p1).expect("init");
+        q.refresh_at(lv, &p2, true, None).expect("refresh_at");
+        assert_eq!(q.deq.digest(), qn.deq.digest(), "{}", lv.name());
+        let (mut ql, mut dw, mut db) = (q.layers[0].clone(), vec![], vec![]);
+        Quant::refresh_layer_into(lv, &p2, 0, &mut ql, &mut dw, &mut db).expect("layer_into");
+        assert_eq!((ql.w, ql.bias, ql.mult, ql.shift), (qn.layers[0].w.clone(), qn.layers[0].bias.clone(), qn.layers[0].mult, qn.layers[0].shift));
+        assert_eq!((dw.as_slice(), db.as_slice()), qn.deq.layer(Layer::Obj));
+        let (mut y, mut mk, mut iv, mut sc) = (vec![0.0; yr.len()], vec![false; mr.len()], vec![], QScratch::default());
+        let out = StackedOut { y: &mut y, mask: &mut mk, ints: Some(&mut iv) };
+        q.act_stacked(lv, Layer::Obj, (&x_f, 2), out, &mut sc, |_| Ok(())).expect("stacked");
+        assert_eq!((&y, &mk, &iv), (&yr, &mr, &ir));
+        let (mut yt, mut mt, mut z) = (vec![0.0; ytr.len()], vec![false; mtr.len()], vec![0.0; 4]);
+        let out = StackedOut { y: &mut yt, mask: &mut mt, ints: None };
+        q.act_stacked(lv, Layer::Trunk, (&x_t, 4), out, &mut sc, |_| Ok(())).expect("trunk_s");
+        q.logits_from_last_u8(lv, Layer::Value, 4, &mut z, &mut sc).expect("logits_last");
+        assert_eq!((&yt, &mt, &z), (&ytr, &mtr, &zr));
+    }
+}

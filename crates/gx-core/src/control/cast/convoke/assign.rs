@@ -179,8 +179,8 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
     }
 
     fn load(&mut self, cf: FrameRef, at: usize, stage: bool) -> Option<Loaded> {
-        let (card, face) = frame_card(self.0, cf)?;
-        let (recs, nr) = collect_records(self.0.env.derive.prog, card, face);
+        let tp = grant::frame_info(self.0, cf, false).ok()??;
+        let (recs, nr) = grant::collect(self.0.env.derive.prog, tp);
         let rs = recs.get(..nr).filter(|r| !r.is_empty())?;
         let plan = self.0.read_plan(cf.at as usize).saturating_pips();
         let (mut al, mut n) = ([0u8; MAX + 1], 0usize);

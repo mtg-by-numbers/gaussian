@@ -201,22 +201,6 @@ pub(crate) fn paid_object(v: &Value, (phase, view): (&str, &str)) -> Option<u8> 
     Some(k)
 }
 
-/// Permanents attached to the source, a target or a matching host (CR 301.5, 303.4, 608.2c).
-fn attached_to(v: &Value) -> Result<Filter, Refusal> {
-    let target = if kind(v) == Some("SameObject") {
-        args(v)
-    } else {
-        v
-    };
-    let obj = match kind(target) {
-        Some("Source") => ObjRef::Source,
-        Some("Target") => ObjRef::Target(target_index(args(target))?),
-        Some("InSet") => return super::host_filter::lower(args(target)),
-        _ => return Err(shape("attached to")),
-    };
-    Ok(Filter::AttachedTo(obj))
-}
-
 /// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
 /// became in the zone it moved to (CR 400.7: "not the card this became in the
 /// graveyard", 400.7e, 603.6). The second only lowers inside a trigger on the
@@ -523,7 +507,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         },
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
-        Some("AttachedTo") => attached_to(a)?,
+        Some("AttachedTo") => super::host_filter::attached_to(a)?,
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
         Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
         // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a card type with an earlier target.

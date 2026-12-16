@@ -112,7 +112,7 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let bar = bar(cx, f)?;
     let t = cx.read_plan(f.at as usize);
     let admit = super::admit::admit(cx, f)?;
-    let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
+    let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
     activate::try_list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink)?;
     let abilities = sink.count();
     super::cast::convoke::list(cx, f, seat, sink)?;
@@ -193,7 +193,7 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // and leaves the total unpayable is not an answer (601.2g).
             let t = cx.read_plan(f.at as usize);
             let admit = super::admit::admit(cx, f)?;
-            let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
+            let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
             if !activate::try_lists(cx, seat, bar, &t, (admit, tap_pay), (slot, i))? {
                 return Err(StepError::OutOfRange);
             }

@@ -391,3 +391,29 @@ fn a_return_of_no_exile_under_an_intervening_if_refuses() {
         assert_eq!(e, vec!["shape:this way source".to_string()]);
     }
 }
+
+/// "When this enters, you may return target Equipment card from your graveyard
+/// to the battlefield. If you do, you may attach it to this creature" (the
+/// move is the payment's own action).
+const PAID_RETURN: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":[{"args":"Equipment","kind":"Subtype"},{"args":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}},"kind":"InZone"}],"kind":"AllOf"},"kind":{"Object":{"kind":"Card","zones":["Graveyard"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"operation":{"args":{"cost":{"parts":[{"PlayerAction":{"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"}]},"player":{"kind":"AbilityController"}}}]},"optional":true,"player":{"kind":"AbilityController"}},"kind":"PayCost"},"result":1},"kind":"Effect"},{"args":{"condition":{"args":1,"kind":"PaymentChosen"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"attachments":{"args":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"},"kind":"One"},"host":{"kind":"Source"}},"kind":"Attach"},"result":4294967295},"kind":"Effect"}]},"decider":{"kind":"AbilityController"}},"kind":"Optional"}]}},"kind":"If"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":5},{"Color":"White"}],"power_toughness":[4,6],"subtypes":["Human","Soldier"],"supertypes":[]},"name":"Auriok Survivors","schema_version":240}"#;
+
+/// CR 608.2c, 400.7: what the payment's own move made is read in the `If` of
+/// that payment, as the object target 0 became.
+#[test]
+fn a_move_made_by_a_payment_is_read_where_the_payment_was_made() {
+    let Some(r) = judge(PAID_RETURN) else {
+        return;
+    };
+    let s = shown(&r.expect("the paid return and the attach lower"));
+    assert!(s.contains("TargetBecame(0)"), "{s}");
+}
+
+/// A read outside an `If` of that payment finds no object a declined payment
+/// made, so the card keeps its refusal (the shared lowering's).
+#[test]
+fn a_move_made_by_a_payment_is_not_read_without_the_payment() {
+    let card = edited(PAID_RETURN, r#""args":1,"kind":"PaymentChosen""#, r#""args":7,"kind":"PaymentChosen""#);
+    if let Some(e) = refused(&card) {
+        assert_eq!(e, vec!["CostPart::PlayerAction".to_string()]);
+    }
+}

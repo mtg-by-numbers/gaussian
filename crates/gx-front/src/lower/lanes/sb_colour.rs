@@ -53,22 +53,23 @@ fn empty(v: &Value) -> bool {
     matches!(v, Value::Null | Value::Bool(false)) || v.arr().is_some_and(<[Value]>::is_empty)
 }
 
-/// Whether instruction `inst` is the controller's choice of any one colour
-/// whose result no instruction reads.
-fn colour_choice(inst: &Value) -> bool {
+/// How instruction `inst` is the controller's choice of colours whose result
+/// no instruction reads: `Some(false)` for any one colour, `Some(true)` for
+/// "the colour or colours of your choice" (at least one, no listed options).
+fn colour_choice(inst: &Value) -> Option<bool> {
     if kind(inst) != Some("Effect") {
-        return false;
+        return None;
     }
     let a = args(inst);
     let op = at(a, "operation");
     if kind(op) != Some("ChooseValue") {
-        return false;
+        return None;
     }
     let unused = at(a, "result")
         .uint()
         .or_else(|| at(a, "result").int().and_then(|i| u64::try_from(i).ok()));
     if !unused.is_some_and(|r| r >= UNUSED) {
-        return false;
+        return None;
     }
     let o = args(op);
     let chooser = at(o, "choosers");
@@ -76,19 +77,30 @@ fn colour_choice(inst: &Value) -> bool {
         || kind(chooser) != Some("One")
         || kind(args(chooser)) != Some("AbilityController")
     {
-        return false;
+        return None;
     }
     let t = at(o, "terms");
-    let one = at(at(at(t, "count"), "Exactly"), "args").int() == Some(1)
-        && kind(at(at(t, "count"), "Exactly")) == Some("Constant");
+    if !["except", "ordered", "random", "secret", "unchosen"]
+        .iter()
+        .all(|k| empty(at(t, k)))
+    {
+        return None;
+    }
+    let count = |k: &str| {
+        let n = at(at(t, "count"), k);
+        (kind(n) == Some("Constant") && at(n, "args").int() == Some(1)).then_some(())
+    };
     let any = matches!(at(t, "options").arr(), Some([x]) if kind(x) == Some("Term")
         && at(args(x), "family").str() == Some("ChoosableColor")
         && at(args(x), "form").str() == Some("AnyColor")
         && empty(at(args(x), "operands")));
-    one && any
-        && ["except", "ordered", "random", "secret", "unchosen"]
-            .iter()
-            .all(|k| empty(at(t, k)))
+    if any && count("Exactly").is_some() {
+        Some(false)
+    } else if empty(at(t, "options")) && count("AtLeast").is_some() {
+        Some(true)
+    } else {
+        None
+    }
 }
 
 /// Whether `v` is a `ChosenColor` change (CR 613.1e).
@@ -136,15 +148,15 @@ fn reads(v: &Value, colour: &mut bool, other: &mut bool) {
     }
 }
 
-/// `v` with every `Chosen(Color)` read, and every `ChosenColor` change, as the
-/// colour `c`.
-fn named(v: &Value, c: &str) -> Value {
+/// `v` with every `Chosen(Color)` read as the colour `cs[0]` and every
+/// `ChosenColor` change as the colours `cs`.
+fn named(v: &Value, cs: &[&str]) -> Value {
     match v {
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| named(x, c)).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| named(x, cs)).collect()),
         Value::Obj(kv) if v.get("changes").is_some_and(has_chosen) => {
             Value::Obj(
                 kv.iter()
-                    .map(|(k, x)| (k.clone(), lasts(k, named(x, c))))
+                    .map(|(k, x)| (k.clone(), lasts(k, named(x, cs))))
                     .collect(),
             )
         }
@@ -154,15 +166,15 @@ fn named(v: &Value, c: &str) -> Value {
                 Value::Obj(vec![
                     (
                         "colors".to_owned(),
-                        Value::Arr(vec![Value::Str(
-                            // Wrong on purpose (test-only): every list reads white.
-                            if crate::toggle::on("chosen-colour-arm-white") {
-                                "White"
-                            } else {
-                                c
-                            }
-                            .to_owned(),
-                        )]),
+                        Value::Arr(
+                            cs.iter()
+                                .map(|c| {
+                                    // Wrong on purpose (test-only): every list reads white.
+                                    let white = crate::toggle::on("chosen-colour-arm-white");
+                                    Value::Str(if white { "White" } else { c }.to_owned())
+                                })
+                                .collect(),
+                        ),
                     ),
                     (
                         "mode".to_owned(),
@@ -174,45 +186,95 @@ fn named(v: &Value, c: &str) -> Value {
         ]),
         Value::Obj(_) if kind(v) == Some("Chosen") && args(v).str() == Some("Color") => {
             Value::Obj(vec![
-                ("args".to_owned(), Value::Str(c.to_owned())),
+                ("args".to_owned(), Value::Str(cs[0].to_owned())),
                 ("kind".to_owned(), Value::Str("Color".to_owned())),
             ])
         }
-        Value::Obj(kv) => Value::Obj(kv.iter().map(|(k, x)| (k.clone(), named(x, c))).collect()),
+        Value::Obj(kv) => Value::Obj(kv.iter().map(|(k, x)| (k.clone(), named(x, cs))).collect()),
         x => x.clone(),
     }
 }
 
 /// The colour choice at `ins[at]` and the instructions after it up to the
 /// last that names the choice, if they are the shape: how many instructions
-/// it takes, and their lowering.
-fn matched(ins: &[Value], at: usize) -> Option<usize> {
-    if !colour_choice(ins.get(at)?) {
-        return None;
-    }
+/// it takes, and whether the choice is of one or more colours. A choice of
+/// more colours is read only by `ChosenColor` changes: a `Chosen(Color)` read
+/// names one colour, so it keeps the refusal.
+fn matched(ins: &[Value], at: usize) -> Option<(usize, bool)> {
+    let multi = colour_choice(ins.get(at)?)?;
     let mut last = None;
     for (i, x) in ins.iter().enumerate().skip(at + 1) {
         let (mut colour, mut other) = (false, false);
         reads(x, &mut colour, &mut other);
-        if other {
+        if other || (multi && plain(x)) {
             return None;
         }
         if colour {
             last = Some(i);
         }
     }
-    last.map(|j| j - at + 1)
+    last.map(|j| (j - at + 1, multi))
+}
+
+/// Whether `v` holds a `Chosen(Color)` read at any depth.
+fn plain(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(plain),
+        Value::Obj(kv) => {
+            (kind(v) == Some("Chosen") && args(v).str() == Some("Color"))
+                || kv.iter().any(|(_, x)| plain(x))
+        }
+        _ => false,
+    }
+}
+
+/// The colour sets a choice of "one or more colours" is, as lists of `ChooseAmong`
+/// of at most [`gx_prog::op::OPTION_MAX`] options (CR 105.3): the first
+/// decision settles W U B (eight sets), the second R G (four sets). With
+/// none of W U B, R G is one of three (red, green, both), so the empty set is
+/// never offered. Each leaf is `rest` with its colours named.
+fn subsets(rest: &[Value]) -> Result<Effect, Refusal> {
+    const ALL: [&str; 5] = COLOURS;
+    let leaf = |m: usize| -> Result<Vec<Effect>, Refusal> {
+        // Wrong on purpose (test-only): the first or the second decision is lost.
+        let lost = if crate::toggle::on("chosen-colours-wub-dropped") {
+            0b00111
+        } else if crate::toggle::on("chosen-colours-rg-dropped") {
+            0b11000
+        } else {
+            0
+        };
+        let cs: Vec<&str> = (0..5)
+            .filter(|b| m >> b & 1 == 1 && lost >> b & 1 == 0)
+            .map(|b| ALL[b])
+            .collect();
+        let arm: Vec<Value> = rest.iter().map(|x| named(x, &cs)).collect();
+        crate::lower::ability::instructions(&arm)
+    };
+    let mut first = Vec::new();
+    for wub in 0..8usize {
+        // Wrong on purpose (test-only): the empty set is offered too.
+        let low = usize::from(wub == 0 && !crate::toggle::on("chosen-colours-none-offered"));
+        let second = (low..4)
+            .map(|rg| leaf(wub | rg << 3))
+            .collect::<Result<Vec<_>, _>>()?;
+        first.push(vec![Effect::ChooseAmong(second)]);
+    }
+    Ok(Effect::ChooseAmong(first))
 }
 
 /// Lowers the colour choice at `ins[at]` ([`matched`]) to
 /// [`Effect::ChooseAmong`]; `None` for any other instruction.
 pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
-    let used = matched(ins, at)?;
+    let (used, multi) = matched(ins, at)?;
     let rest = &ins[at + 1..at + used];
+    if multi {
+        return Some((used, subsets(rest)));
+    }
     let lists = COLOURS
         .iter()
         .map(|c| {
-            let arm: Vec<Value> = rest.iter().map(|x| named(x, c)).collect();
+            let arm: Vec<Value> = rest.iter().map(|x| named(x, &[c])).collect();
             crate::lower::ability::instructions(&arm)
         })
         .collect::<Result<Vec<_>, _>>();
@@ -221,27 +283,31 @@ pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, R
 
 /// Whether every `ChooseValue` in ability `a` is a colour choice [`split`]
 /// lowers (CR 608.2d), or, for `Change::ChosenColor`, every such change sits
-/// after one (CR 613.1e).
+/// after one (CR 613.1e), or, for `ChoiceCount::AtLeast`, every such count is
+/// the count of a choice of one or more colours (CR 105.3).
 fn exempt(a: &Value, k: &str) -> bool {
-    let (choose, change) = match k {
-        "Operation::ChooseValue" => (true, false),
-        "Change::ChosenColor" => (false, true),
-        _ => return false,
-    };
-    let mut n = [0; 4];
+    let mut n = [0; 6];
     tally(a, &mut n);
-    (choose && n[0] > 0 && n[0] == n[1]) || (change && n[2] > 0 && n[2] == n[3])
+    match k {
+        "Operation::ChooseValue" => n[0] > 0 && n[0] == n[1],
+        "Change::ChosenColor" => n[2] > 0 && n[2] == n[3],
+        "ChoiceCount::AtLeast" => n[4] > 0 && n[4] == n[5],
+        _ => false,
+    }
 }
 
 /// Counts the `ChooseValue` operations under `v` (`n[0]`), the instructions
 /// that open a matched colour choice (`n[1]`), the `ChosenColor` changes
-/// (`n[2]`) and those inside a matched choice's instructions (`n[3]`).
-fn tally(v: &Value, n: &mut [usize; 4]) {
+/// (`n[2]`) and those inside a matched choice's instructions (`n[3]`), the
+/// `AtLeast` counts (`n[4]`) and the matched choices of one or more colours
+/// (`n[5]`).
+fn tally(v: &Value, n: &mut [usize; 6]) {
     match v {
         Value::Arr(xs) => {
             for (i, x) in xs.iter().enumerate() {
-                if let Some(used) = matched(xs, i) {
+                if let Some((used, multi)) = matched(xs, i) {
                     n[1] += 1;
+                    n[5] += usize::from(multi);
                     xs[i + 1..i + used].iter().for_each(|r| changes(r, &mut n[3]));
                 }
                 tally(x, n);
@@ -250,6 +316,7 @@ fn tally(v: &Value, n: &mut [usize; 4]) {
         Value::Obj(kv) => {
             n[0] += usize::from(kind(v) == Some("ChooseValue"));
             n[2] += usize::from(chosen_change(v));
+            n[4] += kv.iter().filter(|(k, _)| k == "AtLeast").count();
             kv.iter().for_each(|(_, x)| tally(x, n));
         }
         _ => {}

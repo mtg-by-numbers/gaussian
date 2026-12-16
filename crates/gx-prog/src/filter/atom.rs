@@ -234,6 +234,12 @@ pub const DEALT_DAMAGE_TO_EVENT_OBJECT: u8 = 51;
 /// (the candidate is it) or [`host_ref::SHARES_CREATURE_TYPE`](super::host_ref::SHARES_CREATURE_TYPE)
 /// (CR 205.3m). Read against [`FilterCx::host`](super::FilterCx::host); with no host nothing holds.
 pub const HOST_REF: u8 = 52;
+/// The candidate is attached to the object the triggering event names (CR 301.5,
+/// 303.4, 603.2, 509.3a): `EQ` it is, `NE` it is not. Reads
+/// [`Candidate::attached_to`](super::Candidate::attached_to) against
+/// [`FilterCx::event_object`](super::FilterCx::event_object); with no such object nothing is
+/// attached to it (`EQ` false, `NE` true).
+pub const ATTACHED_TO_EVENT_OBJECT: u8 = 53;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -307,6 +313,7 @@ pub const ALL: &[(u8, &str)] = &[
     (HOST, "HOST"),
     (DEALT_DAMAGE_TO_EVENT_OBJECT, "DEALT_DAMAGE_TO_EVENT_OBJECT"),
     (HOST_REF, "HOST_REF"),
+    (ATTACHED_TO_EVENT_OBJECT, "ATTACHED_TO_EVENT_OBJECT"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

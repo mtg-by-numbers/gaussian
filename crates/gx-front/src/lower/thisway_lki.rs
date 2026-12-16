@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 use crate::json::Value;
-use crate::lower::lanes::m1_thisway::{EFFECT, atoms, with};
+use crate::lower::lanes::m1_thisway::{EFFECT, Swap, atoms, body_arm, map_node, resolve, with};
 use crate::lower::{Refusal, args, kind, shape};
 
 pub(crate) const BEFORE: &str = "before";
@@ -83,4 +83,27 @@ pub(crate) fn match_before(
         "args",
         with(&with(args(n), "filter", (*one).clone()), "objects", marked),
     ))
+}
+
+/// An `Optional` or `ForEachPlayer` at position `j` of `ins`, its body's
+/// effects' references marked (CR 608.2c, 608.2d); a loop's player set is read
+/// too, since it may name the move ("its controller", CR 608.2c).
+pub(in crate::lower) fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
+    let a = args(inst);
+    let body = a.get("body").unwrap_or(&Value::Null);
+    let self_exile = kind(inst) == Some("Optional");
+    let b = body_arm(ins, j, body, self_exile)?;
+    let p = match a.get("players").filter(|_| !self_exile) {
+        Some(p) => map_node(p, &mut |n| resolve(ins, j, n))?,
+        None => None,
+    };
+    if b.is_none() && p.is_none() {
+        return Ok(None);
+    }
+    let a = b.map_or_else(|| a.clone(), |b| with(a, "body", b));
+    Ok(Some(with(
+        inst,
+        "args",
+        p.map_or(a.clone(), |p| with(&a, "players", p)),
+    )))
 }

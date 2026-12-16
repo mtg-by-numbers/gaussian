@@ -180,6 +180,11 @@ impl Dense {
         Ok(())
     }
 
+    /// The layer's `i32` biases.
+    pub(crate) fn bias(&self) -> &[i32] {
+        &self.bias
+    }
+
     /// `out` (`m` rows of `n`) = the layer's sums over `x` (`m` rows of `k`).
     pub fn acc(&self, l: Level, x: &[u8], m: usize, out: &mut [i32]) -> Result<(), ShapeError> {
         let d = Gemm {

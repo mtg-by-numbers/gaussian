@@ -1,0 +1,38 @@
+# Four seats. A real permanent (Oracle id 23ef92b0-2298-4e8d-bf64-46d096c84a9d)
+# under p2 prevents noncombat damage to its controller, who gains life equal to
+# what was prevented: one replacement, no trigger. p3's 3 damage to p2 leaves
+# p2 at 43; the same damage to p1 is dealt as usual. Damage that can't be
+# prevented prevents nothing and gains nothing (CR 615.1, 615.5, 615.12).
+scenario a-real-prevention-of-noncombat-damage-to-you-gains-that-much-life
+cites 615.5 615.12
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage life oracle
+engine-only "the damage is an op from a real creature: no real card deals damage to a player in this shape without a target choice that adds nothing to the replacement"
+def "Stand-in Purity" oracle 23ef92b0-2298-4e8d-bf64-46d096c84a9d
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p2 battlefield "Stand-in Purity"
+card p3 battlefield "Ember Drake" as @drake
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake p2 3
+p3 op DEAL_DAMAGE @drake p1 3
+
+[expect]
+life p2 43
+life p1 37
+
+[actions]
+p3 op DEAL_DAMAGE_UNPREVENTABLE @drake p2 4
+
+[expect]
+life p2 39

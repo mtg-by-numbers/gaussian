@@ -17,6 +17,8 @@ use gx_view::repl_index::routine;
 const ALL_REMOVE_COUNTER: u16 = 0xFFE;
 /// A `PREVENT` of all the damage that also puts a +1/+1 counter for each damage.
 const ALL_PUT_COUNTERS: u16 = 0xFFD;
+/// A `PREVENT` of all the damage that also removes one +1/+1 counter for each damage.
+const ALL_REMOVE_THAT_MANY: u16 = 0xFF9;
 
 /// Applies counter kind `kind`'s "remove a counter instead" to row `at`
 /// (CR 122.1c): the row is replaced by the removal of one counter from the
@@ -76,6 +78,7 @@ pub(super) fn prevent_and_change(
 ) -> Result<u8, ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let put = arg == ALL_PUT_COUNTERS;
+    let many = arg == ALL_REMOVE_THAT_MANY;
     let change_staged =
         matches!(affected(&ev), Affected::Obj(o) if staged_change(rows, at, o, PLUS_ONE));
     // Engine point (CR 615.5, wrong): the counters are left out.
@@ -83,8 +86,14 @@ pub(super) fn prevent_and_change(
         rows.remove(at);
         return Ok(result::PREVENTED);
     }
-    // Engine point (CR 615.5, wrong): a putting rider puts one counter.
-    let n = if !put {
+    // Engine points (CR 615.5, wrong): "that many" removes one; a putting rider puts one counter.
+    let n = if many {
+        if gx_state::mutant::on("prevention-remove-one-not-many") {
+            1
+        } else {
+            amount(&ev)
+        }
+    } else if !put {
         rider_count(&ev)
     } else if gx_state::mutant::on("prevention-rider-one-per-event") {
         amount(&ev).min(1)
@@ -95,7 +104,7 @@ pub(super) fn prevent_and_change(
         // One change for all simultaneous damage: an earlier row holds it.
         Affected::Obj(_) if change_staged => rows.remove(at),
         Affected::Obj(obj) => {
-            let n = n.saturating_add(absorb_simultaneous(rows, at, obj, put, PLUS_ONE));
+            let n = n.saturating_add(absorb_simultaneous(rows, at, obj, put || many, PLUS_ONE));
             if n == 0 {
                 rows.remove(at);
                 return Ok(result::PREVENTED);
@@ -151,7 +160,10 @@ pub(super) fn unprevented(
 /// Whether routine `id` is a prevention of all the damage with a counter rider.
 pub(super) const fn is_rider(id: u16) -> bool {
     routine::form(id) == routine::PREVENT
-        && matches!(routine::arg(id), ALL_REMOVE_COUNTER | ALL_PUT_COUNTERS)
+        && matches!(
+            routine::arg(id),
+            ALL_REMOVE_COUNTER | ALL_PUT_COUNTERS | ALL_REMOVE_THAT_MANY
+        )
 }
 
 /// Engine point (CR 615.5, 122.1c, wrong): each source takes its own counter change.

@@ -1,0 +1,77 @@
+# CR 702.116a, 614.1a, 111.1: a real creature with myriad (Oracle id
+# 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd) attacks p2 in a four-seat game while a
+# real creature (Oracle id 2acb15bd-6c89-4ff3-ab32-beac67e9c88a) adds a 1/1
+# Frog token to the tokens its controller creates. p1 accepts for p3 and p4:
+# two copies enter tapped and attacking, one at each, and the Frog enters too,
+# which is not a copy: it attacks nothing and is not exiled at the end of
+# combat step with the copies.
+scenario a-myriad-extra-token-is-not-a-copy-and-does-not-attack-or-leave
+cites 702.116a 614.1a
+source cr-rule 702.116a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer token
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+def "Stand-in Frog Lender" oracle 2acb15bd-6c89-4ff3-ab32-beac67e9c88a
+
+[setup]
+card p1 battlefield "Void Wing" as @wing
+card p1 battlefield "Stand-in Frog Lender" as @lender sick
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+
+[actions]
+p1 attack @wing p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 battlefield 5
+tokens p1 3 creature
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 37
+life p3 37
+life p4 37
+count p1 battlefield 5
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 battlefield 3
+tokens p1 1 creature
+zone @wing battlefield

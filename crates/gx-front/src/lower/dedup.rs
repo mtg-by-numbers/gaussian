@@ -25,7 +25,8 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Toxic(_)
         | Keyword::Ward(_)
         | Keyword::WardLife(_)
-        | Keyword::Dredge(_) => false,
+        | Keyword::Dredge(_)
+        | Keyword::Splice { .. } => false,
         Keyword::Flying
         | Keyword::Reach
         | Keyword::FirstStrike

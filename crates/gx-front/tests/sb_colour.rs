@@ -206,3 +206,86 @@ fn the_three_becomes_cards_lower() {
     .expect("faces decode");
     assert_eq!(seen, 3, "every id is one face");
 }
+
+/// The choice of one or more colours: at least one, no options listed.
+fn choose_many() -> String {
+    choose(YOU)
+        .replace(r#""Exactly""#, r#""AtLeast""#)
+        .replace(
+            r#"[{"kind":"Term","args":{"family":"ChoosableColor","form":"AnyColor","operands":[]}}]"#,
+            "[]",
+        )
+}
+
+/// The colour mask a "becomes the colours" list sets on target 0.
+fn mask(l: &[Effect]) -> Option<u8> {
+    set_colours(l).map(|cs| cs.iter().fold(0, |m, c| m | 1 << (*c as u8)))
+}
+
+/// CR 105.3, 608.2d, 613.1e: "the colour or colours of your choice" is a
+/// decision of W U B (eight sets) then one of R G; every non-empty set of
+/// the five colours is exactly one leaf, and no decision has over eight options.
+#[test]
+fn the_colours_of_your_choice_are_the_thirty_one_sets() {
+    let es = effects(&[choose_many(), becomes("Set", "Indefinite")]).expect("lowers");
+    let [Effect::ChooseAmong(first)] = &es[..] else {
+        panic!("one choice: {es:?}");
+    };
+    assert_eq!(first.len(), 8, "W U B sets");
+    let mut seen = Vec::new();
+    for (wub, l) in first.iter().enumerate() {
+        let [Effect::ChooseAmong(second)] = &l[..] else {
+            panic!("a second decision: {l:?}");
+        };
+        assert_eq!(second.len(), if wub == 0 { 3 } else { 4 }, "R G sets after {wub}");
+        for (j, leaf) in second.iter().enumerate() {
+            let rg = if wub == 0 { j + 1 } else { j };
+            let want = u8::try_from(wub | rg << 3).expect("5 bits");
+            assert_eq!(mask(leaf), Some(want), "leaf {wub}/{j}");
+            seen.push(want);
+        }
+    }
+    seen.sort_unstable();
+    assert_eq!(seen, (1..32).collect::<Vec<u8>>(), "each non-empty set once");
+}
+
+/// A choice of colours read as one colour keeps the refusal, and so does
+/// one with no `ChosenColor` change.
+#[test]
+fn the_colours_choice_read_as_one_colour_refuses() {
+    assert!(effects(&[choose_many(), protect(CHOSEN)]).is_err());
+    assert!(effects(&[choose_many(), SCRY.to_owned()]).is_err());
+}
+
+/// The pool cards of "the colour or colours of your choice" lower, by Oracle
+/// id: seven; the eighth also pays with a player action and keeps its refusal.
+#[test]
+fn the_colours_of_your_choice_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("sb_colour: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const IDS: [&str; 7] = [
+        "3b0cea17-9baf-43c7-9f01-44f255e9d687",
+        "564c785b-c2fb-4857-a5bf-a14ae2cf6c93",
+        "77f34281-6f93-4043-a13d-8d83014e7620",
+        "7d5126a9-ab81-4de6-817d-3b4b84c7ca5f",
+        "988aaf54-2e46-4afc-ae37-b0a01191a1f1",
+        "a9a0605d-295a-47e6-9f49-3c82a7ef1e7b",
+        "d4a3c9a5-3c91-4135-a19d-98eb5bcf5e00",
+    ];
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !IDS.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        if let Err(r) = lower::judge(&schema, f) {
+            panic!("{} refuses: {r:?}", f.oracle_id);
+        }
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 7, "every id is one face");
+}
