@@ -36,6 +36,22 @@ group! {
     /// least 1 (CR 601.2d, 603.3d). Engine point `trigger-share-may-be-zero`
     /// in `gx-core::control::trigger::divide`.
     TriggerShareMayBeZero,
+    /// Divided counters put a fixed 1 counter on each chosen target instead of
+    /// its announced share (CR 601.2d, 122.1). Compile toggle
+    /// `divided-counters-fixed-one` in `gx-compile::routine::divided`.
+    DividedCountersFixedOne,
+    /// Trailing effects after a divided batch are dropped (CR 608.2c). Compile
+    /// toggle `divided-trailing-dropped` in `gx-compile::routine::divided`.
+    DividedTrailingDropped,
+}
+
+/// The `gx-compile::toggle` name each wrong-compile variant turns on.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::DividedCountersFixedOne => Some("divided-counters-fixed-one"),
+        M::DividedTrailingDropped => Some("divided-trailing-dropped"),
+        _ => None,
+    }
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,7 +73,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DividedSharesSwapped,
-        &["601.2d"],
+        &["601.2d", "602.2b", "603.3d"],
         &[
             "a-triggered-divided-damage-gives-each-chosen-target-its-share",
             "a-triggered-divided-damage-keeps-the-other-shares-when-a-target-is-gone",
@@ -65,6 +81,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-activated-divided-damage-keeps-the-other-shares-when-a-target-is-gone",
             "a-real-divided-damage-gives-each-target-its-share",
             "a-real-divided-damage-among-any-number-of-targets-deals-each-of-six-its-share",
+            "a-real-divided-counters-spell-gives-each-target-its-share",
+            "an-activated-divided-counters-gives-each-target-its-share",
+            "a-triggered-divided-counters-keeps-the-other-share-when-a-target-is-gone",
         ],
     ),
     (
@@ -80,7 +99,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ActivateShareMayBeZero,
         &["602.2b"],
-        &["an-activated-divided-damage-gives-each-target-at-least-one"],
+        &[
+            "an-activated-divided-damage-gives-each-target-at-least-one",
+            "an-activated-divided-counters-gives-each-target-its-share",
+        ],
     ),
     (
         M::TriggerShareDropped,
@@ -90,7 +112,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TriggerShareMayBeZero,
         &["603.3d"],
-        &["a-triggered-divided-damage-gives-each-target-at-least-one"],
+        &[
+            "a-triggered-divided-damage-gives-each-target-at-least-one",
+            "a-triggered-divided-counters-keeps-the-other-share-when-a-target-is-gone",
+        ],
+    ),
+    (
+        M::DividedCountersFixedOne,
+        &["601.2d", "602.2b", "603.3d"],
+        &[
+            "a-real-divided-counters-spell-gives-each-target-its-share",
+            "an-activated-divided-counters-gives-each-target-its-share",
+            "a-triggered-divided-counters-keeps-the-other-share-when-a-target-is-gone",
+            "a-triggered-divided-counters-runs-its-trailing-life-gain-after-counters",
+        ],
+    ),
+    (
+        M::DividedTrailingDropped,
+        &["603.3d"],
+        &["a-triggered-divided-counters-runs-its-trailing-life-gain-after-counters"],
     ),
 ];
 
@@ -102,6 +142,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ActivateShareMayBeZero, "gx-core::control::activate::divide"),
     (M::TriggerShareDropped, "gx-core::control::trigger::divide"),
     (M::TriggerShareMayBeZero, "gx-core::control::trigger::divide"),
+    (M::DividedCountersFixedOne, "gx-compile::routine::divided"),
+    (M::DividedTrailingDropped, "gx-compile::routine::divided"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

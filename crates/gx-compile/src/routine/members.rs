@@ -162,22 +162,32 @@ fn has_not_target(f: &Filter, lo: u8) -> bool {
 fn targets_distinct(targets: &[gx_ir::effect::Target], a: ObjRef, b: ObjRef) -> bool {
     match (a, b) {
         (ObjRef::Target(i), ObjRef::Target(j)) if i != j => {
-            targets.get(usize::from(i.max(j))).is_some_and(|t| {
+            let (lo, hi) = (i.min(j), i.max(j));
+            targets.get(usize::from(hi)).is_some_and(|t| {
                 // CR 601.2c, 115.3: a later place of an "up to N" word never names
                 // an earlier place of its word again (the engine's up-to mask).
-                (super::dest::filter_owner_target(&t.filter).is_some()
-                    && same_word(t, i.max(j) - i.min(j)))
-                    || has_not_target(&t.filter, i.min(j))
+                // Applies where a set register cannot hold the word (owner-target
+                // graveyard words and DamageRecipient `Any` words).
+                let no_set = super::dest::filter_owner_target(&t.filter).is_some()
+                    || matches!(
+                        t.kind,
+                        gx_ir::effect::TargetKind::UpTo(gx_ir::effect::TargetBase::Any, _)
+                    );
+                (no_set && same_word(targets, lo, hi)) || has_not_target(&t.filter, lo)
             })
         }
         _ => false,
     }
 }
 
-/// Whether the later target `t`, `back` places after the earlier one, is a place
-/// of the same "up to N" word (`TargetKind::UpTo(_, place)`).
-fn same_word(t: &gx_ir::effect::Target, back: u8) -> bool {
-    matches!(t.kind, gx_ir::effect::TargetKind::UpTo(_, place) if place >= back)
+/// Whether `hi` continues the same "up to N" word as `lo` (`TargetKind::UpTo(_, place)`
+/// with a positive continuation place on every step from `lo + 1` through `hi`).
+fn same_word(targets: &[gx_ir::effect::Target], lo: u8, hi: u8) -> bool {
+    (lo + 1..=hi).all(|k| {
+        targets
+            .get(usize::from(k))
+            .is_some_and(|t| matches!(t.kind, gx_ir::effect::TargetKind::UpTo(_, p) if p > 0))
+    })
 }
 
 fn needs_target_copy(t: &Text<'_>, oref: ObjRef) -> bool {
