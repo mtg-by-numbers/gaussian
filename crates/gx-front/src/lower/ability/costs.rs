@@ -141,6 +141,23 @@ pub(in crate::lower) fn is_reveal_hand_action(a: &Value) -> bool {
     field(pl, "zone").str() == Some("Hand") && kind(one) == Some("One") && you(args(one))
 }
 
+/// Whether `a` is the `PlayerAction` cost part "forage" (CR 701.61a): the
+/// ability controller does the one `Keyword(Forage)` action, nothing else.
+pub(in crate::lower) fn is_forage_action(a: &Value) -> bool {
+    let you = |v: &Value| kind(v) == Some("AbilityController");
+    let Some([ins]) = field(field(a, "body"), "instructions").arr() else {
+        return false;
+    };
+    let op = field(args(ins), "operation");
+    let who = field(args(op), "actor");
+    you(field(a, "player"))
+        && kind(ins) == Some("Effect")
+        && kind(op) == Some("Keyword")
+        && field(args(op), "action").str() == Some("Forage")
+        && kind(who) == Some("One")
+        && you(args(who))
+}
+
 pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if p.str() == Some("TapSymbol") {
         return Ok(CostPart::Tap);
@@ -209,6 +226,8 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         "Keyword" => crate::lower::keyword_act::cost_part(a)?,
         // CR 118.3, 118.9, 601.2b, 701.16a: "reveal your hand" as a cost.
         "PlayerAction" if is_reveal_hand_action(a) => CostPart::RevealHand,
+        // CR 701.61a: "you may forage" is a payment whose one action is the keyword.
+        "PlayerAction" if is_forage_action(a) => crate::lower::keyword_act::forage_cost(),
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         other => return Err(format!("CostPart::{other}")),
     })

@@ -48,6 +48,10 @@
 //! same `MayByElse`, asking that player, whose action is their own or the
 //! controller's.
 //!
+//! "You may forage; if you do, ..." is no pair this lane lowers: the shared cost
+//! lowering takes the `PlayerAction` of the one `Keyword(Forage)` as the forage
+//! cost part (CR 701.61a), and the lane only lets the census pass it.
+//!
 //! The doer may be a player the ability targets ("you may have target player
 //! lose 3 life"): the controller makes the choice, the actions on that player
 //! alone are one `May` as before.
@@ -503,5 +507,18 @@ fn pairs(v: &Value) -> usize {
 /// takes; a part left over keeps the shared lowering's refusal.
 fn exempt(a: &Value, k: &str) -> bool {
     (matches!(k, "CostPart::Draw" | "CostPart::PlayerAction") && pairs(a) > 0)
-        || (k == "CostPart::PlayerAction" && crate::lower::pay::holds_any_energy(a))
+        || (k == "CostPart::PlayerAction" && (crate::lower::pay::holds_any_energy(a) || holds_forage(a)))
+}
+
+/// Whether `v` holds a `PlayerAction` cost part that is the forage keyword
+/// (CR 701.61a), which the shared cost lowering takes as the forage cost part.
+fn holds_forage(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(holds_forage),
+        Value::Obj(m) => {
+            v.get("PlayerAction").is_some_and(crate::lower::ability::is_forage_action)
+                || m.iter().any(|(_, x)| holds_forage(x))
+        }
+        _ => false,
+    }
 }

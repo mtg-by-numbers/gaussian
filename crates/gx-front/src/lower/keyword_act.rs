@@ -256,7 +256,7 @@ pub(super) fn cost_part(x: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
 
 /// Forage as one cost part (CR 701.61a): exile three cards from your graveyard
 /// or sacrifice a Food you control.
-fn forage_cost() -> gx_ir::cost::CostPart {
+pub(in crate::lower) fn forage_cost() -> gx_ir::cost::CostPart {
     use gx_ir::cost::{Cost, CostPart};
     use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
     let yard = ObjSet::Zone {

@@ -237,6 +237,7 @@ files! {
     pay_any = "pay_any.rs",
     pay_by_cast = "pay_by_cast.rs",
     pay_by_doing = "pay_by_doing.rs",
+    pay_forage = "pay_forage.rs",
     performed = "performed.rs",
     permit_moved = "permit_moved.rs",
     phasing = "phasing.rs",

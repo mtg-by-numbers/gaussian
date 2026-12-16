@@ -122,7 +122,10 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
         })));
     }
     let pay = Box::new(Pay { cost });
-    Ok(if optional {
+    // Wrong lowering (scenario mutant): the forage is forced, never asked.
+    let forced = crate::toggle::on("pay-by-doing-forage-forced")
+        && matches!(field(a, "cost").get("parts").and_then(Value::arr), Some([p]) if p.get("PlayerAction").is_some());
+    Ok(if optional && !forced {
         Effect::Pay(pay)
     } else {
         Effect::PayMust(pay)
@@ -237,6 +240,11 @@ pub fn cond(c: &Value) -> Option<Result<Cond, Refusal>> {
     }
     // A malformed number keeps today's `Condition::PaymentChosen` refusal.
     let n = args(c).int().and_then(|n| u8::try_from(n).ok())?;
+    // Wrong lowering (scenario mutant): the step after a forage follows a no too.
+    if crate::toggle::on("pay-by-doing-forage-rest-unconditional") {
+        use gx_ir::value::{Cmp, Value as V};
+        return Some(Ok(Cond::Compare(V::Fixed(0), Cmp::Eq, V::Fixed(0))));
+    }
     Some(Ok(Cond::Paid(n)))
 }
 
