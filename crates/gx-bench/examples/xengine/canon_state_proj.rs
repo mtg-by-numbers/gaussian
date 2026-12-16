@@ -8,11 +8,11 @@ use core::mem::offset_of;
 use gx_bench::transition::n4::St;
 use gx_core::control::GAME_OVER_FLAG;
 use gx_oracle::canon::{
-    BattlefieldEntry, MAX_SEATS, Projection, REF_NONE, SeatProjection, fnv1a64,
+    BattlefieldEntry, MAX_SEATS, Projection, REF_NONE, SeatProjection, fnv1a64, seat_ref,
 };
 use gx_oracle::trace::PermChars;
 use gx_state::event::EmitStore;
-use gx_state::event::emit::commander as cmdr;
+use gx_state::event::emit::{commander as cmdr, host_seat};
 use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, status};
@@ -107,7 +107,11 @@ impl ProjBuffers {
             let Some(obj_ref) = refs.ref_of(g, slot) else {
                 continue;
             };
-            let attached_to = refs.ref_of_objref(g, attached).unwrap_or(REF_NONE);
+            let attached_to = host_seat(attached.to_u32())
+                .filter(|&s| usize::from(s) < n_seats)
+                .map(seat_ref)
+                .or_else(|| refs.ref_of_objref(g, attached))
+                .unwrap_or(REF_NONE);
             let e = &self.raw_bf[i];
             self.bf_pairs.push((
                 BattlefieldEntry {
@@ -310,5 +314,88 @@ impl ProjBuffers {
         } else {
             proj.hash()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_bench::transition::n4::Dv;
+    use gx_oracle::canon::seat_ref;
+    use gx_state::event::emit::player_host;
+    use gx_state::event::{Event, EventKind as K, emit};
+    use gx_state::journal::NoJournal;
+    use gx_state::zone::{Cause, Pos, pack_dest};
+
+    fn em(g: &mut St, d: &mut Dv, ev: Event) -> ObjRef {
+        emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).unwrap()
+    }
+
+    /// CR 701.3a, 303.4b (design-1215 #3247): a permanent attached to a player
+    /// host exports `attached_to == seat_ref(seat)`, an object-hosted permanent
+    /// exports its host's canonical ref, an unattached permanent exports
+    /// `REF_NONE`, and an out-of-range player seat exports `REF_NONE`.
+    #[test]
+    fn player_host_exports_seat_ref_in_battlefield_projection() {
+        let mut g = Box::new(St::EMPTY);
+        let mut d = Box::new(Dv::ZERO);
+        let setup = Event::new(K::GameSetup, 0).with_seat(0).with_c(4);
+        em(&mut g, &mut d, setup);
+
+        let bf = zone::battlefield(4);
+        let mut objs = Vec::new();
+        for i in 0..4u32 {
+            let ev = Event::zone_move(0, i, pack_dest(bf, Pos::Top), Cause::Create).with_b(10 + i);
+            objs.push(em(&mut g, &mut d, ev));
+        }
+        // Slot 0: unattached host permanent.
+        // Slot 1: attached to player seat 2.
+        em(
+            &mut g,
+            &mut d,
+            Event::new(K::Attach, 0)
+                .with_a(objs[1].to_u32())
+                .with_b(player_host(2).to_u32()),
+        );
+        // Slot 2: attached to permanent slot 0.
+        em(
+            &mut g,
+            &mut d,
+            Event::new(K::Attach, 0)
+                .with_a(objs[2].to_u32())
+                .with_b(objs[0].to_u32()),
+        );
+        // Slot 3: out-of-range player host (seat 5 in a 4-seat game).
+        g.slots[3].attached = player_host(5).to_u32();
+
+        let mut refs = RefTable::new(g.slots.len());
+        let mut proj = ProjBuffers::default();
+        proj.capture(&mut g, &mut refs, 4, None);
+
+        let by_slot = |sl: u16| {
+            let pos = proj
+                .bf_slots
+                .iter()
+                .position(|&s| s == sl)
+                .expect("slot on battlefield");
+            proj.battlefield[pos]
+        };
+        let host_ref = by_slot(0).obj_ref;
+        assert_eq!(by_slot(0).attached_to, REF_NONE, "unattached permanent");
+        assert_eq!(
+            by_slot(1).attached_to,
+            seat_ref(2),
+            "player-hosted permanent exports seat_ref(2)"
+        );
+        assert_eq!(
+            by_slot(2).attached_to,
+            host_ref,
+            "object-hosted permanent exports host's canonical ref"
+        );
+        assert_eq!(
+            by_slot(3).attached_to,
+            REF_NONE,
+            "out-of-range player host exports REF_NONE"
+        );
     }
 }
