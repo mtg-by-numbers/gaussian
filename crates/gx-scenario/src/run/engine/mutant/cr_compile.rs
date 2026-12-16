@@ -38,6 +38,9 @@ group! {
     /// A static's "committed a crime this turn" has a minimum of zero, so it
     /// holds with no crime (wrong, CR 611.3a, 700.13).
     TallyStaticNoMinimum,
+    /// "A creature enchanted player controls" lowers as "a creature you
+    /// control": the Aura's own controller (wrong, CR 303.4, 109.5).
+    EnchantedControlsReadsYou,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -98,6 +101,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reads-the-toughness-of-the-card-it-exiled"],
     ),
     (
+        M::EnchantedControlsReadsYou,
+        &["302.4c"],
+        &["a-curse-shrinks-only-the-creatures-the-enchanted-player-controls"],
+    ),
+    (
         M::TallyStaticReadsDescended,
         &["700.13"],
         &["a-real-static-bonus-holds-while-a-crime-is-committed-this-turn"],
@@ -121,6 +129,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
     (M::TallyStaticReadsDescended, "gx-front::lower::statics::cond"),
     (M::TallyStaticNoMinimum, "gx-front::lower::statics::cond"),
+    (M::EnchantedControlsReadsYou, "gx-compile::filter"),
+    // The seat the atom reads is filled in `gx-view` (a static's scope).
+    (M::EnchantedControlsReadsYou, "gx-view::chars"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -137,6 +148,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::MovedPropertyReadsSource => "moved-property-reads-source",
         M::TallyStaticReadsDescended => "tally-static-reads-descended",
         M::TallyStaticNoMinimum => "tally-static-no-minimum",
+        M::EnchantedControlsReadsYou => "enchanted-controls-reads-you",
     }
 }
 

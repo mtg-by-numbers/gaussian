@@ -109,3 +109,47 @@ fn enchant_player_on_a_non_aura_refuses() {
         Some("engine:enchant filter".to_owned())
     );
 }
+
+/// "A creature enchanted player controls" (CR 303.4, 701.3a, 109.5): the
+/// controller test is the seat the source is attached to, read from a player
+/// host, and nothing matches an object host or none.
+#[test]
+fn enchanted_player_controls_compiles_to_the_hosts_seat() {
+    use gx_compile::filter::{Site, compile_with, fills};
+    use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, sig};
+    let f = compile_with(
+        &gx_ir::filter::Filter::Controller(Relation::EnchantedPlayer),
+        Site::TriggerSubject,
+        &Subtypes::default(),
+        fills::TRIGGER,
+    )
+    .expect("compiles");
+    assert!(f.reads_attached());
+    assert!(f.atoms.iter().any(|a| a.kind == atom::ENCHANTED_PLAYER));
+    let by = |seat: u32| Candidate {
+        sig: 1u128 << (sig::CTL + seat),
+        ..Candidate::default()
+    };
+    // `PLAYER_HOST | seat`, incarnation 0 (`gx_state::event::emit::player_host`).
+    let on = |attached: u32| FilterCx { attached, ..FilterCx::default() };
+    assert!(pf::test(&f, &by(2), &on(0x8002)));
+    assert!(!pf::test(&f, &by(1), &on(0x8002)));
+    assert!(!pf::test(&f, &by(2), &on(0)));
+    // An object host (slot 5, incarnation 1) is no player.
+    assert!(!pf::test(&f, &by(2), &on(0x0001_0005)));
+}
+
+/// An owner relation to the enchanted player has no atom and refuses.
+#[test]
+fn owned_by_the_enchanted_player_refuses() {
+    use gx_compile::filter::{Site, compile};
+    assert_eq!(
+        compile(
+            &gx_ir::filter::Filter::Owner(Relation::EnchantedPlayer),
+            Site::TriggerSubject,
+            &Subtypes::default()
+        )
+        .err(),
+        Some("engine:enchanted player owner".to_owned())
+    );
+}

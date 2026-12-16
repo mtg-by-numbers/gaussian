@@ -215,6 +215,13 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
         (false, Relation::TargetPlayer(k)) => relation::controlled_by_target(k, neg),
         (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
         (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
+        // CR 303.4, 701.3a: the player the source Aura is attached to.
+        // Wrong compile (CR 303.4, 109.5): the Aura's controller.
+        (false, Relation::EnchantedPlayer) if crate::toggle::on("enchanted-controls-reads-you") => {
+            Ok(Lit::Patch(relation_patch(Relation::You, false, neg)))
+        }
+        (false, Relation::EnchantedPlayer) => Ok(Lit::Atom(atom::ENCHANTED_PLAYER, op, 1)),
+        (true, Relation::EnchantedPlayer) => Err("engine:enchanted player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),
         (true, Relation::EventSubject) => Err(EVENT_PLAYER_SITE.into()),
         (false, Relation::OpponentSeat(i)) => {

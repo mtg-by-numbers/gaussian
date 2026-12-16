@@ -183,6 +183,12 @@ pub(crate) fn attached_of(
         return 0;
     };
     let host = slots.get(usize::from(si)).map_or(0, |s| s.attached);
+    // CR 303.4, 701.3a: a player host has no slot to resolve; the atom reads it.
+    if gx_state::event::emit::host_seat(host).is_some()
+        && !gx_state::mutant::on("curse-trigger-host-unread")
+    {
+        return host;
+    }
     let ok = host != 0
         && gx_state::store::resolve(slots, ObjRef::from_u32(host))
             .and_then(|hi| slots.get(usize::from(hi)))

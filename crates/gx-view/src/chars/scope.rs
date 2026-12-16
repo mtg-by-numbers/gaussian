@@ -168,7 +168,14 @@ impl Cx<'_, '_> {
                     .resolve(e.src)
                     .and_then(|si| facts.slots.get(si))
                     .map(|x| x.attached)
-                    .filter(|&a| a != 0 && facts.resolve(a).is_some())
+                    // CR 303.4, 701.3a: a player host has no slot to resolve; the
+                    // enchanted-player atom reads it as it is.
+                    .filter(|&a| {
+                        a != 0
+                            && (facts.resolve(a).is_some()
+                                || (gx_state::event::emit::host_seat(a).is_some()
+                                    && !gx_state::mutant::on("curse-static-host-unread")))
+                    })
                     .unwrap_or(0)
             } else {
                 0

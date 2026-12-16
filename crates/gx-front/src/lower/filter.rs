@@ -403,6 +403,8 @@ fn relation(v: &Value) -> Result<Relation, Refusal> {
         PlayerSet::One(PlayerRef::You) => Ok(Relation::You),
         PlayerSet::Opponents(PlayerRef::You) => Ok(Relation::Opponent),
         PlayerSet::One(PlayerRef::EventSubject) => Ok(Relation::EventSubject),
+        // CR 303.4, 701.3a: "enchanted player controls".
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(Relation::EnchantedPlayer),
         // CR 608.2c: the seat a "for each player" loop is at; the compiler
         // reads it in a count of the loop body and refuses it elsewhere.
         PlayerSet::One(PlayerRef::Bound(k)) => Ok(Relation::Bound(k)),
