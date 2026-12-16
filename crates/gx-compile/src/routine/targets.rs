@@ -561,8 +561,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
-        // #4684: one opponent's count names no target.
-        Cond::OpponentCount(f, _, n) => {
+        // #4684, #5513: one opponent's or the attacked player's count.
+        Cond::OpponentCount(f, _, n) | Cond::DefenderCount(f, _, n) => {
             filter(f, seen);
             value(n, seen);
         }

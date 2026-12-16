@@ -1,0 +1,44 @@
+# Attacking a planeswalker is not attacking a player (CR 508.1b, 508.3a): an attack trigger conditioned on attacking a player who controls at least eight lands does not trigger when its creature attacks a planeswalker controlled by a player with eight lands. A companion attacker aimed at p3 triggers its plain attack trigger (gaining 1 life) and deals 2 combat damage to p3, while the cub's 10-life trigger does not fire and it deals 3 combat damage to the planeswalker.
+scenario attacking-a-planeswalker-whose-controller-has-eight-lands-does-not-trigger
+cites 508.3a 508.1b
+source cr-rule 508.1b
+seats 4
+format commander
+tag combat attack trigger multiplayer
+
+def "Glade Cub" creature 3/3 triggered attacks this "GAIN_LIFE ctx.controller, #10; RET" intervening defender "land you-control" ge 8
+def "Scout Hound" creature 2/2 triggered attacks this "GAIN_LIFE ctx.controller, #1; RET"
+def "Glade Plot" land
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Glade Cub" as @a
+card p1 battlefield "Scout Hound" as @b
+card p2 battlefield "Glade Plot" x 8
+card p2 battlefield "Ash Seer" as @seer counter loyalty 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a @seer
+p1 attack @b p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 41
+life p2 40
+life p3 38
+life p4 40
+counter @seer loyalty 1

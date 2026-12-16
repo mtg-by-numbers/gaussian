@@ -51,6 +51,13 @@ group! {
     /// the combatant (which includes a planeswalker's controller) instead of
     /// requiring the creature to attack a player (wrong, CR 702.105a, 508.1b).
     MostLifeReadsDefendingPlayer,
+    /// "Attacks a player who controls N or more of X" reads the defending
+    /// player (including a planeswalker's controller) instead of requiring an
+    /// attack on a player (wrong, CR 508.3a, 508.1b).
+    DefenderCountHearsPlaneswalker,
+    /// "Attacks a player who controls N or more of X" counts the controller's
+    /// objects instead of the attacked player's (wrong, CR 508.3a, 506.2).
+    DefenderCountReadsController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -73,6 +80,14 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::MostLifeReadsDefendingPlayer,
         "most-life-reads-defending-player",
+    ),
+    (
+        M::DefenderCountHearsPlaneswalker,
+        "defender-count-hears-planeswalker",
+    ),
+    (
+        M::DefenderCountReadsController,
+        "defender-count-reads-controller",
     ),
 ];
 
@@ -156,6 +171,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.105a"],
         &["dethrone-attacking-a-planeswalker-adds-no-counter"],
     ),
+    (
+        M::DefenderCountHearsPlaneswalker,
+        &["508.3a", "508.1b"],
+        &["attacking-a-planeswalker-whose-controller-has-eight-lands-does-not-trigger"],
+    ),
+    (
+        M::DefenderCountReadsController,
+        &["508.3a", "508.1b"],
+        &[
+            "attacking-a-player-with-eight-lands-triggers",
+            "attacking-a-player-with-seven-lands-does-not-trigger",
+            "two-attackers-at-two-players-trigger-only-for-eight-lands",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -174,6 +203,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DethroneNeedsStrictlyMost, "gx-core::trigger::cond::compare"),
     (
         M::MostLifeReadsDefendingPlayer,
+        "gx-core::trigger::cond::compare",
+    ),
+    (
+        M::DefenderCountHearsPlaneswalker,
+        "gx-core::trigger::cond::compare",
+    ),
+    (
+        M::DefenderCountReadsController,
         "gx-core::trigger::cond::compare",
     ),
 ];

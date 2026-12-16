@@ -709,7 +709,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::OpponentCount(f, op, n) => super::players::opponent_count(f, *op, n, c, t)?,
         C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
         // CR 603.2: a condition of the event, the row's alone.
-        C::SpellCastFrom(_) => return cmps::not_built(),
+        C::SpellCastFrom(_) | C::DefenderCount(..) => return cmps::not_built(),
     })
 }
 

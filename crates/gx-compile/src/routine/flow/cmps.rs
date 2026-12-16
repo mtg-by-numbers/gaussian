@@ -61,6 +61,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::SpellCastFrom(_) => "SpellCastFrom",
         C::Renowned => "Renowned",
         C::DefenderHasMostLife => "DefenderHasMostLife",
+        C::DefenderCount(..) => "DefenderCount",
         C::MaxSpeed(_) => "MaxSpeed",
         C::DayNight(_) => "DayNight",
         C::FlipWon => "FlipWon",

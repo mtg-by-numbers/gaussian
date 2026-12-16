@@ -679,6 +679,16 @@ pub(super) fn row(k: &Cond, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refus
         Cond::HighestAmong(p, f) => (cond::HIGHEST_OF, Some(f), i16::from(code(*p))),
         // CR 702.105a, 506.2: the source's defending player (dethrone).
         Cond::DefenderHasMostLife => (cond::DEFENDER_MOST_LIFE, None, 0),
+        // CR 508.3a, 508.1b, 506.2: the source's attacked player's count against a constant.
+        Cond::DefenderCount(f, op, Value::Fixed(n)) => {
+            let value = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
+            return Ok(gx_prog::spell::Cond {
+                kind: cond::DEFENDER_COUNT,
+                filter: filter::compile(f, Site::Other, st)?,
+                cmp: cmp_code(*op),
+                value,
+            });
+        }
         // CR 102.2, 402.3, 800.4a: one opponent's count against a constant.
         Cond::OpponentCount(f, op, Value::Fixed(n)) => {
             let value = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;

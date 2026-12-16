@@ -45,7 +45,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::SourceCast(_)
         | Cond::Renowned
         | Cond::TributeNotPaid
-        | Cond::DefenderHasMostLife => false,
+        | Cond::DefenderHasMostLife
+        | Cond::DefenderCount(..) => false,
     }
 }
 
