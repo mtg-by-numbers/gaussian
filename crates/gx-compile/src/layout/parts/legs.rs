@@ -71,21 +71,27 @@ pub(crate) fn move_leg(
             filter: gx_prog::filter::Filter::ANY,
         });
     }
-    // CR 118.3, 602.2b, 406.2: exile N cards from your hand.
+    // CR 118.3, 602.2b, 406.2, 400.3: exile N cards from your hand, or put one
+    // card from your hand on top of your library.
     if let (
         ObjSet::Zone {
             zone: Zone::Hand,
             players: Some(PlayerSet::One(PlayerRef::You)),
             filter: f,
         },
-        Destination::Exile,
+        Destination::Exile | Destination::LibraryTop,
     ) = (set, to)
     {
-        if count == 0 {
+        if count == 0 || (to == Destination::LibraryTop && count != 1) {
             return Err("engine:cost move hand".into());
         }
+        let kind = if to == Destination::Exile {
+            gx_prog::spell_legs::EXILE_FROM_HAND
+        } else {
+            gx_prog::spell_legs::PUT_FROM_HAND_TOP
+        };
         return Ok(spell::Leg {
-            kind: gx_prog::spell_legs::EXILE_FROM_HAND,
+            kind,
             n: u16::from(count),
             filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
         });

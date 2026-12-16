@@ -1,0 +1,71 @@
+# Four seats. A real white enchantment (Oracle id 7818d6e0-74d8-46ae-94f6-d2a349c9507b)
+# controlled by seat p2 puts a card from p2's hand on top of p2's library as its
+# cost and prevents the next damage a chosen black or red source would deal this
+# turn (CR 118.3, 400.3, 602.2b, 608.2c, 615.1). Seat p1 casts a red burn spell
+# at p2; p2 responds by paying from p2's own hand onto the top of p2's library
+# and choosing the red spell, preventing its damage.
+scenario a-real-hand-to-library-top-cost-of-another-seat-prevents-red-damage
+cites 602.2b 118.3
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost library prevention oracle multiplayer
+def "Stand-in Ward" oracle 7818d6e0-74d8-46ae-94f6-d2a349c9507b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p2 battlefield "Stand-in Ward" as @ward
+card p2 hand "Ash Bear" as @c1
+card p1 hand "Red Bolt" as @bolt
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target p2
+p1 pass
+
+[expect]
+offered activate @ward
+
+[actions]
+p2 activate @ward
+
+[expect]
+decision p2 choose
+offered choose @c1
+
+[actions]
+p2 choose @c1
+
+[expect]
+zone @c1 library
+library p2 @c1 @a @b
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @bolt
+
+[actions]
+p2 choose @bolt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+library p2 @c1 @a @b
+zone @bolt graveyard

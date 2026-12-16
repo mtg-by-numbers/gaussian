@@ -1,0 +1,24 @@
+# Four seats. The same real artifact creature (Oracle id 8460abd9-ab5d-4a7e-8132-185b4a310190)
+# cannot be activated when its controller's hand is empty, even though another
+# seat holds a card in hand (CR 118.3, 602.2b, 608.2c).
+scenario a-real-hand-to-library-top-cost-is-unpayable-with-an-empty-hand
+cites 602.2b 118.3
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost library oracle multiplayer
+def "Stand-in Automaton" oracle 8460abd9-ab5d-4a7e-8132-185b4a310190
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Automaton" as @auto
+card p2 hand "Ash Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @auto

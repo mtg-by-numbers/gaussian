@@ -8,7 +8,8 @@ gx_alloc::install!();
 use gx_front::ir::ability::Ability;
 use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
-use gx_front::ir::effect::Effect;
+use gx_front::ir::cost::CostPart;
+use gx_front::ir::effect::{Destination, Effect};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::ir::library::{Library, Take};
 use gx_front::json::{Value, parse};
@@ -264,9 +265,20 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
 
 fn ability_has_sacrifice_one(ab: &Ability) -> bool {
     match ab {
-        Ability::Spell(b)
-        | Ability::Activated { body: b, .. }
-        | Ability::Triggered { body: b, .. } => effects_have_sacrifice_one(&b.effects),
+        Ability::Spell(b) | Ability::Triggered { body: b, .. } => {
+            effects_have_sacrifice_one(&b.effects)
+        }
+        Ability::Activated { cost, body: b, .. } => {
+            cost.parts.iter().any(|p| {
+                matches!(
+                    p,
+                    CostPart::Move {
+                        to: Destination::LibraryTop,
+                        ..
+                    }
+                )
+            }) || effects_have_sacrifice_one(&b.effects)
+        }
         Ability::Scoped(s) => ability_has_sacrifice_one(&s.ability),
         // A word-anchored ability (CR 607.2m) is the ability it anchors.
         Ability::Anchored { ability, .. } => ability_has_sacrifice_one(ability),

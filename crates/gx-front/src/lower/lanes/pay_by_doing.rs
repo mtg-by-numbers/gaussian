@@ -50,7 +50,9 @@
 //!
 //! "You may forage; if you do, ..." is no pair this lane lowers: the shared cost
 //! lowering takes the `PlayerAction` of the one `Keyword(Forage)` as the forage
-//! cost part (CR 701.61a), and the lane only lets the census pass it.
+//! cost part (CR 701.61a), and the lane only lets the census pass it. The same
+//! holds for an activated ability's "put a card from your hand on top of your
+//! library" cost part (CR 118.3, 400.3, 602.2b).
 //!
 //! The doer may be a player the ability targets ("you may have target player
 //! lose 3 life"): the controller makes the choice, the actions on that player
@@ -507,7 +509,25 @@ fn pairs(v: &Value) -> usize {
 /// takes; a part left over keeps the shared lowering's refusal.
 fn exempt(a: &Value, k: &str) -> bool {
     (matches!(k, "CostPart::Draw" | "CostPart::PlayerAction") && pairs(a) > 0)
-        || (k == "CostPart::PlayerAction" && (crate::lower::pay::holds_any_energy(a) || holds_forage(a)))
+        || (k == "CostPart::PlayerAction"
+            && (crate::lower::pay::holds_any_energy(a)
+                || holds_forage(a)
+                || holds_put_hand_top(a)))
+}
+
+/// Whether `a` is an activated ability whose cost puts a card from the
+/// controller's hand on top of their library (CR 118.3, 400.3, 602.2b), which
+/// the shared cost lowering takes as `CostPart::Move` to `LibraryTop`.
+fn holds_put_hand_top(a: &Value) -> bool {
+    kind(a) == Some("Activated")
+        && field(field(args(a), "cost"), "parts")
+            .arr()
+            .is_some_and(|ps| {
+                ps.iter().any(|p| {
+                    p.get("PlayerAction")
+                        .is_some_and(crate::lower::ability::is_put_hand_top_action)
+                })
+            })
 }
 
 /// Whether `v` holds a `PlayerAction` cost part that is the forage keyword
