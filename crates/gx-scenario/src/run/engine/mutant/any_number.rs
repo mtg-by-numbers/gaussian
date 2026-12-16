@@ -1,0 +1,49 @@
+// group: AnyNumber + HOMES + SCOPED + POINTS
+//! Engine points for "any number" on real cards (Part of #5754): a crew cost on
+//! a Vehicle token and a target word of any number. Each is a cold
+//! `gx_state::mutant::on` point in `gx-core`, compiled in a debug build only.
+
+group! {
+    AnyNumber;
+    /// A crew list closes one power short of the crew number (CR 702.122a).
+    CrewOnePowerShort,
+    /// A word of any number is offered no DONE before its first target
+    /// (CR 601.2c, 107.1c).
+    AnyNumberNeedsOne,
+}
+
+/// The `gx_state::mutant::on` name each engine-point variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::CrewOnePowerShort, "crew-one-power-short"),
+    (M::AnyNumberNeedsOne, "any-number-needs-one"),
+];
+
+/// No row is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Each wrong engine, its one CR id and the scenario stems it must fail on an
+/// `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CrewOnePowerShort,
+        &["702.122b"],
+        &["a-real-token-vehicle-needs-its-full-crew-power"],
+    ),
+    (
+        M::AnyNumberNeedsOne,
+        &["107.1c"],
+        &[
+            "a-real-saga-chapter-takes-any-number-of-cards-or-none",
+            "a-real-saga-chapter-takes-no-card-at-all",
+        ],
+    ),
+];
+
+/// The module each wrong engine breaks (the rule-map Home column).
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::CrewOnePowerShort,
+        "gx-core::control::activate::costs::power",
+    ),
+    (M::AnyNumberNeedsOne, "gx-core::control::cast"),
+];

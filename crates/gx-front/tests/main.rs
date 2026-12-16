@@ -28,6 +28,7 @@ files! {
     anchor_words = "anchor_words.rs",
     annihilator = "annihilator.rs",
     another_card_dies = "another_card_dies.rs",
+    any_number_real = "any_number_real.rs",
     any_player_activation = "any_player_activation.rs",
     anyof_words = "anyof_words.rs",
     anytype = "anytype.rs",

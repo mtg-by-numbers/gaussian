@@ -1,0 +1,67 @@
+# Four seats. A real creature (Oracle id aaafcd69-6295-4d79-8e67-98df0c9bae88)
+# creates a Vehicle token with crew 1 when it enters. The token's own crew
+# taps any number of other untapped creatures its controller controls whose
+# total power is at least 1 (CR 702.122a): until a creature is picked the
+# total is 0, so the activator may not stop; once a 1-power creature is picked
+# it may, and the token becomes an artifact creature. A creature that is
+# summoning sick crews, since the tap is a cost (CR 302.6).
+scenario a-real-token-vehicle-needs-its-full-crew-power
+cites 702.122b
+source cr-rule 702.122a
+seats 4
+format commander
+tag oracle token activate cost multiplayer
+def "Stand-in Pilot" oracle aaafcd69-6295-4d79-8e67-98df0c9bae88
+def "Stand-in Mite" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 hand "Stand-in Pilot" as @pilot
+mana p1 {2}{U}{U}
+card p1 battlefield "Stand-in Mite" as @mite
+await @hull "3/2"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pilot
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+not-type @hull creature
+
+[actions]
+p1 activate @hull ability 0
+
+[expect]
+decision p1 choose
+offered choose @mite
+not-offered choose done
+
+[actions]
+p1 choose @mite
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @mite
+has-type @hull creature

@@ -133,8 +133,11 @@ pub(crate) fn offer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     i: usize,
     sink: &mut crate::legal::Sink,
 ) -> bool {
-    !optional(mask_of(cx, me), i)
+    let mask = mask_of(cx, me);
+    // Engine point (CR 601.2c, 107.1c): a word of any number needs a first target.
+    !optional(mask, i)
         || gx_state::mutant::on("up-to-done-not-offered")
+        || (!continues(mask, i) && gx_state::mutant::on("any-number-needs-one"))
         || sink.push(DONE)
 }
 
