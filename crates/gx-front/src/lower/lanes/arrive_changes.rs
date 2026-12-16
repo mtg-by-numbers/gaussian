@@ -174,7 +174,7 @@ fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Refusal> {
 
 /// [`moved`] for `ins[i]`, with the body index the put will have.
 pub(crate) fn run_moved(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    moved(ins.get(i)?, 0)?;
+    moved(ins.get(i)?, 0).map(drop)?;
     let at = instructions(&ins[..i]).map(|e| e.len());
     Some((1, at.and_then(|at| moved(&ins[i], at).unwrap_or_else(|| Err(shape("arrival"))))))
 }
