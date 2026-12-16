@@ -689,6 +689,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
         C::Monarch(p) => seat_prop(p, prop::MONARCH, t)?,
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
+        C::AttacksEnchanted(p) => seat_prop(p, prop::ATTACKS_ENCHANTED, t)?,
         // CR 732.1: the game's designation, read as the instruction runs.
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
         C::FlipWon => cmps::flip_won(t)?,

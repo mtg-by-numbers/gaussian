@@ -242,6 +242,8 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     // "You attack a player": the attackers are the controller's (CR 508.3e).
     let mine = match at(a, "by") {
         by if by.is_null() => false,
+        // "A creature attacks enchanted player": any player's creatures.
+        by if kind(by) == Some("All") && enchanted_defender(a) => false,
         by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => true,
         _ => return None,
     };
@@ -253,6 +255,15 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     }
     let walkers = k == "PlayersAndPlaneswalkers";
     let set = player_set(set).ok()?;
+    // CR 508.3b, 303.4, 701.3a: "whenever enchanted player is attacked".
+    if set == PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) {
+        if walkers || mine {
+            return None;
+        }
+        return Some(filter(at(a, "attackers")).map(|attackers| {
+            TriggerEvent::AttacksEnchantedPlayer { attackers, min }
+        }));
+    }
     let mut attackers = match filter(at(a, "attackers")) {
         Ok(f) => f,
         Err(e) => return Some(Err(e)),
@@ -272,6 +283,17 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     } else {
         TriggerEvent::AttacksPlayer { attackers, min }
     }))
+}
+
+/// Whether the attack `a` names the player its source is enchanting as its
+/// one defender (`Players(One(EnchantedBy(Source)))`).
+fn enchanted_defender(a: &Value) -> bool {
+    match at(a, "defenders").obj() {
+        Some([(k, set)]) if k == "Players" => {
+            player_set(set).ok() == Some(PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)))
+        }
+        _ => false,
+    }
 }
 
 /// Whether `f` takes only creatures the ability's controller controls.

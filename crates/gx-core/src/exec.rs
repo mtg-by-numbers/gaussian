@@ -43,6 +43,7 @@ pub(crate) mod counters;
 mod damage;
 mod discard;
 pub mod each;
+mod each_enchanted;
 mod effect;
 mod entry_mutant;
 mod error;

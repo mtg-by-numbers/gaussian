@@ -130,6 +130,7 @@ files! {
     embalm = "embalm.rs",
     emblem = "emblem.rs",
     enchant_player = "enchant_player.rs",
+    enchanted_attacked = "enchanted_attacked.rs",
     encore = "encore.rs",
     energy = "energy.rs",
     enter_attached = "enter_attached.rs",

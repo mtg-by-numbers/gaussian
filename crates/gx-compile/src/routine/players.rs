@@ -400,6 +400,9 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
         Effect::LookAtHand(p) => Effect::LookAtHand(player(p, k, r)),
+        // CR 608.2c, 701.26: "untap each nonland permanent they control", at each seat.
+        Effect::Tap(s) => Effect::Tap(super::bound_count::set(s, k, r)),
+        Effect::Untap(s) => Effect::Untap(super::bound_count::set(s, k, r)),
         Effect::LookAtTop { whose, n } => Effect::LookAtTop {
             whose: player(whose, k, r),
             n: n.clone(),

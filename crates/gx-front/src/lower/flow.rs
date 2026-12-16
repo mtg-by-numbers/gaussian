@@ -392,6 +392,7 @@ fn tests_source(e: &Effect) -> bool {
             // CR 702.30a, 702.112b, 702.104b: the source's echo-due mark,
             // renowned designation or tribute mark.
             Cond::EchoDue | Cond::Renowned | Cond::TributeNotPaid => true,
+            Cond::AttacksEnchanted(_) => true,
             Cond::DefenderHasMostLife | Cond::DefenderCount(..) => false,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),

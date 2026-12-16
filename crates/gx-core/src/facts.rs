@@ -377,3 +377,28 @@ fn clear_turn_history_slow<
     }
     Ok(())
 }
+
+/// `GET` of a property the facts word of `v` holds (CR 702.174, 702.112, 702.37,
+/// 601.2a): gift promised or given, alternative cost paid, renowned, monstrous and
+/// the zone cast from; `None` for any other property.
+pub(crate) fn get_prop<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    v: u32,
+    p: u8,
+) -> Option<u32> {
+    use gx_prog::filter::prop;
+    let flag = matches!(
+        p,
+        prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::MONSTROUS | prop::CAST_FROM
+    );
+    if !flag && p != prop::GIFTED {
+        return None;
+    }
+    let w = of(g, group, v);
+    Some(if flag {
+        flag_prop(w, p)
+    } else {
+        gifted(w, g.regions().n as u32)
+    })
+}
