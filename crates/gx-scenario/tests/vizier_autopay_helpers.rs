@@ -76,9 +76,13 @@ fn convoke_autopays_cast_and_explicit_payment_auto() {
         bf(GREEN_CREATURE, "g2"),
         bf(WHITE_CREATURE, "w"),
     );
+    // CR 702.51a: `{w, g1}` and `{w, g2}` are both legal without naming one.
+    let (code, out) = run_once(&mixed, "A cast $convoker;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("action:payment-convoke-choice"), "{out}");
     check(
         &mixed,
-        "A cast $convoker;",
+        "A cast $convoker;\nA payment activate $g1;\nA payment auto;",
         &[
             "$convoker.zone = battlefield",
             "$l1.tapped = true",

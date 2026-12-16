@@ -158,9 +158,19 @@ fn supply_from(
     cands: &[plan::Cand],
     avoid: &[u16],
 ) -> Option<mana::Supply> {
+    supply_excluding(pool, cands, avoid, &[])
+}
+
+fn supply_excluding(
+    pool: [u32; unit::CELLS],
+    cands: &[plan::Cand],
+    a: &[u16],
+    b: &[u16],
+) -> Option<mana::Supply> {
     let mut s = mana::Supply::of(pool);
     for &c in cands {
-        if avoid.contains(&((c.key & 0xffff) as u16)) {
+        let slot = (c.key & 0xffff) as u16;
+        if a.contains(&slot) || b.contains(&slot) {
             continue;
         }
         match c.yield_ {
@@ -174,6 +184,31 @@ fn supply_from(
     Some(s)
 }
 
+/// Ready mechanical mana sources collected for a `Topic::Mana` window so
+/// convoke planning can compute exact supplies excluding tapped mana creatures.
+pub(super) struct ManaSources {
+    pub pool: [u32; unit::CELLS],
+    pub cands: [plan::Cand; plan::MAX_CANDS],
+    pub len: usize,
+}
+
+impl ManaSources {
+    pub(super) fn supply_excluding(&self, a: &[u16], b: &[u16]) -> Option<mana::Supply> {
+        supply_excluding(self.pool, &self.cands[..self.len], a, b)
+    }
+}
+
+fn covers_all_legal_mana(cands: &[plan::Cand], legal: &[u32]) -> bool {
+    legal
+        .iter()
+        .copied()
+        .filter(|&c| class_of(c) == class::MANA)
+        .all(|c| {
+            let slot = activate::split(arg_of(c)).0;
+            cands.iter().any(|cand| (cand.key & 0xffff) as u16 == slot)
+        })
+}
+
 /// Plans one automatic payment step avoiding `avoid` slots whenever ready
 /// non-avoided mechanical sources pay `pips`, and builds the non-avoided mana
 /// supply when the step falls back to `Auto::Ask` (for convoke or delve).
@@ -183,7 +218,7 @@ pub(super) fn plan_and_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     pips: &WidePips,
     (bar, admit): (activate::Bar, u128),
     (legal, avoid, defer_avoid): (&[u32], &[u16], bool),
-) -> (autopay::Auto, mana::Supply) {
+) -> (autopay::Auto, mana::Supply, Option<ManaSources>) {
     let mut cands = [plan::Cand::EMPTY; plan::MAX_CANDS];
     let collected = (!avoid.is_empty())
         .then(|| collect_legal(cx, seat, (bar, admit), legal, &mut cands))
@@ -195,14 +230,25 @@ pub(super) fn plan_and_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         .and_then(|(n, p)| choose_avoiding(&pool, &p, &mut cands[..n], admit, avoid, defer_avoid))
         .unwrap_or_else(|| autopay::next_except(cx, seat, pips, bar, admit));
     let mut supply = mana::Supply::of([0; unit::CELLS]);
+    let mut sources = None;
     if auto == autopay::Auto::Ask {
         if let Some(s) = collected.and_then(|n| supply_from(pool, &cands[..n], avoid)) {
             supply = s;
         } else {
             activate::potential_into_bar(cx, seat, &bar, &mut supply);
         }
+        let n = collected.or_else(|| collect_legal(cx, seat, (bar, admit), legal, &mut cands));
+        if let Some(n) = n
+            && covers_all_legal_mana(&cands[..n], legal)
+        {
+            sources = Some(ManaSources {
+                pool,
+                cands,
+                len: n,
+            });
+        }
     }
-    (auto, supply)
+    (auto, supply, sources)
 }
 
 impl<G: Layout> Game<G> {
