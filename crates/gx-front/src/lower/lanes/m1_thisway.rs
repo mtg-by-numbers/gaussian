@@ -509,7 +509,10 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = counted_after(ins, j, n)? {
         return Ok(Some(m));
     }
-    if let Some(m) = exile_read::exiled_in_zone(ins, j, n, None)?.or(super::entered_ref::run(ins, j, n)?) {
+    if let Some(m) = exile_read::exiled_in_zone(ins, j, n, None)?
+        .or(super::entered_ref::run(ins, j, n)?)
+        .or(super::while_source::tapped_ref(ins, j, n)?)
+    {
         return Ok(Some(m));
     }
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {

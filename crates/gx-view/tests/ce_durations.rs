@@ -348,6 +348,7 @@ fn only_a_controlled_record_reads_chars() {
         dur::WHILE_ON_BATTLEFIELD,
         dur::UNTIL_YOUR_NEXT_TURN,
         dur::END_OF_COMBAT,
+        dur::WHILE_TAPPED,
     ];
     for (k, &kind) in kinds.iter().enumerate() {
         let until = if kind == dur::UNTIL_STEP { 7 } else { b };
@@ -390,4 +391,41 @@ fn only_a_controlled_record_reads_chars() {
     let ev = Event::new(EventKind::CeEnd, 0).with_c(20);
     emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
     assert!(!ce::reads_chars(&*g), "the ended record no longer counts");
+}
+
+/// CR 611.2b, 400.7: `dur::WHILE_TAPPED` holds while `until` stays tapped on
+/// the battlefield and ends as soon as it untaps or leaves.
+#[test]
+fn while_tapped_ends_on_untap_or_leave() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    for s in 0..3 {
+        let ev = Event::zone_move(0, s, bf, Cause::Create).with_b(1);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    }
+    let a = g.obj(0).unwrap().to_u32();
+    let b = g.obj(1).unwrap().to_u32();
+    let c = g.obj(2).unwrap().to_u32();
+    // Tap both `b` and `c` before adding the watched records.
+    for o in [b, c] {
+        let tap = Event::new(EventKind::Tap, 0).with_a(o);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &tap, &[]).unwrap();
+    }
+    add(&mut g, &mut d, 1, a, dur::WHILE_TAPPED, b, 0);
+    add(&mut g, &mut d, 2, a, dur::WHILE_TAPPED, c, 0);
+    assert!(!ce::reads_chars(&*g));
+    let (_, n) = ends(&g, &d, Point::Check);
+    assert_eq!(n, 0, "both tapped on battlefield: neither ends");
+    // Untapping `b` ends record 1; record 2 holds.
+    let untap = Event::new(EventKind::Untap, 0).with_a(b);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &untap, &[]).unwrap();
+    let (out, n) = ends(&g, &d, Point::Check);
+    assert_eq!(&out[..n], &[1]);
+    // Destroying `c` ends record 2 as well.
+    let gy = pack_dest(zone::graveyard(0), Pos::Top);
+    let bye = Event::zone_move(0, c, gy, Cause::Destroy);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &bye, &[]).unwrap();
+    let (out, n) = ends(&g, &d, Point::Check);
+    assert_eq!(&out[..n], &[1, 2]);
 }

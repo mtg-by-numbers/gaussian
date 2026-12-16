@@ -106,7 +106,7 @@ pub(crate) mod reflexive;
 mod reflexive_counter;
 mod regs;
 pub mod renowned;
-mod sacrifice;
+pub(crate) mod sacrifice;
 mod sacrifice_any;
 mod seam;
 mod shield;
@@ -379,9 +379,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::DestroyNoRegen(ObjSet::ChosenUpTo(x)) => chosen::destroy(x, true, c, t)?,
         Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,
-        Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki)) => guards::tap_host_lki(t)?,
-        Effect::Tap(ObjSet::ChosenUpTo(x)) => chosen::tap(x, c, t)?,
-        Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
+        Effect::Tap(s) => each_obj::tap(s, alone, c, t)?,
         Effect::Untap(ObjSet::ChosenUpTo(x)) => chosen::untap(x, c, t)?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,

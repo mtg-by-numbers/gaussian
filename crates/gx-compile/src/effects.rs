@@ -73,6 +73,8 @@ pub const UNTIL_YOUR_NEXT_TURN: u16 = 5;
 pub const WHILE_ON_BATTLEFIELD: u16 = 3;
 /// `ADD_EFFECT`'s duration for "while you control the source" (`ce::dur::WHILE_CONTROLLED`, CR 611.2b).
 pub const WHILE_CONTROLLED: u16 = 4;
+/// `ADD_EFFECT`'s duration for "while the source remains tapped" (`ce::dur::WHILE_TAPPED`, CR 611.2b).
+pub const WHILE_TAPPED: u16 = 8;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each
@@ -639,13 +641,7 @@ fn one_object(
 /// routine (count of earlier ones).
 pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let part = next_part(t)?;
-    let dur = match x.duration {
-        gx_ir::continuous::Duration::EndOfTurn => END_OF_TURN,
-        gx_ir::continuous::Duration::Indefinite => INDEFINITE,
-        gx_ir::continuous::Duration::UntilYourNextTurn => UNTIL_YOUR_NEXT_TURN,
-        gx_ir::continuous::Duration::WhileSourceOnBattlefield => WHILE_ON_BATTLEFIELD,
-        gx_ir::continuous::Duration::WhileYouControlSource => WHILE_CONTROLLED,
-    };
+    let dur = live::dur_code(x.duration);
     let doubles = has_double(x);
     match &x.on {
         Recipient::Target(i) => {
@@ -660,6 +656,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             if matches!(s, ObjSet::One(_)) || crate::routine::found_reg(s, t).is_some() =>
         {
             one_object(x, s, (part, dur, doubles), c, t)?;
+        }
+        Recipient::Objects(ObjSet::Moved(k)) if !doubles => {
+            live::moved_set(x, *k, part, dur, c, t)?;
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).

@@ -138,3 +138,29 @@ fn each_zone_ops(
     patch_guards(&skips, next, t);
     Ok(())
 }
+
+/// Compiles `Effect::Tap`: host LKI, chosen up-to, a zone set whose members a
+/// later `Moved(k)` reads (collected into a set register while tapping in one
+/// batch, CR 608.2c, 608.2f), or a plain per-object tap.
+pub(super) fn tap(
+    s: &ObjSet,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match s {
+        ObjSet::One(ObjRef::AttachedToSourceLki) => guards::tap_host_lki(t),
+        ObjSet::ChosenUpTo(x) => chosen::tap(x, c, t),
+        ObjSet::Zone { .. } if t.this_way.read() && !t.batched => {
+            let reg = sacrifice::free_set(t, "tap")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            each_obj_ops(s, (false, false, false), t, c, |o, lines| {
+                lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+                lines.push(format!("TAP {o}"));
+            })?;
+            sacrifice::record_this_way_reg(t, reg);
+            Ok(())
+        }
+        _ => each_obj(s, alone, false, t, c, |o| format!("TAP {o}")),
+    }
+}

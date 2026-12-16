@@ -39,6 +39,10 @@ pub enum Duration {
     /// player controls it, and is not made when the source has already left
     /// (CR 611.2b, 400.7, 800.4a).
     WhileYouControlSource,
+    /// For as long as the source of the ability that made it remains tapped on
+    /// the battlefield: it ends when the source untaps or leaves, and is not
+    /// made when the source is already untapped or gone (CR 611.2b, 400.7).
+    WhileSourceTapped,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.
