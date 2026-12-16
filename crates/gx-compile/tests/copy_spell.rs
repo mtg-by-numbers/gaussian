@@ -271,3 +271,11 @@ fn a_copy_another_player_controls_loads_the_player_into_the_op_register() {
     let text = format!("{ops:?}");
     assert!(text.contains("opcode: 184"), "COPY_STACK_OBJECT_FOR (0xB8): {text}");
 }
+
+/// CR 115.7: the effect that changes the targets of the target spell is one
+/// `CHANGE_TARGETS` of the spell's register.
+#[test]
+fn a_target_spell_has_its_targets_changed() {
+    let got = compile(vec![Effect::ChangeTargets(ObjRef::Target(0))]);
+    assert_eq!(got, Ok(want("CHANGE_TARGETS r0\nRET")));
+}

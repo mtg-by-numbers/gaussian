@@ -10,8 +10,9 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::effect::{Effect, Players, Target, TargetKind};
-use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Zone};
-use gx_front::ir::value::Value as Num;
+use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
+use gx_front::ir::flow::Cond;
+use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, anyof, atkdef, families};
 
@@ -287,4 +288,58 @@ fn an_any_of_a_plain_attack_and_a_defender_refuses() {
         .expect("taken")
         .expect_err("the pair overlaps");
     assert_eq!(err, "shape:any of overlap");
+}
+
+/// CR 508.3a, 508.1b, 506.2, 603.2: an attack by the source at a player who
+/// controls at least N of a filter lowers to `Attacks(Source)` plus a
+/// declaration-time `Cond::DefenderCount`; a `by`, a second attacker, or a
+/// planeswalker defender set still refuses.
+#[test]
+fn defender_count_attack_lowers_and_rejects_other_shapes() {
+    let matching = r#"{"args":{"binding":0,"condition":{"args":{
+        "left":{"args":{"args":{
+            "filter":{"args":[
+                {"args":"Land","kind":"CardType"},
+                {"args":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"kind":"ControlledBy"}
+            ],"kind":"AllOf"},
+            "kind":"Permanent","scope":{"Shared":"Battlefield"}
+        },"kind":"Zone"},"kind":"CountObjects"},
+        "test":{"args":{"comparison":"GreaterOrEqual","value":{"args":8,"kind":"Constant"}},"kind":"Compare"}
+    },"kind":"Compare"}},"kind":"Matching"}"#;
+    let mk = |attackers: &str, by: &str, defenders: &str| {
+        json(&format!(
+            r#"{{"kind":"Triggered","args":{{
+                "intervening_if":null,"limits":{{}},
+                "announcement":{{"modes":null,"targets":[]}},
+                "body":{{"instructions":[{}]}},
+                "event":{{"Attack":{{"attackers":{attackers},"by":{by},"defenders":{defenders}}}}}}}}}"#,
+            lose_life(YOU)
+        ))
+    };
+    let me = r#"{"args":{"kind":"Source"},"kind":"SameObject"}"#;
+    let players = format!(r#"{{"Players":{matching}}}"#);
+    let (event, effects) = triggered(&mk(me, "null", &players));
+    assert_eq!(event, TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)));
+    let want = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::AllOf(vec![
+                Filter::Type(CardType::Land),
+                Filter::Controller(Relation::You),
+            ]),
+        ]),
+    ]);
+    assert_eq!(
+        effects.first(),
+        Some(&Effect::Intervening(Cond::OnEvent(Box::new(
+            Cond::DefenderCount(want, Cmp::Ge, Num::Fixed(8))
+        ))))
+    );
+    // A `by`, a second/non-source attacker, or a planeswalker set still refuses.
+    assert_eq!(refusal(&mk(me, YOU, &players)), "shape:attack by");
+    let any = r#"{"args":"Creature","kind":"CardType"}"#;
+    assert_eq!(refusal(&mk(any, "null", &players)), "PlayerSet::Matching");
+    let walkers = format!(r#"{{"PlayersAndPlaneswalkers":{matching}}}"#);
+    assert_eq!(refusal(&mk(me, "null", &walkers)), "PlayerSet::Matching");
 }

@@ -45,6 +45,14 @@ impl<B: MarkOps> Regions<'_, B> {
             || (ev.cause == faces::face_change::MELD && self.makes(prev, ev.a))
     }
 
+    /// `Attach`'s operands: the host is a live object or a seat still in the
+    /// game (CR 701.3a, 800.4a), the attachment live or made by `prev`.
+    fn attach_resolves(&self, ev: &Event, prev: Option<&Event>) -> bool {
+        let host =
+            host_seat(ev.b).map_or_else(|| self.live(ev.b).is_ok(), |s| self.seat_in_game(s));
+        host && (self.live(ev.a).is_ok() || self.makes(prev, ev.a))
+    }
+
     /// Whether every operand of `ev` that its fold or its meaning needs is
     /// live now: an object, a seat's source, a pool row (a continuous
     /// effect, a shield, a pending or delayed trigger row). `prev` is the
@@ -81,7 +89,7 @@ impl<B: MarkOps> Regions<'_, B> {
             K::AddCounters | K::RemoveCounters | K::CombatSnap => ev.a == 0 || live(ev.a),
             K::MarkDamage => live(ev.a) && source(ev.b),
             K::DamageDealt => source(ev.a),
-            K::Attach => live(ev.b) && (live(ev.a) || self.makes(prev, ev.a)),
+            K::Attach => self.attach_resolves(ev, prev),
             K::TurnFaceDown => live(ev.a) || self.makes(prev, ev.a),
             K::DeclareAttacker | K::ReselectAttack => {
                 live(ev.a) && ((ev.b as usize) < self.n || live(ev.b))

@@ -578,8 +578,10 @@ fn spending_a_multi_source_removes_it() {
         "each of 4 sacrificing multi sources offers {{R}}{{R}} only for {{R}}x8"
     );
     // Exact recompute per slot (`SlotPot::overflowed = true`):
-    // T=2 -> 16 ability reads, T=4 -> 48 ability reads.
-    assert_eq!((reads2, reads4), (16, 48));
+    // T=2 -> 12 ability reads, T=4 -> 40 ability reads (listing reads the
+    // window's stuck bit, set when it opened, instead of running `stuck`: 4
+    // and 8 reads fewer than before).
+    assert_eq!((reads2, reads4), (12, 40));
 }
 
 /// CR 601.2g: declared capacity limits (`MULTI = 8` distinct buckets,

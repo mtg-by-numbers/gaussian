@@ -1,0 +1,54 @@
+# Four seats. A real creature (Oracle id 43b5dbe9-41f7-4082-944b-ea9d6292c6fd) puts an Aura or
+# Equipment card from its controller's hand or graveyard onto the battlefield attached to it as it
+# enters. The text names two zones, so the choice is one pick list over both (CR 608.2d, 400.3); the
+# card enters attached to its source (CR 303.4h) and the cards of other players' zones and the
+# controller's other cards are not offered. A wrong engine that puts the card unattached leaves
+# the Equipment loose on the battlefield.
+scenario a-real-trigger-puts-an-equipment-from-hand-or-graveyard-on-attached
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag choice oracle multiplayer
+def "Stand-in Knight" oracle 43b5dbe9-41f7-4082-944b-ea9d6292c6fd
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Cadet" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+
+[setup]
+card p1 graveyard "Stand-in Knight" as @knight
+card p1 hand "Stand-in Blade" as @handblade
+card p1 graveyard "Stand-in Blade" as @yardblade
+card p1 hand "Stand-in Cadet" as @handcadet
+card p2 hand "Stand-in Blade" as @theirhand
+card p2 graveyard "Stand-in Blade" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @knight p1 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight battlefield
+decision p1 choose
+offered choose @handblade
+offered choose @yardblade
+not-offered choose @handcadet
+not-offered choose @theirhand
+not-offered choose @theirs
+
+[actions]
+p1 choose @yardblade
+
+[expect]
+zone @yardblade battlefield
+attached @yardblade @knight
+zone @handblade hand
+zone @theirs graveyard

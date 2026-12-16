@@ -534,16 +534,11 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         None => (std::borrow::Cow::Borrowed(ev), lead),
     };
     let ev = &*ev;
-    // CR 702.105a, 508.1: "attacks a player with the most life" is the
-    // source's attack with dethrone's test of the defender at the declaration.
-    let (event, lead) = match super::atkdef::most_life(ev) {
+    // CR 702.105a, 508.1, 508.3a: a source attack at a player matching life or
+    // object count lowers to the source's attack plus a declaration-time test.
+    let (event, lead) = match super::atkdef::defender_cond(ev) {
         Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
-        Some(e) => (
-            e,
-            Some(Effect::Intervening(Cond::OnEvent(Box::new(
-                Cond::DefenderHasMostLife,
-            )))),
-        ),
+        Some((e, c)) => (e, Some(Effect::Intervening(Cond::OnEvent(Box::new(c))))),
         None => super::lossactive::event(ev, lead)?,
     };
     // A trigger on the source's own move to a public zone holds that zone

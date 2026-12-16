@@ -18,5 +18,7 @@ fields = [
   { name = "from", bytes = 1, type = "u8 zone code", kind = "zone", note = "the zone the spell was cast from, read at 601.2a; CastCommitted's cause" },
   { name = "face", bytes = 1, type = "u8", kind = "stack", note = "the face cast (601.2a; 709.3, 712.8b, 716.3), PushSpell's c" },
   { name = "cast_as", short = "as", bytes = 1, type = "u8 enum", kind = "stack", note = "11's cast-as mode of that face: normal, half, inset" },
-  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "reserve", bytes = 1, kind = "reserve", note = "bits by stage: COSTS holds the pending tap slot + 1; MANA holds bit 0 the suspended convoke tap and bit 7 (0x80) the payment window's stuck answer, each read and written under its own mask" },
 ]
+
+# SIGN: docs/hld/... and the frame byte: owner decision 12-16 00:10Z, #472 option a

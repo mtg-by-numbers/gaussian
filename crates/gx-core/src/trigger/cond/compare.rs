@@ -84,38 +84,42 @@ fn life<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> i32 {
         .map_or(0, |s| s.life)
 }
 
+/// The player `source` directly attacks (CR 508.1b, 506.2), or `None` when
+/// it attacks a planeswalker, a battle, or nothing. When `hears_planeswalker`
+/// is set (an engine point), reads the defending player instead (including a
+/// planeswalker's controller).
+fn attacked_player<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    source: u32,
+    hears_planeswalker: bool,
+) -> Option<u8> {
+    if hears_planeswalker {
+        let s = crate::control::combat::defended::defending_of_source(g, v, source);
+        return (s != pf::NO_DEFENDING).then_some(s);
+    }
+    let r = g.regions();
+    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))?;
+    let t = crate::exec::each::attacked_by::target(&r, usize::from(si))?;
+    (t < crate::exec::SEAT_LIMIT)
+        .then(|| u8::try_from(t).ok())
+        .flatten()
+}
+
 /// Whether the player `source` attacks has the most life of the seats still in
 /// the game, or is tied for it (CR 702.105a, 508.1b, 119.1); false when it
 /// attacks a planeswalker, a battle, or nothing (CR 508.1b: attacking a
 /// planeswalker is not attacking a player). Engine points:
 /// `most-life-reads-defending-player` reads the defending player (including a
 /// planeswalker's controller); `dethrone-needs-strictly-most` rejects a tie.
-pub(super) fn defender_most_life<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &View<'_>,
-    source: u32,
-) -> bool {
-    let s = if gx_state::mutant::on("most-life-reads-defending-player") {
-        let s = crate::control::combat::defended::defending_of_source(g, v, source);
-        if s == pf::NO_DEFENDING {
-            return false;
-        }
-        s
-    } else {
-        let r = g.regions();
-        let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(source)) else {
-            return false;
-        };
-        let Some(t) = crate::exec::each::attacked_by::target(&r, usize::from(si)) else {
-            return false;
-        };
-        if t >= crate::exec::SEAT_LIMIT {
-            return false;
-        }
-        let Ok(s) = u8::try_from(t) else {
-            return false;
-        };
-        s
+fn defender_most_life<G: EmitStore + ?Sized>(g: &mut G, v: &View<'_>, source: u32) -> bool {
+    let Some(s) = attacked_player(
+        g,
+        v,
+        source,
+        gx_state::mutant::on("most-life-reads-defending-player"),
+    ) else {
+        return false;
     };
     let strict = gx_state::mutant::on("dethrone-needs-strictly-most");
     let (n, gone) = seats_and_left(g);
@@ -123,6 +127,45 @@ pub(super) fn defender_most_life<G: EmitStore + ?Sized>(
     !(0..n).any(|o| {
         o != s && gone >> o & 1 == 0 && (life(g, o) > mine || (strict && life(g, o) == mine))
     })
+}
+
+/// Whether the player `source` attacks has a count of objects passing `c`'s
+/// filter (read with that seat as "you") comparing as `c` says (CR 508.3a,
+/// 508.1b, 506.2, 603.2); false when it attacks a planeswalker, a battle, or
+/// nothing. Engine points: `defender-count-hears-planeswalker` reads the
+/// defending player (including a planeswalker's controller);
+/// `defender-count-reads-controller` counts the controller's objects instead.
+#[cold]
+#[inline(never)]
+fn defender_count<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    cx: &FilterCx,
+) -> bool {
+    let Some(s) = attacked_player(
+        g,
+        v,
+        cx.source,
+        gx_state::mutant::on("defender-count-hears-planeswalker"),
+    ) else {
+        return false;
+    };
+    let seat = if gx_state::mutant::on("defender-count-reads-controller") {
+        cx.controller
+    } else {
+        s
+    };
+    let cx = FilterCx {
+        controller: seat,
+        ..*cx
+    };
+    super::compare(
+        super::tally(g, v, prog, &c.filter, &cx, false),
+        c.cmp,
+        c.value,
+    )
 }
 
 /// The property `p` (a `filter::prop` code) of the entry in slot `si`.
@@ -198,6 +241,8 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
         }),
         cond::HIGHEST_OF => highest(g, v, prog, c, cx, ctl),
         cond::OPP_COUNT => opponent_count(g, v, prog, c, cx, ctl),
+        cond::DEFENDER_MOST_LIFE => defender_most_life(g, v, cx.source),
+        cond::DEFENDER_COUNT => defender_count(g, v, prog, c, cx),
         _ => false,
     }
 }

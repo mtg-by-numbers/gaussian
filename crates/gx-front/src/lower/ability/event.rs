@@ -29,6 +29,7 @@ fn step(p: Option<&str>) -> Result<Step, Refusal> {
         Some("CombatBegins") => Step::BeginCombat,
         Some("SecondMainPhaseBegins" | "PostcombatMainPhaseBegins") => Step::PostcombatMain,
         Some("EndStepBegins") => Step::End,
+        Some("CombatEnds") => Step::EndCombat,
         other => return Err(format!("TurnPoint::{}", other.unwrap_or("?"))),
     })
 }

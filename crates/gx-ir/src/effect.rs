@@ -1,9 +1,7 @@
-//! `gx-ir::effect`: the typed IR: targets and one-shot effects (CR 115,
-//! 608.2c, 701).
+//! `gx-ir::effect`: the typed IR: targets and one-shot effects (CR 115, 608.2c, 701).
 //!
-//! A [`Body`] is the targets an ability announces and the effects it runs in order
-//! (CR 601.2c, 608.2c). Each [`Effect`] acts on an object set, a player set or a
-//! target; the engine's op patterns are in `gx-compile::routine`.
+//! A [`Body`] is the targets an ability announces and the effects it runs in order (CR 601.2c, 608.2c).
+//! Each [`Effect`] acts on an object set, a player set or a target; the engine's op patterns are in `gx-compile::routine`.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -750,4 +748,6 @@ pub enum Effect {
     TurnRuleUntilYourNextTurn(crate::rule::Rule),
     /// The controller has a rule for the rest of the game (#2732; CR 611.2a, 402.2).
     GameRule(crate::rule::Rule),
+    /// The controller changes the targets of a spell or ability on the stack (CR 115.7).
+    ChangeTargets(ObjRef),
 }

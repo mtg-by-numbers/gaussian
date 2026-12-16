@@ -389,6 +389,7 @@ pub(crate) const fn step_id(s: Step) -> u8 {
         Step::PostcombatMain => 9,
         Step::End => 10,
         Step::DeclareAttackers => 5,
+        Step::EndCombat => 8,
     }
 }
 

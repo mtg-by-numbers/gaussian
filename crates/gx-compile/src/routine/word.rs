@@ -17,7 +17,7 @@
 //!
 //! | Effect | Op text |
 //! |---|---|
-//! | `Move(word, Exile)` a later return reads (`until::exile`, `m1p_delayed`) | `FOR_EACH_IN r<first>, sK, #end`; the one-object exile, link and delayed return; `NEXT` (CR 610.3, 603.7) |
+//! | `Move(word, Exile)` a later return reads (`until::exile`, `m1p_delayed`) | for a next-end-step return, one `MOVE_SET` to exile and one held `DELAY` for the whole set (CR 603.7c, 608.2f); for an "until" return, `FOR_EACH_IN` with `EXILE`, `LINK` and `DELAY` (CR 610.3) |
 //! | any other `Move(word, d)` a later instruction reads as the cards moved | `MOVE_SET sK, #zone, #cause` on the word's own set, recorded for the read (CR 608.2c); only when one effect reads the word |
 //! | `SkipNextUntap(word)` | the loop of the other word effects (CR 502.3, 611.2a) |
 //!
@@ -342,6 +342,32 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Res
     Some(each(&arm, first, k, c, t))
 }
 
+/// A next-end-step return of the word `k`: its set is exiled in one batch and
+/// one delayed trigger holds it (CR 603.7c).
+fn held_return(k: usize, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    // Scoped wrong compile (CR 603.7c): one delayed return trigger per exiled object.
+    if !t.this_way.ends() || crate::toggle::on("delayed-return-per-object") {
+        return None;
+    }
+    if t.batched {
+        return Some(Err(super::m1p::delayed::refused()));
+    }
+    let reg = match super::sacrifice::free_set(t, "delay") {
+        Ok(reg) => reg,
+        Err(e) => return Some(Err(e)),
+    };
+    let once = t.word.as_ref().and_then(|w| w.once.get(k)) == Some(&true);
+    let tag = format!("s@W{k}@");
+    if once {
+        for l in t.lines.iter_mut() {
+            *l = l.replace(&tag, &format!("s{reg}"));
+        }
+    } else {
+        t.lines.push(format!("SET_OP s{reg}, {tag}, #1"));
+    }
+    Some(super::m1p::delayed::exile_held(reg, t))
+}
+
 fn each(
     arm: &Effect,
     first: u8,
@@ -349,12 +375,16 @@ fn each(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    // CR 610.3, 603.7: an exile a later return reads links and records each
-    // member in turn; the loop register is the object that `until::exile` exiles.
+    // CR 610.3, 603.7c: a next-end-step return exiles the whole word in one
+    // batch and creates one delayed trigger holding the exiled set; an "until"
+    // return links and records each member in turn.
     if matches!(arm, Effect::Move(_, Destination::Exile)) && t.this_way.returns() {
         // Scoped wrong compile (CR 603.7, 610.3): only the first target is exiled and returned.
         if crate::toggle::on("exile-word-first-only") {
             return super::line(arm, c, t);
+        }
+        if let Some(done) = held_return(k, t) {
+            return done;
         }
         let head = t.pc();
         t.lines.push(String::new());

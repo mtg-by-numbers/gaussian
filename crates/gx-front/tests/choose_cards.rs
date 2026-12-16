@@ -277,3 +277,45 @@ fn a_card_of_your_hand_or_graveyard_lowers_to_one_choice() {
         assert!(r.is_err(), "{set} must refuse, got {r:?}");
     }
 }
+
+/// CR 303.4h, 608.2d: "put an Aura or Equipment card from your hand or graveyard
+/// onto the battlefield attached to this" is one `ChooseCards` over the union of
+/// the two zones arriving attached to the source; any other state, or another
+/// controller's arrival, keeps its refusal.
+#[test]
+fn a_card_of_your_hand_or_graveyard_enters_attached_to_the_source() {
+    let both = format!(
+        r#"{{"kind":"Union","args":[{},{}]}}"#,
+        cards(YOU, "Hand", ANY),
+        cards(YOU, "Graveyard", ANY)
+    );
+    let attached = |state: &str, who: &str| {
+        format!(
+            r#"{{"Battlefield":{{"arrival":{{"controller":null,"counters":[],"states":[{state}],"tapped":false}},"controller":{{"Player":{who}}}}}}}"#
+        )
+    };
+    let host = r#"{"AttachedTo":{"kind":"Source"}}"#;
+    let got = one(body(&[
+        choose(YOU, &both, &count("AsManyAsCan", 1), 0),
+        mv(0, &attached(host, YOU)),
+    ]));
+    assert_eq!(
+        got.to,
+        Some(Destination::BattlefieldAttached(
+            gx_front::ir::filter::ObjRef::Source
+        ))
+    );
+    assert_eq!((got.n, got.upto, got.tapped), (1, false, false));
+    // Attached to the target, or under another player's control: refused.
+    for dest in [
+        attached(r#"{"AttachedTo":{"kind":"Target","args":{"index":0,"slot":0}}}"#, YOU),
+        attached(host, r#"{"kind":"TargetPlayer"}"#),
+        attached(&format!("{host},{host}"), YOU),
+    ] {
+        let r = body(&[
+            choose(YOU, &both, &count("AsManyAsCan", 1), 0),
+            mv(0, &dest),
+        ]);
+        assert!(r.is_err(), "{dest} must refuse, got {r:?}");
+    }
+}

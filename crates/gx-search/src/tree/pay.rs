@@ -166,6 +166,17 @@ impl Plans {
     pub fn get(&self, state: u16) -> Option<&Plan> {
         self.as_slice().iter().find(|p| p.state() == state)
     }
+
+    /// Copies only the live plans (`p[..n]`), skipping the array when empty.
+    #[inline]
+    pub fn copy_live_from(&mut self, src: &Plans) {
+        self.n = src.n;
+        self.merged = src.merged;
+        let n = usize::from(src.n);
+        if n > 0 {
+            self.p[..n].copy_from_slice(&src.p[..n]);
+        }
+    }
 }
 
 /// A multiply-xorshift fold of one word into `h`.

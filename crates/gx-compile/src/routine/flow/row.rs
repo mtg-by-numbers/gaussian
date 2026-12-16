@@ -227,10 +227,11 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Versus(k.clone())
         }
         C::SubjectHadCounters => Fold::HadCounters,
-        // CR 102.1, 102.2, 603.4: whose turn, or an opponent's tally (history rows).
-        C::ActivePlayerIs(_) | C::OpponentHistory(..) | C::OpponentCount(..) => {
-            Fold::Versus(k.clone())
-        }
+        // CR 102.1, 102.2, 508.3a, 603.4: whose turn, an opponent's tally, or defender count.
+        C::ActivePlayerIs(_)
+        | C::OpponentHistory(..)
+        | C::OpponentCount(..)
+        | C::DefenderCount(..) => Fold::Versus(k.clone()),
         // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
         // alternative cost paid (`alt::row`).
         C::EchoDue | C::AltCostPaid | C::SourceCast(_) | C::TributeNotPaid => {

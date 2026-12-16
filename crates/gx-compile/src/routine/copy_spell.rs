@@ -64,8 +64,28 @@ pub(super) fn effect(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     match e {
         Effect::CopySpell(x) => line(x, c, t),
         Effect::CopySpellTo(x) => line_to(x, c, t),
+        Effect::ChangeTargets(o) => change(*o, c, t),
         _ => Ok(()),
     }
+}
+
+/// Compiles `Effect::ChangeTargets` into `t`: `CHANGE_TARGETS <spell>`, which
+/// asks the ability's controller for the new targets (CR 115.7a, 601.2c) and
+/// leaves a spell that is gone or has no target alone. Refusals as [`line`].
+fn change(spell: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    guards(spell, c, t)?;
+    // Scoped wrong compile (CR 115.7a): the targets are never changed.
+    if crate::toggle::on("change-targets-lost") {
+        return Ok(());
+    }
+    // Scoped wrong compile (CR 115.7a): the ability changes its own targets.
+    let s = if crate::toggle::on("change-targets-own-spell") {
+        "ctx.self".to_owned()
+    } else {
+        resolve_obj(spell, t)?
+    };
+    t.lines.push(format!("CHANGE_TARGETS {s}"));
+    Ok(())
 }
 
 /// Compiles `Effect::CopySpell` into `t`.

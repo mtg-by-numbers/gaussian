@@ -9,7 +9,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
 use gx_ir::effect::{Body, ChooseCards, Destination, Effect};
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_prog::op::choose_hand;
 
@@ -310,4 +310,42 @@ fn a_card_of_your_hand_or_graveyard_is_one_pick_list() {
         ..Default::default()
     };
     assert!(routine::compile(&b, &Subtypes::default()).is_err());
+}
+
+/// "Put an Aura or Equipment card from your hand or graveyard onto the battlefield
+/// attached to this": the one pick list, then `PUT_ATTACHED` to the source (CR
+/// 303.4h, 608.2d); never a plain `PUT_ONTO_BATTLEFIELD` of the pick.
+#[test]
+fn a_pick_from_hand_or_graveyard_enters_attached() {
+    use gx_prog::op::choose_objs;
+    let both = ObjSet::Union(vec![
+        cards(Zone::Hand, PlayerRef::You),
+        cards(Zone::Graveyard, PlayerRef::You),
+    ]);
+    let e = Effect::ChooseCards(Box::new(ChooseCards {
+        player: PlayerRef::You,
+        set: both,
+        n: 1,
+        upto: false,
+        to: Some(Destination::BattlefieldAttached(ObjRef::Source)),
+        tapped: false,
+    }));
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![e],
+        ..Default::default()
+    };
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    assert_eq!(
+        got.words.last().copied(),
+        Some(choose_objs::pack(1, 1, choose_objs::HAND_GRAVE))
+    );
+    use gx_prog::op::{Instr, Opcode};
+    let ops: Vec<Opcode> = got
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).unwrap().op)
+        .collect();
+    let n = |op: Opcode| ops.iter().filter(|o| **o == op).count();
+    assert_eq!((n(Opcode::PutAttached), n(Opcode::PutOntoBattlefield)), (1, 0));
 }

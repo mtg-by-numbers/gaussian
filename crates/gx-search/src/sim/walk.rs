@@ -304,26 +304,36 @@ pub(crate) fn ask_parts<P: Policy + ?Sized>(
     )
 }
 
-/// [`ask_parts`] for a walked decision: one with a single legal action that
-/// the policy's [`Policy::forced`] hook takes is answered 0 without a view or
-/// a `choose`, after the same `chars` pull [`ask_parts`] would have made, so
-/// the world and the policy's memory are what the ask would have left.
-fn ask_walked<P: Policy + ?Sized>(
-    parts: Parts<'_>,
+/// Chooses an answer for a walked decision, skipping `list_codes` and policy
+/// choice on a forced single-action decision after any `chars` pull the policy
+/// would have triggered.
+#[inline]
+fn decide_walked<P: Policy + ?Sized>(
+    w: &mut World,
     program: &dyn Program,
     pol: &mut P,
     dec: &Decision,
-    codes: &[u32],
-    cx: &PolCtx,
+    pcx: &PolCtx,
 ) -> u16 {
     if dec.count == 1 && pol.forced(dec.kind) {
         if pol.info().needs_chars {
-            let Parts { g, d, x } = parts;
-            let _ = gx_view::chars::pull(&*g, &mut *d, &program, &mut *x);
+            let _ = gx_view::chars::pull(&*w.g, &mut *w.d, &program, &mut *w.x);
         }
         return 0;
     }
-    ask_parts(parts, program, pol, dec, codes, cx)
+    let n = list_codes(&mut w.g, &mut w.d, &mut w.x, program, dec, &mut w.codes);
+    ask_parts(
+        Parts {
+            g: &mut w.g,
+            d: &mut w.d,
+            x: &mut w.x,
+        },
+        program,
+        pol,
+        dec,
+        &w.codes[..n],
+        pcx,
+    )
 }
 
 /// Applies answer `ans` at `tag`; on a stale tag, re-poses with `step` and
@@ -541,25 +551,13 @@ pub fn walk<P: Policy>(
                 tallies,
             };
         };
-        let n = list_codes(&mut w.g, &mut w.d, &mut w.x, program, &dec, &mut w.codes);
         let pcx = PolCtx {
             seed,
             seat: dec.answerer,
             ordinal: tallies.decisions,
             turn,
         };
-        let ans = ask_walked(
-            Parts {
-                g: &mut w.g,
-                d: &mut w.d,
-                x: &mut w.x,
-            },
-            program,
-            pol,
-            &dec,
-            &w.codes[..n],
-            &pcx,
-        );
+        let ans = decide_walked(w, program, pol, &dec, &pcx);
         prev = Some((dec.kind, dec.answerer, dec.frame));
         tallies.decisions += 1;
         o = match answer(&mut w.g, &mut w.d, &mut w.x, program, dec.tag, ans) {
@@ -654,25 +652,13 @@ pub fn settle<P: Policy>(
                 tallies,
             };
         };
-        let n = list_codes(&mut w.g, &mut w.d, &mut w.x, program, &dec, &mut w.codes);
         let pcx = PolCtx {
             seed,
             seat: dec.answerer,
             ordinal: tallies.decisions,
             turn,
         };
-        let ans = ask_walked(
-            Parts {
-                g: &mut w.g,
-                d: &mut w.d,
-                x: &mut w.x,
-            },
-            program,
-            pol,
-            &dec,
-            &w.codes[..n],
-            &pcx,
-        );
+        let ans = decide_walked(w, program, pol, &dec, &pcx);
         tallies.decisions += 1;
         o = match answer(&mut w.g, &mut w.d, &mut w.x, program, dec.tag, ans) {
             Some(o) => o,

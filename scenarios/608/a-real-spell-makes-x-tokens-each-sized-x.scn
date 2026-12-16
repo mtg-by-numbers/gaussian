@@ -1,0 +1,37 @@
+# A real sorcery (Oracle id 291e4b91-17c7-4b7b-8057-f0d361424016): "Create X X/X tokens" with
+# {X}{X}{G} paid (CR 107.3a, 601.2b, 111.1, 208.1). X = 2 makes two tokens, each a 2/2; the count
+# and the size are the one announced X (CR 608.2h).
+scenario a-real-spell-makes-x-tokens-each-sized-x
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast x token oracle multiplayer
+def "Stand-in Swarm" oracle 291e4b91-17c7-4b7b-8057-f0d361424016
+
+[setup]
+card p1 hand "Stand-in Swarm" as @spell
+await @tk "0/0"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{G}
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+tokens p1 2 creature
+stats @tk 2 2
+pool p1 0
