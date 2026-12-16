@@ -257,7 +257,7 @@ fn scan_source_memo<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             continue;
         }
         let pooled = legs::has_pool_leg(&ab);
-        let (self_sac, sp) = (costs::sacrifices_self(&ab), spend(&ab));
+        let (self_sac, sp) = (costs::removes_self(&ab), spend(&ab));
         // The cache holds the answer for an instant-speed, targetless
         // ability only; any other ability neither reads nor writes it.
         // An identity ability's answer is its own (CR 903.4), a life cost

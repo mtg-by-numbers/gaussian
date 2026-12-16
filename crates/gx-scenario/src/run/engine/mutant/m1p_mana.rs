@@ -132,6 +132,10 @@ group! {
     /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
     /// in `gx-core::control::admit`.
     AnyZoneFlagIgnored,
+    /// Potential omits mana abilities whose cost returns or exiles their own
+    /// source (wrong, CR 605.1a, 601.2g, 118.3). Engine point
+    /// `move-self-mana-potential-ignored` in `gx-core::control::activate::potential::legs`.
+    MoveSelfManaPotentialIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -214,6 +218,10 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
     (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
+    (
+        M::MoveSelfManaPotentialIgnored,
+        "move-self-mana-potential-ignored",
+    ),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -403,6 +411,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-counter-removing-mana-ability-pays-per-counter"],
     ),
     (
+        M::MoveSelfManaPotentialIgnored,
+        &["605.3a", "601.2g"],
+        &["a-real-artifact-exiling-itself-for-mana-pays-a-cast"],
+    ),
+    (
         M::TapCostSourceKeepsMana,
         &["118.10"],
         &["a-source-that-taps-another-permanent-needs-one"],
@@ -438,6 +451,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::AbilityRestrictionIgnoresZone, "gx-core::control::admit"),
     (M::AnyZoneFlagIgnored, "gx-core::control::admit"),
+    (
+        M::MoveSelfManaPotentialIgnored,
+        "gx-core::control::activate::potential::legs",
+    ),
     (
         M::CoupledFilterTapOnly,
         "gx-core::control::activate::potential::coupled",
@@ -541,7 +558,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::PotentialEachAltsUnread
         | M::CounterManaPotentialIgnored
         | M::TapCostSourceKeepsMana
-        | M::AnyZoneFlagIgnored => None,
+        | M::AnyZoneFlagIgnored
+        | M::MoveSelfManaPotentialIgnored => None,
     }
 }
 

@@ -153,7 +153,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(words) = group_yield(cx, (seat, slot), (chosen, snow), &ab0, &mut cmask) else {
             continue;
         };
-        let self_sac = costs::sacrifices_self(&ab0);
+        let self_sac = costs::removes_self(&ab0);
         let half = other_half(cx, (seat, slot), (chosen, snow), (&ab0, words), &mut cmask);
         if (ab0.tap && used_tap) || (self_sac && used_sac) {
             continue;
@@ -677,7 +677,7 @@ pub(super) fn ready_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     let lim =
         |l: &gx_prog::spell::Leg| [leg::ONCE_PER_TURN, spell_legs::ONCE_EVER].contains(&l.kind);
-    let cap = if ab.tap || costs::sacrifices_self(ab) || ab.costs.iter().any(lim) {
+    let cap = if ab.tap || costs::removes_self(ab) || ab.costs.iter().any(lim) {
         1
     } else {
         REPEAT
