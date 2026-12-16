@@ -1,0 +1,62 @@
+# A crew cost of 4 with two 2/2 creatures and one -1/1 creature (CR 702.122a,
+# 107.1b): the -1/1 creature would leave the other two short of 4, so it is not
+# offered at any point. Once both 2/2 creatures are picked the total is 4 and no
+# creature is open, so the list ends without a `done` and the cost is paid.
+scenario crew-negative-power-creature-is-not-offered-when-the-rest-falls-short
+cites 702.122a
+source cr-rule 702.122a
+seats 4
+format duel
+tag activate cost
+def "Brass Hull" artifact creature 4/4 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost tap-power 4 "creature"
+def "Stand-in Ox" creature 2/2
+def "Stand-in Witherer" creature -1/1
+
+[setup]
+card p1 battlefield "Brass Hull" as @hull
+card p1 battlefield "Stand-in Ox" as @ox1
+card p1 battlefield "Stand-in Ox" as @ox2
+card p1 battlefield "Stand-in Witherer" as @wither
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hull
+
+# The first prompt offers the 2/2 creatures, not the -1/1 one.
+[expect]
+decision p1 choose
+offered choose @ox1
+offered choose @ox2
+not-offered choose @wither
+not-offered choose done
+
+[actions]
+p1 choose @ox1
+
+[expect]
+not-offered choose @wither
+not-offered choose done
+untapped @ox1
+
+[actions]
+p1 choose @ox2
+
+# The total is 4 and nothing is left to offer: the batch is paid.
+[expect]
+tapped @ox1
+tapped @ox2
+untapped @wither
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21

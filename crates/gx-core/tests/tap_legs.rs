@@ -6,6 +6,7 @@ gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE};
 use gx_core::control::activate;
+use gx_core::control::choose;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, class, code};
@@ -13,7 +14,7 @@ use gx_prog::filter::{Atom, Filter, atom, cmp};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -651,28 +652,29 @@ fn picks_tap_nothing_and_done_taps_every_pick_at_once() {
 
     let guard = gx_alloc::check::arm();
     let tapped = |w: &World, o: ObjRef| w.g.slots[o.slot as usize].status & status::TAPPED != 0;
+    let min = |w: &mut World, d: &Decision| {
+        let r = w.g.regions();
+        choose::bounds(r.frames, r.control.used, d.frame, 9).unwrap().0
+    };
     assert!(w.has_code(&dec, World::act_code(hull, 0)));
     dec = w.apply_code(&dec, World::act_code(hull, 0));
-    assert_eq!(
-        dec.kind,
-        DecisionKind::Choose,
-        "the leg asks for a creature"
-    );
-    assert!(
-        !w.has_code(&dec, code(class::DONE, 0)),
-        "nothing is met yet"
-    );
+    assert_eq!(dec.kind, DecisionKind::Choose, "asks a creature");
+    let done = code(class::DONE, 0);
+    assert!(!w.has_code(&dec, done), "nothing is met yet");
+    assert_eq!(min(&mut w, &dec), 1, "the floor is power: a pick is owed");
     dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(one.slot) + 16));
     assert!(!tapped(&w, one), "a pick taps nothing (601.2h)");
-    assert!(!w.has_code(&dec, code(class::DONE, 0)), "2 is short of 3");
+    assert!(!w.has_code(&dec, done), "2 is short of 3");
+    assert_eq!(min(&mut w, &dec), 1, "2 is short of 3: one more pick");
     dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(two.slot) + 16));
     assert!(!tapped(&w, one) && !tapped(&w, two), "still nothing tapped");
-    assert!(w.has_code(&dec, code(class::DONE, 0)), "4 reaches 3");
+    assert!(w.has_code(&dec, done), "4 reaches 3");
+    assert_eq!(min(&mut w, &dec), 0, "DONE is listed: no pick is owed");
     assert!(
         w.has_code(&dec, code(class::CHOOSE, u32::from(shell.slot) + 16)),
         "tapping more is the activator's choice"
     );
-    dec = w.apply_code(&dec, code(class::DONE, 0));
+    dec = w.apply_code(&dec, done);
     assert!(tapped(&w, one) && tapped(&w, two), "DONE taps every pick");
     assert!(!tapped(&w, shell), "DONE taps nothing more");
     let _dec = w.pass_both(dec);

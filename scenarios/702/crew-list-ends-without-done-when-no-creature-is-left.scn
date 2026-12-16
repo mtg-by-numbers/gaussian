@@ -1,0 +1,48 @@
+# A crew list ends by itself when no creature is left to pick (CR 702.122a,
+# 601.2h): with exactly two 2/2 creatures beside the vehicle for a crew 3, the
+# second pick makes the total 4 and leaves nothing open, so the cost is paid in
+# one batch with no `done` asked.
+scenario crew-list-ends-without-done-when-no-creature-is-left
+cites 702.122a
+source cr-rule 702.122a
+seats 4
+format duel
+tag activate cost
+def "Brass Hull" artifact creature 4/4 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost tap-power 3 "creature"
+def "Stand-in Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Brass Hull" as @hull
+card p1 battlefield "Stand-in Ox" as @ox1
+card p1 battlefield "Stand-in Ox" as @ox2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hull
+p1 choose @ox1
+
+[expect]
+untapped @ox1
+untapped @ox2
+not-offered choose done
+
+[actions]
+p1 choose @ox2
+
+[expect]
+tapped @ox1
+tapped @ox2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21
