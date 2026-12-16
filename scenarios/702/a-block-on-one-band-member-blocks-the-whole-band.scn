@@ -1,0 +1,63 @@
+# A creature that blocks one member of an attacking band blocks every member
+# (CR 702.22h): two creatures with banding and one without are banded
+# and attack one seat; the defender blocks only the creature without banding,
+# and all three are blocked, so none deals damage to the defending player.
+scenario a-block-on-one-band-member-blocks-the-whole-band
+cites 702.22h
+source cr-rule 702.22h
+seats 4
+format commander
+tag combat keyword multiplayer
+def "Stand-in Banner" creature 2/2 keywords banding
+def "Stand-in Squire" creature 2/2
+def "Stand-in Wall" creature 0/4
+
+[setup]
+card p1 battlefield "Stand-in Banner" as @b1
+card p1 battlefield "Stand-in Banner" as @b2
+card p1 battlefield "Stand-in Squire" as @s1
+card p2 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p2
+p1 attack @s1 p2
+p1 attack band @b1
+p1 attack band @b2
+p1 attack band @s1
+p1 attack band done
+
+[expect]
+banded @b1
+banded @b2
+banded @s1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @s1
+
+[expect]
+blocked @s1
+blocked @b1
+blocked @b2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
