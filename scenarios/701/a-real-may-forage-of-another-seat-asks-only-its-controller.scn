@@ -1,0 +1,57 @@
+# Four seats. The second seat's creature is the same real one: only the second
+# seat is asked, and a yes exiles its graveyard cards and draws for that seat
+# (CR 701.61a, 608.2d).
+scenario a-real-may-forage-of-another-seat-asks-only-its-controller
+cites 701.61a 118.12
+source cr-rule 701.61a
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Stand-in Archer" oracle 5bf5739a-6322-4e6e-b41e-e7bdbb11b1ce
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Stand-in Archer" as @archer
+card p2 graveyard "Ash Bear" as @g1
+card p2 graveyard "Ash Bear" as @g2
+card p2 graveyard "Ash Bear" as @g3
+mana p2 {3}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @archer
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+not-offered choose @g1
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p2 choose
+offered choose @g1
+
+[actions]
+p2 choose @g1
+p2 choose @g2
+p2 choose @g3
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+count p2 hand 1

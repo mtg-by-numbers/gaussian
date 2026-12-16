@@ -26,6 +26,12 @@ group! {
     /// An optional attach is never done: the step after it still follows a yes
     /// (wrong, CR 701.3a, 608.2c).
     PayByDoingAttachDropped,
+    /// An optional forage is forced: no yes or no is asked and three cards
+    /// always leave the graveyard (wrong, CR 701.61a, 608.2d).
+    PayByDoingForageForced,
+    /// The step after an optional forage follows a no, or a forage that could
+    /// not be done, too (wrong, CR 608.2c).
+    PayByDoingForageRestUnconditional,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -100,6 +106,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-attach-it-of-another-seat-asks-only-its-controller",
         ],
     ),
+    (
+        M::PayByDoingForageForced,
+        &["701.61a", "118.12"],
+        &[
+            "a-real-may-forage-no-keeps-the-graveyard-and-draws-nothing",
+            "a-real-may-forage-of-another-seat-asks-only-its-controller",
+        ],
+    ),
+    (
+        M::PayByDoingForageRestUnconditional,
+        &["118.12"],
+        &[
+            "a-real-may-forage-no-keeps-the-graveyard-and-draws-nothing",
+            "a-real-may-forage-with-a-short-graveyard-is-not-asked-and-draws-nothing",
+        ],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -111,6 +133,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayByDoingPickElseAlways, "gx-compile::routine::flow::may::pick"),
     (M::PayByDoingAsksController, "gx-front::lower::lanes::pay_by_doing"),
     (M::PayByDoingAttachDropped, "gx-front::lower::lanes::pay_by_doing"),
+    (M::PayByDoingForageForced, "gx-front::lower::pay"),
+    (M::PayByDoingForageRestUnconditional, "gx-front::lower::pay"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -122,5 +146,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayByDoingPickElseAlways => "pay-by-doing-pick-else-always",
         M::PayByDoingAsksController => "pay-by-doing-asks-controller",
         M::PayByDoingAttachDropped => "pay-by-doing-attach-dropped",
+        M::PayByDoingForageForced => "pay-by-doing-forage-forced",
+        M::PayByDoingForageRestUnconditional => "pay-by-doing-forage-rest-unconditional",
     }
 }
