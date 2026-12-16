@@ -378,11 +378,13 @@ impl Reader<'_> {
     }
 
     fn cast(&mut self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
-        if let [Tok::Word(p), Tok::Alias(x), ..] = rest
-            && p == "prepared"
-        {
-            return Err(Refusal::unsupported("action:cast-prepared", x.clone()));
-        }
+        // `cast prepared $x`: the copy of a prepared permanent's prepare spell (CR 723.3c).
+        let (prepared, rest) = match rest {
+            [Tok::Word(p), tail @ ..] if p == "prepared" && matches!(tail, [Tok::Alias(_), ..]) => {
+                (true, tail)
+            }
+            _ => (false, rest),
+        };
         let (card, tail) = match rest {
             [
                 Tok::Word(o),
@@ -422,6 +424,7 @@ impl Reader<'_> {
             divisions: t.divisions,
             hold: t.hold,
             back: t.back == Some(true),
+            prepared,
         })
     }
 

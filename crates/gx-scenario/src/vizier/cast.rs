@@ -45,6 +45,22 @@ fn back_modes<'a>(i: CastInfo, ms: &[u32], buf: &'a [u32; 1]) -> Result<&'a [u32
     }
 }
 
+/// The `cast` verb's arguments: the card, and the copy of a prepared permanent's
+/// prepare spell named `as prepared` (CR 723.3c) or the face and mode `plan` chose.
+fn cast_args(h: &str, (face, mode): (u8, u8), prepared: bool) -> Vec<Arg> {
+    let mut args = vec![Arg::Handle(h.to_string())];
+    if prepared {
+        args.extend([Arg::Word("as".into()), Arg::Word("prepared".into())]);
+        return args;
+    }
+    for (k, v) in [("face", face), ("cast-as", mode)] {
+        if v != 0 {
+            args.extend([Arg::Word(k.into()), Arg::Int(i64::from(v))]);
+        }
+    }
+    args
+}
+
 fn ok<T>(r: Option<Result<T, RunRefusal>>) -> Result<T, Refusal> {
     r.ok_or_else(|| Refusal::fault("no game"))?
         .map_err(|e| match e {
@@ -266,6 +282,7 @@ impl Driver<'_> {
             divisions,
             hold,
             back,
+            prepared,
             ..
         } = a
         else {
@@ -294,12 +311,7 @@ impl Driver<'_> {
         if info.0 == L::NORMAL {
             (face, mode) = info.4;
         }
-        let mut args = vec![Arg::Handle(h.clone())];
-        for (k, v) in [("face", face), ("cast-as", mode)] {
-            if v != 0 {
-                args.extend([Arg::Word(k.into()), Arg::Int(i64::from(v))]);
-            }
-        }
+        let mut args = cast_args(&h, (face, mode), *prepared);
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, *by);
         if hm {

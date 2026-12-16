@@ -288,6 +288,7 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   (or a uniquely forced single-recipient assignment of that step, including its banding assigner),
   answers every open amount for `$src`, and finishes combat into the postcombat main phase unless
   `hold`, another `assign`, or another non-priority decision stops it;
+- `cast prepared $x` casts the copy of the prepared permanent's prepare spell (CR 723.3c); a permanent with no copy is an illegal case;
 - an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
 - `payment auto`, `payment cancel`, `payment commit` and `payment spend <colour>` drive open
   resolution payment asks (`kind::PAY`), floating-pool spends and `Topic::Mana` closes
@@ -372,7 +373,6 @@ or state. The kinds below are found before a game is built.
 | `action:cancel` | backing out of a decision |
 | `state:player` | counters of a kind other than poison, rad and energy (the store holds only those on a player, CR 122.1), tallies, outside-game cards, companions |
 | `action:face` | casting a back face by name on a card that is not an adventure, omen, modal double-faced or prototype card (a transforming card, a split card, a card cast from the graveyard as its back, CR 702.146), or an activation that names a face |
-| `action:cast-prepared` | casting the copy of a prepare spell (`cast prepared $x`, CR 723) |
 | `action:attack-band` | a band |
 | `action:begin_cast` | a `begin_cast` with anything after the card |
 | `action:variables` | a variable answered with a value that is not a number |
