@@ -76,6 +76,11 @@ pub mod kind {
     /// (CR 502.3, 611.3a).
     pub const UNTAP_OTHERS: u8 = 14;
 
+    /// The seat may cast spells from its graveyard for the turn (CR 601.3,
+    /// 611.2a): a `GRANT_RULE` row whose `n` is `1` for any spell, or
+    /// `1 + subtype_id` (`2..=255`) for spells of one subtype.
+    pub const CAST_FROM_GRAVE: u8 = 15;
+
     /// Whether `k` is one of the play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {

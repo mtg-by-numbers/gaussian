@@ -63,7 +63,7 @@ fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.env.has_casting
         || cx.env.derive.prog.has_aftermath()
         || cx.env.derive.prog.has_play_permits()
-        || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
+        || origin::turn_permit::any(cx.g, cx.env.derive.prog, seat)
         || origin::exile_permit::any(cx.g)
     {
         return list_both(cx, seat, sink, af);

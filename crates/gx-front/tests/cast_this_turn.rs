@@ -15,7 +15,8 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
-use gx_ir::filter::ObjRef;
+use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::rule::Rule;
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -158,16 +159,37 @@ fn another_action_still_refuses() {
     );
 }
 
-/// A permission for the whole graveyard is not one designated object: this
-/// lane refuses it by shape (CR 611.2c).
+/// A permission to cast spells from the controller's graveyard this turn
+/// lowers to `Effect::TurnRule(Rule::CastFromGraveyard)` with its filter
+/// (CR 601.3, 611.2a, 611.2c); another player's graveyard still refuses.
 #[test]
-fn a_permission_for_a_set_still_refuses() {
-    let set = PERMISSION.replace(
+fn a_permission_for_the_controllers_graveyard_set_lowers() {
+    let any = PERMISSION.replace(
         r#""cards": {"args": {"args": {"index": 0, "slot": 0}, "kind": "Target"}, "kind": "One"}"#,
-        r#""cards": {"args": {"filter": {"kind": "Any"}, "kind": "Card", "scope": {"Players": {"players": {"args": {"kind": "AbilityController"}, "kind": "One"}, "zone": "Graveyard"}}}, "kind": "Zone"}"#,
+        r#""cards": {"args": {"filter": {"kind": "Any"}, "kind": "Card", "scope": {"Players": {"players": {"args": {"kind": "Affected"}, "kind": "One"}, "zone": "Graveyard"}}}, "kind": "Zone"}"#,
     );
     assert_eq!(
-        effect_of(&tapper(&continuous(&set))).err().as_deref(),
+        effect_of(&tapper(&continuous(&any))),
+        Ok(vec![Effect::TurnRule(Rule::CastFromGraveyard(Filter::Any))])
+    );
+    let subtype = any.replace(
+        r#""filter": {"kind": "Any"},
+            "origins""#,
+        r#""filter": {"args": "Zombie", "kind": "Subtype"},
+            "origins""#,
+    );
+    assert_eq!(
+        effect_of(&tapper(&continuous(&subtype))),
+        Ok(vec![Effect::TurnRule(Rule::CastFromGraveyard(
+            Filter::Subtype("Zombie".into())
+        ))])
+    );
+    let all = any.replace(
+        r#"{"args": {"kind": "Affected"}, "kind": "One"}"#,
+        r#"{"kind": "All"}"#,
+    );
+    assert_eq!(
+        effect_of(&tapper(&continuous(&all))).err().as_deref(),
         Some("shape:cast permission")
     );
 }

@@ -132,3 +132,32 @@ fn a_game_rule_carries_the_game_bit() {
     let op = grant(&game);
     assert_eq!(op.args[0], Arg::Imm(u16::from(kind::NO_MAX_HAND) | FOR_GAME));
 }
+
+/// Casting spells from your graveyard this turn is `GRANT_RULE #CAST_FROM_GRAVE`
+/// with 1 for any spell or `1 + subtype_id` for one subtype (CR 601.3, 611.2a).
+#[test]
+fn cast_from_graveyard_compiles_with_filter_number() {
+    use gx_ir::filter::{CardType, Filter};
+    let any = grant(&body(Rule::CastFromGraveyard(Filter::Any)));
+    assert_eq!(any.args[0], Arg::Imm(u16::from(kind::CAST_FROM_GRAVE)));
+    assert_eq!(any.args[1], Arg::Imm(1));
+
+    let st = Subtypes::default();
+    let zombie_id = st.id("Zombie").expect("subtype id");
+    let c = compile(&body(Rule::CastFromGraveyard(Filter::Subtype("Zombie".into()))), &st)
+        .expect("compiles");
+    let op = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok())
+        .find(|i| i.op == Opcode::GrantRule)
+        .expect("a GRANT_RULE op");
+    assert_eq!(op.args[0], Arg::Imm(u16::from(kind::CAST_FROM_GRAVE)));
+    assert_eq!(op.args[1], Arg::Imm(1 + zombie_id));
+
+    let refused = compile(
+        &body(Rule::CastFromGraveyard(Filter::Type(CardType::Creature))),
+        &st,
+    );
+    assert_eq!(refused.expect_err("refuses"), "engine:turn rule cast filter");
+}

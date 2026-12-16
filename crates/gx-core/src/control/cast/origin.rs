@@ -151,7 +151,7 @@ pub(in crate::control) mod rider;
 pub(crate) mod spend;
 pub(in crate::control::cast) mod target_match;
 pub(in crate::control) mod top_permit;
-mod turn_permit;
+pub(in crate::control::cast) mod turn_permit;
 mod yard;
 
 pub(crate) use alt_ask::inactive_alt_mask;
@@ -179,7 +179,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !casting
         && !prog.has_aftermath()
         && !prog.has_play_permits()
-        && !crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
+        && !turn_permit::any(cx.g, prog, seat)
         && !exile_permit::any(cx.g)
     {
         return;
