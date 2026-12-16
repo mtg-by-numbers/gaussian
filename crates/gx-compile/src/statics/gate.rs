@@ -15,8 +15,12 @@
 //! (CR 613.1, 613.8): the gated static's parts must all sit in layer 6 or
 //! later, and the filter may read card types, subtypes, colours, the
 //! controller, the source ("another"), what the slot's base holds (a
-//! token) and whether it is tapped (CR 110.5), never abilities, power,
-//! toughness, other status, counters or a mark. A
+//! token) and whether it is tapped (CR 110.5), never abilities, other
+//! status, counters or a mark, and power or toughness only when every part
+//! of the gated static is a rules-layer one (`Op::Rule`): the rules layer
+//! applies after every other continuous effect (CR 613.11), so the walk's
+//! power and toughness are final when the count is taken, and nothing the
+//! rules part does feeds back into them (CR 613.4). A
 //! gated static that writes a layer the filter reads (control, text, types,
 //! colours) refuses `engine:static controls where layer`, and a filter past
 //! those reads `engine:static controls where reads`.
@@ -136,7 +140,13 @@ pub(super) fn filter(
     } else {
         0
     };
-    let reads_ok = pf.chars_reads & !CHARS == 0
+    // A rules-layer part reads power and toughness final (CR 613.11, 613.4).
+    let pt = if what == "controls where" && parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
+        cf::CHARS_PT
+    } else {
+        0
+    };
+    let reads_ok = pf.chars_reads & !(CHARS | pt) == 0
         && pf.self_reads & !(f::ZONE | f::CHARS_BASE | host_history | tapped) == 0
         && !(what == "controls where" && pf.reads_turn_history())
         && !pf.reads_combat_defender()

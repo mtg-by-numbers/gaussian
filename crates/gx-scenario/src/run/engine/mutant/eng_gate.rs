@@ -35,6 +35,11 @@ group! {
     /// is not decided again when a status alone moves, so it keeps the answer
     /// of the last walk (CR 611.3a, 110.5).
     StatusNotRewalked,
+    /// A count gate that reads the power or toughness of the permanents it
+    /// counts (a rules-layer part's, final after layer 7) is not decided again
+    /// when a power moves, so it keeps the answer of the last walk (CR 611.3a,
+    /// 613.4, 613.11).
+    PowerNotRewalked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -46,6 +51,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GateCountsOnlyOpponents, "static-gate-counts-only-opponents"),
     (M::HistoryNotRewalked, "static-gate-history-not-rewalked"),
     (M::StatusNotRewalked, "static-gate-status-not-rewalked"),
+    (M::PowerNotRewalked, "static-gate-power-not-rewalked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -100,6 +106,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a"],
         &["a-static-gated-on-controlling-no-untapped-land"],
     ),
+    (
+        M::PowerNotRewalked,
+        &["611.3a"],
+        &["a-real-defender-attacks-once-a-creature-has-power-four"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -111,4 +122,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GateCountsOnlyOpponents, "gx-view::chars::scope"),
     (M::HistoryNotRewalked, "gx-view::ce::quiet"),
     (M::StatusNotRewalked, "gx-view::ce::statics"),
+    (M::PowerNotRewalked, "gx-view::ce::statics"),
 ];

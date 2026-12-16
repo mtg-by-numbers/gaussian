@@ -1,0 +1,49 @@
+# The same gate read downward (CR 611.3a, 613.4, 122.1; Oracle id
+# ee811356-ef6a-4972-b827-32c2d329b3c3): the controller's 2/2 is raised to power
+# 4 by two +1/+1 counters, which lets the 3/3 defender attack, and one counter
+# is then removed, so power is 3 and the gate stops holding. At the declaration
+# the defender is not offered, though its own characteristics never moved.
+scenario a-real-defender-stops-attacking-when-the-creature-shrinks
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format duel
+tag static layers oracle multiplayer combat
+def "Stand-in Wall" oracle ee811356-ef6a-4972-b827-32c2d329b3c3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Brute" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Brute" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @bear +1/+1 2
+
+[expect]
+power @bear 4
+
+[actions]
+p1 op REMOVE_COUNTERS @bear +1/+1 1
+
+[expect]
+power @bear 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @wall p2
+offered attack @bear p2

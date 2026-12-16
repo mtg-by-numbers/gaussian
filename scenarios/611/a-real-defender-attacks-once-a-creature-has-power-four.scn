@@ -1,0 +1,53 @@
+# A real creature that "can attack as though it didn't have defender" as long
+# as its controller controls a creature with power 4 or greater (CR 611.3a,
+# 613.4, 702.3b; Oracle id ee811356-ef6a-4972-b827-32c2d329b3c3, a 3/3 with
+# defender) is gated on a power, which is a layer-7 result. The controller's 2/2
+# grows by +1/+1 counters (CR 613.4c, 122.1): at power 3 the gate is one short,
+# and the creature of another seat, a 5/5, is not the controller's; one counter
+# more and the defender is offered as an attacker.
+scenario a-real-defender-attacks-once-a-creature-has-power-four
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format duel
+tag static layers oracle multiplayer combat
+def "Stand-in Wall" oracle ee811356-ef6a-4972-b827-32c2d329b3c3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Brute" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Brute" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Power 3 is one short: still no attack, though the other seat has a 5/5.
+[actions]
+p1 op ADD_COUNTERS @bear +1/+1 1
+
+[expect]
+power @bear 3
+
+# Power 4: the gate holds, at once, though nothing about the defender changed.
+[actions]
+p1 op ADD_COUNTERS @bear +1/+1 1
+
+[expect]
+power @bear 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @wall p2
+offered attack @bear p2

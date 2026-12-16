@@ -508,25 +508,9 @@ fn push_static_parts(
     st: &part::Static,
     (src, ts, zones): (u32, u32, u8),
     (effect, reserve): (u16, u16),
+    kept_walk: bool,
 ) -> Result<(), DeriveError> {
-    let walk_full = matches!(
-        reserve as u8,
-        part::static_cond::CONTROLS_AT_LEAST
-            | part::static_cond::CONTROLS_COMMANDER
-            | part::static_cond::LIFE_AT_LEAST
-            | part::static_cond::LIFE_OVER_START
-            | part::static_cond::DURING_YOUR_TURN
-            | part::static_cond::HOST_CONTROLLER_MONARCH
-            | part::static_cond::HOST_CONTROLLER_NOT_MONARCH
-            | part::static_cond::LINKED_CREATURE_CARD
-            | part::static_cond::HOST_MATCHES
-            | part::static_cond::MAX_SPEED
-            | part::static_cond::SOURCE_MATCHES
-            | part::static_cond::OPPONENT_SEAT_COUNTERS
-    ) || (reserve as u8 == part::static_cond::TURN_HISTORY
-        && !gx_state::mutant::on("static-turn-history-not-rewalked"))
-        || (cond::is_yard(reserve as u8)
-            && !gx_state::mutant::on("static-yard-count-not-rewalked"));
+    let walk_full = cond::walks_full(reserve as u8, kept_walk);
     for i in 0..st.parts {
         let Some(p) = part_of(prog, st.routine, i) else {
             continue;
