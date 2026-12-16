@@ -83,6 +83,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::EventSubject => Err("engine:event subject".into()),
         // #5518: read only as a set's excluded object (`emit_skips`).
         ObjRef::EventSpellSoleTarget => Err("engine:event spell sole target".into()),
+        // CR 701.40a, 608.2c: the register the body's manifest wrote.
+        ObjRef::Manifested(k) => t.made_operand(k),
     }
 }
 
@@ -167,6 +169,7 @@ pub(crate) fn emit_skips(
             // CR 400.7, 603.6c: the object the event's move made.
             ObjRef::EventDestination => super::event_destination(t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
+            ObjRef::Manifested(k) => t.made_operand(k)?,
             // CR 115.1, 707.10d: the only target of the spell being copied, read
             // by `SOLE_TARGET`; a spell with none leaves the register dead.
             ObjRef::EventSpellSoleTarget => match sole_target(t)? {

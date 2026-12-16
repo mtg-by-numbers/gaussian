@@ -206,6 +206,14 @@ fn manifest(
         ManifestKind::Dread => 2,
     };
     let dst = t.reg()?;
+    // CR 608.2c: a later instruction of the body reads the object this made
+    // (`ObjRef::Manifested`); one that made a count of cards has no one object.
+    if format!("{:?}", t.effects).contains("Manifested(") {
+        if !matches!(count, Value::Fixed(1)) {
+            return Err("compile:manifested object of a count".into());
+        }
+        t.made.push(dst);
+    }
     let one = format!("MANIFEST r{dst}, {seat}, #{code}");
     // Scoped wrong compile (CR 608.2h): a count is ignored; one card each time.
     if crate::toggle::on("manifest-count-ignored") || matches!(count, Value::Fixed(1)) {

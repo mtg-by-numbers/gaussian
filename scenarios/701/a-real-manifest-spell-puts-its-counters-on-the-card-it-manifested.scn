@@ -1,0 +1,39 @@
+# A real sorcery (Oracle id 4e75fc29-68e3-41a9-9f59-adb4460663b2) manifests the
+# top card of its controller's library and then puts two +1/+1 counters on it
+# (CR 701.40a). "It" is the face-down creature the manifest made: it is a 4/4
+# with two counters over its 2/2 face-down profile, and the card under it, a
+# 5/6 when face up, is not what the battlefield reads. Four seats.
+scenario a-real-manifest-spell-puts-its-counters-on-the-card-it-manifested
+cites 701.40a
+source cr-rule 701.40a
+seats 4
+format commander
+tag token faces oracle multiplayer
+def "Veiled Surge" oracle 4e75fc29-68e3-41a9-9f59-adb4460663b2
+def "Hidden Colossus" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Veiled Surge" as @surge
+mana p1 {R}{R}{R}{R}{R}
+card p1 library "Hidden Colossus" as @top
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @surge graveyard
+zone @top battlefield
+face-down @top
+stats @top 4 4
+hidden-from @top p2
+count p1 battlefield 1

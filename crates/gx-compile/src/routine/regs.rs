@@ -17,6 +17,20 @@ impl Text<'_> {
         self.this_way.has_moves()
     }
 
+    /// The operand holding the object the body's `k`th manifest made
+    /// (`ObjRef::Manifested`, CR 701.40a, 608.2c); a read before that manifest
+    /// compiled has no register and refuses.
+    pub(crate) fn made_operand(&self, k: u8) -> Result<String, Refusal> {
+        // Wrong compile (CR 701.62a, 608.2c): "that creature" is the source.
+        if crate::toggle::on("manifested-object-is-the-source") {
+            return Ok("ctx.self".into());
+        }
+        self.made
+            .get(usize::from(k))
+            .map(|r| format!("r{r}"))
+            .ok_or_else(|| "compile:manifested object before its manifest".into())
+    }
+
     /// Allocates the next free scalar register, updating the peak count.
     pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
@@ -93,6 +107,9 @@ impl Text<'_> {
             floor = floor.max(r + 1);
         }
         for &(_, r) in &self.chosen_pays {
+            floor = floor.max(r + 1);
+        }
+        for &r in &self.made {
             floor = floor.max(r + 1);
         }
         floor = floor.max(super::pay::live_floor(self));
