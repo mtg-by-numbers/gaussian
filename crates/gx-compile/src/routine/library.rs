@@ -346,7 +346,13 @@ fn put_set_battlefield(
         // took names the object it is now, as the put leaves it.
         let follow = super::mill_this_way::target_of(k, t)
             .filter(|_| !crate::toggle::on("put-return-leaves-target-register"));
+        let pin = t.pin_returned(set)?; // CR 400.7, 608.2c: a reveal's put is read later
         super::mill_this_way::each_moved_ops(k, f, !t.batched, c, t, |o, lines| {
+            if let Some(r) = pin {
+                lines.push(format!("LOAD r{r}, {o}"));
+                lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{flags}"));
+                return;
+            }
             lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}"));
             if let Some(i) = follow {
                 lines.push(format!("LOAD r{i}, {o}"));

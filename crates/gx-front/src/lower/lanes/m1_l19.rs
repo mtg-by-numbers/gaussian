@@ -8,6 +8,7 @@
 //! | `Result { phase: Before \| After, result: r, index: 0 }` of an earlier `Move` of one target `i`, a card in a graveyard, to a hand | `ObjRef::Target(i)` | 608.2c |
 //! | `If` after an `Optional` body whose move of one target `i` it reads | the `If` inside the body, its `Result` as `ObjRef::TargetBecame(i)` (`m1_l19_fold`) | 608.2c |
 //! | `Result { phase: After }` in a gift's promised or unpromised `Spell` branch | the same, per branch (`branch`, asked by `lower::gift`) | 702.174a, 608.2c |
+//! | `Result { phase: After, result: r, index: 0 }` of an earlier `Move` of the one card a reveal of the top card showed (`Observed`) to the battlefield | `ObjRef::Returned(n)`, in the body and in a delayed trigger it creates (`m1p_delayed`) | 701.20a, 400.7, 603.7c, 608.2c |
 //! | `Result { phase: After, result: r, index: 0 }` of an earlier amass (`Keyword { Amass }`) | `ObjRef::Picked(n)`, the Army the amass chose, counted among the body's picks (`m1_l19_made::amass_result`) | 701.47a, 608.2c |
 //! | `Result { phase: After }` in a spree mode's `Spell` | the same, per mode (`branch`, asked by `lower::spree`) | 702.172a, 608.2c |
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |

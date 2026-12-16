@@ -5,6 +5,8 @@
 //! step finishes, keeping every register a later instruction may still read and
 //! recording the true high watermark in [`Compiled::regs`].
 
+use gx_ir::effect::Effect;
+use gx_ir::library::Library;
 use gx_prog::op::REGS;
 
 use super::{Compiled, NO_COPY, Text};
@@ -69,10 +71,17 @@ impl Text<'_> {
         set: &gx_ir::filter::ObjSet,
     ) -> Result<Option<u8>, Refusal> {
         use gx_ir::filter::{ObjRef, ObjSet};
+        // CR 701.20a: the one card a reveal of the top card showed (effect `k`).
+        let revealed = |k: &u8| {
+            matches!(
+                self.effects.get(usize::from(*k)),
+                Some(Effect::Library(l)) if matches!(**l, Library::RevealTop { n: 1, .. })
+            )
+        };
         let one = matches!(
             set,
             ObjSet::One(ObjRef::Source | ObjRef::SourceBecame | ObjRef::EventDestination)
-        );
+        ) || matches!(set, ObjSet::Moved(k) if revealed(k));
         if !one || !format!("{:?}", self.effects).contains("Returned(") {
             return Ok(None);
         }
