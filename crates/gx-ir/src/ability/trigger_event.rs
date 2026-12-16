@@ -406,4 +406,9 @@ pub enum TriggerEvent {
     /// or more modes for a spell or ability. One occurrence per choice; the
     /// chooser is the seat, which is not always the controller (CR 700.2e).
     FacesDilemma(PlayerSet),
+    // SIGN: #3023 (D-LABEL append)
+    /// A permanent passing the filter phases in (CR 702.26a, 702.26c, 603.10):
+    /// "when this creature phases in". Does not look back in time: objects that
+    /// exist immediately after the event are checked (CR 603.10).
+    PhasesIn(Filter),
 }
