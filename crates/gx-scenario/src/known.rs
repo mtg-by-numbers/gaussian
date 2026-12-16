@@ -30,6 +30,7 @@ mod cast;
 mod compare;
 mod expect;
 mod library;
+mod mana;
 mod setup;
 mod state;
 pub use compare::{Regression, regressions, render};
@@ -117,19 +118,20 @@ const SEAT_KEYS: [&str; 12] = [
     "tokens",
     "library_exact",
 ];
-const STEP_KEYS: [(&str, &[&str]); 13] = [
+const STEP_KEYS: [(&str, &[&str]); 14] = [
+    ("mana", &["seat", "mana"]),
     ("assign", &["seat", "amounts"]),
     ("order", &["seat", "row"]),
     ("move", &["seat", "card", "to"]),
     (
         "cast",
         &[
-            "seat", "card", "face", "as", "targets", "x", "kicks", "modes", "answers",
+            "seat", "card", "face", "as", "targets", "x", "kicks", "modes", "answers", "mana",
         ],
     ),
     (
         "activate",
-        &["seat", "card", "targets", "ability", "x", "answers"],
+        &["seat", "card", "targets", "ability", "x", "answers", "mana"],
     ),
     ("pass", &["seat"]),
     ("resolve", &["all", "seat", "answers"]),
@@ -498,7 +500,9 @@ fn step_line(step: &Value, h: &Handles, active: &str, t: &mut String) -> Res<()>
     ok.extend_from_slice(keys);
     only_keys(step, &ok, &format!("a `{op}` step"))?;
     let card = |k: &str| h.get(str_of(step, k));
+    mana::lines(step, h, t)?;
     match op {
+        "mana" => {}
         "resolve" if resolves_all(step)? || step.get("seat").is_some() => {
             cast::resolve_all_line(step, h, active, t)?
         }

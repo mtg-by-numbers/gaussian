@@ -65,6 +65,7 @@ files! {
     groups_order = "groups_order.rs",
     indicator_mutant = "indicator_mutant.rs",
     known = "known.rs",
+    known_mana = "known_mana.rs",
     known_settle = "known_settle.rs",
     known_shuffle = "known_shuffle.rs",
     ledger = "ledger.rs",
