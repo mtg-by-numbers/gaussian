@@ -119,6 +119,7 @@ files! {
     damage_excess = "damage_excess.rs",
     damage_from = "damage_from.rs",
     damage_group = "damage_group.rs",
+    damage_source_left = "damage_source_left.rs",
     dead_condition = "dead_condition.rs",
     dead_registers = "dead_registers.rs",
     deal_damage_parts = "deal_damage_parts.rs",
