@@ -306,6 +306,42 @@ pub(crate) fn while_source_tapped(d: &Value) -> bool {
     })
 }
 
+/// The counter kind of `WhileMatches { object, filter: Counters { Greater, k, 0 } }`
+/// when `object` is the one object the effect `a` affects, whether written as
+/// `Affected` or as the target `affected` names: "for as long as it has a
+/// counter on it" (CR 611.2b, 122.1).
+pub(crate) fn while_counter(a: &Value) -> Option<&Value> {
+    let w = a.get("duration")?.get("WhileMatches")?;
+    let (o, f) = (w.get("object")?, w.get("filter")?);
+    let one = a.get("affected")?.get("Objects")?;
+    let same = match kind(o) {
+        Some("Affected") => o.obj()?.len() == 1,
+        _ => kind(one) == Some("One") && Some(o) == one.get("args"),
+    };
+    let fa = args(f);
+    let zero = fa
+        .get("value")
+        .is_some_and(|v| kind(v) == Some("Constant") && args(v).int() == Some(0));
+    (w.obj()?.len() == 2
+        && same
+        && kind(f) == Some("Counters")
+        && fa.get("comparison").and_then(Value::str) == Some("Greater")
+        && zero)
+        .then(|| fa.get("kind"))?
+}
+
+/// The duration of `a` read by [`while_counter`]: its counter kind lowered, or
+/// the refusal naming the kind the engine has no id for.
+fn counter_duration(a: &Value) -> Result<Duration, Refusal> {
+    let k = while_counter(a).ok_or_else(|| shape("counter duration"))?;
+    let on = crate::toggle::on;
+    Ok(match () {
+        _ if on("while-source-never-ends") => Duration::Indefinite,
+        _ if on("while-counter-ends-with-turn") => Duration::EndOfTurn,
+        _ => Duration::WhileAffectedHasCounter(super::counter::object_kind(k)?),
+    })
+}
+
 /// The "for as long as" durations of the source (CR 611.2b): it stays on the
 /// battlefield, its ability's controller controls it, or it remains tapped.
 /// Wrong lowerings sit behind toggles for the scenarios' wrong engines.
@@ -345,6 +381,7 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         // CR 611.2a: no stated end; the effect lasts as long as the game does.
         Some("Indefinite") => Duration::Indefinite,
         _ if your_next_turn(d) => Duration::UntilYourNextTurn,
+        _ if while_counter(a).is_some() => counter_duration(a)?,
         _ => while_duration(d).ok_or_else(|| format!("Duration::{}", tag(d)))?,
     };
     evaluation(a)?;

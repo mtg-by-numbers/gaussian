@@ -65,7 +65,8 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::WhileYouControlSource => {
                 return Err("Duration::WhileControlled".into());
             }
-            gx_ir::continuous::Duration::WhileSourceTapped => {
+            gx_ir::continuous::Duration::WhileSourceTapped
+            | gx_ir::continuous::Duration::WhileAffectedHasCounter(_) => {
                 return Err("Duration::WhileMatches".into());
             }
             // A copy until your next turn keeps its own refusal (CR 611.2a, 707.2).

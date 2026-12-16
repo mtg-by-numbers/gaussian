@@ -43,6 +43,11 @@ pub enum Duration {
     /// the battlefield: it ends when the source untaps or leaves, and is not
     /// made when the source is already untapped or gone (CR 611.2b, 400.7).
     WhileSourceTapped,
+    /// For as long as the one object it affects has a counter of the kind on
+    /// it: it ends the moment the last such counter is removed or the object
+    /// leaves the battlefield, and is not made when the object has none
+    /// (CR 611.2b, 122.1, 400.7).
+    WhileAffectedHasCounter(crate::effect::Counter),
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

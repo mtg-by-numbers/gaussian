@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, ce_scope, dur, record_to_words};
-use gx_state::event::{Event, EventKind, emit};
+use gx_state::event::{Event, EventKind, SEAT_NONE, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::CeRecord;
@@ -54,6 +54,23 @@ type Dv = n4::Derived;
 
 fn add(g: &mut St, d: &mut Dv, k: u32, src: u32, kind: u8, until: u32, ctl: u8) {
     add_routine(g, d, k, src, 100, kind, until, ctl);
+}
+
+/// Adds a record whose `scope` is `obj`, not its source.
+fn add_scoped(g: &mut St, d: &mut Dv, k: u32, obj: u32, kind: u8, until: u32) {
+    let mut r = CeRecord {
+        src: obj,
+        scope: obj,
+        routine: 100,
+        dur_kind: kind,
+        until,
+        ..CeRecord::ZERO
+    };
+    r.set_flags(ce_flag::LOCKED);
+    let mut p = [0u16; RECORD_WORDS];
+    assert!(record_to_words(&r, &mut p));
+    let ev = Event::new(EventKind::CeAdd, 0).with_c(k);
+    emit::<NoJournal, (), St>(g, d, &mut (), &ev, &p).unwrap();
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -428,4 +445,47 @@ fn while_tapped_ends_on_untap_or_leave() {
     emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &bye, &[]).unwrap();
     let (out, n) = ends(&g, &d, Point::Check);
     assert_eq!(&out[..n], &[1, 2]);
+}
+
+/// CR 611.2b, 122.1, 400.7: `dur::WHILE_COUNTER` holds while its one scoped
+/// object is on the battlefield with a counter of kind `until`, and ends the
+/// moment the last one is removed or the object leaves.
+#[test]
+fn while_counter_ends_with_the_last_counter_or_on_leaving() {
+    const PAGE: u32 = 6;
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    for s in 0..3 {
+        let ev = Event::zone_move(0, s, bf, Cause::Create).with_b(1);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    }
+    let a = g.obj(0).unwrap().to_u32();
+    let b = g.obj(1).unwrap().to_u32();
+    let c = g.obj(2).unwrap().to_u32();
+    let put = |g: &mut St, d: &mut Dv, k: EventKind, o: u32, n: u32| {
+        let ev = Event::new(k, 0).with_seat(SEAT_NONE).with_a(o).with_c(PAGE | n << 8);
+        emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).unwrap();
+    };
+    put(&mut g, &mut d, EventKind::AddCounters, b, 2);
+    put(&mut g, &mut d, EventKind::AddCounters, c, 1);
+    // Records 1 and 2 watch `b` and `c`; record 3 watches `a`, with no counter.
+    for (k, o) in [(1, b), (2, c), (3, a)] {
+        add_scoped(&mut g, &mut d, k, o, dur::WHILE_COUNTER, PAGE);
+    }
+    assert!(!ce::reads_chars(&*g));
+    let (out, n) = ends(&g, &d, Point::Check);
+    assert_eq!(&out[..n], &[3], "no counter: it ends at the first check");
+    // One of two counters off `b` keeps record 1; the last one ends it.
+    put(&mut g, &mut d, EventKind::RemoveCounters, b, 1);
+    assert_eq!(ends(&g, &d, Point::Check).1, 1, "one of two left: only record 3");
+    put(&mut g, &mut d, EventKind::RemoveCounters, b, 1);
+    let (out, n) = ends(&g, &d, Point::Check);
+    assert_eq!(&out[..n], &[1, 3]);
+    // `c` leaving ends record 2 though no one removed its counter.
+    let gy = pack_dest(zone::graveyard(0), Pos::Top);
+    let bye = Event::zone_move(0, c, gy, Cause::Destroy);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &bye, &[]).unwrap();
+    let (out, n) = ends(&g, &d, Point::Check);
+    assert_eq!(&out[..n], &[1, 2, 3]);
 }

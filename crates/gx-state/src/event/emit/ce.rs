@@ -81,6 +81,9 @@ pub mod dur {
     /// For as long as an object remains tapped on the battlefield: `until` is
     /// its ObjRef (CR 611.2b, 400.7).
     pub const WHILE_TAPPED: u8 = 8;
+    /// For as long as the one object in `scope` has a counter of the kind
+    /// whose id is `until` (CR 611.2b, 122.1, 400.7).
+    pub const WHILE_COUNTER: u8 = 9;
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
     /// a step or a turn beginning, the end of combat), never at a plain

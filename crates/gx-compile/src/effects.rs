@@ -55,6 +55,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
+use gx_ir::continuous::Duration;
 use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_prog::op::REGS;
@@ -78,6 +79,8 @@ pub const WHILE_ON_BATTLEFIELD: u16 = 3;
 pub const WHILE_CONTROLLED: u16 = 4;
 /// `ADD_EFFECT`'s duration for "while the source remains tapped" (`ce::dur::WHILE_TAPPED`, CR 611.2b).
 pub const WHILE_TAPPED: u16 = 8;
+/// `ADD_EFFECT`'s duration for "while it has a counter" (`ce::dur::WHILE_COUNTER`, CR 611.2b); the counter id rides in the high byte.
+pub const WHILE_COUNTER: u16 = 9;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each
@@ -648,7 +651,16 @@ fn one_object(
 /// routine (count of earlier ones).
 pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let part = next_part(t)?;
-    let dur = live::dur_code(x.duration);
+    let dur = live::dur_code(x.duration)?;
+    // CR 611.2b: the counter is read on the one object the effect affects.
+    if matches!(x.duration, Duration::WhileAffectedHasCounter(_))
+        && !matches!(
+            &x.on,
+            Recipient::Target(_) | Recipient::Objects(ObjSet::One(_))
+        )
+    {
+        return Err("engine:counter duration on a set".to_owned());
+    }
     let doubles = has_double(x);
     let dur = chosen::duration(dur, x);
     match &x.on {

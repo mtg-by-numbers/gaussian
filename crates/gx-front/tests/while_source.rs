@@ -92,6 +92,47 @@ fn real_cards_lower_or_keep_the_refusal() {
         "693c071a-d6b5-4a96-8fe3-8c61fa9406bc keeps its refusal: {:?}",
         v["693c071a-d6b5-4a96-8fe3-8c61fa9406bc"]
     );
+    // PR 4: while the affected object has a counter lowers for the two that
+    // name a kind the engine has; the third keeps its cost refusal.
+    for id in [
+        "1e8d9d0c-185b-4149-9ec9-74a2f2fe8764",
+        "867dbd5a-c3cf-41ce-980b-c9babc6f30f2",
+    ] {
+        assert!(v[id].is_empty(), "{id} lowers: {:?}", v[id]);
+    }
+}
+
+/// "For as long as it has a counter" on the one object the effect affects
+/// lowers to its own duration; another object, another comparison, a count
+/// above zero and a counter kind the engine has no id for stay refused.
+#[test]
+fn the_affected_object_having_a_counter_lowers_to_its_own_duration() {
+    let when = |obj: &str, cmp: &str, n: u8, k: &str| {
+        format!(
+            r#"{{"WhileMatches":{{"object":{obj},"filter":{{"kind":"Counters","args":{{"comparison":"{cmp}","kind":{{"Named":"{k}"}},"value":{{"kind":"Constant","args":{n}}}}}}}}}}}"#
+        )
+    };
+    let tgt = r#"{"kind":"Target","args":{"slot":0,"index":0}}"#;
+    let ok = when(r#"{"kind":"Affected"}"#, "Greater", 0, "PageCounter");
+    for d in [ok.clone(), when(tgt, "Greater", 0, "PageCounter")] {
+        let r = effect(&grant(&d));
+        let Ok(Effect::Continuous(Continuous { duration, .. })) = r else {
+            panic!("lowers: {d}: {r:?}");
+        };
+        assert_eq!(
+            duration,
+            Duration::WhileAffectedHasCounter(gx_front::ir::effect::Counter::Page)
+        );
+    }
+    for d in [
+        when(r#"{"kind":"Source"}"#, "Greater", 0, "PageCounter"),
+        when(r#"{"kind":"Target","args":{"slot":1,"index":0}}"#, "Greater", 0, "PageCounter"),
+        when(r#"{"kind":"Affected"}"#, "Less", 0, "PageCounter"),
+        when(r#"{"kind":"Affected"}"#, "Greater", 1, "PageCounter"),
+        when(r#"{"kind":"Affected"}"#, "Greater", 0, "NoSuchCounter"),
+    ] {
+        assert!(effect(&grant(&d)).is_err(), "{d}");
+    }
 }
 
 /// "For as long as you control the source" lowers to its own duration; another

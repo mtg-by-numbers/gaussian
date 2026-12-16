@@ -473,7 +473,7 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
-        let (a, kind) = (Self::imm(a), Self::imm(c));
+        let (a, kind, ctr) = (Self::imm(a), Self::imm(c) & 0xff, (Self::imm(c) >> 8) as u8);
         let part = a as u8;
         let set = usize::from(a >> SET_SHIFT & 0xF);
         let live_scope = a & LIVE_SCOPE != 0;
@@ -485,7 +485,8 @@ impl Exec<'_> {
                 | dur::UNTIL_YOUR_NEXT_TURN
                 | dur::WHILE_ON_BATTLEFIELD
                 | dur::WHILE_CONTROLLED
-                | dur::WHILE_TAPPED),
+                | dur::WHILE_TAPPED
+                | dur::WHILE_COUNTER),
             ) => d,
             _ => return Err(bad),
         };
@@ -543,9 +544,14 @@ impl Exec<'_> {
             scope
         } else if matches!(
             dur_kind,
-            dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED | dur::WHILE_TAPPED
+            dur::WHILE_ON_BATTLEFIELD
+                | dur::WHILE_CONTROLLED
+                | dur::WHILE_TAPPED
+                | dur::WHILE_COUNTER
         ) {
-            let Some((dk, u)) = guard::while_until(dur_kind, src, on_battlefield(g, src)) else {
+            let lone = (set == 0 && !live_scope).then_some(ctr);
+            let Some((dk, u)) = guard::while_until(dur_kind, (src, lone), on_battlefield(g, src))
+            else {
                 return Ok(());
             };
             dur_kind = dk;

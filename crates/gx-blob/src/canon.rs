@@ -410,6 +410,17 @@ fn pool_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
     Ok(())
 }
 
+/// A `ce` record with what names objects or time zeroed: its `until` stays
+/// when it is a counter id (`dur::WHILE_COUNTER`), which names no object.
+fn blank_ce(x: &mut CeRecord) {
+    let until = if x.dur_kind == dur::WHILE_COUNTER {
+        x.until
+    } else {
+        0
+    };
+    (x.src, x.scope, x.ts, x.until) = (0, 0, 0, until);
+}
+
 /// Whether a `ce` record's `until` is an ObjRef (06 "Durations").
 fn until_is_obj(r: &CeRecord) -> bool {
     matches!(
@@ -423,7 +434,7 @@ fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
     let sl = p.slots;
     let words = p.locked.len() / ce_scope::SETS as usize;
     for (_, r) in rows(p.ce) {
-        let d = digest(r, |x| (x.src, x.scope, x.ts, x.until) = (0, 0, 0, 0));
+        let d = digest(r, blank_ce);
         w.mark(sl, r.src, mix(d, 8));
         w.edge(sl, r.src, r.scope, kind::CE_SCOPE)?;
         if until_is_obj(r) {
@@ -542,7 +553,7 @@ fn rank_items(p: &Parts<'_>, w: &mut W<'_>, hi: usize) -> Result<(), CanonError>
         }
     }
     for (i, r) in rows(p.ce).filter(|(_, r)| r.ts != 0) {
-        let d = digest(r, |x| (x.src, x.scope, x.ts, x.until) = (0, 0, 0, 0));
+        let d = digest(r, blank_ce);
         let mut key = mix(d, colour(r.src, p.slots, w.key));
         key = mix(key, colour(r.scope, p.slots, w.key));
         if until_is_obj(r) {
