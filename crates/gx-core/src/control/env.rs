@@ -148,6 +148,7 @@ macro_rules! core_scratch {
                         work: WorkParts {
                             walk: &mut self.walk,
                             started: &mut self.walk_started,
+                            walk_made: &mut self.walk_made,
                             sets: self.walk_members.as_flattened_mut(),
                             grants: &mut self.grants,
                             repl: Some(ReplBuf {

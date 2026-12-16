@@ -60,6 +60,12 @@ macro_rules! items {
         fn granted_protection_filter(&self, _id: u8) -> Option<&gx_prog::filter::Filter> {
             None
         }
+        /// The granted static ability whose parts routine `routine` serves
+        /// (`Op::GrantStatic`; CR 113.10, 613.1f): part count and optional
+        /// condition. `None` by default.
+        fn granted_static(&self, _routine: u16) -> Option<GrantedStatic<'_>> {
+            None
+        }
     };
 }
 

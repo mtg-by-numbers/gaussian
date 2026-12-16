@@ -466,6 +466,11 @@ fn names_one(prog: &dyn Program, orders: &[u8], ents: &[u8], effect: u16) -> boo
         })
 }
 
+fn is_grant_static(prog: &dyn Program, ents: &[u8], i: usize) -> bool {
+    let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+    ce::part_of(prog, e.routine, e.part).is_some_and(|p| p.op == Op::GrantStatic)
+}
+
 /// Adds what a live counted size reads (CR 604.3, 613.4a) to R: every
 /// full-walk entry's source, the counting object, which may be in any zone,
 /// and the slots its scope reaches (its members), not the whole battlefield.
@@ -503,6 +508,10 @@ fn counted_reach(
         }
         derive::put(set, src, true);
         out.nonempty = true;
+        if is_grant_static(rd.prog, ents, i) {
+            counted_segment(facts, set, out);
+            continue;
+        }
         // The count is the whole battlefield's, so every member is re-walked
         // while it may have moved: a locked set's members (611.2c) and an
         // ObjRef's object keep it in any zone.

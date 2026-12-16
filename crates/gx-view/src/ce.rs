@@ -50,13 +50,14 @@ use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work,
 };
 use build::Builder;
+pub(crate) use build::key;
 use delta::{Diff, compare};
 use gx_state::event::emit::{ce_flag, ce_scope, dur};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use part::{layer, zone_bit};
 use quiet::quiet;
-pub(crate) use quiet::{seat_blessed, seat_max_speed};
+pub(crate) use quiet::{any_monarch, seat_blessed, seat_max_speed};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
@@ -97,13 +98,13 @@ pub mod flag {
     pub const CDA: u8 = 1;
     /// Its scope was fixed at resolution (611.2c).
     pub const LOCKED: u8 = 2;
-    /// A granted ability's effect. Not built.
+    /// A granted static ability's walk-made entry (CR 113.10, 613.1f).
     pub const GRANTED: u8 = 4;
     /// Needs every object in its scope walked (06 "full_walk").
     pub const FULL_WALK: u8 = 8;
     /// Its ability was absent before its first layer. Set by the walk only.
     pub const DORMANT: u8 = 16;
-    /// A static a copy or text change made this walk. Not built.
+    /// A static made during the walk in `Scratch.walk_made` (06 "Statics made mid-walk").
     pub const WALK_MADE: u8 = 32;
     /// One part of an effect with several parts (613.6 fixed members).
     pub const MULTI: u8 = 64;
@@ -209,6 +210,11 @@ pub(crate) fn src_at(entries: &[u8], i: usize) -> u32 {
 /// [`NO_RECORD`] for a static ability's entry, else a `CeRecord` index.
 pub(crate) fn record_at(entries: &[u8], i: usize) -> u16 {
     u16_at(entries, CeEntry::SIZE * i + 16)
+}
+
+/// Entry `i`'s effect id, read in place (the codec's offset 28).
+pub(crate) fn effect_at(entries: &[u8], i: usize) -> u16 {
+    u16_at(entries, CeEntry::SIZE * i + 28)
 }
 
 fn u16_at(b: &[u8], at: usize) -> u16 {
@@ -330,6 +336,12 @@ pub(crate) fn unknown(orders: &[u8]) -> bool {
     u16_at(orders, head::FLAGS) & head::UNKNOWN != 0
 }
 
+/// Whether the last `ce` build saw an `Op::GrantStatic` entry.
+#[inline]
+pub(crate) fn grants_static(orders: &[u8]) -> bool {
+    u16_at(orders, head::FLAGS) & head::GRANTS_STATIC != 0
+}
+
 /// Whether every entry sourced by slot `si` was added since `chars` last
 /// consumed (a new object's statics): nothing was walked with them yet.
 pub(crate) fn added_src(orders: &[u8], s: usize, si: usize) -> bool {
@@ -447,7 +459,7 @@ fn record_entry(
     if multi {
         flags |= flag::MULTI;
     }
-    if p.op.is_pt_count() {
+    if p.op.is_pt_count() || p.op == part::Op::GrantStatic {
         flags |= flag::FULL_WALK;
     }
     Some(CeEntry {
@@ -519,7 +531,7 @@ fn push_static_parts(
         if st.parts > 1 {
             flags |= flag::MULTI;
         }
-        if p.op.is_pt_count() || walk_full {
+        if p.op.is_pt_count() || p.op == part::Op::GrantStatic || walk_full {
             flags |= flag::FULL_WALK;
             // CR 903.8, 500.4: a count of commander casts or of a this-turn
             // tally moves with the seat's record; a layer-7a size reads it too.
@@ -572,7 +584,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 
 /// Builds the sorted entry list from the store and program into the entry
 /// region from entry `at` on; returns its length.
-fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), DeriveError> {
+fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, bool), DeriveError> {
     let effects = 32 * r.work.started.len();
     let out = r
         .parts
@@ -585,6 +597,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), De
         special: 0,
         dyn_codes: 0,
         l4_types: 0,
+        grants_static: false,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     statics::add(r.facts, r.prog, &mut b, first, effects)?;
@@ -630,7 +643,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), De
     if history {
         special |= head::special::DYNAMIC | head::special::FULL_WALK_ANY;
     }
-    Ok((b.n, special, codes))
+    Ok((b.n, special, codes, b.grants_static))
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh"),
@@ -649,12 +662,13 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let old_crown = old_word >> head::MONARCH_SEATS_SHIFT;
     let side = !r.full && old_n.saturating_mul(2) <= r.parts.ce_entries.len() / CeEntry::SIZE;
     // The new list beside the old; when it does not fit there, over it.
-    let ((n, special, dyn_codes), side, spilled) = match side.then(|| build(r, old_n)) {
-        Some(Ok(b)) => (b, true, false),
-        Some(Err(DeriveError::Capacity(_))) => (build(r, 0)?, false, true),
-        None => (build(r, 0)?, false, false),
-        Some(Err(e)) => return Err(e),
-    };
+    let ((n, special, dyn_codes, grants_static), side, spilled) =
+        match side.then(|| build(r, old_n)) {
+            Some(Ok(b)) => (b, true, false),
+            Some(Err(DeriveError::Capacity(_))) => (build(r, 0)?, false, true),
+            None => (build(r, 0)?, false, false),
+            Some(Err(e)) => return Err(e),
+        };
     let diff = match (side, old_n | n) {
         (false, _) => Diff::Lost,
         (true, 0) => Diff::Same,
@@ -676,7 +690,8 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     }
     let sum = sum::record_sum(r.facts, r.prog, special & sum::RISKY != 0);
     let o = &mut *r.parts.ce_orders;
-    let mut flags = if side { u16_at(o, head::FLAGS) } else { 0 };
+    let mut flags = (if side { u16_at(o, head::FLAGS) } else { 0 }) & !head::GRANTS_STATIC
+        | (u16::from(grants_static) * head::GRANTS_STATIC);
     flags |= match diff {
         Diff::Same => 0,
         Diff::Narrow => head::CHANGED,

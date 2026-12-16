@@ -448,6 +448,9 @@ macro_rules! forward_program {
         fn granted_protection_filter(&$s, id: u8) -> Option<&gx_prog::filter::Filter> {
             $inner.granted_protection_filter(id)
         }
+        fn granted_static(&$s, routine: u16) -> Option<$crate::ce::part::GrantedStatic<'_>> {
+            $inner.granted_static(routine)
+        }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)
         }

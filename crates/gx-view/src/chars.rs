@@ -147,6 +147,7 @@ pub(crate) mod seed;
 pub use seed::{WIDE, board_reads_hand_or_stack, hand_stack_writes};
 mod subtype;
 mod trace;
+mod walk_made;
 
 use apply::apply;
 pub use cmdr::{commander_of, is_commander};
@@ -320,6 +321,7 @@ struct Walk<'w, 'f> {
     /// abilities"): word 0 is the count. A full table is a counted capacity
     /// stall.
     grants: &'w mut [u32],
+    made: walk_made::Buf<'w>,
     /// The last source whose chosen marks a program filter read, and its
     /// marks: the links pool does not change during a walk, so one lookup per
     /// source serves every slot its scope tests (CR 607.2).
@@ -449,7 +451,7 @@ impl Walk<'_, '_> {
             return Ok(());
         };
         let grants = match p.op {
-            Op::GrantTrigger | Op::GrantActivated => Some(Some(p.arg as u16)),
+            Op::GrantTrigger | Op::GrantActivated | Op::GrantStatic => Some(Some(p.arg as u16)),
             Op::RemoveAll => Some(None),
             _ => None,
         };
@@ -476,6 +478,9 @@ impl Walk<'_, '_> {
                 _ => apply(&p, x, (ctl, self.f.left), regs),
             }
             granted::record(self.grants, o, grants, pr, wk)?;
+        }
+        if grants.is_some() {
+            self.on_grant_op(p.op, p.arg as u16, mem, e.ts)?;
         }
         derive::put(self.started, e.effect as usize, true);
         Ok(())
@@ -595,6 +600,7 @@ fn walk_layers<'a>(
         declined: [0; 16],
         ndeclined: 0,
         grants: &mut *r.work.grants,
+        made: walk_made::Buf::new(&mut *r.work.walk_made),
         chosen_memo: core::cell::Cell::new(None),
         count_memo: core::cell::Cell::new(None),
         subtype_memo: [const { core::cell::Cell::new(None) }; 8],
@@ -619,24 +625,13 @@ fn walk_layers<'a>(
     if w.off_field && w.pfs && names_a_zone(r.prog, r.parts.ce_entries, n_entries) {
         w.off_field = false;
     }
+    let (o, e) = (&*r.parts.ce_orders, &*r.parts.ce_entries);
     if r_words <= SMALL_WORDS {
         let mut small = [0u32; SMALL_WORDS];
-        walk_entries(
-            &mut w,
-            r.parts.ce_orders,
-            r.parts.ce_entries,
-            n_entries,
-            &mut small,
-        )
+        walk_entries(&mut w, o, e, n_entries, &mut small)
     } else {
         let mut big = [0u32; MAX_WORDS];
-        walk_entries(
-            &mut w,
-            r.parts.ce_orders,
-            r.parts.ce_entries,
-            n_entries,
-            &mut big,
-        )
+        walk_entries(&mut w, o, e, n_entries, &mut big)
     }
 }
 
@@ -695,7 +690,9 @@ fn walk_entries(
         next += 1;
         w.apply_entry(&e, mem)?;
     }
-    let dep_mask = ce::special(ce_orders) & dep::MASK;
+    let special = ce::special(ce_orders);
+    let has_grants = walk_made::prep(w, ce_orders, ce_entries, n_entries);
+    let dep_mask = special & dep::MASK;
     let dep_layers = if dep_mask == 0 {
         0
     } else {
@@ -712,7 +709,9 @@ fn walk_entries(
         }
         // CR 613.8a: layer dependency order when `ce`'s header flags a pair.
         if dep_layers != 0 && dep_layers & (1u16 << l) != 0 {
-            next = dep::order(w, l, ce_entries, (next, n_entries), &mut kw_from, mem)?;
+            next = walk_made::dep_order(w, l, ce_entries, (next, n_entries), &mut kw_from, mem)?;
+        } else if w.made.needs_merge(l, has_grants) {
+            walk_made::walk_layer(w, l, ce_entries, (&mut next, n_entries), &mut kw_from, mem)?;
         }
         while next < n_entries && ce::layer_at(ce_entries, next) <= l {
             let at = CeEntry::SIZE * next;
@@ -735,7 +734,8 @@ fn walk_entries(
     }
     // Rules effects, after the last layer (CR 613.11): the last sweep, over
     // the rule entries only, when the program has a rule.
-    if w.prog.has_rules() {
+    if w.made.needs_rules(w.prog.has_rules(), has_grants) {
+        walk_made::walk_rules(w, ce_entries, &mut next, n_entries, mem)?;
         while next < n_entries {
             let at = CeEntry::SIZE * next;
             let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));

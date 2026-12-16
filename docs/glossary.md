@@ -316,7 +316,7 @@ flowchart LR
 | **can't-have mask** | A 16-byte `Scratch` set per object in the re-derive set of the abilities it can't have or gain (CR 113.11), built and tested in layer 6 of one walk and never committed. | | [06](hld/06-layers.md) |
 | **chars epoch** | The `chars` view's u32 counter in `derived`, bumped when a slot's 16-bit `gen` wraps; readers compare (epoch, `gen`). | | [06](hld/06-layers.md) |
 | **effect id** | The id shared by every `CeEntry` of one continuous effect (its `CeRecord`, or a static's source and ability); CR 613.6 "started" is kept per effect id. | | [06](hld/06-layers.md) |
-| **walk-made entry** | A `Scratch` entry for a static that a layer-1 copy or layer-3 text change created during the walk; it joins later layers of the same walk. | | [06](hld/06-layers.md) |
+| **walk-made entry** | A `Scratch` entry for a static that a layer-1 copy, a layer-3 text change, or a layer-6 grant created during the walk; it joins layer 6 and later layers of the same walk (granted ones are rebuilt each walk under `FULL_WALK` and never committed). | | [06](hld/06-layers.md) |
 | **fresh mask** | One u32 in `derived` with a bit per view, set by a pull that left the view fresh and cleared by every bump of a facet the view reads; a pull whose closure is all set does no work. | | [14](hld/14-speed-alloc.md) |
 </details>
 

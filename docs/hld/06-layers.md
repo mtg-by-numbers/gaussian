@@ -380,6 +380,16 @@ dormant from that layer on. At commit, the `ce` refresh turns walk-made entries
 into ordinary entries with the same order, so the next walk sees the same result
 (`verify` checks it).
 
+In layer 6, applying `Op::GrantStatic` to member `g` records `(g, R)` in the
+grant chain (kind 1) and adds one walk-made entry per part of `R` to
+`Scratch.walk_made` (`src = g`, `flags = GRANTED | WALK_MADE`, `MULTI` if
+several parts, `ts = max(grant ts, g's slot ts)` per 613.7a, a fresh effect id
+above `ce`'s, and `R`'s condition for `g`). They join layer 6 and later layers
+in `(layer, ts, effect)` order; a later `RemoveAll` drops unstarted ones
+(113.10b), an earlier one does not (113.10c), and an already-started effect
+keeps applying (613.6). Granted walk-made entries are never committed:
+`Op::GrantStatic` carries `FULL_WALK`, so every walk rebuilds them.
+
 **The walk over R.** At most 25 lines; `work` is in `Scratch` (D2).
 
 ```text

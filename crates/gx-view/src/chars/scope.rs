@@ -416,12 +416,18 @@ impl Walk<'_, '_> {
     }
 
     /// Whether `e` exists in this walk (CR 613.6): a record always, a static
-    /// once started, or while its source still has its abilities.
+    /// once started, a granted static while not dormant and still in the grant
+    /// table (CR 113.10b, 113.10c), or a printed static while its source still
+    /// has its abilities.
     pub(super) fn present(&self, e: &CeEntry) -> bool {
         if e.record != NO_RECORD || derive::has(self.started, e.effect as usize) {
             return true;
         }
         let src = e.src as u16 as usize;
+        if e.flags & ce::flag::GRANTED != 0 {
+            return e.flags & ce::flag::DORMANT == 0
+                && super::granted::has_routine(self.grants, src, e.routine);
+        }
         self.walk
             .get(src)
             .is_some_and(|w| w.flags & ch_flag::LOST_ALL == 0)
@@ -486,10 +492,8 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-                let idx = (e.reserve >> 8) as u8;
-                let (mask, n) = crate::ce::cond::arg(self.prog, card, face, idx);
-                let gate = self.prog.static_cond_filter(card, face, idx);
+                let (mask, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+                let gate = crate::ce::cond::entry_filter(self.f, self.prog, slot, e);
                 n == 0 || self.count_gate(e, mask, ctl, gate) >= i32::from(n)
             }
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
@@ -503,9 +507,7 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-                let idx = (e.reserve >> 8) as u8;
-                let (_, n) = crate::ce::cond::arg(self.prog, card, face, idx);
+                let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -522,9 +524,7 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-                let idx = (e.reserve >> 8) as u8;
-                let (_, n) = crate::ce::cond::arg(self.prog, card, face, idx);
+                let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
                 // The seat's life total over the one it started at (CR 119.1,
                 // 103.4): `i32`, so a total below the start is negative and
                 // fails every `n` of one or more, never a wrapped positive.
@@ -548,8 +548,7 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
-        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-        let (id, n) = crate::ce::cond::arg(self.prog, card, face, (e.reserve >> 8) as u8);
+        let (id, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
         gx_prog::spell::tally::assert_read(self.prog.tally_reads(), id);
         let tally = |s: usize| {
             self.f
@@ -581,8 +580,7 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
-        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-        let (id, n) = crate::ce::cond::arg(self.prog, card, face, (e.reserve >> 8) as u8);
+        let (id, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
         let need = u16::from(n);
         let kind = id as u8;
         (0..self.f.n_seats.min(8)).any(|s| {
@@ -637,9 +635,7 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-                let idx = (e.reserve >> 8) as u8;
-                let (_, n) = crate::ce::cond::arg(self.prog, card, face, idx);
+                let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -656,9 +652,7 @@ impl Walk<'_, '_> {
                 let Some(slot) = self.f.slots.get(src) else {
                     return false;
                 };
-                let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-                let idx = (e.reserve >> 8) as u8;
-                let (_, n) = crate::ce::cond::arg(self.prog, card, face, idx);
+                let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
                 self.f
                     .seats
                     .get(usize::from(ctl))
@@ -685,9 +679,7 @@ impl Walk<'_, '_> {
         }
         let slot = self.f.slots.get(e.src as u16 as usize)?;
         let ctl = effect_controller(self.f, self.walk, e);
-        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-        let idx = (e.reserve >> 8) as u8;
-        let (mask, n) = crate::ce::cond::arg(self.prog, card, face, idx);
+        let (mask, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
         let have = if n == 0 {
             0
         } else {

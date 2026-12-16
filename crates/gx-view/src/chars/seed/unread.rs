@@ -31,6 +31,7 @@ fn zones(prog: &dyn Program, orders: &[u8], ents: &[u8]) -> u8 {
         };
         match p.op {
             Op::SetPtCount | Op::ModPtCount => z |= count_zones(p.arg),
+            Op::GrantStatic => return zone_bit::ALL,
             op if op.is_pt_count() || ce::cond_at(ents, i) == 0 => return zone_bit::ALL,
             _ => {}
         }
