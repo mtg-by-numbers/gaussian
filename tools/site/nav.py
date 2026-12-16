@@ -61,6 +61,7 @@ TITLES = {
     "reports/follows-unproven.md": "Unproven follows",
     "reports/rule-behaviours-596.md": "Second rule check",
     "reports/spellbench-v2-pauper-elo.md": "SpellBench v2 Pauper Elo",
+    "reports/spellbench-v2-cardlib-phases.md": "CardLib phases & Elo",
     "hld/00-invariants.md": "Invariants",
     "hld/00-decisions.md": "Decisions",
     "hld/00-overview.md": "Overview and modules",
