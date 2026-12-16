@@ -57,3 +57,24 @@ fn the_row_hears_a_phasing_permanent_by_its_filter() {
     assert!(this.on.looks_back(), "CR 603.10b: the row looks back");
     assert_ne!(this.this, any.this, "the source relation is the row's");
 }
+
+/// CR 702.26a, 702.26c, 603.10: a phases-in trigger compiles to `On::PhasesIn`,
+/// preserves its object filter relation, and does not look back in time.
+#[test]
+fn the_row_hears_a_phasing_in_permanent_without_look_back() {
+    let st = Subtypes::default();
+    let this = layout::trigger_row(
+        &TriggerEvent::PhasesIn(Filter::SameObject(ObjRef::Source)),
+        &body(),
+        &st,
+    )
+    .expect("the row compiles");
+    let any = layout::trigger_row(&TriggerEvent::PhasesIn(Filter::Any), &body(), &st)
+        .expect("the row compiles");
+    assert_eq!(this.on, On::PhasesIn);
+    assert!(
+        !this.on.looks_back(),
+        "CR 603.10: phases-in checks post-event state, not look-back"
+    );
+    assert_ne!(this.this, any.this, "the source relation is the row's");
+}

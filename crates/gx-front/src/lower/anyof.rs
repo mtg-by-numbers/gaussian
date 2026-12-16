@@ -362,6 +362,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Expends { .. } => Class::Other(35),
         // CR 700.17: facing a dilemma is its own occurrence.
         T::FacesDilemma(_) => Class::Other(36),
+        // CR 702.26a, 702.26c: phasing in is its own occurrence.
+        T::PhasesIn(_) => Class::Other(37),
         // CR 107.14: getting energy is its own occurrence.
         T::GetsEnergy(_) => Class::Other(27),
         // CR 309.4: a room's ability is its own occurrence.
@@ -388,6 +390,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::AttacksUnblocked(f)
         | T::TurnedFaceUp(f)
         | T::PhasesOut(f)
+        | T::PhasesIn(f)
         | T::BecomesMonstrous(f)
         | T::Connives(f)
         | T::Fights(f)

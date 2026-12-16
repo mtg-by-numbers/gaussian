@@ -423,6 +423,9 @@ pub enum On {
     /// `seat` the chooser, who is not always the controller (CR 700.2e).
     /// Appended.
     Dilemma,
+    /// A permanent phases in (CR 702.26a, 702.26c, 603.10): a `PhaseIn` row;
+    /// does not look back in time. Appended.
+    PhasesIn,
 }
 
 impl On {

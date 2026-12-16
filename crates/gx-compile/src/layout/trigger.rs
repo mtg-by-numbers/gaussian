@@ -385,6 +385,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
         // CR 603.10b: the phasing permanent is the event's subject.
         T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
+        // CR 702.26a, 702.26c, 603.10: the phasing permanent is the event's subject.
+        T::PhasesIn(f) => (On::PhasesIn, seat::ANY, f),
         T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
         // CR 701.50f, 701.43, 701.43d, 607.2h: connive, exert and linked attack-exert.
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,

@@ -70,6 +70,7 @@ OpponentsIncludeYou WalkerOwnLeader OpponentsIncludeYou: an opponents-only attac
 OwnReductionNotInHand SelfStaticOnlyOnBattlefield OwnReductionNotInHand: engine zeroes in-hand own reduction; SelfStaticOnlyOnBattlefield: program drops the reduce casting rows
 PaidNumbersSwapped PaidSecondNumberIsTheFirst PaidNumbersSwapped: second number takes the other of power and toughness; PaidSecondNumberIsTheFirst: second number repeats the first
 PendingSourceIsFirstPermanent StackedSourceIsFirstPermanent PendingSourceIsFirstPermanent: waiting trigger row source rewritten; StackedSourceIsFirstPermanent: stack object source rewritten
+PhasesInHearsPhaseOut PhasesInLooksBack PhasesInHearsPhaseOut: the phases-in row is indexed on the phase-out event; PhasesInLooksBack: the phases-in row looks back, so it never sees the returned permanent
 PoolKeptBetweenSteps PoolSurvivesStep PoolKeptBetweenSteps: whole pool reset to a step snapshot; PoolSurvivesStep: lost amounts added back when the cursor moves
 PrototypeNotCopiable TokenCopyFaceDropped PrototypeNotCopiable: prototype token copy reset to face 0 afterwards; TokenCopyFaceDropped: every token copy drops its face
 RealGoadByTargetController RealGoadIsMustAttack RealGoadByTargetController: goader set to the goaded creature controller; RealGoadIsMustAttack: goad lowered to a plain must-attack

@@ -354,6 +354,9 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // Engine point (CR 603.10b): the row hears a permanent phasing in.
             On::PhasesOut if mutant::on("phases-out-hears-phase-in") => (EventKind::PhaseIn, 0),
             On::PhasesOut => (EventKind::PhaseOut, 0),
+            // CR 702.26a, 702.26c, 603.10: a permanent phases in (post-event).
+            On::PhasesIn if mutant::on("phases-in-hears-phase-out") => (EventKind::PhaseOut, 0),
+            On::PhasesIn => (EventKind::PhaseIn, 0),
             // CR 603.10d: a permanent changes controller.
             On::ControlChange => (EventKind::ControlChange, 0),
             // CR 615.13: a prevention effect applied to one source's damage.
@@ -379,14 +382,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Dilemma => (EventKind::Act, 0),
         }
     };
-    // CR 603.6c: "put into a graveyard from anywhere" is never a leaves trigger.
-    // Engine point (CR 603.6c): every "put into a graveyard" row looks back.
-    let wrong = t.on == On::ToGraveyard && gx_state::mutant::on("to-graveyard-looks-back");
-    // Engine point (CR 603.6c): a card's own row looks back from the battlefield.
-    let own = t.on == On::ToGraveyard
-        && t.this & gx_prog::spell::this::RELATION_MASK == gx_prog::spell::this::SOURCE
-        && gx_state::mutant::on("to-graveyard-own-looks-back");
-    let mut f = if (t.on.looks_back() || wrong || own) && !rebuild::drop_look_back(t) {
+    let mut f = if (t.on.looks_back() || rebuild::force_look_back(t)) && !rebuild::drop_look_back(t)
+    {
         flags::LOOK_BACK
     } else {
         0

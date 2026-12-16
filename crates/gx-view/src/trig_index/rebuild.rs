@@ -393,6 +393,20 @@ fn add_program_triggers(
     Ok(())
 }
 
+/// Whether a non-look-back program row should set `LOOK_BACK` under an engine
+/// point (CR 603.6c graveyard mutants or CR 603.10/702.26c `PhasesIn` mutant).
+pub(super) fn force_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {
+    use gx_prog::spell::On;
+    // CR 603.6c: "put into a graveyard from anywhere" is never a leaves trigger.
+    let wrong = t.on == On::ToGraveyard && gx_state::mutant::on("to-graveyard-looks-back");
+    let own = t.on == On::ToGraveyard
+        && t.this & gx_prog::spell::this::RELATION_MASK == gx_prog::spell::this::SOURCE
+        && gx_state::mutant::on("to-graveyard-own-looks-back");
+    // CR 603.10, 702.26c: a phases-in trigger checks post-event state, never look-back.
+    let phases_in = t.on == On::PhasesIn && gx_state::mutant::on("phases-in-looks-back");
+    wrong || own || phases_in
+}
+
 /// Whether a look-back program row should clear `LOOK_BACK` (CR 603.10b mutant
 /// or CR 603.10d non-loss `ControlChange` with `to == YOU`).
 pub(super) fn drop_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {

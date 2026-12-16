@@ -86,3 +86,14 @@ fn this_phasing_out_lowers_to_the_source() {
         Ok(TriggerEvent::PhasesOut(Filter::SameObject(ObjRef::Source)))
     );
 }
+
+/// CR 702.26a, 702.26c, 603.10: "when this phases in" lowers to a phases-in
+/// event about the source itself.
+#[test]
+fn this_phasing_in_lowers_to_the_source() {
+    let ev = format!(r#"{{"Object":{{"event":"PhasesIn","objects":{SOURCE}}}}}"#);
+    assert_eq!(
+        event(&ev),
+        Ok(TriggerEvent::PhasesIn(Filter::SameObject(ObjRef::Source)))
+    );
+}
