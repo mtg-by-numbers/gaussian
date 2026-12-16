@@ -5,6 +5,7 @@
 //! |---|---|
 //! | the same, `targets: {"Each": a set}` or `{"To": one object}`, one copy | `Effect::CopySpellTo` (a copy for each member of the set, or one targeting the object; CR 707.10d, 707.10e) |
 //! | `object` a target, the source or `EventSubject`, `targets: "May"` or `"Same"`, `times` a constant 1 to 3 or a lowered count expression, one `actor`, no `card`, no `exceptions` | `Effect::CopySpell` (`retarget: true` for `"May"`, `false` for `"Same"`) |
+//! | `Retarget`, the ability's controller, a target or the source, `targets: "Must"` or `"May"`, no trigger suppression | `Effect::ChangeTargets` (`CHANGE_TARGETS`; CR 115.7) |
 //!
 //! A set of copies' targets may leave out "the sole target of that spell"
 //! (`ObjRef::EventSpellSoleTarget`, read by `SOLE_TARGET`; CR 115.1, 707.10d).
@@ -16,16 +17,16 @@
 //! Design: [11-copy-faces.md](../../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::filter::{number, obj_ref, player_set, set};
-use super::{Answer, Hooks};
+use super::{Answer, Hooks, Refusal};
 use crate::json::Value;
 use crate::lower::{kind, shape};
 use gx_ir::effect::{CopySpell, CopySpellTo, CopyTo, Effect};
 use gx_ir::filter::ObjSet;
-use gx_ir::filter::{ObjRef, PlayerSet};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::CopyOnStack", "NewTargets::May", "NewTargets::Same", "NewTargets::Each", "NewTargets::To", "ObjectRef::SoleTargetOf"];
+pub const KINDS: &[&str] = &["Operation::CopyOnStack", "Operation::Retarget", "NewTargets::May", "NewTargets::Must", "NewTargets::Same", "NewTargets::Each", "NewTargets::To", "ObjectRef::SoleTargetOf"];
 
 /// This lane's hooks: the `CopyOnStack` operation.
 pub const HOOKS: Hooks = Hooks {
@@ -48,8 +49,31 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// One `Operation` by kind: `CopyOnStack`, else `None`.
+/// `Retarget` (CR 115.7): the ability's controller changes the targets of a
+/// spell or ability, or chooses new ones: `Effect::ChangeTargets`. Any other
+/// actor, a `To`/`Random`/player rule for the new target and a trigger
+/// suppression refuse by name.
+fn retarget(a: &Value) -> Result<Effect, Refusal> {
+    if !matches!(at(a, "suppress_triggers"), Value::Null) {
+        return Err(shape("retarget suppress"));
+    }
+    if !matches!(player_set(at(a, "actor")), Ok(PlayerSet::One(PlayerRef::You))) {
+        return Err(shape("retarget actor"));
+    }
+    if !matches!(at(a, "targets").str(), Some("Must" | "May")) {
+        return Err(shape("retarget targets"));
+    }
+    match obj_ref(at(a, "object")) {
+        Ok(o @ (ObjRef::Target(_) | ObjRef::Source)) => Ok(Effect::ChangeTargets(o)),
+        _ => Err(shape("retarget object")),
+    }
+}
+
+/// One `Operation` by kind: `CopyOnStack` or `Retarget`, else `None`.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    if k == "Retarget" {
+        return Some(retarget(a));
+    }
     (k == "CopyOnStack").then(|| {
         if !matches!(at(a, "card"), Value::Null) {
             return Err(shape("copy spell card"));
