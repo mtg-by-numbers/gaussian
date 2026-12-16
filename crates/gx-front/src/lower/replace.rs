@@ -66,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/9";
+pub const VERSION: &str = "replace/10";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -99,7 +99,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     } else if let Some(zone) = event.get("ZoneChange") {
         dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
-        tokens_times(tokens, x)?
+        tokens_times(tokens, x).or_else(|| super::token_may::repl(tokens, x))?
     } else {
         let player = event.get("Player")?;
         if field(player, "event").str() == Some("GetEnergy") {
@@ -323,6 +323,20 @@ fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
     add_constant(amount).map(Repl::GainLifePlus)
 }
 
+/// Whether the `Tokens` event `event` is one at a time (`each` false) and
+/// limited to the tokens its controller creates. The player who creates a
+/// token owns it and it enters under their control (CR 111.2): "tokens you
+/// create" and "tokens under your control" name the same row.
+pub(super) fn you_create(event: &Value) -> bool {
+    let who = match (field(event, "controllers"), field(event, "creators")) {
+        (c, Value::Null) if !c.is_null() => c,
+        (Value::Null, c) if !c.is_null() => c,
+        _ => return false,
+    };
+    filter::player_set(who).ok() == Some(PlayerSet::One(PlayerRef::You))
+        && matches!(field(event, "each"), Value::Bool(false))
+}
+
 /// A replacement that changes the tokens a player creates (CR 614.1a,
 /// 111.1): the event is `Tokens` of every kind of token, made under you by any
 /// creator, one event at a time (`each` false), and the body is one
@@ -334,17 +348,7 @@ fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
 /// [`Repl::TokensOf`]; "that many ..." extras add one token for each the event
 /// makes. Another count keeps the refusal.
 fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
-    // The player who creates a token owns it and it enters under their
-    // control (CR 111.2): "tokens you create" and "tokens under your control"
-    // name the same row.
-    let who = match (field(event, "controllers"), field(event, "creators")) {
-        (c, Value::Null) if !c.is_null() => c,
-        (Value::Null, c) if !c.is_null() => c,
-        _ => return None,
-    };
-    if filter::player_set(who).ok()? != PlayerSet::One(PlayerRef::You)
-        || !matches!(field(event, "each"), Value::Bool(false))
-    {
+    if !you_create(event) {
         return None;
     }
     let limit = field(event, "tokens");
@@ -389,7 +393,10 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
 
 /// One recipe of a `ReplaceTokens` change as a token the player `who`
 /// creates, one of it (CR 614.1a, 111.1); the count is the caller's.
-fn change_token(t: &Value, who: PlayerRef) -> Result<Box<gx_ir::tokens::CreateTokens>, Refusal> {
+pub(super) fn change_token(
+    t: &Value,
+    who: PlayerRef,
+) -> Result<Box<gx_ir::tokens::CreateTokens>, Refusal> {
     let Some(d) = field(t, "recipe").get("Defined") else {
         return Err("engine:token recipe".into());
     };
@@ -500,7 +507,7 @@ fn only_change(x: &Value) -> Option<&Value> {
 }
 
 /// The `EventChange` of one `Effect` `ModifyEvent` instruction `i`.
-fn change(i: &Value) -> Option<&Value> {
+pub(super) fn change(i: &Value) -> Option<&Value> {
     if kind(i) != Some("Effect") {
         return None;
     }

@@ -23,6 +23,18 @@ group! {
     /// "That many" extra tokens add one, not as many as the event makes (wrong,
     /// CR 614.1a).
     ThatManyIsOne,
+    /// A declined optional token replacement still makes its token (wrong, CR
+    /// 614.1a, 616.1).
+    MayDeclinedApplies,
+    /// An optional token replacement is asked once for each token the effect
+    /// makes, not once for the event (wrong, CR 614.1a, 616.1).
+    MayAskedForEachRow,
+    /// An optional token replacement changes only the token it was asked at,
+    /// not every token the event makes (wrong, CR 614.1a).
+    MaySwapsOneRow,
+    /// An optional token replacement with two faces is applied again for the
+    /// second face once the first is taken (wrong, CR 614.1a).
+    MayFacesNotUsed,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -33,6 +45,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KindIgnored, "token-kind-ignored"),
     (M::AnyCreator, "token-created-any-creator"),
     (M::ThatManyIsOne, "token-that-many-is-one"),
+    (M::MayDeclinedApplies, "token-may-declined-applies"),
+    (M::MayAskedForEachRow, "token-may-asked-for-each-row"),
+    (M::MaySwapsOneRow, "token-may-swaps-one-row"),
+    (M::MayFacesNotUsed, "token-may-faces-not-used"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -76,6 +92,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1a"],
         &["a-that-many-token-replacement-adds-as-many-as-the-event-makes"],
     ),
+    (
+        M::MayDeclinedApplies,
+        &["614.1a"],
+        &["an-optional-token-replacement-declined-leaves-the-tokens-as-made"],
+    ),
+    (
+        M::MayAskedForEachRow,
+        &["614.1a"],
+        &["an-optional-token-replacement-declined-leaves-the-tokens-as-made"],
+    ),
+    (
+        M::MaySwapsOneRow,
+        &["614.1a"],
+        &["an-optional-token-replacement-is-one-choice-for-the-event"],
+    ),
+    (
+        M::MayFacesNotUsed,
+        &["614.1a"],
+        &["a-token-replacement-with-two-faces-takes-one-for-the-event"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -86,4 +122,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KindIgnored, "gx-core::replace"),
     (M::AnyCreator, "gx-core::replace"),
     (M::ThatManyIsOne, "gx-core::replace"),
+    (M::MayDeclinedApplies, "gx-core::replace"),
+    (M::MayAskedForEachRow, "gx-core::replace"),
+    (M::MaySwapsOneRow, "gx-core::replace"),
+    (M::MayFacesNotUsed, "gx-core::replace"),
 ];
