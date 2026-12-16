@@ -40,16 +40,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PaidObjectUnrecorded,
-        &["608.2h", "608.2k", "702.184a"],
+        &["400.7j", "608.2h", "608.2k", "702.184a"],
         &[
             "station-reads-the-tapped-creatures-power-as-it-resolves",
             "a-creature-sacrificed-as-a-cost-returns-at-the-next-end-step",
+            "a-real-activated-ability-creates-an-artifact-token-copy-of-the-exiled-cost-card",
+            "a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values",
         ],
     ),
     (
         M::PaidObjectLkiDropped,
         &["608.2h", "702.184a"],
-        &["station-reads-the-tapped-creatures-power-as-it-resolves"],
+        &[
+            "station-reads-the-tapped-creatures-power-as-it-resolves",
+            "a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values",
+        ],
     ),
 ];
 

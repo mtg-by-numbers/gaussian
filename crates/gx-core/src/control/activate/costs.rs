@@ -628,7 +628,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     // CR 118.3, 602.2b, 400.3, 406.2: chosen move legs (battlefield, graveyard, hand).
     if moved::pay_chosen(cx, f, o, l.kind)? {
-        return Ok(());
+        return power_x::record_became(cx, f, ab, &l, si);
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.

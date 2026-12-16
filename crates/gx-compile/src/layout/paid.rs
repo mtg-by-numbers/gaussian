@@ -53,15 +53,18 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Resu
     if paid_cond(body).is_some() {
         return Err("compile:paid object two reads".into());
     }
-    let held = paid_held_mask(body);
+    let (held_trig, held_copy) = paid_held_mask(body);
+    let held = held_trig | held_copy;
     if held == 0 {
         return mark_read(cost, body, legs);
     }
-    let reads = paid_mask(body) | paid_attacked_mask(body) != 0 || paid_other(body);
-    if reads || held.count_ones() != 1 {
+    let reads = paid_mask(body) | paid_attacked_mask(body) != 0
+        || paid_other(body)
+        || crate::routine::targets::share_mask(&body.effects) != 0;
+    if reads || (held_trig != 0 && held_copy != 0) || held.count_ones() != 1 {
         return Err("compile:paid object two reads".into());
     }
-    mark_held(cost, held.trailing_zeros(), legs)
+    mark_held(cost, held.trailing_zeros(), legs, held_copy != 0)
 }
 
 /// [`mark`] for a body that reads a number of the paid object.
@@ -248,19 +251,38 @@ fn mark_attacked(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool
     Ok(false)
 }
 
-/// Records what the sacrifice at cost part `k` made of the object, for the
-/// delayed trigger that holds it (`RECORD_PAID` with `BECAME`; CR 400.7j,
-/// 603.7c). The leg keeps its kind, the cost's only one of it.
-fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
-    let Some(CostPart::Sacrifice { count: 1, .. }) = cost.parts.get(k as usize) else {
-        return Err("compile:paid object non-sacrifice".into());
+/// Records what the sacrifice (`!copy`) or graveyard exile (`copy`) at cost
+/// part `k` made of the object, for the delayed trigger or token copy that
+/// holds it (`RECORD_PAID` with `BECAME`; CR 400.7j, 603.7c, 707.2). The leg
+/// keeps its kind, the cost's only one of it.
+fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Result<bool, Refusal> {
+    use gx_ir::effect::Destination;
+    use gx_ir::filter::Zone;
+    let match_kind: fn(u8) -> bool = match (copy, cost.parts.get(k as usize)) {
+        (false, Some(CostPart::Sacrifice { count: 1, .. })) => {
+            |kind| matches!(kind, leg::SACRIFICE | leg::SACRIFICE_OTHER)
+        }
+        (
+            true,
+            Some(CostPart::Move {
+                count: 1,
+                to: Destination::Exile,
+                set:
+                    ObjSet::Zone {
+                        zone: Zone::Graveyard,
+                        ..
+                    },
+            }),
+        ) => |kind| kind == gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
+        _ => return Err("compile:paid object non-sacrifice".into()),
     };
-    let mut of = legs
-        .iter()
-        .filter(|l| matches!(l.kind, leg::SACRIFICE | leg::SACRIFICE_OTHER));
+    let mut of = legs.iter().filter(|l| match_kind(l.kind));
     let (Some(l), None) = (of.next(), of.next()) else {
         return Err("compile:paid object leg kind".into());
     };
+    if l.n != 1 {
+        return Err("compile:paid object leg kind".into());
+    }
     legs.push(spell::Leg {
         kind: gx_prog::spell_legs::RECORD_PAID,
         n: u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::BECAME),
@@ -277,7 +299,8 @@ pub(super) fn mark_spell(
     st: &crate::filter::Subtypes,
 ) -> Result<bool, Refusal> {
     let (mask, cond) = (paid_mask(body), paid_cond(body));
-    let extra = paid_attacked_mask(body) | paid_held_mask(body);
+    let (ht, hc) = paid_held_mask(body);
+    let extra = paid_attacked_mask(body) | ht | hc;
     if mask == 0 && cond.is_none() && extra == 0 && !paid_other(body) {
         return Ok(false);
     }
@@ -334,7 +357,8 @@ pub(super) fn mark_spell(
 /// activated ability reads a paid object: only an activation has cost parts
 /// (CR 400.7j).
 pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
-    if paid_mask(body) | paid_attacked_mask(body) | paid_held_mask(body) != 0
+    let (ht, hc) = paid_held_mask(body);
+    if paid_mask(body) | paid_attacked_mask(body) | ht | hc != 0
         || paid_cond(body).is_some()
         || paid_other(body)
     {

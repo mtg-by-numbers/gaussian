@@ -342,7 +342,7 @@ fn may_await_paid(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
 }
 
 /// Whether `s` awaits LKI for the object `src`, which it named in its first
-/// choice word, and `src` leaves the battlefield (CR 602.2b, 608.2h).
+/// choice word, and `src` leaves its public zone (CR 602.2b, 608.2h).
 fn awaits_paid(
     (slots, choices): (&[gx_state::store::d01_store_identity_zones::Slot], &[u32]),
     s: &gx_state::store::d01_store_identity_zones::Slot,
@@ -356,7 +356,7 @@ fn awaits_paid(
             == Some(src.to_u32())
         && gx_state::store::resolve(slots, src)
             .and_then(|i| slots.get(usize::from(i)))
-            .is_some_and(|x| x.zone == zone::battlefield(n))
+            .is_some_and(|x| zone::kind(x.zone, n).is_public())
 }
 
 /// Whether any stack ability or live pending trigger names a source that a

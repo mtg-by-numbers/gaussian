@@ -172,8 +172,11 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
             Ok(ObjRef::AttachedToSourceLki)
         }
         Some("AttachedToCurrentOrLastKnown") => Err(shape("attached to another object")),
-        // CR 400.7j: the object an activated ability's cost moved.
-        Some("Query") => match paid_object(v, ("Before", "Inputs")) {
+        // CR 400.7j: the object an activated ability's cost moved (as paid, or
+        // what the payment made of it).
+        Some("Query") => match paid_object(v, ("Before", "Inputs"))
+            .or_else(|| paid_object(v, ("After", "Performed")))
+        {
             Some(k) => Ok(ObjRef::Paid(k)),
             None => refuse("ObjectRef", v),
         },

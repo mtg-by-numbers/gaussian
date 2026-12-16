@@ -64,9 +64,9 @@ struct Seen {
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
     /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
     paid_attacked: u8,
-    /// Bit mask of cost part indexes `0..8` whose object a delayed trigger
-    /// holds (CR 603.7c, 400.7j).
-    paid_held: u8,
+    /// Bit masks of cost part indexes `0..8` whose post-move object a delayed
+    /// trigger (`.0`) or token copy (`.1`) holds (CR 603.7c, 400.7j, 707.2).
+    paid_held: (u8, u8),
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
     /// A read of the event's group (`ObjSet::EventGroup`, [`reads_event_group`]).
@@ -252,9 +252,9 @@ pub(crate) fn paid_attacked_mask(b: &Body) -> u8 {
     seen.paid_attacked
 }
 
-/// Bit mask of cost part indexes `0..8` whose object a delayed trigger the
-/// body makes holds (CR 603.7c, 400.7j).
-pub(crate) fn paid_held_mask(b: &Body) -> u8 {
+/// Bit masks of cost part indexes `0..8` whose post-move object a delayed
+/// trigger (`.0`) or token copy (`.1`) holds (CR 603.7c, 400.7j, 707.2).
+pub(crate) fn paid_held_mask(b: &Body) -> (u8, u8) {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid_held

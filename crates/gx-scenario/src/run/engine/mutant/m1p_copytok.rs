@@ -44,6 +44,9 @@ group! {
     /// "Goad up to X target creatures" and "up to X target creatures get +X/+X", read as
     /// one word of targets, affect the first place only (wrong, CR 701.15b, 611.2c).
     ContinuousWordFirstOnly,
+    /// A token copy of a card exiled as an activation cost copies the ability's
+    /// source instead of the exiled card (wrong, CR 400.7j, 707.2).
+    PaidCopyOfSource,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -114,6 +117,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-trigger-pumps-each-chosen-creature-by-the-colours-among-permanents",
         ],
     ),
+    (
+        M::PaidCopyOfSource,
+        &["400.7j", "608.2h", "707.9b"],
+        &[
+            "a-real-activated-ability-creates-an-artifact-token-copy-of-the-exiled-cost-card",
+            "a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -129,6 +140,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SkipUntapWordFirstOnly, "gx-compile::routine::word"),
     (M::DamageWordFirstOnly, "gx-compile::routine::word"),
     (M::ContinuousWordFirstOnly, "gx-compile::routine::word"),
+    (M::PaidCopyOfSource, "gx-compile::routine::m1p_copytok"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -146,6 +158,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::SkipUntapWordFirstOnly => "skip-untap-word-first-only",
         M::DamageWordFirstOnly => "damage-word-first-only",
         M::ContinuousWordFirstOnly => "continuous-word-first-only",
+        M::PaidCopyOfSource => "paid-copy-of-source",
     }
 }
 
