@@ -219,6 +219,11 @@ pub const CONVOKED_SOURCE: u8 = 46;
 /// [`Candidate::dealt_combat_seats`](super::Candidate::dealt_combat_seats)) and the
 /// ability controller's seat; `EQ` did, `NE` did not.
 pub const DEALT_DAMAGE_TO_PLAYER: u8 = 47;
+/// Current characteristics of the permanent the candidate is attached to
+/// (`value` is a [`host`] bitmask; CR 301.5, 303.4, 613): `EQ` holds when every
+/// bit in `value` is present on the host, `NE` is the complement. Read against
+/// [`Candidate::host`](super::Candidate::host).
+pub const HOST: u8 = 50;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -272,6 +277,7 @@ pub const ALL: &[(u8, &str)] = &[
     (WAS_DEALT_DAMAGE_BY_SOURCE, "WAS_DEALT_DAMAGE_BY_SOURCE"),
     (CONVOKED_SOURCE, "CONVOKED_SOURCE"),
     (DEALT_DAMAGE_TO_PLAYER, "DEALT_DAMAGE_TO_PLAYER"),
+    (HOST, "HOST"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
@@ -338,4 +344,25 @@ pub mod blocked_by {
     }
     /// Convoked the ability's source spell (CR 702.51c).
     pub const CONVOKED_SOURCE: u8 = 1 << 5;
+}
+
+/// Bits of a [`HOST`] atom's mask and of [`Candidate::host`](super::Candidate::host)
+/// (CR 301.5, 303.4, 613).
+pub mod host {
+    /// The host is a creature (CR 205.2a, 613.1d).
+    pub const CREATURE: u8 = 1 << 0;
+    /// The host is a land (CR 205.2a, 613.1d).
+    pub const LAND: u8 = 1 << 1;
+    /// The host is an artifact (CR 205.2a, 613.1d).
+    pub const ARTIFACT: u8 = 1 << 2;
+    /// The host is an enchantment (CR 205.2a, 613.1d).
+    pub const ENCHANTMENT: u8 = 1 << 3;
+    /// The host is a planeswalker (CR 205.2a, 613.1d).
+    pub const PLANESWALKER: u8 = 1 << 4;
+    /// The host is attacking (CR 506.4, 508.1).
+    pub const ATTACKING: u8 = 1 << 5;
+    /// The host is controlled by the filter's controller ("you", CR 109.5, 613.1b).
+    pub const YOU: u8 = 1 << 6;
+    /// The host is controlled by another seat (CR 102.2, 102.3, 613.1b).
+    pub const OPPONENT: u8 = 1 << 7;
 }

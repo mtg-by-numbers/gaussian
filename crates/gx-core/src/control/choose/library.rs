@@ -269,7 +269,13 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     crate::facts::fill_turn_history(&mut c, f, &r, i);
                     // CR 122.1: the count of counters on the card.
                     chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
-                    chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), i);
+                    chars::fill_worn(
+                        &mut c,
+                        f,
+                        (&v, prog),
+                        (r.slots, r.counter_spill),
+                        (i, fcx.controller),
+                    );
                     // CR 702.29b: a card in a library "has cycling".
                     chars::fill_printed(&mut c, f, prog, Some(sl));
                     chars::fill_family(&mut c, f, prog, &e); // CR 702.51a

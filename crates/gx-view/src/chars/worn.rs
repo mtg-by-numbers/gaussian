@@ -13,8 +13,10 @@
 use crate::ce::part::Program;
 use crate::chars::{ChEntry, get, has_subtype};
 use crate::derive::View;
-use gx_prog::filter::{self as pf, Candidate, atom::ANY_COUNTER, atom::worn};
+use gx_prog::filter::{self as pf, Candidate, atom::ANY_COUNTER, atom::host, atom::worn};
+use gx_prog::subtype_kinds::ty;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
+use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::status;
 
 /// The [`worn`] bits of the object in slot `si`, whose chars entry is `host`.
@@ -61,35 +63,98 @@ fn bits(
     out
 }
 
-/// Fills `c.worn` for the live object in slot `si` (entry `host`) when `f`
-/// tests attachment state (CR 700.9): one bit test for a filter that does not.
+/// The [`host`] bits of the live unphased battlefield permanent slot `si` is
+/// attached to, relative to filter controller `you` (CR 301.5, 303.4, 613, 702.26b).
+fn host_bits(entry: &dyn Fn(usize) -> Option<ChEntry>, slots: &[Slot], si: usize, you: u8) -> u8 {
+    let Some(attached) = slots.get(si).map(|s| s.attached) else {
+        return 0;
+    };
+    let Some(hi) = resolve(slots, ObjRef::from_u32(attached)).map(usize::from) else {
+        return 0;
+    };
+    let Some(hslot) = slots.get(hi) else {
+        return 0;
+    };
+    if hslot.status & status::PHASED_OUT != 0 {
+        return 0;
+    }
+    let Some(he) = entry(hi) else {
+        return 0;
+    };
+    if crate::chars::status(&he) & (1 << pf::status::PERMANENT) == 0 {
+        return 0;
+    }
+    let types = crate::chars::types(&he);
+    let mut out = 0u8;
+    if types & ty::CREATURE != 0 {
+        out |= host::CREATURE;
+    }
+    if types & ty::LAND != 0 {
+        out |= host::LAND;
+    }
+    if types & ty::ARTIFACT != 0 {
+        out |= host::ARTIFACT;
+    }
+    if types & ty::ENCHANTMENT != 0 {
+        out |= host::ENCHANTMENT;
+    }
+    if types & ty::PLANESWALKER != 0 {
+        out |= host::PLANESWALKER;
+    }
+    if hslot.status & status::ATTACKING != 0 {
+        out |= host::ATTACKING;
+    }
+    out |= if he.controller() == you {
+        host::YOU
+    } else {
+        host::OPPONENT
+    };
+    out
+}
+
+/// Fills `c.worn` and `c.host` for the live object in slot `si` (filter
+/// controller `you`) when `f` tests attachment state or host characteristics
+/// (CR 700.9, 301.5, 303.4, 613): one bit test for a filter that does not.
 #[inline]
 pub fn fill_worn(
     c: &mut Candidate,
     f: &pf::Filter,
     view: (&View<'_>, &dyn Program),
     store: (&[Slot], &[CounterCell]),
-    si: usize,
+    (si, you): (usize, u8),
 ) {
+    if !f.reads_counters() {
+        return;
+    }
+    let (v, prog) = view;
     if f.reads_worn()
-        && let Some(host) = get(view.0, si)
+        && let Some(host) = get(v, si)
     {
-        let (v, prog) = view;
         c.worn = bits((&|x| get(v, x), prog), store, si, &host);
+    }
+    if f.reads_host() {
+        c.host = host_bits(&|x| get(v, x), store.0, si, you);
     }
 }
 
-/// [`fill_worn`] for the layer walk, which reads each attachment's entry as the
-/// walk stands (`entry`, by slot) and the host's own (`host`), not the committed
-/// ones: a controller or type change this walk makes counts at once (CR 611.3a, 613.1d).
+/// [`fill_worn`] for the layer walk, which reads each attachment's or host's
+/// entry as the walk stands (`entry`, by slot) and the host's own (`host`), not
+/// the committed ones: a controller or type change this walk makes counts at
+/// once (CR 611.3a, 613.1b, 613.1d, 613.8).
 pub fn fill_worn_walk(
     c: &mut Candidate,
     f: &pf::Filter,
     (entry, prog): (&dyn Fn(usize) -> Option<ChEntry>, &dyn Program),
     store: (&[Slot], &[CounterCell]),
-    (si, host): (usize, &ChEntry),
+    (si, host, you): (usize, &ChEntry, u8),
 ) {
+    if !f.reads_counters() {
+        return;
+    }
     if f.reads_worn() {
         c.worn = bits((entry, prog), store, si, host);
+    }
+    if f.reads_host() {
+        c.host = host_bits(entry, store.0, si, you);
     }
 }

@@ -15,4 +15,16 @@ impl Filter {
                 .take(usize::from(self.atoms_n))
                 .any(|a| a.kind == atom::WORN)
     }
+
+    /// Whether an atom tests the characteristics of the permanent the candidate
+    /// is attached to ([`atom::HOST`]), so [`Candidate::host`](super::Candidate::host)
+    /// must be filled: shares the counters need, like [`Self::reads_worn`].
+    pub fn reads_host(&self) -> bool {
+        self.reads_counters()
+            && self
+                .atoms
+                .iter()
+                .take(usize::from(self.atoms_n))
+                .any(|a| a.kind == atom::HOST)
+    }
 }

@@ -374,7 +374,7 @@ fn wrong_worn<B: ?Sized>(
     if any_creature {
         for x in 0..r.slots.len() {
             let mut other = pf::Candidate::default();
-            chars::fill_worn(&mut other, f, view, (r.slots, r.counter_spill), x);
+            chars::fill_worn(&mut other, f, view, (r.slots, r.counter_spill), (x, 0));
             c.worn |= other.worn;
         }
     }
@@ -406,7 +406,7 @@ fn source_candidate<G: EmitStore + Source + ?Sized>(
     let mut c = chars::candidate(prog, ch, obj, f, slot);
     crate::facts::fill_turn_history_obj(&mut c, f, g, None, obj);
     let Some(si) = si else {
-        return (!f.reads_worn()).then_some(c);
+        return (!(f.reads_worn() || f.reads_host())).then_some(c);
     };
     let r = g.regions();
     // CR 506.7, 508.1b: the combat read, from the combatant table.
@@ -417,7 +417,7 @@ fn source_candidate<G: EmitStore + Source + ?Sized>(
     if !gx_state::mutant::on("damage-source-counters-unread") {
         chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
     }
-    chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), si);
+    chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), (si, you));
     let wrong = (
         gx_state::mutant::on("worn-damage-any-creature"),
         gx_state::mutant::on("modified-by-any-aura"),

@@ -16,6 +16,6 @@ pub(super) fn worn_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
             e.record == NO_RECORD
                 && prog
                     .part_filter(e.routine, e.part)
-                    .is_some_and(|f| f.reads_worn() || f.reads_blocked_by())
+                    .is_some_and(|f| f.reads_worn() || f.reads_host() || f.reads_blocked_by())
         })
 }

@@ -39,7 +39,7 @@ impl Entries<'_> {
         c: &mut Candidate,
         f: &pf::Filter,
         (facts, prog): (&Facts<'_>, &dyn Program),
-        (slot, o, w): (&Slot, usize, &ChEntry),
+        (slot, o, w, you): (&Slot, usize, &ChEntry, u8),
     ) {
         if !gx_state::mutant::on("static-scope-counters-unread") {
             crate::chars::fill_counters(c, f, facts.counter_spill, Some(slot));
@@ -49,7 +49,7 @@ impl Entries<'_> {
             f,
             (&|x| self.get(x), prog),
             (facts.slots, facts.counter_spill),
-            (o, w),
+            (o, w, you),
         );
     }
 }

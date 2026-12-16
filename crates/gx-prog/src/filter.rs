@@ -592,9 +592,7 @@ pub struct Candidate {
     /// 506.7); filled only for a filter that
     /// [reads it](Filter::reads_defender).
     pub defender: u16,
-    /// The count of the counter kind the filter's [`atom::COUNTERS`] atom
-    /// names (CR 122.1), clamped to `i16::MAX`: filled only for a filter that
-    /// [reads it](Filter::reads_counters), else 0.
+    /// Count of the filter's [`atom::COUNTERS`] kind (CR 122.1), clamped to `i16::MAX` when `reads_counters`.
     pub counters: i16,
     /// Printed ability kinds ([`atom::printed`], CR 702.29b), filled when `reads_printed`.
     pub printed: u8,
@@ -614,6 +612,8 @@ pub struct Candidate {
     pub dealt_seats: u16,
     /// Seats it dealt combat damage to this turn (CR 510.2), when `reads_damage_seats`.
     pub dealt_combat_seats: u16,
+    /// Host [`atom::host`] bits (CR 301.5, 303.4, 613), filled when `reads_host`, else 0.
+    pub host: u8,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

@@ -720,6 +720,6 @@ fn fill_subject<B: ?Sized>(
         if !gx_state::mutant::on("trigger-subject-counters-unread") {
             chars::fill_counters(c, f, r.counter_spill, r.slots.get(si));
         }
-        chars::fill_worn(c, f, view, (r.slots, r.counter_spill), si);
+        chars::fill_worn(c, f, view, (r.slots, r.counter_spill), (si, you));
     }
 }

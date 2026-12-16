@@ -112,7 +112,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         // The family atom shares the printed kinds' bit: the sites that fill one fill both.
         atom::PRINTED | atom::FAMILY => PRINTED,
         // Shares the counters bit: the sites that hold the store fill both.
-        atom::WORN => COUNTERS,
+        atom::WORN | atom::HOST => COUNTERS,
         _ => 0,
     }
 }
@@ -154,6 +154,13 @@ pub(super) const fn extra_reads(
             cf::CHARS_CONTROLLER | cf::CHARS_SUBTYPES,
             f::ATTACH | f::COUNTERS | f::CHARS_BASE | f::CONTROLLER,
             0,
+        ),
+        // CR 301.5, 303.4, 613: the attachment link and the host's current
+        // types, controller, attacking status, zone and phasing.
+        atom::HOST => (
+            cf::CHARS_TYPES | cf::CHARS_CONTROLLER,
+            f::ATTACH | f::CHARS_BASE | f::CONTROLLER | f::COMBAT | f::PHASING | f::ZONE,
+            f::CONTROLLER,
         ),
         // CR 702.51a: the face the copy value names.
         atom::FAMILY => (cf::CHARS_COPY, 0, 0),

@@ -361,6 +361,7 @@ pub fn candidate(
         // with the store fills ([`reads_damage_seats`](pf::Filter::reads_damage_seats)).
         dealt_seats: 0,
         dealt_combat_seats: 0,
+        host: 0,
     }
 }
 

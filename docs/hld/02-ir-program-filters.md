@@ -321,6 +321,15 @@ compare. Three readings of the design above:
   battlefield and in combat (CR 506.4, 510.2) and the row is matched as the
   batch is dealt, before state-based actions (CR 704.3), so the source is read
   live with its attachments and counters (`gx-core::trigger::dmgtrig`).
+- **Host characteristics** (`atom::HOST`; CR 301.5, 303.4, 613): `value` is a
+  bitmask (`atom::host`: creature 1, land 2, artifact 4, enchantment 8,
+  planeswalker 16, attacking 32, you 64, opponent 128) over `Candidate::host`,
+  filled inside `gx_view::chars::fill_worn` and `fill_worn_walk` from the live
+  unphased battlefield host's current `chars` entry against the filter's
+  controller (CR 613.1b, 613.1d, 613.8, 702.26b). `EQ` holds when every bit in
+  `value` is present on the host (and `value != 0`); `NE` is the complement.
+  The atom shares `needs::COUNTERS` (so `Filter` keeps its 320-byte size and
+  `Candidate` stays 64 bytes).
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered

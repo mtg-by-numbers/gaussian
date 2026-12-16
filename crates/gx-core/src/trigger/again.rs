@@ -145,9 +145,7 @@ fn when_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // CR 700.9, 122.1: "equipped" and "modified" read attachments and counters.
     if f.reads_counters() {
         chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
-    }
-    if f.reads_worn() {
-        chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
+        chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), (si, you));
     }
     let cx = FilterCx {
         controller: you,

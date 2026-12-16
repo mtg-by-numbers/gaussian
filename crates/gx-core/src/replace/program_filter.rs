@@ -172,7 +172,13 @@ fn object_ok<G: EmitStore + ?Sized>(
     let slot = r.slots.get(si);
     let mut c: Candidate = chars::candidate(prog, &entry, v, f, slot);
     chars::fill_counters(&mut c, f, r.counter_spill, slot);
-    chars::fill_worn(&mut c, f, (ch, prog), (r.slots, r.counter_spill), si);
+    chars::fill_worn(
+        &mut c,
+        f,
+        (ch, prog),
+        (r.slots, r.counter_spill),
+        (si, fx.controller),
+    );
     crate::facts::fill_turn_history_opt(&mut c, f, &r, Some(si));
     pf::test(f, &c, fx)
 }

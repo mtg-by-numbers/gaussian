@@ -23,6 +23,7 @@ use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::ce::part::copy_val;
+use gx_view::chars;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
@@ -206,25 +207,23 @@ impl Exec<'_> {
             ..FilterCx::default()
         };
         self.fill_names(g, d, f, &mut cx);
-        // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
-        // source's own, read only for an atom that asks for it.
+        // CR 607.2, 608.2d: resolving or source entry choice.
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
         self.fill_event(g, f, &mut cx); // CR 603.2
-        // CR 608.2h: the values the routine computed before this op.
-        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
-        // CR 608.2b, 115.3: the targets the resolving object holds.
-        crate::filter_cx::targets::fill_resolving(g, d, f, &mut cx, self.stack_obj);
+        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead); // CR 608.2h
+        crate::filter_cx::targets::fill_resolving(g, d, f, &mut cx, self.stack_obj); // CR 608.2b, 115.3
         let prog = self.work.derive.prog;
         if let Some(si) = si {
             let v = d.view();
-            let Some(e) = gx_view::chars::get(&v, si) else {
+            let Some(e) = chars::get(&v, si) else {
                 return false;
             };
-            let mut c = gx_view::chars::candidate(prog, &e, raw, f, g.regions().slots.get(si));
+            let mut c = chars::candidate(prog, &e, raw, f, g.regions().slots.get(si));
             let r = g.regions();
-            gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si)); // CR 122.1
-            gx_view::chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
-            gx_view::chars::fill_face(&mut c, f, prog, r.slots.get(si), &e); // CR 702.29b, 702.51a
+            let st = (&*r.slots, &*r.counter_spill);
+            chars::fill_counters(&mut c, f, st.1, st.0.get(si)); // CR 122.1
+            chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
+            chars::fill_face(&mut c, f, prog, r.slots.get(si), &e); // CR 702.29b, 702.51a
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
                 c.blocked_by =

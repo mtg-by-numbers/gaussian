@@ -266,7 +266,13 @@ impl Exec<'_> {
         gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
         // CR 700.9: the attachment state.
         let st = (&*r.slots, &*r.counter_spill);
-        gx_view::chars::fill_worn(&mut c, f, (&d.view(), self.work.derive.prog), st, si);
+        gx_view::chars::fill_worn(
+            &mut c,
+            f,
+            (&d.view(), self.work.derive.prog),
+            st,
+            (si, cx.controller),
+        );
         let prog = self.work.derive.prog;
         gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
         gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
