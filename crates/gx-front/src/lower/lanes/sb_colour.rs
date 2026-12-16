@@ -8,7 +8,11 @@
 //!
 //! A target creature of yours gaining protection from the chosen colour until
 //! end of turn, all permanents of the chosen colour returned, or creatures of
-//! the chosen colour. The choice is one decision of
+//! the chosen colour. A `ChosenColor` change ("becomes the colour of your
+//! choice", CR 613.1e, 611.2a) after the choice is one more read: each list
+//! rewrites it to `Colors { mode, colors: [c] }`, so the five lists lower as
+//! today's colour sets, and `Change::ChosenColor` is exempted only inside a
+//! matched choice ([`exempt`]); with no choice before it the refusal stands. The choice is one decision of
 //! five options on resolution (CR 608.2d), not a mode chosen on casting (CR
 //! 700.2). Any other chooser, option set or reference keeps the refusal:
 //! another player choosing, a choice nothing names, a name of the choice past
@@ -87,13 +91,41 @@ fn colour_choice(inst: &Value) -> bool {
             .all(|k| empty(at(t, k)))
 }
 
-/// Whether `v` holds `Chosen(Color)` (`colour`) or any other `Chosen` read or
+/// Whether `v` is a `ChosenColor` change (CR 613.1e).
+fn chosen_change(v: &Value) -> bool {
+    kind(v) == Some("ChosenColor")
+}
+
+/// Whether the object `v` holds a `ChosenColor` change at any depth.
+fn has_chosen(v: &Value) -> bool {
+    let mut n = 0;
+    changes(v, &mut n);
+    n > 0
+}
+
+/// The `duration` of an effect that sets the chosen colour, `x` under key `k`:
+/// two test-only wrong lowerings (docs/hld/16-scenarios.md) drop the end of
+/// "until end of turn" or end an indefinite one with the turn.
+fn lasts(k: &str, x: Value) -> Value {
+    let wrong = match x.str() {
+        Some("EndOfTurn") => "chosen-colour-duration-dropped",
+        Some("Indefinite") => "chosen-colour-indefinite-eot",
+        _ => return x,
+    };
+    if k != "duration" || !crate::toggle::on(wrong) {
+        return x;
+    }
+    Value::Str(if wrong.ends_with("dropped") { "Indefinite" } else { "EndOfTurn" }.to_owned())
+}
+
+/// Whether `v` holds `Chosen(Color)` or a `ChosenColor` change (`colour`) or any other `Chosen` read or
 /// `ChooseValue` (`other`), at any depth.
 fn reads(v: &Value, colour: &mut bool, other: &mut bool) {
     match v {
         Value::Arr(xs) => xs.iter().for_each(|x| reads(x, colour, other)),
         Value::Obj(kv) => {
             match kind(v) {
+                Some("ChosenColor") => *colour = true,
                 Some("Chosen") if args(v).str() == Some("Color") => *colour = true,
                 Some("Chosen" | "ChooseValue") => *other = true,
                 _ => {}
@@ -104,10 +136,42 @@ fn reads(v: &Value, colour: &mut bool, other: &mut bool) {
     }
 }
 
-/// `v` with every `Chosen(Color)` read as the colour `c`.
+/// `v` with every `Chosen(Color)` read, and every `ChosenColor` change, as the
+/// colour `c`.
 fn named(v: &Value, c: &str) -> Value {
     match v {
         Value::Arr(xs) => Value::Arr(xs.iter().map(|x| named(x, c)).collect()),
+        Value::Obj(kv) if v.get("changes").is_some_and(has_chosen) => {
+            Value::Obj(
+                kv.iter()
+                    .map(|(k, x)| (k.clone(), lasts(k, named(x, c))))
+                    .collect(),
+            )
+        }
+        Value::Obj(_) if chosen_change(v) => Value::Obj(vec![
+            (
+                "args".to_owned(),
+                Value::Obj(vec![
+                    (
+                        "colors".to_owned(),
+                        Value::Arr(vec![Value::Str(
+                            // Wrong on purpose (test-only): every list reads white.
+                            if crate::toggle::on("chosen-colour-arm-white") {
+                                "White"
+                            } else {
+                                c
+                            }
+                            .to_owned(),
+                        )]),
+                    ),
+                    (
+                        "mode".to_owned(),
+                        args(v).get("mode").cloned().unwrap_or(Value::Null),
+                    ),
+                ]),
+            ),
+            ("kind".to_owned(), Value::Str("Colors".to_owned())),
+        ]),
         Value::Obj(_) if kind(v) == Some("Chosen") && args(v).str() == Some("Color") => {
             Value::Obj(vec![
                 ("args".to_owned(), Value::Str(c.to_owned())),
@@ -156,28 +220,49 @@ pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, R
 }
 
 /// Whether every `ChooseValue` in ability `a` is a colour choice [`split`]
-/// lowers (CR 608.2d).
+/// lowers (CR 608.2d), or, for `Change::ChosenColor`, every such change sits
+/// after one (CR 613.1e).
 fn exempt(a: &Value, k: &str) -> bool {
-    k == "Operation::ChooseValue" && {
-        let mut n = [0; 2];
-        tally(a, &mut n);
-        n[0] > 0 && n[0] == n[1]
-    }
+    let (choose, change) = match k {
+        "Operation::ChooseValue" => (true, false),
+        "Change::ChosenColor" => (false, true),
+        _ => return false,
+    };
+    let mut n = [0; 4];
+    tally(a, &mut n);
+    (choose && n[0] > 0 && n[0] == n[1]) || (change && n[2] > 0 && n[2] == n[3])
 }
 
-/// Counts the `ChooseValue` operations under `v` (`n[0]`) and the
-/// instructions that open a matched colour choice (`n[1]`).
-fn tally(v: &Value, n: &mut [usize; 2]) {
+/// Counts the `ChooseValue` operations under `v` (`n[0]`), the instructions
+/// that open a matched colour choice (`n[1]`), the `ChosenColor` changes
+/// (`n[2]`) and those inside a matched choice's instructions (`n[3]`).
+fn tally(v: &Value, n: &mut [usize; 4]) {
     match v {
         Value::Arr(xs) => {
             for (i, x) in xs.iter().enumerate() {
-                n[1] += usize::from(matched(xs, i).is_some());
+                if let Some(used) = matched(xs, i) {
+                    n[1] += 1;
+                    xs[i + 1..i + used].iter().for_each(|r| changes(r, &mut n[3]));
+                }
                 tally(x, n);
             }
         }
         Value::Obj(kv) => {
             n[0] += usize::from(kind(v) == Some("ChooseValue"));
+            n[2] += usize::from(chosen_change(v));
             kv.iter().for_each(|(_, x)| tally(x, n));
+        }
+        _ => {}
+    }
+}
+
+/// Adds the `ChosenColor` changes under `v` to `n`.
+fn changes(v: &Value, n: &mut usize) {
+    match v {
+        Value::Arr(xs) => xs.iter().for_each(|x| changes(x, n)),
+        Value::Obj(kv) => {
+            *n += usize::from(chosen_change(v));
+            kv.iter().for_each(|(_, x)| changes(x, n));
         }
         _ => {}
     }
