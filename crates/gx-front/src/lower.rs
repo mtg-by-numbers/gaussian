@@ -59,6 +59,7 @@ pub mod atkdef;
 pub mod attach;
 pub mod cmdr;
 pub mod costred;
+pub(crate) mod dmgby;
 pub mod enter;
 pub mod evsubj;
 pub(crate) mod exile_read;
