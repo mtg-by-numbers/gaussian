@@ -109,3 +109,28 @@ fn a_cast_begun_in_steps_is_driven_not_refused() {
     let (code, out) = run_once(&state, acts);
     assert_ne!(code, Code::Unsupported, "{out}");
 }
+
+/// A creature Equipment with reconfigure, and a vanilla creature to attach it to.
+const RECONFIGURED: &str = "c739e180-2f14-41ed-8e7e-50b7df985f35";
+const HOST: &str = "32c10a3e-85b0-49af-9b23-81d0b7e407df";
+
+#[test]
+fn reconfigure_counts_as_two_printed_abilities_attach_then_unattach() {
+    if !have_data() {
+        return;
+    }
+    // CR 702.151a: one keyword line is two abilities; "printed 3" attaches and
+    // "printed 4" unattaches, which only an attached permanent may do.
+    let state = format!(
+        "mana A = {{ colorless: 8, red: 4 }};\n\
+         card oracle \"{RECONFIGURED}\" as $gear {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{HOST}\" as $host {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let attach = "A activate $gear ability printed 3 targeting $host;";
+    let (code, out) = run_once(&state, &format!("{attach}\nA activate $gear ability printed 4;"));
+    assert_eq!(code, Code::Legal, "{out}");
+    // Not attached: the unattach ability is there, and its condition fails (CR 602.5b).
+    let (code, out) = run_once(&state, "A activate $gear ability printed 4;");
+    assert_eq!(code, Code::Illegal, "{out}");
+    assert!(!out.contains("no such ability"), "{out}");
+}
