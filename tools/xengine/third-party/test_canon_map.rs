@@ -1427,9 +1427,10 @@ fn a_payment_of_no_mana_for_an_effect_is_a_may() {
     assert!(!does_something_then("pay {2}?", "If you do, draw a card"));
 }
 
-/// A card whose one "you may" forage or collect evidence is followed by "When you do", with no "unless" and no "if you don't", offers a
-/// `YES` / `NO` (CR 608.2d, 603.12); "you may pay {2}. If you don't" is an unless (CR 118.12a); "If you do" and a mana
-/// payment are left alone.
+/// A card whose one optional non-mana act (forage, collect evidence, or tapping untapped permanents) is followed by
+/// "When you do," or "If you do," — with no "unless", "if you don't", or "otherwise" — offers a `YES` / `NO`
+/// (CR 608.2d, 603.12, 701.61a, 701.59a); "unless", "if you don't", "otherwise", and mana payments stay `UNLESS`
+/// (CR 118.12).
 #[test]
 fn a_may_then_card_is_a_may() {
     assert!(may_then("When this creature enters, you may forage. When you do, return target permanent card from your graveyard to your hand."));
@@ -1440,6 +1441,27 @@ fn a_may_then_card_is_a_may() {
     assert!(!may_then("Whenever this creature attacks, you may pay {1}{W}. If you do, it endures 1."));
     assert!(!may_then("When this creature enters, you may sacrifice another creature or artifact. When you do, put a counter."));
     assert!(!may_then("You may pay {1}. If you do, draw a card. You may sacrifice it. If you do, gain 2 life."));
+}
+
+/// Optional non-mana acts with "If you do," (forage, including alongside keyword reminder text, collect evidence, and
+/// tapping untapped permanents) pose `YES` / `NO` (CR 608.2d, 701.61a); mana payments, "unless", "otherwise", and
+/// reminder-text-only keyword descriptions stay `UNLESS` (CR 118.12).
+#[test]
+fn a_may_if_you_do_non_mana_act_is_a_may() {
+    assert!(may_then("Reach\nWhen this creature enters, you may forage. If you do, draw a card. (To forage, exile three cards from your graveyard or sacrifice a Food.)"));
+    assert!(may_then("Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, you may forage. If you do, put two +1/+1 counters on it. (To forage, exile three cards from your graveyard or sacrifice a Food.)"));
+    assert!(may_then("Whenever this creature enters or attacks, you may collect evidence 4. If you do, create two 2/1 creature tokens."));
+    assert!(may_then("Whenever this creature attacks, you may tap two untapped artifacts and/or creatures you control. If you do, discover 3."));
+    assert!(may_then("Whenever this creature attacks, you may tap two other untapped creatures you control. If you do, this creature can't be blocked this turn."));
+    assert!(may_then("At the beginning of combat on each player's turn, you may tap two untapped creatures you control. When you do, target creature gets +2/+2 until end of turn."));
+    // Negative cases: mana payments, "unless", declining consequences, reminder-text-only keywords, multiple optional acts.
+    assert!(!may_then("Whenever this creature attacks, you may pay {2}. If you do, draw a card."));
+    assert!(!may_then("When this creature enters, tap it unless you pay {2}."));
+    assert!(!may_then("At the beginning of your end step, you may tap two untapped creatures you control. If you do, draw a card. Otherwise, sacrifice this enchantment."));
+    assert!(!may_then("When this creature enters, you may forage. If you don't, sacrifice it."));
+    assert!(!may_then("Draw two cards.\nConspire (As you cast this spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it.)"));
+    assert!(!may_then("When this creature enters, you may tap two untapped creatures you control and pay {1}. If you do, draw a card."));
+    assert!(!may_then("You may pay {1}. If you do, draw a card. You may forage. If you do, gain 2 life."));
 }
 
 /// Endure's yes or no is a two-mode choice (CR 701.63a); another "put counters?" is not.
