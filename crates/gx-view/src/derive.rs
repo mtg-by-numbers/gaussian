@@ -34,7 +34,7 @@ use gx_state::event::{
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, SeatFacts, Slot};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
-use gx_state::store::d06_layers::{CeRecord, ChEntry};
+use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::store::d11_copy_faces::Patch;
@@ -389,12 +389,11 @@ pub struct WorkParts<'a> {
     pub walk: &'a mut [ChEntry],
     /// Started bits per effect id (CR 613.6): S/2 bits.
     pub started: &'a mut [u32],
-    /// 64 slot sets of S/32 words, flattened: set 0 is R; the rest hold the
-    /// fixed members of started multi-part effects.
+    /// Walk-made entries (06 "Statics made mid-walk"): 64 entries.
+    pub walk_made: &'a mut [CeEntry; 64],
+    /// 64 slot sets of S/32 words, flattened (set 0 is R; rest are fixed sets).
     pub sets: &'a mut [u32],
-    /// Layer-6 grant records this walk makes (06 "Granted abilities"): word 0
-    /// is the count, and each of the rest is one grant, `kind << 27 | slot <<
-    /// 16 | routine`, in walk order. A full table is a capacity stall.
+    /// Layer-6 grant records (06 "Granted abilities"): word 0 is count.
     pub grants: &'a mut [u32],
     /// Replacement batch backing, taken for one `Rows` scope and returned on exit.
     pub repl: Option<ReplBuf<'a>>,
@@ -411,6 +410,7 @@ pub trait Work {
         WalkParts {
             walk: w.walk,
             started: w.started,
+            walk_made: w.walk_made,
             sets: w.sets,
             grants: w.grants,
         }
@@ -512,7 +512,7 @@ pub struct Refresh<'p, 'a, 'f> {
     /// The program.
     pub prog: &'p dyn Program,
     /// The caller's `Scratch` walk regions.
-    pub work: &'p mut WalkParts<'p>,
+    pub work: &'p mut WalkParts<'a>,
     /// True when the view was never built in this epoch: every entry is
     /// rebuilt from zero (F5).
     pub full: bool,
@@ -603,7 +603,7 @@ where
 {
     let facts = g.facts();
     let mut parts = d.parts();
-    let work = w.walk_parts();
+    let mut work = w.walk_parts();
     check(&facts, &parts, &work)?;
     parts.dr.raise_high(facts.slot_high);
     for x in ViewId::ALL {
@@ -618,7 +618,7 @@ where
             &facts,
             &mut parts,
             prog,
-            work,
+            &mut work,
             need,
             mask,
             (&mut views, &mut moved),
@@ -628,7 +628,7 @@ where
             &facts,
             &mut parts,
             prog,
-            work,
+            &mut work,
             need,
             false,
             (&mut views, &mut moved),
@@ -653,11 +653,11 @@ where
 /// refreshed view in `views`; returns the entries re-tested. `ce_moved`: `ce`'s
 /// entries changed though `chars`' stamp did not (a dynamic condition on a
 /// seat's life, CR 611.3a), so `chars` is not skipped.
-fn refresh_closure(
+fn refresh_closure<'a>(
     facts: &Facts<'_>,
-    parts: &mut Parts<'_>,
+    parts: &mut Parts<'a>,
     prog: &dyn Program,
-    work: WalkParts<'_>,
+    work: &mut WalkParts<'a>,
     need: u8,
     ce_moved: bool,
     (views, moved): (&mut u8, &mut u8),
@@ -681,18 +681,12 @@ fn refresh_closure(
         let full = cur == 0 || parts.dr.rebuild_owed(i);
         let take_seat = takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true);
         let take_slot = takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false);
-        let mut wp = WalkParts {
-            walk: &mut *work.walk,
-            started: &mut *work.started,
-            sets: &mut *work.sets,
-            grants: &mut *work.grants,
-        };
         let out = parts.dr.view_generation(CHARS_OUT);
         let mut r = Refresh {
             facts,
             parts: &mut *parts,
             prog,
-            work: &mut wp,
+            work: &mut *work,
             full,
             take_seat,
             take_slot,

@@ -334,6 +334,14 @@ pub(super) fn revoke(table: &mut [u32], slot: usize) {
     drop_where(table, slot, |_| true);
 }
 
+/// Whether the walk's grant table currently holds `(slot, routine)` in kind 1
+/// (CR 113.10b, 113.10c): checked before applying a walk-made granted static.
+pub(super) fn has_routine(table: &[u32], slot: usize, routine: u16) -> bool {
+    let want = word(slot, chars_spill_kind::GRANTED_TRIGGER, routine);
+    let n = len(table);
+    table.get(1..1 + n).is_some_and(|recs| recs.contains(&want))
+}
+
 /// Drops the records of `slot` that `gone` names, keeping the others in order.
 fn drop_where(table: &mut [u32], slot: usize, gone: fn(u32) -> bool) {
     let n = len(table);
@@ -561,7 +569,7 @@ fn unchanged(b: &[u8], run: &[u32], (hw, head, count): (usize, u16, u8)) -> bool
 }
 
 /// The routines of the committed chain at `head` holding `count`, in walk
-/// order: granted triggers and granted activated abilities alike, told
+/// order: granted triggers, activated abilities and statics alike, told
 /// apart by the routine window the program serves them from.
 pub fn routines(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u16> + '_ {
     chain(spill, head, count)

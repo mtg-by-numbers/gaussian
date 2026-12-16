@@ -96,6 +96,9 @@ pub enum Op {
     /// same chain as a granted trigger, and [`crate::act_sets`] indexes it
     /// after the member's printed abilities.
     GrantActivated,
+    /// Layer 6: granted static ability served by `Program::granted_static` and
+    /// `Program::part` (CR 113.10, 613.1f), added as walk-made entries in `Scratch.walk_made`.
+    GrantStatic,
 }
 
 pub use gx_prog::count::{
@@ -131,7 +134,10 @@ impl Op {
     /// walk records it, so `chars` rewrites the spill pool only when the
     /// header bit or the pool says it must.
     pub const fn is_grant_op(self) -> bool {
-        matches!(self, Self::GrantTrigger | Self::GrantActivated)
+        matches!(
+            self,
+            Self::GrantTrigger | Self::GrantActivated | Self::GrantStatic
+        )
     }
 
     /// Whether this op writes power or toughness in layer 7 (CR 613.4).
@@ -250,4 +256,25 @@ pub struct Static {
     /// Zones it functions in, a bit per [`super::zone_bit`] (CR 604.5, 604.6);
     /// 0 means the battlefield only.
     pub zones: u8,
+}
+
+/// Descriptor of a granted static ability served by routine (CR 113.10, 604).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct GrantedStatic<'a> {
+    /// Layer part count (`0..parts`, via [`super::Program::part`]).
+    pub parts: u8,
+    /// Condition code ([`super::static_cond`]); `NONE` when unconditional.
+    pub cond: u8,
+    /// Condition argument `(mask, n)`, including [`super::static_cond::NOT`].
+    pub cond_arg: (u16, u8),
+    /// Optional condition filter ([`super::Program::static_cond_filter`]).
+    pub cond_filter: Option<&'a gx_prog::filter::Filter>,
+}
+
+impl GrantedStatic<'_> {
+    /// A granted static with `parts` parts and condition code `cond`.
+    #[rustfmt::skip]
+    pub const fn new(parts: u8, cond: u8) -> Self {
+        Self { parts, cond, cond_arg: (0, 0), cond_filter: None }
+    }
 }

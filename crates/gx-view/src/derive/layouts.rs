@@ -4,7 +4,7 @@
 use super::{Buffer, Facts, Parts, Source, View, Work, WorkParts};
 use gx_state::event::{DerivedRegions, Event};
 use gx_state::scratch::REPL_SET_WORDS;
-use gx_state::store::d06_layers::ChEntry;
+use gx_state::store::d06_layers::{CeEntry, ChEntry};
 
 /// Walk-only `Scratch` regions passed into view refresh (no `repl` slot).
 pub struct WalkParts<'a> {
@@ -12,6 +12,8 @@ pub struct WalkParts<'a> {
     pub walk: &'a mut [ChEntry],
     /// Started bits per effect id (CR 613.6): S/2 bits.
     pub started: &'a mut [u32],
+    /// Walk-made entries (06 "Statics made mid-walk"): 64 entries.
+    pub walk_made: &'a mut [CeEntry; 64],
     /// 64 slot sets of S/32 words, flattened.
     pub sets: &'a mut [u32],
     /// Layer-6 grant records this walk makes, in walk order (06 "Granted
@@ -45,6 +47,7 @@ impl Work for WorkParts<'_> {
         WorkParts {
             walk: &mut *self.walk,
             started: &mut *self.started,
+            walk_made: &mut *self.walk_made,
             sets: &mut *self.sets,
             grants: &mut *self.grants,
             repl: self.repl.as_mut().map(|b| ReplBuf {
@@ -58,6 +61,7 @@ impl Work for WorkParts<'_> {
         WalkParts {
             walk: &mut *self.walk,
             started: &mut *self.started,
+            walk_made: &mut *self.walk_made,
             sets: &mut *self.sets,
             grants: &mut *self.grants,
         }
@@ -172,6 +176,7 @@ macro_rules! layout {
                 WorkParts {
                     walk: &mut self.walk,
                     started: &mut self.walk_started,
+                    walk_made: &mut self.walk_made,
                     sets: self.walk_members.as_flattened_mut(),
                     grants: &mut self.grants,
                     repl: Some(ReplBuf {
@@ -185,6 +190,7 @@ macro_rules! layout {
                 WalkParts {
                     walk: &mut self.walk,
                     started: &mut self.walk_started,
+                    walk_made: &mut self.walk_made,
                     sets: self.walk_members.as_flattened_mut(),
                     grants: &mut self.grants,
                 }

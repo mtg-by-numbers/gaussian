@@ -262,6 +262,9 @@ pub const WIDE: u16 = 2;
 /// says what the old entries reached and `chars` walks every slot. Cleared with
 /// `CHANGED`.
 pub const UNKNOWN: u16 = 4;
+/// Header flag: some entry is `Op::GrantStatic` (CR 113.10, 06 "Statics made
+/// mid-walk"), written by every `ce` build and preserved by `take_changed`.
+pub const GRANTS_STATIC: u16 = 8;
 /// First bit of the departed seats (CR 800.4a) `chars` last walked with beside an
 /// entry that may widen its walk, eight bits (`derive::dynamic::take_read` writes
 /// them, `chars::seed` compares). `take_changed` keeps them.

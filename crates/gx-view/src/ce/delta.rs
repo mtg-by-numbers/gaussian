@@ -98,6 +98,10 @@ pub(super) fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
 /// so its slot is dirty). An old entry's goes through [`reach_of_old`].
 fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
     let f = r.facts;
+    let p = super::part_of(r.prog, e.routine, e.part);
+    if p.is_some_and(|p| p.op == Op::GrantStatic) {
+        sets.bf = true;
+    }
     if let Some(set) = ce_scope::set(e.scope) {
         let w = f.locked.len() / ce_scope::SETS as usize;
         for si in derive::members(f.locked.get(set * w..(set + 1) * w).unwrap_or(&[])) {
@@ -111,7 +115,7 @@ fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
         }
         return;
     }
-    let Some(p) = super::part_of(r.prog, e.routine, e.part) else {
+    let Some(p) = p else {
         return;
     };
     if p.filter.attached {

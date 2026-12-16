@@ -135,7 +135,7 @@ pub(super) fn walks_full(code: u8, kept: bool) -> bool {
 /// static's printed index `idx` (0 otherwise). Returns `0` for every other
 /// code.
 #[inline]
-pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
+pub(crate) fn walk_reserve(code: u8, idx: u8) -> u16 {
     match code {
         static_cond::CITYS_BLESSING
         | static_cond::CONTROLS_COMMANDER
@@ -177,7 +177,7 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
 /// the host's controller after layer 2 (CR 726.2, 611.3a, 613.1b).
 #[cold]
 #[inline(never)]
-pub(super) fn dynamic_holds(
+pub(crate) fn dynamic_holds(
     f: &Facts<'_>,
     si: usize,
     slot: &Slot,
@@ -239,4 +239,30 @@ pub(crate) fn arg(prog: &dyn Program, card: u16, face: u8, idx: u8) -> (u16, u8)
 #[inline]
 pub(crate) fn negated(prog: &dyn Program, card: u16, face: u8, idx: u8) -> bool {
     prog.static_cond_arg(card, face, idx).1 & static_cond::NOT != 0
+}
+
+#[rustfmt::skip]
+pub(crate) fn entry_arg(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &super::CeEntry) -> (u16, u8) {
+    if e.flags & super::flag::GRANTED != 0 {
+        let (m, n) = prog.granted_static(e.routine).map_or((0, 0), |g| g.cond_arg);
+        return (m, n & !static_cond::NOT);
+    }
+    let (card, face) = super::statics::entry_face(f, prog, slot, e);
+    arg(prog, card, face, (e.reserve >> 8) as u8)
+}
+
+#[rustfmt::skip]
+pub(crate) fn entry_negated(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &super::CeEntry) -> bool {
+    if e.flags & super::flag::GRANTED != 0 {
+        return prog.granted_static(e.routine).is_some_and(|g| g.cond_arg.1 & static_cond::NOT != 0);
+    }
+    let (card, face) = super::statics::entry_face(f, prog, slot, e);
+    negated(prog, card, face, (e.reserve >> 8) as u8)
+}
+
+#[rustfmt::skip]
+pub(crate) fn entry_filter<'p>(f: &Facts<'_>, prog: &'p dyn Program, slot: &Slot, e: &super::CeEntry) -> Option<&'p gx_prog::filter::Filter> {
+    if e.flags & super::flag::GRANTED != 0 { return prog.granted_static(e.routine).and_then(|g| g.cond_filter); }
+    let (card, face) = super::statics::entry_face(f, prog, slot, e);
+    prog.static_cond_filter(card, face, (e.reserve >> 8) as u8)
 }

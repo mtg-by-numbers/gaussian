@@ -71,8 +71,10 @@ pub(super) fn record_hash(rec: &CeRecord) -> u32 {
 /// 613.1b), a removal of abilities (613.1f) or a copy, and not a counted size
 /// (`flag::FULL_WALK` unless characteristic-defining, CR 604.3).
 pub(super) fn narrow_part(prog: &dyn Program, p: &Part) -> bool {
-    !matches!(p.op, Op::Control | Op::RemoveAll | Op::Copy)
-        && !crate::chars::is_basic_land_set(prog, p)
+    !matches!(
+        p.op,
+        Op::Control | Op::RemoveAll | Op::Copy | Op::GrantStatic
+    ) && !crate::chars::is_basic_land_set(prog, p)
         && (!p.op.is_pt_count() || p.cda)
 }
 

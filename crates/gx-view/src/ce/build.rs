@@ -9,7 +9,7 @@ use gx_state::store::d06_layers::CeEntry;
 /// entries of one timestamp go by their sources' slots: a build numbers its
 /// statics in slot order, so this is the order of `effect` there, and it stays
 /// so when an entry moves with its card (`relocate`).
-fn key(e: &CeEntry) -> (u8, u8, u32, u16, u16, u8) {
+pub(crate) fn key(e: &CeEntry) -> (u8, u8, u32, u16, u16, u8) {
     let cda = e.flags & flag::CDA != 0;
     let slot = if cda { e.src as u16 } else { 0 };
     (e.layer, (!cda) as u8, e.ts, slot, e.effect, e.part)
@@ -25,6 +25,8 @@ pub(super) struct Builder<'b> {
     pub(super) dyn_codes: u16,
     /// Number of layer-4 type/subtype entries pushed (gates `types_reached`).
     pub(super) l4_types: u16,
+    /// Whether any pushed entry is `Op::GrantStatic` (`head::GRANTS_STATIC`).
+    pub(super) grants_static: bool,
 }
 
 impl Builder<'_> {
@@ -60,6 +62,40 @@ impl Builder<'_> {
             }
             _ => 0,
         };
+        if let Some(p) = part
+            && p.op == part::Op::GrantStatic
+        {
+            self.grants_static = true;
+            self.mark_granted_static(prog, p.arg as u16);
+        }
+    }
+
+    #[cold] #[inline(never)] #[rustfmt::skip]
+    fn mark_granted_cond(&mut self, gs: &part::GrantedStatic<'_>) {
+        use {gx_state::event::facet as fc, head::{dyn_code as dc, special as sp}, part::static_cond as sc};
+        if super::cond::walk_reserve(gs.cond, 0) != 0 { self.dyn_codes |= dc::bit(gs.cond); }
+        let status_cond = matches!(gs.cond, sc::SOURCE_UNTAPPED | sc::SOURCE_ATTACKING | sc::SOURCE_MATCHES);
+        let tap_filter = gs.cond == sc::CONTROLS_AT_LEAST && gs.cond_filter.is_some_and(|g| g.self_reads & fc::TAPPED != 0);
+        if status_cond || tap_filter { self.special |= sp::STATUS_SCOPE; }
+        if matches!(gs.cond, sc::HOST_MATCHES | sc::SOURCE_MATCHES) && gs.cond_filter.is_some_and(super::history::reads_history) {
+            self.dyn_codes |= dc::TURN_HISTORY;
+        }
+    }
+    #[cold] #[inline(never)] #[rustfmt::skip]
+    fn mark_granted_static(&mut self, prog: &dyn crate::derive::Program, routine: u16) {
+        use {gx_state::event::facet as fc, head::{dyn_code as dc, special as sp}};
+        let Some(gs) = prog.granted_static(routine) else { return };
+        if gs.cond != part::static_cond::NONE { self.mark_granted_cond(&gs); }
+        for j in 0..gs.parts {
+            let Some(gp) = super::part_of(prog, routine, j) else { continue };
+            if gp.op != part::Op::GrantStatic { self.mark(prog, Some(&gp), gp.layer); }
+            if gp.reads_commander_casts() { self.dyn_codes |= dc::TURN_HISTORY; }
+            if gp.op.is_pt_count() && gp.arg & part::COUNT_UNTAPPED != 0 { self.special |= sp::STATUS_SCOPE; }
+            let Some(f) = prog.part_filter(routine, j) else { continue };
+            if f.self_reads & (fc::TAPPED | fc::COMBAT) != 0 { self.special |= sp::STATUS_SCOPE; }
+            if super::history::reads_history(f) { self.dyn_codes |= dc::TURN_HISTORY; }
+            if f.reads_worn() || f.reads_host() || f.reads_blocked_by() { self.special |= sp::WORN_SCOPE | sp::FULL_WALK_ANY; }
+        }
     }
 
     pub(super) fn push(&mut self, e: CeEntry) -> Result<(), DeriveError> {

@@ -17,8 +17,7 @@ impl Walk<'_, '_> {
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
             return false;
         };
-        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-        let (subtype, n) = crate::ce::cond::arg(self.prog, card, face, (e.reserve >> 8) as u8);
+        let (subtype, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
         // Engine point: counts every card of the graveyard, not those of the subtype.
         let subtype = if gx_state::mutant::on("static-yard-subtype-ignored") {
             0

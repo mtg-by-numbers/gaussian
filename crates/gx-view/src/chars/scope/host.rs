@@ -48,9 +48,7 @@ impl Walk<'_, '_> {
         if gx_state::mutant::on("static-host-filter-ignored") {
             return true;
         }
-        let (card, face) = crate::ce::statics::entry_face(self.f, self.prog, slot, e);
-        let idx = (e.reserve >> 8) as u8;
-        let Some(g) = self.prog.static_cond_filter(card, face, idx) else {
+        let Some(g) = crate::ce::cond::entry_filter(self.f, self.prog, slot, e) else {
             return false;
         };
         let cx = super::Cx {

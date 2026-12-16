@@ -403,11 +403,11 @@ fn life_dirty(
 /// [`refresh_closure`] when only non-dynamic views are stale, and otherwise
 /// refreshes `ce` first and then the rest of `need`.
 #[inline(never)]
-pub(super) fn refresh(
+pub(super) fn refresh<'a>(
     facts: &Facts<'_>,
-    parts: &mut Parts<'_>,
+    parts: &mut Parts<'a>,
     prog: &dyn Program,
-    work: WalkParts<'_>,
+    work: &mut WalkParts<'a>,
     need: u8,
     mask: u32,
     (views, moved): (&mut u8, &mut u8),
@@ -435,17 +435,11 @@ pub(super) fn refresh(
     let full = cur == 0 || parts.dr.rebuild_owed(i);
     let take_seat = takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true);
     let take_slot = takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false);
-    let mut wp = WalkParts {
-        walk: &mut *work.walk,
-        started: &mut *work.started,
-        sets: &mut *work.sets,
-        grants: &mut *work.grants,
-    };
     let mut r = Refresh {
         facts,
         parts: &mut *parts,
         prog,
-        work: &mut wp,
+        work: &mut *work,
         full,
         take_seat,
         take_slot,

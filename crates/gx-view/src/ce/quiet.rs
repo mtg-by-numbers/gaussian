@@ -15,7 +15,7 @@ use gx_state::zone::status;
 /// Whether any seat in the game holds the monarch designation (CR 726.1, 726.5).
 #[cold]
 #[inline(never)]
-pub(super) fn any_monarch(f: &Facts<'_>) -> bool {
+pub(crate) fn any_monarch(f: &Facts<'_>) -> bool {
     let bit = 1u8 << gx_state::event::designation::MONARCH;
     f.seats
         .iter()
