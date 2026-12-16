@@ -19,7 +19,8 @@
 use super::{Data, Settings};
 use crate::Error;
 use crate::batch::SHARDS;
-use crate::net::{self, Config, Target, Work};
+use crate::batch::barrier::{check_shard, shard_bounds};
+use crate::net::{Config, Work};
 use crate::param::Params;
 use crate::quant::Quant;
 use gx_simd::Level;
@@ -54,21 +55,8 @@ pub fn result_loss(
     threads: usize,
 ) -> Result<f64, Error> {
     let (q, c) = (Quant::new(p)?, Config { value: 1.0, ..*c });
-    let shard = |s: usize| &at[s * at.len() / SHARDS..(s + 1) * at.len() / SHARDS];
     let run = |s: usize, w: &mut Work| -> Sum {
-        let (mut sum, mut n) = (0.0, 0);
-        for &k in shard(s) {
-            let t = Target {
-                value: &d.results[k],
-                ..Target::default()
-            };
-            if !t.value.is_empty() {
-                let x = &d.inputs[d.held[k]];
-                sum += f64::from(net::value_loss_quant(lv, &c, &q, x, &t, w)?);
-                n += 1;
-            }
-        }
-        Ok((sum, n))
+        check_shard(lv, &c, &q, d, &at[shard_bounds(at.len(), s)], w)
     };
     let mut sums: Vec<Sum> = vec![Ok((0.0, 0)); SHARDS];
     let per = SHARDS.div_ceil(threads.clamp(1, SHARDS));
