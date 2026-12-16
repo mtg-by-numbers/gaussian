@@ -5,7 +5,7 @@
 
 gx_alloc::install!();
 
-use gx_prog::filter::host_ref::{HostRef, IS_HOST, SHARES_CREATURE_TYPE};
+use gx_prog::filter::host_ref::{HostRef, IS_HOST, SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE};
 use gx_prog::filter::{self, ALL_CREATURE_SUBTYPE, Atom, Candidate, Filter, FilterCx, atom, cmp};
 
 fn on(value: i16, op: u8) -> Filter {
@@ -63,4 +63,21 @@ fn the_atom_reads_the_candidates_subtypes_and_the_host() {
     let f = on(SHARES_CREATURE_TYPE, cmp::EQ);
     assert!(f.reads_subtypes() && f.reads_host_ref());
     assert!(!Filter::ANY.reads_host_ref());
+}
+
+#[test]
+fn the_event_object_is_read_apart_from_the_host() {
+    let f = on(SHARES_EVENT_CREATURE_TYPE, cmp::EQ);
+    let both = FilterCx {
+        host: HostRef { obj: 5, creature_types: GOBLIN },
+        event_ref: HostRef { obj: 7, creature_types: ELF },
+        ..FilterCx::default()
+    };
+    assert!(filter::test(&f, &cand(6, ELF), &both));
+    assert!(!filter::test(&f, &cand(6, GOBLIN), &both));
+    // A changeling shares with an event object that has a type; none, nothing.
+    assert!(filter::test(&f, &cand(6, ANY), &both));
+    assert!(!filter::test(&f, &cand(6, ELF), &FilterCx::default()));
+    assert!(f.reads_event_ref() && f.reads_event_object() && f.reads_subtypes());
+    assert!(!on(SHARES_CREATURE_TYPE, cmp::EQ).reads_event_ref());
 }

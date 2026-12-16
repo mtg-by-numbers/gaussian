@@ -339,6 +339,11 @@ compare. Three readings of the design above:
   CR 702.73a). A candidate's cells are cut to creature types for it
   (`gx_view::chars::filter_subtypes`). Compiled only at a routine's filter site;
   no host, no match. It refuses a negated share, as `SHARES_COLOUR` does.
+  `value` 2 (`Filter::SharesWith(CreatureTypes, EventSubject)`; CR 205.3m, 603.2,
+  608.2h) reads the object the resolving trigger's event is about against
+  `FilterCx::event_ref` (`gx-core::filter_cx::event_ref`: the first member of the
+  ability's event group, live or as its held last-known row has it); the routine
+  keeps the group for it (`Filter::reads_event_object`).
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered

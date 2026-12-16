@@ -169,7 +169,7 @@ impl super::Filter {
                 a.kind,
                 super::atom::EVENT_OBJECT | super::atom::DEALT_DAMAGE_TO_EVENT_OBJECT
             )
-        })
+        }) || self.reads_event_ref()
     }
 
     /// Whether an atom tests [`atom::DEALT_DAMAGE_TO_PLAYER`] (CR 120.3a):

@@ -1,0 +1,56 @@
+# CR 205.3m, 603.10a, 608.2h: the real equipment (Oracle id
+# 7c3a8766-e440-48c5-a561-197490efdba5): when the equipped creature dies, its
+# controller may reveal cards from the top of their library until a creature card
+# that shares a creature type with it, takes that card into their hand and puts the
+# rest on the bottom. The creature is gone when the ability resolves, so its
+# types are the ones it had as it died. Four seats: the equipped Elf dies; the
+# Goblin and the filler above the Elf stay behind it, and the Elf comes to hand.
+scenario a-real-dying-creature-reveals-a-card-sharing-its-type
+cites 205.3m
+source cr-rule 205.3m
+seats 4
+format commander
+tag trigger subtype dies oracle multiplayer
+def "Stand-in Blade" oracle 7c3a8766-e440-48c5-a561-197490efdba5
+def "Grove Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Dusk Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Field Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Grove Elf" as @host
+card p1 battlefield "Stand-in Blade" attached @host as @blade
+card p1 library "Field Goblin" as @goblin
+card p1 library "Dusk Elf" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 10 0
+tape pick 9 0
+tape pick 8 0
+tape pick 7 0
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+tape pick 1 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @host graveyard
+zone @elf hand
+zone @goblin library

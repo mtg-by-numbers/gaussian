@@ -684,6 +684,9 @@ pub struct FilterCx {
     pub source_name: u32,
     /// The source's current or last-known host ([`atom::HOST_REF`]; CR 608.2h).
     pub host: host_ref::HostRef,
+    /// The object the triggering event is about and its creature types
+    /// ([`atom::HOST_REF`] value 2; CR 603.2, 608.2h).
+    pub event_ref: host_ref::HostRef,
 }
 
 #[inline(always)]
