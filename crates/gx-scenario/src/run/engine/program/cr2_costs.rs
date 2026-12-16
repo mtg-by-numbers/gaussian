@@ -53,6 +53,7 @@ pub(super) fn row(
             grant: 0,
             pips: pips(&x.pips, false)?,
             filter,
+            counted: gx_prog::filter::Filter::ANY,
         });
     }
     row.gift = w.gift;

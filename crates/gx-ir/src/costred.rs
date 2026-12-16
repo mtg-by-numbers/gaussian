@@ -3,7 +3,8 @@
 //! A [`CostMod`] is one static ability of a permanent that makes the spells
 //! of some players cost more or less: "spells of a kind you cast cost {N}
 //! less", "spells your opponents cast cost {N} more". Its amounts are
-//! constants; an amount that counts something is refused when lowering.
+//! constants, or scaled by a count the [`Scale`] names; any other amount that
+//! counts something is refused when lowering.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -22,7 +23,7 @@ pub enum Who {
 }
 
 /// How a [`CostMod`]'s [`CostMod::pips`] are scaled (CR 601.2f).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scale {
     /// Applied once (a constant amount).
     #[default]
@@ -46,6 +47,11 @@ pub enum Scale {
     // #2733 granted improvise (D-LABEL append)
     /// Grants improvise to matching spells (CR 702.126a, 613.1f); `pips` is empty.
     GrantImprovise,
+    // #4367 static cost reduction counted by permanents (D-LABEL append)
+    /// Multiplied by the battlefield objects that match this set, with the
+    /// ability's controller as "you" (CR 601.2f, 118.7a: "spells you cast cost
+    /// {1} less for each creature you control"). Reductions of `Who::You` only.
+    PerCounted(Box<crate::filter::ObjSet>),
 }
 
 /// A static ability's change to the cost of spells (CR 601.2f, 118.7).

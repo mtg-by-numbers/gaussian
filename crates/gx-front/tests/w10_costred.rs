@@ -309,3 +309,18 @@ fn a_cost_static_with_an_unread_key_is_refused() {
         assert_eq!(ability::ability(&with(extra)), want, "extra={extra}");
     }
 }
+
+/// "Spells you cast cost {1} less for each creature you control with power 4 or
+/// greater" (CR 601.2f, 118.7a): one reduction counted by a battlefield set
+/// scales by it, and only for "you".
+#[test]
+fn a_reduction_counted_by_permanents_scales_by_the_set() {
+    let set = r#"{"args":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"kind":"CountObjects"}"#;
+    let m = lowered(&cost(YOU, &reduce(set, "null", true), ANY));
+    assert_eq!(m.pips, vec![(None, 1)]);
+    assert!(matches!(m.scale, Scale::PerCounted(_)), "{:?}", m.scale);
+    assert!(!m.increase);
+    // The count reads the controller's own battlefield: another player's spells refuse.
+    let x = cost(OPPONENTS, &reduce(set, "null", true), ANY);
+    assert_eq!(refusal(costred::ability(&json(&x)).unwrap()), "shape:cost players");
+}

@@ -81,15 +81,15 @@ pub(super) struct Active {
 /// apply never: 1 for a constant; the counters of its kind on its source
 /// (`counters`, CR 122.1); the casts of a commander from the command zone
 /// committed so far, the one being paid for not among them until 601.2i
-/// (CR 903.8); 0 for a count of permanents, made later in one walk (`typed`,
-/// CR 702.41a).
+/// (CR 903.8); 0 for a count of permanents (a card type or a filter), made
+/// later in one walk (`typed`, CR 601.2f, 702.41a).
 fn scale_of(
     m: &gx_prog::costmod::CostMod,
     casts: u32,
     typed: &mut bool,
     counters: impl FnOnce(u8) -> u32,
 ) -> Option<u8> {
-    if m.per_type != 0 {
+    if m.per_type != 0 || m.flags & flag::PER_FILTER != 0 {
         *typed = true;
         return Some(0);
     }

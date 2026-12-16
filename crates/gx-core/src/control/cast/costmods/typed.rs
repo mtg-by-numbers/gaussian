@@ -6,6 +6,8 @@
 
 use super::Active;
 use crate::control::{Ctx, GameStore, StepError};
+use gx_prog::costmod::flag;
+use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -43,11 +45,30 @@ impl Active {
             }
             let types = chars::types(&e);
             for row in a.rows.iter_mut().take(a.n).skip(first) {
-                let per = prog
+                let Some(m) = prog
                     .cost_mods(row.card, row.meta & 15)
                     .get(usize::from(row.meta >> 4))
-                    .map_or(0, |m| m.per_type);
-                if per & types != 0 && (e.controller() == row.ctl || any_controller) {
+                else {
+                    continue;
+                };
+                let hit = if m.flags & flag::PER_FILTER != 0 {
+                    // CR 601.2f, 109.5: the filter's own "you" is the modifier's controller.
+                    let o = ObjRef {
+                        slot: si,
+                        incarnation: s.incarnation,
+                    };
+                    let fcx = FilterCx {
+                        controller: row.ctl,
+                        ..FilterCx::EMPTY
+                    };
+                    let mut c = chars::candidate(prog, &e, o.to_u32(), &m.counted, Some(s));
+                    crate::facts::fill_turn_history(&mut c, &m.counted, &r, usize::from(si));
+                    pf::test(&m.counted, &c, &fcx)
+                        || gx_state::mutant::on("filtered-cost-count-ignores-filter")
+                } else {
+                    m.per_type & types != 0 && (e.controller() == row.ctl || any_controller)
+                };
+                if hit {
                     row.scale = row.scale.saturating_add(1);
                 }
             }

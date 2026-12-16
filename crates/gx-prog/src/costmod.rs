@@ -32,6 +32,10 @@ pub mod flag {
     /// It changes no spell that is its own source ("other" spells): the card
     /// that works it from the command zone is not changed by itself.
     pub const OTHER: u8 = 64;
+    /// The pips are multiplied by the battlefield objects that pass
+    /// [`super::CostMod::counted`], the modifier's controller as "you"
+    /// (CR 601.2f, 118.7a).
+    pub const PER_FILTER: u8 = 128;
 }
 
 /// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching
@@ -67,6 +71,9 @@ pub struct CostMod {
     /// What a spell must be for the change to apply, tested on the spell's
     /// characteristics with its caster as the controller (CR 601.2f).
     pub filter: Filter,
+    /// With [`flag::PER_FILTER`], the battlefield objects that scale the pips
+    /// (a counted "for each creature you control"); [`Filter::ANY`] otherwise.
+    pub counted: Filter,
 }
 
 impl CostMod {
@@ -78,5 +85,6 @@ impl CostMod {
         grant: 0,
         pips: [0; 8],
         filter: Filter::ANY,
+        counted: Filter::ANY,
     };
 }
