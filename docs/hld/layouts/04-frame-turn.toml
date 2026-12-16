@@ -1,7 +1,7 @@
 [record]
 name = "04-frame-turn"
-title = "Turn frame: 16 bytes"
-size = 16
+title = "Turn frame: 24 bytes"
+size = 24
 fields = [
   { name = "header", bytes = 8, type = "frame header", kind = "control" },
   { name = "turn_no", bytes = 4, type = "u32", kind = "seats" },
@@ -9,4 +9,6 @@ fields = [
   { name = "flags", bytes = 1, type = "u8", kind = "control", note = "extra turn; ends early (CR 725.1)" },
   { name = "taken", bytes = 1, type = "u8", kind = "control", note = "inserted plan entries already taken this turn, a bit each (CR 500.8 to 500.10)" },
   { name = "phase_at", short = "phase", bytes = 1, type = "u8", kind = "control", note = "inserted phase in progress: entry + 1 (high nibble), next step offset (low)" },
+  { name = "choices", bytes = 2, type = "u16", kind = "control", note = "real choices answered this turn (CR 733.3): an answer to a decision of more than one option that is not a priority pass; zero at the frame's push, so a new turn counts from 0; saturates" },
+  { name = "reserve", bytes = 6, kind = "reserve" },
 ]

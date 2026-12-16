@@ -19,7 +19,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::d04_control_stack::FrameGame;
+use gx_state::store::d04_control_stack::{FrameGame, FrameTurn};
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, END};
 
@@ -32,6 +32,7 @@ const ARM: u64 = 16;
 const FORCED: usize = offset_of!(FrameGame, forced);
 const RING_N: usize = offset_of!(FrameGame, ring_n);
 const RING: usize = offset_of!(FrameGame, ring);
+const CHOICES: usize = offset_of!(FrameTurn, choices);
 // `forced`, `ring_n` and `ring_at` are one 4-byte run: one read, one write.
 const _: () = assert!(RING_N == FORCED + 2 && offset_of!(FrameGame, ring_at) == FORCED + 3);
 
@@ -70,6 +71,41 @@ pub fn on_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         && !gx_state::mutant::on("loop-choice-keeps-the-ring")
     {
         cx.set(FORCED, 4, 0)?;
+    }
+    Ok(())
+}
+
+/// An answer was accepted: if it is a real choice (a decision of more than
+/// one option, and no priority pass), the `Turn` frame's `choices` goes up by
+/// one, saturating (CR 733.3; the arm of the fragmented-loop rule, 04 "Loop
+/// detection"). Called inside the answer's undo mark, so a cast or an
+/// activation that is rolled back takes its count with it. The `Turn` frame
+/// is the one above the base `Game` frame while turns are played; a new turn
+/// pushes a new frame, so the count starts at 0.
+pub fn count_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dec: Decision,
+    code: u32,
+) -> Result<(), StepError> {
+    let pass = dec.kind == DecisionKind::Priority && class_of(code) == class::PASS;
+    let real = (!pass && dec.count != 1) || gx_state::mutant::on("turn-choices-counts-passes");
+    if real && base_plays(cx) {
+        count_choice(cx)?;
+    }
+    Ok(())
+}
+
+/// One more real choice on the `Turn` frame, if it is there.
+fn count_choice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let at = FrameGame::SIZE;
+    if cx.read(at + frame::KIND, 1) != FrameKind::Turn as u64 {
+        return Ok(());
+    }
+    let n = cx.read(at + CHOICES, 2);
+    if n < u64::from(u16::MAX) {
+        cx.set(at + CHOICES, 2, n + 1)?;
     }
     Ok(())
 }

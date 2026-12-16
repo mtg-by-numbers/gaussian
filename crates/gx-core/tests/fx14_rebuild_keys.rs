@@ -545,7 +545,7 @@ fn open_frame_departures_preserve_applied_sets_and_log() {
         .map(Event::seat)
         .collect();
     assert_eq!(draws, vec![a, a, a]);
-    // Pinned (209 events, FNV-1a over every Event::to_bytes; updated for
+    // Pinned (215 events, FNV-1a over every Event::to_bytes; updated for
     // SeatLeaves cause CONCEDE = 1 on the two concessions, #423, then for
     // each concession's `SeatLeaves` batch with `TailOwed` 1 before its
     // departure batch with `TailOwed` 0: four rows more, #423 part 2; then for
@@ -554,6 +554,8 @@ fn open_frame_departures_preserve_applied_sets_and_log() {
     // `Designate` row the turn begin writes, CR 500.1; then for the
     // left-the-battlefield `Tally` row of a permanent leaving the battlefield,
     // CR 400.7: one row more; then for the creature-left `Tally` row beside
-    // it, the departing permanent being a creature, CR 400.7: one row more).
-    assert_eq!(w.log_digest(), (209, 6_189_777_899_167_491_881));
+    // it, the departing permanent being a creature, CR 400.7: one row more;
+    // then for the `FrameSet` of each real choice the turn counts, CR 733.3,
+    // and the 24-byte `Turn` frame: six rows more).
+    assert_eq!(w.log_digest(), (215, 4_446_686_610_013_418_409));
 }
