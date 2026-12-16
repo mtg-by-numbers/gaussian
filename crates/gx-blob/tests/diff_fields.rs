@@ -373,3 +373,37 @@ fn every_slot_field_prints_a_line_under_its_facet() {
     let used: BTreeSet<&str> = fields.iter().map(|&(_, facet)| facet).collect();
     assert_eq!(used, want, "EXPECTED_FACETS drifted from FIELDS' facets");
 }
+
+/// A player host in `attached` (an incarnation-0 value, CR 701.3a) survives
+/// the canonical blob unchanged and the diff names it as an `attached` line
+/// (owner decision 12-16 00:10Z, design-1215 #3247).
+#[test]
+fn a_player_host_round_trips_and_diffs() {
+    use gx_state::event::emit::{host_seat, player_host};
+    use gx_state::event::EventKind as K;
+
+    let (mut g, mut d) = game();
+    let s = g.zone_slots(zone::battlefield(4))[2];
+    let plain = export(&g);
+    let a = g.obj(s).unwrap().to_u32();
+    let ev = Event::new(K::Attach, 0)
+        .with_a(a)
+        .with_b(player_host(2).to_u32());
+    em(&mut g, &mut d, ev);
+    let blob = export(&g);
+
+    let mut f = Box::new(Store::EMPTY);
+    f.decode(&blob).unwrap();
+    let hosted: Vec<_> = f
+        .slots
+        .iter()
+        .filter_map(|x| host_seat(x.attached))
+        .collect();
+    assert_eq!(hosted, vec![2], "the seat host is kept as it is");
+    let (r, text) = run(&plain, &blob, 4096);
+    assert!(r.is_ok(), "{r:?}");
+    assert!(
+        text.lines().any(|l| l.starts_with("ATTACH ") && l.contains("(attached)")),
+        "{text}"
+    );
+}

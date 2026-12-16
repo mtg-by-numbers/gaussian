@@ -4,7 +4,8 @@
 
 gx_alloc::install!();
 
-use gx_state::event::emit::{attached_to, chain_of};
+use gx_state::event::emit::{PLAYER_HOST, attached_to, chain_of, host_seat, player_host};
+use gx_state::event::EmitStore;
 use gx_state::event::verify::StoreFacets;
 use gx_state::event::{Event, EventKind as K, WRITES, emit, open_mark, rollback};
 use gx_state::journal::{NoJournal, Undo};
@@ -157,4 +158,116 @@ fn control_change_moves_the_controller() {
     ev::<NoJournal>(&mut g, &mut d, e);
     assert_eq!(g.slots[0].controller(), 1);
     assert_ne!(g.slots[0].status & status::SICK, 0);
+}
+
+/// CR 701.3a, 613.7e: a player is a host. The link holds the seat value, the
+/// attachment takes a new timestamp, and no slot's chain is written.
+#[test]
+fn a_player_can_be_the_host() {
+    let (mut g, mut d, [h, a, _]) = board();
+    let ts = g.slots[1].timestamp;
+    let before_chain = (g.slots[0].attach_head, g.slots[1].attach_next);
+    let armed = gx_alloc::check::arm();
+    ev::<NoJournal>(&mut g, &mut d, attach(a, player_host(2)));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(g.slots[1].attached, player_host(2).to_u32());
+    assert_eq!(host_seat(g.slots[1].attached), Some(2));
+    assert!(g.slots[1].timestamp > ts, "a new timestamp");
+    assert_eq!((g.slots[0].attach_head, g.slots[1].attach_next), before_chain);
+    assert!(hosts(&g, 0).is_empty());
+    // Moving the attachment to an object host leaves the player (701.3a).
+    ev::<NoJournal>(&mut g, &mut d, attach(a, h));
+    assert_eq!(hosts(&g, 0), vec![1]);
+    assert_eq!(host_seat(g.slots[1].attached), None);
+    // And back: the chain loses it.
+    ev::<NoJournal>(&mut g, &mut d, attach(a, player_host(1)));
+    assert!(hosts(&g, 0).is_empty());
+    assert_eq!(chain_of(&g.slots, 0).count(), 0);
+    // Unattaching clears the link (701.3d).
+    ev::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::new(K::Unattach, 0).with_a(a.to_u32()),
+    );
+    assert_eq!(g.slots[1].attached, ObjRef::NONE.to_u32());
+}
+
+/// CR 400.7, D20: the attachment's own zone move clears a player host.
+#[test]
+fn a_zone_move_clears_a_player_host() {
+    let (mut g, mut d, [_, a, _]) = board();
+    ev::<NoJournal>(&mut g, &mut d, attach(a, player_host(3)));
+    let gy = pack_dest(zone::graveyard(0), Pos::Top);
+    ev::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(0, a.to_u32(), gy, Cause::Sba),
+    );
+    assert_eq!(g.slots[1].attached, ObjRef::NONE.to_u32());
+}
+
+/// D6: rollback to the mark restores the host, the timestamp and every byte.
+#[test]
+fn rollback_restores_a_player_host() {
+    let (mut g, mut d, [h, a, _]) = board();
+    ev::<NoJournal>(&mut g, &mut d, attach(a, h));
+    let before = *g;
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let armed = gx_alloc::check::arm();
+    ev::<Undo>(&mut g, &mut d, attach(a, player_host(1)));
+    assert_eq!(host_seat(g.slots[1].attached), Some(1));
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(before == *g, "rollback restored every byte");
+    assert_eq!(hosts(&g, 0), vec![1]);
+    // The other way: from a player host back to none.
+    ev::<NoJournal>(&mut g, &mut d, attach(a, player_host(0)));
+    let before = *g;
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    ev::<Undo>(
+        &mut g,
+        &mut d,
+        Event::new(K::Unattach, 0).with_a(a.to_u32()),
+    );
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(before == *g);
+    assert_eq!(host_seat(g.slots[1].attached), Some(0));
+}
+
+/// CR 400.7, 800.4a: a player-host value never resolves to an object, a seat
+/// that does not exist or has left is no host, and a seat number alone or an
+/// object link is not a player host.
+#[test]
+fn a_stale_player_value_never_resolves() {
+    let (mut g, mut d, [_, a, _]) = board();
+    for seat in 0..8u8 {
+        assert_eq!(
+            gx_state::store::resolve(&g.slots, player_host(seat)),
+            None,
+            "seat {seat}"
+        );
+    }
+    assert_eq!(host_seat(2), None, "a seat number is an operand, not a host");
+    assert_eq!(host_seat(ObjRef::NONE.to_u32()), None);
+    assert_eq!(host_seat(a.to_u32()), None);
+    let hit = ObjRef { slot: PLAYER_HOST, incarnation: 1 };
+    assert_eq!(host_seat(hit.to_u32()), None, "incarnation 0 only");
+    // A seat past the game's seats is refused and changes nothing.
+    let before = *g;
+    let bad = attach(a, player_host(5));
+    assert!(emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &bad, &[]).is_err());
+    assert!(before == *g);
+    // A seat that left (800.4a) is refused, and a staged row naming it drops.
+    ev::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::new(K::SeatLeaves, 0).with_b(1 << 2).with_cause(0),
+    );
+    let row = attach(a, player_host(2));
+    assert!(emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &row, &[]).is_err());
+    assert!(g.slots[1].attached == ObjRef::NONE.to_u32());
+    assert!(!g.regions().operands_resolve(&row, None));
+    // A live seat resolves; so does an object host.
+    let ok = attach(a, player_host(1));
+    assert!(g.regions().operands_resolve(&ok, None));
 }
