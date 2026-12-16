@@ -1,0 +1,59 @@
+# Four seats. A real red-white instant (Oracle id
+# 3018c0ef-876a-4254-9513-42f351e1da3e) deals 3 damage to a targeted creature
+# and keeps other creatures from attacking for the turn (CR 611.2c, 508.1c,
+# 400.7). p1 targets p2's 4/4, which survives; p2 then casts a haste creature.
+# In combat, only the targeted 4/4 may attack: both the creature already on
+# the battlefield and the later haste creature are barred.
+scenario a-real-live-cant-attack-spares-only-the-targeted-creature
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag effect combat oracle multiplayer
+def "Stand-in Bolt" oracle 3018c0ef-876a-4254-9513-42f351e1da3e
+def "Stout Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Late Runner" oracle 5d45fa1f-110c-4bc8-a0fc-ed04556cf639
+
+[setup]
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stout Beast" as @big
+card p2 battlefield "Field Cub" as @other
+card p2 hand "Late Runner" as @late
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{R}{W}
+mana p2 {R}{G}
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bolt target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 cast @late
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @big battlefield
+zone @late battlefield
+has-keyword @late haste
+decision p2 attackers attackers
+offered attack @big p1
+not-offered attack @other p1
+not-offered attack @late p1

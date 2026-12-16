@@ -1,0 +1,45 @@
+# CR 305.6, 613.4c: the real creature (Oracle id
+# e20e5ad9-36b5-4962-acc2-555d069c5daf) gets +1/+1 for each basic land type
+# among the lands its controller controls: a land with two types brings both,
+# lands sharing a type count it once, and another seat's land adds nothing.
+# Four seats: the first controls four lands of three types; the second one of
+# a fourth type. Its next land of a new type raises the count at once.
+scenario a-real-static-pump-counts-the-basic-land-types-among-your-lands
+cites 305.6
+source cr-rule 305.6
+seats 4
+format commander
+tag static count land type multiplayer oracle
+def "Stand-in Colossus" oracle e20e5ad9-36b5-4962-acc2-555d069c5daf
+def "Twin Marsh" oracle 08d80efc-9542-4ba2-824c-c8615d8d07f2
+def "Dry Pasture" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Dry Meadow" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Wet Pasture" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Rocky Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Spare Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Colossus" as @colossus
+card p1 battlefield "Twin Marsh"
+card p1 battlefield "Dry Pasture"
+card p1 battlefield "Dry Meadow"
+card p1 battlefield "Wet Pasture"
+card p2 battlefield "Rocky Ridge"
+card p1 hand "Spare Plains" as @plains
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @colossus 4
+toughness @colossus 6
+
+[actions]
+p1 play @plains
+
+[expect]
+power @colossus 5
+toughness @colossus 7

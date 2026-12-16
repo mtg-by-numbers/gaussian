@@ -263,7 +263,8 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if gift::list(cx, f, seat, &spell, o, sink)? {
             return Ok(());
         }
-        let lx = super::x_leg::announces(cx.g, prog, o.slot);
+        let alt = cx.read(at + FLAGS, 1) as u8 & flag::ALT != 0;
+        let lx = super::x_leg::announces_for(cx.g, prog, o.slot, alt);
         match announcing(&spell, cx.read(at + PART, 1) as u8, lx) {
             Some(Announce::Mode) => {
                 // 700.2, 700.2d: a spell that chooses several modes.
@@ -275,13 +276,15 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             }
             Some(Announce::X) => {
                 // CR 601.2b, 601.2c, 734: only an X that leaves every target
-                // spec a legal candidate; the rest would be reversed.
+                // spec and X-reading cost leg a legal candidate; the rest would be reversed.
                 let hi = x_max(cx, f, seat, &spell, o)?;
-                if !x::needs(cx, &spell, o.slot) || gx_state::mutant::on("announce-x-unfiltered") {
+                if !x::needs(cx, &spell, o.slot, alt)
+                    || gx_state::mutant::on("announce-x-unfiltered")
+                {
                     sink.push_range(code(class::CHOOSE, 0), u32::from(hi) + 1);
                     return Ok(());
                 }
-                return x::list(cx, &spell, (o.slot, seat, 0), hi, sink);
+                return x::list(cx, &spell, (o.slot, seat, 0), (hi, alt), sink);
             }
             None => return flex::list(cx, f, seat, o, &spell, sink),
         }
@@ -347,6 +350,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         cx.set(at + CURSOR, 1, next as u64)?;
         (stack_word::CHOICES, w as u8, words, word)
     } else {
+        let alt = cx.read(at + FLAGS, 1) as u8 & flag::ALT != 0;
         match kick::answer(cx, f, seat, &spell, o, v)? {
             kick::Answer::Declined => return Ok(()),
             kick::Answer::Paid(bits) => {
@@ -359,7 +363,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 gift::Answer::NotGift => match announcing(
                     &spell,
                     cx.read(at + PART, 1) as u8,
-                    super::x_leg::announces(cx.g, prog, o.slot),
+                    super::x_leg::announces_for(cx.g, prog, o.slot, alt),
                 ) {
                     Some(Announce::Mode) if modes::chooser::answer(cx, f, (prog, &spell), v)? => {
                         return Ok(());
@@ -385,9 +389,11 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                     }
                     Some(Announce::X) => {
                         let hi = x_max(cx, f, seat, &spell, o)?;
-                        // CR 601.2b, 601.2c: not an X that leaves a target spec empty.
-                        let allowed = (spell.x == 0 && x::leg(cx.g, prog, o.slot).is_none())
-                            || x::allows(cx, &spell, (o.slot, seat, 0), v as u16)?;
+                        // CR 601.2b, 601.2c: not an X that leaves a target spec or leg empty.
+                        let has_leg = x::leg(cx.g, prog, o.slot).is_some()
+                            || (alt && x::alt_leg(cx.g, prog, o.slot).is_some());
+                        let allowed = (spell.x == 0 && !has_leg)
+                            || x::allows(cx, &spell, (o.slot, seat, 0), v as u16, alt)?;
                         if v > u32::from(hi) || !allowed {
                             return Err(StepError::OutOfRange);
                         }
@@ -447,7 +453,7 @@ pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
 
 /// The choice-pool words of `spell`'s run: the mode word, then two shares
 /// a word; none when it neither has modes nor divides.
-pub(super) fn choice_words(spell: &Spell<'_>) -> u8 {
+pub(in crate::control) fn choice_words(spell: &Spell<'_>) -> u8 {
     let n = if spell.divide > 0 {
         spell.targets.len().min(8)
     } else {
@@ -464,7 +470,7 @@ pub(super) fn choice_words(spell: &Spell<'_>) -> u8 {
 /// most what is left after one for each chosen target still to come, so the
 /// total comes out exact (05 "no dead end"); the last chosen target takes the
 /// rest.
-pub(super) fn share_bounds<G: EmitStore>(
+pub(in crate::control) fn share_bounds<G: EmitStore>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
     o: ObjRef,
@@ -519,8 +525,20 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(super::x_leg::most(cx, o, seat));
     }
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
-    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+    if fl & flag::FREE != 0 {
         return Ok(0);
+    }
+    // CR 107.3a, 107.3b, 118.9: an alternative cost replaces the mana cost, so
+    // only an X its own leg or a required additional cost reads is announced.
+    if fl & flag::ALT != 0 {
+        let prog = cx.env.derive.prog;
+        let alt_x = x::alt_leg(cx.g, prog, o.slot).is_some();
+        if super::x_leg::announces(cx.g, prog, o.slot) {
+            let m = super::x_leg::most(cx, o, seat);
+            return Ok(if alt_x { m.min(u16::from(u8::MAX)) } else { m });
+        }
+        return Ok(if alt_x { u16::from(u8::MAX) } else { 0 });
     }
     let tax = command_tax(cx, f, o);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
@@ -627,5 +645,5 @@ fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     f: FrameRef,
 ) -> Option<(Spell<'p>, ObjRef)> {
     let o = obj(cx, f);
-    spell_of(cx.g, prog, o.slot).map(|s| (s, o))
+    super::spell_for(cx, prog, o.slot).map(|s| (s, o))
 }

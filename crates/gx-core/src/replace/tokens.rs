@@ -5,7 +5,7 @@
 //! wrong board.
 
 use super::{ReplEntry, ReplError, Rows, affected_ok, controller_of, result, slot_of};
-use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN};
+use gx_state::event::emit::{CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::zone::Cause;
@@ -53,7 +53,15 @@ pub(super) fn repeat<G: EmitStore + ?Sized>(
         arg.max(1)
     };
     for _ in 1..copies {
-        let copy = if create { fresh_slot(g, rows, ev)? } else { ev };
+        let mut copy = if create { fresh_slot(g, rows, ev)? } else { ev };
+        // Engine point (CR 614.1a, 616.1, wrong): a doubled extra token loses
+        // its extra-token mark so copy-only readers treat it as a copy.
+        if create
+            && copy.flags() & CREATE_EXTRA == CREATE_EXTRA
+            && gx_state::mutant::on("token-repeat-drops-extra")
+        {
+            copy = copy.with_flags((copy.flags() & !CREATE_EXTRA) | CREATE_TOKEN);
+        }
         rows.insert_child(at, copy)?;
     }
     Ok(result::INSTEAD)
@@ -119,7 +127,7 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
             Cause::Create,
         )
         .with_b(u32::from(token) | u32::from(seat) << 24)
-        .with_flags(CREATE_TOKEN);
+        .with_flags(CREATE_EXTRA);
         rows.insert_child(at, make)?;
     }
     Ok(())

@@ -127,3 +127,31 @@ fn a_combat_damage_assignment_is_answered_by_its_amount() {
     assert_eq!(case("").0, Verdict::NotExpressible);
     assert_eq!(case(r#"{"op":"assign","seat":0,"amounts":["x"]},"#).0, Verdict::NotExpressible);
 }
+
+#[test]
+fn a_trigger_order_decision_is_answered_by_its_row() {
+    // CR 603.3b: two triggers of one controller at the same upkeep are put on the stack in an order that player chooses.
+    let case = |order: &str| {
+        run(&format!(
+            r#"{{"id":"o","start":"untap","defs":{{"Stand-in Chime":"enchantment triggered upkeep \"GAIN_LIFE ctx.controller, #3; RET\"","Stand-in Gong":"enchantment triggered upkeep \"GAIN_LIFE ctx.controller, #7; RET\""}},"setup":{{"p0":{{"battlefield":["Stand-in Chime","Stand-in Gong"]}}}},"steps":[{order}{{"op":"resolve","all":true}}],"expect":[{{"life":0,"is":30}}]}}"#
+        ))
+    };
+    assert_eq!(case(r#"{"op":"order","seat":0,"row":0},"#), (Verdict::Passed, String::new()));
+    let (v, note) = case("");
+    assert_eq!(v, Verdict::NotExpressible, "{note}");
+    let (v, note) = case(r#"{"op":"order","seat":0,"row":"x"},"#);
+    assert_eq!(v, Verdict::NotExpressible, "{note}");
+}
+
+#[test]
+fn an_activation_takes_an_x_as_a_cast_does() {
+    // CR 107.3, 602.2b: the X of an activated ability is announced as it is activated.
+    let case = |x: &str| {
+        run(&format!(
+            r#"{{"id":"x","defs":{{"Stand-in Keeper":"creature 1/1 activated {{X}}{{R}} \"GAIN_LIFE ctx.controller, ctx.x; RET\""}},"setup":{{"p0":{{"battlefield":["Stand-in Keeper"],"mana":"RRR"}}}},"steps":[{{"op":"activate","seat":0,"card":"Stand-in Keeper","ability":0{x}}},{{"op":"resolve","all":true}}],"expect":[{{"life":0,"is":22}}]}}"#
+        ))
+    };
+    assert_eq!(case(r#","x":2"#), (Verdict::Passed, String::new()));
+    assert_eq!(case(r#","x":1"#).0, Verdict::Different);
+    assert_eq!(case(r#","x":"two""#).0, Verdict::NotExpressible);
+}

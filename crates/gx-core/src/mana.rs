@@ -304,7 +304,10 @@ impl<const N: usize> Match<N> {
         {
             return Some(c);
         }
-        (0..self.n()).find(free)
+        // A persisting unit goes last (CR 601.2h): spending it first only empties more mana.
+        let first = gx_state::mutant::on("mana-persist-spent-first");
+        let key = |c: usize| (mana::class(self.key(c)) == rider::PERSIST_CLASS) != first;
+        (0..self.n()).filter(free).min_by_key(|&c| key(c))
     }
 
     /// One more unit for group `g`: a free node, else an augmenting path

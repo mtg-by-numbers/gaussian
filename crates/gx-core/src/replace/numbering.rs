@@ -37,6 +37,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
     // commander), and 903.9b is tested only in a game that can hold a
     // commander, as the refresh does (W5-8, W6-8).
     let commanders = repl_index::commander::game_has(&f);
+    let grants = repl_index::yard_grant::collect(prog, &f, (ch.chars, copies));
     for (si, slot) in f.slots.iter().enumerate().take(f.slot_high) {
         let src = ObjRef {
             slot: si as u16,
@@ -74,6 +75,13 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
                 }
                 i += 1;
             }
+        }
+        // CR 702.52a, 113.10: dredge granted to land cards in their owner's graveyard.
+        if let Some(def) = repl_index::yard_grant::def_for(&grants, ch.chars, si, slot) {
+            if idx.entry(i) != repl_index::entry_of(&def, src, NIL) {
+                return false;
+            }
+            i += 1;
         }
         // A commander's 903.9b rules entry follows its slot's own entries.
         if commanders && repl_index::commander_here(slot, f.n) {

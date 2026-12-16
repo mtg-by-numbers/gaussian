@@ -14,14 +14,20 @@
 //! damage, a token, a counter or a pump, a destroy or a move, naming no object
 //! but the source and the ability's targets; a discard of cards from the hand
 //! (a count or the whole hand, which a later step may read, 608.2c); or one card
-//! chosen from the hand and moved; or a search of the controller's library whose
-//! found cards are revealed or moved and the library shuffled (CR 118.12b: the
+//! chosen from the hand and moved; or an attach of the source to a target (CR
+//! 701.3a); or a search of the controller's library whose found cards are revealed or moved and the library shuffled (CR 118.12b: the
 //! "if you do" reads the choice to search, whatever was found). A target may be gone when the question
 //! comes: the compile then asks nothing and runs no step (118.3, 608.2d). A
 //! chosen, observed or recorded object outside that one pick, or the event's
 //! subject, keeps its refusal, as do a payment that is not optional, another
 //! payer, a second cost part and a second payment (or a read of one) in the
 //! list.
+//!
+//! The action may be the controller's choice of a colour that the steps after
+//! it read: the shared colour lane lowers the
+//! choice and the steps that read it to one pick list inside the `May`, so the
+//! question comes first and a no chooses nothing (CR 608.2c, 608.2d). The choice
+//! of another player keeps its refusal.
 //!
 //! "If you don't" is the same pair read the other way: the `If` is a `Not` of
 //! the payment, or has an `otherwise` arm of its own. The lane lowers that to
@@ -48,9 +54,21 @@
 //! same `MayByElse`, asking that player, whose action is their own or the
 //! controller's.
 //!
+//! "You may forage; if you do, ..." is no pair this lane lowers: the shared cost
+//! lowering takes the `PlayerAction` of the one `Keyword(Forage)` as the forage
+//! cost part (CR 701.61a), and the lane only lets the census pass it. The same
+//! holds for an activated ability's "put a card from your hand on top of your
+//! library" cost part (CR 118.3, 400.3, 602.2b).
+//!
 //! The doer may be a player the ability targets ("you may have target player
 //! lose 3 life"): the controller makes the choice, the actions on that player
 //! alone are one `May` as before.
+//!
+//! A mandatory payment by a target player or the triggering event's player
+//! whose one action is an indefinite `SetController` to that player on a target
+//! or the source, followed by "if they do" with no else arm, lowers to one
+//! [`Effect::GainControlThen`] (CR 613.1b, 611.2a, 608.2b, 608.2c, 609.3,
+//! 800.4b): the follow-up runs only if control actually changes.
 
 use super::Hooks;
 use crate::json::Value;
@@ -82,6 +100,8 @@ const ACTIONS: &[&str] = &[
     "Destroy",
     "Move",
     "Discard",
+    "Attach",
+    "ChooseValue",
 ];
 
 /// Nodes naming an object that is not the ability's own target or the one
@@ -212,8 +232,8 @@ fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
     }
     let op = field(args(inst), "operation");
     let a = args(op);
-    // A destroy or a move acts on a target: any other set may be empty.
-    let aimed_at = !matches!(kind(op), Some("Destroy" | "Move")) || holds(op, "Target");
+    // A destroy, a move or an attach acts on a target: any other set may be empty.
+    let aimed_at = !matches!(kind(op), Some("Destroy" | "Move" | "Attach")) || holds(op, "Target");
     let who = |p: &Value| match aimed {
         None => one_you(p),
         Some(t) => kind(p) == Some("One") && args(p) == t,
@@ -232,6 +252,7 @@ fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
         && own
         && aimed_at
         && a.get("players").is_none_or(who)
+        && a.get("choosers").is_none_or(who)
         && !holds_other(op, OBJECTS, None)
 }
 
@@ -288,6 +309,9 @@ fn action(a: &Value) -> Option<(Vec<Value>, Option<Value>)> {
         let eff = node("Effect", args);
         return Some((vec![eff], None));
     }
+    if let Some(placed) = part.get("PutCounters") {
+        return counters_action(placed).map(|body| (body, None));
+    }
     let pa = part.get("PlayerAction")?;
     let doer = field(pa, "player");
     let aimed = (kind(doer) == Some("Target")).then_some(doer);
@@ -298,6 +322,21 @@ fn action(a: &Value) -> Option<(Vec<Value>, Option<Value>)> {
     let own = aimed.is_none() && (hand_pick(body) || search_action(body) || milled_pick(body));
     let ok = own || (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed)));
     ok.then(|| (body.to_vec(), None))
+}
+
+/// An optional placement of a counter, then a step that follows a yes: the part is the placement
+/// itself, which the controller does on the source or a target of the ability
+/// (CR 122.1, 118.12). One placement is one `PutCounters` effect; the same
+/// checks as any other action apply, so a chosen or recorded object keeps
+/// its refusal.
+fn counters_action(placed: &Value) -> Option<Vec<Value>> {
+    let [one] = placed.arr()? else {
+        return None;
+    };
+    let op = node("PutCounters", o(vec![("placements", Value::Arr(vec![one.clone()]))]));
+    let none = Value::Int(i64::from(u32::MAX));
+    let inst = node("Effect", o(vec![("operation", op), ("result", none)]));
+    action_ok(&inst, None).then(|| vec![inst])
 }
 
 /// The body of a payment by `payer`, the controller of a target or a target
@@ -324,7 +363,9 @@ fn other_payer(a: &Value, payer: &Value) -> Option<Vec<Value>> {
     } else {
         return None;
     };
-    (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed))).then(|| body.to_vec())
+    // A choice is the controller's own: another payer's yes does not make it.
+    let own = !body.iter().any(|i| holds(i, "ChooseValue"));
+    (own && !body.is_empty() && body.iter().all(|i| action_ok(i, aimed))).then(|| body.to_vec())
 }
 
 /// The pair at `at`, if it is exactly one in `ins`.
@@ -417,9 +458,67 @@ fn discards(action: &[Value]) -> Vec<&Value> {
     results.filter(|r| !matches!(r, Value::Int(n) if *n == i64::from(u32::MAX))).collect()
 }
 
+/// A mandatory control-transfer payment by a target player or event player
+/// followed by "if they do" with no else arm (CR 613.1b, 611.2a, 608.2c):
+/// returns `(payer, object, then)`.
+fn gain_control_pair(ins: &[Value], at: usize) -> Option<(&Value, &Value, &[Value])> {
+    let (pay, iff) = (ins.get(at)?, ins.get(at + 1)?);
+    let op = field(args(pay), "operation");
+    if kind(pay) != Some("Effect") || kind(iff) != Some("If") || kind(op) != Some("PayCost") {
+        return None;
+    }
+    let pa_args = args(op);
+    let payer = field(pa_args, "player");
+    if pa_args.get("optional") != Some(&Value::Bool(false))
+        || !matches!(kind(payer), Some("Target" | "EventSubject"))
+    {
+        return None;
+    }
+    let [part] = field(field(pa_args, "cost"), "parts").arr()? else { return None };
+    let pa = part.get("PlayerAction")?;
+    let [inst] = instrs(field(pa, "body")) else { return None };
+    let ce_op = field(args(inst), "operation");
+    let ce = args(ce_op);
+    let objs = field(field(ce, "affected"), "Objects");
+    let obj = args(objs);
+    let [ch] = field(ce, "changes").arr()? else { return None };
+    let ok = field(pa, "player") == payer
+        && kind(inst) == Some("Effect")
+        && kind(ce_op) == Some("CreateContinuousEffect")
+        && ce.get("duration").and_then(Value::str) == Some("Indefinite")
+        && ce.get("evaluation").and_then(Value::str) == Some("Snapshot")
+        && kind(field(ce, "source")) == Some("Source")
+        && kind(objs) == Some("One")
+        && matches!(kind(obj), Some("Source" | "Target"))
+        && kind(ch) == Some("SetController")
+        && args(ch) == payer;
+    let iff_a = args(iff);
+    let cond = field(iff_a, "condition");
+    if !ok
+        || kind(cond) != Some("PaymentChosen")
+        || args(cond) != field(args(pay), "result")
+        || !instrs(field(iff_a, "otherwise")).is_empty()
+    {
+        return None;
+    }
+    let then = instrs(field(iff_a, "then"));
+    let has_pay = |x: &Value| holds(x, "PayCost") || holds(x, "PaymentChosen");
+    let others = ins.iter().enumerate().any(|(i, x)| i != at && i != at + 1 && has_pay(x));
+    (!others && !then.iter().any(has_pay)).then_some((payer, obj, then))
+}
+
 /// The effects of the pair at `at` in `ins` and the instructions it took, or
 /// `None` for any other shape (`ability::instructions`).
 pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    if let Some((payer, obj, then)) = gain_control_pair(ins, at) {
+        let res = (|| {
+            let to = crate::lower::filter::player_ref(payer)?;
+            let on = crate::lower::filter::obj_ref(obj)?;
+            let then = instructions(then)?;
+            Ok(vec![Effect::GainControlThen(to, on, then)])
+        })();
+        return Some((2, res));
+    }
     let p = matched(ins, at)?;
     // Wrong lowering (scenario mutant): the action is forced, never asked.
     let forced = crate::toggle::on("pay-by-doing-not-asked");
@@ -438,7 +537,9 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         then = then.iter().map(|x| read.iter().fold(x.clone(), |x, r| marked(&x, r, idx))).collect();
     }
     let mut inner = Vec::new();
-    for i in &p.action {
+    // Wrong lowering (scenario mutant): the attach is never done, only what follows it.
+    let dropped = crate::toggle::on("pay-by-doing-attach-dropped");
+    for i in p.action.iter().filter(|i| !(dropped && holds(i, "Attach"))) {
         match mill_marked(i, ins, at) {
             Ok(i) => inner.push(i),
             Err(e) => return Some((2, Err(e))),
@@ -487,7 +588,7 @@ fn pairs(v: &Value) -> usize {
     match v {
         Value::Arr(xs) => {
             let own = (0..xs.len())
-                .filter(|&i| matched(xs, i).is_some())
+                .filter(|&i| matched(xs, i).is_some() || gain_control_pair(xs, i).is_some())
                 .count();
             own + xs.iter().map(pairs).sum::<usize>()
         }
@@ -499,6 +600,37 @@ fn pairs(v: &Value) -> usize {
 /// The two cost parts are lowered only in an ability holding a pair this lane
 /// takes; a part left over keeps the shared lowering's refusal.
 fn exempt(a: &Value, k: &str) -> bool {
-    (matches!(k, "CostPart::Draw" | "CostPart::PlayerAction") && pairs(a) > 0)
-        || (k == "CostPart::PlayerAction" && crate::lower::pay::holds_any_energy(a))
+    (matches!(k, "CostPart::Draw" | "CostPart::PlayerAction" | "CostPart::PutCounters") && pairs(a) > 0)
+        || (k == "CostPart::PlayerAction"
+            && (crate::lower::pay::holds_any_energy(a)
+                || holds_forage(a)
+                || holds_put_hand_top(a)))
+}
+
+/// Whether `a` is an activated ability whose cost puts a card from the
+/// controller's hand on top of their library (CR 118.3, 400.3, 602.2b), which
+/// the shared cost lowering takes as `CostPart::Move` to `LibraryTop`.
+fn holds_put_hand_top(a: &Value) -> bool {
+    kind(a) == Some("Activated")
+        && field(field(args(a), "cost"), "parts")
+            .arr()
+            .is_some_and(|ps| {
+                ps.iter().any(|p| {
+                    p.get("PlayerAction")
+                        .is_some_and(crate::lower::ability::is_put_hand_top_action)
+                })
+            })
+}
+
+/// Whether `v` holds a `PlayerAction` cost part that is the forage keyword
+/// (CR 701.61a), which the shared cost lowering takes as the forage cost part.
+fn holds_forage(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(holds_forage),
+        Value::Obj(m) => {
+            v.get("PlayerAction").is_some_and(crate::lower::ability::is_forage_action)
+                || m.iter().any(|(_, x)| holds_forage(x))
+        }
+        _ => false,
+    }
 }

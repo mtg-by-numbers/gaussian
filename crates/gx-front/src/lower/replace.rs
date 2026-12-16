@@ -37,8 +37,7 @@
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
-use gx_ir::effect::Effect;
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{DamageEdit, DamageHow};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -66,7 +65,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/10";
+pub const VERSION: &str = "replace/12";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -95,9 +94,12 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
     let event = x.get("event")?;
     let r = if let Some(damage) = event.get("Damage") {
-        prevent_combat_damage(damage, x).or_else(|| prevent_counters(damage, x))?
+        prevent_combat_damage(damage, x)
+            .or_else(|| prevent_counters(damage, x))
+            .or_else(|| super::replace_then::prevent_then(damage, x))
+            .or_else(|| super::replace_from::prevent_from(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
-        dies_exile_instead(zone, x)?
+        super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
         tokens_times(tokens, x).or_else(|| super::token_may::repl(tokens, x))?
     } else {
@@ -235,20 +237,7 @@ fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
     let objects = filter::filter(field(damage, "recipients").get("Objects")?).ok()?;
     let op = field(args(second), "operation");
     let rider = match kind(op)? {
-        "RemoveCounters" => {
-            let [r] = field(args(op), "removals").arr()? else {
-                return None;
-            };
-            let one = field(field(field(r, "amount"), "Count"), "Exactly");
-            let ok = kind(one) == Some("Constant")
-                && args(one).int() == Some(1)
-                && kind(field(r, "player")) == Some("AbilityController")
-                && is_plus_one(field(r, "kind"))
-                && matches!(field(r, "selection"), Value::Null)
-                && objects_are(field(r, "recipients"), "Source")
-                && objects == Filter::SameObject(ObjRef::Source);
-            ok.then_some(CounterRider::RemoveOne)?
-        }
+        "RemoveCounters" => remove_rider(op, &objects)?,
         "PutCounters" => {
             let [p] = field(args(op), "placements").arr()? else {
                 return None;
@@ -272,6 +261,27 @@ fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
         objects,
         kind: dk,
         rider,
+    })
+}
+
+/// The rider of a `RemoveCounters` `op`: one +1/+1 counter from this
+/// permanent, or "that many" (the damage prevented, CR 615.5).
+fn remove_rider(op: &Value, objects: &Filter) -> Option<CounterRider> {
+    let [r] = field(args(op), "removals").arr()? else {
+        return None;
+    };
+    let one = field(field(field(r, "amount"), "Count"), "Exactly");
+    let many = kind(one) == Some("EventAmount");
+    let ok = (many || (kind(one) == Some("Constant") && args(one).int() == Some(1)))
+        && kind(field(r, "player")) == Some("AbilityController")
+        && is_plus_one(field(r, "kind"))
+        && matches!(field(r, "selection"), Value::Null)
+        && objects_are(field(r, "recipients"), "Source")
+        && *objects == Filter::SameObject(ObjRef::Source);
+    ok.then_some(if many {
+        CounterRider::RemoveThatMany
+    } else {
+        CounterRider::RemoveOne
     })
 }
 
@@ -348,6 +358,9 @@ pub(super) fn you_create(event: &Value) -> bool {
 /// [`Repl::TokensOf`]; "that many ..." extras add one token for each the event
 /// makes. Another count keeps the refusal.
 fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
+    if let Some(each) = tokens_each(event, x) {
+        return Some(each);
+    }
     if !you_create(event) {
         return None;
     }
@@ -388,6 +401,39 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         kind: Box::new(kind_filter),
         that_many,
         change: Box::new(change),
+    })
+}
+
+/// A replacement that makes one of each of several tokens for each token of a
+/// kind its controller creates (CR 614.1a, 111.1, 111.2): the event is `Tokens`
+/// of one kind made by you, each token its own event (`each` true), and the body
+/// is one `ModifyEvent` `ReplaceTokens` of no copy and two or more tokens of
+/// count one ([`Repl::TokensEach`]).
+fn tokens_each(event: &Value, x: &Value) -> Option<Repl> {
+    if !matches!(field(event, "each"), Value::Bool(true))
+        || !field(event, "controllers").is_null()
+        || filter::player_set(field(event, "creators")).ok()? != PlayerSet::One(PlayerRef::You)
+        || !matches!(field(event, "effect_only"), Value::Bool(false))
+    {
+        return None;
+    }
+    let kind_filter = filter::filter(field(event, "tokens")).ok()?;
+    let replace = only_change(x)?.get("ReplaceTokens")?;
+    let list = field(replace, "tokens").arr()?;
+    if field(replace, "copies").int()? != 0 || list.len() < 2 {
+        return None;
+    }
+    let mut tokens = Vec::with_capacity(list.len());
+    for made in list {
+        let amount = field(made, "amount");
+        if kind(amount) != Some("Constant") || args(amount).int() != Some(1) {
+            return None;
+        }
+        tokens.push(change_token(made, PlayerRef::You).ok()?);
+    }
+    Some(Repl::TokensEach {
+        kind: Box::new(kind_filter),
+        tokens,
     })
 }
 
@@ -456,46 +502,6 @@ fn times_constant(v: &Value) -> Option<u8> {
     }
     let n = args(constant).int().and_then(|n| u8::try_from(n).ok())?;
     (n >= 2).then_some(n)
-}
-
-/// An opponent's nontoken creature that would die is exiled and a token is
-/// created instead (CR 614.1a, 614.6, 111.1): the battlefield-to-graveyard
-/// move of exactly that set, replaced by the move to exile and one creation
-/// of a token under you.
-fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
-    if field(zone, "from").str() != Some("Battlefield")
-        || field(zone, "to").str() != Some("Graveyard")
-    {
-        return None;
-    }
-    let objects = filter::filter(field(zone, "objects")).ok()?;
-    let want = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Controller(Relation::Opponent),
-        Filter::Not(Box::new(Filter::Token)),
-    ]);
-    if objects != want {
-        return None;
-    }
-    let ins = x.get("body")?.get("instructions")?.arr()?;
-    let [dest, make] = ins else {
-        return None;
-    };
-    if change(dest)?.get("SetDestination")?.str() != Some("Exile") {
-        return None;
-    }
-    let op = args(make).get("operation")?;
-    if kind(make) != Some("Effect") {
-        return None;
-    }
-    let made = super::tokens::effects(args(op)).ok()?;
-    let [Effect::CreateTokens(token)] = made.as_slice() else {
-        return None;
-    };
-    (token.who == PlayerRef::You).then(|| Repl::DiesExileInstead {
-        objects,
-        token: token.clone(),
-    })
 }
 
 /// The `EventChange` of a body that is exactly one `Effect` `ModifyEvent`.
@@ -607,13 +613,7 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
     };
     let dk = kind_of(field(d, "kind").str()?)?;
     let (objects, players) = damage_recipients(field(d, "recipients"))?;
-    let sources = filter::filter(field(d, "sources")).ok()?;
-    let sources = match field(d, "source_kind").str()? {
-        "Any" => sources,
-        "Permanent" => on_zone(sources, Zone::Battlefield),
-        "Spell" => on_zone(sources, Zone::Stack),
-        _ => return None,
-    };
+    let sources = damage_sources(d)?;
     // "Prevent all combat damage that would be dealt to this" is the M1 shape.
     if change == DamageChange::PreventAll
         && dk == DamageClass::Combat
@@ -668,6 +668,19 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
             })))
         }
     }
+}
+
+/// The source filter of a plain damage event `d`: a source of kind `Permanent`
+/// is also on the battlefield, one of kind `Spell` on the stack (CR 109.2,
+/// 110.1); any other kind answers `None`.
+pub(super) fn damage_sources(d: &Value) -> Option<Filter> {
+    let sources = filter::filter(field(d, "sources")).ok()?;
+    Some(match field(d, "source_kind").str()? {
+        "Any" => sources,
+        "Permanent" => on_zone(sources, Zone::Battlefield),
+        "Spell" => on_zone(sources, Zone::Stack),
+        _ => return None,
+    })
 }
 
 /// `f` and also in zone `z`.

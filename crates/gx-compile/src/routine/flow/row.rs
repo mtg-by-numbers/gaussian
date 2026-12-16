@@ -217,6 +217,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         }
         C::Is(ObjRef::Source, f) => Fold::Source(f.clone()),
         C::Is(ObjRef::AttachedToSource, f) => Fold::Attached(f.clone()),
+        // CR 603.4, 303.4: the row is tested when the event occurs, with the
+        // source on the battlefield, where its host now is the one it has.
+        C::Is(ObjRef::AttachedToSourceLki, f) => Fold::Attached(f.clone()),
         C::Kicked => Fold::Kicked(0),
         // CR 702.33f: the trigger tests the one kicker's kick bit.
         C::KickedWith(n @ 0..=1) => {
@@ -363,6 +366,18 @@ fn cond_fills(on: Option<On>) -> u16 {
     if on.is_some() { filter::fills::COND } else { 0 }
 }
 
+/// Replaces every `Filter::Named` with `Filter::Any` (wrong compile for the
+/// scenario mutant: an intervening-if count drops the meld partner's name).
+fn drop_named(f: &Filter) -> Filter {
+    match f {
+        Filter::Named(_) => Filter::Any,
+        Filter::AllOf(v) => Filter::AllOf(v.iter().map(drop_named).collect()),
+        Filter::AnyOf(v) => Filter::AnyOf(v.iter().map(drop_named).collect()),
+        Filter::Not(x) => Filter::Not(Box::new(drop_named(x))),
+        other => other.clone(),
+    }
+}
+
 /// The compiled filter of a count row. CR 603.4: the trigger path reads the
 /// source's own characteristic and no other computed value (`trigger::operand`).
 fn count_filter(
@@ -370,7 +385,15 @@ fn count_filter(
     on: Option<On>,
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    let g = filter::compile_with(f, Site::Other, st, cond_fills(on))?;
+    let g = if super::super::linked::partner::is_meld_partner_filter(f) {
+        if crate::toggle::on("meld-cond-ignores-partner") {
+            filter::compile_with(&drop_named(f), Site::Other, st, cond_fills(on))?
+        } else {
+            filter::compile_partner_with(f, Site::Other, st, cond_fills(on))?
+        }
+    } else {
+        filter::compile_with(f, Site::Other, st, cond_fills(on))?
+    };
     let own = |o: &gx_prog::filter::Operand| o.kind == gx_prog::filter::operand::kind::PROP_OF;
     if g.ops.iter().take(usize::from(g.ops_n)).all(own) {
         Ok(g)
@@ -380,6 +403,22 @@ fn count_filter(
 }
 
 /// The row `Cond` of the folded condition `f`.
+/// The filter of an "attached to" row: the host's test, filled for an intervening
+/// "if" when `trigger`. Wrong, on purpose, for the scenario mutant: no test.
+fn attached_filter(
+    f: &gx_ir::filter::Filter,
+    st: &Subtypes,
+    trigger: bool,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    if crate::toggle::on("host-condition-dropped") {
+        Ok(gx_prog::filter::Filter::ANY)
+    } else if trigger {
+        filter::compile_with(f, Site::Other, st, filter::fills::INTERVENING)
+    } else {
+        filter::compile(f, Site::Other, st)
+    }
+}
+
 fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
     Ok(match f {
         Fold::Count(s, op, n) => {
@@ -418,7 +457,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         },
         Fold::Attached(f) => Cond {
             kind: cond::ATTACHED,
-            filter: filter::compile(&f, Site::Other, st)?,
+            filter: attached_filter(&f, st, on.is_some())?,
             cmp: 0,
             value: 0,
         },

@@ -73,7 +73,7 @@ fn apply_one(
         }
         (op, _) if subtype::is_op(op) => {
             let mut tmp = *x;
-            match subtype::apply(w.prog, &mut tmp, p) {
+            match subtype::apply(w.prog, &mut tmp, &subtype::with_regs(p, regs)) {
                 Ok(()) => *x = tmp,
                 Err(DeriveError::Capacity(_)) => {}
                 Err(e) => return Err(e),

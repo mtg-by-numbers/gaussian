@@ -15,9 +15,9 @@
 
 #[path = "worn.rs"]
 mod worn;
-pub use worn::{fill_worn, fill_worn_walk};
+pub use worn::{fill_host_of, fill_worn, fill_worn_walk};
 
-use super::{ChEntry, ID, ch_flag};
+use super::{ChEntry, ID, ch_flag, kw};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
 use gx_prog::filter::{
@@ -86,6 +86,19 @@ pub(super) fn is_op(op: Op) -> bool {
     )
 }
 
+/// The part a record's registers `regs` complete: a layer-4 `SetCreatureSubtypes`
+/// marked `from_regs` is the type its effect's `CHOOSE_VALUE` wrote to
+/// `regs[0]` (CR 205.3m, 608.2d, 613.1d); any other part is unchanged.
+pub(super) fn with_regs(p: &Part, regs: Option<[i16; 3]>) -> Part {
+    match (p.op, p.from_regs, regs) {
+        (Op::SetCreatureSubtypes, true, Some(r)) => Part {
+            arg: u64::from(r[0] as u16),
+            ..*p
+        },
+        _ => *p,
+    }
+}
+
 /// The ids packed in a part's `arg`, 16 bits each.
 fn ids(arg: u64) -> [u16; 4] {
     [
@@ -132,7 +145,8 @@ pub fn filter_subtypes(
     all_creature: bool,
     f: &pf::Filter,
 ) -> ObjectSubtypes {
-    if !all_creature {
+    let shares = reads_host_types(f);
+    if !all_creature && !shares {
         return base;
     }
     let mut out = NONE;
@@ -171,8 +185,65 @@ pub fn filter_subtypes(
             _ => {}
         }
     }
+    if shares {
+        return with_cells(creature_types_of(prog, base, all_creature), out);
+    }
     if chosen && let Some(cell) = out.get_mut(k) {
         *cell = pf::ALL_CREATURE_SUBTYPE;
+    }
+    out
+}
+
+/// Whether an atom of `f` compares creature types with the source's host or the triggering
+/// event's object (CR 205.3m).
+fn reads_host_types(f: &pf::Filter) -> bool {
+    use pf::host_ref::{
+        SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE, SHARES_SOURCE_CREATURE_TYPE,
+    };
+    f.atoms.iter().take(usize::from(f.atoms_n)).any(|a| {
+        a.kind == pf::atom::HOST_REF
+            && matches!(
+                a.value,
+                SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE | SHARES_SOURCE_CREATURE_TYPE
+            )
+    })
+}
+
+/// `r` with the cells of `extra` it lacks, while room is left.
+fn with_cells(mut r: ObjectSubtypes, extra: ObjectSubtypes) -> ObjectSubtypes {
+    for id in extra {
+        if id != 0
+            && !r.contains(&id)
+            && let Some(cell) = r.iter_mut().find(|c| **c == 0)
+        {
+            *cell = id;
+        }
+    }
+    r
+}
+
+/// The creature types in `base` (CR 205.3m), and [`pf::ALL_CREATURE_SUBTYPE`] when
+/// `all_creature` (changeling, CR 702.73a): what a creature-type comparison reads.
+pub fn creature_types_of(
+    prog: &dyn Program,
+    base: ObjectSubtypes,
+    all_creature: bool,
+) -> ObjectSubtypes {
+    let mut out = NONE;
+    let mut it = out.iter_mut();
+    if all_creature
+        && !gx_state::mutant::on("changeling-types-unread")
+        && let Some(cell) = it.next()
+    {
+        *cell = pf::ALL_CREATURE_SUBTYPE;
+    }
+    for id in base
+        .into_iter()
+        .filter(|&id| id != 0 && prog.is_creature_subtype(id))
+    {
+        if let Some(cell) = it.next() {
+            *cell = id;
+        }
     }
     out
 }
@@ -440,6 +511,27 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
         .any(|c| c.tap_pay() && c.per_types & super::CREATURE != 0)
     {
         out |= family::CONVOKE;
+    }
+    // CR 702.84a, 702.37a, 702.62a: the keyword the face itself has (its
+    // signature bit, carried by the copy value in every zone).
+    let kws = prog.face(card, face).keywords;
+    for (bit, mask) in [
+        (family::UNEARTH, kw::UNEARTH),
+        (family::MORPH, kw::MORPH),
+        (family::SUSPEND, kw::SUSPEND),
+    ] {
+        if kws & mask != 0 {
+            out |= bit;
+        }
+    }
+    // CR 702.34a: a record that lets its owner cast it from their graveyard.
+    // A wrong read counts the other keywords' faces as flashback too.
+    let any = gx_state::mutant::on("family-filter-flashback-reads-other-keywords")
+        && out & (family::UNEARTH | family::MORPH | family::SUSPEND) != 0;
+    if (any || super::level::casting_active(prog, card, face).any(|c| c.flashback()))
+        && !gx_state::mutant::on("family-filter-flashback-unread")
+    {
+        out |= family::FLASHBACK;
     }
     out
 }

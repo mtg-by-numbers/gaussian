@@ -149,6 +149,12 @@ pub(crate) fn counted_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cond::counted_word(cx, ops, consts, seat, me, at)
 }
 
+/// Whether paying `ab` (tapping sources or changing counters on its source)
+/// cannot change what its board count reads (CR 605.3b, 608.2h).
+pub(super) fn steady_count(ab: &Ability<'_>) -> bool {
+    cond::steady_count(ab)
+}
+
 /// The index just past the pure fold loop headed at `head` (a greatest or a
 /// total over a set, [`cond::fold_end`]): autopay steps over it.
 pub(crate) fn fold_end(ops: &[Op], head: usize) -> Option<usize> {

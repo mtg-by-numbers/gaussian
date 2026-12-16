@@ -1,13 +1,18 @@
 // group: CascadeGiven + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cascade_given`: the wrong lowerings
 //! (`gx_front::toggle`) of cascade given to the spells a player casts
-//! (CR 702.85a, 702.85c).
+//! (CR 702.85a, 702.85c), and of cascade or storm granted by a static over the stack's spells
+//! (CR 702.40a, 113.10).
 
 group! {
     CascadeGiven;
     /// A static that gives cascade twice lowers to one cast trigger (wrong,
     /// CR 702.85c: each instance triggers on its own).
     CascadeGivenOnce,
+    /// A granted cascade or storm triggers on every player's casts (wrong, CR 702.40a: "you cast").
+    CastGrantAnyCaster,
+    /// A granted cascade or storm ignores the static's spell filter (wrong, CR 613.1f).
+    CastGrantAnySpell,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -23,11 +28,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-countered-spell-given-cascade-still-triggers-twice",
         ],
     ),
+    (
+        M::CastGrantAnyCaster,
+        &["702.40a"],
+        &["an-opponents-instant-gets-no-storm-from-a-grant-you-control"],
+    ),
+    (
+        M::CastGrantAnySpell,
+        &["702.40a"],
+        &["a-creature-spell-gets-no-storm-from-an-instant-and-sorcery-grant"],
+    ),
+    (
+        M::CastGrantAnySpell,
+        &["702.85a"],
+        &["a-non-sliver-spell-gets-no-cascade-from-a-sliver-spell-grant"],
+    ),
 ];
 
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CascadeGivenOnce, "gx-front::lower::mech::kw3::cascade_given"),
+    (M::CastGrantAnyCaster, "gx-front::lower::mech::kw3::cast_grant"),
+    (M::CastGrantAnySpell, "gx-front::lower::mech::kw3::cast_grant"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -35,5 +57,7 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::CascadeGivenOnce => "cascade-given-once",
+        M::CastGrantAnyCaster => "cast-grant-any-caster",
+        M::CastGrantAnySpell => "cast-grant-any-spell",
     }
 }

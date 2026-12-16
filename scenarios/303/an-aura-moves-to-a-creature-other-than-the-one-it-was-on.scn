@@ -1,0 +1,45 @@
+# A real artifact (Oracle id 0b772ef2-b760-400b-8e5b-f4b98e6c935d) attaches
+# target Aura that is attached to a creature to another creature (CR 303.4,
+# 303.4g, 115.3): the creature the Aura is on is not offered as the new host,
+# any other creature is.
+scenario an-aura-moves-to-a-creature-other-than-the-one-it-was-on
+cites 303.4b
+source cr-rule 303.4b
+seats 4
+format commander
+tag attach activate oracle multiplayer
+def "Stand-in Crown" oracle 0b772ef2-b760-400b-8e5b-f4b98e6c935d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sky Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+
+[setup]
+card p1 battlefield "Stand-in Crown" as @crown
+card p2 battlefield "Stand-in Bear" as @old
+card p2 battlefield "Stand-in Bear" as @new
+card p3 battlefield "Sky Mantle" attached @old as @mantle controller p3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @crown target @mantle
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @new
+not-offered choose @old
+
+[actions]
+p1 choose @new
+
+[expect]
+attached @mantle @new
+zone @old battlefield

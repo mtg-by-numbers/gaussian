@@ -35,6 +35,12 @@ group! {
     GroupSumDropsDeparted,
     /// A target filter reads its count operand as 0 (CR 608.2b).
     CountOperandReadsZero,
+    /// A target filter reads the controller's this-turn tally operand as 0
+    /// (CR 608.2h, 500.4).
+    TallyOperandReadsZero,
+    /// A filter's source-counter operand reads as 0 (CR 608.2h, 122.1, 603.2,
+    /// 601.3).
+    CounterOperandReadsZero,
     /// A commander's return option is never recorded as offered when the card
     /// goes to the graveyard or exile, so a destroyed commander offers nothing
     /// (CR 903.9a).
@@ -100,6 +106,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PropOfDropsLki, "prop-of-drops-lki"),
     (M::GroupSumDropsDeparted, "group-sum-drops-departed"),
     (M::CountOperandReadsZero, "count-operand-reads-zero"),
+    (M::TallyOperandReadsZero, "tally-operand-reads-zero"),
+    (M::CounterOperandReadsZero, "counter-operand-reads-zero"),
     (M::CommanderReturnNotRecorded, "commander-return-not-recorded"),
     (M::HoneCountForcedToOne, "hone-count-forced-to-one"),
     (M::TrampleWalkerShareIgnoresChoice, "trample-walker-share-ignores-choice"),
@@ -141,7 +149,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FillFrameSkipsRegisters,
         &["608.2h"],
-        &["a-search-reads-a-count-once"],
+        &[
+            "a-search-reads-a-count-once",
+            "a-real-combat-damage-trigger-puts-a-card-by-the-damage-dealt",
+        ],
     ),
     (
         M::PropOfDropsLki,
@@ -157,6 +168,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CountOperandReadsZero,
         &["608.2b"],
         &["a-target-filter-reads-a-count-now"],
+    ),
+    (
+        M::TallyOperandReadsZero,
+        &["608.2h"],
+        &["a-real-end-step-trigger-targets-by-the-life-its-controller-gained"],
+    ),
+    (
+        M::CounterOperandReadsZero,
+        &["608.2h", "122.6"],
+        &[
+            "a-real-cast-trigger-compares-mana-value-with-counters-on-its-source",
+            "a-real-graveyard-permission-compares-mana-value-with-counters-on-its-source",
+        ],
     ),
     (
         M::CommanderReturnNotRecorded,
@@ -253,6 +277,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PropOfDropsLki, "gx-core::filter_cx::read"),
     (M::GroupSumDropsDeparted, "gx-core::filter_cx::read"),
     (M::CountOperandReadsZero, "gx-core::filter_cx::read"),
+    (M::TallyOperandReadsZero, "gx-core::filter_cx::read"),
+    (M::CounterOperandReadsZero, "gx-core::filter_cx::read"),
     (M::CommanderReturnNotRecorded, "gx-state::event::emit::commander"),
     (M::HoneCountForcedToOne, "gx-view::chars"),
     (M::TrampleWalkerShareIgnoresChoice, "gx-core::control::combat"),

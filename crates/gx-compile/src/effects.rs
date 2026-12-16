@@ -33,10 +33,13 @@
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 mod block;
+mod chosen;
 mod dynamic;
 mod grant;
 mod merge;
+mod play;
 use grant::{grant_part, granted_keyword, with_more};
+pub(crate) use play::play_cards;
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -52,6 +55,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
+use gx_ir::continuous::Duration;
 use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_prog::op::REGS;
@@ -73,6 +77,10 @@ pub const UNTIL_YOUR_NEXT_TURN: u16 = 5;
 pub const WHILE_ON_BATTLEFIELD: u16 = 3;
 /// `ADD_EFFECT`'s duration for "while you control the source" (`ce::dur::WHILE_CONTROLLED`, CR 611.2b).
 pub const WHILE_CONTROLLED: u16 = 4;
+/// `ADD_EFFECT`'s duration for "while the source remains tapped" (`ce::dur::WHILE_TAPPED`, CR 611.2b).
+pub const WHILE_TAPPED: u16 = 8;
+/// `ADD_EFFECT`'s duration for "while it has a counter" (`ce::dur::WHILE_COUNTER`, CR 611.2b); the counter id rides in the high byte.
+pub const WHILE_COUNTER: u16 = 9;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each
@@ -86,8 +94,7 @@ pub const CAST_FREE: u16 = 1;
 /// face is legally and affordably castable.
 pub const CAST_MAY: u16 = 2;
 /// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
-/// choice when there are two or more (`gx_core::exec::cast_flag::ONE`;
-/// CR 608.2g, 608.2d).
+/// choice when there are two or more (`gx_core::exec::cast_flag::ONE`; CR 608.2g, 608.2d).
 pub const CAST_ONE: u16 = 64;
 
 /// The registers an X pump's two numbers are loaded into just before its
@@ -187,6 +194,11 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::Manifested(k) => t.made_operand(*k)?,
         ObjRef::Exiled(k) => t.exiled_operand(*k)?,
         ObjRef::Returned(k) => t.returned_operand(*k)?,
+        ObjRef::Picked(k) => t.picked_operand(*k)?,
+        // CR 301.5, 303.4, 608.2h: the host of a target or of the source's host.
+        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+            crate::routine::host_of(*o, t).unwrap_or_else(|| Err("compile:host".into()))?
+        }
     })
 }
 
@@ -326,10 +338,7 @@ fn parts(
                 // A boast reduction is a static's, never a resolved effect's.
                 Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
                 Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
-                Change::Cda(ref x) => EffectPart::new(
-                    crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
-                    false,
-                ),
+                Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,
             })
         })
         .collect::<Result<_, Refusal>>()?;
@@ -370,6 +379,7 @@ pub(crate) fn table_with(
                     | Effect::Reflexive { .. }
                     | Effect::Amass { .. }
                     | Effect::KeywordAct(_)
+                    | Effect::GainControlThen(..)
             )
         {
             return Err("engine:effect count".into());
@@ -379,7 +389,7 @@ pub(crate) fn table_with(
             if doubles && x_pump(x)?.is_some() {
                 return Err("engine:effect two X pumps".into());
             }
-            let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
+            let regs = chosen::needs_regs(x, doubles)?.then_some(X_REGS);
             t.push(live::scope(x, st, parts(x, regs, st, granted)?)?);
         }
         if let Some(parts) = ring_parts(e) {
@@ -427,8 +437,11 @@ pub(crate) fn table_with(
 /// legendary part first (`replace_ring_bearer` reads the first), then the
 /// rules mark; the owners' control part; `None` for any other effect.
 fn ring_parts(e: &Effect) -> Option<Vec<EffectPart>> {
-    // CR 613.1b: `routine::seam::owners`' part reads its seat from `r0`.
-    if matches!(e, Effect::OwnersGainControl(_)) {
+    // CR 613.1b: `routine::seam::owners` and `gain_control` parts read their seat from `r0`.
+    if matches!(
+        e,
+        Effect::OwnersGainControl(_) | Effect::GainControlThen(..)
+    ) {
         return Some(vec![EffectPart::new(Op::Control, true)]);
     }
     let Effect::KeywordAct(a) = e else {
@@ -513,6 +526,13 @@ pub fn sets(lines: &[String]) -> u8 {
 /// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR
 /// 107.3a, 611.2d), when the effect has one.
 fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if chosen::reads(x) {
+        // The pump's registers are the same two.
+        if has_double(x) || x_pump(x)?.is_some() {
+            return Err("engine:effect X registers".into());
+        }
+        return chosen::load(c, t);
+    }
     if let Some(dp) = x_pump(x)? {
         let (rp, rt) = X_REGS;
         // A target register past `rp` (a word's own were gathered, CR 608.2b) is read later.
@@ -639,14 +659,18 @@ fn one_object(
 /// routine (count of earlier ones).
 pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let part = next_part(t)?;
-    let dur = match x.duration {
-        gx_ir::continuous::Duration::EndOfTurn => END_OF_TURN,
-        gx_ir::continuous::Duration::Indefinite => INDEFINITE,
-        gx_ir::continuous::Duration::UntilYourNextTurn => UNTIL_YOUR_NEXT_TURN,
-        gx_ir::continuous::Duration::WhileSourceOnBattlefield => WHILE_ON_BATTLEFIELD,
-        gx_ir::continuous::Duration::WhileYouControlSource => WHILE_CONTROLLED,
-    };
+    let dur = live::dur_code(x.duration)?;
+    // CR 611.2b: the counter is read on the one object the effect affects.
+    if matches!(x.duration, Duration::WhileAffectedHasCounter(_))
+        && !matches!(
+            &x.on,
+            Recipient::Target(_) | Recipient::Objects(ObjSet::One(_))
+        )
+    {
+        return Err("engine:counter duration on a set".to_owned());
+    }
     let doubles = has_double(x);
+    let dur = chosen::duration(dur, x);
     match &x.on {
         Recipient::Target(i) => {
             crate::layout::copy::line(x, c, t)?;
@@ -660,6 +684,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             if matches!(s, ObjSet::One(_)) || crate::routine::found_reg(s, t).is_some() =>
         {
             one_object(x, s, (part, dur, doubles), c, t)?;
+        }
+        Recipient::Objects(ObjSet::Moved(k)) if !doubles => {
+            live::moved_set(x, *k, part, dur, c, t)?;
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).
@@ -711,45 +738,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             let a = part as u16 | SET_SCOPE;
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
-        Recipient::Live(_) => live::line(part, dur, t),
+        Recipient::Live(s) => live::line(s, part, dur, c, t)?,
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
         Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
     }
-    Ok(())
-}
-
-/// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
-/// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
-/// emits `CAST s0, #flags, #65535`: `CAST_FREE` when `free`, always `CAST_ONE`
-/// (one card, its caster's choice), `CAST_MAY` when `may` (a `May`'s one step).
-pub(crate) fn play_cards(
-    x: &gx_ir::play::PlayCards,
-    may: bool,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if x.count != 1 {
-        return Err("engine:play cards count".into());
-    }
-    if !matches!(x.set, ObjSet::Zone { .. }) {
-        return Err("engine:play cards set".into());
-    }
-    let (fl, excluded) = set_filter(&x.set).map_err(|_| "engine:play cards set".to_owned())?;
-    let f = filter_ref_regs(c, &fl, t)?;
-    let r = t.reg()?;
-    t.lines.push("SET_OP s0, s0, #0".into());
-    let head = t.lines.len();
-    t.lines.push(String::new());
-    let skips = emit_skips(t, r, &excluded)?;
-    t.lines.push(format!("SET_ADD s0, r{r}, #0"));
-    let nx = t.lines.len();
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.lines.len();
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
-    }
-    patch_skips(&mut t.lines, &skips, nx);
-    let flags = (u16::from(x.free) * CAST_FREE) | CAST_ONE | (u16::from(may) * CAST_MAY);
-    t.lines.push(format!("CAST s0, #{flags}, #65535"));
     Ok(())
 }

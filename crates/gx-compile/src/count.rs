@@ -22,7 +22,10 @@
 //! | 48..64 | card types the counted object must have none of (0 none, "noncreature") |
 //!
 //! `ext` bit 5 (`EXT_DISTINCT_TYPES`), with `COUNT_YARD`, makes the count the
-//! number of different card types among the graveyard cards (CR 205.2a).
+//! number of different card types among the graveyard cards (CR 205.2a); without
+//! it, a static pump's count is the basic land types (`DISTINCT_LAND_TYPES`,
+//! CR 305.6) or the colours (`DISTINCT_COLOURS`, CR 105.2) among the counted
+//! permanents, the property in `arg` bits 26..32 (no keyword test then).
 //!
 //! A second word `ext` (`Part.ext`, `Operand.ext`; [`packed`] returns it beside
 //! the `arg`) holds bits 0..8, the supertypes the counted object must have
@@ -51,13 +54,15 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::value::Value;
 
 pub use gx_prog::count::{
-    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
-    COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TURN_TALLY,
-    COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, REL_HOST, REL_OPPONENT, REL_YOU,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_HOST_CREATURE,
+    COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD,
+    COUNT_TURN_TALLY, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, REL_HOST, REL_OPPONENT,
+    REL_YOU,
 };
 use gx_prog::count::{
-    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN,
-    SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
+    COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES, EXT_ATTACHED_SOURCE,
+    EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN, SCALE_EXT,
+    SCALE_MAX, SCALE_MIN, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -82,6 +87,8 @@ struct ZoneCount {
     /// Attached to the effect's source.
     attached: bool,
     untapped: bool,
+    /// Attached to a creature (CR 301.5, 303.4; [`COUNT_HOST_CREATURE`]).
+    host_creature: bool,
     /// 0 none, 1 the source, 2 the object the source is attached to.
     other: u8,
     rel: u64,
@@ -129,6 +136,30 @@ fn distinct_types(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
     };
     (c.zone == Some(Zone::Graveyard) && pack(c) == pack(plain) && ext_of(c) == 0)
         .then(|| (pack(c), EXT_DISTINCT_TYPES))
+}
+
+/// The `(arg, ext)` of the basic land types or the colours among the
+/// permanents one battlefield set names (CR 305.6, 105.2, 604.3, 613.4c: "+1/+1
+/// for each basic land type among lands you control"): [`EXT_DISTINCT_TYPES`]
+/// with the property in `arg` bits 26..32, where a keyword test would be, so a
+/// set that tests a keyword is `None`. A static pump's alone: a
+/// characteristic-defining size does not read it.
+fn distinct_on_field(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    let (set, property) = match &**e {
+        Expr::Distinct(s, DistinctProp::BasicLandTypes) => (s, DISTINCT_LAND_TYPES),
+        Expr::Distinct(s, DistinctProp::Colours) => (s, DISTINCT_COLOURS),
+        _ => return None,
+    };
+    let c = zone_of(set, st)?;
+    (c.zone == Some(Zone::Battlefield) && c.keyword == 0).then(|| {
+        (
+            pack(c) | property << COUNT_DISTINCT_SHIFT,
+            ext_of(c) | EXT_DISTINCT_TYPES,
+        )
+    })
 }
 
 /// The refusal of a count [`arg`] cannot pack: the shape the count reads that
@@ -216,6 +247,7 @@ pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16
         _ => return None,
     };
     let (arg, ext) = packed(base, st)
+        .or_else(|| distinct_on_field(base, st))
         .or_else(|| counters_on_source(base))
         .or_else(|| commander_casts(base).map(|a| (a, 0)))
         .or_else(|| turn_tally(base).map(|a| (a, 0)))
@@ -408,6 +440,10 @@ fn zone_of(set: &ObjSet, st: &Subtypes) -> Option<ZoneCount> {
     };
     let mut c = ZoneCount::default();
     walk(filter, &mut c, st).ok()?;
+    // The host test reads a permanent's attachment, which no card has.
+    if c.host_creature && *zone != Zone::Battlefield {
+        return None;
+    }
     match zone {
         // CR 611.3a: a battlefield count is the battlefield's, and its "you
         // control" or "an opponent controls" clause is its relation.
@@ -446,6 +482,7 @@ fn sum(a: ZoneCount, b: ZoneCount) -> Option<(u64, u16)> {
         && field.token == yard.token
         && field.attached == yard.attached
         && field.untapped == yard.untapped
+        && field.host_creature == yard.host_creature
         && field.other == yard.other;
     same.then(|| (pack(field) | COUNT_PLUS_YARD, ext_of(field)))
 }
@@ -489,6 +526,11 @@ fn pack(c: ZoneCount) -> u64 {
         | (u64::from(c.not_types) << COUNT_TYPES_NOT_SHIFT)
         | other
         | if c.untapped { COUNT_UNTAPPED } else { 0 }
+        | if c.host_creature {
+            COUNT_HOST_CREATURE
+        } else {
+            0
+        }
         | yard
 }
 
@@ -519,6 +561,13 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
             Ok(())
         }
         Filter::Colour(_) | Filter::Token | Filter::AttachedTo(_) => walk_ext(f, c),
+        // CR 301.5, 303.4: "each Aura attached to a creature": the host's own
+        // card type, read from its walked characteristics. Any other host
+        // test (its controller, a status, another type) is not one bit.
+        Filter::AttachedToMatching(h) if only_creature(h) => {
+            c.host_creature = true;
+            Ok(())
+        }
         Filter::Subtype(name) => {
             let id = st.id(name)?;
             if c.subtype != 0 && c.subtype != id {
@@ -546,6 +595,7 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
                 Relation::EventSubject => return Err(crate::filter::EVENT_PLAYER_SITE.into()),
                 Relation::OpponentSeat(_) => return Err("engine:opponent seat count".into()),
                 Relation::Bound(_) => return Err("engine:bound player count".into()),
+                Relation::EnchantedPlayer => return Err("engine:enchanted player count".into()),
                 Relation::DefendingPlayerOfSource => {
                     return Err("engine:defending player count".into());
                 }
@@ -606,6 +656,21 @@ fn walk_ext(f: &Filter, c: &mut ZoneCount) -> Result<(), Refusal> {
         _ => return Err(ATOM.into()),
     }
     Ok(())
+}
+
+/// Whether `f` says "creature" and nothing more (`Permanent` and `Any` say
+/// nothing).
+fn only_creature(f: &Filter) -> bool {
+    match f {
+        Filter::Type(t) => *t == gx_ir::filter::CardType::Creature,
+        Filter::AllOf(v) => {
+            let mut named = v
+                .iter()
+                .filter(|x| !matches!(x, Filter::Any | Filter::Permanent));
+            named.next().is_some_and(only_creature) && named.next().is_none()
+        }
+        _ => false,
+    }
 }
 
 /// A set of card types under `AnyOf`: a counted object matches any of them,

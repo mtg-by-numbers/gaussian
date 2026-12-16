@@ -109,3 +109,123 @@ fn a_cast_begun_in_steps_is_driven_not_refused() {
     let (code, out) = run_once(&state, acts);
     assert_ne!(code, Code::Unsupported, "{out}");
 }
+
+/// A creature Equipment with reconfigure, and a vanilla creature to attach it to.
+const RECONFIGURED: &str = "c739e180-2f14-41ed-8e7e-50b7df985f35";
+const HOST: &str = "32c10a3e-85b0-49af-9b23-81d0b7e407df";
+
+#[test]
+fn reconfigure_counts_as_two_printed_abilities_attach_then_unattach() {
+    if !have_data() {
+        return;
+    }
+    // CR 702.151a: one keyword line is two abilities; "printed 3" attaches and
+    // "printed 4" unattaches, which only an attached permanent may do.
+    let state = format!(
+        "mana A = {{ colorless: 8, red: 4 }};\n\
+         card oracle \"{RECONFIGURED}\" as $gear {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{HOST}\" as $host {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let attach = "A activate $gear ability printed 3 targeting $host;";
+    let (code, out) = run_once(&state, &format!("{attach}\nA activate $gear ability printed 4;"));
+    assert_eq!(code, Code::Legal, "{out}");
+    // Not attached: the unattach ability is there, and its condition fails (CR 602.5b).
+    let (code, out) = run_once(&state, "A activate $gear ability printed 4;");
+    assert_eq!(code, Code::Illegal, "{out}");
+    assert!(!out.contains("no such ability"), "{out}");
+}
+
+/// A `{3}{W}` creature with convoke, a green creature, a white creature and a green basic land.
+const CONVOKE_WHITE: &str = "edcf36b4-dea4-4314-94da-e0ee5e30cd37";
+const GREEN_CREATURE: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+const WHITE_CREATURE: &str = "014d00fc-434a-4b06-84b2-afd930677d61";
+const GREEN_LAND: &str = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
+
+fn bf_card(id: &str, alias: &str, extra: &str) -> String {
+    format!("card oracle \"{id}\" as ${alias} {{ owner = A; controller = A; zone = battlefield;{extra} }}\n")
+}
+
+#[test]
+fn ambiguous_convoke_without_named_creatures_is_unsupported_with_its_own_reason() {
+    if !have_data() {
+        return;
+    }
+    let convoker = format!("card oracle \"{CONVOKE_WHITE}\" as $convoker {{ owner = A; zone = A.hand; }}\n");
+    // CR 702.51a: two legal sets of creatures to convoke, none named by the case.
+    let four_seat = "player C { life = 20; }\nplayer D { life = 20; }\n\
+        turn { number = 1; active = A; phase = precombat_main; step = none; upcoming = [B, C, D, A]; }\n";
+    let generic = format!(
+        "{four_seat}mana A = {{ white: 1, colorless: 1 }};\n{convoker}{}{}{}",
+        bf_card(GREEN_CREATURE, "h1", ""),
+        bf_card(GREEN_CREATURE, "h2", ""),
+        bf_card(GREEN_CREATURE, "h3", ""),
+    );
+    for acts in ["A cast $convoker;", "A cast $convoker;\nA payment auto;"] {
+        let (code, out) = run_once(&generic, acts);
+        assert_eq!(code, Code::Unsupported, "{acts}\n{out}");
+        assert!(out.contains("action:payment-convoke-choice"), "{acts}\n{out}");
+    }
+    let named = "A cast $convoker;\nA payment spend white;\nA payment spend colorless;\n\
+        A payment activate $h1;\nA payment activate $h3;\nA payment commit;";
+    let (code, out) = run_once(&generic, named);
+    assert_eq!(code, Code::Legal, "{out}");
+    for f in ["$convoker.zone = battlefield;", "$h1.tapped = true;", "$h2.tapped = false;", "$h3.tapped = true;"] {
+        assert!(out.contains(f), "{f}\n{out}");
+    }
+
+    // Two white creatures can each pay `{W}` -> ambiguous; one white + one green -> unique.
+    let colour_ambig = format!(
+        "mana A = {{ colorless: 3 }};\n{convoker}{}{}",
+        bf_card(WHITE_CREATURE, "w1", ""),
+        bf_card(WHITE_CREATURE, "w2", ""),
+    );
+    let (code, out) = run_once(&colour_ambig, "A cast $convoker;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("action:payment-convoke-choice"), "{out}");
+
+    let colour_unique = format!(
+        "mana A = {{ colorless: 3 }};\n{convoker}{}{}",
+        bf_card(WHITE_CREATURE, "w", ""),
+        bf_card(GREEN_CREATURE, "g", ""),
+    );
+    let (code, out) = run_once(&colour_unique, "A cast $convoker;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$w.tapped = true;\n") && out.contains("$g.tapped = false;\n"), "{out}");
+
+    // Mixed lands + creatures: ambiguous unscripted, legal once one helper is named.
+    let mixed = format!(
+        "mana A = {{}};\n{convoker}{}{}{}{}{}",
+        bf_card(GREEN_LAND, "l1", ""),
+        bf_card(GREEN_LAND, "l2", ""),
+        bf_card(GREEN_CREATURE, "g1", ""),
+        bf_card(GREEN_CREATURE, "g2", ""),
+        bf_card(WHITE_CREATURE, "w", ""),
+    );
+    let (code, out) = run_once(&mixed, "A cast $convoker;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("action:payment-convoke-choice"), "{out}");
+    let (code, out) = run_once(&mixed, "A cast $convoker;\nA payment activate $g2;\nA payment auto;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$w.tapped = true;\n") && out.contains("$g2.tapped = true;\n") && out.contains("$g1.tapped = false;\n"), "{out}");
+
+    // Zero legal convoke sets stays illegal, never unsupported.
+    let unpayable = format!(
+        "mana A = {{}};\n{convoker}{}{}",
+        bf_card(GREEN_CREATURE, "g1", ""),
+        bf_card(GREEN_CREATURE, "g2", ""),
+    );
+    assert_eq!(run_once(&unpayable, "A cast $convoker;").0, Code::Illegal);
+
+    // A later attacker narrows the set: unique with 2 helpers, ambiguous with 3.
+    let with_atk = format!(
+        "mana A = {{ white: 1, colorless: 1 }};\n{convoker}{}{}{}",
+        bf_card(GREEN_CREATURE, "atk", " controlled_since = before_current_turn;"),
+        bf_card(GREEN_CREATURE, "h1", ""),
+        bf_card(GREEN_CREATURE, "h2", ""),
+    );
+    assert_eq!(run_once(&with_atk, "A cast $convoker;\nA attack [$atk] at B;").0, Code::Legal);
+    let with_spare = format!("{with_atk}{}", bf_card(GREEN_CREATURE, "h3", ""));
+    let (code, out) = run_once(&with_spare, "A cast $convoker;\nA attack [$atk] at B;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("action:payment-convoke-choice"), "{out}");
+}

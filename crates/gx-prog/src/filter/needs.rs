@@ -78,9 +78,14 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
     use super::atom;
     match kind {
         atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,
+        // CR 205.3m: the candidate's creature types, read against the host's.
+        // It also reads the candidate's attachment (attached to the host).
+        atom::HOST_REF => SUBTYPES | ATTACHED,
         atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
         atom::CHOSEN_COLOUR => CHOSEN,
-        atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_ANY => ATTACHED,
+        atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_ANY | atom::ENCHANTED_PLAYER => {
+            ATTACHED
+        }
         atom::ATTACHED_TO_TARGET => ATTACHED | TARGETS,
         atom::SOURCE_CARD => SOURCE_CARD,
         atom::PROTECTOR => PROTECTOR,
@@ -104,7 +109,8 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::SHARES_COLOUR
         | atom::SHARES_TYPE
         | atom::OWNER_TARGET_PLAYER
-        | atom::CONTROLLER_TARGET_PLAYER => TARGETS,
+        | atom::CONTROLLER_TARGET_PLAYER
+        | atom::TARGET_HOST => TARGETS,
         atom::DEALT_TO_CONTROLLER
         | atom::WAS_DEALT_DAMAGE_BY_SOURCE
         | atom::DEALT_DAMAGE_TO_PLAYER => MARK,
@@ -112,6 +118,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
         atom::EVENT_PLAYER | atom::EVENT_OBJECT => EVENT_PLAYER,
+        atom::ATTACHED_TO_EVENT_OBJECT => ATTACHED | EVENT_PLAYER,
         // The family atom shares the printed kinds' bit: the sites that fill one fill both.
         atom::PRINTED | atom::FAMILY => PRINTED,
         // Shares the counters bit: the sites that hold the store fill both.
@@ -134,7 +141,11 @@ pub(super) const fn extra_reads(
     use crate::op::spec::facet as f;
     match kind {
         atom::ATTACHED_TO_SOURCE => (0, f::ATTACH, f::ZONE),
-        atom::ATTACHED_TO_TARGET | atom::ATTACHED_ANY => (0, f::ATTACH, 0),
+        atom::ATTACHED_TO_TARGET
+        | atom::ENCHANTED_PLAYER
+        | atom::ATTACHED_ANY
+        | atom::ATTACHED_TO_EVENT_OBJECT
+        | atom::TARGET_HOST => (0, f::ATTACH, 0),
         // CR 506.4c: the combat row's target and its planeswalker's controller.
         atom::ATTACKING_SEAT_OR_WALKER => (cf::CHARS_CONTROLLER, f::COMBAT, 0),
         // CR 509.1h, 509.2: combat rows and block pairs.
@@ -167,10 +178,16 @@ pub(super) const fn extra_reads(
             f::ATTACH | f::CHARS_BASE | f::CONTROLLER | f::COMBAT | f::PHASING | f::ZONE,
             f::CONTROLLER,
         ),
+        // CR 301.5, 303.4, 608.2h, 205.3m: the attachment link and the host's creature types.
+        atom::HOST_REF => (
+            cf::CHARS_SUBTYPES,
+            f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE,
+            0,
+        ),
         // CR 702.51a: the face the copy value names.
         atom::FAMILY => (cf::CHARS_COPY, 0, 0),
         // CR 105.2, 205.2a: the candidate's colours and card types.
-        atom::SHARES_COLOUR => (cf::CHARS_COLORS, 0, 0),
+        atom::SHARES_COLOUR | atom::COMMON_COLOUR => (cf::CHARS_COLORS, 0, 0),
         atom::SHARES_TYPE => (cf::CHARS_TYPES, 0, 0),
         // CR 201.2a: the candidate's name.
         atom::SHARES_NAME | atom::MELD_PARTNER | atom::SOURCE_NAME => (cf::CHARS_NAME, 0, 0),

@@ -1,0 +1,40 @@
+# Real activated meld pair (Oracle ids 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5 and
+# 7cb29569-48e1-4782-9906-fad155ebfafe; CR 701.42a, 701.42b): the land's meld
+# ability, with its named partner under the same player's ownership and
+# control, exiles both and melds them into the combined card.
+scenario a-real-activated-meld-pair-exiles-and-melds-into-the-combined-face
+cites 701.42a 701.42b
+source cr-rule 701.42b
+seats 2
+format duel
+tag meld oracle
+def "Stand-in Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Stand-in Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Stand-in Whole" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+
+[setup]
+card p1 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Partner" as @partner
+await @whole "Stand-in Whole"
+mana p1 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @partner
+
+[actions]
+p1 choose @partner
+
+[expect]
+zone @whole battlefield
+count p1 battlefield 1
+count p1 exile 0

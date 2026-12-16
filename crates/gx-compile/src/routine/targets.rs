@@ -32,8 +32,10 @@ struct Seen {
     share: u8,
     info: u8,
     moved: u8,
-    /// Bit mask of effect indexes `k` read as `ObjSet::Moved(k)`.
+    /// Bit mask of effect indexes `k` read as `ObjSet::Moved*` / `MovedBefore`.
     this_way: u8,
+    /// Bit mask of effect indexes `k` read as `ObjSet::MovedBefore(k, _)` (LKI capture).
+    this_way_lki: u8,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
     performed: u8,
     /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
@@ -47,8 +49,7 @@ struct Seen {
     /// Bit mask of targets read as `TargetBecame` before any move of them.
     became_early: u8,
     info_after_return: u8,
-    /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))`
-    /// (CR 400.7j).
+    /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))` (CR 400.7j).
     paid: u8,
     /// The first property `p` those reads name (the ability's X).
     paid_prop: Option<Prop>,
@@ -63,9 +64,9 @@ struct Seen {
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
     /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
     paid_attacked: u8,
-    /// Bit mask of cost part indexes `0..8` whose object a delayed trigger
-    /// holds (CR 603.7c, 400.7j).
-    paid_held: u8,
+    /// Bit masks of cost part indexes `0..8` whose post-move object a delayed
+    /// trigger (`.0`) or token copy (`.1`) holds (CR 603.7c, 400.7j, 707.2).
+    paid_held: (u8, u8),
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
     /// A read of the event's group (`ObjSet::EventGroup`, [`reads_event_group`]).
@@ -135,6 +136,7 @@ pub(super) fn info_after_return_mask(b: &Body) -> u8 {
 /// Sets bit `i` of the information mask (and of `info_after_return` when
 /// target `i` was already returned to the battlefield earlier in the body).
 fn note_info(i: u8, seen: &mut Seen) {
+    note(i, seen);
     if i < 8 {
         let bit = 1 << i;
         seen.info |= bit;
@@ -163,12 +165,12 @@ pub(super) fn counted(b: &Body) -> Vec<(Option<Counter>, u8)> {
     seen.counted
 }
 
-/// Bit mask of effect indexes `k` `0..8` the body reads as `ObjSet::Moved(k)`:
-/// "for each creature sacrificed this way" (CR 608.2c, 400.7j).
-pub(super) fn this_way_mask(b: &Body) -> u8 {
+/// Bit masks of effect indexes `k` `0..8` the body reads as moved sets
+/// (`this_way`) and as last-known moved sets (`this_way_lki`, CR 608.2h).
+pub(super) fn this_way_mask(b: &Body) -> (u8, u8) {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
-    seen.this_way
+    (seen.this_way, seen.this_way_lki)
 }
 
 /// Bit mask of effect indexes `i` `0..8` the body reads as `Expr::Performed(i)`:
@@ -250,9 +252,9 @@ pub(crate) fn paid_attacked_mask(b: &Body) -> u8 {
     seen.paid_attacked
 }
 
-/// Bit mask of cost part indexes `0..8` whose object a delayed trigger the
-/// body makes holds (CR 603.7c, 400.7j).
-pub(crate) fn paid_held_mask(b: &Body) -> u8 {
+/// Bit masks of cost part indexes `0..8` whose post-move object a delayed
+/// trigger (`.0`) or token copy (`.1`) holds (CR 603.7c, 400.7j, 707.2).
+pub(crate) fn paid_held_mask(b: &Body) -> (u8, u8) {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid_held
@@ -286,12 +288,14 @@ fn note(i: u8, seen: &mut Seen) {
 fn obj_ref(o: ObjRef, seen: &mut Seen) {
     match o {
         ObjRef::Target(i) => note(i, seen),
+        // CR 608.2h: the host is read as the target last had it (a kept reference).
+        ObjRef::HostOfTarget(i) => note_info(i, seen),
         // CR 400.7j: an object a cost paid is a routine operand only as a
         // power read (`value`'s `Expr::Of` arm); anywhere else it has no
         // engine form.
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
-        ObjRef::AttachedToSourceLki => {}
+        ObjRef::AttachedToSourceLki | ObjRef::HostOfSourceHost => {}
         // CR 400.7 (M1L-19): what target `i` became reads target `i`'s register,
         // which a move of it must have left holding the new object.
         ObjRef::TargetBecame(i) => {
@@ -305,17 +309,17 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget => seen.outer = true,
         // CR 701.40a, 406.1: the register the manifest or top exile left; no target is read.
-        ObjRef::Manifested(_) | ObjRef::Exiled(_) | ObjRef::Returned(_) => {}
+        ObjRef::Manifested(_) | ObjRef::Exiled(_) | ObjRef::Returned(_) | ObjRef::Picked(_) => {}
     }
 }
 
-/// A filter's relation atom: `Relation::TargetPlayer(i)` is about the player
-/// chosen as target `i`, so the body reads target register `i` (CR 115.1).
+/// A filter's relation atom: `TargetPlayer(i)` reads target register `i` (CR 115.1).
 fn relation(r: Relation, seen: &mut Seen) {
     match r {
         Relation::You
         | Relation::Opponent
         | Relation::DefendingPlayerOfSource
+        | Relation::EnchantedPlayer
         | Relation::OpponentSeat(_) => {}
         Relation::TargetPlayer(i) => note(i, seen),
         Relation::EventSubject | Relation::Bound(_) => seen.outer = true,
@@ -331,7 +335,7 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 note_info(i, seen);
             }
         }
-        PlayerRef::DefendingPlayerOf(o) => obj_ref(o, seen),
+        PlayerRef::DefendingPlayerOf(o) | PlayerRef::EnchantedBy(o) => obj_ref(o, seen),
         PlayerRef::Bound(_) | PlayerRef::EventSubject => seen.outer = true,
         PlayerRef::You | PlayerRef::GiftedPlayer | PlayerRef::ActivePlayer | PlayerRef::Held => {}
     }
@@ -365,6 +369,12 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0);
             filter(f, seen);
         }
+        ObjSet::MovedBefore(k, f) => {
+            let bit = 1u8.checked_shl(u32::from(*k)).unwrap_or(0);
+            seen.this_way |= bit;
+            seen.this_way_lki |= bit;
+            filter(f, seen);
+        }
         // CR 608.2f: every arm's references are named, in arm order.
         ObjSet::Union(v) => v.iter().for_each(|s| obj_set(s, seen)),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
@@ -382,12 +392,10 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
-        Filter::AllOf(v) | Filter::AnyOf(v) => {
-            for x in v {
-                filter(x, seen);
-            }
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
+        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
+            filter(x, seen)
         }
-        Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
@@ -426,6 +434,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
+        | Filter::SharesColourAmong(_)
         | Filter::Transformed
         | Filter::Unblocked
         | Filter::HadToAttack
@@ -566,7 +575,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::SpellCastFrom(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
+        Cond::Monarch(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
@@ -624,7 +633,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             note_moved(s, seen);
             obj_set(s, seen);
         }
-        Effect::AddCountersEach { on, .. } => obj_set(on, seen),
+        Effect::AddCountersEach { on, .. } | Effect::CountersWhole(on, ..) => obj_set(on, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)

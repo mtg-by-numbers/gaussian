@@ -319,7 +319,7 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             if u32::from(x) > cap {
                 return false;
             }
-            let ok = x::allows(cx, &spell, (u16::MAX, seat, src), x).unwrap_or(false);
+            let ok = x::allows(cx, &spell, (u16::MAX, seat, src), x, false).unwrap_or(false);
             if ok && (x == 0 || pays_at(cx, (seat, slot), ab, x as u8, &mut af).unwrap_or(false)) {
                 return true;
             }

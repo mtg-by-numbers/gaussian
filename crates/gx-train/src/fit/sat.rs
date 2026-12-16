@@ -15,12 +15,19 @@ pub struct Saturation {
 }
 
 impl Saturation {
-    pub(super) fn observe(&mut self, xs: &[f32]) {
+    pub(crate) fn observe(&mut self, xs: &[f32]) {
         for &v in xs {
             self.zero += u64::from(v <= 0.0);
             self.top += u64::from(v >= 1.0);
         }
         self.total += xs.len() as u64;
+    }
+
+    /// Combines another pass's saturation counts into `self`.
+    pub fn merge(&mut self, other: Saturation) {
+        self.zero += other.zero;
+        self.top += other.top;
+        self.total += other.total;
     }
 
     /// Percentage of activations at `0.0`.

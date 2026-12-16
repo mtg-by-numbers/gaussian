@@ -321,10 +321,7 @@ pub(crate) fn resolve_ctx<G: GameStore>(
         } else {
             None
         };
-        let ev_a = named.or_else(|| {
-            si.and_then(|i| crate::trigger::player::ref_seat(g, i))
-                .or_else(|| crate::trigger::player::departed_seat(g, si))
-        });
+        let ev_a = named.or_else(|| crate::trigger::player::resolving_seat(g, si));
         if let Some(v) = ev_a
             && let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize)
         {
@@ -465,7 +462,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .unwrap_or((0, 0));
     // CR 702.16b: an ability's colours are its source's (REVIEW F1).
     let colours = target::stack_colours(cx, o.to_u32())?;
-    let (mut live, mut dead, mut chosen) = (0, 0u8, 0);
+    let (mut live, mut dead, mut chosen, mut live_mask) = (0, 0u8, 0, 0u8);
     let main = spell.targets.len().min(8);
     let each = spell.targets.iter().zip(t).enumerate();
     for (i, (spec, v)) in each.take(rg.end()).filter(|e| rg.has(e.0)) {
@@ -474,9 +471,17 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         chosen += usize::from(v != crate::exec::UNCHOSEN);
         dead |= u8::from(!ok) << i;
         if ok {
+            live_mask |= 1 << i;
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }
+    cast::candidates::total::recheck_resolve(
+        cx,
+        (o, spell.routine),
+        &t,
+        live_mask,
+        (&mut dead, &mut live),
+    )?;
     // CR 702.47d: the spliced parts' targets count with the spell's.
     let (pn, plive, pchosen) = splice::recheck(cx, f, o, main, (by, colours))?;
     let (n, mut live, chosen) = (n + pn, live + plive, chosen + pchosen);

@@ -214,27 +214,47 @@ pub(super) fn grant_protection(table: &mut [u32], slot: usize, id: u8) -> Result
     )
 }
 
+/// Records protection filter `id` bound to granter choice `m` on `slot` (CR 607.2d, 702.16a).
+pub(super) fn grant_protection_chosen(
+    table: &mut [u32],
+    slot: usize,
+    id: u8,
+    m: super::chosen::Marks,
+) -> Result<(), DeriveError> {
+    let mut n = len(table);
+    let w0 = u16::from(id) | u16::from(m.col.map_or(0, |c| c + 1)) << 8;
+    let k = chars_spill_kind::GRANTED_PROTECTION_CHOSEN;
+    push(table, &mut n, slot, (k, w0))?;
+    push(table, &mut n, slot, (k, m.ty))
+}
+
 /// Drops the protection grants recorded for `slot` so far in this walk: the
 /// object lost protection (CR 702.16a, 613.1f), its other grants stay.
 pub(super) fn revoke_protection(table: &mut [u32], slot: usize) {
     drop_where(table, slot, |x| {
-        kind_of(x) == chars_spill_kind::GRANTED_PROTECTION
+        matches!(
+            kind_of(x),
+            chars_spill_kind::GRANTED_PROTECTION | chars_spill_kind::GRANTED_PROTECTION_CHOSEN
+        )
     });
 }
 
 /// A layer-6 keyword part naming protection, applied to `slot`: an
-/// `AddKeywords` part that grants a filtered quality records its id, a
-/// `RemoveKeywords` part drops the ids recorded so far (CR 702.16a, 613.1f).
+/// `AddKeywords` part that grants a filtered quality records its id (and its
+/// granter's choice when `marks` is `Some`), and a `RemoveKeywords` part drops
+/// the ids recorded so far (CR 702.16a, 613.1f).
 pub(super) fn protection_part(
     table: &mut [u32],
     slot: usize,
     (op, arg): (crate::ce::part::Op, u64),
+    marks: Option<super::chosen::Marks>,
 ) -> Result<(), DeriveError> {
     use crate::ce::part::Op;
     match op {
-        Op::AddKeywords => match super::keyword::granted_filter_id(arg) {
-            Some(id) => grant_protection(table, slot, id),
-            None => Ok(()),
+        Op::AddKeywords => match (super::keyword::granted_filter_id(arg), marks) {
+            (Some(id), Some(m)) => grant_protection_chosen(table, slot, id, m),
+            (Some(id), None) => grant_protection(table, slot, id),
+            (None, _) => Ok(()),
         },
         _ => {
             revoke_protection(table, slot);
@@ -291,7 +311,7 @@ pub(super) fn record(
     table: &mut [u32],
     o: usize,
     grants: Option<Option<u16>>,
-    prot: Option<(crate::ce::part::Op, u64)>,
+    prot: Option<(crate::ce::part::Op, u64, Option<super::chosen::Marks>)>,
     walk: Option<(crate::ce::part::Op, u64)>,
 ) -> Result<(), DeriveError> {
     match grants {
@@ -299,8 +319,8 @@ pub(super) fn record(
         Some(None) => revoke(table, o),
         None => {}
     }
-    if let Some(part) = prot {
-        protection_part(table, o, part)?;
+    if let Some((op, arg, marks)) = prot {
+        protection_part(table, o, (op, arg), marks)?;
     }
     if let Some(part) = walk {
         landwalk_part(table, o, part)?;
@@ -556,6 +576,23 @@ pub fn protections(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u
     chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_PROTECTION)
         .map(|(_, id)| id as u8)
+}
+
+/// Chosen-choice protection `(id, marks)` pairs in the chain (CR 607.2d, 702.16a).
+pub fn protections_chosen(
+    spill: &[u8],
+    head: u16,
+    count: u8,
+) -> impl Iterator<Item = (u8, super::chosen::Marks)> + '_ {
+    let mut it = chain(spill, head, count)
+        .filter(|&(k, _)| k == chars_spill_kind::GRANTED_PROTECTION_CHOSEN)
+        .map(|(_, w)| w);
+    core::iter::from_fn(move || {
+        let (w0, ty) = (it.next()?, it.next()?);
+        let c = (w0 >> 8) as u8;
+        let col = (1..=5).contains(&c).then(|| c - 1);
+        Some((w0 as u8, super::chosen::Marks { ty, col }))
+    })
 }
 
 /// The landwalk bytes of the committed chain at `head` holding `count`, in

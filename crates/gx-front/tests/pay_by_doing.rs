@@ -672,3 +672,72 @@ fn real_faces_of_a_discard_payment_and_a_token_payment_lower() {
         assert!(seen > 0, "the release has {id}");
     }
 }
+
+const ATTACH: &str = "0d5bbde7-6f33-4708-b3ab-34d4528af649";
+
+fn attach(attachments: &str, host: &str) -> String {
+    eff("Attach", &format!(r#"{{"attachments":{attachments},"host":{host}}}"#), NONE)
+}
+
+/// "You may attach it to target creature you control; if you do, ..." is one
+/// `May` over the attach and the rest; an attach of anything but the source, or
+/// to a host that is no target, keeps its refusal (CR 701.3a, 608.2d).
+#[test]
+fn an_attach_of_the_source_to_a_target_is_one_may() {
+    let you_gain = of_you("GainLife", 2);
+    let part = action_part(&[attach(&one(r#"{"kind":"Source"}"#), TARGET)], YOU);
+    let got = lowered(&[pay(&part, true, YOU), if_paid(std::slice::from_ref(&you_gain), &[])]).expect("lowers");
+    assert_eq!(got, may(&[attach(&one(r#"{"kind":"Source"}"#), TARGET), you_gain.clone()]));
+    let loose = action_part(&[attach(&one(r#"{"kind":"Source"}"#), &one(YOU))], YOU);
+    assert!(refused(&[pay(&loose, true, YOU), if_paid(std::slice::from_ref(&you_gain), &[])]).contains("CostPart::PlayerAction"));
+    let picked = r#"{"kind":"Selected","args":3}"#;
+    let other = action_part(&[attach(&one(picked), TARGET)], YOU);
+    assert!(refused(&[pay(&other, true, YOU), if_paid(&[you_gain], &[])]).contains("CostPart::PlayerAction"));
+}
+
+/// The real Equipment whose enter trigger may attach it to a creature lowers.
+#[test]
+fn real_face_of_an_optional_attach_lowers() {
+    let Some(fs) = faces(&[ATTACH]) else { return };
+    let mut seen = 0;
+    for f in fs.iter().filter(|f| f.oracle_id == ATTACH) {
+        seen += 1;
+        judged(f).unwrap_or_else(|e| panic!("{ATTACH} refused: {e:?}"));
+    }
+    assert!(seen > 0, "the release has {ATTACH}");
+}
+
+const COUNTER_FACES: [&str; 5] = [
+    "176c0ca2-0ca1-45e2-8412-86de5dbead48",
+    "4b1c5278-76a9-4c96-b13a-0737aefb79d9",
+    "8771e241-e69b-4e21-9108-223a9488e9c7",
+    "e4190320-5854-479e-be11-a5d5ef3db6a6",
+    "83856c3a-652e-4afc-9dc0-0072324ac36f",
+];
+
+/// A real activation cost that puts a counter on a creature: no pair, so the part keeps its refusal.
+const COUNTER_COST: &str = "860affd6-8f48-4630-b613-d147299b0355";
+
+/// An optional placement of a counter, then a step after a yes (CR 122.1, 118.12): the
+/// release's optional `PutCounters` cost part and the `If` on it lower; a
+/// counter paid to activate (no pair) keeps its refusal.
+#[test]
+fn real_faces_of_an_optional_counter_placement_lower() {
+    let mut ids = COUNTER_FACES.to_vec();
+    ids.push(COUNTER_COST);
+    let Some(fs) = faces(&ids) else { return };
+    for id in ids {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            let r = judged(f);
+            if id == COUNTER_COST {
+                let e = r.expect_err("a paid counter is no pair");
+                assert!(e.iter().any(|m| m.contains("CostPart::PutCounters")), "{e:?}");
+            } else {
+                r.unwrap_or_else(|e| panic!("{id} refused: {e:?}"));
+            }
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
+}

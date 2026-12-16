@@ -64,12 +64,14 @@ fn free(words: &[u32], i: usize) -> bool {
     words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
 }
 
-/// Whether `obj` is a live, phased-in permanent on the battlefield (CR 702.26b).
-fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+/// The status bits of `obj` when it is a live, phased-in permanent on the
+/// battlefield (CR 702.26b).
+fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<u16> {
     let n = g.regions().n;
     live_existing(g, obj)
         .and_then(|si| g.regions().slots.get(si))
-        .is_some_and(|s| s.zone == zone::battlefield(n))
+        .filter(|s| s.zone == zone::battlefield(n))
+        .map(|s| s.status)
 }
 
 impl Exec<'_> {
@@ -345,7 +347,7 @@ impl Exec<'_> {
             .ok()
             .filter(|&d| d <= shield_dur::END_OF_COMBAT)
             .ok_or(ExecError::Operand { pc, op })?;
-        if !on_battlefield(g, obj) {
+        if on_battlefield(g, obj).is_none() {
             return Ok(());
         }
         let mut sh = Shield {
@@ -471,21 +473,11 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
-        let (a, kind) = (Self::imm(a), Self::imm(c));
+        let (a, kind, ctr) = (Self::imm(a), Self::imm(c) & 0xff, (Self::imm(c) >> 8) as u8);
         let part = a as u8;
-        let set = usize::from(a >> SET_SHIFT & 0xF);
         let live_scope = a & LIVE_SCOPE != 0;
-        let dur_kind = match u8::try_from(kind) {
-            Ok(
-                d @ (dur::INDEFINITE
-                | dur::END_OF_TURN
-                | dur::END_OF_COMBAT
-                | dur::UNTIL_YOUR_NEXT_TURN
-                | dur::WHILE_ON_BATTLEFIELD
-                | dur::WHILE_CONTROLLED),
-            ) => d,
-            _ => return Err(bad),
-        };
+        let set = guard::set_reg(a, live_scope);
+        let mut dur_kind = guard::dur_kind(kind).ok_or(bad)?;
         let scope = if live_scope || set != 0 {
             0
         } else {
@@ -500,7 +492,14 @@ impl Exec<'_> {
         let rid = self.routine_id(g);
         let prog = self.work.derive.prog;
         let first = prog.part(rid, part).ok_or(bad)?;
-        let Some(regs) = self.part_regs(prog, rid, part, bad)? else {
+        let Some(regs) = guard::resolve_regs(
+            &first,
+            (a, b, live_scope),
+            super::seats(g),
+            |x| self.val(routine, x, pc, op),
+            || self.part_regs(prog, rid, part, bad),
+        )?
+        else {
             return Ok(());
         };
         if full_records::is_noop_mod_pt(prog, rid, part, &first, regs) {
@@ -521,12 +520,12 @@ impl Exec<'_> {
         let suspect = crate::control::combat::require::is_suspect(&first);
         let ring = crate::control::combat::require::is_ring_bearer(&first);
         let until = if suspect {
-            if set != 0 || !on_battlefield(g, scope) || self.already_suspected(g, scope) {
+            if set != 0 || on_battlefield(g, scope).is_none() || self.already_suspected(g, scope) {
                 return Ok(());
             }
             scope
         } else if ring {
-            if set != 0 || !on_battlefield(g, scope) {
+            if set != 0 || on_battlefield(g, scope).is_none() {
                 return Ok(());
             }
             let ctl = self
@@ -538,15 +537,20 @@ impl Exec<'_> {
                 return Ok(());
             }
             scope
-        } else if matches!(dur_kind, dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED) {
-            // CR 611.2b: "for as long as" the source stays on the battlefield (or,
-            // for `WHILE_CONTROLLED`, stays under its controller's control, ended by
-            // the duration check); when it is already gone the duration never
-            // begins and nothing is made.
-            if !on_battlefield(g, src) {
+        } else if matches!(
+            dur_kind,
+            dur::WHILE_ON_BATTLEFIELD
+                | dur::WHILE_CONTROLLED
+                | dur::WHILE_TAPPED
+                | dur::WHILE_COUNTER
+        ) {
+            let lone = (set == 0 && !live_scope).then_some(ctr);
+            let Some((dk, u)) = guard::while_until(dur_kind, (src, lone), on_battlefield(g, src))
+            else {
                 return Ok(());
-            }
-            src
+            };
+            dur_kind = dk;
+            u
         } else {
             0
         };
@@ -709,10 +713,13 @@ impl Exec<'_> {
                 .get(Ctx::Controller as usize)
                 .map_or(0, |&s| s as u8),
         );
-        // CR 611.2c: a live scope (no locked set, no object) is not locked.
-        if set != 0 || rec.scope != ce_scope::NONE {
-            rec.set_flags(ce_flag::LOCKED);
-        }
+        // CR 611.2c: a live scope (no locked set, no object) is not locked; mark
+        // RULES so gx-blob canonicalizes any excluded ObjRef in regs[0..2].
+        rec.set_flags(if set != 0 || rec.scope != ce_scope::NONE {
+            ce_flag::LOCKED
+        } else {
+            ce_flag::RULES
+        });
         let words = if locked.is_some() {
             g.regions().slots.len() / 16
         } else {

@@ -276,6 +276,9 @@ impl Driver<'_> {
     fn prepare_act(&mut self, a: &Act) -> Result<Option<usize>, Refusal> {
         self.eng.rebind_handles();
         let directive = matches!(a, Act::Checkpoint | Act::AssertReplay);
+        if !directive && !matches!(a, Act::Assign { .. }) {
+            self.forced_assigns = None;
+        }
         if !directive && !matches!(a, Act::Payment { .. }) {
             self.auto_declined = false;
         }

@@ -43,11 +43,11 @@ struct SacCache {
     built: bool,
     cached: Option<(u16, u32, Supply)>,
     admit: u128,
-    tap_pay: Option<(u16, u8)>,
+    tap_pay: Option<crate::control::cast::convoke::TapPay>,
 }
 
 impl SacCache {
-    const fn new(admit: u128, tap_pay: Option<(u16, u8)>) -> Self {
+    const fn new(admit: u128, tap_pay: Option<crate::control::cast::convoke::TapPay>) -> Self {
         Self {
             pot: SlotPot::empty(),
             built: false,
@@ -191,7 +191,7 @@ impl<'a> Lister<'a> {
         seat: u8,
         bar: &'a Bar,
         total: &'a crate::cost::WidePips,
-        (admit, tap_pay): (u128, Option<(u16, u8)>),
+        (admit, tap_pay): (u128, Option<crate::control::cast::convoke::TapPay>),
     ) -> Self {
         Self {
             bar,
@@ -348,7 +348,7 @@ pub(crate) fn try_list_paying_for_tap_pay<
     seat: u8,
     bar: Bar,
     total: &impl crate::cost::PipCost,
-    how: (u128, Option<(u16, u8)>),
+    how: (u128, Option<crate::control::cast::convoke::TapPay>),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let total = total.wide();
@@ -378,7 +378,7 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     seat: u8,
     bar: Bar,
     total: &impl crate::cost::PipCost,
-    how: (u128, Option<(u16, u8)>),
+    how: (u128, Option<crate::control::cast::convoke::TapPay>),
     (slot, i): (u16, u8),
 ) -> Result<bool, StepError> {
     let want = mana_mask(cx, slot)?;

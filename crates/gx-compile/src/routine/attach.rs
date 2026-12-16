@@ -13,6 +13,7 @@
 //! event's object is the one member of the trigger's event group, so a
 //! member that left is a dead reference and nothing is attached.
 
+pub(super) mod picked;
 use super::sacrifice::CHOOSE_OBJ_UPTO;
 use super::{
     Compiled, Refusal, Text, each_obj, emit_choose_objs_word, event_group_filter_ref,
@@ -138,7 +139,7 @@ pub(super) fn choose_host(
 
 /// The pick list of one battlefield `set` for `who`, `min..=max` picks, as
 /// the set register its picks are left in (the same parking `choose_host` does).
-fn pick(
+pub(super) fn pick(
     set: &ObjSet,
     who: &PlayerRef,
     (min, max): (u8, u8),
@@ -270,6 +271,7 @@ pub(super) fn later(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Effect::DelayedTrigger(d) => super::delayed_trigger::line(d, c, t),
         Effect::Attach { what, to } => line(*what, *to, c, t),
         Effect::AttachToChosen { .. } => choose_host(e, false, c, t),
+        Effect::ChoosePermanent(..) => picked::line(e, c, t),
         Effect::CreateTokensAttached(k, host, _) => super::tokens::line_attached(k, *host, c, t),
         Effect::CreateTokensBlocking(k, host) => super::tokens::line_blocking(k, *host, c, t),
         Effect::CreateTokensAttacking(k, _, at) => {

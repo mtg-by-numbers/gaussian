@@ -224,6 +224,39 @@ macro_rules! suite {
                 assert_eq!(decoded.facts[0], 0, "the canonical blob drops the hint");
             }
 
+            pub(super) fn run_canon_live_rules_excl_permutation_invariant() {
+                use gx_state::event::emit::ce_flag;
+                use gx_state::store::d06_layers::CeRecord;
+                let build = |slot_a: u32, slot_b: u32| {
+                    let mut g = Box::new(St::EMPTY);
+                    let mut d = Box::new(Dv::ZERO);
+                    create_bf(&mut g, &mut d, slot_a, 100, 1);
+                    create_bf(&mut g, &mut d, slot_b, 100, 1);
+                    let excl = obj(&g, slot_a as u16);
+                    let mut r = CeRecord::ZERO;
+                    r.routine = 7;
+                    r.layer = 10;
+                    r.set_flags(ce_flag::RULES);
+                    r.regs = [excl as u16 as i16, (excl >> 16) as u16 as i16, 1];
+                    g.ce[0] = r;
+                    g.ce_free[0] &= !1;
+                    let mut out = Box::new(St::EMPTY);
+                    let mut w = Box::new(Work::ZERO);
+                    let c = canon(&g, &mut w, &mut out).unwrap();
+                    let mut blob = vec![0u8; St::BYTES];
+                    let n = c.encode(&mut blob).unwrap();
+                    blob.truncate(n);
+                    let mut dec = Box::new(St::EMPTY);
+                    dec.decode(&blob).unwrap();
+                    let got = u32::from(dec.ce[0].regs[0] as u16)
+                        | (u32::from(dec.ce[0].regs[1] as u16) << 16);
+                    assert_eq!(got & 0xFFFF, w.cix(slot_a as usize).unwrap() as u32);
+                    assert_eq!(dec.ce[0].regs[2], 1);
+                    blob
+                };
+                assert_eq!(build(0, 1), build(1, 0));
+            }
+
             pub(super) fn run_decode_rejects_nonzero_facts_past_slot_high() {
                 let mut g = Box::new(St::EMPTY);
                 let mut d = Box::new(Dv::ZERO);
@@ -282,6 +315,12 @@ fn canon_facts_word_is_permutation_invariant() {
 fn canon_blob_masks_mark_src() {
     n4::run_canon_blob_masks_mark_src();
     n8::run_canon_blob_masks_mark_src();
+}
+
+#[test]
+fn canon_live_rules_excl_permutation_invariant() {
+    n4::run_canon_live_rules_excl_permutation_invariant();
+    n8::run_canon_live_rules_excl_permutation_invariant();
 }
 
 #[test]

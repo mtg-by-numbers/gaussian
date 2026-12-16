@@ -141,6 +141,11 @@ pub mod flag {
     /// [`super::Casting::beyond`] (CR 601.2c, 601.2f, 118.9d):
     /// [`super::Casting::pips`] holds the increase per extra target.
     pub const PER_TARGET: u32 = 1_073_741_824;
+    /// Splice onto a quality (CR 702.47a, 612.10): [`super::Casting::subtype`]
+    /// holds the spell subtype (1-based; 0 for none) or [`super::Casting::per_types`]
+    /// the card-type bits ("instant or sorcery"), [`super::Casting::pips`] the
+    /// splice mana cost, and [`super::Casting::alt`] any non-mana leg.
+    pub const SPLICE: u32 = 2_147_483_648;
 }
 
 /// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
@@ -476,6 +481,12 @@ impl Casting {
     /// [`Self::beyond`] ([`flag::PER_TARGET`], CR 601.2c, 601.2f, 118.9d).
     pub const fn per_target(&self) -> bool {
         self.flags & flag::PER_TARGET != 0
+    }
+
+    /// Whether this record is a splice-onto-quality ability ([`flag::SPLICE`],
+    /// CR 702.47a, 612.10): never a way to cast its own card.
+    pub const fn splice(&self) -> bool {
+        self.flags & flag::SPLICE != 0
     }
 
     /// Whether this record holds the cast to the declare attackers step in

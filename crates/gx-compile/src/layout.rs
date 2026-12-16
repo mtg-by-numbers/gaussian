@@ -122,6 +122,10 @@ pub struct AbilityRow {
     /// Its target-count mask: the words whose number the announced X bounds
     /// (CR 601.2c, 602.2b, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its target count read from the game (`Program::trigger_count`).
+    pub count_read: Option<gx_prog::spell::CountRead>,
+    /// The amount divided among its targets at 601.2d (CR 601.2d, 602.2b); 0 for none.
+    pub divide: u16,
     /// Any player may activate it (CR 602.2; `Limits::any_player`).
     pub any_player: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).
@@ -208,6 +212,8 @@ pub struct TriggerRow {
     pub once_with_prev: bool,
     /// Its target count read from the game (`Program::trigger_count`).
     pub count_read: Option<gx_prog::spell::CountRead>,
+    /// The amount divided among its targets at 601.2d (CR 603.3d, 601.2d); 0 for none.
+    pub divide: u16,
     /// The ability can't be countered (CR 603.1a, 101.2; `Program::trigger_cant_be_countered`).
     pub cant_be_countered: bool,
 }
@@ -241,6 +247,7 @@ impl Default for TriggerRow {
             watches: Vec::new(),
             once_with_prev: false,
             count_read: None,
+            divide: 0,
             cant_be_countered: false,
         }
     }
@@ -363,6 +370,8 @@ pub struct Row {
     /// Its spell's target-count mask: the words whose number the announced X
     /// bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its spell's target count read from the game (`Program::trigger_count`).
+    pub count_read: Option<gx_prog::spell::CountRead>,
     /// How many modes its spell chooses and its per-extra-mode surcharge
     /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,
@@ -405,6 +414,9 @@ pub struct Row {
     /// Its madness cost (CR 702.35a; [`crate::cycling::madness`],
     /// `Program::madness_cost`); `None` without madness.
     pub madness: Option<Pips>,
+    /// How many `{X}` symbols its madness cost has (CR 702.35a, 107.3a;
+    /// `Program::madness_x`); 0 without `{X}` in the madness cost.
+    pub madness_x: u8,
     /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
     pub bestow: Option<crate::bestow::Bestow>,
     /// The tallies its spell routine compares with a constant (`Compiled::tally`).
@@ -507,7 +519,8 @@ impl Row {
             |f: &gx_prog::filter::Filter| f.reads_damage_pair() || f.reads_damage_seats_any();
         let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
         let cond = |c: &spell::Cond| reads(&c.filter);
-        ts(&self.targets)
+        self.repl_filters.iter().any(reads)
+            || ts(&self.targets)
             || routine_reads_damage(&self.words)
             || self
                 .abilities
@@ -532,12 +545,20 @@ impl Row {
             })
         };
         let cond_ms = |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT;
+        // CR 601.2h: a target filter whose operand is the mana spent.
+        let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.reads_mana_spent());
         has_get(&self.ops)
-            || self.abilities.iter().any(|a| has_get(&a.ops))
+            || ts(&self.targets)
             || self
-                .triggers
+                .abilities
                 .iter()
-                .any(|t| has_get(&t.ops) || cond_ms(&t.cond) || t.members.iter().any(cond_ms))
+                .any(|a| has_get(&a.ops) || ts(&a.targets))
+            || self.triggers.iter().any(|t| {
+                has_get(&t.ops)
+                    || cond_ms(&t.cond)
+                    || t.members.iter().any(cond_ms)
+                    || ts(&t.targets)
+            })
             || self
                 .enter
                 .counted

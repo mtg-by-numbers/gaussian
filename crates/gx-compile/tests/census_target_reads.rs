@@ -94,7 +94,8 @@ fn note_owner(r: &mut Reads) {
 
 fn obj_ref(o: ObjRef, seen: &mut Seen) {
     match o {
-        ObjRef::Target(i) => seen.note(i, |_| {}),
+        ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
+        ObjRef::HostOfSourceHost => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
@@ -105,7 +106,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::EventSpellSoleTarget
         | ObjRef::Manifested(_)
         | ObjRef::Exiled(_)
-        | ObjRef::Returned(_) => {}
+        | ObjRef::Returned(_)
+        | ObjRef::Picked(_) => {}
     }
 }
 
@@ -166,6 +168,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Created(_)
         | ObjSet::Moved(_)
         | ObjSet::Found(_)
+        | ObjSet::MovedBefore(..)
         | ObjSet::Held => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
@@ -183,12 +186,10 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
-        Filter::AllOf(v) | Filter::AnyOf(v) => {
-            for x in v {
-                filter(x, seen);
-            }
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
+        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
+            filter(x, seen)
         }
-        Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
@@ -227,6 +228,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
+        | Filter::SharesColourAmong(_)
         | Filter::Transformed
         | Filter::Unblocked
         | Filter::HadToAttack
@@ -310,7 +312,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
+        Cond::Monarch(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
@@ -491,12 +493,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::MayByElse(p, arms) => {
             player_ref(*p, seen);
-            effects(&arms[0], seen);
-            effects(&arms[1], seen);
+            arms.iter().for_each(|v| effects(v, seen));
+        }
+        Effect::GainControlThen(p, o, v) => {
+            player_ref(*p, seen);
+            obj_ref(*o, seen);
+            effects(v, seen);
         }
         Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
-            effects(&arms[0], seen);
-            effects(&arms[1], seen);
+            arms.iter().for_each(|v| effects(v, seen))
         }
         Effect::ChooseAmong(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
@@ -519,18 +524,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             Discard::AnyNumber => {}
             Discard::Objects(s) => obj_set(s, seen),
-            Discard::ChosenFromHand {
-                chooser,
-                from,
-                filter: f,
-                ..
-            } => {
+            Discard::ChosenFromHand { chooser, from, filter: f, .. } => {
                 player_ref(*chooser, seen);
                 player_ref(*from, seen);
                 filter(f, seen);
             }
         },
-        Effect::Reveal(s) | Effect::AddCountersEach { on: s, .. } => obj_set(s, seen),
+        Effect::Reveal(s)
+        | Effect::AddCountersEach { on: s, .. }
+        | Effect::CountersWhole(s, ..) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
         Effect::KeywordAct(a) => match &**a {
@@ -558,7 +560,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
         },
         Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::Venture(p) => player_ref(*p, seen),
-        Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
+        Effect::LookAtRandomInHand { player: p, .. }
+        | Effect::LookAtHand(p)
+        | Effect::LookAtTop { whose: p, .. } => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }
         | Effect::SacrificeAny { players, set } => {
@@ -645,7 +649,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
-        Effect::ChooseMove { player, set, .. } => {
+        Effect::ChooseMove { player, set, .. } | Effect::ChoosePermanent(player, set) => {
             player_ref(*player, seen);
             obj_set(set, seen);
         }
@@ -674,6 +678,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);
         }
+        Effect::AddManaPersists(inner, _) => effect(inner, seen),
     }
 }
 

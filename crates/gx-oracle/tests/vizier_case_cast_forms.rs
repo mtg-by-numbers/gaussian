@@ -183,6 +183,21 @@ fn cast_face_reads_into_back_and_prepared_has_its_own_kind() {
     }
     let e = parse("A activate $a ability printed 1 face back;").expect_err("refused");
     assert_eq!((e.code, e.kind), (Uns, "action:face"));
-    let e = parse("A cast prepared $a;").expect_err("refused");
-    assert_eq!((e.code, e.kind), (Uns, "action:cast-prepared"));
+}
+
+/// `cast prepared $a` names the copy of a prepared permanent's prepare spell
+/// (CR 723.3c); the plain cast does not.
+#[test]
+fn a_prepared_cast_is_its_own_flag() {
+    let c = parse("A cast prepared $a targeting B; A cast $a;").expect("reads");
+    let flags: Vec<bool> = c
+        .actions
+        .iter()
+        .map(|a| match a {
+            Act::Cast { prepared, .. } => *prepared,
+            _ => panic!("a cast"),
+        })
+        .collect();
+    assert_eq!(flags, [true, false]);
+    assert!(parse("A cast prepared;").is_err());
 }

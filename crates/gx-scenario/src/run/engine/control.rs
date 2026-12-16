@@ -326,8 +326,12 @@ impl<G: Layout> Game<G> {
         // CR 601.2h: with every mana ability named, the caster pays (a `play`
         // that fell through to a cast opens the same mana window).
         n += self.finish_cast_window(a, cast_costs)?;
-        if a.verb == Verb::Cast {
+        // A pick that ends a cast (a spliced card's cost leg, CR 702.47a) pays
+        // its mana in the `choose`, so the wrong engine gives it back there too.
+        if matches!(a.verb, Verb::Cast | Verb::Choose) {
             self.refund(a.seat.0, &pool);
+        }
+        if a.verb == Verb::Cast {
             self.x_refund(a)?;
         }
         self.resolve_unchecked(recheck)?;
@@ -645,7 +649,7 @@ impl<G: Layout> Game<G> {
                 a.verb, dec.kind
             )));
         };
-        let index = self.mutate_choice(index, u32::from(dec.count), source.is_some(), ans.kind);
+        let index = self.mutate_choice(&dec, index, source.is_some(), ans.kind);
         let index = if dec.topic == ctl::Topic::Replacement {
             let index = self.mutate_shield_choice(index, u32::from(dec.count));
             self.mutate_shield_amount(&dec, index)?

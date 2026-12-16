@@ -43,25 +43,27 @@ pub(super) fn past<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !(start..end).contains(&i) {
         return Ok(None);
     }
-    let have = read_count(cx, (o, by), t, read)?;
-    let allowed = if gx_state::mutant::on("trigger-count-ignored") {
-        end - start
-    } else {
-        have
-    };
-    Ok((i - start >= allowed).then_some(end))
+    let have = read_count(cx, (o, by.0), (true, &t.effect), read)?;
+    Ok((i - start >= have).then_some(end))
 }
 
-/// The count ops `read.from..read.to` of `t`'s routine leave in `read.reg`
-/// under stack object `o`'s context; a negative count reads as 0.
-fn read_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The count ops `read.from..read.to` of `effect`'s routine leave in `read.reg`
+/// under stack object `o`'s context (`ability`: an ability's, else a spell's),
+/// controlled by seat `by`; a negative count reads as 0. A spell and an
+/// activated ability read it as their targets are chosen (CR 601.2c, 602.2b).
+pub(in crate::control) fn read_count<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (o, by): (ObjRef, (u8, u32)),
-    t: &Trigger<'_>,
+    (o, by): (ObjRef, u8),
+    (ability, effect): (bool, &gx_prog::spell::Spell<'_>),
     read: gx_prog::spell::CountRead,
 ) -> Result<usize, StepError> {
     let si = usize::from(o.slot);
-    let (ctx, _, _) = resolve::resolve_ctx(cx.g, Some(si), o, true, by.0);
+    let (ctx, _, _) = resolve::resolve_ctx(cx.g, Some(si), o, ability, by);
     let group = {
         let r = cx.g.regions();
         gx_state::event::emit::ability_group(r.slots, r.choices, si).map(|(at, _)| at)
@@ -80,17 +82,20 @@ fn read_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.stack_obj = o.to_u32();
     ex.group = group;
     let n = usize::from(read.to);
-    let ops = t.effect.ops.get(..n).ok_or(StepError::Exec(0))?;
+    let ops = effect.ops.get(..n).ok_or(StepError::Exec(0))?;
     ex.pc = read.from;
     let rt = Routine {
         ops,
-        consts: t.effect.consts,
+        consts: effect.consts,
     };
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, resolve::BUDGET);
     // The count ops have no `RET`: the run ends where they do.
     match r {
         Err(ExecError::Pc(p)) if usize::from(p) == n => {}
         _ => return Err(StepError::Exec(0)),
+    }
+    if gx_state::mutant::on("trigger-count-ignored") {
+        return Ok(usize::MAX);
     }
     let v = ex.regs.r.get(usize::from(read.reg)).copied().unwrap_or(0);
     Ok(usize::try_from(v as i32).unwrap_or(0))

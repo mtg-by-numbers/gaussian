@@ -23,6 +23,7 @@ impl FilterCx {
         names: [0; MAX_TARGET_REFS],
         sigs: [0; MAX_TARGET_REFS],
         target_seats: [NO_TARGET_SEAT; MAX_TARGET_REFS],
+        target_hosts: [0; MAX_TARGET_REFS],
         mark: 0,
         defending: NO_DEFENDING,
         event_player: NO_EVENT_PLAYER,
@@ -30,6 +31,10 @@ impl FilterCx {
         meld_name: 0,
         source_name: 0,
         event_object: 0,
+        host: super::host_ref::HostRef::EMPTY,
+        event_ref: super::host_ref::HostRef::EMPTY,
+        source_ref: super::host_ref::HostRef::EMPTY,
+        common_colours: 0,
     };
 }
 

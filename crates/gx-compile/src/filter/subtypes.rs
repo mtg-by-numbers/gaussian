@@ -55,6 +55,9 @@ pub enum RiderKey {
     /// Haste for the creature spell the unit is spent on: of this subtype or any,
     /// until the end of the turn or with no end (CR 702.10, 611.2a, 611.2c).
     Haste(Option<String>, gx_ir::mana::RiderUntil),
+    /// Mana that does not empty as steps end, for the duration: row 127, class 0xFF
+    /// (CR 106.4, 500.5, 514.2), no spell counted.
+    Persist(gx_ir::continuous::Duration),
 }
 
 impl RiderKey {
@@ -175,6 +178,9 @@ impl Subtypes {
     /// The class byte of a mana rider (CR 106.6): `0x80 | row`, one row for each
     /// distinct [`RiderKey`]; past 128 refuses `compile:mana riders`.
     pub fn rider_class(&self, key: &RiderKey) -> Result<u8, Refusal> {
+        if matches!(key, RiderKey::Persist(_)) {
+            return Ok(gx_prog::mana_rider::PERSIST_CLASS);
+        }
         let mut list = self.riders.borrow_mut();
         let k = list.iter().position(|x| x == key).unwrap_or_else(|| {
             list.push(key.clone());
@@ -182,7 +188,8 @@ impl Subtypes {
         });
         u8::try_from(k)
             .ok()
-            .filter(|&k| usize::from(k) < gx_prog::mana_rider::ROWS)
+            // Row 127 is the persisting unit's (`RiderKey::Persist`).
+            .filter(|&k| k < gx_prog::mana_rider::PERSIST_ROW)
             .map(gx_prog::mana_rider::class)
             .ok_or_else(|| "compile:mana riders".to_owned())
     }

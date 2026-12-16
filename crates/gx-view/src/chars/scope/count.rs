@@ -5,20 +5,22 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md); module map row
 //! in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+mod extra;
 mod yard_subtype;
+
+use extra::Extra;
 
 use super::trial;
 use crate::ce::part::{
-    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST,
-    COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_TYPES_NOT_SHIFT,
-    COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Op, Part, layer, zone_bit,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST, COUNT_YARD,
+    COUNT_YARDS, Op, Part, layer, zone_bit,
 };
-use crate::chars::{ChEntry, Walk, field, has_subtype, keyword, sig, sig_of};
-use crate::derive::{self, Facts};
+use crate::chars::{ChEntry, Walk, field, has_subtype, sig, sig_of};
+use crate::derive;
 use crate::sba_cand::counter;
 use gx_prog::count::{
-    EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES,
-    EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
+    COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES, EXT_COUNTERS, EXT_DISTINCT_TYPES,
+    EXT_FLAGS,
 };
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
@@ -432,9 +434,8 @@ impl Walk<'_, '_> {
         } else {
             (rel, ctl)
         };
-        // CR 205.2a, 604.3: "the number of card types among cards in graveyards".
-        if distinct_yard_types(p) {
-            return self.yard_card_types(types_any, rel, ctl);
+        if let Some(n) = self.distinct_values(p, types_any, (rel, ctl), e) {
+            return n;
         }
         let subtype = (p.arg >> 32) as u16;
         let extra = Extra::of(p.arg, p.ext, self.f, e);
@@ -450,7 +451,7 @@ impl Walk<'_, '_> {
                 None if e.layer >= layer::L7A => self.count_plain(types_any, rel, ctl, subtype),
                 None => self.count(types_any, rel, ctl, subtype),
                 Some(x) => self.count_if(types_any, rel, ctl, |w, o| {
-                    x.passes(self.f, w, o) && (!check_sub || has_subtype(prog, w, subtype))
+                    x.passes(self, w, o) && (!check_sub || has_subtype(prog, w, subtype))
                 }),
             }
         };
@@ -458,11 +459,86 @@ impl Walk<'_, '_> {
             n += match &extra {
                 None => self.count_yards(types_any, rel, ctl, subtype),
                 Some(x) => self.count_yards_if(types_any, rel, ctl, |w, o| {
-                    x.passes(self.f, w, o) && (!check_sub || has_subtype(prog, w, subtype))
+                    x.passes(self, w, o) && (!check_sub || has_subtype(prog, w, subtype))
                 }),
             };
         }
         n
+    }
+
+    /// The count of a part that counts different values, not objects, or `None`
+    /// for any other part: the card types among graveyard cards (CR 205.2a, 604.3,
+    /// "the number of card types among cards in graveyards"), or the basic land
+    /// types or colours among the permanents (CR 305.6, 105.2, 613.4c), whose
+    /// property the keyword bits name.
+    fn distinct_values(
+        &self,
+        p: &Part,
+        types_any: u16,
+        (rel, ctl): (u8, u8),
+        e: &CeEntry,
+    ) -> Option<i32> {
+        if distinct_yard_types(p) {
+            return Some(self.yard_card_types(types_any, rel, ctl));
+        }
+        let what = distinct_on_field(p)?;
+        let arg = p.arg & !(0x3F << COUNT_DISTINCT_SHIFT);
+        let subtype = (p.arg >> 32) as u16;
+        Some(self.field_distinct(what, arg, (p.ext, subtype), (rel, ctl), e))
+    }
+
+    /// The number of different basic land types (`what` [`DISTINCT_LAND_TYPES`],
+    /// CR 305.6: one land has several) or colours ([`DISTINCT_COLOURS`], CR
+    /// 105.2: colourless is none) among the battlefield permanents the count
+    /// word `arg` and `ext` pick out, as the walk stands (layers 4 and 5 are
+    /// done in layer 7, CR 613.1d, 613.1e).
+    #[cold]
+    #[inline(never)]
+    fn field_distinct(
+        &self,
+        what: u64,
+        arg: u64,
+        (ext, subtype): (u16, u16),
+        (rel, ctl): (u8, u8),
+        e: &CeEntry,
+    ) -> i32 {
+        let extra = Extra::of(arg, ext, self.f, e);
+        let prog = self.prog;
+        let basics = prog.basic_land_subtypes();
+        let mask = core::cell::Cell::new(0u32);
+        let every = gx_state::mutant::on("static-distinct-counts-permanents");
+        // Engine point: counts every player's permanents (CR 613.4c).
+        let rel = if gx_state::mutant::on("static-distinct-ignores-controller") {
+            0
+        } else {
+            rel
+        };
+        // Engine point: one basic land type per land (CR 305.6).
+        let first = gx_state::mutant::on("static-distinct-one-type-per-land");
+        let n = self.count_if(arg as u16, rel, ctl, |w, o| {
+            if extra.as_ref().is_some_and(|x| !x.passes(self, w, o))
+                || !(subtype == 0 || has_subtype(prog, w, subtype))
+            {
+                return false;
+            }
+            let bits = if what == DISTINCT_LAND_TYPES {
+                basics
+                    .iter()
+                    .enumerate()
+                    .filter(|&(_, &id)| has_subtype(prog, w, id))
+                    .take(if first { 1 } else { 5 })
+                    .fold(0u32, |m, (k, _)| m | 1 << k)
+            } else {
+                field(sig_of(w), sig::COLOURS, 8) as u32 & 0x1F
+            };
+            mask.set(mask.get() | bits);
+            every
+        });
+        if every {
+            n
+        } else {
+            mask.get().count_ones() as i32
+        }
     }
 
     /// The counters of kind `id` on `e`'s source (CR 122.1, 604.3), 0 when it
@@ -633,118 +709,15 @@ fn distinct_yard_types(p: &Part) -> bool {
     p.arg & COUNT_YARD != 0 && p.ext & (EXT_FLAGS | EXT_DISTINCT_TYPES) == EXT_DISTINCT_TYPES
 }
 
-/// The tests a counted P/T part makes past its type mask, relation and subtype
-/// (`Op::SetPtCount`'s bits 23..32 and 48..64; CR 110.5, 611.3a, 301.5f,
-/// 702, 205.2): a count of "each untapped permanent your opponents control",
-/// "each other creature you control with flying" or "each noncreature,
-/// nonland card in your graveyard".
-#[derive(Clone, Copy, Default)]
-struct Extra {
-    /// Card types the counted object must have none of (0 none).
-    not_types: u16,
-    /// The supertypes the counted object must have all of (0 none).
-    supers: u8,
-    /// Whether the counted object must be untapped (CR 110.5).
-    untapped: bool,
-    /// A keyword bit index + 1 the counted object must have (0 none).
-    keyword: u8,
-    /// The one slot the count skips: the effect's source or its host
-    /// ([`COUNT_OTHER_SOURCE`], [`COUNT_OTHER_ATTACHED`]).
-    skip: Option<usize>,
-    /// The colour bits the counted object has any of (0 none; `ext` under
-    /// `EXT_FLAGS`, CR 105.2).
-    colours: u8,
-    /// The counted object must be a token (CR 111.1).
-    token: bool,
-    /// The counted object must be attached to the effect's source (CR 301.5);
-    /// the source's slot, `None` when it is gone.
-    attached: Option<Option<usize>>,
-}
-
-impl Extra {
-    /// The tests `arg` names, or `None` when it names none (the count is the
-    /// type mask, the relation and the subtype alone). `e` is the counted
-    /// part's own entry, whose source and host the "other" bits name.
-    fn of(arg: u64, ext: u16, f: &Facts<'_>, e: &CeEntry) -> Option<Self> {
-        let not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
-        let keyword = ((arg >> COUNT_KEYWORD_SHIFT) & 0x3F) as u8;
-        let supers = (ext & EXT_SUPERTYPES) as u8;
-        let untapped = arg & COUNT_UNTAPPED != 0;
-        // CR 611.3a, 109.2: "other" skips the source itself; on an Aura or
-        // Equipment (CR 301.5f, 303.4m) it skips the object it is attached to.
-        let skip = if arg & COUNT_OTHER_SOURCE != 0 {
-            f.resolve(e.src)
-        } else if arg & COUNT_OTHER_ATTACHED != 0 {
-            f.slots
-                .get(e.src as u16 as usize)
-                .and_then(|x| f.resolve(x.attached))
-        } else {
-            None
-        };
-        let (colours, token, attached) = if ext & EXT_FLAGS != 0 {
-            (
-                if gx_state::mutant::on("count-colour-test-ignored") {
-                    0
-                } else {
-                    ((ext & EXT_COLOURS) >> EXT_COLOURS_SHIFT) as u8
-                },
-                ext & EXT_TOKEN != 0,
-                (ext & EXT_ATTACHED_SOURCE != 0
-                    && !gx_state::mutant::on("count-attached-test-ignored"))
-                .then(|| f.resolve(e.src)),
-            )
-        } else {
-            (0, false, None)
-        };
-        let any = not_types != 0
-            || supers != 0
-            || keyword != 0
-            || untapped
-            || skip.is_some()
-            || colours != 0
-            || token
-            || attached.is_some();
-        any.then_some(Self {
-            not_types,
-            supers,
-            untapped,
-            keyword,
-            skip,
-            colours,
-            token,
-            attached,
-        })
+/// The property ([`DISTINCT_LAND_TYPES`] or [`DISTINCT_COLOURS`]) a counted part
+/// reads the different values of among battlefield permanents ([`EXT_DISTINCT_TYPES`]
+/// without [`COUNT_YARD`], the property in `arg` bits 26..32).
+fn distinct_on_field(p: &Part) -> Option<u64> {
+    if p.arg & (COUNT_YARDS | COUNT_HAND | COUNT_CMDR_MV) != 0 || p.ext & EXT_DISTINCT_TYPES == 0 {
+        return None;
     }
-
-    /// Whether slot `o`'s walked entry `w` passes these tests (CR 611.3a).
-    fn passes(&self, f: &Facts<'_>, w: &ChEntry, o: usize) -> bool {
-        if self.skip == Some(o) {
-            return false;
-        }
-        let s = sig_of(w);
-        // The walked colours: layer 5 is done when a layer-7 count reads them
-        // (CR 613.1e), and a face-down permanent has none (CR 708.2).
-        if self.colours != 0 && field(s, sig::COLOURS, 8) as u8 & self.colours == 0 {
-            return false;
-        }
-        if self.token && field(s, sig::STATUS, 16) & (1 << pf::status::TOKEN) == 0 {
-            return false;
-        }
-        if let Some(src) = self.attached
-            && (src.is_none() || f.slots.get(o).and_then(|x| f.resolve(x.attached)) != src)
-        {
-            return false;
-        }
-        if self.not_types != 0 && field(s, sig::TYPES, 16) as u16 & self.not_types != 0 {
-            return false;
-        }
-        if self.supers != 0 && field(s, sig::SUPER, 8) as u8 & self.supers != self.supers {
-            return false;
-        }
-        // CR 110.5: the signature's status field, bit 0 a tapped permanent.
-        if self.untapped && field(s, sig::STATUS, 16) & (1 << pf::status::TAPPED) != 0 {
-            return false;
-        }
-        self.keyword == 0 || keyword::has(w, 1u64 << (self.keyword - 1))
+    match (p.arg >> COUNT_DISTINCT_SHIFT) & 0x3F {
+        k @ (DISTINCT_LAND_TYPES | DISTINCT_COLOURS) => Some(k),
+        _ => None,
     }
 }

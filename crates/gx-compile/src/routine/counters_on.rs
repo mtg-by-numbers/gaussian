@@ -23,6 +23,9 @@
 //! cells (CR 122.1), for the source and the lone target alike.
 
 use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
+
+#[path = "counters_whole.rs"]
+mod whole;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{ObjRef, ObjSet};
@@ -53,6 +56,9 @@ pub(super) fn line(
             counter,
             count,
         } => counter::move_counters(*from, *to, *counter, count.as_ref(), c, t),
+        Effect::CountersWhole(on, counter, remove) => {
+            whole::line(on, *counter, *remove, alone, c, t)
+        }
         Effect::PutPlayerCounters {
             players,
             counter,
@@ -262,8 +268,9 @@ pub(super) fn read(
             Ok(format!("r{d}"))
         }
         // CR 603.10a: the +1/+1 counters the source had as its own leave
-        // occurred, carried in the pending row's amount.
-        ObjRef::Source if k == Counter::PlusOne && t.trigger => {
+        // occurred, carried in the pending row's amount. Non-departure triggers
+        // (`follow::source_live`) fall through to `COUNT_COUNTERS` on `ctx.self`.
+        ObjRef::Source if k == Counter::PlusOne && t.trigger && !super::follow::source_live() => {
             c.reads_counters_lki = true;
             Ok("ctx.event_n".into())
         }
@@ -271,6 +278,12 @@ pub(super) fn read(
         // on the battlefield and, once it left, the count its ability's
         // last-known row holds (`COUNT_COUNTERS` reads either).
         ObjRef::Source => {
+            if t.trigger
+                && k == Counter::PlusOne
+                && crate::toggle::on("trigger-source-counters-zero")
+            {
+                return Ok("#0".into());
+            }
             let id = counter::of(k)?;
             let d = t.reg()?;
             t.lines

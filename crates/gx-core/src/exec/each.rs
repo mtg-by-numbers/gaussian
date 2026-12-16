@@ -26,6 +26,7 @@ use gx_view::ce::part::copy_val;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source, ViewId};
 
+use super::each_enchanted as enchanted;
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
 use crate::control::combat::defended;
 
@@ -37,7 +38,7 @@ pub mod attacked_by;
 
 /// The `GET` of `prop::COLOR_COUNT` (CR 105.2).
 #[path = "colour_count.rs"]
-mod colour_count;
+pub(super) mod colour_count;
 
 /// The `GET` of `prop::MONARCH` (CR 726.2, 726.3).
 #[path = "each_monarch.rs"]
@@ -431,7 +432,7 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let prop = Self::imm(c);
-                match self.get(g, d, v, prop as u8, (prop >> 8) as u8, pc)? {
+                match self.get_or_lki(g, d, v, prop, pc)? {
                     Some(x) => self.set(a, x),
                     // CR 608.2b: an object that is gone leaves the register dead.
                     None => {
@@ -573,7 +574,7 @@ impl Exec<'_> {
     }
 
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
-    fn get<G: EmitStore + Source + ?Sized>(
+    pub(super) fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
@@ -591,6 +592,10 @@ impl Exec<'_> {
         if p == PIPS {
             return self.pips_of(g, d, v, arg, pc);
         }
+        let own = (v, p, self.stack_obj);
+        if let Some(a) = enchanted::get(g, d, &mut self.work.derive, own).map_err(derive_err(pc))? {
+            return Ok(a);
+        }
         if p == prop::MANA_SPENT {
             return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
         }
@@ -601,25 +606,8 @@ impl Exec<'_> {
             return defended::get(g, d, &mut self.work.derive, v, self.stack_obj)
                 .map_err(derive_err(pc));
         }
-        if matches!(
-            p,
-            prop::GIFT_PROMISED
-                | prop::GIFTED
-                | prop::ALT_PAID
-                | prop::RENOWNED
-                | prop::MONSTROUS
-                | prop::CAST_FROM
-        ) {
-            let group = self.group;
-            let w = crate::facts::of(g, group, v);
-            return Ok(Some(match p {
-                prop::GIFT_PROMISED
-                | prop::ALT_PAID
-                | prop::RENOWNED
-                | prop::MONSTROUS
-                | prop::CAST_FROM => crate::facts::flag_prop(w, p),
-                _ => crate::facts::gifted(w, g.regions().n as u32),
-            }));
+        if let Some(w) = crate::facts::get_prop(g, self.group, v, p) {
+            return Ok(Some(w));
         }
         let Some(si) = live(g, v) else {
             // CR 113.7a, 603.10a, 608.2h: a departed ability source or

@@ -4,7 +4,7 @@
 
 use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, FilterCx, ObjectSubtypes};
 use gx_prog::subtype_kinds::ty as sub_ty;
-use gx_state::event::emit::{CREATE_COPY, CREATE_TOKEN, ce_scope, enter_face};
+use gx_state::event::emit::{CREATE_COPY, CREATE_EXTRA, CREATE_TOKEN, ce_scope, enter_face};
 use gx_state::event::{EmitStore, Event, Regions, designation};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
@@ -129,7 +129,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
             ctl,
             owner: ctl,
             is_token: ev.flags() & CREATE_TOKEN != 0,
-            is_copy: ev.flags() & CREATE_COPY != 0,
+            is_copy: ev.flags() & CREATE_EXTRA == CREATE_COPY,
             transformed: false,
             tapped: ev.flags() & enter_face::CREATE_TAPPED != 0,
             commander: false,
@@ -604,6 +604,9 @@ fn project_entry<B: ?Sized>(
     (si, ent, multi): (usize, &mut Prospective, &mut MultiTrack),
     (e, part): (&CeEntry, &Part),
 ) -> bool {
+    let Some(part) = chars::chosen::part_of_in(r.links, r.links_free, e.src, part) else {
+        return false;
+    };
     let is_multi = e.flags & ce::flag::MULTI != 0;
     if is_multi && let Some((matched, you)) = multi.lookup(e.effect) {
         if !matched {
@@ -612,16 +615,16 @@ fn project_entry<B: ?Sized>(
         let regs = (e.record != ce::NO_RECORD)
             .then(|| r.ce.get(usize::from(e.record)).map(|rec| rec.regs))
             .flatten();
-        return apply_part(prog, ent, part, (you, left), regs);
+        return apply_part(prog, ent, &part, (you, left), regs);
     }
     let Some(src) = resolve_source(prog, r, ch, si, e) else {
         return false;
     };
-    let matched = scope_matches(prog, r, pfs, (e, part, &src), ent);
+    let matched = scope_matches(prog, r, pfs, (e, &part, &src), ent);
     if is_multi {
         multi.record(e.effect, matched, src.you);
     }
-    matched && apply_part(prog, ent, part, (src.you, left), src.regs)
+    matched && apply_part(prog, ent, &part, (src.you, left), src.regs)
 }
 
 /// Fast gate: pulls `ce` and calls [`loses_abilities`] only when

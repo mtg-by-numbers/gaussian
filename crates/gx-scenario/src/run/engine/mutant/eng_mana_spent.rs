@@ -34,6 +34,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reads-the-mana-spent-to-cast-it"],
     ),
     (
+        M::ManaSpentReadsZero,
+        &["608.2h"],
+        &[
+            "a-real-enters-trigger-targets-by-the-mana-spent-to-cast-it",
+            "a-real-enters-trigger-targets-by-the-colours-of-mana-spent",
+        ],
+    ),
+    (
         M::ManaRecordRankedAlone,
         &["400.7"],
         &["a-spell-cast-at-instant-speed-keeps-its-mana-record-as-it-enters"],

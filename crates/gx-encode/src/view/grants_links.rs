@@ -117,6 +117,8 @@ impl SeatView<'_> {
                     .for_each(|r| f(GrantedAbility::Routine(r)));
                 chars::granted_protections(sp, head, count)
                     .for_each(|p| f(GrantedAbility::Protection(p)));
+                chars::granted_protections_chosen(sp, head, count)
+                    .for_each(|(p, _)| f(GrantedAbility::Protection(p)));
                 chars::granted_landwalks(sp, head, count)
                     .for_each(|w| f(GrantedAbility::Landwalk(w)));
             }
@@ -167,10 +169,10 @@ impl SeatView<'_> {
         out.controller = Some(self.rel(r.controller()));
         out.dur_kind = r.dur_kind;
         match r.dur_kind {
-            dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED => {
+            dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED | dur::WHILE_TAPPED => {
                 out.until_object = self.named_obj_ref(r.until)
             }
-            dur::UNTIL_STEP => out.until_num = r.until,
+            dur::UNTIL_STEP | dur::WHILE_COUNTER => out.until_num = r.until,
             _ => {}
         }
         out.regs = r.regs;

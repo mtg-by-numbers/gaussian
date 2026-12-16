@@ -294,4 +294,9 @@ pub mod attach {
     pub const EQUIPMENT: u8 = 2;
     /// A Fortification (CR 301.6): attaches to a land; otherwise unattached (704.5n).
     pub const FORTIFICATION: u8 = 3;
+    /// Bit in [`super::Face::enchant`] (bit 15, the spare bit no card type
+    /// uses; `02-signature.toml`): this Aura enchants a player rather than a
+    /// permanent (CR 702.5d, 303.4a). Which player is read from
+    /// [`super::Program::enchant_controller`] (`ANY`, `YOU`, or `OPPONENT`).
+    pub const ENCHANT_PLAYER: u16 = 0x8000;
 }

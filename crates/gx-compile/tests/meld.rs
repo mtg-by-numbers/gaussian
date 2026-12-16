@@ -6,12 +6,15 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine;
-use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
 use gx_ir::card::{Card, Layout};
+use gx_ir::cost::Cost;
 use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Arg, Instr, Opcode};
 
 fn body(filter: Filter) -> Body {
@@ -101,4 +104,96 @@ fn a_search_for_another_name_than_the_partner_keeps_its_refusal() {
     let card = partner_card("Mate Stand In", "Some Other Card");
     let got = gx_compile::layout::compile_card(&[&card], Layout::Normal, &Subtypes::default());
     assert_eq!(got.err().as_deref(), Some("engine:name filter"));
+}
+
+fn own_and_control_both(cond_name: &str) -> Cond {
+    let mine = Filter::AllOf(vec![
+        Filter::Controller(Relation::You),
+        Filter::Owner(Relation::You),
+    ]);
+    let partner_set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::Type(CardType::Creature),
+            Filter::Named(cond_name.into()),
+            Filter::Controller(Relation::You),
+            Filter::Owner(Relation::You),
+        ]),
+    };
+    Cond::All(vec![
+        Cond::Is(ObjRef::Source, mine),
+        Cond::Compare(Value::Count(Box::new(partner_set)), Cmp::Ge, Value::Fixed(1)),
+    ])
+}
+
+fn meld_effect(meld_name: &str) -> Effect {
+    Effect::Meld {
+        objects: ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![
+                Filter::Permanent,
+                Filter::Type(CardType::Creature),
+                Filter::Named(meld_name.into()),
+            ]),
+        },
+        into: "Whole Stand In".into(),
+    }
+}
+
+#[test]
+fn activated_meld_if_condition_compiles_for_its_partner_and_refuses_other_names() {
+    let make = |cond_name: &str| Card {
+        abilities: vec![Ability::Activated {
+            cost: Cost::default(),
+            body: Body {
+                effects: vec![Effect::If {
+                    cond: own_and_control_both(cond_name),
+                    then: vec![meld_effect("Left Half")],
+                    otherwise: Vec::new(),
+                }],
+                ..Default::default()
+            },
+            limits: Limits::default(),
+        }],
+        ..Card::default()
+    };
+    let rows = gx_compile::layout::compile_card(&[&make("Left Half")], Layout::Meld, &Subtypes::default())
+        .expect("activated meld card compiles when If names its meld partner");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].abilities.len(), 1);
+    let foreign = gx_compile::layout::compile_card(&[&make("Foreign Card")], Layout::Meld, &Subtypes::default());
+    assert_eq!(foreign.err().as_deref(), Some("engine:name filter"));
+}
+
+#[test]
+fn triggered_meld_intervening_if_compiles_for_its_partner_and_refuses_other_names() {
+    let make = |cond_name: &str| Card {
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::Step {
+                step: Step::BeginCombat,
+                players: PlayerSet::One(PlayerRef::You),
+            },
+            body: Body {
+                effects: vec![
+                    Effect::Intervening(own_and_control_both(cond_name)),
+                    meld_effect("Left Half"),
+                ],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+    let rows = gx_compile::layout::compile_card(&[&make("Left Half")], Layout::Meld, &Subtypes::default())
+        .expect("triggered meld card compiles when intervening-if names its meld partner");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].triggers.len(), 1);
+    assert!(
+        rows[0].triggers[0].members[1].filter.reads_meld_partner(),
+        "trigger row's second member reads the meld-partner atom"
+    );
+    let foreign = gx_compile::layout::compile_card(&[&make("Foreign Card")], Layout::Meld, &Subtypes::default());
+    assert_eq!(foreign.err().as_deref(), Some("engine:name filter"));
 }

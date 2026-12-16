@@ -41,12 +41,14 @@ mod spare;
 fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    memo: Option<&plain::Memo>,
 ) -> Result<Lost, StepError> {
     let mut out = [0u32; 2 * SLOT_WORDS];
     let sources = try_controlled(cx, seat, true)?;
     let prog = cx.env.derive.prog;
     for slot in bits(&sources) {
-        let m1 = act_sets::masks(&cx.d.view(), usize::from(slot))[1];
+        let v = cx.d.view();
+        let m1 = act_sets::masks(&v, usize::from(slot))[1];
         let mut want = if m1 != act_sets::OVERFLOW {
             u64::from(m1)
         } else {
@@ -54,10 +56,21 @@ fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let mut halves = [false; 2];
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let (card, face) = at.unwrap_or((0, u8::MAX));
+        let lost_all = gx_view::chars::flags_at(cx.d.view().chars, usize::from(slot))
+            & gx_view::chars::ch_flag::LOST_ALL
+            != 0;
         let mut past = plain::Past::new();
         while want != 0 && !(halves[0] && halves[1]) {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
+            if !lost_all
+                && at.is_some()
+                && memo.is_some_and(|m| m.get(plain::key(card, face, i)).is_some())
+            {
+                halves[1] = true;
+                continue;
+            }
             let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
                 break;
             };
@@ -114,6 +127,7 @@ pub(in super::super) fn lost_with<
     slot: u16,
     ab: &Ability<'_>,
     among: &mut Option<Lost>,
+    memo: Option<&plain::Memo>,
 ) -> Result<Option<Lost>, StepError> {
     let mine = removes_self(ab);
     if !mine && !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
@@ -134,23 +148,22 @@ pub(in super::super) fn lost_with<
     let among = match among {
         Some(among) => *among,
         None => {
-            let set = barrable(cx, seat)?;
+            let set = barrable(cx, seat, memo)?;
             *among = Some(set);
             set
         }
     };
     let tap_leg = ab.costs.iter().any(|l| tap::taps(l.kind));
-    let sources = try_controlled(cx, seat, true)?;
-    // The sources to decide: one a candidate of any leg that a mana ability
-    // sacrifices, and one of a tap leg that it taps. Mostly there is none.
+    // The sources to decide: `among` was built from `try_controlled(cx, seat, true)`
+    // on this same board, so every bit in `sacrificed` and `tapped` is already owned.
     let (sacrificed, tapped) = among.split_at(SLOT_WORDS);
     let taps = if tap_leg { u32::MAX } else { 0 };
-    let to_ask = sources
+    let to_ask = sacrificed
         .iter()
-        .zip(sacrificed.iter().zip(tapped))
-        .fold(0, |all, (&own, (&s, &t))| all | own & (s | t & taps));
+        .zip(tapped)
+        .fold(0, |all, (&s, &t)| all | (s | t & taps));
     if to_ask != 0 {
-        any |= mark(cx, (seat, slot), ab, (&sources, &among, taps), &mut out);
+        any |= mark(cx, (seat, slot), ab, (&among, taps), &mut out);
     }
     if tap_leg && tap_total(ab) > 1 {
         any |= reserve(cx, (seat, slot), ab, tapped, &mut out)?;
@@ -236,13 +249,13 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
-    (sources, among, taps): (&[u32; SLOT_WORDS], &Lost, u32),
+    (among, taps): (&Lost, u32),
     out: &mut Lost,
 ) -> bool {
     let mut asked = *among;
-    let (sacrificed, tapped) = asked.split_at_mut(SLOT_WORDS);
-    for (&own, (s, t)) in sources.iter().zip(sacrificed.iter_mut().zip(tapped)) {
-        (*s, *t) = (*s & own, *t & own & taps);
+    if taps == 0 {
+        let (_, tapped) = asked.split_at_mut(SLOT_WORDS);
+        tapped.fill(0);
     }
     let short = if asked.iter().map(|w| w.count_ones()).sum::<u32>() > 1 {
         spare::short(cx, (seat, slot), ab)
@@ -330,5 +343,5 @@ pub(in super::super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     slot: u16,
     ab: &Ability<'_>,
 ) -> Result<Option<Lost>, StepError> {
-    lost_with(cx, seat, slot, ab, &mut None)
+    lost_with(cx, seat, slot, ab, &mut None, None)
 }

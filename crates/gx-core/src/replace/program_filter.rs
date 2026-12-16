@@ -33,14 +33,17 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
 ) -> bool {
     let code = e.affected_filter;
     if program::is_player(code) {
-        let Affected::Seat(s) = affected(ev) else {
-            return false;
-        };
         let you = you_of(g, ch, e);
-        return match code {
-            program::PLAYER_YOU => you == Some(s),
-            program::PLAYER_OPPONENT => you.is_some_and(|y| y != s),
-            program::PLAYER_ANY => true,
+        // "During your turn" (CR 102.1, 500.1): the controller is the active player.
+        // Wrong engine (scenario mutant `repl-turn-gate-ignored`): any turn.
+        let their_turn = gx_state::mutant::on("repl-turn-gate-ignored")
+            || you == Some(g.regions().turn_plan.active);
+        return match (code, affected(ev)) {
+            (program::PLAYER_YOU, Affected::Seat(s)) => you == Some(s),
+            (program::PLAYER_OPPONENT, Affected::Seat(s)) => you.is_some_and(|y| y != s),
+            (program::PLAYER_ANY, Affected::Seat(_)) => true,
+            (program::PLAYER_YOU_ACTIVE, Affected::Seat(s)) => you == Some(s) && their_turn,
+            (program::SELF_ACTIVE, Affected::Obj(v)) => v == e.source && their_turn,
             _ => false,
         };
     }
@@ -180,5 +183,10 @@ fn object_ok<G: EmitStore + ?Sized>(
         (si, fx.controller),
     );
     crate::facts::fill_turn_history_opt(&mut c, f, &r, Some(si));
+    // CR 120.3: "dealt damage by this permanent this turn" reads the pair row.
+    // Wrong engine (scenario mutant `ReplDamagePairUnfilled`): the pair is never read.
+    if !gx_state::mutant::on("repl-damage-pair-unfilled") {
+        crate::facts::fill_damage_pair(&mut c, f, &r, fx, v);
+    }
     pf::test(f, &c, fx)
 }

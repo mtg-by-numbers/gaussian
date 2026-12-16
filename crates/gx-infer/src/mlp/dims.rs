@@ -279,7 +279,7 @@ impl Table {
 
     /// Refuses biases that, with a row added, could take a sum of `k` inputs
     /// out of `i32`.
-    pub(super) fn fits(&self, k: usize, bias: &[i32]) -> Result<(), &'static str> {
+    pub(crate) fn fits(&self, k: usize, bias: &[i32]) -> Result<(), &'static str> {
         let free = i64::from(i32::MAX) - MAX_PRODUCT * k as i64 - Table::HEADROOM;
         if self.rows() > 0 && bias.iter().any(|&b| i64::from(b).abs() > free) {
             return Err("a bias past the i32 bound under a table");

@@ -96,6 +96,8 @@ pub(in crate::control::cast) fn alt_castable<
         0
     };
     spell.cost = total::with_generic(rec.cost(spell.cost), tax);
+    // CR 118.9: the alternative cost replaces the mana cost, including `{X}`.
+    spell.x = 0;
     // CR 118.3, 118.8, 118.9d: `printed_testable_for` enforces required additional
     // costs and prices any unpayable cost-choice mana surcharge into `spell`.
     if !printed_testable_for(cx, seat, (slot, card, face), &spell, memo, (false, true))? {
@@ -149,6 +151,9 @@ pub(super) fn leg_payable<
     }
     if l.kind == gx_prog::spell_legs::REVEAL_HAND {
         return Ok(true);
+    }
+    if alt_paid && l.filter.reads_x() {
+        return Ok(candidates::feasible::x::first(cx, spell, (slot, seat, 0), true)?.is_some());
     }
     let incarnation =
         cx.g.regions()

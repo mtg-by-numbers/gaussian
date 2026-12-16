@@ -19,7 +19,9 @@ use gx_state::store::n4::{Derived as Dv, S, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
-use gx_view::chars::{self, PROTECTION_FILTERED, PROTECTION_ID_ARG, kw};
+use gx_view::chars::{
+    self, PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_FILTERED, PROTECTION_ID_ARG, chosen, kw,
+};
 use gx_view::derive::{self, Buffer, ViewId};
 use gx_view::trig_index::{self, NIL};
 
@@ -28,14 +30,22 @@ const CARD_GADGET: u16 = 2; // artifact creature, the source
 const CARD_VEIL: u16 = 3; // Aura: the enchanted creature has protection from artifacts
 const CARD_STRIP: u16 = 4; // Aura: the enchanted creature loses protection
 const CARD_BANNER: u16 = 5; // every creature has routine R_TRIG's trigger
+const CARD_CHOSEN_COL: u16 = 6; // every creature has protection from the chosen colour
+const CARD_CHOSEN_TY: u16 = 7; // every creature has protection from creatures of the chosen type
+const CARD_GOBLIN: u16 = 8; // red Goblin creature (subtype 9, colour R)
 
 const R_VEIL: u16 = 30;
 const R_STRIP: u16 = 31;
 const R_BANNER: u16 = 32;
+const R_CHOSEN_COL: u16 = 33;
+const R_CHOSEN_TY: u16 = 34;
 const R_TRIG: u16 = 200;
 
 /// The id the program serves "artifacts" under.
 const ID: u8 = 3;
+/// The id the program serves "creatures of the chosen type" under.
+const ID_CHOSEN: u8 = 4;
+const SUB_GOBLIN: u16 = 9;
 
 const ALL_CREATURES: Filter = Filter {
     self_only: false,
@@ -70,23 +80,25 @@ const fn st1(routine: u16) -> [Static; 1] {
 const S_VEIL: [Static; 1] = st1(R_VEIL);
 const S_STRIP: [Static; 1] = st1(R_STRIP);
 const S_BANNER: [Static; 1] = st1(R_BANNER);
+const S_CHOSEN_COL: [Static; 1] = st1(R_CHOSEN_COL);
+const S_CHOSEN_TY: [Static; 1] = st1(R_CHOSEN_TY);
 
 struct Prog {
     artifacts: Quality,
+    chosen_type: Quality,
+}
+
+fn atom_filter(kind: u8, value: i16) -> Quality {
+    let mut f = Quality::ANY;
+    (f.atoms[0], f.atoms_n) = (Atom { kind, cmp: cmp::EQ, value, clauses: 0 }, 1);
+    f.with_reads()
 }
 
 impl Prog {
     fn new() -> Self {
-        let mut f = Quality::ANY;
-        f.atoms[0] = Atom {
-            kind: atom::TYPE_ANY,
-            cmp: cmp::EQ,
-            value: ARTIFACT as i16,
-            clauses: 0,
-        };
-        f.atoms_n = 1;
         Self {
-            artifacts: f.with_reads(),
+            artifacts: atom_filter(atom::TYPE_ANY, ARTIFACT as i16),
+            chosen_type: atom_filter(atom::CHOSEN_TYPE, 1),
         }
     }
 }
@@ -116,6 +128,7 @@ impl Program for Prog {
             },
             _ => Face {
                 types: CREATURE,
+                colours: if card == CARD_GOBLIN { 1 << 3 } else { 0 },
                 power: 2,
                 toughness: 2,
                 name,
@@ -124,19 +137,29 @@ impl Program for Prog {
         }
     }
 
+    fn subtypes(&self, card: u16, _face: u8) -> [u16; 4] {
+        [if card == CARD_GOBLIN { SUB_GOBLIN } else { 0 }, 0, 0, 0]
+    }
+
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
         match card {
             CARD_VEIL => &S_VEIL,
             CARD_STRIP => &S_STRIP,
             CARD_BANNER => &S_BANNER,
+            CARD_CHOSEN_COL => &S_CHOSEN_COL,
+            CARD_CHOSEN_TY => &S_CHOSEN_TY,
             _ => &[],
         }
     }
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         let grant = kw::PROTECTION
-            | u64::from(PROTECTION_FILTERED) << chars::PROTECTION_ARG
+            | u64::from(PROTECTION_FILTERED) << PROTECTION_ARG
             | u64::from(ID) << PROTECTION_ID_ARG;
+        let grant_col = kw::PROTECTION | u64::from(PROTECTION_CHOSEN) << PROTECTION_ARG;
+        let grant_ty = kw::PROTECTION
+            | u64::from(PROTECTION_FILTERED | PROTECTION_CHOSEN) << PROTECTION_ARG
+            | u64::from(ID_CHOSEN) << PROTECTION_ID_ARG;
         Some(match (routine, i) {
             (R_VEIL, 0) => part(layer::L6, Op::AddKeywords, grant, Filter::ATTACHED),
             (R_STRIP, 0) => part(
@@ -151,12 +174,18 @@ impl Program for Prog {
                 u64::from(R_TRIG),
                 ALL_CREATURES,
             ),
+            (R_CHOSEN_COL, 0) => part(layer::L6, Op::AddKeywords, grant_col, ALL_CREATURES),
+            (R_CHOSEN_TY, 0) => part(layer::L6, Op::AddKeywords, grant_ty, ALL_CREATURES),
             _ => return None,
         })
     }
 
     fn granted_protection_filter(&self, id: u8) -> Option<&Quality> {
-        (id == ID).then_some(&self.artifacts)
+        match id {
+            ID => Some(&self.artifacts),
+            ID_CHOSEN => Some(&self.chosen_type),
+            _ => None,
+        }
     }
 
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
@@ -331,4 +360,41 @@ fn losing_protection_drops_the_granted_quality() {
     assert_eq!(entry(&b.d, bear).granted, 0);
     assert!(!protected(&b.d, bear, gadget));
     assert!(same_as_rebuild(&b.g, &b.d, &mut b.w));
+}
+
+fn mark_link(g: &mut St, d: &mut Dv, owner: ObjRef, link: u16, val: u16) {
+    let ev = Event::new(K::LinkSet, 0)
+        .with_a(owner.to_u32())
+        .with_b(u32::from(link) | u32::from(val) << 16);
+    em(g, d, ev);
+}
+
+/// CR 607.2d, 702.16a, 613.1f: chosen colour resolves inline (no spill);
+/// chosen type records the granter's mark in spill and strips on loss.
+#[test]
+fn granted_chosen_colour_and_type_read_granter_mark() {
+    let mut b = board();
+    let goblin = create(&mut b.g, &mut b.d, 3, CARD_GOBLIN, 1);
+    let _none = create(&mut b.g, &mut b.d, 4, CARD_CHOSEN_COL, 0);
+    pull_all(&b.g, &mut b.d, &mut b.w);
+    let (bear, gob, elf) = (usize::from(b.bear.slot), usize::from(goblin.slot), usize::from(b.elf.slot));
+    assert_eq!(chars::protection(&entry(&b.d, bear)), 0);
+    let g_col = create(&mut b.g, &mut b.d, 5, CARD_CHOSEN_COL, 0);
+    mark_link(&mut b.g, &mut b.d, g_col, chosen::CHOSEN_COLOUR_LINK, 3);
+    pull_all(&b.g, &mut b.d, &mut b.w);
+    assert_eq!((chars::protection(&entry(&b.d, bear)), entry(&b.d, bear).granted), (1 << 3, 0));
+    assert!(protected(&b.d, bear, gob) && !protected(&b.d, bear, elf) && same_as_rebuild(&b.g, &b.d, &mut b.w));
+
+    let mut b = board();
+    let _goblin = create(&mut b.g, &mut b.d, 3, CARD_GOBLIN, 1);
+    let g_ty = create(&mut b.g, &mut b.d, 4, CARD_CHOSEN_TY, 0);
+    mark_link(&mut b.g, &mut b.d, g_ty, chosen::CHOSEN_TYPE_LINK, SUB_GOBLIN);
+    pull_all(&b.g, &mut b.d, &mut b.w);
+    assert_eq!(chars::protection(&entry(&b.d, bear)), PROTECTION_FILTERED);
+    assert!(protected(&b.d, bear, gob) && !protected(&b.d, bear, elf) && same_as_rebuild(&b.g, &b.d, &mut b.w));
+    let strip = create(&mut b.g, &mut b.d, 5, CARD_STRIP, 1);
+    attach_to(&mut b.g, &mut b.d, strip, b.bear);
+    pull_all(&b.g, &mut b.d, &mut b.w);
+    assert_eq!(entry(&b.d, bear).granted, 0);
+    assert!(!protected(&b.d, bear, gob) && same_as_rebuild(&b.g, &b.d, &mut b.w));
 }

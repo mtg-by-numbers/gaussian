@@ -1,0 +1,44 @@
+# A real creature (Oracle id 9dd674a7-becf-4106-b53f-bca88426d92d) has an
+# activated ability that doubles the number of each kind of counter on up to two
+# targets (CR 701.10e, 608.2f): each target gets as many more of every kind as
+# it has of it, and the numbers are read before any counter is put, so neither
+# sees the other's new counters. Four seats.
+scenario doubling-each-kind-on-two-targets-reads-each-number-first
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Doubler Stand-in" oracle 9dd674a7-becf-4106-b53f-bca88426d92d
+def "Tall Guard" oracle 249b722e-2f4c-4884-bebb-e967f4fd3238
+def "Short Guard" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+card p1 battlefield "Doubler Stand-in" as @source
+card p1 battlefield "Tall Guard" as @a counter +1/+1 3 counter charge 2
+card p1 battlefield "Short Guard" as @b counter +1/+1 1 counter lore 4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {G}{U}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @source 0
+
+[actions]
+p1 activate @source ability 0 target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 6
+counter @a charge 4
+counter @a lore 0
+counter @b +1/+1 2
+counter @b lore 8
+counter @b charge 0

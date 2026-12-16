@@ -7,10 +7,14 @@
 //! attachment an object is (Aura, Equipment, Fortification) comes from its
 //! face (`Face::attach`), as `chars` holds no subtypes yet.
 
-use super::{Facts, View, obj, on_battlefield, ty};
+use super::{Facts, Field, Layout, View, obj, obj_bits, on_battlefield, put_slot, ty};
 use crate::ce::part::{Face, Program, attach};
 use crate::chars;
+use crate::derive::seat_bit;
+use gx_state::event::emit::host_seat;
 use gx_state::store::ObjRef;
+
+const _: () = assert!(ty::PERMANENT & attach::ENCHANT_PLAYER == 0);
 
 /// Battle, in `chars::types` (02-signature order).
 const BATTLE: u16 = 1 << 1;
@@ -71,6 +75,18 @@ pub(super) fn bits(
     }
     if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura) || kind == attach::NONE {
         return 1 << obj::UNATTACHABLE;
+    }
+    if let Some(seat) = host_seat(s.attached) {
+        let n = f.n_seats.min(f.n).min(8);
+        // Engine point (CR 704.5m, 800.4a): wrong, a player who left still hosts.
+        let live = usize::from(seat) < n
+            && (f.left & seat_bit(usize::from(seat)) == 0
+                || gx_state::mutant::on("curse-stays-after-player-leaves"));
+        return if live && player_host_fits_face(prog, &face, e, seat) {
+            0
+        } else {
+            illegal(kind)
+        };
     }
     let host = f
         .resolve(s.attached)
@@ -139,11 +155,14 @@ fn host_fits_face(
         && !(f.attach == attach::AURA && gx_state::mutant::on("protection-lets-auras-stay"));
     let fits = match f.attach {
         attach::AURA => {
-            ht & if f.enchant == 0 {
-                ty::PERMANENT
-            } else {
-                f.enchant
-            } != 0
+            f.enchant & attach::ENCHANT_PLAYER == 0
+                && ht
+                    & if f.enchant == 0 {
+                        ty::PERMANENT
+                    } else {
+                        f.enchant
+                    }
+                    != 0
                 && host_controller_fits(prog, e, he)
                 && host_filter_fits(prog, e, he)
         }
@@ -166,6 +185,27 @@ fn host_fits_face(
     fits && !protected
 }
 
+/// Whether seat `seat` satisfies the Aura's controller/player relation
+/// (`Program::enchant_controller`: any, the Aura's controller, or an opponent
+/// of the Aura's controller; CR 702.5a, 702.5d, 303.4a).
+fn seat_relation_fits(
+    prog: &dyn Program,
+    e: &gx_state::store::d06_layers::ChEntry,
+    seat: u8,
+) -> bool {
+    use gx_prog::spell::enchant;
+    let face = crate::ce::part::copy_val::face(e.copy);
+    if face & crate::ce::part::copy_val::PROFILE != 0 {
+        return true;
+    }
+    let card = crate::ce::part::copy_val::card(e.copy);
+    match prog.enchant_controller(card, face) {
+        enchant::YOU => seat == e.controller(),
+        enchant::OPPONENT => seat != e.controller(),
+        _ => true,
+    }
+}
+
 /// Whether the Aura with entry `e` may enchant a permanent with entry `he`
 /// by who controls it (CR 702.5a, 303.4a: "enchant creature you control"),
 /// relative to the Aura's controller now: a change of either controller can
@@ -175,17 +215,22 @@ fn host_controller_fits(
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
 ) -> bool {
-    use gx_prog::spell::enchant;
-    let face = crate::ce::part::copy_val::face(e.copy);
-    if face & crate::ce::part::copy_val::PROFILE != 0 {
-        return true;
-    }
-    let card = crate::ce::part::copy_val::card(e.copy);
-    match prog.enchant_controller(card, face) {
-        enchant::YOU => he.controller() == e.controller(),
-        enchant::OPPONENT => he.controller() != e.controller(),
-        _ => true,
-    }
+    seat_relation_fits(prog, e, he.controller())
+}
+
+/// Whether the attachment with face `f` and `chars` entry `e` may be attached
+/// to live seat `seat` (CR 702.5d, 303.4a): it must be an Aura carrying
+/// [`attach::ENCHANT_PLAYER`], and `seat` must satisfy its enchant relation.
+/// Caller checks that `seat` is in the game (CR 800.4a).
+fn player_host_fits_face(
+    prog: &dyn Program,
+    f: &Face,
+    e: &gx_state::store::d06_layers::ChEntry,
+    seat: u8,
+) -> bool {
+    f.attach == attach::AURA
+        && f.enchant & attach::ENCHANT_PLAYER != 0
+        && seat_relation_fits(prog, e, seat)
 }
 
 /// Whether the Aura with entry `e` may enchant the permanent with entry `he`
@@ -228,4 +273,42 @@ pub fn host_fits(
     chosen: chars::chosen::Marks,
 ) -> bool {
     host_fits_face((prog, &[]), &chars::face_of(prog, e.copy), e, he, chosen)
+}
+
+/// Whether the attachment with `chars` entry `e` may be attached to live seat
+/// `seat` (CR 702.5d, 303.4a, 303.4f, 303.4j). Shared by the state-based
+/// checks, the attach op and entering-Aura choices.
+pub fn player_host_fits(
+    prog: &dyn Program,
+    e: &gx_state::store::d06_layers::ChEntry,
+    seat: u8,
+) -> bool {
+    player_host_fits_face(prog, &chars::face_of(prog, e.copy), e, seat)
+}
+
+/// When a seat's `SEAT_STATUS` changed (`SeatLeaves` or its rollback),
+/// re-tests any phased-in battlefield slot whose `attached` names a player
+/// host (CR 704.5m, 800.4a). Keeps incremental refresh equal to a full
+/// recompute on a bare `SeatLeaves` emit and across rollback.
+pub(super) fn retest_player_hosts(
+    f: &Facts<'_>,
+    sc: &mut [u8],
+    v: &View<'_>,
+    lay: Layout,
+    prog: &dyn Program,
+    live: &mut u32,
+) -> u32 {
+    let mut tested = 0u32;
+    for si in Field::of(f).slots() {
+        let Some(s) = f.slots.get(si) else {
+            continue;
+        };
+        if on_battlefield(f, s) && host_seat(s.attached).is_some() {
+            let b = obj_bits(f, v, prog, si);
+            put_slot(sc, lay, si, b, *live);
+            *live |= b;
+            tested += 1;
+        }
+    }
+    tested
 }

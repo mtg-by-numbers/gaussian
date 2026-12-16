@@ -9,7 +9,7 @@
 //! which costs no bytes (it sits in the padding of `Part` and `Operand`):
 //! bits 0..5 are [`EXT_SUPERTYPES`], bit 7 is [`EXT_FLAGS`] (set, bits 8..16 are
 //! the colour, token, attachment and counters tests below; clear, bits 8..16 are the
-//! `ModPtCount` multipliers of [`pack_scale`]), bit 5 is [`EXT_DISTINCT_TYPES`], bit 6 is free. A
+//! `ModPtCount` multipliers of [`pack_scale`]), bit 5 is [`EXT_DISTINCT_TYPES`] (graveyard card types, or with a property in `arg` bits 26..32 the different values among permanents), bit 6 is free. A
 //! reader tests `ext` only when it is not zero.
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -45,7 +45,8 @@ pub const COUNT_PLUS_YARD: u64 = 1 << 20;
 /// ids and each commander's card, never its zone or the battlefield's slots.
 pub const COUNT_CMDR_MV: u64 = 1 << 21;
 
-/// Bit 22 of a count `arg`: under [`COUNT_CMDR_MV`], add the commanders'
+/// Bit 22 of a count `arg`: under [`COUNT_CMDR_MV`] (else it is
+/// [`COUNT_HOST_CREATURE`]), add the commanders'
 /// mana values instead of taking the greatest. No lowering makes this bit;
 /// the mutation `CommanderMvSums` sets it, so a partner scenario can show
 /// that a sum and a maximum differ (CR 903.3c).
@@ -79,6 +80,13 @@ pub const COUNT_OTHER_SOURCE: u64 = 1 << 24;
 /// attached to (CR 301.5f, 303.4m; the "other" of an Aura's counted pump).
 pub const COUNT_OTHER_ATTACHED: u64 = 1 << 25;
 
+/// Bit 22 of a count `arg`, when [`COUNT_CMDR_MV`] is clear: the counted
+/// objects must be attached to a creature (CR 301.5, 303.4, 613.1d; "each Aura
+/// you control attached to a creature"). The test reads the host's walked
+/// card types, so a land made a creature counts and a creature that stopped
+/// being one does not; an unattached object never passes.
+pub const COUNT_HOST_CREATURE: u64 = 1 << 22;
+
 /// Bit 16 of a count `arg`: under [`COUNT_HAND`], whose hand is counted. Unset
 /// is the effect controller's; set, the hand of the controller of the object
 /// the source is attached to (CR 301.5f, 303.4m). The low relation bits carry
@@ -88,6 +96,21 @@ pub const COUNT_HAND_HOST: u64 = 1 << 16;
 /// Bits 26..32 of a count `arg`: a keyword bit index + 1 the counted objects
 /// must have, 0 none (CR 702, "each creature you control with flying").
 pub const COUNT_KEYWORD_SHIFT: u32 = 26;
+
+/// Bits 26..32 of a count `arg` under [`EXT_DISTINCT_TYPES`] without
+/// [`COUNT_YARD`]: the property whose different values among the counted
+/// battlefield permanents are counted, not the permanents (the keyword test
+/// shares these bits and is not read then). 0 none; [`DISTINCT_LAND_TYPES`] or
+/// [`DISTINCT_COLOURS`].
+pub const COUNT_DISTINCT_SHIFT: u32 = COUNT_KEYWORD_SHIFT;
+
+/// The basic land types (CR 305.6) among the counted permanents, one land
+/// counting each it has ([`COUNT_DISTINCT_SHIFT`]).
+pub const DISTINCT_LAND_TYPES: u64 = 1;
+
+/// The colours, 0 to 5 (CR 105.2), among the counted permanents; colourless is
+/// none ([`COUNT_DISTINCT_SHIFT`]).
+pub const DISTINCT_COLOURS: u64 = 2;
 
 /// Bits 48..64 of a count `arg`: card types the counted object must have none
 /// of, 0 none (CR 205.2, "each noncreature, nonland card").
@@ -131,7 +154,9 @@ pub const EXT_COUNTERS: u16 = 1 << 15;
 
 /// Bit 5 of a count `ext` under [`COUNT_YARD`]: the count is the number of
 /// different card types among the counted graveyard cards (CR 205.2a, 604.3),
-/// not the number of cards.
+/// not the number of cards. Without [`COUNT_YARD`] it counts the different
+/// values of the property in `arg` bits 26..32 ([`COUNT_DISTINCT_SHIFT`]) among
+/// the counted battlefield permanents.
 pub const EXT_DISTINCT_TYPES: u16 = 1 << 5;
 
 /// The `ext` bits no count uses: bit 6.

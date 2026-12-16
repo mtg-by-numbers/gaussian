@@ -406,4 +406,22 @@ pub enum TriggerEvent {
     /// or more modes for a spell or ability. One occurrence per choice; the
     /// chooser is the seat, which is not always the controller (CR 700.2e).
     FacesDilemma(PlayerSet),
+    // SIGN: #3023 (D-LABEL append)
+    /// A permanent passing the filter phases in (CR 702.26a, 702.26c, 603.10):
+    /// "when this creature phases in". Does not look back in time: objects that
+    /// exist immediately after the event are checked (CR 603.10).
+    PhasesIn(Filter),
+    // SIGN: #3247 (D-LABEL append)
+    /// "Whenever one or more creatures attack enchanted player": once for each
+    /// declaration that attacks the player the source Aura is attached to with
+    /// `min` or more attackers passing `attackers` (CR 508.3b, 603.2c, 303.4,
+    /// 701.3a). An attack on a planeswalker or a battle never counts (CR 508.1b),
+    /// nor one on another player; the controller of the attackers is not
+    /// restricted (the filter's own relation says whose).
+    AttacksEnchantedPlayer {
+        /// What each counted attacking creature must be.
+        attackers: Filter,
+        /// The least number of such attackers, 1 or more.
+        min: u8,
+    },
 }

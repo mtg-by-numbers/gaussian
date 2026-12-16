@@ -82,6 +82,7 @@ gx_tests(
     card_data = [
         "finish_decks_095",
         "anytype",
+        "arrival_changes_target",
         "anyof_words",
         "any_number_real",
         "attacked_by_damage",
@@ -108,6 +109,10 @@ gx_tests(
         "pay_any",
         "pay_by_cast",
         "pay_by_doing",
+        "pay_choose_value",
+        "pay_forage",
+        "pay_gain_control",
+        "pay_hand_top",
         "pool_digital_default",
         "prepare_cards",
         "reselect_trigger",
@@ -118,6 +123,7 @@ gx_tests(
         "selfhit",
         "size_one_side",
         "start_engines",
+        "turn_tally_static",
         "sweep_m1l_22",
         "sweep_m1t15",
         "tap_any_number",
@@ -214,6 +220,8 @@ gx_tests(
         "this_way_choose",
         "this_way_discard",
         "this_way_mill",
+        "damaged_this_way",
+        "this_way_tapped",
         "transform",
         "turn_history_filter",
         "two_faced",
@@ -229,6 +237,7 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "arrival_changes_target",
         "finish_decks_095",
         "activate_only_if",
         "additional_cost_parts",

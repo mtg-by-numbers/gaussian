@@ -2,7 +2,7 @@
 //! every stored reference to CIx and every timestamp to its rank (12
 //! "Algorithms": the order hook), over the copy `canon` writes.
 
-use super::{Item, Parts, PartsMut, W, item, until_is_obj, used};
+use super::{Item, Parts, PartsMut, W, item, live_excl, until_is_obj, used};
 use gx_state::event::emit::{ce_scope, lki_row_spell_retarget};
 use gx_state::facts;
 use gx_state::store::ObjRef;
@@ -22,9 +22,10 @@ const PREPARED_COPY_LINK: u16 = 0x7F70;
 /// convoked the owner spell (CR 702.51c).
 const CONVOKED_LINK: u16 = 0x7F77;
 
-/// `gx_core::marks::link::ONCE_TAKEN` and the id of its eighth ability index:
-/// the once-each-turn action marks hold their source's tag (CR 603.2h).
-const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E10, 0x7E17);
+/// `gx_core::marks::link::ONCE_TAKEN` and the last id of its 64-id
+/// `(ability index, controller seat)` block: the once-each-turn action marks
+/// hold their source's tag (CR 603.2h, 109.5).
+const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E40, 0x7E7F);
 
 /// `gx_core::marks::link::DAMAGE_PAIR`: per-turn (source, recipient) damage
 /// pair row holding the recipient's tag (CR 120.3, 603.10a).
@@ -218,6 +219,13 @@ pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
         (r.src, r.scope) = (re(r.src, inv), re(r.scope, inv));
         if until_is_obj(r) {
             r.until = re(r.until, inv);
+        }
+        let excl = live_excl(r);
+        if excl != 0 {
+            let mapped = re(excl, inv);
+            // Fits: repack a rewritten 32-bit ObjRef into two 16-bit cells.
+            r.regs[0] = mapped as u16 as i16;
+            r.regs[1] = (mapped >> 16) as u16 as i16;
         }
     }
     for t in o.targets.iter_mut() {

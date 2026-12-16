@@ -28,7 +28,9 @@ pub mod effects;
 pub mod evict;
 pub mod faces;
 pub mod families;
+mod family_filter;
 pub mod filter;
+mod host_filter;
 pub mod index;
 mod keyword_act;
 mod kinds;
@@ -58,6 +60,7 @@ pub mod atkdef;
 pub mod attach;
 pub mod cmdr;
 pub mod costred;
+pub(crate) mod dmgby;
 pub mod enter;
 pub mod evsubj;
 pub(crate) mod exile_read;
@@ -73,6 +76,7 @@ pub mod modal;
 mod modeword;
 pub mod mostlife;
 pub(crate) mod picks;
+pub(crate) mod thisway_lki;
 mod token_may;
 // Wave 11.
 pub mod cast_filter;
@@ -92,6 +96,10 @@ pub mod sacrifice;
 pub mod untap_next;
 // M1L.
 pub mod replace;
+mod replace_counter;
+mod replace_dies;
+mod replace_from;
+mod replace_then;
 // Wave 12.
 pub mod yard_cast;
 
@@ -564,7 +572,7 @@ pub(crate) fn judge_as(
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
-        let replace_ok = replace::lowers_battlefield(a);
+        let replace_ok = replace::lowers_battlefield(a) || replace_counter::lowers(a);
         // Crew's cost is the one position a count of "any number" lowers
         // (CR 702.122a), and a search's count (CR 701.23a); every other one
         // keeps the count's refusal.
@@ -587,6 +595,7 @@ pub(crate) fn judge_as(
                 && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
+                && !costred::exempt(a, k)
                 && !lossactive::exempt(a, k)
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)

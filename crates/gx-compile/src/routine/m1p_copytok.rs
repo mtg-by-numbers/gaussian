@@ -94,6 +94,16 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if k.of == ObjRef::EventSubject {
         return crate::routine::evmember::each(c, t, |c, t, of| make(k, of, c, t));
     }
+    // CR 400.7j, 608.2h, 707.2: a copy of the object an activation cost moved,
+    // written to choice word 0 (`RECORD_PAID` + `BECAME`, read as `ctx.event_a`).
+    if matches!(k.of, ObjRef::Paid(_)) && !t.trigger {
+        let of = if crate::toggle::on("paid-copy-of-source") {
+            "ctx.self"
+        } else {
+            "ctx.event_a"
+        };
+        return make(k, of, c, t);
+    }
     let of = resolve_obj(k.of, t)?;
     make(k, &of, c, t)
 }

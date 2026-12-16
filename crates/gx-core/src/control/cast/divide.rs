@@ -23,7 +23,7 @@ use super::{Ctx, GameStore, StepError};
 
 /// The amount `spell` divides when `seat` casts it (CR 601.2d): its constant,
 /// or the number it reads now.
-pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     seat: u8,

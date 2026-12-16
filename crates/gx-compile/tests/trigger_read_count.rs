@@ -1,6 +1,6 @@
-//! A triggered ability's "up to N target ..." with N read from the game (CR 603.3d,
+//! An ability's "up to N target ..." with N read from the game (CR 603.3d,
 //! 601.2c): the routine starts with the ops that leave N in a register, the row
-//! keeps where they end, and a spell or an activated ability with one refuses.
+//! keeps where they end; a spell's row keeps them too.
 //! Invented bodies only.
 
 gx_alloc::install!();
@@ -52,17 +52,22 @@ fn a_read_count_is_a_prefix_of_the_trigger_routine() {
     assert_eq!(none.count_read, None);
 }
 
-/// A spell's body with a read count refuses: only a trigger's targets read it.
+/// CR 601.2c: a spell's row keeps where its count ops are, as a trigger's does.
 #[test]
-fn a_spell_with_a_read_count_refuses() {
-    let card = gx_ir::card::Card {
+fn a_spell_with_a_read_count_keeps_it_in_its_row() {
+    let card = |read| gx_ir::card::Card {
         types: vec![gx_ir::filter::CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),
         cost: None,
         pt: None,
-        abilities: vec![gx_ir::ability::Ability::Spell(body(read(Value::Kicks)))],
+        abilities: vec![gx_ir::ability::Ability::Spell(body(read))],
         paragraphs: Vec::new(),
     };
-    assert!(layout::compile(&card, &Subtypes::default()).is_err());
+    let st = Subtypes::default();
+    let row = layout::compile(&card(read(Value::Kicks)), &st).expect("compiles");
+    let c = row.count_read.expect("the row keeps the count");
+    assert!(c.from < c.to);
+    let none = layout::compile(&card(None), &st).expect("compiles");
+    assert_eq!(none.count_read, None);
 }

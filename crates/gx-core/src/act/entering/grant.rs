@@ -38,6 +38,7 @@
 
 use gx_prog::enter::{Grant, grant_flags};
 use gx_prog::filter::{ObjectSubtypes, object_subtypes};
+use gx_prog::spell::tally;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, status};
@@ -369,7 +370,7 @@ pub(super) struct Granters<'a> {
     n: usize,
     /// Counts by granter and index into its grants: the same for every
     /// entering object of that controller (CR 614.12).
-    per: [[Option<u8>; PER_CELLS]; GRANTERS],
+    per: [[Option<u16>; PER_CELLS]; GRANTERS],
 }
 
 impl<'a> Granters<'a> {
@@ -384,6 +385,54 @@ impl<'a> Granters<'a> {
         n: 0,
         per: [[None; PER_CELLS]; GRANTERS],
     };
+
+    /// Reads, once and before the batch is written (CR 614.12), the amount of
+    /// each grant that reads its granter: its toughness or its counters of the
+    /// kind it adds (CR 614.1c, 208.1, 122.1).
+    fn read_own_amounts<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+    ) -> Result<(), ReplError>
+    where
+        G::Derived: Buffer,
+    {
+        for gi in 0..self.n {
+            let Some(&Granter {
+                ctl, slot, grants, ..
+            }) = self.list.get(gi)
+            else {
+                continue;
+            };
+            for (k, gr) in grants.iter().enumerate() {
+                if gr.flags & grant_flags::GRANTER_AMOUNT == 0 {
+                    continue;
+                }
+                let si = usize::from(slot);
+                let v = if gr.flags & grant_flags::TALLY != 0 {
+                    // CR 500.4, 614.12: the granter's controller's tally, before the batch.
+                    u16::from(gr.n).saturating_mul(tally_of(g, ctl, gr.per_types))
+                } else if gr.flags & grant_flags::GRANTER_TOUGHNESS != 0 {
+                    let t = chars::toughness(&d.view(), si).unwrap_or(0).max(0);
+                    u16::try_from(t).unwrap_or(0)
+                } else {
+                    // Engine point (CR 122.1): counters of every kind, not the kind it adds.
+                    let kind = if gx_state::mutant::on("granter-counters-any-kind") {
+                        0
+                    } else {
+                        gr.counter
+                    };
+                    u16::try_from(crate::exec::counters::counters_on(g, si, kind))
+                        .unwrap_or(u16::MAX)
+                };
+                let Some(cell) = self.per.get_mut(gi).and_then(|cells| cells.get_mut(k)) else {
+                    return Err(ReplError::Staging);
+                };
+                *cell = Some(v);
+            }
+        }
+        Ok(())
+    }
 
     /// Reads the battlefield's granters: phased-in, face-up permanents whose
     /// face carries grants (CR 614.1c, 614.12), for one `chars` pull and one
@@ -448,8 +497,34 @@ impl<'a> Granters<'a> {
                 cell.chosen = crate::chosen::chosen_type(g, usize::from(cell.slot)).unwrap_or(0);
             }
         }
+        out.read_own_amounts(g, d)?;
         Ok(out)
     }
+}
+
+/// The this-turn tally `id` of seat `ctl` (CR 500.4), or with
+/// `tally::ANY_OPPONENT` 1 when some opponent still in the game has at least one
+/// point of it (CR 102.2, 800.4a), else 0.
+fn tally_of<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, id: u16) -> u16 {
+    let read = |g: &mut G, s: u8, id: u16| crate::exec::tally::read(g, usize::from(s), id);
+    if id & tally::ANY_OPPONENT == 0 {
+        // Engine point (CR 700.4): every seat's creatures that died, not the controller's own.
+        let id = if gx_state::mutant::on("entry-tally-every-seat") {
+            id | tally::EVERY_SEAT
+        } else {
+            id
+        };
+        return read(g, ctl, id).map_or(0, |n| u16::try_from(n).unwrap_or(u16::MAX));
+    }
+    let id = id & !tally::ANY_OPPONENT;
+    // Engine point (CR 102.2): the controller's own tally stands for an opponent's.
+    let own = gx_state::mutant::on("entry-tally-reads-controller");
+    let n = crate::exec::seats(g).min(8) as u8;
+    u16::from((0..n).any(|s| {
+        (s != ctl || own)
+            && !crate::exec::each::left(g, s)
+            && read(g, s, id).is_some_and(|v| v >= 1)
+    }))
 }
 
 /// Counts phased-in battlefield permanents controlled by `ctl` whose layer
@@ -463,8 +538,8 @@ fn count_per(
     prog: &dyn Program,
     ctl: u8,
     gr: &Grant,
-) -> u8 {
-    let mut n = 0u8;
+) -> u16 {
+    let mut n = 0u16;
     for &raw in bf {
         let Some(s) = slots.get(usize::from(raw)) else {
             continue;
@@ -597,7 +672,15 @@ where
                     }
                     None => count_per(bf, r.slots, &ch, prog, ctl, gr),
                 };
-                u16::from(gr.n).saturating_mul(u16::from(c))
+                u16::from(gr.n).saturating_mul(c)
+            } else if gr.flags & grant_flags::GRANTER_AMOUNT != 0 {
+                granters
+                    .per
+                    .get(gi)
+                    .and_then(|cells| cells.get(k))
+                    .copied()
+                    .flatten()
+                    .unwrap_or(0)
             } else {
                 u16::from(gr.n)
             };

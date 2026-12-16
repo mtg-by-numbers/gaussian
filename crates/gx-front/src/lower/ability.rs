@@ -28,7 +28,9 @@ mod unions;
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
-pub(in crate::lower) use costs::{cost_part, count_one, is_reveal_hand_action};
+pub(in crate::lower) use costs::{
+    cost_part, count_one, is_forage_action, is_put_hand_top_action, is_reveal_hand_action,
+};
 pub use event::trigger_event;
 pub use parts::effects_of;
 
@@ -262,24 +264,11 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             match source {
                 ObjRef::Source => unprev(Effect::Damage { to, amount }),
                 // CR 120.2, 120.3: the object itself deals the damage.
-                source @ (ObjRef::Target(_) | ObjRef::EventSubject) => {
+                source @ (ObjRef::Target(_) | ObjRef::EventSubject | ObjRef::Picked(_)) => {
                     unprev(Effect::DamageFrom { source, to, amount })
                 }
                 // Neither is an object a damage instruction can name.
-                ObjRef::AttachedToSource
-                | ObjRef::AttachedToSourceLki
-                | ObjRef::SourceCard
-                | ObjRef::Paid(_)
-                // M1L-19 (seam M1-IR2): built by that lane.
-                | ObjRef::TargetBecame(_)
-                | ObjRef::SourceBecame
-                | ObjRef::EventDestination
-                | ObjRef::EventSpellSoleTarget
-                | ObjRef::Manifested(_)
-                | ObjRef::Exiled(_)
-                | ObjRef::Returned(_) => {
-                    return Err(shape("damage source"));
-                }
+                _ => return Err(shape("damage source")),
             }
         }
         Some("Destroy") => destroy(a)?(set(field(a, "objects"))?),
@@ -377,6 +366,7 @@ pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect
         .or_else(|| super::lanes::prevent_source::pair(ins, i))
         .or_else(|| super::lanes::coin_flip::pair(ins, i))
         .or_else(|| super::lanes::meld_chain::triple(ins, i))
+        .or_else(|| super::lanes::pick_read::pair(ins, i))
 }
 
 /// Lowers a slice of `Instruction` values (shared by [`body`] and
@@ -420,10 +410,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // A card chosen among those a destroy put into graveyards, put onto the
         // battlefield changed (`super::lanes::arrive_changes`); a noted set and
         // the uses that read it again (`super::lanes::note_objects`).
-        if let Some((used, res)) = super::lanes::hand_discard::triple(ins, i)
-            .or_else(|| super::lanes::arrive_changes::run(ins, i))
-            .or_else(|| super::lanes::note_objects::run(ins, i))
-        {
+        if let Some((used, res)) = lane_run(ins, i) {
             out.extend(res?);
             i += used;
             continue;
@@ -457,6 +444,17 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         i += 1;
     }
     Ok(out)
+}
+
+/// The first lane that takes the instructions from `ins[i]`: a hand discard, a
+/// card put onto the battlefield changed, a noted set, a loop over the opponents
+/// attacking the enchanted player (`super::players::attackers_loop`).
+fn lane_run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    super::lanes::hand_discard::triple(ins, i)
+        .or_else(|| super::lanes::arrive_changes::run(ins, i))
+        .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
+        .or_else(|| super::lanes::note_objects::run(ins, i))
+        .or_else(|| super::players::attackers_loop(ins, i))
 }
 
 /// A `Program` of effect instructions.
@@ -666,10 +664,12 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Spell") if !null(field(x, "announcement").get("modes")) => {
             super::modal::spell(x).unwrap_or_else(|| Err("ModeSelection".into()))
         }
-        Some("Spell") => Ok(Ability::Spell(body(
-            x.get("body"),
-            announcement(x.get("announcement"))?,
-        )?)),
+        Some("Spell") => super::dmgby::with_spell(x, || {
+            Ok(Ability::Spell(body(
+                x.get("body"),
+                announcement(x.get("announcement"))?,
+            )?))
+        }),
         Some("Activated") => {
             // Crew is an activated ability like any other (CR 702.122a): its
             // cost prices it, and it may be activated any time its controller

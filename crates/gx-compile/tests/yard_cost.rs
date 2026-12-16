@@ -17,7 +17,8 @@ use gx_ir::flow::Cond;
 use gx_ir::pay::{Pay, PayBy};
 use gx_ir::value::Value;
 use gx_prog::spell_legs::{
-    EXILE_FROM_GRAVEYARD, EXILE_FROM_HAND, MOVE_SELF_EXILE, RETURN_FROM_GRAVEYARD,
+    EXILE_FROM_GRAVEYARD, EXILE_FROM_HAND, MOVE_SELF_EXILE, PUT_FROM_HAND_TOP,
+    RETURN_FROM_GRAVEYARD,
 };
 
 fn part(zone: Zone, who: PlayerSet, to: Destination, filter: Filter) -> CostPart {
@@ -270,5 +271,38 @@ fn a_graveyard_that_is_not_the_payers_still_refuses() {
     assert_eq!(
         routine::compile(&payment(theirs), &st).unwrap_err(),
         "engine:cost move other graveyard"
+    );
+}
+
+/// CR 118.3, 400.3, 602.2b: putting one card from your hand on top of your
+/// library compiles to `PUT_FROM_HAND_TOP`; a count over one still refuses.
+#[test]
+fn hand_to_library_top_cost_compiles_for_one_card() {
+    let st = Subtypes::default();
+    let one = CostPart::Move {
+        set: ObjSet::Zone {
+            zone: Zone::Hand,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::Any,
+        },
+        count: 1,
+        to: Destination::LibraryTop,
+    };
+    let row = compile(&activated(one.clone()), &st).expect("activated hand->top compiles");
+    let legs: Vec<(u8, u16)> = row.abilities[0]
+        .legs
+        .iter()
+        .map(|l| (l.kind, l.n))
+        .collect();
+    assert_eq!(legs, vec![(PUT_FROM_HAND_TOP, 1)]);
+    let two = part(
+        Zone::Hand,
+        PlayerSet::One(PlayerRef::You),
+        Destination::LibraryTop,
+        Filter::Any,
+    );
+    assert_eq!(
+        compile(&activated(two), &st).unwrap_err(),
+        "engine:cost move hand"
     );
 }

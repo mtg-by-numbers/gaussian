@@ -13,7 +13,7 @@ use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
 use crate::filter::{Filter, ObjSet, PlayerSet, Zone};
 use crate::keyword::Keyword;
-pub use crate::shield::{CounterRider, DamageClass, RedirectTo};
+pub use crate::shield::{CounterRider, DamageClass, DamageThen, FromThen, RedirectTo};
 use crate::value::Cmp;
 
 /// A step or main phase whose beginning a trigger waits for (CR 500.1,
@@ -397,6 +397,58 @@ pub enum Repl {
     /// the event as it was. Each face is a token of count one, as in
     /// [`Repl::TokensChange`].
     TokensMay(Vec<Box<crate::tokens::CreateTokens>>),
+    // #4800 (D-LABEL append; SIGN)
+    /// "If a token of `kind` would be created under your control, one of each
+    /// of these tokens is created instead", for each such token: the first face
+    /// takes the place of the token and every other face adds one token for each
+    /// the event makes of that kind (CR 614.1a, 111.1, 111.2). Each face is a
+    /// token of count one, as in [`Repl::TokensChange`].
+    TokensEach {
+        /// The kind of token the replacement is limited to.
+        kind: Box<crate::filter::Filter>,
+        /// The faces, two or more, in the order Oracle gives them.
+        tokens: Vec<Box<crate::tokens::CreateTokens>>,
+    },
+    // #2726 (D-LABEL append)
+    /// "If damage would be dealt to you (to this creature), prevent that
+    /// damage" and then `then`, by the amount prevented: one replacement, so
+    /// `then` follows the prevention at once and is no trigger (CR 615.1,
+    /// 615.5). Damage that can't be prevented prevents nothing and does
+    /// nothing more (CR 615.12). The recipient is the controller (`you`) or
+    /// the permanent the replacement belongs to, from any source.
+    PreventDamageThen {
+        /// The recipient is the replacement's controller, else this permanent.
+        you: bool,
+        /// Combat damage, noncombat damage or both (CR 120.2).
+        kind: DamageClass,
+        /// What the prevention is followed by.
+        then: crate::shield::DamageThen,
+    },
+    /// "Objects passing the filter enter untapped": another object's entering
+    /// is modified, whatever tapped it (CR 614.1c, 614.12, 616.1).
+    EntersUntapped(Filter),
+    // #2726 (D-LABEL append)
+    /// "If a source (a spell) you control would deal damage to an opponent,
+    /// prevent that damage" and then `then`, by the amount prevented: one
+    /// replacement, so `then` follows the prevention at once and is no trigger
+    /// (CR 615.1, 615.5). Damage that can't be prevented prevents nothing and
+    /// does nothing more (CR 615.12). The recipient is any opponent of the
+    /// controller; `sources` is the damage source filter.
+    PreventDamageFrom {
+        /// The sources whose damage is prevented.
+        sources: Filter,
+        /// Combat damage, noncombat damage or both (CR 120.2).
+        kind: DamageClass,
+        /// What the prevention is followed by.
+        then: crate::shield::FromThen,
+    },
+    // #2726 (D-LABEL append)
+    /// "During your turn, ..." on a damage prevention: the inner replacement
+    /// applies only while its controller is the active player, tested as the
+    /// damage would be dealt (CR 614.1, 615.1, 102.1, 500.1). The inner one is a
+    /// [`Repl::PreventDamage`] whose recipient is the controller or this
+    /// permanent; any other shape keeps its refusal.
+    OnYourTurn(Box<Repl>),
 }
 
 /// One ability of a face.

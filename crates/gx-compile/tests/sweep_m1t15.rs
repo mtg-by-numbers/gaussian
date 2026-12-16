@@ -193,3 +193,19 @@ fn untap_chosen_up_to_requires_tapped_permanents() {
     assert_ne!(f.clauses[0].mask & tapped_bit, 0, "tapped bit tested");
     assert_ne!(f.clauses[0].want & tapped_bit, 0, "tapped bit required");
 }
+
+/// CR 608.2c, 701.26a: a tap of a zone set that a later count reads fills a set
+/// register with each permanent as it taps it, one add before each tap.
+#[test]
+fn a_tap_of_a_zone_set_a_count_reads_leaves_the_taps_in_a_set() {
+    let c = compile(vec![
+        Effect::Tap(battlefield(Filter::Permanent)),
+        Effect::GainLife(
+            PlayerSet::One(PlayerRef::You),
+            Value::Count(Box::new(ObjSet::Moved(0))),
+        ),
+    ])
+    .expect("a tap and the count of its taps compile");
+    let o = ops(&c);
+    assert!(index(&o, Opcode::SetAdd) < index(&o, Opcode::Tap), "{o:?}");
+}

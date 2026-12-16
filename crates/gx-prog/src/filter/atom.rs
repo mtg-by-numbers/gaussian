@@ -229,6 +229,32 @@ pub const HOST: u8 = 50;
 /// [`Candidate::turn_history`](super::Candidate::turn_history) bit
 /// [`turn_history::DEALT_TO_EVENT`]; the object is [`FilterCx::event_object`](super::FilterCx::event_object).
 pub const DEALT_DAMAGE_TO_EVENT_OBJECT: u8 = 51;
+/// The object the ability's source is attached to now or, once it left, was last
+/// attached to (CR 301.5, 303.4, 608.2h): `value` is [`host_ref::IS_HOST`](super::host_ref::IS_HOST)
+/// (the candidate is it) or [`host_ref::SHARES_CREATURE_TYPE`](super::host_ref::SHARES_CREATURE_TYPE)
+/// (CR 205.3m). Read against [`FilterCx::host`](super::FilterCx::host); with no host nothing holds.
+pub const HOST_REF: u8 = 52;
+/// The candidate is attached to the object the triggering event names (CR 301.5,
+/// 303.4, 603.2, 509.3a): `EQ` it is, `NE` it is not. Reads
+/// [`Candidate::attached_to`](super::Candidate::attached_to) against
+/// [`FilterCx::event_object`](super::FilterCx::event_object); with no such object nothing is
+/// attached to it (`EQ` false, `NE` true).
+pub const ATTACHED_TO_EVENT_OBJECT: u8 = 53;
+/// The candidate is the object earlier target `value` (`value < MAX_TARGET_REFS`)
+/// is attached to, now or as it last was (CR 301.5, 303.4, 608.2h): `EQ` it is,
+/// `NE` it is not. Reads [`Candidate::obj`](super::Candidate::obj) against
+/// [`FilterCx::target_hosts`](super::FilterCx::target_hosts); a target that was
+/// attached to nothing, or is no object, has no host (`EQ` false, `NE` true).
+pub const TARGET_HOST: u8 = 54;
+/// The candidate shares a colour with the colours among a set of permanents (CR 105.1, 105.2):
+/// `value` is a [`colour_among`] set; `EQ` shares, `NE` does not. Reads the candidate's five
+/// colour bits against [`FilterCx::common_colours`](super::FilterCx::common_colours).
+pub const COMMON_COLOUR: u8 = 55;
+/// Its controller is the player the ability's source is attached to (CR 303.4,
+/// 701.3a, 109.5): `EQ` is, `NE` is not. Read against
+/// [`FilterCx::attached`](super::FilterCx::attached) when it names a player (an
+/// object host, or none, matches nothing: `EQ` false, `NE` true).
+pub const ENCHANTED_PLAYER: u8 = 56;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -301,7 +327,20 @@ pub const ALL: &[(u8, &str)] = &[
     (SHARES_TYPE, "SHARES_TYPE"),
     (HOST, "HOST"),
     (DEALT_DAMAGE_TO_EVENT_OBJECT, "DEALT_DAMAGE_TO_EVENT_OBJECT"),
+    (HOST_REF, "HOST_REF"),
+    (ATTACHED_TO_EVENT_OBJECT, "ATTACHED_TO_EVENT_OBJECT"),
+    (TARGET_HOST, "TARGET_HOST"),
+    (COMMON_COLOUR, "COMMON_COLOUR"),
+    (ENCHANTED_PLAYER, "ENCHANTED_PLAYER"),
 ];
+
+/// The sets of [`COMMON_COLOUR`] (`value`).
+pub mod colour_among {
+    /// The most common colour among all permanents, or one tied for it (CR 105.1).
+    pub const MOST_COMMON: i16 = 1;
+    /// A colour of a creature the controller controls (CR 109.4).
+    pub const YOUR_CREATURES: i16 = 2;
+}
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
 /// `gx_state::facts::TURN_HISTORY` (facts word bits 53 to 56).
@@ -357,6 +396,14 @@ pub mod worn {
 pub mod family {
     /// Convoke (CR 702.51a): a casting record that taps creatures to pay.
     pub const CONVOKE: u8 = 1;
+    /// Flashback (CR 702.34a): a casting record that lets the owner cast it from their graveyard.
+    pub const FLASHBACK: u8 = 2;
+    /// Unearth (CR 702.84a): the face's keyword.
+    pub const UNEARTH: u8 = 4;
+    /// Morph or megamorph (CR 702.37a, 702.37b): the face's keyword.
+    pub const MORPH: u8 = 8;
+    /// Suspend (CR 702.62a): the face's keyword.
+    pub const SUSPEND: u8 = 16;
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).
@@ -390,4 +437,7 @@ pub mod host {
     pub const YOU: u8 = 1 << 6;
     /// The host is controlled by another seat (CR 102.2, 102.3, 613.1b).
     pub const OPPONENT: u8 = 1 << 7;
+    /// Both control bits: in a [`HOST`](super::HOST) mask, any controller (a
+    /// permanent host holds exactly one of them).
+    pub const CONTROL: u8 = YOU | OPPONENT;
 }

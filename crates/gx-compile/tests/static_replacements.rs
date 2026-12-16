@@ -11,7 +11,7 @@ use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
-use gx_ir::shield::{DamageEdit, DamageHow};
+use gx_ir::shield::{DamageEdit, DamageHow, FromThen};
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
     let card = Card {
@@ -170,6 +170,31 @@ fn optional_token_replacement_compiles_one_optional_row_for_each_face() {
     assert_eq!((defs[1].routine, defs[2].routine), (swap(1), swap(2)));
     assert_eq!(defs[0].flags, 0);
     assert!(defs[1..].iter().all(|d| d.flags == 1 && d.affected == filter::YOU));
+}
+
+/// CR 614.1a, 111.1, 111.2: a "one of each" replacement is one rider row for
+/// each face: the first swaps the token, every other adds one for each the
+/// event makes, all meeting the same kind under you.
+#[test]
+fn one_of_each_token_replacement_compiles_a_swap_then_that_many_riders() {
+    let face = || {
+        Box::new(gx_ir::tokens::CreateTokens {
+            count: gx_ir::value::Value::Fixed(1),
+            who: gx_ir::filter::PlayerRef::You,
+            face: gx_ir::tokens::TokenFace::default(),
+        })
+    };
+    let defs = row(vec![Ability::Replacement(Repl::TokensEach {
+        kind: Box::new(gx_ir::filter::Filter::Subtype("Food".into())),
+        tokens: vec![face(), face(), face()],
+    })]);
+    assert_eq!(defs.len(), 3);
+    let code = |mode: u16, rider: u16| routine::code(routine::REPEAT, mode | rider);
+    let many = routine::TOKEN_PLUS | routine::TOKEN_THAT_MANY;
+    assert_eq!(defs[0].routine, code(routine::TOKEN_SWAP, 0));
+    assert_eq!(defs[1].routine, code(many, 1));
+    assert_eq!(defs[2].routine, code(many, 2));
+    assert!(defs.iter().all(|d| d.affected == defs[0].affected && d.affected != filter::YOU));
 }
 
 /// A face keeps its definitions in printed order and a face with none keeps
@@ -370,4 +395,96 @@ fn damage_edits_and_a_filtered_entering_row_compile() {
         &Subtypes::default(),
     );
     assert!(refused.is_err());
+}
+
+/// CR 615.5, 122.1: "while it has a +1/+1 counter" puts the test on a program
+/// row of the affected filter, and "that many" removes by the damage.
+#[test]
+fn prevention_while_it_has_a_counter_names_a_program_row() {
+    let objects = Filter::AllOf(vec![
+        Filter::SameObject(ObjRef::Source),
+        Filter::Counters {
+            kind: 1,
+            cmp: gx_ir::value::Cmp::Gt,
+            value: gx_ir::value::Value::Fixed(0),
+        },
+    ]);
+    let rows = compile_repl(Repl::PreventDamageCounters {
+        objects,
+        kind: DamageClass::Any,
+        rider: CounterRider::RemoveThatMany,
+    })
+    .expect("compiles");
+    let [r] = rows.as_slice() else {
+        panic!("one row: {rows:?}")
+    };
+    assert_eq!(r.routine, routine::code(routine::PREVENT, routine::ALL_REMOVE_THAT_MANY));
+    assert_eq!(r.affected, filter::PROGRAM);
+    // A counter test on another object is not a recipient shape.
+    let other = Filter::AllOf(vec![Filter::Type(CardType::Creature)]);
+    assert!(
+        compile_repl(Repl::PreventDamageCounters {
+            objects: other,
+            kind: DamageClass::Any,
+            rider: CounterRider::RemoveOne,
+        })
+        .is_err()
+    );
+}
+
+/// CR 615.5, 701.17a: "prevent that damage and each opponent mills that many
+/// cards" is one prevention row affected any opponent, from a program row of
+/// the source filter; the mill's count is the routine's argument. A count the
+/// routine cannot hold and a source that reads a departed source's state refuse.
+#[test]
+fn prevention_from_your_source_then_each_opponent_mills_is_one_row() {
+    let from = |sources: Filter, n: u8| {
+        compile_repl(Repl::PreventDamageFrom {
+            sources,
+            kind: DamageClass::Any,
+            then: FromThen::EachOpponentMills(n),
+        })
+    };
+    let mine = Filter::Controller(Relation::You);
+    let rows = from(mine.clone(), 2).expect("compiles");
+    let [r] = rows.as_slice() else {
+        panic!("one row: {rows:?}")
+    };
+    assert_eq!(r.routine, routine::code(routine::PREVENT, 0xFD2));
+    assert_eq!(r.affected, filter::PLAYER_OPPONENT);
+    assert_eq!(r.flags, flags::PREVENTION);
+    assert_ne!(r.source, filter::ANY);
+    assert!(from(mine.clone(), 0).is_err());
+    assert!(from(mine, 10).is_err());
+    assert!(from(Filter::Tapped, 1).is_err());
+}
+
+/// CR 615.1, 102.1, 500.1: "during your turn, prevent all damage dealt to you
+/// (to this)" is the inner prevention's row with the turn-gated affected code;
+/// another recipient refuses by name.
+#[test]
+fn a_prevention_during_your_turn_gates_its_recipient_code() {
+    let inner = |objects, players| Repl::PreventDamage {
+        sources: Filter::Any,
+        objects,
+        players,
+        kind: DamageClass::Any,
+    };
+    let none = Filter::Not(Box::new(Filter::Any));
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    for (r, want) in [
+        (inner(none, you), gx_compile::replace::turn::PLAYER_YOU_ACTIVE),
+        (
+            inner(Filter::SameObject(ObjRef::Source), None),
+            gx_compile::replace::turn::SELF_ACTIVE,
+        ),
+    ] {
+        let rows = compile_repl(Repl::OnYourTurn(Box::new(r))).expect("compiles");
+        let [d] = rows.as_slice() else {
+            panic!("one row")
+        };
+        assert_eq!((d.affected, d.source, d.flags), (want, filter::ANY, flags::PREVENTION));
+    }
+    let host = inner(Filter::SameObject(ObjRef::AttachedToSource), None);
+    assert!(compile_repl(Repl::OnYourTurn(Box::new(host))).is_err());
 }

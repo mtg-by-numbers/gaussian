@@ -246,6 +246,27 @@ pub enum Keyword {
     // #5305 (D-LABEL append)
     /// 702.22a: banding.
     Banding,
+    // #5761 dredge (D-LABEL append)
+    /// 702.52a: dredge N, a replacement of the owner's draw that works from
+    /// a graveyard (CR 702.52b: only with at least N cards in the library).
+    Dredge(u8),
+    // #3498 splice (D-LABEL append)
+    /// 702.47a: splice onto a quality: as its owner casts a spell passing
+    /// `onto` (a subtype, or instant or sorcery), they may reveal this card
+    /// from hand and pay `cost` as an additional cost to add its text to that
+    /// spell (612.10). Only a mana `cost` compiles.
+    Splice {
+        /// The quality of the spell this card may be spliced onto.
+        onto: Box<crate::filter::Filter>,
+        /// The splice cost.
+        cost: Box<crate::cost::Cost>,
+    },
+    // #3247 curses (D-LABEL append)
+    /// 702.5a, 702.5d: enchant player, or enchant opponent: the Aura's spell
+    /// targets a player (303.4a) and it is attached to a player (303.4, 701.3a).
+    /// `Some(Relation::Opponent)` restricts it to an opponent of the Aura's
+    /// controller; `None` is any player.
+    EnchantPlayer(Option<crate::filter::Relation>),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

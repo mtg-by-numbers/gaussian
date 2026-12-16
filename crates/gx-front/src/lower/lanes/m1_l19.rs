@@ -4,7 +4,13 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Result { phase: After, result: r, index: 0 }` of an earlier `Move` of one target `i` to exile, a graveyard or the battlefield | `ObjRef::TargetBecame(i)` | 400.7, 608.2c |
-//! | `Result { phase: Before, result: r, index: 0 }` of an earlier `Move` of one target `i`, a card in a graveyard, to a hand | `ObjRef::Target(i)` | 608.2c |
+//! | `Result { phase: After, result: r, index: 0 }` of a `Move` of one target made by the action of a `PayCost`, read in the `then` of an `If` on `PaymentChosen` of that payment | `ObjRef::TargetBecame(i)` | 118.1, 400.7, 608.2c |
+//! | `Result { phase: Before \| After, result: r, index: 0 }` of an earlier `Move` of one target `i`, a card in a graveyard, to a hand | `ObjRef::Target(i)` | 608.2c |
+//! | `If` after an `Optional` body whose move of one target `i` it reads | the `If` inside the body, its `Result` as `ObjRef::TargetBecame(i)` (`m1_l19_fold`) | 608.2c |
+//! | `Result { phase: After }` in a gift's promised or unpromised `Spell` branch | the same, per branch (`branch`, asked by `lower::gift`) | 702.174a, 608.2c |
+//! | `Result { phase: After, result: r, index: 0 }` of an earlier `Move` of the one card a reveal of the top card showed (`Observed`) to the battlefield | `ObjRef::Returned(n)`, in the body and in a delayed trigger it creates (`m1p_delayed`) | 701.20a, 400.7, 603.7c, 608.2c |
+//! | `Result { phase: After, result: r, index: 0 }` of an earlier amass (`Keyword { Amass }`) | `ObjRef::Picked(n)`, the Army the amass chose, counted among the body's picks (`m1_l19_made::amass_result`) | 701.47a, 608.2c |
+//! | `Result { phase: After }` in a spree mode's `Spell` | the same, per mode (`branch`, asked by `lower::spree`) | 702.172a, 608.2c |
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
 //! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
 //! | the same, in a trigger of another object's move from the battlefield to `z` | `ObjRef::EventDestination` | 400.7e, 603.6c, 603.10a |
@@ -36,11 +42,11 @@
 //! zone (CR 400.7, 400.7e, 603.10a). In any other ability they keep their
 //! refusal.
 //!
-//! A move to a hand or a library leaves no object a later instruction can
-//! find (CR 400.2, 400.7): those refuse rather than read a stale reference.
-//! What the object was before a move to a hand is read from the target itself
-//! only when the target is announced as a card in a graveyard: it has the same
-//! characteristics in the hand. A permanent may have others there (its colours
+//! A move to a hidden zone leaves no object a later instruction can find (CR
+//! 400.2, 400.7): a move to a library refuses. A move to a hand is read as the
+//! target itself, before or after it, only when the target is announced as a
+//! card in a graveyard: it has the same characteristics in the hand (a test of
+//! its subtype after the move). A permanent may have others there (its colours
 //! changed, or it was a copy; CR 400.7, 608.2h), so one from any other zone
 //! keeps the refusal `shape:result before`.
 //!
@@ -130,6 +136,16 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     }
 }
 
+/// A gift's promised or unpromised `Spell` branch (CR 702.174a) with the
+/// `Result` nodes of its own moves marked, as the spell's own are; `None` when
+/// it reads none. Each branch is a body of its own, lowered by the gift family.
+pub(in crate::lower) fn branch(spell: &Value) -> Swap<Value> {
+    if !refers(spell, None) {
+        return Ok(None);
+    }
+    body_map_with(&targets_marked(spell), &|i, _| rewrite(i))
+}
+
 /// A `Move` into its owner's library `n`th from the top (CR 401.7); `None`
 /// keeps the shared lowering and its refusal for every other operation.
 fn effect(op: &str, a: &Value) -> Answer<Effect> {
@@ -177,15 +193,18 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
 
 /// The object a resolved `Result` node names.
 fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
+    // CR 608.2c: the card a move from a graveyard to a hand took, as it was
+    // before it moved: the target itself, whose characteristics a hand keeps.
+    // Read after the move ("if that card is a Goblin card") it is the same card.
+    if let Some(i) = v.get(BEFORE).and_then(Value::int) {
+        // Wrong lowering (scenario mutant): the card is read as the source.
+        if crate::toggle::on("hand-read-uses-source") {
+            return Ok(ObjRef::Source);
+        }
+        return u8::try_from(i).map(ObjRef::Target).map_err(|_| shape("result before"));
+    }
     if args(v).get("phase").and_then(Value::str) != Some("After") {
-        // CR 608.2c: the card a move from a graveyard to a hand took, as it was
-        // before it moved: the target itself, whose characteristics a hand keeps.
-        return v
-            .get(BEFORE)
-            .and_then(Value::int)
-            .and_then(|i| u8::try_from(i).ok())
-            .map(ObjRef::Target)
-            .ok_or_else(|| shape("result before"));
+        return Err(shape("result before"));
     }
     if let Some(n) = v.get(MANIFESTED).and_then(Value::int) {
         return u8::try_from(n)
@@ -202,10 +221,16 @@ fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
             .map(ObjRef::Returned)
             .map_err(|_| shape("result after"));
     }
+    if let Some(n) = v.get(PICKED).and_then(Value::int) {
+        return u8::try_from(n)
+            .map(ObjRef::Picked)
+            .map_err(|_| shape("result after"));
+    }
     v.get(BECAME)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
-        .map(ObjRef::TargetBecame)
+        // Wrong lowering (scenario mutant): the object made is read as the source.
+        .map(|i| if crate::toggle::on("move-read-uses-source") { ObjRef::Source } else { ObjRef::TargetBecame(i) })
         .ok_or_else(|| shape("result after"))
 }
 
@@ -229,9 +254,11 @@ fn refers(v: &Value, to: Leaves) -> bool {
                 && match args(v).get("phase").and_then(Value::str) {
                     Some("After") => {
                         v.get(BECAME).is_none()
+                            && v.get(BEFORE).is_none()
                             && v.get(MANIFESTED).is_none()
                             && v.get(EXILED).is_none()
                             && v.get(RETURNED).is_none()
+                            && v.get(PICKED).is_none()
                     }
                     _ => v.get(BEFORE).is_none(),
                 })
@@ -320,7 +347,7 @@ fn moved_to(ev: &Value) -> Leaves {
 
 /// A move seen so far: the `result` id of its instruction, the target it
 /// moved, and whether it moved it from a graveyard to a hand (no object a later
-/// instruction can find; only the `Before` of it can be read).
+/// instruction can find; the card itself is read).
 ///
 /// The third member is [`MOVE`], [`HAND`], [`MADE`] for a manifest, cloak or
 /// manifest dread (CR 701.40a, 701.58a, 701.62a), or [`EXILED_TOP`] for a
@@ -338,6 +365,13 @@ const MADE: u8 = 2;
 const EXILED_TOP: u8 = 3;
 /// A return of the source, or of the object an event moved, to the battlefield.
 const RETURN: u8 = 4;
+/// A one-object choice of a permanent that a later instruction reads
+/// (`super::pick_read`, CR 608.2c, 608.2d).
+const PICKED_ONE: u8 = 5;
+
+/// The member a `Result` after such a choice carries: its place among the
+/// body's picks, read as `ObjRef::Picked`.
+const PICKED: &str = "picked";
 
 /// The member a `Result` after a manifest carries: its place among the body's
 /// manifests, read as `ObjRef::Manifested`.
@@ -376,22 +410,40 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
 /// `ins` with each instruction's `Result` nodes marked against the moves
 /// before it; an instruction's own move is noted after its references.
 fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
+    let folded = super::m1_l19_fold::fold_optional(ins);
+    let mut changed = folded.is_some();
+    let ins = folded.as_deref().unwrap_or(ins);
     let mut out = ins.to_vec();
-    let mut changed = false;
+    // The moves of each payment made so far: `(its result id, moves)`.
+    let mut paid: Vec<(i64, Seen)> = Vec::new();
     for (j, inst) in ins.iter().enumerate() {
-        if let Some(new) = mark(inst, seen, to)? {
+        let gate = paid_gate(inst).and_then(|k| paid.iter().find(|(id, _)| *id == k));
+        let marked = match gate {
+            Some((_, moves)) => mark(inst, &[seen.as_slice(), moves].concat(), to)?,
+            None => mark(inst, seen, to)?,
+        };
+        if let Some(new) = marked {
             out[j] = new;
             changed = true;
         }
         if let Some((id, slot, hand)) = moved_target(inst) {
             seen.push((id, slot, u8::from(hand)));
-        } else if let Some(id) = manifest_result(inst) {
+        } else if let Some(moves) = paid_moves(inst) {
+            paid.push(moves);
+        } else if let Some((id, slot, _)) = super::m1_l19_fold::optional_moved(inst).filter(|_| super::m1_l19_fold::left_outside()) {
+            seen.push((id, slot, MOVE));
+        } else if let Some(id) = super::m1_l19_made::manifest_result(inst) {
             let n = seen.iter().filter(|e| e.2 == MADE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, MADE));
-        } else if let Some(id) = return_result(inst) {
+        } else if let Some(id) = super::m1_l19_made::return_result(inst) {
             let n = seen.iter().filter(|e| e.2 == RETURN).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, RETURN));
-        } else if let Some(id) = exile_top_result(inst) {
+        } else if let Some(id) = super::m1_l19_made::amass_result(inst)
+            .or_else(|| super::pick_read::is_pick(ins, j))
+        {
+            let n = seen.iter().filter(|e| e.2 == PICKED_ONE).count();
+            seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, PICKED_ONE));
+        } else if let Some(id) = super::m1_l19_made::exile_top_result(inst) {
             let n = seen.iter().filter(|e| e.2 == EXILED_TOP).count();
             seen.push((
                 id,
@@ -448,6 +500,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
         || v.get(MANIFESTED).is_some()
         || v.get(EXILED).is_some()
         || v.get(RETURNED).is_some()
+        || v.get(PICKED).is_some()
         || a.get("index").and_then(Value::int) != Some(0)
     {
         return None;
@@ -458,8 +511,9 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
         ("After", MADE) => Some(with(v, MANIFESTED, Value::Int(i64::from(target)))),
         ("After", RETURN) => Some(with(v, RETURNED, Value::Int(i64::from(target)))),
         ("After", EXILED_TOP) => Some(with(v, EXILED, Value::Int(i64::from(target)))),
+        ("After", PICKED_ONE) => Some(with(v, PICKED, Value::Int(i64::from(target)))),
         ("After", MOVE) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
-        ("Before", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
+        ("Before" | "After", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
         _ => None,
     }
 }
@@ -582,7 +636,7 @@ fn graveyard_marked(a: &Value) -> Value {
 /// The `result` id and target of an instruction that moves one target to a
 /// public zone, exile (face up), a graveyard or the battlefield (CR 400.2), or
 /// from a graveyard to a hand (the third member true).
-fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
+pub(super) fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -615,75 +669,39 @@ fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
     Some((a.get("result")?.int()?, slot, hand))
 }
 
+/// The result id of the payment an `If` tests with `PaymentChosen`.
+fn paid_gate(inst: &Value) -> Option<i64> {
+    let c = args(inst).get("condition")?;
+    (kind(inst) == Some("If") && kind(c) == Some("PaymentChosen")).then(|| args(c).int())?
+}
+
+/// The result id of a payment whose own action moves one target
+/// (CR 118.1, 608.2c), and those moves. Only the `then` of an `If` on that
+/// payment reads what they made: a declined payment moves nothing.
+fn paid_moves(inst: &Value) -> Option<(i64, Seen)> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    if kind(op) != Some("PayCost") {
+        return None;
+    }
+    let parts = args(op).get("cost")?.get("parts")?.arr()?;
+    let moves: Vec<_> = parts
+        .iter()
+        .filter_map(|p| p.get("PlayerAction")?.get("body")?.get("instructions")?.arr())
+        .flatten()
+        .filter_map(moved_target)
+        .map(|(id, slot, hand)| (id, slot, u8::from(hand)))
+        .collect();
+    (!moves.is_empty()).then_some((a.get("result")?.int()?, moves))
+}
+
 /// The target slot of a `Target { index: 0, slot }` reference.
 fn target_index(t: &Value) -> Option<u8> {
     match (t.get("index")?.int()?, t.get("slot")?.int()?) {
         (0, s) => u8::try_from(s).ok(),
         _ => None,
     }
-}
-
-/// The `result` id of an instruction that manifests, cloaks or manifests
-/// dread one card (CR 701.40a, 701.58a, 701.62a): the object it made is the
-/// one a later instruction reads. A manifest of a count or of another
-/// player's library lowers to something the compiler refuses.
-fn manifest_result(inst: &Value) -> Option<i64> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = a.get("operation")?;
-    let dread = kind(op) == Some("Keyword")
-        && args(op)
-            .get("action")
-            .is_some_and(|x| x.get("ManifestDread").is_some());
-    (kind(op) == Some("Manifest") || dread)
-        .then(|| a.get("result")?.int())
-        .flatten()
-}
-
-/// The `result` id of an instruction that exiles the top card (count 1) of a
-/// library face up (CR 406.1, 406.2, 608.2c): a later instruction reads the
-/// exiled card as `ObjRef::Exiled(n)`.
-fn exile_top_result(inst: &Value) -> Option<i64> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = a.get("operation")?;
-    if kind(op) != Some("Move") {
-        return None;
-    }
-    let m = args(op);
-    if !crate::lower::library::is_exile_top(m) {
-        return None;
-    }
-    let count = args(m.get("objects")?).get("count")?;
-    (kind(count) == Some("Constant") && args(count).int() == Some(1))
-        .then(|| a.get("result")?.int())
-        .flatten()
-}
-
-/// The `result` id of an instruction that returns the source, or the object
-/// the trigger's event moved, to the battlefield (CR 400.7, 603.6c, 608.2c): a
-/// later instruction reads the object that arrived as `ObjRef::Returned(n)`.
-fn return_result(inst: &Value) -> Option<i64> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = a.get("operation")?;
-    let m = args(op);
-    if kind(op) != Some("Move") || m.get("destination")?.get("Battlefield").is_none() {
-        return None;
-    }
-    let one = m.get("objects")?;
-    let own = match (kind(one), kind(args(one))) {
-        (Some("One"), Some("Source" | "EventDestination")) => true,
-        (Some("One"), Some("Query")) => args(args(one))
-            .get("objects")
-            .is_some_and(|o| kind(o) == Some("InZone")),
-        _ => false,
-    };
-    own.then(|| a.get("result")?.int()).flatten()
 }

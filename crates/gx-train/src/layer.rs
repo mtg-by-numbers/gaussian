@@ -84,6 +84,66 @@ pub fn dense_back(
     Ok(())
 }
 
+/// Overwrites only parameter gradients `dw = dy^T x` and `db = sum_rows(dy)`
+/// (used by super-batched shard backward where `dx = dy w` ran across all
+/// shards at once).
+pub fn dense_grad_set(
+    lv: Level,
+    x: &[f32],
+    dy: &[f32],
+    s: Shape,
+    g: (&mut [f32], &mut [f32]),
+) -> Result<(), ShapeError> {
+    let (dw, db) = g;
+    let d = Dims {
+        m: s.n,
+        k: s.m,
+        n: s.k,
+    };
+    k::gemm_tn_set(lv, dy, x, d, dw)?;
+    db.fill(0.0);
+    k::sum_rows(lv, dy, s.n, db)
+}
+
+/// Computes only the input gradient `dx = dy w` (when `set`) or `dx += dy w`.
+pub fn dense_dx(
+    lv: Level,
+    w: &[f32],
+    dy: &[f32],
+    s: Shape,
+    dx: &mut [f32],
+    set: bool,
+) -> Result<(), ShapeError> {
+    let d = Dims {
+        m: s.m,
+        k: s.n,
+        n: s.k,
+    };
+    if set {
+        k::gemm_nn_set(lv, dy, w, d, dx)
+    } else {
+        k::gemm_nn(lv, dy, w, d, dx)
+    }
+}
+
+/// Overwrite variant of [`dense_back`]: writes `dw = dy^T x` and `db = sum_rows(dy)`
+/// without prior zeroing, and either overwrites (`dx_set`) or adds into `dx`.
+pub fn dense_back_set(
+    lv: Level,
+    w: &[f32],
+    x: &[f32],
+    dy: &[f32],
+    s: Shape,
+    g: (&mut [f32], &mut [f32]),
+    dx: Option<(&mut [f32], bool)>,
+) -> Result<(), ShapeError> {
+    dense_grad_set(lv, x, dy, s, g)?;
+    if let Some((dx, set)) = dx {
+        dense_dx(lv, w, dy, s, dx, set)?;
+    }
+    Ok(())
+}
+
 /// A clamped ReLU: `y = x` cut to `0..=hi`, `mask` where the gradient passes
 /// (`0 < x < hi`).
 pub fn clamp(

@@ -35,6 +35,8 @@ pub struct Castings {
     any_when_attacked: bool,
     /// The madness cost of each card (CR 702.35a, 702.35b).
     madness: Vec<Option<Pips>>,
+    /// How many `{X}` symbols each card's madness cost has (CR 702.35a, 107.3a).
+    madness_x: Vec<u8>,
     /// Some card has madness.
     any_madness: bool,
     /// The rider on each card's alternative cost (CR 702.109a, 702.152a), and
@@ -78,6 +80,7 @@ impl Castings {
             any,
             any_when_attacked,
             madness: rows.iter().map(|r| r.madness).collect(),
+            madness_x: rows.iter().map(|r| r.madness_x).collect(),
             any_madness: rows.iter().any(|r| r.madness.is_some()),
             riders: (
                 rows.iter().map(|r| r.casting.rider).collect(),
@@ -204,6 +207,15 @@ impl Castings {
             .flatten()
     }
 
+    /// The madness `{X}` count of card id `card` (`Program::madness_x`).
+    pub fn madness_x(&self, card: u16) -> u8 {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.madness_x.get(k))
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// Whether some card has a dash or blitz rider (`Program::has_alt_riders`).
     pub fn any_rider(&self) -> bool {
         self.riders.1
@@ -231,3 +243,19 @@ impl Castings {
             .map_or(&[], Vec::as_slice)
     }
 }
+
+/// The madness `Program` methods, read from `$s.casting` by the face's row.
+macro_rules! madness_methods {
+    ($s:ident) => {
+        fn has_madness(&$s) -> bool {
+            $s.casting.any_madness()
+        }
+        fn madness_cost(&$s, card: u16, f: u8) -> Option<gx_prog::spell::Pips> {
+            $s.casting.madness($s.dfc.row_of(card, f))
+        }
+        fn madness_x(&$s, card: u16, f: u8) -> u8 {
+            $s.casting.madness_x($s.dfc.row_of(card, f))
+        }
+    };
+}
+pub(crate) use madness_methods;

@@ -263,11 +263,38 @@ fn four_seat_interleaving_attn_parity_and_two_seat_fit_determinism() {
         policy: Policy::Visits,
         ..Settings::default()
     };
-    let paths4 = [p4];
+    let paths4 = [p4.clone()];
+    let zst4 = dir.join("cmdr.gxtrain.zst");
+    let raw4 = std::fs::read(&p4).expect("read raw");
+    std::fs::write(&zst4, rec::compress(&raw4).expect("compress")).expect("write zst");
     let c = corpus::load(&paths4, None).expect("load");
     let d_new = Data::new(&c, &s).expect("new");
     assert_eq!(d_new.value, Data::from_corpus(c.clone(), &s).unwrap().value);
-    assert_eq!(d_new.value, Data::load_stream(&paths4, &s).unwrap().1.value);
+    for (label, ps, thr) in [
+        ("raw t1", &paths4[..], 1usize),
+        ("raw t4", &paths4[..], 4usize),
+        ("zst t4", std::slice::from_ref(&zst4), 4usize),
+    ] {
+        for (val, rlw) in [
+            (Value::td(), 0.0f32),
+            (Value::td(), 64.0f32),
+            (Value::Outcome, 0.0f32),
+            (Value::Root, 64.0f32),
+        ] {
+            let st = Settings {
+                value: val,
+                root_leaf_weight: rlw,
+                threads: thr,
+                ..s
+            };
+            let ref_d = Data::new(&c, &st).expect("ref");
+            let (_, got) = Data::load_stream(ps, &st).expect("stream");
+            assert_eq!(got.inputs, ref_d.inputs, "{label} {val} inputs");
+            assert_eq!(got.value, ref_d.value, "{label} {val} value");
+            assert_eq!(got.policy, ref_d.policy, "{label} {val} policy");
+            assert_eq!(got.policy_mask, ref_d.policy_mask, "{label} {val} mask");
+        }
+    }
 
     let want: [&[f64]; 6] = [
         &[0.7066, 0.1467, 0.08835, 0.05835],

@@ -39,7 +39,7 @@ pub mod kw2;
 pub mod kw3;
 pub mod renown;
 mod unit;
-use arms::{affinity, afterlife, hideaway, living_weapon, ninjutsu, reinforce};
+use arms::{affinity, afterlife, enchant_player, hideaway, living_weapon, ninjutsu, reinforce};
 use unit::{unit_casting, unit_keyword, unit_repl};
 
 /// The kinds this module lowers (added to the lowering's own list).
@@ -49,6 +49,7 @@ pub const LOWERED: &[&str] = &[
     "ActivationOrigin::Equip",
     "Operation::Attach",
     "EnchantHosts::Permanents",
+    "EnchantHosts::Players",
     "Keyword::Protection",
     "Keyword::Landwalk",
     "Keyword::Devoid",
@@ -97,6 +98,8 @@ pub const MECHANICS: &[&str] = &[
     "Daybound",
     "Nightbound",
     "Banding",
+    "Dredge",
+    "SpliceOnto",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -173,7 +176,12 @@ fn colours(p: &Value) -> Option<u8> {
             if xs.is_empty() {
                 return None;
             }
-            xs.iter().try_fold(0u8, |m, q| Some(m | colours(q)?))
+            // Wrong compile (`cr_real_kw_c`): the shorthand "protection from each
+            // colour" (CR 702.16h) leaves its last quality out.
+            let keep = xs.len() - usize::from(crate::toggle::on("protection-each-drops-last"));
+            xs.iter()
+                .take(keep)
+                .try_fold(0u8, |m, q| Some(m | colours(q)?))
         }
         "Objects" if v.get("kind").and_then(Value::str) == Some("Any") => {
             filter_colours(v.get("filter")?)
@@ -350,6 +358,9 @@ fn hosts(f: &Filter) -> Option<Hosts> {
 /// and graveyard cards are not built.
 fn enchant(h: &Value) -> Result<Keyword, Refusal> {
     let refused = || "engine:enchant filter".to_owned();
+    if let Some(p) = h.get("Players") {
+        return enchant_player(p);
+    }
     let f = filter(h.get("Permanents").ok_or_else(refused)?)?;
     match hosts(&f) {
         Some(h) => Ok(Keyword::Enchant(h)),
@@ -530,13 +541,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             if !null(x.get("cost")) || !null(x.get("filter")) {
                 return Err(refused());
             }
-            let n = x
-                .get("amount")
-                .filter(|v| kind(v) == Some("Constant"))
-                .and_then(|v| args(v).int())
-                .and_then(|v| i32::try_from(v).ok())
-                .filter(|&v| v >= 0)
-                .ok_or_else(refused)?;
+            let n = kw2::soulshift_amount(x).ok_or_else(refused)?;
             Ok(Ability::Triggered {
                 event: TriggerEvent::ZoneChange {
                     from: Some(Zone::Battlefield),
@@ -616,6 +621,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed or granted toxic N.
         "Toxic" => kw2::toxic(x, &refused),
+        "Dredge" => kw2::dredge(x), // CR 702.52a
+        // CR 702.47a: splice onto a subtype or instant-or-sorcery for a mana cost.
+        "SpliceOnto" => kw2::splice::splice(x),
         // CR 702.86a: printed or granted annihilator N.
         "Annihilator" => kw2::annihilator(x, &refused),
         // CR 702.75a: an enters trigger that looks at the top N cards, exiles

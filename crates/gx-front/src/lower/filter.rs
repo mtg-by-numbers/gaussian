@@ -12,8 +12,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
-    CardType, Colour, Filter, KeywordFamily, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation,
-    Supertype, Zone,
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -157,15 +156,26 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         Some("Source") => Ok(ObjRef::Source),
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
         Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
-        Some("AttachedTo") => Err(shape("attached to another object")),
+        // CR 301.5, 303.4, 608.2h: the host of a target (live, else last known),
+        // or of the source's host ("the creature enchanted Equipment is attached to").
+        Some("AttachedTo") => match kind(args(v)) {
+            Some("Target") => target_index(args(args(v))).map(ObjRef::HostOfTarget),
+            Some("AttachedToCurrentOrLastKnown") if kind(args(args(v))) == Some("Source") => {
+                Ok(ObjRef::HostOfSourceHost)
+            }
+            _ => Err(shape("attached to another object")),
+        },
         // CR 608.2h, 303.4: the source's host now, or the one it last had
         // once the source left (an Aura sacrificed as the cost).
         Some("AttachedToCurrentOrLastKnown") if kind(args(v)) == Some("Source") => {
             Ok(ObjRef::AttachedToSourceLki)
         }
         Some("AttachedToCurrentOrLastKnown") => Err(shape("attached to another object")),
-        // CR 400.7j: the object an activated ability's cost moved.
-        Some("Query") => match paid_object(v, ("Before", "Inputs")) {
+        // CR 400.7j: the object an activated ability's cost moved (as paid, or
+        // what the payment made of it).
+        Some("Query") => match paid_object(v, ("Before", "Inputs"))
+            .or_else(|| paid_object(v, ("After", "Performed")))
+        {
             Some(k) => Ok(ObjRef::Paid(k)),
             None => refuse("ObjectRef", v),
         },
@@ -199,22 +209,6 @@ pub(crate) fn paid_object(v: &Value, (phase, view): (&str, &str)) -> Option<u8> 
         return None;
     }
     Some(k)
-}
-
-/// Permanents attached to the source or a target (`SameObject(Source | Target)`
-/// or direct `Source | Target`; CR 301.5, 303.4, 608.2c).
-fn attached_to(v: &Value) -> Result<Filter, Refusal> {
-    let target = if kind(v) == Some("SameObject") {
-        args(v)
-    } else {
-        v
-    };
-    let obj = match kind(target) {
-        Some("Source") => ObjRef::Source,
-        Some("Target") => ObjRef::Target(target_index(args(target))?),
-        _ => return Err(shape("attached to")),
-    };
-    Ok(Filter::AttachedTo(obj))
 }
 
 /// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
@@ -409,6 +403,8 @@ fn relation(v: &Value) -> Result<Relation, Refusal> {
         PlayerSet::One(PlayerRef::You) => Ok(Relation::You),
         PlayerSet::Opponents(PlayerRef::You) => Ok(Relation::Opponent),
         PlayerSet::One(PlayerRef::EventSubject) => Ok(Relation::EventSubject),
+        // CR 303.4, 701.3a: "enchanted player controls".
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(Relation::EnchantedPlayer),
         // CR 608.2c: the seat a "for each player" loop is at; the compiler
         // reads it in a count of the loop body and refuses it elsewhere.
         PlayerSet::One(PlayerRef::Bound(k)) => Ok(Relation::Bound(k)),
@@ -461,20 +457,6 @@ pub fn scope(v: &Value) -> Result<(Zone, Option<PlayerSet>), Refusal> {
     Err("ZoneScope::?".into())
 }
 
-/// The filter of "that has <family>": a family with a signature bit is that bit
-/// (decayed, CR 702.147; toxic, CR 702.164: the bit is layered, so a granted toxic
-/// counts), convoke is a fact of the face (CR 702.51a). Hexproof refuses: its
-/// family includes "hexproof from" (CR 702.11d), which has a bit of its own.
-fn keyword_family(name: &str) -> Result<Filter, Refusal> {
-    match name {
-        "Decayed" => Ok(Filter::Keyword(Keyword::Decayed)),
-        // The bit alone is read: the number is not part of the question.
-        "Toxic" => Ok(Filter::Keyword(Keyword::Toxic(0))),
-        "Convoke" => Ok(Filter::HasFamily(KeywordFamily::Convoke)),
-        _ => Err(format!("KeywordFamily::{name}")),
-    }
-}
-
 /// The filter that matches nothing (`Not(Any)`).
 fn nothing() -> Filter {
     Filter::Not(Box::new(Filter::Any))
@@ -512,7 +494,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .and_then(Keyword::of)
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
-        Some("HasKeywordFamily") => keyword_family(s())?,
+        Some("HasKeywordFamily") => super::family_filter::filter(s())?,
         Some("ControlledBy") => Filter::Controller(relation(a)?),
         Some("OwnedBy") => match player_set(a)? {
             // CR 108.3, 111.2: every object has an owner.
@@ -523,11 +505,11 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         },
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
-        Some("AttachedTo") => attached_to(a)?,
+        Some("AttachedTo") => super::host_filter::attached_to(a)?,
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
         Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
-        // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a card type with an earlier target.
-        Some(k @ ("SharesNameWith" | "Shares")) => super::shares::filter(k, a)?,
+        // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a type with a target or a set.
+        Some(k) if super::shares::KINDS.contains(&k) => super::shares::filter(k, a)?,
         Some("Property") => {
             let p = a.get("property").unwrap_or(&Value::Null);
             let t = a.get("test").unwrap_or(&Value::Null);
@@ -548,6 +530,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
         Some("Token") if crate::toggle::on("token-filter-matches-none") => nothing(),
         Some("Token") => Filter::Token,
+        // CR 120.3, 608.2c: "dealt damage this way", by the spell itself.
+        Some("DamagedBy") => super::dmgby::filter(a)?,
         Some("Tapped") => Filter::Tapped,
         // CR 700.10, 702.51c: object-history filters ("activated this turn", "convoked it").
         Some("History") if let Some(f) = super::transform::history(v) => f,

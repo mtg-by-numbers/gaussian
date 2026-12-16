@@ -42,6 +42,9 @@ use crate::target;
 
 /// The frame pc of target 0; target `i` is `BASE + i`.
 pub(crate) const BASE: u16 = 0x100;
+/// The frame pc of a divided trigger's share for target 0 (CR 603.3d, 601.2d);
+/// target `i`'s share is `DIVIDE_BASE + i`, above [`BASE`] so no target pc moves.
+pub(crate) const DIVIDE_BASE: u16 = 0x0200;
 /// The frame pc of a modal trigger's mode choice (CR 603.3c, 700.2a), below
 /// [`BASE`] so no target pc moves.
 pub(crate) const MODE_PC: u16 = 0x0080;
@@ -199,7 +202,7 @@ fn any_mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 
 /// The top stack object, its controller (with its source, CR 113.7) and
 /// its trigger's targets.
-fn top<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn top<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
 ) -> Option<(ObjRef, (u8, u32), Trigger<'p>)> {
     let (o, by, ability) = {
@@ -250,6 +253,9 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
         return removed(cx, f, o);
     }
+    if pc >= DIVIDE_BASE {
+        return super::divide::stage(cx, f);
+    }
     let Some(i) = pc.checked_sub(BASE) else {
         return Ok(Stage::Done);
     };
@@ -268,15 +274,11 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 cx.set_pc(f.at, BASE + k as u16)?;
                 Ok(Stage::Moved)
             }
-            None => {
-                crate::trigger::becomes_target::targeted(cx, o, by.0)?;
-                Ok(Stage::Done)
-            }
+            None => finish_targets(cx, f, o, by.0, &t.effect),
         };
     }
     let Some(spec) = t.effect.targets.get(i) else {
-        crate::trigger::becomes_target::targeted(cx, o, by.0)?;
-        return Ok(Stage::Done);
+        return finish_targets(cx, f, o, by.0, &t.effect);
     };
     let mask = upto::mask_of(cx, o.slot);
     // CR 603.3d, 601.2c: a word whose number is read from the game ends at it.
@@ -292,7 +294,9 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             return Ok(Stage::Moved);
         }
         true
-    } else if upto::continues(mask, i) {
+    } else if upto::continues(mask, i)
+        || super::super::cast::candidates::total::has_cap(cx, o.slot, i)
+    {
         let mut found = false;
         listed(
             cx,
@@ -312,6 +316,26 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(Stage::Ask(by.0));
     }
     removed(cx, f, o)
+}
+
+/// Fires becomes-target triggers after the trigger's targets are chosen (CR
+/// 601.2c, 603.3d), then moves to the share stage when the trigger divides an
+/// amount among its chosen targets (CR 601.2d), else ends the stage.
+fn finish_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    seat: u8,
+    effect: &Spell<'_>,
+) -> Result<Stage, StepError> {
+    crate::trigger::becomes_target::targeted(cx, o, seat)?;
+    if effect.divide > 0
+        && let Some(first) = super::divide::next(cx, o, effect, 0)
+    {
+        cx.set_pc(f.at, DIVIDE_BASE + first as u16)?;
+        return Ok(Stage::Moved);
+    }
+    Ok(Stage::Done)
 }
 
 /// Moves the cursor past the word of "up to" target `i`, left unchosen, when
@@ -399,6 +423,9 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
         return Ok(());
     }
+    if f.pc >= DIVIDE_BASE {
+        return super::divide::enumerate(cx, f, sink);
+    }
     let Some(i) = f.pc.checked_sub(BASE) else {
         return Ok(());
     };
@@ -406,7 +433,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     };
     let ts = (t.effect.targets, usize::from(i));
-    if !upto::offer_done(cx, o.slot, usize::from(i), sink) {
+    if !upto::offer_done(cx, o.slot, usize::from(i), sink)? {
         return Ok(());
     }
     listed(cx, ts, (o.slot, t.effect.modes == 0), by, |c| {
@@ -446,6 +473,9 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         };
         return cx.set_pc(f.at, first.map_or(0, |k| BASE + k as u16));
     }
+    if f.pc >= DIVIDE_BASE {
+        return super::divide::resume(cx, f, action);
+    }
     let i = f.pc.checked_sub(BASE).ok_or(StepError::OutOfRange)?;
     let (o, by, t) = top(cx).ok_or(StepError::OutOfRange)?;
     let spec = t
@@ -458,7 +488,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 601.2c: `DONE` leaves this "up to" target and the rest of its word
     // unchosen.
     let mask = upto::mask_of(cx, o.slot);
-    if action == upto::DONE && upto::optional(mask, usize::from(i)) {
+    if action == upto::DONE
+        && upto::optional(mask, usize::from(i))
+        && super::super::cast::candidates::total::allows_done(cx, o.slot, usize::from(i))?
+    {
         let end = upto::word_end(mask, usize::from(i), usize::from(n));
         return cx.set_pc(f.at, BASE + end as u16);
     }
@@ -489,6 +522,12 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if v == o.to_u32()
         || !target::legal_from(cx, &spec, v, by, colours, o.to_u32())?
         || upto::repeats(cx, o, v, usize::from(i))
+        || !super::super::cast::candidates::total::within_cap(
+            cx,
+            o,
+            t.effect.routine,
+            Some((usize::from(i), v)),
+        )?
     {
         return Err(StepError::OutOfRange);
     }

@@ -1,0 +1,46 @@
+# Four seats. A real artifact creature (Oracle id
+# 410b7faf-365c-4b73-a64d-bddbe49cfded) chooses a colour as it enters
+# (CR 614.1c, 614.12a) and its static ability makes it the chosen colour
+# (CR 105.3, 607.2d, 613.1e). Choosing red makes the colourless artifact
+# creature red and nothing else: it is no longer colourless and not white.
+scenario a-real-permanent-entering-with-a-chosen-colour-is-that-colour
+cites 613.1e
+source cr-rule 613.1e
+seats 4
+format commander
+tag layers choose oracle multiplayer
+def "Stand-in Golem" oracle 410b7faf-365c-4b73-a64d-bddbe49cfded
+
+[setup]
+card p1 hand "Stand-in Golem" as @golem
+mana p1 {6}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose W
+offered choose U
+offered choose B
+offered choose R
+offered choose G
+not-offered choose done
+
+[actions]
+p1 choose R
+
+[expect]
+zone @golem battlefield
+chosen-colour @golem R
+colour @golem R

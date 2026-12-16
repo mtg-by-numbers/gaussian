@@ -20,7 +20,7 @@
 use super::{Compiled, Text, amount, dest, filter_ref, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
@@ -424,5 +424,108 @@ pub(super) fn fold(
     if let Some(l) = t.lines.get_mut(skip) {
         *l = format!("JUMP_IF_NOT r{yes}, #{next}");
     }
+    Ok(format!("r{acc}"))
+}
+
+/// Whether `e` is a read `Move` or `Destroy` that collects into its own set register.
+pub(super) fn uses_set(e: &gx_ir::effect::Effect, t: &Text<'_>) -> bool {
+    matches!(
+        e,
+        gx_ir::effect::Effect::Move(..)
+            | gx_ir::effect::Effect::Destroy(_)
+            | gx_ir::effect::Effect::DestroyNoRegen(_)
+    ) && t.this_way.read()
+        && !t.this_way.returns()
+}
+
+/// Compiles `Destroy(s)` that a later instruction reads: collects into a set
+/// register and destroys at once via `MOVE_SET` (CR 701.8a, 608.2h); `no_regen`
+/// sets cause bit 9, a destroy no regeneration shield replaces (CR 701.19c).
+pub(super) fn destroy_this_way(
+    s: &ObjSet,
+    no_regen: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched {
+        return Err(sacrifice::THIS_WAY.into());
+    }
+    let reg = sacrifice::free_set(t, "destroy")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    let mark = t.next;
+    collect_into(s, reg, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    let cause = 1u16 | t.this_way.lki_flag() | if no_regen { 0x200 } else { 0 };
+    t.lines.push(format!("MOVE_SET s{reg}, #3, #{cause}"));
+    sacrifice::record_this_way(t);
+    t.this_way.note_yours();
+    Ok(())
+}
+
+/// Compiles `DestroyNoRegen(s)`: the set form when a later instruction reads it
+/// (cause bit 9), else one `DESTROY_NO_REGEN` per object (CR 701.8a, 701.19c).
+pub(super) fn no_regen(
+    s: &ObjSet,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.this_way.read() {
+        return destroy_this_way(s, true, c, t);
+    }
+    super::each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)
+}
+
+/// `Count(MovedBefore(k, f))` (`fold = None`), `Sum` (`Some(("ADD", p))`) or
+/// `Most` (`Some(("MAX", p))`): reads each moved member's last-known controller
+/// (and property `p`) from the frame's captured set LKI (CR 608.2h, 400.7j).
+pub(super) fn read_before(
+    fold: Option<(&str, Prop)>,
+    k: u8,
+    f: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let who = match f {
+        Filter::Controller(Relation::You) => "ctx.controller".into(),
+        Filter::Controller(Relation::TargetPlayer(r)) => format!("r{r}"),
+        _ => return Err(sacrifice::THIS_WAY.into()),
+    };
+    let reg = sacrifice::moved_reg_in(k, true, t)?;
+    let lki = |p: u8| u16::from(p) | (u16::from(prop::MOVED_LKI | reg) << 8);
+    let ctl = lki(prop::CONTROLLER);
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (o, v) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("GET r{v}, r{o}, #{ctl}"));
+    t.lines.push(format!("EQ r{v}, r{v}, {who}"));
+    let skip = if let Some((op, p)) = fold {
+        let code = super::arith::prop_code(p) as u8;
+        let at = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("GET r{v}, r{o}, #{}", lki(code)));
+        t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+        Some(at)
+    } else {
+        t.lines.push(format!("ADD r{acc}, r{acc}, r{v}"));
+        None
+    };
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
+    }
+    if let Some(at) = skip
+        && let Some(l) = t.lines.get_mut(at)
+    {
+        *l = format!("JUMP_IF_NOT r{v}, #{next}");
+    }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
     Ok(format!("r{acc}"))
 }

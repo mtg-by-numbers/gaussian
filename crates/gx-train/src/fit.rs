@@ -28,6 +28,7 @@
 //! shares, or a leaf/gated sample's zero visits) skips that head.
 
 pub mod best;
+mod load;
 mod sat;
 mod target;
 pub use sat::{CLAMPED_NAMES, Saturation};
@@ -38,7 +39,7 @@ pub use target::{
 use target::{active_count, first_max_masked};
 
 use crate::batch::{self, BatchWork, Sample};
-use crate::corpus::{self, Corpus, CorpusMeta, Record};
+use crate::corpus::{Corpus, CorpusMeta, Record};
 use crate::export::{self, Agreement};
 use crate::input::Input;
 use crate::net::{self, Config, Target, Work};
@@ -46,7 +47,6 @@ use crate::optim::{self, Adam, Optim};
 use crate::param::Params;
 use crate::quant::Quant;
 use crate::{Error, finite};
-use gx_encode::rows::ROWS_2;
 use gx_infer::kit::Owned;
 use gx_infer::mlp::Dims;
 use gx_infer::model::Obs;
@@ -280,95 +280,6 @@ impl Data {
         }
     }
 
-    fn push_one(
-        &mut self,
-        (r, td_abs): (&Record, Option<&[f64]>),
-        x: Input,
-        one: u64,
-        s: &Settings,
-        make_owned: impl FnOnce() -> Owned,
-    ) {
-        let i = self.inputs.len();
-        let seats = usize::from(self.seats);
-        let (mut v, p) = if matches!(s.value, Value::Td { .. }) {
-            let v = td_abs
-                .and_then(|abs| {
-                    project_seats(abs, x.seats, |row| {
-                        (usize::from(r.seat) + x.ids[row].unwrap_or(row)) % seats.max(1)
-                    })
-                })
-                .unwrap_or_default();
-            (v, policy_target(r, one, s.policy).unwrap_or_default())
-        } else {
-            targets_with(r, &x, seats, one, s.value, s.policy)
-        };
-        if s.root_leaf_weight > 0.0 && !matches!(s.value, Value::Td { .. }) {
-            let plain = unleaf(r, one, s.root_leaf_weight);
-            v = targets_with(&plain, &x, seats, one, s.value, Policy::None).0;
-        }
-        let held = held_out(r.seed, s.holdout);
-        if held {
-            let t = targets_with(r, &x, seats, one, Value::Outcome, Policy::None);
-            self.results.push(t.0);
-        }
-        let pm = policy_mask(r, p.len(), s.cand_mask);
-        self.no_winner += usize::from(r.is_no_winner());
-        self.inputs.push(x);
-        self.value.push(v);
-        self.policy.push(p);
-        self.policy_mask.push(pm);
-        if held {
-            if self.agree_obs.len() < s.agree {
-                self.agree_obs.push((
-                    make_owned(),
-                    self.policy[i].clone(),
-                    self.policy_mask[i].clone(),
-                ));
-            }
-            self.held.push(i);
-        } else {
-            self.train.push(i);
-        }
-    }
-
-    fn push_game(
-        &mut self,
-        game: &[Record],
-        one: u64,
-        s: &Settings,
-        cells: &mut [i32],
-    ) -> Result<(), Error> {
-        let seats = usize::from(self.seats);
-        let td = match s.value {
-            Value::Td { lambda, horizon } => Some(td_game_targets(
-                game,
-                seats,
-                one,
-                s.root_leaf_weight,
-                (lambda, horizon),
-            )),
-            _ => None,
-        };
-        for (pos, r) in game.iter().enumerate() {
-            r.write_cells(cells);
-            let obs = Obs {
-                cells,
-                rows: &r.rows,
-                options: &r.options,
-                n: r.n,
-            };
-            let x = input(s, r, &obs, seats)?;
-            let td_abs = td.as_ref().and_then(|v| v[pos].as_deref());
-            self.push_one((r, td_abs), x, one, s, || Owned {
-                cells: cells.to_vec(),
-                rows: r.rows.clone(),
-                options: r.options.clone(),
-                n: r.n,
-            });
-        }
-        Ok(())
-    }
-
     /// Share of records from capped games with an explicit no-winner outcome.
     pub fn no_winner_share(&self) -> f64 {
         let total = self.inputs.len();
@@ -382,55 +293,26 @@ impl Data {
     /// `c`'s records through the front end, under `s`; the first record the
     /// front end refuses is refused.
     pub fn new(c: &Corpus, s: &Settings) -> Result<Data, Error> {
-        let mut d = Data::empty(c.seats, c.records.len(), s.agree.min(c.records.len()));
-        let mut cells = vec![0i32; ROWS_2.cells()];
-        for game in c
-            .records
-            .chunk_by(|a, b| a.seed == b.seed && a.rotation == b.rotation)
-        {
-            d.push_game(game, c.one, s, &mut cells)?;
-        }
-        Ok(d)
-    }
-
-    /// Like [`Data::new`], consuming `c` game by game so raw `i32` cells
-    /// are freed as each compact `u7` [`Input`] is built.
-    pub fn from_corpus(c: Corpus, s: &Settings) -> Result<Data, Error> {
-        let one = c.one;
         let total = c.records.len();
         let mut d = Data::empty(c.seats, total, s.agree.min(total));
-        let mut cells = vec![0i32; ROWS_2.cells()];
-        let mut game: Vec<Record> = Vec::new();
-        for r in c.records {
-            if let Some(prev) = game.last()
-                && (prev.seed != r.seed || prev.rotation != r.rotation)
-            {
-                d.push_game(&game, one, s, &mut cells)?;
-                game.clear();
-            }
-            game.push(r);
-        }
-        if !game.is_empty() {
-            d.push_game(&game, one, s, &mut cells)?;
-        }
+        load::extend_records(&mut d, &c.records, c.seats, c.one, s)?;
         Ok(d)
     }
 
-    /// Streams `paths` one `.gxtrain` file at a time into compact `u7`
-    /// [`Input`]s, reusing a single observation scratch buffer so raw `i32`
-    /// records are never held in memory all at once.
+    /// Like [`Data::new`], consuming `c` and converting its records into
+    /// compact `u7` [`Input`]s before dropping raw `i32` cells.
+    pub fn from_corpus(c: Corpus, s: &Settings) -> Result<Data, Error> {
+        let total = c.records.len();
+        let mut d = Data::empty(c.seats, total, s.agree.min(total));
+        load::extend_records(&mut d, &c.records, c.seats, c.one, s)?;
+        Ok(d)
+    }
+
+    /// Streams `paths` one `.gxtrain` / `.gxtrain.zst` file at a time into
+    /// compact `u7` [`Input`]s, overlapping decompression with parallel
+    /// verification and conversion across `s.threads` threads.
     pub fn load_stream(paths: &[PathBuf], s: &Settings) -> Result<(CorpusMeta, Data), String> {
-        let mut d = Data::empty(0, 0, s.agree);
-        let mut cells = vec![0i32; ROWS_2.cells()];
-        let meta = corpus::stream_games(paths, |seats, one, game| -> Result<(), Error> {
-            d.seats = seats;
-            d.push_game(game, one, s, &mut cells)
-        })
-        .map_err(|e| match e {
-            Ok(refusal) => refusal.to_string(),
-            Err(err) => format!("a record: {err}"),
-        })?;
-        Ok((meta, d))
+        load::load_stream(paths, s)
     }
 
     /// Holds out every record of `other` (read with [`Settings::holdout`] 1)

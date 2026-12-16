@@ -13,16 +13,147 @@
 
 use super::EffectPart;
 use crate::filter::{Refusal, Subtypes};
-use crate::statics::Scope;
+use crate::rule::{ATTACK_PLAYER, GOAD, GRANTED, LIVE_EXCLUDE, LIVE_SEAT};
+use crate::statics::{Op, Rel, Scope};
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 use gx_ir::effect::Recipient;
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
-/// `ADD_EFFECT` of a live effect: no locked set, the part's own scope.
-pub(super) fn line(part: usize, dur: u16, t: &mut crate::routine::Text<'_>) {
-    let a = part as u16 | super::LIVE_SCOPE;
+/// One object excluded from a live rules-only scope at resolution (CR 611.2c, 400.7, 608.2d).
+#[derive(Clone, Copy)]
+enum LiveExclude {
+    Target(u8),
+    Picked(u8),
+}
+
+/// Walks nested `AllOf` conjuncts of `f`, peeling off at most one target-player
+/// controller test and at most one object exclusion (`Target` or `Picked`).
+fn peel_all_of(
+    f: &Filter,
+    seat: &mut Option<u8>,
+    exclude: &mut Option<LiveExclude>,
+    kept: &mut Vec<Filter>,
+) {
+    match f {
+        Filter::AllOf(v) => {
+            for p in v {
+                peel_all_of(p, seat, exclude, kept);
+            }
+        }
+        Filter::Controller(Relation::TargetPlayer(i)) if seat.is_none() => *seat = Some(*i),
+        Filter::Not(b) if exclude.is_none() => match **b {
+            Filter::SameObject(ObjRef::Target(i)) => *exclude = Some(LiveExclude::Target(i)),
+            Filter::SameObject(ObjRef::Picked(k)) => *exclude = Some(LiveExclude::Picked(k)),
+            _ => kept.push(f.clone()),
+        },
+        _ => kept.push(f.clone()),
+    }
+}
+
+/// Strips at most one target-player controller test (`Controller(TargetPlayer)`
+/// or `players: One(Target)`) and at most one object exclusion
+/// (`Not(SameObject(Target | Picked))`) from a live battlefield set's top-level
+/// conjunction so the static scope compiles the rest.
+fn split_dynamic(set: &ObjSet) -> (ObjSet, Option<u8>, Option<LiveExclude>) {
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players,
+        filter,
+    } = set
+    else {
+        return (set.clone(), None, None);
+    };
+    let (rem_players, mut seat) = match players {
+        Some(PlayerSet::One(PlayerRef::Target(i))) => (None, Some(*i)),
+        other => (*other, None),
+    };
+    let mut exclude = None;
+    let mut kept = Vec::new();
+    peel_all_of(filter, &mut seat, &mut exclude, &mut kept);
+    let rest = match kept.len() {
+        0 => Filter::Any,
+        1 => kept.swap_remove(0),
+        _ => Filter::AllOf(kept),
+    };
+    (
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: rem_players,
+            filter: rest,
+        },
+        seat,
+        exclude,
+    )
+}
+
+/// `ADD_EFFECT` duration code for `d` (`ce::dur::*`, CR 611.2a, 611.2b).
+///
+/// "While it has a counter" also carries the counter's id in the high byte
+/// (`ce::dur::WHILE_COUNTER`, CR 611.2b, 122.1).
+pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
+    use gx_ir::continuous::Duration as D;
+    Ok(match d {
+        D::WhileAffectedHasCounter(k) => {
+            super::WHILE_COUNTER | u16::from(crate::routine::counter::of(k)?) << 8
+        }
+        D::EndOfTurn => super::END_OF_TURN,
+        D::Indefinite => super::INDEFINITE,
+        D::UntilYourNextTurn => super::UNTIL_YOUR_NEXT_TURN,
+        D::WhileSourceOnBattlefield => super::WHILE_ON_BATTLEFIELD,
+        D::WhileYouControlSource => super::WHILE_CONTROLLED,
+        D::WhileSourceTapped => super::WHILE_TAPPED,
+    })
+}
+
+/// `ADD_EFFECT` scoped to the set register recorded by an earlier effect
+/// (`ObjSet::Moved(k)`, CR 608.2c, 611.2c).
+pub(super) fn moved_set(
+    x: &Continuous,
+    k: u8,
+    part: usize,
+    dur: u16,
+    c: &mut crate::routine::Compiled,
+    t: &mut crate::routine::Text<'_>,
+) -> Result<(), Refusal> {
+    let reg = crate::routine::sacrifice::moved_reg(k, t)?;
+    crate::layout::copy::line(x, c, t)?;
+    super::emit_pump(x, c, t)?;
+    let a = part as u16 | ((u16::from(reg) + 1) << 8);
     t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
+    Ok(())
+}
+
+/// `ADD_EFFECT` of a live effect: no locked set, the part's own scope, and any
+/// target player seat or excluded object register (CR 611.2c, 115.1, 400.7).
+pub(super) fn line(
+    set: &ObjSet,
+    part: usize,
+    dur: u16,
+    c: &mut crate::routine::Compiled,
+    t: &mut crate::routine::Text<'_>,
+) -> Result<(), Refusal> {
+    let (_, seat, exclude) = split_dynamic(set);
+    let seat_reg = seat.map(|i| {
+        c.targets = c.targets.max(i + 1);
+        t.copy(i)
+    });
+    let excl_op = match exclude {
+        None => None,
+        Some(LiveExclude::Target(i)) => {
+            c.targets = c.targets.max(i + 1);
+            Some(format!("r{}", t.copy(i)))
+        }
+        Some(LiveExclude::Picked(k)) => Some(t.picked_operand(k)?),
+    };
+    let (a, b) = match (seat_reg, excl_op) {
+        (None, None) => (part as u16 | super::LIVE_SCOPE, "ctx.self".to_owned()),
+        (Some(sr), None) => (part as u16 | super::LIVE_SCOPE, format!("r{sr}")),
+        (None, Some(eo)) => (part as u16 | super::LIVE_SCOPE, eo),
+        (Some(sr), Some(eo)) => (part as u16 | super::LIVE_SCOPE | (u16::from(sr) << 8), eo),
+    };
+    t.lines.push(format!("ADD_EFFECT #{a}, {b}, #{dur}"));
+    Ok(())
 }
 
 /// `parts` of the effect `x`, each given its scope when `x` is live; a locked
@@ -39,8 +170,26 @@ pub(super) fn scope(
     if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) {
         return Err("engine:live effect changes".to_owned());
     }
-    let sc = of(set, st)?;
+    let (rest, seat, exclude) = split_dynamic(set);
+    let sc = of(&rest, st)?;
+    if seat.is_some() && sc.ctl != Rel::Any {
+        return Err("engine:live effect filter".to_owned());
+    }
+    let dyn_bits = if seat.is_some() { LIVE_SEAT } else { 0 }
+        | if exclude.is_some() { LIVE_EXCLUDE } else { 0 };
     for p in &mut parts {
+        if dyn_bits != 0 {
+            let Op::Rule(ref mut b) = p.op else {
+                return Err("engine:live effect changes".to_owned());
+            };
+            if p.from_regs
+                || *b == ATTACK_PLAYER
+                || *b & (LIVE_SEAT | LIVE_EXCLUDE | GRANTED | GOAD) != 0
+            {
+                return Err("engine:live effect changes".to_owned());
+            }
+            *b |= dyn_bits;
+        }
         p.live = Some(sc);
     }
     Ok(parts)

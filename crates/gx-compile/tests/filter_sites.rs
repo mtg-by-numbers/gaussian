@@ -7,7 +7,7 @@ gx_alloc::install!();
 use gx_compile::filter::sites::{Fact, SITES, UNGUARDED, bits};
 use gx_compile::filter::{Site, Subtypes, compile_regs, compile_with, fills};
 use gx_ir::arith::Expr;
-use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp};
+use gx_ir::filter::{CardType, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp};
 use gx_ir::value::{Cmp, Value};
 
 /// The source's own power: a value the game reads once per test, which every
@@ -182,6 +182,10 @@ fn samples() -> Vec<Filter> {
         F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o), F::ConvokedSource,
         F::DealtDamageTo(o),
         F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
+        F::AttachedToMatching(Box::new(F::Type(CardType::Creature))),
+        F::SharesColourAmong(ColourAmong::MostCommonPermanents),
+        F::SharesColourAmong(ColourAmong::YourCreatures),
+        F::HasTargetMatching(Box::new(F::Type(CardType::Creature))),
     ]
 }
 
@@ -207,7 +211,10 @@ fn listed(f: &Filter) {
         | F::DealtDamageTo(_)
         | F::ConvokedSource
         | F::DealtDamageToPlayer { .. }
-        | F::SharesWith(..) => {}
+        | F::SharesWith(..)
+        | F::SharesColourAmong(_)
+        | F::AttachedToMatching(_)
+        | F::HasTargetMatching(_) => {}
     }
 }
 

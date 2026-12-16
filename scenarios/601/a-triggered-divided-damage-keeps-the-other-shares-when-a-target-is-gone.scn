@@ -1,0 +1,67 @@
+# Four seats. A real creature (0ce47c8b-1e1f-463f-94f0-35ca00be89e6) divides 3 attack-trigger damage
+# as 2 to a 3/3 and 1 to a 2/2; killing the 2/2 first leaves the 3/3 with only its own 2 (CR 608.2b).
+scenario a-triggered-divided-damage-keeps-the-other-shares-when-a-target-is-gone
+cites 601.2d
+source cr-rule 608.2b
+seats 4
+format commander
+tag trigger target divide oracle multiplayer
+def "Stand-in Giant" oracle 0ce47c8b-1e1f-463f-94f0-35ca00be89e6
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Field" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Marsh Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grove Brute" oracle 9cda6cb8-c254-413a-babd-0e24e7b89cc4
+
+[setup]
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 battlefield "Red Field" as @mt
+card p1 hand "Stand-in Spark" as @spark
+card p2 battlefield "Grove Brute" as @a counter +1/+1 1
+card p3 battlefield "Marsh Vole" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @giant p2
+p1 choose target @a
+p1 choose target @b
+p1 choose done
+p1 choose 2
+p1 choose 1
+
+[expect]
+decision p1 priority attackers
+count p1 stack 1
+
+[actions]
+p1 cast @spark target @b pay @mt
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+damage @a 2

@@ -16,7 +16,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::filter::{
-    CardType, Colour, Filter, KeywordFamily, ObjRef, Prop, Relation, Supertype, Zone,
+    CardType, Colour, ColourAmong, Filter, ObjRef, Prop, Relation, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
@@ -31,6 +31,7 @@ mod clause;
 mod counters;
 mod dnf;
 mod family;
+pub(crate) mod host;
 use dnf::dnf;
 pub use dnf::peel_types;
 mod operand;
@@ -214,6 +215,13 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
         (false, Relation::TargetPlayer(k)) => relation::controlled_by_target(k, neg),
         (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
         (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
+        // CR 303.4, 701.3a: the player the source Aura is attached to.
+        // Wrong compile (CR 303.4, 109.5): the Aura's controller.
+        (false, Relation::EnchantedPlayer) if crate::toggle::on("enchanted-controls-reads-you") => {
+            Ok(Lit::Patch(relation_patch(Relation::You, false, neg)))
+        }
+        (false, Relation::EnchantedPlayer) => Ok(Lit::Atom(atom::ENCHANTED_PLAYER, op, 1)),
+        (true, Relation::EnchantedPlayer) => Err("engine:enchanted player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),
         (true, Relation::EventSubject) => Err(EVENT_PLAYER_SITE.into()),
         (false, Relation::OpponentSeat(i)) => {
@@ -247,7 +255,7 @@ fn keyword_at(k: Keyword) -> Result<u32, Refusal> {
 
 /// Compiles `Filter::AttachedTo(o)` (CR 301.5, 303.4, 608.2c): permanent
 /// attached to the ability's source or an earlier/resolving target.
-fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+fn attached_to_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     let neg = neg ^ crate::toggle::on("attached-to-filter-inverted");
     match o {
         ObjRef::Source => Ok(Lit::Atom(
@@ -256,6 +264,25 @@ fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
             1,
         )),
         ObjRef::Target(i) => relation::attached_to(i, neg),
+        // CR 509.3a, 603.2: attached to the object the event names.
+        ObjRef::EventSubject => Ok(Lit::Atom(
+            if crate::toggle::on("attached-to-event-object-any") {
+                atom::ATTACHED_ANY
+            } else {
+                atom::ATTACHED_TO_EVENT_OBJECT
+            },
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            1,
+        )),
+        // CR 303.4, 608.2h: attached to the host the source has or last had.
+        ObjRef::AttachedToSourceLki if site == Site::Routine => {
+            let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+            Ok(if crate::toggle::on("attached-to-host-any") {
+                Lit::Atom(atom::ATTACHED_ANY, op, 1)
+            } else {
+                Lit::Atom(atom::HOST_REF, op, pf::host_ref::ATTACHED_TO_HOST)
+            })
+        }
         _ => Err("engine:filter attached to atom".into()),
     }
 }
@@ -271,13 +298,6 @@ fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
         )),
         ObjRef::Target(i) => relation::blocked_by(i, neg),
         _ => Err("engine:filter blocked by atom".into()),
-    }
-}
-
-/// The [`atom::family`] bit of a keyword family.
-fn family_bit(f: KeywordFamily) -> u8 {
-    match f {
-        KeywordFamily::Convoke => atom::family::CONVOKE,
     }
 }
 
@@ -338,8 +358,13 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
         ObjRef::Source if neg && site == Site::SpellTarget => Lit::True,
         ObjRef::Source => Lit::Atom(atom::SOURCE, op, 1),
         ObjRef::AttachedToSource => Lit::Atom(atom::ATTACHED, op, 1),
+        // CR 608.2h, 303.4: the host the source has or last had.
+        ObjRef::AttachedToSourceLki if site == Site::Routine => {
+            Lit::Atom(atom::HOST_REF, op, pf::host_ref::IS_HOST)
+        }
         ObjRef::SourceCard | ObjRef::SourceBecame => Lit::Atom(atom::SOURCE_CARD, op, 1),
         ObjRef::Target(i) => relation::compile(i, neg, site)?,
+        ObjRef::HostOfTarget(i) => relation::host_of_target(i, neg)?,
         ObjRef::EventSubject => Lit::Atom(atom::EVENT_OBJECT, op, 1),
         _ => return Err("engine:filter same object atom".into()),
     })
@@ -400,7 +425,7 @@ pub(super) fn literal(
         Filter::HasFamily(f) => Lit::Atom(
             atom::FAMILY,
             [cmp::EQ, cmp::NE][usize::from(neg)],
-            i16::from(family_bit(*f)),
+            i16::from(family::bit(*f)),
         ),
         // Handled by `turn_history_lit` above.
         Filter::EnteredThisTurn
@@ -452,15 +477,28 @@ pub(super) fn literal(
             Lit::Atom(atom::SUBTYPE, if neg { cmp::NE } else { cmp::EQ }, id)
         }
         Filter::SameObject(o) => same_object_lit(*o, neg, site)?,
-        Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
+        Filter::AttachedTo(o) => attached_to_lit(*o, neg, site)?,
+        // CR 301.5, 303.4, 613: the host's own types, controller and combat status.
+        Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
-        Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg)?,
+        Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
+        // CR 105.1, 105.2: the colours tied for most common among permanents, read as tested.
+        Filter::SharesColourAmong(a) => Lit::Atom(
+            atom::COMMON_COLOUR,
+            if neg { cmp::NE } else { cmp::EQ },
+            match a {
+                ColourAmong::MostCommonPermanents => atom::colour_among::MOST_COMMON,
+                ColourAmong::YourCreatures => atom::colour_among::YOUR_CREATURES,
+            },
+        ),
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
         Filter::CastFrom(z) if site == Site::SpellCost => {
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
         }
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
+        // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
+        Filter::HasTargetMatching(_) => return Err("engine:filter spell targets site".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }
@@ -596,14 +634,29 @@ pub fn compile_regs(
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
 }
 
-/// [`compile_regs`] for the set an `Effect::Meld` chooses from (CR 701.42a): the
-/// one site where `Filter::Named` compiles, to the meld-partner atom.
+/// [`compile_regs`] for the set an `Effect::Meld` chooses from (CR 701.42a):
+/// `Filter::Named` compiles to the meld-partner atom.
 pub fn compile_partner(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let sx = Scratch {
         partner: true,
         ..Scratch::default()
     };
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
+}
+
+/// [`compile_with`] for a meld card's condition filter naming its own meld
+/// partner (CR 701.42b): `Filter::Named` compiles to the meld-partner atom.
+pub fn compile_partner_with(
+    f: &Filter,
+    site: Site,
+    st: &Subtypes,
+    fills: u16,
+) -> Result<pf::Filter, Refusal> {
+    let sx = Scratch {
+        partner: true,
+        ..Scratch::default()
+    };
+    compile_in(f, site, st, fills, &sx)
 }
 
 fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::Filter, Refusal> {

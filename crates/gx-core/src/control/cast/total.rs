@@ -64,10 +64,13 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // total is paid in any order (601.2h), and mana abilities are activated
     // before costs are paid (601.2g), so a land tapped for mana may then be
     // sacrificed.
+    // CR 702.47a: a spliced card's tap is paid there too.
     if (fl & flag::ALT != 0 && super::costs::pre_mana_alt(cx.g, cx.env.derive.prog, o.slot))
         || (fl & flag::ALT == 0 && cx.env.has_casting && super::costs::pre_mana_tap(cx, f, o))
+        || (cx.env.has_casting && super::splice_legs::any(cx.g, cx.env.derive.prog, o, true))
     {
         cx.set(at + super::CURSOR, 1, 0)?;
+        super::splice_legs::enter(cx, f, o, true)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
@@ -83,7 +86,8 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     spell: &Spell<'_>,
     more_red: &Pips,
 ) -> Result<Option<WidePips>, StepError> {
-    locked_extra(cx, f, o, spell, more_red, 0)
+    let splice = super::splice::pips(cx.g, cx.env.derive.prog, o);
+    locked_with(cx, f, o, spell, more_red, (0, splice))
 }
 
 /// [`locked`] assuming `extra_targets` additional targets beyond those already
@@ -95,6 +99,20 @@ pub(super) fn locked_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     spell: &Spell<'_>,
     more_red: &Pips,
     extra_targets: usize,
+) -> Result<Option<WidePips>, StepError> {
+    let splice = super::splice::pips(cx.g, cx.env.derive.prog, o);
+    locked_with(cx, f, o, spell, more_red, (extra_targets, splice))
+}
+
+/// [`locked`] with explicit extra target count and splice pips (CR 702.47a,
+/// 601.2c, 601.2f).
+pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    more_red: &Pips,
+    (extra_targets, extra_addl): (usize, Pips),
 ) -> Result<Option<WidePips>, StepError> {
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
@@ -133,8 +151,13 @@ pub(super) fn locked_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     // CR 601.2f, 601.3c: a flash-for surcharge is an additional cost, so it
     // stays when the mana cost is not paid (118.9).
     super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut base);
-    // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
-    let x = cx.read(at + X_AT, 2) * u64::from(spell.x);
+    // CR 107.3a, 118.9: each `{X}` in the mana cost counts once per symbol; an
+    // alternative cost replaces the mana cost, so X is not paid as mana.
+    let x = if fl & flag::ALT != 0 && !gx_state::mutant::on("alt-x-charges-mana") {
+        0
+    } else {
+        cx.read(at + X_AT, 2) * u64::from(spell.x)
+    };
     let tax = u64::from(announce::command_tax(cx, f, o));
     let sum = u64::from(base[gx_prog::spell::GENERIC]) + x + tax;
     let wide = WidePips::with_generic(base, u16::try_from(sum).map_err(|_| pool_stall(sum))?);
@@ -149,7 +172,7 @@ pub(super) fn locked_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         .has_casting
         .then(|| super::per_target::surcharge_with(cx.g, cx.env.derive.prog, o, fl, extra_targets))
         .flatten();
-    let t = if addl == 0 && more.is_none() && per.is_none() {
+    let t = if addl == 0 && more.is_none() && per.is_none() && extra_addl == [0; 8] {
         cost::total_wide(&wide, &[spell.additional], &inc, (&only, &red))
     } else {
         let prog = cx.env.derive.prog;
@@ -160,7 +183,7 @@ pub(super) fn locked_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let chosen = super::required_cost::pips(cx.g, prog, o.slot, addl);
         cost::total_wide(
             &wide,
-            &[spell.additional, kicks, more, chosen, per],
+            &[spell.additional, kicks, more, chosen, per, extra_addl],
             &inc,
             (&only, &red),
         )

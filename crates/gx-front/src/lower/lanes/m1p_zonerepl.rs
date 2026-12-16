@@ -3,7 +3,8 @@
 //!
 //! - active `Battlefield`, event `Enter` of any filter but the source itself, body one `ModifyEvent` `SetTapped true`:
 //!   creatures your opponents control entering tapped is
-//!   [`Repl::EntersTapped`], as is the same body over any other filter;
+//!   [`Repl::EntersTapped`], as is the same body over any other filter; the
+//!   body `SetTapped false` is [`Repl::EntersUntapped`];
 //! - active `Battlefield`, event `ZoneChange` from nowhere in particular to
 //!   `Graveyard` of an instant or sorcery card (`AllOf[AnyOf[Instant, Sorcery],
 //!   OwnedBy(All), IsCard]` or `Not(Token)`), body one `ModifyEvent`
@@ -124,8 +125,8 @@ fn regenerate_self(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
     .then_some(Repl::RegenerateSelf)
 }
 
-/// "Creatures your opponents control enter tapped" and "permanents enter
-/// tapped" (CR 614.1c, 614.12).
+/// "Creatures your opponents control enter tapped", "permanents enter
+/// tapped" and "lands you control enter untapped" (CR 614.1c, 614.12).
 fn enters_tapped(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
     if field(x, "active").str() != Some("Battlefield") || e.obj()?.len() != 1 {
         return None;
@@ -134,8 +135,14 @@ fn enters_tapped(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
     let [one] = ins else { return None };
     let tapped = change(one)?.get("SetTapped")?;
     // The source itself is not on the battlefield as it enters: not this shape.
-    (matches!(tapped, Value::Bool(true)) && !matches!(objects, Filter::SameObject(_)))
-        .then_some(Repl::EntersTapped(objects))
+    if matches!(objects, Filter::SameObject(_)) {
+        return None;
+    }
+    match tapped {
+        Value::Bool(true) => Some(Repl::EntersTapped(objects)),
+        Value::Bool(false) => Some(Repl::EntersUntapped(objects)),
+        _ => None,
+    }
 }
 
 /// The moves to a graveyard from anywhere (CR 614.1a, 113.6, 401.3), and
@@ -231,8 +238,13 @@ fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Opti
         Filter::Owner(Relation::Opponent),
         Filter::Not(Box::new(Filter::Token)),
     ]);
+    let dealt_damage_by_source = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::WasDealtDamageBy(ObjRef::Source),
+    ]);
     let known = objects == Filter::SameObject(ObjRef::Source)
         || objects == Filter::Any
+        || objects == dealt_damage_by_source
         || objects == opponent_creature
         || objects == opponent_owned_nontoken_creature;
     (field(x, "active").str() == Some("Battlefield")

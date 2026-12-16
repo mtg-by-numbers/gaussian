@@ -81,6 +81,22 @@ group! {
     /// of the ability's controller (CR 118.12 broken). Engine point
     /// `scaled-payer-is-controller`.
     ScaledPayerIsController,
+    /// A cost that puts a card from hand on top of the library puts it on the
+    /// bottom instead (CR 400.3, 602.2b broken). Engine point
+    /// `put-from-hand-top-to-bottom`.
+    PutFromHandTopToBottom,
+    /// A cost that puts a card from hand on top of the library discards it to
+    /// the graveyard instead (CR 400.3, 602.2b broken). Engine point
+    /// `put-from-hand-top-discards`.
+    PutFromHandTopDiscards,
+    /// A cost that puts a card from hand on top of the library is offered even
+    /// when the activator's hand is empty (CR 118.3, 602.2b broken). Engine
+    /// point `put-from-hand-top-unpayable-offered`.
+    PutFromHandTopUnpayableOffered,
+    /// An alternative cost whose leg reads X still charges `{X}` from the
+    /// printed mana cost (CR 107.3a, 118.9, 601.2b, 601.2h broken). Engine
+    /// point `alt-x-charges-mana`.
+    AltXChargesMana,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -98,6 +114,13 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UntapCostSkipsStun, "untap-cost-skips-stun"),
     (M::LifeValuePaysOne, "life-value-pays-one"),
     (M::ScaledPayerIsController, "scaled-payer-is-controller"),
+    (M::PutFromHandTopToBottom, "put-from-hand-top-to-bottom"),
+    (M::PutFromHandTopDiscards, "put-from-hand-top-discards"),
+    (
+        M::PutFromHandTopUnpayableOffered,
+        "put-from-hand-top-unpayable-offered",
+    ),
+    (M::AltXChargesMana, "alt-x-charges-mana"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -167,8 +190,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["an-additional-sacrifice-with-mana-value-x-pays-the-announced-x"],
 ), (
     M::CostXLegIgnored,
-    &["118.3"],
-    &["an-additional-sacrifice-with-mana-value-x-announces-only-an-x-it-can-pay"],
+    &["118.3", "107.3", "608.2h"],
+    &[
+        "an-additional-sacrifice-with-mana-value-x-announces-only-an-x-it-can-pay",
+        "a-real-alternative-cost-exiles-a-card-with-mana-value-x",
+    ],
 ), (
     M::CostXOffersUnpayable,
     &["602.2b"],
@@ -193,6 +219,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ScaledPayerIsController,
     &["118.12"],
     &["a-real-unless-its-controller-pays-life-equal-to-its-toughness-yes-keeps-the-creature"],
+), (
+    M::PutFromHandTopToBottom,
+    &["602.2b"],
+    &[
+        "a-real-hand-to-library-top-cost-puts-the-card-on-top-and-returns-the-creature",
+        "a-real-hand-to-library-top-cost-of-another-seat-prevents-red-damage",
+    ],
+), (
+    M::PutFromHandTopDiscards,
+    &["602.2b"],
+    &[
+        "a-real-hand-to-library-top-cost-puts-the-card-on-top-and-returns-the-creature",
+        "a-real-hand-to-library-top-cost-of-another-seat-prevents-red-damage",
+    ],
+), (
+    M::PutFromHandTopUnpayableOffered,
+    &["118.3", "602.2b"],
+    &["a-real-hand-to-library-top-cost-is-unpayable-with-an-empty-hand"],
+), (
+    M::AltXChargesMana,
+    &["608.2h", "107.3"],
+    &[
+        "a-real-alternative-cost-exiles-a-card-with-mana-value-x",
+        "a-real-counterspell-alternative-cost-exiles-a-card-with-mana-value-x",
+    ],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -222,6 +273,13 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::LifeValuePaysOne, "gx-core::control::activate::costs::life"),
     (M::ScaledPayerIsController, "gx-core::exec::pay"),
+    (M::PutFromHandTopToBottom, "gx-core::control::activate::costs"),
+    (M::PutFromHandTopDiscards, "gx-core::control::activate::costs"),
+    (
+        M::PutFromHandTopUnpayableOffered,
+        "gx-core::control::activate::costs",
+    ),
+    (M::AltXChargesMana, "gx-core::control::cast::total"),
 ];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a
@@ -355,5 +413,38 @@ mod tests {
             ps[0].msg,
             "expected Tapped(\"hound\"), engine has tapped false"
         );
+    }
+
+    /// CR 118.3, 400.3, 602.2b, 608.2c: putting a card from hand on top of the
+    /// library as an ability cost passes on the real engine and fails under
+    /// each of its three wrong engines (bottom, discard, unpayable offered).
+    #[test]
+    fn hand_to_library_top_cost_mutants_kill_their_scenarios() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let cases = [
+            (
+                "scenarios/602/a-real-hand-to-library-top-cost-puts-the-card-on-top-and-returns-the-creature.scn",
+                &[Mutation::PutFromHandTopToBottom, Mutation::PutFromHandTopDiscards][..],
+            ),
+            (
+                "scenarios/602/a-real-hand-to-library-top-cost-is-unpayable-with-an-empty-hand.scn",
+                &[Mutation::PutFromHandTopUnpayableOffered][..],
+            ),
+            (
+                "scenarios/602/a-real-hand-to-library-top-cost-of-another-seat-prevents-red-damage.scn",
+                &[Mutation::PutFromHandTopToBottom, Mutation::PutFromHandTopDiscards][..],
+            ),
+        ];
+        for (rel, mutants) in cases {
+            let path = root.join(rel);
+            let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+            assert_eq!(good.outcome, run::Outcome::Pass, "{rel}: {good:?}");
+            for &m in mutants {
+                let (bad, why) =
+                    run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+                assert_eq!(why, Some(run::Failure::Expectation), "{rel} {m:?}: {bad:?}");
+            }
+        }
     }
 }

@@ -9,7 +9,9 @@ use super::build::{piled_defs, visible};
 use super::codec::{entry_bytes, entry_from};
 use super::counters::{finality_def, shield_damage_def, shield_destroy_def};
 use super::{Layout, NIL, ReplEntry, commander_here, counters, entry_of, filter, qual, routine};
-use super::{ReplDef, ReplIndex, commander::commander_def, everywhere, unearth::unearth_def};
+use super::{
+    ReplDef, ReplIndex, commander::commander_def, everywhere, unearth::unearth_def, yard_grant,
+};
 use super::{class, flags};
 use crate::ce::part::Program;
 use crate::derive::Facts;
@@ -64,6 +66,7 @@ pub(super) fn entries_kept(
     facts: &Facts<'_>,
     (buf, lay): (&[u8], &Layout),
     (ch, copies): (&[u8], bool),
+    prev_mask: u8,
     si: usize,
     head: u16,
 ) -> bool {
@@ -73,6 +76,8 @@ pub(super) fn entries_kept(
     if commander_here(slot, facts.n)
         || super::unearth::unearth_here(facts, slot, si)
         || super::rebound::here(prog, facts, slot, si)
+        || yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot)
+        || (prev_mask != 0 && yard_grant::in_granted_yard(prev_mask, slot))
     {
         return false;
     }
@@ -146,9 +151,11 @@ fn match_defs<'d>(
 }
 
 /// The entries the next source of `numbering_in_order` lists from `i`: its
-/// definitions, then the counter rules entries.
+/// definitions (plus any granted graveyard-land dredge entries), then the
+/// counter, commander and unearth rules entries.
 pub(super) fn slot_step<'d>(
     defs: impl Iterator<Item = &'d ReplDef> + Clone,
+    granted: Option<ReplDef>,
     slot: &Slot,
     idx: &ReplIndex<'_>,
     n: usize,
@@ -159,6 +166,12 @@ pub(super) fn slot_step<'d>(
     let mut step = match_defs(defs.clone().filter(|d| everywhere::on_battlefield(d)), &eq)
         .or_else(|| match_defs(defs.filter(|d| everywhere::active_off_bf(d, slot)), &eq))
         .unwrap_or(0);
+    if let Some(d) = granted {
+        if !eq(step, &d) {
+            return None;
+        }
+        step += 1;
+    }
     // CR 122.1c, 122.1h: the counter rules entries, in this order, whichever
     // the permanent carries.
     for d in [shield_damage_def(), shield_destroy_def(), finality_def()] {

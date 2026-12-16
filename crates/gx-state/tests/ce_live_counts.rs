@@ -47,7 +47,7 @@ fn agrees(g: &St) {
 /// past the table counts as watched, so it is never skipped.
 #[test]
 fn the_clock_kinds_are_the_named_points() {
-    for k in 0..=7u8 {
+    for k in 0..=8u8 {
         let clock = matches!(
             k,
             dur::END_OF_TURN | dur::UNTIL_STEP | dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_COMBAT | dur::NEXT_TURN_OF

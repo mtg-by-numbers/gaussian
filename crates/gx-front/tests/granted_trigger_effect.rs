@@ -21,9 +21,12 @@ use gx_front::ogram;
 const SPELL: &str = "c35540ad-9ab1-4be9-b97d-603813394a26";
 /// A creature whose perpetual effect grants a triggered ability.
 const PERPETUAL: &str = "9c728e66-c065-42af-845f-191f33a31167";
+/// A Saga whose chapter II grants itself a triggered ability under a Landfall
+/// ability-word presentation wrapper (CR 207.2c, 603.1, 613.1f).
+const SAGA: &str = "e3491542-569e-48a8-b625-fa7c4aa2792a";
 
-/// Lowers face 0 of `id` (the first match) through the pinned release.
-fn lowered(id: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
+/// Lowers face 0 of `id` (the first match with `layout`) through the pinned release.
+fn lowered_layout(id: &str, layout: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
     let Some(dir) = ogram::default_dir() else {
         println!("granted_trigger_effect: SKIP: {}", ogram::ABSENT);
         return None;
@@ -32,12 +35,17 @@ fn lowered(id: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
     let schema = Schema::new(&rel.schema).expect("schema types");
     let mut out = None;
     rel.faces(|f, _| {
-        if f.oracle_id == id && f.layout == "normal" && out.is_none() {
+        if f.oracle_id == id && f.layout == layout && out.is_none() {
             out = Some(lower::judge(&schema, f));
         }
     })
     .expect("faces decode");
-    Some(out.unwrap_or_else(|| panic!("{id} is in the release")))
+    Some(out.unwrap_or_else(|| panic!("{id} ({layout}) is in the release")))
+}
+
+/// Lowers face 0 of `id` (the first normal match) through the pinned release.
+fn lowered(id: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
+    lowered_layout(id, "normal")
 }
 
 #[test]
@@ -78,4 +86,43 @@ fn a_real_effect_grant_of_a_trigger_lowers() {
 fn a_perpetual_grant_still_refuses() {
     let Some(r) = lowered(PERPETUAL) else { return };
     assert!(r.is_err(), "a perpetual effect is not lowered");
+}
+
+#[test]
+fn a_real_saga_chapter_grant_of_a_labelled_trigger_lowers() {
+    let Some(r) = lowered_layout(SAGA, "saga") else {
+        return;
+    };
+    let card = r.expect("the Saga lowers").card;
+    let granted: Vec<&Ability> = card
+        .abilities
+        .iter()
+        .filter_map(|a| match a {
+            Ability::Triggered {
+                event: TriggerEvent::Chapter(2),
+                body,
+            } => Some(body),
+            _ => None,
+        })
+        .flat_map(|b| &b.effects)
+        .filter_map(|e| match e {
+            Effect::Continuous(x) => Some(x),
+            _ => None,
+        })
+        .flat_map(|x| &x.changes)
+        .filter_map(|c| match c {
+            Change::GrantAbility(a) => Some(&**a),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        matches!(
+            granted[..],
+            [Ability::Triggered {
+                event: TriggerEvent::ZoneChange { .. },
+                ..
+            }]
+        ),
+        "{granted:?}"
+    );
 }

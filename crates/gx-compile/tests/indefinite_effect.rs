@@ -63,6 +63,10 @@ fn code(d: Duration) -> u16 {
         Duration::WhileSourceOnBattlefield => 3,
         // `ce::dur::WHILE_CONTROLLED` (CR 611.2b).
         Duration::WhileYouControlSource => 4,
+        // `ce::dur::WHILE_TAPPED` (CR 611.2b).
+        Duration::WhileSourceTapped => 8,
+        // `ce::dur::WHILE_COUNTER` (CR 611.2b), the page counter's id 6 above it.
+        Duration::WhileAffectedHasCounter(_) => 9 | 6 << 8,
     }
 }
 
@@ -74,6 +78,8 @@ fn every_duration_compiles_to_its_own_code() {
         Duration::UntilYourNextTurn,
         Duration::WhileSourceOnBattlefield,
         Duration::WhileYouControlSource,
+        Duration::WhileSourceTapped,
+        Duration::WhileAffectedHasCounter(gx_ir::effect::Counter::Page),
     ];
     let mut seen = Vec::new();
     for d in all {

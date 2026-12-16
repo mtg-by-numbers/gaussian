@@ -486,7 +486,18 @@ fn to_u7_and_adam_step_equal_scalar_at_every_level() {
 #[test]
 fn large_gemm_shapes_equal_scalar_at_every_level() {
     let mut r = Rng(12345);
-    for (m, k_dim, n) in [(17, 48, 64), (13, 256, 128), (23, 466, 128), (11, 128, 1)] {
+    for (m, k_dim, n) in [
+        (17, 48, 64),
+        (13, 256, 128),
+        (23, 466, 128),
+        (11, 128, 1),
+        (140, 48, 64),
+        (180, 48, 64),
+        (56, 464, 128),
+        (16, 416, 128),
+        (15, 112, 135),
+        (14, 48, 6),
+    ] {
         let x = r.vals(m * k_dim);
         let w = r.vals(n * k_dim);
         let b = r.vals(n);
@@ -537,9 +548,9 @@ fn large_gemm_shapes_equal_scalar_at_every_level() {
             assert_eq!(bits(&dw_set), bits(&dw0), "gemm_tn_set {d:?} {}", lv.name());
         }
     }
-    let slices: Vec<Vec<f32>> = (0..17).map(|_| r.vals(197)).collect();
+    let slices: Vec<Vec<f32>> = (0..33).map(|_| r.vals(293)).collect();
     let refs: Vec<&[f32]> = slices.iter().map(|v| v.as_slice()).collect();
-    let init = r.vals(197);
+    let init = r.vals(293);
     for accum in [false, true] {
         let mut want = init.clone();
         k::sum_slices(Level::SCALAR, &mut want, &refs, accum).unwrap();
@@ -548,5 +559,110 @@ fn large_gemm_shapes_equal_scalar_at_every_level() {
             k::sum_slices(lv, &mut got, &refs, accum).unwrap();
             assert_eq!(bits(&got), bits(&want), "sum_slices accum={accum} {}", lv.name());
         }
+    }
+    // Empty `srcs` edge case (both accum=false zeroing and accum=true no-op).
+    let empty: [&[f32]; 0] = [];
+    for accum in [false, true] {
+        let mut want = init.clone();
+        k::sum_slices(Level::SCALAR, &mut want, &empty, accum).unwrap();
+        for lv in Level::detect().available() {
+            let mut got = init.clone();
+            k::sum_slices(lv, &mut got, &empty, accum).unwrap();
+            assert_eq!(bits(&got), bits(&want), "sum_slices empty accum={accum} {}", lv.name());
+        }
+    }
+}
+
+#[test]
+fn qat_elem_kernels_equal_scalar_at_every_level() {
+    // 1. expand_u7 over all 256 byte values + odd tail.
+    let raw: Vec<u8> = (0u8..=255).chain([0, 1, 63, 127, 128, 255]).collect();
+    let mut want_exp = vec![0.0f32; raw.len()];
+    k::expand_u7(Level::SCALAR, &raw, &mut want_exp).unwrap();
+    for lv in Level::detect().available() {
+        let mut got = vec![0.0f32; raw.len()];
+        k::expand_u7(lv, &raw, &mut got).unwrap();
+        assert_eq!(bits(&got), bits(&want_exp), "expand_u7 {}", lv.name());
+    }
+
+    // 2. requant_act across normal and high shifts (<=56 and >56), with & without ints.
+    let mut r = Rng(0x9a7_1234);
+    let mut acc: Vec<i32> = (0..149).map(|_| (r.next() as i32) >> 10).collect();
+    acc.extend_from_slice(&[0, 1, -1, 127, -127, i32::MAX, i32::MIN, 13653, 13654]);
+    for (mult, shift) in [(19498, 21), (30939, 22), (1, 1), (17, 56), (17, 57), (5, 62)] {
+        for want_ints in [false, true] {
+            let n = acc.len();
+            let (mut wu, mut wy, mut wm) = (vec![0u8; n], vec![0.0f32; n], vec![false; n]);
+            let mut wi = vec![0.0f32; n];
+            k::requant_act(
+                Level::SCALAR,
+                &acc,
+                mult,
+                shift,
+                k::RequantOut {
+                    out_u8: &mut wu,
+                    y: &mut wy,
+                    mask: &mut wm,
+                    ints: want_ints.then_some(wi.as_mut_slice()),
+                },
+            )
+            .unwrap();
+            for lv in Level::detect().available() {
+                let (mut gu, mut gy, mut gm) = (vec![0u8; n], vec![0.0f32; n], vec![false; n]);
+                let mut gi = vec![0.0f32; n];
+                k::requant_act(
+                    lv,
+                    &acc,
+                    mult,
+                    shift,
+                    k::RequantOut {
+                        out_u8: &mut gu,
+                        y: &mut gy,
+                        mask: &mut gm,
+                        ints: want_ints.then_some(gi.as_mut_slice()),
+                    },
+                )
+                .unwrap();
+                assert_eq!(gu, wu, "requant_act u8 m={mult} s={shift} {}", lv.name());
+                assert_eq!(bits(&gy), bits(&wy), "requant_act y m={mult} s={shift} {}", lv.name());
+                assert_eq!(gm, wm, "requant_act mask m={mult} s={shift} {}", lv.name());
+                if want_ints {
+                    assert_eq!(
+                        bits(&gi),
+                        bits(&wi),
+                        "requant_act ints m={mult} s={shift} {}",
+                        lv.name()
+                    );
+                }
+            }
+        }
+    }
+
+    // 3. quantize_i8_deq including exact half-way ties and clamp boundaries.
+    let scale = 9.297e-3f64;
+    let mut w: Vec<f32> = (0..137).map(|_| r.val() * 0.5).collect();
+    for x in [
+        0.0f64,
+        -0.0,
+        0.5 * scale,
+        -0.5 * scale,
+        1.5 * scale,
+        -1.5 * scale,
+        126.5 * scale,
+        -126.5 * scale,
+        127.0 * scale,
+        -127.0 * scale,
+        1000.0 * scale,
+        -1000.0 * scale,
+    ] {
+        w.push(x as f32);
+    }
+    let (mut wq, mut wd) = (vec![0i8; w.len()], vec![0.0f32; w.len()]);
+    k::quantize_i8_deq(Level::SCALAR, &w, scale, &mut wq, &mut wd).unwrap();
+    for lv in Level::detect().available() {
+        let (mut gq, mut gd) = (vec![0i8; w.len()], vec![0.0f32; w.len()]);
+        k::quantize_i8_deq(lv, &w, scale, &mut gq, &mut gd).unwrap();
+        assert_eq!(gq, wq, "quantize_i8_deq q {}", lv.name());
+        assert_eq!(bits(&gd), bits(&wd), "quantize_i8_deq deq {}", lv.name());
     }
 }

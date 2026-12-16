@@ -48,6 +48,41 @@ impl Filter {
             .any(|a| matches!(a.kind, atom::SHARES_COLOUR | atom::SHARES_TYPE))
     }
 
+    /// Whether an atom reads the source's host ([`atom::HOST_REF`]), so
+    /// [`FilterCx::host`](super::FilterCx::host) must be filled (CR 608.2h).
+    pub fn reads_host_ref(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::HOST_REF)
+    }
+
+    /// Whether an atom reads the object the triggering event is about by its creature
+    /// types, so [`FilterCx::event_ref`](super::FilterCx::event_ref) must be filled (CR 603.2, 608.2h).
+    pub fn reads_event_ref(&self) -> bool {
+        self.atoms.iter().take(usize::from(self.atoms_n)).any(|a| {
+            a.kind == atom::HOST_REF && a.value == super::host_ref::SHARES_EVENT_CREATURE_TYPE
+        })
+    }
+
+    /// Whether an atom reads the ability's source by its creature types, so
+    /// [`FilterCx::source_ref`](super::FilterCx::source_ref) must be filled (CR 205.3m, 608.2h).
+    pub fn reads_source_ref(&self) -> bool {
+        self.atoms.iter().take(usize::from(self.atoms_n)).any(|a| {
+            a.kind == atom::HOST_REF && a.value == super::host_ref::SHARES_SOURCE_CREATURE_TYPE
+        })
+    }
+
+    /// The [`atom::colour_among`] set an atom reads, so [`FilterCx::common_colours`](super::FilterCx::common_colours)
+    /// must be filled (CR 105.1).
+    pub fn common_colour_set(&self) -> Option<i16> {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .find(|a| a.kind == atom::COMMON_COLOUR)
+            .map(|a| a.value)
+    }
+
     /// Whether an atom tests the source's meld partner, so
     /// [`FilterCx::meld_name`](super::FilterCx::meld_name) must be filled
     /// (CR 701.42b).

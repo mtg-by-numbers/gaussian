@@ -1,0 +1,65 @@
+# CR 702.16b, 607.2d, 613.1f: Oracle id 7c259e83-1d85-4267-a2e6-1a0fbacae3fe
+# chooses a colour as it enters and grants matching creatures protection from it.
+scenario a-real-granted-protection-from-the-chosen-colour-protects-all-matching
+cites 702.16b 607.2d 613.1f
+source cr-rule 702.16b
+seats 4
+format commander
+tag keyword protection layer multiplayer oracle
+def "Stand-in Warder" oracle 7c259e83-1d85-4267-a2e6-1a0fbacae3fe
+def "Stand-in Scout" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Drain" oracle 1489551f-5714-471b-a0e6-f40bc3085afc
+
+[setup]
+card p1 hand "Stand-in Warder" as @warder
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Spark" as @spark
+card p2 hand "Stand-in Drain" as @drain
+mana p1 {4}{W}
+mana p2 {1}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @warder
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose R
+[expect]
+zone @warder battlefield
+chosen-colour @warder R
+[actions]
+p1 pass
+p2 cast @spark
+[expect]
+not-offered target @warder
+not-offered target @scout
+offered target @bear
+[actions]
+p2 choose target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @drain
+[expect]
+offered target @scout
+offered target @warder
+[actions]
+p2 choose target @scout
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @scout graveyard

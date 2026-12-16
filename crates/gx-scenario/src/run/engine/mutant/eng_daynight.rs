@@ -122,6 +122,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-daybound-permanent-transforms-as-night-falls"],
     ),
     (
+        M::DayboundStaysFrontAtNight,
+        &["702.145a"],
+        &["a-real-daybound-permanent-transforms-as-night-falls"],
+    ),
+    (
         M::NightboundStaysBackAtDay,
         &["702.145f"],
         &["a-real-nightbound-permanent-transforms-as-day-comes"],

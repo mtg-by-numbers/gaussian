@@ -5,6 +5,8 @@
 //! step finishes, keeping every register a later instruction may still read and
 //! recording the true high watermark in [`Compiled::regs`].
 
+use gx_ir::effect::Effect;
+use gx_ir::library::Library;
 use gx_prog::op::REGS;
 
 use super::{Compiled, NO_COPY, Text};
@@ -69,10 +71,17 @@ impl Text<'_> {
         set: &gx_ir::filter::ObjSet,
     ) -> Result<Option<u8>, Refusal> {
         use gx_ir::filter::{ObjRef, ObjSet};
+        // CR 701.20a: the one card a reveal of the top card showed (effect `k`).
+        let revealed = |k: &u8| {
+            matches!(
+                self.effects.get(usize::from(*k)),
+                Some(Effect::Library(l)) if matches!(**l, Library::RevealTop { n: 1, .. })
+            )
+        };
         let one = matches!(
             set,
             ObjSet::One(ObjRef::Source | ObjRef::SourceBecame | ObjRef::EventDestination)
-        );
+        ) || matches!(set, ObjSet::Moved(k) if revealed(k));
         if !one || !format!("{:?}", self.effects).contains("Returned(") {
             return Ok(None);
         }
@@ -82,6 +91,20 @@ impl Text<'_> {
         let r = self.reg()?;
         self.returned.push(r);
         Ok(Some(r))
+    }
+
+    /// The operand holding the permanent the body's `k`th pick chose
+    /// (`ObjRef::Picked`, CR 608.2c, 608.2d); a read before that pick compiled
+    /// has no register and refuses.
+    pub(crate) fn picked_operand(&self, k: u8) -> Result<String, Refusal> {
+        // Wrong compile (CR 608.2d): "the chosen creature" is the source.
+        if crate::toggle::on("picked-object-is-the-source") {
+            return Ok("ctx.self".into());
+        }
+        self.picked
+            .get(usize::from(k))
+            .map(|r| format!("r{r}"))
+            .ok_or_else(|| "compile:picked object before its pick".into())
     }
 
     /// Allocates the next free scalar register, updating the peak count.
@@ -115,7 +138,7 @@ impl Text<'_> {
 
     /// The register holding target `i`'s original reference, or `i` when the
     /// body reads no information about it (CR 608.2h).
-    pub(super) fn copy(&self, i: u8) -> u8 {
+    pub(crate) fn copy(&self, i: u8) -> u8 {
         match self.copies.get(usize::from(i)) {
             Some(&k) if k != NO_COPY => k,
             _ => i,
@@ -162,8 +185,8 @@ impl Text<'_> {
         for &(_, r) in &self.chosen_pays {
             floor = floor.max(r + 1);
         }
-        let results = self.made.iter().chain(&self.exiled).chain(&self.returned);
-        floor = floor.max(results.map(|&r| r + 1).max().unwrap_or(0));
+        let held = [&self.made, &self.picked, &self.exiled, &self.returned];
+        floor = held.into_iter().flatten().fold(floor, |f, &r| f.max(r + 1));
         floor = floor.max(super::pay::live_floor(self));
         floor
     }

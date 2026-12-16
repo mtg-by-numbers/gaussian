@@ -11,7 +11,7 @@
 
 use gx_ir::effect::Target;
 use gx_ir::filter::{Filter, ObjRef, Relation, SharedProp};
-use gx_prog::filter::{MAX_TARGET_REFS, atom, cmp, needs};
+use gx_prog::filter::{MAX_TARGET_REFS, atom, cmp, host_ref, needs};
 
 use super::{Lit, Refusal, Site};
 
@@ -40,6 +40,20 @@ pub(super) fn attached_to(i: u8, neg: bool) -> Result<Lit, Refusal> {
     }
     let op = if neg { cmp::NE } else { cmp::EQ };
     Ok(Lit::Atom(atom::ATTACHED_TO_TARGET, op, i16::from(i)))
+}
+
+/// "The host of target `i`" (`neg`: "other than the host"): the `TARGET_HOST` atom
+/// (CR 301.5, 303.4, 608.2h). Wrong, on purpose, for the scenario mutant: any
+/// object.
+pub(super) fn host_of_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
+    if usize::from(i) >= MAX_TARGET_REFS {
+        return Err("engine:filter host of target".into());
+    }
+    if crate::toggle::on("host-of-target-offered") {
+        return Ok(Lit::True);
+    }
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::TARGET_HOST, op, i16::from(i)))
 }
 
 /// "Blocked by target `i`" (`neg`: "not blocked by target `i`"): the
@@ -92,10 +106,34 @@ pub(super) fn shares_name(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
 /// `SHARES_TYPE`; CR 105.2, 205.2a, 115.3, 608.2c). Only the positive form
 /// compiles: "does not share" must hold for a target that is gone, which the
 /// atom's `NE` would not say apart from "shares nothing".
-pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     let kind = match p {
         SharedProp::Colours => atom::SHARES_COLOUR,
         SharedProp::CardTypes => atom::SHARES_TYPE,
+        // CR 205.3m, 608.2h: a creature type shared with the source's host, now or last known.
+        SharedProp::CreatureTypes => {
+            return match o {
+                _ if neg => Err("engine:filter does not share".into()),
+                ObjRef::AttachedToSourceLki if site == Site::Routine => Ok(Lit::Atom(
+                    atom::HOST_REF,
+                    cmp::EQ,
+                    host_ref::SHARES_CREATURE_TYPE,
+                )),
+                // CR 205.3m, 603.2, 608.2h: the object the trigger's event is about.
+                ObjRef::EventSubject if site == Site::Routine => Ok(Lit::Atom(
+                    atom::HOST_REF,
+                    cmp::EQ,
+                    host_ref::SHARES_EVENT_CREATURE_TYPE,
+                )),
+                // CR 205.3m, 608.2h: the source itself, now or as it last existed.
+                ObjRef::Source if site == Site::Routine => Ok(Lit::Atom(
+                    atom::HOST_REF,
+                    cmp::EQ,
+                    host_ref::SHARES_SOURCE_CREATURE_TYPE,
+                )),
+                _ => Err("engine:filter shares with".into()),
+            };
+        }
     };
     match o {
         _ if neg => Err("engine:filter does not share".into()),
@@ -110,7 +148,7 @@ pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool) -> Result<Lit, Re
 /// the earlier ones (CR 601.2c), so the spec at index `k` may not read these.
 pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
     match f {
-        Filter::SameObject(ObjRef::Target(i))
+        Filter::SameObject(ObjRef::Target(i) | ObjRef::HostOfTarget(i))
         | Filter::AttachedTo(ObjRef::Target(i))
         | Filter::BlockedBy(ObjRef::Target(i))
         | Filter::SharesNameWith(ObjRef::Target(i))

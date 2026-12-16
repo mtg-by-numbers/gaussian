@@ -11,10 +11,12 @@ fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     if has_mana_choice(effects) {
         return Some("engine:may in a mana ability");
     }
-    let each = crate::walk::all(effects)
-        .iter()
-        .any(|e| matches!(e, gx_ir::effect::Effect::AddManaCountedEach { .. }));
-    each.then_some("engine:counted pick in a mana ability")
+    use gx_ir::effect::Effect;
+    crate::walk::all(effects).iter().find_map(|e| match e {
+        Effect::AddManaCountedEach { .. } => Some("engine:counted pick in a mana ability"),
+        Effect::AddManaPersists(..) => Some("compile:mana persists in a mana ability"),
+        _ => None,
+    })
 }
 
 fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
@@ -135,6 +137,8 @@ pub(crate) fn ability_row(
         sorcery: limits.sorcery,
         any_player: limits.any_player,
         counts: upto::ability_counts(body, &legs)?,
+        count_read: c.count_read,
+        divide: upto::divide(body)?,
         legs,
         identity,
         up_to: upto::mask(&body.targets) | extra_up_to,
@@ -400,6 +404,9 @@ fn static_row(
     granted: &mut Vec<super::granted::Granted>,
 ) -> Result<(), Refusal> {
     if let Some(r) = crate::enter::choice_grant(s, st, (&mut row.enter, &mut row.combat)) {
+        return r;
+    }
+    if let Some(r) = crate::mech::dredge::grant(s, row) {
         return r;
     }
     if row.statics.len() == crate::statics::MAX_STATICS {

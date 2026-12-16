@@ -1,0 +1,43 @@
+# Protection from each colour (CR 702.16h) is shorthand for protection from
+# each of the five colours: it behaves as five separate protection abilities.
+# A real 4/4 flyer printed with it (Oracle id 28fa9211-96bb-4fef-81bf-8f58114a8df7)
+# is p2's. p1 holds one real targeted instant of each colour (white
+# 31585036-cdc3-47f5-9fc7-913212826f2a, blue 081764b4-ef96-44aa-836c-05353efd215c,
+# black 77eafe49-b9c5-461d-89c5-cec217dd2974, red 9880ba09-d5b8-4675-bfb4-2161d86d2d41,
+# green 5748ebf1-24e3-499d-ab7c-c2cebd462a24): it is the only creature, and none of
+# them can be cast. A wrong engine that leaves one colour out of the shorthand
+# lets that colour's spell target it. Four seats.
+scenario a-real-protection-from-each-colour-bars-every-colour-of-spell
+cites 702.16h
+source cr-rule 702.16h
+seats 4
+format commander
+tag keyword target protection oracle multiplayer
+def "Prism Angel" oracle 28fa9211-96bb-4fef-81bf-8f58114a8df7
+def "White Trick" oracle 31585036-cdc3-47f5-9fc7-913212826f2a
+def "Blue Trick" oracle 081764b4-ef96-44aa-836c-05353efd215c
+def "Black Trick" oracle 77eafe49-b9c5-461d-89c5-cec217dd2974
+def "Red Trick" oracle 9880ba09-d5b8-4675-bfb4-2161d86d2d41
+def "Green Trick" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p2 battlefield "Prism Angel" as @angel
+card p1 hand "White Trick" as @white
+card p1 hand "Blue Trick" as @blue
+card p1 hand "Black Trick" as @black
+card p1 hand "Red Trick" as @red
+card p1 hand "Green Trick" as @green
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {W}{U}{B}{R}{G}
+
+[expect]
+not-castable @white
+not-castable @blue
+not-castable @black
+not-castable @red
+not-castable @green

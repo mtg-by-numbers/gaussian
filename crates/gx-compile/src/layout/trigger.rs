@@ -8,7 +8,9 @@ use gx_ir::effect::Body;
 use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
 
-use super::parts::{self, seat_of, step_id, step_seat_of, this_of, zone_change};
+use super::parts::{
+    self, player_event_seat_of, seat_of, step_id, step_seat_of, this_of, zone_change,
+};
 use super::{
     MAX_TARGETS, TriggerRow, atkwith, blocked, counters, library, manatrig, nth, pending,
     statetrig, targeting, upto,
@@ -65,11 +67,15 @@ fn routine_of(
     let became = routine::became_in(ev);
     match once_ix {
         _ if held => routine::compile_trigger_held(body, st, became),
-        Some(ix) => routine::compile_trigger_once(body, st, became, ix),
-        None if is_own_cast(ev) => {
+        Some(ix) => routine::follow::with_source_live(ev, || {
+            routine::compile_trigger_once(body, st, became, ix)
+        }),
+        None if is_own_cast(ev) => routine::follow::with_source_live(ev, || {
             routine::copy_spell::own_cast(|| routine::compile_trigger(body, st, became))
+        }),
+        None => {
+            routine::follow::with_source_live(ev, || routine::compile_trigger(body, st, became))
         }
-        None => routine::compile_trigger(body, st, became),
     }
 }
 
@@ -141,7 +147,6 @@ pub(super) fn trigger_row_with(
     let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
-    let mode_history = routine::m1p::fight::mode_history(body)?;
     let once_ix = once_ix.filter(|_| limited);
     let c = routine_of(ev, body, st, (held, once_ix))?;
     if usize::from(c.targets) > targets.len() {
@@ -171,7 +176,7 @@ pub(super) fn trigger_row_with(
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     let this =
         this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
-    let mut tally = Box::new(c.tally);
+    let (mut tally, divide) = (Box::new(c.tally), trigger_divide(body, modes, this)?);
     tally.row(&cond);
     expend_cap(on, &mut tally);
     Ok(TriggerRow {
@@ -191,15 +196,29 @@ pub(super) fn trigger_row_with(
         modes,
         mode_targets,
         up_to: upto::mask(&body.targets) | extra_up_to,
-        mode_history,
+        mode_history: routine::m1p::fight::mode_history(body)?,
         created: crate::replace::finish_ability(c.created, for_mana)?,
         copy_excepts: c.copy_excepts,
         copy_names: c.copy_names,
         watches: c.watches,
         count_read: c.count_read,
+        divide,
         cant_be_countered: body.cant_be_countered,
         ..TriggerRow::default()
     })
+}
+
+/// The constant amount `body` divides among a triggered ability's targets
+/// (CR 603.3d, 601.2d); refuses a non-constant total, a modal trigger, or one
+/// whose `choices` run already carries an event group.
+fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
+    let divide = upto::divide(body)?;
+    if divide != 0
+        && (divide & gx_prog::spell::DIVIDE_READ != 0 || modes > 0 || this & this::GROUP != 0)
+    {
+        return Err("compile:divided total".into());
+    }
+    Ok(divide)
 }
 
 /// A trigger event without its wrappers: the batch, "the Nth time this turn" and
@@ -359,13 +378,15 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::Copies { players, spells } => (On::CopiesSpell, seat_of(players)?, spells),
         // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.
         T::Countered { players, spells } => (On::Countered, seat_of(players)?, spells),
-        T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),
-        T::GainsLife(p) => (On::GainLife, seat_of(p)?, &ANY),
-        T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &ANY),
+        T::Draws(p) => (On::Draw, player_event_seat_of(p)?, &ANY),
+        T::GainsLife(p) => (On::GainLife, player_event_seat_of(p)?, &ANY),
+        T::LosesLife(p) => (On::LoseLife, player_event_seat_of(p)?, &ANY),
         // CR 603.9, 603.10f: the loser's seat is the row's seat relation.
         T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
         // CR 603.10b: the phasing permanent is the event's subject.
         T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
+        // CR 702.26a, 702.26c, 603.10: the phasing permanent is the event's subject.
+        T::PhasesIn(f) => (On::PhasesIn, seat::ANY, f),
         T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
         // CR 701.50f, 701.43, 701.43d, 607.2h: connive, exert and linked attack-exert.
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
@@ -445,6 +466,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::AttacksDefender { .. }
         | T::AttacksPlayer { .. }
         | T::AttacksEachDefender { .. }
+        | T::AttacksEnchantedPlayer { .. }
         | T::AttacksWith { .. } => attack_parts(ev)?,
     })
 }
@@ -490,6 +512,11 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             if *opponents { seat::OTHERS } else { 0 } | if *walkers { seat::WALKERS } else { 0 },
             attackers,
         ),
+        // CR 508.3b, 303.4, 701.3a: only the seat the source is attached to is
+        // the defender; `gx-core::trigger::attack` reads the attachment.
+        T::AttacksEnchantedPlayer { attackers, .. } => {
+            (On::Attacks, seat::ENCHANTED_DEFENDER, attackers)
+        }
         T::AttacksWith {
             players, attackers, ..
         } => (

@@ -136,17 +136,81 @@ pub fn subtype_of(facts: &Facts<'_>, src: u32) -> Option<u16> {
     Some(marks(facts, src).ty).filter(|&t| t != 0)
 }
 
-/// `p` with an [`Op::AddChosenType`] part resolved to the source's chosen
-/// subtype: `None` when the source chose none, so the part adds nothing
-/// (CR 613.1d, 607.2). Any other op is returned as it is.
-pub fn part_of(facts: &Facts<'_>, src: u32, p: &Part) -> Option<Part> {
-    if p.op != Op::AddChosenType {
-        return Some(*p);
+/// The colour the source object `src` chose as it entered, `None` when it
+/// chose none (CR 105.3, 607.2d, 614.12): what [`Part::CHOSEN_COLOUR`] sets or
+/// adds.
+pub fn colour_of(facts: &Facts<'_>, src: u32) -> Option<u8> {
+    marks(facts, src).col
+}
+
+/// `p` with an [`Op::AddChosenType`] or chosen-colour ([`Part::CHOSEN_COLOUR`])
+/// part resolved from `src`'s marks in `(links, links_free)`: `None` when the
+/// source chose none, so the part changes nothing (CR 105.3, 607.2d, 613.1d,
+/// 613.1e). Any other part is returned as it is.
+pub fn part_of_in(
+    links: &[LinkedAbilityRecord],
+    links_free: &[u32],
+    src: u32,
+    p: &Part,
+) -> Option<Part> {
+    if p.op == Op::AddChosenType {
+        let id = Some(marks_in(links, links_free, src).ty).filter(|&t| t != 0)?;
+        return Some(Part {
+            op: Op::AddSubtypes,
+            arg: u64::from(id),
+            ..*p
+        });
     }
-    let id = subtype_of(facts, src)?;
-    Some(Part {
-        op: Op::AddSubtypes,
-        arg: u64::from(id),
-        ..*p
-    })
+    if p.arg == Part::CHOSEN_COLOUR && matches!(p.op, Op::SetColors | Op::AddColors) {
+        if gx_state::mutant::on("static-chosen-colour-ignored") {
+            return None;
+        }
+        let col = if gx_state::mutant::on("static-chosen-colour-always-white") {
+            0
+        } else {
+            marks_in(links, links_free, src).col?
+        };
+        let op = if p.op == Op::SetColors && gx_state::mutant::on("static-chosen-colour-adds") {
+            Op::AddColors
+        } else {
+            p.op
+        };
+        return Some(Part {
+            op,
+            arg: 1u64 << col,
+            ..*p
+        });
+    }
+    Some(*p)
+}
+
+/// `p` with an [`Op::AddChosenType`] or chosen-colour ([`Part::CHOSEN_COLOUR`])
+/// part resolved from `src`'s marks: `None` when the source chose none, so the
+/// part changes nothing (CR 105.3, 607.2d, 613.1d, 613.1e). Any other part is
+/// returned as it is.
+pub fn part_of(facts: &Facts<'_>, src: u32, p: &Part) -> Option<Part> {
+    part_of_in(facts.links, facts.links_free, src, p)
+}
+
+/// Resolves `p` from `src`'s entry choice (CR 607.2d, 613.1d-f): handles
+/// [`part_of`] plus layer-6 `AddKeywords` protection grants carrying
+/// `PROTECTION_CHOSEN` (inline colour resolution, or filtered spill marks).
+pub fn resolve_part(facts: &Facts<'_>, src: u32, p: &Part) -> Option<(Part, Option<Marks>)> {
+    use super::keyword::{PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_FILTERED, kw};
+    const CHOSEN_PROT: u64 = kw::PROTECTION | (PROTECTION_CHOSEN as u64) << PROTECTION_ARG;
+    if p.op == Op::AddKeywords && p.arg & CHOSEN_PROT == CHOSEN_PROT {
+        let m = marks(facts, src);
+        let byte = (p.arg >> PROTECTION_ARG) as u8;
+        let cleared = p.arg & !(u64::from(PROTECTION_CHOSEN) << PROTECTION_ARG);
+        if byte & PROTECTION_FILTERED != 0 {
+            return Some((Part { arg: cleared, ..*p }, Some(m)));
+        }
+        if gx_state::mutant::on("granted-chosen-colour-ignored") {
+            return None;
+        }
+        let col = m.col?;
+        let arg = cleared | (1u64 << col) << PROTECTION_ARG;
+        return Some((Part { arg, ..*p }, None));
+    }
+    part_of(facts, src, p).map(|resolved| (resolved, None))
 }

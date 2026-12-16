@@ -1,0 +1,35 @@
+# Four seats: a real dredge 1 card (Oracle id 1d9b94af-3bfa-4257-8347-675468f0b0e5) is in p1's graveyard
+# with exactly one card in the library. At least N = 1 card is there (CR 702.52b),
+# so dredge is offered; accepting mills it and returns the card, drawing nothing.
+scenario a-real-dredge-one-card-is-offered-with-exactly-one-card-in-the-library
+cites 702.52a 702.52b
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword replace draw oracle multiplayer
+def "Stage Dredger One" oracle 1d9b94af-3bfa-4257-8347-675468f0b0e5
+
+[setup]
+card p1 graveyard "Stage Dredger One" as @dredge
+card p1 library "Filler Card" x 1
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @dredge
+[expect]
+zone @dredge hand
+count p1 hand 1
+count p1 library 0
+count p1 graveyard 1
+events Draw 0
+decision p1 priority draw

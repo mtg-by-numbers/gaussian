@@ -213,7 +213,7 @@ At each sync point the projection (`S`) hashes, in little-endian bytes with a `u
 Each row is one normalisation: the native question each engine asks, and the one canonical form both adapters write. A row here has a fixture row in `decisions.tsv` (its id in the last column).
 
 <details>
-<summary>Full numbers: question shapes and their canonical forms, 23 rows</summary>
+<summary>Full numbers: question shapes and their canonical forms, 24 rows</summary>
 
 | Question | gaussian asks | gorge asks | Canonical form | Fixture |
 |---|---|---|---|---|
@@ -234,6 +234,7 @@ Each row is one normalisation: the native question each engine asks, and the one
 | commander to the command zone (CR 903.9a) | a state-based or replacement YES / NO | `command_zone` / `leave` | `YES` / `NO` | `commander-zone` |
 | choose cards (discard, search, sacrifice) | object picks | a pick list | `PICK` per card, `DONE` once the minimum is met | `discard-pick`, `search-up-to` |
 | crew or saddle cost (CR 702.122a, 702.171a, 601.2h) | object picks over the untapped creatures, delivered whole | a tap-for-power request, one pick per card | `PICK` per creature of positive power, `DONE` once their powers total the cost; asked nothing while every such creature is needed | `crew-pick-then-done` |
+| "you may" or "unless you" over one object you sacrifice, discard or tap (CR 608.2d, 118.12, 701.21a, 701.9a) | object picks, then `DONE` to decline | one pick list; the glue poses no `YES` / `NO` or `PAY` / `DECLINE` first | `PICK` per candidate, `DONE` declines, purpose 0; no candidate is asked nothing; `YES` / `NO` and `PAY` / `DECLINE` stay where no object is chosen (a mana or life payment) | `optional-object-pick` |
 | collect evidence N (CR 701.59a) | object picks from the graveyard | a pick list of its own request kind | `PICK` per card, `DONE` once their mana values total N | `discard-pick` |
 | a choice of one of two piles another player separated (CR 700.3) | YES / NO, `YES` the pile the separator made | a two-pile modes ask, the separator's pile first | `CHOOSE`: `YES` / `NO`, purpose 0 | none |
 | scry, surveil | one arrange ask | one arrange ask with piles | `ARRANGE`: destinations, then the kept order | `arrange-*` |

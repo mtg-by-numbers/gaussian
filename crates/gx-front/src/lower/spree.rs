@@ -5,7 +5,8 @@
 //! the total (CR 700.2h, 601.2f). The caster chooses one or more (CR 702.172a),
 //! so the spell is a pick of `1..=n` modes with no surcharge, budget or
 //! repeat, and the mode costs beside the modes; targets and effects lower as
-//! any modal spell's (`lower::modal::one_mode`). Refused by name: a cost that
+//! any modal spell's (`lower::modal::one_mode`); a mode that reads what its own
+//! choice or move made is lowered from a copy with those reads marked (`m1_l19::branch`). Refused by name: a cost that
 //! is not one plain mana part without `{X}` or flex pips (`shape:spree cost`),
 //! a mode that is modal or another shape (`shape:spree mode`), fewer than two
 //! or more than `MAX_MODES` modes (`shape:spree count`).
@@ -18,6 +19,38 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::modal::{MAX_MODES, Modal, ModalPick, ModalWeighted};
 
+/// A mode's `Spell` (CR 702.172a), a body of its own whose effects count from 0,
+/// with its reads of the mode's own earlier instructions marked as a spell's
+/// are (CR 608.2c); `None` when it reads none.
+fn branch(spell: &Value) -> Result<Option<Value>, Refusal> {
+    use super::lanes::m1_thisway::{body_map_with, refers, shifted};
+    if !refers(spell) {
+        return Ok(None);
+    }
+    let marked = body_map_with(spell, &|ins, lead| shifted(ins, lead))?;
+    // Wrong lowering (scenario mutant): the mode's read keeps no card filter.
+    if crate::toggle::on("pay-by-doing-spree-reads-all") {
+        return Ok(marked.as_ref().map(unfiltered));
+    }
+    Ok(marked)
+}
+
+/// `v` with every `Matching` around a `Transition` replaced by the `Transition`.
+fn unfiltered(v: &Value) -> Value {
+    match v {
+        Value::Obj(_) if kind(v) == Some("Matching") => {
+            let t = args(v).get("objects").unwrap_or(&Value::Null);
+            if kind(t) == Some("Transition") {
+                return t.clone();
+            }
+            v.clone()
+        }
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), unfiltered(x))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(unfiltered).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// The spell ability a `Spree` ability's arguments `x` lower to.
 pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     let options = x.get("modes").and_then(Value::arr).unwrap_or(&[]);
@@ -27,7 +60,21 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     let (mut targets, mut list, mut costs) = (Vec::new(), Vec::new(), Vec::new());
     for o in options {
         let spell = o.get("ability").filter(|a| kind(a) == Some("Spell"));
-        let Some(spell) = spell
+        // CR 608.2c, 603.7c: a mode that reads what its own choice or move made
+        // (including in a delayed trigger) has the reads rewritten, as a spell's are.
+        let marked = spell
+            .map(super::lanes::m1_l19::branch)
+            .transpose()?
+            .flatten();
+        let then = marked.as_ref().or(spell).map(branch).transpose()?.flatten();
+        let cur = then.as_ref().or(marked.as_ref()).or(spell);
+        let delayed = cur
+            .map(super::lanes::m1p_delayed::branch)
+            .transpose()?
+            .flatten();
+        let Some(spell) = delayed
+            .as_ref()
+            .or(cur)
             .map(args)
             .filter(|s| null(s.get("announcement").and_then(|a| a.get("modes"))))
         else {

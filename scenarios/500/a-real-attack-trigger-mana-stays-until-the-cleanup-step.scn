@@ -1,0 +1,51 @@
+# Four seats. A real creature (Oracle id f743d85f-754e-4e70-9907-af54acb9e8d4) adds
+# {R}{R}{R}{G}{G}{G} when it attacks, and that mana does not empty as steps and phases end
+# (CR 106.4, 500.5). p1 attacks p2 and the trigger resolves: six mana in the pool. The mana is
+# still there after combat damage and in the second main phase. The cleanup step's
+# until-end-of-turn stage ends the effect (CR 514.2), so the mana is gone when the next turn begins.
+scenario a-real-attack-trigger-mana-stays-until-the-cleanup-step
+cites 500.5 106.4
+source cr-rule 500.5
+seats 4
+format commander
+tag mana trigger attack oracle multiplayer
+def "Stand-in Ventmaw" oracle f743d85f-754e-4e70-9907-af54acb9e8d4
+
+[setup]
+card p1 battlefield "Stand-in Ventmaw" as @dragon
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @dragon p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 6
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+pool p1 6
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+pool p1 0

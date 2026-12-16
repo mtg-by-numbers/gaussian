@@ -24,11 +24,30 @@ macro_rules! items {
         fn has_hand_stack_reads(&self) -> bool {
             true
         }
-        /// The target count trigger `routine` reads from the game as its targets
-        /// are chosen (CR 603.3d, 601.2c). `None` by default.
+        /// The target count spell, ability or trigger `routine` reads from the game
+        /// as its targets are chosen (CR 603.3d, 601.2c, 602.2b). `None` by default.
         fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead> {
             let _ = routine;
             None
+        }
+        /// The target-total constraints of spell or ability `routine` (CR
+        /// 601.2c): each row caps the sum of one characteristic across the
+        /// chosen targets in its `mask`. Empty by default.
+        /// Whether any routine has a [`Program::target_totals`] row, read once with
+        /// the environment so a program with none pays no per-target read. False by
+        /// default; a program whose `target_totals` is ever non-empty says true.
+        fn has_target_totals(&self) -> bool {
+            false
+        }
+        fn target_totals(&self, routine: u16) -> &[gx_prog::spell::TargetTotal] {
+            let _ = routine;
+            &[]
+        }
+        /// How many `{X}` symbols the madness cost of face `face` of card `card`
+        /// has (CR 702.35a, 107.3a); 0 by default.
+        fn madness_x(&self, card: u16, face: u8) -> u8 {
+            let _ = (card, face);
+            0
         }
     };
 }

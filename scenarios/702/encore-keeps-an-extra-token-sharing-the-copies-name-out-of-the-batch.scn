@@ -1,0 +1,103 @@
+# Four seats. A real red 1/1 card with encore {3}{R} (Oracle id
+# 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8) is activated from p1's graveyard while
+# a real creature (Oracle id 2acb15bd-6c89-4ff3-ab32-beac67e9c88a) adds a 1/1
+# Frog token and a real enchantment (Oracle id
+# 5917216f-5b42-41fa-8976-401bdbeb782e) replaces tokens with 4/4 white Angel
+# tokens (CR 614.1a, 616.1, 111.4). p1 applies the extra-token replacement
+# first so the swap turns all four tokens into 4/4 Angel tokens sharing one
+# name ("Angel Token"): only the three encore tokens are paired with opponents,
+# given haste and the attack requirement, and sacrificed at the next end step;
+# the fourth extra Angel does not attack and stays.
+scenario encore-keeps-an-extra-token-sharing-the-copies-name-out-of-the-batch
+cites 702.141a 111.4 614.1a 616.1
+source cr-rule 702.141a
+seats 4
+format commander
+tag combat keyword oracle multiplayer token replace
+def "Stand-in Raider" oracle 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8
+def "Stand-in Frog Lender" oracle 2acb15bd-6c89-4ff3-ab32-beac67e9c88a
+def "Stand-in Angel Swapper" oracle 5917216f-5b42-41fa-8976-401bdbeb782e
+
+[setup]
+card p1 graveyard "Stand-in Raider" as @enc
+card p1 battlefield "Stand-in Frog Lender" as @lender sick
+card p1 battlefield "Stand-in Angel Swapper" as @swap
+await @a "4/4"
+await @b "4/4"
+await @c "4/4"
+await @extra "4/4"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @enc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @lender
+
+[expect]
+zone @enc exile
+tokens p1 4 creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @a p2
+
+[actions]
+p1 attack @a p2
+
+[expect]
+done-not-offered
+offered attack @b p3
+
+[actions]
+p1 attack @b p3
+
+[expect]
+done-not-offered
+offered attack @c p4
+
+[actions]
+p1 attack @c p4
+
+[expect]
+decision p1 priority attackers
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+life p2 36
+life p3 36
+life p4 36
+tokens p1 4 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+zone @extra battlefield

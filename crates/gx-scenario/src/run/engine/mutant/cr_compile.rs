@@ -32,6 +32,15 @@ group! {
     /// "The exiled card's toughness" reads the spell's own toughness, not the
     /// card an earlier instruction moved (wrong, CR 608.2h, 400.7).
     MovedPropertyReadsSource,
+    /// A static's "committed a crime this turn" reads the tally of descents,
+    /// so a crime never turns it on (wrong, CR 700.13).
+    TallyStaticReadsDescended,
+    /// A static's "committed a crime this turn" has a minimum of zero, so it
+    /// holds with no crime (wrong, CR 611.3a, 700.13).
+    TallyStaticNoMinimum,
+    /// "A creature enchanted player controls" lowers as "a creature you
+    /// control": the Aura's own controller (wrong, CR 303.4, 109.5).
+    EnchantedControlsReadsYou,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -91,6 +100,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-spell-reads-the-toughness-of-the-card-it-exiled"],
     ),
+    (
+        M::EnchantedControlsReadsYou,
+        &["302.4c"],
+        &["a-curse-shrinks-only-the-creatures-the-enchanted-player-controls"],
+    ),
+    (
+        M::TallyStaticReadsDescended,
+        &["700.13"],
+        &["a-real-static-bonus-holds-while-a-crime-is-committed-this-turn"],
+    ),
+    (
+        M::TallyStaticNoMinimum,
+        &["700.13"],
+        &["a-real-static-bonus-holds-while-a-crime-is-committed-this-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -103,6 +127,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
     (M::AttackedCountReadsEntries, "gx-front::lower::lanes::attacked_count"),
     (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
+    (M::TallyStaticReadsDescended, "gx-front::lower::statics::cond"),
+    (M::TallyStaticNoMinimum, "gx-front::lower::statics::cond"),
+    (M::EnchantedControlsReadsYou, "gx-compile::filter"),
+    // The seat the atom reads is filled in `gx-view` (a static's scope).
+    (M::EnchantedControlsReadsYou, "gx-view::chars"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -117,6 +146,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::LifeThatMuchReadsOne => "life-trigger-amount-one",
         M::AttackedCountReadsEntries => "attacked-count-reads-entries",
         M::MovedPropertyReadsSource => "moved-property-reads-source",
+        M::TallyStaticReadsDescended => "tally-static-reads-descended",
+        M::TallyStaticNoMinimum => "tally-static-no-minimum",
+        M::EnchantedControlsReadsYou => "enchanted-controls-reads-you",
     }
 }
 
@@ -138,6 +170,7 @@ impl super::Mutation {
             Self::CrCompileKw2b(m) => Some(super::cr_compile_kw2b::toggle(m)),
             Self::CrCompileWordLibrary(m) => Some(super::cr_compile_word_library::toggle(m)),
             Self::CrCompileUnblocked(m) => Some(super::cr_compile_unblocked::toggle(m)),
+            Self::CrCompileDmgBy(m) => Some(super::cr_compile_dmgby::toggle(m)),
             Self::CrCompileAttacksAlone(m) => Some(super::cr_compile_attacks_alone::toggle(m)),
             Self::CrCompileMayBy(m) => Some(super::cr_compile_mayby::toggle(m)),
             Self::CrCompileChooseAct(m) => Some(super::cr_compile_choose_act::toggle(m)),
@@ -151,6 +184,7 @@ impl super::Mutation {
             Self::CrCompilePopulate(m) => Some(super::cr_compile_populate::toggle(m)),
             Self::CrCompileRedirect(m) => Some(super::cr_compile_redirect::toggle(m)),
             Self::CrCompileCountersEach(m) => Some(super::cr_compile_counters_each::toggle(m)),
+            Self::CrCompileAfterRead(m) => Some(super::cr_compile_after_read::toggle(m)),
             Self::CrCompileFirstAttack(m) => Some(super::cr_compile_first_attack::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
             Self::GoadReal(m) => super::goad_real::toggle(m),
@@ -158,11 +192,14 @@ impl super::Mutation {
             Self::Mobilize(m) => super::mobilize::toggle(m),
             Self::Encore(m) => super::encore::toggle(m),
             Self::ChosenColour(m) => Some(super::chosen_colour::toggle(m)),
+            Self::AnyNumberLower(m) => Some(super::any_number_lower::toggle(m)),
+            Self::ChosenType(m) => Some(super::chosen_type::toggle(m)),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
             Self::CrCompilePreventEach(m) => Some(super::cr_compile_prevent_each::toggle(m)),
             Self::LookTaken(m) => Some(super::look_taken::toggle(m)),
             Self::TokenSized(m) => Some(super::token_sized::toggle(m)),
+            Self::ShuffleThisWay(m) => Some(super::shuffle_this_way::toggle(m)),
             Self::CdaSplit(m) => super::cda_split::toggle(m),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
@@ -206,7 +243,10 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
-            Self::WhileSource(m) => Some(super::while_source::toggle(m)),
+            Self::EngMeld(m) => super::eng_meld::toggle(m),
+            Self::WhileSource(m) => super::while_source::toggle(m),
+            Self::CrCompileCountersWhole(m) => Some(super::cr_compile_counters_whole::toggle(m)),
+            Self::CrCompilePersist(m) => Some(super::cr_compile_persist::toggle(m)),
             // The rule-wide "durations never end" (CR 611.2b) breaks a real
             // effect that lasts while its source stays the same way.
             Self::Cr2Delayed(super::cr2_delayed::M::DurationsNeverEnd) => {
@@ -228,7 +268,9 @@ impl super::Mutation {
             Self::CrLeftC(m) => super::cr_left_c::toggle(m),
             Self::CrLeftB(m) => super::cr_left_b::toggle(m),
             Self::Cr702RealB(m) => super::cr_702_real_b::toggle(m),
+            Self::CrRealKwC(m) => super::cr_real_kw_c::toggle(m),
             Self::PutEffect(m) => Some(super::put_effect::toggle(m)),
+            Self::M1T5(m) => super::m1_t5::toggle(m),
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),
             Self::CrKeywords1(m) => super::cr_keywords_1::toggle(m),
             Self::Deck096A2(m) => super::deck_096_a_2::toggle(m),
@@ -280,7 +322,10 @@ impl super::Mutation {
             // back (`gx-compile::routine::flow`).
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
+            Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
+            Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
+            Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.

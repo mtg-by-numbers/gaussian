@@ -60,8 +60,10 @@ pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
 pub const MANA_SUB_PROP: u16 = 0x0400;
 
 mod flex;
+mod total;
 
 pub use flex::{FlexKind, FlexPip};
+pub use total::{TargetTotal, TotalCap, TotalProp};
 
 /// A target specification (CR 115.1): what one target may be.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -421,6 +423,9 @@ pub enum On {
     /// `seat` the chooser, who is not always the controller (CR 700.2e).
     /// Appended.
     Dilemma,
+    /// A permanent phases in (CR 702.26a, 702.26c, 603.10): a `PhaseIn` row;
+    /// does not look back in time. Appended.
+    PhasesIn,
 }
 
 impl On {

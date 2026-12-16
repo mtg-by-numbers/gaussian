@@ -1,0 +1,65 @@
+# Four seats. Real creature 0ce47c8b-1e1f-463f-94f0-35ca00be89e6: two targets for 3 trigger damage
+# each take at least 1 (CR 603.3d, 601.2d): first share is 1 or 2, then second is 1 alone.
+scenario a-triggered-divided-damage-gives-each-target-at-least-one
+cites 603.3d
+source cr-rule 601.2d
+seats 4
+format commander
+tag trigger target divide oracle multiplayer
+def "Stand-in Giant" oracle 0ce47c8b-1e1f-463f-94f0-35ca00be89e6
+def "Marsh Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Giant" as @giant
+card p2 battlefield "Marsh Vole" as @a
+card p3 battlefield "Marsh Vole" as @b
+card p4 battlefield "Marsh Vole" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @giant p2
+p1 choose target @a
+p1 choose target @b
+p1 choose done
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 2
+not-offered mode 0
+not-offered mode 3
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+count p1 stack 1
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+damage @b 1
+damage @c 0

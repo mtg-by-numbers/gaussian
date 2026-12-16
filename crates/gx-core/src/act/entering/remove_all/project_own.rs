@@ -52,7 +52,9 @@ pub(super) fn project_own<B: ?Sized>(
             let hits = part.filter.self_only
                 || ((part.filter.types_any == 0 || ent.types & part.filter.types_any != 0)
                     && part.filter.ctl != Rel::Opponent);
-            if hits {
+            if hits
+                && let Some(part) = chars::chosen::part_of_in(r.links, r.links_free, ent.obj, &part)
+            {
                 apply_part(prog, ent, &part, (you, left), None);
             }
         }

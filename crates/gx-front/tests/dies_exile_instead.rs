@@ -87,3 +87,65 @@ fn other_shapes_keep_the_refusal() {
         assert!(ability::ability(&a).is_err(), "{name} must refuse");
     }
 }
+
+const ANY_OPP: &str = r#"{"args":[{"args":"Creature","kind":"CardType"},
+    {"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"ControlledBy"}],
+    "kind":"AllOf"}"#;
+
+const MOVE: &str = r#"{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":
+    {"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"kind":"EventSubject"},
+    "kind":"One"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"}"#;
+
+/// The parser's shape of "exile it instead. When you do, create a token": a move of
+/// the event's subject, then a reflexive trigger of one creation.
+fn reflexive(objects: &str, condition: &str, moved: &str) -> Value {
+    let reflex = format!(
+        r#"{{"args":{{"operation":{{"args":{{"announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{MAKE}]}},"condition":{condition},"performed":0}},
+        "kind":"ReflexiveTrigger"}},"result":4294967294}},"kind":"Effect"}}"#
+    );
+    json(&format!(
+        r#"{{"kind":"Replacement","args":{{"active":"Battlefield","event":{{"ZoneChange":
+        {{"from":"Battlefield","objects":{objects},"to":"Graveyard"}}}},
+        "body":{{"instructions":[{moved},{reflex}]}}}}}}"#
+    ))
+}
+
+/// Red on origin/main: only the `SetDestination` body lowers, and the filter must say nontoken.
+#[test]
+fn reflexive_rider_over_any_opponent_creature_lowers() {
+    let a = reflexive(ANY_OPP, "null", MOVE);
+    let Ok(Ability::Replacement(Repl::DiesExileInstead { objects, token })) = ability::ability(&a)
+    else {
+        panic!("not lowered: {:?}", ability::ability(&a));
+    };
+    assert_eq!(
+        objects,
+        Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::Opponent),
+        ])
+    );
+    assert_eq!(token.face.subtypes, ["Zombie"]);
+    let nontoken = reflexive(OBJECTS, "null", MOVE);
+    assert!(matches!(
+        ability::ability(&nontoken),
+        Ok(Ability::Replacement(Repl::DiesExileInstead { .. }))
+    ));
+}
+
+#[test]
+fn reflexive_rider_edges_refuse() {
+    let hand = MOVE.replace(r#"{"Exile":{"arrival":
+    {"counters":[],"states":[]},"visibility":"FaceUp"}}"#, r#"{"Hand":null}"#);
+    let counted = MOVE.replace(r#""counters":[]"#, r#""counters":[1]"#);
+    for (name, a) in [
+        ("a condition", reflexive(ANY_OPP, r#"{"kind":"Always"}"#, MOVE)),
+        ("a destination other than exile", reflexive(ANY_OPP, "null", &hand)),
+        ("own creatures", reflexive(OWN_OBJECTS, "null", MOVE)),
+        ("not the event subject", reflexive(ANY_OPP, "null", &MOVE.replace("EventSubject", "Source"))),
+        ("an arrival", reflexive(ANY_OPP, "null", &counted)),
+    ] {
+        assert!(ability::ability(&a).is_err(), "{name} must refuse");
+    }
+}

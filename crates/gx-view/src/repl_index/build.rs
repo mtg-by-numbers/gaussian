@@ -19,7 +19,7 @@
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, counters, defs,
     entry_from, entry_of, everywhere, filter, flags, put_u16, qual, rebound, regen_def, routine,
-    same, shield_def, u16_at, unearth,
+    same, shield_def, u16_at, unearth, yard_grant,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -36,12 +36,18 @@ const OWED: usize = 1;
 
 /// Bucket sets the kept words take, from the top id down: the source-slot
 /// set (S bits: four E-bit sets, E = S/4), then one for the counts.
-const KEPT: usize = 5;
+const KEPT: usize = 6;
+const _: () = assert!(KEPT == gx_state::fork::REPL_KEPT);
 const _: () = assert!(bucket::COUNT + KEPT <= bucket::MAX);
 
-/// Where the source-slot set starts (bit `si`: slot `si` has entries).
+/// Where the source-slot set starts (bit `si`: slot `si` has entries or grants).
 const fn sources_at(lay: &Layout) -> usize {
     lay.bucket(bucket::MAX - KEPT)
+}
+
+/// Where the kept yard-grant summary sits: seat mask (u8) + sig (u16).
+const fn grants_at(lay: &Layout) -> usize {
+    lay.bucket(bucket::MAX - 2)
 }
 
 /// Where the kept counts start: the slot-entry count (u16), then the
@@ -120,26 +126,33 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout, moved: bool) -> Result<(), 
     let counts = counts_at(&lay);
     let buf = &*r.parts.repl_index;
     let kept = buf.get(counts + 2).copied();
-    if r.full || kept != Some(1 + u8::from(commanders)) {
+    let copies = crate::chars::copies(r.parts.ce_orders);
+    let grants = yard_grant::collect(r.prog, r.facts, (&*r.parts.chars, copies));
+    if r.full || kept != Some(1 + u8::from(commanders)) || grants.changed(buf, grants_at(&lay)) {
         #[cfg(debug_assertions)]
         forms::bump(&forms::FULL);
-        return full(r, lay, commanders);
+        return full(r, lay, commanders, grants);
     }
     let old = live_count(buf, &lay);
     let k = usize::from(u16_at(buf, counts)).min(old);
     if moved {
         #[cfg(debug_assertions)]
         forms::bump(&forms::SLOTS);
-        slots(r, lay, commanders, old)
+        slots(r, lay, commanders, old, grants)
     } else {
         #[cfg(debug_assertions)]
         forms::bump(&forms::SHIELDS);
-        shields(r, lay, commanders, k, old)
+        shields(r, lay, commanders, k, old, grants)
     }
 }
 
 /// The full form: zero the region, visit every slot below the mark.
-fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<(), DeriveError> {
+fn full(
+    r: &mut Refresh<'_, '_, '_>,
+    lay: Layout,
+    commanders: bool,
+    grants: yard_grant::YardGrants,
+) -> Result<(), DeriveError> {
     let facts = r.facts;
     let s = facts.slots.len();
     let buf = &mut *r.parts.repl_index;
@@ -160,6 +173,7 @@ fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<()
         n: 0,
         kinds: 0,
         zq: 0,
+        grants,
     };
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
         add_slot(&mut b, r.prog, facts, (ch, copies), commanders, si, slot)?;
@@ -174,6 +188,7 @@ fn slots(
     lay: Layout,
     commanders: bool,
     old: usize,
+    grants: yard_grant::YardGrants,
 ) -> Result<(), DeriveError> {
     let facts = r.facts;
     let prog = r.prog;
@@ -188,10 +203,9 @@ fn slots(
         put_u16(buf, lay.by_object() + 2 * si, NIL);
     }
     derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
-        let on = facts
-            .slots
-            .get(si)
-            .is_some_and(|sl| has_entries(prog, facts, (ch, copies), commanders, si, sl));
+        let on = facts.slots.get(si).is_some_and(|sl| {
+            has_entries(prog, facts, (ch, copies), commanders, grants.mask(), si, sl)
+        });
         put_bit(buf, src, si, on);
         false
     });
@@ -202,6 +216,7 @@ fn slots(
         n: 0,
         kinds: 0,
         zq: 0,
+        grants,
     };
     let mut at = Ones::new(b.buf, src, bytes);
     while let Some(si) = at.next_in(b.buf) {
@@ -220,6 +235,7 @@ fn shields(
     commanders: bool,
     k: usize,
     old: usize,
+    grants: yard_grant::YardGrants,
 ) -> Result<(), DeriveError> {
     let ch = &*r.parts.chars;
     let buf = &mut *r.parts.repl_index;
@@ -252,6 +268,7 @@ fn shields(
         n: k,
         kinds,
         zq,
+        grants,
     };
     finish(b, r.prog, r.facts, commanders, ch)
 }
@@ -264,11 +281,13 @@ fn shields(
 fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
     let (buf, ch, f) = (&*r.parts.repl_index, &*r.parts.chars, r.facts);
     let copies = crate::chars::copies(r.parts.ce_orders);
+    let prev_mask = buf.get(grants_at(lay)).copied().unwrap_or(0);
+    let src = sources_at(lay);
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
         match u16_at(buf, lay.by_object() + 2 * si) {
-            NIL => lists(r.prog, f, (ch, copies), si),
+            NIL => bit_at(buf, src, si) || lists(r.prog, f, (ch, copies), prev_mask, si),
             // A source stays quiet when a rebuild would write its entries again.
-            head => !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), si, head),
+            head => !same::entries_kept(r.prog, f, (buf, lay), (ch, copies), prev_mask, si, head),
         }
     })
 }
@@ -322,6 +341,7 @@ fn has_entries(
     facts: &Facts<'_>,
     (ch, copies): (&[u8], bool),
     commanders: bool,
+    grant_mask: u8,
     si: usize,
     slot: &Slot,
 ) -> bool {
@@ -329,10 +349,12 @@ fn has_entries(
         || counters::lists(facts, slot)
         || unearth::unearth_here(facts, slot, si)
         || rebound::here(prog, facts, slot, si)
+        || yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot)
         || if visible(prog, facts, ch, si, slot) {
             piled_defs(prog, (copies, facts.piles), slot, ch, si).any(everywhere::on_battlefield)
         } else {
             everywhere::lists(prog, copies, slot, ch, si)
+                || yard_grant::lists_yard(grant_mask, ch, si, slot)
         }
 }
 
@@ -347,30 +369,31 @@ fn add_slot(
     si: usize,
     slot: &Slot,
 ) -> Result<(), DeriveError> {
-    let first = b.n;
+    let (first, mut granter) = (b.n, false);
+    let src = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
     if visible(prog, facts, ch, si, slot) {
-        let src = ObjRef {
-            slot: si as u16,
-            incarnation: slot.incarnation,
-        }
-        .to_u32();
         for def in piled_defs(prog, (copies, facts.piles), slot, ch, si) {
-            if everywhere::on_battlefield(def) {
+            if yard_grant::is_grant(def) {
+                granter = true;
+            } else if everywhere::on_battlefield(def) {
                 b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
     } else {
         // CR 113.6, 702.52a: definitions that function outside the battlefield.
-        let src = ObjRef {
-            slot: si as u16,
-            incarnation: slot.incarnation,
-        }
-        .to_u32();
         for def in everywhere::defs_of(prog, copies, slot, ch, si) {
             if everywhere::active_off_bf(def, slot) {
                 b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
+        if let Some(def) = yard_grant::def_for(&b.grants, ch, si, slot) {
+            b.add(&entry_of(&def, src, NIL), def.zq, Some(si))?;
+        }
+        granter = yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot);
     }
     counters::add(b, facts, slot, si)?;
     if commanders && commander_here(slot, facts.n) {
@@ -382,7 +405,7 @@ fn add_slot(
     if rebound::here(prog, facts, slot, si) {
         rebound::add(b, slot, si)?;
     }
-    put_bit(b.buf, sources_at(&b.lay), si, b.n > first);
+    put_bit(b.buf, sources_at(&b.lay), si, b.n > first || granter);
     Ok(())
 }
 
@@ -421,7 +444,7 @@ fn finish(
             b.add(&entry_of(&def, sh.recipient, row as u16), def.zq, None)?;
         }
     }
-    let (lay, kinds, zq) = (b.lay, b.kinds, b.zq);
+    let (lay, kinds, zq, grants) = (b.lay, b.kinds, b.zq, b.grants);
     let buf = b.buf;
     if let Some(x) = buf.get_mut(lay.kinds()..lay.kinds() + 16) {
         x.copy_from_slice(&kinds.to_le_bytes());
@@ -435,6 +458,7 @@ fn finish(
     if let Some(x) = buf.get_mut(lay.cant_lose()) {
         *x = mask;
     }
+    grants.write(buf, grants_at(&lay));
     let counts = counts_at(&lay);
     put_u16(buf, counts, k as u16);
     if let Some(x) = buf.get_mut(counts + 2) {
@@ -549,6 +573,11 @@ fn clear(buf: &mut [u8], lay: &Layout, from: usize, to: usize) {
     }
 }
 
+fn bit_at(buf: &[u8], at: usize, i: usize) -> bool {
+    buf.get(at + i / 8)
+        .is_some_and(|&x| x & (1 << (i % 8)) != 0)
+}
+
 /// Sets or clears bit `i` of the set at byte `at`.
 fn put_bit(buf: &mut [u8], at: usize, i: usize, on: bool) {
     if let Some(x) = buf.get_mut(at + i / 8) {
@@ -616,19 +645,11 @@ const SEEN_FACETS: FacetSet = facet::SHIELDS;
 /// definition; or a commander outside the command zone (903.9b); or an
 /// unearthed permanent on the battlefield (702.84a); or a battlefield
 /// permanent with a shield or a finality counter (122.1c, 122.1h).
-fn lists(prog: &dyn Program, facts: &Facts<'_>, (chars, copies): (&[u8], bool), si: usize) -> bool {
-    facts.slots.get(si).is_some_and(|slot| {
-        commander_here(slot, facts.n)
-            || counters::lists(facts, slot)
-            || unearth::unearth_here(facts, slot, si)
-            || rebound::here(prog, facts, slot, si)
-            || if visible(prog, facts, chars, si, slot) {
-                piled_defs(prog, (copies, facts.piles), slot, chars, si)
-                    .any(everywhere::on_battlefield)
-            } else {
-                everywhere::lists(prog, copies, slot, chars, si)
-            }
-    })
+fn lists(prog: &dyn Program, facts: &Facts<'_>, cc: (&[u8], bool), mask: u8, si: usize) -> bool {
+    facts
+        .slots
+        .get(si)
+        .is_some_and(|slot| has_entries(prog, facts, cc, true, mask, si, slot))
 }
 
 /// Whether face `face` of card `card` has a static ability with a layer-1a
@@ -679,6 +700,13 @@ where
         return None;
     }
     let copies = special & crate::ce::head::special::COPY != 0;
+    let prev_mask = if prog.has_repl_defs() {
+        Layout::of(parts.repl_index.len(), parts.dr.s)
+            .and_then(|lay| parts.repl_index.get(grants_at(&lay)).copied())
+            .unwrap_or(0)
+    } else {
+        0
+    };
     let mut facts = None;
     let bf = zone::battlefield(parts.n);
     let new = derive::owed_within(dr, SLOT_INPUTS, OWED, |si| {
@@ -697,7 +725,10 @@ where
                     return true;
                 }
             } else if !crate::emblem::is_emblem(s, prog, f.n) {
-                return everywhere::lists(prog, copies, s, parts.chars, si);
+                return everywhere::lists(prog, copies, s, parts.chars, si)
+                    || (prev_mask != 0 && yard_grant::in_granted_yard(prev_mask, s))
+                    || (yard_grant::outlives_source()
+                        && yard_grant::has_grant_def(prog, f, (parts.chars, copies), si, s));
             }
             crate::chars::ability_face(prog, copies, s, parts.chars, si).is_some_and(
                 |(card, face)| {

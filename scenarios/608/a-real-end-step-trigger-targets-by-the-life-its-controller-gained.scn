@@ -1,0 +1,57 @@
+# Four seats. A real creature (Oracle id 6503ed78-6499-47f6-856b-ee1003ce4a4f)
+# returns at its controller's end step a target creature card from their
+# graveyard whose mana value is no greater than the life they gained that turn
+# (CR 608.2h: the number is determined once, as the effect is applied, from the
+# turn's life-gain tally of CR 119.3 and CR 500.4). Targets are chosen as the
+# trigger is put on the stack (CR 603.3d), so the same number limits the
+# choice. p1 gained 2 life: the mana value 1 and 2 cards are offered and the
+# mana value 4 card is not.
+scenario a-real-end-step-trigger-targets-by-the-life-its-controller-gained
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger history life oracle multiplayer
+def "Stand-in Healer" oracle 6503ed78-6499-47f6-856b-ee1003ce4a4f
+def "Stand-in Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Giant" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+
+[setup]
+card p1 battlefield "Stand-in Healer" as @healer
+card p1 graveyard "Stand-in Dwarf" as @one
+card p1 graveyard "Stand-in Bear" as @two
+card p1 graveyard "Stand-in Giant" as @four
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 2
+p1 op GAIN_LIFE p2 6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+decision p1 choose
+offered target @one
+offered target @two
+not-offered target @four
+
+[actions]
+p1 choose target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+zone @one graveyard
+zone @four graveyard

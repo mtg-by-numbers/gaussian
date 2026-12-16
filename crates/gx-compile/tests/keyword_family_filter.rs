@@ -103,3 +103,29 @@ fn the_real_cast_trigger_compiles() {
         .count();
     assert_eq!(family_triggers, 1, "one trigger asks about convoke");
 }
+
+/// Each family reads its own bit of the mask: no two share one (#4398).
+#[test]
+fn each_family_has_its_own_bit() {
+    let st = Subtypes::default();
+    let all = [
+        (KeywordFamily::Convoke, family::CONVOKE),
+        (KeywordFamily::Flashback, family::FLASHBACK),
+        (KeywordFamily::Unearth, family::UNEARTH),
+        (KeywordFamily::Morph, family::MORPH),
+        (KeywordFamily::Suspend, family::SUSPEND),
+    ];
+    let cx = FilterCx::default();
+    let mut seen = 0u8;
+    for (fam, bit) in all {
+        assert_eq!(bit.count_ones(), 1, "{fam:?}");
+        assert_eq!(seen & bit, 0, "{fam:?} shares a bit");
+        seen |= bit;
+        let f = compile_with(&Filter::HasFamily(fam), Site::SpellTarget, &st, fills::TARGET)
+            .expect("a target takes it");
+        assert_eq!(f.atoms[0].value, i16::from(bit), "{fam:?}");
+        for (_, other) in all {
+            assert_eq!(pf::test(&f, &with(other), &cx), other == bit, "{fam:?} vs {other}");
+        }
+    }
+}

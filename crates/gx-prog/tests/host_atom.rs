@@ -122,3 +122,55 @@ fn codec_roundtrip() {
     assert!(dec.reads_host());
     assert_eq!((dec.needs, dec.atoms[0]), (f.needs, f.atoms[0]));
 }
+
+/// Both control bits in a mask name any controller: "attached to a permanent"
+/// holds for a host of either side, not for no host, and still tests the rest.
+#[test]
+fn both_control_bits_mean_any_controller() {
+    let cx = FilterCx::default();
+    let any = host_filter(cmp::EQ, host::CONTROL);
+    assert!(filter::test(&any, &with(host::YOU), &cx));
+    assert!(filter::test(&any, &with(host::OPPONENT), &cx));
+    assert!(!filter::test(&any, &with(0), &cx));
+    let not = host_filter(cmp::NE, host::CONTROL);
+    assert!(filter::test(&not, &with(0), &cx));
+    assert!(!filter::test(&not, &with(host::OPPONENT), &cx));
+    let creature = host_filter(cmp::EQ, host::CONTROL | host::CREATURE);
+    assert!(filter::test(&creature, &with(host::YOU | host::CREATURE), &cx));
+    assert!(!filter::test(&creature, &with(host::YOU | host::LAND), &cx));
+}
+
+fn target_host(i: i16, op: u8) -> Filter {
+    let mut f = Filter::ANY;
+    f.atoms[0] = Atom {
+        kind: atom::TARGET_HOST,
+        cmp: op,
+        value: i,
+        clauses: 0xff,
+    };
+    f.atoms_n = 1;
+    f.with_reads()
+}
+
+/// `TARGET_HOST` (CR 301.5, 303.4, 608.2h): the candidate is the object an
+/// earlier target is attached to; a target with no host names nothing, and the
+/// atom shares `needs::TARGETS`.
+#[test]
+fn the_candidate_is_the_host_of_an_earlier_target() {
+    let mut cx = FilterCx::default();
+    cx.target_hosts[1] = 77;
+    let at = |obj| Candidate {
+        obj,
+        ..Candidate::default()
+    };
+    let eq = target_host(1, cmp::EQ);
+    let ne = target_host(1, cmp::NE);
+    assert!(filter::test(&eq, &at(77), &cx));
+    assert!(!filter::test(&ne, &at(77), &cx));
+    assert!(!filter::test(&eq, &at(78), &cx));
+    assert!(filter::test(&ne, &at(78), &cx));
+    // Target 0 was attached to nothing: no object is its host.
+    assert!(!filter::test(&target_host(0, cmp::EQ), &at(77), &cx));
+    assert!(filter::test(&target_host(0, cmp::NE), &at(77), &cx));
+    assert_ne!(eq.needs & needs::TARGETS, 0);
+}

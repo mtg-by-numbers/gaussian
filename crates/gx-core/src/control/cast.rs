@@ -46,7 +46,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
 mod affinity;
-mod announce;
+pub(in crate::control) mod announce;
 pub mod autopay;
 mod behold_leg;
 mod blight_leg;
@@ -58,7 +58,7 @@ mod costmods;
 pub(crate) mod costs;
 pub(crate) mod count;
 pub mod delve;
-mod divide;
+pub(in crate::control) mod divide;
 mod facedown;
 pub(in crate::control) mod faces;
 mod flash;
@@ -80,6 +80,8 @@ mod paid_cost;
 mod per_target;
 mod required_cost;
 pub(crate) mod reserve;
+pub(crate) mod splice;
+mod splice_legs;
 pub(crate) mod suspend;
 mod target_pay;
 mod targets;
@@ -164,8 +166,48 @@ fn spell_of<'p, G: EmitStore>(
     prog: &'p dyn gx_view::derive::Program,
     slot: u16,
 ) -> Option<Spell<'p>> {
+    origin::madness::spell_of(g, prog, slot)
+}
+
+/// [`spell_of`] for the frame's context: the madness `{X}` read only when the
+/// program has a madness card (`Env::has_madness`).
+fn spell_for<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &'p dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<Spell<'p>> {
+    if cx.env.has_madness {
+        spell_of(cx.g, prog, slot)
+    } else {
+        plain_spell_of(cx.g, prog, slot)
+    }
+}
+
+/// The frame's spell: at `stage::PROPOSE` the face named by `face` (601.2a).
+fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+    slot: u16,
+    face: u32,
+) -> Option<Spell<'p>> {
+    let prog = cx.env.derive.prog;
+    if f.pc != stage::PROPOSE {
+        spell_for(cx, prog, slot)
+    } else if cx.env.has_madness {
+        origin::madness::spell_at(cx.g, prog, slot, face)
+    } else {
+        faces::spell_at(cx.g, prog, slot, face as u8)
+    }
+}
+
+/// [`spell_of`] for a program with no madness card (`Env::has_madness` false).
+fn plain_spell_of<'p, G: EmitStore>(
+    g: &mut G,
+    prog: &'p dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<Spell<'p>> {
     let (card, face) = {
-        let s = g.regions().slots.get(slot as usize).copied()?;
+        let s = g.regions().slots.get(slot as usize)?;
         (s.card, s.face)
     };
     prog.spell(card, face)
@@ -368,11 +410,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let o = obj(cx, f);
     // 601.2a: before the spell moves, the frame names the face cast.
     let face = cx.read(at + FACE, 2) as u32;
-    let spell = if f.pc == stage::PROPOSE {
-        faces::spell_at(cx.g, prog, o.slot, face as u8)
-    } else {
-        spell_of(cx.g, prog, o.slot)
-    };
+    let spell = frame_spell(cx, f, o.slot, face);
     let Some(spell) = spell else {
         return abandon(cx, f);
     };
@@ -391,12 +429,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Ok(flow);
             }
             let part = cx.read(at + PART, 1) as u8;
-            if announcing(&spell, part, x_leg::announces(cx.g, prog, o.slot)).is_some()
+            if announcing(&spell, part, x_leg::announces_frame(cx, f, o.slot)).is_some()
                 || flex::pending(cx, f, o).is_some()
             {
                 return Ok(ask(modes::chooser::asked(cx, f, (&spell, part), seat)));
             }
-            cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)
+            splice::Ops(cx).advance_or_targets(f, seat)
         }
         stage::DIVIDE => {
             let i = cx.read(at + CURSOR, 1) as usize;
@@ -513,11 +551,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
     cx.set(at + N_TGT, 1, announce::targets_for(spell, 0) as u64)?;
-    let next = if flex::needs_announce(cx, f, o, spell) {
-        stage::ANNOUNCE
-    } else {
-        stage::TARGETS
-    };
+    let next = splice::Ops(cx).next_stage(f, o, spell, seat)?;
     cx.set_pc(f.at, next)?;
     Ok(Flow::Continue)
 }
@@ -552,7 +586,10 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
         // carry mask when it resolves into a permanent.
-        if fl & flag::ALT != 0 || origin::escape::cast_with(cx.g, cx.env.derive.prog, o) {
+        if fl & flag::ALT != 0
+            || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
+            || (cx.env.has_madness && origin::madness::cast_with(cx.g, o))
+        {
             origin::designate_alt(cx, o)?;
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
@@ -613,18 +650,20 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let prog = cx.env.derive.prog;
     let o = obj(cx, f);
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
-    let Some(spell) = spell_of(cx.g, prog, o.slot) else {
+    let Some(spell) = spell_for(cx, prog, o.slot) else {
         return Ok(());
     };
     // CR 601.2c, 107.3a: a word X bounds takes no `DONE` below X and no
     // target at X.
+    if i >= spell.targets.len() {
+        return splice::Ops(cx).enumerate_target(o, &spell, i, sink);
+    }
     let bound = count::bound(cx, spell.routine, f.at as usize, i);
-    if i < spell.targets.len()
-        && (bound == count::Bound::Below || candidates::upto::offer_done(cx, o.slot, i, sink))
-    {
+    if bound == count::Bound::Below || candidates::upto::offer_done(cx, o.slot, i, sink)? {
         // CR 601.2d: no more targets than the amount divided among them.
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         if bound == count::Bound::Capped
+            || count::read_capped(cx, &spell, (o, seat, false), i)?
             || divide::capped(cx, &spell, o, seat, i)?
             || per_target::capped(cx, f, &spell, o)?
         {
@@ -675,7 +714,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return announce_answer(cx, f, action);
     }
     if class_of(action) != class::CHOOSE {
-        return candidates::upto::answer_done(cx, f.at as usize, OBJ, action);
+        return splice::Ops(cx).answer_done_or_upto(f.at as usize, OBJ, action);
     }
     let at = f.at as usize;
     let o = obj(cx, f);
@@ -704,24 +743,28 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .to_u32()
     };
     let prog = cx.env.derive.prog;
-    let spell = spell_of(cx.g, prog, o.slot);
-    let spec = spell.and_then(|s| s.targets.get(usize::from(i)).copied());
+    let spell = spell_for(cx, prog, o.slot);
+    let spec = splice::spec_at(cx.g, prog, o, spell.as_ref(), usize::from(i));
     let Some(spec) = spec else {
         return Err(StepError::OutOfRange);
     };
     let seat = cx.read(at + SEAT, 1) as u8;
     if let Some(s) = spell
+        && usize::from(i) < s.targets.len()
         && (divide::capped(cx, &s, o, seat, usize::from(i))?
             || count::bound(cx, s.routine, at, usize::from(i)) == count::Bound::Capped
+            || count::read_capped(cx, &s, (o, seat, false), usize::from(i))?
             || per_target::capped(cx, f, &s, o)?)
     {
         return Err(StepError::OutOfRange);
     }
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
-    let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
+    let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?
+        && candidates::total::within_spell(cx, o, spell.as_ref(), (usize::from(i), v))?;
     // CR 707.10c: the target left as it is, even illegal, is written by no one.
-    let repeats = candidates::feasible::joint::answer_repeats(cx, o, v, i);
+    let repeats = usize::from(i) < spell.map_or(0, |s| s.targets.len())
+        && candidates::feasible::joint::answer_repeats(cx, o, v, i);
     if !ok && !repeats && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
         return cx.set(at + CURSOR, 1, u64::from(i) + 1);
     }

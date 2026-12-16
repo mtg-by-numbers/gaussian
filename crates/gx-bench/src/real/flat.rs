@@ -71,6 +71,7 @@ struct FlatAbility {
     consts_len: u16,
     targets_len: u16,
     legs_len: u16,
+    divide: u16,
     flags: u8,
     regs: u8,
     modes: u8,
@@ -106,6 +107,7 @@ struct FlatTrigger {
     ops_len: u16,
     consts_len: u16,
     targets_len: u16,
+    divide: u16,
     on: On,
     seat: u8,
     this: u8,
@@ -212,6 +214,7 @@ impl FlatBook {
                 consts_len,
                 targets_len,
                 legs_len,
+                divide: a.divide,
                 flags,
                 regs: a.regs,
                 modes: a.modes,
@@ -270,6 +273,7 @@ impl FlatBook {
                 ops_len,
                 consts_len,
                 targets_len,
+                divide: t.divide,
                 on: t.on,
                 seat: t.seat,
                 this: t.this,
@@ -418,6 +422,7 @@ impl FlatBook {
                 },
                 routine: ABILITIES + card * 8 + u16::from(i),
                 modes: a.modes,
+                divide: a.divide,
                 ..Spell::EMPTY
             },
             costs: get_slice(&self.legs, a.legs_off, a.legs_len),
@@ -488,6 +493,7 @@ impl FlatBook {
                 targets: get_slice(&self.targets, t.targets_off, t.targets_len),
                 routine,
                 modes: t.modes,
+                divide: t.divide,
                 ..Spell::EMPTY
             },
         })

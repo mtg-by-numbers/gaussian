@@ -142,8 +142,30 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 *free,
                 *your_turn,
             ),
-            filter: crate::filter::compile(filter, Site::Other, st)?,
+            filter: limited_filter(filter, st)?,
         },
         _ => return not_built(),
     })
+}
+
+/// Compiles a `PlayLimited` filter, admitting only source-counter operands
+/// (CR 122.1, 601.3; `top_permit::passes` fills those alone).
+fn limited_filter(
+    filter: &gx_ir::filter::Filter,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    let f = crate::filter::compile_with(
+        filter,
+        Site::Other,
+        st,
+        crate::filter::fills::CHOICE | gx_prog::filter::needs::OPERANDS,
+    )?;
+    if f.ops
+        .iter()
+        .take(usize::from(f.ops_n))
+        .any(|o| o.kind != gx_prog::filter::operand::kind::COUNTERS_OF)
+    {
+        return Err(crate::filter::NUMBER.into());
+    }
+    Ok(f)
 }

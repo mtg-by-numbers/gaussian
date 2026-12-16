@@ -25,7 +25,7 @@ use crate::marks::{link, used_rows};
 
 /// How many cards are spliced onto stack object `o` (CR 702.47b): the
 /// `spliced` fact less its "asked" step; 0 when it has none.
-fn count<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> usize {
+pub(crate) fn count<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> usize {
     let r = g.regions();
     let w = gx_state::store::resolve(r.slots, o)
         .and_then(|si| r.facts.get(usize::from(si)))
@@ -34,7 +34,7 @@ fn count<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> usize {
 }
 
 /// The live `SPLICE_i` row of `o`: its row and the spliced card's id.
-fn mark<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, i: usize) -> Option<(usize, u16)> {
+pub(crate) fn mark<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, i: usize) -> Option<(usize, u16)> {
     let id = link::SPLICE.0 + i as u16;
     let r = g.regions();
     used_rows(r.links_free, r.links.len()).find_map(|j| {

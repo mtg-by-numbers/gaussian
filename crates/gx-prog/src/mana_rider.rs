@@ -25,6 +25,14 @@ pub const SHARES_COMMANDER_TYPE: u8 = 2;
 /// (CR 106.6, 202.3e; a face-down spell has 0, CR 708.2).
 pub const MANA_VALUE_AT_LEAST: u8 = 3;
 
+/// [`Row::test`]: a unit that counts no spell: mana that does not empty as steps end until the
+/// cleanup step's end-of-turn stage ([`PERSIST_ROW`]; CR 106.4, 500.5, 514.2).
+pub const PERSISTS: u8 = 4;
+/// The row of the persisting unit ([`Row::arg`] 1: until end of turn; 2 is kept for end of combat).
+pub const PERSIST_ROW: u8 = 127;
+/// The class byte of a persisting unit, `0x80 | 127`: it pays anything, like any rider class.
+pub const PERSIST_CLASS: u8 = class(PERSIST_ROW);
+
 /// [`Row::grant`]: no haste.
 pub const NO_GRANT: u8 = 0;
 /// [`Row::grant`]: haste until end of turn (CR 702.10, 611.2a).

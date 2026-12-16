@@ -107,3 +107,45 @@ fn the_real_faces_lower() {
     // The first cast of the turn from exile stays refused.
     assert!(lowered(NTH).is_none());
 }
+
+/// Real creature giving cascade to the Sliver spells its controller casts.
+const GRANT_CASCADE: &str = "55e4d4b2-1bd8-4c29-a21a-c014a974b715";
+/// Real creature giving cascade to commander spells its controller casts.
+const GRANT_CASCADE_COMMANDER: &str = "1b3d7411-7a25-4353-83c0-d09525a4fa08";
+/// Real creature giving storm to instant and sorcery spells its controller casts.
+const GRANT_STORM: &str = "258f5045-3aa7-4b95-a15f-3172577294a8";
+
+/// "Sliver spells you cast have cascade" (CR 702.85a, 113.10): one cast trigger of the spell that
+/// reads the event's spell, on the casts of its controller, with the static's own filter less the
+/// zoneless "you cast it". Storm gets the copy of the event's spell.
+#[test]
+fn a_static_granting_cascade_or_storm_to_spells_is_a_cast_trigger() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("cascade_given: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+    for (oid, text) in [
+        (GRANT_CASCADE, "RevealUntilRest"),
+        (GRANT_CASCADE_COMMANDER, "RevealUntilRest"),
+        (GRANT_STORM, "CopySpell"),
+    ] {
+        let abs = ix.lower_one(oid).expect("lower_one").expect("lowers").card.abilities;
+        let given: Vec<_> = abs
+            .iter()
+            .filter_map(|a| match a {
+                Ability::Triggered { event: TriggerEvent::CastGiven { players, spells }, body } => {
+                    Some((players, spells, body))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(given.len(), 1, "{oid}: {abs:?}");
+        let (players, spells, body) = given[0];
+        assert_eq!(format!("{players:?}"), "One(You)", "{oid}");
+        assert!(!matches!(spells, Filter::Any), "{oid}: the static's filter is kept");
+        let b = format!("{body:?}");
+        assert!(b.contains(text) && b.contains("EventSubject") && !b.contains("Source"), "{oid}: {b}");
+    }
+}

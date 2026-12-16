@@ -53,7 +53,7 @@ pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
 pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
 /// A replacement's affected filter, as the event is probed (CR 614.1): the
 /// probe reads no attachment and no combat state.
-pub const REPLACEMENT: u16 = counters::AT_SCOPE | needs::CHOSEN;
+pub const REPLACEMENT: u16 = counters::AT_SCOPE | needs::CHOSEN | needs::MARK;
 /// The source's entry choice (CR 607.2) and no more: a replacement's
 /// damage source, a cost modifier's spell, a play-from-the-top permission
 /// and a protection quality.

@@ -29,7 +29,7 @@ pub(crate) fn cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     slot: u16,
     ab: &Ability<'_>,
 ) -> Pips {
-    if ab.costs.is_empty() {
+    if ab.costs.is_empty() && !is_boast(ab) {
         return ab.cost;
     }
     let generic = usize::from(ab.cost.get(GENERIC).copied().unwrap_or(0));
@@ -56,6 +56,11 @@ pub(crate) fn cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Whether `ab` is a boast ability (CR 702.142a): its leg that tests the
 /// source's attack carries the boast tag.
 pub(in super::super) fn is_boast(ab: &Ability<'_>) -> bool {
+    // Engine point `boast-cut-any-ability` (CR 702.142b): wrong, every ability
+    // counts as a boast ability.
+    if gx_state::mutant::on("boast-cut-any-ability") {
+        return true;
+    }
     ab.costs
         .iter()
         .any(|l| l.kind == leg::REQUIRES_CONTROL && l.n == leg::SOURCE_MATCHES | leg::BOAST)

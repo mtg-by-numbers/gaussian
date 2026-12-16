@@ -15,6 +15,9 @@
 //! subtype it already has changes nothing. The 0/0 token is made by the
 //! `Effect::If` the lowering puts before this instruction.
 //!
+//! A body that reads the Army it amassed (`ObjRef::Picked`) pins one more
+//! register: `LOAD rP, #0` before the count, `LOAD rP, rO` in the grow loop.
+//!
 //! Refusals: `compile:registers`, `routine::amount`'s refusals for `n`.
 
 use super::super::{Compiled, Text, amount, counter::PLUS_ONE, filter_ref};
@@ -50,6 +53,21 @@ pub(in crate::routine) fn line(
     let f = filter_ref(c, &army(), t.st)?;
     let n = amount(n, c, t)?;
     let (k, o) = (t.reg()?, t.reg()?);
+    // CR 701.47a, 608.2c: a later instruction that reads the Army amass chose
+    // reads it as the body's pick (`ObjRef::Picked`); `rP` holds it, or stays 0
+    // when there was none. Every amass of such a body takes its place in the
+    // body's picks, read or not, as the lowering counts them.
+    let pin = if format!("{:?}", t.effects).contains("Picked(") {
+        if t.batched {
+            return Err("engine:choose one in a batch".into());
+        }
+        let r = t.reg()?;
+        t.lines.push(format!("LOAD r{r}, #0"));
+        t.picked.push(r);
+        Some(r)
+    } else {
+        None
+    };
     t.lines.push(format!("COUNT r{k}, {f}"));
     t.lines.push(format!("LE r{k}, r{k}, #1"));
     let to_one = t.lines.len();
@@ -65,6 +83,16 @@ pub(in crate::routine) fn line(
     t.lines.push(format!("NEXT #{head}"));
     let grow = t.lines.len();
     t.lines.push(String::new());
+    if let Some(r) = pin {
+        // Scoped wrong compile (CR 701.47c): the Army the body reads is set only
+        // when no choice was made, so a chosen Army is not "the Army you amassed".
+        if crate::toggle::on("amassed-army-unset-when-chosen") {
+            let at = t.lines.len();
+            t.lines.push(format!("JUMP_IF r{k}, #{}", at + 2));
+            t.lines.push(format!("JUMP #{}", at + 3));
+        }
+        t.lines.push(format!("LOAD r{r}, r{o}"));
+    }
     // Scoped wrong compile (CR 701.47a): the chosen Army gets no counters.
     if !crate::toggle::on("amass-counters-dropped") {
         t.lines.push(format!("ADD_COUNTERS r{o}, #{PLUS_ONE}, {n}"));

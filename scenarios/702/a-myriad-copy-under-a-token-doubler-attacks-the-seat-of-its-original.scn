@@ -1,0 +1,75 @@
+# CR 702.116a, 614.1a: a real creature with myriad (Oracle id
+# 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd) attacks p2 in a four-seat game while a
+# real enchantment (Oracle id 84dc94b2-95fb-4d53-aaa2-191cb645639f) makes twice
+# as many tokens. p1 accepts for p3 and p4: four tokens enter tapped and
+# attacking, two at each of p3 and p4 and none at p2, each extra copy attacking
+# the seat of its original. Each deals combat damage there, and all four are
+# exiled at the end of combat step.
+scenario a-myriad-copy-under-a-token-doubler-attacks-the-seat-of-its-original
+cites 702.116a 614.1a
+source cr-rule 702.116a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer token
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+def "Token Twinner" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+
+[setup]
+card p1 battlefield "Void Wing" as @wing
+card p1 battlefield "Token Twinner" as @twin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+
+[actions]
+p1 attack @wing p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 battlefield 6
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 37
+life p3 34
+life p4 34
+count p1 battlefield 6
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 battlefield 2
+zone @wing battlefield

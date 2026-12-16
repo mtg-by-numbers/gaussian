@@ -1,0 +1,37 @@
+# Four seats: a real dredge creature (Oracle id aa1c40fb-c230-4e7f-99b1-4e2e8c39a168)
+# counts its +1/+1 counters on its end-step trigger (CR 608.2h, 122.2, 702.52a),
+# destroying creatures with mana value equal to that count.
+scenario real-dredge-creature-counts-plus-one-counters-at-end-step
+cites 702.52a 608.2h
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword trigger counters oracle multiplayer
+def "Stage Dredge Feeder" oracle aa1c40fb-c230-4e7f-99b1-4e2e8c39a168
+def "Stage Two Drop" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stage Three Drop" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stage Dredge Feeder" as @feeder counter +1/+1 2
+card p2 battlefield "Stage Two Drop" as @two
+card p2 battlefield "Stage Three Drop" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @two graveyard
+zone @three battlefield
+zone @feeder battlefield
+decision p1 priority end

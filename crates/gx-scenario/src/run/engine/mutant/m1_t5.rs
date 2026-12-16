@@ -20,12 +20,48 @@ group! {
     /// amount, though each takes at least 1 (CR 601.2d). Engine point
     /// `divide-read-uncapped` in `gx-core::control::cast::divide`.
     DivideReadUncapped,
+    /// An activated ability that divides an amount never writes the shares it
+    /// is answered, so each target is dealt 0 (CR 601.2d, 602.2b). Engine point `activate-share-dropped` in
+    /// `gx-core::control::activate::divide`.
+    ActivateShareDropped,
+    /// An activated ability's share may be 0, though each target takes at
+    /// least 1 (CR 601.2d). Engine point `activate-share-may-be-zero` in
+    /// `gx-core::control::activate::divide`.
+    ActivateShareMayBeZero,
+    /// A triggered ability that divides an amount never writes the shares it
+    /// is answered, so each target is dealt 0 (CR 601.2d, 603.3d). Engine
+    /// point `trigger-share-dropped` in `gx-core::control::trigger::divide`.
+    TriggerShareDropped,
+    /// A triggered ability's share may be 0, though each target takes at
+    /// least 1 (CR 601.2d, 603.3d). Engine point `trigger-share-may-be-zero`
+    /// in `gx-core::control::trigger::divide`.
+    TriggerShareMayBeZero,
+    /// Divided counters put a fixed 1 counter on each chosen target instead of
+    /// its announced share (CR 601.2d, 122.1). Compile toggle
+    /// `divided-counters-fixed-one` in `gx-compile::routine::divided`.
+    DividedCountersFixedOne,
+    /// Trailing effects after a divided batch are dropped (CR 608.2c). Compile
+    /// toggle `divided-trailing-dropped` in `gx-compile::routine::divided`.
+    DividedTrailingDropped,
+}
+
+/// The `gx-compile::toggle` name each wrong-compile variant turns on.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::DividedCountersFixedOne => Some("divided-counters-fixed-one"),
+        M::DividedTrailingDropped => Some("divided-trailing-dropped"),
+        _ => None,
+    }
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::DividedSharesSwapped, "divided-shares-swapped"),
     (M::DivideReadUncapped, "divide-read-uncapped"),
+    (M::ActivateShareDropped, "activate-share-dropped"),
+    (M::ActivateShareMayBeZero, "activate-share-may-be-zero"),
+    (M::TriggerShareDropped, "trigger-share-dropped"),
+    (M::TriggerShareMayBeZero, "trigger-share-may-be-zero"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -37,10 +73,17 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DividedSharesSwapped,
-        &["601.2d"],
+        &["601.2d", "602.2b", "603.3d"],
         &[
+            "a-triggered-divided-damage-gives-each-chosen-target-its-share",
+            "a-triggered-divided-damage-keeps-the-other-shares-when-a-target-is-gone",
+            "an-activated-divided-damage-gives-each-chosen-target-its-share",
+            "an-activated-divided-damage-keeps-the-other-shares-when-a-target-is-gone",
             "a-real-divided-damage-gives-each-target-its-share",
             "a-real-divided-damage-among-any-number-of-targets-deals-each-of-six-its-share",
+            "a-real-divided-counters-spell-gives-each-target-its-share",
+            "an-activated-divided-counters-gives-each-target-its-share",
+            "a-triggered-divided-counters-keeps-the-other-share-when-a-target-is-gone",
         ],
     ),
     (
@@ -48,12 +91,59 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c"],
         &["a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount"],
     ),
+    (
+        M::ActivateShareDropped,
+        &["602.2b"],
+        &["an-activated-divided-damage-with-one-target-gives-it-the-whole-amount"],
+    ),
+    (
+        M::ActivateShareMayBeZero,
+        &["602.2b"],
+        &[
+            "an-activated-divided-damage-gives-each-target-at-least-one",
+            "an-activated-divided-counters-gives-each-target-its-share",
+        ],
+    ),
+    (
+        M::TriggerShareDropped,
+        &["603.3d"],
+        &["a-triggered-divided-damage-with-one-target-gives-it-the-whole-amount"],
+    ),
+    (
+        M::TriggerShareMayBeZero,
+        &["603.3d"],
+        &[
+            "a-triggered-divided-damage-gives-each-target-at-least-one",
+            "a-triggered-divided-counters-keeps-the-other-share-when-a-target-is-gone",
+        ],
+    ),
+    (
+        M::DividedCountersFixedOne,
+        &["601.2d", "602.2b", "603.3d"],
+        &[
+            "a-real-divided-counters-spell-gives-each-target-its-share",
+            "an-activated-divided-counters-gives-each-target-its-share",
+            "a-triggered-divided-counters-keeps-the-other-share-when-a-target-is-gone",
+            "a-triggered-divided-counters-runs-its-trailing-life-gain-after-counters",
+        ],
+    ),
+    (
+        M::DividedTrailingDropped,
+        &["603.3d"],
+        &["a-triggered-divided-counters-runs-its-trailing-life-gain-after-counters"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DividedSharesSwapped, "gx-core::exec::choice"),
     (M::DivideReadUncapped, "gx-core::control::cast::divide"),
+    (M::ActivateShareDropped, "gx-core::control::activate::divide"),
+    (M::ActivateShareMayBeZero, "gx-core::control::activate::divide"),
+    (M::TriggerShareDropped, "gx-core::control::trigger::divide"),
+    (M::TriggerShareMayBeZero, "gx-core::control::trigger::divide"),
+    (M::DividedCountersFixedOne, "gx-compile::routine::divided"),
+    (M::DividedTrailingDropped, "gx-compile::routine::divided"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

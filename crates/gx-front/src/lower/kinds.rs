@@ -65,6 +65,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::LeavesGraveyard",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
     "ObjectEvent::PhasesOut",
+    // "When this phases in" (CR 702.26a, 702.26c, 603.10), `TriggerEvent::PhasesIn`.
+    "ObjectEvent::PhasesIn",
     // "When this creature becomes monstrous" (CR 701.37a), `TriggerEvent::BecomesMonstrous`.
     "ObjectEvent::BecomesMonstrous",
     // "Whenever a creature connives" (CR 701.50f), `TriggerEvent::Connives`.
@@ -246,6 +248,10 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::HasKeywordFamily",
     "KeywordFamily::Convoke",
     "KeywordFamily::Decayed",
+    "KeywordFamily::Flashback",
+    "KeywordFamily::Morph",
+    "KeywordFamily::Suspend",
+    "KeywordFamily::Unearth",
     "KeywordFamily::Toxic",
     "ObjectFilter::ControlledBy",
     "ObjectFilter::OwnedBy",
@@ -254,9 +260,12 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::BlockedByObject",
     "ObjectFilter::SharesNameWith",
     "ObjectFilter::Shares",
+    "ObjectFilter::SharesMostCommonColor",
+    "ObjectFilter::SharesColorWithAny",
     "ObjectFilter::Property",
     "ObjectFilter::Token",
     "ObjectFilter::Tapped",
+    "ObjectFilter::DamagedBy",
     // CR 700.9, `Filter::Modified`.
     "ObjectFilter::Modified",
     "ObjectFilter::Attacking",

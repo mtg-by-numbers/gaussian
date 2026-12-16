@@ -26,6 +26,7 @@
 //! | 0 | propose: undo mark, `PushAbility` | 602.2a |
 //! | 10 | announce: X ([`xcost`]), then each hybrid or Phyrexian symbol's payment ([`flex`]) | 602.2b, 601.2b |
 //! | 2 | targets, one decision each | 602.2b, 601.2c |
+//! | 13 | shares of a divided amount, one decision per chosen target ([`divide`]) | 602.2b, 601.2d |
 //! | 5 | total: the cost into the cost plan | 602.2b, 601.2f |
 //! | 9 | mana window, only when the pool does not pay the total ([`super::pay`]) | 602.2b, 601.2g, 605.3a |
 //! | 7 | pay: mana from the pool, then `{T}` (else rollback) | 602.2b, 601.2h |
@@ -63,6 +64,7 @@ mod class;
 mod consts;
 pub(crate) mod cost_only;
 pub(super) mod costs;
+mod divide;
 pub(crate) use costs::could as could_board;
 mod filter;
 mod flex;
@@ -404,6 +406,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             let seat = cx.read(f.at as usize + SEAT, 1) as u8;
             return flex::list(cx, f, seat, &ab, sink);
         }
+    } else if f.pc == stage::DIVIDE {
+        if let Some(ab) = frame_ability(cx, f) {
+            return divide::enumerate(cx, f, kind, &ab, sink);
+        }
     } else if f.pc != stage::COSTS && f.pc != stage::MANA {
         targets::enumerate(cx, f, kind, sink)?;
     } else if f.pc == stage::COSTS
@@ -428,6 +434,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.pc == stage::MODE {
         let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
         return modes::resume(cx, f, &ab, action);
+    }
+    if f.pc == stage::DIVIDE {
+        let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
+        return divide::resume(cx, f, &ab, action);
     }
     if f.pc != stage::COSTS && f.pc != stage::ANNOUNCE {
         return targets::resume(cx, f, action);
@@ -676,7 +686,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             answerer: seat,
             kind: super::DecisionKind::Choose,
         })),
-        stage::TARGETS => cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue),
+        stage::TARGETS => divide::after_targets(cx, f, &ab).map(|()| Flow::Continue),
+        stage::DIVIDE => divide::step(cx, f, seat, &ab),
         stage::TOTAL => stages::total(cx, f, seat, src.slot, &ab),
         stage::MANA => super::pay::open(cx, f, seat),
         stage::COSTS => {

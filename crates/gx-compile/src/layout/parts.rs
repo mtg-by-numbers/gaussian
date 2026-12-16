@@ -411,6 +411,16 @@ pub(super) fn step_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
         PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)) => {
             Ok(seat::HOST_CONTROLLER)
         }
+        _ => player_event_seat_of(p),
+    }
+}
+
+/// The player relation of a step, draw or life-change row: [`seat_of`]'s, or
+/// "enchanted player" (CR 303.4, 701.3a), which only these rows read
+/// (`gx-core::trigger::program`).
+pub(super) fn player_event_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
+    match p {
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
         _ => seat_of(p),
     }
 }
@@ -503,6 +513,16 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                 a.iter()
                     .for_each(|v| walk_gift_targets(v, in_gift, outside));
             }
+            Effect::GainControlThen(p, o, v) => {
+                gift_decider(*p, in_gift, outside);
+                if !in_gift
+                    && let gx_ir::filter::ObjRef::Target(i) = *o
+                    && i < 8
+                {
+                    *outside |= 1u8 << i;
+                }
+                walk_gift_targets(v, in_gift, outside);
+            }
             Effect::ChooseOne(a) | Effect::MayElse(a) | Effect::MayCast(a) => a
                 .iter()
                 .for_each(|v| walk_gift_targets(v, in_gift, outside)),
@@ -575,7 +595,9 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     };
     let (ts, extra) = xtarget::spell_targets(built, in_modal, st)?;
     row.targets = ts;
-    row.up_to = super::upto::mask(tgts) | extra;
+    // Read `up_to` from `&b.targets` before `kicked::promote` turned kicked-only
+    // `UpTo` slots into `KickedOnly`, so kicked optional words keep their mask.
+    row.up_to = super::upto::mask(&b.targets) | extra;
     row.counts = super::upto::counts(b)?;
     // An X no mana symbol shows (CR 107.3a) bounds a count as well.
     let lx = crate::casting::xlife::of_row(row)?;
@@ -590,13 +612,14 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
-    if r.x && row.x == 0 && !paid && !lx {
+    if r.x && row.x == 0 && !paid && !lx && row.madness_x == 0 {
         return Err("compile:X without {X}".into());
     }
     if r.reads_group {
         return Err("engine:event group outside batch trigger".into());
     }
     check_gift_targets(b)?;
+    row.count_read = r.count_read;
     row.tally = r.tally;
     row.ops = r.ops;
     row.adds = r.adds;

@@ -1,0 +1,31 @@
+# Four seats: a real dredge 6 card (Oracle id 686f4a37-b5e4-46d4-9e0e-11794b2d12cd) is in p1's graveyard
+# with five cards in the library. Fewer than N cards cannot be milled this way
+# (CR 702.52b), so no choice is posed and p1 draws normally.
+scenario a-real-dredge-six-is-not-offered-with-five-cards-in-the-library
+cites 702.52a 702.52b
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword replace draw oracle multiplayer
+def "Stage Dredger Six" oracle 686f4a37-b5e4-46d4-9e0e-11794b2d12cd
+
+[setup]
+card p1 graveyard "Stage Dredger Six" as @dredge
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority draw
+zone @dredge graveyard
+count p1 hand 1
+count p1 library 4
+count p1 graveyard 1
+events Draw 1

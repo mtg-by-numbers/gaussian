@@ -84,6 +84,11 @@ impl OracleBook {
         a
     }
     fn mutate_trigger<'a>(&self, mut t: Trigger<'a>) -> Trigger<'a> {
+        // CR 603.1: a real triggered ability never matches an event.
+        if self.mutation == Mutation::TriggersNeverMatch {
+            t.on = gx_prog::spell::On::Step(0xFF);
+            return t;
+        }
         // CR 511.2: a real "at end of combat" row is heard in the end step, or
         // (as the hand-built word is) in the second main phase.
         if t.on == gx_prog::spell::On::Step(8) {
@@ -110,6 +115,9 @@ impl OracleBook {
         }
         if self.mutation == Mutation::BatchTriggerPerObject && t.on == gx_prog::spell::On::Damage {
             t.this &= !gx_prog::spell::this::PER_SOURCE;
+        }
+        if self.mutation == Mutation::TriggerTargetsDropped {
+            t.effect.targets = &[];
         }
         t
     }
@@ -438,6 +446,7 @@ impl Program for OracleBook {
         fn suspend_flex(&self, card: u16) -> &[gx_prog::spell::Leg];
         fn has_madness(&self) -> bool;
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
+        fn madness_x(&self, card: u16, face: u8) -> u8;
         fn has_rebound(&self) -> bool;
         fn rebound(&self, card: u16, face: u8) -> bool;
         fn reads_cast_from(&self, card: u16, face: u8) -> bool;

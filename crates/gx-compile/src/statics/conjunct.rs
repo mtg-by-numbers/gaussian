@@ -74,6 +74,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Named(_) => return Err(atom("name")),
         Filter::SharesNameWith(_) => return Err(atom("shares name")),
         Filter::SharesWith(..) => return Err(atom("shares")),
+        Filter::SharesColourAmong(_) => return Err(atom("common colour")),
+        Filter::HasTargetMatching(_) => return Err(atom("spell targets")),
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {
@@ -106,7 +108,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         | Filter::ActivatedThisTurn => return Err(atom("turn history")),
         // CR 301.5, 303.4: permanents attached to an object are tested by the
         // program scope (`program_scope`).
-        Filter::AttachedTo(_) => return Err(atom("attached to")),
+        Filter::AttachedTo(_) | Filter::AttachedToMatching(_) => return Err(atom("attached to")),
         // CR 509.1h, 509.2: creatures blocked by an object are tested by the
         // program scope (`program_scope`).
         Filter::BlockedBy(_) => return Err(atom("blocked by")),

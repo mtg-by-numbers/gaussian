@@ -55,6 +55,15 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             format!("r{r}")
         }
         PlayerRef::ActivePlayer => "ctx.active".into(),
+        // CR 303.4, 701.3a: "enchanted player" of the source Aura, the seat it is
+        // attached to; any other object keeps its refusal.
+        PlayerRef::EnchantedBy(ObjRef::Source) => {
+            let r = t.reg()?;
+            t.lines
+                .push(format!("GET r{r}, ctx.self, #{}", prop::ENCHANTED_PLAYER));
+            format!("r{r}")
+        }
+        PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
@@ -106,6 +115,16 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
     })
 }
 
+/// The filter of a counted set: a meld card's own partner name compiles to the
+/// meld-partner atom (CR 701.42b), anything else as any filter.
+fn count_filter_ref(c: &mut Compiled, f: &Filter, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if super::linked::partner::is_meld_partner_filter(f) {
+        super::operand::filter_ref_partner(c, f, t)
+    } else {
+        filter_ref(c, f, t.st)
+    }
+}
+
 pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match v {
         Value::Fixed(n) => u16::try_from(*n)
@@ -118,6 +137,9 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
         Value::Count(s) => {
             if let ObjSet::Moved(k) = **s {
                 return sacrifice::count_this_way(k, t);
+            }
+            if let ObjSet::MovedBefore(k, f) = &**s {
+                return super::mill_this_way::read_before(None, *k, f, c, t);
             }
             if let ObjSet::MovedWhere(k, f) = &**s {
                 // A nested body's effects all carry its top-level effect's index
@@ -147,7 +169,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 let f = if zs.event_group {
                     event_group_filter_ref(c)
                 } else {
-                    filter_ref(c, &zs.filter, t.st)?
+                    count_filter_ref(c, &zs.filter, t)?
                 };
                 let r = t.reg()?;
                 t.lines.push(format!("COUNT r{r}, {f}"));
@@ -167,7 +189,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 None => None,
             };
             let eval = eval_guards(&zs.guards, c, t)?;
-            let f = filter_ref(c, &zs.filter, t.st)?;
+            let f = count_filter_ref(c, &zs.filter, t)?;
             let o = t.reg()?;
             t.lines.push(format!("LOAD r{acc}, #0"));
             let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
@@ -254,34 +276,28 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{r}"))
 }
 
-/// The ops that put a trigger's read target count (`Body::read`, CR 603.3d,
-/// 601.2c) into a register, in the routine's prologue: the engine runs them alone
-/// as the trigger's targets are chosen (`Compiled::count_read`). They use the
+/// The ops that put an ability's read target count (`Body::read`, CR 603.3d,
+/// 601.2c, 602.2b) into a register, in the routine's prologue: the engine runs
+/// them alone as the targets are chosen (`Compiled::count_read`). They use the
 /// registers a gathered word leaves and give them back (the routine never reads
-/// the result). A count of one site only: a spell or an ability that is not
-/// triggered refuses.
+/// the result).
 pub(super) fn prologue(
     b: &gx_ir::effect::Body,
-    trigger: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     super::created::prologue(b, c, t)?;
-    count_prefix(b, trigger, c, t)
+    count_prefix(b, c, t)
 }
 
 fn count_prefix(
     b: &gx_ir::effect::Body,
-    trigger: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let Some(r) = &b.read else {
         return Ok(());
     };
-    if !trigger {
-        return Err("compile:target read outside a trigger".into());
-    }
     let (base, from) = (t.next, t.lines.len());
     let v = amount(&r.max, c, t)?;
     let k = t.reg()?;

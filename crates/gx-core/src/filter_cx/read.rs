@@ -6,7 +6,7 @@
 //! blockers are declared.
 
 use gx_prog::filter::operand::kind;
-use gx_prog::filter::{Filter, FilterCx, Operand};
+use gx_prog::filter::{Filter, FilterCx, Operand, atom};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -74,6 +74,21 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .get(usize::from(fx.controller))
                 .map_or(0, |s| s.life)
         }
+        // CR 500.4, 608.2h: the controller's this-turn tally, now.
+        kind::TALLY => {
+            if gx_state::mutant::on("tally-operand-reads-zero") {
+                return Ok(0);
+            }
+            crate::exec::tally::read(cx.g, usize::from(fx.controller), o.arg as u16)
+                .map_or(0, |n| n.min(i32::MAX as u32) as i32)
+        }
+        // CR 601.2h, 105.4: the mana spent to cast the source, as recorded
+        // when it was cast (it carries onto the permanent it becomes).
+        kind::MANA_SPENT => {
+            crate::mana::spent::read(cx.g, None, fx.source, o.arg as u8).min(i32::MAX as u32) as i32
+        }
+        // CR 122.1, 608.2h: counters of kind `arg` on the source.
+        kind::COUNTERS_OF => source_counters(cx, fx.source, o.arg as u8),
         kind::PROP_OF => source_prop(cx, fx.source, q, o.prop),
         // CR 603.2c, 608.2h: the total over the trigger's event group.
         kind::SUM_GROUP => group_sum(cx, o.prop, q),
@@ -131,6 +146,56 @@ fn source_prop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }),
     };
     entry.map_or(0, |e| count::prop_of(&e, prop))
+}
+
+fn counters_zeroed() -> bool {
+    gx_state::mutant::on("counter-operand-reads-zero")
+}
+
+/// Counters of kind `kind` (`ANY_COUNTER` for every kind) on live slot `si` (CR 122.1).
+pub(crate) fn live_counters<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    si: Option<usize>,
+    kind: u8,
+) -> i16 {
+    if counters_zeroed() {
+        return 0;
+    }
+    let r = g.regions();
+    si.and_then(|i| r.slots.get(i)).map_or(0, |s| {
+        gx_view::sba_cand::filter_count(r.counter_spill, s, kind)
+    })
+}
+
+/// Fills every [`kind::COUNTERS_OF`] operand of `f` on live `source` into `fx`.
+pub(crate) fn fill_counters<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    f: &Filter,
+    fx: &mut FilterCx,
+    source: ObjRef,
+) {
+    let si = store::resolve(g.regions().slots, source).map(usize::from);
+    for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
+        if o.kind == kind::COUNTERS_OF {
+            *(if i == 0 { &mut fx.x } else { &mut fx.x1 }) = live_counters(g, si, o.arg as u8);
+        }
+    }
+}
+
+/// Counters of kind `kind` (`ANY_COUNTER` for every kind) on `src`, live or LKI (CR 122.1, 608.2h).
+fn source_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: u32,
+    kind: u8,
+) -> i32 {
+    if src < SEAT_LIMIT || counters_zeroed() {
+        return 0;
+    }
+    if let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)) {
+        return i32::from(live_counters(cx.g, Some(usize::from(si)), kind));
+    }
+    let id = if kind == atom::ANY_COUNTER { 0 } else { kind };
+    crate::act::held_lki_counters(cx.g, None, src, id).map_or(0, |n| n.min(i32::MAX as u32) as i32)
 }
 
 /// The total of characteristic `prop` over the event group the stack ability

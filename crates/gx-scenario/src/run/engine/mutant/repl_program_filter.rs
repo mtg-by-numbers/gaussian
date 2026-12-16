@@ -28,6 +28,18 @@ group! {
     /// An entering object that copies a permanent with copy exceptions is read without them,
     /// so an added type, subtype or colour is lost (wrong, CR 707.9b, 707.9d, 614.12).
     ReplEnteringReadDropsExceptions,
+    /// A replacement's filter that asks "dealt damage by this permanent this turn"
+    /// is tested without the damage pair, so no object ever passes it (wrong, CR 120.3, 614.1a).
+    ReplDamagePairUnfilled,
+    /// "Lands you control enter untapped" leaves the tapped mark an entering land
+    /// already has (wrong, CR 614.1c, 616.1).
+    ReplUntappedIgnored,
+    /// A prevention that applies "during your turn" applies on every player's turn
+    /// (wrong, CR 615.1, 500.1).
+    ReplTurnGateIgnored,
+    /// "If a creature an opponent controls would die, exile it instead" compiles as
+    /// the nontoken-only row: an opponent's token dies as usual (wrong, CR 614.1a, 700.4).
+    DiesRiderSparesTokens,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -38,6 +50,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplEnteringReadPrinted, "repl-entering-read-printed"),
     (M::ReplEnteringReadIgnoresCopy, "repl-entering-read-ignores-copy"),
     (M::ReplEnteringReadDropsExceptions, "repl-entering-read-drops-exceptions"),
+    (M::ReplDamagePairUnfilled, "repl-damage-pair-unfilled"),
+    (M::ReplUntappedIgnored, "repl-untapped-ignored"),
+    (M::ReplTurnGateIgnored, "repl-turn-gate-ignored"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -49,6 +64,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ReplProgramFilterIgnored,
         &["614.1a"],
         &["a-real-another-source-you-control-deals-one-more-damage"],
+    ),
+    (
+        M::ReplProgramFilterIgnored,
+        &["615.5"],
+        &["a-real-self-prevention-while-it-has-a-counter-stops-when-it-has-none"],
+    ),
+    (
+        M::ReplProgramFilterIgnored,
+        &["615.5"],
+        &[
+            "a-real-prevention-of-damage-you-deal-to-an-opponent-mills-each-opponent",
+            "a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage",
+        ],
     ),
     (
         M::ReplAnotherForgotten,
@@ -94,6 +122,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-artifact-that-enters-as-a-copy-of-a-copy-of-a-made-creature-enters-tapped",
         ],
     ),
+    (
+        M::ReplDamagePairUnfilled,
+        &["614.1a"],
+        &["a-real-creature-exiles-what-it-damaged-this-turn-that-would-die"],
+    ),
+    (
+        M::ReplUntappedIgnored,
+        &["614.1c"],
+        &["a-real-creature-makes-your-lands-enter-untapped"],
+    ),
+    (
+        M::ReplTurnGateIgnored,
+        &["615.1"],
+        &["a-real-prevention-of-damage-to-you-and-to-this-stops-on-another-players-turn"],
+    ),
+    (
+        M::DiesRiderSparesTokens,
+        &["614.1a"],
+        &["a-real-creature-exiles-every-dying-opponents-creature-and-makes-a-token-for-each"],
+    ),
+    (
+        M::ReplProgramFilterIgnored,
+        &["614.1c"],
+        &["a-real-creature-makes-your-lands-enter-untapped"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -115,6 +168,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReplEnteringReadPrinted, "gx-core::act::entering::grant"),
     (M::ReplEnteringReadIgnoresCopy, "gx-core::act::entering::copying"),
     (M::ReplEnteringReadDropsExceptions, "gx-core::act::entering::grant"),
+    (M::ReplDamagePairUnfilled, "gx-core::replace::program_filter"),
+    (M::ReplUntappedIgnored, "gx-core::replace::zone_redirect"),
+    (M::ReplTurnGateIgnored, "gx-core::replace::program_filter"),
+    (M::DiesRiderSparesTokens, "gx-compile::replace"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -123,6 +180,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ReplAnotherForgotten => Some("repl-another-forgotten"),
         M::DamageEditKindDropped => Some("damage-edit-kind-dropped"),
+        M::DiesRiderSparesTokens => Some("dies-rider-spares-tokens"),
         _ => None,
     }
 }

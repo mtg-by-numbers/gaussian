@@ -6,6 +6,7 @@
 //! | `TransitionWhere { Before, result: r, from: Library, to: Graveyard }` over the rest of a look | `ObjSet::Moved(i)`, `i` the look's effect index (`library::look_read::rest_mark`) | 608.2c, 401.4, 400.7j, 701.20a |
 //! | `Matching { filter, Union { Transition { Before, result: r } } }` over the take of a look to the hand | `ObjSet::MovedWhere(i, filter)`, `i` the look's effect index: the cards it took that pass `filter` (`library::look_read::taken_mark`) | 608.2c, 400.7j, 701.20a |
 //! | `One(Result { phase: After, result: r, index: 0 })` over a `Move` of `Selected` (a search's found card) to the battlefield, a hand or a graveyard | `ObjSet::Moved(i)`, `i` the move's effect index | 400.7, 608.2c |
+//! | `ObjectMatches { object: Result { After, index 0 }, filter }` over such a `Move` after a `Search` | `Cond::Compare(Count(MovedWhere(i, filter)), Ge, 1)` | 400.7, 608.2c |
 //!
 //! The release names the move by its `result` id; the node is resolved like
 //! a `Transition` of that move (the parent module marks it with the move's
@@ -20,16 +21,25 @@
 use super::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
 use crate::lower::ability::instructions;
+use crate::lower::filter::filter;
 use crate::lower::library::look_read;
-use crate::lower::{args, kind, shape};
+use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::filter::ObjSet;
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The zones a found card is put into whose new object a later read finds.
 const ZONES: &[&str] = &["Battlefield", "OwnersHand", "OwnersGraveyard"];
 
-/// Whether `n` is `One(Result { After, index 0 })` or the count of a look's
-/// rest: a node [`resolve`] may mark.
+/// Whether `n` is `One(Result { After, index 0 })`, an `ObjectMatches` of a
+/// `Result`, or the count of a look's rest: a node [`resolve`] may mark.
 pub(in crate::lower) fn is_read(n: &Value) -> bool {
     (kind(n) == Some("One") && kind(args(n)) == Some("Result"))
+        || (kind(n) == Some("ObjectMatches")
+            && n.get(EFFECT).is_none()
+            && args(n)
+                .get("object")
+                .is_some_and(|o| kind(o) == Some("Result")))
         || look_read::is_rest(n)
         || look_read::is_taken(n)
 }
@@ -47,7 +57,13 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     if !is_read(n) {
         return Ok(None);
     }
-    let a = args(args(n));
+    // "If it is a creature card": the test of the one card the move made.
+    let test = kind(n) == Some("ObjectMatches");
+    let a = if test {
+        args(args(n).get("object").unwrap_or(&Value::Null))
+    } else {
+        args(args(n))
+    };
     if a.get("phase").and_then(Value::str) != Some("After")
         || a.get("index").and_then(Value::int) != Some(0)
     {
@@ -70,6 +86,15 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     {
         return Ok(None);
     }
+    // Only a search's found card is a register the compiler keeps.
+    let sel = args(m.get("objects").unwrap_or(&Value::Null)).int();
+    if !ins[..i].iter().any(|x| {
+        kind(x) == Some("Effect")
+            && args(x).get("result").and_then(Value::int) == sel
+            && kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("Search")
+    }) {
+        return Ok(None);
+    }
     // The effect index of the move: how many effects the body lowers to
     // before it, the move being exactly one.
     let before = instructions(&ins[..i])?.len();
@@ -77,6 +102,10 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         return Ok(None);
     }
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    if test {
+        // CR 608.2c, 400.7: the condition reads the object the move made.
+        return Ok(Some(with(n, EFFECT, Value::Int(idx))));
+    }
     let t = Value::Obj(vec![
         (
             "args".into(),
@@ -88,4 +117,24 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         ("kind".into(), Value::Str("Transition".into())),
     ]);
     Ok(Some(with(&t, EFFECT, Value::Int(idx))))
+}
+
+/// CR 608.2c, 400.7: "if it is a creature card", the one card an earlier
+/// move of a search's find made, a condition [`resolve`] marked with that
+/// move's effect index: at least one of the moved set passes the filter.
+pub(in crate::lower) fn cond(c: &Value) -> Option<Result<Cond, Refusal>> {
+    let i = c
+        .get(EFFECT)
+        .and_then(Value::int)
+        .filter(|_| kind(c) == Some("ObjectMatches"))?;
+    Some((|| {
+        let at = u8::try_from(i).map_err(|_| shape("this way source"))?;
+        let f = filter(args(c).get("filter").unwrap_or(&Value::Null))?;
+        let moved = ObjSet::MovedWhere(at, Box::new(f));
+        Ok(Cond::Compare(
+            Num::Count(Box::new(moved)),
+            Cmp::Ge,
+            Num::Fixed(1),
+        ))
+    })())
 }

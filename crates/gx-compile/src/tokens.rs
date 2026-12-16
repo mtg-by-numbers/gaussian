@@ -326,8 +326,15 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::PreventDamageAmount { .. }
                 | Repl::RedirectDamage { .. }
                 | Repl::PreventDamageCounters { .. }
+                | Repl::PreventDamageThen { .. }
+                | Repl::OnYourTurn(_)
+                | Repl::PreventDamageFrom {
+                    then: gx_ir::shield::FromThen::EachOpponentMills(_),
+                    ..
+                }
                 | Repl::DamageEdit(_)
                 | Repl::EntersTapped(_)
+                | Repl::EntersUntapped(_)
                 | Repl::ToGraveyardInstead { .. }
                 | Repl::DiesInstead { .. }
                 | Repl::SelfToLibraryShuffled { .. }
@@ -347,11 +354,15 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             // place in the same order.
             // Each alternative of an optional replacement is a rider face, in
             // the order the entries are made.
-            Ability::Replacement(Repl::TokensMay(faces)) => {
+            Ability::Replacement(Repl::TokensMay(faces) | Repl::TokensEach { tokens: faces, .. }) => {
                 for token in faces {
                     repl_face(token, &mut r, st)?;
                 }
             }
+            Ability::Replacement(Repl::PreventDamageFrom {
+                then: gx_ir::shield::FromThen::Tokens(token),
+                ..
+            }) => repl_face(token, &mut r, st)?,
             Ability::Replacement(Repl::TokensOf { change, .. }) => {
                 if let Repl::TokensChange { token, .. } = &**change {
                     repl_face(token, &mut r, st)?;

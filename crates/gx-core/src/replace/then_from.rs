@@ -1,0 +1,130 @@
+//! `gx-core::replace::then_from`: a prevention of all the damage a source you
+//! control would deal to an opponent, after which each opponent of the
+//! controller mills, or the controller creates tokens, by the amount prevented
+//! (CR 615.1, 615.5, 701.17a, 111.2).
+//!
+//! The entry is a `PREVENT` whose argument is `OPP_MILL + n` or `TOKENS + i`
+//! (`gx-compile::replace::from`). [`super::rewrite`] only marks the damage as
+//! prevented; [`after`] then turns the damage row into the rows of what
+//! follows, so the prevention and its effect are one modified event, not a
+//! trigger. The entry's controller (not the damaged player) is who the rider
+//! is for; one who has left the game gets none (CR 800.4b). Damage that can't
+//! be prevented is never prevented, so nothing follows it (CR 615.12).
+
+use super::then::{put, top_rows};
+use super::{Affected, Event, K, ReplEntry, ReplError, Rows, affected, amount, controller_of};
+use super::{shield, slot_of, tokens};
+use gx_state::event::EmitStore;
+use gx_state::event::emit::CREATE_TOKEN;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::Program;
+use gx_view::derive::{Source, View};
+use gx_view::repl_index::routine;
+
+/// `from::OPP_MILL`, `TOKENS` and `TOKENS_END` of the compile.
+const OPP_MILL: u16 = 0xFD0;
+const TOKENS: u16 = 0xF00;
+const TOKENS_END: u16 = 0xF80;
+
+/// Whether `id` is a prevention of all the damage with one of these riders.
+pub(super) const fn is_from(id: u16) -> bool {
+    let a = routine::arg(id);
+    routine::form(id) == routine::PREVENT
+        && ((a > OPP_MILL && a < OPP_MILL + 10) || (a >= TOKENS && a < TOKENS_END))
+}
+
+/// After entry `e` applied to damage row `at`: the damage is gone and the
+/// rider's rows take its place.
+#[cold]
+#[inline(never)]
+pub(super) fn after<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<(), ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    if ev.event_kind() != Some(K::DamageDealt) || shield::unpreventable(Some(&ev)) {
+        return Ok(());
+    }
+    let n = amount(&ev);
+    let seat = controller_of(g, ch, e.source).filter(|&s| !crate::exec::each::left(g, s));
+    // Engine point (CR 615.5, wrong): the rider is left out.
+    let (Some(seat), true) = (
+        seat,
+        n != 0 && !gx_state::mutant::on("prevention-from-dropped"),
+    ) else {
+        rows.remove(at);
+        return Ok(());
+    };
+    let arg = routine::arg(e.routine);
+    let k = if arg < TOKENS_END {
+        make_tokens(g, prog, rows, (at, &ev), (e, seat, n))?
+    } else {
+        mills(g, rows, (at, &ev), (seat, n, arg - OPP_MILL))?
+    };
+    if k == 0 {
+        rows.remove(at);
+    }
+    Ok(())
+}
+
+/// The mills of `times` times `n` cards by each opponent of `seat`: rows
+/// `0..`; returns how many were staged.
+fn mills<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    (seat, n, times): (u8, u32, u16),
+) -> Result<usize, ReplError> {
+    // Engine point (CR 615.5, wrong): only the damaged opponent mills.
+    let only = gx_state::mutant::on("prevention-from-damaged-only");
+    let hit = match affected(ev) {
+        Affected::Seat(s) => Some(s),
+        _ => None,
+    };
+    let count = n.saturating_mul(u32::from(times)) as usize;
+    let mut k = 0;
+    for s in 0..g.regions().n as u8 {
+        if s == seat || crate::exec::each::left(g, s) || (only && Some(s) != hit) {
+            continue;
+        }
+        k = top_rows(g, rows, (at, ev.batch), (s, count, false), k)?;
+    }
+    Ok(k)
+}
+
+/// The creation of `n` tokens of the rider face the entry names, for `seat`;
+/// returns how many were staged.
+fn make_tokens<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    (e, seat, n): (&ReplEntry, u8, u32),
+) -> Result<usize, ReplError> {
+    let card = slot_of(g, e.source).map_or(0, |si| g.regions().slots.get(si).map_or(0, |s| s.card));
+    let token = prog.repl_token(card, routine::arg(e.routine) - TOKENS);
+    if token == 0 {
+        return Ok(0);
+    }
+    // Engine point (CR 615.5, wrong): one token however much was prevented.
+    let n = if gx_state::mutant::on("prevention-from-token-once") {
+        1
+    } else {
+        n
+    };
+    let dest = pack_dest(zone::battlefield(g.regions().n), Pos::Top);
+    let mut k = 0;
+    for _ in 0..n {
+        let slot = tokens::fresh_slot(g, rows, *ev)?.a & 0xFFFF;
+        let make = Event::zone_move(ev.batch, slot | u32::from(token) << 16, dest, Cause::Create)
+            .with_b(u32::from(token) | u32::from(seat) << 24)
+            .with_flags(CREATE_TOKEN);
+        put(rows, at, k, make)?;
+        k += 1;
+    }
+    Ok(k)
+}

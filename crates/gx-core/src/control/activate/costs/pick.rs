@@ -442,6 +442,7 @@ pub(super) const fn chosen(k: u8) -> bool {
             | spell_legs::EXILE_FROM_GRAVEYARD
             | spell_legs::RETURN_FROM_GRAVEYARD
             | spell_legs::EXILE_FROM_HAND
+            | spell_legs::PUT_FROM_HAND_TOP
             | spell_legs::BEHOLD
             | spell_legs::BLIGHT
             | spell_legs::FORAGE
@@ -484,6 +485,25 @@ pub(super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         true
     });
     set
+}
+
+/// Whether the single chosen leg `l` has enough fitting objects for `who`.
+pub(super) fn one_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+) -> bool {
+    if l.kind == spell_legs::PUT_FROM_HAND_TOP
+        && gx_state::mutant::on("put-from-hand-top-unpayable-offered")
+    {
+        return true;
+    }
+    let mut k = 0u16;
+    each_unordered(cx, l, who, |_| {
+        k += 1;
+        k < super::kw::picks(l)
+    });
+    k >= super::kw::picks(l)
 }
 
 /// Hall's condition over the chosen legs of one pool (CR 602.2b, 118.3):

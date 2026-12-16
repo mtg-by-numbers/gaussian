@@ -28,7 +28,7 @@ use super::super::{class, costs, flex, hand, identity, pay, plain};
 use super::slot::LifeBudget;
 use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
-    is_flow_op, life_cost, lost_ab, try_ready, walk, yield_chosen,
+    is_flow_op, life_cost, lost_ab, steady_count, try_ready, walk, yield_chosen,
 };
 use crate::mana::coupled::{INDEPENDENT, REPEAT, bundle_pair, flex_word, half_word};
 use crate::mana::{COUPLED_WORDS, Supply};
@@ -535,20 +535,22 @@ fn first_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The one word `ab` adds when its one `ADD_MANA` counts permanents or
-/// counters (`mana::coupled`'s yield, read now as the cost-free walks read it:
-/// [`counted_yield`]); `None` for any other shape, a second `ADD_MANA`, a
-/// branch, a count of none (CR 106.5) or a count the payment can change: a
-/// source whose routine reads tapped or sacrificed permanents keeps today's
-/// answer (CR 605.3b, 608.2h).
+/// counters (`mana::coupled`'s yield, read as [`counted_yield`]); `None` for
+/// any other shape, a branch, a count of none (CR 106.5) or a count the
+/// payment can change (CR 605.3b, 608.2h).
 #[cold]
 #[inline(never)]
-fn counted_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn counted_word<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
-    snow: bool,
-) -> Option<[u32; COUPLED_WORDS]> {
+) -> Option<u32> {
     let ops = ab.effect.ops;
     let mut adds = ops
         .iter()
@@ -558,7 +560,8 @@ fn counted_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return None;
     };
     if has_branch(ops)
-        || !ab.costs.is_empty() && ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)
+        || (!gx_state::mutant::on("coupled-counted-unsteady")
+            && (costs::removes_self(ab) || !steady_count(ab)))
     {
         return None;
     }
@@ -567,11 +570,21 @@ fn counted_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if n == 0 || usize::from(unit::ty(k)) >= unit::TYPES {
         return None;
     }
-    let w = if gx_state::mutant::on("coupled-counted-adds-one") {
+    Some(if gx_state::mutant::on("coupled-counted-adds-one") {
         w & 0xffff | 1 << 16
     } else {
         w
-    };
+    })
+}
+
+fn counted_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    snow: bool,
+) -> Option<[u32; COUPLED_WORDS]> {
+    let w = counted_word(cx, seat, slot, ab)?;
     let mut out = [0u32; COUPLED_WORDS];
     *out.first_mut()? = crate::mana::with_snow(w, snow);
     Some(out)

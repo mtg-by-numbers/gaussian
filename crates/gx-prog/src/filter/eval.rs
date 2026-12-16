@@ -31,6 +31,11 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
 /// Whether the candidate has a colour or a card type in common with the earlier
 /// target `a.value`, whose low signature word is in `cx.sigs` (CR 105.2, 205.2a).
 fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
+    // CR 105.1, 105.2: a colour in common with the colours among a set of permanents.
+    if a.kind == atom::COMMON_COLOUR {
+        let mine = (c.sig >> sig::COLOURS) as u32 & atom::SHARED_COLOURS;
+        return (i16::from(mine & u32::from(cx.common_colours) != 0), 1);
+    }
     if a.kind == atom::SHARES_NAME {
         let named = c.name != 0
             && cx
@@ -52,6 +57,22 @@ fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
     )
 }
 
+/// Whether candidate `c` is the host of the earlier target `a.value` names.
+fn is_target_host(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+    let host = cx.target_hosts.get(a.value as u16 as usize);
+    c.obj != 0 && host.is_some_and(|&h| h == c.obj)
+}
+
+/// CR 303.4, 701.3a: whether `c` is controlled by the player the source is
+/// attached to, a player host (slot `0x8000 | seat`, incarnation 0).
+fn enchanted_player(c: &Candidate, cx: &FilterCx) -> bool {
+    let ctl = (c.sig >> sig::CTL) as u8;
+    cx.attached >> 16 == 0
+        && cx.attached as u16 & !7 == 0x8000
+        && ctl != 0
+        && ctl.trailing_zeros() == u32::from(cx.attached as u16 & 7)
+}
+
 /// Evaluates a per-object this-turn history or inverse attachment atom; `None`
 /// for any other atom kind.
 #[inline]
@@ -66,6 +87,13 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             i16::from(cx.event_object != 0 && c.obj == cx.event_object),
             1,
         )),
+        // CR 301.5, 603.2, 509.3a: candidate is attached to the object the event names.
+        atom::ATTACHED_TO_EVENT_OBJECT => Some((
+            i16::from(cx.event_object != 0 && c.attached_to == cx.event_object),
+            1,
+        )),
+        // CR 301.5, 303.4, 608.2h: the candidate is the host of target `value`.
+        atom::TARGET_HOST => Some((i16::from(is_target_host(a, c, cx)), 1)),
         // CR 701.42b, 201.2a: the candidate bears the name of the source's meld partner.
         atom::MELD_PARTNER => Some((i16::from(c.name != 0 && c.name == cx.meld_name), 1)),
         // CR 201.2a, 201.5: the candidate bears the source's own name.
@@ -109,8 +137,12 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             ),
             1,
         )),
+        // CR 301.5, 608.2h, 205.3m: the host, or a creature type shared with it.
+        atom::HOST_REF => Some(super::host_ref::eval(a.value, c, cx)),
         // CR 201.2a, 105.2, 205.2a: a name, a colour or a card type in common with earlier target `value`.
-        atom::SHARES_NAME | atom::SHARES_COLOUR | atom::SHARES_TYPE => Some(shares_sig(a, c, cx)),
+        atom::SHARES_NAME | atom::SHARES_COLOUR | atom::SHARES_TYPE | atom::COMMON_COLOUR => {
+            Some(shares_sig(a, c, cx))
+        }
         // CR 702.51a: a keyword family of the candidate's face.
         atom::FAMILY => Some((i16::from(c.family & a.value as u8 != 0), 1)),
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
@@ -152,7 +184,11 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
 const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
     if a.kind == atom::HOST {
         let mask = a.value as u8;
-        return Some(((mask != 0 && c.host & mask == mask) as i16, 1));
+        // Both control bits name any controller ("attached to a permanent"): a
+        // permanent host has exactly one of them.
+        let (ctl, rest) = (mask & atom::host::CONTROL, mask & !atom::host::CONTROL);
+        let ok = mask != 0 && c.host & rest == rest && (ctl == 0 || c.host & ctl != 0);
+        return Some((ok as i16, 1));
     }
     turn_history_lhs(a.kind, c.turn_history)
 }
@@ -268,6 +304,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
+        atom::ENCHANTED_PLAYER => (i16::from(enchanted_player(c, cx)), 1),
         // CR 603.2: "that player controls", the event's player.
         atom::EVENT_PLAYER => (
             i16::from(

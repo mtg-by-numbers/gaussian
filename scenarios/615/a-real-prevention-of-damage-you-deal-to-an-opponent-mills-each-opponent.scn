@@ -1,0 +1,43 @@
+# Four seats. A real permanent (Oracle id 2e3ec514-fc9e-4964-a493-2a6cc9e63630)
+# under p1 prevents the damage a source p1 controls would deal to an opponent,
+# and each opponent of p1 then mills that many cards. p1's 3 damage to p2 costs
+# p2 no life and mills 3 cards from each of p2, p3 and p4, not from p1; p3's 2
+# damage to p2 is dealt as usual and mills nothing; p1's 1 damage to itself is
+# dealt (it is no opponent) and mills nothing (CR 615.1, 615.5, 701.17a).
+scenario a-real-prevention-of-damage-you-deal-to-an-opponent-mills-each-opponent
+cites 615.5 701.17a
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage mill oracle
+engine-only "the damage is an op from a real creature: a cast would only add the cast to a replacement the damage event meets"
+def "Stand-in Mindwarden" oracle 2e3ec514-fc9e-4964-a493-2a6cc9e63630
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Mindwarden"
+card p1 battlefield "Ember Drake" as @mine
+card p3 battlefield "Ember Drake" as @theirs
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @mine p2 3
+p3 op DEAL_DAMAGE @theirs p2 2
+p1 op DEAL_DAMAGE @mine p1 1
+
+[expect]
+life p2 38
+life p1 39
+count p1 library 10
+count p2 graveyard 3
+count p2 library 7
+count p3 graveyard 3
+count p3 library 7
+count p4 graveyard 3
+count p4 library 7
+count p1 graveyard 0

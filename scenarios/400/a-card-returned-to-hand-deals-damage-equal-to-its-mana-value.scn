@@ -1,0 +1,36 @@
+# A real sorcery (Oracle id 522297b1-493a-4c62-a82a-3017c44183e8): return target
+# card from your graveyard to your hand; if you return a nonland card to your
+# hand this way, it deals damage to any target equal to that card's mana value
+# (CR 608.2c). The card is read as it was in the graveyard, a 2-mana creature,
+# so the damage is 2. Four seats.
+scenario a-card-returned-to-hand-deals-damage-equal-to-its-mana-value
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag cast target damage resolve oracle multiplayer
+def "Stand-in Rebirth" oracle 522297b1-493a-4c62-a82a-3017c44183e8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Rebirth" as @spell
+card p1 graveyard "Stand-in Bear" as @bear
+mana p1 {4}{R}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+life p3 38
+zone @spell exile

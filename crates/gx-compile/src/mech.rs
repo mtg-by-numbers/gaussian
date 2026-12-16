@@ -77,11 +77,13 @@ use crate::routine;
 
 pub(crate) mod annihilator;
 mod dethrone;
+pub(crate) mod dredge;
 pub mod encore;
 mod foretell;
 pub mod myriad;
 mod plot;
 mod reconfigure;
+mod splice;
 mod suspend;
 
 /// [`Mech::attach`] codes, equal to `gx_view::ce::part::attach`.
@@ -94,6 +96,8 @@ pub mod attach {
     pub const EQUIPMENT: u8 = 2;
     /// A Fortification (CR 301.6).
     pub const FORTIFICATION: u8 = 3;
+    /// [`super::Mech::enchant`] bit of an Aura that enchants a player (CR 702.5d).
+    pub const ENCHANT_PLAYER: u16 = 0x8000;
 }
 
 /// Bit 6 of a face's protection byte: the face also has protection from what
@@ -393,12 +397,35 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Bit 5 of `hexproof_colours`: colourless (CR 702.11d, 105.2c; `gx_view::chars::HEXPROOF_COLOURLESS`).
+pub const HEXPROOF_COLOURLESS: u8 = 1 << 5;
+/// Bit 6 of `hexproof_colours`: multicoloured (CR 702.11d, 105.2b; `gx_view::chars::HEXPROOF_MULTICOLOURED`).
+pub const HEXPROOF_MULTICOLOURED: u8 = 1 << 6;
+/// Bit 7 of `hexproof_colours`: monocoloured (CR 702.11d, 105.2a; `gx_view::chars::HEXPROOF_MONOCOLOURED`).
+pub const HEXPROOF_MONOCOLOURED: u8 = 1 << 7;
+
+/// Whether `v` is the lowering of "monocoloured" (CR 105.2a): neither
+/// multicoloured nor colourless.
+fn is_monocoloured(v: &[gx_ir::filter::Filter]) -> bool {
+    use gx_ir::filter::Filter as F;
+    matches!(
+        v,
+        [F::Not(a), F::Not(b)]
+            if (matches!(a.as_ref(), F::Multicoloured) && matches!(b.as_ref(), F::Colourless))
+                || (matches!(a.as_ref(), F::Colourless) && matches!(b.as_ref(), F::Multicoloured))
+    )
+}
+
 /// The colour and card-type masks of a "hexproof from" quality (CR 702.11d):
-/// a colour, a card type, or a union of them; `None` for any other quality.
+/// a colour, a colour-count quality (monocoloured, multicoloured, colourless;
+/// CR 105.2a-c), a card type, or a union of them; `None` for any other quality.
 fn hexproof_masks(f: &gx_ir::filter::Filter) -> Option<(u8, u16)> {
     use gx_ir::filter::Filter as F;
     match f {
         F::Colour(c) => Some((1 << *c as u8, 0)),
+        F::Colourless => Some((HEXPROOF_COLOURLESS, 0)),
+        F::Multicoloured => Some((HEXPROOF_MULTICOLOURED, 0)),
+        F::AllOf(v) if is_monocoloured(v) => Some((HEXPROOF_MONOCOLOURED, 0)),
         F::Type(t) => Some((0, 1u16 << crate::filter::type_bit(*t))),
         F::AnyOf(v) if !v.is_empty() => v.iter().try_fold((0, 0), |(c, t), x| {
             hexproof_masks(x).map(|(xc, xt)| (c | xc, t | xt))
@@ -500,6 +527,7 @@ fn enchant(
             | Relation::DefendingPlayerOfSource
             | Relation::EventSubject
             | Relation::OpponentSeat(_)
+            | Relation::EnchantedPlayer
             | Relation::Bound(_) => {
                 return Err("engine:enchant filter".into());
             }
@@ -507,6 +535,33 @@ fn enchant(
         t.filter = compile(&Filter::Controller(r), Site::SpellTarget, st)?;
     }
     row.targets = vec![t];
+    Ok(())
+}
+
+/// `Keyword::EnchantPlayer(r)` (CR 702.5d, 303.4a): the Aura's one spell target
+/// is a player (an opponent of its controller for "enchant opponent"), and it
+/// may be attached only to one (`ENCHANT_PLAYER`, which the state-based check
+/// and the attach op read, 704.5m).
+fn enchant_player(r: Option<Relation>, c: &Card, row: &mut Row) -> Result<(), Refusal> {
+    if !subtype(c, "Aura") || !row.targets.is_empty() {
+        return Err("engine:enchant filter".into());
+    }
+    let (code, opponents) = match r {
+        None => (spell::enchant::ANY, false),
+        Some(Relation::Opponent) => (spell::enchant::OPPONENT, true),
+        Some(_) => return Err("engine:enchant filter".into()),
+    };
+    row.mech.attach = attach::AURA;
+    row.mech.enchant = attach::ENCHANT_PLAYER;
+    row.mech.enchant_controller = code;
+    // Compile toggle (CR 303.4a): wrong, "enchant opponent" may target its
+    // own controller.
+    let types = if opponents && !crate::toggle::on("enchant-opponent-targets-self") {
+        Target::OPPONENTS
+    } else {
+        0
+    };
+    row.targets = vec![Target::plain(0, types, true)];
     Ok(())
 }
 
@@ -618,6 +673,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             return Ok(());
         }
         Keyword::Enchant(h) => return enchant(h, c, row, st),
+        Keyword::EnchantPlayer(r) => return enchant_player(*r, c, row),
         Keyword::Equip(m) if subtype(c, "Equipment") => {
             mark_equipment(row);
             attach_row(m, types::CREATURE, false, st)?
@@ -663,6 +719,10 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Encore(_) => return Err("engine:encore".into()),
+        // CR 702.52a: a graveyard-listed optional draw replacement.
+        Keyword::Dredge(n) => return dredge::keyword(*n, row),
+        // CR 702.47a: one splice casting record the cast path reads.
+        Keyword::Splice { onto, cost } => return splice::keyword(onto, cost, st, row),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),
         Keyword::Suspend(n, m) => return suspend::keyword(*n, m, row),
         Keyword::Bestow(m) => return crate::bestow::keyword(m, c, row),

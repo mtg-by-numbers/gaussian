@@ -329,7 +329,35 @@ compare. Three readings of the design above:
   controller (CR 613.1b, 613.1d, 613.8, 702.26b). `EQ` holds when every bit in
   `value` is present on the host (and `value != 0`); `NE` is the complement.
   The atom shares `needs::COUNTERS` (so `Filter` keeps its 320-byte size and
-  `Candidate` stays 64 bytes).
+  `Candidate` stays 64 bytes). `Filter::AttachedToMatching(F)` ("attached to a
+  creature you control") compiles to one such atom when `F` is a conjunction of
+  card types, "you" or "an opponent" control and attacking; anything else
+  refuses `engine:host filter`.
+- **The source's host** (`atom::HOST_REF`, `Filter::SharesWith(CreatureTypes,
+  AttachedToSourceLki)` and `SameObject(AttachedToSourceLki)`; CR 301.5, 608.2h,
+  205.3m): `value` 0 holds for the host itself, 1 for a candidate that shares a
+  creature type with it, read against `FilterCx::host` (`gx-core::filter_cx::host`:
+  the host now, else the one the source's held last-known row names, with its
+  creature types, and the sentinel `ALL_CREATURE_SUBTYPE` for a changeling,
+  CR 702.73a). A candidate's cells are cut to creature types for it
+  (`gx_view::chars::filter_subtypes`). Compiled only at a routine's filter site;
+  no host, no match. It refuses a negated share, as `SHARES_COLOUR` does.
+  `value` 2 (`Filter::SharesWith(CreatureTypes, EventSubject)`; CR 205.3m, 603.2,
+  608.2h) reads the object the resolving trigger's event is about against
+  `FilterCx::event_ref` (`gx-core::filter_cx::event_ref`: the first member of the
+  ability's event group, live or as its held last-known row has it); the routine
+  keeps the group for it (`Filter::reads_event_object`).
+  `value` 4 (`Filter::SharesWith(CreatureTypes, Source)`; CR 205.3m, 608.2h) reads the
+  ability's source against `FilterCx::source_ref` (`gx-core::filter_cx::source_ref`:
+  live, else as the resolving ability's held last-known row has it). Compiled only at
+  a routine's filter site.
+- **Colour among a set** (`Filter::SharesColourAmong`, `atom::COMMON_COLOUR`; CR 105.1,
+  105.2, 109.4): "shares a colour with the most common colour among all permanents, or
+  one tied for it" (`value` 1) and "shares a colour with a creature you control"
+  (`value` 2). The candidate's five colour bits meet `FilterCx::common_colours`, which
+  `gx-core::filter_cx::common_colour` fills by one pass over the battlefield (a
+  phased-out permanent is skipped; colourless is no colour). `NE` is the negated form.
+  Any other set refuses at the front end.
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered
@@ -348,8 +376,12 @@ compare. Three readings of the design above:
   printed kinds (`fills::TARGET`, `ROUTINE`, `TRIGGER`); a static's scope, a cost, a
   blocking rule, a state condition and a cost reduction refuse
   `engine:keyword family site`. Every other family keeps its refusal
-  `KeywordFamily::<name>`; flashback, unearth, morph and suspend are the next
-  facts of this atom.
+  `KeywordFamily::<name>`. Flashback (CR 702.34a: a casting record that lets the
+  owner cast it from their graveyard), unearth (702.84a), morph (702.37a; megamorph
+  counts, disguise does not) and suspend (702.62a) are the next facts of this atom
+  (`atom::family` 2, 4, 8, 16): the last three are the face's own signature bit
+  (`Program::face`), read in every zone; a keyword granted to an object is not
+  read, and no granting of these is lowered.
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object
@@ -665,6 +697,8 @@ ctx.self, #prop::GIFT_PROMISED` in a routine and as a trigger's leading
 **Overload and Cleave branches** (`gx-front::lower::kicker_branch`, `gx-compile::layout::alt_targets`; CR 702.96a, 702.148a, 118.9, 601.2c). An `Overload` or `Cleave` `CostBranch` on an instant or sorcery lowers to `Casting::Overload` or `Casting::Cleave` (fixed-pip mana-only alternative cost) and one spell `If(AltCostPaid, paid, unpaid)`. Any common prefix of `unpaid` and `paid` targets stays plain; remaining `unpaid` targets become `TargetKind::UnpaidAltOnly(TargetBase)` and remaining `paid` targets follow as `TargetKind::PaidAltOnly(TargetBase)`, with paid-branch target slots shifted past the unpaid-only ones.
 
 **Entwine branches** (`gx-front::lower::kicker_branch`, `gx-compile::casting`, `gx-core::control::cast::kick`; CR 702.42a, 702.42b, 118.8, 601.2b). An `Entwine` `CostBranch` on a modal instant or sorcery whose `paid` branch selects all modes with identical options and rules lowers to `Casting::Entwine(Cost)` (mana, sacrifice, or both) and the `unpaid` modal spell. Paying entwine sets all mode bits on the stack object, skips mode selection without marking the spell kicked (CR 702.33d), and is offered only when the entwine cost is payable and every mode has legal targets.
+
+**Madness branches** (`gx-front::lower::kicker_branch`, `gx-compile::cycling::madness`, `gx-core::control::cast::origin::madness`; CR 702.35a, 702.35b, 107.3a, 118.9, 118.9c, 202.3e). A `Madness` `CostBranch` on an instant or sorcery whose `paid` and `unpaid` branches share identical target specs lowers to `Keyword::Madness(ManaCost)` (allowing `{X}`, compiled to `Row::madness_x` / `Program::madness_x`) and one spell `If(AltCostPaid, paid, unpaid)`. A madness cast (`origin::MADNESS`) announces and pays `madness_x` `{X}` symbols without changing the stack spell's mana value when its printed mana cost has no `{X}` (CR 118.9c, 202.3e), and designates `facts::ALT` at `COMMIT` so `Cond::AltCostPaid` selects the `paid` branch.
 
 **Echo** (`gx-core::act::echo`; CR 702.30a, 603.4). A face whose entry
 carries `enter::flags::ECHO` is "echo due" for the seat that gains it: a
@@ -1288,7 +1322,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COPY_STACK_OBJECT` | 0x53 | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack` | [707](../rules/707-copying.md) | [707](../rules/707-copying.md) |
 | `MELD` | 0x54 | `obj` | `obj` | `card` melded | `ZONE`, `PILE` | `ZoneMove` | [712](../rules/712-714-double-faced.md) | [712](../rules/712-714-double-faced.md) |
 | `MANIFEST` | 0x55 | `dst` | `obj` seat | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
-| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added (4 built: a library's own cards to its bottom in a random order) | `cause` move, destroy, sacrifice, discard, exile, put | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `LibraryRandomBottom`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
+| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added (4 built: a library's own cards to its bottom in a random order) | `cause` move, destroy, sacrifice, discard, exile, put (bit 8: keep the members' last-known images, bit 9 with destroy: it can't be regenerated, CR 701.19c) | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `LibraryRandomBottom`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
 | `PUT_ATTACHED` | 0x57 | `obj` card | `obj` seat it enters under | `obj` host | `ZONE`, `ORDER`, `ATTACH` | `ZoneMove`, `Attach` | [303](../rules/300-310-card-types.md) | new |
 | `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`, `FrameSet`, `PushSpell` | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
 | `DRAWN` | 0x59 | `dst` the card the last `DRAW` drew, left dead when that draw was replaced, drew nothing or has not run | - | - | none | none | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |
@@ -2160,8 +2194,12 @@ controller relations.
 operand's value plus its constant. An operand is one of `X` (the announced X,
 CR 107.3a, 601.2b), `REG` (a routine register, CR 608.2h), `COUNT`, `PROP_OF`
 (power, toughness or mana value of the source, a target or the attached
-object), `LIFE`, `MOST` (the greatest value over a set) and `SUM_GROUP` (the
-total over a trigger's event group, CR 603.2c). The site that tests the filter
+object), `LIFE`, `MOST` (the greatest value over a set), `SUM_GROUP` (the
+total over a trigger's event group, CR 603.2c), `TALLY` (the controller's life
+gained or lost this turn, CR 500.4), `MANA_SPENT` (the mana, or the colours
+of it, spent to cast the source, CR 601.2h; `Program::has_mana_spent` is then
+true) and `COUNTERS_OF` (counters of a kind or any kind on the source, CR 122.1,
+read at targets, trigger subjects and once-each-turn play permissions). The site that tests the filter
 evaluates the operand once into the `FilterCx`, then scans: the value never
 depends on the candidate. Another target is an atom (`TARGET_REF`, an earlier
 target's index below four; CR 115.3) read against `FilterCx::targets`.
@@ -2197,7 +2235,8 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-14. Status at 
 | FILT-10 | a static scope that reaches graveyard cards and the stack | built for the stack and a graveyard: a scope over `Zone::Stack` or `Zone::Graveyard` compiles to a program filter that names its zone (`statics::scope`), and the layer walk tests the zone that filter names (`Filter::reads_zone`; `chars::scope::filtered`) instead of the battlefield's, with the stack and every graveyard in the reach of an entry that comes or goes (`ce::delta`); 5 cards newly compile at release s240 (Part of #2375); open: `engine:static filter zone` 2 (a scope over every graveyard that removes abilities, and one over a library) and `engine:static yard filter` 1 (a union of supertypes and subtypes) |
 | FILT-11 | this section: the record as built (the 24-byte program-table form was never implemented) | built (this section) |
 | FILT-6b | a trigger's target filter against the total over its event group (CR 603.2c, 603.10a): the `SUM_GROUP` operand, compiled at `Site::TriggerTarget` only, filled from the stack object's group (a member that has left is read as it last existed); the pending check skips it, as it skips the event's player | built (Part of #2375); 5 cards newly compile at release s240 |
-| FILT-5b | X in a cost leg's filter ("sacrifice an artifact with mana value X", "discard a card with mana value X"): `Site::Cost` compiles X for a leg of one object, at an activated ability's cost and a spell's required additional cost; the announced X is read by the leg's test (`Ctx::cost_x`, set for the cost stage; `activate::costs::pick`, `cast::costs`), and the announcement offers only the X some object can pay with (`xcost::legs_window`, `feasible::x::leg_window`), as for a target; castability asks for some X (CR 107.3a, 601.2b, 602.2b) | built (Part of #2375); open: a cast during a resolution (`routine::pay` refuses an X-reading leg), an alternative or kicker leg, a leg of more than one object |
+| FILT-5b | X in a cost leg's filter ("sacrifice an artifact with mana value X", "discard a card with mana value X", "exile a card with mana value X"): `Site::Cost` compiles X for a leg of one object, at an activated ability's cost, a spell's required additional cost and an alternative cost; the announced X is read by the leg's test (`Ctx::cost_x`, set for the cost stage; `activate::costs::pick`, `cast::costs`), and the announcement offers only the X some object can pay with (`xcost::legs_window`, `feasible::x::leg_window`), as for a target; castability asks for some X, and an alternative cost replaces `{X}` in the mana cost (CR 107.3a, 118.9, 601.2b, 602.2b) | built (Part of #2375); open: a cast during a resolution (`routine::pay` refuses an X-reading leg), a kicker leg, a leg of more than one object |
+| FILT-6c | a target filter against an earlier result: the `TALLY` operand (life gained or lost this turn) and the `MANA_SPENT` operand (mana or colours spent to cast the source), read once as the targets are chosen and again as legality is rechecked (CR 608.2h) | built (Part of #2375); 6 cards newly compile at release s240; open: a count of modified creatures (the count walk has no attachment state) |
 | FILT-8b | "another target" in a routine filter and joint castability for modal and divided spells | open |
 
 </details>

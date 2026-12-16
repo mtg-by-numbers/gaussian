@@ -37,7 +37,15 @@ pub fn asked<G: EmitStore>(
     let (pc, o, seat, plan, part, cursor, flags, window) = {
         let r = g.regions();
         let f = super::super::frame_at(r.frames, r.control.used, at)?;
-        // An `Activate` frame asks only at its mana window (602.2b, 601.2g).
+        // An `Activate` or `TriggerOrder` frame asks a share as a divided spell
+        // does (CR 601.2d, 602.2b, 603.3d); `Activate` also asks at its mana
+        // window (601.2g).
+        if (f.kind == FrameKind::Activate && f.pc == super::super::activate::stage::DIVIDE)
+            || (f.kind == FrameKind::TriggerOrder
+                && f.pc >= super::super::trigger::targets::DIVIDE_BASE)
+        {
+            return Some(Asked::Share);
+        }
         let window = f.kind == FrameKind::Activate && f.pc == super::super::activate::stage::MANA;
         if f.kind != FrameKind::Cast && !window {
             return None;
@@ -82,9 +90,8 @@ pub fn asked<G: EmitStore>(
             } else if super::gift::asks(g, prog, o.slot, flags) {
                 Asked::Gift
             } else {
-                match spell_of(g, prog, o.slot)
-                    .and_then(|s| announcing(&s, part, super::x_leg::announces(g, prog, o.slot)))
-                {
+                let lx = super::x_leg::announces_for(g, prog, o.slot, flags & flag::ALT != 0);
+                match spell_of(g, prog, o.slot).and_then(|s| announcing(&s, part, lx)) {
                     Some(Announce::Mode) => Asked::Mode,
                     Some(Announce::X) => Asked::X,
                     None => Asked::Other,

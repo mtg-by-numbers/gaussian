@@ -43,7 +43,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use cond::cond;
 use gx_ir::ability::Ability;
-use gx_ir::arith::Expr;
+use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{CardType, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
@@ -227,7 +227,9 @@ fn countable(n: &Num) -> bool {
         Num::Count(_) => true,
         Num::Expr(e) => matches!(
             **e,
-            Expr::CountersOn(Some(_), ObjRef::Source)
+            // CR 305.6, 105.2: the basic land types or colours among a set.
+            Expr::Distinct(_, DistinctProp::BasicLandTypes | DistinctProp::Colours)
+                | Expr::CountersOn(Some(_), ObjRef::Source)
                 | Expr::CommanderCasts(PlayerRef::You)
                 | Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
         ),
@@ -521,6 +523,10 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     let [one] = then else {
         return Err(shape("conditional list"));
     };
+    // CR 615.1, 122.1: a counter-rider prevention while this has a counter.
+    if let Some(r) = super::replace_counter::conditional(x) {
+        return r;
+    }
     let c = x.get("condition").unwrap_or(&Value::Null);
     if is_max_speed(c)
         && let Some(r) = max_speed_non_static(one)

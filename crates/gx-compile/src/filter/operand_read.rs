@@ -2,7 +2,9 @@
 //! game once per scan (CR 601.2c, 602.2b, 603.3d, 608.2b, 509.1b): a count
 //! ([`kind::COUNT`]), a property of the source ([`kind::PROP_OF`]), the
 //! greatest `prop` over a battlefield set ([`kind::MOST`]) and the
-//! controller's life total ([`kind::LIFE`]). A sum with a constant folds the
+//! controller's life total ([`kind::LIFE`]), the controller's life gained or
+//! lost this turn ([`kind::TALLY`], CR 500.4) and the mana spent to cast the
+//! source ([`kind::MANA_SPENT`], CR 601.2h). A sum with a constant folds the
 //! constant into the atom. Any other shape keeps refusing
 //! `engine:filter number`. A trigger's target ([`Site::TriggerTarget`]) also
 //! reads the total of a property over the trigger's event group
@@ -10,10 +12,10 @@
 //! object, so a pending trigger (checked for a legal target before it is put,
 //! CR 603.3d) leaves that target to the stage that chooses it.
 
-use gx_ir::arith::Expr;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Prop};
+use gx_ir::arith::{Expr, History};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::value::Value;
-use gx_prog::filter::{Operand, needs, operand::kind};
+use gx_prog::filter::{Operand, mana_spent, needs, operand::kind};
 
 use super::{Refusal, Site, Subtypes, operand::NUMBER, prop_atom};
 use crate::count::{COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD};
@@ -23,8 +25,8 @@ pub(super) const AT_TARGET: u16 = needs::OPERANDS;
 /// The [`needs`] bits a blocking restriction fills for these operands.
 pub(super) const AT_COMBAT: u16 = needs::OPERANDS;
 /// The [`needs`] bits a trigger's subject test fills for these operands:
-/// only a characteristic of the source ([`kind::PROP_OF`]), read as the event
-/// is seen (CR 603.2, 603.4).
+/// a characteristic or counter count of the source ([`kind::PROP_OF`],
+/// [`kind::COUNTERS_OF`]), read as the event is seen (CR 122.1, 603.2, 603.4).
 pub(super) const AT_TRIGGER: u16 = needs::OPERANDS;
 
 /// The operand for `v` and the constant folded into the atom.
@@ -35,8 +37,8 @@ pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, 
     }
     let (k, x) = split(v)?;
     let o = operand(x, st)?;
-    // CR 603.2: the trigger path reads only the source's own characteristic.
-    if site == Site::TriggerSubject && o.kind != kind::PROP_OF {
+    // CR 603.2: the trigger path reads only the source's own characteristic or counters.
+    if site == Site::TriggerSubject && !matches!(o.kind, kind::PROP_OF | kind::COUNTERS_OF) {
         return Err(NUMBER.into());
     }
     if o.kind == kind::SUM_GROUP && site != Site::TriggerTarget {
@@ -94,10 +96,44 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             Expr::Sum(p, ObjSet::EventGroup) => Ok(read(kind::SUM_GROUP, prop_atom(*p)?, 0, 0)),
             // CR 119.1: the controller's life total.
             Expr::Life(PlayerRef::You) => Ok(read(kind::LIFE, 0, 0, 0)),
+            // CR 500.4, 608.2h: the controller's life gained or lost this turn.
+            Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h) => tally(*h),
+            // CR 601.2h, 105.4: the mana (or colours of it) spent to cast the source.
+            Expr::ManaSpent(ObjRef::Source, mask) => {
+                Ok(read(kind::MANA_SPENT, 0, 0, u64::from(*mask)))
+            }
+            Expr::ManaSpentColours(ObjRef::Source) => {
+                Ok(read(kind::MANA_SPENT, 0, 0, u64::from(mana_spent::COLOURS)))
+            }
+            // CR 122.1, 608.2h: counters of a kind (or any kind) on the source.
+            Expr::CountersOn(c, ObjRef::Source) => {
+                let id = match c {
+                    Some(k) => crate::routine::counter::of(*k)?,
+                    None => gx_prog::filter::atom::ANY_COUNTER,
+                };
+                Ok(read(kind::COUNTERS_OF, 0, 0, u64::from(id)))
+            }
             _ => Err(NUMBER.into()),
         },
         _ => Err(NUMBER.into()),
     }
+}
+
+/// The this-turn tally `h` of the controller as an operand. Only life gained
+/// and lost are read: every other tally is gated (written only for a program
+/// that reads it) or not the controller's own number.
+fn tally(h: History) -> Result<Operand, Refusal> {
+    if !matches!(h, History::LifeGained | History::LifeLost) {
+        return Err(NUMBER.into());
+    }
+    let id = crate::routine::m1p::history::id(h)?;
+    Ok(Operand {
+        ext: 0,
+        kind: kind::TALLY,
+        prop: 0,
+        reg: 0,
+        arg: u64::from(id),
+    })
 }
 
 /// The greatest `p` over a set of battlefield permanents, packed as a count's

@@ -41,6 +41,7 @@ DamageSourceReadsRecipient OpponentPreventionIgnored DamageSourceReadsRecipient:
 DeathReadsGraveyardCard DeathReadsOwner DeathReadsGraveyardCard: death read as the graveyard card; DeathReadsOwner: death counted for the owner
 EchoAskedNotRecorded EchoDueIgnored EchoAskedNotRecorded: asked fact cleared; EchoDueIgnored: due test dropped
 EmblemNoneMade EmblemToNextSeat EmblemNoneMade: routine makes no emblem; EmblemToNextSeat: emblem goes to the next seat
+EmptiesPersisted PersistingWordsPlain EmptiesPersisted: the pool empties a persisting unit at a step end; PersistingWordsPlain: the compile gives the production plain words
 EvolveNoResolutionTest EvolveTwoCounters EvolveNoResolutionTest: the size is not compared again on resolution; EvolveTwoCounters: one trigger puts two counters
 ExertTwiceCancels ExertUntappedIgnored ExertTwiceCancels: second exert clears the mark; ExertUntappedIgnored: untapped permanent is not exerted
 FaceUpNeedsEmptyStack TurnUpNeedsEmptyStack FaceUpNeedsEmptyStack: engine legal check lists no turn-up with a non-empty stack; TurnUpNeedsEmptyStack: observer lists no turn-up with a card on the stack
@@ -69,11 +70,11 @@ OpponentsIncludeYou WalkerOwnLeader OpponentsIncludeYou: an opponents-only attac
 OwnReductionNotInHand SelfStaticOnlyOnBattlefield OwnReductionNotInHand: engine zeroes in-hand own reduction; SelfStaticOnlyOnBattlefield: program drops the reduce casting rows
 PaidNumbersSwapped PaidSecondNumberIsTheFirst PaidNumbersSwapped: second number takes the other of power and toughness; PaidSecondNumberIsTheFirst: second number repeats the first
 PendingSourceIsFirstPermanent StackedSourceIsFirstPermanent PendingSourceIsFirstPermanent: waiting trigger row source rewritten; StackedSourceIsFirstPermanent: stack object source rewritten
+PhasesInHearsPhaseOut PhasesInLooksBack PhasesInHearsPhaseOut: the phases-in row is indexed on the phase-out event; PhasesInLooksBack: the phases-in row looks back, so it never sees the returned permanent
 PoolKeptBetweenSteps PoolSurvivesStep PoolKeptBetweenSteps: whole pool reset to a step snapshot; PoolSurvivesStep: lost amounts added back when the cursor moves
 PrototypeNotCopiable TokenCopyFaceDropped PrototypeNotCopiable: prototype token copy reset to face 0 afterwards; TokenCopyFaceDropped: every token copy drops its face
 RealGoadByTargetController RealGoadIsMustAttack RealGoadByTargetController: goader set to the goaded creature controller; RealGoadIsMustAttack: goad lowered to a plain must-attack
 ReduceIfIgnored ReduceIfPooled ReduceIfIgnored: opponent test skipped, reduction always applies; ReduceIfPooled: opponents permanents counted together
-ReplAnotherForgotten ReplProgramFilterIgnored ReplAnotherForgotten: compile drops another, own damage changed too; ReplProgramFilterIgnored: engine skips the row filter test
 RiotAlwaysCounter RiotEntryEmpty RiotAlwaysCounter: the counter is given without asking; RiotEntryEmpty: neither choice is offered nor given
 RuleKeepsAll RuleKeepsOldest RuleKeepsAll: no world permanent ever leaves; RuleKeepsOldest: newest world permanent goes, older stay
 RuleKeepsAll SupertypeIgnored RuleKeepsAll: no world permanent ever leaves; SupertypeIgnored: world supertype is not read

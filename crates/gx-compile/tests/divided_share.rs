@@ -8,8 +8,8 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
-use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetForm, TargetKind};
-use gx_ir::filter::Filter;
+use gx_ir::effect::{Body, Counter, Effect, Players, Recipient, Target, TargetForm, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
 
@@ -92,4 +92,29 @@ fn two_to_seven_targets_are_one_batch_and_one_share_register() {
 fn eight_targets_leave_no_register() {
     let err = compile(&divided(8), &Subtypes::default()).expect_err("refused");
     assert!(format!("{err:?}").contains("compile:registers"), "{err:?}");
+}
+
+/// CR 601.2d, 122.1, 608.2f: divided counters compile as one batch with one
+/// share register for 2..=7 targets, followed by any trailing non-share effect.
+#[test]
+fn divided_counters_compile_as_one_batch_with_trailing_effect() {
+    for n in 2..=7u8 {
+        let mut effects: Vec<Effect> = (0..n)
+            .map(|i| Effect::AddCounters { on: ObjSet::One(ObjRef::Target(i)), counter: Counter::PlusOne, count: Value::Share(i) })
+            .collect();
+        effects.push(Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(2)));
+        let b = Body {
+            targets: (0..n).map(|_| target()).collect(),
+            effects,
+            divided: Some(TargetForm::Divided { spec: target(), up_to: Value::Fixed(i32::from(n)), total: Value::Fixed(i32::from(n)) }),
+            ..Default::default()
+        };
+        let c = compile(&b, &Subtypes::default()).unwrap_or_else(|e| panic!("{n}: {e:?}"));
+        let ops: Vec<_> = c.ops.iter().map(|o| Instr::decode(*o).expect("op")).collect();
+        let count = |op: Opcode| ops.iter().filter(|i| i.op == op).count();
+        assert_eq!((count(Opcode::BatchOpen), count(Opcode::BatchClose)), (1, 1));
+        assert_eq!((count(Opcode::TargetShare), count(Opcode::AddCounters), count(Opcode::GainLife)), (usize::from(n), usize::from(n), 1));
+        let regs: std::collections::BTreeSet<_> = ops.iter().filter(|i| i.op == Opcode::TargetShare).map(|i| format!("{:?}", i.args[0])).collect();
+        assert_eq!(regs.len(), 1, "{n} targets: one share register");
+    }
 }

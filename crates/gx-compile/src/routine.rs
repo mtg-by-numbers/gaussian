@@ -44,7 +44,7 @@ mod carries;
 mod cast_permit;
 mod choose_act;
 mod choose_among;
-mod choose_type;
+pub(crate) mod choose_type;
 mod chosen;
 pub(crate) mod copy_spell;
 mod counter_test;
@@ -62,7 +62,7 @@ mod emblem;
 mod evmember;
 mod fight;
 mod flow;
-mod follow;
+pub(crate) mod follow;
 mod guards;
 mod mana_choices;
 mod meld;
@@ -106,7 +106,7 @@ pub(crate) mod reflexive;
 mod reflexive_counter;
 mod regs;
 pub mod renowned;
-mod sacrifice;
+pub(crate) mod sacrifice;
 mod sacrifice_any;
 mod seam;
 mod shield;
@@ -123,7 +123,7 @@ mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
-    emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
+    emit_guards, emit_skips, eval_guards, host_lki, host_of, owner_needs_live_guard, patch_guards,
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
@@ -182,7 +182,7 @@ pub struct Compiled {
     pub copy_names: Vec<String>,
     /// The watched filters it reads ([`gx_prog::spell::tally::watch_local`]).
     pub watches: Vec<gx_prog::spell::tally::Watch>,
-    /// A trigger's read target count: its word's first target, the ops that
+    /// An ability's read target count: its word's first target, the ops that
     /// compute it (the routine's first) and the register they leave it in.
     pub count_read: Option<gx_prog::spell::CountRead>,
 }
@@ -249,8 +249,7 @@ pub(crate) struct Text<'s> {
     /// Single-seat arms already emitted in the current union batch.
     batch_seats: Vec<PlayerRef>,
     /// Deferred `SHUFFLE` seat operands collected during a simultaneous batch
-    /// (`batched == true`), emitted right after the enclosing `BATCH_CLOSE`
-    /// (CR 701.24a, 701.24c).
+    /// (`batched == true`), emitted right after the enclosing `BATCH_CLOSE` (CR 701.24a, 701.24c).
     pub(super) after_batch: Vec<String>,
     /// The register holding target `i`'s original reference, taken before the
     /// first effect so a read after it moves uses the stale reference the
@@ -280,8 +279,7 @@ pub(crate) struct Text<'s> {
     /// The registers of the any-amount payment just compiled: the one that
     /// says it was paid, and the amount (`pay_any`).
     pub(super) pay_any: Option<(u8, u8)>,
-    /// The amount register the reflexive trigger being compiled carries
-    /// (`reflexive::line`).
+    /// The amount register the reflexive trigger being compiled carries (`reflexive::line`).
     pub(super) carry: Option<u8>,
     /// True while a `Library::Search`'s found set in `s0` is not yet consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
@@ -291,10 +289,11 @@ pub(crate) struct Text<'s> {
     pub(super) look_used: bool,
     /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
-    /// Result registers in body order: manifests, single-card top exiles, returns (`ObjRef::Returned`).
+    /// Result registers in body order: manifests, single-card top exiles, returns, picks.
     pub(super) made: Vec<u8>,
     pub(super) exiled: Vec<u8>,
     pub(super) returned: Vec<u8>,
+    pub(super) picked: Vec<u8>,
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
     pub(super) held: bool,
@@ -362,9 +361,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if t.batched && !t.after_batch.is_empty() && dest::reads_or_moves_library(e) {
         return Err("engine:library read after a batched shuffle".into());
     }
-    // CR 608.2f: a set of named objects is the union batch of those objects
-    // (a read `Move` collects them into its set register directly).
-    if !(matches!(e, Effect::Move(..)) && t.this_way.read() && !t.this_way.returns())
+    // CR 608.2f: union batch of named objects (read Move/Destroy uses its set).
+    if !mill_this_way::uses_set(e, t)
         && let Some(b) = members::as_batch(e)
     {
         return flow::line(&b, c, t);
@@ -377,13 +375,11 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         // CR 615.12: the same damage ops, each flagged as unpreventable.
         Effect::Unpreventable(inner) => damage::unpreventable(inner, c, t)?,
         Effect::Destroy(ObjSet::ChosenUpTo(x)) => chosen::destroy(x, false, c, t)?,
-        Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
+        Effect::Destroy(s) if t.this_way.read() => mill_this_way::destroy_this_way(s, false, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::DestroyNoRegen(ObjSet::ChosenUpTo(x)) => chosen::destroy(x, true, c, t)?,
-        Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,
-        Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki)) => guards::tap_host_lki(t)?,
-        Effect::Tap(ObjSet::ChosenUpTo(x)) => chosen::tap(x, c, t)?,
-        Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
+        Effect::DestroyNoRegen(s) => mill_this_way::no_regen(s, alone, c, t)?,
+        Effect::Tap(s) => each_obj::tap(s, alone, c, t)?,
         Effect::Untap(ObjSet::ChosenUpTo(x)) => chosen::untap(x, c, t)?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
@@ -397,6 +393,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::AddCounters { .. }
         | Effect::RemoveCounters(..)
         | Effect::MoveCounters { .. }
+        | Effect::CountersWhole(..)
         | Effect::PutPlayerCounters { .. } => counters_on::line(e, alone, c, t)?,
         e if seats::is_seat_line(e) => seat_line(e, alone, c, t)?,
         Effect::DrawUpTo { player, n } => draw_up_to::line(player, n, c, t)?,
@@ -496,7 +493,8 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::CreateTokensBlocking(..)
         | Effect::CreateTokenCopiesAttacking(..)
         | Effect::PutAttached { .. }
-        | Effect::AttachToChosen { .. } => attach::later(e, c, t)?,
+        | Effect::AttachToChosen { .. }
+        | Effect::ChoosePermanent(..) => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
         _ => m1p::created::line(e, c, t)?,
     }
@@ -541,8 +539,7 @@ pub(crate) fn found_reg(s: &ObjSet, t: &Text<'_>) -> Option<u8> {
 
 /// The intervening "if" a triggered ability's body tests when its event
 /// occurs (CR 603.4), for its trigger row (`layout::trigger_row`): the flow
-/// family's (`routine/flow.rs` `cond`), [`gx_prog::spell::Cond::NONE`]
-/// until it builds one.
+/// family's (`routine/flow.rs` `cond`), [`gx_prog::spell::Cond::NONE`] until it builds one.
 pub fn trigger_cond(b: &Body, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refusal> {
     flow::cond(b, None, st)
 }
@@ -664,6 +661,7 @@ fn new_text<'s>(
         made: Vec::new(),
         exiled: Vec::new(),
         returned: Vec::new(),
+        picked: Vec::new(),
         held: held_once.0,
         once: held_once.1,
         resolved: None,
@@ -699,11 +697,11 @@ fn compile_at(
         }
     }
     resolved::prologue(b, &mut t)?;
-    value::prologue(b, trigger, &mut c, &mut t)?;
+    value::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
     let fused = divided::run(b, &mut c, &mut t)?;
-    for (i, e) in b.effects.iter().enumerate().filter(|_| !fused) {
+    for (i, e) in b.effects.iter().enumerate().skip(fused) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.at = i;

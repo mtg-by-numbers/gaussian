@@ -115,7 +115,37 @@ fn an_action_that_begins_with_a_payment_lowers() {
     let l = r.expect("the card lowers");
     let all = bodies(&l);
     let [(_, [Effect::MayOnceEachTurn(steps)])] = all[..] else {
-        panic!("one limited action: {:?}", l.card.abilities);
+        panic!("one limited action: {all:?}");
     };
     assert!(matches!(steps.as_slice(), [Effect::PayMust(_), Effect::If { .. }]), "{steps:?}");
+}
+
+/// The parser wraps some "you may ... Do this only once each turn" triggers in
+/// two identical `PlayersDo` nodes; peeling the duplicate wrapper lowers them,
+/// while a different nested `PlayersDo` still refuses by name (CR 603.2h).
+#[test]
+fn a_duplicate_players_do_wrapper_lowers_and_a_different_one_refuses() {
+    let pat = r#""body":{"instructions":["#;
+    let body_start = COUNTERS.find(pat).expect("body") + pat.len();
+    let body_end = COUNTERS.find(r#"]},"event""#).expect("event");
+    let inner_inst = &COUNTERS[body_start..body_end];
+    let wrapped_prog = format!(r#"{{"args":{{"instructions":[{inner_inst}]}},"kind":"Program"}}"#);
+    let (from, to) = (
+        COUNTERS.find(r#""body":[{"#).expect("body") + 8,
+        COUNTERS.find(r#"],"once_each_turn""#).expect("flag"),
+    );
+    let dup = format!("{}{}{}", &COUNTERS[..from], wrapped_prog, &COUNTERS[to..]);
+    let Some(r) = judge(&card(&dup)) else { return };
+    let l = r.expect("a duplicate PlayersDo wrapper lowers");
+    let all = bodies(&l);
+    let [(_, [Effect::MayOnceEachTurn(steps)])] = all[..] else {
+        panic!("one limited action: {all:?}");
+    };
+    assert!(matches!(steps.as_slice(), [Effect::AddCounters { .. }]), "{steps:?}");
+
+    // A nested PlayersDo with different flags is another limit and stays refused.
+    let diff = dup.replacen(r#""once_each_turn":true"#, r#""once_each_turn":false"#, 1);
+    let Some(r) = judge(&card(&diff)) else { return };
+    let why = r.expect_err("a non-identical nested PlayersDo refuses");
+    assert!(why.iter().any(|w| w == "Operation::PlayersDo"), "{why:?}");
 }

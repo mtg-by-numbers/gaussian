@@ -156,3 +156,55 @@ fn casting_paid_object_property_and_performed_filter_lower() {
     let bad = r#"{"kind":"Spell","args":{"body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"GainLife","args":{"amount":{"kind":"CountObjects","args":{"kind":"CostObjects","args":{"component":[0],"payment":{"Casting":{"ability":0}},"phase":"Before","view":"Performed"}}}}}}}]}}}"#;
     assert!(!lanes::exempt(&json(bad), "CostObjectView::Performed"));
 }
+
+/// CR 400.7j, 707.2, 707.9b: a token copy of the single card an activation
+/// cost exiled (`CostObjects { Activation, After, Performed, [k] }`) lowers to
+/// `ObjRef::Paid(k)` and exempts `CostObjectView::Performed`, while a multi-card
+/// move or non-copy `Performed` stays refused.
+#[test]
+fn token_copy_of_performed_paid_object_lowers_and_exempts() {
+    use gx_front::lower::lanes;
+    use gx_ir::ability::Ability;
+    use gx_ir::effect::Effect;
+    use gx_ir::filter::{CardType, PlayerRef};
+
+    let performed = r#"{"kind":"Query","args":{"index":0,"objects":{"kind":"CostObjects","args":{"component":[1],"payment":"Activation","phase":"After","view":"Performed"}}}}"#;
+    assert_eq!(filter::obj_ref(&json(performed)), Ok(ObjRef::Paid(1)));
+
+    let ability_json = |count: u8, part: u8| {
+        format!(
+            r#"{{"kind":"Activated","args":{{
+                "announcement":{{"modes":null,"targets":[]}},
+                "cost":{{"parts":["TapSymbol",{{"Move":{{"destination":{{"Exile":{{"arrival":{{"counters":[],"states":[]}},"visibility":"FaceUp"}}}},"selections":[{{"choose":{{"Exactly":{{"args":{count},"kind":"Constant"}}}},"objects":{{"args":{{"filter":{{"args":"Creature","kind":"CardType"}},"kind":"Card","scope":{{"Players":{{"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"zone":"Graveyard"}}}}}},"kind":"Zone"}}}}]}}}}]}},
+                "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"CreateTokens","args":{{"entry":{{"controller":null,"counters":[],"states":[],"tapped":false}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"tokens":[{{"amount":{{"args":1,"kind":"Constant"}},"recipe":{{"Copy":{{"exceptions":[{{"args":["Artifact"],"kind":"AddCardTypes"}}],"object":{{"kind":"Query","args":{{"index":0,"objects":{{"kind":"CostObjects","args":{{"component":[{part}],"payment":"Activation","phase":"After","view":"Performed"}}}}}}}}}}}},"words":"CreatingEffect"}}]}}}},"result":4294967295}}}}]}},
+                "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true}},
+                "origin":"Ordinary"
+            }}}}"#
+        )
+    };
+
+    let ok_ab = json(&ability_json(1, 1));
+    assert!(lanes::exempt(&ok_ab, "CostObjectView::Performed"));
+    let Ability::Activated { body, .. } =
+        ability::ability(&ok_ab).expect("activated copy ability lowers")
+    else {
+        panic!("expected activated ability");
+    };
+    let [Effect::CreateTokenCopies(copy)] = body.effects.as_slice() else {
+        panic!("expected CreateTokenCopies: {:?}", body.effects);
+    };
+    assert_eq!(copy.of, ObjRef::Paid(1));
+    assert_eq!(copy.who, PlayerRef::You);
+    assert_eq!(copy.count, Num::Fixed(1));
+    assert_eq!(copy.except.add_types, vec![CardType::Artifact]);
+
+    // Exiling two cards or pointing at the non-move tap part stays refused.
+    assert!(!lanes::exempt(
+        &json(&ability_json(2, 1)),
+        "CostObjectView::Performed"
+    ));
+    assert!(!lanes::exempt(
+        &json(&ability_json(1, 0)),
+        "CostObjectView::Performed"
+    ));
+}

@@ -1,0 +1,67 @@
+# Four seats. A real enchantment (Oracle id 17b7b7e4-4ae8-495d-bf0c-d18697f250ea): its sacrificed-source
+# ability destroys up to X artifacts and/or enchantments, X the verse counters on it (CR 602.2b, 601.2c). X is read as the ability is activated: with two counters two targets are offered and no third,
+# though a third enchantment is there; with none it offers no target (CR 601.2c, 115.1).
+scenario a-real-activated-ability-chooses-as-many-targets-as-it-has-counters
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag activate targets counters oracle multiplayer
+def "Stand-in Verse" oracle 17b7b7e4-4ae8-495d-bf0c-d18697f250ea
+
+[setup]
+card p1 battlefield "Stand-in Verse" as @two counter verse 2
+card p1 battlefield "Stand-in Verse" as @none
+card p2 battlefield "Stand-in Verse" as @a
+card p2 battlefield "Stand-in Verse" as @b
+card p2 battlefield "Stand-in Verse" as @c
+mana p1 {W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Two counters: two targets, then the ability goes on the stack.
+[actions]
+p1 activate @two target @a
+
+[expect]
+decision p1 choose
+offered target @b
+offered choose done
+
+[actions]
+p1 choose target @b
+
+[expect]
+decision p1 choose
+not-offered target @c
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c battlefield
+
+# No counters: the first place is already past the count, so only done is offered.
+[actions]
+p1 activate @none
+
+[expect]
+decision p1 choose
+not-offered target @c
+offered choose done

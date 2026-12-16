@@ -213,7 +213,7 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         let made = (
             ev.flags() & CREATE_TOKEN != 0,
-            ev.flags() & CREATE_COPY != 0,
+            ev.flags() & CREATE_EXTRA == CREATE_COPY,
         );
         let bad_tapped = cause != Cause::Destroy && ev.flags() & enter_face::CREATE_TAPPED != 0;
         if !create && (made.0 || made.1 || bad_tapped) {
@@ -676,6 +676,11 @@ pub const CREATE_TOKEN: u8 = 1;
 /// `ZoneMove` cause `Create`, `flags` bit 1: the new object is a copy of a
 /// card or spell (CR 707.10); `base` as for a token.
 pub const CREATE_COPY: u8 = 2;
+/// `ZoneMove` cause `Create`, `flags` bits 0 and 1 together: a non-copy token
+/// added by a replacement rider (`TOKEN_PLUS`, CR 614.1a, 111.1), never a
+/// card/spell copy (`CREATE_COPY` alone). Leaves `status::TOKEN` only and is
+/// skipped by a collect register carrying [`COLLECT_NO_EXTRA`].
+pub const CREATE_EXTRA: u8 = CREATE_TOKEN | CREATE_COPY;
 /// `ZoneMove` cause `Create`, `flags` bit 2: `b` bits 24..31 carry a 1-based
 /// patch id (CR 707.9b) and `seat` carries the owner.
 pub const CREATE_PATCH: u8 = 4;

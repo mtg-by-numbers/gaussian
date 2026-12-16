@@ -80,12 +80,13 @@ fn reflexive(a: &Value) -> Result<Effect, Refusal> {
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
         .ok_or_else(|| shape("reflexive index"))?;
-    // CR 601.2c, 603.12: its "up to N target" and fixed multi-target words
-    // spread as a mode's do (`modeword::spread_mode`).
+    // CR 601.2c, 603.12, 107.1c: its "up to N target", fixed multi-target,
+    // and "any number of target" words spread as a mode's do (`modeword::spread_mode`);
+    // a reflexive trigger never announces X (`any_only: true`).
     let ann = a.get("announcement");
-    let spread = ann
-        .zip(a.get("body"))
-        .and_then(|(ann, b)| crate::lower::modeword::spread_mode(ann, b, None));
+    let spread = ann.zip(a.get("body")).and_then(|(ann, b)| {
+        crate::lower::modeword::spread_mode(ann, b, Some(m1_t4::MAX_TARGETS), true)
+    });
     let (ann, bd) = match &spread {
         Some((ann, b, ..)) => (Some(ann), a.get("body").map(|_| b)),
         None => (ann, a.get("body")),

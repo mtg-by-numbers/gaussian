@@ -87,6 +87,14 @@ pub enum CdaChange {
     /// printed fixed part, power keeping its own (layer 7a; a
     /// characteristic-defining ability of an `N/*` card).
     SetToughnessCount(crate::value::Value),
+    /// Layer 4: the creature types become the one the ability's controller
+    /// chose as it resolved ("becomes the creature type of your choice", CR
+    /// 205.3m, 608.2d, 613.1d); a resolved effect's change only.
+    SetChosenType,
+    /// Layer 5: the colour its source's controller chose as it entered is set
+    /// or added ("is the chosen color", CR 105.3, 607.2d, 613.1e); nothing
+    /// changes when none was chosen.
+    ChosenColor(Mode),
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.
@@ -178,6 +186,8 @@ impl Cda {
                 let mut sink = Bytes(&mut eat);
                 core::hash::Hash::hash(v, &mut sink);
             }
+            CdaChange::SetChosenType => eat(15),
+            CdaChange::ChosenColor(m) => [16, mode(*m)].into_iter().for_each(&mut eat),
         }
         ((h >> 32) as i32, h as i32)
     }

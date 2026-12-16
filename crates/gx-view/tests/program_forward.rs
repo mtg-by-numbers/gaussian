@@ -502,12 +502,9 @@ impl Program for NonDefault {
     fn suspend_flex(&self, _: u16) -> &[gx_prog::spell::Leg] {
         &SAMPLE_MORPH_FLEX
     }
-    fn has_madness(&self) -> bool {
-        true
-    }
-    fn madness_cost(&self, _: u16, _: u8) -> Option<gx_prog::spell::Pips> {
-        Some([8, 7, 6, 5, 4, 3, 2, 1])
-    }
+    fn has_madness(&self) -> bool { true }
+    fn madness_cost(&self, _: u16, _: u8) -> Option<gx_prog::spell::Pips> { Some([8, 7, 6, 5, 4, 3, 2, 1]) }
+    fn madness_x(&self, _: u16, _: u8) -> u8 { 1 }
     fn has_restricted_mana(&self) -> bool {
         true
     }
@@ -701,7 +698,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.morph_flex(0), &SAMPLE_MORPH_FLEX);
     assert_eq!(p.plot_flex(0), &SAMPLE_MORPH_FLEX);
     assert_eq!(p.suspend_flex(0), &SAMPLE_MORPH_FLEX);
-    assert!(p.has_madness());
+    assert!(p.has_madness() && p.madness_x(0, 0) == 1);
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
     assert!(p.has_restricted_mana());
     assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);

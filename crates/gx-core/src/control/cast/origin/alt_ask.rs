@@ -123,20 +123,23 @@ pub(in crate::control::cast) fn announce<
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    if alt_pending(cx, f, o)
+        && let Some(flow) = alt_cast::announce(cx, f, o, seat, spell)?
+    {
+        return Ok(Some(flow));
+    }
     // CR 601.2b, 601.2c, 734: a cast whose every X leaves a target spec
     // empty (a cast during a resolution, for free, which the listing did not
     // price) cannot be completed and is reversed.
-    if x::needs(cx, spell, o.slot) {
-        let free = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0;
-        if !x::completable(cx, spell, (o.slot, seat, 0), free)? {
-            return crate::control::cast::abandon(cx, f).map(Some);
-        }
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+    let alt = fl & flag::ALT != 0;
+    if x::needs(cx, spell, o.slot, alt)
+        && !x::completable(cx, spell, (o.slot, seat, 0), (fl & flag::FREE != 0, alt))?
+    {
+        return crate::control::cast::abandon(cx, f).map(Some);
     }
-    if !alt_pending(cx, f, o) {
-        // CR 601.2b, 118.8: then a required cost paid one way of two.
-        return crate::control::cast::required_cost::announce(cx, f, (o, seat), spell);
-    }
-    alt_cast::announce(cx, f, o, seat, spell)
+    // CR 601.2b, 118.8: then a required cost paid one way of two.
+    crate::control::cast::required_cost::announce(cx, f, (o, seat), spell)
 }
 
 /// Lists the two ways to pay when the announce stage asks the
@@ -276,18 +279,21 @@ pub(in crate::control::cast) fn designate_alt<
     }
     let ord = {
         let prog = cx.env.derive.prog;
-        let card_face =
+        let slot =
             cx.g.regions()
                 .slots
                 .get(usize::from(o.slot))
-                .map(|s| (s.card, s.face));
-        card_face
-            .and_then(|(card, face)| {
+                .map(|s| (s.card, s.face, s.cast_as));
+        slot.and_then(|(card, face, cast_as)| {
+            if cast_as == MADNESS {
+                Some(super::madness::ALT_ORD)
+            } else {
                 prog.casting(card, face)
                     .iter()
                     .position(|c| c.alternative() || c.escape())
-            })
-            .and_then(|i| u32::try_from(i).ok())
+                    .and_then(|i| u32::try_from(i).ok())
+            }
+        })
     };
     // 5 bits hold the alternative cost id (1 to 31).
     let Some(ord) = ord.filter(|&i| i < 31) else {

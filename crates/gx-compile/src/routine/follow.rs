@@ -147,7 +147,14 @@ pub fn counters_lki(ev: &TriggerEvent, batch: bool, c: &super::Compiled) -> Resu
 /// source's own departure compiles: a step, a chapter, a cast, damage, an
 /// attack or a block. Any other row refuses by name.
 pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Refusal> {
-    let before_move = match ev {
+    if c.reads_source_counters && !is_before_move(ev) {
+        return Err("engine:counters as it last existed".into());
+    }
+    Ok(())
+}
+
+fn is_before_move(ev: &TriggerEvent) -> bool {
+    match ev {
         TriggerEvent::Step { .. }
         | TriggerEvent::Chapter(_)
         | TriggerEvent::Cast { .. }
@@ -156,25 +163,40 @@ pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Ref
         | TriggerEvent::AttacksWith { .. }
         | TriggerEvent::AttacksPlayer { .. }
         | TriggerEvent::AttacksEachDefender { .. }
+        | TriggerEvent::AttacksEnchantedPlayer { .. }
         | TriggerEvent::Attacks(_)
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::Blocks(_) => true,
-        // Entering the battlefield is not a departure from it: if the source
-        // later leaves before resolution, its LKI row holds its counters.
         TriggerEvent::ZoneChange {
             from,
             to: Zone::Battlefield,
             ..
         } if *from != Some(Zone::Battlefield) => true,
         TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
-            return source_counters(inner, c);
+            is_before_move(inner)
         }
         _ => false,
-    };
-    if c.reads_source_counters && !before_move {
-        return Err("engine:counters as it last existed".into());
     }
-    Ok(())
+}
+
+std::thread_local! {
+    static SOURCE_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with [`source_live`] set from `ev` (CR 608.2h, 122.2).
+pub fn with_source_live<R>(ev: &TriggerEvent, f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SOURCE_LIVE.with(|c| c.set(self.0));
+        }
+    }
+    let _r = Restore(SOURCE_LIVE.with(|c| c.replace(is_before_move(ev))));
+    f()
+}
+
+pub(super) fn source_live() -> bool {
+    SOURCE_LIVE.with(std::cell::Cell::get)
 }
 
 /// `ObjRef::EventDestination` as an operand: `FOLLOW` on the resolving

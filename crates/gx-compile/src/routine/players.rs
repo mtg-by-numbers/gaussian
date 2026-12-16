@@ -57,7 +57,8 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     // The seat register and every temporary the body takes are dead once the
     // loop exits; any live binding or payment survives via `release`.
     let mark = t.next;
-    let batch = !t.batched && x.body.iter().any(makes_or_moves);
+    let collects_created = (0..x.body.len()).any(|i| super::created::collects(&x.body, i));
+    let batch = !t.batched && !collects_created && x.body.iter().any(makes_or_moves);
     if batch {
         t.lines.push("BATCH_OPEN".into());
         t.after_batch.clear();
@@ -76,8 +77,11 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     // visited is shuffled once, after `BATCH_CLOSE` (CR 701.24a).
     let hoist = if t.batched { trailing_shuffles(x) } else { 0 };
     let keep = x.body.len() - hoist;
-    let done = x.body.iter().take(keep).try_for_each(|e| {
-        effect(&bind(e, x.binding, s), c, t)?;
+    let done = (0..keep).try_for_each(|i| {
+        if collects_created && super::created::collects(&x.body, i) {
+            t.lines.push("COLLECT_NEXT s0".into());
+        }
+        effect(&bind(&x.body[i], x.binding, s), c, t)?;
         t.release(body_mark, c);
         Ok(())
     });
@@ -179,6 +183,8 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
             let (a, b) = two(a, b);
             Expr::Div(a, b, *m)
         }
+        Expr::Sum(p, s) => Expr::Sum(*p, super::bound_count::set(s, k, r)),
+        Expr::Most(p, s) => Expr::Most(*p, super::bound_count::set(s, k, r)),
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
@@ -292,6 +298,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::ChooseOne(a) => Effect::ChooseOne(two(a)),
         Effect::MayElse(a) => Effect::MayElse(two(a)),
         Effect::MayByElse(p, a) => Effect::MayByElse(player(p, k, r), two(a)),
+        Effect::GainControlThen(p, o, v) => Effect::GainControlThen(player(p, k, r), *o, all(v)),
         Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
             source: *source,
@@ -393,6 +400,14 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
 /// `bind` for the attached-arrival effects; `None` for any other effect.
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
+        Effect::LookAtHand(p) => Effect::LookAtHand(player(p, k, r)),
+        // CR 608.2c, 701.26: "untap each nonland permanent they control", at each seat.
+        Effect::Tap(s) => Effect::Tap(super::bound_count::set(s, k, r)),
+        Effect::Untap(s) => Effect::Untap(super::bound_count::set(s, k, r)),
+        Effect::LookAtTop { whose, n } => Effect::LookAtTop {
+            whose: player(whose, k, r),
+            n: n.clone(),
+        },
         Effect::MayCast(a) => {
             let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect();
             Effect::MayCast(Box::new([all(&a[0]), all(&a[1])]))
@@ -407,6 +422,18 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             set: set.clone(),
             controller: player(controller, k, r),
             tapped: *tapped,
+            counter: *counter,
+            count: number(count, k, r),
+        },
+        Effect::CreateTokens(tokens) => {
+            Effect::CreateTokens(Box::new(gx_ir::tokens::CreateTokens {
+                count: number(&tokens.count, k, r),
+                who: player(&tokens.who, k, r),
+                face: tokens.face.clone(),
+            }))
+        }
+        Effect::AddCounters { on, counter, count } => Effect::AddCounters {
+            on: on.clone(),
             counter: *counter,
             count: number(count, k, r),
         },

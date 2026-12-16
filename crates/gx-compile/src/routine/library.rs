@@ -346,7 +346,13 @@ fn put_set_battlefield(
         // took names the object it is now, as the put leaves it.
         let follow = super::mill_this_way::target_of(k, t)
             .filter(|_| !crate::toggle::on("put-return-leaves-target-register"));
+        let pin = t.pin_returned(set)?; // CR 400.7, 608.2c: a reveal's put is read later
         super::mill_this_way::each_moved_ops(k, f, !t.batched, c, t, |o, lines| {
+            if let Some(r) = pin {
+                lines.push(format!("LOAD r{r}, {o}"));
+                lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{flags}"));
+                return;
+            }
             lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}"));
             if let Some(i) = follow {
                 lines.push(format!("LOAD r{i}, {o}"));
@@ -622,12 +628,20 @@ fn put_read(
             put_found(to, tapped, who, Some(reg), t)?;
         }
         Dest::Zone(_) => {
-            put_found(to, tapped, who, None, t)?;
+            // Wrong compile (scenario mutant, CR 400.7, 608.2c): the card is
+            // read before the move, as the object that left the library.
+            let old = crate::toggle::on("found-read-is-the-old-object");
+            if !old {
+                put_found(to, tapped, who, None, t)?;
+            }
             let head = t.pc();
             t.lines.push(String::new());
             t.lines.push(format!("NEXT #{head}"));
             let end = t.pc();
             t.lines[head] = format!("FOR_EACH_IN r{reg}, s0, #{end}");
+            if old {
+                put_found(to, tapped, who, None, t)?;
+            }
         }
     }
     // The card is read only where the put sent it: a put a replacement

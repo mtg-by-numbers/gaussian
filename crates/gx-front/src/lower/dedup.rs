@@ -24,7 +24,10 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Flanking
         | Keyword::Toxic(_)
         | Keyword::Ward(_)
-        | Keyword::WardLife(_) => false,
+        | Keyword::WardLife(_)
+        | Keyword::Dredge(_)
+        | Keyword::Splice { .. } => false,
+        #[rustfmt::skip]
         Keyword::Flying
         | Keyword::Reach
         | Keyword::FirstStrike
@@ -51,7 +54,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Shroud
         | Keyword::Protection(_)
         | Keyword::Landwalk(_)
-        | Keyword::Enchant(_)
+        | Keyword::Enchant(_) | Keyword::EnchantWhere(_) | Keyword::EnchantPlayer(_)
         | Keyword::Equip(_)
         | Keyword::Fortify(_)
         | Keyword::Devoid
@@ -67,7 +70,6 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Nightbound
         | Keyword::Mutate(_)
         | Keyword::Unearth(_)
-        | Keyword::EnchantWhere(_)
         | Keyword::HexproofFrom(_)
         | Keyword::Changeling
         | Keyword::Partner
@@ -173,8 +175,8 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
         return Ok(());
     }
     // Cascade given to the spells a player casts: one cast trigger for each
-    // instance (CR 702.85a, 702.85c).
-    if let Some(abs) = mech::kw3::cascade_given::abilities(a) {
+    // instance (CR 702.85a, 702.85c); cascade or storm a static over the stack's spells gives.
+    if let Some(abs) = mech::kw3::cast_grant::given(a) {
         card.abilities.extend(abs?);
         return Ok(());
     }

@@ -120,3 +120,22 @@ fn a_main_phase_test_reads_the_fact_the_step_and_the_active_seat() {
     assert_eq!(get(prop::STEP), 2, "one read of the step for each main phase");
     assert!(r.mech.cast_from);
 }
+
+#[test]
+fn granted_convoke_compiles_to_grant_cost_mods() {
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_prog::costmod::grant;
+    let mk = |scale, pips, increase| {
+        card(vec![CardType::Creature], vec![Ability::CostMod(Box::new(CostMod {
+            who: Who::You, spells: Filter::Type(CardType::Artifact), pips, increase, scale, coloured_only: false,
+        }))])
+    };
+    let rc = compile(&mk(Scale::GrantConvoke, vec![], false)).expect("convoke");
+    assert_eq!((rc.cost_mods.mods[0].grant, rc.cost_mods.mods[0].pips), (grant::CONVOKE, [0; 8]));
+    assert_eq!(compile(&mk(Scale::GrantConvoke, vec![(None, 1)], false)).unwrap_err(), "engine:cost modifier grant pips");
+    assert_eq!(compile(&mk(Scale::GrantConvoke, vec![], true)).unwrap_err(), "engine:cost modifier grant pips");
+    let rc = compile(&mk(Scale::GrantImprovise, vec![], false)).expect("improvise");
+    assert_eq!((rc.cost_mods.mods[0].grant, rc.cost_mods.mods[0].pips), (grant::IMPROVISE, [0; 8]));
+    assert_eq!(compile(&mk(Scale::GrantImprovise, vec![(None, 1)], false)).unwrap_err(), "engine:cost modifier grant pips");
+    assert_eq!(compile(&mk(Scale::GrantImprovise, vec![], true)).unwrap_err(), "engine:cost modifier grant pips");
+}

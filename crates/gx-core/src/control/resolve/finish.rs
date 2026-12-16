@@ -75,7 +75,7 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         dest = cast::origin::rider::leave(cx, o, !removed, dest);
     }
     // CR 608.3c: the Aura's target, read before the targets run is released.
-    let host = host.map(|()| cast::targets_of(cx.g, o, 1)[0]);
+    let host = host.map(|()| aura_host(cast::targets_of(cx.g, o, 1)[0]));
     if live && has_run && n > 0 {
         let b = cx.batch()?;
         let c = stack_word::c(stack_word::TARGETS, 0, n as u8) | stack_word::RELEASE;
@@ -132,6 +132,17 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
     }
     done(cx)
+}
+
+/// The `attached` word an Aura spell's first target `t` makes (CR 608.3c): an
+/// Aura that enchants a player has a seat for its target (CR 303.4a, 702.5d)
+/// and attaches to that player (CR 701.3a); any other target is an object.
+fn aura_host(t: u32) -> u32 {
+    if t < crate::exec::SEAT_LIMIT {
+        gx_state::event::emit::player_host(t as u8).to_u32()
+    } else {
+        t
+    }
 }
 
 /// The `ZoneMove` of spell `o` leaving the stack for `dest` (CR 608.2n). CR

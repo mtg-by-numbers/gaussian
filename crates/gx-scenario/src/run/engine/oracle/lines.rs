@@ -193,15 +193,41 @@ pub(super) fn printed_lines(
             Ability::Enter(e) => (entry_lines(e), None),
             _ => (1, None),
         };
-        out.extend(std::iter::repeat_n(
-            Line {
-                rows: r.clone(),
-                special,
-            },
-            lines,
-        ));
+        out.extend(line_copies(a, r, special, lines));
     }
     out
+}
+
+/// The `lines` printed lines that ability `a` (compiled to rows `r`) fills.
+/// Reconfigure is two abilities, attach then unattach (CR 702.151a): the text
+/// names them as consecutive printed abilities, one row each.
+fn line_copies(
+    a: &gx_front::ir::ability::Ability,
+    r: &core::ops::Range<usize>,
+    special: Option<Special>,
+    lines: usize,
+) -> Vec<Line> {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::keyword::Keyword;
+    if matches!(a, Ability::Keyword(Keyword::Reconfigure(_))) && r.len() == 2 {
+        return vec![
+            Line {
+                rows: r.start..r.start + 1,
+                special,
+            },
+            Line {
+                rows: r.start + 1..r.end,
+                special,
+            },
+        ];
+    }
+    vec![
+        Line {
+            rows: r.clone(),
+            special,
+        };
+        lines
+    ]
 }
 
 /// A keyword ability's place in the text's keyword groups: it opens a group

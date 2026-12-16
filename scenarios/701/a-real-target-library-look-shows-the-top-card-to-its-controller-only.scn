@@ -1,0 +1,57 @@
+# A real creature (Oracle id 0b5d49ce-7e02-4de6-8a65-bfc88ac0cf72) looks at the top card
+# of a target player's library when it enters. Four seats. p2 casts it and its trigger
+# targets p4: p2 comes to know p4's top card, and p4 (the library's owner), p1 and p3
+# do not; the library keeps its order and size (CR 701.20e, 401.2, 400.1).
+scenario a-real-target-library-look-shows-the-top-card-to-its-controller-only
+cites 701.20e 401.2
+source cr-rule 701.20e
+seats 4
+format commander
+tag effect hidden multiplayer oracle
+def "Shore Watcher" oracle 0b5d49ce-7e02-4de6-8a65-bfc88ac0cf72
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Shore Watcher" as @watcher
+mana p2 {1}{U}
+card p4 library "Plain Cub" as @top
+card p4 library "Plain Cub" as @next
+card p4 library "Filler Card" x 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+not-known @top p2
+
+[actions]
+p2 cast @watcher
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose p4
+not-known @top p2
+
+[actions]
+p2 choose target p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @watcher battlefield
+known @top p2
+not-known @top p1
+not-known @top p3
+not-known @top p4
+not-known @next p2
+events LookAt 1
+library p4 @top @next
+count p4 library 5

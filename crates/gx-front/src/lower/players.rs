@@ -34,26 +34,28 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
     "Instruction::ForEachPlayer",
     "PlayerRef::Bound",
     "PlayerRef::EventSubject",
+    "PlayerRef::EnchantedBy",
     "PlayerRef::PlayerOrControllerOf",
     "PlayerSet::OthersThan",
     "PlayerSet::Union",
     "PlayerSet::Intersection",
     "PlayerSet::Matching",
+    "Condition::PlayerAttacks",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/7";
+pub const VERSION: &str = "players/9";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -67,6 +69,11 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
     match kind(p) {
         Some("Bound") => Some(binding(args(p)).map(PlayerRef::Bound)),
         Some("Affected") => Some(Err(shape("affected player"))),
+        // CR 508.3b, 303.4: "that player" of "whenever enchanted player is attacked"
+        // is the attacked player, the one the source is attached to.
+        Some("EventSubject") if super::evsubj::enchanted_attacked() => {
+            Some(Ok(PlayerRef::EnchantedBy(ObjRef::Source)))
+        }
         Some("EventSubject") => Some(Ok(PlayerRef::EventSubject)),
         // CR 115.4, 608.2h: "that player or that permanent's controller" for a
         // target slot; `gx-compile` emits `prop::PLAYER_OR_CONTROLLER` when the
@@ -86,6 +93,11 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
             if kind(args(p)) == Some("EventSubject") && super::evsubj::attacker_event() =>
         {
             Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::EventSubject)))
+        }
+        // CR 303.4, 701.3a: "enchanted player", the player the source Aura is
+        // attached to. Other objects than the source keep their refusal.
+        Some("EnchantedBy") if kind(args(p)) == Some("Source") => {
+            Some(Ok(PlayerRef::EnchantedBy(ObjRef::Source)))
         }
         _ => None,
     }
@@ -120,9 +132,15 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
     }
     let set = a.get("players").unwrap_or(&Value::Null);
     let (seats, only) = match matching(set) {
-        Some((outer, m)) => (seats(outer)?, Some(poisoned(m, a)?)),
+        Some((outer, m)) => (
+            seats(outer)?,
+            Some(poisoned(m, a).or_else(|e| attacking(m, a).ok_or(e))?),
+        ),
+        // CR 608.2c: "its controller", the players who controlled a moved object.
+        None if kind(set) == Some("Matching") => (Seats::All, Some(moved_by(args(set), a)?)),
         None => (seats(set)?, None),
     };
+    let moved = matches!(&only, Some(Cond::Compare(Num::Count(_), ..)));
     let null = |k: &str| a.get(k).is_none_or(Value::is_null);
     if !null("starting_with") {
         return Err(shape("for each starting player"));
@@ -133,7 +151,11 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
     let bound = binding(a.get("binding").unwrap_or(&Value::Null))?;
     let mut body = super::ability::body(a.get("body"), Vec::new())?.effects;
     if let Some(cond) = only {
-        if !body.iter().all(keeps_poison) {
+        let keeps = |e: &Effect| match cond {
+            Cond::AttacksEnchanted(_) => keeps_combat(e),
+            _ => keeps_poison(e),
+        };
+        if !moved && !body.iter().all(keeps) {
             return Err(shape("player set Matching"));
         }
         // The wrong lowering (`matching-players-ignored`) visits every one.
@@ -186,6 +208,105 @@ fn poisoned(m: &Value, a: &Value) -> Result<Cond, Refusal> {
                 ) =>
         {
             Ok(Cond::Compare(Num::Expr(x), by, Num::Fixed(n)))
+        }
+        _ => Err(deny()),
+    }
+}
+
+/// "Each opponent attacking that player" of a Curse's "whenever enchanted
+/// player is attacked" (CR 508.1b, 303.4, 603.2): a `Matching` whose condition
+/// is the loop's player attacking the event's player. In any other body, or for
+/// any other shape, `None` keeps the refusal.
+fn attacking(m: &Value, a: &Value) -> Option<Cond> {
+    let bound = binding(a.get("binding")?).ok()?;
+    let c = m.get("condition")?;
+    let (att, def) = (args(c).get("attacker")?, args(c).get("defender")?);
+    (super::evsubj::enchanted_attacked()
+        && binding(m.get("binding")?).ok()? == bound
+        && kind(c) == Some("PlayerAttacks")
+        && kind(att) == Some("Bound")
+        && binding(args(att)).ok()? == bound
+        && kind(def) == Some("EventSubject"))
+    .then_some(Cond::AttacksEnchanted(PlayerRef::Bound(bound)))
+}
+
+/// `v` with every member equal to `from` replaced by `to`.
+fn swap(v: &Value, from: &Value, to: &Value) -> Value {
+    match v {
+        _ if v == from => to.clone(),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap(x, from, to)).collect()),
+        Value::Obj(kv) => Value::Obj(
+            kv.iter()
+                .map(|(k, x)| (k.clone(), swap(x, from, to)))
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
+}
+
+/// An `Effect` instruction `ins[at]` whose `players` is "each opponent attacking
+/// that player" (see [`attacking`]) as the loop it stands for: a loop over the
+/// set whose body does the one effect to the loop's player (CR 608.2c).
+pub fn attackers_loop(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    let i = ins.get(at)?;
+    let set = args(i)
+        .get("operation")
+        .and_then(|o| args(o).get("players"))?;
+    let (_, m) = matching(set)?;
+    let n = m.get("binding")?.int()?;
+    let own = format!(r#"{{"kind":"One","args":{{"kind":"Bound","args":{n}}}}}"#);
+    let body = Value::Obj(vec![(
+        "instructions".into(),
+        Value::Arr(vec![swap(
+            i,
+            set,
+            &crate::json::parse(own.as_bytes()).ok()?,
+        )]),
+    )]);
+    let each = Value::Obj(vec![
+        ("binding".into(), Value::Int(n)),
+        ("body".into(), body),
+        ("in_chosen_direction".into(), Value::Bool(false)),
+        ("players".into(), set.clone()),
+        ("starting_with".into(), Value::Null),
+    ]);
+    attacking(m, &each).map(|_| (1, for_each(&each).map(|e| vec![e])))
+}
+
+/// Whether `e` leaves every creature attacking as it was: life, a draw, a mill,
+/// a token that is not attacking, a tap or an untap.
+fn keeps_combat(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::GainLife(..)
+            | Effect::LoseLife(..)
+            | Effect::Draw(..)
+            | Effect::Mill(..)
+            | Effect::CreateTokens(..)
+            | Effect::Tap(..)
+            | Effect::Untap(..)
+    )
+}
+
+/// The condition of a bare `Matching` `m` of the loop `a`: the loop's player
+/// controlled one of the objects an earlier move made, as it last existed
+/// (CR 608.2c, 608.2h): `Count(MovedBefore(i, Controller(Bound))) > 0`. The
+/// body reads the same count, so the guard only skips a seat it would not act
+/// for, and no pass in the body changes the moved set. Any other `Matching`
+/// refuses by kind.
+fn moved_by(m: &Value, a: &Value) -> Result<Cond, Refusal> {
+    let deny = || shape("player set Matching");
+    let bound = binding(a.get("binding").unwrap_or(&Value::Null))?;
+    if binding(m.get("binding").unwrap_or(&Value::Null))? != bound {
+        return Err(deny());
+    }
+    let c = m.get("condition").ok_or_else(deny)?;
+    match super::flow::condition(c).map_err(|_| deny())? {
+        Cond::Compare(Num::Count(set), Cmp::Gt, Num::Fixed(0))
+            if matches!(&*set, ObjSet::MovedBefore(_, f)
+                if **f == Filter::Controller(Relation::Bound(bound))) =>
+        {
+            Ok(Cond::Compare(Num::Count(set), Cmp::Gt, Num::Fixed(0)))
         }
         _ => Err(deny()),
     }

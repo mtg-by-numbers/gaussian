@@ -94,7 +94,11 @@ fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
     if kind(v) != Some("Spell") {
         return Err(shape("gift branches"));
     }
-    let x = args(v);
+    // CR 608.2c, 603.7c: a later instruction or delayed trigger reads what an earlier one moved.
+    let marked = super::lanes::m1_l19::branch(v)?;
+    let cur = marked.as_ref().unwrap_or(v);
+    let delayed = super::lanes::m1p_delayed::branch(cur)?;
+    let x = args(delayed.as_ref().unwrap_or(cur));
     let targets = announcement(x.get("announcement"))?;
     let effects = program(field(x, "body"))?;
     Ok((targets, effects))

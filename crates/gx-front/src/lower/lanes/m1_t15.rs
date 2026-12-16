@@ -641,13 +641,16 @@ fn any_number_only_in_sacrifice(v: &Value) -> bool {
 }
 
 /// Whether every `AttachedToCurrentOrLastKnown` reference in `v` sits in a
-/// `SetTapped` that [`effect`] lowers.
+/// `SetTapped` that [`effect`] lowers, or a filter on the host.
 fn host_only_in_tap(v: &Value) -> bool {
     if let Some(xs) = v.arr() {
         return xs.iter().all(host_only_in_tap);
     }
     match kind(v) {
         Some("SetTapped") if taps_last_known_host(args(v)) => true,
+        // CR 205.3m, 608.2h: a filter on the host: its creature types, or itself.
+        Some("Shares") if crate::lower::shares::on_host_types(args(v)) => true,
+        Some("SameObject") if kind(args(v)) == Some("AttachedToCurrentOrLastKnown") => true,
         Some("AttachedToCurrentOrLastKnown") => false,
         _ => v
             .obj()

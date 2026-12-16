@@ -76,9 +76,19 @@ impl Touched {
     pub fn clear(&mut self, g: &mut Params) {
         let dense = g.dense_len();
         g.data[..dense].fill(0.0);
+        self.clear_tables(g);
+    }
+
+    /// Clears only the table rows noted, forgetting them.
+    pub fn clear_tables(&mut self, g: &mut Params) {
         for r in self.0.drain(..) {
             g.data[r].fill(0.0);
         }
+    }
+
+    /// The sorted, deduplicated touched table ranges.
+    pub fn ranges(&self) -> &[Range<usize>] {
+        &self.0
     }
 
     /// Notes the rows of `inputs`.

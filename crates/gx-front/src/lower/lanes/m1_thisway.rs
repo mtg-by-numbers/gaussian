@@ -12,6 +12,7 @@
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
+//! | the same reads inside a spree mode's own `Spell`, whose effects count from 0 (`lower::spree`) | the same | 702.172a, 608.2c |
 //! | `Performed(r)` of a life loss, a life gain, a draw or damage | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
 //! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
 //!
@@ -78,7 +79,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a) {
         return None;
     }
-    match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
+    crate::lower::thisway_lki::with_targets(a, || match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => match modal_map(a, rewrite) {
             Ok(Some(copy)) => Some(lower_ability(&copy)),
@@ -86,7 +87,7 @@ fn ability(a: &Value) -> Answer<Ability> {
             Err(e) => Some(Err(e)),
         },
         Err(e) => Some(Err(e)),
-    }
+    })
 }
 
 /// A triggered ability (including each half an `AnyOf` trigger splits into,
@@ -242,6 +243,9 @@ fn milled(v: &Value) -> Result<ObjSet, Refusal> {
         return Err(shape("this way source"));
     }
     let f = crate::lower::filter::filter(a.get("filter").unwrap_or(&Value::Null))?;
+    if t.get(crate::lower::thisway_lki::BEFORE).is_some() {
+        return Ok(ObjSet::MovedBefore(index(t)?, Box::new(f)));
+    }
     Ok(ObjSet::MovedWhere(index(t)?, Box::new(f)))
 }
 
@@ -258,7 +262,7 @@ fn exiled_marked(v: &Value) -> bool {
 }
 
 /// Whether `v` holds an unresolved `Transition` node anywhere.
-fn refers(v: &Value) -> bool {
+pub(in crate::lower) fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
             (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
@@ -274,7 +278,7 @@ fn refers(v: &Value) -> bool {
 /// spell, a trigger or an activated ability (through a presentation wrapper)
 /// whose body is its own (a modal spell: `None`). An intervening if or a
 /// filtered event puts one effect before the body's: `f` is told as `lead`.
-pub(super) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
+pub(in crate::lower) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
     let x = args(a);
     match kind(a) {
         Some("WithPresentation") => {
@@ -305,13 +309,13 @@ pub(super) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
 }
 
 /// A rewrite of a body's instructions, given the effects before them.
-pub(super) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<Value>>;
+pub(in crate::lower) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<Value>>;
 
 /// [`rewrite`] of a body that `lead` effects (an intervening "if" or a
 /// filtered event, one effect) come before: each index the rewrite marks is
 /// counted from the ability's first effect, so it is raised by `lead`
 /// (CR 603.4, 608.2c). A body reading nothing is left alone.
-fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+pub(in crate::lower) fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     let Some(new) = rewrite(ins)? else {
         return Ok(None);
     };
@@ -392,8 +396,8 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
             }
             continue;
         }
-        if kind(inst) == Some("Optional") {
-            if let Some(new) = optional(ins, j, inst)? {
+        if matches!(kind(inst), Some("Optional" | "ForEachPlayer")) {
+            if let Some(new) = crate::lower::thisway_lki::optional(ins, j, inst)? {
                 out[j] = new;
                 changed = true;
             }
@@ -427,7 +431,7 @@ fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
 /// position `j` of `ins`, its effects' references to earlier outer instructions
 /// marked. When `self_exile` is true, also marks `InZone(Exile, Transition)`
 /// naming `nested[0]`'s exile at outer effect index `base` (CR 608.2c, 608.2d).
-fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Value> {
+pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Value> {
     let Some(nested) = body.get("instructions").and_then(Value::arr) else {
         return Ok(None);
     };
@@ -447,14 +451,6 @@ fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Val
         }
     }
     Ok(changed.then(|| with(body, "instructions", Value::Arr(out))))
-}
-
-/// An `Optional` ("you may ...") at position `j` of `ins`, its body's
-/// effects' references marked (CR 608.2c, 608.2d).
-fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
-    let a = args(inst);
-    let body = a.get("body").unwrap_or(&Value::Null);
-    Ok(body_arm(ins, j, body, true)?.map(|b| with(inst, "args", with(a, "body", b))))
 }
 
 /// `v` with `f`'s replacement of each node it answers for (the first node on a
@@ -495,7 +491,7 @@ pub(in crate::lower) fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Va
 /// whose filter that mover implies (CR 608.2c); a `Performed` of an earlier
 /// life loss, life gain or draw (CR 608.2c, 119.3, 121.1). `Ok(None)` leaves the
 /// node for its hook's refusal.
-fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = crate::lower::found_read::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
@@ -505,7 +501,10 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = counted_after(ins, j, n)? {
         return Ok(Some(m));
     }
-    if let Some(m) = exile_read::exiled_in_zone(ins, j, n, None)?.or(super::entered_ref::run(ins, j, n)?) {
+    if let Some(m) = exile_read::exiled_in_zone(ins, j, n, None)?
+        .or(super::entered_ref::run(ins, j, n)?)
+        .or(super::while_source::tapped_ref(ins, j, n)?)
+    {
         return Ok(Some(m));
     }
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
@@ -551,7 +550,7 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(g) = filter
         && !implied(g, op)
     {
-        return Err(shape("matching this way"));
+        return crate::lower::thisway_lki::match_before(n, t, g, idx, op).map(Some);
     }
     Ok(Some(with(t, EFFECT, Value::Int(idx))))
 }
@@ -663,7 +662,9 @@ fn enters(op_args: &Value) -> bool {
         return false;
     };
     let objects = op_args.get("objects").unwrap_or(&Value::Null);
-    d.get("Battlefield").is_some() || !matches!(kind(objects), Some("One" | "Zone"))
+    d.get("Battlefield").is_some()
+        || (!matches!(kind(objects), Some("One" | "Zone"))
+            && !crate::lower::thisway_lki::is_target_word(objects))
 }
 
 /// The operation whose moved objects a `ReturnAfter` names.
@@ -730,7 +731,7 @@ fn implied(g: &Value, op_args: &Value) -> bool {
 }
 
 /// A filter's conjuncts.
-fn atoms(f: &Value) -> Vec<&Value> {
+pub(in crate::lower) fn atoms(f: &Value) -> Vec<&Value> {
     match (kind(f), args(f).arr()) {
         (Some("AllOf"), Some(xs)) => xs.iter().collect(),
         _ => vec![f],

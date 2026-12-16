@@ -77,7 +77,9 @@ fn out_of_scope_shapes_stay_refused() {
         triple(false, TARGET0, TARGET0, ONE, &own, 0, 1),
     ] {
         let err = ability::body(Some(&body), Vec::new()).expect_err("must refuse");
-        assert!(err.contains("Reveal") || err.contains("LookAt"), "{err}");
+        // A hand look alone lowers (`look_at`), so a near miss of the triple may stop at its pick.
+        let stops = ["Reveal", "LookAt", "ChooseObjects"];
+        assert!(stops.iter().any(|k| err.contains(k)), "{err}");
     }
 }
 

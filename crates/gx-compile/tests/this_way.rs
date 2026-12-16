@@ -622,3 +622,61 @@ fn battlefield_transformed_compiles_flags_and_transforming_saga() {
         );
     }
 }
+
+/// D-20261216-1; CR 608.2h, 400.7j: `MovedBefore` sets `MOVE_SET` bit 8 and
+/// reads last-known controller and power through `GET` with `prop::MOVED_LKI`.
+#[test]
+fn moved_before_compiles_capture_and_lki_reads() {
+    use gx_ir::{arith::Expr, effect::Counter, filter::{PlayerSet, Prop, Relation}, players::{ForEach, Seats}, tokens::{CreateTokens, TokenFace}};
+    use gx_prog::filter::prop;
+
+    let cr = ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: Filter::Type(CardType::Creature) };
+    let mb = ObjSet::MovedBefore(0, Box::new(Filter::Controller(Relation::Bound(0))));
+    let each = |body| Effect::ForEachPlayer(Box::new(ForEach { binding: 0, seats: Seats::All, body }));
+    let face = TokenFace { types: vec![CardType::Creature], pt: Some((0, 0)), ..Default::default() };
+    let body = Body {
+        effects: vec![
+            Effect::Move(cr.clone(), Destination::Exile),
+            each(vec![
+                Effect::CreateTokens(Box::new(CreateTokens { who: PlayerRef::Bound(0), count: Value::Fixed(1), face })),
+                Effect::AddCounters { on: ObjSet::Created(1), counter: Counter::PlusOne, count: Value::Expr(Box::new(Expr::Sum(Prop::Power, mb.clone()))) },
+            ]),
+        ],
+        ..Default::default()
+    };
+    let got = routine::compile(&body, &Subtypes::default()).expect("exile + per-player power");
+    let (ms, get, lki) = (op_code("MOVE_SET s1, #5, #259"), op_code("GET r0, r1, #0"), |p: u8| u16::from(p) | (u16::from(prop::MOVED_LKI | 1) << 8));
+    assert!(got.ops.iter().any(|o| o.code() == ms && o.c == 259));
+    assert!(got.ops.iter().any(|o| o.code() == get && o.c == lki(prop::CONTROLLER)));
+    assert!(got.ops.iter().any(|o| o.code() == get && o.c == lki(prop::POWER)));
+    let destroy = Body { effects: vec![Effect::Destroy(cr), each(vec![Effect::LoseLife(PlayerSet::One(PlayerRef::Bound(0)), Value::Count(Box::new(mb)))])], ..Default::default() };
+    assert!(routine::compile(&destroy, &Subtypes::default()).expect("destroy").ops.iter().any(|o| o.code() == ms && o.c == 257));
+}
+
+/// CR 608.2c, 608.2h: "for each creature destroyed this way, its controller creates a token" is a
+/// loop over every seat whose body is guarded by that seat's own last-known count.
+#[test]
+fn a_loop_guarded_by_the_seats_moved_count_compiles() {
+    use gx_ir::{filter::Relation, flow::Cond, players::{ForEach, Seats}, tokens::{CreateTokens, TokenFace}, value::Cmp};
+
+    let cr = ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: Filter::Type(CardType::Creature) };
+    let mb = || ObjSet::MovedBefore(0, Box::new(Filter::Controller(Relation::Bound(0))));
+    let face = TokenFace { types: vec![CardType::Creature], pt: Some((1, 1)), ..Default::default() };
+    let make = Effect::CreateTokens(Box::new(CreateTokens { who: PlayerRef::Bound(0), count: Value::Count(Box::new(mb())), face }));
+    let guard = Cond::Compare(Value::Count(Box::new(mb())), Cmp::Gt, Value::Fixed(0));
+    let body = Body {
+        effects: vec![
+            Effect::DestroyNoRegen(cr),
+            Effect::ForEachPlayer(Box::new(ForEach {
+                binding: 0,
+                seats: Seats::All,
+                body: vec![Effect::If { cond: guard, then: vec![make], otherwise: Vec::new() }],
+            })),
+        ],
+        ..Default::default()
+    };
+    let got = routine::compile(&body, &Subtypes::default()).expect("the guarded per-seat loop compiles");
+    // Cause destroy (1), last-known capture (bit 8), can't be regenerated (bit 9).
+    let ms = op_code("MOVE_SET s1, #3, #769");
+    assert!(got.ops.iter().any(|o| o.code() == ms && o.c == 0x301));
+}

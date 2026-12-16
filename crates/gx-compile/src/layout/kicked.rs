@@ -27,6 +27,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::OpponentHasMore(_)
         | Cond::Monarch(_)
         | Cond::MaxSpeed(_)
+        | Cond::AttacksEnchanted(_)
         | Cond::DayNight(_)
         | Cond::FlipWon
         | Cond::HighestAmong(..)
@@ -50,10 +51,17 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
     }
 }
 
-/// The target players a "may" decider reads: always read, and in the kicked
-/// part only when kicked.
-fn kicked_decider(p: gx_ir::filter::PlayerRef, in_kicked: bool, kicked: &mut u8, uncond: &mut u8) {
-    let m = routine::targets::player_mask(p);
+/// Target mask of a `GainControlThen` recipient and permanent.
+fn gain_mask(p: gx_ir::filter::PlayerRef, o: gx_ir::filter::ObjRef) -> u8 {
+    let om = match o {
+        gx_ir::filter::ObjRef::Target(i) if i < 8 => 1u8 << i,
+        _ => 0,
+    };
+    routine::targets::player_mask(p) | om
+}
+
+/// Records target mask `m`: always in `kicked`, and in `uncond` outside kick branches.
+fn kicked_mask(m: u8, in_kicked: bool, kicked: &mut u8, uncond: &mut u8) {
     if !in_kicked {
         *uncond |= m;
     }
@@ -104,24 +112,26 @@ fn walk_kicked_targets(
                 walk_kicked_targets(v, in_kicked, kicked, uncond)
             }
             Effect::MayBy(p, v) => {
-                kicked_decider(*p, in_kicked, kicked, uncond);
+                kicked_mask(routine::targets::player_mask(*p), in_kicked, kicked, uncond);
                 walk_kicked_targets(v, in_kicked, kicked, uncond);
             }
             Effect::MayByElse(p, arms) => {
-                kicked_decider(*p, in_kicked, kicked, uncond);
-                for v in arms.iter() {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
+                kicked_mask(routine::targets::player_mask(*p), in_kicked, kicked, uncond);
+                arms.iter()
+                    .for_each(|v| walk_kicked_targets(v, in_kicked, kicked, uncond));
+            }
+            Effect::GainControlThen(p, o, v) => {
+                kicked_mask(gain_mask(*p, *o), in_kicked, kicked, uncond);
+                walk_kicked_targets(v, in_kicked, kicked, uncond);
             }
             Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
-                for v in arms.iter() {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
+                arms.iter()
+                    .for_each(|v| walk_kicked_targets(v, in_kicked, kicked, uncond));
             }
             Effect::ChooseAmong(lists) => {
-                for v in lists {
-                    walk_kicked_targets(v, in_kicked, kicked, uncond);
-                }
+                lists
+                    .iter()
+                    .for_each(|v| walk_kicked_targets(v, in_kicked, kicked, uncond));
             }
             Effect::ForEachPlayer(x) => walk_kicked_targets(&x.body, in_kicked, kicked, uncond),
             Effect::Modal(m) => {
@@ -154,7 +164,9 @@ fn walk_kicked_targets(
 /// The targets of `b` with every slot read only inside a kicked branch marked
 /// [`TargetKind::KickedOnly`] (CR 702.33g, 702.166d: chosen only when the spell
 /// was kicked or bargained), or `None` when no slot is, or when the marked
-/// slots would not be the trailing ones, or one is no plain kind.
+/// slots would not be the trailing ones, or one is no plain or `UpTo` kind.
+/// An `UpTo` slot promoted here keeps its optional and continuation bits in
+/// `Row::up_to`, which `parts::spell_routine` reads from `&b.targets`.
 pub(super) fn promote(b: &Body) -> Option<Vec<Target>> {
     if b.targets.is_empty() {
         return None;
@@ -169,6 +181,7 @@ pub(super) fn promote(b: &Body) -> Option<Vec<Target>> {
             TargetKind::Player => TargetBase::Player,
             TargetKind::Object(z) => TargetBase::Object(z),
             TargetKind::Any => TargetBase::Any,
+            TargetKind::UpTo(b, _) => b,
             _ => return None,
         };
         if i >= 8 || gated & (1 << i) == 0 {
@@ -237,14 +250,14 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
             }
             Effect::MayByElse(p, arms) => {
                 put(ctx, outside, with, routine::targets::player_mask(*p));
-                for v in arms.iter() {
-                    walk_only(v, ctx, outside, with);
-                }
+                arms.iter().for_each(|v| walk_only(v, ctx, outside, with));
+            }
+            Effect::GainControlThen(p, o, v) => {
+                put(ctx, outside, with, gain_mask(*p, *o));
+                walk_only(v, ctx, outside, with);
             }
             Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
-                for v in arms.iter() {
-                    walk_only(v, ctx, outside, with);
-                }
+                arms.iter().for_each(|v| walk_only(v, ctx, outside, with));
             }
             Effect::ChooseAmong(lists) => {
                 for v in lists {
@@ -287,7 +300,10 @@ fn has_modes(list: &[Effect]) -> bool {
         Effect::If {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),
-        Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => has_modes(v),
+        Effect::May(v)
+        | Effect::MayBy(_, v)
+        | Effect::MayOnceEachTurn(v)
+        | Effect::GainControlThen(_, _, v) => has_modes(v),
         Effect::ChooseOne(arms)
         | Effect::MayElse(arms)
         | Effect::MayCast(arms)

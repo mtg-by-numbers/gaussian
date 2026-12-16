@@ -4,7 +4,7 @@
 use super::Driver;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::PaymentPending;
+use crate::run::engine::{AMBIGUOUS_CONVOKE, PaymentPending};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, COLOURS, Payment};
 
@@ -219,7 +219,15 @@ impl Driver<'_> {
     pub(super) fn pay_auto(&mut self, at: usize, by: usize) -> Result<(), Refusal> {
         let step = self.eng.turn_step();
         let avoid = self.future_avoid_slots(at, by);
-        map_eng(self.eng.pay_window_auto_avoiding(by as u8, &avoid), true)?;
+        match self.eng.pay_window_auto_avoiding(by as u8, &avoid) {
+            Some(Err(RunRefusal::NotImpl(m))) if m == AMBIGUOUS_CONVOKE => {
+                return Err(Refusal::unsupported(
+                    "action:payment-convoke-choice",
+                    "two or more legal sets of creatures to convoke",
+                ));
+            }
+            other => map_eng(other, true)?,
+        }
         self.sync_sticky_mana(step)
     }
 

@@ -42,6 +42,28 @@ pub(super) fn announces<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) 
     })
 }
 
+/// [`announces`] when `alt` says whether the cast took the face's alternative
+/// cost (CR 107.3a, 118.9, 601.2b).
+pub(super) fn announces_for<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+    alt: bool,
+) -> bool {
+    announces(g, prog, slot)
+        || (alt && super::candidates::feasible::x::alt_leg(g, prog, slot).is_some())
+}
+
+/// [`announces_for`] reading `flag::ALT` from cast frame `f`.
+pub(super) fn announces_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    slot: u16,
+) -> bool {
+    let alt = cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::ALT != 0;
+    announces_for(cx.g, cx.env.derive.prog, slot, alt)
+}
+
 /// The X leg of the spell in `slot`.
 fn leg_of<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) -> Option<Leg> {
     let s = g

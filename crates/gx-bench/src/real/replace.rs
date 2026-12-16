@@ -203,6 +203,7 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
         c::kind::GAIN_LIFE => EventKind::GainLife,
         c::kind::ADD_COUNTERS => EventKind::AddCounters,
         c::kind::ZONE_MOVE => EventKind::ZoneMove,
+        c::kind::DRAW => EventKind::Draw,
         c::kind::SEAT_LEAVES => EventKind::SeatLeaves,
         c::kind::GAME_OVER => EventKind::GameOver,
         k => return Err(format!("replacement kind code {k}")),

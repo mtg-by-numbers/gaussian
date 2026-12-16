@@ -181,6 +181,9 @@ macro_rules! forward_program {
         fn trigger_count(&$s, routine: u16) -> Option<gx_prog::spell::CountRead> {
             $inner.trigger_count(routine)
         }
+        fn target_totals(&$s, routine: u16) -> &[gx_prog::spell::TargetTotal] {
+            $inner.target_totals(routine)
+        }
         fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
             $inner.mode_pick(routine)
         }
@@ -207,6 +210,9 @@ macro_rules! forward_program {
         }
         fn once_with_prev(&$s, routine: u16) -> bool {
             $inner.once_with_prev(routine)
+        }
+        fn has_target_totals(&$s) -> bool {
+            $inner.has_target_totals()
         }
         fn has_hand_stack_reads(&$s) -> bool {
             $inner.has_hand_stack_reads()
@@ -300,6 +306,9 @@ macro_rules! forward_program {
         }
         fn madness_cost(&$s, card: u16, face: u8) -> Option<gx_prog::spell::Pips> {
             $inner.madness_cost(card, face)
+        }
+        fn madness_x(&$s, card: u16, face: u8) -> u8 {
+            $inner.madness_x(card, face)
         }
         fn has_rebound(&$s) -> bool {
             $inner.has_rebound()

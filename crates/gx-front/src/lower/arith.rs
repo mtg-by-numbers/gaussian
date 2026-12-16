@@ -287,10 +287,18 @@ fn object_property(a: &Value) -> Option<Expr> {
     let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
         // `TargetBecame`: the object an earlier move of target `i` made (CR 400.7,
         // 608.2c); the compiler reads the register that move left.
-        o @ (ObjRef::Source | ObjRef::Target(_) | ObjRef::Paid(_) | ObjRef::TargetBecame(_)) => o,
+        o @ (ObjRef::Source
+        | ObjRef::Target(_)
+        | ObjRef::Paid(_)
+        | ObjRef::TargetBecame(_)
+        | ObjRef::Picked(_)) => o,
         // Neither is a routine operand: the source's card is a filter atom,
         // and no routine holds the object the source is attached to.
-        ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki | ObjRef::SourceCard => return None,
+        ObjRef::AttachedToSource
+        | ObjRef::AttachedToSourceLki
+        | ObjRef::SourceCard
+        | ObjRef::HostOfTarget(_)
+        | ObjRef::HostOfSourceHost => return None,
         // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
         ObjRef::SourceBecame | ObjRef::EventDestination => return None,
         // SK-E1 (seam 12-04): read above as the one-member event group.

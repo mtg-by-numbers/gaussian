@@ -54,13 +54,14 @@ pub const KINDS: &[&str] = &[
     "Change::Colors",
     "Change::RemoveAllAbilities",
     "Change::ChosenType",
+    "Change::ChosenColor",
     "ChangeMode::Set",
     "ChangeMode::Add",
     "StaticKind::CharacteristicDefining",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/12";
+pub const VERSION: &str = "cda/14";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -127,16 +128,25 @@ fn colours(v: &Value) -> Result<Vec<gx_ir::filter::Colour>, Refusal> {
         .collect()
 }
 
-/// "It is the chosen creature type in addition" (CR 607.2, 613.1d, 205.3m):
-/// the only `ChosenType` the engine reads, a creature type added.
+/// "It is the chosen creature type in addition" (CR 607.2, 613.1d, 205.3m), a
+/// creature type added, or "becomes the creature type of your choice" (CR
+/// 608.2d, 205.3m), the creature types set: the only `ChosenType`s the engine
+/// reads.
 fn chosen_type(a: &Value) -> Result<CdaChange, Refusal> {
     match (
         a.get("kind").and_then(Value::str),
         a.get("mode").and_then(Value::str),
     ) {
         (Some("CreatureType"), Some("Add")) => Ok(CdaChange::AddChosenType),
+        (Some("CreatureType"), Some("Set")) => Ok(CdaChange::SetChosenType),
         _ => Err(shape("chosen type")),
     }
+}
+
+/// "Is the chosen color" / "is the chosen color in addition" (CR 105.3, 607.2d,
+/// 613.1e): a static's read of the colour its source chose on entry.
+fn chosen_color(a: &Value) -> Result<CdaChange, Refusal> {
+    mode(a.get("mode").unwrap_or(&Value::Null)).map(CdaChange::ChosenColor)
 }
 
 fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
@@ -172,6 +182,7 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
         },
         "RemoveAllAbilities" => Ok(CdaChange::LoseAllAbilities),
         "ChosenType" => chosen_type(a),
+        "ChosenColor" => chosen_color(a),
         _ => return None,
     })
 }
@@ -337,9 +348,9 @@ fn counted_power(v: &Value) -> Result<Ability, Refusal> {
 }
 
 /// The ability of a `CharacteristicDefining` static whose subject is its own
-/// source and whose only change is `ChosenType` (CR 607.2): the release marks
-/// it characteristic-defining, but it adds a type in layer 4 like any other
-/// static (CR 613.1d), so it lowers to the same change with `cda` false.
+/// source and whose only change is `ChosenType` or `ChosenColor` (CR 607.2d):
+/// the release marks it characteristic-defining, but it acts in layer 4 or 5
+/// like any other static (CR 613.1d, 613.1e), so it lowers with `cda` false.
 fn chosen_type_static(x: &Value) -> Option<Result<Ability, Refusal>> {
     let affected = x.get("affected").unwrap_or(&Value::Null);
     if statics::scope(affected).ok()? != Scope::This {
@@ -348,12 +359,14 @@ fn chosen_type_static(x: &Value) -> Option<Result<Ability, Refusal>> {
     let [c] = x.get("changes").and_then(Value::arr)? else {
         return None;
     };
-    if kind(c) != Some("ChosenType") {
-        return None;
-    }
+    let why = match kind(c) {
+        Some("ChosenType") => "chosen type",
+        Some("ChosenColor") => "chosen colour",
+        _ => return None,
+    };
     Some(
         statics::check_keys(x, &["kind", "affected", "changes"])
-            .and_then(|()| change(c).unwrap_or_else(|| Err(shape("chosen type"))))
+            .and_then(|()| change(c).unwrap_or_else(|| Err(shape(why))))
             .map(|ch| {
                 Ability::Static(StaticAbility {
                     scope: Scope::This,

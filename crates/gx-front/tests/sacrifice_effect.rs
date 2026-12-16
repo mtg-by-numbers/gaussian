@@ -8,7 +8,8 @@ gx_alloc::install!();
 use gx_front::ir::ability::Ability;
 use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
-use gx_front::ir::effect::Effect;
+use gx_front::ir::cost::CostPart;
+use gx_front::ir::effect::{Destination, Effect};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::ir::library::{Library, Take};
 use gx_front::json::{Value, parse};
@@ -203,7 +204,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         // "Create a token, then attach this to it": the one token created.
         Effect::CreateTokenAndAttach(_) => true,
         // "Attach this to a permanent of your choice": the one pick (`lanes::sb_host`).
-        Effect::AttachToChosen { .. } => true,
+        Effect::AttachToChosen { .. } | Effect::ChoosePermanent(..) => true,
         // "Choose a Dwarf. Attach any number of Equipment to it": the one host
         // (`lanes::attach_any`).
         Effect::KeywordAct(k) => matches!(
@@ -264,9 +265,20 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
 
 fn ability_has_sacrifice_one(ab: &Ability) -> bool {
     match ab {
-        Ability::Spell(b)
-        | Ability::Activated { body: b, .. }
-        | Ability::Triggered { body: b, .. } => effects_have_sacrifice_one(&b.effects),
+        Ability::Spell(b) | Ability::Triggered { body: b, .. } => {
+            effects_have_sacrifice_one(&b.effects)
+        }
+        Ability::Activated { cost, body: b, .. } => {
+            cost.parts.iter().any(|p| {
+                matches!(
+                    p,
+                    CostPart::Move {
+                        to: Destination::LibraryTop,
+                        ..
+                    }
+                )
+            }) || effects_have_sacrifice_one(&b.effects)
+        }
         Ability::Scoped(s) => ability_has_sacrifice_one(&s.ability),
         // A word-anchored ability (CR 607.2m) is the ability it anchors.
         Ability::Anchored { ability, .. } => ability_has_sacrifice_one(ability),
@@ -295,7 +307,7 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
 /// `Count::AsManyAsCan` must hold an `Effect::Sacrifice { one: true, .. }` (or
 /// `Effect::ChooseMove`, `Effect::ChooseCards`, `Effect::ChooseAct`, `Effect::ChooseRest`, `Effect::ChooseKinds`, `Effect::ChooseEach`, `Effect::CreateTokenAndAttach`,
-/// `Effect::AttachToChosen`,
+/// `Effect::AttachToChosen`, `Effect::ChoosePermanent`,
 /// `Effect::PutFromHand { upto: 1, .. }`, `Effect::LookAtRandomInHand`, `Effect::PutAttacking`, an exact
 /// `Library::Search`, or a
 /// `Library::SplitFound`, an impulse exile's `choose_one`, or a look's mandatory take) in its IR,

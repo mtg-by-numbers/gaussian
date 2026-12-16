@@ -55,6 +55,10 @@ const FROM_LIBRARY: u8 = 14;
 /// [`routine::ZONE_REPL`]'s argument: the entering object enters tapped.
 pub const TAPPED: u16 = 2;
 
+/// [`routine::ZONE_REPL`]'s argument: the entering object enters untapped,
+/// whatever tapped it (CR 614.1c, 614.12).
+pub const UNTAPPED: u16 = 3;
+
 /// [`routine::ZONE_REPL`]'s argument: the move goes to its owner's library and
 /// that library is shuffled (CR 401.3, 701.24).
 pub const SHUFFLED: u16 = 0;
@@ -96,6 +100,14 @@ fn opponent_creature(f: &Filter) -> bool {
     ])
 }
 
+/// "A creature dealt damage by this permanent this turn", as the front lowers it.
+fn dealt_by_source_creature(f: &Filter) -> bool {
+    *f == Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::WasDealtDamageBy(ObjRef::Source),
+    ])
+}
+
 /// "An instant or sorcery card, not a token", as the front lowers it.
 fn spell_card(f: &Filter) -> bool {
     *f == Filter::AllOf(vec![
@@ -133,7 +145,11 @@ fn opponent_owned_off_battlefield_creature(f: &Filter) -> bool {
 /// (`ANY`), a creature an opponent controls ([`filter::OPPONENT_CREATURE`]),
 /// or a nontoken creature an opponent owns
 /// ([`filter::OPPONENT_OWNED_NONTOKEN_CREATURE`]).
-fn dies_instead(objects: &Filter, to: &Destination) -> Result<(u16, u16, u16), Refusal> {
+fn dies_instead(
+    objects: &Filter,
+    to: &Destination,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(u16, u16, u16), Refusal> {
     if *to != Destination::Exile {
         return Err("engine:zonerepl dies destination".into());
     }
@@ -142,6 +158,9 @@ fn dies_instead(objects: &Filter, to: &Destination) -> Result<(u16, u16, u16), R
         Filter::Any => filter::ANY,
         f if opponent_creature(f) => filter::OPPONENT_CREATURE,
         f if opponent_owned_nontoken_creature(f) => filter::OPPONENT_OWNED_NONTOKEN_CREATURE,
+        // "A creature dealt damage by this permanent this turn" (CR 120.3): a
+        // row of the card's filters, read on the object as it dies.
+        f if dealt_by_source_creature(f) => pf.code(f)?,
         _ => return Err("engine:zonerepl dies objects".into()),
     };
     let affected = if crate::toggle::on("dies-instead-any-object") {
@@ -179,6 +198,16 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
                 pf.code(f)?,
             )
         }
+        // "Lands you control enter untapped": a row of the card's filters, as
+        // for the tapped rows over a filter (CR 614.12).
+        Repl::EntersUntapped(f) => {
+            entering_reads(f)?;
+            (
+                ENTER,
+                routine::code(routine::ZONE_REPL, UNTAPPED),
+                pf.code(f)?,
+            )
+        }
         Repl::ToGraveyardInstead { objects, to } => {
             // sb-run16: every card or token (CR 614.1a).
             let (zq, affected) = match objects {
@@ -194,7 +223,7 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             }
             (zq, routine::code(routine::REDIRECT, EXILE), affected)
         }
-        Repl::DiesInstead { objects, to } => dies_instead(objects, to)?,
+        Repl::DiesInstead { objects, to } => dies_instead(objects, to, pf)?,
         Repl::SelfToLibraryShuffled { reveal } => (
             GRAVEYARD,
             routine::code(
@@ -346,5 +375,24 @@ mod tests {
             (kind::ZONE_MOVE, ENTER, filter::ANY, filter::ANY)
         );
         assert_eq!(d.routine, routine::code(routine::ZONE_REPL, TAPPED));
+    }
+
+    #[test]
+    fn enters_untapped_over_a_filter_is_a_program_row() {
+        let (mut out, mut rows) = (Vec::new(), Vec::new());
+        let st = crate::filter::Subtypes::default();
+        let mut pf = ProgFilters::new(&st, &mut rows);
+        let lands = Filter::AllOf(vec![
+            Filter::Type(CardType::Land),
+            Filter::Controller(Relation::You),
+        ]);
+        row(&Repl::EntersUntapped(lands), &mut out, &mut pf).expect("compiles");
+        let [d] = out.as_slice() else {
+            panic!("one row")
+        };
+        assert_eq!(d.routine, routine::code(routine::ZONE_REPL, UNTAPPED));
+        assert_ne!(d.routine, routine::code(routine::ZONE_REPL, TAPPED));
+        // A row of the card's filters (bit 15 of the code), never a fixed relation.
+        assert_ne!(d.affected & 0x8000, 0);
     }
 }

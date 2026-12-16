@@ -67,6 +67,14 @@ fn top_group_lki<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -> Optio
     Some(chars::from_bytes(&l.chars_copy))
 }
 
+/// The event group (`stack_word` position) the resolving triggered ability holds, if any
+/// (CR 603.2, 608.2h).
+pub(crate) fn resolving_group<G: EmitStore + ?Sized>(g: &mut G) -> Option<u16> {
+    let top = resolving_stack_slot(g)?;
+    let r = g.regions();
+    gx_state::event::emit::ability_group(r.slots, r.choices, top).map(|(at, _)| at)
+}
+
 /// Stack slot of the currently resolving object: walks the control frame stack
 /// from top down for the innermost `Resolve` frame, resolves its
 /// `FrameResolve.obj` and verifies it is still on the stack (CR 608.2g: a

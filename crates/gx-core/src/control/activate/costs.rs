@@ -216,9 +216,15 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if ab.costs.len() > NIBBLE {
         return false;
     }
-    let (mut life, mut picks) = (0i64, 0usize);
+    let (mut life, mut picks, mut has_random) = (0i64, 0usize, false);
     let (mut has_loyalty, mut remove_loyalty) = (false, 0u32);
-    let who = (seat, slot, removes_self(ab), gone, tapped);
+    let who = (
+        seat,
+        slot,
+        ab.costs.len() > 1 && removes_self(ab),
+        gone,
+        tapped,
+    );
     for l in ab.costs {
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
@@ -249,8 +255,8 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             // CR 602.2b, 701.26a: the host must be untapped and tappable.
             spell_legs::TAP_HOST if !taphost::payable(cx, slot) => return false,
             spell_legs::TAP_HOST => {}
-            // CR 601.2h: discards are tested together below; CR 701.43a: exert always pays.
-            leg::DISCARD_RANDOM | spell_legs::EXERT_SELF => {}
+            leg::DISCARD_RANDOM => has_random = true,
+            spell_legs::EXERT_SELF => {}
             // CR 118.3, 701.9a: an empty hand pays it, so it is always payable.
             spell_legs::DISCARD_HAND if !discard_hand::payable(cx, seat) => return false,
             // CR 107.14, 118.3: every energy leg together, summed.
@@ -316,19 +322,16 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     {
         return false;
     }
-    if !random::payable(cx, (seat, slot), ab.costs) {
+    if has_random && !random::payable(cx, (seat, slot), ab.costs) {
         return false;
     }
     match picks {
         0 => true,
-        1 => ab.costs.iter().filter(|l| chosen(l.kind)).all(|l| {
-            let mut k = 0u16;
-            each_unordered(cx, l, who, |_| {
-                k += 1;
-                k < kw::picks(l)
-            });
-            k >= kw::picks(l)
-        }),
+        1 => ab
+            .costs
+            .iter()
+            .filter(|l| chosen(l.kind))
+            .all(|l| pick::one_ok(cx, l, who)),
         _ => (0..4).all(|c| pool_ok(cx, who, ab.costs, c)),
     }
 }
@@ -625,7 +628,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     // CR 118.3, 602.2b, 400.3, 406.2: chosen move legs (battlefield, graveyard, hand).
     if moved::pay_chosen(cx, f, o, l.kind)? {
-        return Ok(());
+        return power_x::record_became(cx, f, ab, &l, si);
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.

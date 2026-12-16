@@ -5,8 +5,7 @@
 //! `(sig & mask) == want` after its context patch, then at most [`MAX_ATOMS`]
 //! residual [`Atom`]s reading candidate `chars` fields (power, toughness, mana
 //! value) or ability context ([`FilterCx`]). Context-relative patches OR
-//! one-hot(seat) into mask (and want for `EQ`). Nothing allocates or panics;
-//! a [`Filter`] is `Copy` and held inline.
+//! one-hot(seat) into mask (and want for `EQ`). Nothing allocates or panics.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -126,6 +125,7 @@ mod codes;
 mod cx;
 mod eval;
 mod family;
+pub mod host_ref;
 pub mod needs;
 pub mod operand;
 mod subs;
@@ -195,8 +195,7 @@ pub mod cmp {
     /// ([`FilterCx::x`]; the announced X, CR 107.3a, unless the filter's
     /// operand names another value).
     pub const OPND0: u8 = 8;
-    /// Flag on a code: the right side is operand 1 plus the value
-    /// ([`FilterCx::x1`]).
+    /// Flag on a code: the right side is operand 1 plus the value ([`FilterCx::x1`]).
     pub const OPND1: u8 = 16;
     /// [`OPND0`] under its first name: the announced X.
     pub const X: u8 = OPND0;
@@ -319,9 +318,8 @@ impl Filter {
         self.needs & needs::EVENT_GROUP != 0
     }
 
-    /// Whether an atom tests a subtype, so the candidate's subtype cells
-    /// must be filled ([`Candidate::subtypes`]): one bit test, and a decoded
-    /// filter answers too. The chosen-type atom reads them too (CR 607.2).
+    /// Whether an atom tests a subtype, so [`Candidate::subtypes`] must be filled
+    /// (one bit test; the chosen-type atom reads them too, CR 607.2).
     pub const fn reads_subtypes(&self) -> bool {
         self.needs & needs::SUBTYPES != 0
     }
@@ -623,8 +621,7 @@ pub struct Candidate {
 pub struct FilterCx {
     /// The ability's controller.
     pub controller: u8,
-    /// The ability's source as an object reference (CR 113.7), 0 for none:
-    /// a filter with no [`atom::SOURCE`] atom never reads it.
+    /// The ability's source as an object reference (CR 113.7), 0 for none, read by [`atom::SOURCE`].
     pub source: u32,
     /// The object the ability's source is attached to now (CR 301.5, 303.4),
     /// 0 for none: a filter with no [`atom::ATTACHED`] atom never reads it.
@@ -653,29 +650,24 @@ pub struct FilterCx {
     /// The object references of the earlier targets (`ObjRef::to_u32`, CR 115.3),
     /// 0 for none, for [`atom::TARGET_REF`]; a filter with no such atom never reads them.
     pub targets: [u32; MAX_TARGET_REFS],
-    /// The earlier targets' name ids (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
+    /// The earlier targets' name ids, 0 for none ([`atom::SHARES_NAME`]).
     pub names: [u32; MAX_TARGET_REFS],
     /// The earlier targets' low signature words, 0 for none ([`atom::SHARES_COLOUR`], [`atom::SHARES_TYPE`]).
     pub sigs: [u32; MAX_TARGET_REFS],
-    /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for none, for
-    /// [`atom::OWNER_TARGET_PLAYER`] and [`atom::CONTROLLER_TARGET_PLAYER`]; a filter with no such atom never reads them.
+    /// The earlier targets' seats, [`NO_TARGET_SEAT`] for none ([`atom::OWNER_TARGET_PLAYER`], [`atom::CONTROLLER_TARGET_PLAYER`]).
     pub target_seats: [u8; MAX_TARGET_REFS],
-    /// Seats the source dealt combat damage this turn (CR 510.2), filled only
-    /// for a filter that [reads it](Filter::reads_mark).
+    /// The objects the earlier targets are attached to (CR 301.5, 608.2h), 0 for none: [`atom::TARGET_HOST`].
+    pub target_hosts: [u32; MAX_TARGET_REFS],
+    /// Seats the source dealt combat damage this turn (CR 510.2), for [`Filter::reads_mark`].
     pub mark: u16,
-    /// The defending player of the ability's source (CR 506.2), a seat, or
-    /// [`NO_DEFENDING`]: filled only for a filter that
-    /// [reads it](Filter::reads_defending).
+    /// The ability source's defending player (CR 506.2), a seat or [`NO_DEFENDING`]: for [`Filter::reads_defending`].
     pub defending: u8,
-    /// The player the triggering event names (CR 603.2), a seat, or
-    /// [`NO_EVENT_PLAYER`]: filled only for a filter that
-    /// [reads it](Filter::reads_event_player).
+    /// The player the triggering event names (CR 603.2), a seat or [`NO_EVENT_PLAYER`]: for [`Filter::reads_event_player`].
     pub event_player: u8,
     /// The object the triggering event names (`ObjRef::to_u32`, CR 603.2), 0 for
     /// none: filled only for a filter that [reads it](Filter::reads_event_player).
     pub event_object: u32,
-    /// Number of seats in the game (`0` when unset), read by
-    /// [`atom::SEAT_OFFSET`] (CR 115.1c).
+    /// Number of seats in the game (`0` when unset), read by [`atom::SEAT_OFFSET`] (CR 115.1c).
     pub seats: u8,
     /// The name id of the source card's meld partner (CR 701.42b, 201.2a), 0 for
     /// none: read through `Program::meld_pair`, and only for a filter that
@@ -684,6 +676,14 @@ pub struct FilterCx {
     /// The name id of the ability's source (CR 201.2a, 201.5), 0 for none: read
     /// only for a filter that [reads it](Filter::reads_source_name).
     pub source_name: u32,
+    /// The source's current or last-known host ([`atom::HOST_REF`]; CR 608.2h).
+    pub host: host_ref::HostRef,
+    /// The triggering event's object and its creature types (HOST_REF value 2; CR 603.2).
+    pub event_ref: host_ref::HostRef,
+    /// The ability's source and its creature types (HOST_REF value 4; CR 205.3m, 608.2h).
+    pub source_ref: host_ref::HostRef,
+    /// Colour bits of the [`atom::COMMON_COLOUR`] set (CR 105.1), filled for a filter that reads it.
+    pub common_colours: u8,
 }
 
 #[inline(always)]

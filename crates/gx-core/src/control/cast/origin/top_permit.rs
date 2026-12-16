@@ -146,19 +146,20 @@ impl Permits {
             if s.status & status::PHASED_OUT != 0 {
                 continue;
             }
-            let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, usize::from(si))
-            else {
+            let idx = usize::from(si);
+            let Some(seat) = chars::controller_at(v, idx) else {
+                continue;
+            };
+            if who.is_some_and(|w| w != seat)
+                || chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL != 0
+            {
+                continue;
+            }
+            let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx) else {
                 continue;
             };
             let list = prog.player_rules(card, face);
             if !list.iter().any(|x| kind::is_permit(x.kind)) {
-                continue;
-            }
-            let Some(e) = chars::get(v, usize::from(si)) else {
-                continue;
-            };
-            let seat = e.controller();
-            if e.flags & ch_flag::LOST_ALL != 0 || who.is_some_and(|w| w != seat) {
                 continue;
             }
             let obj = ObjRef {
@@ -285,6 +286,9 @@ fn passes<G: EmitStore + ?Sized>(
                 }
             }
         }
+    }
+    if rule.filter.needs & gx_prog::filter::needs::OPERANDS != 0 {
+        crate::filter_cx::read::fill_counters(g, &rule.filter, &mut fx, src.obj);
     }
     gx_prog::filter::test(&rule.filter, &cand, &fx)
 }

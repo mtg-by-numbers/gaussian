@@ -1,0 +1,47 @@
+# A real artifact (Oracle id 2fd61c9f-44d2-48d7-a271-8e4208407cca) is
+# sacrificed to destroy each nonland permanent without a fate counter on it and
+# then remove all fate counters from all permanents (CR 122.1, 608.2c). Each
+# permanent that holds fate counters loses every one of them, however many it
+# had, whoever controls it and whatever it is: two creatures with three and one,
+# and a land with two. Another kind of counter on one of them stays, and the
+# creature with no fate counter is destroyed. Four seats.
+scenario removing-all-counters-of-a-kind-from-all-permanents
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Fate Sweeper" oracle 2fd61c9f-44d2-48d7-a271-8e4208407cca
+def "Tall Guard" oracle 249b722e-2f4c-4884-bebb-e967f4fd3238
+def "Short Guard" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Far Guard" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Fate Sweeper" as @source
+card p1 battlefield "Tall Guard" as @three counter fate 3 counter +1/+1 2
+card p3 battlefield "Short Guard" as @one counter fate 1
+card p3 battlefield "Stand-in Forest" as @land counter fate 2
+card p2 battlefield "Far Guard" as @bare
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {5}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @three fate 0
+counter @three +1/+1 2
+power @three 3
+counter @one fate 0
+counter @land fate 0
+zone @bare graveyard

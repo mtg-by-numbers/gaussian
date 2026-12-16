@@ -60,6 +60,12 @@ pub const FLAG_BITS: u16 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATT
 /// a layer-6 one, so a later "loses all abilities" removes it (CR 613.7). It
 /// rides beside [`FLAG_BITS`] and sets no bit of the view.
 pub const GRANTED: u16 = 1 << 14;
+/// A live rules-only effect's scope names a resolving seat in
+/// `CeRecord.regs[2]` (`gx_view::chars::ch_flag::RULE_LIVE_SEAT`; CR 611.2c, 115.1).
+pub const LIVE_SEAT: u16 = 1 << 12;
+/// A live rules-only effect's scope excludes a resolving object in
+/// `CeRecord.regs[0..2]` (`gx_view::chars::ch_flag::RULE_LIVE_EXCLUDE`; CR 611.2c, 400.7).
+pub const LIVE_EXCLUDE: u16 = 1 << 13;
 
 /// One part of an effect's Ring-bearer designation (CR 701.54a, 701.54c): the
 /// program's part table marks it with the Ring-bearer marker

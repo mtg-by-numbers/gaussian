@@ -42,10 +42,18 @@ pub fn counts_of(rows: &[Row], routine: u16) -> u16 {
     mask.unwrap_or(0)
 }
 
-/// The target count the trigger whose routine is `routine` among `rows` reads
-/// from the game (`Program::trigger_count`); `None` for any other routine.
+/// The target count the spell, activated ability or trigger whose routine is
+/// `routine` among `rows` reads from the game (`Program::trigger_count`); `None`
+/// for any other routine.
 pub fn read_of(rows: &[Row], routine: u16) -> Option<gx_prog::spell::CountRead> {
-    let (c, i) = trigger_split(routine)?;
-    let row = rows.get(usize::from(c).checked_sub(1)?)?;
-    row.triggers.get(usize::from(i))?.count_read
+    let row = |card: u16| rows.get(usize::from(card).checked_sub(1)?);
+    if let Some((c, i)) = trigger_split(routine) {
+        row(c)?.triggers.get(usize::from(i))?.count_read
+    } else if let Some(k) = routine.checked_sub(ABILITIES) {
+        row(k / 8)?.abilities.get(usize::from(k % 8))?.count_read
+    } else if routine < statics::BASE {
+        row(routine)?.count_read
+    } else {
+        None
+    }
 }

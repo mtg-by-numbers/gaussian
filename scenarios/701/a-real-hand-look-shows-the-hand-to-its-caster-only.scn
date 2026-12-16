@@ -1,0 +1,47 @@
+# A real sorcery (Oracle id 20370c3b-231f-4d9d-8b6e-f1eb25fa4b5d) makes its controller look
+# at an opponent's hand. Four seats. p2 casts it on p3: p2 comes to know both of p3's cards,
+# p1 and p4 know neither, and both stay in p3's hand (looking moves nothing, CR 701.20e,
+# 402.3).
+scenario a-real-hand-look-shows-the-hand-to-its-caster-only
+cites 701.20e 402.3
+source cr-rule 701.20e
+seats 4
+format commander
+tag effect hidden multiplayer
+def "Glass Peek" oracle 20370c3b-231f-4d9d-8b6e-f1eb25fa4b5d
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Glass Peek" as @peek
+mana p2 {U}
+card p3 hand "Plain Cub" as @first
+card p3 hand "Plain Cub" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+not-known @first p2
+not-known @second p2
+
+[actions]
+p2 cast @peek target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @first hand
+zone @second hand
+count p3 hand 2
+count p3 library 5
+known @first p2
+known @second p2
+not-known @first p1
+not-known @second p1
+not-known @first p4
+not-known @second p4

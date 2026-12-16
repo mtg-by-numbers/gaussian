@@ -17,6 +17,15 @@ pub const OPPONENT: u8 = 2;
 /// The controller of the object the source is attached to ("the upkeep
 /// of enchanted creature's controller", CR 303.4, 603.2); a step row only.
 pub const HOST_CONTROLLER: u8 = 3;
+/// The player the source Aura is attached to ("the upkeep of enchanted
+/// player", CR 303.4, 701.3a, 603.2); a step row only. It shares the relation
+/// bits of [`HOST_CONTROLLER`] and sets bit 2, which no step row uses.
+pub const HOST_PLAYER: u8 = HOST_CONTROLLER | (1 << 2);
+/// An attack row hears only an attack on the player its source Aura is attached
+/// to ("whenever enchanted player is attacked", CR 508.3b, 303.4, 701.3a). It
+/// is [`HOST_CONTROLLER`] in the relation bits, which no attack row reads, and
+/// sets none of the defender bits.
+pub const ENCHANTED_DEFENDER: u8 = HOST_CONTROLLER;
 /// An attack row's defender is the ability's controller ("attacks you",
 /// CR 508.3a); the low bits stay [`ANY`], which the object path reads.
 pub const DEFENDER: u8 = 1 << 2;

@@ -1,0 +1,44 @@
+# Four seats. A real creature (Oracle id 02c4abd0-9a68-4a85-954b-3f64666c1f8d, an Illusion Wall)
+# becomes the creature type of its controller's choice until end of turn (CR 608.2d, 205.3m,
+# 613.1d). Activated in the end step, the chosen type holds through it and stops when the cleanup
+# step ends "until end of turn" effects (CR 514.2), so it is an Illusion Wall again next turn.
+scenario a-real-becomes-the-creature-type-chosen-ends-in-cleanup
+cites 205.3m
+source cr-rule 205.3m
+seats 4
+format commander
+tag turn layers subtype oracle multiplayer
+def "Stand-in Wall" oracle 02c4abd0-9a68-4a85-954b-3f64666c1f8d
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @wall
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 activate @wall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Elf
+
+[expect]
+subtype @wall Elf
+not-subtype @wall Illusion
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @wall Illusion
+subtype @wall Wall
+not-subtype @wall Elf

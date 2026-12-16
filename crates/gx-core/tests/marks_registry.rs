@@ -85,13 +85,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
-        "0x7E10",
+        "0x7E40",
         "mirror of link::ONCE_TAKEN (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
-        "0x7E17",
-        "mirror of the last id of link::ONCE_TAKEN's eight, pinned by blob_link_tag",
+        "0x7E7F",
+        "mirror of link::ONCE_TAKEN_LAST, pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
@@ -497,10 +497,6 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::EXILE_PERMIT, "the exile permit sweep frees it"),
     (link::EXILE_HELD, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),
-    (
-        link::CONVOKED,
-        "owned by the spell and carried onto the permanent it becomes; a full pool reclaims dead rows once its owner is gone",
-    ),
     (link::SPLICE.0, "owned by the spell, cleared as its part starts"),
     (link::SPLICE.0 + 1, "as SPLICE_0"),
     (link::SPLICE.0 + 2, "as SPLICE_0"),

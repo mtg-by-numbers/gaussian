@@ -291,9 +291,10 @@ fn class(e: &TriggerEvent) -> Class {
         T::AttacksDefender { .. } => Class::Other(0),
         // Seam M1Z-14: a player's declaration of attackers is the same
         // declaration (CR 508.1).
-        T::AttacksWith { .. } | T::AttacksPlayer { .. } | T::AttacksEachDefender { .. } => {
-            Class::Other(0)
-        }
+        T::AttacksWith { .. }
+        | T::AttacksPlayer { .. }
+        | T::AttacksEachDefender { .. }
+        | T::AttacksEnchantedPlayer { .. } => Class::Other(0),
         T::Blocks(_) | T::BlocksAttacker(_) => Class::Other(1),
         // CR 509.3d: a block pair read from the attacker's side.
         T::BecomesBlockedBy(_) => Class::Other(33),
@@ -362,6 +363,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Expends { .. } => Class::Other(35),
         // CR 700.17: facing a dilemma is its own occurrence.
         T::FacesDilemma(_) => Class::Other(36),
+        // CR 702.26a, 702.26c: phasing in is its own occurrence.
+        T::PhasesIn(_) => Class::Other(37),
         // CR 107.14: getting energy is its own occurrence.
         T::GetsEnergy(_) => Class::Other(27),
         // CR 309.4: a room's ability is its own occurrence.
@@ -388,6 +391,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::AttacksUnblocked(f)
         | T::TurnedFaceUp(f)
         | T::PhasesOut(f)
+        | T::PhasesIn(f)
         | T::BecomesMonstrous(f)
         | T::Connives(f)
         | T::Fights(f)

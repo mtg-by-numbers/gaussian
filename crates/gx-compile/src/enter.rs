@@ -28,13 +28,15 @@
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::routine::{set_filter, trigger_cond};
 use gx_ir::effect::{Body, Counter, Effect};
-use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
+use gx_ir::enter::{Choose, Entry};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
 use gx_prog::enter::{Grant, copy, grant_flags};
 use gx_prog::spell::{Cond, cond};
 
+mod grant_row;
+use grant_row::compile_grant;
 mod spell_fact;
 use spell_fact::spell_fact;
 
@@ -470,59 +472,6 @@ fn grant_filter(f: &Filter, allow_permanent: bool, st: &Subtypes) -> Result<Who,
         return Err("engine:entry grant".into());
     }
     Ok(who)
-}
-
-/// Compiles one IR [`IrGrant`] into a program [`Grant`] (CR 614.1c, 614.12).
-fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
-    let who = grant_filter(&g.who, false, st)?;
-    if who.nontoken || who.other {
-        return Err("engine:entry grant".into());
-    }
-    let counter = counter_id(g.counter)?;
-    let (n, per_types, per_subtype) = match &g.amount {
-        Value::Fixed(n) => (
-            u8::try_from(*n)
-                .ok()
-                .filter(|&n| n > 0)
-                .ok_or("engine:entry grant")?,
-            0,
-            0,
-        ),
-        Value::Count(set) => {
-            let ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter,
-            } = &**set
-            else {
-                return Err("engine:entry grant".into());
-            };
-            let per = grant_filter(filter, true, st)?;
-            if per.nontoken || per.other {
-                return Err("engine:entry grant".into());
-            }
-            // The counted permanent's test is a printed subtype or card type;
-            // the chosen type is only the entering object's (CR 607.2).
-            if per.chosen || (per.subtype == 0 && per.types_any == 0) {
-                return Err("engine:entry grant".into());
-            }
-            (1, per.types_any, per.subtype)
-        }
-        _ => return Err("engine:entry grant".into()),
-    };
-    Ok(Grant {
-        types_any: who.types_any,
-        subtype: who.subtype,
-        counter,
-        n,
-        per_types,
-        per_subtype,
-        flags: if who.chosen {
-            grant_flags::CHOSEN_TYPE
-        } else {
-            0
-        },
-    })
 }
 
 /// The [`grant_flags`] bit of a granted "as it enters" choice (riot, unleash,

@@ -61,6 +61,15 @@ group! {
     /// `COUNT_DISTINCT` of the permanents "other than" the source counts the
     /// source's own kinds too (wrong, CR 608.2h).
     DistinctCountsTheSource,
+    /// A static pump of the different basic land types or colours counts the
+    /// permanents, not the values among them (wrong, CR 305.6, 105.2).
+    StaticDistinctCountsPermanents,
+    /// A static pump of the different basic land types counts one type per
+    /// land, though a land can have several (wrong, CR 305.6).
+    StaticDistinctOneTypePerLand,
+    /// A static pump of the different values among permanents "you control"
+    /// counts every player's (wrong, CR 613.4c).
+    StaticDistinctIgnoresController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -81,6 +90,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DistinctReadsPrintedPower, "distinct-reads-printed-power"),
     (M::DistinctNamesCountsObjects, "distinct-names-counts-objects"),
     (M::DistinctCountsTheSource, "distinct-counts-the-source"),
+    (M::StaticDistinctCountsPermanents, "static-distinct-counts-permanents"),
+    (M::StaticDistinctOneTypePerLand, "static-distinct-one-type-per-land"),
+    (M::StaticDistinctIgnoresController, "static-distinct-ignores-controller"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -174,6 +186,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["an-impulse-exile-counts-the-kinds-among-other-permanents"],
     ),
+    (
+        M::StaticDistinctCountsPermanents,
+        &["305.6", "105.2"],
+        &[
+            "a-real-static-pump-counts-the-basic-land-types-among-your-lands",
+            "a-real-static-pump-counts-the-colours-among-your-allies",
+        ],
+    ),
+    (
+        M::StaticDistinctOneTypePerLand,
+        &["305.6"],
+        &["a-real-static-pump-counts-the-basic-land-types-among-your-lands"],
+    ),
+    (
+        M::StaticDistinctIgnoresController,
+        &["305.6", "105.2"],
+        &[
+            "a-real-static-pump-counts-the-basic-land-types-among-your-lands",
+            "a-real-static-pump-counts-the-colours-among-your-allies",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -194,4 +227,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
     (M::DistinctNamesCountsObjects, "gx-core::exec::query"),
     (M::DistinctCountsTheSource, "gx-core::exec::query"),
+    (M::StaticDistinctCountsPermanents, "gx-view::chars::scope::count"),
+    (M::StaticDistinctOneTypePerLand, "gx-view::chars::scope::count"),
+    (M::StaticDistinctIgnoresController, "gx-view::chars::scope::count"),
 ];

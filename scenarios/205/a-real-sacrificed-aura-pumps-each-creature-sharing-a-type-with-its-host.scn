@@ -1,0 +1,47 @@
+# CR 205.3m, 608.2h, 301.5: the real aura (Oracle id
+# 0b5f94be-7e56-44ee-9af2-d664d9f91193) sacrificed for its ability gives +1/+1
+# until end of turn to the creature it enchanted and to each creature that shares
+# a creature type with it, as the host was when the aura left: an Elf elsewhere
+# and a changeling (every creature type, CR 702.73a) share one; a Goblin does not.
+# Four seats: the host and the aura on the first, an Elf on the second, a
+# Goblin on the third, a changeling on the fourth.
+scenario a-real-sacrificed-aura-pumps-each-creature-sharing-a-type-with-its-host
+cites 205.3m 608.2h
+source cr-rule 205.3m
+seats 4
+format commander
+tag activate attach subtype oracle multiplayer
+def "Vigor Wreath" oracle 0b5f94be-7e56-44ee-9af2-d664d9f91193
+def "Grove Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Dusk Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Field Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+def "Shifting Kin" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+
+[setup]
+card p1 battlefield "Grove Elf" as @host
+card p1 battlefield "Vigor Wreath" attached @host as @wreath
+card p2 battlefield "Dusk Elf" as @elf
+card p3 battlefield "Field Goblin" as @goblin
+card p4 battlefield "Shifting Kin" as @kin
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @wreath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wreath graveyard
+power @host 2
+toughness @host 2
+power @elf 2
+power @goblin 2
+toughness @goblin 2
+power @kin 3

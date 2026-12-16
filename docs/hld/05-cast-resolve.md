@@ -279,6 +279,10 @@ snow pip accepts any unit with `snow`.
   the caster owns, in any zone (`SpentOn::SharesCommanderType`; CR 903.3, 205.3m), tested by
   `mana_rider::SHARES_COMMANDER_TYPE`. A rider over one mana of the commander's identity
   (`ManaWhenSpent::identity`) compiles to one ability per colour of it (CR 106.1, 903.4f).
+- Row 127 (`mana_rider::PERSIST_ROW`, class `0xFF`, test `PERSISTS`) is mana that does not empty
+  as steps end (CR 106.4, 500.5, 611.2a): it counts for no spell, the payer spends it after a plain
+  unit of the same type (CR 601.2h), and the cleanup step's 514.2 turns it plain
+  (`control::step::pool::wear`); `Effect::AddManaPersists` compiles to it.
 - Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
   at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
   tries each split class, at most 3 per pip kind.
@@ -966,9 +970,11 @@ answering the window with those abilities in slot order, less the
 - **A source that costs mana, last.** When no mechanical, life or sacrificing
   step pays and the supply holds a coupled entry (`activate::filter`), the rule
   finds a filter (a mana ability of the coupled shape that is ready and adds a
-  constant, or one amount counted from the board: one `ADD_MANA` with no branch
-  and no self sacrifice, read as the cost-free walks read it, as the ability
-  resolves, CR 605.3b, 608.2h; a count of none lists no entry, and any other
+  constant, or one steady amount counted from the board: pure ops with one
+  `ADD_MANA`, no branch, no self-removal, no filter reading tapped state, and no
+  counter-modifying cost beside a source counter or power read, read as the
+  cost-free walks read it, as the ability resolves, CR 605.3b, 608.2h; a count
+  of none or one the payment itself can change lists no entry, and any other
   amount keeps the answer without the option) whose activation leaves a state the potential still pays: the
   filter itself when the pool pays its cost and the pool the payment leaves, its
   yield and every other source pay the locked total, else the lowest-slot plain
@@ -1372,7 +1378,16 @@ kind.
   increases and reductions apply to the whole spell. Mana-only splice costs land
   first; non-mana splice legs (tap an untapped creature, sacrifice permanents of
   a subtype, exile cards from your graveyard, return a creature to hand) are
-  paid one leg per spliced card in stage `COSTS` in 601.2h order.
+  paid one leg per spliced card in stage `COSTS` in 601.2h order. Built
+  (`gx-core::control::cast::splice_legs`): the splice record's `alt` leg is the
+  one non-mana part (`TAP_UNTAPPED`, `SACRIFICE`, `MOVE`, `EXILE_FROM_GRAVEYARD`,
+  at most one per card, written by `gx-compile::mech::splice` through
+  `casting::alternative`); a card is offered only while the caster has enough
+  permanents or cards for its leg (CR 601.2b). The frame's `part` byte, unused
+  from `COSTS` on, holds the phase (taps before the mana window, every other
+  leg after `PAY`) and the spliced card being paid; each leg is paid by the
+  pick `costs::answer` already makes, the cast's own leg after the spliced
+  cards'.
 - **Rollback (CR 734, 601.2e, 601.2h).** `Reveal`, `LinkSet`, `Designate` and
   `StackWord` all emit inside the cast's undo mark ([D6](00-decisions.md)), so
   an abandoned or illegal cast rolls back the reveal, splice marks, `spliced`

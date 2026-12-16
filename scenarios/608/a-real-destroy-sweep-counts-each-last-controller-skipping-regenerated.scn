@@ -1,0 +1,52 @@
+# Four-seat Commander (CR 608.2h, 400.7j, 614.1a): Oracle id b5516bc9 destroys all creatures
+# and makes each player lose life per creature they controlled; regenerated ones are skipped.
+scenario a-real-destroy-sweep-counts-each-last-controller-skipping-regenerated
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer destroy replacement oracle lki
+def "Toll of Ruin" oracle b5516bc9-ec8d-4323-8748-96c49d7d0622
+def "Ridge Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Ridge Bear" as @stolen1 controller p2
+card p1 battlefield "Ridge Bear" as @stolen2 controller p2
+card p3 battlefield "Ridge Bear" as @p3_dies
+card p3 battlefield "Ridge Bear" as @p3_saved
+regen @p3_saved
+card p4 battlefield "Ridge Bear" as @p4_saved
+regen @p4_saved
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p1 hand "Toll of Ruin" as @sweep
+mana p1 {4}{B}{B}
+turn p1 main1 number 3
+priority p1
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @stolen1 graveyard
+zone @stolen2 graveyard
+zone @p3_dies graveyard
+zone @p3_saved battlefield
+tapped @p3_saved
+zone @p4_saved battlefield
+tapped @p4_saved
+life p1 40
+life p2 38
+life p3 39
+life p4 40

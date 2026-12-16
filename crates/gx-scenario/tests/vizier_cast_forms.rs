@@ -226,14 +226,15 @@ fn an_activation_closes_an_optional_target_group_it_filled_in_part() {
 const DRAW_A_CARD: &str = "c81ca8ff-92f3-481e-82f7-0673b6c74ea0";
 
 #[test]
-fn a_player_target_for_an_untargeted_spell_is_unsupported_not_illegal() {
+fn a_player_target_for_an_untargeted_spell_is_ignored() {
     if gx_front::ogram::default_dir().is_none() {
         return;
     }
     let st = c(DRAW_A_CARD, "A.hand", "blue: 1");
+    // CR 601.2c: a spell with no target slot has nothing to choose, so a lone
+    // player the fixture names changes no game state and is not posed.
     let (code, out) = once(&st, "A cast $s targeting A;");
-    assert_eq!(code, Code::Unsupported, "{out}");
-    assert!(out.contains("corpus:untargeted-spell-target"), "{out}");
+    assert_eq!(code, Code::Legal, "{out}");
     let (code, out) = once(&st, "A cast $s;");
     assert_eq!(code, Code::Legal, "{out}");
 }
@@ -595,4 +596,24 @@ fn a_rooms_second_printed_unlock_line_pays_the_locked_half() {
         let (code, out) = once(&st, &act);
         assert_eq!(code, Code::Legal, "mode {m}: {out}");
     }
+}
+
+/// A creature that enters prepared (CR 723.3a) with a prepare spell, and a
+/// vanilla creature that has none.
+const PREPARE_CARD: &str = "5ba7abbc-f6e8-40c2-800b-11efd10cca5b";
+
+#[test]
+fn cast_prepared_casts_the_prepare_spell_copy_once() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 723.3c: the copy is a second spell cast by the controller; CR 601.2i:
+    // casting it ends the designation, so a second `cast prepared` has no copy.
+    let st = c(PREPARE_CARD, "hand", "blue: 2, colorless: 5");
+    ok(&st, "A cast $s; A cast prepared $s;", "A.spells_cast = 2");
+    let (code, out) = once(&st, "A cast $s; A cast prepared $s; A cast prepared $s;");
+    assert_eq!(code, Code::Illegal, "{out}");
+    // A permanent that is not prepared has no copy to cast (CR 723.3c).
+    let (code, out) = once(&card(VAN, "s", "A", "battlefield"), "A cast prepared $s;");
+    assert_eq!(code, Code::Illegal, "{out}");
 }

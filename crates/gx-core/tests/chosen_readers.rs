@@ -37,8 +37,16 @@ const FLAG: u16 = 320;
 /// "Stand-in Mimic": a creature whose own static adds its chosen type
 /// (CR 613.1d).
 const MIMIC: u16 = 321;
+/// "Stand-in Prism": a green creature whose own static sets its colour to its
+/// chosen colour (CR 105.3, 613.1e).
+const PRISM: u16 = 322;
+/// "Stand-in Tint": a green creature whose own static adds its chosen colour
+/// (CR 105.3, 613.1e).
+const TINT: u16 = 323;
 /// The mimic's static routine.
 const MIMIC_ROUTINE: u16 = 0x5100;
+const PRISM_ROUTINE: u16 = 0x5101;
+const TINT_ROUTINE: u16 = 0x5102;
 
 /// The subtype ids the program numbers: a creature type and a non-creature
 /// one (CR 205.3m).
@@ -51,18 +59,30 @@ const MIMIC_STATICS: [Static; 1] = [Static {
     parts: 1,
     zones: 0,
 }];
+const PRISM_STATICS: [Static; 1] = [Static {
+    routine: PRISM_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
+const TINT_STATICS: [Static; 1] = [Static {
+    routine: TINT_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
 
 struct Book;
 
 impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
-        let (types, pt) = match card {
-            FLAG => (gx_compile::layout::types::ARTIFACT, 0),
-            MIMIC => (gx_compile::layout::types::CREATURE, 1),
-            _ => (gx_compile::layout::types::CREATURE, 2),
+        let (types, pt, colours) = match card {
+            FLAG => (gx_compile::layout::types::ARTIFACT, 0, 0),
+            MIMIC => (gx_compile::layout::types::CREATURE, 1, 0),
+            PRISM | TINT => (gx_compile::layout::types::CREATURE, 2, 1 << 4),
+            _ => (gx_compile::layout::types::CREATURE, 2, 0),
         };
         Face {
             types,
+            colours,
             power: pt,
             toughness: pt,
             name: u32::from(card),
@@ -70,14 +90,28 @@ impl Program for Book {
         }
     }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
-        if card == MIMIC { &MIMIC_STATICS } else { &[] }
+        match card {
+            MIMIC => &MIMIC_STATICS,
+            PRISM => &PRISM_STATICS,
+            TINT => &TINT_STATICS,
+            _ => &[],
+        }
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        (routine == MIMIC_ROUTINE && part == 0).then_some(Part {
+        if part != 0 {
+            return None;
+        }
+        let (layer, op, arg) = match routine {
+            MIMIC_ROUTINE => (layer::L4, Op::AddChosenType, 0),
+            PRISM_ROUTINE => (layer::L5, Op::SetColors, Part::CHOSEN_COLOUR),
+            TINT_ROUTINE => (layer::L5, Op::AddColors, Part::CHOSEN_COLOUR),
+            _ => return None,
+        };
+        Some(Part {
             ext: 0,
-            layer: layer::L4,
-            op: Op::AddChosenType,
-            arg: 0,
+            layer,
+            op,
+            arg,
             p: 0,
             t: 0,
             from_regs: false,
@@ -89,13 +123,14 @@ impl Program for Book {
         true
     }
     fn entry(&self, card: u16, _face: u8) -> Entry {
-        if matches!(card, FLAG | MIMIC) {
-            Entry {
-                flags: flags::CHOOSE_TYPE,
-                ..Entry::NONE
-            }
-        } else {
-            Entry::NONE
+        let flags = match card {
+            FLAG | MIMIC => flags::CHOOSE_TYPE,
+            PRISM | TINT => flags::CHOOSE_COLOUR,
+            _ => return Entry::NONE,
+        };
+        Entry {
+            flags,
+            ..Entry::NONE
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {
@@ -457,4 +492,50 @@ fn a_departed_sources_atom_matches_nothing() {
     // CR 702.136a: riot's mark and its haste answer, read by `gx_view::ce::riot`.
     assert_eq!(gx_view::ce::riot::RIOT_LINK, chosen::RIOT_LINK);
     assert_eq!(gx_view::ce::riot::RIOT_HASTE, chosen::RIOT_HASTE);
+    // CR 105.3, 607.2d, 613.1e: the chosen-colour mask bit shared by compile and view.
+    assert_eq!(
+        u64::from(gx_compile::cda::CHOSEN_COLOUR),
+        gx_view::ce::part::Part::CHOSEN_COLOUR
+    );
+}
+
+/// CR 105.3, 607.2d, 613.1e, 614.12: a layer-5 chosen-colour static reads the
+/// source's `CHOSEN_COLOUR_LINK` mark; `SetColors` replaces printed colours,
+/// `AddColors` adds to them, and a source with no mark leaves printed colours
+/// unchanged (never colourless).
+#[test]
+fn layer5_chosen_colour_static_reads_the_entry_choice() {
+    let red = u16::from(chosen::colour::RED);
+    let mut w = W::new(17);
+    let prism = enter_choosing(&mut w, PRISM, red);
+    assert_eq!(
+        chosen::chosen_colour(&mut *w.g, prism.slot as usize),
+        Some(chosen::colour::RED)
+    );
+    let e = w.chars_entry(prism.slot as usize);
+    assert_eq!(
+        chars::colours(&e) & 0x1F,
+        1 << chosen::colour::RED,
+        "SetColors replaces printed green with red only"
+    );
+
+    // No entry choice made: printed green stays untouched (not colourless).
+    let plain = w.card(PRISM, 0, zone::battlefield(4));
+    assert_eq!(chosen::chosen_colour(&mut *w.g, plain.slot as usize), None);
+    w.pull_chars();
+    let e = w.chars_entry(plain.slot as usize);
+    assert_eq!(
+        chars::colours(&e) & 0x1F,
+        1 << chosen::colour::GREEN,
+        "a source with no mark changes nothing"
+    );
+
+    let mut w2 = W::new(18);
+    let tint = enter_choosing(&mut w2, TINT, red);
+    let e = w2.chars_entry(tint.slot as usize);
+    assert_eq!(
+        chars::colours(&e) & 0x1F,
+        (1 << chosen::colour::GREEN) | (1 << chosen::colour::RED),
+        "AddColors keeps printed green and adds red"
+    );
 }

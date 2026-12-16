@@ -16,13 +16,16 @@
 //! its controller or their opponents (see [`game_end`]).
 
 use crate::filter::{Refusal, Subtypes};
-use gx_ir::ability::{CounterRider, DamageClass, RedirectTo, Repl};
+use gx_ir::ability::{CounterRider, DamageClass, DamageThen, RedirectTo, Repl};
 use gx_ir::change::Change;
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
+mod dies_rider;
+mod from;
 mod token_rows;
+pub mod turn;
 
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
 pub mod kind {
@@ -34,6 +37,8 @@ pub mod kind {
     pub const ADD_COUNTERS: u8 = 19;
     /// A zone move (`ZoneMove`).
     pub const ZONE_MOVE: u8 = 0;
+    /// A card draw (`Draw`, CR 121.2).
+    pub const DRAW: u8 = 1;
     /// A seat's departure (`SeatLeaves`, CR 104.3).
     pub const SEAT_LEAVES: u8 = 58;
     /// The game's end (`GameOver`, CR 104.2).
@@ -116,6 +121,8 @@ pub mod filter {
     pub const ARTIFACT: u16 = 19;
     /// The object the source is attached to, as the affected object (CR 301.5, 303.4).
     pub const HOST: u16 = 20;
+    /// The owner of a source card in a graveyard, as the drawing seat (CR 702.52a).
+    pub const GRAVEYARD_OWNER: u16 = 28;
     /// Bit 15 names row `code & 0x3FFF` of the card's compiled replacement
     /// filters (`Program::repl_filter`); with [`PLAYER_BIT`] also set, a player
     /// relation instead. Same values as `gx_view::repl_index::program`.
@@ -170,10 +177,10 @@ impl<'a> ProgFilters<'a> {
         self.build(f, crate::filter::fills::REPLACEMENT)
     }
 
-    /// [`code`](Self::code) for a damage source, which may have left the
-    /// battlefield and is then read from its last-known characteristics alone
-    /// (CR 113.7a, 608.2h, 609.7): the site fills no counters.
+    /// [`code`](Self::code) for a damage source that may have left (CR 113.7a, 608.2h,
+    /// 609.7): a fact a departed source does not keep is refused by name.
     pub fn source(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        crate::routine::m1p::dmgrepl_any::left_source(f)?;
         self.build(f, crate::filter::fills::CHOICE)
     }
 
@@ -226,7 +233,7 @@ pub mod routine {
     /// each takes the next index of the face's token faces.
     pub const fn is_rider(code: u16) -> bool {
         let (form, arg) = ((code >> 12) as u8, code & 0xFFF);
-        form == EXILE_RIDER || (form == REPEAT && arg & 0x800 != 0)
+        form == EXILE_RIDER || (form == REPEAT && arg & 0x800 != 0) || super::from::is_token(code)
     }
     /// The exile zone code (`gx_core::exec::zone_code::EXILE`).
     pub const ZONE_EXILE: u16 = 5;
@@ -234,6 +241,8 @@ pub mod routine {
     pub const EXILE_RIDER: u8 = 10;
     /// The zone-replacement lane's rewrites (M1P-8b; `arg` names which).
     pub const ZONE_REPL: u8 = 12;
+    /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a); the low byte is N.
+    pub const DREDGE: u16 = 0x100;
     /// A shield row's use (07 "Body shield rows", D-M1S-3): the entry a
     /// created prevention is served by. Its 12-bit argument is the source
     /// clause's subtype id for [`filter::NON_SUBTYPE_CREATURE`], and unused
@@ -260,8 +269,20 @@ pub mod routine {
     /// A [`PREVENT`] of all the damage that also puts a +1/+1 counter on the
     /// damaged permanent for each 1 damage prevented (CR 615.5).
     pub const ALL_PUT_COUNTERS: u16 = 0xFFD;
+    /// A [`PREVENT`] of all the damage that also removes one +1/+1 counter for
+    /// each damage prevented (CR 615.5).
+    pub const ALL_REMOVE_THAT_MANY: u16 = 0xFF9;
     /// A [`PREVENT`] of half the damage, rounded up (CR 615.1).
     pub const HALF_UP: u16 = 0xFFC;
+    /// A [`PREVENT`] of all the damage whose controller then gains that much
+    /// life (CR 615.5).
+    pub const ALL_GAIN_LIFE: u16 = 0xFFB;
+    /// A [`PREVENT`] of all the damage whose controller then exiles that many
+    /// cards from the top of their library.
+    pub const ALL_EXILE_TOP: u16 = 0xFFA;
+    /// A [`PREVENT`] of all the damage whose controller then mills `n` times
+    /// that many cards: `ALL_MILL + n`, `n` from 1 to 9 (CR 701.17a).
+    pub const ALL_MILL: u16 = 0xFE0;
 
     /// The routine id of `form` with `arg` (12 bits).
     pub const fn code(form: u8, arg: u16) -> u16 {
@@ -523,11 +544,12 @@ fn redirect(
 /// "If damage would be dealt to this (the object it is attached to, another
 /// creature you control), prevent it and change its +1/+1 counters" (CR 615.1,
 /// 615.5): one prevention row of the damaged object, whose routine argument
-/// names the counters. The row is of any source.
+/// names the counters. The row is of any source; "while it has a counter" is a program row.
 fn prevent_counters(
     objects: &Filter,
     dk: DamageClass,
     rider: CounterRider,
+    pf: &mut ProgFilters<'_>,
 ) -> Result<ReplDef, Refusal> {
     let others = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
@@ -538,11 +560,20 @@ fn prevent_counters(
         Filter::SameObject(ObjRef::Source) => filter::SELF,
         Filter::SameObject(ObjRef::AttachedToSource) => filter::HOST,
         o if *o == others => filter::OTHER_CREATURE_YOU,
+        Filter::AllOf(v)
+            if matches!(
+                v.as_slice(),
+                [Filter::SameObject(ObjRef::Source), Filter::Counters { .. }]
+            ) =>
+        {
+            pf.code(objects)?
+        }
         _ => return Err("engine:prevention counters recipients".into()),
     };
     let arg = match rider {
         CounterRider::RemoveOne => routine::ALL_REMOVE_COUNTER,
         CounterRider::PutPerPrevented => routine::ALL_PUT_COUNTERS,
+        CounterRider::RemoveThatMany => routine::ALL_REMOVE_THAT_MANY,
     };
     Ok(ReplDef {
         kind: kind::DAMAGE_DEALT,
@@ -556,6 +587,32 @@ fn prevent_counters(
         flags: flags::PREVENTION,
         routine: routine::code(routine::PREVENT, arg),
         affected,
+        source: filter::ANY,
+    })
+}
+
+/// "If damage would be dealt to you (this creature), prevent it" and then gain
+/// life, mill or exile cards by the amount prevented (CR 615.1, 615.5): one
+/// prevention row of the recipient whose routine argument names what follows.
+fn prevent_then(you: bool, dk: DamageClass, then: DamageThen) -> Result<ReplDef, Refusal> {
+    let arg = match then {
+        DamageThen::GainLife => routine::ALL_GAIN_LIFE,
+        DamageThen::ExileTop => routine::ALL_EXILE_TOP,
+        DamageThen::Mill(n @ 1..=9) => routine::ALL_MILL + u16::from(n),
+        DamageThen::Mill(_) => return Err("engine:prevention then mill".into()),
+    };
+    Ok(ReplDef {
+        kind: kind::DAMAGE_DEALT,
+        zq: 0,
+        qualifier: match dk {
+            DamageClass::Any => qual::ANY,
+            DamageClass::Combat => qual::COMBAT,
+            DamageClass::Noncombat => qual::NONCOMBAT,
+        },
+        class: class::OTHER,
+        flags: flags::PREVENTION,
+        routine: routine::code(routine::PREVENT, arg),
+        affected: if you { filter::YOU } else { filter::SELF },
         source: filter::ANY,
     })
 }
@@ -592,17 +649,14 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::DamagePlus { .. }
         | Repl::PreventDamage { .. }
         | Repl::PreventDamageAmount { .. }
-        | Repl::DamageEdit(_) => {
-            return crate::routine::m1p::dmgrepl::row(r, out, pf);
-        }
+        | Repl::DamageEdit(_) => return crate::routine::m1p::dmgrepl::row(r, out, pf),
         Repl::EntersTapped(_)
+        | Repl::EntersUntapped(_)
         | Repl::ToGraveyardInstead { .. }
         | Repl::DiesInstead { .. }
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::RegenerateSelf
-        | Repl::CantEnter { .. } => {
-            return crate::routine::m1p::zonerepl::row(r, out, pf);
-        }
+        | Repl::CantEnter { .. } => return crate::routine::m1p::zonerepl::row(r, out, pf),
         Repl::RedirectDamage {
             sources,
             objects,
@@ -610,33 +664,19 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             kind: dk,
             to,
         } => redirect(sources, objects, players.as_ref(), *dk, *to)?,
-        Repl::DiesExileInstead { objects, .. } => {
-            let want = Filter::AllOf(vec![
-                Filter::Type(CardType::Creature),
-                Filter::Controller(Relation::Opponent),
-                Filter::Not(Box::new(Filter::Token)),
-            ]);
-            if *objects != want {
-                return Err("engine:replacement objects".into());
-            }
-            let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
-            let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
-            ReplDef {
-                kind: kind::ZONE_MOVE,
-                zq: DIE,
-                qualifier: qual::ANY,
-                class: class::OTHER,
-                flags: 0,
-                routine: routine::code(routine::EXILE_RIDER, rider),
-                affected: filter::OPPONENT_NONTOKEN_CREATURE,
-                source: filter::ANY,
-            }
-        }
+        Repl::DiesExileInstead { objects, .. } => dies_rider::def(objects, out)?,
         Repl::PreventDamageCounters {
             objects,
             kind: dk,
             rider,
-        } => prevent_counters(objects, *dk, *rider)?,
+        } => prevent_counters(objects, *dk, *rider, pf)?,
+        Repl::PreventDamageThen {
+            you,
+            kind: dk,
+            then,
+        } => prevent_then(*you, *dk, *then)?,
+        Repl::PreventDamageFrom { .. } => return from::row(r, out, pf),
+        Repl::OnYourTurn(inner) => return turn::on_your_turn(inner, out, pf),
         Repl::PreventCombatDamageToSelf => ReplDef {
             kind: kind::DAMAGE_DEALT,
             zq: 0,
@@ -652,6 +692,9 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::TokensChange { instead, .. } => token_rows::token_rider(*instead, false, out)?,
         Repl::TokensOf { .. } => return token_rows::tokens_of(r, out, pf),
         Repl::TokensMay(faces) => return token_rows::tokens_may(faces.len(), out),
+        Repl::TokensEach { kind, tokens } => {
+            return token_rows::tokens_each(kind, tokens.len(), out, pf);
+        }
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {

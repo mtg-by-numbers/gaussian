@@ -41,7 +41,8 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::control::priority::apnap;
 use crate::legal::{Sink, class, class_of, code};
 
-mod count;
+pub(in crate::control) mod count;
+mod divide;
 pub(crate) mod targets;
 mod until;
 

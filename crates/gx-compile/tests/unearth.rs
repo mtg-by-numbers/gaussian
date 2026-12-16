@@ -124,9 +124,51 @@ fn madness_is_a_discard_replacement_and_a_cost() {
 }
 
 #[test]
-fn madness_with_x_refuses() {
+fn madness_with_x_compiles_and_feeds_alt_branch() {
+    use gx_ir::effect::{Body, Effect};
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    use gx_ir::flow::Cond;
+    use gx_ir::value::Value;
     let m = ManaCost {
         x: 1,
+        ..one_black()
+    };
+    let card = Card {
+        types: vec![CardType::Sorcery],
+        cost: Some(one_black()),
+        abilities: vec![
+            Ability::Keyword(Keyword::Madness(m)),
+            Ability::Spell(Body {
+                effects: vec![Effect::If {
+                    cond: Cond::AltCostPaid,
+                    then: vec![Effect::GainLife(
+                        PlayerSet::One(PlayerRef::You),
+                        Value::X,
+                    )],
+                    otherwise: vec![Effect::GainLife(
+                        PlayerSet::One(PlayerRef::You),
+                        Value::Fixed(3),
+                    )],
+                }],
+                ..Body::default()
+            }),
+        ],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("madness {X} compiles");
+    assert_eq!(row.x, 0);
+    assert_eq!(row.madness_x, 1);
+    assert_eq!(row.madness, Some([0, 0, 1, 0, 0, 0, 0, 1]));
+}
+
+#[test]
+fn madness_with_flex_pip_refuses() {
+    use gx_ir::cost::{FlexList, FlexPip};
+    use gx_ir::filter::Colour;
+    let mut flex = FlexList::EMPTY;
+    flex.push(FlexPip::Phyrexian(Colour::B));
+    let m = ManaCost {
+        flex,
         ..one_black()
     };
     assert_eq!(

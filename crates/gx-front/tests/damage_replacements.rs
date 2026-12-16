@@ -590,3 +590,36 @@ fn the_redirect_to_this_lowers() {
         }
     );
 }
+
+/// CR 615.5, 122.1: "while it has a +1/+1 counter on it, prevent that damage
+/// and remove a counter (that many counters)" lowers to the counter rider over
+/// this permanent with a counter test, whole through the `Conditional`.
+#[test]
+fn prevention_while_it_has_a_counter_lowers_with_the_test_on_its_recipients() {
+    let want = |rider| {
+        Ability::Replacement(Repl::PreventDamageCounters {
+            objects: Filter::AllOf(vec![
+                Filter::SameObject(ObjRef::Source),
+                Filter::Counters {
+                    kind: 1,
+                    cmp: gx_ir::value::Cmp::Gt,
+                    value: gx_ir::value::Value::Fixed(0),
+                },
+            ]),
+            kind: DamageClass::Any,
+            rider,
+        })
+    };
+    for (prefix, rider) in [
+        ("cb0eb84d", CounterRider::RemoveOne),
+        ("787055e6", CounterRider::RemoveThatMany),
+    ] {
+        visit(prefix, |schema, f| {
+            let got = lower::judge(schema, f)
+                .unwrap_or_else(|e| panic!("{prefix}: {e:?}"))
+                .card
+                .abilities;
+            assert!(got.contains(&want(rider)), "{prefix}: {got:?}");
+        });
+    }
+}

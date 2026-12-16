@@ -109,6 +109,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Reconfigure(_) => None,  // 702.151a: the reconfigure mana cost
         K::Unearth(_) => None,      // 702.84a: the unearth mana cost
         K::EnchantWhere(_) => None, // 702.5a: the filter the Aura may enchant
+        K::EnchantPlayer(_) => None, // 702.5d: the relation of the player enchanted
         // M1P-0b (seam M1P): the keywords lane builds these.
         K::HexproofFrom(_) => None, // 702.11d: the objects a quality matches
         K::Changeling => None,      // 702.73a
@@ -138,6 +139,10 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::SplitSecond => None, // 702.61a
         // CR 702.22: banding arrives as a `Mechanic` node (`gx-front::lower::mech`).
         K::Banding => None, // 702.22a
+        // CR 702.52a: dredge arrives as a `Mechanic` node (`gx-front::lower::mech`).
+        K::Dredge(_) => None, // 702.52a: the card count
+        // CR 702.47a: splice arrives as a `Mechanic` node (`gx-front::lower::mech`).
+        K::Splice { .. } => None, // 702.47a: the quality and the cost
         // CR 702.37b: megamorph arrives as a `Mechanic` node with its cost.
         K::Megamorph(_) => None, // 702.37b: the turn-face-up mana cost
         K::Annihilator(_) => None, // 702.86a: the sacrifice count

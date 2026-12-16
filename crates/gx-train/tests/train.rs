@@ -402,3 +402,40 @@ fn corpus_files_in_and_loaders_read_zstd_gxtrain_identically() {
     assert_eq!(streamed, c_raw.records);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn adam_step_ranges_matches_full_step_bits_at_every_level() {
+    let dims = gx_infer::mlp::Dims {
+        emb: 32,
+        hid: 64,
+        cards: 16,
+        opts: 16,
+    };
+    let mut g = Params::zeros_of(dims);
+    let dense = g.dense_len();
+    for (i, v) in g.data[..dense].iter_mut().enumerate() {
+        *v = ((i % 13) as f32 - 6.0) * 1e-3;
+    }
+    let active = [dense..dense + 32, dense + 64..dense + 96];
+    for r in &active {
+        for (i, v) in g.data[r.clone()].iter_mut().enumerate() {
+            *v = ((i % 7) as f32 - 3.0) * 1e-3;
+        }
+    }
+    let mut p_ref = Params::init_of(dims, 5);
+    let mut opt_ref = Adam::new(1e-3);
+    opt_ref.weight_decay = 1e-2;
+    for _ in 0..3 {
+        opt_ref.step(Level::SCALAR, &mut p_ref, &g).expect("ref");
+    }
+    for lv in Level::detect().available() {
+        let mut p = Params::init_of(dims, 5);
+        let mut opt = Adam::new(1e-3);
+        opt.weight_decay = 1e-2;
+        for _ in 0..3 {
+            opt.step_ranges(lv, &mut p, &g, dense, &active)
+                .expect("ranges");
+        }
+        assert_eq!(p.digest(), p_ref.digest(), "{}", lv.name());
+    }
+}

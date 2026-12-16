@@ -154,6 +154,21 @@ pub enum ObjRef {
     /// one that left; it reads nothing when a replacement sent the card
     /// elsewhere.
     Returned(u8),
+    // #3755 (CR 608.2c, 608.2d)
+    /// The permanent the body's `n`th pick ([`Effect::ChoosePermanent`], counting
+    /// those instructions in order, from 0) chose: "choose a creature you
+    /// control. It deals damage equal to its power". It reads nothing when the
+    /// set had no candidate.
+    Picked(u8),
+    // #5766 (CR 301.5, 303.4, 608.2h)
+    /// The object target `i` is attached to when the effect resolves, or was
+    /// last attached to once the target left: "the creature it was attached
+    /// to". It reads nothing when the target was attached to nothing.
+    HostOfTarget(u8),
+    /// The object the source's host is attached to, the host read as
+    /// [`ObjRef::AttachedToSourceLki`] does: "the permanent enchanted Equipment
+    /// is attached to". It reads nothing when either link is absent.
+    HostOfSourceHost,
 }
 
 /// One player the ability names.
@@ -188,6 +203,11 @@ pub enum PlayerRef {
     /// The player a delayed trigger keeps (CR 603.7c), read by its body only
     /// (`DelayedTrigger::player`).
     Held,
+    // #3247 curses (D-LABEL append)
+    /// The player the Aura of an object is attached to, "enchanted player"
+    /// (CR 303.4, 701.3a): the player host of `ObjRef`, which is the ability's
+    /// source in a Curse's own text. Nobody when it is attached to no player.
+    EnchantedBy(ObjRef),
 }
 
 /// A set of players (CR 102.1, 102.3).
@@ -235,6 +255,12 @@ pub enum Relation {
     /// creature they control". Read only by a count inside the loop body
     /// (`gx_compile::routine::players`); any other site refuses by name.
     Bound(u8),
+    // SIGN (D2, #3247): appended last.
+    /// Controlled by the player the ability's source Aura is attached to
+    /// (CR 303.4, 701.3a, 109.5): "a creature enchanted player controls".
+    /// Read from the source's attachment, so a site that fills no attachment
+    /// refuses it by name.
+    EnchantedPlayer,
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).
@@ -442,6 +468,31 @@ pub enum Filter {
     /// 603.10a): "if it dealt damage to that creature this turn" reads the
     /// event's object.
     DealtDamageTo(ObjRef),
+    // #5766 the host's own characteristics (D-LABEL append)
+    /// The permanent is attached to a permanent that matches the filter (CR
+    /// 301.5, 303.4): "Aura attached to a creature you control". The host is
+    /// read by its current characteristics (CR 613); only the host-fact bits
+    /// (types, "you" or opponent control, attacking) compile.
+    AttachedToMatching(Box<Filter>),
+    // #4988 shares a colour with colours among permanents (D-LABEL append)
+    /// The object shares a colour with the colours among a set of permanents
+    /// (CR 105.1, 105.2): read from the battlefield as the filter is tested.
+    /// Colourless is no colour, so a set with no colour is shared with by none.
+    SharesColourAmong(ColourAmong),
+    // #5152 spell with a target that matches (D-LABEL append)
+    /// The spell has an object target that matches the filter (CR 115.1, 601.2c,
+    /// 115.9b): read where a cost is set, after targets are chosen (CR 601.2f).
+    /// Only a cost modifier's spell filter lowers it, as the whole filter.
+    HasTargetMatching(Box<Filter>),
+}
+
+/// The permanents whose colours a [`Filter::SharesColourAmong`] reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ColourAmong {
+    /// The most common colour among all permanents, or one tied for it (CR 105.1).
+    MostCommonPermanents,
+    /// Any colour of a creature the ability's controller controls (CR 109.4).
+    YourCreatures,
 }
 
 /// A characteristic two objects can share ([`Filter::SharesWith`]).
@@ -452,6 +503,10 @@ pub enum SharedProp {
     Colours,
     /// At least one card type in common (CR 205.2a).
     CardTypes,
+    // #4988 shares a creature type (D-LABEL append)
+    /// At least one creature type in common (CR 205.3m, 702.73a): a changeling
+    /// shares with any object that has a creature type.
+    CreatureTypes,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact
@@ -461,6 +516,17 @@ pub enum KeywordFamily {
     /// Convoke (CR 702.51a): the face has a casting record that taps creatures
     /// to pay.
     Convoke,
+    // #4398 part 2 (D-LABEL append)
+    /// Flashback (CR 702.34a): the face has a casting record that lets its
+    /// owner cast it from their graveyard for another cost.
+    Flashback,
+    /// Unearth (CR 702.84a): the face has the keyword.
+    Unearth,
+    /// Morph (CR 702.37a), megamorph included (CR 702.37b); disguise
+    /// (CR 702.168) is a keyword of its own and does not count.
+    Morph,
+    /// Suspend (CR 702.62a): the face has the keyword.
+    Suspend,
 }
 
 /// A set of objects (CR 109).
@@ -511,6 +577,10 @@ pub enum ObjSet {
     /// were when it was created (CR 603.7c, 400.7); valid only in the body of
     /// a `DelayedTrigger` whose `hold` is `Some`.
     Held,
+    /// The objects the body's effect at index `.0` moved that passed `.1` as
+    /// they last existed before the move ("creatures they controlled that were
+    /// exiled this way"; CR 608.2h, 400.7j).
+    MovedBefore(u8, Box<Filter>),
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

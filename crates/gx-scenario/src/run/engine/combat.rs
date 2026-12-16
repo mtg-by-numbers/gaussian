@@ -9,6 +9,8 @@
 //! answer `DONE`: the declaration is finished, and a first `attack done`
 //! declares no attack (CR 508.8).
 
+use core::mem::offset_of;
+
 use super::{CoreEngine, Either, Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, CombatFact, Verb};
 use crate::run::Refusal;
@@ -16,10 +18,15 @@ use gx_core::control::combat::{self as cb, TARGET_OBJ, operand};
 use gx_core::control::{Ctx, DecisionKind, FrameKind, StepError, Topic};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
-use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::event::EmitStore;
+use gx_state::event::emit::{combat_at, combat_flag, combat_header_flag, combat_role};
 use gx_state::journal::Full;
+use gx_state::store::d04_control_stack::FrameChoose;
+use gx_state::store::d10_combat::{Combatant, FrameDamage};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::status;
+use gx_view::chars;
+use gx_view::derive::Buffer;
 
 /// Where excess combat damage may go past an attacker's blockers (CR 702.19b-e).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +36,18 @@ pub enum ExcessTarget {
     Slot(usize),
 }
 
-/// Pending combat damage assignment for one attacker (CR 510.1c, 702.19b-e).
+/// One combatant whose combat damage assignment in the current or upcoming
+/// combat damage step is uniquely determined (no `kind::DAMAGE` choice is
+/// posed; CR 510.1b-d, 702.22j-k).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ForcedAssign {
+    pub source_slot: usize,
+    pub assigner: u8,
+    pub recipient: ExcessTarget,
+    pub total: u32,
+}
+
+/// Pending combat damage assignment for one attacker or blocker (CR 510.1c-d, 702.19b-e, 702.22j-k).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CombatDivision {
     pub attacker_slot: usize,
@@ -38,7 +56,7 @@ pub struct CombatDivision {
     pub current: usize,
     pub over: ExcessTarget,
     pub walker_controller: Option<(u8, u32)>,
-    /// Other attackers in the same damage step that also have open divisions.
+    /// Other combatants in the same damage step that also have open divisions.
     pub other_open: Vec<usize>,
 }
 
@@ -71,15 +89,31 @@ impl CoreEngine {
         on_game!(self, g => Some(g.rule_choice_pending()), None)
     }
 
-    /// Whether the object `handle` names currently holds a live blocker combat row.
-    pub fn is_blocking(&mut self, handle: &str) -> bool {
-        on_game!(self, g => g.row_of(handle, combat_role::BLOCKER).is_some(), false)
+    /// Whether `handle` is offered as a band leader at the pending band choice (CR 702.22c).
+    pub fn band_leader_offered(&mut self, handle: &str) -> bool {
+        on_game!(
+            self,
+            g => g.band_pair(handle).is_some_and(|[c, _]| matches!(g.listed(c), Ok(true))),
+            false
+        )
+    }
+
+    /// The turn plan's monotonic step counter (`0` before setup).
+    pub fn step_no(&mut self) -> u32 {
+        on_game!(self, g => u32::from(g.g.regions().turn_plan.step_no), 0)
     }
 
     /// The pending combat damage division when the top decision is a
-    /// `kind::DAMAGE` choice (CR 510.1c, 702.19b-e); `None` before setup.
+    /// `kind::DAMAGE` choice (CR 510.1c-d, 702.19b-e, 702.22j-k); `None` before setup.
     pub fn combat_division(&mut self) -> Option<Result<Option<CombatDivision>, Refusal>> {
         on_game!(self, g => Some(g.combat_division()), None)
+    }
+
+    /// Combatants whose combat damage assignment in the current or upcoming
+    /// combat damage step is uniquely determined (no `kind::DAMAGE` choice;
+    /// CR 510.1b-d, 702.22j-k).
+    pub fn combat_forced_assigns(&mut self) -> Option<Result<Vec<ForcedAssign>, Refusal>> {
+        on_game!(self, g => Some(g.combat_forced_assigns()), None)
     }
 }
 
@@ -362,4 +396,231 @@ impl<G: Layout> Game<G> {
             other_open: others[..n_others].iter().map(|&s| usize::from(s)).collect(),
         }))
     }
+
+    pub(super) fn combat_forced_assigns(&mut self) -> Result<Vec<ForcedAssign>, Refusal> {
+        let (dec, seats) = (self.pending()?, self.n());
+        let blank = forced_row(0, 0, ExcessTarget::None, 0);
+        let (buf, len) = self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, super::Counts, G, super::ScenarioTape>::new(g, d, log, env);
+            cb::pull(&mut cx)?;
+            let open_step = dec
+                .filter(|d| d.kind == DecisionKind::Choose && d.topic == Topic::Plain)
+                .and_then(|d| cx.frame(d.frame).filter(|f| f.kind == FrameKind::Choose))
+                .and_then(|f| {
+                    let dest = cx.read(usize::from(f.at) + offset_of!(FrameChoose, dest), 2) as u16;
+                    cx.frame(dest)
+                        .filter(|d| d.kind == FrameKind::CombatDamage)
+                        .map(|_| {
+                            cx.read(usize::from(dest) + offset_of!(FrameDamage, step), 1) as u8
+                        })
+                });
+            let flags =
+                cx.g.regions()
+                    .combat
+                    .get(combat_at::FLAGS)
+                    .copied()
+                    .unwrap_or(0);
+            let first_done = flags & combat_header_flag::FIRST_STEP != 0;
+            let upcoming_first = open_step.is_none() && !first_done && has_first_striker(&mut cx);
+            let (mut out, mut n) = ([blank; 64], 0usize);
+            for i in 0..cb::n_rows(cx.g) {
+                let Some(c) = cb::row(cx.g, i) else { continue };
+                let Some(u) = live_unit(&mut cx, c.obj).filter(|u| u.types & cb::ty::CREATURE != 0)
+                else {
+                    continue;
+                };
+                if !deals_in_step(&c, &u, open_step, first_done, upcoming_first) {
+                    continue;
+                }
+                let power = combat_power(&mut cx, &u);
+                if power == 0 {
+                    continue;
+                }
+                let item = if cb::is(cx.g, &c, combat_role::ATTACKER) {
+                    forced_attacker(&mut cx, i, &c, &u, power, seats)
+                } else if cb::is(cx.g, &c, combat_role::BLOCKER) {
+                    only_partner(&mut cx, i, false).flatten().map(|a| {
+                        let seat = if a.any(cb::kw::BANDING) {
+                            a.controller
+                        } else {
+                            u.controller
+                        };
+                        forced_row(
+                            usize::from(u.obj.slot),
+                            seat,
+                            ExcessTarget::Slot(usize::from(a.obj.slot)),
+                            power,
+                        )
+                    })
+                } else {
+                    None
+                };
+                if let Some(f) = item
+                    && n < out.len()
+                {
+                    out[n] = f;
+                    n += 1;
+                }
+            }
+            Ok((out, n))
+        })?;
+        Ok(buf[..len].to_vec())
+    }
+}
+
+const NO_ROW: u16 = 0xFFFF;
+type GameCx<'a, 'b, G> = Ctx<'a, 'b, Full, super::Counts, G, super::ScenarioTape>;
+
+const fn forced_row(
+    source_slot: usize,
+    assigner: u8,
+    recipient: ExcessTarget,
+    total: u32,
+) -> ForcedAssign {
+    ForcedAssign {
+        source_slot,
+        assigner,
+        recipient,
+        total,
+    }
+}
+
+fn deals_in_step(
+    c: &Combatant,
+    u: &cb::Unit,
+    open_step: Option<u8>,
+    first_done: bool,
+    upcoming_first: bool,
+) -> bool {
+    let regular = c.flags & combat_flag::FS_SNAP == 0 || u.any(cb::kw::DOUBLE_STRIKE);
+    match open_step {
+        Some(s) if s == cb::damage::FIRST => c.flags & combat_flag::FS_SNAP != 0,
+        Some(_) => regular,
+        None if first_done => regular,
+        None if upcoming_first => u.any(cb::kw::FIRST_STRIKE | cb::kw::DOUBLE_STRIKE),
+        None => true,
+    }
+}
+
+fn live_unit<G: Layout>(cx: &mut GameCx<'_, '_, G>, obj: u32) -> Option<cb::Unit> {
+    let s = store::resolve(cx.g.regions().slots, ObjRef::from_u32(obj))?;
+    cb::unit(cx, s as usize)
+}
+
+fn combat_power<G: Layout>(cx: &mut GameCx<'_, '_, G>, u: &cb::Unit) -> u32 {
+    let rule = cx.env.derive.prog.has_rules()
+        && chars::toughness_damage(&cx.d.view(), usize::from(u.obj.slot));
+    chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)
+}
+
+fn has_first_striker<G: Layout>(cx: &mut GameCx<'_, '_, G>) -> bool {
+    (0..cb::n_rows(cx.g)).any(|i| {
+        cb::row(cx.g, i).is_some_and(|c| {
+            (cb::is(cx.g, &c, combat_role::ATTACKER) || cb::is(cx.g, &c, combat_role::BLOCKER))
+                && live_unit(cx, c.obj).is_some_and(|u| {
+                    u.types & cb::ty::CREATURE != 0
+                        && u.any(cb::kw::FIRST_STRIKE | cb::kw::DOUBLE_STRIKE)
+                })
+        })
+    })
+}
+
+fn attacked_recipient<G: Layout>(
+    cx: &mut GameCx<'_, '_, G>,
+    target: u32,
+    seats: usize,
+) -> Option<ExcessTarget> {
+    if (target as usize) < seats {
+        return (cx.live_mask() & (1 << target) != 0).then_some(ExcessTarget::Seat(target as u8));
+    }
+    let u = live_unit(cx, target)?;
+    let attacked = (0..cb::n_rows(cx.g)).any(|i| {
+        cb::row(cx.g, i).is_some_and(|c| {
+            c.obj == u.obj.to_u32() && c.flags & combat_role::MASK == combat_role::ATTACKED
+        })
+    });
+    (u.types & (cb::ty::PLANESWALKER | cb::ty::BATTLE) != 0 && attacked)
+        .then_some(ExcessTarget::Slot(usize::from(u.obj.slot)))
+}
+
+/// Unique live partner of combat row `i`: `Some(None)` if none, `Some(Some(u))`
+/// if exactly one, `None` if two or more (the engine poses a division).
+fn only_partner<G: Layout>(
+    cx: &mut GameCx<'_, '_, G>,
+    i: usize,
+    want_blocker: bool,
+) -> Option<Option<cb::Unit>> {
+    let role = if want_blocker {
+        combat_role::BLOCKER
+    } else {
+        combat_role::ATTACKER
+    };
+    let mut only = None;
+    for p in 0..cb::n_pairs(cx.g) {
+        let Some(pr) = cb::pair(cx.g, p) else {
+            continue;
+        };
+        let (mine, other) = if want_blocker {
+            (pr.attacker, pr.blocker)
+        } else {
+            (pr.blocker, pr.attacker)
+        };
+        if mine as usize != i || other == NO_ROW {
+            continue;
+        }
+        if let Some(row) = cb::row(cx.g, other as usize)
+            && cb::is(cx.g, &row, role)
+            && let Some(u) = live_unit(cx, row.obj)
+            && only.replace(u).is_some()
+        {
+            return None;
+        }
+    }
+    Some(only)
+}
+
+fn forced_attacker<G: Layout>(
+    cx: &mut GameCx<'_, '_, G>,
+    i: usize,
+    c: &Combatant,
+    u: &cb::Unit,
+    power: u32,
+    seats: usize,
+) -> Option<ForcedAssign> {
+    let src = usize::from(u.obj.slot);
+    if c.flags & combat_flag::BLOCKED == 0 {
+        let recipient = attacked_recipient(cx, c.target, seats)?;
+        return (!(u.any(cb::kw::TRAMPLE) && matches!(recipient, ExcessTarget::Slot(_))))
+            .then_some(forced_row(src, u.controller, recipient, power));
+    }
+    let Some(b) = only_partner(cx, i, true)? else {
+        return u
+            .any(cb::kw::TRAMPLE)
+            .then(|| attacked_recipient(cx, c.target, seats))
+            .flatten()
+            .filter(|r| matches!(r, ExcessTarget::Seat(_)))
+            .map(|r| forced_row(src, u.controller, r, power));
+    };
+    let rest = (b.toughness.max(0) as u32).saturating_sub(u32::from(b.damage));
+    let lethal = if u.any(cb::kw::DEATHTOUCH) {
+        rest.min(1)
+    } else {
+        rest
+    };
+    let has_over = u.any(cb::kw::TRAMPLE)
+        && (attacked_recipient(cx, c.target, seats).is_some() || (c.target as usize) >= seats);
+    if has_over && power > lethal {
+        return None;
+    }
+    let seat = if b.any(cb::kw::BANDING) {
+        b.controller
+    } else {
+        u.controller
+    };
+    Some(forced_row(
+        src,
+        seat,
+        ExcessTarget::Slot(usize::from(b.obj.slot)),
+        power,
+    ))
 }
